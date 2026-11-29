@@ -168,7 +168,7 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
         messages: List<LmStudioMessage>,
         schemaName: String,
         schema: JsonObject,
-        maxTokens: Int = 768
+        maxTokens: Int
     ): JsonElement {
         require(schemaName.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Schema name is invalid." }
         require(messages.isNotEmpty() && messages.size <= MAX_MESSAGES) { "Message count is outside the allowed range." }
