@@ -73,8 +73,12 @@ class LocalAiCore(
     private val providers: LocalProviderRegistry = LocalProviderRegistry()
 ) {
     fun parsePrompt(prompt: String, deviceTier: String = "eco"): GameSpec {
+        require(prompt.length <= MAX_PROMPT_CHARS) {
+            "Prompt exceeds the $MAX_PROMPT_CHARS character limit."
+        }
         val raw = prompt.trim()
         val text = raw.lowercase()
+        val tier = deviceTier.trim().take(MAX_DEVICE_TIER_CHARS).ifBlank { "eco" }
         val genre = when {
             text.hasAny("platformer", "platform game", "lompat") -> "platformer"
             text.hasAny("rpg", "role playing", "role-playing") -> "rpg"
@@ -91,14 +95,13 @@ class LocalAiCore(
             text.hasAny("isometric", "isometrik") -> "isometric"
             text.hasAny("top down", "top-down", "dari atas") -> "top-down"
             text.hasAny("side scroll", "side-scrolling", "samping") -> "side-view"
-            text.hasAny("3d", "three dimensional") -> "3d"
             text.hasAny("2.5d", "pseudo 3d", "fake 3d") -> "2.5d"
+            text.hasAny("3d", "three dimensional") -> "3d"
             else -> "2d"
         }
         val platform = if (text.hasAny("android", "mobile", "hp", "ponsel")) "mobile" else "browser"
         val controls = buildList {
-            if (platform == "mobile") add("touch")
-            else add("keyboard")
+            if (platform == "mobile") add("touch") else add("keyboard")
             if (text.hasAny("gamepad", "controller", "joystick")) add("gamepad")
         }
         val mechanics = listOf(
@@ -133,7 +136,7 @@ class LocalAiCore(
             mechanics = mechanics,
             visualStyle = visual,
             audioStyle = audio,
-            performanceTier = deviceTier,
+            performanceTier = tier,
             userFacts = listOf("prompt:$raw", "platform:$platform", "genre:$genre"),
             proposals = listOf("Use Canvas2D fallback", "Keep initial scene and assets within the selected device tier")
         )
@@ -153,20 +156,39 @@ class LocalAiCore(
 
     fun selectProvider(capability: String, allowMetered: Boolean = false): ProviderDescriptor? =
         providers.select(capability, allowMetered)
+
+    companion object {
+        const val MAX_PROMPT_CHARS = 4_096
+        const val MAX_DEVICE_TIER_CHARS = 24
+    }
 }
 
 class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
-    private val documents = records.toMutableList()
+    private val documents = ArrayList<KnowledgeRecord>()
+
+    init {
+        records.take(MAX_RECORDS).forEach(::add)
+    }
 
     @Synchronized
     fun add(record: KnowledgeRecord) {
+        require(record.id.isNotBlank() && record.id.length <= 96) { "Knowledge record id is invalid." }
+        require(record.domain.length <= 64 && record.title.length <= 256) { "Knowledge metadata is too long." }
+        require(record.body.length <= MAX_BODY_CHARS) { "Knowledge record body is too long." }
+        require(record.source.length <= 256 && record.license.length <= 128 && record.version.length <= 64) {
+            "Knowledge provenance metadata is too long."
+        }
+        require(record.tags.size <= MAX_TAGS && record.tags.all { it.length <= 48 }) {
+            "Knowledge record tags exceed the configured limit."
+        }
         documents.removeAll { it.id == record.id }
-        documents.add(record)
+        if (documents.size >= MAX_RECORDS) documents.removeAt(0)
+        documents.add(record.copy(tags = record.tags.toSet()))
     }
 
     @Synchronized
     fun search(query: String, limit: Int = 5): List<KnowledgeHit> {
-        if (limit <= 0 || documents.isEmpty()) return emptyList()
+        if (limit <= 0 || documents.isEmpty() || query.length > MAX_QUERY_CHARS) return emptyList()
         val terms = tokenize(query).toSet()
         if (terms.isEmpty()) return emptyList()
         val corpus = documents.map { tokenize(it.title + " " + it.body + " " + it.tags.joinToString(" ")) }
@@ -185,11 +207,21 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
             }
             KnowledgeHit(record, score)
         }
-        return scored.filter { it.score > 0.0 }.sortedByDescending { it.score }.take(limit)
+        return scored.filter { it.score > 0.0 }.sortedByDescending { it.score }.take(limit.coerceAtMost(MAX_RESULTS))
     }
 
     private fun tokenize(value: String): List<String> =
-        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }
+        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .asSequence().filter { it.length > 1 }.take(MAX_QUERY_TOKENS).toList()
+
+    companion object {
+        const val MAX_RECORDS = 256
+        const val MAX_BODY_CHARS = 4_096
+        const val MAX_TAGS = 32
+        const val MAX_QUERY_CHARS = 512
+        const val MAX_QUERY_TOKENS = 128
+        const val MAX_RESULTS = 10
+    }
 }
 
 class LocalProviderRegistry {
@@ -197,7 +229,10 @@ class LocalProviderRegistry {
 
     @Synchronized
     fun register(provider: ProviderDescriptor) {
-        entries[provider.id] = provider
+        require(provider.id.isNotBlank() && provider.id.length <= 96)
+        require(provider.capabilities.size <= 32 && provider.capabilities.all { it.isNotBlank() && it.length <= 64 })
+        require(provider.maxInputBytes in 1..1_048_576)
+        entries[provider.id] = provider.copy(capabilities = provider.capabilities.toSet())
     }
 
     @Synchronized
@@ -225,12 +260,13 @@ class BoundedTaskQueue(private val capacity: Int = 32) {
         compareByDescending<QueuedTask> { it.task.priority }.thenBy { it.sequence }
     )
     private val knownIds = HashSet<String>()
-    private val cancelledIds = HashSet<String>()
 
-    init { require(capacity > 0) }
+    init { require(capacity in 1..MAX_CAPACITY) }
 
     @Synchronized
     fun offer(task: TaskNode): Boolean {
+        if (task.id.isBlank() || task.id.length > 128 || task.kind.isBlank() || task.kind.length > 64) return false
+        if (task.dependencies.size > MAX_DEPENDENCIES || task.inputRefs.size > MAX_INPUT_REFS) return false
         if (queue.size >= capacity || !knownIds.add(task.id)) return false
         queue.add(QueuedTask(sequence.incrementAndGet(), task))
         return true
@@ -239,10 +275,7 @@ class BoundedTaskQueue(private val capacity: Int = 32) {
     @Synchronized
     fun cancel(taskId: String): Boolean {
         val removed = queue.removeIf { it.task.id == taskId }
-        if (removed) {
-            knownIds.remove(taskId)
-            cancelledIds.add(taskId)
-        }
+        if (removed) knownIds.remove(taskId)
         return removed
     }
 
@@ -250,13 +283,19 @@ class BoundedTaskQueue(private val capacity: Int = 32) {
     fun poll(): TaskNode? {
         val next = queue.poll() ?: return null
         knownIds.remove(next.task.id)
-        return if (next.task.id in cancelledIds) null else next.task
+        return next.task
     }
 
     @Synchronized
     fun size(): Int = queue.size
 
     private data class QueuedTask(val sequence: Long, val task: TaskNode)
+
+    companion object {
+        const val MAX_CAPACITY = 256
+        const val MAX_DEPENDENCIES = 32
+        const val MAX_INPUT_REFS = 64
+    }
 }
 
 private fun String.hasAny(vararg values: String): Boolean = values.any { contains(it) }
