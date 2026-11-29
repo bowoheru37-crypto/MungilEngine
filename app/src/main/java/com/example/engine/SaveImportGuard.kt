@@ -18,7 +18,8 @@ data class SaveImportInspection(
  */
 object SaveImportGuard {
     const val MAX_IMPORT_BYTES = 64 * 1024
-    const val MAX_WORLD_ID_LIST = 256\n    const val MAX_JSON_NESTING_DEPTH = 32
+    const val MAX_WORLD_ID_LIST = 256
+    const val MAX_JSON_NESTING_DEPTH = 32
     private val supportedVersion = Regex("^(6|7)\\.\\d+\\.\\d+$")
     private val parser = Json {
         isLenient = false
@@ -38,7 +39,11 @@ object SaveImportGuard {
             return rejected("Save JSON exceeds the 64 KB import limit.")
         }
 
-        if (!hasSafeNestingDepth(rawJson, MAX_JSON_NESTING_DEPTH)) {\n            return rejected("Save JSON nesting exceeds the safe limit.")\n        }\n\n        val root = runCatching { parser.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+        if (!hasSafeNestingDepth(rawJson, MAX_JSON_NESTING_DEPTH)) {
+            return rejected("Save JSON nesting exceeds the safe limit.")
+        }
+
+        val root = runCatching { parser.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
             ?: return rejected("Save JSON must be a valid object.")
 
         val versionElement = root["version"]
