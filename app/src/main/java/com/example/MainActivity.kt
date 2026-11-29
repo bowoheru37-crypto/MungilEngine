@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import java.io.ByteArrayOutputStream
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -23,6 +24,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.engine.GameShellState
+import com.example.engine.SaveImportGuard
 import com.example.engine.SoundEngine
 import com.example.ui.MainViewModel
 import com.example.ui.screens.GameShellScreen
@@ -54,13 +56,31 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
                 try {
-                    val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                    val text = readBoundedImport(uri)
                     viewModel.showBanner(viewModel.importSaveJson(text))
                 } catch (t: Throwable) {
                     viewModel.showBanner("Import failed: ${t.message}")
                 }
             }
         }
+
+    private fun readBoundedImport(uri: Uri): String {
+        val maxBytes = SaveImportGuard.MAX_IMPORT_BYTES
+        val input = contentResolver.openInputStream(uri) ?: return ""
+        input.use { stream ->
+            val output = ByteArrayOutputStream(8 * 1024)
+            val buffer = ByteArray(4 * 1024)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= maxBytes) { "Selected file exceeds the 64 KB import limit." }
+                output.write(buffer, 0, count)
+            }
+            return String(output.toByteArray(), Charsets.UTF_8)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,7 +94,10 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
-                        Lifecycle.Event.ON_PAUSE -> SoundEngine.suspend()
+                        Lifecycle.Event.ON_PAUSE -> {
+                            viewModel.autoSaveIfPlaying()
+                            SoundEngine.suspend()
+                        }
                         Lifecycle.Event.ON_RESUME -> SoundEngine.resume()
                         else -> Unit
                     }
