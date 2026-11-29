@@ -304,6 +304,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun importSaveJson(rawJson: String): String {
         return try {
             val parsed = storage.parseAndMigrateSave(rawJson, "1")
+            if (!parsed.checksumValid) {
+                return "Import rejected: checksum mismatch. Existing saves were not changed."
+            }
             storage.saveSlotLocal("1", parsed.data)
             _state.update {
                 it.copy(
