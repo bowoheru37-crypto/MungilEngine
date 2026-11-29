@@ -1,8 +1,6 @@
 package com.example.engine
 
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -37,11 +35,25 @@ object SaveImportGuard {
 
         val root = runCatching { Json.parseToJsonElement(rawJson).jsonObject }.getOrNull()
             ?: return rejected("Save JSON must be a valid object.")
-        val version = runCatching { root["version"]?.jsonPrimitive?.content }
-            .getOrNull() ?: "6.1.0"
+        val versionElement = root["version"]
+        val version = if (versionElement == null) {
+            "6.1.0"
+        } else {
+            runCatching { versionElement.jsonPrimitive.content }.getOrNull()
+                ?: return rejected("version must be a string.")
+        }
 
         if (!supportedVersion.matches(version)) {
             return rejected("Unsupported save version: $version")
+        }
+
+        val slotId = runCatching { root["slotId"]?.jsonPrimitive?.content }.getOrNull()
+        if (slotId != null && slotId !in setOf("auto", "1", "2", "3")) {
+            return rejected("Save slot identifier is invalid.")
+        }
+        val title = runCatching { root["gameTitle"]?.jsonPrimitive?.content }.getOrNull()
+        if (title != null && title.length > 128) {
+            return rejected("Game title exceeds the 128 character limit.")
         }
 
         val worldElement = root["worldState"]
@@ -71,7 +83,7 @@ object SaveImportGuard {
             for (field in coordinates) {
                 val element = world[field] ?: continue
                 val number = runCatching { element.jsonPrimitive.content.toFloatOrNull() }.getOrNull()
-                if (number == null || !number.isFinite() || kotlin.math.abs(number) > 1_000_000f) {
+                if (number == null || !number.isFinite() || kotlin.math.abs(number) > 1_000_000f || (field == "time" && number < 0f)) {
                     return rejected("worldState.$field is outside the safe numeric range.")
                 }
             }
