@@ -76,9 +76,11 @@ class StorageRepository(context: Context) {
     )
 
     fun parseAndMigrateSave(rawJson: String, fallbackSlotId: String = "1"): ParsedSaveResult {
+        val inspection = SaveImportGuard.inspect(rawJson)
+        require(inspection.accepted) { inspection.reason }
         val obj = Json.parseToJsonElement(rawJson).jsonObject
-        val ver = obj["version"]?.jsonPrimitive?.content ?: "6.1.0"
-        val migrated = !ver.startsWith("7.")
+        val ver = inspection.version
+        val migrated = ver.startsWith("6.")
         if (migrated) {
             val chapter = (obj["chapter"]?.jsonPrimitive?.intOrNull ?: obj["level"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 3)
             val hp = (obj["hp"]?.jsonPrimitive?.intOrNull ?: 100).coerceIn(0, 100)
@@ -116,7 +118,9 @@ class StorageRepository(context: Context) {
     }
 
     fun saveSlotLocal(slotId: String, payload: SaveSlotData): Pair<Boolean, Int> {
+        require(slotId in setOf("auto", "1", "2", "3")) { "Invalid save slot." }
         val text = json.encodeToString(payload)
+        require(text.encodeToByteArray().size <= SaveImportGuard.MAX_IMPORT_BYTES) { "Save payload exceeds the 64 KB limit." }
         prefs.edit().putString("$KEY_SAVE_PREFIX$slotId", text).apply()
         return true to text.encodeToByteArray().size
     }
@@ -124,7 +128,7 @@ class StorageRepository(context: Context) {
     fun loadSlotLocal(slotId: String): ParsedSaveResult? {
         val raw = prefs.getString("$KEY_SAVE_PREFIX$slotId", null) ?: return null
         return try {
-            parseAndMigrateSave(raw, slotId)
+            parseAndMigrateSave(raw, slotId).takeIf { it.checksumValid }
         } catch (_: Throwable) {
             null
         }
