@@ -256,6 +256,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun autoSaveIfPlaying(): Boolean {
+        val shell = _state.value.shellState
+        if (shell != GameShellState.PLAYING && shell != GameShellState.PAUSED) return false
+        return saveProgress("auto").first
+    }
+
     fun saveProgress(slotId: String): Pair<Boolean, Int> {
         val cur = _state.value
         val ws = GameSimulation.extractWorldSaveProgress(activeWorld)
@@ -304,6 +310,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun importSaveJson(rawJson: String): String {
         return try {
             val parsed = storage.parseAndMigrateSave(rawJson, "1")
+            if (!parsed.checksumValid) {
+                return "Import rejected: checksum mismatch. Existing saves were not changed."
+            }
             storage.saveSlotLocal("1", parsed.data)
             _state.update {
                 it.copy(

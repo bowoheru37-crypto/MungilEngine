@@ -6,6 +6,32 @@ import org.junit.Test
 
 class EngineRulesTest {
     @Test
+    fun `save import guard rejects oversized unsupported and abusive payloads`() {
+        val validLegacy = SaveImportGuard.inspect("""{"version":"6.1.0","chapter":1}""")
+        assertTrue(validLegacy.accepted)
+
+        val unsupported = SaveImportGuard.inspect("""{"version":"99.0.0"}""")
+        assertFalse(unsupported.accepted)
+
+        val padding = "x".repeat(65 * 1024)
+        val oversized = SaveImportGuard.inspect(
+            """{"version":"7.0.0","padding":"$padding"}"""
+        )
+        assertFalse(oversized.accepted)
+
+        val tooManyIds = (0..SaveImportGuard.MAX_WORLD_ID_LIST).joinToString(",")
+        val abusiveWorld = SaveImportGuard.inspect(
+            """{"version":"7.0.0","worldState":{"collectedCoins":[$tooManyIds]}}"""
+        )
+        assertFalse(abusiveWorld.accepted)
+
+        val invalidCoordinate = SaveImportGuard.inspect(
+            """{"version":"7.0.0","worldState":{"playerX":"NaN"}}"""
+        )
+        assertFalse(invalidCoordinate.accepted)
+    }
+
+    @Test
     fun `three level simulation unlocks gate and defeats boss kala`() {
         val w1 = GameSimulation.createLevelWorld(1)
         assertEquals(2, w1.shards.size)
