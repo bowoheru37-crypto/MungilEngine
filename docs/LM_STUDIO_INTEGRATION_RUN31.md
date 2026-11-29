@@ -1,6 +1,6 @@
 # MUNGIL Engine — LM Studio Provider Integration (Run31 / WP1)
 
-Status: adapter source and focused tests added on `feature/run31-lmstudio-provider`. Build/CI and device verification are pending.
+Status: merged to `main` in commit `e374e79e08f989640a758f53345a1658983216b7`. GitHub Actions run `46292217912` passed JVM tests, debug APK assembly, and artifact upload. Live server and physical-device verification remain pending.
 
 ## Decision
 
