@@ -82,9 +82,9 @@ class GamePromptAnalyzer {
         val genre = choose(normalized, genres)
         val perspective = choose(normalized, perspectives)
         val visual = choose(normalized, visualStyles)
-        val audio = choose(normalized, audioStyles)
-        val mobile = containsAny(normalized, listOf("android", "mobile", "smartphone", "phone", "ponsel", "hp", "handphone", "tablet"))
-        val desktop = containsAny(normalized, listOf("desktop", "pc game", "computer", "browser", "web game", "keyboard"))
+        val audio = choose(normalized, audioStyles, allowNegated = true)
+        val mobile = containsPositiveAny(normalized, listOf("android", "mobile", "smartphone", "phone", "ponsel", "hp", "handphone", "tablet"))
+        val desktop = containsPositiveAny(normalized, listOf("desktop", "pc game", "computer", "browser", "web game", "keyboard"))
         val platform = when {
             mobile -> "mobile"
             desktop -> "browser"
@@ -92,9 +92,9 @@ class GamePromptAnalyzer {
         }
 
         val controls = buildList {
-            if (containsAny(normalized, listOf("touch", "tap", "swipe", "drag", "sentuh", "ketuk", "geser"))) add("touch")
-            if (containsAny(normalized, listOf("keyboard", "key board", "wasd", "arrow keys", "tombol panah", "papan ketik"))) add("keyboard")
-            if (containsAny(normalized, listOf("gamepad", "controller", "joystick", "kontroler"))) add("gamepad")
+            if (containsPositiveAny(normalized, listOf("touch", "tap", "swipe", "drag", "sentuh", "ketuk", "geser"))) add("touch")
+            if (containsPositiveAny(normalized, listOf("keyboard", "key board", "wasd", "arrow keys", "tombol panah", "papan ketik"))) add("keyboard")
+            if (containsPositiveAny(normalized, listOf("gamepad", "controller", "joystick", "kontroler"))) add("gamepad")
             if (isEmpty()) add(if (platform == "mobile") "touch" else "keyboard")
         }.distinct()
 
@@ -110,7 +110,7 @@ class GamePromptAnalyzer {
             "progression" to listOf("level", "stage", "chapter", "upgrade", "progression", "tingkat", "bab"),
             "resource-management" to listOf("resource", "inventory", "manage resources", "sumber daya", "inventaris")
         )
-        val mechanics = mechanicTerms.filterValues { words -> containsAny(normalized, words) }.keys.toList()
+        val mechanics = mechanicTerms.filterValues { words -> containsPositiveAny(normalized, words) }.keys.toList()
             .ifEmpty { listOf("movement", "objective", "progression") }
 
         val title = raw.split(Regex("\\s+")).take(5).joinToString(" ")
@@ -177,11 +177,11 @@ class GamePromptAnalyzer {
         )
     }
 
-    private fun choose(text: String, catalog: Map<String, List<String>>): Match? {
+    private fun choose(text: String, catalog: Map<String, List<String>>, allowNegated: Boolean = false): Match? {
         var best: Match? = null
         catalog.forEach { (value, aliases) ->
             aliases.forEach { alias ->
-                if (containsPhrase(text, alias)) {
+                if (if (allowNegated) containsPhrase(text, alias) else containsPositivePhrase(text, alias)) {
                     val candidate = Match(value, alias, if (alias.length >= 8) 0.92 else 0.82)
                     if (best == null || candidate.phrase.length > best!!.phrase.length) best = candidate
                 }
