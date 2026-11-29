@@ -53,6 +53,17 @@ object AiMcpAgent {
         val spec = localAiCore.parsePrompt(prompt)
         return spec to localAiCore.plan(spec)
     }
+
+    /** Optional hybrid path for Qolbu/Studio callers; Tier 0 remains authoritative. */
+    suspend fun analyzeGamePromptHybrid(
+        prompt: String,
+        provider: StructuredAiProvider? = null,
+        enableModelEnhancement: Boolean = false
+    ): HybridGamePlanResult = HybridGamePlanner(localAiCore).createPlan(
+        prompt = prompt,
+        provider = provider,
+        enableModelEnhancement = enableModelEnhancement
+    )
     val TUTORIAL_STEPS: List<TutorialStep> = listOf(
         TutorialStep(1, "Pilih Chapter & Genre", "Pilih Desa Fajar, Jembatan Badai, Menara Kala, atau 16 genre di tab Play.", StudioTab.PLAY),
         TutorialStep(2, "Atur Tombol Sentuh", "Sesuaikan ukuran tombol >=48dp & layout D-Pad untuk jempol Itel A70.", StudioTab.CONTROLS),
