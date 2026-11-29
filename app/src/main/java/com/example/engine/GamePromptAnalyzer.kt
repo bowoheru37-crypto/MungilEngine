@@ -190,13 +190,29 @@ class GamePromptAnalyzer {
         return best
     }
 
-    private fun containsAny(text: String, values: List<String>): Boolean = values.any { containsPhrase(text, it) }
+    private fun containsAny(text: String, values: List<String>): Boolean =
+        values.any { containsPhrase(text, it) }
 
-    private fun containsPhrase(text: String, phrase: String): Boolean {
+    private fun containsPositiveAny(text: String, values: List<String>): Boolean =
+        values.any { containsPositivePhrase(text, it) }
+
+    private fun containsPositivePhrase(text: String, phrase: String): Boolean {
         val needle = normalize(phrase)
-        val pattern = Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(needle) + "([^\\p{L}\\p{N}]|$)")
-        return pattern.containsMatchIn(text)
+        val padded = " $text "
+        var from = 0
+        while (true) {
+            val index = padded.indexOf(" $needle ", from)
+            if (index < 0) return false
+            val prefix = padded.substring(0, index + 1).takeLast(32)
+            val negated = Regex("(?:^|\\b)(?:no|not|without|tanpa|jangan|tidak|bukan)(?:\\s+\\w+){0,2}\\s*$")
+                .containsMatchIn(prefix)
+            if (!negated) return true
+            from = index + needle.length + 1
+        }
     }
+
+    private fun containsPhrase(text: String, phrase: String): Boolean =
+        " $text ".contains(" ${normalize(phrase)} ")
 
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
