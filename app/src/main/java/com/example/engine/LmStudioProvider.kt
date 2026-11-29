@@ -97,7 +97,16 @@ data class LmStudioMessage(val role: String, val content: String) {
     }
 }
 
-interface StructuredAiProvider {\n    override suspend fun completeStructured(\n        messages: List<LmStudioMessage>,\n        schemaName: String,\n        schema: JsonObject,\n        maxTokens: Int = 768\n    ): JsonElement\n}\n\nclass LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvider {
+interface StructuredAiProvider {
+    suspend fun completeStructured(
+        messages: List<LmStudioMessage>,
+        schemaName: String,
+        schema: JsonObject,
+        maxTokens: Int = 768
+    ): JsonElement
+}
+
+class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvider {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** A provider descriptor is READY only after a successful probe. */
@@ -155,7 +164,7 @@ interface StructuredAiProvider {\n    override suspend fun completeStructured(\n
     }
 
     /** Requests JSON-schema output. The model must support structured output. */
-    suspend fun completeStructured(
+    override suspend fun completeStructured(
         messages: List<LmStudioMessage>,
         schemaName: String,
         schema: JsonObject,
