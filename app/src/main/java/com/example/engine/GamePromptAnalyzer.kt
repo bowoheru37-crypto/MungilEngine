@@ -110,7 +110,7 @@ class GamePromptAnalyzer {
             "progression" to listOf("level", "stage", "chapter", "upgrade", "progression", "tingkat", "bab"),
             "resource-management" to listOf("resource", "inventory", "manage resources", "sumber daya", "inventaris")
         )
-        val mechanics = mechanicTerms.filterValues { words -> containsAny(normalized, words) }.keys
+        val mechanics = mechanicTerms.filterValues { words -> containsAny(normalized, words) }.keys.toList()
             .ifEmpty { listOf("movement", "objective", "progression") }
 
         val title = raw.split(Regex("\\s+")).take(5).joinToString(" ")
