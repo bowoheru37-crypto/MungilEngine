@@ -18,12 +18,11 @@ data class SaveImportInspection(
  */
 object SaveImportGuard {
     const val MAX_IMPORT_BYTES = 64 * 1024
-    const val MAX_WORLD_ID_LIST = 256
+    const val MAX_WORLD_ID_LIST = 256\n    const val MAX_JSON_NESTING_DEPTH = 32
     private val supportedVersion = Regex("^(6|7)\\.\\d+\\.\\d+$")
     private val parser = Json {
         isLenient = false
         allowSpecialFloatingPointValues = false
-        maxNestingDepth = 32
     }
     private val idLists = listOf(
         "collectedShards",
@@ -39,7 +38,7 @@ object SaveImportGuard {
             return rejected("Save JSON exceeds the 64 KB import limit.")
         }
 
-        val root = runCatching { parser.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+        if (!hasSafeNestingDepth(rawJson, MAX_JSON_NESTING_DEPTH)) {\n            return rejected("Save JSON nesting exceeds the safe limit.")\n        }\n\n        val root = runCatching { parser.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
             ?: return rejected("Save JSON must be a valid object.")
 
         val versionElement = root["version"]
@@ -135,6 +134,34 @@ object SaveImportGuard {
         }
 
         return SaveImportInspection(true, "Save JSON passed bounded structural checks.", version)
+    }
+
+    private fun hasSafeNestingDepth(value: String, maximum: Int): Boolean {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (character in value) {
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    character == '\\\\' -> escaped = true
+                    character == '"' -> inString = false
+                }
+                continue
+            }
+            when (character) {
+                '"' -> inString = true
+                '{', '[' -> {
+                    depth++
+                    if (depth > maximum) return false
+                }
+                '}', ']' -> {
+                    depth--
+                    if (depth < 0) return false
+                }
+            }
+        }
+        return !inString && !escaped && depth == 0
     }
 
     private fun rejected(reason: String) =
