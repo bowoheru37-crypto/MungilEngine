@@ -210,6 +210,9 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
         return scored.filter { it.score > 0.0 }.sortedByDescending { it.score }.take(limit.coerceAtMost(MAX_RESULTS))
     }
 
+    @Synchronized
+    fun size(): Int = documents.size
+
     private fun tokenize(value: String): List<String> =
         value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
             .asSequence().filter { it.length > 1 }.take(MAX_QUERY_TOKENS).toList()
