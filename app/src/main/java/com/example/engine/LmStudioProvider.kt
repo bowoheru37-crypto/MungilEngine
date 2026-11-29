@@ -42,7 +42,7 @@ data class LmStudioConfig(
         require(connectTimeoutMs in 500..120_000) { "Connect timeout is outside the allowed range." }
         require(readTimeoutMs in 500..120_000) { "Read timeout is outside the allowed range." }
         require(maxResponseBytes in 1_024..4_194_304) { "Response limit is outside the allowed range." }
-        require(apiToken == null || (apiToken.length <= 4_096 && apiToken.none { it == '\\n' || it == '\\r' })) {
+        require(apiToken == null || (apiToken.length <= 4_096 && apiToken.none { it.code == 10 || it.code == 13 })) {
             "LM Studio API token is invalid."
         }
         validateBaseUrl(baseUrl, allowInsecurePrivateNetwork)
