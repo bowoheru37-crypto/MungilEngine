@@ -3,6 +3,7 @@ package com.example.engine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,6 +24,13 @@ class LocalAiCoreTest {
     }
 
     @Test
+    fun rejectsOversizedPromptBeforeBuildingDerivedFacts() {
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalAiCore().parsePrompt("x".repeat(LocalAiCore.MAX_PROMPT_CHARS + 1))
+        }
+    }
+
+    @Test
     fun retrievesRelevantKnowledgeWithoutEmbeddings() {
         val index = LightweightKnowledgeIndex(
             listOf(
@@ -35,14 +43,24 @@ class LocalAiCoreTest {
     }
 
     @Test
+    fun knowledgeIndexCapsRecordsAndRejectsOversizedDocuments() {
+        val index = LightweightKnowledgeIndex()
+        repeat(LightweightKnowledgeIndex.MAX_RECORDS + 10) { i ->
+            index.add(KnowledgeRecord("record-$i", "test", "Title $i", "bounded body"))
+        }
+        assertEquals(LightweightKnowledgeIndex.MAX_RECORDS, index.size())
+        assertThrows(IllegalArgumentException::class.java) {
+            index.add(KnowledgeRecord("too-large", "test", "Title", "x".repeat(LightweightKnowledgeIndex.MAX_BODY_CHARS + 1)))
+        }
+    }
+
+    @Test
     fun selectsReadyLocalProviderBeforeMeteredProvider() {
         val registry = LocalProviderRegistry()
         registry.register(ProviderDescriptor("cloud", setOf("plan"), ProviderState.READY, false, true))
         registry.register(ProviderDescriptor("local", setOf("plan"), ProviderState.READY, true, false))
         assertEquals("local", registry.select("plan")?.id)
-        assertEquals("cloud", registry.select("plan", allowMetered = true)?.let {
-            if (it.id == "local") registry.list().first { p -> p.id == "cloud" }.id else it.id
-        } ?: "cloud")
+        assertEquals("local", registry.select("plan", allowMetered = true)?.id)
     }
 
     @Test
@@ -55,6 +73,16 @@ class LocalAiCoreTest {
         assertEquals("high", queue.poll()?.id)
         assertEquals("low", queue.poll()?.id)
         assertNull(queue.poll())
+    }
+
+    @Test
+    fun cancelledTaskIdCanBeSafelyReused() {
+        val queue = BoundedTaskQueue(2)
+        assertTrue(queue.offer(TaskNode("reusable", "old", 1)))
+        assertTrue(queue.cancel("reusable"))
+        assertTrue(queue.offer(TaskNode("reusable", "new", 9)))
+        assertEquals("new", queue.poll()?.kind)
+        assertEquals(0, queue.size())
     }
 
     @Test
