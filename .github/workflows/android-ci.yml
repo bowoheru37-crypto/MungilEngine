@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      - "fix/**"
+      - "feature/**"
   pull_request:
     branches:
       - main
@@ -47,3 +49,11 @@ jobs:
 
       - name: Assemble debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mungil-engine-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
