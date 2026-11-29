@@ -13,3 +13,11 @@ Open in Android Studio or build with Gradle (`compileSdk = 36`, `minSdk = 24`, K
 gradle assembleDebug
 gradle :app:testDebugUnitTest
 ```
+
+
+## Run29 / Run30 integration status
+
+- Run29: local AI input/index/queue bounds, save-import validation, standard debug signing, and Android CI artifact publication.
+- Run30: the offline Tier 0 prompt parser and seven-stage task planner are connected to the Qolbu game-prompt flow.
+- MCP registry: 7 of 16 listed actions currently have concrete local handlers. The UI labels implemented actions as READY and planned actions as PLANNED; planned actions are disabled rather than falsely reporting success.
+- CI produces a debug APK artifact for verification. This is not a signed production release.

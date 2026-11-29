@@ -207,10 +207,18 @@ fun StudioAgentTab(
                                 Text(tool.name, style = MaterialTheme.typography.titleSmall)
                                 Text(tool.desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            FilledTonalButton(
-                                onClick = { viewModel.executeLocalMcpTool(tool.id) },
-                                modifier = Modifier.minimumInteractiveComponentSize().testTag("mcp_run_${tool.id}")
-                            ) { Text("Run") }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    if (AiMcpAgent.isToolImplemented(tool.id)) "READY" else "PLANNED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (AiMcpAgent.isToolImplemented(tool.id)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FilledTonalButton(
+                                    onClick = { viewModel.executeLocalMcpTool(tool.id) },
+                                    enabled = AiMcpAgent.isToolImplemented(tool.id),
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("mcp_run_${tool.id}")
+                                ) { Text(if (AiMcpAgent.isToolImplemented(tool.id)) "Run" else "Soon") }
+                            }
                         }
                     }
                 }

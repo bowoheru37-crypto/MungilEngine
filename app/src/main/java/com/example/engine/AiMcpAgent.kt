@@ -39,6 +39,20 @@ data class AgentChatMessage(
 )
 
 object AiMcpAgent {
+    private val localAiCore = LocalAiCore()
+
+    /** Seven local bridge actions currently have concrete handlers in MainViewModel. */
+    val IMPLEMENTED_MCP_TOOL_IDS: Set<String> = setOf(
+        "list_tools", "spawn_entity", "validate_game",
+        "export_game", "play_ai", "co_play_ai", "vs_ai"
+    )
+
+    fun isToolImplemented(toolId: String): Boolean = toolId in IMPLEMENTED_MCP_TOOL_IDS
+
+    fun analyzeGamePrompt(prompt: String): Pair<GameSpec, List<TaskNode>> {
+        val spec = localAiCore.parsePrompt(prompt)
+        return spec to localAiCore.plan(spec)
+    }
     val TUTORIAL_STEPS: List<TutorialStep> = listOf(
         TutorialStep(1, "Pilih Chapter & Genre", "Pilih Desa Fajar, Jembatan Badai, Menara Kala, atau 16 genre di tab Play.", StudioTab.PLAY),
         TutorialStep(2, "Atur Tombol Sentuh", "Sesuaikan ukuran tombol >=48dp & layout D-Pad untuk jempol Itel A70.", StudioTab.CONTROLS),
@@ -152,13 +166,14 @@ object AiMcpAgent {
     ): Triple<String, String, StudioTab?> {
         val q = prompt.lowercase()
         return when {
-            q.contains("buatkan") || q.contains("create") || q.contains("isometric") || q.contains("raycast") -> {
-                val isIso = q.contains("isometric") || q.contains("iso")
-                val isRay = q.contains("raycast") || q.contains("fps")
+            q.contains("buatkan") || q.contains("buat game") || q.contains("create") || q.contains("isometric") || q.contains("raycast") -> {
+                val (spec, plan) = analyzeGamePrompt(prompt)
+                val isIso = spec.perspective == "isometric"
+                val isRay = spec.perspective == "first-person" || q.contains("raycast") || q.contains("fps")
                 val title = when {
-                    isIso -> "Isometric Light Quest"
-                    isRay -> "Raycast Kala Dungeon"
-                    else -> "Cyber Guardian Quest"
+                    isIso -> "Isometric ${spec.genre.replaceFirstChar { it.uppercase() }} Quest"
+                    isRay -> "Raycast ${spec.genre.replaceFirstChar { it.uppercase() }} Quest"
+                    else -> "${spec.genre.replaceFirstChar { it.uppercase() }} Starter Game"
                 }
                 onSetGameName(title)
                 onSwitchConnector(when {
@@ -167,7 +182,11 @@ object AiMcpAgent {
                     else -> PerspectiveConnectorId.PARALLAX_2_5D
                 })
                 onSwitchAiMode(AiPlayMode.COOP)
-                Triple("Game baru \"$title\" disiapkan dengan perspektif optimal + Luma AI Co-Op aktif!", "mcp.create_game_project", StudioTab.PLAY)
+                Triple(
+                    "Local AI Tier 0 menganalisis prompt tanpa jaringan. Genre: ${spec.genre}; platform: ${spec.platform}; perspektif: ${spec.perspective}; visual: ${spec.visualStyle}; kontrol: ${spec.controls.joinToString()}; mekanik: ${spec.mechanics.joinToString()}. Rencana build: ${plan.size} tahap. Blueprint sudah disiapkan; generator runtime masih tahap integrasi.",
+                    "local_ai.parse_prompt",
+                    StudioTab.PLAY
+                )
             }
             q.contains("pandu") || q.contains("boss") || q.contains("menang") -> {
                 val guide = when (activeLevel) {

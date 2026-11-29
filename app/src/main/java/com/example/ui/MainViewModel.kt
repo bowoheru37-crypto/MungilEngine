@@ -363,7 +363,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun executeLocalMcpTool(toolId: String) {
         val logLine = when (toolId) {
-            "list_tools" -> "[MCP] 16 active local tools: ${AiMcpAgent.LOCAL_MCP_TOOLS.joinToString { it.name }}"
+            "list_tools" -> "[MCP] ${AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size}/${AiMcpAgent.LOCAL_MCP_TOOLS.size} tools implemented; remaining tools are planned and disabled."
             "validate_game" -> {
                 val report = QolbuCore.runQolbu8StageAudit(_state.value.hud.drawCalls, _state.value.hud.heapMb)
                 "[MCP] Qolbu 8-Stage Audit: passed=${report.allPassed} (${report.fuzzBlockedCount}/${report.fuzzEventsTested} fuzz blocked)"
@@ -389,7 +389,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update { it.copy(studioTab = StudioTab.EXPORT) }
                 "[MCP] Switched to Export & APK Build Pack tab."
             }
-            else -> "[MCP] Executed tool '$toolId' on local bridge."
+            else -> "[MCP] Tool '$toolId' is not implemented yet. No action was executed."
         }
         _state.update { it.copy(mcpLogs = (listOf(logLine) + it.mcpLogs).take(14)) }
     }
