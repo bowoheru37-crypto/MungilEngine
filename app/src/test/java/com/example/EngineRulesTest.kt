@@ -130,4 +130,35 @@ class EngineRulesTest {
         val bp = MeshAndBlueprintGenerators.generateCompleteGameBlueprint(321, "Isometric Quest")
         assertTrue(bp.budgetReport.passesA70)
     }
+
+    @Test
+    fun `save import guard rejects malformed known field types and deep nesting`() {
+        val malformedSlot = SaveImportGuard.inspect("""{"version":"7.0.0","slotId":{}}""")
+        assertFalse(malformedSlot.accepted)
+
+        val malformedCoins = SaveImportGuard.inspect(
+            """{"version":"7.0.0","worldState":{"collectedCoins":["1"]}}"""
+        )
+        assertFalse(malformedCoins.accepted)
+
+        val malformedCoordinate = SaveImportGuard.inspect(
+            """{"version":"7.0.0","worldState":{"playerX":{"value":1}}}"""
+        )
+        assertFalse(malformedCoordinate.accepted)
+
+        val malformedFacing = SaveImportGuard.inspect(
+            """{"version":"7.0.0","worldState":{"facing":"1"}}"""
+        )
+        assertFalse(malformedFacing.accepted)
+
+        val numericVersion = SaveImportGuard.inspect("""{"version":7}""")
+        assertFalse(numericVersion.accepted)
+
+        val nested = "[".repeat(40) + "0" + "]".repeat(40)
+        val excessiveDepth = SaveImportGuard.inspect(
+            """{"version":"7.0.0","worldState":{"extra":$nested}}"""
+        )
+        assertFalse(excessiveDepth.accepted)
+    }
+
 }
