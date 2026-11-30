@@ -10482,6 +10482,504 @@
           "sha256": "5451c22b17e7d8408674909b3d231f0ae4a4d017b740491ce7df008d961a7eee"
         }
       ]
+    },
+    {
+      "archive": "archive-import/T3D-Engine-itelA70-LowRAM-Release-APK/packages/T3D-Engine-SketchwarePro-V7.0.0-Source.zip",
+      "archive_sha256": "5d750b4372ab12c34b1e3b960d1519b4e5a60c1748eab152555af1d2c3c5f85a",
+      "output_dir": "archive-import/T3D-Engine-itelA70-LowRAM-Release-APK/packages/T3D-Engine-SketchwarePro-V7.0.0-Source",
+      "files": 13,
+      "uncompressed_bytes": 50568,
+      "entries": [
+        {
+          "path": "sketchware_pro_project/README_SKETCHWARE_PRO.md",
+          "size": 2361,
+          "sha256": "366673d3ae9533ea3a547df30ddce193c5579b43c66b2b2e361423713d6dcb4e"
+        },
+        {
+          "path": "sketchware_pro_project/AndroidManifest.xml",
+          "size": 966,
+          "sha256": "e6a8bcfa1c82e0b4d7a936523b6ed6cd4b35b5970fba8cf463b32912e60456ff"
+        },
+        {
+          "path": "sketchware_pro_project/project_config.json",
+          "size": 621,
+          "sha256": "4cf699cb33d0a1f8438e5e5761c22060985fd9997a68b05716d61ce6d89ebfd9"
+        },
+        {
+          "path": "sketchware_pro_project/src/com/t3d/sketchware/MainActivity.java",
+          "size": 7597,
+          "sha256": "836cd76793d63bed594223f2733046f823dedfbf1e2376f4f488d22435264d14"
+        },
+        {
+          "path": "sketchware_pro_project/src/com/t3d/sketchware/engine/T3DMathPool.java",
+          "size": 6235,
+          "sha256": "1faa682aa695eeeb71c7754c2141151fa7f14958b0d0730e216481b86a4c62a0"
+        },
+        {
+          "path": "sketchware_pro_project/src/com/t3d/sketchware/engine/T3DMeshFactory.java",
+          "size": 6493,
+          "sha256": "ba8a2c55c8bc56cfe98f91d6acad0f948f563d5ac596be421599732e699dad44"
+        },
+        {
+          "path": "sketchware_pro_project/src/com/t3d/sketchware/engine/T3DEntity.java",
+          "size": 2269,
+          "sha256": "764020a7504309de56f5e04827de30ccba4791f84ec3e53e574b674f51f50220"
+        },
+        {
+          "path": "sketchware_pro_project/src/com/t3d/sketchware/engine/T3DEngineCore.java",
+          "size": 9739,
+          "sha256": "1148acecb8cb17f78af2097033ca6ad0310d18059d4fb96fca974f4028991651"
+        },
+        {
+          "path": "sketchware_pro_project/src/com/t3d/sketchware/engine/T3DSurfaceView.java",
+          "size": 9184,
+          "sha256": "07c4f3bb6cd19ee9c2a57526aded979afc4d1a02515d15494c87e4cd488b07a7"
+        },
+        {
+          "path": "sketchware_pro_project/res/values/styles.xml",
+          "size": 298,
+          "sha256": "b4daa1ef005c3b3463bdb8ec145ddfa3677bd398718930223080fe394b7f13f9"
+        },
+        {
+          "path": "sketchware_pro_project/res/values/colors.xml",
+          "size": 482,
+          "sha256": "179f6c2a9550069b72f9775537a3f7a5aeeed596621bb5fb8439f8ef84b889e1"
+        },
+        {
+          "path": "sketchware_pro_project/res/values/strings.xml",
+          "size": 410,
+          "sha256": "74dfda67b7021b524a09b683c37dd38384943a9fc735dff7cfa8519b91286695"
+        },
+        {
+          "path": "sketchware_pro_project/res/layout/main.xml",
+          "size": 3913,
+          "sha256": "67e933beef77172834f8224a8e66dea67a9d1170a6f95c00bb700b78d140fdea"
+        }
+      ]
+    },
+    {
+      "archive": "archive-import/aetherfall-itel-a70-optimized/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip",
+      "archive_sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743",
+      "output_dir": "archive-import/aetherfall-itel-a70-optimized/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1",
+      "files": 10,
+      "uncompressed_bytes": 14815,
+      "entries": [
+        {
+          "path": "01_light_beyond_the_veil.mid",
+          "size": 1432,
+          "sha256": "cb0d04a6ecd53e4519491d6f5f48593df558a518d7c206a6f1373f676f15d437"
+        },
+        {
+          "path": "02_a_thousand_silent_stars.mid",
+          "size": 1503,
+          "sha256": "ffaaf56f1e940f83ef6e906dd81e5b8720fef9c18a69834b1c42e914edee061a"
+        },
+        {
+          "path": "03_where_the_heart_finds_quiet.mid",
+          "size": 1438,
+          "sha256": "064edc3f45fc6ddb2f8ca3ecac17c2ff0d272ed5f400eb14b4323d4d027637c7"
+        },
+        {
+          "path": "04_faith_beyond_the_visible.mid",
+          "size": 1496,
+          "sha256": "7063f5c180a1bedad3b1579f97c7d8352e1cba6f90ab3966e8a3d6a6715ce5d9"
+        },
+        {
+          "path": "05_the_light_we_walk_by.mid",
+          "size": 1516,
+          "sha256": "6f69195868b24ae3de34b9c302eec79340a36361c006b85d066b1812e155ef0d"
+        },
+        {
+          "path": "06_in_every_horizon.mid",
+          "size": 1512,
+          "sha256": "721f1aa55f48b20655c4ce66acbfe27d9377cbb8d1b69d0d651ff1cbd287794e"
+        },
+        {
+          "path": "07_the_earth_within_us.mid",
+          "size": 1483,
+          "sha256": "39168df8894a13e1881ede93332ef94bdebc702bca9e3f9eda7e0c50060b7043"
+        },
+        {
+          "path": "08_when_morning_finds_the_night.mid",
+          "size": 1439,
+          "sha256": "8db4400a7a114f2638a685955fb856352c5b776b55cfcb0b20c7a145bc227c3b"
+        },
+        {
+          "path": "09_when_truth_arrives.mid",
+          "size": 1514,
+          "sha256": "16206033dedb0f2b67a41640c742811830857dd65fd41513e526b74bda1b2d59"
+        },
+        {
+          "path": "10_light_upon_the_heart.mid",
+          "size": 1482,
+          "sha256": "718d8354e29a3bf116abde184a9f098a95642942b31c0d57c7fd569e6fa5ef0a"
+        }
+      ]
+    },
+    {
+      "archive": "archive-import/grok-workspace-1/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip",
+      "archive_sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743",
+      "output_dir": "archive-import/grok-workspace-1/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1",
+      "files": 10,
+      "uncompressed_bytes": 14815,
+      "entries": [
+        {
+          "path": "01_light_beyond_the_veil.mid",
+          "size": 1432,
+          "sha256": "cb0d04a6ecd53e4519491d6f5f48593df558a518d7c206a6f1373f676f15d437"
+        },
+        {
+          "path": "02_a_thousand_silent_stars.mid",
+          "size": 1503,
+          "sha256": "ffaaf56f1e940f83ef6e906dd81e5b8720fef9c18a69834b1c42e914edee061a"
+        },
+        {
+          "path": "03_where_the_heart_finds_quiet.mid",
+          "size": 1438,
+          "sha256": "064edc3f45fc6ddb2f8ca3ecac17c2ff0d272ed5f400eb14b4323d4d027637c7"
+        },
+        {
+          "path": "04_faith_beyond_the_visible.mid",
+          "size": 1496,
+          "sha256": "7063f5c180a1bedad3b1579f97c7d8352e1cba6f90ab3966e8a3d6a6715ce5d9"
+        },
+        {
+          "path": "05_the_light_we_walk_by.mid",
+          "size": 1516,
+          "sha256": "6f69195868b24ae3de34b9c302eec79340a36361c006b85d066b1812e155ef0d"
+        },
+        {
+          "path": "06_in_every_horizon.mid",
+          "size": 1512,
+          "sha256": "721f1aa55f48b20655c4ce66acbfe27d9377cbb8d1b69d0d651ff1cbd287794e"
+        },
+        {
+          "path": "07_the_earth_within_us.mid",
+          "size": 1483,
+          "sha256": "39168df8894a13e1881ede93332ef94bdebc702bca9e3f9eda7e0c50060b7043"
+        },
+        {
+          "path": "08_when_morning_finds_the_night.mid",
+          "size": 1439,
+          "sha256": "8db4400a7a114f2638a685955fb856352c5b776b55cfcb0b20c7a145bc227c3b"
+        },
+        {
+          "path": "09_when_truth_arrives.mid",
+          "size": 1514,
+          "sha256": "16206033dedb0f2b67a41640c742811830857dd65fd41513e526b74bda1b2d59"
+        },
+        {
+          "path": "10_light_upon_the_heart.mid",
+          "size": 1482,
+          "sha256": "718d8354e29a3bf116abde184a9f098a95642942b31c0d57c7fd569e6fa5ef0a"
+        }
+      ]
+    },
+    {
+      "archive": "archive-import/mungil-ai-game-platform-prototype/mungil-workspace/baseline/mungil-ultimate-agent-kit.zip",
+      "archive_sha256": "d2d0a80c8edef17bbed9c914b5f8cfc9193c2539dec536094bb0c15643ed8eae",
+      "output_dir": "archive-import/mungil-ai-game-platform-prototype/mungil-workspace/baseline/mungil-ultimate-agent-kit",
+      "files": 17,
+      "uncompressed_bytes": 23400,
+      "entries": [
+        {
+          "path": "mungil-ultimate-agent-kit/installers/install-global.sh",
+          "size": 399,
+          "sha256": "efc9146a4f565668bb7c2fd3ce83f8b8467198c4a7059e2bcfdcfba1afc0ae8a"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/installers/install-global.ps1",
+          "size": 408,
+          "sha256": "01f5547fd51d396add304e8b0e0c9b13daea40a903e9ef5d376235862a7c0c41"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/AGENTS.md",
+          "size": 2317,
+          "sha256": "590fce396653cf7090db631fa06e7e391b77487ecd8c47d120d0ac6232c602af"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/skills/mungil-repair/SKILL.md",
+          "size": 849,
+          "sha256": "213fbb5f27191175e87ca963e860a4833545755cf893777dd03c76484d0c2278"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/skills/mungil-ultimate/SKILL.md",
+          "size": 7277,
+          "sha256": "88ed0eb5855b6640207aeb9a4cfc331c26fc23a9eb9debcdbd01e888f8e03c6f"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/skills/mungil-audit/SKILL.md",
+          "size": 944,
+          "sha256": "1bb943fb6b49ee271924d84f0ee4f32fe0439ca82fc70b03e7aaf08944a88d96"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/LICENSE",
+          "size": 836,
+          "sha256": "1d1b221eb838b47c83a40091a651bdc9d1c2735f08e25979bcc9a4a32bac9b53"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/INITIAL_AUDIT.md",
+          "size": 3600,
+          "sha256": "4983f76fae6dfdea0ae84c6233e03e48c925c0d2bfb81de5d66b9c798a4d3adf"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/lead-agent.md",
+          "size": 372,
+          "sha256": "2cc5338bb2c88d01057870bd551e1f9c8b3efd9e36108bf5d8b81fa5cfedbcfb"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/test-engineer.md",
+          "size": 335,
+          "sha256": "18814bf88fef40cc5589d94f7addfe06d291045f7b36292530d75329f27e2b38"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/security-reviewer.md",
+          "size": 433,
+          "sha256": "635a1dc82077aff2db7f917b357302bb82dc65c7c586d8658b5e36f92db6cd26"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/performance-specialist.md",
+          "size": 441,
+          "sha256": "a550b5f99744ffa0bae7b455444e16bbd4f3a3d520f3e4980b7a27ef2615c8d4"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/architecture-reviewer.md",
+          "size": 338,
+          "sha256": "472a10b2212c11dde55618ddbdb352fe102f1cc46c2fa186d04d8ffc5a75262c"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/ux-gameplay-reviewer.md",
+          "size": 321,
+          "sha256": "6765f6684676e46aac482a10bec4e466406f1d7102ead7daae61b74cd5b0f90b"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/README.md",
+          "size": 2385,
+          "sha256": "ad1951a540962356e4e9d7b503f5a3884c8b72db154a921cd809ece703c2c06a"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/templates/quick-start-prompts.md",
+          "size": 1061,
+          "sha256": "73b65fc1990fc4f7600bd9c82df00990f0e6b4ed4055d9ed221c311c4160bb46"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/templates/research-links.md",
+          "size": 1084,
+          "sha256": "8c242baea69572699077ab4315ac605dbb1fb2c57f6f52d1f6cc88d4ce499203"
+        }
+      ]
+    },
+    {
+      "archive": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip",
+      "archive_sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743",
+      "output_dir": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1",
+      "files": 10,
+      "uncompressed_bytes": 14815,
+      "entries": [
+        {
+          "path": "01_light_beyond_the_veil.mid",
+          "size": 1432,
+          "sha256": "cb0d04a6ecd53e4519491d6f5f48593df558a518d7c206a6f1373f676f15d437"
+        },
+        {
+          "path": "02_a_thousand_silent_stars.mid",
+          "size": 1503,
+          "sha256": "ffaaf56f1e940f83ef6e906dd81e5b8720fef9c18a69834b1c42e914edee061a"
+        },
+        {
+          "path": "03_where_the_heart_finds_quiet.mid",
+          "size": 1438,
+          "sha256": "064edc3f45fc6ddb2f8ca3ecac17c2ff0d272ed5f400eb14b4323d4d027637c7"
+        },
+        {
+          "path": "04_faith_beyond_the_visible.mid",
+          "size": 1496,
+          "sha256": "7063f5c180a1bedad3b1579f97c7d8352e1cba6f90ab3966e8a3d6a6715ce5d9"
+        },
+        {
+          "path": "05_the_light_we_walk_by.mid",
+          "size": 1516,
+          "sha256": "6f69195868b24ae3de34b9c302eec79340a36361c006b85d066b1812e155ef0d"
+        },
+        {
+          "path": "06_in_every_horizon.mid",
+          "size": 1512,
+          "sha256": "721f1aa55f48b20655c4ce66acbfe27d9377cbb8d1b69d0d651ff1cbd287794e"
+        },
+        {
+          "path": "07_the_earth_within_us.mid",
+          "size": 1483,
+          "sha256": "39168df8894a13e1881ede93332ef94bdebc702bca9e3f9eda7e0c50060b7043"
+        },
+        {
+          "path": "08_when_morning_finds_the_night.mid",
+          "size": 1439,
+          "sha256": "8db4400a7a114f2638a685955fb856352c5b776b55cfcb0b20c7a145bc227c3b"
+        },
+        {
+          "path": "09_when_truth_arrives.mid",
+          "size": 1514,
+          "sha256": "16206033dedb0f2b67a41640c742811830857dd65fd41513e526b74bda1b2d59"
+        },
+        {
+          "path": "10_light_upon_the_heart.mid",
+          "size": 1482,
+          "sha256": "718d8354e29a3bf116abde184a9f098a95642942b31c0d57c7fd569e6fa5ef0a"
+        }
+      ]
+    },
+    {
+      "archive": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/baseline/mungil-ultimate-agent-kit.zip",
+      "archive_sha256": "d2d0a80c8edef17bbed9c914b5f8cfc9193c2539dec536094bb0c15643ed8eae",
+      "output_dir": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/baseline/mungil-ultimate-agent-kit",
+      "files": 17,
+      "uncompressed_bytes": 23400,
+      "entries": [
+        {
+          "path": "mungil-ultimate-agent-kit/installers/install-global.sh",
+          "size": 399,
+          "sha256": "efc9146a4f565668bb7c2fd3ce83f8b8467198c4a7059e2bcfdcfba1afc0ae8a"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/installers/install-global.ps1",
+          "size": 408,
+          "sha256": "01f5547fd51d396add304e8b0e0c9b13daea40a903e9ef5d376235862a7c0c41"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/AGENTS.md",
+          "size": 2317,
+          "sha256": "590fce396653cf7090db631fa06e7e391b77487ecd8c47d120d0ac6232c602af"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/skills/mungil-repair/SKILL.md",
+          "size": 849,
+          "sha256": "213fbb5f27191175e87ca963e860a4833545755cf893777dd03c76484d0c2278"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/skills/mungil-ultimate/SKILL.md",
+          "size": 7277,
+          "sha256": "88ed0eb5855b6640207aeb9a4cfc331c26fc23a9eb9debcdbd01e888f8e03c6f"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/skills/mungil-audit/SKILL.md",
+          "size": 944,
+          "sha256": "1bb943fb6b49ee271924d84f0ee4f32fe0439ca82fc70b03e7aaf08944a88d96"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/LICENSE",
+          "size": 836,
+          "sha256": "1d1b221eb838b47c83a40091a651bdc9d1c2735f08e25979bcc9a4a32bac9b53"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/INITIAL_AUDIT.md",
+          "size": 3600,
+          "sha256": "4983f76fae6dfdea0ae84c6233e03e48c925c0d2bfb81de5d66b9c798a4d3adf"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/lead-agent.md",
+          "size": 372,
+          "sha256": "2cc5338bb2c88d01057870bd551e1f9c8b3efd9e36108bf5d8b81fa5cfedbcfb"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/test-engineer.md",
+          "size": 335,
+          "sha256": "18814bf88fef40cc5589d94f7addfe06d291045f7b36292530d75329f27e2b38"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/security-reviewer.md",
+          "size": 433,
+          "sha256": "635a1dc82077aff2db7f917b357302bb82dc65c7c586d8658b5e36f92db6cd26"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/performance-specialist.md",
+          "size": 441,
+          "sha256": "a550b5f99744ffa0bae7b455444e16bbd4f3a3d520f3e4980b7a27ef2615c8d4"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/architecture-reviewer.md",
+          "size": 338,
+          "sha256": "472a10b2212c11dde55618ddbdb352fe102f1cc46c2fa186d04d8ffc5a75262c"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/agents/ux-gameplay-reviewer.md",
+          "size": 321,
+          "sha256": "6765f6684676e46aac482a10bec4e466406f1d7102ead7daae61b74cd5b0f90b"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/README.md",
+          "size": 2385,
+          "sha256": "ad1951a540962356e4e9d7b503f5a3884c8b72db154a921cd809ece703c2c06a"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/templates/quick-start-prompts.md",
+          "size": 1061,
+          "sha256": "73b65fc1990fc4f7600bd9c82df00990f0e6b4ed4055d9ed221c311c4160bb46"
+        },
+        {
+          "path": "mungil-ultimate-agent-kit/templates/research-links.md",
+          "size": 1084,
+          "sha256": "8c242baea69572699077ab4315ac605dbb1fb2c57f6f52d1f6cc88d4ce499203"
+        }
+      ]
+    },
+    {
+      "archive": "archive-import/workspace/workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip",
+      "archive_sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743",
+      "output_dir": "archive-import/workspace/workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1",
+      "files": 10,
+      "uncompressed_bytes": 14815,
+      "entries": [
+        {
+          "path": "01_light_beyond_the_veil.mid",
+          "size": 1432,
+          "sha256": "cb0d04a6ecd53e4519491d6f5f48593df558a518d7c206a6f1373f676f15d437"
+        },
+        {
+          "path": "02_a_thousand_silent_stars.mid",
+          "size": 1503,
+          "sha256": "ffaaf56f1e940f83ef6e906dd81e5b8720fef9c18a69834b1c42e914edee061a"
+        },
+        {
+          "path": "03_where_the_heart_finds_quiet.mid",
+          "size": 1438,
+          "sha256": "064edc3f45fc6ddb2f8ca3ecac17c2ff0d272ed5f400eb14b4323d4d027637c7"
+        },
+        {
+          "path": "04_faith_beyond_the_visible.mid",
+          "size": 1496,
+          "sha256": "7063f5c180a1bedad3b1579f97c7d8352e1cba6f90ab3966e8a3d6a6715ce5d9"
+        },
+        {
+          "path": "05_the_light_we_walk_by.mid",
+          "size": 1516,
+          "sha256": "6f69195868b24ae3de34b9c302eec79340a36361c006b85d066b1812e155ef0d"
+        },
+        {
+          "path": "06_in_every_horizon.mid",
+          "size": 1512,
+          "sha256": "721f1aa55f48b20655c4ce66acbfe27d9377cbb8d1b69d0d651ff1cbd287794e"
+        },
+        {
+          "path": "07_the_earth_within_us.mid",
+          "size": 1483,
+          "sha256": "39168df8894a13e1881ede93332ef94bdebc702bca9e3f9eda7e0c50060b7043"
+        },
+        {
+          "path": "08_when_morning_finds_the_night.mid",
+          "size": 1439,
+          "sha256": "8db4400a7a114f2638a685955fb856352c5b776b55cfcb0b20c7a145bc227c3b"
+        },
+        {
+          "path": "09_when_truth_arrives.mid",
+          "size": 1514,
+          "sha256": "16206033dedb0f2b67a41640c742811830857dd65fd41513e526b74bda1b2d59"
+        },
+        {
+          "path": "10_light_upon_the_heart.mid",
+          "size": 1482,
+          "sha256": "718d8354e29a3bf116abde184a9f098a95642942b31c0d57c7fd569e6fa5ef0a"
+        }
+      ]
     }
   ],
   "limits": {
@@ -10489,6 +10987,6 @@
     "file_bytes": 94371840,
     "files": 100000
   },
-  "total_files": 2411,
-  "total_uncompressed_bytes": 183990815
+  "total_files": 2523,
+  "total_uncompressed_bytes": 184147443
 }
