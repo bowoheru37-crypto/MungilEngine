@@ -102,7 +102,7 @@ class LocalAiCoreTest {
             )
         )
         index.add(KnowledgeRecord("same", "render", "New Canvas", "fast low memory renderer"))
-        assertEquals("same", index.search("Canvas low memory") .first().record.id)
+        assertEquals("same", index.search("Canvas low memory").first().record.id)
         assertTrue(index.search("obsolete keyword").isEmpty())
         assertEquals(2, index.size())
     }
@@ -111,12 +111,12 @@ class LocalAiCoreTest {
     fun knowledgeIndexEvictionKeepsDocumentFrequencyConsistent() {
         val index = LightweightKnowledgeIndex()
         repeat(LightweightKnowledgeIndex.MAX_RECORDS) { i ->
-            index.add(KnowledgeRecord("doc-$i", "test", "shared", "shared term $i"))
+            index.add(KnowledgeRecord("doc-$i", "test", "shared", if (i == 0) "common evictedtoken" else "common term $i"))
         }
         index.add(KnowledgeRecord("new", "test", "fresh renderer", "unique render term"))
         assertEquals(LightweightKnowledgeIndex.MAX_RECORDS, index.size())
         assertEquals("new", index.search("unique renderer").first().record.id)
-        assertTrue(index.search("term 0").isEmpty())
+        assertTrue(index.search("evictedtoken").isEmpty())
     }
 
 }
