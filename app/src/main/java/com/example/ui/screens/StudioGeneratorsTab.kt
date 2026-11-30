@@ -32,7 +32,7 @@ fun StudioGeneratorsTab(
     onExportFile: (String, String, ByteArray) -> Unit
 ) {
     var genSubTab by remember { mutableIntStateOf(0) }
-    val subTabNames = listOf("Character & Rig", "3D Mesh", "Sprite & Props", "Music", "SFX & Dub", "Cutscene", "Terrain", "Forge & FSM")
+    val subTabNames = listOf("Character & Rig", "3D Mesh", "Sprite & Props", "Music", "SFX & Dub", "Cutscene", "Terrain", "Forge & FSM", "AI Multimedia")
     val style = remember(state.styleId) { ArtStyles.getStyleSpec(state.styleId) }
 
     LazyColumn(
@@ -301,7 +301,7 @@ fun StudioGeneratorsTab(
                 }
             }
 
-            else -> item {
+            8 -> item { MultimediaAiGeneratorPanel(onExportFile) }\n\n            else -> item {
                 var prompt by remember { mutableStateOf("Cyber Guardian Isometric Boss Quest") }
                 var blueprint by remember { mutableStateOf(MeshAndBlueprintGenerators.generateCompleteGameBlueprint(808, "Cyber Guardian Isometric Boss Quest", state.activeGitHubRepoId)) }
                 var fsmSpec by remember { mutableStateOf(Generators.generateStateMachineSpec(808, "behavior", prompt)) }
