@@ -363,7 +363,7 @@ object SoundEngine {
         var track: AudioTrack? = null
         try {
             val byteSize = sampleCount * 2
-            track = AudioTrack.Builder()
+            val createdTrack = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -380,13 +380,14 @@ object SoundEngine {
                 .setBufferSizeInBytes(byteSize)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
+            track = createdTrack
 
-            if (track.write(pcm, 0, sampleCount) != sampleCount) {
-                track.release()
+            if (createdTrack.write(pcm, 0, sampleCount) != sampleCount) {
+                createdTrack.release()
                 return
             }
-            track.play()
-            val playingTrack = track
+            createdTrack.play()
+            val playingTrack = createdTrack
             scope.launch {
                 delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
                 try {
