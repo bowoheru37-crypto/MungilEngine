@@ -76,6 +76,7 @@ The extracted projects contain Java/GLES2, Kotlin/Android, TypeScript game logic
 - Reduced duplicate save-payload byte-array allocation.
 - Bounded pixel-grid size and stored text length before parsing/persistence.
 - No new runtime dependencies or large assets were added to the active Android source.
+- Removed nullable assertions from LM Studio URL allowlist validation and added regression coverage for private IPv4 boundaries (10/8, 172.16/12, 192.168/16, loopback, link-local, and adjacent public ranges).
 
 ## Validation status
 
