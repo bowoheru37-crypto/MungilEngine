@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026 (Asia/Jakarta)  
 **Base:** `main` at `852f214e6cecd4b42945cb66de9bfcf05d13ca70`  
-**Working branch:** `codex/run53-foundation-hardening`  
+**Working branch:** `codex/run53-foundation-hardening-v2`  
 **Scope:** source-level inspection and portable C99 save-format regression coverage.
 
 ## Verified findings
