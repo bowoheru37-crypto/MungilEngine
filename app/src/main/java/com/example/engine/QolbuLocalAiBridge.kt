@@ -35,8 +35,8 @@ class QolbuLocalAiBridge(
         val runtime = localRuntime ?: return QolbuAiAnswer(deterministic, null, "LocalAiCore")
         return try {
             val coordinator = localCoordinator ?: return QolbuAiAnswer(deterministic, null, "LocalAiCore")
-            val benchmark = coordinator.warmUpAndBenchmark()
-            if (!benchmark.passed) return QolbuAiAnswer(deterministic, null, "LocalAiCore")
+            val benchmarkPassed = coordinator.state == LocalLlmState.READY || coordinator.warmUpAndBenchmark().passed
+            if (!benchmarkPassed) return QolbuAiAnswer(deterministic, null, "LocalAiCore")
             val result = coordinator.generate(
                 LocalLlmRequest(
                     prompt = "Review this game specification and suggest up to three concise improvements. " +
