@@ -49,8 +49,8 @@ MungilStatus mungil_entity_read(const MungilWorld *w,MungilHandle h,MungilEntity
  const MungilEntity *e;if(!out)return MUNGIL_ERR_ARGUMENT;e=resolve_c(w,h);
  if(!e)return MUNGIL_ERR_NOT_FOUND;out->x=e->x;out->y=e->y;out->vx=e->vx;out->vy=e->vy;return MUNGIL_OK;
 }
-MungilStatus mungil_world_step(MungilWorld *w,uint16_t input_bits) {
- size_t i;(void)input_bits;if(!w)return MUNGIL_ERR_ARGUMENT;
+MungilStatus mungil_world_step(MungilWorld *w) {
+ size_t i;if(!w)return MUNGIL_ERR_ARGUMENT;
  for(i=0;i<MUNGIL_MAX_ENTITIES;++i) if(w->entities[i].active) {
   w->entities[i].x=sat_add(w->entities[i].x,w->entities[i].vx);
   w->entities[i].y=sat_add(w->entities[i].y,w->entities[i].vy);
