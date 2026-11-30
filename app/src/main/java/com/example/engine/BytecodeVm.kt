@@ -37,7 +37,7 @@ data class RlePackResult(
 
 object BytecodeVm {
     const val MAX_SOURCE_CHARS = 65_536
-    const val MAX_PROGRAM_WORDS = 4_096
+    const val MAX_PROGRAM_WORDS = 8_192
     const val MAX_VM_STEPS = 4_096
     const val MAX_RLE_UNPACKED_BYTES = 16 * 1024 * 1024
 
