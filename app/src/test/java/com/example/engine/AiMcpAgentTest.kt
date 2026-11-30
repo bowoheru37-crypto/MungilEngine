@@ -51,6 +51,7 @@ class AiMcpAgentTest {
     fun onlyToolsWithConcreteHandlersAreEnabled() {
         assertEquals(16, AiMcpAgent.LOCAL_MCP_TOOLS.size)
         assertEquals(7, AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size)
+        assertEquals("7/16 tools implemented; remaining tools are planned and disabled.", AiMcpAgent.mcpStatusSummary())
         assertTrue(AiMcpAgent.isToolImplemented("validate_game"))
         assertTrue(AiMcpAgent.isToolImplemented("spawn_entity"))
         assertFalse(AiMcpAgent.isToolImplemented("create_game"))
