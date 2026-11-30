@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +17,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
+import java.util.concurrent.Semaphore
 
 data class LevelTrackConfig(
     val level: Int,
@@ -50,6 +52,8 @@ object SoundEngine {
     private const val MAX_TRACK_STEPS = 64
     private val pcmScratch = PcmScratchBuffer(MAX_PCM_SAMPLES)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Drop excess effects rather than creating unbounded native AudioTrack instances.
+    private val audioTrackPermits = Semaphore(4)
 
     @Volatile private var muted = false
     @Volatile private var bgmEnabled = true
@@ -387,8 +391,9 @@ object SoundEngine {
     }
 
     private fun writePcmStatic(pcm: ShortArray, sampleCount: Int) {
-        if (sampleCount !in 1..pcm.size) return
+        if (sampleCount !in 1..pcm.size || !audioTrackPermits.tryAcquire()) return
         var track: AudioTrack? = null
+        var cleanupOwnsPermit = false
         try {
             val byteSize = sampleCount * 2
             val createdTrack = AudioTrack.Builder()
@@ -410,28 +415,43 @@ object SoundEngine {
                 .build()
             track = createdTrack
 
-            if (createdTrack.write(pcm, 0, sampleCount) != sampleCount) {
-                createdTrack.release()
-                return
-            }
+            if (createdTrack.write(pcm, 0, sampleCount) != sampleCount) return
             createdTrack.play()
             val playingTrack = createdTrack
-            scope.launch {
-                delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
+            val cleanup = scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED) {
-                        if (playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                            playingTrack.stop()
-                        }
-                        playingTrack.release()
+                    delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
+                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED &&
+                        playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING
+                    ) {
+                        playingTrack.stop()
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    // Interruption or platform shutdown must not skip native release.
+                } finally {
+                    try {
+                        playingTrack.release()
+                    } catch (_: Exception) {
+                        // Release is best-effort; the permit must always be returned.
+                    } finally {
+                        audioTrackPermits.release()
+                    }
+                }
             }
+            cleanupOwnsPermit = true
+            cleanup.start()
         } catch (_: Exception) {
-            try {
-                track?.release()
-            } catch (_: Exception) {}
             // AudioTrack unavailable on headless JVM unit test environment.
+        } finally {
+            if (!cleanupOwnsPermit) {
+                try {
+                    track?.release()
+                } catch (_: Exception) {
+                    // Ignore platform release failures.
+                } finally {
+                    audioTrackPermits.release()
+                }
+            }
         }
     }
 }
