@@ -82,6 +82,7 @@ class GameWorld(
 }
 
 object GameSimulation {
+    const val MAX_PROJECTILES = 128
     private val shooterSpreadAngles = floatArrayOf(-0.22f, 0f, 0.22f)
 
     fun createLevelWorld(
@@ -381,6 +382,7 @@ object GameSimulation {
             events.add(SimEvent("attack", p.x - world.cameraX))
             if (world.simKind == GenreSimulationKind.SHOOTER) {
                 for (ang in shooterSpreadAngles) {
+                    if (world.projectiles.size >= MAX_PROJECTILES) break
                     world.projectiles.add(
                         SimProjectile(
                             id = world.nextProjId++,
@@ -472,7 +474,7 @@ object GameSimulation {
             if (t.cooldown <= 0f) {
                 t.cooldown = 0.9f
                 val target = world.enemies.firstOrNull { !it.dead }
-                if (target != null) {
+                if (target != null && world.projectiles.size < MAX_PROJECTILES) {
                     val dx = target.x - t.x; val dy = target.y - t.y
                     val d = hypot(dx, dy).coerceAtLeast(1f)
                     world.projectiles.add(SimProjectile(world.nextProjId++, t.x, t.y, (dx / d) * 260f, (dy / d) * 260f, true, 16, 1.5f))
@@ -519,6 +521,7 @@ object GameSimulation {
                 val d = hypot(dx, dy).coerceAtLeast(1f)
                 val count = if (e.archetype == "boss_kala") e.bossPhase else 1
                 for (c in 0 until count) {
+                    if (world.projectiles.size >= MAX_PROJECTILES) break
                     val spread = (c - (count - 1) * 0.5f) * 0.25f
                     val baseAngle = kotlin.math.atan2(dy, dx) + spread
                     world.projectiles.add(
