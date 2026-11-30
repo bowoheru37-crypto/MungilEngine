@@ -1,5 +1,7 @@
 package com.example.engine
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Qolbu always builds its deterministic GameSpec first. The optional local
  * model can only provide advisory text; it cannot mutate files or run tools.
