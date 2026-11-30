@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@ llama_model * g_model = nullptr;
 int32_t g_context_limit = 1024;
 int32_t g_threads = 2;
 bool g_backend_ready = false;
+std::atomic<bool> g_cancel_requested{false};
 
 void release_model() {
     if (g_model) {
@@ -40,6 +42,7 @@ Java_com_example_engine_NativeLlamaBridge_nativeLoad(
     if (path.empty() || context_tokens < 256 || context_tokens > 4096 || threads < 1 || threads > 4) {
         return JNI_FALSE;
     }
+    g_cancel_requested.store(false);
     release_model();
     if (!g_backend_ready) {
         llama_backend_init();
@@ -109,6 +112,7 @@ Java_com_example_engine_NativeLlamaBridge_nativeGenerate(
     bool ok = llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0;
     int32_t position = needed;
     for (int32_t step = 0; ok && step < max_tokens && position < g_context_limit; ++step) {
+        if (g_cancel_requested.load()) break;
         const llama_token token = llama_sampler_sample(sampler, ctx, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
 
@@ -132,10 +136,11 @@ Java_com_example_engine_NativeLlamaBridge_nativeGenerate(
         ++position;
     }
 
+    const bool cancelled = g_cancel_requested.load();
     llama_batch_ext_free(batch);
     llama_sampler_free(sampler);
     llama_free(ctx);
-    if (!ok || output.empty()) return nullptr;
+    if (!ok || cancelled || output.empty()) return nullptr;
     return env->NewStringUTF(output.c_str());
 }
 
@@ -143,4 +148,14 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_example_engine_NativeLlamaBridge_nativeUnload(JNIEnv *, jobject) {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_engine_NativeLlamaBridge_nativeCancel(JNIEnv *, jobject) {
+    g_cancel_requested.store(true);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_engine_NativeLlamaBridge_nativeResetCancel(JNIEnv *, jobject) {
+    g_cancel_requested.store(false);
 }
