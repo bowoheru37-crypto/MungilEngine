@@ -349,6 +349,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(requestedTier = tier, powerSaveAuto = powerSave, deviceProfile = next) }
     }
 
+    /** The transform must be side-effect-free because compare-and-set may retry it. */
     fun updateSettings(transform: (AppUiState) -> AppUiState) {
         while (true) {
             val current = _state.value
