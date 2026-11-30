@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 class StorageRepository(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("mungil_v7_prefs", Context.MODE_PRIVATE)
@@ -26,7 +27,9 @@ class StorageRepository(context: Context) {
         private const val KEY_WIZARD_GAMES = "mungil_v7_wizard_games"
     }
 
-    private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
+    private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date())
 
     fun buildSavePayload(
         slotId: String,
