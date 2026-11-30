@@ -13,6 +13,7 @@ import com.example.engine.ArtStyleId
 import com.example.engine.ArtStyleSpec
 import com.example.engine.ArtStyles
 import com.example.engine.CharacterAnimState
+import com.example.engine.Culling
 import com.example.engine.GameWorld
 import com.example.engine.GeneratedCharacterSpec
 import com.example.engine.HybridRender5Mode
@@ -20,6 +21,7 @@ import com.example.engine.PerspectiveConnectorId
 import com.example.engine.RenderMode
 import com.example.engine.StyleOverrides
 import com.example.engine.WeatherKind
+import com.example.engine.ViewportBounds
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -323,6 +325,7 @@ object GameCanvasRenderers {
         val scaleY = h / 380f
         val camX = world.cameraX
         val tSec = world.time
+        val viewport = ViewportBounds(0f, w, 0f, h)
 
         val skyTop = ArtStyles.applyStyleTint(if (world.level == 3) "#090414" else if (world.level == 2) "#0c192c" else style.palette[0], overrides)
         val skyBot = ArtStyles.applyStyleTint(if (world.level == 3) "#1e1038" else if (world.level == 2) "#1b365d" else style.palette[5], overrides)
@@ -359,7 +362,7 @@ object GameCanvasRenderers {
             val sy = plat.y * scaleY
             val sw = plat.w * scaleX
             val sh = plat.h * scaleY
-            if (sx + sw < -32f || sx > w + 32f) continue
+            if (!Culling.isRectInViewport(sx, sy, sw, sh, viewport, 32f)) continue
             scope.drawRoundRect(platColor, Offset(sx, sy), Size(sw, sh), CornerRadius(4f, 4f))
         }
 
@@ -368,30 +371,32 @@ object GameCanvasRenderers {
         for (obs in world.obstacles) {
             val sx = (obs.x - camX) * scaleX
             val sy = obs.y * scaleY
-            scope.drawRoundRect(obsColor, Offset(sx, sy), Size(obs.w * scaleX, obs.h * scaleY), CornerRadius(6f, 6f))
+            val sw = obs.w * scaleX
+            val sh = obs.h * scaleY
+            if (!Culling.isRectInViewport(sx, sy, sw, sh, viewport, 24f)) continue
+            scope.drawRoundRect(obsColor, Offset(sx, sy), Size(sw, sh), CornerRadius(6f, 6f))
         }
 
         // Gate
-        drawGateAsset(
-            scope,
-            (world.def.gate.x - camX) * scaleX,
-            world.def.gate.y * scaleY,
-            world.def.gate.w * scaleX,
-            world.def.gate.h * scaleY,
-            world.gateUnlocked,
-            style,
-            tSec,
-            overrides
-        )
+        val gateX = (world.def.gate.x - camX) * scaleX
+        val gateY = world.def.gate.y * scaleY
+        val gateW = world.def.gate.w * scaleX
+        val gateH = world.def.gate.h * scaleY
+        if (Culling.isRectInViewport(gateX, gateY, gateW, gateH, viewport, 48f)) {
+            drawGateAsset(scope, gateX, gateY, gateW, gateH, world.gateUnlocked, style, tSec, overrides)
+        }
 
         // Switches
         for (sw in world.switches) {
             val sx = (sw.x - camX) * scaleX
             val sy = sw.y * scaleY
+            val swW = 28f * scaleX
+            val swH = 8f * scaleY
+            if (!Culling.isRectInViewport(sx - 14f * scaleX, sy - 8f * scaleY, swW, swH, viewport, 16f)) continue
             scope.drawRoundRect(
                 color = if (sw.active) Color(0xFF34D399) else Color(0xFFF59E0B),
                 topLeft = Offset(sx - 14f * scaleX, sy - 8f * scaleY),
-                size = Size(28f * scaleX, 8f * scaleY),
+                size = Size(swW, swH),
                 cornerRadius = CornerRadius(3f, 3f)
             )
         }
@@ -401,6 +406,7 @@ object GameCanvasRenderers {
             if (sh.collected) continue
             val sx = (sh.x - camX) * scaleX
             val sy = (sh.y + sin(tSec * 4f + sh.id) * 4f) * scaleY
+            if (!Culling.isCircleInViewport(sx, sy, 9f * scaleX, viewport, 12f)) continue
             scope.drawCircle(Color(0xFF38BDF8), 9f * scaleX, Offset(sx, sy))
             scope.drawCircle(Color.White, 4f * scaleX, Offset(sx, sy))
         }
@@ -408,6 +414,7 @@ object GameCanvasRenderers {
             if (coin.collected) continue
             val sx = (coin.x - camX) * scaleX
             val sy = coin.y * scaleY
+            if (!Culling.isCircleInViewport(sx, sy, 6f * scaleX, viewport, 10f)) continue
             scope.drawCircle(Color(0xFFFBBF24), 6f * scaleX, Offset(sx, sy))
         }
 
@@ -416,6 +423,7 @@ object GameCanvasRenderers {
             if (note.hit || note.missed) continue
             val nx = (note.x - camX) * scaleX
             val ny = (200f + note.lane * 52f) * scaleY
+            if (!Culling.isCircleInViewport(nx, ny, 11f * scaleX, viewport, 12f)) continue
             scope.drawCircle(Color(0xFF34D399), 11f * scaleX, Offset(nx, ny))
             scope.drawCircle(Color.White, 5f * scaleX, Offset(nx, ny))
         }
@@ -424,6 +432,7 @@ object GameCanvasRenderers {
         for (t in world.turrets) {
             val tx = (t.x - camX) * scaleX
             val ty = t.y * scaleY
+            if (!Culling.isCircleInViewport(tx, ty, 12f * scaleX, viewport, 16f)) continue
             scope.drawCircle(Color(0xFF38BDF8), 12f * scaleX, Offset(tx, ty))
         }
 
@@ -431,7 +440,7 @@ object GameCanvasRenderers {
         for (e in world.enemies) {
             val ex = (e.x - camX) * scaleX
             val ey = e.y * scaleY
-            if (ex < -60f || ex > w + 60f) continue
+            if (!Culling.isRectInViewport(ex - e.w * 0.5f * scaleX, ey - e.h * 0.5f * scaleY, e.w * scaleX, e.h * scaleY, viewport, 60f)) continue
             drawEnemyEntity(scope, e.archetype, ex, ey, e.w * 0.5f * scaleX, style, tSec, e.hurtFlash, e.telegraphTimer, e.koProgress, e.bossPhase, overrides)
         }
 
@@ -439,8 +448,10 @@ object GameCanvasRenderers {
         if (world.companion.active) {
             val lx = (world.companion.x - camX) * scaleX
             val ly = (world.companion.y + sin(tSec * 6f) * 5f) * scaleY
-            scope.drawCircle(Color(0xFF34D399).copy(alpha = 0.35f), 14f * scaleX, Offset(lx, ly))
-            scope.drawCircle(Color(0xFF6EE7B7), 7f * scaleX, Offset(lx, ly))
+            if (Culling.isCircleInViewport(lx, ly, 14f * scaleX, viewport, 16f)) {
+                scope.drawCircle(Color(0xFF34D399).copy(alpha = 0.35f), 14f * scaleX, Offset(lx, ly))
+                scope.drawCircle(Color(0xFF6EE7B7), 7f * scaleX, Offset(lx, ly))
+            }
         }
 
         // Player Bowo
@@ -466,6 +477,7 @@ object GameCanvasRenderers {
         for (pr in world.projectiles) {
             val sx = (pr.x - camX) * scaleX
             val sy = pr.y * scaleY
+            if (!Culling.isCircleInViewport(sx, sy, pr.r * scaleX, viewport, 12f)) continue
             scope.drawCircle(if (pr.fromPlayer) Color(0xFF38BDF8) else Color(0xFFF43F5E), pr.r * scaleX, Offset(sx, sy))
         }
 
@@ -474,8 +486,10 @@ object GameCanvasRenderers {
             if (!world.particles.active[i]) continue
             val sx = (world.particles.x[i] - camX) * scaleX
             val sy = world.particles.y[i] * scaleY
+            val particleRadius = world.particles.size[i] * scaleX
+            if (!Culling.isCircleInViewport(sx, sy, particleRadius, viewport, 8f)) continue
             val a = (world.particles.life[i] / world.particles.maxLife[i]).coerceIn(0f, 1f)
-            scope.drawCircle(Color(0xFFFDE047).copy(alpha = a), world.particles.size[i] * scaleX, Offset(sx, sy))
+            scope.drawCircle(Color(0xFFFDE047).copy(alpha = a), particleRadius, Offset(sx, sy))
         }
 
         // Weather overlay
