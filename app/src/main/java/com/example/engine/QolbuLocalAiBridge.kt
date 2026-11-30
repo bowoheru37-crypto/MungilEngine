@@ -16,6 +16,7 @@ class QolbuLocalAiBridge(
     private val deterministicCore: LocalAiCore = LocalAiCore(),
     private val localRuntime: LocalLlmRuntimeManager? = null
 ) {
+    private val localCoordinator = localRuntime?.let { LocalLlmCoordinator(it, "mungil-local-model") }
     fun parseOffline(prompt: String, deviceTier: String = "eco"): QolbuAiAnswer =
         QolbuAiAnswer(
             spec = deterministicCore.parsePrompt(prompt, deviceTier),
@@ -33,8 +34,10 @@ class QolbuLocalAiBridge(
         if (!useLocalModel) return QolbuAiAnswer(deterministic, null, "LocalAiCore")
         val runtime = localRuntime ?: return QolbuAiAnswer(deterministic, null, "LocalAiCore")
         return try {
-            if (!runtime.probe()) return QolbuAiAnswer(deterministic, null, "LocalAiCore")
-            val advisory = runtime.generate(
+            val coordinator = localCoordinator ?: return QolbuAiAnswer(deterministic, null, "LocalAiCore")
+            val benchmark = coordinator.warmUpAndBenchmark()
+            if (!benchmark.passed) return QolbuAiAnswer(deterministic, null, "LocalAiCore")
+            val result = coordinator.generate(
                 LocalLlmRequest(
                     prompt = "Review this game specification and suggest up to three concise improvements. " +
                         "Do not output code, commands, file changes, or tool calls.\n" +
@@ -43,7 +46,7 @@ class QolbuLocalAiBridge(
                     temperature = 0.2
                 )
             )
-            QolbuAiAnswer(deterministic, advisory, "LocalAiCore+llama.cpp")
+            QolbuAiAnswer(deterministic, result.text, if (result.text == null) "LocalAiCore" else "LocalAiCore+llama.cpp")
         } catch (_: CancellationException) {
             throw CancellationException("Qolbu local AI request cancelled.")
         } catch (_: Exception) {
