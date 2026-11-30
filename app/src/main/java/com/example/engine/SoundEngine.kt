@@ -40,7 +40,7 @@ internal class PcmScratchBuffer(private val maxSamples: Int) {
 
     fun acquire(sampleCount: Int): ShortArray {
         require(sampleCount in 1..maxSamples)
-        return localBuffer.get()
+        return localBuffer.get() ?: ShortArray(maxSamples).also(localBuffer::set)
     }
 }
 
