@@ -72,75 +72,8 @@ class LocalAiCore(
     private val knowledge: LightweightKnowledgeIndex = LightweightKnowledgeIndex(),
     private val providers: LocalProviderRegistry = LocalProviderRegistry()
 ) {
-    fun parsePrompt(prompt: String, deviceTier: String = "eco"): GameSpec {
-        require(prompt.length <= MAX_PROMPT_CHARS) {
-            "Prompt exceeds the $MAX_PROMPT_CHARS character limit."
-        }
-        val raw = prompt.trim()
-        val text = raw.lowercase()
-        val tier = deviceTier.trim().take(MAX_DEVICE_TIER_CHARS).ifBlank { "eco" }
-        val genre = when {
-            text.hasAny("platformer", "platform game", "lompat") -> "platformer"
-            text.hasAny("rpg", "role playing", "role-playing") -> "rpg"
-            text.hasAny("racing", "balapan", "driving") -> "racing"
-            text.hasAny("tower defense", "tower-defense") -> "tower-defense"
-            text.hasAny("puzzle", "teka teki", "match 3", "match-3") -> "puzzle"
-            text.hasAny("shooter", "tembak", "shooting") -> "shooter"
-            text.hasAny("runner", "endless run", "lari") -> "runner"
-            text.hasAny("strategy", "strategi") -> "strategy"
-            else -> "arcade"
-        }
-        val perspective = when {
-            text.hasAny("first person", "fps", "orang pertama") -> "first-person"
-            text.hasAny("isometric", "isometrik") -> "isometric"
-            text.hasAny("top down", "top-down", "dari atas") -> "top-down"
-            text.hasAny("side scroll", "side-scrolling", "samping") -> "side-view"
-            text.hasAny("2.5d", "pseudo 3d", "fake 3d") -> "2.5d"
-            text.hasAny("3d", "three dimensional") -> "3d"
-            else -> "2d"
-        }
-        val platform = if (text.hasAny("android", "mobile", "hp", "ponsel")) "mobile" else "browser"
-        val controls = buildList {
-            if (platform == "mobile") add("touch") else add("keyboard")
-            if (text.hasAny("gamepad", "controller", "joystick")) add("gamepad")
-        }
-        val mechanics = listOf(
-            "movement" to listOf("move", "movement", "bergerak", "jalan", "lari"),
-            "jump" to listOf("jump", "lompat"),
-            "combat" to listOf("combat", "attack", "serang", "tembak"),
-            "collect" to listOf("collect", "coin", "item", "kumpulkan"),
-            "progression" to listOf("level", "stage", "chapter", "upgrade")
-        ).filter { (_, words) -> text.hasAny(*words.toTypedArray()) }.map { it.first }
-            .ifEmpty { listOf("movement", "objective", "progression") }
-        val visual = when {
-            text.hasAny("pixel", "pixel art", "8-bit", "16-bit") -> "pixel-art"
-            text.hasAny("low poly", "low-poly") -> "low-poly"
-            text.hasAny("anime", "manga") -> "anime"
-            text.hasAny("realistic", "realistis") -> "stylized-realistic"
-            else -> "clean-stylized"
-        }
-        val audio = when {
-            text.hasAny("chiptune", "8-bit music") -> "chiptune"
-            text.hasAny("orchestral", "orkestra") -> "orchestral"
-            text.hasAny("ambient", "atmospheric") -> "ambient"
-            else -> "procedural-lightweight"
-        }
-        val title = raw.split(Regex("\\s+")).take(5).joinToString(" ")
-            .take(48).ifBlank { "MUNGIL Starter Game" }
-        return GameSpec(
-            title = title,
-            genre = genre,
-            platform = platform,
-            perspective = perspective,
-            controls = controls,
-            mechanics = mechanics,
-            visualStyle = visual,
-            audioStyle = audio,
-            performanceTier = tier,
-            userFacts = listOf("prompt:$raw", "platform:$platform", "genre:$genre"),
-            proposals = listOf("Use Canvas2D fallback", "Keep initial scene and assets within the selected device tier")
-        )
-    }
+    fun parsePrompt(prompt: String, deviceTier: String = "eco"): GameSpec =
+        GamePromptAnalyzer().analyze(prompt, deviceTier).spec
 
     fun retrieve(query: String, limit: Int = 5): List<KnowledgeHit> = knowledge.search(query, limit)
 
