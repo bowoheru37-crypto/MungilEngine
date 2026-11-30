@@ -1,0 +1,39 @@
+name: RUN41 archive extraction
+on:
+  push:
+    branches:
+      - feature/run41-archive-extraction
+    paths:
+      - "scripts/extract_archives.py"
+      - ".github/workflows/run41-extract-archives.yml"
+permissions:
+  contents: write
+concurrency:
+  group: run41-archive-extraction
+  cancel-in-progress: false
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/run41-archive-extraction
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Safely extract and verify all tracked ZIP archives
+        run: python scripts/extract_archives.py
+      - name: Commit extracted files and remove only verified ZIPs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A archive-import
+          git add -u -- '*.zip'
+          if git diff --cached --quiet; then
+            echo "No archive changes to commit."
+            exit 0
+          fi
+          git commit -m "RUN41: extract and verify ZIP archives; remove originals"
+          git push origin HEAD:feature/run41-archive-extraction
