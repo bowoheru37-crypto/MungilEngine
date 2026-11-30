@@ -120,6 +120,9 @@ def extract_one(archive: Path, dest: Path) -> dict:
 def main() -> int:
     archives = sorted(p for p in ROOT.rglob("*.zip")
                       if "archive-import" not in p.parts and ".git" not in p.parts)
+    if not archives:
+        print("No source ZIP archives found; preserving existing extraction report.")
+        return 0
     results = []
     errors = []
     aggregate = 0
