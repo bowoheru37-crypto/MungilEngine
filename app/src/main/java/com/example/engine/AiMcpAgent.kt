@@ -135,16 +135,16 @@ object AiMcpAgent {
         existingIds: Collection<String> = emptyList()
     ): WizardGameSpec = WizardGameSpec(
         id = ProjectDataBounds.createUniqueId("game", existingIds),
-        name = name.trim().ifBlank { "$genre Qolbu" },
-        genre = genre,
-        sprite = sprite.ifBlank { "Bowo Guardian" },
-        characterName = characterName.trim().ifBlank { "Bowo" },
-        preset = preset,
-        map = map,
+        name = name.trim().take(80).ifBlank { "${genre.take(48)} Qolbu" },
+        genre = genre.take(48),
+        sprite = sprite.take(80).ifBlank { "Bowo Guardian" },
+        characterName = characterName.trim().take(80).ifBlank { "Bowo" },
+        preset = preset.take(48),
+        map = map.take(80),
         enemies = enemies.coerceIn(1, 6),
         items = items.coerceIn(2, 6),
-        aiMode = aiMode,
-        difficulty = difficulty,
+        aiMode = aiMode.take(24),
+        difficulty = difficulty.take(24),
         durationSec = durationSec.coerceIn(30, 300),
         createdAt = "2026-11-25T00:00:00Z"
     )
