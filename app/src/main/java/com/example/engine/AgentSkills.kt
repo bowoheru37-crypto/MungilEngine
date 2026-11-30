@@ -40,6 +40,8 @@ class AssetManager(val budgetBytes: Int = 2_097_152) {
 
     init {
         require(budgetBytes > 0) { "Asset budget must be positive" }
+        val pinnedBytes = assets.asSequence().filter { it.loaded && it.pinned }.sumOf { it.bytes.toLong() }
+        require(pinnedBytes <= budgetBytes.toLong()) { "Asset budget is smaller than the pinned asset baseline" }
         enforceBudget()
     }
 
