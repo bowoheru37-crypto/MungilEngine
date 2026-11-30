@@ -104,9 +104,19 @@ Java_com_example_engine_NativeLlamaBridge_nativeGenerate(
     for (int32_t i = 0; i < needed; ++i) {
         const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[(size_t)i]);
         const llama_pos position = i;
-        llama_batch_ext_set_pos(batch, index, &position);
+        if (index < 0 || !llama_batch_ext_set_pos(batch, index, &position)) {
+            llama_batch_ext_free(batch);
+            llama_sampler_free(sampler);
+            llama_free(ctx);
+            return nullptr;
+        }
     }
-    llama_batch_ext_set_output_logits(batch, needed - 1, true);
+    if (!llama_batch_ext_set_output_logits(batch, needed - 1, true)) {
+        llama_batch_ext_free(batch);
+        llama_sampler_free(sampler);
+        llama_free(ctx);
+        return nullptr;
+    }
 
     std::string output;
     bool ok = llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0;
@@ -130,8 +140,11 @@ Java_com_example_engine_NativeLlamaBridge_nativeGenerate(
         llama_batch_ext_clear(batch);
         const int32_t index = llama_batch_ext_add_token(batch, 0, token);
         const llama_pos next_position = position;
-        llama_batch_ext_set_pos(batch, index, &next_position);
-        llama_batch_ext_set_output_logits(batch, index, true);
+        if (index < 0 || !llama_batch_ext_set_pos(batch, index, &next_position) ||
+            !llama_batch_ext_set_output_logits(batch, index, true)) {
+            ok = false;
+            break;
+        }
         ok = llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0;
         ++position;
     }
