@@ -18,6 +18,7 @@
 9. MCP scene spawning used a timestamp modulo 999 for IDs and appended without a hard capacity, allowing identifier collisions and unbounded scene growth. RUN53 introduces collision-checked monotonic IDs, a 256-entity cap for append/group operations, and explicit rejection when the scene is full.
 10. RUN52 AABB geometry exists on draft PR #32, seven commits ahead of main with zero divergence at review time. GCC/Clang portable-core CI and Android CI passed for its head; it remains a candidate, not mainline code.
 11. Shooter, turret, and enemy fire paths appended projectiles to a mutable list without an explicit maximum. RUN53 now caps live projectiles at 128 and drops additional spawns at the cap; a regression test checks near-cap and full-cap behavior.
+12. Event rules and wizard-game metadata were persisted as unbounded lists, and IDs used timestamp-only/modulo schemes. RUN53 adds shared normalization limits (64 records each), string/numeric bounds, bounded JSON reads/writes, collision-resistant IDs, and a settings update CAS loop that performs persistence/side effects only after state commit. Event rules and wizard games are newest-first so capacity trimming preserves recent entries.
 
 ## Initial patch
 
