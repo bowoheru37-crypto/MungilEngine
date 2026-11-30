@@ -17,7 +17,7 @@ The host test executable allocates test buffers; the core library itself does no
 2. Handles encode slot and generation to reject stale handles after slot reuse.
 3. Position and velocity use signed 16.16 fixed-point integers; updates saturate instead of overflowing.
 4. Simulation advances only through explicit mungil_world_step calls; the host owns clock pacing and input sampling.
-5. Save data is little-endian, versioned, length-checked and CRC32-checked.
+5. Save data is little-endian, versioned, length-checked and CRC32-checked; the simulation tick is persisted.
 6. Deserialization validates the complete input before mutating the destination world.
 7. Serialization order is slot order, so identical world states produce identical byte streams.
 8. The library performs no I/O and does not execute imported data.
