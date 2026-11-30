@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "purpose": "MUNGIL local LLM evaluation candidates; none is auto-downloaded or pre-approved for the target device.",
+  "target": {
+    "platform": "Android",
+    "abi": "arm64-v8a",
+    "device_class": "low-memory 4GB RAM",
+    "default_context_tokens": 1024,
+    "default_output_tokens": 192,
+    "max_context_tokens": 4096,
+    "max_output_tokens": 512
+  },
+  "selection_policy": "benchmark-before-enable",
+  "models": [
+    {
+      "id": "qwen2.5-0.5b-instruct-gguf",
+      "publisher": "Qwen",
+      "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+      "format": "GGUF",
+      "quantization": "Q4_K_M (candidate; verify exact file)",
+      "parameter_class": "0.5B",
+      "languages_to_test": ["id", "en"],
+      "license_check": "Verify base model and exact GGUF derivative license independently.",
+      "source": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct",
+      "status": "candidate"
+    },
+    {
+      "id": "smollm2-135m-instruct-gguf",
+      "publisher": "HuggingFaceTB / trusted GGUF publisher",
+      "base_model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+      "format": "GGUF",
+      "quantization": "Q4 (candidate; verify exact file)",
+      "parameter_class": "135M",
+      "languages_to_test": ["id", "en"],
+      "license_check": "Check the exact derivative repository and base model card.",
+      "source": "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct",
+      "status": "tiny-baseline"
+    },
+    {
+      "id": "smollm2-360m-instruct",
+      "publisher": "HuggingFaceTB",
+      "base_model": "HuggingFaceTB/SmolLM2-360M-Instruct",
+      "format": "GGUF",
+      "quantization": "Q4 (candidate; verify exact file)",
+      "parameter_class": "360M",
+      "languages_to_test": ["id", "en"],
+      "license_check": "Verify the base model and quantized derivative license.",
+      "source": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct",
+      "status": "candidate"
+    }
+  ]
+}
