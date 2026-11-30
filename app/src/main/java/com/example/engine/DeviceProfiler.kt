@@ -12,33 +12,36 @@ data class ViewportBounds(
 
 object Culling {
     fun isRectInViewport(
-        x: Float,
-        y: Float,
-        w: Float,
-        h: Float,
-        vp: ViewportBounds,
+        x: Float, y: Float, w: Float, h: Float,
+        vp: ViewportBounds, margin: Float = 48f
+    ): Boolean = isRectInViewport(x, y, w, h, vp.left, vp.right, vp.top, vp.bottom, margin)
+
+    /** Primitive-bounds overload avoids allocating a viewport object inside per-frame render loops. */
+    fun isRectInViewport(
+        x: Float, y: Float, w: Float, h: Float,
+        left: Float, right: Float, top: Float, bottom: Float,
         margin: Float = 48f
-    ): Boolean = x + w >= vp.left - margin &&
-        x <= vp.right + margin &&
-        y + h >= vp.top - margin &&
-        y <= vp.bottom + margin
+    ): Boolean = x + w >= left - margin &&
+        x <= right + margin &&
+        y + h >= top - margin &&
+        y <= bottom + margin
 
     fun isCircleInViewport(
-        cx: Float,
-        cy: Float,
-        r: Float,
-        vp: ViewportBounds,
+        cx: Float, cy: Float, r: Float,
+        vp: ViewportBounds, margin: Float = 48f
+    ): Boolean = isCircleInViewport(cx, cy, r, vp.left, vp.right, vp.top, vp.bottom, margin)
+
+    fun isCircleInViewport(
+        cx: Float, cy: Float, r: Float,
+        left: Float, right: Float, top: Float, bottom: Float,
         margin: Float = 48f
-    ): Boolean = cx + r >= vp.left - margin &&
-        cx - r <= vp.right + margin &&
-        cy + r >= vp.top - margin &&
-        cy - r <= vp.bottom + margin
+    ): Boolean = cx + r >= left - margin &&
+        cx - r <= right + margin &&
+        cy + r >= top - margin &&
+        cy - r <= bottom + margin
 
     fun isPointInViewport(
-        x: Float,
-        y: Float,
-        vp: ViewportBounds,
-        margin: Float = 32f
+        x: Float, y: Float, vp: ViewportBounds, margin: Float = 32f
     ): Boolean = x >= vp.left - margin &&
         x <= vp.right + margin &&
         y >= vp.top - margin &&
