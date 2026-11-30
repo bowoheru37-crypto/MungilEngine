@@ -3,7 +3,7 @@
 Branch: `feature/run46-low-level-language-graphics-research`
 Base: RUN45 research branch.
 
-Scope: 50 primary candidates (10 per category) plus 5 deliberately unusual projects. This is a curated engineering shortlist, not a verified global top-10-by-live-stars ranking. Recheck metadata, activity, release health and licenses before adoption.
+Scope: 50 primary category entries (10 per category) plus 5 deliberately unusual projects. The 55 manifest rows resolve to 53 distinct repositories because a few tools legitimately span categories. This is a curated engineering shortlist, not a verified global top-10-by-live-stars ranking. Recheck metadata, activity, release health and licenses before adoption.
 
 ## Categories
 
