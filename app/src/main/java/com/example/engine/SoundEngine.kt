@@ -117,13 +117,14 @@ object SoundEngine {
     }
 
     fun speakText(text: String, langCode: String = "id", pitch: Float = 1f, rate: Float = 1f) {
-        if (muted || !ttsReady) return
+        if (muted || !ttsReady || text.isBlank()) return
         val engine = tts ?: return
         try {
             engine.language = Locale.forLanguageTag(if (langCode == "id") "id-ID" else langCode)
-            engine.setPitch(pitch.coerceIn(0.6f, 1.6f))
-            engine.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
+            engine.setPitch(if (pitch.isFinite()) pitch.coerceIn(0.6f, 1.6f) else 1f)
+            engine.setSpeechRate(if (rate.isFinite()) rate.coerceIn(0.6f, 1.6f) else 1f)
+            // Android TTS engines commonly cap a single utterance at 4,000 characters.
+            engine.speak(text.take(4_000), TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
         } catch (_: Exception) {
             // TTS can become unavailable while the app is backgrounded or the service restarts.
         }
