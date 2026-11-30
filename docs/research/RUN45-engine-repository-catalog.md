@@ -6,7 +6,7 @@ Base: RUN44 research branch. This document is a curated research shortlist, not 
 ## Scope
 - 5 categories × 50 mainstream candidates = 250.
 - 5 categories × 10 unusual/experimental approaches = 50 additional candidates.
-- Total target inventory: 300 candidate repositories. Repositories may appear in more than one category where their capabilities genuinely overlap; deduplicate by canonical owner/repository before checkout.
+- Total target inventory: 300 category entries (250 mainstream + 50 experimental). The machine-readable manifest contains 300 rows and 185 distinct canonical owner/repository identifiers after cross-category deduplication; each category has 50 distinct entries internally.
 - Candidate does not mean approved dependency, vendored source, or license-cleared code.
 
 ## Mobile engine (50)
@@ -342,7 +342,8 @@ Base: RUN44 research branch. This document is a curated research shortlist, not 
 - RUN45 branch was created successfully.
 - The connected GitHub integration supports repository search/metadata and repository-file writes, but does not expose a general-purpose `git clone`, push of arbitrary cloned trees, or source-archive extraction operation.
 - The current execution container cannot resolve `github.com` (network DNS unavailable). Therefore no external source repository has been cloned, and no external ZIP has been extracted in this run.
-- This catalog is a research manifest, not a clone/import completion report. Do not report the 300 repositories as cloned.
+- This catalog is a research manifest, not a clone/import completion report. Do not report the 185 unique repositories or 300 category entries as cloned.
+- No engine runtime source was changed in RUN45: without the upstream source trees, there is no defensible basis to claim fixes for NPE, OOM, frame drops, GC pauses, force-closes, dead code or leaks. The supplied workflow is a preparation/audit tool, not a substitute for source-level review and device profiling.
 - Next executable stage requires a Git-enabled environment with network access and write credentials, or a supported bulk-import/clone connector. Run shallow clones into a separate cache, then attach a verified inventory report before deciding what belongs in Mungil.
 
 ## High-value cross-cutting references
