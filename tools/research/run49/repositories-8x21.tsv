@@ -159,19 +159,11 @@ design|recommended|blender/blender|candidate|Not cloned; verify canonical repo, 
 design|unique|GiedreJursh/Level_editor_circular_buffer|candidate|Not cloned; niche candidate; verify identity, license, maintenance
 design|unique|MarcinS/libgdx-entity-editor|candidate|Not cloned; niche candidate; verify identity, license, maintenance
 design|unique|tommy39/Game-Level-Toolkit|candidate|Not cloned; niche candidate; verify identity, license, maintenance
-constructor|recommended|4ian/GDevelop|candidate|Not cloned; verify canonical repo, license, activity, footprint
-constructor|recommended|google/blockly|candidate|Not cloned; verify canonical repo, license, activity, footprint
-constructor|recommended|straker/kontra|candidate|Not cloned; verify canonical repo, license, activity, footprint
-constructor|recommended|phaserjs/phaser|candidate|Not cloned; verify canonical repo, license, activity, footprint
-constructor|recommended|godotengine/godot|candidate|Not cloned; verify canonical repo, license, activity, footprint
-constructor|unique|Rynkll696/HH|candidate|Not cloned; niche candidate; verify identity, license, maintenance
-constructor|unique|google/blockly-samples|candidate|Not cloned; niche candidate; verify identity, license, maintenance
-constructor|unique|openpeeps/vancode|candidate|Not cloned; niche candidate; verify identity, license, maintenance
-compiler_vm|recommended|munificent/craftinginterpreters|candidate|Not cloned; verify canonical repo, license, activity, footprint
-compiler_vm|recommended|LuaJIT/LuaJIT|candidate|Not cloned; verify canonical repo, license, activity, footprint
-compiler_vm|recommended|v8/v8|candidate|Not cloned; verify canonical repo, license, activity, footprint
-compiler_vm|recommended|openjdk/jdk|candidate|Not cloned; verify canonical repo, license, activity, footprint
-compiler_vm|recommended|Wren-lang/wren|candidate|Not cloned; verify canonical repo, license, activity, footprint
-compiler_vm|unique|eaverdeja/clox|candidate|Not cloned; niche candidate; verify identity, license, maintenance
-compiler_vm|unique|Jashuva2007/Custom-Compiler-and-VM|candidate|Not cloned; niche candidate; verify identity, license, maintenance
-compiler_vm|unique|PySudo/QuantoScript|candidate|Not cloned; niche candidate; verify identity, license, maintenance
+constructor_vm|recommended|4ian/GDevelop|candidate|No-code game authoring; verify canonical repo, license, activity, footprint
+constructor_vm|recommended|google/blockly|candidate|Visual blocks and generators; verify canonical repo, license, activity, footprint
+constructor_vm|recommended|munificent/craftinginterpreters|candidate|Interpreter and VM design; verify canonical repo, license, activity, footprint
+constructor_vm|recommended|Wren-lang/wren|candidate|Small embeddable scripting language; verify canonical repo, license, activity, footprint
+constructor_vm|recommended|LuaJIT/LuaJIT|candidate|Compact high-performance VM; verify license and native integration cost
+constructor_vm|unique|openpeeps/vancode|candidate|Niche visual/script authoring lead; verify repository identity and maturity
+constructor_vm|unique|eaverdeja/clox|candidate|Compact educational bytecode VM; verify license and tests
+constructor_vm|unique|Jashuva2007/Custom-Compiler-and-VM|candidate|Specialist compiler/VM experiment; verify repository identity and maturity
