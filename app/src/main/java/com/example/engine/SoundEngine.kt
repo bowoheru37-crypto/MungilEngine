@@ -28,8 +28,27 @@ data class LevelTrackConfig(
     val perc: List<Int>
 )
 
+/** Per-worker scratch storage; callers must finish the synchronous AudioTrack write before reuse. */
+internal class PcmScratchBuffer(private val maxSamples: Int) {
+    private val localBuffer = object : ThreadLocal<ShortArray>() {
+        override fun initialValue(): ShortArray = ShortArray(maxSamples)
+    }
+
+    init {
+        require(maxSamples > 0)
+    }
+
+    fun acquire(sampleCount: Int): ShortArray {
+        require(sampleCount in 1..maxSamples)
+        return localBuffer.get()
+    }
+}
+
 object SoundEngine {
     private const val SAMPLE_RATE = 22050
+    private const val MAX_PCM_SAMPLES = SAMPLE_RATE / 2
+    private const val MAX_TRACK_STEPS = 64
+    private val pcmScratch = PcmScratchBuffer(MAX_PCM_SAMPLES)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile private var muted = false
@@ -118,23 +137,45 @@ object SoundEngine {
 
     fun playCustomTrack(spec: GeneratedTrackSpec) {
         stopTracker()
-        customTrack = LevelTrackConfig(
+        customTrack = normalizeTrackSpec(spec)
+        if (!muted && bgmEnabled && !suspended) {
+            launchTrackerLoop()
+        }
+    }
+
+    /** Sanitizes externally generated track data and bounds work per playback step. */
+    internal fun normalizeTrackSpec(spec: GeneratedTrackSpec): LevelTrackConfig {
+        val fallback = LEVEL_TRACKS.getValue(1)
+        val lead = spec.leadNotes.asSequence()
+            .take(MAX_TRACK_STEPS)
+            .map { if (it.isFinite()) it.coerceIn(0f, 8_000f) else 0f }
+            .toList()
+            .ifEmpty { fallback.lead }
+        val bass = spec.bassNotes.asSequence()
+            .take(MAX_TRACK_STEPS)
+            .map { if (it.isFinite()) it.coerceIn(0f, 4_000f) else 0f }
+            .toList()
+            .ifEmpty { fallback.bass }
+        val percussion = spec.percHits.asSequence()
+            .take(MAX_TRACK_STEPS)
+            .map { it.coerceIn(0, 2) }
+            .toList()
+            .ifEmpty { fallback.perc }
+
+        return LevelTrackConfig(
             level = 1,
-            title = spec.title,
-            bpm = spec.bpm,
+            title = spec.title.take(80).ifBlank { fallback.title },
+            bpm = spec.bpm.coerceIn(40, 240),
             leadWave = when (spec.scale) {
                 "phrygian" -> "sawtooth"
                 "dorian" -> "square"
                 else -> "triangle"
             },
             bassWave = "triangle",
-            lead = spec.leadNotes,
-            bass = spec.bassNotes,
-            perc = spec.percHits
+            lead = lead,
+            bass = bass,
+            perc = percussion
         )
-        if (!muted && bgmEnabled && !suspended) {
-            launchTrackerLoop()
-        }
     }
 
     fun stopTracker() {
@@ -174,7 +215,7 @@ object SoundEngine {
     ) {
         val durSec = 0.16f
         val samples = (SAMPLE_RATE * durSec).toInt()
-        val pcm = ShortArray(samples)
+        val pcm = pcmScratch.acquire(samples)
         var leadPhase = 0f
         var bassPhase = 0f
         var kickPhase = 0f
@@ -202,7 +243,7 @@ object SoundEngine {
             }
             pcm[i] = (v.coerceIn(-0.95f, 0.95f) * Short.MAX_VALUE).toInt().toShort()
         }
-        writePcmStatic(pcm)
+        writePcmStatic(pcm, samples)
     }
 
     fun playCustomSfx(spec: GeneratedSfxSpec) {
@@ -294,7 +335,7 @@ object SoundEngine {
         volume: Float
     ) {
         val count = (SAMPLE_RATE * durationSec).toInt().coerceAtLeast(256)
-        val pcm = ShortArray(count)
+        val pcm = pcmScratch.acquire(count)
         var phase = 0f
         for (i in 0 until count) {
             val t = i.toFloat() / count
@@ -304,7 +345,7 @@ object SoundEngine {
             val s = waveSample(wave, phase) * volume * env
             pcm[i] = (s.coerceIn(-0.95f, 0.95f) * Short.MAX_VALUE).toInt().toShort()
         }
-        writePcmStatic(pcm)
+        writePcmStatic(pcm, count)
     }
 
     private fun waveSample(wave: String, phase: Float): Float {
@@ -317,10 +358,12 @@ object SoundEngine {
         }
     }
 
-    private fun writePcmStatic(pcm: ShortArray) {
+    private fun writePcmStatic(pcm: ShortArray, sampleCount: Int) {
+        if (sampleCount !in 1..pcm.size) return
+        var track: AudioTrack? = null
         try {
-            val byteSize = pcm.size * 2
-            val track = AudioTrack.Builder()
+            val byteSize = sampleCount * 2
+            track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -337,17 +380,29 @@ object SoundEngine {
                 .setBufferSizeInBytes(byteSize)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-            track.write(pcm, 0, pcm.size)
+
+            if (track.write(pcm, 0, sampleCount) != sampleCount) {
+                track.release()
+                return
+            }
             track.play()
+            val playingTrack = track
             scope.launch {
-                delay((pcm.size * 1000L / SAMPLE_RATE) + 40L)
+                delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
                 try {
-                    track.stop()
-                    track.release()
+                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED) {
+                        if (playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                            playingTrack.stop()
+                        }
+                        playingTrack.release()
+                    }
                 } catch (_: Throwable) {}
             }
         } catch (_: Throwable) {
-            // AudioTrack unavailable on headless JVM unit test environment
+            try {
+                track?.release()
+            } catch (_: Throwable) {}
+            // AudioTrack unavailable on headless JVM unit test environment.
         }
     }
 }
