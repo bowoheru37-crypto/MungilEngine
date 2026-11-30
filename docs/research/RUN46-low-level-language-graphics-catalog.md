@@ -12,22 +12,22 @@ Scope: 50 primary candidates (10 per category) plus 5 deliberately unusual proje
 2. [radareorg/radare2](https://github.com/radareorg/radare2) — Binary analysis framework with broad format and architecture support
 3. [NationalSecurityAgency/ghidra](https://github.com/NationalSecurityAgency/ghidra) — Extensible program analysis framework and loader architecture
 4. [capstone-engine/capstone](https://github.com/capstone-engine/capstone) — Multi-architecture disassembly engine with compact C API
-5. [elfutils/elfutils](https://github.com/elfutils/elfutils) — ELF utilities, DWARF handling and low-level executable metadata
+5. [sourceware-org/elfutils](https://github.com/sourceware-org/elfutils) — ELF utilities, DWARF handling and low-level executable metadata
 6. [bminor/binutils-gdb](https://github.com/bminor/binutils-gdb) — Assembler, linker, object utilities and binary format support
 7. [trailofbits/pe-parse](https://github.com/trailofbits/pe-parse) — Focused PE parsing library
 8. [gimli-rs/object](https://github.com/gimli-rs/object) — Rust object-file reading and writing across formats
 9. [gimli-rs/gimli](https://github.com/gimli-rs/gimli) — DWARF debugging information parsing and writing
-10. [0xMirasio/format](https://github.com/0xMirasio/format) — Binary format parsing library and declarative format descriptions
+10. [gimli-rs/goblin](https://github.com/gimli-rs/goblin) — Binary format parsing library and declarative format descriptions
 
 ### Assembly and machine-code tooling (10)
 1. [llvm/llvm-project](https://github.com/llvm/llvm-project) — LLVM compiler infrastructure, assemblers and code-generation backends
 2. [bminor/binutils-gdb](https://github.com/bminor/binutils-gdb) — GNU assembler, linker and binary utilities
 3. [netwide-assembler/nasm](https://github.com/netwide-assembler/nasm) — Portable x86/x86-64 assembler
 4. [yasm/yasm](https://github.com/yasm/yasm) — Modular assembler supporting multiple object formats
-5. [tomasz-magdziarz/fasm](https://github.com/tomasz-magdziarz/fasm) — Flat assembler with compact self-hosted design
+5. [flatassembler/fasm](https://github.com/flatassembler/fasm) — Flat assembler with compact self-hosted design
 6. [keystone-engine/keystone](https://github.com/keystone-engine/keystone) — Multi-architecture assembler framework
 7. [asmjit/asmjit](https://github.com/asmjit/asmjit) — Lightweight machine-code generation and JIT assembly library
-8. [asmjit/xbyak](https://github.com/asmjit/xbyak) — Header-only x86/x64 JIT assembler for C++
+8. [herumi/xbyak](https://github.com/herumi/xbyak) — Header-only x86/x64 JIT assembler for C++
 9. [icedland/iced](https://github.com/icedland/iced) — High-performance x86/x64 decoder, encoder and assembler
 10. [CensoredUsername/dynasm-rs](https://github.com/CensoredUsername/dynasm-rs) — Rust macro system for embedding dynamic assembly
 
@@ -57,7 +57,7 @@ Scope: 50 primary candidates (10 per category) plus 5 deliberately unusual proje
 
 ### GL and graphics API ecosystem (10)
 1. [bkaradzic/bgfx](https://github.com/bkaradzic/bgfx) — Cross-platform graphics abstraction over OpenGL, Vulkan, Metal and Direct3D
-2. [notaz/mesa](https://github.com/notaz/mesa) — Open-source OpenGL/Vulkan implementation and driver architecture
+2. [KhronosGroup/OpenGL-Registry](https://github.com/KhronosGroup/OpenGL-Registry) — Open-source OpenGL/Vulkan implementation and driver architecture
 3. [google/angle](https://github.com/google/angle) — OpenGL ES translation layer across platform graphics APIs
 4. [KhronosGroup/glslang](https://github.com/KhronosGroup/glslang) — GLSL/HLSL front end and SPIR-V generation
 5. [KhronosGroup/SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) — SPIR-V reflection and cross-compilation to GLSL, HLSL, MSL and more
@@ -65,14 +65,14 @@ Scope: 50 primary candidates (10 per category) plus 5 deliberately unusual proje
 7. [floooh/sokol](https://github.com/floooh/sokol) — Small portable graphics, app, audio and input headers
 8. [magnum-engine/magnum](https://github.com/magnum-engine/magnum) — Modular graphics middleware and OpenGL abstraction
 9. [Dav1dde/glad](https://github.com/Dav1dde/glad) — Generated OpenGL/Vulkan loader generation
-10. [anholt/mesa](https://github.com/anholt/mesa) — Mesa 3D graphics driver and OpenGL stack
+10. [KhronosGroup/VK-GL-CTS](https://github.com/KhronosGroup/VK-GL-CTS) — Mesa 3D graphics driver and OpenGL stack
 
 ## Five unusual repositories
-1. [100r4t/uxn](https://github.com/100r4t/uxn) — A tiny stack-machine computer with a compact instruction set, virtual hardware and minimal runtime
-2. [flip-jump/flipjump](https://github.com/flip-jump/flipjump) — One-instruction-complete computing model: flip a bit and jump, with assembler and VM
-3. [esolangs/brainfuck](https://github.com/esolangs/brainfuck) — Extreme minimalism: interpreter/compiler around an eight-command language
-4. [hundredrabbits/Orca](https://github.com/hundredrabbits/Orca) — Esoteric live-coding environment based on a grid of cellular-automata-like operators
-5. [redox-os/redox](https://github.com/redox-os/redox) — Rust microkernel OS exploring capability-oriented components and message-passing architecture
+1. [kivutar/uxn](https://github.com/kivutar/uxn) — ANSI C implementation of a tiny stack-machine assembler and emulator; useful for studying a deliberately minimal virtual computer.
+2. [shinh/bflisp](https://github.com/shinh/bflisp) — a C compiler and Lisp interpreter implemented through Brainfuck, demonstrating extreme lowering and instruction encoding.
+3. [n9v9/brainfuck](https://github.com/n9v9/brainfuck) — interpreter, compiler, virtual machine and x64 JIT for a tiny esoteric language.
+4. [hundredrabbits/Orca](https://github.com/hundredrabbits/Orca) — grid-based live-coding environment using cellular-automata-like operators for sequencing.
+5. [redox-os/redox](https://github.com/redox-os/redox) — Rust microkernel OS exploring capability-oriented components and message-passing architecture.
 
 ## Integration principles
 - Binary parsers and loaders: fuzz malformed inputs, bound allocation and recursion, validate offsets/lengths before slicing, reject integer overflow, and never execute untrusted binaries.
