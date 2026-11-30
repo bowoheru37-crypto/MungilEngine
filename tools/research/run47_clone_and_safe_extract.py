@@ -204,7 +204,7 @@ def scan_and_extract(row: dict[str, str], cache: Path, args: argparse.Namespace)
     output_root.mkdir(exist_ok=True)
     results: list[dict[str, object]] = []
     count = 0
-    expanded_mib = 0
+    expanded_bytes = 0
     for base, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = [d for d in dirs if d != ".git" and d != "archives-extracted"
                    and not (Path(base) / d).is_symlink()]
@@ -217,7 +217,7 @@ def scan_and_extract(row: dict[str, str], cache: Path, args: argparse.Namespace)
                 results.append({"repository": row["repository"], "status": "zip-count-cap",
                                 "limit": args.max_zips_per_repo})
                 break
-            remaining_mib = args.max_total_repo_mib - expanded_mib
+            remaining_mib = (args.max_total_repo_mib * 1024 * 1024 - expanded_bytes) // (1024 * 1024)
             if remaining_mib <= 0:
                 results.append({"repository": row["repository"], "status": "repo-expansion-cap",
                                 "limit_mib": args.max_total_repo_mib})
@@ -226,7 +226,7 @@ def scan_and_extract(row: dict[str, str], cache: Path, args: argparse.Namespace)
             archive_args.max_archive_mib = min(args.max_archive_mib, remaining_mib)
             result = extract_zip(p, output_root, archive_args)
             results.append(result)
-            expanded_mib += int(result.get("expanded_bytes", 0)) // (1024 * 1024)
+            expanded_bytes += int(result.get("expanded_bytes", 0))
     results.append({"repository": row["repository"], "status": "license-inventory",
                     "license_files": licenses})
     return results
