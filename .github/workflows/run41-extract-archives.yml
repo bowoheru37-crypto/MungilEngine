@@ -36,4 +36,6 @@ jobs:
             exit 0
           fi
           git commit -m "RUN41: extract and verify ZIP archives; remove originals"
+          git fetch origin feature/run41-archive-extraction
+          git rebase origin/feature/run41-archive-extraction
           git push origin HEAD:feature/run41-archive-extraction
