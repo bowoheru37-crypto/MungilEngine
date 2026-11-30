@@ -1,14 +1,14 @@
-category	repository	url	role
+category	repository	https://github.com/repository	role
 Binary formats and tooling	lief-project/LIEF	https://github.com/lief-project/LIEF	primary
 Binary formats and tooling	radareorg/radare2	https://github.com/radareorg/radare2	primary
 Binary formats and tooling	NationalSecurityAgency/ghidra	https://github.com/NationalSecurityAgency/ghidra	primary
 Binary formats and tooling	capstone-engine/capstone	https://github.com/capstone-engine/capstone	primary
-Binary formats and tooling	sourceware-org/elfutils	https://github.com/sourceware-org/elfutils	primary
+Binary formats and tooling	eliben/pyelftools	https://github.com/eliben/pyelftools	primary
 Binary formats and tooling	bminor/binutils-gdb	https://github.com/bminor/binutils-gdb	primary
 Binary formats and tooling	trailofbits/pe-parse	https://github.com/trailofbits/pe-parse	primary
 Binary formats and tooling	gimli-rs/object	https://github.com/gimli-rs/object	primary
 Binary formats and tooling	gimli-rs/gimli	https://github.com/gimli-rs/gimli	primary
-Binary formats and tooling	gimli-rs/goblin	https://github.com/gimli-rs/goblin	primary
+Binary formats and tooling	m4b/goblin	https://github.com/m4b/goblin	primary
 Assembly and machine-code tooling	llvm/llvm-project	https://github.com/llvm/llvm-project	primary
 Assembly and machine-code tooling	bminor/binutils-gdb	https://github.com/bminor/binutils-gdb	primary
 Assembly and machine-code tooling	netwide-assembler/nasm	https://github.com/netwide-assembler/nasm	primary
