@@ -58,7 +58,7 @@ data class AppUiState(
     val latestSave: SaveSlotSummary? = null,
     val hud: HudSnapshot = HudSnapshot(),
     val statusBanner: String? = null,
-    val mcpLogs: List<String> = listOf("[MCP] Ready: 16 local offline tools initialized.")
+    val mcpLogs: List<String> = listOf("[MCP] ${AiMcpAgent.mcpStatusSummary()}")
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -363,7 +363,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun executeLocalMcpTool(toolId: String) {
         val logLine = when (toolId) {
-            "list_tools" -> "[MCP] ${AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size}/${AiMcpAgent.LOCAL_MCP_TOOLS.size} tools implemented; remaining tools are planned and disabled."
+            "list_tools" -> "[MCP] ${AiMcpAgent.mcpStatusSummary()}"
             "validate_game" -> {
                 val report = QolbuCore.runQolbu8StageAudit(_state.value.hud.drawCalls, _state.value.hud.heapMb)
                 "[MCP] Qolbu 8-Stage Audit: passed=${report.allPassed} (${report.fuzzBlockedCount}/${report.fuzzEventsTested} fuzz blocked)"
