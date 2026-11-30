@@ -9,6 +9,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class LocalModelArtifact(
@@ -54,7 +57,9 @@ class LocalModelManager(context: Context) {
     suspend fun ensureModel(
         artifact: LocalModelArtifact,
         onProgress: (ModelDownloadProgress) -> Unit = {}
-    ): File = withContext(Dispatchers.IO) {
+    ): File {
+        val callerJob = currentCoroutineContext()[Job]
+        return withContext(Dispatchers.IO) {
         require(modelDir.isDirectory && modelDir.canWrite()) { "Private model storage is unavailable." }
         val target = File(modelDir, "${artifact.id}.gguf")
         if (target.isFile && target.length() == artifact.expectedBytes &&
@@ -68,7 +73,7 @@ class LocalModelManager(context: Context) {
         val temp = File(modelDir, "${artifact.id}.download")
         if (temp.exists()) temp.delete()
         try {
-            downloadHttps(artifact, temp, onProgress)
+            downloadHttps(artifact, temp, onProgress) { callerJob?.ensureActive() }
             require(temp.length() == artifact.expectedBytes) { "Downloaded model size does not match the manifest." }
             require(sha256(temp) == artifact.expectedSha256.lowercase()) { "Model SHA-256 verification failed." }
             if (target.exists() && !target.delete()) error("Could not replace the previous model file.")
@@ -77,6 +82,7 @@ class LocalModelManager(context: Context) {
         } catch (error: Exception) {
             temp.delete()
             throw error
+        }
         }
     }
 
@@ -100,7 +106,8 @@ class LocalModelManager(context: Context) {
     private fun downloadHttps(
         artifact: LocalModelArtifact,
         destination: File,
-        onProgress: (ModelDownloadProgress) -> Unit
+        onProgress: (ModelDownloadProgress) -> Unit,
+        checkActive: () -> Unit
     ) {
         var current = URL(artifact.url)
         var connection: HttpURLConnection? = null
@@ -136,6 +143,7 @@ class LocalModelManager(context: Context) {
                             val buffer = ByteArray(64 * 1024)
                             var total = 0L
                             while (true) {
+                                checkActive()
                                 val count = input.read(buffer)
                                 if (count < 0) break
                                 total += count
