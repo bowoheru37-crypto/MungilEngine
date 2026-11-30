@@ -204,6 +204,7 @@ def scan_and_extract(row: dict[str, str], cache: Path, args: argparse.Namespace)
     output_root.mkdir(exist_ok=True)
     results: list[dict[str, object]] = []
     count = 0
+    expanded_mib = 0
     for base, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = [d for d in dirs if d != ".git" and d != "archives-extracted"
                    and not (Path(base) / d).is_symlink()]
@@ -216,7 +217,16 @@ def scan_and_extract(row: dict[str, str], cache: Path, args: argparse.Namespace)
                 results.append({"repository": row["repository"], "status": "zip-count-cap",
                                 "limit": args.max_zips_per_repo})
                 break
-            results.append(extract_zip(p, output_root, args))
+            remaining_mib = args.max_total_repo_mib - expanded_mib
+            if remaining_mib <= 0:
+                results.append({"repository": row["repository"], "status": "repo-expansion-cap",
+                                "limit_mib": args.max_total_repo_mib})
+                return results
+            archive_args = argparse.Namespace(**vars(args))
+            archive_args.max_archive_mib = min(args.max_archive_mib, remaining_mib)
+            result = extract_zip(p, output_root, archive_args)
+            results.append(result)
+            expanded_mib += int(result.get("expanded_bytes", 0)) // (1024 * 1024)
     results.append({"repository": row["repository"], "status": "license-inventory",
                     "license_files": licenses})
     return results
@@ -232,6 +242,8 @@ def main() -> int:
     ap.add_argument("--max-archive-mib", type=int, default=2048)
     ap.add_argument("--max-ratio", type=float, default=200.0)
     ap.add_argument("--max-zips-per-repo", type=int, default=100)
+    ap.add_argument("--max-total-repo-mib", type=int, default=4096,
+                    help="maximum combined expanded ZIP bytes per repository")
     args = ap.parse_args()
     if not args.clone and not args.extract_zips:
         ap.error("choose --clone and/or --extract-zips")
