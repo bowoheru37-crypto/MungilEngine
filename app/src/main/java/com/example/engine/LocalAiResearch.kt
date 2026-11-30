@@ -97,6 +97,8 @@ interface ResearchKnowledgeRepository {
     fun upsert(record: CuratedKnowledge): Boolean
     fun find(id: String): CuratedKnowledge?
     fun active(nowEpochMillis: Long, limit: Int = 64): List<CuratedKnowledge>
+    fun findDuplicate(contentSha256: String): CuratedKnowledge?
+    fun expiredIds(nowEpochMillis: Long): List<String>
     fun prune(nowEpochMillis: Long): Int
     fun size(): Int
 }
@@ -122,6 +124,10 @@ class BoundedResearchKnowledgeRepository(private val capacity: Int = 512) : Rese
     }
 
     @Synchronized override fun find(id: String) = records[id]
+    @Synchronized override fun findDuplicate(contentSha256: String) =
+        records.values.firstOrNull { it.contentSha256 == contentSha256 }
+    @Synchronized override fun expiredIds(nowEpochMillis: Long) =
+        records.values.filter { it.expiresAtEpochMillis <= nowEpochMillis }.map { it.id }
     @Synchronized override fun active(nowEpochMillis: Long, limit: Int): List<CuratedKnowledge> {
         if (limit <= 0) return emptyList()
         return records.values.asSequence()
@@ -145,9 +151,11 @@ class LocalAiResearchPipeline(
     fun ingest(candidate: ResearchCandidate, nowEpochMillis: Long): CurationDecision {
         val decision = curator.curate(candidate, nowEpochMillis)
         val record = decision.record ?: return decision
+        val duplicate = repository.findDuplicate(record.contentSha256)
         if (!repository.upsert(record)) {
             return CurationDecision(ResearchStatus.REJECTED, decision.score, "Duplicate or lower-quality record was not promoted.")
         }
+        if (duplicate != null && duplicate.id != record.id) index.remove(duplicate.id)
         index.add(record.toKnowledgeRecord())
         return decision
     }
@@ -157,5 +165,8 @@ class LocalAiResearchPipeline(
         active.forEach { index.add(it.toKnowledgeRecord()) }
         return active.size
     }
-    fun prune(nowEpochMillis: Long) = repository.prune(nowEpochMillis)
+    fun prune(nowEpochMillis: Long): Int {
+        repository.expiredIds(nowEpochMillis).forEach(index::remove)
+        return repository.prune(nowEpochMillis)
+    }
 }
