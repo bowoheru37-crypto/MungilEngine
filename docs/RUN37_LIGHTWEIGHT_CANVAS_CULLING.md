@@ -12,7 +12,7 @@ The Compose Canvas game renderer now rejects off-viewport primitives before issu
 - Switches, shards, coins, rhythm notes and turrets use bounded rectangle/circle checks.
 - Enemies use their full visible bounds instead of checking only their horizontal center.
 - Companion, projectiles and active particles are culled before draw calls.
-- Culling reuses the existing pure `Culling` helpers and `ViewportBounds` data; no new dependency, native code, asset, model or renderer was introduced.
+- Culling reuses the existing pure `Culling` helpers. The renderer calls primitive-bounds overloads so it does not allocate a `ViewportBounds` object on every frame; no new dependency, native code, asset, model or renderer was introduced.
 
 This reduces unnecessary Canvas draw commands for objects outside the visible area. It does not change simulation, collision, entity lifetime, save data, game logic or public APIs.
 
