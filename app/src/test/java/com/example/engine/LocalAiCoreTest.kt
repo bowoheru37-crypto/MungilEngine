@@ -93,4 +93,30 @@ class LocalAiCoreTest {
         assertEquals(0, queue.size())
         assertNull(queue.poll())
     }
+    @Test
+    fun knowledgeIndexUpdatesExistingDocumentWithoutStaleStatistics() {
+        val index = LightweightKnowledgeIndex(
+            listOf(
+                KnowledgeRecord("same", "render", "Old title", "obsolete keyword only"),
+                KnowledgeRecord("other", "audio", "Audio", "sound synthesis")
+            )
+        )
+        index.add(KnowledgeRecord("same", "render", "New Canvas", "fast low memory renderer"))
+        assertEquals("same", index.search("Canvas low memory") .first().record.id)
+        assertTrue(index.search("obsolete keyword").isEmpty())
+        assertEquals(2, index.size())
+    }
+
+    @Test
+    fun knowledgeIndexEvictionKeepsDocumentFrequencyConsistent() {
+        val index = LightweightKnowledgeIndex()
+        repeat(LightweightKnowledgeIndex.MAX_RECORDS) { i ->
+            index.add(KnowledgeRecord("doc-$i", "test", "shared", "shared term $i"))
+        }
+        index.add(KnowledgeRecord("new", "test", "fresh renderer", "unique render term"))
+        assertEquals(LightweightKnowledgeIndex.MAX_RECORDS, index.size())
+        assertEquals("new", index.search("unique renderer").first().record.id)
+        assertTrue(index.search("term 0").isEmpty())
+    }
+
 }
