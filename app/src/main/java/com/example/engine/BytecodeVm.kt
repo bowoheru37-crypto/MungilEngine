@@ -45,21 +45,20 @@ object BytecodeVm {
         if (source.length > MAX_SOURCE_CHARS) {
             return CompiledBytecode(intArrayOf(), listOf("Source exceeds the configured size limit."))
         }
-        val lines = source.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("//") }
+        val lines = source.lines().mapIndexedNotNull { index, raw ->
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) null
+            else (index + 1) to line
+        }
         val errors = ArrayList<String>()
         if (lines.size > MAX_PROGRAM_WORDS) {
             return CompiledBytecode(intArrayOf(), listOf("Program exceeds the instruction limit."))
         }
         val words = ArrayList<Int>(lines.size)
 
-        for ((idx, line) in lines.withIndex()) {
+        for ((lineNumber, line) in lines) {
             val parts = line.split(Regex("\\s+"))
             val opName = parts[0].uppercase()
-            val arg = parts.getOrNull(1)?.toIntOrNull() ?: 0
-            if (arg < 0 || arg > 0x0FFF) {
-                errors.add("Line ${idx + 1}: operand $arg out of 12-bit range (0..4095)")
-                continue
-            }
             val opCode = when (opName) {
                 "NOP" -> BytecodeOpcodes.NOP
                 "SET" -> BytecodeOpcodes.SET
@@ -69,13 +68,36 @@ object BytecodeVm {
                 "SPAWN" -> BytecodeOpcodes.SPAWN
                 "END", "HALT" -> BytecodeOpcodes.END
                 else -> {
-                    errors.add("Line ${idx + 1}: unknown opcode $opName")
+                    errors.add("Line $lineNumber: unknown opcode $opName")
                     continue
                 }
             }
+
+            val requiresOperand = opCode in setOf(
+                BytecodeOpcodes.SET, BytecodeOpcodes.ADD, BytecodeOpcodes.SUB,
+                BytecodeOpcodes.SAY, BytecodeOpcodes.SPAWN
+            )
+            if (requiresOperand && parts.size != 2) {
+                errors.add("Line $lineNumber: $opName requires exactly one integer operand.")
+                continue
+            }
+            if (!requiresOperand && parts.size != 1) {
+                errors.add("Line $lineNumber: $opName does not accept an operand.")
+                continue
+            }
+
+            val arg = if (requiresOperand) parts[1].toIntOrNull() else 0
+            if (arg == null) {
+                errors.add("Line $lineNumber: operand must be an integer.")
+                continue
+            }
+            if (arg !in 0..0x0FFF) {
+                errors.add("Line $lineNumber: operand $arg out of 12-bit range (0..4095)")
+                continue
+            }
             words.add(((opCode and 0xF) shl 12) or (arg and 0x0FFF))
         }
-        return CompiledBytecode(words.toIntArray(), errors)
+        return CompiledBytecode(if (errors.isEmpty()) words.toIntArray() else intArrayOf(), errors)
     }
 
     fun verifyBytecode(instructions: IntArray): BytecodeValidation {
