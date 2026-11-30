@@ -21,6 +21,9 @@ class LocalModelArtifactTest {
         assertThrows(IllegalArgumentException::class.java) {
             LocalModelArtifact("tiny", "https://example.com/model.gguf", "a".repeat(64), 1_600_000_000, "Apache-2.0", "rev1")
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalModelArtifact("tiny", "https://evil.example/model.gguf", "a".repeat(64), 100, "Apache-2.0", "rev1")
+        }
     }
 }
 
