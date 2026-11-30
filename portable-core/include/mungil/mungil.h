@@ -12,7 +12,7 @@ extern "C" {
 #error "MUNGIL_MAX_ENTITIES must be between 1 and 65534"
 #endif
 #define MUNGIL_FIXED_ONE ((int32_t)65536)
-#define MUNGIL_SAVE_HEADER_SIZE 16u
+#define MUNGIL_SAVE_HEADER_SIZE 20u
 #define MUNGIL_SAVE_RECORD_SIZE 24u
 #define MUNGIL_SAVE_VERSION 1u
 typedef uint32_t MungilHandle;
