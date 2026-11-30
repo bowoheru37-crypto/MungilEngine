@@ -98,6 +98,14 @@ def license_inventory(root: Path) -> list[str]:
     return sorted(found)[:200]
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def safe_member(name: str) -> PurePosixPath:
     if "\x00" in name or "\\" in name:
         raise ValueError("NUL or backslash in archive path")
@@ -146,7 +154,7 @@ def extract_zip(zip_path: Path, output_root: Path, args: argparse.Namespace) -> 
                 if info.compress_size and info.file_size / info.compress_size > args.max_ratio:
                     raise ValueError(f"compression ratio exceeds cap: {rel}")
                 validated.append((info, rel))
-            archive_hash = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+            archive_hash = sha256_file(zip_path)
             digest = hashlib.sha256(str(zip_path.relative_to(output_root.parent)).encode()).hexdigest()[:10]
             target = output_root / f"{zip_path.stem}-{digest}"
             marker = target / ".run47-complete.json"
