@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+import unicodedata
 from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -123,13 +124,16 @@ def extract_zip(zip_path: Path, output_root: Path, args: argparse.Namespace) -> 
                 rel = safe_member(info.filename.rstrip("/")) if info.filename.rstrip("/") else None
                 if rel is None:
                     continue
-                key = str(rel).casefold()
+                key = unicodedata.normalize("NFC", str(rel)).casefold()
                 if key in names:
                     raise ValueError(f"duplicate/case-colliding path: {rel}")
                 names.add(key)
                 mode = (info.external_attr >> 16) & 0xFFFF
-                if (mode & 0o170000) == 0o120000:
+                file_type = mode & 0o170000
+                if file_type == 0o120000:
                     raise ValueError(f"symlink entry rejected: {rel}")
+                if file_type not in (0, 0o100000, 0o040000):
+                    raise ValueError(f"special file entry rejected: {rel}")
                 if info.flag_bits & 0x1:
                     raise ValueError(f"encrypted entry rejected: {rel}")
                 if info.file_size > args.max_file_mib * 1024 * 1024:
@@ -142,10 +146,20 @@ def extract_zip(zip_path: Path, output_root: Path, args: argparse.Namespace) -> 
                 if info.compress_size and info.file_size / info.compress_size > args.max_ratio:
                     raise ValueError(f"compression ratio exceeds cap: {rel}")
                 validated.append((info, rel))
-            digest = hashlib.sha256(str(zip_path.relative_to(zip_path.parents[1])).encode()).hexdigest()[:10]
+            archive_hash = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+            digest = hashlib.sha256(str(zip_path.relative_to(output_root.parent)).encode()).hexdigest()[:10]
             target = output_root / f"{zip_path.stem}-{digest}"
+            marker = target / ".run47-complete.json"
             if target.exists():
-                return {"archive": str(zip_path), "status": "already-extracted", "output": str(target)}
+                if marker.is_file():
+                    try:
+                        previous = json.loads(marker.read_text(encoding="utf-8"))
+                        if previous.get("archive_sha256") == archive_hash:
+                            return {"archive": str(zip_path), "status": "already-extracted", "output": str(target)}
+                    except (OSError, ValueError, TypeError):
+                        pass
+                return {"archive": str(zip_path), "status": "incomplete-target-exists",
+                        "detail": "Existing extraction has no matching completion marker; inspect manually."}
             target.mkdir(parents=True, exist_ok=False)
             try:
                 for info, rel in validated:
@@ -162,6 +176,8 @@ def extract_zip(zip_path: Path, output_root: Path, args: argparse.Namespace) -> 
                 bad = zf.testzip()
                 if bad is not None:
                     raise ValueError(f"CRC failure in member: {bad}")
+                marker.write_text(json.dumps({"archive_sha256": archive_hash,
+                    "entries": len(validated), "expanded_bytes": total}, indent=2) + "\\n", encoding="utf-8")
             except Exception:
                 shutil.rmtree(target, ignore_errors=True)
                 raise
