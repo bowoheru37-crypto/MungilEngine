@@ -1,0 +1,301 @@
+category	type	repository	url
+Mobile engine	mainstream	godotengine/godot	https://github.com/godotengine/godot
+Mobile engine	mainstream	libgdx/libgdx	https://github.com/libgdx/libgdx
+Mobile engine	mainstream	cocos2d/cocos2d-x	https://github.com/cocos2d/cocos2d-x
+Mobile engine	mainstream	defold/defold	https://github.com/defold/defold
+Mobile engine	mainstream	coronalabs/corona	https://github.com/coronalabs/corona
+Mobile engine	mainstream	KorgeEngine/korge	https://github.com/KorgeEngine/korge
+Mobile engine	mainstream	flame-engine/flame	https://github.com/flame-engine/flame
+Mobile engine	mainstream	MonoGame/MonoGame	https://github.com/MonoGame/MonoGame
+Mobile engine	mainstream	FNA-XNA/FNA	https://github.com/FNA-XNA/FNA
+Mobile engine	mainstream	raysan5/raylib	https://github.com/raysan5/raylib
+Mobile engine	mainstream	libsdl-org/SDL	https://github.com/libsdl-org/SDL
+Mobile engine	mainstream	love2d/love	https://github.com/love2d/love
+Mobile engine	mainstream	4ian/GDevelop	https://github.com/4ian/GDevelop
+Mobile engine	mainstream	axmolengine/axmol	https://github.com/axmolengine/axmol
+Mobile engine	mainstream	cocos/cocos-engine	https://github.com/cocos/cocos-engine
+Mobile engine	mainstream	HaxeFlixel/flixel	https://github.com/HaxeFlixel/flixel
+Mobile engine	mainstream	HeapsIO/heaps	https://github.com/HeapsIO/heaps
+Mobile engine	mainstream	Kha-Samples/Kha	https://github.com/Kha-Samples/Kha
+Mobile engine	mainstream	HaxePunk/HaxePunk	https://github.com/HaxePunk/HaxePunk
+Mobile engine	mainstream	Gideros/gideros	https://github.com/Gideros/gideros
+Mobile engine	mainstream	moai/moai-dev	https://github.com/moai/moai-dev
+Mobile engine	mainstream	urho3d/urho3d	https://github.com/urho3d/urho3d
+Mobile engine	mainstream	AtomicGameEngine/AtomicGameEngine	https://github.com/AtomicGameEngine/AtomicGameEngine
+Mobile engine	mainstream	gameplay3d/gameplay	https://github.com/gameplay3d/gameplay
+Mobile engine	mainstream	TorqueGameEngines/Torque3D	https://github.com/TorqueGameEngines/Torque3D
+Mobile engine	mainstream	jMonkeyEngine/jmonkeyengine	https://github.com/jMonkeyEngine/jmonkeyengine
+Mobile engine	mainstream	google/filament	https://github.com/google/filament
+Mobile engine	mainstream	bkaradzic/bgfx	https://github.com/bkaradzic/bgfx
+Mobile engine	mainstream	o3de/o3de	https://github.com/o3de/o3de
+Mobile engine	mainstream	Stride3D/Stride	https://github.com/Stride3D/Stride
+Mobile engine	mainstream	google/oboe	https://github.com/google/oboe
+Mobile engine	mainstream	playn/playn	https://github.com/playn/playn
+Mobile engine	mainstream	google/angle	https://github.com/google/angle
+Mobile engine	mainstream	google/skia	https://github.com/google/skia
+Mobile engine	mainstream	ocornut/imgui	https://github.com/ocornut/imgui
+Mobile engine	mainstream	liballeg/allegro5	https://github.com/liballeg/allegro5
+Mobile engine	mainstream	bkaradzic/bx	https://github.com/bkaradzic/bx
+Mobile engine	mainstream	bkaradzic/bimg	https://github.com/bkaradzic/bimg
+Mobile engine	mainstream	cocos2d/cocos2d-objc	https://github.com/cocos2d/cocos2d-objc
+Mobile engine	mainstream	erincatto/box2d	https://github.com/erincatto/box2d
+Mobile engine	mainstream	GodotVR/godot-xr-tools	https://github.com/GodotVR/godot-xr-tools
+Mobile engine	mainstream	godotengine/godot-demo-projects	https://github.com/godotengine/godot-demo-projects
+Mobile engine	mainstream	android/ndk-samples	https://github.com/android/ndk-samples
+Mobile engine	mainstream	google/sceneform-android-sdk	https://github.com/google/sceneform-android-sdk
+Mobile engine	mainstream	SceneView/sceneview-android	https://github.com/SceneView/sceneview-android
+Mobile engine	mainstream	android/architecture-samples	https://github.com/android/architecture-samples
+Mobile engine	mainstream	google/mediapipe	https://github.com/google/mediapipe
+Mobile engine	mainstream	google/flatbuffers	https://github.com/google/flatbuffers
+Mobile engine	mainstream	Kotlin/kotlinx.coroutines	https://github.com/Kotlin/kotlinx.coroutines
+Mobile engine	mainstream	libktx/ktx	https://github.com/libktx/ktx
+Web engine	mainstream	mrdoob/three.js	https://github.com/mrdoob/three.js
+Web engine	mainstream	BabylonJS/Babylon.js	https://github.com/BabylonJS/Babylon.js
+Web engine	mainstream	playcanvas/engine	https://github.com/playcanvas/engine
+Web engine	mainstream	phaserjs/phaser	https://github.com/phaserjs/phaser
+Web engine	mainstream	pixijs/pixijs	https://github.com/pixijs/pixijs
+Web engine	mainstream	melonjs/melonJS	https://github.com/melonjs/melonJS
+Web engine	mainstream	excaliburjs/Excalibur	https://github.com/excaliburjs/Excalibur
+Web engine	mainstream	aframevr/aframe	https://github.com/aframevr/aframe
+Web engine	mainstream	pmndrs/react-three-fiber	https://github.com/pmndrs/react-three-fiber
+Web engine	mainstream	pmndrs/drei	https://github.com/pmndrs/drei
+Web engine	mainstream	pmndrs/react-three-rapier	https://github.com/pmndrs/react-three-rapier
+Web engine	mainstream	regl-project/regl	https://github.com/regl-project/regl
+Web engine	mainstream	p5js/p5.js	https://github.com/p5js/p5.js
+Web engine	mainstream	zdog/zdog	https://github.com/zdog/zdog
+Web engine	mainstream	turbulenz/turbulenz_engine	https://github.com/turbulenz/turbulenz_engine
+Web engine	mainstream	wonderlandengine/engine	https://github.com/wonderlandengine/engine
+Web engine	mainstream	needle-tools/needle-engine	https://github.com/needle-tools/needle-engine
+Web engine	mainstream	playcanvas/editor	https://github.com/playcanvas/editor
+Web engine	mainstream	cocos/cocos-engine	https://github.com/cocos/cocos-engine
+Web engine	mainstream	4ian/GDevelop	https://github.com/4ian/GDevelop
+Web engine	mainstream	lume/lume	https://github.com/lume/lume
+Web engine	mainstream	xeokit/xeokit-sdk	https://github.com/xeokit/xeokit-sdk
+Web engine	mainstream	CesiumGS/cesium	https://github.com/CesiumGS/cesium
+Web engine	mainstream	visgl/luma.gl	https://github.com/visgl/luma.gl
+Web engine	mainstream	visgl/deck.gl	https://github.com/visgl/deck.gl
+Web engine	mainstream	gfxfundamentals/webgl-fundamentals	https://github.com/gfxfundamentals/webgl-fundamentals
+Web engine	mainstream	KhronosGroup/WebGL	https://github.com/KhronosGroup/WebGL
+Web engine	mainstream	gpuweb/gpuweb	https://github.com/gpuweb/gpuweb
+Web engine	mainstream	google/model-viewer	https://github.com/google/model-viewer
+Web engine	mainstream	google/filament	https://github.com/google/filament
+Web engine	mainstream	oframe/ogl	https://github.com/oframe/ogl
+Web engine	mainstream	jasonlong/threeify	https://github.com/jasonlong/threeify
+Web engine	mainstream	lo-th/3d.city	https://github.com/lo-th/3d.city
+Web engine	mainstream	tengge1/ShadowEditor	https://github.com/tengge1/ShadowEditor
+Web engine	mainstream	tengge1/3DCar	https://github.com/tengge1/3DCar
+Web engine	mainstream	BabylonJS/Extensions	https://github.com/BabylonJS/Extensions
+Web engine	mainstream	BabylonJS/Editor	https://github.com/BabylonJS/Editor
+Web engine	mainstream	pixijs/pixi.js	https://github.com/pixijs/pixi.js
+Web engine	mainstream	pixijs/pixi-viewport	https://github.com/pixijs/pixi-viewport
+Web engine	mainstream	pixijs/tilemap	https://github.com/pixijs/tilemap
+Web engine	mainstream	pixijs/pixi-filters	https://github.com/pixijs/pixi-filters
+Web engine	mainstream	kittykatattack/learningPixi	https://github.com/kittykatattack/learningPixi
+Web engine	mainstream	schteppe/cannon.js	https://github.com/schteppe/cannon.js
+Web engine	mainstream	dimforge/rapier.js	https://github.com/dimforge/rapier.js
+Web engine	mainstream	liabru/matter-js	https://github.com/liabru/matter-js
+Web engine	mainstream	enable3d/enable3d	https://github.com/enable3d/enable3d
+Web engine	mainstream	WhitestormJS/whitestorm.js	https://github.com/WhitestormJS/whitestorm.js
+Web engine	mainstream	jeromeetienne/threex	https://github.com/jeromeetienne/threex
+Web engine	mainstream	pmndrs/lamina	https://github.com/pmndrs/lamina
+Web engine	mainstream	pmndrs/postprocessing	https://github.com/pmndrs/postprocessing
+Game engine	mainstream	godotengine/godot	https://github.com/godotengine/godot
+Game engine	mainstream	bevyengine/bevy	https://github.com/bevyengine/bevy
+Game engine	mainstream	4ian/GDevelop	https://github.com/4ian/GDevelop
+Game engine	mainstream	raysan5/raylib	https://github.com/raysan5/raylib
+Game engine	mainstream	libgdx/libgdx	https://github.com/libgdx/libgdx
+Game engine	mainstream	MonoGame/MonoGame	https://github.com/MonoGame/MonoGame
+Game engine	mainstream	defold/defold	https://github.com/defold/defold
+Game engine	mainstream	cocos2d/cocos2d-x	https://github.com/cocos2d/cocos2d-x
+Game engine	mainstream	cocos/cocos-engine	https://github.com/cocos/cocos-engine
+Game engine	mainstream	Stride3D/Stride	https://github.com/Stride3D/Stride
+Game engine	mainstream	o3de/o3de	https://github.com/o3de/o3de
+Game engine	mainstream	FlaxEngine/FlaxEngine	https://github.com/FlaxEngine/FlaxEngine
+Game engine	mainstream	FyroxEngine/Fyrox	https://github.com/FyroxEngine/Fyrox
+Game engine	mainstream	AmethystEngine/Amethyst	https://github.com/AmethystEngine/Amethyst
+Game engine	mainstream	jMonkeyEngine/jmonkeyengine	https://github.com/jMonkeyEngine/jmonkeyengine
+Game engine	mainstream	urho3d/urho3d	https://github.com/urho3d/urho3d
+Game engine	mainstream	TorqueGameEngines/Torque3D	https://github.com/TorqueGameEngines/Torque3D
+Game engine	mainstream	TorqueGameEngines/Torque2D	https://github.com/TorqueGameEngines/Torque2D
+Game engine	mainstream	ezEngine/ezEngine	https://github.com/ezEngine/ezEngine
+Game engine	mainstream	LumixEngine/LumixEngine	https://github.com/LumixEngine/LumixEngine
+Game engine	mainstream	gameplay3d/gameplay	https://github.com/gameplay3d/gameplay
+Game engine	mainstream	AtomicGameEngine/AtomicGameEngine	https://github.com/AtomicGameEngine/AtomicGameEngine
+Game engine	mainstream	OpenRA/OpenRA	https://github.com/OpenRA/OpenRA
+Game engine	mainstream	spring/spring	https://github.com/spring/spring
+Game engine	mainstream	springlobby/springlobby	https://github.com/springlobby/springlobby
+Game engine	mainstream	SFTtech/openage	https://github.com/SFTtech/openage
+Game engine	mainstream	Anuken/Mindustry	https://github.com/Anuken/Mindustry
+Game engine	mainstream	RenPy/renpy	https://github.com/RenPy/renpy
+Game engine	mainstream	LÖVE/love	https://github.com/LÖVE/love
+Game engine	mainstream	hajimehoshi/ebiten	https://github.com/hajimehoshi/ebiten
+Game engine	mainstream	ggez/ggez	https://github.com/ggez/ggez
+Game engine	mainstream	not-fl3/moxie	https://github.com/not-fl3/moxie
+Game engine	mainstream	macroquad/macroquad	https://github.com/macroquad/macroquad
+Game engine	mainstream	PistonDevelopers/piston	https://github.com/PistonDevelopers/piston
+Game engine	mainstream	piston.rs/piston	https://github.com/piston.rs/piston
+Game engine	mainstream	AmethystFoundation/Amethyst	https://github.com/AmethystFoundation/Amethyst
+Game engine	mainstream	nCine/nCine	https://github.com/nCine/nCine
+Game engine	mainstream	Panda3D/panda3d	https://github.com/Panda3D/panda3d
+Game engine	mainstream	jagenjo/litegraph.js	https://github.com/jagenjo/litegraph.js
+Game engine	mainstream	KhronosGroup/glTF-Sample-Assets	https://github.com/KhronosGroup/glTF-Sample-Assets
+Game engine	mainstream	Armada651/ash	https://github.com/Armada651/ash
+Game engine	mainstream	skypjack/entt	https://github.com/skypjack/entt
+Game engine	mainstream	SanderMertens/flecs	https://github.com/SanderMertens/flecs
+Game engine	mainstream	Overload-Technologies/Overload	https://github.com/Overload-Technologies/Overload
+Game engine	mainstream	DiligentGraphics/DiligentEngine	https://github.com/DiligentGraphics/DiligentEngine
+Game engine	mainstream	bgfx/bgfx	https://github.com/bgfx/bgfx
+Game engine	mainstream	OGRECave/ogre	https://github.com/OGRECave/ogre
+Game engine	mainstream	magnum-engine/magnum	https://github.com/magnum-engine/magnum
+Game engine	mainstream	TheCherno/Hazel	https://github.com/TheCherno/Hazel
+Game engine	mainstream	KinematicSoup/klayge	https://github.com/KinematicSoup/klayge
+2D engine	mainstream	phaserjs/phaser	https://github.com/phaserjs/phaser
+2D engine	mainstream	pixijs/pixijs	https://github.com/pixijs/pixijs
+2D engine	mainstream	raysan5/raylib	https://github.com/raysan5/raylib
+2D engine	mainstream	libgdx/libgdx	https://github.com/libgdx/libgdx
+2D engine	mainstream	cocos2d/cocos2d-x	https://github.com/cocos2d/cocos2d-x
+2D engine	mainstream	love2d/love	https://github.com/love2d/love
+2D engine	mainstream	hajimehoshi/ebiten	https://github.com/hajimehoshi/ebiten
+2D engine	mainstream	flame-engine/flame	https://github.com/flame-engine/flame
+2D engine	mainstream	excaliburjs/Excalibur	https://github.com/excaliburjs/Excalibur
+2D engine	mainstream	melonjs/melonJS	https://github.com/melonjs/melonJS
+2D engine	mainstream	godotengine/godot	https://github.com/godotengine/godot
+2D engine	mainstream	4ian/GDevelop	https://github.com/4ian/GDevelop
+2D engine	mainstream	defold/defold	https://github.com/defold/defold
+2D engine	mainstream	axmolengine/axmol	https://github.com/axmolengine/axmol
+2D engine	mainstream	HaxeFlixel/flixel	https://github.com/HaxeFlixel/flixel
+2D engine	mainstream	HeapsIO/heaps	https://github.com/HeapsIO/heaps
+2D engine	mainstream	pygame/pygame	https://github.com/pygame/pygame
+2D engine	mainstream	pygame-ce/pygame-ce	https://github.com/pygame-ce/pygame-ce
+2D engine	mainstream	kitao/pyxel	https://github.com/kitao/pyxel
+2D engine	mainstream	littlejs/LittleJS	https://github.com/littlejs/LittleJS
+2D engine	mainstream	stagejs/stage.js	https://github.com/stagejs/stage.js
+2D engine	mainstream	craftyjs/Crafty	https://github.com/craftyjs/Crafty
+2D engine	mainstream	CreateJS/EaselJS	https://github.com/CreateJS/EaselJS
+2D engine	mainstream	pixijs/pixi-tilemap	https://github.com/pixijs/pixi-tilemap
+2D engine	mainstream	liballeg/allegro5	https://github.com/liballeg/allegro5
+2D engine	mainstream	AndEngine/AndEngine	https://github.com/AndEngine/AndEngine
+2D engine	mainstream	Gideros/gideros	https://github.com/Gideros/gideros
+2D engine	mainstream	moai/moai-dev	https://github.com/moai/moai-dev
+2D engine	mainstream	TorqueGameEngines/Torque2D	https://github.com/TorqueGameEngines/Torque2D
+2D engine	mainstream	Starling-Framework/Starling-Framework	https://github.com/Starling-Framework/Starling-Framework
+2D engine	mainstream	ImpactJS/Impact	https://github.com/ImpactJS/Impact
+2D engine	mainstream	Quintus/Quintus	https://github.com/Quintus/Quintus
+2D engine	mainstream	CraftyJS/Crafty	https://github.com/CraftyJS/Crafty
+2D engine	mainstream	nCine/nCine	https://github.com/nCine/nCine
+2D engine	mainstream	Tilengine/Tilengine	https://github.com/Tilengine/Tilengine
+2D engine	mainstream	aseprite/aseprite	https://github.com/aseprite/aseprite
+2D engine	mainstream	mapeditor/tiled	https://github.com/mapeditor/tiled
+2D engine	mainstream	DragonBones/DragonBones	https://github.com/DragonBones/DragonBones
+2D engine	mainstream	DragonBones/DragonBonesJS	https://github.com/DragonBones/DragonBonesJS
+2D engine	mainstream	spine-runtimes/spine-runtimes	https://github.com/spine-runtimes/spine-runtimes
+2D engine	mainstream	google/skia	https://github.com/google/skia
+2D engine	mainstream	thorbjorn/Blend2D	https://github.com/thorbjorn/Blend2D
+2D engine	mainstream	Beep6581/RawTherapee	https://github.com/Beep6581/RawTherapee
+2D engine	mainstream	libsdl-org/SDL	https://github.com/libsdl-org/SDL
+2D engine	mainstream	ocornut/imgui	https://github.com/ocornut/imgui
+2D engine	mainstream	pixijs/pixi-spine	https://github.com/pixijs/pixi-spine
+2D engine	mainstream	HaikuArchives/BeAE	https://github.com/HaikuArchives/BeAE
+2D engine	mainstream	libtcod/libtcod	https://github.com/libtcod/libtcod
+2D engine	mainstream	LDtk-org/ldtk	https://github.com/LDtk-org/ldtk
+2D engine	mainstream	Kavex/GameDev-Resources	https://github.com/Kavex/GameDev-Resources
+3D engine	mainstream	mrdoob/three.js	https://github.com/mrdoob/three.js
+3D engine	mainstream	BabylonJS/Babylon.js	https://github.com/BabylonJS/Babylon.js
+3D engine	mainstream	godotengine/godot	https://github.com/godotengine/godot
+3D engine	mainstream	bevyengine/bevy	https://github.com/bevyengine/bevy
+3D engine	mainstream	google/filament	https://github.com/google/filament
+3D engine	mainstream	playcanvas/engine	https://github.com/playcanvas/engine
+3D engine	mainstream	CesiumGS/cesium	https://github.com/CesiumGS/cesium
+3D engine	mainstream	OGRECave/ogre	https://github.com/OGRECave/ogre
+3D engine	mainstream	FlaxEngine/FlaxEngine	https://github.com/FlaxEngine/FlaxEngine
+3D engine	mainstream	o3de/o3de	https://github.com/o3de/o3de
+3D engine	mainstream	Stride3D/Stride	https://github.com/Stride3D/Stride
+3D engine	mainstream	FyroxEngine/Fyrox	https://github.com/FyroxEngine/Fyrox
+3D engine	mainstream	jMonkeyEngine/jmonkeyengine	https://github.com/jMonkeyEngine/jmonkeyengine
+3D engine	mainstream	urho3d/urho3d	https://github.com/urho3d/urho3d
+3D engine	mainstream	LumixEngine/LumixEngine	https://github.com/LumixEngine/LumixEngine
+3D engine	mainstream	magnum-engine/magnum	https://github.com/magnum-engine/magnum
+3D engine	mainstream	bgfx/bgfx	https://github.com/bgfx/bgfx
+3D engine	mainstream	DiligentGraphics/DiligentEngine	https://github.com/DiligentGraphics/DiligentEngine
+3D engine	mainstream	assimp/assimp	https://github.com/assimp/assimp
+3D engine	mainstream	meshoptimizer/meshoptimizer	https://github.com/meshoptimizer/meshoptimizer
+3D engine	mainstream	zeux/meshoptimizer	https://github.com/zeux/meshoptimizer
+3D engine	mainstream	KhronosGroup/glTF	https://github.com/KhronosGroup/glTF
+3D engine	mainstream	KhronosGroup/Vulkan-Samples	https://github.com/KhronosGroup/Vulkan-Samples
+3D engine	mainstream	google/angle	https://github.com/google/angle
+3D engine	mainstream	google/swiftshader	https://github.com/google/swiftshader
+3D engine	mainstream	KhronosGroup/OpenGL-Registry	https://github.com/KhronosGroup/OpenGL-Registry
+3D engine	mainstream	Unity-Technologies/Graphics	https://github.com/Unity-Technologies/Graphics
+3D engine	mainstream	Unity-Technologies/EntityComponentSystemSamples	https://github.com/Unity-Technologies/EntityComponentSystemSamples
+3D engine	mainstream	NVIDIA/PhysX	https://github.com/NVIDIA/PhysX
+3D engine	mainstream	jrouwe/JoltPhysics	https://github.com/jrouwe/JoltPhysics
+3D engine	mainstream	dimforge/rapier	https://github.com/dimforge/rapier
+3D engine	mainstream	bulletphysics/bullet3	https://github.com/bulletphysics/bullet3
+3D engine	mainstream	erincatto/box2d	https://github.com/erincatto/box2d
+3D engine	mainstream	cocos/cocos-engine	https://github.com/cocos/cocos-engine
+3D engine	mainstream	BabylonJS/Extensions	https://github.com/BabylonJS/Extensions
+3D engine	mainstream	xeokit/xeokit-sdk	https://github.com/xeokit/xeokit-sdk
+3D engine	mainstream	visgl/luma.gl	https://github.com/visgl/luma.gl
+3D engine	mainstream	visgl/deck.gl	https://github.com/visgl/deck.gl
+3D engine	mainstream	aframevr/aframe	https://github.com/aframevr/aframe
+3D engine	mainstream	pmndrs/react-three-fiber	https://github.com/pmndrs/react-three-fiber
+3D engine	mainstream	pmndrs/drei	https://github.com/pmndrs/drei
+3D engine	mainstream	pmndrs/postprocessing	https://github.com/pmndrs/postprocessing
+3D engine	mainstream	pmndrs/react-three-rapier	https://github.com/pmndrs/react-three-rapier
+3D engine	mainstream	GPUOpen-Tools/radeon_gpu_analyzer	https://github.com/GPUOpen-Tools/radeon_gpu_analyzer
+3D engine	mainstream	KhronosGroup/glTF-Sample-Assets	https://github.com/KhronosGroup/glTF-Sample-Assets
+3D engine	mainstream	AcademySoftwareFoundation/OpenVDB	https://github.com/AcademySoftwareFoundation/OpenVDB
+3D engine	mainstream	PixarAnimationStudios/OpenSubdiv	https://github.com/PixarAnimationStudios/OpenSubdiv
+3D engine	mainstream	NVIDIA/OptiX_Apps	https://github.com/NVIDIA/OptiX_Apps
+3D engine	mainstream	EmbarkStudios/kajiya	https://github.com/EmbarkStudios/kajiya
+3D engine	mainstream	meshy-dev/ThreeRT	https://github.com/meshy-dev/ThreeRT
+Mobile	experimental	google/filament	https://github.com/google/filament
+Mobile	experimental	google/angle	https://github.com/google/angle
+Mobile	experimental	google/swiftshader	https://github.com/google/swiftshader
+Mobile	experimental	google/mediapipe	https://github.com/google/mediapipe
+Mobile	experimental	SceneView/sceneview-android	https://github.com/SceneView/sceneview-android
+Mobile	experimental	libktx/ktx	https://github.com/libktx/ktx
+Mobile	experimental	google/flatbuffers	https://github.com/google/flatbuffers
+Mobile	experimental	google/benchmark	https://github.com/google/benchmark
+Mobile	experimental	google/oboe	https://github.com/google/oboe
+Mobile	experimental	google/benchmark	https://github.com/google/benchmark
+Web	experimental	gpuweb/gpuweb	https://github.com/gpuweb/gpuweb
+Web	experimental	regl-project/regl	https://github.com/regl-project/regl
+Web	experimental	oframe/ogl	https://github.com/oframe/ogl
+Web	experimental	google/model-viewer	https://github.com/google/model-viewer
+Web	experimental	CesiumGS/cesium	https://github.com/CesiumGS/cesium
+Web	experimental	visgl/deck.gl	https://github.com/visgl/deck.gl
+Web	experimental	xeokit/xeokit-sdk	https://github.com/xeokit/xeokit-sdk
+Web	experimental	lume/lume	https://github.com/lume/lume
+Web	experimental	pmndrs/postprocessing	https://github.com/pmndrs/postprocessing
+Web	experimental	gfxfundamentals/webgl-fundamentals	https://github.com/gfxfundamentals/webgl-fundamentals
+Game	experimental	mxgmn/WaveFunctionCollapse	https://github.com/mxgmn/WaveFunctionCollapse
+Game	experimental	DeBroglie/DeBroglie	https://github.com/DeBroglie/DeBroglie
+Game	experimental	mikolalysenko/voxel-mesher	https://github.com/mikolalysenko/voxel-mesher
+Game	experimental	voxel/vx	https://github.com/voxel/vx
+Game	experimental	fogleman/Minecraft	https://github.com/fogleman/Minecraft
+Game	experimental	skypjack/entt	https://github.com/skypjack/entt
+Game	experimental	SanderMertens/flecs	https://github.com/SanderMertens/flecs
+Game	experimental	jrouwe/JoltPhysics	https://github.com/jrouwe/JoltPhysics
+Game	experimental	RecastNavigation/recastnavigation	https://github.com/RecastNavigation/recastnavigation
+Game	experimental	OpenRA/OpenRA	https://github.com/OpenRA/OpenRA
+2D	experimental	libtcod/libtcod	https://github.com/libtcod/libtcod
+2D	experimental	mapeditor/tiled	https://github.com/mapeditor/tiled
+2D	experimental	LDtk-org/ldtk	https://github.com/LDtk-org/ldtk
+2D	experimental	aseprite/aseprite	https://github.com/aseprite/aseprite
+2D	experimental	thorbjorn/Blend2D	https://github.com/thorbjorn/Blend2D
+2D	experimental	google/skia	https://github.com/google/skia
+2D	experimental	pixijs/pixi-tilemap	https://github.com/pixijs/pixi-tilemap
+2D	experimental	Tilengine/Tilengine	https://github.com/Tilengine/Tilengine
+2D	experimental	liballeg/allegro5	https://github.com/liballeg/allegro5
+2D	experimental	kitao/pyxel	https://github.com/kitao/pyxel
+3D	experimental	meshy-dev/ThreeRT	https://github.com/meshy-dev/ThreeRT
+3D	experimental	AcademySoftwareFoundation/OpenVDB	https://github.com/AcademySoftwareFoundation/OpenVDB
+3D	experimental	PixarAnimationStudios/OpenSubdiv	https://github.com/PixarAnimationStudios/OpenSubdiv
+3D	experimental	zeux/meshoptimizer	https://github.com/zeux/meshoptimizer
+3D	experimental	google/swiftshader	https://github.com/google/swiftshader
+3D	experimental	EmbarkStudios/kajiya	https://github.com/EmbarkStudios/kajiya
+3D	experimental	mitsuba-renderer/mitsuba3	https://github.com/mitsuba-renderer/mitsuba3
+3D	experimental	mmp/pbrt-v4	https://github.com/mmp/pbrt-v4
+3D	experimental	jrouwe/JoltPhysics	https://github.com/jrouwe/JoltPhysics
+3D	experimental	RecastNavigation/recastnavigation	https://github.com/RecastNavigation/recastnavigation
