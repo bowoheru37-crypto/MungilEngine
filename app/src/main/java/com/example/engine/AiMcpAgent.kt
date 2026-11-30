@@ -131,9 +131,10 @@ object AiMcpAgent {
         items: Int,
         aiMode: String,
         difficulty: String,
-        durationSec: Int
+        durationSec: Int,
+        existingIds: Collection<String> = emptyList()
     ): WizardGameSpec = WizardGameSpec(
-        id = "game_${System.currentTimeMillis().toString(36)}",
+        id = ProjectDataBounds.createUniqueId("game", existingIds),
         name = name.trim().ifBlank { "$genre Qolbu" },
         genre = genre,
         sprite = sprite.ifBlank { "Bowo Guardian" },
