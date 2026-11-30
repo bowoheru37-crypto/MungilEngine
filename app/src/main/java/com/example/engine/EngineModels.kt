@@ -702,6 +702,7 @@ object ProjectDataBounds {
 
     fun normalizeEventRules(rules: List<EventRuleSpec>): List<EventRuleSpec> =
         rules.asSequence()
+            .take(MAX_EVENT_RULES * 4)
             .filter {
                 it.id.isNotBlank() && it.id.length <= 64 &&
                     it.condition.length <= 48 && it.action.length <= 48
@@ -712,6 +713,7 @@ object ProjectDataBounds {
 
     fun normalizeWizardGames(games: List<WizardGameSpec>): List<WizardGameSpec> =
         games.asSequence()
+            .take(MAX_WIZARD_GAMES * 4)
             .filter {
                 it.id.isNotBlank() && it.id.length <= 64 &&
                     it.name.length <= 80 && it.genre.length <= 48 &&
