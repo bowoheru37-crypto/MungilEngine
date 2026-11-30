@@ -1,5 +1,6 @@
 package com.example.engine
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -122,7 +123,9 @@ object GitHubConnectors {
                 mode = if (liveItems.isNotEmpty()) "live-github" else "curated-offline",
                 note = if (liveItems.isNotEmpty()) "Synced ${liveItems.size} live GitHub repos + curated patterns." else "Loaded curated offline patterns."
             )
-        } catch (_: Throwable) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             GitHubSearchResponse(
                 localMatches,
                 "curated-offline",
