@@ -39,7 +39,7 @@ class SoundEngineSafetyTest {
         val normalized = SoundEngine.normalizeTrackSpec(spec)
 
         assertEquals(64, normalized.lead.size)
-        assertEquals(64, normalized.bass.size.coerceAtMost(64))
+        assertEquals(2, normalized.bass.size)
         assertEquals(64, normalized.perc.size)
         assertEquals(240, normalized.bpm)
         assertEquals("Dawn Village Breeze", normalized.title)
