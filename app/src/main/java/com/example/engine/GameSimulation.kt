@@ -82,6 +82,8 @@ class GameWorld(
 }
 
 object GameSimulation {
+    private val shooterSpreadAngles = floatArrayOf(-0.22f, 0f, 0.22f)
+
     fun createLevelWorld(
         level: Int,
         customChar: GeneratedCharacterSpec? = null,
@@ -378,7 +380,7 @@ object GameSimulation {
             p.attackCooldown = 0.34f
             events.add(SimEvent("attack", p.x - world.cameraX))
             if (world.simKind == GenreSimulationKind.SHOOTER) {
-                for (ang in listOf(-0.22f, 0f, 0.22f)) {
+                for (ang in shooterSpreadAngles) {
                     world.projectiles.add(
                         SimProjectile(
                             id = world.nextProjId++,
