@@ -160,7 +160,7 @@ class LocalAiResearchPipeline(
         return decision
     }
     fun refreshIndex(nowEpochMillis: Long, limit: Int = 256): Int {
-        repository.prune(nowEpochMillis)
+        prune(nowEpochMillis)
         val active = repository.active(nowEpochMillis, limit)
         active.forEach { index.add(it.toKnowledgeRecord()) }
         return active.size
