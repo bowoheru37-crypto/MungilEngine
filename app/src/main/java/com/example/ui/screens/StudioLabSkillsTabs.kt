@@ -97,8 +97,13 @@ fun StudioLabTab(
                     }
                     Button(
                         onClick = {
-                            val rule = EventRuleSpec("rule_${System.currentTimeMillis() % 9999}", newCond, newAct, true)
-                            viewModel.updateSettings { it.copy(eventRules = it.eventRules + rule) }
+                            val rule = EventRuleSpec(
+                                ProjectDataBounds.createUniqueId("rule", state.eventRules.map { it.id }),
+                                newCond,
+                                newAct,
+                                true
+                            )
+                            viewModel.updateSettings { it.copy(eventRules = listOf(rule) + it.eventRules) }
                         },
                         modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("lab_add_rule_btn")
                     ) { Text("Add Event Rule") }
