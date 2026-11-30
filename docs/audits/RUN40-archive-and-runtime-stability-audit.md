@@ -6,7 +6,7 @@ Branch: `feature/run40-archive-extraction-audit`
 
 ## Scope and repository inventory
 
-The recursive Git tree was complete (177 entries; GitHub reported `truncated=false`). It contains 17 ZIP archives and one RAR archive. The inventory below records the exact paths, byte sizes and Git blob IDs so extraction can be performed deterministically and checked against the source.
+The recursive Git tree was complete (177 entries; GitHub reported `truncated=false`). It contains 18 ZIP archives and one RAR archive. The inventory below records the exact paths, byte sizes and Git blob IDs so extraction can be performed deterministically and checked against the source.
 
 | Archive | Bytes | Git blob |
 |---|---:|---|
