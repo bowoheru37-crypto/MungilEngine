@@ -57,6 +57,34 @@ MungilStatus mungil_world_step(MungilWorld *w) {
  }
  ++w->tick;return MUNGIL_OK;
 }
+MungilStatus mungil_aabb_validate(const MungilAabb *b) {
+ if(!b)return MUNGIL_ERR_ARGUMENT;
+ if(b->min_x>b->max_x||b->min_y>b->max_y)return MUNGIL_ERR_RANGE;
+ return MUNGIL_OK;
+}
+MungilStatus mungil_aabb_overlaps(const MungilAabb *a,const MungilAabb *b,uint8_t *out) {
+ MungilStatus status;
+ if(!out)return MUNGIL_ERR_ARGUMENT;
+ status=mungil_aabb_validate(a);if(status!=MUNGIL_OK)return status;
+ status=mungil_aabb_validate(b);if(status!=MUNGIL_OK)return status;
+ *out=(uint8_t)(a->min_x<b->max_x&&a->max_x>b->min_x&&a->min_y<b->max_y&&a->max_y>b->min_y);
+ return MUNGIL_OK;
+}
+MungilStatus mungil_aabb_contains_point(const MungilAabb *b,int32_t x,int32_t y,uint8_t *out) {
+ MungilStatus status;
+ if(!out)return MUNGIL_ERR_ARGUMENT;
+ status=mungil_aabb_validate(b);if(status!=MUNGIL_OK)return status;
+ *out=(uint8_t)(x>=b->min_x&&x<=b->max_x&&y>=b->min_y&&y<=b->max_y);
+ return MUNGIL_OK;
+}
+MungilStatus mungil_aabb_translate(const MungilAabb *b,int32_t dx,int32_t dy,MungilAabb *out) {
+ MungilStatus status;MungilAabb moved;
+ if(!out)return MUNGIL_ERR_ARGUMENT;
+ status=mungil_aabb_validate(b);if(status!=MUNGIL_OK)return status;
+ moved.min_x=sat_add(b->min_x,dx);moved.max_x=sat_add(b->max_x,dx);
+ moved.min_y=sat_add(b->min_y,dy);moved.max_y=sat_add(b->max_y,dy);
+ *out=moved;return MUNGIL_OK;
+}
 uint32_t mungil_crc32(const uint8_t *data,size_t n) {
  uint32_t crc=0xffffffffu;size_t i;unsigned b;if(!data&&n)return 0u;
  for(i=0;i<n;++i){crc^=data[i];for(b=0;b<8u;++b){uint32_t mask=(uint32_t)-(int32_t)(crc&1u);crc=(crc>>1)^(0xedb88320u&mask);}}
