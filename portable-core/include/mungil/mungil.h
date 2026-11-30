@@ -1,0 +1,52 @@
+#ifndef MUNGIL_CORE_H
+#define MUNGIL_CORE_H
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+#ifndef MUNGIL_MAX_ENTITIES
+#define MUNGIL_MAX_ENTITIES 128u
+#endif
+#if MUNGIL_MAX_ENTITIES < 1 || MUNGIL_MAX_ENTITIES > 65534
+#error "MUNGIL_MAX_ENTITIES must be between 1 and 65534"
+#endif
+#define MUNGIL_FIXED_ONE ((int32_t)65536)
+#define MUNGIL_SAVE_HEADER_SIZE 20u
+#define MUNGIL_SAVE_RECORD_SIZE 24u
+#define MUNGIL_SAVE_VERSION 1u
+typedef uint32_t MungilHandle;
+typedef enum MungilStatus {
+ MUNGIL_OK = 0, MUNGIL_ERR_ARGUMENT, MUNGIL_ERR_CAPACITY, MUNGIL_ERR_NOT_FOUND,
+ MUNGIL_ERR_BUFFER_TOO_SMALL, MUNGIL_ERR_FORMAT, MUNGIL_ERR_CHECKSUM, MUNGIL_ERR_RANGE
+} MungilStatus;
+typedef enum MungilInputBits {
+ MUNGIL_INPUT_UP=1u<<0, MUNGIL_INPUT_DOWN=1u<<1, MUNGIL_INPUT_LEFT=1u<<2,
+ MUNGIL_INPUT_RIGHT=1u<<3, MUNGIL_INPUT_A=1u<<4, MUNGIL_INPUT_B=1u<<5,
+ MUNGIL_INPUT_START=1u<<6, MUNGIL_INPUT_SELECT=1u<<7
+} MungilInputBits;
+typedef struct MungilEntity {
+ int32_t x,y,vx,vy;
+ uint16_t generation;
+ uint8_t active,reserved;
+} MungilEntity;
+typedef struct MungilWorld {
+ MungilEntity entities[MUNGIL_MAX_ENTITIES];
+ uint32_t tick;
+ uint16_t active_count,reserved;
+} MungilWorld;
+typedef struct MungilEntityView { int32_t x,y,vx,vy; } MungilEntityView;
+void mungil_world_init(MungilWorld *world);
+MungilStatus mungil_entity_spawn(MungilWorld *world,int32_t x,int32_t y,MungilHandle *out_handle);
+MungilStatus mungil_entity_destroy(MungilWorld *world,MungilHandle handle);
+MungilStatus mungil_entity_set_velocity(MungilWorld *world,MungilHandle handle,int32_t vx,int32_t vy);
+MungilStatus mungil_entity_read(const MungilWorld *world,MungilHandle handle,MungilEntityView *out_view);
+MungilStatus mungil_world_step(MungilWorld *world,uint16_t input_bits);
+size_t mungil_save_max_size(void);
+MungilStatus mungil_world_serialize(const MungilWorld *world,uint8_t *buffer,size_t capacity,size_t *out_size);
+MungilStatus mungil_world_deserialize(MungilWorld *world,const uint8_t *buffer,size_t size);
+uint32_t mungil_crc32(const uint8_t *data,size_t size);
+#ifdef __cplusplus
+}
+#endif
+#endif
