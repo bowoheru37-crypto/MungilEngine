@@ -274,15 +274,34 @@ object SoundEngine {
         writePcmStatic(pcm, samples)
     }
 
+    /** Clamps model/user supplied synthesis values before they reach the audio hot path. */
+    internal fun normalizeSfxSpec(spec: GeneratedSfxSpec): GeneratedSfxSpec {
+        fun bounded(value: Float, fallback: Float, min: Float, max: Float): Float =
+            if (value.isFinite()) value.coerceIn(min, max) else fallback
+
+        val safeWave = when (spec.wave) {
+            "sine", "triangle", "square", "sawtooth" -> spec.wave
+            else -> "sine"
+        }
+        return spec.copy(
+            wave = safeWave,
+            freqStart = bounded(spec.freqStart, 440f, 40f, 8_000f),
+            freqEnd = bounded(spec.freqEnd, 440f, 35f, 8_000f),
+            durationSec = bounded(spec.durationSec, 0.08f, 0.03f, 0.5f),
+            volume = bounded(spec.volume, 0.15f, 0.05f, 0.35f)
+        )
+    }
+
     fun playCustomSfx(spec: GeneratedSfxSpec) {
         if (muted || suspended) return
+        val safeSpec = normalizeSfxSpec(spec)
         scope.launch {
             playTone(
-                startFreq = spec.freqStart.coerceAtLeast(40f),
-                endFreq = spec.freqEnd.coerceAtLeast(35f),
-                durationSec = spec.durationSec.coerceIn(0.03f, 0.5f),
-                wave = spec.wave,
-                volume = spec.volume.coerceIn(0.05f, 0.35f)
+                startFreq = safeSpec.freqStart,
+                endFreq = safeSpec.freqEnd,
+                durationSec = safeSpec.durationSec,
+                wave = safeSpec.wave,
+                volume = safeSpec.volume
             )
         }
     }
