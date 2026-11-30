@@ -1,0 +1,106 @@
+#include "mungil/mungil.h"
+#include <limits.h>
+#include <string.h>
+
+static int32_t sat_add(int32_t a,int32_t b) {
+ if (b>0 && a>INT32_MAX-b) return INT32_MAX;
+ if (b<0 && a<INT32_MIN-b) return INT32_MIN;
+ return a+b;
+}
+static uint16_t next_gen(uint16_t g) { g=(uint16_t)(g+1u); return g==0u?1u:g; }
+static MungilEntity *resolve(MungilWorld *w,MungilHandle h) {
+ uint32_t raw=h&0xffffu; uint16_t gen=(uint16_t)(h>>16); MungilEntity *e;
+ if (!w || raw==0u || gen==0u) return NULL;
+ --raw; if (raw>=MUNGIL_MAX_ENTITIES) return NULL;
+ e=&w->entities[raw]; return (e->active && e->generation==gen)?e:NULL;
+}
+static const MungilEntity *resolve_c(const MungilWorld *w,MungilHandle h) {
+ uint32_t raw=h&0xffffu; uint16_t gen=(uint16_t)(h>>16); const MungilEntity *e;
+ if (!w || raw==0u || gen==0u) return NULL;
+ --raw; if (raw>=MUNGIL_MAX_ENTITIES) return NULL;
+ e=&w->entities[raw]; return (e->active && e->generation==gen)?e:NULL;
+}
+void mungil_world_init(MungilWorld *w) {
+ size_t i; if (!w) return; memset(w,0,sizeof(*w));
+ for(i=0;i<MUNGIL_MAX_ENTITIES;++i) w->entities[i].generation=1u;
+}
+MungilStatus mungil_entity_spawn(MungilWorld *w,int32_t x,int32_t y,MungilHandle *out) {
+ size_t i; if(!w||!out) return MUNGIL_ERR_ARGUMENT; *out=0u;
+ if(w->active_count>=MUNGIL_MAX_ENTITIES) return MUNGIL_ERR_CAPACITY;
+ for(i=0;i<MUNGIL_MAX_ENTITIES;++i) {
+  MungilEntity *e=&w->entities[i];
+  if(!e->active) {
+   e->x=x;e->y=y;e->vx=0;e->vy=0;if(!e->generation)e->generation=1u;
+   e->active=1u;e->reserved=0u;++w->active_count;
+   *out=((uint32_t)e->generation<<16)|(uint32_t)(i+1u);return MUNGIL_OK;
+  }
+ }
+ return MUNGIL_ERR_CAPACITY;
+}
+MungilStatus mungil_entity_destroy(MungilWorld *w,MungilHandle h) {
+ MungilEntity *e=resolve(w,h);if(!e)return MUNGIL_ERR_NOT_FOUND;
+ e->active=0u;e->x=e->y=e->vx=e->vy=0;e->generation=next_gen(e->generation);
+ if(w->active_count)--w->active_count;return MUNGIL_OK;
+}
+MungilStatus mungil_entity_set_velocity(MungilWorld *w,MungilHandle h,int32_t vx,int32_t vy) {
+ MungilEntity *e=resolve(w,h);if(!e)return MUNGIL_ERR_NOT_FOUND;e->vx=vx;e->vy=vy;return MUNGIL_OK;
+}
+MungilStatus mungil_entity_read(const MungilWorld *w,MungilHandle h,MungilEntityView *out) {
+ const MungilEntity *e;if(!out)return MUNGIL_ERR_ARGUMENT;e=resolve_c(w,h);
+ if(!e)return MUNGIL_ERR_NOT_FOUND;out->x=e->x;out->y=e->y;out->vx=e->vx;out->vy=e->vy;return MUNGIL_OK;
+}
+MungilStatus mungil_world_step(MungilWorld *w,uint16_t input_bits) {
+ size_t i;(void)input_bits;if(!w)return MUNGIL_ERR_ARGUMENT;
+ for(i=0;i<MUNGIL_MAX_ENTITIES;++i) if(w->entities[i].active) {
+  w->entities[i].x=sat_add(w->entities[i].x,w->entities[i].vx);
+  w->entities[i].y=sat_add(w->entities[i].y,w->entities[i].vy);
+ }
+ ++w->tick;return MUNGIL_OK;
+}
+uint32_t mungil_crc32(const uint8_t *data,size_t n) {
+ uint32_t crc=0xffffffffu;size_t i;unsigned b;if(!data&&n)return 0u;
+ for(i=0;i<n;++i){crc^=data[i];for(b=0;b<8u;++b){uint32_t mask=(uint32_t)-(int32_t)(crc&1u);crc=(crc>>1)^(0xedb88320u&mask);}}
+ return crc^0xffffffffu;
+}
+static void put16(uint8_t*p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
+static void put32(uint8_t*p,uint32_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);}
+static uint16_t get16(const uint8_t*p){return(uint16_t)((uint16_t)p[0]|((uint16_t)p[1]<<8));}
+static uint32_t get32(const uint8_t*p){return(uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
+static int32_t geti32(const uint8_t*p){uint32_t v=get32(p);if(v<=(uint32_t)INT32_MAX)return(int32_t)v;return(int32_t)(-1-(int32_t)(UINT32_MAX-v));}
+size_t mungil_save_max_size(void){return MUNGIL_SAVE_HEADER_SIZE+(size_t)MUNGIL_MAX_ENTITIES*MUNGIL_SAVE_RECORD_SIZE;}
+MungilStatus mungil_world_serialize(const MungilWorld*w,uint8_t*buf,size_t cap,size_t*out_n) {
+ size_t i,off=MUNGIL_SAVE_HEADER_SIZE;uint16_t count=0u;
+ if(!w||!buf||!out_n)return MUNGIL_ERR_ARGUMENT;*out_n=0u;
+ if(cap<mungil_save_max_size())return MUNGIL_ERR_BUFFER_TOO_SMALL;
+ for(i=0;i<MUNGIL_MAX_ENTITIES;++i)if(w->entities[i].active)++count;
+ buf[0]='M';buf[1]='N';buf[2]='G';buf[3]='1';put16(buf+4,MUNGIL_SAVE_VERSION);put16(buf+6,count);
+ put32(buf+8,(uint32_t)count*MUNGIL_SAVE_RECORD_SIZE);
+ for(i=0;i<MUNGIL_MAX_ENTITIES;++i){const MungilEntity*e=&w->entities[i];if(!e->active)continue;
+  put16(buf+off,(uint16_t)i);put16(buf+off+2,e->generation);
+  put32(buf+off+4,(uint32_t)e->x);put32(buf+off+8,(uint32_t)e->y);
+  put32(buf+off+12,(uint32_t)e->vx);put32(buf+off+16,(uint32_t)e->vy);put32(buf+off+20,0u);
+  off+=MUNGIL_SAVE_RECORD_SIZE;
+ }
+ put32(buf+12,mungil_crc32(buf+MUNGIL_SAVE_HEADER_SIZE,off-MUNGIL_SAVE_HEADER_SIZE));*out_n=off;return MUNGIL_OK;
+}
+MungilStatus mungil_world_deserialize(MungilWorld*w,const uint8_t*buf,size_t n) {
+ uint16_t count,i;uint32_t payload,crc;uint8_t seen[MUNGIL_MAX_ENTITIES];size_t expected,off;
+ if(!w||!buf)return MUNGIL_ERR_ARGUMENT;if(n<MUNGIL_SAVE_HEADER_SIZE)return MUNGIL_ERR_FORMAT;
+ if(buf[0]!='M'||buf[1]!='N'||buf[2]!='G'||buf[3]!='1'||get16(buf+4)!=MUNGIL_SAVE_VERSION)return MUNGIL_ERR_FORMAT;
+ count=get16(buf+6);payload=get32(buf+8);crc=get32(buf+12);
+ if(count>MUNGIL_MAX_ENTITIES||payload!=(uint32_t)count*MUNGIL_SAVE_RECORD_SIZE)return MUNGIL_ERR_RANGE;
+ expected=MUNGIL_SAVE_HEADER_SIZE+(size_t)payload;if(n!=expected)return MUNGIL_ERR_FORMAT;
+ if(mungil_crc32(buf+MUNGIL_SAVE_HEADER_SIZE,payload)!=crc)return MUNGIL_ERR_CHECKSUM;
+ memset(seen,0,sizeof(seen));off=MUNGIL_SAVE_HEADER_SIZE;
+ for(i=0;i<count;++i){uint16_t index=get16(buf+off),gen=get16(buf+off+2);
+  if(index>=MUNGIL_MAX_ENTITIES||!gen||seen[index]||get32(buf+off+20)!=0u)return MUNGIL_ERR_FORMAT;
+  seen[index]=1u;off+=MUNGIL_SAVE_RECORD_SIZE;
+ }
+ /* Mutate only after the complete input has passed validation. */
+ mungil_world_init(w);off=MUNGIL_SAVE_HEADER_SIZE;
+ for(i=0;i<count;++i){uint16_t index=get16(buf+off);MungilEntity*e=&w->entities[index];
+  e->generation=get16(buf+off+2);e->x=geti32(buf+off+4);e->y=geti32(buf+off+8);
+  e->vx=geti32(buf+off+12);e->vy=geti32(buf+off+16);e->active=1u;++w->active_count;off+=MUNGIL_SAVE_RECORD_SIZE;
+ }
+ return MUNGIL_OK;
+}
