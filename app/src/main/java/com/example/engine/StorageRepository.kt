@@ -239,27 +239,42 @@ class StorageRepository(context: Context) {
     }
 
     fun loadPixelGrid(size: Int = 16): List<Int> {
+        require(size in 1..64) { "Pixel grid size must be between 1 and 64." }
+        val expectedCount = size * size
         val raw = prefs.getString(KEY_PIXEL_GRID, null)
-        if (raw != null) {
-            val parts = raw.split(",").mapNotNull { it.toIntOrNull() }
-            if (parts.size == size * size) return parts
+        if (raw != null && raw.length <= expectedCount * 4) {
+            val parts = raw.split(',')
+            if (parts.size == expectedCount) {
+                val parsed = parts.map { it.toIntOrNull() }
+                if (parsed.all { it != null && it in 0..255 }) {
+                    return parsed.filterNotNull()
+                }
+            }
         }
-        return List(size * size) { idx ->
+        return List(expectedCount) { idx ->
             val x = idx % size
             val y = idx / size
-            if (x in 5..10 && y in 4..11) 1 else 0
+            if (size == 16 && x in 5..10 && y in 4..11) 1 else 0
         }
     }
 
     fun savePixelGrid(grid: List<Int>) {
+        require(grid.size == 16 * 16 && grid.all { it in 0..255 }) {
+            "Pixel grid must contain exactly 256 values in the range 0..255."
+        }
         prefs.edit().putString(KEY_PIXEL_GRID, grid.joinToString(",")).apply()
     }
 
     fun loadTilemap(): List<Int> {
         val raw = prefs.getString(KEY_TILEMAP, null)
-        if (raw != null) {
-            val parts = raw.split(",").mapNotNull { it.toIntOrNull() }
-            if (parts.size == 12 * 8) return parts
+        if (raw != null && raw.length <= 12 * 8 * 2) {
+            val parts = raw.split(',')
+            if (parts.size == 12 * 8) {
+                val parsed = parts.map { it.toIntOrNull() }
+                if (parsed.all { it != null && it in 0..3 }) {
+                    return parsed.filterNotNull()
+                }
+            }
         }
         return List(12 * 8) { idx ->
             val y = idx / 12
@@ -274,6 +289,9 @@ class StorageRepository(context: Context) {
     }
 
     fun saveTilemap(tiles: List<Int>) {
+        require(tiles.size == 12 * 8 && tiles.all { it in 0..3 }) {
+            "Tilemap must contain exactly 96 tile IDs in the range 0..3."
+        }
         prefs.edit().putString(KEY_TILEMAP, tiles.joinToString(",")).apply()
     }
 }
