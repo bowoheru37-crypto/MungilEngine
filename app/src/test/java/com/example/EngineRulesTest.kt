@@ -161,4 +161,27 @@ class EngineRulesTest {
         assertFalse(excessiveDepth.accepted)
     }
 
+
+    @Test
+    fun `scene entity insertion rejects duplicates and enforces hard capacity`() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        assertNull(SceneHierarchy.appendEntity(base, base.first()))
+
+        val unique = base.first().copy(id = SceneHierarchy.createUniqueId("test", base))
+        val expanded = SceneHierarchy.appendEntity(base, unique)
+        assertNotNull(expanded)
+        assertEquals(base.size + 1, expanded!!.size)
+
+        val full = List(SceneHierarchy.MAX_SCENE_ENTITIES) { index ->
+            base.first().copy(id = "entity_$index")
+        }
+        assertNull(SceneHierarchy.appendEntity(full, base.first().copy(id = "overflow")))
+
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            full,
+            listOf("entity_0", "entity_1")
+        )
+        assertNull(containerId)
+        assertEquals(full, grouped)
+    }
 }
