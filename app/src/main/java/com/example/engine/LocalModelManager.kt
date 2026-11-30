@@ -27,9 +27,20 @@ data class LocalModelArtifact(
     init {
         require(id.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Model id is invalid." }
         require(url.startsWith("https://") && url.length <= 2_048) { "Model URL must use HTTPS." }
+        val sourceUri = java.net.URI(url)
+        require(sourceUri.scheme == "https" && sourceUri.userInfo == null &&
+            sourceUri.query == null && sourceUri.fragment == null &&
+            (sourceUri.port == -1 || sourceUri.port == 443)) {
+            "Model source URL must be a clean HTTPS URL without credentials, query, or fragment."
+        }
         require(expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) { "A SHA-256 checksum is required." }
         require(expectedBytes in 1..maxBytes && maxBytes <= 1_500_000_000L) { "Model size exceeds the mobile download policy." }
-        require(license.isNotBlank() && license.length <= 128 && revision.isNotBlank() && revision.length <= 128)
+        require(license.isNotBlank() && license.lowercase() != "unknown" && license.length <= 128) {
+            "A reviewed model license is required."
+        }
+        require(revision.matches(Regex("[a-fA-F0-9]{40}")) && url.contains("/resolve/$revision/")) {
+            "Model URL must be pinned to the same immutable 40-character revision."
+        }
         require(allowedHosts.isNotEmpty() && allowedHosts.size <= 8 &&
             allowedHosts.all { it.matches(Regex("[A-Za-z0-9.-]{1,128}")) && !it.startsWith(".") }) {
             "Model download host allowlist is invalid."
