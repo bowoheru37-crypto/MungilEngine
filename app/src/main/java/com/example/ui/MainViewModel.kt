@@ -369,9 +369,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "[MCP] Qolbu 8-Stage Audit: passed=${report.allPassed} (${report.fuzzBlockedCount}/${report.fuzzEventsTested} fuzz blocked)"
             }
             "spawn_entity" -> {
-                val added = SceneEntityNode("ent_mcp_${System.currentTimeMillis() % 999}", "MCP Slime", "enemy", x = 200f, y = 120f)
-                _state.update { it.copy(sceneEntities = it.sceneEntities + added) }
-                "[MCP] Spawned MCP Slime into Scene Hierarchy."
+                val added = SceneEntityNode(
+                    SceneHierarchy.createUniqueId("ent_mcp", _state.value.sceneEntities),
+                    "MCP Slime",
+                    "enemy",
+                    x = 200f,
+                    y = 120f
+                )
+                var inserted = false
+                while (!inserted) {
+                    val current = _state.value
+                    val nextEntities = SceneHierarchy.appendEntity(current.sceneEntities, added)
+                    if (nextEntities == null) break
+                    inserted = _state.compareAndSet(current, current.copy(sceneEntities = nextEntities))
+                }
+                if (inserted) "[MCP] Spawned MCP Slime into Scene Hierarchy."
+                else "[MCP] Scene entity limit reached (${SceneHierarchy.MAX_SCENE_ENTITIES}); no entity was added."
             }
             "play_ai" -> {
                 _state.update { it.copy(studioTab = StudioTab.ARENA, forcedArenaMode = ArenaMode.SOLO) }
