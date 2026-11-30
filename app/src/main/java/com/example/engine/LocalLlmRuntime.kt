@@ -3,6 +3,8 @@ package com.example.engine
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 
 /**
  * Bounded, loopback-only adapter for llama.cpp's OpenAI-compatible server.
@@ -27,7 +29,7 @@ data class LocalLlmConfig(
         }
         val uri = URI(baseUrl.trim())
         val host = uri.host?.lowercase()
-        require(uri.scheme == "http" && host in LOOPBACK_HOSTS) {
+        require(uri.scheme == "http" && host != null && host in LOOPBACK_HOSTS) {
             "On-device inference must use the HTTP loopback address only."
         }
         require(uri.userInfo == null && uri.query == null && uri.fragment == null &&
@@ -101,13 +103,15 @@ class LocalLlmCoordinator(
             }
             stateRef.set(LocalLlmState.NEEDS_BENCHMARK)
             val start = System.nanoTime()
-            val output = backend.generate(
-                LocalLlmRequest(
-                    prompt = "Reply with one short sentence confirming that local inference is working.",
-                    maxOutputTokens = 48,
-                    temperature = 0.0
-                )
-            ).trim()
+            val output = withTimeout(MAX_WARMUP_MS) {
+                backend.generate(
+                    LocalLlmRequest(
+                        prompt = "Reply with one short sentence confirming that local inference is working.",
+                        maxOutputTokens = 48,
+                        temperature = 0.0
+                    )
+                ).trim()
+            }
             val elapsedMs = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
             if (output.isBlank()) {
                 stateRef.set(LocalLlmState.DEGRADED)
@@ -123,6 +127,9 @@ class LocalLlmCoordinator(
                 if (passed) "Warm-up passed; token count and throughput are estimates."
                 else "Warm-up exceeded the mobile latency gate; use rules-only mode or a smaller model."
             )
+        } catch (_: TimeoutCancellationException) {
+            stateRef.set(LocalLlmState.DEGRADED)
+            return LocalLlmBenchmark(modelId, MAX_WARMUP_MS, 0, 0.0, false, "Local warm-up exceeded the 45-second deadline.")
         } catch (cancelled: CancellationException) {
             stateRef.set(LocalLlmState.DISABLED)
             throw cancelled
