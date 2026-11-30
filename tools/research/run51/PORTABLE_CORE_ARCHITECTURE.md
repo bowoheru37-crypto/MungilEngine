@@ -7,6 +7,7 @@ This phase deliberately does not modify Android source, Gradle, Compose, APK pac
 - include/mungil/mungil.h: stable C ABI and fixed-capacity world model.
 - src/mungil.c: deterministic integer simulation, generational handles, saturating arithmetic and bounded serialization.
 - tests/test_mungil.c: host regression tests.
+- RUN52 AABB helpers: validated overlap, point containment and saturating translation; allocation-free and independent of world storage.
 - CMakeLists.txt: optional host build with no third-party libraries.
 - .github/workflows/portable-core-ci.yml: GCC and Clang CI with ASan/UBSan.
 
@@ -33,7 +34,7 @@ ctest --test-dir build --output-on-failure
 ## Remaining gates
 - This is a minimal deterministic entity/data core, not a complete engine.
 - Input constants define a stable snapshot vocabulary; input sampling and command mapping belong to host adapters and are not coupled to the core tick.
-- Collision, rendering, audio, asset decoding, scripting and networking remain separate modules.
+- RUN52 adds standalone AABB geometry helpers only; collision broad-phase/contact generation, rendering, audio, asset decoding, scripting and networking remain separate modules.
 - CRC detects accidental corruption, not malicious tampering; hostile remote saves require a keyed MAC provided by a host.
 - Generational handles are 16-bit and eventually wrap; do not retain handles across 65,535 slot destructions.
 - No hardware compatibility or performance claim is valid until CI, real cross-compilers and target-device measurements pass.

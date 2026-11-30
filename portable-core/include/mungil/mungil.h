@@ -36,6 +36,8 @@ typedef struct MungilWorld {
  uint16_t active_count,reserved;
 } MungilWorld;
 typedef struct MungilEntityView { int32_t x,y,vx,vy; } MungilEntityView;
+/* Inclusive bounds; touching edges are not an overlap. Coordinates use engine fixed-point units. */
+typedef struct MungilAabb { int32_t min_x,min_y,max_x,max_y; } MungilAabb;
 void mungil_world_init(MungilWorld *world);
 MungilStatus mungil_entity_spawn(MungilWorld *world,int32_t x,int32_t y,MungilHandle *out_handle);
 MungilStatus mungil_entity_destroy(MungilWorld *world,MungilHandle handle);
@@ -43,6 +45,11 @@ MungilStatus mungil_entity_set_velocity(MungilWorld *world,MungilHandle handle,i
 MungilStatus mungil_entity_read(const MungilWorld *world,MungilHandle handle,MungilEntityView *out_view);
 /* Advances one deterministic tick; input-to-command mapping belongs to the host layer. */
 MungilStatus mungil_world_step(MungilWorld *world);
+/* Geometry helpers allocate no memory and leave output structures unchanged on error. */
+MungilStatus mungil_aabb_validate(const MungilAabb *bounds);
+MungilStatus mungil_aabb_overlaps(const MungilAabb *a,const MungilAabb *b,uint8_t *out_overlap);
+MungilStatus mungil_aabb_contains_point(const MungilAabb *bounds,int32_t x,int32_t y,uint8_t *out_contains);
+MungilStatus mungil_aabb_translate(const MungilAabb *bounds,int32_t dx,int32_t dy,MungilAabb *out_bounds);
 size_t mungil_save_max_size(void);
 MungilStatus mungil_world_serialize(const MungilWorld *world,uint8_t *buffer,size_t capacity,size_t *out_size);
 MungilStatus mungil_world_deserialize(MungilWorld *world,const uint8_t *buffer,size_t size);
