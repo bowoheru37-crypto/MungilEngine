@@ -54,3 +54,8 @@ class QolbuLocalAiBridge(
         }
     }
 }
+
+/** Entry point that keeps Qolbu's existing deterministic core intact. */
+fun QolbuCore.createLocalAiBridge(
+    runtime: LocalLlmRuntimeManager? = null
+): QolbuLocalAiBridge = QolbuLocalAiBridge(localRuntime = runtime)
