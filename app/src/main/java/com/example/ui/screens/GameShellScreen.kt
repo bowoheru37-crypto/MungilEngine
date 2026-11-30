@@ -112,7 +112,6 @@ fun GameShellScreen(
             }
 
             var steps = 0
-            allEvents.clear()
             while (accum >= fixedDt && steps < QolbuConstants.MAX_CATCHUP_STEPS) {
                 val input = SimInput(
                     moveX = moveX.floatValue,
@@ -129,15 +128,14 @@ fun GameShellScreen(
                 dashQueued.value = false
                 burstQueued.value = false
 
-                allEvents.addAll(
-                    GameSimulation.stepGameWorldInto(
-                        viewModel.activeWorld,
-                        input,
-                        fixedDt,
-                        cfg,
-                        allEvents,
-                        state.aiMode
-                    )
+                GameSimulation.stepGameWorldInto(
+                    viewModel.activeWorld,
+                    input,
+                    fixedDt,
+                    cfg,
+                    allEvents,
+                    state.aiMode
+                )
                 accum -= fixedDt
                 steps++
             }
