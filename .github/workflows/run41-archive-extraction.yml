@@ -37,4 +37,6 @@ jobs:
             exit 0
           fi
           git commit -m "RUN41: extract validated ZIP archives and remove extracted sources"
+          git fetch origin feature/run41-safe-archive-extraction-and-runtime-fixes
+          git rebase origin/feature/run41-safe-archive-extraction-and-runtime-fixes
           git push origin HEAD:feature/run41-safe-archive-extraction-and-runtime-fixes
