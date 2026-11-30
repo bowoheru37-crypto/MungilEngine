@@ -27,9 +27,9 @@ Model output is untrusted. It may suggest a GameSpec/blueprint but must pass str
 
 ## Runtime implementation in this work package
 
-- `LocalLlmConfig` restricts the on-device server to HTTP loopback and bounds context, output and timeouts.
+- `LocalLlmConfig` restricts the on-device server to HTTP loopback and validates the requested context/output policy. The actual llama.cpp context window must also be configured at server startup; the HTTP client cannot resize it.
 - `LocalLlmCoordinator` requires a successful probe and warm-up benchmark before inference.
-- Warm-up timeout gate is 45 seconds. Throughput is explicitly an estimate because the current OpenAI-compatible adapter does not expose reliable token usage.
+- Warm-up has an enforced 45-second coroutine deadline. Throughput is explicitly an estimate because the current OpenAI-compatible adapter does not expose reliable token usage.
 - Generation is bounded to 8,192 prompt characters, 512 output tokens and 16,384 response characters.
 - Coroutine cancellation propagates. Errors degrade the local runtime; no cloud fallback is attempted.
 - The adapter reuses the existing `LmStudioProvider` transport, avoiding a second HTTP stack.
