@@ -1,13 +1,13 @@
 # RUN53 — Foundation Audit and First Hardening Slice
 
 **Date:** 1 December 2026 (Asia/Jakarta)  
-**Base:** `main` at `f9f000ed015d821e6ed340565cface8de68228b4`  
+**Base:** `main` at `b3987e6482d9336e7a4b7305165dd043699f532f`  
 **Working branch:** `codex/run53-foundation-hardening`  
 **Scope:** source-level inspection and portable C99 save-format regression coverage.
 
 ## Verified findings
 
-1. The current mainline is RUN51, not RUN30. The repository contains later RUN31–RUN52 work and a RUN51 project-status audit.
+1. The native-core baseline is RUN51, not RUN30. Main now includes the subsequent PR #31 Android hardening merge at `b3987e6482d9336e7a4b7305165dd043699f532f`. The repository contains later RUN31–RUN52 work and a RUN51 project-status audit.
 2. The Android app is a single Gradle module (`:app`) using Kotlin/Compose. Existing tests are JVM unit tests; Android CI runs unit tests and assembles debug and optimized release APKs.
 3. The portable C99 core has a separate CMake build and GCC/Clang CI with AddressSanitizer and UndefinedBehaviorSanitizer enabled. It is not currently connected to the Android Gradle build or runtime.
 4. The C99 save format uses a 20-byte header and fixed 24-byte records. Deserialization checks magic/version, count, payload length, exact total length, CRC, duplicate/out-of-range indices, nonzero generations, and reserved record bits before mutating the destination world.
