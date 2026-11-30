@@ -3,6 +3,7 @@ package com.example.engine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class LocalModelArtifactTest {
     @Test fun requiresHttpsAndPinnedSha256() {
@@ -32,6 +33,13 @@ class QolbuLocalAiBridgeTest {
         val result = QolbuLocalAiBridge().parseOffline("Game platformer Android dengan pixel art")
         assertEquals("platformer", result.spec.genre)
         assertEquals("mobile", result.spec.platform)
+        assertEquals("LocalAiCore", result.source)
+        assertEquals(null, result.advisory)
+    }
+
+    @Test fun optionalModelRequestFallsBackWhenNoNativeRuntimeIsConfigured() = runBlocking {
+        val result = QolbuLocalAiBridge().assist("Game puzzle Android", useLocalModel = true)
+        assertEquals("puzzle", result.spec.genre)
         assertEquals("LocalAiCore", result.source)
         assertEquals(null, result.advisory)
     }
