@@ -14,11 +14,11 @@ static void capacity(void){MungilWorld w;MungilHandle h;size_t i;mungil_world_in
  assert(mungil_entity_spawn(&w,0,0,&h)==MUNGIL_ERR_CAPACITY);assert(w.active_count==MUNGIL_MAX_ENTITIES);}
 static void saturate(void){MungilWorld w;MungilHandle h;MungilEntityView v;mungil_world_init(&w);
  assert(mungil_entity_spawn(&w,INT32_MAX-1,INT32_MIN+1,&h)==MUNGIL_OK);
- assert(mungil_entity_set_velocity(&w,h,100,-100)==MUNGIL_OK);assert(mungil_world_step(&w,0)==MUNGIL_OK);
+ assert(mungil_entity_set_velocity(&w,h,100,-100)==MUNGIL_OK);assert(mungil_world_step(&w)==MUNGIL_OK);
  assert(mungil_entity_read(&w,h,&v)==MUNGIL_OK);assert(v.x==INT32_MAX&&v.y==INT32_MIN);}
 static void save_roundtrip(void){MungilWorld a,b;MungilHandle h;uint8_t*x=malloc(mungil_save_max_size()),*y=malloc(mungil_save_max_size());size_t nx=0,ny=0;
  assert(x&&y);mungil_world_init(&a);assert(mungil_entity_spawn(&a,123,-456,&h)==MUNGIL_OK);
- assert(mungil_entity_set_velocity(&a,h,7,-9)==MUNGIL_OK);assert(mungil_world_step(&a,MUNGIL_INPUT_A)==MUNGIL_OK);
+ assert(mungil_entity_set_velocity(&a,h,7,-9)==MUNGIL_OK);assert(mungil_world_step(&a)==MUNGIL_OK);
  assert(mungil_world_serialize(&a,x,mungil_save_max_size(),&nx)==MUNGIL_OK);
  assert(mungil_world_deserialize(&b,x,nx)==MUNGIL_OK);assert(mungil_world_serialize(&b,y,mungil_save_max_size(),&ny)==MUNGIL_OK);
  assert(nx==ny&&memcmp(x,y,nx)==0);free(x);free(y);}
@@ -33,5 +33,5 @@ static void malformed(void){MungilWorld w;uint8_t x[MUNGIL_SAVE_HEADER_SIZE]={0}
 static void invalid_args(void){MungilWorld w;MungilEntityView v;mungil_world_init(&w);
  assert(mungil_entity_read(&w,0,&v)==MUNGIL_ERR_NOT_FOUND);
  assert(mungil_entity_spawn(&w,0,0,NULL)==MUNGIL_ERR_ARGUMENT);
- assert(mungil_world_step(NULL,0)==MUNGIL_ERR_ARGUMENT);}
+ assert(mungil_world_step(NULL)==MUNGIL_ERR_ARGUMENT);}
 int main(void){handles();capacity();saturate();save_roundtrip();corruption_atomicity();malformed();invalid_args();puts("Mungil portable core tests: PASS");return 0;}
