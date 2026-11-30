@@ -1,0 +1,76 @@
+category	selection	repository	role	clone_url	license_status
+compiler	core	llvm/llvm-project	Modular compiler, LLVM IR, optimizers and toolchain	https://github.com/llvm/llvm-project.git	UNVERIFIED
+compiler	core	gcc-mirror/gcc	GNU compiler collection and mature optimization passes	https://github.com/gcc-mirror/gcc.git	UNVERIFIED
+compiler	core	rust-lang/rust	Rust compiler, borrow checking and incremental compilation	https://github.com/rust-lang/rust.git	UNVERIFIED
+compiler	core	golang/go	Go compiler, linker and runtime	https://github.com/golang/go.git	UNVERIFIED
+compiler	core	swiftlang/swift	Swift compiler and language infrastructure	https://github.com/swiftlang/swift.git	UNVERIFIED
+compiler	core	ziglang/zig	Zig compiler, cross-compilation and build system	https://github.com/ziglang/zig.git	UNVERIFIED
+compiler	core	JetBrains/kotlin	Kotlin compiler and multiplatform tooling	https://github.com/JetBrains/kotlin.git	UNVERIFIED
+compiler	core	babel/babel	JavaScript/TypeScript syntax transforms and plugin pipeline	https://github.com/babel/babel.git	UNVERIFIED
+compiler	core	swc-project/swc	Fast Rust-based JavaScript/TypeScript compiler	https://github.com/swc-project/swc.git	UNVERIFIED
+compiler	core	WebAssembly/binaryen	WebAssembly optimizer and compiler toolchain	https://github.com/WebAssembly/binaryen.git	UNVERIFIED
+compiler	unusual	carbon-language/carbon-lang	Experimental successor-language research and interoperability	https://github.com/carbon-language/carbon-lang.git	UNVERIFIED
+compiler	unusual	gleam-lang/gleam	Typed functional language targeting Erlang and JavaScript	https://github.com/gleam-lang/gleam.git	UNVERIFIED
+compiler	unusual	moonbitlang/moonbit	Compact language and compiler with Wasm-oriented workflows	https://github.com/moonbitlang/moonbit.git	UNVERIFIED
+compiler	unusual	bendlang/bend	Massively parallel high-level language compiling to interaction nets	https://github.com/bendlang/bend.git	UNVERIFIED
+compiler	unusual	emojicode/emojicode	Emoji-based statically typed programming language	https://github.com/emojicode/emojicode.git	UNVERIFIED
+decode	core	FFmpeg/FFmpeg	Broad audio/video demuxing, decoding and transcoding reference	https://github.com/FFmpeg/FFmpeg.git	UNVERIFIED
+decode	core	libjxl/libjxl	JPEG XL image codec implementation	https://github.com/libjxl/libjxl.git	UNVERIFIED
+decode	core	videolan/vlc	Media playback stack and codec integration	https://github.com/videolan/vlc.git	UNVERIFIED
+decode	core	xiph/opus	Low-latency speech and audio codec	https://github.com/xiph/opus.git	UNVERIFIED
+decode	core	xiph/flac	Lossless audio codec reference implementation	https://github.com/xiph/flac.git	UNVERIFIED
+decode	core	webmproject/libvpx	VP8/VP9 video codec implementation	https://github.com/webmproject/libvpx.git	UNVERIFIED
+decode	core	AOMediaCodec/libavif	AVIF image container and codec integration	https://github.com/AOMediaCodec/libavif.git	UNVERIFIED
+decode	core	google/draco	Geometry and point-cloud compression/decompression	https://github.com/google/draco.git	UNVERIFIED
+decode	core	libjpeg-turbo/libjpeg-turbo	Optimized JPEG decoding and encoding	https://github.com/libjpeg-turbo/libjpeg-turbo.git	UNVERIFIED
+decode	core	pnggroup/libpng	Portable Network Graphics decoder and encoder	https://github.com/pnggroup/libpng.git	UNVERIFIED
+decode	unusual	FLIF-hub/FLIF	Progressive lossless image format and decoder	https://github.com/FLIF-hub/FLIF.git	UNVERIFIED
+decode	unusual	qoir/qoir	Compact QOI image codec implementation	https://github.com/qoir/qoir.git	UNVERIFIED
+decode	unusual	strukturag/libheif	HEIF/AVIF container parsing and image decoding	https://github.com/strukturag/libheif.git	UNVERIFIED
+decode	unusual	mackron/dr_libs	Single-file audio decoders designed for embedding	https://github.com/mackron/dr_libs.git	UNVERIFIED
+decode	unusual	google/brotli	Dictionary-based compression format and decoder	https://github.com/google/brotli.git	UNVERIFIED
+interpreter	core	python/cpython	Reference Python interpreter and runtime	https://github.com/python/cpython.git	UNVERIFIED
+interpreter	core	php/php-src	PHP interpreter, VM and runtime	https://github.com/php/php-src.git	UNVERIFIED
+interpreter	core	ruby/ruby	Ruby language implementation and VM	https://github.com/ruby/ruby.git	UNVERIFIED
+interpreter	core	lua/lua	Small embeddable scripting language interpreter	https://github.com/lua/lua.git	UNVERIFIED
+interpreter	core	mruby/mruby	Lightweight embeddable Ruby implementation	https://github.com/mruby/mruby.git	UNVERIFIED
+interpreter	core	bellard/quickjs	Small embeddable JavaScript engine	https://github.com/bellard/quickjs.git	UNVERIFIED
+interpreter	core	nodejs/node	JavaScript runtime and V8 integration	https://github.com/nodejs/node.git	UNVERIFIED
+interpreter	core	denoland/deno	Secure JavaScript/TypeScript runtime	https://github.com/denoland/deno.git	UNVERIFIED
+interpreter	core	oven-sh/bun	JavaScript runtime with native toolchain	https://github.com/oven-sh/bun.git	UNVERIFIED
+interpreter	core	wasm3/wasm3	Compact WebAssembly interpreter	https://github.com/wasm3/wasm3.git	UNVERIFIED
+interpreter	unusual	kivutar/uxn	Tiny stack-based virtual machine and assembler	https://github.com/kivutar/uxn.git	UNVERIFIED
+interpreter	unusual	munificent/craftinginterpreters	Readable tree-walk and bytecode VM implementations	https://github.com/munificent/craftinginterpreters.git	UNVERIFIED
+interpreter	unusual	janet-lang/janet	Small embeddable language with bytecode VM and C API	https://github.com/janet-lang/janet.git	UNVERIFIED
+interpreter	unusual	fennel-lang/fennel	Lisp that compiles to Lua with macro system	https://github.com/fennel-lang/fennel.git	UNVERIFIED
+interpreter	unusual	esolangs/brainfuck	Minimal esoteric language interpreter implementations	https://github.com/esolangs/brainfuck.git	UNVERIFIED
+script	core	nodejs/node	Event-driven JavaScript scripting runtime	https://github.com/nodejs/node.git	UNVERIFIED
+script	core	denoland/deno	Permission-oriented JavaScript and TypeScript runtime	https://github.com/denoland/deno.git	UNVERIFIED
+script	core	oven-sh/bun	JavaScript runtime, package manager and bundler	https://github.com/oven-sh/bun.git	UNVERIFIED
+script	core	python/cpython	General-purpose scripting runtime and standard library	https://github.com/python/cpython.git	UNVERIFIED
+script	core	lua/lua	Compact embeddable scripting language	https://github.com/lua/lua.git	UNVERIFIED
+script	core	ruby/ruby	Dynamic scripting language and runtime	https://github.com/ruby/ruby.git	UNVERIFIED
+script	core	php/php-src	Server-side scripting language runtime	https://github.com/php/php-src.git	UNVERIFIED
+script	core	PowerShell/PowerShell	Cross-platform shell and automation language	https://github.com/PowerShell/PowerShell.git	UNVERIFIED
+script	core	fish-shell/fish-shell	Interactive shell with expressive scripting	https://github.com/fish-shell/fish-shell.git	UNVERIFIED
+script	core	nushell/nushell	Structured-data shell and pipeline language	https://github.com/nushell/nushell.git	UNVERIFIED
+script	unusual	zsh-users/zsh	Extensible interactive shell and scripting environment	https://github.com/zsh-users/zsh.git	UNVERIFIED
+script	unusual	casey/just	Command runner with a compact recipe language	https://github.com/casey/just.git	UNVERIFIED
+script	unusual	koalaman/shellcheck	Static analysis for shell scripts	https://github.com/koalaman/shellcheck.git	UNVERIFIED
+script	unusual	redox-os/ion	Modern shell implementation in Rust	https://github.com/redox-os/ion.git	UNVERIFIED
+script	unusual	jqlang/jq	Composable JSON query and transformation language	https://github.com/jqlang/jq.git	UNVERIFIED
+render	core	mrdoob/three.js	WebGL/WebGPU 3D rendering library	https://github.com/mrdoob/three.js.git	UNVERIFIED
+render	core	blender/blender	Full 3D creation, rendering and compositing suite	https://github.com/blender/blender.git	UNVERIFIED
+render	core	godotengine/godot	Real-time 2D/3D engine and renderer	https://github.com/godotengine/godot.git	UNVERIFIED
+render	core	pixijs/pixijs	High-performance 2D WebGL/WebGPU renderer	https://github.com/pixijs/pixijs.git	UNVERIFIED
+render	core	BabylonJS/Babylon.js	Web 3D engine and rendering framework	https://github.com/BabylonJS/Babylon.js.git	UNVERIFIED
+render	core	bkaradzic/bgfx	Cross-platform rendering abstraction	https://github.com/bkaradzic/bgfx.git	UNVERIFIED
+render	core	google/filament	Physically based real-time rendering engine	https://github.com/google/filament.git	UNVERIFIED
+render	core	google/skia	2D graphics engine and raster/vector rendering	https://github.com/google/skia.git	UNVERIFIED
+render	core	gfx-rs/wgpu	Rust graphics API and WebGPU implementation	https://github.com/gfx-rs/wgpu.git	UNVERIFIED
+render	core	floooh/sokol	Small cross-platform graphics and app libraries	https://github.com/floooh/sokol.git	UNVERIFIED
+render	unusual	3b1b/manim	Programmatic mathematical animation renderer	https://github.com/3b1b/manim.git	UNVERIFIED
+render	unusual	mmp/pbrt-v4	Physically based renderer for research and education	https://github.com/mmp/pbrt-v4.git	UNVERIFIED
+render	unusual	memononen/nanovg	Antialiased vector graphics rendering in OpenGL	https://github.com/memononen/nanovg.git	UNVERIFIED
+render	unusual	libfive/libfive	Programmatic solid geometry and implicit-surface rendering	https://github.com/libfive/libfive.git	UNVERIFIED
+render	unusual	OpenToonz/OpenToonz	Open-source 2D animation and compositing system	https://github.com/OpenToonz/OpenToonz.git	UNVERIFIED
