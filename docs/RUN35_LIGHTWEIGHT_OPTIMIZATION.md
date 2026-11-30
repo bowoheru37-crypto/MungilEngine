@@ -41,7 +41,7 @@ Typed kotlinx.serialization calls use compiler-generated serializers; release as
 
 - Added a verifier for 16-bit instruction words and the supported opcode set.
 - Rejects malformed programs before execution.
-- Caps programs at 4,096 words and VM execution at 4,096 steps.
+- Caps programs at 8,192 words and VM execution at 4,096 steps.
 - Caps diagnostic log entries.
 - Caps RLE expansion at 16 MiB.
 - Rejects zero-length runs, incomplete pairs, oversized expansion and malformed UTF-8.
