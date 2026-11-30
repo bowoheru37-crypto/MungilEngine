@@ -97,7 +97,16 @@ class LocalAiCore(
 }
 
 class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
-    private val documents = ArrayList<KnowledgeRecord>()
+    private data class IndexedDocument(
+        val record: KnowledgeRecord,
+        val frequencies: Map<String, Int>,
+        val tokenCount: Int,
+        val uniqueTerms: Set<String>
+    )
+
+    private val documents = ArrayList<IndexedDocument>()
+    private val documentFrequency = HashMap<String, Int>()
+    private var totalTokenCount = 0
 
     init {
         records.take(MAX_RECORDS).forEach(::add)
@@ -114,9 +123,19 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
         require(record.tags.size <= MAX_TAGS && record.tags.all { it.length <= 48 }) {
             "Knowledge record tags exceed the configured limit."
         }
-        documents.removeAll { it.id == record.id }
-        if (documents.size >= MAX_RECORDS) documents.removeAt(0)
-        documents.add(record.copy(tags = record.tags.toSet()))
+
+        removeDocument(record.id)
+        if (documents.size >= MAX_RECORDS) removeDocumentAt(0)
+
+        val safeRecord = record.copy(tags = record.tags.toSet())
+        val tokens = tokenize(safeRecord.title + " " + safeRecord.body + " " + safeRecord.tags.joinToString(" "))
+        val frequencies = tokens.groupingBy { it }.eachCount()
+        val uniqueTerms = frequencies.keys
+        val indexed = IndexedDocument(safeRecord, frequencies, tokens.size, uniqueTerms)
+
+        documents.add(indexed)
+        totalTokenCount += indexed.tokenCount
+        uniqueTerms.forEach { term -> documentFrequency[term] = (documentFrequency[term] ?: 0) + 1 }
     }
 
     @Synchronized
@@ -124,30 +143,47 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
         if (limit <= 0 || documents.isEmpty() || query.length > MAX_QUERY_CHARS) return emptyList()
         val terms = tokenize(query).toSet()
         if (terms.isEmpty()) return emptyList()
-        val corpus = documents.map { tokenize(it.title + " " + it.body + " " + it.tags.joinToString(" ")) }
-        val avgLength = corpus.map { it.size }.average().coerceAtLeast(1.0)
-        val scored = documents.mapIndexed { index, record ->
-            val tokens = corpus[index]
-            val frequencies = tokens.groupingBy { it }.eachCount()
-            val score = terms.sumOf { term ->
-                val tf = frequencies[term] ?: 0
-                if (tf == 0) 0.0 else {
-                    val df = corpus.count { term in it }.coerceAtLeast(1)
-                    val idf = kotlin.math.ln(1.0 + (documents.size - df + 0.5) / (df + 0.5))
-                    val lengthNorm = 1.2 * (1.0 - 0.75 + 0.75 * tokens.size / avgLength)
-                    idf * (tf * 2.2) / (tf + lengthNorm)
-                }
+
+        val documentCount = documents.size.toDouble()
+        val averageLength = (totalTokenCount.toDouble() / documentCount).coerceAtLeast(1.0)
+        val resultLimit = limit.coerceAtMost(MAX_RESULTS)
+        val scored = ArrayList<KnowledgeHit>(documents.size)
+
+        for (document in documents) {
+            var score = 0.0
+            for (term in terms) {
+                val tf = document.frequencies[term] ?: continue
+                val df = (documentFrequency[term] ?: 0).coerceAtLeast(1)
+                val idf = kotlin.math.ln(1.0 + (documents.size - df + 0.5) / (df + 0.5))
+                val lengthNorm = 1.2 * (1.0 - 0.75 + 0.75 * document.tokenCount / averageLength)
+                score += idf * (tf * 2.2) / (tf + lengthNorm)
             }
-            KnowledgeHit(record, score)
+            if (score > 0.0) scored.add(KnowledgeHit(document.record, score))
         }
-        return scored.filter { it.score > 0.0 }.sortedByDescending { it.score }.take(limit.coerceAtMost(MAX_RESULTS))
+
+        return scored.sortedByDescending { it.score }.take(resultLimit)
     }
 
     @Synchronized
     fun size(): Int = documents.size
 
+    private fun removeDocument(id: String) {
+        val index = documents.indexOfFirst { it.record.id == id }
+        if (index >= 0) removeDocumentAt(index)
+    }
+
+    private fun removeDocumentAt(index: Int) {
+        val removed = documents.removeAt(index)
+        totalTokenCount -= removed.tokenCount
+        removed.uniqueTerms.forEach { term ->
+            val next = (documentFrequency[term] ?: 1) - 1
+            if (next <= 0) documentFrequency.remove(term) else documentFrequency[term] = next
+        }
+    }
+
     private fun tokenize(value: String): List<String> =
-        value.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+        value.lowercase(java.util.Locale.ROOT)
+            .split(Regex("[^\\\\p{L}\\\\p{N}]+"))
             .asSequence().filter { it.length > 1 }.take(MAX_QUERY_TOKENS).toList()
 
     companion object {
