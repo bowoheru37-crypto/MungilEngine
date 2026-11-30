@@ -94,10 +94,15 @@ object SoundEngine {
     fun initTts(context: Context) {
         if (tts != null) return
         val generation = ++ttsGeneration
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (generation == ttsGeneration) {
-                ttsReady = status == TextToSpeech.SUCCESS
+        try {
+            tts = TextToSpeech(context.applicationContext) { status ->
+                if (generation == ttsGeneration) {
+                    ttsReady = status == TextToSpeech.SUCCESS
+                }
             }
+        } catch (_: Exception) {
+            tts = null
+            ttsReady = false
         }
     }
 
@@ -121,13 +126,15 @@ object SoundEngine {
     }
 
     fun speakText(text: String, langCode: String = "id", pitch: Float = 1f, rate: Float = 1f) {
-        if (muted || !ttsReady) return
+        if (muted || !ttsReady || text.isBlank()) return
         val engine = tts ?: return
+        val safePitch = if (pitch.isFinite()) pitch.coerceIn(0.6f, 1.6f) else 1f
+        val safeRate = if (rate.isFinite()) rate.coerceIn(0.6f, 1.6f) else 1f
         try {
             engine.language = Locale.forLanguageTag(if (langCode == "id") "id-ID" else langCode)
-            engine.setPitch(pitch.coerceIn(0.6f, 1.6f))
-            engine.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
+            engine.setPitch(safePitch)
+            engine.setSpeechRate(safeRate)
+            engine.speak(text.take(4_000), TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
         } catch (_: Exception) {
             // TTS can become unavailable while the app is backgrounded or the service restarts.
         }
@@ -280,14 +287,16 @@ object SoundEngine {
 
     fun playCustomSfx(spec: GeneratedSfxSpec) {
         if (muted || suspended) return
+        val start = if (spec.freqStart.isFinite()) spec.freqStart.coerceIn(40f, 8_000f) else 440f
+        val end = if (spec.freqEnd.isFinite()) spec.freqEnd.coerceIn(35f, 8_000f) else 440f
+        val duration = if (spec.durationSec.isFinite()) spec.durationSec.coerceIn(0.03f, 0.5f) else 0.1f
+        val volume = if (spec.volume.isFinite()) spec.volume.coerceIn(0.05f, 0.35f) else 0.12f
+        val wave = when (spec.wave) {
+            "square", "sawtooth", "triangle", "sine" -> spec.wave
+            else -> "sine"
+        }
         scope.launch {
-            playTone(
-                startFreq = spec.freqStart.coerceAtLeast(40f),
-                endFreq = spec.freqEnd.coerceAtLeast(35f),
-                durationSec = spec.durationSec.coerceIn(0.03f, 0.5f),
-                wave = spec.wave,
-                volume = spec.volume.coerceIn(0.05f, 0.35f)
-            )
+            playTone(startFreq = start, endFreq = end, durationSec = duration, wave = wave, volume = volume)
         }
     }
 
