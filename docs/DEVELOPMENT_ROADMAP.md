@@ -37,7 +37,7 @@ Verified from repository tree and current files:
 
 Known release blockers from the RUN51 audit:
 - Three Vercel status contexts were blocked by external build-rate-limit/quota errors.
-- Android hardening candidate and documentation PR state must be refreshed before deciding whether still outstanding.
+- Android hardening PR #31 and RUN52 geometry PR #32 are merged; verify follow-up regressions on the current mainline.
 - No verified standalone HTML/WASM build or physical-device performance evidence is recorded in the baseline audit.
 
 ## 3. Architecture principles
@@ -193,6 +193,6 @@ Re-check vendor documentation when implementation begins; pin toolchain versions
 
 ## 8. Current execution status
 
-This plan is saved as the active roadmap. The first implementation slice is RUN53 foundation hardening on branch `codex/run53-foundation-hardening`: improve portable-core malformed-save regression coverage, correct MCP capability status, and bound MCP scene-entity insertion with unique IDs, and cap active simulation projectiles, bound persisted project metadata, and move settings side effects after successful state commits. No new dependencies or public save-format changes are introduced. The source audit and branch reconciliation continue before broader refactors or destructive cleanup.
+This plan is saved as the active roadmap. The first implementation slice is RUN53 foundation hardening on branch `codex/run53-foundation-hardening-v2`, based on the merged RUN52 mainline: improve portable-core malformed-save regression coverage, correct MCP capability status, and bound MCP scene-entity insertion with unique IDs, and cap active simulation projectiles, bound persisted project metadata, and move settings side effects after successful state commits. No new dependencies or public save-format changes are introduced. The source audit and branch reconciliation continue before broader refactors or destructive cleanup.
 
 See `docs/FOUNDATION_AUDIT_RUN53.md` for findings and the exact scope of the first patch.
