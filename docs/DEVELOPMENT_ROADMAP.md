@@ -193,6 +193,6 @@ Re-check vendor documentation when implementation begins; pin toolchain versions
 
 ## 8. Current execution status
 
-This plan is saved as the active roadmap. The first implementation slice is RUN53 foundation hardening on branch `codex/run53-foundation-hardening`: improve portable-core malformed-save regression coverage, correct MCP capability status, and bound MCP scene-entity insertion with unique IDs, and cap active simulation projectiles. No new dependencies or public save-format changes are introduced. The source audit and branch reconciliation continue before broader refactors or destructive cleanup.
+This plan is saved as the active roadmap. The first implementation slice is RUN53 foundation hardening on branch `codex/run53-foundation-hardening`: improve portable-core malformed-save regression coverage, correct MCP capability status, and bound MCP scene-entity insertion with unique IDs, and cap active simulation projectiles, bound persisted project metadata, and move settings side effects after successful state commits. No new dependencies or public save-format changes are introduced. The source audit and branch reconciliation continue before broader refactors or destructive cleanup.
 
 See `docs/FOUNDATION_AUDIT_RUN53.md` for findings and the exact scope of the first patch.
