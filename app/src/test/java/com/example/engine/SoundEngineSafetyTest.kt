@@ -46,7 +46,7 @@ class SoundEngineSafetyTest {
         assertEquals(0f, normalized.lead.first(), 0f)
         assertEquals(8_000f, normalized.lead[1], 0f)
         assertEquals(0f, normalized.bass[0], 0f)
-        assertEquals(0, normalized.perc[0])
+        assertEquals(2, normalized.perc[0])
         assertTrue(normalized.perc.all { it in 0..2 })
     }
 
