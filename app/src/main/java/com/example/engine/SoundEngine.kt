@@ -419,13 +419,20 @@ object SoundEngine {
             scope.launch {
                 delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
                 try {
-                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED) {
-                        if (playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                            playingTrack.stop()
-                        }
-                        playingTrack.release()
+                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED &&
+                        playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING
+                    ) {
+                        playingTrack.stop()
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    // Stop may fail after an audio service interruption.
+                } finally {
+                    try {
+                        playingTrack.release()
+                    } catch (_: Exception) {
+                        // Always attempt release, including partially initialized tracks.
+                    }
+                }
             }
         } catch (_: Exception) {
             try {
