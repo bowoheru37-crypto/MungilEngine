@@ -43,10 +43,10 @@ class SafeZipExtractionTests(unittest.TestCase):
         self.assertFalse((self.root / "escape.txt").exists())
 
     def test_absolute_and_drive_paths_are_rejected(self) -> None:
-        for entry in ("/absolute.txt", "C:/drive.txt", r"..\escape.txt"):
+        for index, entry in enumerate(("/absolute.txt", "C:/drive.txt", r"..\escape.txt")):
             with self.subTest(entry=entry):
-                archive = self.make_zip("unsafe.zip", [(entry, b"bad")])
-                destination = self.root / "out"
+                archive = self.make_zip(f"unsafe-{index}.zip", [(entry, b"bad")])
+                destination = self.root / f"out-{index}"
                 result = extract(archive, destination)
                 self.assertEqual("rejected", result["status"])
                 self.assertFalse(destination.exists())
@@ -58,7 +58,7 @@ class SafeZipExtractionTests(unittest.TestCase):
             with zipfile.ZipFile(archive, "w") as zf:
                 zf.writestr("same.txt", b"one")
                 zf.writestr("same.txt", b"two")
-        destination = self.root / "out"
+        destination = self.root / "duplicate-out"
         result = extract(archive, destination)
         self.assertEqual("rejected", result["status"])
         self.assertFalse(destination.exists())
@@ -70,19 +70,19 @@ class SafeZipExtractionTests(unittest.TestCase):
         info.external_attr = (0o120777 << 16)
         with zipfile.ZipFile(archive, "w") as zf:
             zf.writestr(info, b"target")
-        destination = self.root / "out"
+        destination = self.root / "symlink-out"
         result = extract(archive, destination)
         self.assertEqual("rejected", result["status"])
         self.assertFalse(destination.exists())
 
     def test_preexisting_destination_is_not_overwritten(self) -> None:
         archive = self.make_zip("existing.zip", [("file.txt", b"new")])
-        destination = self.root / "out"
+        destination = self.root / "existing-out"
         destination.mkdir()
         marker = destination / "keep.txt"
         marker.write_text("keep", encoding="utf-8")
-        with self.assertRaises(FileExistsError):
-            extract(archive, destination)
+        result = extract(archive, destination)
+        self.assertEqual("rejected", result["status"])
         self.assertEqual("keep", marker.read_text(encoding="utf-8"))
 
 
