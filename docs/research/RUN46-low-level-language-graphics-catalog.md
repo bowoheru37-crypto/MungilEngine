@@ -12,12 +12,12 @@ Scope: 50 primary candidates (10 per category) plus 5 deliberately unusual proje
 2. [radareorg/radare2](https://github.com/radareorg/radare2) — Binary analysis framework with broad format and architecture support
 3. [NationalSecurityAgency/ghidra](https://github.com/NationalSecurityAgency/ghidra) — Extensible program analysis framework and loader architecture
 4. [capstone-engine/capstone](https://github.com/capstone-engine/capstone) — Multi-architecture disassembly engine with compact C API
-5. [sourceware-org/elfutils](https://github.com/sourceware-org/elfutils) — ELF utilities, DWARF handling and low-level executable metadata
+5. [eliben/pyelftools](https://github.com/eliben/pyelftools) — ELF utilities, DWARF handling and low-level executable metadata
 6. [bminor/binutils-gdb](https://github.com/bminor/binutils-gdb) — Assembler, linker, object utilities and binary format support
 7. [trailofbits/pe-parse](https://github.com/trailofbits/pe-parse) — Focused PE parsing library
 8. [gimli-rs/object](https://github.com/gimli-rs/object) — Rust object-file reading and writing across formats
 9. [gimli-rs/gimli](https://github.com/gimli-rs/gimli) — DWARF debugging information parsing and writing
-10. [gimli-rs/goblin](https://github.com/gimli-rs/goblin) — Binary format parsing library and declarative format descriptions
+10. [m4b/goblin](https://github.com/m4b/goblin) — Binary format parsing library and declarative format descriptions
 
 ### Assembly and machine-code tooling (10)
 1. [llvm/llvm-project](https://github.com/llvm/llvm-project) — LLVM compiler infrastructure, assemblers and code-generation backends
