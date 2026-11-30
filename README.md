@@ -15,9 +15,19 @@ gradle :app:testDebugUnitTest
 ```
 
 
-## Run29 / Run30 integration status
+## Current project status
 
-- Run29: local AI input/index/queue bounds, save-import validation, standard debug signing, and Android CI artifact publication.
-- Run30: the offline Tier 0 prompt parser and seven-stage task planner are connected to the Qolbu game-prompt flow.
-- MCP registry: 7 of 16 listed actions currently have concrete local handlers. The UI labels implemented actions as READY and planned actions as PLANNED; planned actions are disabled rather than falsely reporting success.
-- CI produces a debug APK artifact for verification. This is not a signed production release.
+- Mainline baseline: RUN51 portable C99 core, with Android hardening from PR #31 merged into `main`.
+- Android: Kotlin + Jetpack Compose app in the `:app` Gradle module. CI runs JVM unit tests and assembles debug and optimized release APKs. Assembly success alone is not proof of a signed production release or physical-device compatibility.
+- Portable core: C99 library under `portable-core/`, built and tested independently with GCC and Clang, including AddressSanitizer and UndefinedBehaviorSanitizer. It is not yet integrated into the Android app runtime.
+- Browser export: a verified standalone HTML/WASM runtime is not yet part of the release artifacts. The portable C source must be compiled for WebAssembly and tested in a browser before such an artifact can be claimed.
+- Web/Studio workspace: maintained as a separate source stream; do not treat this Android/native repository as a replacement for that workspace.
+
+## Development documentation
+
+- [Unified development roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [RUN53 foundation audit](docs/FOUNDATION_AUDIT_RUN53.md)
+- [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
+- [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
+
+Historical RUN documents remain available for provenance. New implementation work should follow the acceptance gates in the unified roadmap.
