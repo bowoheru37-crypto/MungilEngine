@@ -178,7 +178,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun launchBlueprint(bp: GeneratedGameBlueprintSpec) {
         assetManager.loadLevelBundle(1)
         activeWorld = GameSimulation.createLevelWorld(1, _state.value.customCharacter, bp.genreId)
-        val mergedRules = (bp.rules + _state.value.eventRules).distinctBy { it.id }
+        val mergedRules = ProjectDataBounds.normalizeEventRules(bp.rules + _state.value.eventRules)
         storage.saveEventRules(mergedRules)
         _state.update {
             it.copy(
@@ -350,14 +350,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSettings(transform: (AppUiState) -> AppUiState) {
-        _state.update { cur ->
-            val next = transform(cur)
-            if (next.touchConfig != cur.touchConfig) storage.saveTouchConfig(next.touchConfig)
-            if (next.auth != cur.auth) storage.saveAuthProfile(next.auth)
-            if (next.eventRules != cur.eventRules) storage.saveEventRules(next.eventRules)
-            if (next.myWizardGames != cur.myWizardGames) storage.saveWizardGames(next.myWizardGames)
-            if (next.muted != cur.muted) SoundEngine.setMuted(next.muted)
-            next
+        while (true) {
+            val current = _state.value
+            val requested = transform(current)
+            val next = requested.copy(
+                eventRules = ProjectDataBounds.normalizeEventRules(requested.eventRules),
+                myWizardGames = ProjectDataBounds.normalizeWizardGames(requested.myWizardGames)
+            )
+            if (!_state.compareAndSet(current, next)) continue
+
+            // Persist and apply side effects only after the state transition commits.
+            if (next.touchConfig != current.touchConfig) storage.saveTouchConfig(next.touchConfig)
+            if (next.auth != current.auth) storage.saveAuthProfile(next.auth)
+            if (next.eventRules != current.eventRules) storage.saveEventRules(next.eventRules)
+            if (next.myWizardGames != current.myWizardGames) storage.saveWizardGames(next.myWizardGames)
+            if (next.muted != current.muted) SoundEngine.setMuted(next.muted)
+            return
         }
     }
 
