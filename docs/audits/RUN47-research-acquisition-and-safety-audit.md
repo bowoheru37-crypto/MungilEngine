@@ -21,7 +21,7 @@ Implemented safeguards:
 - verify existing checkout origin before reuse;
 - record checked-out commit SHA;
 - skip symlinked directories and files while scanning;
-- ZIP entry-count, per-file size, expanded archive size and compression-ratio limits;
+- ZIP entry-count, per-file size, per-archive and cumulative per-repository expansion (4 GiB default), and compression-ratio limits;
 - reject absolute paths, drive-qualified paths, traversal, backslashes, encrypted entries, symlinks and special filesystem entries;
 - reject duplicate/case-folding/Unicode-normalization path collisions;
 - resolve destination paths and ensure they remain under the extraction root;
