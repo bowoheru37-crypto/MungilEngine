@@ -210,4 +210,29 @@ class EngineRulesTest {
         GameSimulation.stepGameWorld(world, SimInput(attackPressed = true), 0.001f, SimConfig())
         assertEquals(GameSimulation.MAX_PROJECTILES, world.projectiles.size)
     }
+
+    @Test
+    fun `project metadata bounds deduplicate and cap persisted collections`() {
+        val rules = (0 until 80).map { index ->
+            EventRuleSpec("rule_$index", "enemy_defeated", "heal_10", true)
+        } + EventRuleSpec("rule_0", "shard_collect", "score_100", false)
+        val boundedRules = ProjectDataBounds.normalizeEventRules(rules)
+        assertEquals(ProjectDataBounds.MAX_EVENT_RULES, boundedRules.size)
+        assertEquals("rule_0", boundedRules.first().id)
+
+        val starter = AiMcpAgent.STARTER_WIZARD_GAMES.first()
+        val games = (0 until 80).map { index ->
+            starter.copy(id = "game_$index", name = "Game $index")
+        }
+        val boundedGames = ProjectDataBounds.normalizeWizardGames(games)
+        assertEquals(ProjectDataBounds.MAX_WIZARD_GAMES, boundedGames.size)
+        assertEquals("game_0", boundedGames.first().id)
+
+        val ids = setOf("rule_reserved")
+        val generatedA = ProjectDataBounds.createUniqueId("rule", ids)
+        val generatedB = ProjectDataBounds.createUniqueId("rule", ids + generatedA)
+        assertFalse(generatedA in ids)
+        assertFalse(generatedB in ids)
+        assertNotEquals(generatedA, generatedB)
+    }
 }
