@@ -53,11 +53,34 @@ object DeviceProfiler {
         am?.getMemoryInfo(memInfo)
         val totalMb = memInfo.totalMem / (1024L * 1024L)
         val cores = Runtime.getRuntime().availableProcessors()
-        return when {
-            totalMb in 1..3600 || cores <= 4 -> DeviceTierId.ECO
-            totalMb in 3601..6200 -> DeviceTierId.MID
-            else -> DeviceTierId.HD
-        }
+        val memoryClassMb = am?.memoryClass ?: 0
+        val maxHeapMb = Runtime.getRuntime().maxMemory() / (1024L * 1024L)
+        return classifyHardwareTier(
+            totalRamMb = totalMb,
+            memoryClassMb = memoryClassMb,
+            maxHeapMb = maxHeapMb,
+            cores = cores,
+            lowRamDevice = am?.isLowRamDevice == true
+        )
+    }
+
+    /** Pure classifier so device-tier decisions can be regression-tested without Android hardware. */
+    fun classifyHardwareTier(
+        totalRamMb: Long,
+        memoryClassMb: Int,
+        maxHeapMb: Long,
+        cores: Int,
+        lowRamDevice: Boolean
+    ): DeviceTierId = when {
+        lowRamDevice ||
+            totalRamMb in 1..3600 ||
+            cores in 1..4 ||
+            memoryClassMb in 1..256 ||
+            maxHeapMb in 1..256 -> DeviceTierId.ECO
+        memoryClassMb in 257..512 ||
+            maxHeapMb in 257..512 ||
+            totalRamMb in 3601..6200 -> DeviceTierId.MID
+        else -> DeviceTierId.HD
     }
 
     fun createDeviceProfile(
