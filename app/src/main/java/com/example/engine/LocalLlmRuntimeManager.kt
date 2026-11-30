@@ -3,12 +3,19 @@ package com.example.engine
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
-import android.os.Build
-import android.os.Debug
-import android.os.Process
-import java.io.File
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,17 +26,22 @@ enum class NativeRuntimeState { UNAVAILABLE, MODEL_READY, LOADING, GENERATING, D
  * Owns the native model lifecycle. Inference is serialized and never runs on
  * the UI/game thread. The model is released under Android memory pressure.
  */
-class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallbacks2, AutoCloseable {
+class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallbacks2, DefaultLifecycleObserver, AutoCloseable {
     private val appContext = context.applicationContext
     private val modelManager = LocalModelManager(appContext)
     private val native = runCatching { NativeLlamaBridge() }.getOrNull()
     private val mutex = Mutex()
+    private val maintenanceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inferenceExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "MungilLocalLLM").apply { isDaemon = true } }
     @Volatile private var loadedModelId: String? = null
     @Volatile var runtimeState: NativeRuntimeState = if (native == null) NativeRuntimeState.UNAVAILABLE else NativeRuntimeState.RELEASED
         private set
     override val id: String = "llama.cpp-native-arm64"
 
-    init { appContext.registerComponentCallbacks(this) }
+    init {
+        appContext.registerComponentCallbacks(this)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(this)
+    }
 
     suspend fun loadModel(
         artifact: LocalModelArtifact,
@@ -63,12 +75,24 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
         check(runtimeState == NativeRuntimeState.MODEL_READY) { "Load a verified local model first." }
         runtimeState = NativeRuntimeState.GENERATING
         try {
-            withContext(Dispatchers.Default) {
-                bridge.nativeGenerate(
-                    request.systemInstruction + "\n\nUser: " + request.prompt + "\nAssistant:",
-                    request.maxOutputTokens
-                ) ?: throw IllegalStateException("Native inference failed or context budget was exceeded.")
-            }.also { runtimeState = NativeRuntimeState.MODEL_READY }
+            val output = suspendCancellableCoroutine<String> { continuation ->
+                bridge.nativeResetCancel()
+                continuation.invokeOnCancellation { bridge.nativeCancel() }
+                inferenceExecutor.execute {
+                    if (!continuation.isActive) return@execute
+                    try {
+                        val result = bridge.nativeGenerate(
+                            request.systemInstruction + "\n\nUser: " + request.prompt + "\nAssistant:",
+                            request.maxOutputTokens
+                        ) ?: throw IllegalStateException("Native inference failed or context budget was exceeded.")
+                        if (continuation.isActive) continuation.resume(result)
+                    } catch (error: Exception) {
+                        if (continuation.isActive) continuation.resumeWithException(error)
+                    }
+                }
+            }
+            runtimeState = NativeRuntimeState.MODEL_READY
+            output
         } catch (cancelled: CancellationException) {
             runtimeState = NativeRuntimeState.MODEL_READY
             throw cancelled
@@ -86,9 +110,12 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
 
     override fun onTrimMemory(level: Int) {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            // Native unload is synchronized on the native side; avoid blocking the main thread.
-            kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) { runCatching { release() } }
+            maintenanceScope.launch { runCatching { release() } }
         }
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        maintenanceScope.launch { runCatching { release() } }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) = Unit
@@ -96,9 +123,12 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
 
     override fun close() {
         appContext.unregisterComponentCallbacks(this)
-        native?.nativeUnload()
-        loadedModelId = null
-        runtimeState = NativeRuntimeState.RELEASED
+        ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
+        maintenanceScope.launch {
+            runCatching { release() }
+            inferenceExecutor.shutdown()
+            maintenanceScope.cancel()
+        }
     }
 
     private fun recommendedThreads(): Int {
