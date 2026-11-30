@@ -57,7 +57,9 @@ data class LmStudioConfig(
             }
             val scheme = uri.scheme?.lowercase()
             val host = uri.host?.removePrefix("[")?.removeSuffix("]")?.lowercase()
-            require((scheme == "https" || scheme == "http") && !host.isNullOrBlank()) {
+                ?.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException("LM Studio URL must use HTTP or HTTPS and include a host.")
+            require(scheme == "https" || scheme == "http") {
                 "LM Studio URL must use HTTP or HTTPS and include a host."
             }
             require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
@@ -68,7 +70,7 @@ data class LmStudioConfig(
             }
             require(uri.port == -1 || uri.port in 1..65_535) { "LM Studio port is invalid." }
             if (scheme == "http") {
-                require(allowInsecurePrivateNetwork && isPrivateHost(host!!)) {
+                require(allowInsecurePrivateNetwork && isPrivateHost(host)) {
                     "Plain HTTP is allowed only when explicitly enabled for a private or loopback host."
                 }
             }
@@ -79,8 +81,8 @@ data class LmStudioConfig(
             if (host == "localhost" || host == "::1") return true
             val octets = host.split(".").map { it.toIntOrNull() }
             if (octets.size != 4 || octets.any { it == null || it !in 0..255 }) return false
-            val a = octets[0]!!
-            val b = octets[1]!!
+            val a = octets[0] ?: return false
+            val b = octets[1] ?: return false
             return a == 10 ||
                 (a == 172 && b in 16..31) ||
                 (a == 192 && b == 168) ||
