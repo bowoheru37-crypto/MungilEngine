@@ -5,7 +5,7 @@
 - Created branch `feature/run49-8x21-research-and-hardening` from RUN48. No existing branch or PR was overwritten.
 - Reduced the research target from 10+5 to 5 recommended + 3 unusual candidates across 21 domains (168 candidate slots).
 - Added `repositories-8x21.tsv` with tier and review status.
-- Added `repositories-acquire.tsv` in the acquisition runner's expected `category|repository|ref|role` format.
+- Added `repositories-acquire.tsv` in the acquisition runner's expected `category|repository|ref|role` format. A consistency check found an extra compiler/VM category; constructor and VM were consolidated into one combined domain so the final inventory is exactly 21 domains and 168 rows.\n- Updated the acquisition runner to skip the TSV header row.
 - Added `RESEARCH_AND_INTEGRATION_PLAN.md` with domain goals, candidate handling, license/security/footprint gates, memory/rendering constraints, references, acquisition procedure, and merge criteria.
 - Ran initial GitHub repository searches for Spine, VFX, shader graphs, camera controllers, mocap, particle systems, procedural terrain, 2D physics, level design, visual programming, and interpreters. Search results varied in quality; some categories returned no useful result or noisy matches.
 - The manifest is therefore a discovery shortlist, not a verified top-ranked list. All 168 entries still require canonical URL, availability, branch/SHA, license, maintenance, size, and fit checks.
