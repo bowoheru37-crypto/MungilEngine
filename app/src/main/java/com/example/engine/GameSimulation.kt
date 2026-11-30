@@ -82,6 +82,8 @@ class GameWorld(
 }
 
 object GameSimulation {
+    private val shooterSpreadAngles = floatArrayOf(-0.22f, 0f, 0.22f)
+
     fun createLevelWorld(
         level: Int,
         customChar: GeneratedCharacterSpec? = null,
@@ -195,11 +197,27 @@ object GameSimulation {
         aiMode: AiPlayMode = AiPlayMode.OFF
     ): List<SimEvent> {
         val events = mutableListOf<SimEvent>()
-        if (world.status != "playing") return events
+        stepGameWorldInto(world, rawInput, rawDt, cfg, events, aiMode)
+        return events
+    }
+
+    /**
+     * Advances one simulation step and appends emitted events to a caller-owned buffer.
+     * The caller controls buffer lifetime and clearing; this lets frame loops reuse one list.
+     */
+    internal fun stepGameWorldInto(
+        world: GameWorld,
+        rawInput: SimInput,
+        rawDt: Float,
+        cfg: SimConfig,
+        events: MutableList<SimEvent>,
+        aiMode: AiPlayMode = AiPlayMode.OFF
+    ) {
+        if (world.status != "playing") return
         val dt = fastClampDt(rawDt)
         if (world.hitstopTimer > 0f) {
             world.hitstopTimer = max(0f, world.hitstopTimer - dt)
-            return events
+            return
         }
 
         val aiOverride = stepAi15Hz(world, aiMode, dt)
@@ -362,7 +380,7 @@ object GameSimulation {
             p.attackCooldown = 0.34f
             events.add(SimEvent("attack", p.x - world.cameraX))
             if (world.simKind == GenreSimulationKind.SHOOTER) {
-                for (ang in listOf(-0.22f, 0f, 0.22f)) {
+                for (ang in shooterSpreadAngles) {
                     world.projectiles.add(
                         SimProjectile(
                             id = world.nextProjId++,
@@ -599,7 +617,6 @@ object GameSimulation {
         QolbuCore.stepCloakSpring(p.cloakSpring, fsmTarget, p.vx, dt)
         world.particles.step(dt)
         world.cameraX = (p.x - 220f).coerceIn(0f, max(0f, world.def.worldWidth - 520f))
-        return events
     }
 
     private fun damageEnemy(
