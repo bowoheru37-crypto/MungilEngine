@@ -211,6 +211,9 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
     }
 
     @Synchronized
+    fun remove(id: String): Boolean = documents.removeAll { it.id == id }
+
+    @Synchronized
     fun size(): Int = documents.size
 
     private fun tokenize(value: String): List<String> =
