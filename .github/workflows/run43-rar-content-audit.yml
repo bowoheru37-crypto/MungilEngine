@@ -53,7 +53,7 @@ jobs:
               elif p.is_file():
                   digest = hashlib.sha256(p.read_bytes()).hexdigest()
                   entries.append({"path": str(p.relative_to(extracted)), "size": p.stat().st_size,
-                                  "sha256": digest, "matched": digest in known,
+                                  "sha256": digest, "type": "file", "matched": digest in known,
                                   "existing_paths": known.get(digest, [])[:10]})
           regular = [e for e in entries if e["type"] != "symlink"]
           complete = bool(regular) and all(e["matched"] for e in regular) and not any(e["type"] == "symlink" for e in entries)
