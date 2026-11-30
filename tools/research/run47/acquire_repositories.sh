@@ -16,9 +16,10 @@ ROOT="$(cd "$ROOT" && pwd)"
 LOG="$ROOT/run47-acquisition.log"
 printf 'RUN47 acquisition started: %s\n' "$(date -u +%FT%TZ)" | tee -a "$LOG"
 
-while IFS=$'\t' read -r category repo ref role; do
+while IFS='|' read -r category repo ref role; do
   [[ -z "${category:-}" || "$category" == #* ]] && continue
   [[ -n "${repo:-}" ]] || { echo "Invalid manifest row: $category" | tee -a "$LOG"; continue; }
+  [[ "${ref:-}" == "-" ]] && ref=""
   [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
     echo "Rejected non-canonical repository identifier: $repo" | tee -a "$LOG"; continue;
   }
@@ -56,7 +57,8 @@ while IFS=$'\t' read -r category repo ref role; do
   while IFS= read -r -d '' zipfile; do
     rel="${zipfile#"$dest"/}"
     safe_id="$(printf '%s' "$rel" | tr '/ ' '__' | tr -cd 'A-Za-z0-9._-')"
-    out="$ROOT/extracted/$category/$name/$safe_id"
+    safe_id="${safe_id%.zip}"
+    out="$ROOT/extracted/$category/$name/${safe_id}-extracted"
     mkdir -p "$(dirname "$out")"
     if [[ -e "$out" ]]; then
       echo "Extraction destination exists; skip: $out" | tee -a "$LOG"
