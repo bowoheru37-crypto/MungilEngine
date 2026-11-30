@@ -41,6 +41,27 @@ class BytecodeVmTest {
     }
 
     @Test
+    fun rejectsMalformedOperandsAndUnexpectedArguments() {
+        val malformed = BytecodeVm.compileBytecode(
+            "# header\\nSET nope\\nADD\\nSUB 1 extra\\nEND 0"
+        )
+        assertEquals(4, malformed.errors.size)
+        assertTrue(malformed.instructions.isEmpty())
+        assertTrue(malformed.errors[0].startsWith("Line 2:"))
+        assertTrue(malformed.errors[1].startsWith("Line 3:"))
+        assertTrue(malformed.errors[2].startsWith("Line 4:"))
+        assertTrue(malformed.errors[3].startsWith("Line 5:"))
+    }
+
+    @Test
+    fun acceptsZeroOperandInstructionsWithoutArguments() {
+        val compiled = BytecodeVm.compileBytecode("NOP\\nSET 0\\nEND")
+        assertTrue(compiled.errors.isEmpty())
+        assertEquals(3, compiled.instructions.size)
+        assertTrue(BytecodeVm.runBytecodeVm(compiled.instructions).halted)
+    }
+
+    @Test
     fun rejectsOversizedCompilerInput() {
         val result = BytecodeVm.compileBytecode(" ".repeat(BytecodeVm.MAX_SOURCE_CHARS + 1))
         assertTrue(result.instructions.isEmpty())
