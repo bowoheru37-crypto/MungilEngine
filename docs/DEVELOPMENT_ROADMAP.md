@@ -26,6 +26,7 @@ Audit snapshot: `main` at `b3987e6482d9336e7a4b7305165dd043699f532f` (RUN51 plus
 Verified from repository tree and current files:
 - Android app: Kotlin, Jetpack Compose, one Gradle application module, compile/target SDK 36, min SDK 24, Java 17.
 - Main Android source currently places engine implementation under `app/src/main/java/com/example/engine` and UI under `com/example/ui`; unit tests exist under `app/src/test`.
+- RUN52 AABB geometry is available as a separate draft PR #32 (`feature/run52-portable-collision-primitives`), seven commits ahead of and zero behind main at the inspected snapshot. Its GCC/Clang portable-core CI and Android CI passed; it remains outside main until review and merge.
 - Portable C99 core exists under `portable-core/` with public header, implementation, CMake build, regression tests, and GCC/Clang CI with sanitizers.
 - The portable C99 core is not yet wired into the Android Gradle build or app runtime; treat it as an independently tested library until integration is designed and verified.
 - `settings.gradle.kts` currently includes only `:app`; avoid introducing a separate Gradle module unless integration requires it.
