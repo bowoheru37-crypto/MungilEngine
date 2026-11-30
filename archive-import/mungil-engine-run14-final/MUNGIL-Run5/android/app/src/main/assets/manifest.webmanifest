@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "MUNGIL Studio",
+  "short_name": "MUNGIL",
+  "description": "Local-first game creation workspace",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d1017",
+  "theme_color": "#10131b",
+  "icons": [
+    { "src": "icons/mungil-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/mungil-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

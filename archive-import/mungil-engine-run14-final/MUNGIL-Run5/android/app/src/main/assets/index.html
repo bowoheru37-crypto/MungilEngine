@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#10131b"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>MUNGIL Studio</title><style>html,body{margin:0;height:100%;background:#0d1017;color:#edf2fa;font:16px Arial,sans-serif}body{display:flex;align-items:center;justify-content:center}.box{max-width:520px;padding:24px;text-align:center}button{padding:12px 18px;border:0;border-radius:9px;background:#9c8cff;color:#10131b;font-weight:bold}small{color:#91a0b5}</style></head><body><div class="box"><h2>MUNGIL Studio</h2><p>Memeriksa kemampuan WebView perangkat…</p><small>Mode kompatibilitas akan dipilih otomatis.</small></div><script>
+(function(){
+  function open(path){ window.location.replace(path); }
+  var probe=document.createElement('script');
+  probe.src='feature-modern.js';
+  probe.onload=function(){
+    if(window.__mungilModernSyntax && typeof Promise!=='undefined' && typeof Object.assign==='function' && typeof window.fetch==='function') open('studio.html');
+    else open('legacy.html');
+  };
+  probe.onerror=function(){ open('legacy.html'); };
+  document.head.appendChild(probe);
+}());
+</script></body></html>
