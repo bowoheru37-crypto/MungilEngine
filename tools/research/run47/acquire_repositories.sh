@@ -17,7 +17,7 @@ LOG="$ROOT/run48-acquisition.log"
 printf 'RUN48 acquisition started: %s\n' "$(date -u +%FT%TZ)" | tee -a "$LOG"
 
 while IFS='|' read -r category repo ref role; do
-  [[ -z "${category:-}" || "$category" == #* ]] && continue
+  [[ -z "${category:-}" || "$category" == #* || "$category" == "category" ]] && continue
   [[ -n "${repo:-}" ]] || { echo "Invalid manifest row: $category" | tee -a "$LOG"; continue; }
   [[ "$category" =~ ^[a-z0-9_-]+$ ]] || { echo "Rejected category: $category" | tee -a "$LOG"; continue; }
   [[ "${ref:-}" == "-" ]] && ref=""
