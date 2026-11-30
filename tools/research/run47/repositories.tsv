@@ -1,0 +1,69 @@
+# category<TAB>owner/repository<TAB>branch<TAB>role
+sprite	batiste/sprite.js		seed
+sprite	PhaestusFox/bevy_sprite_animation		seed
+sprite	Shadoworker/LaliaSprite	v2	seed
+sprite	asankaSovis/Pixel_Graphics_Engine		seed
+tile	mi-sts/godot_tiled_importer		seed
+tile	eilara/Games-TMX-Parser		seed
+tile	98teg/TeggysMapMaker		seed
+tile	AtomicGameEngine/AtomicTiled	atomic_master	seed
+atlas	7ururu/AtlasCreator		seed
+atlas	corundumengine/spritepacker		seed
+atlas	connorbyard/atlas_packer		seed
+atlas	labelle-toolkit/labelle-texpack		seed
+atlas	dssutg/tpack		seed
+rig	jaisurya-dev-art/rigby2d	develop	seed
+rig	zrurf/RigAxis		seed
+rig	CReNET-Games/OrthoRig		seed
+spine	EsotericSoftware/spine-runtimes	4.3	license-review
+spine	jtakakura/spine_core		seed
+spine	kestrelm/Creature_Godot		seed
+spine	cyrildiagne/ofxSpine		seed
+animation	PhaestusFox/bevy_sprite_animation		seed
+animation	batiste/sprite.js		seed
+movie	FFmpeg/FFmpeg		primary-candidate
+movie	olive-editor/olive		primary-candidate
+movie	mltframework/shotcut		primary-candidate
+film	AcademySoftwareFoundation/OpenColorIO		primary-candidate
+film	AcademySoftwareFoundation/OpenImageIO		primary-candidate
+film	AcademySoftwareFoundation/OpenTimelineIO		primary-candidate
+cgi	blender/blender		primary-candidate
+cgi	mitsuba-renderer/mitsuba3		primary-candidate
+cgi	PedroPLopes1/SSRT		seed
+cutscene	blender/blender		workflow-reference
+cutscene	OpenShot/openshot-qt		workflow-reference
+vfx	AcademySoftwareFoundation/OpenVDB		primary-candidate
+vfx	AcademySoftwareFoundation/OpenColorIO		primary-candidate
+vfx	blender/blender		primary-candidate
+shader	z3y/Graphlit	master	seed
+shader	GooTechnologies/shader-graph	master	seed
+shader	bandinopla/three.js-visual-node-editor	main	seed
+shader	bruce12-glitch/shaderflow	main	seed
+camera	kikito/gamera	master	seed
+camera	sempitern0/Easy-Cam-Switch	main	seed
+camera	ludovicchabant/ue-gameplay-cameras	master	seed
+mocap	hmi-utwente/MocapRetargetingTools	master	seed
+mocap	RumblingTurtle/recap	main	seed
+mocap	Larenju-Rai/open-mocap-blender	main	seed
+particle	neilmendoza/ofxGpuParticles	master	seed
+particle	diharaw/gpu-particle-system	master	seed
+particle	djeedai/bevy_hanabi	main	seed
+nature	Guy-Shalev/terrain-generator	main	seed
+nature	Canepaper/MinecraftWorldGenerator	master	seed
+nature	Shubhayu15/PYVOXEL-Procedural-World	main	seed
+physics	avianphysics/avian	main	seed
+physics	DanielChappuis/reactphysics3d	master	seed
+physics	dyn4j/dyn4j	master	seed
+physics	SKM6607/Visai--A-2D-Physics-Engine	main	seed
+mechanics	insideout-andrew/deckbuilder-framework	main	seed
+mechanics	m-abdullahabid/Gameplay-Ability-System	main	size-review
+mechanics	miron/NeonCore	main	seed
+engine	feather-game-engine/feather	main	seed
+engine	alex-oren/tiny-engine	main	seed
+engine	runvyengine/runvy	main	seed
+design	Sparkah/Level-Builder	main	seed
+design	ShivamKR12/Level_Editor	main	seed
+design	TomaszHalajko/THDEV_LevelDesignEditor	master	seed
+constructor	google/blockly	master	primary-candidate
+constructor	Orama-Interactive/Pixelorama	master	primary-candidate
+constructor	ConstructCommunity/Construct	master	community-reference
