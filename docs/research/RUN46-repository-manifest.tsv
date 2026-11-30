@@ -1,0 +1,56 @@
+category	repository	url	role
+Binary formats and tooling	lief-project/LIEF	https://github.com/lief-project/LIEF	primary
+Binary formats and tooling	radareorg/radare2	https://github.com/radareorg/radare2	primary
+Binary formats and tooling	NationalSecurityAgency/ghidra	https://github.com/NationalSecurityAgency/ghidra	primary
+Binary formats and tooling	capstone-engine/capstone	https://github.com/capstone-engine/capstone	primary
+Binary formats and tooling	elfutils/elfutils	https://github.com/elfutils/elfutils	primary
+Binary formats and tooling	bminor/binutils-gdb	https://github.com/bminor/binutils-gdb	primary
+Binary formats and tooling	trailofbits/pe-parse	https://github.com/trailofbits/pe-parse	primary
+Binary formats and tooling	gimli-rs/object	https://github.com/gimli-rs/object	primary
+Binary formats and tooling	gimli-rs/gimli	https://github.com/gimli-rs/gimli	primary
+Binary formats and tooling	0xMirasio/format	https://github.com/0xMirasio/format	primary
+Assembly and machine-code tooling	llvm/llvm-project	https://github.com/llvm/llvm-project	primary
+Assembly and machine-code tooling	bminor/binutils-gdb	https://github.com/bminor/binutils-gdb	primary
+Assembly and machine-code tooling	netwide-assembler/nasm	https://github.com/netwide-assembler/nasm	primary
+Assembly and machine-code tooling	yasm/yasm	https://github.com/yasm/yasm	primary
+Assembly and machine-code tooling	tomasz-magdziarz/fasm	https://github.com/tomasz-magdziarz/fasm	primary
+Assembly and machine-code tooling	keystone-engine/keystone	https://github.com/keystone-engine/keystone	primary
+Assembly and machine-code tooling	asmjit/asmjit	https://github.com/asmjit/asmjit	primary
+Assembly and machine-code tooling	asmjit/xbyak	https://github.com/asmjit/xbyak	primary
+Assembly and machine-code tooling	icedland/iced	https://github.com/icedland/iced	primary
+Assembly and machine-code tooling	CensoredUsername/dynasm-rs	https://github.com/CensoredUsername/dynasm-rs	primary
+Bytecode and virtual machines	bytecodealliance/wasmtime	https://github.com/bytecodealliance/wasmtime	primary
+Bytecode and virtual machines	wasmerio/wasmer	https://github.com/wasmerio/wasmer	primary
+Bytecode and virtual machines	wasm3/wasm3	https://github.com/wasm3/wasm3	primary
+Bytecode and virtual machines	bytecodealliance/wasm-micro-runtime	https://github.com/bytecodealliance/wasm-micro-runtime	primary
+Bytecode and virtual machines	WasmEdge/WasmEdge	https://github.com/WasmEdge/WasmEdge	primary
+Bytecode and virtual machines	lua/lua	https://github.com/lua/lua	primary
+Bytecode and virtual machines	mruby/mruby	https://github.com/mruby/mruby	primary
+Bytecode and virtual machines	bellard/quickjs	https://github.com/bellard/quickjs	primary
+Bytecode and virtual machines	jart/cosmopolitan	https://github.com/jart/cosmopolitan	primary
+Bytecode and virtual machines	munificent/craftinginterpreters	https://github.com/munificent/craftinginterpreters	primary
+Programming languages and compilers	rust-lang/rust	https://github.com/rust-lang/rust	primary
+Programming languages and compilers	ziglang/zig	https://github.com/ziglang/zig	primary
+Programming languages and compilers	golang/go	https://github.com/golang/go	primary
+Programming languages and compilers	swiftlang/swift	https://github.com/swiftlang/swift	primary
+Programming languages and compilers	nim-lang/Nim	https://github.com/nim-lang/Nim	primary
+Programming languages and compilers	vlang/v	https://github.com/vlang/v	primary
+Programming languages and compilers	odin-lang/Odin	https://github.com/odin-lang/Odin	primary
+Programming languages and compilers	lua/lua	https://github.com/lua/lua	primary
+Programming languages and compilers	janet-lang/janet	https://github.com/janet-lang/janet	primary
+Programming languages and compilers	ponylang/ponyc	https://github.com/ponylang/ponyc	primary
+GL and graphics API ecosystem	bkaradzic/bgfx	https://github.com/bkaradzic/bgfx	primary
+GL and graphics API ecosystem	notaz/mesa	https://github.com/notaz/mesa	primary
+GL and graphics API ecosystem	google/angle	https://github.com/google/angle	primary
+GL and graphics API ecosystem	KhronosGroup/glslang	https://github.com/KhronosGroup/glslang	primary
+GL and graphics API ecosystem	KhronosGroup/SPIRV-Cross	https://github.com/KhronosGroup/SPIRV-Cross	primary
+GL and graphics API ecosystem	google/shaderc	https://github.com/google/shaderc	primary
+GL and graphics API ecosystem	floooh/sokol	https://github.com/floooh/sokol	primary
+GL and graphics API ecosystem	magnum-engine/magnum	https://github.com/magnum-engine/magnum	primary
+GL and graphics API ecosystem	Dav1dde/glad	https://github.com/Dav1dde/glad	primary
+GL and graphics API ecosystem	anholt/mesa	https://github.com/anholt/mesa	primary
+Unique	100r4t/uxn	https://github.com/100r4t/uxn	experimental
+Unique	flip-jump/flipjump	https://github.com/flip-jump/flipjump	experimental
+Unique	esolangs/brainfuck	https://github.com/esolangs/brainfuck	experimental
+Unique	hundredrabbits/Orca	https://github.com/hundredrabbits/Orca	experimental
+Unique	redox-os/redox	https://github.com/redox-os/redox	experimental
