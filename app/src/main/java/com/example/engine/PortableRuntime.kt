@@ -32,6 +32,15 @@ data class PortableRuntimePolicy(
     val maxFrameDeltaNanos: Long = 250_000_000L,
     val maxCatchUpSteps: Int = 5
 ) {
+    init {
+        require(logicalWidth in 1..640 && logicalHeight in 1..480)
+        require(targetFps in 15..120)
+        require(maxEntities in 1..4096 && maxParticles in 0..512)
+        require(memoryBudgetBytes in 1L..256L * 1024L * 1024L)
+        require(maxFrameDeltaNanos in 1L..1_000_000_000L)
+        require(maxCatchUpSteps in 1..16)
+    }
+
     companion object {
         fun negotiate(facts: PortableDeviceFacts): PortableRuntimePolicy {
             val ram = facts.totalRamMb.coerceAtLeast(0L)
@@ -90,7 +99,9 @@ class FixedStepClock(
             reset(nowNanos)
             return 0
         }
-        val rawDelta = if (nowNanos >= previousNanos) nowNanos - previousNanos else 0L
+        // nanoTime is an arbitrary monotonic origin; subtraction is the wrap-safe elapsed-time operation.
+        val elapsed = nowNanos - previousNanos
+        val rawDelta = elapsed.coerceAtLeast(0L)
         previousNanos = nowNanos
         val delta = rawDelta.coerceAtMost(maxDeltaNanos)
         if (rawDelta > delta) droppedNanos = saturatingAdd(droppedNanos, rawDelta - delta)
