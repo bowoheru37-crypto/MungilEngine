@@ -12,4 +12,6 @@ class NativeLlamaBridge {
     external fun nativeLoad(modelPath: String, contextTokens: Int, threads: Int): Boolean
     external fun nativeGenerate(prompt: String, maxTokens: Int): String?
     external fun nativeUnload()
+    external fun nativeCancel()
+    external fun nativeResetCancel()
 }
