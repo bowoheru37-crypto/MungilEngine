@@ -41,7 +41,8 @@ MungilStatus mungil_entity_spawn(MungilWorld *world,int32_t x,int32_t y,MungilHa
 MungilStatus mungil_entity_destroy(MungilWorld *world,MungilHandle handle);
 MungilStatus mungil_entity_set_velocity(MungilWorld *world,MungilHandle handle,int32_t vx,int32_t vy);
 MungilStatus mungil_entity_read(const MungilWorld *world,MungilHandle handle,MungilEntityView *out_view);
-MungilStatus mungil_world_step(MungilWorld *world,uint16_t input_bits);
+/* Advances one deterministic tick; input-to-command mapping belongs to the host layer. */
+MungilStatus mungil_world_step(MungilWorld *world);
 size_t mungil_save_max_size(void);
 MungilStatus mungil_world_serialize(const MungilWorld *world,uint8_t *buffer,size_t capacity,size_t *out_size);
 MungilStatus mungil_world_deserialize(MungilWorld *world,const uint8_t *buffer,size_t size);
