@@ -73,10 +73,11 @@ object BytecodeVm {
                 }
             }
 
-            val requiresOperand = opCode in setOf(
+            val requiresOperand = when (opCode) {
                 BytecodeOpcodes.SET, BytecodeOpcodes.ADD, BytecodeOpcodes.SUB,
-                BytecodeOpcodes.SAY, BytecodeOpcodes.SPAWN
-            )
+                BytecodeOpcodes.SAY, BytecodeOpcodes.SPAWN -> true
+                else -> false
+            }
             if (requiresOperand && parts.size != 2) {
                 errors.add("Line $lineNumber: $opName requires exactly one integer operand.")
                 continue
