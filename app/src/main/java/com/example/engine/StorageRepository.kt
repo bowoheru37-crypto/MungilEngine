@@ -123,9 +123,10 @@ class StorageRepository(context: Context) {
     fun saveSlotLocal(slotId: String, payload: SaveSlotData): Pair<Boolean, Int> {
         require(slotId in setOf("auto", "1", "2", "3")) { "Invalid save slot." }
         val text = json.encodeToString(payload)
-        require(text.encodeToByteArray().size <= SaveImportGuard.MAX_IMPORT_BYTES) { "Save payload exceeds the 64 KB limit." }
+        val encodedSize = text.encodeToByteArray().size
+        require(encodedSize <= SaveImportGuard.MAX_IMPORT_BYTES) { "Save payload exceeds the 64 KB limit." }
         prefs.edit().putString("$KEY_SAVE_PREFIX$slotId", text).apply()
-        return true to text.encodeToByteArray().size
+        return true to encodedSize
     }
 
     fun loadSlotLocal(slotId: String): ParsedSaveResult? {
