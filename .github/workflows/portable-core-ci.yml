@@ -1,7 +1,7 @@
 name: Portable Core CI
 on:
   push:
-    branches: ["feature/run51-portable-c99-core"]
+    branches: ["**"]
     paths: ["portable-core/**", ".github/workflows/portable-core-ci.yml"]
   pull_request:
     paths: ["portable-core/**", ".github/workflows/portable-core-ci.yml"]
