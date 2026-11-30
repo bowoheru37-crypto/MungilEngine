@@ -30,7 +30,7 @@ gradle :app:testDebugUnitTest
 ## Current project status
 
 - Mainline baseline: RUN51 portable C99 core, with Android hardening from PR #31 merged into `main`.
-- Candidate: RUN52 AABB collision geometry is on draft [PR #32](https://github.com/bowoheru37-crypto/MungilEngine/pull/32); its GCC/Clang and Android CI passed, but it is not merged into `main` yet.
+- RUN52 AABB collision geometry was merged into `main` via [PR #32](https://github.com/bowoheru37-crypto/MungilEngine/pull/32) after GCC/Clang sanitizer CI and Android CI passed.
 - Android: Kotlin + Jetpack Compose app in the `:app` Gradle module. CI runs JVM unit tests and assembles debug and optimized release APKs. Assembly success alone is not proof of a signed production release or physical-device compatibility.
 - Portable core: C99 library under `portable-core/`, built and tested independently with GCC and Clang, including AddressSanitizer and UndefinedBehaviorSanitizer. It is not yet integrated into the Android app runtime.
 - Browser export: a verified standalone HTML/WASM runtime is not yet part of the release artifacts. The portable C source must be compiled for WebAssembly and tested in a browser before such an artifact can be claimed.
