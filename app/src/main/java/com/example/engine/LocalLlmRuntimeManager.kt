@@ -2,6 +2,7 @@ package com.example.engine
 
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.app.ActivityManager
 import android.content.res.Configuration
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -52,6 +53,14 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
         val bridge = native ?: run { runtimeState = NativeRuntimeState.UNAVAILABLE; return@withLock false }
         runtimeState = NativeRuntimeState.LOADING
         try {
+            val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val memoryInfo = ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(memoryInfo)
+            if (memoryInfo.lowMemory || memoryInfo.availMem < MIN_FREE_RAM_BEFORE_LOAD ||
+                (activityManager.isLowRamDevice && artifact.expectedBytes > MAX_LOW_RAM_MODEL_BYTES)) {
+                runtimeState = NativeRuntimeState.DEGRADED
+                return@withLock false
+            }
             val file = modelManager.ensureModel(artifact)
             withContext(Dispatchers.IO) {
                 val loaded = bridge.nativeLoad(file.absolutePath, contextTokens, threads)
@@ -134,5 +143,10 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
     private fun recommendedThreads(): Int {
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         return cores.coerceAtMost(2)
+    }
+
+    companion object {
+        private const val MIN_FREE_RAM_BEFORE_LOAD = 384L * 1024L * 1024L
+        private const val MAX_LOW_RAM_MODEL_BYTES = 512L * 1024L * 1024L
     }
 }
