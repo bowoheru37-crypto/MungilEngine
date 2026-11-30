@@ -37,7 +37,7 @@ jobs:
           from pathlib import Path
           root = Path(os.environ["GITHUB_WORKSPACE"])
           extracted = Path("/tmp/run43-rar/extracted")
-          tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\\0")
+          tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
           known = {}
           for name in tracked:
               if not name or name == "18-basemodel.rar":
@@ -64,7 +64,7 @@ jobs:
           Path("run43-rar-content-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
           print(json.dumps({k:v for k,v in report.items() if k != "entries"}, indent=2))
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"fully_redundant={'true' if complete else 'false'}\\n")
+              out.write(f"fully_redundant={'true' if complete else 'false'}\n")
           PY
       - name: Remove RAR from main only when every extracted file is already present
         if: steps.compare.outputs.fully_redundant == 'true'
