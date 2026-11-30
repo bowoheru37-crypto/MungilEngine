@@ -1,0 +1,84 @@
+name: RUN43 RAR content verification
+on:
+  push:
+    branches:
+      - feature/run43-zip-extraction-audit
+    paths:
+      - "18-basemodel.rar"
+      - ".github/workflows/run43-rar-content-audit.yml"
+permissions:
+  contents: write
+concurrency:
+  group: run43-rar-content-verification
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main for content comparison
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Install RAR-capable extractor
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+      - name: Extract in temporary workspace and compare every member
+        id: compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/run43-rar
+          7z x -y "18-basemodel.rar" -o/tmp/run43-rar/extracted
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          root = Path(os.environ["GITHUB_WORKSPACE"])
+          extracted = Path("/tmp/run43-rar/extracted")
+          tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\\0")
+          known = {}
+          for name in tracked:
+              if not name or name == "18-basemodel.rar":
+                  continue
+              p = root / name
+              if p.is_file() and not p.is_symlink():
+                  digest = hashlib.sha256(p.read_bytes()).hexdigest()
+                  known.setdefault(digest, []).append(name)
+          entries = []
+          for p in sorted(extracted.rglob("*")):
+              if p.is_symlink():
+                  entries.append({"path": str(p.relative_to(extracted)), "type": "symlink", "matched": False})
+              elif p.is_file():
+                  digest = hashlib.sha256(p.read_bytes()).hexdigest()
+                  entries.append({"path": str(p.relative_to(extracted)), "size": p.stat().st_size,
+                                  "sha256": digest, "matched": digest in known,
+                                  "existing_paths": known.get(digest, [])[:10]})
+          regular = [e for e in entries if e["type"] != "symlink"]
+          complete = bool(regular) and all(e["matched"] for e in regular) and not any(e["type"] == "symlink" for e in entries)
+          report = {"archive": "18-basemodel.rar", "regular_file_count": len(regular),
+                    "matched_count": sum(1 for e in regular if e["matched"]),
+                    "unique_count": sum(1 for e in regular if not e["matched"]),
+                    "all_contents_already_present": complete, "entries": entries}
+          Path("run43-rar-content-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print(json.dumps({k:v for k,v in report.items() if k != "entries"}, indent=2))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"fully_redundant={'true' if complete else 'false'}\\n")
+          PY
+      - name: Remove RAR from main only when every extracted file is already present
+        if: steps.compare.outputs.fully_redundant == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -- 18-basemodel.rar
+          git commit -m "Remove fully redundant 18-basemodel RAR archive"
+          git push origin HEAD:main
+      - name: Upload exact-content comparison report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run43-rar-content-report
+          path: run43-rar-content-report.json
+          if-no-files-found: warn
+          retention-days: 14
