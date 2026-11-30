@@ -36,6 +36,22 @@ static void aabb_geometry(void){
  assert(mungil_aabb_translate(&bad,1,1,&moved)==MUNGIL_ERR_RANGE);
  assert(mungil_aabb_translate(&a,1,1,NULL)==MUNGIL_ERR_ARGUMENT);
 }
+static uint32_t property_rng=0x6d756e67u;
+static uint32_t next_random(void){property_rng^=property_rng<<13;property_rng^=property_rng>>17;property_rng^=property_rng<<5;return property_rng;}
+static int32_t random_coord(void){return (int32_t)(next_random()%20001u)-10000;}
+static void aabb_properties(void){
+ unsigned i;
+ for(i=0;i<3000u;++i){
+  MungilAabb a,b,ta,tb;uint8_t ab=0u,ba=0u,moved=0u;int32_t dx=random_coord()/4,dy=random_coord()/4;
+  a.min_x=random_coord();a.min_y=random_coord();a.max_x=a.min_x+(int32_t)(next_random()%1001u);a.max_y=a.min_y+(int32_t)(next_random()%1001u);
+  b.min_x=random_coord();b.min_y=random_coord();b.max_x=b.min_x+(int32_t)(next_random()%1001u);b.max_y=b.min_y+(int32_t)(next_random()%1001u);
+  assert(mungil_aabb_overlaps(&a,&b,&ab)==MUNGIL_OK);
+  assert(mungil_aabb_overlaps(&b,&a,&ba)==MUNGIL_OK&&ab==ba);
+  assert(mungil_aabb_translate(&a,dx,dy,&ta)==MUNGIL_OK);
+  assert(mungil_aabb_translate(&b,dx,dy,&tb)==MUNGIL_OK);
+  assert(mungil_aabb_overlaps(&ta,&tb,&moved)==MUNGIL_OK&&moved==ab);
+ }
+}
 static void save_roundtrip(void){MungilWorld a,b;MungilHandle h;uint8_t*x=malloc(mungil_save_max_size()),*y=malloc(mungil_save_max_size());size_t nx=0,ny=0;
  assert(x&&y);mungil_world_init(&a);assert(mungil_entity_spawn(&a,123,-456,&h)==MUNGIL_OK);
  assert(mungil_entity_set_velocity(&a,h,7,-9)==MUNGIL_OK);assert(mungil_world_step(&a)==MUNGIL_OK);
@@ -57,4 +73,4 @@ static void invalid_args(void){MungilWorld w;MungilEntityView v;mungil_world_ini
  assert(mungil_entity_read(&w,0,&v)==MUNGIL_ERR_NOT_FOUND);
  assert(mungil_entity_spawn(&w,0,0,NULL)==MUNGIL_ERR_ARGUMENT);
  assert(mungil_world_step(NULL)==MUNGIL_ERR_ARGUMENT);}
-int main(void){handles();capacity();saturate();aabb_geometry();save_roundtrip();corruption_atomicity();malformed();invalid_args();puts("Mungil portable core tests: PASS");return 0;}
+int main(void){handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();corruption_atomicity();malformed();invalid_args();puts("Mungil portable core tests: PASS");return 0;}
