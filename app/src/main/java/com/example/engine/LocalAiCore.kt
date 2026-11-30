@@ -183,7 +183,7 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
 
     private fun tokenize(value: String): List<String> =
         value.lowercase(java.util.Locale.ROOT)
-            .split(Regex("[^\\\\p{L}\\\\p{N}]+"))
+            .split(Regex("[^\\p{L}\\p{N}]+"))
             .asSequence().filter { it.length > 1 }.take(MAX_QUERY_TOKENS).toList()
 
     companion object {

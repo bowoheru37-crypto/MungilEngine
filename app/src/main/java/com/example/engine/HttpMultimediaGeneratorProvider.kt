@@ -70,7 +70,7 @@ class HttpMultimediaGeneratorProvider(
             connection.setRequestProperty("Accept", "application/json")
             if (bearerToken.isNotBlank()) {
                 require(bearerToken.length <= MAX_TOKEN_CHARS &&
-                    bearerToken.none { it == '\\r' || it == '\\n' }) { "Gateway token is invalid." }
+                    bearerToken.none { it == '\r' || it == '\n' }) { "Gateway token is invalid." }
                 connection.setRequestProperty("Authorization", "Bearer $bearerToken")
             }
             if (body != null) {

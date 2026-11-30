@@ -269,8 +269,7 @@ fun StudioGeneratorsTab(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = { cutscene = Generators.composeMovieFromPrompt(verbPrompt, 606, state.weather); playhead = 0f }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text("Compose") }
                             FilledTonalButton(onClick = { playing = !playing }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text(if (playing) "Pause" else "Play") }
-                            OutlinedButton(onClick = { onExportFile("storyboard_${cutscene.seed}.json", "application/json", cutscene.keyframes.joinToString("
-") { "${it.timeSec}s: ${it.pose.id} - ${it.caption}" }.encodeToByteArray()) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text("Export") }
+                            OutlinedButton(onClick = { onExportFile("storyboard_${cutscene.seed}.json", "application/json", cutscene.keyframes.joinToString("\n") { "${it.timeSec}s: ${it.pose.id} - ${it.caption}" }.encodeToByteArray()) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text("Export") }
                         }
                     }
                 }
