@@ -32,7 +32,7 @@ ctest --test-dir build --output-on-failure
 
 ## Remaining gates
 - This is a minimal deterministic entity/data core, not a complete engine.
-- Input bits are accepted as a tick snapshot; game-specific mapping is a system layer.
+- Input constants define a stable snapshot vocabulary; input sampling and command mapping belong to host adapters and are not coupled to the core tick.
 - Collision, rendering, audio, asset decoding, scripting and networking remain separate modules.
 - CRC detects accidental corruption, not malicious tampering; hostile remote saves require a keyed MAC provided by a host.
 - Generational handles are 16-bit and eventually wrap; do not retain handles across 65,535 slot destructions.
