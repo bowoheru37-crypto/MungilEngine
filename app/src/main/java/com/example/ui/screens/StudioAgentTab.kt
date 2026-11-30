@@ -145,7 +145,7 @@ fun StudioAgentTab(
                             }
                             Button(
                                 onClick = {
-                                    val spec = AiMcpAgent.buildWizardGameSpec(wizName, wizGenre, "Bowo", wizHero, wizPreset, "Desa Fajar", 3, 4, wizAi, wizDiff, 90)
+                                    val spec = AiMcpAgent.buildWizardGameSpec(wizName, wizGenre, "Bowo", wizHero, wizPreset, "Desa Fajar", 3, 4, wizAi, wizDiff, 90, state.myWizardGames.map { it.id })
                                     val next = listOf(spec) + state.myWizardGames
                                     viewModel.updateSettings { it.copy(myWizardGames = next) }
                                     viewModel.playWizardGame(spec)
