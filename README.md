@@ -2,9 +2,9 @@
 
 > **Current development boundary (1 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
 >
-> - **Mainline:** RUN51 portable C99 core is merged; bytecode/editor-storage/audio/save-import hardening from PR #31 is also merged.
-> - **In review:** RUN52 AABB geometry primitives are isolated on [PR #32](https://github.com/bowoheru37-crypto/MungilEngine/pull/32). They are not part of `main` until reviewed, CI-verified and merged.
-> - **Scope:** RUN52 does not change Android/Gradle/Compose/APK code, RUN32 workspace files, UI, or platform-owned runtime scripts.
+> - **Mainline:** RUN51 portable C99 core and RUN52 AABB geometry are merged; Android hardening from PR #31 is also merged.
+> - **RUN52:** allocation-free AABB validation, overlap, point containment and saturating translation are integrated in `main` via PR #32.
+> - **Scope:** RUN52 did not change Android/Gradle/Compose/APK code, RUN32 workspace files, UI, or platform-owned runtime scripts.
 > - **Not yet verified:** standalone HTML/WASM export, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition.
 > - **Research policy:** RUN48/RUN49 inventories are discovery shortlists, not proof that all candidate repositories were cloned, licensed, audited, benchmarked or integrated.
 >
@@ -16,7 +16,7 @@ Native Kotlin + Jetpack Compose + Material 3 rewrite of **Mungil Engine V7**, op
 
 ## Features
 - **3-Chapter Action RPG (`Bowo: Penjaga Cahaya`)**: Play Desa Fajar, Jembatan Badai, and Menara Kala (3-phase Boss Kala) with customizable Virtual Joystick, Dash Parry, Burst, coyote time, and 16 playable genre templates.
-- **12 Studio Tabs**: Play, Scene & Physics Inspector (6 presets, drag-and-drop Box/Circle/Polygon collision editor, Keep-World grouping), AI & Local 16-Tool MCP Hub, Qolbu Arena AI (Solo Coach, Co-Play Companion, VS Boss Kala), Asset Manager (2 MB LRU + 16x16 Pixel & 12x8 Tilemap editors), Procedural Generators (Character 3D-Stack, Low-Poly 3D Mesh `.obj`/`.gltf`, Music Tracker, SFX/TTS+SRT/VTT, Cutscene, Terrain, Complete Game Forge), Touch Controls & Accessibility (Dark/Light/High Contrast, 5 languages), 12 Art Styles + Palette/Shader editor, Bytecode VM + No-Code Event Sheet + 25 Validators + 8-Stage Security Audit, AI Skills (`CLAUDE.md`, `GEMINI.md`, etc.), Offline 3-Slot+Auto Saves (`SharedPreferences` with FNV-1a checksum & v6.1->v7.0 migration), and SAF File Export (`JSON`, `MPAK7` RLE `.pak`, `HTML`, Android SDK target config).
+- **12 Studio Tabs**: Play, Scene & Physics Inspector (6 presets, drag-and-drop Box/Circle/Polygon collision editor, Keep-World grouping), AI & Local MCP Hub (7 implemented handlers, 9 planned/disabled), Qolbu Arena AI (Solo Coach, Co-Play Companion, VS Boss Kala), Asset Manager (2 MB LRU + 16x16 Pixel & 12x8 Tilemap editors), Procedural Generators (Character 3D-Stack, Low-Poly 3D Mesh `.obj`/`.gltf`, Music Tracker, SFX/TTS+SRT/VTT, Cutscene, Terrain, Complete Game Forge), Touch Controls & Accessibility (Dark/Light/High Contrast, 5 languages), 12 Art Styles + Palette/Shader editor, Bytecode VM + No-Code Event Sheet + 25 Validators + 8-Stage Security Audit, AI Skills (`CLAUDE.md`, `GEMINI.md`, etc.), Offline 3-Slot+Auto Saves (`SharedPreferences` with FNV-1a checksum & v6.1->v7.0 migration), and SAF File Export (`JSON`, `MPAK7` RLE `.pak`, `HTML`, Android SDK target config).
 - **Zero-KB Procedural Audio**: Native Android `AudioTrack` PCM synthesizer with 3-channel chiptune tracker, spatial attenuation, and `TextToSpeech` dubbing.
 
 ## Build
@@ -27,9 +27,20 @@ gradle :app:testDebugUnitTest
 ```
 
 
-## Run29 / Run30 integration status
+## Current project status
 
-- Run29: local AI input/index/queue bounds, save-import validation, standard debug signing, and Android CI artifact publication.
-- Run30: the offline Tier 0 prompt parser and seven-stage task planner are connected to the Qolbu game-prompt flow.
-- MCP registry: 7 of 16 listed actions currently have concrete local handlers. The UI labels implemented actions as READY and planned actions as PLANNED; planned actions are disabled rather than falsely reporting success.
-- CI produces a debug APK artifact for verification. This is not a signed production release.
+- Mainline baseline: RUN51 portable C99 core, with Android hardening from PR #31 merged into `main`.
+- Candidate: RUN52 AABB collision geometry is on draft [PR #32](https://github.com/bowoheru37-crypto/MungilEngine/pull/32); its GCC/Clang and Android CI passed, but it is not merged into `main` yet.
+- Android: Kotlin + Jetpack Compose app in the `:app` Gradle module. CI runs JVM unit tests and assembles debug and optimized release APKs. Assembly success alone is not proof of a signed production release or physical-device compatibility.
+- Portable core: C99 library under `portable-core/`, built and tested independently with GCC and Clang, including AddressSanitizer and UndefinedBehaviorSanitizer. It is not yet integrated into the Android app runtime.
+- Browser export: a verified standalone HTML/WASM runtime is not yet part of the release artifacts. The portable C source must be compiled for WebAssembly and tested in a browser before such an artifact can be claimed.
+- Web/Studio workspace: maintained as a separate source stream; do not treat this Android/native repository as a replacement for that workspace.
+
+## Development documentation
+
+- [Unified development roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [RUN53 foundation audit](docs/FOUNDATION_AUDIT_RUN53.md)
+- [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
+- [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
+
+Historical RUN documents remain available for provenance. New implementation work should follow the acceptance gates in the unified roadmap.
