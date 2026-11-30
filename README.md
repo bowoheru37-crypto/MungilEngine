@@ -1,3 +1,15 @@
+# MUNGIL Engine — Architecture and Development Status
+
+> **Current development boundary (1 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
+>
+> - **Mainline:** RUN51 portable C99 core is merged; bytecode/editor-storage/audio/save-import hardening from PR #31 is also merged.
+> - **In review:** RUN52 AABB geometry primitives are isolated on [PR #32](https://github.com/bowoheru37-crypto/MungilEngine/pull/32). They are not part of `main` until reviewed, CI-verified and merged.
+> - **Scope:** RUN52 does not change Android/Gradle/Compose/APK code, RUN32 workspace files, UI, or platform-owned runtime scripts.
+> - **Not yet verified:** standalone HTML/WASM export, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition.
+> - **Research policy:** RUN48/RUN49 inventories are discovery shortlists, not proof that all candidate repositories were cloned, licensed, audited, benchmarked or integrated.
+>
+> The Android application described below is the existing repository product baseline; it is not evidence that Android release/device validation has been completed for the portable runtime.
+
 # Mungil Engine V7 — Bowo: Guardian of Light (Android)
 
 Native Kotlin + Jetpack Compose + Material 3 rewrite of **Mungil Engine V7**, optimized for low-entry Android devices (target 30–60 FPS, minimal allocations).
