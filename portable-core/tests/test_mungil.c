@@ -39,8 +39,11 @@ static void aabb_geometry(void){
 static void save_roundtrip(void){MungilWorld a,b;MungilHandle h;uint8_t*x=malloc(mungil_save_max_size()),*y=malloc(mungil_save_max_size());size_t nx=0,ny=0;
  assert(x&&y);mungil_world_init(&a);assert(mungil_entity_spawn(&a,123,-456,&h)==MUNGIL_OK);
  assert(mungil_entity_set_velocity(&a,h,7,-9)==MUNGIL_OK);assert(mungil_world_step(&a)==MUNGIL_OK);
- assert(mungil_world_serialize(&a,x,mungil_save_max_size(),&nx)==MUNGIL_OK);
- assert(mungil_world_deserialize(&b,x,nx)==MUNGIL_OK);assert(mungil_world_serialize(&b,y,mungil_save_max_size(),&ny)==MUNGIL_OK);
+ assert(mungil_world_serialize(&a,x,MUNGIL_SAVE_HEADER_SIZE+MUNGIL_SAVE_RECORD_SIZE,&nx)==MUNGIL_OK);
+ assert(nx==MUNGIL_SAVE_HEADER_SIZE+MUNGIL_SAVE_RECORD_SIZE);
+ assert(mungil_world_serialize(&a,y,nx-1u,&ny)==MUNGIL_ERR_BUFFER_TOO_SMALL&&ny==0u);
+ assert(mungil_world_deserialize(&b,x,nx)==MUNGIL_OK);
+ assert(mungil_world_serialize(&b,y,nx,&ny)==MUNGIL_OK);
  assert(nx==ny&&memcmp(x,y,nx)==0);free(x);free(y);}
 static void corruption_atomicity(void){MungilWorld w;MungilHandle h;MungilEntityView a,b;uint8_t*x=malloc(mungil_save_max_size());size_t n=0;
  assert(x);mungil_world_init(&w);assert(mungil_entity_spawn(&w,11,22,&h)==MUNGIL_OK);
