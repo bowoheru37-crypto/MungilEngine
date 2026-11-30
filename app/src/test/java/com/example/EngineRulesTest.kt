@@ -184,4 +184,30 @@ class EngineRulesTest {
         assertNull(containerId)
         assertEquals(full, grouped)
     }
+
+    @Test
+    fun `shooter projectile population remains within fixed budget`() {
+        val world = GameSimulation.createLevelWorld(1, genreId = "shooter")
+        repeat(GameSimulation.MAX_PROJECTILES - 1) { index ->
+            world.projectiles.add(
+                SimProjectile(
+                    id = 10_000 + index,
+                    x = 2_000f + index,
+                    y = 2_000f,
+                    vx = 0f,
+                    vy = 0f,
+                    fromPlayer = true,
+                    damage = 1,
+                    life = 10f
+                )
+            )
+        }
+
+        GameSimulation.stepGameWorld(world, SimInput(attackPressed = true), 0.001f, SimConfig())
+        assertEquals(GameSimulation.MAX_PROJECTILES, world.projectiles.size)
+
+        world.player.attackCooldown = 0f
+        GameSimulation.stepGameWorld(world, SimInput(attackPressed = true), 0.001f, SimConfig())
+        assertEquals(GameSimulation.MAX_PROJECTILES, world.projectiles.size)
+    }
 }
