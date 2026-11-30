@@ -32,7 +32,7 @@ Model output is untrusted. It may suggest a GameSpec/blueprint but must pass str
 - Warm-up has an enforced 45-second coroutine deadline. Throughput is explicitly an estimate because the current OpenAI-compatible adapter does not expose reliable token usage.
 - Generation is bounded to 8,192 prompt characters, 512 output tokens and 16,384 response characters.
 - Coroutine cancellation propagates. Errors degrade the local runtime; no cloud fallback is attempted.
-- The adapter reuses the existing `LmStudioProvider` transport, avoiding a second HTTP stack.
+- The adapter reuses the existing `LmStudioProvider` transport, avoiding a second HTTP stack. llama.cpp documents `GET /v1/models` and `POST /v1/chat/completions`; the selected GGUF must have a compatible chat template.
 
 ## Model candidates — evaluate, do not auto-download
 
@@ -87,7 +87,7 @@ Compare rules-only, BM25-only, model-only and model+RAG. Promote a model only if
 ## Implementation boundaries / next work
 
 1. Add a model catalog and checksum-aware download manager with Android Storage Access Framework/app-private storage.
-2. Build/package llama.cpp for ARM64 with a reproducible NDK workflow and a supervised lifecycle service; test process start/stop and loopback binding.
+2. Build/package llama.cpp for ARM64 with a reproducible NDK workflow and a supervised lifecycle service; test process start/stop and loopback binding. Use a user-visible foreground/WorkManager workflow for long-running model download or inference only when the OS execution policy permits it.
 3. Connect the coordinator to the Qolbu/Studio flow behind explicit user selection; keep Tier 0 as the immediate fallback.
 4. Add cancellation, background policy, memory-pressure release and persistent benchmark history.
 5. Add structured-output validation and RAG provenance citations before allowing model-assisted project changes.
@@ -97,6 +97,9 @@ Compare rules-only, BM25-only, model-only and model+RAG. Promote a model only if
 
 - llama.cpp Android guide: https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
 - llama.cpp Android/ARM64 build options: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+- llama.cpp server API (models/chat completions): https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
+- Android WorkManager long-running workers: https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running
+- Hugging Face pinned-revision and selective download workflow: https://huggingface.co/docs/huggingface_hub/main/en/guides/download
 - Google LiteRT: https://developers.google.com/edge/litert
 - LiteRT-LM: https://developers.google.com/edge/litert-lm
 - LiteRT-LM Android skill/sample: https://github.com/google-ai-edge/litert-samples/tree/main/skills/android/litert-lm
