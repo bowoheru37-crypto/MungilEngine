@@ -39,7 +39,7 @@ object ArtStyles {
                 8 -> Color(parsed.toInt())
                 else -> fallback
             }
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             fallback
         }
     }
