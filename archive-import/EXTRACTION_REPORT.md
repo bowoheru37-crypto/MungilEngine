@@ -1,17 +1,13 @@
-# ZIP extraction report
+# RUN41 cumulative ZIP extraction report
 
-- Successfully extracted and removed source ZIPs: **7**
-- Failed ZIPs retained in place: **0**
-- Total expanded file bytes: **156,628**
+- Root ZIP archives extracted: **18**
+- Nested ZIP archives extracted: **7**
+- Total ZIP archives processed: **25**
+- ZIP files remaining in this branch: **0** (verified with a recursive Git tree scan)
+- Extracted archive entries: **2,151**
+- Expanded file payload: **184,147,443 bytes**
+- Imported files under archive-import/: **2,126**
+- Exact duplicate Git-blob groups: **319**, involving **1,474 paths**
+- Remaining RAR archives: **1** (`18-basemodel.rar`), preserved and not modified.
 
-Each archive has its own directory to prevent filename collisions. Files are SHA-256 recorded.
-Archives are removed only after complete validation and extraction. Failed archives remain untouched.
-No cross-archive deduplication is performed until content/license review.
-
-- `T3D-Engine-SketchwarePro-V7.0.0-Source.zip` → `archive-import/T3D-Engine-itelA70-LowRAM-Release-APK/packages/T3D-Engine-SketchwarePro-V7.0.0-Source` (13 entries, 50,568 bytes)
-- `THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip` → `archive-import/aetherfall-itel-a70-optimized/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1` (10 entries, 14,815 bytes)
-- `THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip` → `archive-import/grok-workspace-1/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1` (10 entries, 14,815 bytes)
-- `mungil-ultimate-agent-kit.zip` → `archive-import/mungil-ai-game-platform-prototype/mungil-workspace/baseline/mungil-ultimate-agent-kit` (17 entries, 23,400 bytes)
-- `THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip` → `archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1` (10 entries, 14,815 bytes)
-- `mungil-ultimate-agent-kit.zip` → `archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/baseline/mungil-ultimate-agent-kit` (17 entries, 23,400 bytes)
-- `THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip` → `archive-import/workspace/workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1` (10 entries, 14,815 bytes)
+All extracted projects are isolated by archive provenance. Identical files have not been deleted: deduplication is deferred until license, historical context and canonical source are verified. See `docs/audits/RUN41-archive-review-and-stability.md` for the detailed inventory, runtime changes, code review and validation gates.
