@@ -6,7 +6,7 @@
 
 ## 1. Purpose and non-negotiable constraints
 
-This document is the single planning entry point for the next development cycle. It consolidates the foundation-first roadmap with the verified RUN51 repository state. It does not replace historical RUN documents or claim that proposed work is already implemented.
+This document is the single planning entry point for the next development cycle. It consolidates the foundation-first roadmap with the RUN51 native-core baseline and the subsequent merged Android hardening PR #31. It does not replace historical RUN documents or claim that proposed work is already implemented.
 
 Primary goals: correctness, stability, low memory/CPU/GPU use, fast startup and interaction, predictable behavior, accessible/minimal UI, offline capability, and maintainability.
 
@@ -21,7 +21,7 @@ Constraints:
 
 ## 2. Verified repository baseline
 
-Audit snapshot: `main` at `f9f000ed015d821e6ed340565cface8de68228b4` (RUN51).
+Audit snapshot: `main` at `b3987e6482d9336e7a4b7305165dd043699f532f` (RUN51 plus merged PR #31 Android hardening).
 
 Verified from repository tree and current files:
 - Android app: Kotlin, Jetpack Compose, one Gradle application module, compile/target SDK 36, min SDK 24, Java 17.
@@ -32,7 +32,7 @@ Verified from repository tree and current files:
 - Existing CI runs Android JVM unit tests and debug/release APK assembly; portable-core CI separately builds and tests GCC/Clang.
 - Existing docs include RUN31–RUN51 work. README's RUN29/RUN30 integration section is stale relative to the RUN51 mainline and must be reconciled.
 - Repository tree contains a large `archive-import/` snapshot and several large binary assets. Repository metadata reports approximately 155,559 KB. Do not remove these by assumption.
-- A separate Android hardening candidate `fix/bytecode-compiler-hardening` and a separate historical Web/Studio workspace are not automatically part of mainline.
+- The Android hardening candidate `fix/bytecode-compiler-hardening` was subsequently merged by PR #31 into main at `b3987e6482d9336e7a4b7305165dd043699f532f`. The historical Web/Studio workspace remains a separate source stream.
 
 Known release blockers from the RUN51 audit:
 - Three Vercel status contexts were blocked by external build-rate-limit/quota errors.
