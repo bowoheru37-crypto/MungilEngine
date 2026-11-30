@@ -74,20 +74,20 @@ MungilStatus mungil_world_serialize(const MungilWorld*w,uint8_t*buf,size_t cap,s
  if(cap<mungil_save_max_size())return MUNGIL_ERR_BUFFER_TOO_SMALL;
  for(i=0;i<MUNGIL_MAX_ENTITIES;++i)if(w->entities[i].active)++count;
  buf[0]='M';buf[1]='N';buf[2]='G';buf[3]='1';put16(buf+4,MUNGIL_SAVE_VERSION);put16(buf+6,count);
- put32(buf+8,(uint32_t)count*MUNGIL_SAVE_RECORD_SIZE);
+ put32(buf+8,(uint32_t)count*MUNGIL_SAVE_RECORD_SIZE);put32(buf+12,w->tick);
  for(i=0;i<MUNGIL_MAX_ENTITIES;++i){const MungilEntity*e=&w->entities[i];if(!e->active)continue;
   put16(buf+off,(uint16_t)i);put16(buf+off+2,e->generation);
   put32(buf+off+4,(uint32_t)e->x);put32(buf+off+8,(uint32_t)e->y);
   put32(buf+off+12,(uint32_t)e->vx);put32(buf+off+16,(uint32_t)e->vy);put32(buf+off+20,0u);
   off+=MUNGIL_SAVE_RECORD_SIZE;
  }
- put32(buf+12,mungil_crc32(buf+MUNGIL_SAVE_HEADER_SIZE,off-MUNGIL_SAVE_HEADER_SIZE));*out_n=off;return MUNGIL_OK;
+ put32(buf+16,mungil_crc32(buf+MUNGIL_SAVE_HEADER_SIZE,off-MUNGIL_SAVE_HEADER_SIZE));*out_n=off;return MUNGIL_OK;
 }
 MungilStatus mungil_world_deserialize(MungilWorld*w,const uint8_t*buf,size_t n) {
  uint16_t count,i;uint32_t payload,crc;uint8_t seen[MUNGIL_MAX_ENTITIES];size_t expected,off;
  if(!w||!buf)return MUNGIL_ERR_ARGUMENT;if(n<MUNGIL_SAVE_HEADER_SIZE)return MUNGIL_ERR_FORMAT;
  if(buf[0]!='M'||buf[1]!='N'||buf[2]!='G'||buf[3]!='1'||get16(buf+4)!=MUNGIL_SAVE_VERSION)return MUNGIL_ERR_FORMAT;
- count=get16(buf+6);payload=get32(buf+8);crc=get32(buf+12);
+ count=get16(buf+6);payload=get32(buf+8);crc=get32(buf+16);
  if(count>MUNGIL_MAX_ENTITIES||payload!=(uint32_t)count*MUNGIL_SAVE_RECORD_SIZE)return MUNGIL_ERR_RANGE;
  expected=MUNGIL_SAVE_HEADER_SIZE+(size_t)payload;if(n!=expected)return MUNGIL_ERR_FORMAT;
  if(mungil_crc32(buf+MUNGIL_SAVE_HEADER_SIZE,payload)!=crc)return MUNGIL_ERR_CHECKSUM;
@@ -97,7 +97,7 @@ MungilStatus mungil_world_deserialize(MungilWorld*w,const uint8_t*buf,size_t n) 
   seen[index]=1u;off+=MUNGIL_SAVE_RECORD_SIZE;
  }
  /* Mutate only after the complete input has passed validation. */
- mungil_world_init(w);off=MUNGIL_SAVE_HEADER_SIZE;
+ mungil_world_init(w);w->tick=get32(buf+12);off=MUNGIL_SAVE_HEADER_SIZE;
  for(i=0;i<count;++i){uint16_t index=get16(buf+off);MungilEntity*e=&w->entities[index];
   e->generation=get16(buf+off+2);e->x=geti32(buf+off+4);e->y=geti32(buf+off+8);
   e->vx=geti32(buf+off+12);e->vy=geti32(buf+off+16);e->active=1u;++w->active_count;off+=MUNGIL_SAVE_RECORD_SIZE;
