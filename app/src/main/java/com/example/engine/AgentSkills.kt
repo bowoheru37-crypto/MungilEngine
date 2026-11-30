@@ -38,9 +38,19 @@ class AssetManager(val budgetBytes: Int = 2_097_152) {
         ManagedAsset("boss_kala_3phase", "Boss Kala 3-Phase Rig", "level3", 148_000, loaded = false, pinned = false, lastUsedTick = 0, refCount = 0)
     )
 
+    init {
+        require(budgetBytes > 0) { "Asset budget must be positive" }
+        val pinnedBytes = assets.asSequence().filter { it.loaded && it.pinned }.sumOf { it.bytes.toLong() }
+        require(pinnedBytes <= budgetBytes.toLong()) { "Asset budget is smaller than the pinned asset baseline" }
+        enforceBudget()
+    }
+
     fun listAssets(): List<ManagedAsset> = assets.map { it.copy() }
 
-    fun getUsedBytes(): Int = assets.filter { it.loaded }.sumOf { it.bytes }
+    private fun usedBytesLong(): Long =
+        assets.asSequence().filter { it.loaded }.sumOf { it.bytes.toLong() }
+
+    fun getUsedBytes(): Int = usedBytesLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     fun getStats(): AssetManagerStats = AssetManagerStats(
         usedBytes = getUsedBytes(),
@@ -49,18 +59,34 @@ class AssetManager(val budgetBytes: Int = 2_097_152) {
         evictions = evictions
     )
 
-    fun setPinned(id: String, pinned: Boolean) {
-        assets.find { it.id == id }?.pinned = pinned
+    fun setPinned(id: String, pinned: Boolean): Boolean {
+        val asset = assets.find { it.id == id } ?: return false
+        if (pinned && !asset.pinned) {
+            val pinnedBytes = assets.asSequence()
+                .filter { it.loaded && (it.pinned || it.id == id) }
+                .sumOf { it.bytes.toLong() }
+            if (pinnedBytes > budgetBytes.toLong()) return false
+        }
+        asset.pinned = pinned
+        enforceBudget()
+        return true
     }
 
     fun registerGeneratedAsset(id: String, name: String, biome: String = "generated", bytes: Int = 24_000) {
+        require(id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { "Invalid asset id" }
+        require(name.isNotBlank() && name.length <= 120) { "Invalid asset name" }
+        require(biome.matches(Regex("[A-Za-z0-9_-]{1,40}"))) { "Invalid asset biome" }
+        require(bytes in 0..budgetBytes) { "Asset size exceeds the configured budget" }
+
         tick++
         val existing = assets.find { it.id == id }
         if (existing != null) {
             existing.loaded = true
             existing.lastUsedTick = tick
-            existing.refCount++
+            // Registration is idempotent; repeated registration must not leak references.
+            existing.refCount = maxOf(1, existing.refCount)
         } else {
+            require(assets.size < MAX_ASSETS) { "Asset catalog capacity reached" }
             assets.add(ManagedAsset(id, name, biome, bytes, loaded = true, pinned = false, lastUsedTick = tick, refCount = 1))
         }
         enforceBudget()
@@ -95,7 +121,7 @@ class AssetManager(val budgetBytes: Int = 2_097_152) {
     fun unloadUnused(): List<String> {
         val unloaded = mutableListOf<String>()
         for (asset in assets) {
-            if (asset.loaded && !asset.pinned && asset.biome != "shared") {
+            if (asset.loaded && !asset.pinned && asset.refCount <= 1 && asset.biome != "shared") {
                 asset.loaded = false
                 asset.refCount = 0
                 unloaded.add(asset.id)
@@ -105,14 +131,18 @@ class AssetManager(val budgetBytes: Int = 2_097_152) {
     }
 
     private fun enforceBudget() {
-        while (getUsedBytes() > budgetBytes) {
-            val victim = assets
+        while (usedBytesLong() > budgetBytes.toLong()) {
+            val victim = assets.asSequence()
                 .filter { it.loaded && !it.pinned }
                 .minByOrNull { it.lastUsedTick } ?: break
             victim.loaded = false
             victim.refCount = 0
             evictions++
         }
+    }
+
+    private companion object {
+        const val MAX_ASSETS = 256
     }
 }
 
