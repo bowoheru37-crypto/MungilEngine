@@ -33,6 +33,7 @@ class QolbuLocalAiBridge(
         val deterministic = deterministicCore.parsePrompt(prompt, deviceTier)
         if (!useLocalModel) return QolbuAiAnswer(deterministic, null, "LocalAiCore")
         val runtime = localRuntime ?: return QolbuAiAnswer(deterministic, null, "LocalAiCore")
+        if (!runtime.probe()) return QolbuAiAnswer(deterministic, null, "LocalAiCore")
         return try {
             val coordinator = localCoordinator ?: return QolbuAiAnswer(deterministic, null, "LocalAiCore")
             val benchmarkPassed = coordinator.state == LocalLlmState.READY || coordinator.warmUpAndBenchmark().passed
