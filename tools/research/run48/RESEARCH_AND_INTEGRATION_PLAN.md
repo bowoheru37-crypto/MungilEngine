@@ -34,7 +34,7 @@ For every domain, collect at least 10 high-fit candidates and 5 genuinely unusua
 | Sprite | sprite renderer, 2D sprite animation, sprite batching | pixel-art matrix, palette cycling, signed-distance sprite | data model, batch ordering, UV math |
 | Tile | tilemap editor, TMX/TSX importer, chunked tilemap | autotile bitmask, infinite map, sparse tile storage | chunk format, import validation |
 | Atlas | texture atlas packer, rectangle bin packing | rotation-aware packing, skyline/guillotine, deterministic atlas | packing algorithm, metadata format |
-| Rig | 2D skeletal animation, bone rig editor | mesh deformation, IK solver, constraint graph | transforms, hierarchy validation |
+| Rig | 2D skeletal animation, bone rig editor | mesh deformation, IK solver, constraint graph | transforms, hierarchy validation |\n| Animation | sprite animation, animation state machine, keyframe interpolation | curve compression, animation blending, deterministic fixed-step playback | immutable frame/curve metadata and cached pose evaluation |
 | Spine | Spine runtime, skeletal animation runtime | animation mixing, curve compression, attachment resolver | format adapter only after license review |
 | Movie | video timeline editor, media timeline | proxy editing, frame-accurate timeline, waveform cache | offline authoring/export concepts; not runtime |
 | Film | color management, OpenTimelineIO, media interchange | OCIO transforms, timecode rational arithmetic | metadata/timebase only |
