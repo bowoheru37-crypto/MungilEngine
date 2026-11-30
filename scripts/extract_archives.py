@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Recursively extract tracked and nested ZIPs safely; delete only fully verified sources."""
+"""Recursively extract tracked and nested ZIPs safely; delete only fully verified sources.
+
+Archive paths are normalized to absolute paths before validation to support Git-index and filesystem results.
+"""
 from __future__ import annotations
 import hashlib
 import json
