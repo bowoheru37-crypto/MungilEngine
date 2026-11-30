@@ -15,6 +15,7 @@
 6. The app and portable core must remain distinct until an ABI, ownership, threading, lifecycle, and benchmark-backed integration plan exists.
 7. The repository contains large historical/extracted content and binary assets. No cleanup is safe from a shallow tree listing; preserve all until hash/provenance/reference analysis is complete.
 8. The Android UI's initial MCP log incorrectly claimed all 16 local tools were initialized, while the registry and test suite confirm only 7 have concrete handlers and 9 are planned. RUN53 corrects the status text and exposes a shared summary so the UI and action log report the same 7/16 state.
+9. MCP scene spawning used a timestamp modulo 999 for IDs and appended without a hard capacity, allowing identifier collisions and unbounded scene growth. RUN53 introduces collision-checked monotonic IDs, a 256-entity cap for append/group operations, and explicit rejection when the scene is full.
 
 ## Initial patch
 
