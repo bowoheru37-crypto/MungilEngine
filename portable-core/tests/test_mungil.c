@@ -27,7 +27,7 @@ static void corruption_atomicity(void){MungilWorld w;MungilHandle h;MungilEntity
  assert(mungil_world_serialize(&w,x,mungil_save_max_size(),&n)==MUNGIL_OK);assert(mungil_entity_read(&w,h,&a)==MUNGIL_OK);
  x[n-1]^=0x40;assert(mungil_world_deserialize(&w,x,n)==MUNGIL_ERR_CHECKSUM);
  assert(mungil_entity_read(&w,h,&b)==MUNGIL_OK);assert(a.x==b.x&&a.y==b.y);free(x);}
-static void malformed(void){MungilWorld w;uint8_t x[MUNGIL_SAVE_HEADER_SIZE]={0};x[0]='M';x[1]='N';x[2]='G';x[3]='1';x[4]=1;
+static void malformed(void){MungilWorld w;uint8_t x[MUNGIL_SAVE_HEADER_SIZE]={0};x[0]='M';x[1]='N';x[2]='G';x[3]='1';x[4]=2;
  assert(mungil_world_deserialize(&w,x,sizeof(x)-1)==MUNGIL_ERR_FORMAT);
  assert(mungil_world_deserialize(&w,x,sizeof(x))==MUNGIL_ERR_FORMAT);}
 static void invalid_args(void){MungilWorld w;MungilEntityView v;mungil_world_init(&w);
