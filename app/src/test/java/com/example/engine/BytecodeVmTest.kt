@@ -43,7 +43,7 @@ class BytecodeVmTest {
     @Test
     fun rejectsMalformedOperandsAndUnexpectedArguments() {
         val malformed = BytecodeVm.compileBytecode(
-            "# header\\nSET nope\\nADD\\nSUB 1 extra\\nEND 0"
+            "# header\nSET nope\nADD\nSUB 1 extra\nEND 0"
         )
         assertEquals(4, malformed.errors.size)
         assertTrue(malformed.instructions.isEmpty())
@@ -55,7 +55,7 @@ class BytecodeVmTest {
 
     @Test
     fun acceptsZeroOperandInstructionsWithoutArguments() {
-        val compiled = BytecodeVm.compileBytecode("NOP\\nSET 0\\nEND")
+        val compiled = BytecodeVm.compileBytecode("NOP\nSET 0\nEND")
         assertTrue(compiled.errors.isEmpty())
         assertEquals(3, compiled.instructions.size)
         assertTrue(BytecodeVm.runBytecodeVm(compiled.instructions).halted)
