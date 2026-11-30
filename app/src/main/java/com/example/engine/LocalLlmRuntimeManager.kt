@@ -119,11 +119,13 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
 
     override fun onTrimMemory(level: Int) {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            native?.nativeCancel()
             maintenanceScope.launch { runCatching { release() } }
         }
     }
 
     override fun onStop(owner: LifecycleOwner) {
+        native?.nativeCancel()
         maintenanceScope.launch { runCatching { release() } }
     }
 
@@ -133,6 +135,7 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
     override fun close() {
         appContext.unregisterComponentCallbacks(this)
         ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
+        native?.nativeCancel()
         maintenanceScope.launch {
             runCatching { release() }
             inferenceExecutor.shutdown()
