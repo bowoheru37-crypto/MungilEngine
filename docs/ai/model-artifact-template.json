@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "model_id": "REPLACE_WITH_REVIEWED_ID",
+  "publisher": "REQUIRED_PUBLISHER",
+  "source_repository": "https://huggingface.co/REPLACE_WITH_REPOSITORY",
+  "immutable_revision": "REQUIRED_COMMIT_OR_REVISION",
+  "file_name": "REQUIRED_EXACT_GGUF_FILENAME",
+  "download_url": "https://huggingface.co/REPLACE_WITH_REPOSITORY/resolve/IMMUTABLE_REVISION/FILE.gguf",
+  "expected_bytes": 0,
+  "sha256": "REPLACE_WITH_64_HEX_SHA256",
+  "quantization": "REQUIRED_QUANTIZATION",
+  "chat_template": "REQUIRED_TEMPLATE_NAME_OR_HASH",
+  "tokenizer_revision": "REQUIRED_TOKENIZER_REVISION",
+  "license": "REQUIRED_LICENSE_IDENTIFIER_AND_URL",
+  "attribution": "REQUIRED_ATTRIBUTION",
+  "allowed_hosts": ["huggingface.co", "hf.co"],
+  "review_status": "not-approved",
+  "notes": "Do not ship until all required fields are independently verified."
+}
