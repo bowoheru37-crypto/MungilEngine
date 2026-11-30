@@ -92,8 +92,8 @@ def extract_zip(archive: Path, destination: Path) -> dict:
             if bad:
                 raise ValueError(f"CRC failure: {bad}")
             if destination.exists():
-                result.update(status="already-extracted", entries=len(infos),
-                              uncompressed_bytes=total, reason="destination exists; not overwritten")
+                result.update(status="skipped-destination-exists", entries=len(infos),
+                              uncompressed_bytes=total, reason="destination exists; prior extraction not verified and not overwritten")
                 return result
             destination.mkdir(parents=True, exist_ok=False)
             try:
