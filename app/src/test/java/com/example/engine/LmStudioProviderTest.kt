@@ -45,6 +45,20 @@ class LmStudioProviderTest {
     }
 
     @Test
+    fun privateHttpAllowlistAcceptsOnlyPrivateIpv4Ranges() {
+        listOf("10.0.0.2", "172.16.0.2", "172.31.255.254", "192.168.1.2", "127.0.0.1", "169.254.1.2")
+            .forEach { host ->
+                assertEquals(host, LmStudioConfig.validateBaseUrl("http://$host", true).host)
+            }
+        listOf("172.15.0.1", "172.32.0.1", "192.167.1.1", "169.253.1.1", "999.1.1.1")
+            .forEach { host ->
+                assertThrows(IllegalArgumentException::class.java) {
+                    LmStudioConfig.validateBaseUrl("http://$host", true)
+                }
+            }
+    }
+
+    @Test
     fun descriptorIsNotReadyUntilProbeSucceeds() {
         val provider = LmStudioProvider(LmStudioConfig("https://ai.example.test", "model-id"))
         assertEquals(ProviderState.AVAILABLE, provider.descriptor().state)
