@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
                         out.write(pendingExportBytes)
                     }
                     viewModel.showBanner("Exported file (${pendingExportBytes.size} bytes)")
-                } catch (t: Throwable) {
+                } catch (t: Exception) {
                     viewModel.showBanner("Export failed: ${t.message}")
                 }
             }
@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val text = readBoundedImport(uri)
                     viewModel.showBanner(viewModel.importSaveJson(text))
-                } catch (t: Throwable) {
+                } catch (t: Exception) {
                     viewModel.showBanner("Import failed: ${t.message}")
                 }
             }

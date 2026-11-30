@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 class StorageRepository(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("mungil_v7_prefs", Context.MODE_PRIVATE)
@@ -26,7 +27,9 @@ class StorageRepository(context: Context) {
         private const val KEY_WIZARD_GAMES = "mungil_v7_wizard_games"
     }
 
-    private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
+    private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date())
 
     fun buildSavePayload(
         slotId: String,
@@ -129,7 +132,7 @@ class StorageRepository(context: Context) {
         val raw = prefs.getString("$KEY_SAVE_PREFIX$slotId", null) ?: return null
         return try {
             parseAndMigrateSave(raw, slotId).takeIf { it.checksumValid }
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -167,7 +170,7 @@ class StorageRepository(context: Context) {
         val raw = prefs.getString(KEY_TOUCH, null) ?: return TouchControlConfig()
         return try {
             json.decodeFromString(raw)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             TouchControlConfig()
         }
     }
@@ -180,7 +183,7 @@ class StorageRepository(context: Context) {
         val raw = prefs.getString(KEY_ANALYTICS, null) ?: return AnalyticsSummary()
         return try {
             json.decodeFromString(raw)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             AnalyticsSummary()
         }
     }
@@ -193,7 +196,7 @@ class StorageRepository(context: Context) {
         val raw = prefs.getString(KEY_AUTH, null) ?: return AuthProfile()
         return try {
             json.decodeFromString(raw)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             AuthProfile()
         }
     }
@@ -207,7 +210,7 @@ class StorageRepository(context: Context) {
         if (raw != null) {
             try {
                 return json.decodeFromString(raw)
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
         }
         return listOf(
             EventRuleSpec("r1", "shard_collect", "score_100", true),
@@ -226,7 +229,7 @@ class StorageRepository(context: Context) {
             try {
                 val list = json.decodeFromString<List<WizardGameSpec>>(raw)
                 if (list.isNotEmpty()) return list
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
         }
         return AiMcpAgent.STARTER_WIZARD_GAMES
     }

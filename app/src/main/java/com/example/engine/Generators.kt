@@ -82,7 +82,7 @@ object Generators {
             val sy = settings["sy"]?.jsonPrimitive?.floatOrNull ?: 1f
             val base = generateCharacter(777, "3D-Stack", "Guardian")
             true to base.copy(cloakColor = tint, speedMul = (1f / sy.coerceIn(0.6f, 1.5f)))
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             false to null
         }
     }

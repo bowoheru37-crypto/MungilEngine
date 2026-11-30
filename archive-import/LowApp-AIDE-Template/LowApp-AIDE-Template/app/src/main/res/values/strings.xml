@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LowApp</string>
+    <string name="hint_url">https://contoh.com/data.json</string>
+    <string name="btn_fetch">Ambil Data</string>
+    <string name="label_result">Hasil:</string>
+    <string name="status_line">v%1$s · API %2$d · %3$s</string>
+    <string name="status_loading">Memuat…</string>
+    <string name="status_online_ok">Berhasil diunduh (tersimpan ke cache)</string>
+    <string name="status_offline_cache">Offline — menampilkan cache terakhir</string>
+    <string name="status_offline_empty">Offline — belum ada cache</string>
+    <string name="err_invalid_url">URL tidak valid</string>
+    <string name="err_offline">Tidak ada koneksi internet</string>
+</resources>

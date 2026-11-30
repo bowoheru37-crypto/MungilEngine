@@ -61,8 +61,9 @@ object SoundEngine {
     private var bgmJob: Job? = null
     private var bgmStep = 0
     private var lastUiHoverMs = 0L
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
+    @Volatile private var ttsGeneration = 0
 
     val LEVEL_TRACKS: Map<Int, LevelTrackConfig> = mapOf(
         1 to LevelTrackConfig(
@@ -85,20 +86,48 @@ object SoundEngine {
         )
     )
 
+    @Synchronized
     fun initTts(context: Context) {
         if (tts != null) return
+        val generation = ++ttsGeneration
         tts = TextToSpeech(context.applicationContext) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
+            if (generation == ttsGeneration) {
+                ttsReady = status == TextToSpeech.SUCCESS
+            }
+        }
+    }
+
+    /** Releases the process-wide TTS engine when the owning ViewModel is permanently cleared. */
+    @Synchronized
+    fun shutdownTts() {
+        ttsGeneration++
+        ttsReady = false
+        val engine = tts
+        tts = null
+        try {
+            engine?.stop()
+        } catch (_: Exception) {
+            // The platform engine may already be shutting down.
+        }
+        try {
+            engine?.shutdown()
+        } catch (_: Exception) {
+            // Shutdown is best-effort and must not crash the host activity.
         }
     }
 
     fun speakText(text: String, langCode: String = "id", pitch: Float = 1f, rate: Float = 1f) {
-        if (muted || !ttsReady) return
+        if (muted || !ttsReady || text.isBlank()) return
         val engine = tts ?: return
-        engine.language = Locale.forLanguageTag(if (langCode == "id") "id-ID" else langCode)
-        engine.setPitch(pitch.coerceIn(0.6f, 1.6f))
-        engine.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
+        try {
+            engine.language = Locale.forLanguageTag(if (langCode == "id") "id-ID" else langCode)
+            engine.setPitch(if (pitch.isFinite()) pitch.coerceIn(0.6f, 1.6f) else 1f)
+            engine.setSpeechRate(if (rate.isFinite()) rate.coerceIn(0.6f, 1.6f) else 1f)
+            // Android TTS engines commonly cap a single utterance at 4,000 characters.
+            engine.speak(text.take(4_000), TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
+        } catch (_: Exception) {
+            // TTS can become unavailable while the app is backgrounded or the service restarts.
+        }
     }
 
     fun getTrackConfig(level: Int): LevelTrackConfig = LEVEL_TRACKS[level.coerceIn(1, 3)] ?: LEVEL_TRACKS.getValue(1)
@@ -246,15 +275,34 @@ object SoundEngine {
         writePcmStatic(pcm, samples)
     }
 
+    /** Clamps model/user supplied synthesis values before they reach the audio hot path. */
+    internal fun normalizeSfxSpec(spec: GeneratedSfxSpec): GeneratedSfxSpec {
+        fun bounded(value: Float, fallback: Float, min: Float, max: Float): Float =
+            if (value.isFinite()) value.coerceIn(min, max) else fallback
+
+        val safeWave = when (spec.wave) {
+            "sine", "triangle", "square", "sawtooth" -> spec.wave
+            else -> "sine"
+        }
+        return spec.copy(
+            wave = safeWave,
+            freqStart = bounded(spec.freqStart, 440f, 40f, 8_000f),
+            freqEnd = bounded(spec.freqEnd, 440f, 35f, 8_000f),
+            durationSec = bounded(spec.durationSec, 0.08f, 0.03f, 0.5f),
+            volume = bounded(spec.volume, 0.15f, 0.05f, 0.35f)
+        )
+    }
+
     fun playCustomSfx(spec: GeneratedSfxSpec) {
         if (muted || suspended) return
+        val safeSpec = normalizeSfxSpec(spec)
         scope.launch {
             playTone(
-                startFreq = spec.freqStart.coerceAtLeast(40f),
-                endFreq = spec.freqEnd.coerceAtLeast(35f),
-                durationSec = spec.durationSec.coerceIn(0.03f, 0.5f),
-                wave = spec.wave,
-                volume = spec.volume.coerceIn(0.05f, 0.35f)
+                startFreq = safeSpec.freqStart,
+                endFreq = safeSpec.freqEnd,
+                durationSec = safeSpec.durationSec,
+                wave = safeSpec.wave,
+                volume = safeSpec.volume
             )
         }
     }
@@ -391,18 +439,25 @@ object SoundEngine {
             scope.launch {
                 delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
                 try {
-                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED) {
-                        if (playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                            playingTrack.stop()
-                        }
-                        playingTrack.release()
+                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED &&
+                        playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING
+                    ) {
+                        playingTrack.stop()
                     }
-                } catch (_: Throwable) {}
+                } catch (_: Exception) {
+                    // Stop may fail after an audio service interruption.
+                } finally {
+                    try {
+                        playingTrack.release()
+                    } catch (_: Exception) {
+                        // Always attempt release, including partially initialized tracks.
+                    }
+                }
             }
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             try {
                 track?.release()
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
             // AudioTrack unavailable on headless JVM unit test environment.
         }
     }

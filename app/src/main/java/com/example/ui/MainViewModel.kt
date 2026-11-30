@@ -105,7 +105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val net = cm?.activeNetwork ?: return false
             val caps = cm.getNetworkCapabilities(net) ?: return false
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             false
         }
     }
@@ -321,7 +321,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             "Imported to Slot 1 (Migrated=${parsed.migrated}, Checksum=${parsed.checksumValid})"
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             "Import failed: ${t.message}"
         }
     }
@@ -408,6 +408,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 forcedArenaMode = forced
             )
         }
+    }
+
+    override fun onCleared() {
+        SoundEngine.stopTracker()
+        SoundEngine.shutdownTts()
+        super.onCleared()
     }
 
     fun loadGitHubLiveSearch(query: String, cat: GitHubRepoCategory, onDone: (GitHubConnectors.GitHubSearchResponse) -> Unit) {

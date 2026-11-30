@@ -70,6 +70,28 @@ class SoundEngineSafetyTest {
         assertEquals(SoundEngine.getTrackConfig(1).perc, normalized.perc)
     }
 
+    @Test
+    fun customSfxRejectsNonFiniteAndOutOfRangeInputs() {
+        val safe = SoundEngine.normalizeSfxSpec(
+            GeneratedSfxSpec(
+                seed = 1,
+                name = "invalid",
+                preset = "custom",
+                wave = "unknown-wave",
+                freqStart = Float.NaN,
+                freqEnd = Float.POSITIVE_INFINITY,
+                durationSec = Float.NaN,
+                volume = 10f
+            )
+        )
+
+        assertEquals("sine", safe.wave)
+        assertEquals(440f, safe.freqStart, 0f)
+        assertEquals(440f, safe.freqEnd, 0f)
+        assertEquals(0.08f, safe.durationSec, 0f)
+        assertEquals(0.35f, safe.volume, 0f)
+    }
+
     private fun assertInvalid(block: () -> Unit) {
         try {
             block()
