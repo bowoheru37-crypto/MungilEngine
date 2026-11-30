@@ -118,19 +118,31 @@ def extract_one(archive: Path, dest: Path) -> dict:
 
 
 def main() -> int:
-    archives = sorted(p for p in ROOT.rglob("*.zip")
-                      if "archive-import" not in p.parts and ".git" not in p.parts)
+    def discover_archives() -> list[Path]:
+        return sorted(p for p in ROOT.rglob("*.zip")
+                      if ".git" not in p.parts and p.is_file())
+
+    archives = discover_archives()
     if not archives:
-        print("No source ZIP archives found; preserving existing extraction report.")
+        print("No ZIP archives found; preserving existing extraction report.")
         return 0
     results = []
     errors = []
     aggregate = 0
-    for archive in archives:
+    processed: set[str] = set()
+    while True:
+        pending = [p for p in discover_archives() if p.as_posix() not in processed]
+        if not pending:
+            break
+        archive = pending[0]
+        processed.add(archive.as_posix())
         try:
             stem = archive.name[:-4]
             safe_stem = "".join(c if c.isalnum() or c in "-_." else "_" for c in stem).strip("._")
-            dest = DEST_ROOT / safe_stem
+            if DEST_ROOT in archive.parents:
+                dest = archive.with_suffix("")
+            else:
+                dest = DEST_ROOT / safe_stem
             result = extract_one(archive, dest)
             if aggregate + result["expanded_bytes"] > MAX_ALL_TOTAL:
                 shutil.rmtree(dest)
