@@ -147,11 +147,12 @@ def main() -> int:
         if args.clone:
             try:
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                if not dest.exists():
+                already_present = dest.exists()
+                if not already_present:
                     run(["git", "clone", "--depth", "1", "--filter=blob:none",
                          "--no-tags", row["url"], str(dest)])
                 item["commit"] = run(["git", "rev-parse", "HEAD"], dest)
-                item["status"] = "cloned" if not (dest / ".git").exists() else "present"
+                item["status"] = "present" if already_present else "cloned"
                 item["license_files"] = [str(p.relative_to(dest)) for p in dest.iterdir()
                                          if p.is_file() and any(p.name.upper().startswith(n) for n in LICENSE_NAMES)]
             except Exception as exc:
