@@ -11,7 +11,7 @@ compiler	core	swc-project/swc	Fast Rust-based JavaScript/TypeScript compiler	htt
 compiler	core	WebAssembly/binaryen	WebAssembly optimizer and compiler toolchain	https://github.com/WebAssembly/binaryen.git	UNVERIFIED
 compiler	unusual	carbon-language/carbon-lang	Experimental successor-language research and interoperability	https://github.com/carbon-language/carbon-lang.git	UNVERIFIED
 compiler	unusual	gleam-lang/gleam	Typed functional language targeting Erlang and JavaScript	https://github.com/gleam-lang/gleam.git	UNVERIFIED
-compiler	unusual	moonbitlang/moonbit	Compact language and compiler with Wasm-oriented workflows	https://github.com/moonbitlang/moonbit.git	UNVERIFIED
+compiler	unusual	moonbitlang/moonbit-compiler	Compact language and compiler with Wasm-oriented workflows	https://github.com/moonbitlang/moonbit-compiler.git	UNVERIFIED
 compiler	unusual	bendlang/bend	Massively parallel high-level language compiling to interaction nets	https://github.com/bendlang/bend.git	UNVERIFIED
 compiler	unusual	emojicode/emojicode	Emoji-based statically typed programming language	https://github.com/emojicode/emojicode.git	UNVERIFIED
 decode	core	FFmpeg/FFmpeg	Broad audio/video demuxing, decoding and transcoding reference	https://github.com/FFmpeg/FFmpeg.git	UNVERIFIED
@@ -25,7 +25,7 @@ decode	core	google/draco	Geometry and point-cloud compression/decompression	http
 decode	core	libjpeg-turbo/libjpeg-turbo	Optimized JPEG decoding and encoding	https://github.com/libjpeg-turbo/libjpeg-turbo.git	UNVERIFIED
 decode	core	pnggroup/libpng	Portable Network Graphics decoder and encoder	https://github.com/pnggroup/libpng.git	UNVERIFIED
 decode	unusual	FLIF-hub/FLIF	Progressive lossless image format and decoder	https://github.com/FLIF-hub/FLIF.git	UNVERIFIED
-decode	unusual	qoir/qoir	Compact QOI image codec implementation	https://github.com/qoir/qoir.git	UNVERIFIED
+decode	unusual	phoboslab/qoi	Compact QOI image codec implementation	https://github.com/phoboslab/qoi.git	UNVERIFIED
 decode	unusual	strukturag/libheif	HEIF/AVIF container parsing and image decoding	https://github.com/strukturag/libheif.git	UNVERIFIED
 decode	unusual	mackron/dr_libs	Single-file audio decoders designed for embedding	https://github.com/mackron/dr_libs.git	UNVERIFIED
 decode	unusual	google/brotli	Dictionary-based compression format and decoder	https://github.com/google/brotli.git	UNVERIFIED
@@ -43,7 +43,7 @@ interpreter	unusual	kivutar/uxn	Tiny stack-based virtual machine and assembler	h
 interpreter	unusual	munificent/craftinginterpreters	Readable tree-walk and bytecode VM implementations	https://github.com/munificent/craftinginterpreters.git	UNVERIFIED
 interpreter	unusual	janet-lang/janet	Small embeddable language with bytecode VM and C API	https://github.com/janet-lang/janet.git	UNVERIFIED
 interpreter	unusual	fennel-lang/fennel	Lisp that compiles to Lua with macro system	https://github.com/fennel-lang/fennel.git	UNVERIFIED
-interpreter	unusual	esolangs/brainfuck	Minimal esoteric language interpreter implementations	https://github.com/esolangs/brainfuck.git	UNVERIFIED
+interpreter	unusual	pablojorge/brainfuck	Minimal esoteric language interpreter implementations	https://github.com/pablojorge/brainfuck.git	UNVERIFIED
 script	core	nodejs/node	Event-driven JavaScript scripting runtime	https://github.com/nodejs/node.git	UNVERIFIED
 script	core	denoland/deno	Permission-oriented JavaScript and TypeScript runtime	https://github.com/denoland/deno.git	UNVERIFIED
 script	core	oven-sh/bun	JavaScript runtime, package manager and bundler	https://github.com/oven-sh/bun.git	UNVERIFIED
