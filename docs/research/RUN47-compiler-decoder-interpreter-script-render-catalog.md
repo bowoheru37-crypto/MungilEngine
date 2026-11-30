@@ -47,7 +47,7 @@ python3 tools/research/run47_clone_and_safe_extract.py --clone --extract-zips
 
 The default cache is outside the repository at `../MungilEngine-RUN47-research-cache`. Use `--help` for limits and alternate cache location. The tool performs shallow, filtered clones; verifies each existing checkout's origin; records checked-out commit IDs; scans license-file names; and applies ZIP path, symlink, encryption, duplicate-name, entry-count, expansion-size, compression-ratio and CRC checks before extraction.
 
-The script is an acquisition utility, not proof that every remote repository was cloned. Network failures, rate limits, disk caps, missing Git, unavailable repositories or unsafe archives are reported per repository. Re-run after resolving the cause.
+Run the local safety tests (no network required) with:\n\n```bash\npython3 -m unittest tools/research/test_run47_safe_extract.py\n```\n\nThe script is an acquisition utility, not proof that every remote repository was cloned. Network failures, rate limits, disk caps, missing Git, unavailable repositories or unsafe archives are reported per repository. Re-run after resolving the cause.
 
 ## MUNGIL runtime audit boundary
 
