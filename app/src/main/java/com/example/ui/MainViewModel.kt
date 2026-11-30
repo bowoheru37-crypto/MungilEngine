@@ -410,6 +410,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    override fun onCleared() {
+        SoundEngine.stopTracker()
+        SoundEngine.shutdownTts()
+        super.onCleared()
+    }
+
     fun loadGitHubLiveSearch(query: String, cat: GitHubRepoCategory, onDone: (GitHubConnectors.GitHubSearchResponse) -> Unit) {
         viewModelScope.launch {
             onDone(GitHubConnectors.searchGitHubReposWithFallback(query, cat))
