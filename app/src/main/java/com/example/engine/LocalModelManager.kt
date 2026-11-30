@@ -18,7 +18,8 @@ data class LocalModelArtifact(
     val expectedBytes: Long,
     val license: String,
     val revision: String,
-    val maxBytes: Long = 1_200_000_000L
+    val maxBytes: Long = 1_200_000_000L,
+    val allowedHosts: Set<String> = setOf("huggingface.co", "hf.co")
 ) {
     init {
         require(id.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Model id is invalid." }
@@ -26,6 +27,14 @@ data class LocalModelArtifact(
         require(expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) { "A SHA-256 checksum is required." }
         require(expectedBytes in 1..maxBytes && maxBytes <= 1_500_000_000L) { "Model size exceeds the mobile download policy." }
         require(license.isNotBlank() && license.length <= 128 && revision.isNotBlank() && revision.length <= 128)
+        require(allowedHosts.isNotEmpty() && allowedHosts.size <= 8 &&
+            allowedHosts.all { it.matches(Regex("[A-Za-z0-9.-]{1,128}")) && !it.startsWith(".") }) {
+            "Model download host allowlist is invalid."
+        }
+        val initialHost = URL(url).host.lowercase()
+        require(allowedHosts.any { initialHost == it || initialHost.endsWith(".$it") }) {
+            "Model URL host is not in the trusted allowlist."
+        }
     }
 }
 
@@ -98,6 +107,10 @@ class LocalModelManager(context: Context) {
         try {
             repeat(MAX_REDIRECTS + 1) { redirect ->
                 require(current.protocol.equals("https", ignoreCase = true)) { "Redirected model URL must remain HTTPS." }
+                val host = current.host.lowercase()
+                require(artifact.allowedHosts.any { host == it || host.endsWith(".$it") }) {
+                    "Model redirect host is not in the trusted allowlist."
+                }
                 connection = (current.openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
                     connectTimeout = 15_000
