@@ -14,6 +14,8 @@ RUN52 extends the RUN51 C99 core with allocation-free, platform-neutral axis-ali
 - Output structures are not modified on validation errors.
 - No heap allocation, I/O, OS dependency, floating-point math, or new third-party dependency.
 - Regression tests cover overlap, edge contact, inclusive point bounds, invalid bounds, null arguments, translation, and INT32 saturation.
+- Serialization now checks the exact output size derived from active records instead of requiring a maximum-capacity buffer.
+- Deterministic randomized property tests exercise overlap symmetry and translation invariance across 3,000 generated AABB pairs.
 
 ## Design rationale
 
@@ -25,7 +27,7 @@ The overlap convention is explicit: two AABBs overlap only when their interiors 
 
 - GCC + ASan/UBSan CI.
 - Clang + ASan/UBSan CI.
-- CTest regression suite.
+- CTest regression suite, including exact-size serialization and deterministic AABB property tests.
 - Review C99 portability and warning cleanliness.
 - Add property/fuzz tests for random valid and inverted bounds.
 - Verify deterministic behavior at INT32_MIN/INT32_MAX.
