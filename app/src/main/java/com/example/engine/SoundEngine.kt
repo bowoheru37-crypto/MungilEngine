@@ -285,18 +285,28 @@ object SoundEngine {
         writePcmStatic(pcm, samples)
     }
 
-    fun playCustomSfx(spec: GeneratedSfxSpec) {
-        if (muted || suspended) return
-        val start = if (spec.freqStart.isFinite()) spec.freqStart.coerceIn(40f, 8_000f) else 440f
-        val end = if (spec.freqEnd.isFinite()) spec.freqEnd.coerceIn(35f, 8_000f) else 440f
-        val duration = if (spec.durationSec.isFinite()) spec.durationSec.coerceIn(0.03f, 0.5f) else 0.1f
-        val volume = if (spec.volume.isFinite()) spec.volume.coerceIn(0.05f, 0.35f) else 0.12f
-        val wave = when (spec.wave) {
+    internal fun normalizeSfxSpec(spec: GeneratedSfxSpec): GeneratedSfxSpec = spec.copy(
+        wave = when (spec.wave) {
             "square", "sawtooth", "triangle", "sine" -> spec.wave
             else -> "sine"
-        }
+        },
+        freqStart = if (spec.freqStart.isFinite()) spec.freqStart.coerceIn(40f, 8_000f) else 440f,
+        freqEnd = if (spec.freqEnd.isFinite()) spec.freqEnd.coerceIn(35f, 8_000f) else 440f,
+        durationSec = if (spec.durationSec.isFinite()) spec.durationSec.coerceIn(0.03f, 0.5f) else 0.1f,
+        volume = if (spec.volume.isFinite()) spec.volume.coerceIn(0.05f, 0.35f) else 0.12f
+    )
+
+    fun playCustomSfx(spec: GeneratedSfxSpec) {
+        if (muted || suspended) return
+        val safe = normalizeSfxSpec(spec)
         scope.launch {
-            playTone(startFreq = start, endFreq = end, durationSec = duration, wave = wave, volume = volume)
+            playTone(
+                startFreq = safe.freqStart,
+                endFreq = safe.freqEnd,
+                durationSec = safe.durationSec,
+                wave = safe.wave,
+                volume = safe.volume
+            )
         }
     }
 
