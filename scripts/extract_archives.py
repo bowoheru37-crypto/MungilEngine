@@ -51,8 +51,8 @@ def main() -> None:
     processed_count = 0
 
     while True:
-        candidates = tracked_zips() | set(DEST.rglob("*.zip"))
-        candidates = {p for p in candidates if p.is_file() and str(p) not in processed}
+        candidates = {p.resolve() for p in (tracked_zips() | set(DEST.rglob("*.zip")))}
+        candidates = {p for p in candidates if p.is_file() and str(p.relative_to(ROOT)) not in processed}
         if not candidates:
             break
         stage = Path(tempfile.mkdtemp(prefix=".run41-extract-", dir=ROOT))
