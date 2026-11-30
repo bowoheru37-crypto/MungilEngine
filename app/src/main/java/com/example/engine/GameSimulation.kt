@@ -205,7 +205,7 @@ object GameSimulation {
      * Advances one simulation step and appends emitted events to a caller-owned buffer.
      * The caller controls buffer lifetime and clearing; this lets frame loops reuse one list.
      */
-    fun stepGameWorldInto(
+    internal fun stepGameWorldInto(
         world: GameWorld,
         rawInput: SimInput,
         rawDt: Float,
