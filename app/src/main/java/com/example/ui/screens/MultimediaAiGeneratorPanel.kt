@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.engine.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -94,7 +95,9 @@ fun MultimediaAiGeneratorPanel(onExportFile: (String, String, ByteArray) -> Unit
                                 }
                             }
                         }
-                    } catch (t: Throwable) {
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (t: Exception) {
                         errorText = t.message ?: "Generation request failed."
                         status = GenerationState.Failed(null, errorText, true)
                     } finally { busy = false }
