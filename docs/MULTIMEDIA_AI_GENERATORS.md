@@ -26,8 +26,14 @@ Add a provider-neutral generator workspace for **image, video, and audio** creat
 - Media assembly: FFmpeg backend only where licensed/configured; native Android alternatives where practical.
 
 ## Implementation status
-- Provider-neutral contracts added.
-- UI integration, provider adapters, secure gateway, storage/export gallery, and end-to-end tests are **not yet connected**. Do not mark providers READY until real adapter tests pass.
+- Provider-neutral Kotlin contracts added.
+- A Compose panel is connected to Studio > Generators > AI Multimedia.
+- A real HTTP client adapter submits, polls and cancels jobs against a user-configured gateway.
+- The Android panel supports text prompts, negative prompts, model ID, aspect ratio and duration.
+- Output currently exposes the returned URL and can export that URL as a text file; downloading media bytes and adding them to Asset Manager is still pending.
+- Reference media upload, persistent job history, retry controls, credential vault, and built-in provider adapters are still pending.
+- The gateway is user-supplied; no third-party provider is falsely marked as available.
+- No APK build or device test has been run in this integration session.
 
 ## Source references and review
 - ComfyUI: https://github.com/comfyanonymous/ComfyUI
@@ -36,3 +42,14 @@ Add a provider-neutral generator workspace for **image, video, and audio** creat
 - FFmpeg: https://github.com/FFmpeg/FFmpeg
 - Android SAF: https://developer.android.com/training/data-storage/shared/documents-files
 Review project license and each model/provider license before redistribution or commercial use.
+
+## Implemented gateway wire contract
+
+Configure a backend URL in the AI Multimedia panel. The client sends JSON to:
+- `POST /v1/generations`: `{kind, mode, prompt, negative_prompt, aspect_ratio, duration_seconds?, seed?, model?, reference_uris[]}`
+- `GET /v1/generations/{id}`: poll a job
+- `DELETE /v1/generations/{id}`: cancel a job
+
+Responses use `{id, status, progress?, output_url?, mime_type?, error?}`. Status values accepted by the client: queued/pending, running/processing, completed/succeeded/success, failed/error/cancelled. Remote gateways must use HTTPS. The Android app does not persist bearer tokens.
+
+The adapter is provider-neutral; it is not itself a hosted AI model. To generate media, deploy a gateway that routes to a configured ComfyUI, Diffusers, AudioCraft/ACE-Step or other licensed provider/model. Provider setup, model weights, GPU resources, API billing and license obligations remain external.
