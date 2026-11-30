@@ -32,7 +32,7 @@ fun StudioGeneratorsTab(
     onExportFile: (String, String, ByteArray) -> Unit
 ) {
     var genSubTab by remember { mutableIntStateOf(0) }
-    val subTabNames = listOf("Character & Rig", "3D Mesh", "Sprite & Props", "Music", "SFX & Dub", "Cutscene", "Terrain", "Forge & FSM")
+    val subTabNames = listOf("Character & Rig", "3D Mesh", "Sprite & Props", "Music", "SFX & Dub", "Cutscene", "Terrain", "Forge & FSM", "AI Multimedia")
     val style = remember(state.styleId) { ArtStyles.getStyleSpec(state.styleId) }
 
     LazyColumn(
@@ -269,7 +269,8 @@ fun StudioGeneratorsTab(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = { cutscene = Generators.composeMovieFromPrompt(verbPrompt, 606, state.weather); playhead = 0f }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text("Compose") }
                             FilledTonalButton(onClick = { playing = !playing }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text(if (playing) "Pause" else "Play") }
-                            OutlinedButton(onClick = { onExportFile("storyboard_${cutscene.seed}.json", "application/json", cutscene.keyframes.joinToString("\n") { "${it.timeSec}s: ${it.pose.id} - ${it.caption}" }.encodeToByteArray()) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text("Export") }
+                            OutlinedButton(onClick = { onExportFile("storyboard_${cutscene.seed}.json", "application/json", cutscene.keyframes.joinToString("
+") { "${it.timeSec}s: ${it.pose.id} - ${it.caption}" }.encodeToByteArray()) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text("Export") }
                         }
                     }
                 }
@@ -300,6 +301,8 @@ fun StudioGeneratorsTab(
                     }
                 }
             }
+
+            8 -> item { MultimediaAiGeneratorPanel(onExportFile) }
 
             else -> item {
                 var prompt by remember { mutableStateOf("Cyber Guardian Isometric Boss Quest") }
