@@ -52,4 +52,4 @@ Implemented safeguards:
 | External Git clones | Not executed |
 | External ZIP extraction | Not executed |
 | MUNGIL runtime tests/profiling | Not executed |
-| Runtime NPE/OOM/FC/GC/leak fixes | Not claimed |
+| Runtime NPE/OOM/FC/GC/leak fixes | Not claimed |\n\nThe latest inspected combined commit status reported three Vercel deployment checks as failed, each pointing to Vercel's build-rate-limit page. These are deployment-provider failures, not evidence of Python test failures. No passing Python test job is currently reported.
