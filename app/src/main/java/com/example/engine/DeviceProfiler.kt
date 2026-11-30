@@ -49,6 +49,33 @@ object Culling {
 }
 
 object DeviceProfiler {
+    /**
+     * Bridges Android facts into the platform-neutral policy. GLES 3 and Vulkan
+     * are deliberately not assumed here: a renderer adapter must probe the
+     * actual context/device before enabling either optional backend.
+     */
+    fun createPortableRuntimePolicy(context: Context?): PortableRuntimePolicy {
+        if (context == null) {
+            return PortableRuntimePolicy.negotiate(
+                PortableDeviceFacts(0L, 0, 1, true, supportsGles2 = false)
+            )
+        }
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager?.getMemoryInfo(memory)
+        return PortableRuntimePolicy.negotiate(
+            PortableDeviceFacts(
+                totalRamMb = memory.totalMem / (1024L * 1024L),
+                appMemoryClassMb = manager?.memoryClass ?: 0,
+                cpuCores = Runtime.getRuntime().availableProcessors(),
+                lowRam = manager?.isLowRamDevice == true,
+                supportsGles2 = true,
+                supportsGles3 = false,
+                supportsVulkan = false
+            )
+        )
+    }
+
     fun detectHardwareTier(context: Context? = null): DeviceTierId {
         if (context == null) return DeviceTierId.ECO
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
