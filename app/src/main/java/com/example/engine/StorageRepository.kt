@@ -121,11 +121,12 @@ class StorageRepository(context: Context) {
     }
 
     fun saveSlotLocal(slotId: String, payload: SaveSlotData): Pair<Boolean, Int> {
-        require(slotId in setOf("auto", "1", "2", "3")) { "Invalid save slot." }
+        require(slotId == "auto" || slotId == "1" || slotId == "2" || slotId == "3") { "Invalid save slot." }
         val text = json.encodeToString(payload)
-        require(text.encodeToByteArray().size <= SaveImportGuard.MAX_IMPORT_BYTES) { "Save payload exceeds the 64 KB limit." }
+        val encoded = text.encodeToByteArray()
+        require(encoded.size <= SaveImportGuard.MAX_IMPORT_BYTES) { "Save payload exceeds the 64 KB limit." }
         prefs.edit().putString("$KEY_SAVE_PREFIX$slotId", text).apply()
-        return true to text.encodeToByteArray().size
+        return true to encoded.size
     }
 
     fun loadSlotLocal(slotId: String): ParsedSaveResult? {
@@ -239,10 +240,12 @@ class StorageRepository(context: Context) {
     }
 
     fun loadPixelGrid(size: Int = 16): List<Int> {
+        require(size in 1..64) { "Pixel grid size must be between 1 and 64." }
+        val expected = size * size
         val raw = prefs.getString(KEY_PIXEL_GRID, null)
-        if (raw != null) {
+        if (raw != null && raw.length <= expected * 12) {
             val parts = raw.split(",").mapNotNull { it.toIntOrNull() }
-            if (parts.size == size * size) return parts
+            if (parts.size == expected) return parts
         }
         return List(size * size) { idx ->
             val x = idx % size
@@ -252,7 +255,10 @@ class StorageRepository(context: Context) {
     }
 
     fun savePixelGrid(grid: List<Int>) {
-        prefs.edit().putString(KEY_PIXEL_GRID, grid.joinToString(",")).apply()
+        require(grid.size in 1..4096) { "Pixel grid must contain between 1 and 4096 cells." }
+        val encoded = grid.joinToString(",")
+        require(encoded.length <= 4096 * 12) { "Pixel grid payload is too large." }
+        prefs.edit().putString(KEY_PIXEL_GRID, encoded).apply()
     }
 
     fun loadTilemap(): List<Int> {

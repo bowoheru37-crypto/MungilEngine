@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +17,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
+import java.util.concurrent.Semaphore
 
 data class LevelTrackConfig(
     val level: Int,
@@ -50,6 +52,8 @@ object SoundEngine {
     private const val MAX_TRACK_STEPS = 64
     private val pcmScratch = PcmScratchBuffer(MAX_PCM_SAMPLES)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Drop excess effects rather than creating unbounded native AudioTrack instances.
+    private val audioTrackPermits = Semaphore(4)
 
     @Volatile private var muted = false
     @Volatile private var bgmEnabled = true
@@ -61,8 +65,9 @@ object SoundEngine {
     private var bgmJob: Job? = null
     private var bgmStep = 0
     private var lastUiHoverMs = 0L
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
+    @Volatile private var ttsGeneration = 0
 
     val LEVEL_TRACKS: Map<Int, LevelTrackConfig> = mapOf(
         1 to LevelTrackConfig(
@@ -89,10 +94,15 @@ object SoundEngine {
     fun initTts(context: Context) {
         if (tts != null) return
         val generation = ++ttsGeneration
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (generation == ttsGeneration) {
-                ttsReady = status == TextToSpeech.SUCCESS
+        try {
+            tts = TextToSpeech(context.applicationContext) { status ->
+                if (generation == ttsGeneration) {
+                    ttsReady = status == TextToSpeech.SUCCESS
+                }
             }
+        } catch (_: Exception) {
+            tts = null
+            ttsReady = false
         }
     }
 
@@ -116,13 +126,15 @@ object SoundEngine {
     }
 
     fun speakText(text: String, langCode: String = "id", pitch: Float = 1f, rate: Float = 1f) {
-        if (muted || !ttsReady) return
+        if (muted || !ttsReady || text.isBlank()) return
         val engine = tts ?: return
+        val safePitch = if (pitch.isFinite()) pitch.coerceIn(0.6f, 1.6f) else 1f
+        val safeRate = if (rate.isFinite()) rate.coerceIn(0.6f, 1.6f) else 1f
         try {
             engine.language = Locale.forLanguageTag(if (langCode == "id") "id-ID" else langCode)
-            engine.setPitch(pitch.coerceIn(0.6f, 1.6f))
-            engine.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
+            engine.setPitch(safePitch)
+            engine.setSpeechRate(safeRate)
+            engine.speak(text.take(4_000), TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
         } catch (_: Exception) {
             // TTS can become unavailable while the app is backgrounded or the service restarts.
         }
@@ -273,15 +285,27 @@ object SoundEngine {
         writePcmStatic(pcm, samples)
     }
 
+    internal fun normalizeSfxSpec(spec: GeneratedSfxSpec): GeneratedSfxSpec = spec.copy(
+        wave = when (spec.wave) {
+            "square", "sawtooth", "triangle", "sine" -> spec.wave
+            else -> "sine"
+        },
+        freqStart = if (spec.freqStart.isFinite()) spec.freqStart.coerceIn(40f, 8_000f) else 440f,
+        freqEnd = if (spec.freqEnd.isFinite()) spec.freqEnd.coerceIn(35f, 8_000f) else 440f,
+        durationSec = if (spec.durationSec.isFinite()) spec.durationSec.coerceIn(0.03f, 0.5f) else 0.1f,
+        volume = if (spec.volume.isFinite()) spec.volume.coerceIn(0.05f, 0.35f) else 0.12f
+    )
+
     fun playCustomSfx(spec: GeneratedSfxSpec) {
         if (muted || suspended) return
+        val safe = normalizeSfxSpec(spec)
         scope.launch {
             playTone(
-                startFreq = spec.freqStart.coerceAtLeast(40f),
-                endFreq = spec.freqEnd.coerceAtLeast(35f),
-                durationSec = spec.durationSec.coerceIn(0.03f, 0.5f),
-                wave = spec.wave,
-                volume = spec.volume.coerceIn(0.05f, 0.35f)
+                startFreq = safe.freqStart,
+                endFreq = safe.freqEnd,
+                durationSec = safe.durationSec,
+                wave = safe.wave,
+                volume = safe.volume
             )
         }
     }
@@ -386,8 +410,9 @@ object SoundEngine {
     }
 
     private fun writePcmStatic(pcm: ShortArray, sampleCount: Int) {
-        if (sampleCount !in 1..pcm.size) return
+        if (sampleCount !in 1..pcm.size || !audioTrackPermits.tryAcquire()) return
         var track: AudioTrack? = null
+        var cleanupOwnsPermit = false
         try {
             val byteSize = sampleCount * 2
             val createdTrack = AudioTrack.Builder()
@@ -409,28 +434,43 @@ object SoundEngine {
                 .build()
             track = createdTrack
 
-            if (createdTrack.write(pcm, 0, sampleCount) != sampleCount) {
-                createdTrack.release()
-                return
-            }
+            if (createdTrack.write(pcm, 0, sampleCount) != sampleCount) return
             createdTrack.play()
             val playingTrack = createdTrack
-            scope.launch {
-                delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
+            val cleanup = scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED) {
-                        if (playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                            playingTrack.stop()
-                        }
-                        playingTrack.release()
+                    delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
+                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED &&
+                        playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING
+                    ) {
+                        playingTrack.stop()
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    // Interruption or platform shutdown must not skip native release.
+                } finally {
+                    try {
+                        playingTrack.release()
+                    } catch (_: Exception) {
+                        // Release is best-effort; the permit must always be returned.
+                    } finally {
+                        audioTrackPermits.release()
+                    }
+                }
             }
+            cleanupOwnsPermit = true
+            cleanup.start()
         } catch (_: Exception) {
-            try {
-                track?.release()
-            } catch (_: Exception) {}
             // AudioTrack unavailable on headless JVM unit test environment.
+        } finally {
+            if (!cleanupOwnsPermit) {
+                try {
+                    track?.release()
+                } catch (_: Exception) {
+                    // Ignore platform release failures.
+                } finally {
+                    audioTrackPermits.release()
+                }
+            }
         }
     }
 }

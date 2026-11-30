@@ -1,0 +1,42 @@
+name: RUN41 Safe ZIP extraction
+
+on:
+  push:
+    branches:
+      - feature/run41-safe-archive-extraction-and-runtime-fixes
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mungil-run41-archive-extraction
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/run41-safe-archive-extraction-and-runtime-fixes
+          fetch-depth: 1
+
+      - name: Extract ZIPs with traversal, symlink, size and CRC safeguards
+        run: python3 scripts/archive/extract_zips.py
+
+      - name: Commit extracted files and remove only successfully extracted ZIPs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No successful archive extraction changes to commit."
+            exit 0
+          fi
+          git commit -m "RUN41: extract validated ZIP archives and remove extracted sources"
+          git fetch origin feature/run41-safe-archive-extraction-and-runtime-fixes
+          git rebase origin/feature/run41-safe-archive-extraction-and-runtime-fixes
+          git push origin HEAD:feature/run41-safe-archive-extraction-and-runtime-fixes
