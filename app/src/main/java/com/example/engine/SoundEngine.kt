@@ -61,8 +61,9 @@ object SoundEngine {
     private var bgmJob: Job? = null
     private var bgmStep = 0
     private var lastUiHoverMs = 0L
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
+    @Volatile private var ttsGeneration = 0
 
     val LEVEL_TRACKS: Map<Int, LevelTrackConfig> = mapOf(
         1 to LevelTrackConfig(
