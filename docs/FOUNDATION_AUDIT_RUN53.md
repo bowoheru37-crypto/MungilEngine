@@ -17,6 +17,7 @@
 8. The Android UI's initial MCP log incorrectly claimed all 16 local tools were initialized, while the registry and test suite confirm only 7 have concrete handlers and 9 are planned. RUN53 corrects the status text and exposes a shared summary so the UI and action log report the same 7/16 state.
 9. MCP scene spawning used a timestamp modulo 999 for IDs and appended without a hard capacity, allowing identifier collisions and unbounded scene growth. RUN53 introduces collision-checked monotonic IDs, a 256-entity cap for append/group operations, and explicit rejection when the scene is full.
 10. RUN52 AABB geometry exists on draft PR #32, seven commits ahead of main with zero divergence at review time. GCC/Clang portable-core CI and Android CI passed for its head; it remains a candidate, not mainline code.
+11. Shooter, turret, and enemy fire paths appended projectiles to a mutable list without an explicit maximum. RUN53 now caps live projectiles at 128 and drops additional spawns at the cap; a regression test checks near-cap and full-cap behavior.
 
 ## Initial patch
 
