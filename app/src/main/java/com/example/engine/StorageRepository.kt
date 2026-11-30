@@ -207,10 +207,9 @@ class StorageRepository(context: Context) {
 
     fun loadEventRules(): List<EventRuleSpec> {
         val raw = prefs.getString(KEY_EVENT_RULES, null)
-        if (raw != null) {
-            try {
-                return json.decodeFromString(raw)
-            } catch (_: Exception) {}
+        if (raw != null && raw.length <= ProjectDataBounds.MAX_EVENT_RULES_JSON_CHARS) {
+            val decoded = runCatching { json.decodeFromString<List<EventRuleSpec>>(raw) }.getOrNull()
+            if (decoded != null) return ProjectDataBounds.normalizeEventRules(decoded)
         }
         return listOf(
             EventRuleSpec("r1", "shard_collect", "score_100", true),
@@ -220,22 +219,31 @@ class StorageRepository(context: Context) {
     }
 
     fun saveEventRules(rules: List<EventRuleSpec>) {
-        prefs.edit().putString(KEY_EVENT_RULES, json.encodeToString(rules)).apply()
+        val bounded = ProjectDataBounds.normalizeEventRules(rules)
+        val encoded = json.encodeToString(bounded)
+        require(encoded.length <= ProjectDataBounds.MAX_EVENT_RULES_JSON_CHARS) {
+            "Event rule data exceeds the configured storage limit."
+        }
+        prefs.edit().putString(KEY_EVENT_RULES, encoded).apply()
     }
 
     fun loadWizardGames(): List<WizardGameSpec> {
         val raw = prefs.getString(KEY_WIZARD_GAMES, null)
-        if (raw != null) {
-            try {
-                val list = json.decodeFromString<List<WizardGameSpec>>(raw)
-                if (list.isNotEmpty()) return list
-            } catch (_: Exception) {}
+        if (raw != null && raw.length <= ProjectDataBounds.MAX_WIZARD_GAMES_JSON_CHARS) {
+            val decoded = runCatching { json.decodeFromString<List<WizardGameSpec>>(raw) }.getOrNull()
+            val bounded = decoded?.let(ProjectDataBounds::normalizeWizardGames).orEmpty()
+            if (bounded.isNotEmpty()) return bounded
         }
         return AiMcpAgent.STARTER_WIZARD_GAMES
     }
 
     fun saveWizardGames(games: List<WizardGameSpec>) {
-        prefs.edit().putString(KEY_WIZARD_GAMES, json.encodeToString(games)).apply()
+        val bounded = ProjectDataBounds.normalizeWizardGames(games)
+        val encoded = json.encodeToString(bounded)
+        require(encoded.length <= ProjectDataBounds.MAX_WIZARD_GAMES_JSON_CHARS) {
+            "Wizard game data exceeds the configured storage limit."
+        }
+        prefs.edit().putString(KEY_WIZARD_GAMES, encoded).apply()
     }
 
     fun loadPixelGrid(size: Int = 16): List<Int> {
