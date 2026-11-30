@@ -85,20 +85,47 @@ object SoundEngine {
         )
     )
 
+    @Synchronized
     fun initTts(context: Context) {
         if (tts != null) return
+        val generation = ++ttsGeneration
         tts = TextToSpeech(context.applicationContext) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
+            if (generation == ttsGeneration) {
+                ttsReady = status == TextToSpeech.SUCCESS
+            }
+        }
+    }
+
+    /** Releases the process-wide TTS engine when the owning ViewModel is permanently cleared. */
+    @Synchronized
+    fun shutdownTts() {
+        ttsGeneration++
+        ttsReady = false
+        val engine = tts
+        tts = null
+        try {
+            engine?.stop()
+        } catch (_: Exception) {
+            // The platform engine may already be shutting down.
+        }
+        try {
+            engine?.shutdown()
+        } catch (_: Exception) {
+            // Shutdown is best-effort and must not crash the host activity.
         }
     }
 
     fun speakText(text: String, langCode: String = "id", pitch: Float = 1f, rate: Float = 1f) {
         if (muted || !ttsReady) return
         val engine = tts ?: return
-        engine.language = Locale.forLanguageTag(if (langCode == "id") "id-ID" else langCode)
-        engine.setPitch(pitch.coerceIn(0.6f, 1.6f))
-        engine.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
+        try {
+            engine.language = Locale.forLanguageTag(if (langCode == "id") "id-ID" else langCode)
+            engine.setPitch(pitch.coerceIn(0.6f, 1.6f))
+            engine.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
+        } catch (_: Exception) {
+            // TTS can become unavailable while the app is backgrounded or the service restarts.
+        }
     }
 
     fun getTrackConfig(level: Int): LevelTrackConfig = LEVEL_TRACKS[level.coerceIn(1, 3)] ?: LEVEL_TRACKS.getValue(1)
@@ -397,12 +424,12 @@ object SoundEngine {
                         }
                         playingTrack.release()
                     }
-                } catch (_: Throwable) {}
+                } catch (_: Exception) {}
             }
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             try {
                 track?.release()
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
             // AudioTrack unavailable on headless JVM unit test environment.
         }
     }
