@@ -67,7 +67,18 @@ fun GameShellScreen(
     }
 
     // Fixed-timestep simulation loop synced to Compose frames
-    LaunchedEffect(state.shellState, state.deviceProfile.targetFps, state.aiMode) {
+    LaunchedEffect(
+        state.shellState,
+        state.deviceProfile.targetFps,
+        state.aiMode,
+        state.physicsMode,
+        state.renderMode,
+        state.weather,
+        state.practiceMode,
+        state.speedMul,
+        state.gravityMul,
+        state.eventRules
+    ) {
         if (state.shellState != GameShellState.PLAYING) return@LaunchedEffect
         var lastNs = withFrameNanos { it }
         var accum = 0f
@@ -75,6 +86,17 @@ fun GameShellScreen(
         var fpsTimer = 0f
         var currentFps = state.deviceProfile.targetFps
         val fixedDt = if (state.deviceProfile.targetFps <= 35) 1f / 30f else 1f / 60f
+        val cfg = SimConfig(
+            physicsMode = state.physicsMode,
+            renderMode = state.renderMode,
+            weather = state.weather,
+            practiceMode = state.practiceMode,
+            speedMul = state.speedMul,
+            gravityMul = state.gravityMul,
+            eventRules = state.eventRules
+        )
+        // Reuse this bounded-per-frame event buffer across fixed simulation steps.
+        val allEvents = mutableListOf<SimEvent>()
 
         while (state.shellState == GameShellState.PLAYING) {
             val nowNs = withFrameNanos { it }
@@ -89,18 +111,8 @@ fun GameShellScreen(
                 fpsTimer = 0f
             }
 
-            val cfg = SimConfig(
-                physicsMode = state.physicsMode,
-                renderMode = state.renderMode,
-                weather = state.weather,
-                practiceMode = state.practiceMode,
-                speedMul = state.speedMul,
-                gravityMul = state.gravityMul,
-                eventRules = state.eventRules
-            )
-
             var steps = 0
-            val allEvents = mutableListOf<SimEvent>()
+            allEvents.clear()
             while (accum >= fixedDt && steps < QolbuConstants.MAX_CATCHUP_STEPS) {
                 val input = SimInput(
                     moveX = moveX.floatValue,
@@ -118,8 +130,14 @@ fun GameShellScreen(
                 burstQueued.value = false
 
                 allEvents.addAll(
-                    GameSimulation.stepGameWorld(viewModel.activeWorld, input, fixedDt, cfg, state.aiMode)
-                )
+                    GameSimulation.stepGameWorldInto(
+                        viewModel.activeWorld,
+                        input,
+                        fixedDt,
+                        cfg,
+                        allEvents,
+                        state.aiMode
+                    )
                 accum -= fixedDt
                 steps++
             }
@@ -127,6 +145,8 @@ fun GameShellScreen(
                 viewModel.syncWorldEventsAndHud(allEvents, currentFps)
                 frameTick++
             }
+            // syncWorldEventsAndHud consumes events synchronously; release references before next frame.
+            allEvents.clear()
         }
     }
 
