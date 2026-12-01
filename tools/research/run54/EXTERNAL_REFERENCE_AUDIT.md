@@ -99,8 +99,8 @@ No adapter may bypass the canonical project/save validators or directly mutate p
 ## 6. Findings from the MUNGIL source audit
 
 1. Mainline is RUN51 portable C99 plus merged Android hardening PR #31 and AABB primitives PR #32. RUN30 is not the current portable-core baseline.
-2. The mainline serializer still requires `mungil_save_max_size()` even when only a few entities are active. PR #35 contains the exact-required-size fix and exact/undersized-buffer tests. Its GCC, Clang and Android checks were observed completed successfully; the PR remains open and must be reviewed before merge.
-3. PR #34 (RUN53 foundation hardening) is open. Its Android and GCC/Clang portable-core checks were observed successful. It changes Android state bounds, MCP reporting, projectile caps and portable-core regression tests; review its source diff before merge.
+2. The mainline serializer still requires `mungil_save_max_size()` even when only a few entities are active. PR #35 contains the exact-required-size fix and exact/undersized-buffer tests. Its GCC, Clang and Android checks were observed completed successfully; the PR remains open and must be reviewed before merge. Compared with current main, its branch has 2 commits ahead and 2 behind.
+3. PR #34 (RUN53 foundation hardening) is open. Its Android and GCC/Clang portable-core checks were observed successful. It changes Android state bounds, MCP reporting, projectile caps and portable-core regression tests; review its source diff before merge. Compared with current main, its branch has 17 commits ahead and 2 behind.
 4. RUN53 save-format v2 is a plan, not an implemented format. Keep v1 compatibility until a separate versioned migration is tested with golden fixtures and malformed-input fuzzing.
 5. RUN52 documentation already identifies RUN54 broad-phase candidate generation as a follow-up. Do not start a full physics solver before comparing fixed-capacity uniform grid and sweep-and-prune under representative entity distributions.
 6. Repository tree contains 2,284 tracked blobs and substantial historical `archive-import/` content. No deletion or archive compaction is justified by this audit alone.
