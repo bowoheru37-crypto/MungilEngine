@@ -1,14 +1,15 @@
 # MUNGIL Engine — Architecture and Development Status
 
-> **Current development boundary (1 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
+> **Current development boundary (1 December 2026):** this repository is the Android/native source stream (Kotlin + Jetpack Compose) and the portable C99 core. The editable TypeScript web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. These are distinct source trees; do not treat this repository as a mirror of the web workspace.
 >
-> - **Mainline:** RUN51 portable C99 core is merged; bytecode/editor-storage/audio/save-import hardening from PR #31 is also merged.
-> - **In review:** RUN52 AABB geometry primitives are isolated on [PR #32](https://github.com/bowoheru37-crypto/MungilEngine/pull/32). They are not part of `main` until reviewed, CI-verified and merged.
-> - **Scope:** RUN52 does not change Android/Gradle/Compose/APK code, RUN32 workspace files, UI, or platform-owned runtime scripts.
+> - **Mainline:** RUN54 is on `main`. It includes the RUN51 portable C99 foundation, the merged RUN52 collision/save hardening, and the RUN54 broad-phase benchmark plus refreshed external-reference audit.
+> - **Merged hardening:** PR [#32](https://github.com/bowoheru37-crypto/MungilEngine/pull/32) (AABB primitives) and follow-up PR [#37](https://github.com/bowoheru37-crypto/MungilEngine/pull/37) (exact-size save serialization and deterministic AABB property regressions) are merged. The benchmark validates candidate-pair coverage, not merely pair counts.
+> - **In review:** RUN55 is a draft on [PR #43](https://github.com/bowoheru37-crypto/MungilEngine/pull/43), covering Android network policy and CI artifact hygiene. It is not part of `main` until review and required checks are complete.
+> - **Scope:** portable-core changes do not automatically update the Android UI, the separately maintained web/Studio workspace, or any generated runtime mirror.
 > - **Not yet verified:** standalone HTML/WASM export, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition.
-> - **Research policy:** RUN48/RUN49 inventories are discovery shortlists, not proof that all candidate repositories were cloned, licensed, audited, benchmarked or integrated.
+> - **Research policy:** RUN48/RUN49 inventories and the RUN54 reference catalog are discovery/audit artifacts, not proof that every candidate was cloned, benchmarked, integrated, or approved for redistribution.
 >
-> The Android application described below is the existing repository product baseline; it is not evidence that Android release/device validation has been completed for the portable runtime.
+> The Android application described below is the existing repository product baseline; it is not evidence that a production Android release or physical-device validation has been completed for every subsystem.
 
 # Mungil Engine V7 — Bowo: Guardian of Light (Android)
 
@@ -26,10 +27,17 @@ gradle assembleDebug
 gradle :app:testDebugUnitTest
 ```
 
-
 ## Run29 / Run30 integration status
 
 - Run29: local AI input/index/queue bounds, save-import validation, standard debug signing, and Android CI artifact publication.
 - Run30: the offline Tier 0 prompt parser and seven-stage task planner are connected to the Qolbu game-prompt flow.
 - MCP registry: 7 of 16 listed actions currently have concrete local handlers. The UI labels implemented actions as READY and planned actions as PLANNED; planned actions are disabled rather than falsely reporting success.
 - CI produces a debug APK artifact for verification. This is not a signed production release.
+
+## Current source boundaries and validation
+
+- Portable C99 core is under `portable-core/`; it remains independent from Android UI, browser APIs, graphics, audio, filesystem and networking.
+- Android app source is under `app/`; use the Android CI workflow and JVM tests for repository-level checks.
+- Web/Studio prompt-to-game generation is maintained in a separate TypeScript workspace. Changes here must not be described as fixes to that website unless a corresponding web-source change is made and verified.
+- Review `tools/research/REFERENCE_MATRIX_2026-12-01.md` and `tools/research/run54/EXTERNAL_REFERENCE_AUDIT.md` before adopting external code or assets. Verify the exact upstream revision, license, notices, dependency tree and device cost first.
+- A passing portable-core test or benchmark does not prove browser export, WebGL/WebGPU, full 3D, or low-end Android WebView performance.
