@@ -1,0 +1,22 @@
+category|repository|url|license_evidence|status|mungil_fit|adoption
+renderer-3d|playcanvas/engine|https://github.com/playcanvas/engine|LICENSE present; permission-style/custom notice requires full review|verified-metadata-license-file|asset lifecycle; renderer architecture|study-adapt
+renderer-3d|mrdoob/three.js|https://github.com/mrdoob/three.js|MIT|verified-metadata-license-file|web 3D rendering|optional-web-sidecar
+renderer-2d|pixijs/pixijs|https://github.com/pixijs/pixijs|MIT|verified-metadata-license-file|2D rendering and batching|optional-web-sidecar
+game-builder|4ian/GDevelop|https://github.com/4ian/GDevelop|not inspected|pending|event-sheet concepts|pending
+game-runtime|phaserjs/phaser|https://github.com/phaserjs/phaser|not inspected|pending|2D runtime concepts|pending
+renderer-3d|BabylonJS/Babylon.js|https://github.com/BabylonJS/Babylon.js|not inspected|pending|3D/webgpu concepts|pending
+game-runtime|melonjs/melonJS|https://github.com/melonjs/melonJS|not inspected|pending|lightweight 2D runtime|pending
+visual-editor|GrapesJS/grapesjs|https://github.com/GrapesJS/grapesjs|BSD-3-Clause style notice|verified-metadata-license-file|HTML/CSS visual editor|study-adapt
+visual-editor|puckeditor/puck|https://github.com/puckeditor/puck|MIT|verified-metadata-license-file|component editor and JSON model|prototype
+visual-graph|retejs/rete|https://github.com/retejs/rete|MIT|verified-metadata-license-file|node graph editor|prototype
+visual-blocks|google/blockly|https://github.com/google/blockly|not inspected|pending|beginner block programming|pending
+local-ai|mlc-ai/web-llm|https://github.com/mlc-ai/web-llm|Apache-2.0|verified-metadata-license-file|WebGPU local LLM|optional-tier1
+local-ai|huggingface/transformers.js|https://github.com/huggingface/transformers.js|Apache-2.0|verified-metadata-license-file|small browser inference|optional-tier0
+local-ai|microsoft/onnxruntime|https://github.com/microsoft/onnxruntime|not inspected|pending|inference backend|pending
+local-ai|ngxson/wllama|https://github.com/ngxson/wllama|not inspected|pending|GGUF WASM inference|pending
+physics|dimforge/rapier|https://github.com/dimforge/rapier|Apache-2.0|verified-metadata-license-file|physics reference/optional backend|study-adapt
+storage|dexie/Dexie.js|https://github.com/dexie/Dexie.js|Apache-2.0|verified-metadata-license-file|IndexedDB persistence|optional-web-adapter
+security|cure53/DOMPurify|https://github.com/cure53/DOMPurify|Apache-2.0|verified-metadata-license-file|HTML sanitization|p0-candidate
+media|FFmpeg/FFmpeg|https://github.com/FFmpeg/FFmpeg|mostly LGPL-2.1-or-later; file/build-specific exceptions|verified-license-summary|media pipeline reference|no-default-bundle
+media|ffmpegwasm/ffmpeg.wasm|https://github.com/ffmpegwasm/ffmpeg.wasm|MIT|verified-metadata-license-file|browser media conversion|optional-heavy-sidecar
+pwa|GoogleChrome/workbox|https://github.com/GoogleChrome/workbox|not inspected|pending|service worker/cache patterns|pending
