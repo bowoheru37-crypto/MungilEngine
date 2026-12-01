@@ -29,6 +29,8 @@ class BytecodeVmTest {
         assertFalse(BytecodeVm.verifyBytecode(intArrayOf(0x7000)).valid)
         assertFalse(BytecodeVm.verifyBytecode(intArrayOf(-1)).valid)
         assertFalse(BytecodeVm.verifyBytecode(intArrayOf(0x10000)).valid)
+        assertFalse(BytecodeVm.verifyBytecode(intArrayOf(0x0FFF)).valid)
+        assertFalse(BytecodeVm.verifyBytecode(intArrayOf(0xF001)).valid)
     }
 
     @Test
@@ -94,4 +96,11 @@ class BytecodeVmTest {
         }
         assertEquals("", BytecodeVm.unpackRleBytes(packed))
     }
+    @Test
+    fun rejectsOversizedRleInputBeforeAllocatingPackedOutput() {
+        val oversized = "a".repeat(BytecodeVm.MAX_RLE_UNPACKED_BYTES + 1)
+        val failure = runCatching { BytecodeVm.packRleBytes(oversized) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+    }
+
 }
