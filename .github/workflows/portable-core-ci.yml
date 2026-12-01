@@ -18,8 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S portable-core -B build -DCMAKE_C_COMPILER=${{ matrix.compiler }} -DMUNGIL_ENABLE_SANITIZERS=ON
+        run: cmake -S portable-core -B build -DCMAKE_C_COMPILER=${{ matrix.compiler }} -DMUNGIL_ENABLE_SANITIZERS=ON -DMUNGIL_BUILD_BENCHMARKS=ON
       - name: Build
         run: cmake --build build --parallel 2
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Run research benchmark smoke test
+        run: ./build/mungil_broadphase_benchmark
