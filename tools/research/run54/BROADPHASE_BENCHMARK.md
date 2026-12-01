@@ -20,7 +20,7 @@ Or compile the benchmark alone with a C99 compiler:
 - Uniform grid uses a fixed 64x64 grid, 128-unit cells, two 64-bit occupancy words per cell, and a bounded 256-cell insertion budget per object.
 - Objects outside the grid or exceeding the insertion budget take a conservative all-pairs fallback. Candidate pairs are deduplicated.
 - Four deterministic distributions are exercised: sparse, clustered, dense and large-spanning.
-- Every run checks that both broad phases produce at least the number of true AABB overlaps, so false-negative candidate generation fails the benchmark.
+- Every run records candidate-pair membership and checks each true AABB-overlap pair individually against both candidate sets. A count-only comparison is insufficient because false positives could otherwise mask false negatives.
 - Timings are host-dependent and informational only; do not use them as Android performance claims.
 
 ## Initial host validation
