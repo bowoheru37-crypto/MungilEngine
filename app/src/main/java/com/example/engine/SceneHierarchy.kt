@@ -8,6 +8,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import java.util.concurrent.atomic.AtomicLong
 
 data class PhysicsPresetSpec(
     val id: PhysicsPresetId,
@@ -17,6 +18,25 @@ data class PhysicsPresetSpec(
 )
 
 object SceneHierarchy {
+    const val MAX_SCENE_ENTITIES = 256
+    private val idSequence = AtomicLong(0L)
+
+    fun createUniqueId(prefix: String, entities: List<SceneEntityNode>): String {
+        require(prefix.matches(Regex("[a-z][a-z0-9_]{0,31}"))) { "Invalid scene entity ID prefix." }
+        while (true) {
+            val candidate = "${prefix}_${idSequence.incrementAndGet().toString(36)}"
+            if (entities.none { it.id == candidate }) return candidate
+        }
+    }
+
+    fun appendEntity(
+        entities: List<SceneEntityNode>,
+        entity: SceneEntityNode
+    ): List<SceneEntityNode>? {
+        if (entities.size >= MAX_SCENE_ENTITIES || entities.any { it.id == entity.id }) return null
+        return entities + entity
+    }
+
     val PHYSICS_PRESETS: Map<PhysicsPresetId, PhysicsPresetSpec> = mapOf(
         PhysicsPresetId.NORMAL to PhysicsPresetSpec(PhysicsPresetId.NORMAL, "NORMAL", "Balanced hero gravity & friction", EntityPhysicsProps(PhysicsPresetId.NORMAL, 1f, 0.6f, 0.2f, 1f, 0.08f, false, false)),
         PhysicsPresetId.BOUNCY to PhysicsPresetSpec(PhysicsPresetId.BOUNCY, "BOUNCY", "High restitution spring bounce", EntityPhysicsProps(PhysicsPresetId.BOUNCY, 0.8f, 0.35f, 0.88f, 0.9f, 0.04f, false, false)),
@@ -40,10 +60,10 @@ object SceneHierarchy {
         containerName: String = "Group Container"
     ): Pair<List<SceneEntityNode>, String?> {
         val valid = entities.filter { it.id in selectedIds && it.kind != "container" }
-        if (valid.size < 2) return entities to null
+        if (valid.size < 2 || entities.size >= MAX_SCENE_ENTITIES) return entities to null
         val cx = valid.map { it.x }.average().toFloat()
         val cy = valid.map { it.y }.average().toFloat()
-        val containerId = "grp_${System.currentTimeMillis().toString(36)}"
+        val containerId = createUniqueId("grp", entities)
         val container = SceneEntityNode(
             id = containerId,
             name = containerName.ifBlank { "Group Container" },
