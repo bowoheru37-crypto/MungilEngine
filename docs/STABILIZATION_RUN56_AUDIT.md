@@ -93,7 +93,7 @@ Decision: no file was deleted or moved. Identical blobs do not prove equivalent 
 | Existing PR #42 candidate CI | PASS on PR #42 head only |
 | RUN56 branch Android JVM tests | PENDING |
 | RUN56 branch debug/release assembly | PENDING |
-| RUN56 branch GCC/Clang sanitizer tests | PENDING |
+| RUN56 branch GCC/Clang sanitizer tests | PASS — both jobs on `7619eefb0e31f13027b9f05255a342d192e91d99` |
 | Kotlin strict/static analysis | PENDING |
 | Bytecode malformed-input/property tests | PENDING |
 | Storage migration and corruption tests | PENDING |
@@ -101,4 +101,4 @@ Decision: no file was deleted or moved. Identical blobs do not prove equivalent 
 | Physical Android / itel A70 | NOT RUN |
 | Web/Studio source mirror verification | OUT OF SCOPE for this native repository pass |
 
-No RUN56 CI success, physical-device benchmark, release signing, deployment, or archive cleanup is claimed by this report.
+Portable C99 GCC/Clang sanitizer CI passed on the current code head. Android JVM tests and APK assembly remain pending at the time of this report update. No physical-device benchmark, release signing, deployment, or archive cleanup is claimed.
