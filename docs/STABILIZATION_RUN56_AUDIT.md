@@ -47,7 +47,28 @@ Additional RUN56 corrections:
 - Existing binary assets (including GLB and archives) are not assumed to be runtime dependencies merely because they are tracked.
 - Do not change the existing save schema or public C ABI without versioned compatibility tests.
 
-## 5. Validation status
+## 5. Repository inventory and duplicate review
+
+A recursive Git tree inventory was inspected at the RUN54 base commit `e44f478eff4e7e67db396d9de42c6bf3c442bbb5`:
+
+- 2,969 total tree entries; 2,289 file blobs.
+- 1,123 unique blob SHAs across those files.
+- 326 groups contain byte-identical Git blobs at multiple paths.
+- 1,166 paths are additional copies beyond the first occurrence in each group.
+- Logical duplicate checkout size is approximately 113,268,001 bytes (about 108 MiB). This is not an estimate of Git packfile savings: Git object storage already deduplicates identical blob objects.
+- `archive-import/` contains 2,125 files with approximately 184,471,822 bytes of logical file size.
+
+Largest duplicate groups include:
+- Five identical 17,315,106-byte `studio (1).html` copies.
+- Two identical 10,373,981-byte APK copies.
+- Seven identical 1,035,580-byte `herald.glb` copies.
+- Three identical 1,537,642-byte bundled `three.mjs` copies.
+- Five identical 278,663-byte Studio HTML/runtime copies.
+
+Decision: no file was deleted or moved. Identical blobs do not prove equivalent ownership, canonical path, packaging role, license, or runtime reachability. A separate deduplication proposal must classify canonical source, historical snapshot, deploy artifact, user attachment and licensed asset before any path is removed. Preserve at least one verified canonical copy and retain historical provenance.
+
+## 6. Validation status
+
 
 | Check | Status |
 |---|---|
