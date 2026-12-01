@@ -38,8 +38,7 @@ gradle :app:testDebugUnitTest
 
 ## Development documentation
 
-- [Unified development roadmap](docs/DEVELOPMENT_ROADMAP.md)
-- [RUN53 foundation audit](docs/FOUNDATION_AUDIT_RUN53.md)
+- [RUN56 foundation stabilization audit](docs/STABILIZATION_RUN56_AUDIT.md)
 - [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
 - [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
 
