@@ -72,8 +72,8 @@ int main(void){
  puts("MUNGIL RUN54 broad-phase research benchmark (128 items, 100 repeats)");
  puts("distribution,overlaps,sap_candidates,grid_candidates,sap_ms,grid_ms");
  for(mode=0;mode<4;++mode){Box b[ITEM_COUNT];Metrics sap,grid;generate(b,mode);sap=benchmark(b,0);grid=benchmark(b,1);
-  printf("%s,%u,%u,%u,%.3f,%.3f\\n",names[mode],sap.overlaps,sap.candidates,grid.candidates,sap.milliseconds,grid.milliseconds);
-  if(grid.candidates<grid.overlaps)return 2;if(sap.candidates<sap.overlaps)return 3;
+  printf("%s,%u,%u,%u,%.3f,%.3f\n",names[mode],sap.overlaps,sap.candidates,grid.candidates,sap.milliseconds,grid.milliseconds);
+  if(grid.candidates<grid.overlaps){return 2;}\n  if(sap.candidates<sap.overlaps){return 3;}
  }
  return 0;
 }
