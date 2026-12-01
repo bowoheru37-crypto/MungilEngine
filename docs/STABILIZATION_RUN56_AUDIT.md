@@ -47,6 +47,24 @@ Additional RUN56 corrections:
 - Existing binary assets (including GLB and archives) are not assumed to be runtime dependencies merely because they are tracked.
 - Do not change the existing save schema or public C ABI without versioned compatibility tests.
 
+## Runtime observations queued for the next hardening slice
+
+### Audio lifecycle and allocation
+
+The current Kotlin `SoundEngine.writePcmStatic` creates a new `AudioTrack` for each BGM step and SFX, then launches a delayed coroutine to stop/release it. The per-thread PCM scratch buffer reduces sample-array churn, but it does not remove AudioTrack object churn or bound concurrent AudioTrack instances. This is a measurable low-end-device risk, not yet a confirmed leak. Next pass should prototype a bounded reusable streaming track or a single mixer/queue, add concurrency/lifecycle tests, and benchmark latency, CPU, allocations and audio underruns before replacing the current path.
+
+### Network validation
+
+- `LmStudioConfig.validateBaseUrl` requires explicit opt-in for HTTP and validates IPv4 private/loopback ranges, but its current private-host helper does not recognize IPv6 ULA/link-local ranges. Add explicit IPv6 parsing and tests only if private IPv6 LAN endpoints are a supported requirement.
+- `HttpMultimediaGeneratorProvider` rejects redirects and limits request/response sizes; retain these protections.
+- RUN55 Android `base-config cleartextTrafficPermitted="true"` is platform-wide. It is a compatibility trade-off, not a private-network host allowlist; do not promote it to main without an explicit security review.
+
+### Import and persistence
+
+- `SaveImportGuard` already bounds raw import size, JSON nesting, world ID-list counts and selected numeric fields.
+- Follow-up audit must cover top-level counters, world-state list normalization, save-slot/payload identity consistency, touch-control persisted ranges and recovery behavior after corrupt preferences.
+- Never change save schema or migration semantics without compatibility fixtures for every supported version.
+
 ## 5. Repository inventory and duplicate review
 
 A recursive Git tree inventory was inspected at the RUN54 base commit `e44f478eff4e7e67db396d9de42c6bf3c442bbb5`:
