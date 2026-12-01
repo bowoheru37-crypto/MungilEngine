@@ -1,0 +1,198 @@
+# MUNGIL Engine — Unified Development Roadmap
+
+**Status:** Active plan; implementation must be evidence-driven  
+**Plan date:** 1 December 2026 (Asia/Jakarta)  
+**Repository:** https://github.com/bowoheru37-crypto/MungilEngine
+
+## 1. Purpose and non-negotiable constraints
+
+This document is the single planning entry point for the next development cycle. It consolidates the foundation-first roadmap with the RUN51 native-core baseline, merged RUN52 AABB geometry, and merged Android hardening PR #31. It does not replace historical RUN documents or claim that proposed work is already implemented.
+
+Primary goals: correctness, stability, low memory/CPU/GPU use, fast startup and interaction, predictable behavior, accessible/minimal UI, offline capability, and maintainability.
+
+Constraints:
+- Preserve existing user-facing behavior and save compatibility unless a versioned migration is tested.
+- Keep `main` untouched during audit and hardening; work on a dedicated branch and integrate through reviewed PRs.
+- Do not merge branches based on RUN numbers or names alone. Compare commits, inspect patches, tests, and source provenance.
+- Do not delete ZIP/RAR archives, extracted files, assets, documentation, or branches until hashes, references, uniqueness, licensing, and provenance are checked.
+- Do not add dependencies, Gradle modules, services, abstractions, or generated artifacts without a measured reason.
+- Treat Android/native, portable C99, and the historical Web/Studio workspace as distinct source streams until an explicit integration contract proves otherwise.
+- A single-file HTML runtime is a release artifact, not the canonical source format. Build it from maintained source and verify it in browsers.
+
+## 2. Verified repository baseline
+
+Audit snapshot: `main` at `852f214e6cecd4b42945cb66de9bfcf05d13ca70` (RUN51 + RUN52 and merged PR #31).
+
+Verified from repository tree and current files:
+- Android app: Kotlin, Jetpack Compose, one Gradle application module, compile/target SDK 36, min SDK 24, Java 17.
+- Main Android source currently places engine implementation under `app/src/main/java/com/example/engine` and UI under `com/example/ui`; unit tests exist under `app/src/test`.
+- RUN52 AABB geometry was merged via PR #32 after seven commits of review; GCC/Clang portable-core CI and Android CI passed.
+- Portable C99 core exists under `portable-core/` with public header, implementation, CMake build, regression tests, and GCC/Clang CI with sanitizers.
+- The portable C99 core is not yet wired into the Android Gradle build or app runtime; treat it as an independently tested library until integration is designed and verified.
+- `settings.gradle.kts` currently includes only `:app`; avoid introducing a separate Gradle module unless integration requires it.
+- Existing CI runs Android JVM unit tests and debug/release APK assembly; portable-core CI separately builds and tests GCC/Clang.
+- Existing docs include RUN31–RUN51 work. README's RUN29/RUN30 integration section is stale relative to the RUN51 mainline and must be reconciled.
+- Repository tree contains a large `archive-import/` snapshot and several large binary assets. Repository metadata reports approximately 155,559 KB. Do not remove these by assumption.
+- The Android hardening candidate `fix/bytecode-compiler-hardening` was subsequently merged by PR #31 into main at `b3987e6482d9336e7a4b7305165dd043699f532f`. The historical Web/Studio workspace remains a separate source stream.
+
+Known release blockers from the RUN51 audit:
+- Three Vercel status contexts were blocked by external build-rate-limit/quota errors.
+- Android hardening PR #31 and RUN52 geometry PR #32 are merged; verify follow-up regressions on the current mainline.
+- No verified standalone HTML/WASM build or physical-device performance evidence is recorded in the baseline audit.
+
+## 3. Architecture principles
+
+1. One source of truth per maintained subsystem.
+2. Modular source organization, but avoid unnecessary Gradle/module fragmentation.
+3. UI -> application workflow -> domain contracts -> engine runtime -> platform adapters.
+4. Deterministic simulation/rendering must not wait for network or model inference.
+5. Offline deterministic AI remains functional without model weights or network access.
+6. Every expensive operation has bounded time, memory, bytes, concurrency, queue depth, and cancellation.
+7. Every acquired resource has an owner and deterministic cleanup path.
+8. All imported files, saves, bytecode, model output, and network responses are untrusted.
+9. Version file formats and test migration/backward compatibility.
+10. Measure before optimizing; retain changes only when correctness and performance improve.
+11. Optional backends are capability-probed and never falsely reported as READY.
+12. Record license and provenance for third-party code, models, datasets, fonts, sounds, and 2D/3D assets.
+
+## 4. Ordered work packages
+
+### P0 — Repository reconciliation and baseline
+- Refresh repository metadata, main HEAD, open PRs, branch list, CI runs, and deployment statuses.
+- Compare all candidate branches against main; classify merged, unmerged, stale, duplicate, and unique work.
+- Review RUN51 audit and addendum against current GitHub state.
+- Inventory tracked paths by extension, size, hash, ownership, source stream, and references.
+- Identify build inputs vs historical archives, generated outputs, binary assets, and documentation.
+- Record reproducible baseline: build/test status, APK sizes, source tree size, startup, memory, frame pacing, and device matrix.
+- Do not perform destructive cleanup during inventory.
+
+**Gate:** a verified source-of-truth map, branch reconciliation table, dependency/asset inventory, and baseline evidence.
+
+### P1 — Binary/data/save foundation
+- Harden C99 serialization, bounds, malformed input handling, integer conversions, checksums, and atomic deserialization.
+- Specify binary format version, byte order, field widths, limits, and compatibility rules.
+- Review Kotlin save/import guards, editor buffers, bytecode operands, RLE/MPAK decompression, and file import.
+- Add malformed-input, boundary, property, fuzz, and golden-fixture tests.
+- Ensure failures leave previously valid state unchanged.
+
+**Gate:** all unit tests pass; malformed data rejected; no partial state mutation; bounded memory/time.
+
+### P2 — Core lifecycle and task/resource ownership
+- Establish explicit lifecycle owners for scene, renderer, audio, ViewModel, background work, and provider sessions.
+- Centralize cancellation and cleanup; avoid duplicate timers, frame loops, listeners, workers, and callbacks.
+- Bound queues and concurrency; define timeout, retry, backoff, and terminal states.
+- Add idempotent start/stop/close behavior and lifecycle stress tests.
+
+**Gate:** no orphan tasks/resources in tested lifecycle transitions; bounded queues; cancellation and restart tests pass.
+
+### P3 — Runtime, simulation, and rendering
+- Keep fixed-step simulation deterministic and bounded; render interpolation must not mutate simulation state.
+- Validate transform spaces, collision ordering, overflow behavior, deterministic seeds, and replay fixtures.
+- Preserve Canvas/software path as low-capability fallback; optional GPU paths require capability detection and graceful recovery.
+- Handle WebGL context loss and Android background/foreground transitions.
+- Bound catch-up work and avoid allocation-heavy hot loops.
+- Profile before pooling or adding complex schedulers.
+
+**Gate:** deterministic replay, lifecycle stress, frame pacing, context-loss recovery, and low-end-device tests.
+
+### P4 — Unified AI and game-generation pipeline
+- Reconcile Tier 0 prompt parser, RUN32 prompt intelligence, planner, generator, validators, local LLM adapter, and MCP.
+- Define stable request/result/error contracts and capability discovery.
+- Keep local deterministic flow available offline; external inference is optional and explicit.
+- Add confidence/ambiguity handling, cancellation, timeout, bounded queue, safe output validation, and recovery.
+- Ensure generated output is runnable and passes project/runtime validation.
+
+**Gate:** end-to-end prompt-to-playable acceptance scenarios pass offline; unavailable providers do not break core.
+
+### P5 — Subsystem integration
+- Align scene/entity, physics, input, scripting/VM, asset, audio, animation, serialization, and export contracts.
+- Integrate portable C99 core only behind a deliberate adapter and ABI/ownership plan; do not duplicate existing Kotlin behavior without benchmark evidence.
+- Reuse assets and project metadata; avoid multiple competing caches and serializers.
+- Keep existing public constructors, project files, and save formats compatible where practical.
+
+**Gate:** integration tests and migration fixtures pass; no duplicated source of truth.
+
+### P6 — Security, compatibility, and supply chain
+- Validate HTML/DOM sinks, imported paths, archive traversal, compression ratios, file sizes, bytecode, and untrusted provider outputs.
+- Review permissions, secrets, network cleartext, redirects, and local-loopback access.
+- Add license/provenance inventory and dependency verification only after inspecting actual dependency graph.
+- Test Android API 24 minimum, target SDK 36 behavior, supported browsers, WebGL/software fallback, and offline operation.
+
+**Gate:** no unresolved critical/high severity findings; compatibility matrix documented.
+
+### P7 — UX and accessibility
+- Preserve established visual identity and navigation.
+- Fix state inconsistencies, duplicate actions, stale status, touch target sizing, focus, contrast, localization, and error feedback.
+- Reduce unnecessary recomposition and retained UI state.
+- Ensure status labels represent actual capability/availability.
+
+**Gate:** core workflows pass UI tests and manual touch/accessibility review.
+
+### P8 — Performance and footprint
+- Benchmark startup, interaction latency, frame-time percentiles, memory peak/steady state, CPU, GPU, battery/thermal, APK size, and repository/artifact size.
+- Use device-tier budgets and adaptive quality; do not promise a universal FPS.
+- Optimize assets by reference/reuse and measured compression; remove only proven redundant artifacts.
+- Keep build caches, temporary output, and generated artifacts out of canonical source.
+- Track before/after metrics for every optimization.
+
+**Gate:** no regression in correctness; measured improvement in target metrics; footprint increase justified or reduced.
+
+### P9 — Release and packaging
+- Reconcile Android and Web/Studio provenance.
+- Verify signing configuration, reproducible build, CI artifacts, checksums, and release notes.
+- For genuine standalone HTML: pin Emscripten/toolchain, define browser host, bounded WASM memory, no-network behavior, and browser smoke tests. Do not label source preview as executable runtime.
+- Produce deterministic packages with manifest and SHA-256 only after source selection is explicit.
+
+**Gate:** CI pass, regression pass, device/browser smoke tests, artifact hashes, release provenance, and known limitations published.
+
+## 5. RUN workflow and merge policy
+
+Every RUN must follow:
+1. Pre-run status and baseline check.
+2. Research and smallest viable design.
+3. One cohesive implementation slice.
+4. Unit/static/integration tests.
+5. Performance and footprint comparison where relevant.
+6. Regression and compatibility checks.
+7. Source integration and safe cleanup.
+8. Commit with evidence, status, and remaining risks.
+
+Status:
+- **PASS:** required checks pass and no critical regression.
+- **CONDITIONAL:** only documented noncritical gaps remain; no foundation/data-integrity failure.
+- **FAIL:** build/test failure, data loss/corruption, critical regression, or unbounded resource issue.
+
+Do not merge a FAIL result. Keep feature branches until PR merge and mainline CI pass. Use Git history/tags for provenance rather than copying full snapshots into the active workspace.
+
+## 6. Initial acceptance metrics
+
+Targets are engineering goals, not claims about current measured performance:
+- Required unit/integration test suites: 100% pass.
+- No known critical crash, data-loss, or security regression in tested scenarios.
+- No unbounded queue or unowned long-lived resource.
+- 30–60 FPS only where supported by device capability; report frame-time percentiles and device class.
+- No unexplained growth in steady-state memory during soak tests.
+- No increase in dependencies or workspace footprint without a recorded justification.
+- Offline core workflows remain functional.
+- Export formats pass round-trip and browser/device smoke tests.
+
+## 7. Reference standards
+
+- Android architecture: https://developer.android.com/topic/architecture
+- Android modularization: https://developer.android.com/topic/modularization
+- Android performance: https://developer.android.com/topic/performance
+- Android testing: https://developer.android.com/training/testing
+- Android Baseline Profiles: https://developer.android.com/topic/performance/baselineprofiles/overview
+- MDN WebGL best practices: https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices
+- WebGL context loss: https://wikis.khronos.org/webgl/HandlingContextLost
+- Page Visibility API: https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API
+- OWASP DOM XSS prevention: https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html
+- CMake testing: https://cmake.org/cmake/help/latest/manual/ctest.1.html
+
+Re-check vendor documentation when implementation begins; pin toolchain versions and record the date/version used.
+
+## 8. Current execution status
+
+This plan is saved as the active roadmap. The first implementation slice is RUN53 foundation hardening on branch `codex/run53-foundation-hardening-v2`, based on the merged RUN52 mainline: improve portable-core malformed-save regression coverage, correct MCP capability status, and bound MCP scene-entity insertion with unique IDs, and cap active simulation projectiles, bound persisted project metadata, and move settings side effects after successful state commits. No new dependencies or public save-format changes are introduced. The source audit and branch reconciliation continue before broader refactors or destructive cleanup.
+
+See `docs/FOUNDATION_AUDIT_RUN53.md` for findings and the exact scope of the first patch.
