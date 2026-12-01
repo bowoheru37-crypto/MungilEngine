@@ -27,3 +27,12 @@ if(MUNGIL_ENABLE_SANITIZERS AND NOT MSVC)
   target_link_options(mungil_core_tests PRIVATE -fsanitize=address,undefined)
  endif()
 endif()
+
+
+option(MUNGIL_BUILD_BENCHMARKS "Build research-only broad-phase benchmarks" OFF)
+if(MUNGIL_BUILD_BENCHMARKS)
+ add_executable(mungil_broadphase_benchmark benchmarks/broadphase_benchmark.c)
+ if(NOT MSVC)
+  target_compile_options(mungil_broadphase_benchmark PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+ endif()
+endif()
