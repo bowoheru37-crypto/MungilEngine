@@ -2,12 +2,12 @@
 
 **Date:** 1 December 2026 (Asia/Jakarta)  
 **Base:** `main` at `ab5343d97eb99e9337d848fbc1b629b2c1de062d`  
-**Working branch:** `codex/run53-foundation-hardening-v2`  
+**Working branch:** `codex/run53-foundation-hardening-mainline`  
 **Scope:** source-level inspection and portable C99 save-format regression coverage.
 
 ## Verified findings
 
-1. The native-core baseline is RUN51/RUN52, not RUN30. Main includes Android hardening PR #31 and AABB geometry PR #32 at `852f214e6cecd4b42945cb66de9bfcf05d13ca70`. The repository contains later RUN31–RUN52 work and a RUN51 project-status audit.
+1. The native-core baseline is RUN51/RUN52, not RUN30. The original RUN53 audit was based on `852f214e6cecd4b42945cb66de9bfcf05d13ca70`; this revalidation branch is based on current main after PR #37 and PR #39. The repository contains later RUN31–RUN52 work and a RUN51 project-status audit.
 2. The Android app is a single Gradle module (`:app`) using Kotlin/Compose. Existing tests are JVM unit tests; Android CI runs unit tests and assembles debug and optimized release APKs.
 3. The portable C99 core has a separate CMake build and GCC/Clang CI with AddressSanitizer and UndefinedBehaviorSanitizer enabled. It is not currently connected to the Android Gradle build or runtime.
 4. The C99 save format uses a 20-byte header and fixed 24-byte records. Deserialization checks magic/version, count, payload length, exact total length, CRC, duplicate/out-of-range indices, nonzero generations, and reserved record bits before mutating the destination world.
@@ -45,3 +45,7 @@ No public API, serialized format, runtime behavior, dependency, or Gradle module
 - Reconcile stale README status with RUN51 mainline.
 - Inspect full Android and portable-core source, dependency graph, archive manifest, asset references, and deployment configuration.
 - Do not merge candidate branches or delete archives/assets during this slice.
+
+## Current-main revalidation note
+
+This branch was ported onto `main` after RUN52 exact-size save serialization/AABB property coverage (PR #37) and the opt-in RUN54 broad-phase research benchmark (PR #39). Its portable-core test additions preserve the current `aabb_properties()` coverage and now test the exact required save buffer size plus one-byte-short rejection. The original stale branch is not used as the merge base.
