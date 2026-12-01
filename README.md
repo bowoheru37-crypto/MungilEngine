@@ -2,9 +2,9 @@
 
 > **Current development boundary (1 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
 >
-> - **Mainline:** RUN51 portable C99 core and RUN52 AABB geometry are merged; Android hardening from PR #31 is also merged.
-> - **RUN52:** allocation-free AABB validation, overlap, point containment and saturating translation are integrated in `main` via PR #32.
-> - **Scope:** RUN52 did not change Android/Gradle/Compose/APK code, RUN32 workspace files, UI, or platform-owned runtime scripts.
+> - **Mainline:** RUN51 portable C99 core, RUN52 AABB geometry, and RUN54 broad-phase benchmark/reference audit are merged; Android bytecode, storage, audio and save-import hardening from PR #31 is also merged.
+> - **Current hardening candidate:** RUN56 is isolated on `stabilization/run56-foundation-hardening`; it is not merged or release-ready.
+> - **Scope boundary:** Android/native and portable C99 remain separate from the historical Web/Studio workspace. No binary, archive or asset cleanup is performed without provenance and hash review.
 > - **Not yet verified:** standalone HTML/WASM export, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition.
 > - **Research policy:** RUN48/RUN49 inventories are discovery shortlists, not proof that all candidate repositories were cloned, licensed, audited, benchmarked or integrated.
 >
@@ -29,8 +29,8 @@ gradle :app:testDebugUnitTest
 
 ## Current project status
 
-- Mainline baseline: RUN51 portable C99 core, with Android hardening from PR #31 merged into `main`.
-- RUN52 AABB collision geometry was merged into `main` via [PR #32](https://github.com/bowoheru37-crypto/MungilEngine/pull/32) after GCC/Clang sanitizer CI and Android CI passed.
+- Mainline baseline: RUN51 portable C99 core, RUN52 AABB collision geometry and RUN54 broad-phase benchmark/reference audit are merged into `main`.
+- Android bytecode, editor storage, audio-buffer and save-import hardening from PR #31 is merged. RUN53 resource-bound/save hardening is being revalidated on the RUN56 candidate branch.
 - Android: Kotlin + Jetpack Compose app in the `:app` Gradle module. CI runs JVM unit tests and assembles debug and optimized release APKs. Assembly success alone is not proof of a signed production release or physical-device compatibility.
 - Portable core: C99 library under `portable-core/`, built and tested independently with GCC and Clang, including AddressSanitizer and UndefinedBehaviorSanitizer. It is not yet integrated into the Android app runtime.
 - Browser export: a verified standalone HTML/WASM runtime is not yet part of the release artifacts. The portable C source must be compiled for WebAssembly and tested in a browser before such an artifact can be claimed.
