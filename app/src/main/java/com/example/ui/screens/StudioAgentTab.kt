@@ -145,7 +145,7 @@ fun StudioAgentTab(
                             }
                             Button(
                                 onClick = {
-                                    val spec = AiMcpAgent.buildWizardGameSpec(wizName, wizGenre, "Bowo", wizHero, wizPreset, "Desa Fajar", 3, 4, wizAi, wizDiff, 90)
+                                    val spec = AiMcpAgent.buildWizardGameSpec(wizName, wizGenre, "Bowo", wizHero, wizPreset, "Desa Fajar", 3, 4, wizAi, wizDiff, 90, state.myWizardGames.map { it.id })
                                     val next = listOf(spec) + state.myWizardGames
                                     viewModel.updateSettings { it.copy(myWizardGames = next) }
                                     viewModel.playWizardGame(spec)
@@ -193,7 +193,7 @@ fun StudioAgentTab(
                 item {
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Local Offline MCP Hub (16 Tools)", style = MaterialTheme.typography.titleMedium)
+                            Text("Local Offline MCP Hub (${AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size} Ready / ${AiMcpAgent.LOCAL_MCP_TOOLS.size - AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size} Planned)", style = MaterialTheme.typography.titleMedium)
                             state.mcpLogs.take(5).forEach { log ->
                                 Text(log, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                             }
