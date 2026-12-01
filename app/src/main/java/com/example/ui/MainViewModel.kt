@@ -65,6 +65,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val storage = StorageRepository(application)
     val assetManager = AssetManager(2_097_152)
 
+    private val settingsUpdateLock = Any()
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
 
@@ -350,7 +351,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** The transform must be side-effect-free because compare-and-set may retry it. */
-    fun updateSettings(transform: (AppUiState) -> AppUiState) {
+    fun updateSettings(transform: (AppUiState) -> AppUiState) = synchronized(settingsUpdateLock) {
         while (true) {
             val current = _state.value
             val requested = transform(current)
@@ -360,13 +361,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             if (!_state.compareAndSet(current, next)) continue
 
-            // Persist and apply side effects only after the state transition commits.
+            // Serialize commit and persistence so concurrent settings calls cannot write stale state last.
             if (next.touchConfig != current.touchConfig) storage.saveTouchConfig(next.touchConfig)
             if (next.auth != current.auth) storage.saveAuthProfile(next.auth)
             if (next.eventRules != current.eventRules) storage.saveEventRules(next.eventRules)
             if (next.myWizardGames != current.myWizardGames) storage.saveWizardGames(next.myWizardGames)
             if (next.muted != current.muted) SoundEngine.setMuted(next.muted)
-            return
+            return@synchronized
         }
     }
 
