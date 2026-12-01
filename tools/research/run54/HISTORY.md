@@ -9,3 +9,6 @@
 - Opened draft PR #37 for the RUN52 exact-size serialization/property-test port; GCC and Clang checks passed, Android CI remained in progress at the latest check.
 - Opened draft PR #38 for the RUN54 benchmark harness; GCC and Clang checks passed, Android CI and dependency submission remained in progress at the latest check.
 - PR #35 remains open but its exact-size work is superseded by the current-main port in PR #37; PR #34 remains an older, divergent RUN53 branch requiring synchronization and fresh CI.
+
+- PR #39 merged the research-only broad-phase benchmark after GCC, Clang and Android checks passed; benchmark CI explicitly compiles and runs the optional target with sanitizer instrumentation.
+- PR #40's prior branch conflicted after PR #39 changed RUN54 history; documentation has been re-ported onto the updated mainline without dropping benchmark history.
