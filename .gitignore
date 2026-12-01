@@ -10,3 +10,9 @@ local.properties
 *.log
 .env*
 !.env.example
+# New workspace archives and model assets belong in Releases or Git LFS.
+# Existing tracked files are intentionally preserved until individually audited.
+/*.zip
+/*.rar
+/*.7z
+/*.glb

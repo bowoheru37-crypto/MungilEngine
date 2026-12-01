@@ -53,6 +53,30 @@ jobs:
       - name: Assemble optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
+      - name: Report APK sizes
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/*/*.apk)
+          if (( ${#apks[@]} == 0 )); then
+            echo "No APK artifacts were produced." >&2
+            exit 1
+          fi
+          {
+            echo "### APK sizes (compressed, per variant)"
+            for f in "${apks[@]}"; do
+              printf -- "- %s: %s bytes\n" "$f" "$(stat -c %s "$f")"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload R8 mapping (needed to retrace release crashes)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mungil-engine-release-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
