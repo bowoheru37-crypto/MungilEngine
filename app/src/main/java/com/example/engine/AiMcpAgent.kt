@@ -49,6 +49,9 @@ object AiMcpAgent {
 
     fun isToolImplemented(toolId: String): Boolean = toolId in IMPLEMENTED_MCP_TOOL_IDS
 
+    fun mcpStatusSummary(): String =
+        "${IMPLEMENTED_MCP_TOOL_IDS.size}/${LOCAL_MCP_TOOLS.size} tools implemented; remaining tools are planned and disabled."
+
     fun analyzeGamePrompt(prompt: String): Pair<GameSpec, List<TaskNode>> {
         val spec = localAiCore.parsePrompt(prompt)
         return spec to localAiCore.plan(spec)
@@ -93,7 +96,7 @@ object AiMcpAgent {
     )
 
     val LOCAL_MCP_TOOLS: List<McpToolSpec> = listOf(
-        McpToolSpec("list_tools", "list_tools", "Tampilkan daftar seluruh 16 tool MCP lokal aktif.", "{}"),
+        McpToolSpec("list_tools", "list_tools", "Tampilkan 16 tool MCP lokal beserta status READY dan PLANNED.", "{}"),
         McpToolSpec("explain_engine", "explain_engine", "Jelaskan layer arsitektur, Zero-GC, atau 15Hz AI.", "{ topic: \"gc\" }"),
         McpToolSpec("guide_player", "guide_player", "Beri panduan langkah tutorial & hint HP/stuck.", "{ step: 1 }"),
         McpToolSpec("create_game", "create_game", "Buat game baru dari Wizard dan simpan ke Koleksi.", "{ genre: \"Arena\" }"),
@@ -128,19 +131,20 @@ object AiMcpAgent {
         items: Int,
         aiMode: String,
         difficulty: String,
-        durationSec: Int
+        durationSec: Int,
+        existingIds: Collection<String> = emptyList()
     ): WizardGameSpec = WizardGameSpec(
-        id = "game_${System.currentTimeMillis().toString(36)}",
-        name = name.trim().ifBlank { "$genre Qolbu" },
-        genre = genre,
-        sprite = sprite.ifBlank { "Bowo Guardian" },
-        characterName = characterName.trim().ifBlank { "Bowo" },
-        preset = preset,
-        map = map,
+        id = ProjectDataBounds.createUniqueId("game", existingIds),
+        name = name.trim().take(80).ifBlank { "${genre.take(48)} Qolbu" },
+        genre = genre.take(48),
+        sprite = sprite.take(80).ifBlank { "Bowo Guardian" },
+        characterName = characterName.trim().take(80).ifBlank { "Bowo" },
+        preset = preset.take(48),
+        map = map.take(80),
         enemies = enemies.coerceIn(1, 6),
         items = items.coerceIn(2, 6),
-        aiMode = aiMode,
-        difficulty = difficulty,
+        aiMode = aiMode.take(24),
+        difficulty = difficulty.take(24),
         durationSec = durationSec.coerceIn(30, 300),
         createdAt = "2026-11-25T00:00:00Z"
     )
