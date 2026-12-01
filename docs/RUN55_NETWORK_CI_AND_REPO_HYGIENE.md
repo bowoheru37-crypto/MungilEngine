@@ -21,11 +21,11 @@ No existing archive, model, imported source, or historical run was removed or re
 
 ## Validation
 
-- Uploaded `mungil-core-v7.1` Node suite: 11/11 passed in the isolated archive test.
+- Uploaded `mungil-core-v7.1` Node suite: 13/13 passed after fixing timestamp-zero sentinels for the frame clock and low-FPS dwell timer. The standalone core remains outside the Android Gradle source tree pending an explicit integration target.
 - XML/YAML are structurally reviewed; GitHub Actions will perform Android JVM tests and debug/release assembly on this branch.
 - Release mapping upload is configured to fail the job if R8 mapping is unexpectedly absent.
 - Physical-device verification of LM Studio HTTP over a private LAN remains required; no device test is claimed here.
 
 ## Deferred item
 
-The standalone `mungil-core-v7.1.js` and its Node tests are not wired into the current Android Gradle source tree. They must not be copied into an arbitrary app path. Its timestamp-zero initialization edge case should be corrected and tested before choosing an integration target.
+The standalone `mungil-core-v7.1.js` and its Node tests are not wired into the current Android Gradle source tree. Timestamp-zero frame initialization and low-FPS dwell handling have been corrected and regression-tested in the reviewed standalone artifact. Integration remains deferred until its owning runtime and call sites are identified; it must not be copied into an arbitrary app path.
