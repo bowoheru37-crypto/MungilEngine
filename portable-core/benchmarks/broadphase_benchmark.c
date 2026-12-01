@@ -74,7 +74,7 @@ int main(void){
  puts("distribution,overlaps,sap_candidates,grid_candidates,sap_ms,grid_ms");
  for(mode=0;mode<4;++mode){Box b[ITEM_COUNT];unsigned char sap_pairs[ITEM_COUNT][ITEM_COUNT],grid_pairs[ITEM_COUNT][ITEM_COUNT];Metrics sap,grid;generate(b,mode);sap=benchmark(b,0,sap_pairs);grid=benchmark(b,1,grid_pairs);
   printf("%s,%u,%u,%u,%.3f,%.3f\n",names[mode],sap.overlaps,sap.candidates,grid.candidates,sap.milliseconds,grid.milliseconds);
-  for(i=0;i<ITEM_COUNT;++i)for(j=i+1;j<ITEM_COUNT;++j)if(overlaps(&b[i],&b[j])&&(!sap_pairs[i][j]||!grid_pairs[i][j])){fprintf(stderr,"false-negative candidate: %s pair %u,%u\\n",names[mode],i,j);return 4;}
+  for(i=0;i<ITEM_COUNT;++i)for(j=i+1;j<ITEM_COUNT;++j)if(overlaps(&b[i],&b[j])&&(!sap_pairs[i][j]||!grid_pairs[i][j])){fprintf(stderr,"false-negative candidate: %s pair %u,%u\n",names[mode],i,j);return 4;}
  }
  return 0;
 }
