@@ -161,4 +161,78 @@ class EngineRulesTest {
         assertFalse(excessiveDepth.accepted)
     }
 
+
+    @Test
+    fun `scene entity insertion rejects duplicates and enforces hard capacity`() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        assertNull(SceneHierarchy.appendEntity(base, base.first()))
+
+        val unique = base.first().copy(id = SceneHierarchy.createUniqueId("test", base))
+        val expanded = SceneHierarchy.appendEntity(base, unique)
+        assertNotNull(expanded)
+        assertEquals(base.size + 1, expanded!!.size)
+
+        val full = List(SceneHierarchy.MAX_SCENE_ENTITIES) { index ->
+            base.first().copy(id = "entity_$index")
+        }
+        assertNull(SceneHierarchy.appendEntity(full, base.first().copy(id = "overflow")))
+
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            full,
+            listOf("entity_0", "entity_1")
+        )
+        assertNull(containerId)
+        assertEquals(full, grouped)
+    }
+
+    @Test
+    fun `shooter projectile population remains within fixed budget`() {
+        val world = GameSimulation.createLevelWorld(1, genreId = "shooter")
+        repeat(GameSimulation.MAX_PROJECTILES - 1) { index ->
+            world.projectiles.add(
+                SimProjectile(
+                    id = 10_000 + index,
+                    x = 2_000f + index,
+                    y = 2_000f,
+                    vx = 0f,
+                    vy = 0f,
+                    fromPlayer = true,
+                    damage = 1,
+                    life = 10f
+                )
+            )
+        }
+
+        GameSimulation.stepGameWorld(world, SimInput(attackPressed = true), 0.001f, SimConfig())
+        assertEquals(GameSimulation.MAX_PROJECTILES, world.projectiles.size)
+
+        world.player.attackCooldown = 0f
+        GameSimulation.stepGameWorld(world, SimInput(attackPressed = true), 0.001f, SimConfig())
+        assertEquals(GameSimulation.MAX_PROJECTILES, world.projectiles.size)
+    }
+
+    @Test
+    fun `project metadata bounds deduplicate and cap persisted collections`() {
+        val rules = (0 until 80).map { index ->
+            EventRuleSpec("rule_$index", "enemy_defeated", "heal_10", true)
+        } + EventRuleSpec("rule_0", "shard_collect", "score_100", false)
+        val boundedRules = ProjectDataBounds.normalizeEventRules(rules)
+        assertEquals(ProjectDataBounds.MAX_EVENT_RULES, boundedRules.size)
+        assertEquals("rule_0", boundedRules.first().id)
+
+        val starter = AiMcpAgent.STARTER_WIZARD_GAMES.first()
+        val games = (0 until 80).map { index ->
+            starter.copy(id = "game_$index", name = "Game $index")
+        }
+        val boundedGames = ProjectDataBounds.normalizeWizardGames(games)
+        assertEquals(ProjectDataBounds.MAX_WIZARD_GAMES, boundedGames.size)
+        assertEquals("game_0", boundedGames.first().id)
+
+        val ids = setOf("rule_reserved")
+        val generatedA = ProjectDataBounds.createUniqueId("rule", ids)
+        val generatedB = ProjectDataBounds.createUniqueId("rule", ids + generatedA)
+        assertFalse(generatedA in ids)
+        assertFalse(generatedB in ids)
+        assertNotEquals(generatedA, generatedB)
+    }
 }
