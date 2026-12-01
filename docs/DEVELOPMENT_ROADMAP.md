@@ -21,7 +21,7 @@ Constraints:
 
 ## 2. Verified repository baseline
 
-Audit snapshot: `main` at `852f214e6cecd4b42945cb66de9bfcf05d13ca70` (RUN51 + RUN52 and merged PR #31).
+Historical audit snapshot: `852f214e6cecd4b42945cb66de9bfcf05d13ca70`. Current baseline is `main` after PR #37 (RUN52 serializer/AABB tests) and PR #39 (RUN54 research benchmark); re-check live `main` before acting on this roadmap.
 
 Verified from repository tree and current files:
 - Android app: Kotlin, Jetpack Compose, one Gradle application module, compile/target SDK 36, min SDK 24, Java 17.
