@@ -49,6 +49,9 @@ object AiMcpAgent {
 
     fun isToolImplemented(toolId: String): Boolean = toolId in IMPLEMENTED_MCP_TOOL_IDS
 
+    fun mcpStatusSummary(): String =
+        "${IMPLEMENTED_MCP_TOOL_IDS.size}/${LOCAL_MCP_TOOLS.size} tools implemented; remaining tools are planned and disabled."
+
     fun analyzeGamePrompt(prompt: String): Pair<GameSpec, List<TaskNode>> {
         val spec = localAiCore.parsePrompt(prompt)
         return spec to localAiCore.plan(spec)
@@ -84,7 +87,7 @@ object AiMcpAgent {
         QolbuEngineTopic("group", "Group Entities & Container", "Parent-child hierarchy dengan keep-world math.", "Move/Scale/Rotate Container menggerakkan seluruh child secara proporsional.", StudioTab.SCENE),
         QolbuEngineTopic("collision", "Collision Shape Editor", "Box, Circle, dan Polygon interaktif dengan deteksi overlap real-time.", "Menampilkan status Aman, Dekat <8px, atau Overlap + kedalaman penetrasi px.", StudioTab.SCENE),
         QolbuEngineTopic("ai15hz", "15Hz Eco AI Decimation", "AI berpikir tiap 2 frame pada tier Eco — hemat 50% CPU & baterai.", "Fisika & render tetap halus 30/60 FPS, sementara evaluasi Utility AI/FSM dijalankan di 15Hz.", StudioTab.ARENA),
-        QolbuEngineTopic("mcp", "Local MCP Hub (16 Tools)", "Protokol Client -> Server -> Editor Bridge lokal tanpa API key.", "Menghubungkan agen Qolbu langsung ke Scene, Generator, Lab, Arena AI, dan Export.", StudioTab.AGENT),
+        QolbuEngineTopic("mcp", "Local MCP Hub (${IMPLEMENTED_MCP_TOOL_IDS.size} Ready / ${LOCAL_MCP_TOOLS.size - IMPLEMENTED_MCP_TOOL_IDS.size} Planned)", "Protokol Client -> Server -> Editor Bridge lokal tanpa API key.", "Menghubungkan agen Qolbu ke handler lokal yang tersedia; tool yang belum diimplementasikan tetap dinonaktifkan.", StudioTab.AGENT),
         QolbuEngineTopic("fsm", "Table-Driven FSM + Spring", "8 pose karakter + 2-bone damped spring untuk jubah Bowo.", "Menggantikan if/else panjang dengan tabel prioritas + pegas ringan.", StudioTab.ART),
         QolbuEngineTopic("security", "IsValidMove Security Guard", "Tolak koordinat NaN/Infinity dan clamp speed-hack teleportasi.", "Berjalan di kernel simulasi utama dan Qolbu Arena AI sebelum resolusi batas dunia.", StudioTab.LAB),
         QolbuEngineTopic("audio", "AudioTrack Synth Pool", "Musik 3-channel chiptune & spatial pan SFX 0 KB aset eksternal.", "Otomatis suspend saat aplikasi background dan meredupkan BGM saat efek pukul aktif.", StudioTab.GENERATORS),
@@ -93,7 +96,7 @@ object AiMcpAgent {
     )
 
     val LOCAL_MCP_TOOLS: List<McpToolSpec> = listOf(
-        McpToolSpec("list_tools", "list_tools", "Tampilkan daftar seluruh 16 tool MCP lokal aktif.", "{}"),
+        McpToolSpec("list_tools", "list_tools", "Tampilkan 16 tool MCP lokal beserta status READY dan PLANNED.", "{}"),
         McpToolSpec("explain_engine", "explain_engine", "Jelaskan layer arsitektur, Zero-GC, atau 15Hz AI.", "{ topic: \"gc\" }"),
         McpToolSpec("guide_player", "guide_player", "Beri panduan langkah tutorial & hint HP/stuck.", "{ step: 1 }"),
         McpToolSpec("create_game", "create_game", "Buat game baru dari Wizard dan simpan ke Koleksi.", "{ genre: \"Arena\" }"),
@@ -128,21 +131,22 @@ object AiMcpAgent {
         items: Int,
         aiMode: String,
         difficulty: String,
-        durationSec: Int
+        durationSec: Int,
+        existingIds: Collection<String> = emptyList()
     ): WizardGameSpec = WizardGameSpec(
-        id = "game_${System.currentTimeMillis().toString(36)}",
-        name = name.trim().ifBlank { "$genre Qolbu" },
-        genre = genre,
-        sprite = sprite.ifBlank { "Bowo Guardian" },
-        characterName = characterName.trim().ifBlank { "Bowo" },
-        preset = preset,
-        map = map,
+        id = ProjectDataBounds.createUniqueId("game", existingIds),
+        name = name.trim().take(80).ifBlank { "${genre.take(48)} Qolbu" },
+        genre = genre.take(48),
+        sprite = sprite.take(80).ifBlank { "Bowo Guardian" },
+        characterName = characterName.trim().take(80).ifBlank { "Bowo" },
+        preset = preset.take(48),
+        map = map.take(80),
         enemies = enemies.coerceIn(1, 6),
         items = items.coerceIn(2, 6),
-        aiMode = aiMode,
-        difficulty = difficulty,
+        aiMode = aiMode.take(24),
+        difficulty = difficulty.take(24),
         durationSec = durationSec.coerceIn(30, 300),
-        createdAt = "2026-11-25T00:00:00Z"
+        createdAt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
     )
 
     fun askQolbuAgent(question: String): Pair<String, StudioTab?> {
@@ -158,7 +162,7 @@ object AiMcpAgent {
             q.contains("collision") || q.contains("tabrak") || q.contains("hitbox") ->
                 "Collision Shape Editor mendukung Box, Circle, dan Polygon yang dapat digeser di kanvas dengan indikator Aman/Dekat/Overlap." to StudioTab.SCENE
             q.contains("mcp") || q.contains("tool") ->
-                "MCP Hub lokal berjalan 100% offline dengan 16 tool aktif tanpa memerlukan API key eksternal." to StudioTab.AGENT
+                "MCP Hub lokal: ${IMPLEMENTED_MCP_TOOL_IDS.size} handler tersedia; ${LOCAL_MCP_TOOLS.size - IMPLEMENTED_MCP_TOOL_IDS.size} tool masih direncanakan dan dinonaktifkan." to StudioTab.AGENT
             q.contains("ai") || q.contains("arena") || q.contains("kala") ->
                 "Qolbu Arena AI mendukung 3 mode: Solo AI (Coach directive), Co-Play (Qolbu auto-heal <40% + 1x revive), dan VS Boss Kala." to StudioTab.ARENA
             q.contains("apk") || q.contains("android") || q.contains("export") ->
