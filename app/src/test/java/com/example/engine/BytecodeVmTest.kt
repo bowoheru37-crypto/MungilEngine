@@ -103,4 +103,12 @@ class BytecodeVmTest {
         assertTrue(failure is IllegalArgumentException)
     }
 
+    @Test
+    fun emptyRlePayloadHasAValidHeaderAndRoundTrips() {
+        val packed = BytecodeVm.packRleBytes("")
+        assertEquals("MPAK7", packed.header)
+        assertEquals(5, packed.packedBytes)
+        assertEquals("", BytecodeVm.unpackRleBytes(packed.bytes))
+    }
+
 }
