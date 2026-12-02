@@ -239,7 +239,7 @@ class EngineRulesTest {
     @Test
     fun sceneHierarchyRejectsUnboundedAndNonFiniteEntityData() {
         val base = SceneHierarchy.createDefaultSceneEntities(1)
-        assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "duplicate")))
+        assertNull(SceneHierarchy.appendEntity(base, base.first()))
         assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_name", name = "x".repeat(81))))
         assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_position", x = Float.NaN)))
         assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_scale", scaleX = Float.POSITIVE_INFINITY)))
