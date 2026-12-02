@@ -1,10 +1,10 @@
 # MUNGIL RUN56 — Foundation Stabilization Audit
 
-**Date:** 1 December 2026 (UTC)  
+**Date:** 2 December 2026 (UTC)  
 **Repository:** https://github.com/bowoheru37-crypto/MungilEngine  
 **Base:** `e44f478eff4e7e67db396d9de42c6bf3c442bbb5` (RUN54 mainline)  
 **Branch:** `stabilization/run56-foundation-hardening`  
-**Status:** Merged through PR #45 after Android, GCC, Clang and Gradle checks passed. Physical-device and remaining release-gate validation are still pending.
+**Status:** Candidate in open PR #45; not merged. Latest follow-up commit: `b36da4f693994bf451b2868cd32942d8dbd3f062`. GCC, Clang and Gradle dependency-submission checks passed for this commit; Android JVM tests and APK assembly are still running. Physical-device and remaining release-gate validation are pending.
 
 ## 1. Source-of-truth boundaries
 
@@ -24,7 +24,7 @@
 
 ## 3. Changes ported onto current mainline
 
-The candidate ports the reviewed RUN53 hardening from PR #42 onto a branch created from current RUN54 main:
+The candidate ports the reviewed RUN53 hardening from PR #42 onto a branch created from the RUN54 mainline code base:
 
 1. Bound scene entities, event rules, wizard games and projectile populations.
 2. Add collision-checked IDs and normalization/size limits for persisted project metadata.
@@ -39,6 +39,9 @@ Additional RUN56 corrections:
 - Replace a fixed wizard-game creation timestamp with a current UTC timestamp.
 - Correct Qolbu MCP help text to report the actual 7 implemented handlers and 9 planned/disabled tools.
 - Add regression coverage for timestamp formatting and truthful MCP status text.
+- Preserve an intentionally empty wizard-game list instead of silently restoring starter games after restart; use starter games only when the stored JSON is absent or invalid.
+- Reject invalid nested scene grouping, keep child local transforms synchronized after direct child edits, and use absolute/non-uniform-safe collider bounds.
+- Bound packed MPAK7 input size before decompression and reject control characters in persisted wizard metadata.
 
 ## 4. Security and repository hygiene findings
 
@@ -87,18 +90,20 @@ Decision: no file was deleted or moved. Identical blobs do not prove equivalent 
 
 ## 6. Validation status
 
-
 | Check | Status |
 |---|---|
-| Existing PR #42 candidate CI | PASS on PR #42 head only |
-| RUN56 Android JVM tests | PASS — PR #45 head `bf43bd3b5e0b5c263aa90eadc81c446c61f9f108` |
-| RUN56 debug/release assembly | PASS — PR #45 head `bf43bd3b5e0b5c263aa90eadc81c446c61f9f108` |
-| RUN56 GCC/Clang sanitizer tests | PASS — PR #45 checks on `bf43bd3b5e0b5c263aa90eadc81c446c61f9f108` |
-| Kotlin strict/static analysis | PENDING |
-| Bytecode malformed-input/property tests | PASS — included in Android JVM test suite |
+| PR #45 head `b36da4f693994bf451b2868cd32942d8dbd3f062` — portable GCC | PASS |
+| PR #45 head `b36da4f693994bf451b2868cd32942d8dbd3f062` — portable Clang | PASS |
+| PR #45 head `b36da4f693994bf451b2868cd32942d8dbd3f062` — Gradle dependency submission | PASS |
+| PR #45 Android JVM tests | RUNNING at report update |
+| PR #45 debug/release APK assembly | WAITING for Android JVM tests |
+| New wizard-list, scene hierarchy and RLE regressions | Awaiting Android JVM test result |
+| Kotlin strict/static analysis | NOT CONFIGURED as a separate CI gate |
 | Storage migration and corruption tests | PENDING |
-| Network security review | PENDING |
+| Network security review / PR #43 | BLOCKED: platform-wide cleartext permission remains unmerged |
 | Physical Android / itel A70 | NOT RUN |
 | Web/Studio source mirror verification | OUT OF SCOPE for this native repository pass |
+
+No merge, physical-device benchmark, release signing, deployment, or archive cleanup is claimed.
 
 Portable C99 GCC/Clang sanitizer CI passed on the current code head. Android JVM tests and APK assembly remain pending at the time of this report update. No physical-device benchmark, release signing, deployment, or archive cleanup is claimed.
