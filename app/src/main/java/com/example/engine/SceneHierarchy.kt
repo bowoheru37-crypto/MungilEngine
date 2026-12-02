@@ -33,7 +33,16 @@ object SceneHierarchy {
         entities: List<SceneEntityNode>,
         entity: SceneEntityNode
     ): List<SceneEntityNode>? {
-        if (entities.size >= MAX_SCENE_ENTITIES || entities.any { it.id == entity.id }) return null
+        if (
+            entities.size >= MAX_SCENE_ENTITIES ||
+            entity.id.isBlank() || entity.id.length > 64 ||
+            entity.name.isBlank() || entity.name.length > 80 ||
+            entity.kind.isBlank() || entity.kind.length > 24 ||
+            !entity.x.isFinite() || !entity.y.isFinite() ||
+            !entity.scaleX.isFinite() || !entity.scaleY.isFinite() ||
+            !entity.rotationDeg.isFinite() ||
+            entities.any { it.id == entity.id }
+        ) return null
         return entities + entity
     }
 
@@ -66,7 +75,7 @@ object SceneHierarchy {
         val containerId = createUniqueId("grp", entities)
         val container = SceneEntityNode(
             id = containerId,
-            name = containerName.ifBlank { "Group Container" },
+            name = containerName.trim().take(80).ifBlank { "Group Container" },
             kind = "container",
             children = valid.map { it.id },
             x = cx,
@@ -113,11 +122,11 @@ object SceneHierarchy {
         newRotDeg: Float? = null
     ): List<SceneEntityNode> {
         val target = entities.find { it.id == id } ?: return entities
-        val tx = (newX ?: target.x).coerceIn(10f, 350f)
-        val ty = (newY ?: target.y).coerceIn(10f, 230f)
-        val tsx = (newScaleX ?: target.scaleX).coerceIn(0.4f, 2.5f)
-        val tsy = (newScaleY ?: target.scaleY).coerceIn(0.4f, 2.5f)
-        val trot = newRotDeg ?: target.rotationDeg
+        val tx = (newX?.takeIf { it.isFinite() } ?: target.x.takeIf { it.isFinite() } ?: 10f).coerceIn(10f, 350f)
+        val ty = (newY?.takeIf { it.isFinite() } ?: target.y.takeIf { it.isFinite() } ?: 10f).coerceIn(10f, 230f)
+        val tsx = (newScaleX?.takeIf { it.isFinite() } ?: target.scaleX.takeIf { it.isFinite() } ?: 1f).coerceIn(0.4f, 2.5f)
+        val tsy = (newScaleY?.takeIf { it.isFinite() } ?: target.scaleY.takeIf { it.isFinite() } ?: 1f).coerceIn(0.4f, 2.5f)
+        val trot = newRotDeg?.takeIf { it.isFinite() } ?: target.rotationDeg.takeIf { it.isFinite() } ?: 0f
 
         return entities.map { node ->
             when {
@@ -161,9 +170,9 @@ object SceneHierarchy {
             else node.copy(
                 collider = node.collider.copy(
                     kind = kind ?: node.collider.kind,
-                    width = (width ?: node.collider.width).coerceIn(12f, 280f),
-                    height = (height ?: node.collider.height).coerceIn(12f, 180f),
-                    radius = (radius ?: node.collider.radius).coerceIn(8f, 96f)
+                    width = (width?.takeIf { it.isFinite() } ?: node.collider.width.takeIf { it.isFinite() } ?: 32f).coerceIn(12f, 280f),
+                    height = (height?.takeIf { it.isFinite() } ?: node.collider.height.takeIf { it.isFinite() } ?: 32f).coerceIn(12f, 180f),
+                    radius = (radius?.takeIf { it.isFinite() } ?: node.collider.radius.takeIf { it.isFinite() } ?: 16f).coerceIn(8f, 96f)
                 )
             )
         }

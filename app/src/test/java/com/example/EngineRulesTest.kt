@@ -235,4 +235,43 @@ class EngineRulesTest {
         assertFalse(generatedB in ids)
         assertNotEquals(generatedA, generatedB)
     }
+
+    @Test
+    fun sceneHierarchyRejectsUnboundedAndNonFiniteEntityData() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "duplicate")))
+        assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_name", name = "x".repeat(81))))
+        assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_position", x = Float.NaN)))
+        assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_scale", scaleX = Float.POSITIVE_INFINITY)))
+
+        val valid = base.first().copy(id = "valid_new_entity")
+        assertNotNull(SceneHierarchy.appendEntity(base, valid))
+
+        val unchanged = SceneHierarchy.updateEntityTransform(
+            base, "ent_bowo",
+            newX = Float.NaN,
+            newY = Float.POSITIVE_INFINITY,
+            newScaleX = Float.NaN,
+            newRotDeg = Float.NaN
+        )
+        assertEquals(base.first().x, unchanged.first().x, 0.001f)
+        assertEquals(base.first().y, unchanged.first().y, 0.001f)
+        assertEquals(base.first().scaleX, unchanged.first().scaleX, 0.001f)
+        assertEquals(base.first().rotationDeg, unchanged.first().rotationDeg, 0.001f)
+
+        val unchangedCollider = SceneHierarchy.updateEntityCollider(
+            base, "ent_bowo",
+            width = Float.NaN,
+            height = Float.POSITIVE_INFINITY,
+            radius = Float.NaN
+        )
+        assertEquals(base.first().collider, unchangedCollider.first().collider)
+
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            base, listOf("ent_bowo", "ent_luma"), "N".repeat(200)
+        )
+        assertNotNull(containerId)
+        assertEquals(80, grouped.last().name.length)
+    }
+
 }
