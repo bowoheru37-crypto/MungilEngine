@@ -227,6 +227,11 @@ class EngineRulesTest {
         val boundedGames = ProjectDataBounds.normalizeWizardGames(games)
         assertEquals(ProjectDataBounds.MAX_WIZARD_GAMES, boundedGames.size)
         assertEquals("game_0", boundedGames.first().id)
+        assertTrue(ProjectDataBounds.resolveWizardGames(emptyList(), games).isEmpty())
+        assertEquals(
+            ProjectDataBounds.MAX_WIZARD_GAMES,
+            ProjectDataBounds.resolveWizardGames(null, games).size
+        )
 
         val ids = setOf("rule_reserved")
         val generatedA = ProjectDataBounds.createUniqueId("rule", ids)
@@ -272,6 +277,45 @@ class EngineRulesTest {
         )
         assertNotNull(containerId)
         assertEquals(80, grouped.last().name.length)
+    }
+
+    @Test
+    fun groupedChildDirectEditsRemainStableAfterParentTransform() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            base, listOf("ent_bowo", "ent_luma"), "Hero Group"
+        )
+        assertNotNull(containerId)
+        val childMoved = SceneHierarchy.updateEntityTransform(
+            grouped, "ent_bowo", newX = 120f, newY = 160f
+        )
+        val beforeParentMove = childMoved.first { it.id == "ent_bowo" }
+        val parent = childMoved.first { it.id == containerId }
+        val movedParent = SceneHierarchy.updateEntityTransform(
+            childMoved, containerId!!, newX = parent.x + 12f, newY = parent.y - 7f
+        )
+        val afterParentMove = movedParent.first { it.id == "ent_bowo" }
+        assertEquals(beforeParentMove.x + 12f, afterParentMove.x, 0.01f)
+        assertEquals(beforeParentMove.y - 7f, afterParentMove.y, 0.01f)
+    }
+
+    @Test
+    fun groupingRejectsAlreadyParentedChildrenWithoutCorruptingHierarchy() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            base, listOf("ent_bowo", "ent_luma")
+        )
+        assertNotNull(containerId)
+        val before = grouped
+        val (after, secondId) = SceneHierarchy.groupEntitiesIntoContainer(
+            grouped, listOf("ent_bowo", "ent_enemy_1")
+        )
+        assertNull(secondId)
+        assertEquals(before, after)
+        assertEquals(
+            listOf("ent_bowo", "ent_luma"),
+            after.first { it.id == containerId }.children
+        )
     }
 
 }

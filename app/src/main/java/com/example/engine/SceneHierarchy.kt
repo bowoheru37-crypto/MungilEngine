@@ -35,13 +35,20 @@ object SceneHierarchy {
     ): List<SceneEntityNode>? {
         if (
             entities.size >= MAX_SCENE_ENTITIES ||
+            entities.any { it.id == entity.id } ||
             entity.id.isBlank() || entity.id.length > 64 ||
             entity.name.isBlank() || entity.name.length > 80 ||
             entity.kind.isBlank() || entity.kind.length > 24 ||
+            entity.parentId != null || entity.children.isNotEmpty() ||
             !entity.x.isFinite() || !entity.y.isFinite() ||
             !entity.scaleX.isFinite() || !entity.scaleY.isFinite() ||
+            entity.scaleX !in 0.01f..10f || entity.scaleY !in 0.01f..10f ||
             !entity.rotationDeg.isFinite() ||
-            entities.any { it.id == entity.id }
+            !entity.collider.width.isFinite() || entity.collider.width <= 0f ||
+            !entity.collider.height.isFinite() || entity.collider.height <= 0f ||
+            !entity.collider.radius.isFinite() || entity.collider.radius <= 0f ||
+            entity.collider.polygonPoints.size > 16 ||
+            entity.collider.polygonPoints.any { !it.first.isFinite() || !it.second.isFinite() }
         ) return null
         return entities + entity
     }
@@ -68,8 +75,22 @@ object SceneHierarchy {
         selectedIds: List<String>,
         containerName: String = "Group Container"
     ): Pair<List<SceneEntityNode>, String?> {
-        val valid = entities.filter { it.id in selectedIds && it.kind != "container" }
-        if (valid.size < 2 || entities.size >= MAX_SCENE_ENTITIES) return entities to null
+        if (entities.size >= MAX_SCENE_ENTITIES || entities.map { it.id }.distinct().size != entities.size) {
+            return entities to null
+        }
+        val requestedIds = selectedIds.toSet()
+        if (requestedIds.size < 2 || requestedIds.size != selectedIds.size) return entities to null
+        val valid = entities.filter { it.id in requestedIds }
+        if (
+            valid.size != requestedIds.size ||
+            valid.any {
+                it.kind == "container" || it.parentId != null ||
+                !it.x.isFinite() || !it.y.isFinite() ||
+                !it.scaleX.isFinite() || !it.scaleY.isFinite() ||
+                it.scaleX <= 0f || it.scaleY <= 0f ||
+                !it.rotationDeg.isFinite()
+            }
+        ) return entities to null
         val cx = valid.map { it.x }.average().toFloat()
         val cy = valid.map { it.y }.average().toFloat()
         val containerId = createUniqueId("grp", entities)
@@ -98,6 +119,11 @@ object SceneHierarchy {
     }
 
     fun ungroupContainer(entities: List<SceneEntityNode>, containerId: String): List<SceneEntityNode> {
+        val container = entities.firstOrNull { it.id == containerId && it.kind == "container" }
+            ?: return entities
+        if (container.children.any { childId -> entities.none { it.id == childId && it.parentId == containerId } }) {
+            return entities
+        }
         return entities.filter { it.id != containerId }.map { node ->
             if (node.parentId == containerId) {
                 node.copy(
@@ -127,6 +153,32 @@ object SceneHierarchy {
         val tsx = (newScaleX?.takeIf { it.isFinite() } ?: target.scaleX.takeIf { it.isFinite() } ?: 1f).coerceIn(0.4f, 2.5f)
         val tsy = (newScaleY?.takeIf { it.isFinite() } ?: target.scaleY.takeIf { it.isFinite() } ?: 1f).coerceIn(0.4f, 2.5f)
         val trot = newRotDeg?.takeIf { it.isFinite() } ?: target.rotationDeg.takeIf { it.isFinite() } ?: 0f
+
+        if (target.parentId != null) {
+            val parent = entities.firstOrNull { it.id == target.parentId && it.kind == "container" }
+                ?: return entities
+            val parentScaleX = parent.scaleX.takeIf { it.isFinite() && abs(it) > 0.0001f } ?: return entities
+            val parentScaleY = parent.scaleY.takeIf { it.isFinite() && abs(it) > 0.0001f } ?: return entities
+            val parentRotation = parent.rotationDeg.takeIf { it.isFinite() } ?: return entities
+            val dx = tx - parent.x
+            val dy = ty - parent.y
+            val rad = (parentRotation * PI.toFloat()) / 180f
+            val cosA = cos(rad)
+            val sinA = sin(rad)
+            val localX = (dx * cosA + dy * sinA) / parentScaleX
+            val localY = (-dx * sinA + dy * cosA) / parentScaleY
+            if (!localX.isFinite() || !localY.isFinite()) return entities
+            return entities.map { node ->
+                if (node.id != id) node
+                else node.copy(
+                    x = tx, y = ty, scaleX = tsx, scaleY = tsy, rotationDeg = trot,
+                    localX = localX, localY = localY,
+                    localScaleX = tsx / parentScaleX,
+                    localScaleY = tsy / parentScaleY,
+                    localRotationDeg = trot - parentRotation
+                )
+            }
+        }
 
         return entities.map { node ->
             when {
@@ -185,16 +237,22 @@ object SceneHierarchy {
             for (j in i + 1 until active.size) {
                 val a = active[i]
                 val b = active[j]
-                val aw = (if (a.collider.kind == ColliderShapeKind.CIRCLE) a.collider.radius * 2f else a.collider.width) * a.scaleX
-                val ah = (if (a.collider.kind == ColliderShapeKind.CIRCLE) a.collider.radius * 2f else a.collider.height) * a.scaleY
-                val bw = (if (b.collider.kind == ColliderShapeKind.CIRCLE) b.collider.radius * 2f else b.collider.width) * b.scaleX
-                val bh = (if (b.collider.kind == ColliderShapeKind.CIRCLE) b.collider.radius * 2f else b.collider.height) * b.scaleY
+                val scaleAX = abs(a.scaleX).takeIf { it.isFinite() } ?: 0f
+                val scaleAY = abs(a.scaleY).takeIf { it.isFinite() } ?: 0f
+                val scaleBX = abs(b.scaleX).takeIf { it.isFinite() } ?: 0f
+                val scaleBY = abs(b.scaleY).takeIf { it.isFinite() } ?: 0f
+                val aw = (if (a.collider.kind == ColliderShapeKind.CIRCLE) a.collider.radius * 2f else a.collider.width) * scaleAX
+                val ah = (if (a.collider.kind == ColliderShapeKind.CIRCLE) a.collider.radius * 2f else a.collider.height) * scaleAY
+                val bw = (if (b.collider.kind == ColliderShapeKind.CIRCLE) b.collider.radius * 2f else b.collider.width) * scaleBX
+                val bh = (if (b.collider.kind == ColliderShapeKind.CIRCLE) b.collider.radius * 2f else b.collider.height) * scaleBY
 
                 val pen: Float
                 val near: Boolean
                 if (a.collider.kind == ColliderShapeKind.CIRCLE && b.collider.kind == ColliderShapeKind.CIRCLE) {
                     val dist = hypot(a.x - b.x, a.y - b.y)
-                    val sumR = a.collider.radius * a.scaleX + b.collider.radius * b.scaleX
+                    val radiusA = a.collider.radius * max(scaleAX, scaleAY)
+                    val radiusB = b.collider.radius * max(scaleBX, scaleBY)
+                    val sumR = radiusA + radiusB
                     pen = sumR - dist
                     near = pen <= 0f && pen >= -8f
                 } else {

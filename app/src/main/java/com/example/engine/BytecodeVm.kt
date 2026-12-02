@@ -40,6 +40,7 @@ object BytecodeVm {
     const val MAX_PROGRAM_WORDS = 8_192
     const val MAX_VM_STEPS = 4_096
     const val MAX_RLE_UNPACKED_BYTES = 16 * 1024 * 1024
+    const val MAX_RLE_PACKED_BYTES = 5 + (MAX_RLE_UNPACKED_BYTES * 2)
 
     fun compileBytecode(source: String): CompiledBytecode {
         if (source.length > MAX_SOURCE_CHARS) {
@@ -245,7 +246,11 @@ object BytecodeVm {
     }
 
     fun unpackRleBytes(packed: ByteArray): String {
-        if (packed.size < 5 || (packed.size - 5) % 2 != 0) return ""
+        if (
+            packed.size < 5 ||
+            packed.size > MAX_RLE_PACKED_BYTES ||
+            (packed.size - 5) % 2 != 0
+        ) return ""
         if (!packed.copyOfRange(0, 5).contentEquals("MPAK7".encodeToByteArray())) return ""
         val initialCapacity = minOf(MAX_RLE_UNPACKED_BYTES.toLong(), (packed.size - 5L) * 2L).toInt()
         val out = java.io.ByteArrayOutputStream(initialCapacity)

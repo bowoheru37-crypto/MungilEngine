@@ -229,12 +229,10 @@ class StorageRepository(context: Context) {
 
     fun loadWizardGames(): List<WizardGameSpec> {
         val raw = prefs.getString(KEY_WIZARD_GAMES, null)
-        if (raw != null && raw.length <= ProjectDataBounds.MAX_WIZARD_GAMES_JSON_CHARS) {
-            val decoded = runCatching { json.decodeFromString<List<WizardGameSpec>>(raw) }.getOrNull()
-            val bounded = decoded?.let(ProjectDataBounds::normalizeWizardGames).orEmpty()
-            if (bounded.isNotEmpty()) return bounded
-        }
-        return AiMcpAgent.STARTER_WIZARD_GAMES
+        val decoded = raw
+            ?.takeIf { it.length <= ProjectDataBounds.MAX_WIZARD_GAMES_JSON_CHARS }
+            ?.let { runCatching { json.decodeFromString<List<WizardGameSpec>>(it) }.getOrNull() }
+        return ProjectDataBounds.resolveWizardGames(decoded, AiMcpAgent.STARTER_WIZARD_GAMES)
     }
 
     fun saveWizardGames(games: List<WizardGameSpec>) {
