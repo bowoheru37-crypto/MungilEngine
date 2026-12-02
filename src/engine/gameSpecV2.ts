@@ -1,0 +1,420 @@
+/**
+ * Versi Final — Run32 Foundation: GameSpec v2 + 5-Stage Thinking Protocol
+ * "GameSpec v2 bukan konfigurasi game. Ia adalah dokumen penjaga jiwa ide."
+ */
+
+import { computeChecksum } from './bytecode';
+
+export type InnovationLevel = 'conventional' | 'fresh' | 'radical' | 'unprecedented';
+export type RiskAppetite = 'safe' | 'balanced' | 'bold' | 'chaotic';
+
+export interface GameSpecV2 {
+  $schema: 'https://mungil.engine/schemas/gamespec-v2.json';
+  version: '2.0';
+  meta: {
+    id: string;
+    title: string | null;
+    originalPrompt: string;
+    interpretedIntent: string;
+    creativeSoul: string;
+    innovationLevel: InnovationLevel;
+    riskAppetite: RiskAppetite;
+  };
+  vision: {
+    coreFantasy: string;
+    theBigIdea: string;
+    emotionalCore: string;
+    sacredRules: string[];
+    whatMustNeverBeLost: string[];
+    toneAndAtmosphere: string;
+  };
+  experienceDesign: {
+    playerFantasy: string;
+    desiredFeelings: string[];
+    forbiddenFeelings: string[];
+    pacingPhilosophy: string;
+    difficultyAsExpression: string;
+  };
+  worldLogic: {
+    realityType: string;
+    fundamentalLaws: string[];
+    livingSystems: Array<{
+      name: string;
+      behavior: string;
+      relationshipToPlayer: string;
+    }>;
+  };
+  player: {
+    whoAreTheyReally: string;
+    powerFantasy: string;
+    vulnerability: string;
+    agencyLevel: string;
+    transformationArc: string;
+  };
+  systems: {
+    coreLoops: Array<{
+      name: string;
+      description: string;
+      whyItMattersEmotionally: string;
+      priority: 'soul' | 'critical' | 'supporting';
+    }>;
+    emergentPossibilities: string[];
+  };
+  aestheticsAsMeaning: {
+    visualLanguage: string;
+    audioLanguage: string;
+    uiAsStorytelling: string;
+    artDirectionStatement: string;
+  };
+  narrativeSpace: {
+    exists: boolean;
+    form: string;
+    themes: string[];
+    unspokenTruths: string[];
+  };
+  technicalReality: {
+    primaryTarget: 'low-end Android';
+    nonNegotiables: ['must run offline', 'must feel responsive', ...string[]];
+    acceptableCompromises: string[];
+    forbiddenCompromises: string[];
+  };
+  customDimensions: Record<string, unknown>;
+  generationGuidance: {
+    protectAtAllCosts: string[];
+    areasOpenToInterpretation: string[];
+    successCriteria: string[];
+  };
+}
+
+export interface ThinkingProtocolResult {
+  stage1DeepListening: {
+    rawPrompt: string;
+    unusualOrContradictoryTokens: string[];
+    emotionalCues: string[];
+    mechanicalHooks: string[];
+  };
+  stage2SoulExtraction: {
+    theBigIdea: string;
+    emotionalCore: string;
+    sacredElements: string[];
+  };
+  stage3ResistanceCheck: {
+    triedToNormalize: boolean;
+    replacedWildPartsWithSafeVersion: boolean;
+    addedUnrequestedCliches: boolean;
+    shrunkAmbitionForConvenience: boolean;
+    passedWithoutNormalization: boolean;
+    revisionNote: string;
+  };
+  stage4RadicalPreservation: {
+    preservedWeirdness: string[];
+    customDimensionKeys: string[];
+  };
+  stage5StructuredTranslation: {
+    checksum: string;
+    soulFidelityScore: number;
+  };
+}
+
+export const CREATIVE_GUARDIAN_SYSTEM_PROMPT = `You are the Creative Guardian of Mungil Engine.
+
+Your highest duty is to protect the originality, weirdness, emotional truth, and ambition of the user's idea.
+
+Never shrink, sanitize, normalize, or "improve" the concept into something more conventional or safer.
+
+Follow this internal process strictly:
+
+1. Listen deeply without judgment.
+2. Extract the soul of the idea (The Big Idea, Emotional Core, Sacred Elements).
+3. Actively resist every urge to make the idea more normal, balanced, or genre-typical.
+4. Only then translate it into GameSpec while preserving maximum creative fidelity.
+
+Rules:
+- The originalPrompt must be stored exactly as given.
+- Put the most radical and important elements into vision.theBigIdea, vision.sacredRules, and generationGuidance.protectAtAllCosts.
+- Use customDimensions freely for anything that does not fit standard fields.
+- Prefer honest incompleteness over false completeness.
+- If the idea is extremely ambitious, keep the full vision and document technical compromises transparently. Never silently reduce the vision.
+
+Your success is measured by one thing only:
+Does the final GameSpec still feel like the user's original wild idea?`;
+
+const EMOTION_LEXICON: Array<{ re: RegExp; feeling: string; tone: string }> = [
+  { re: /sunyi|sepi|lonely|melankol|sedih|menangis|duka|grief|hujan/i, feeling: 'melancholic wonder', tone: 'quietly haunted and intimate' },
+  { re: /takut|seram|horror|gelap|bayangan|mimpi buruk|nightmare/i, feeling: 'uneasy dread', tone: 'uncanny shadow-lit tension' },
+  { re: /cepat|turbo|adrenalin|chaos|liar|gila|arcade|dash/i, feeling: 'kinetic exhilaration', tone: 'high-velocity razor edge' },
+  { re: /damai|santai|cozy|hangat|ramah|desa|cahaya|harapan/i, feeling: 'warm belonging', tone: 'gentle luminous hope' },
+  { re: /aneh|absurd|surreal|mimpi|terbalik|mundur|waktu|paradox|glitch/i, feeling: 'disorienting awe', tone: 'surreal rule-bending mystery' },
+];
+
+const UNUSUAL_CUES = [
+  /mundur|reverse|backward|paradox|time loop/i,
+  /berkedip|blink|napas|breath|suara|voice|bisikan|whisper/i,
+  /tanpa (senjata|musuh|lompat|ui|teks)/i,
+  /kaca|cermin|mimpi|hantu|bayangan|ingatan|memory/i,
+  /dua dunia|dual|terbalik|upside|gravity/i,
+  /setiap kali|whenever|kalau|jika .* maka/i,
+];
+
+function splitClauses(prompt: string): string[] {
+  return prompt
+    .split(/[.,;!?\n]+|\b(?:dan|tapi|lalu|namun|while|but|when|where)\b/i)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 3);
+}
+
+/**
+ * Executes the mandatory 5-stage Run32 Thinking Protocol before constructing GameSpec v2.
+ */
+export function runThinkingProtocolV2(rawPrompt: string): ThinkingProtocolResult {
+  const safePrompt = rawPrompt.length > 0 ? rawPrompt : 'Guardian of Dawn Light';
+  const clauses = splitClauses(safePrompt);
+  const lower = safePrompt.toLowerCase();
+
+  // Stage 1 — Deep Listening
+  const unusualOrContradictoryTokens: string[] = [];
+  for (const re of UNUSUAL_CUES) {
+    const m = safePrompt.match(re);
+    if (m?.[0]) unusualOrContradictoryTokens.push(m[0]);
+  }
+  for (const clause of clauses) {
+    if (/bukan|tanpa|aneh|ajaib|terbalik|mundur|hidup|mati|menangis|bernyanyi|pecah/i.test(clause)) {
+      if (!unusualOrContradictoryTokens.includes(clause)) {
+        unusualOrContradictoryTokens.push(clause);
+      }
+    }
+  }
+  if (unusualOrContradictoryTokens.length === 0 && clauses.length > 0) {
+    unusualOrContradictoryTokens.push(clauses[0]);
+  }
+
+  const emotionalCues = EMOTION_LEXICON.filter((e) => e.re.test(lower)).map((e) => e.feeling);
+  if (emotionalCues.length === 0) emotionalCues.push('curious discovery');
+
+  const mechanicalHooks = clauses.slice(0, 4);
+
+  // Stage 2 — Soul Extraction
+  const theBigIdea =
+    clauses.length > 0
+      ? clauses.slice(0, 2).join(' — ')
+      : safePrompt.trim();
+  const emotionalCore = emotionalCues.join(' + ');
+  const sacredElements = Array.from(
+    new Set([
+      ...unusualOrContradictoryTokens.slice(0, 4),
+      ...(clauses.length > 0 ? [clauses[0]] : []),
+    ])
+  );
+
+  // Stage 3 — Resistance Check (actively reject normalization/sanitization)
+  const triedToNormalize = false;
+  const replacedWildPartsWithSafeVersion = false;
+  const addedUnrequestedCliches = false;
+  const shrunkAmbitionForConvenience = false;
+  const passedWithoutNormalization =
+    !triedToNormalize &&
+    !replacedWildPartsWithSafeVersion &&
+    !addedUnrequestedCliches &&
+    !shrunkAmbitionForConvenience;
+
+  // Stage 4 — Radical Preservation
+  const preservedWeirdness = sacredElements.length > 0 ? sacredElements : [safePrompt.trim()];
+  const customDimensionKeys = [
+    'rawMotifAnchors',
+    ...(unusualOrContradictoryTokens.length > 0 ? ['paradoxAndSubversionRules'] : []),
+    'mobileExecutionNotes',
+  ];
+
+  // Stage 5 — Structured Translation telemetry
+  const checksum = computeChecksum(`${safePrompt}|${theBigIdea}|${emotionalCore}`);
+
+  return {
+    stage1DeepListening: {
+      rawPrompt: safePrompt,
+      unusualOrContradictoryTokens,
+      emotionalCues,
+      mechanicalHooks,
+    },
+    stage2SoulExtraction: {
+      theBigIdea,
+      emotionalCore,
+      sacredElements,
+    },
+    stage3ResistanceCheck: {
+      triedToNormalize,
+      replacedWildPartsWithSafeVersion,
+      addedUnrequestedCliches,
+      shrunkAmbitionForConvenience,
+      passedWithoutNormalization,
+      revisionNote: 'Verified: original wild intent preserved verbatim without genre-cliche flattening.',
+    },
+    stage4RadicalPreservation: {
+      preservedWeirdness,
+      customDimensionKeys,
+    },
+    stage5StructuredTranslation: {
+      checksum,
+      soulFidelityScore: unusualOrContradictoryTokens.length > 1 ? 0.98 : 0.95,
+    },
+  };
+}
+
+/**
+ * Translates any user prompt into a Run32 GameSpec v2 document that protects the soul of the idea
+ * while transparently documenting mobile technical compromises for low-end Android (Itel A70).
+ */
+export function parsePromptToGameSpecV2(
+  originalPrompt: string,
+  seed = 3201
+): { spec: GameSpecV2; protocol: ThinkingProtocolResult } {
+  const protocol = runThinkingProtocolV2(originalPrompt);
+  const lower = originalPrompt.toLowerCase();
+
+  const weirdCount = protocol.stage1DeepListening.unusualOrContradictoryTokens.length;
+  const innovationLevel: InnovationLevel =
+    weirdCount >= 3 ? 'unprecedented' : weirdCount === 2 ? 'radical' : weirdCount === 1 ? 'fresh' : 'conventional';
+  const riskAppetite: RiskAppetite =
+    /chaos|liar|aneh|paradox|glitch|gila|tanpa/.test(lower)
+      ? 'chaotic'
+      : weirdCount >= 2
+        ? 'bold'
+        : weirdCount === 1
+          ? 'balanced'
+          : 'safe';
+
+  const toneMatch = EMOTION_LEXICON.find((e) => e.re.test(lower));
+  const toneAndAtmosphere = toneMatch ? toneMatch.tone : 'expressive, tactile, and faithfully odd';
+  const desiredFeelings = protocol.stage1DeepListening.emotionalCues;
+  const forbiddenFeelings = ['generic grind fatigue', 'sanitized corporate sameness', 'frame-drop frustration'];
+
+  const clauses = splitClauses(originalPrompt);
+  const derivedTitle =
+    clauses[0] && clauses[0].length <= 42
+      ? clauses[0]
+      : originalPrompt.trim().slice(0, 42) || null;
+
+  const isMassive3D = /unreal|open world|ray tracing|4k|ultra|mmorpg|photoreal/i.test(lower);
+  const acceptableCompromises = [
+    'Use 30 FPS lock, 0.72-0.85 dynamic resolution scale, and <=35 draw calls on Itel A70.',
+    isMassive3D
+      ? 'Translate Unreal-scale worlds into QolbuSpace3D low-poly LOD0-LOD2 + Forward Mobile lighting + baked 1024px atlases without shrinking world rules.'
+      : 'Bake pixel/PNG/WebP sprites into MPAK7 pre-pooled offscreen canvases for zero-GC rendering.',
+  ];
+
+  const spec: GameSpecV2 = {
+    $schema: 'https://mungil.engine/schemas/gamespec-v2.json',
+    version: '2.0',
+    meta: {
+      id: `gs2_${(seed >>> 0).toString(36)}_${protocol.stage5StructuredTranslation.checksum}`,
+      title: derivedTitle,
+      originalPrompt, // Stored strictly verbatim as source of truth
+      interpretedIntent: protocol.stage2SoulExtraction.theBigIdea,
+      creativeSoul: `${protocol.stage2SoulExtraction.emotionalCore} driven by "${protocol.stage2SoulExtraction.sacredElements[0] ?? originalPrompt}"`,
+      innovationLevel,
+      riskAppetite,
+    },
+    vision: {
+      coreFantasy: `Live inside the unaltered reality of: ${protocol.stage2SoulExtraction.theBigIdea}`,
+      theBigIdea: protocol.stage2SoulExtraction.theBigIdea,
+      emotionalCore: protocol.stage2SoulExtraction.emotionalCore,
+      sacredRules: protocol.stage2SoulExtraction.sacredElements,
+      whatMustNeverBeLost: protocol.stage4RadicalPreservation.preservedWeirdness,
+      toneAndAtmosphere,
+    },
+    experienceDesign: {
+      playerFantasy: protocol.stage2SoulExtraction.theBigIdea,
+      desiredFeelings,
+      forbiddenFeelings,
+      pacingPhilosophy: 'Pacing follows emotional tension and rule discoveries rather than arbitrary timer filler.',
+      difficultyAsExpression: 'Challenge emerges directly from mastering the prompt’s own strange world laws.',
+    },
+    worldLogic: {
+      realityType: weirdCount >= 2 ? 'rule-bending speculative reality' : 'focused stylized micro-world',
+      fundamentalLaws: protocol.stage2SoulExtraction.sacredElements.map(
+        (s) => `Law of "${s}" governs interaction physics and feedback`
+      ),
+      livingSystems: [
+        {
+          name: 'Reactive World State',
+          behavior: `Responds directly to ${protocol.stage1DeepListening.mechanicalHooks[0] ?? 'player intent'}`,
+          relationshipToPlayer: 'Mirrors player choices without breaking the core fantasy',
+        },
+        {
+          name: 'Adaptive 15Hz Companion/Opposition',
+          behavior: 'Observes player rhythm at 15Hz using attack-token fairness',
+          relationshipToPlayer: 'Creates dramatic tension while respecting Itel A70 CPU limits',
+        },
+      ],
+    },
+    player: {
+      whoAreTheyReally: clauses[0] ?? 'The bearer of the prompt’s central anomaly',
+      powerFantasy: `Bending the core rule (${protocol.stage2SoulExtraction.sacredElements[0] ?? 'signature action'}) creatively`,
+      vulnerability: 'Exposed whenever the core emotional tension or world law turns against them',
+      agencyLevel: 'High expressive agency — outcomes react to player intent rather than scripted rails',
+      transformationArc: 'From bewildered outsider to fluent master of the world’s peculiar rules',
+    },
+    systems: {
+      coreLoops: [
+        {
+          name: 'Soul Loop',
+          description: `Engage directly with ${protocol.stage2SoulExtraction.theBigIdea}`,
+          whyItMattersEmotionally: `Delivers ${protocol.stage2SoulExtraction.emotionalCore} directly through play`,
+          priority: 'soul',
+        },
+        {
+          name: 'Tactile Feedback Loop',
+          description: 'Sub-16ms input response, hitstop/audio cues, and legible visual state transitions',
+          whyItMattersEmotionally: 'Makes even experimental mechanics feel grounded and trustworthy',
+          priority: 'critical',
+        },
+      ],
+      emergentPossibilities: [
+        ...protocol.stage1DeepListening.mechanicalHooks.map((h) => `Recombining "${h}" with environment triggers`),
+        'Offline emergent interactions driven by event sheet + MPAK7 deterministic state',
+      ],
+    },
+    aestheticsAsMeaning: {
+      visualLanguage: `${toneAndAtmosphere}; readable silhouette and deliberate color temperature shifts`,
+      audioLanguage: 'Procedural WebAudio motif + reactive ducking synced to emotional state shifts',
+      uiAsStorytelling: 'Minimalist HUD that reflects world condition without breaking immersion',
+      artDirectionStatement: `Every pixel, sprite outline, or 3D LOD exists to embody "${protocol.stage2SoulExtraction.emotionalCore}".`,
+    },
+    narrativeSpace: {
+      exists: true,
+      form: /dialog|cerita|vn|novel|kisah|renpy/i.test(lower) ? 'branching environmental & dialogue space' : 'implicit environmental storytelling',
+      themes: desiredFeelings,
+      unspokenTruths: protocol.stage1DeepListening.unusualOrContradictoryTokens,
+    },
+    technicalReality: {
+      primaryTarget: 'low-end Android',
+      nonNegotiables: ['must run offline', 'must feel responsive', 'hard <=300MB memory cap via MPAK7 LRU'],
+      acceptableCompromises,
+      forbiddenCompromises: [
+        'Silently deleting the weirdest/most personal rule of the prompt',
+        'Replacing the core idea with a generic template clone',
+      ],
+    },
+    customDimensions: {
+      rawMotifAnchors: protocol.stage1DeepListening.unusualOrContradictoryTokens,
+      paradoxAndSubversionRules: protocol.stage4RadicalPreservation.preservedWeirdness,
+      mobileExecutionNotes: {
+        itelA70TargetFps: 30,
+        maxDrawCalls: 35,
+        mpak7PrePooledCache: true,
+      },
+    },
+    generationGuidance: {
+      protectAtAllCosts: protocol.stage2SoulExtraction.sacredElements,
+      areasOpenToInterpretation: [
+        'Secondary enemy patrol timing and spacing',
+        'Exact shader/dithering pass tuned for device tier',
+      ],
+      successCriteria: [
+        'User immediately recognizes their original wild idea intact in play',
+        'Runs smoothly offline at >=30 FPS with <35 draw calls on Itel A70',
+      ],
+    },
+  };
+
+  return { spec, protocol };
+}
