@@ -90,7 +90,7 @@ object AiMcpAgent {
         QolbuEngineTopic("mcp", "Local MCP Hub (${IMPLEMENTED_MCP_TOOL_IDS.size} implemented; planned tools disabled)", "Protokol Client -> Server -> Editor Bridge lokal tanpa API key.", "Menghubungkan agen Qolbu ke handler lokal yang tersedia; tool yang belum diimplementasikan tetap dinonaktifkan.", StudioTab.AGENT),
         QolbuEngineTopic("fsm", "Table-Driven FSM + Spring", "8 pose karakter + 2-bone damped spring untuk jubah Bowo.", "Menggantikan if/else panjang dengan tabel prioritas + pegas ringan.", StudioTab.ART),
         QolbuEngineTopic("security", "IsValidMove Security Guard", "Tolak koordinat NaN/Infinity dan clamp speed-hack teleportasi.", "Berjalan di kernel simulasi utama dan Qolbu Arena AI sebelum resolusi batas dunia.", StudioTab.LAB),
-        QolbuEngineTopic("audio", "AudioTrack Synth Pool", "Musik 3-channel chiptune & spatial pan SFX 0 KB aset eksternal.", "Otomatis suspend saat aplikasi background dan meredupkan BGM saat efek pukul aktif.", StudioTab.GENERATORS),
+        QolbuEngineTopic("audio", "AudioTrack PCM Synth (scratch-buffer reuse)", "Musik 3-channel chiptune & spatial pan SFX tanpa aset audio eksternal.", "PCM scratch buffer digunakan ulang; AudioTrack masih dibuat per playback. Mixer/track reuse menjadi pekerjaan optimasi berikutnya.", StudioTab.GENERATORS),
         QolbuEngineTopic("memory", "2 MB Eco LRU Asset Budget", "Auto-evict biome lama saat pindah chapter agar bebas OOM.", "Hero rig di-pin di memori, sedangkan peta chapter sebelumnya dibersihkan otomatis.", StudioTab.ASSETS),
         QolbuEngineTopic("apk", "Android APK & Build Pack", "Native Compose Android + ProGuard + R8 optimasi Itel A70.", "Menyediakan manifest, Gradle DSL, dan tabel migrasi AndroidX.", StudioTab.EXPORT)
     )
