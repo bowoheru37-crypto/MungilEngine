@@ -4,7 +4,7 @@
 **Repository:** https://github.com/bowoheru37-crypto/MungilEngine  
 **Base:** `e44f478eff4e7e67db396d9de42c6bf3c442bbb5` (RUN54 mainline)  
 **Branch:** `stabilization/run56-foundation-hardening`  
-**Status:** Candidate branch; CI and review pending.
+**Status:** Merged through PR #45 after Android, GCC, Clang and Gradle checks passed. Physical-device and remaining release-gate validation are still pending.
 
 ## 1. Source-of-truth boundaries
 
@@ -91,11 +91,11 @@ Decision: no file was deleted or moved. Identical blobs do not prove equivalent 
 | Check | Status |
 |---|---|
 | Existing PR #42 candidate CI | PASS on PR #42 head only |
-| RUN56 branch Android JVM tests | PENDING |
-| RUN56 branch debug/release assembly | PENDING |
-| RUN56 branch GCC/Clang sanitizer tests | PASS — both jobs on `7619eefb0e31f13027b9f05255a342d192e91d99` |
+| RUN56 Android JVM tests | PASS — PR #45 head `bf43bd3b5e0b5c263aa90eadc81c446c61f9f108` |
+| RUN56 debug/release assembly | PASS — PR #45 head `bf43bd3b5e0b5c263aa90eadc81c446c61f9f108` |
+| RUN56 GCC/Clang sanitizer tests | PASS — PR #45 checks on `bf43bd3b5e0b5c263aa90eadc81c446c61f9f108` |
 | Kotlin strict/static analysis | PENDING |
-| Bytecode malformed-input/property tests | PENDING |
+| Bytecode malformed-input/property tests | PASS — included in Android JVM test suite |
 | Storage migration and corruption tests | PENDING |
 | Network security review | PENDING |
 | Physical Android / itel A70 | NOT RUN |
