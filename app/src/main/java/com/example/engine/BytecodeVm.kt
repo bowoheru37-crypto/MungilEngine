@@ -40,6 +40,7 @@ object BytecodeVm {
     const val MAX_PROGRAM_WORDS = 8_192
     const val MAX_VM_STEPS = 4_096
     const val MAX_RLE_UNPACKED_BYTES = 16 * 1024 * 1024
+    const val MAX_RLE_PACKED_BYTES = 5 + (MAX_RLE_UNPACKED_BYTES * 2)
 
     fun compileBytecode(source: String): CompiledBytecode {
         if (source.length > MAX_SOURCE_CHARS) {
@@ -113,7 +114,11 @@ object BytecodeVm {
                 continue
             }
             val opcode = (word ushr 12) and 0xF
-            if (opcode !in VALID_OPCODES) errors.add("Instruction $index uses unknown opcode $opcode.")
+            if (opcode !in VALID_OPCODES) {
+                errors.add("Instruction $index uses unknown opcode $opcode.")
+            } else if ((opcode == BytecodeOpcodes.NOP || opcode == BytecodeOpcodes.END) && (word and 0x0FFF) != 0) {
+                errors.add("Instruction $index has non-zero reserved operand bits.")
+            }
         }
         return BytecodeValidation(errors.isEmpty(), errors)
     }
@@ -196,9 +201,15 @@ object BytecodeVm {
     }
 
     fun packRleBytes(input: String): RlePackResult {
+        require(utf8LengthWithinLimit(input, MAX_RLE_UNPACKED_BYTES)) {
+            "Input exceeds the configured RLE size limit."
+        }
         val raw = input.encodeToByteArray()
-        val out = ArrayList<Byte>(raw.size + 16)
-        "MPAK7".encodeToByteArray().forEach { out.add(it) }
+        require(raw.size <= MAX_RLE_UNPACKED_BYTES) {
+            "Encoded input exceeds the configured RLE size limit."
+        }
+        val out = java.io.ByteArrayOutputStream(minOf(raw.size + 5, 64 * 1024))
+        out.write("MPAK7".encodeToByteArray())
         var i = 0
         while (i < raw.size) {
             val b = raw[i]
@@ -206,8 +217,8 @@ object BytecodeVm {
             while (i + run < raw.size && raw[i + run] == b && run < 255) {
                 run++
             }
-            out.add(run.toByte())
-            out.add(b)
+            out.write(run)
+            out.write(b.toInt() and 0xFF)
             i += run
         }
         val packed = out.toByteArray()
@@ -215,8 +226,31 @@ object BytecodeVm {
         return RlePackResult("MPAK7", raw.size, packed.size, ratio, packed)
     }
 
+    private fun utf8LengthWithinLimit(value: String, limit: Int): Boolean {
+        var bytes = 0
+        var index = 0
+        while (index < value.length) {
+            val codePoint = Character.codePointAt(value, index)
+            val additional = when {
+                codePoint <= 0x7F -> 1
+                codePoint <= 0x7FF -> 2
+                codePoint in 0xD800..0xDFFF -> 3
+                codePoint <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (bytes > limit - additional) return false
+            bytes += additional
+            index += Character.charCount(codePoint)
+        }
+        return true
+    }
+
     fun unpackRleBytes(packed: ByteArray): String {
-        if (packed.size < 5 || (packed.size - 5) % 2 != 0) return ""
+        if (
+            packed.size < 5 ||
+            packed.size > MAX_RLE_PACKED_BYTES ||
+            (packed.size - 5) % 2 != 0
+        ) return ""
         if (!packed.copyOfRange(0, 5).contentEquals("MPAK7".encodeToByteArray())) return ""
         val initialCapacity = minOf(MAX_RLE_UNPACKED_BYTES.toLong(), (packed.size - 5L) * 2L).toInt()
         val out = java.io.ByteArrayOutputStream(initialCapacity)

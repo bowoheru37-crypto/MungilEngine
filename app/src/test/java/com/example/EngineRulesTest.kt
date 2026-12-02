@@ -161,4 +161,161 @@ class EngineRulesTest {
         assertFalse(excessiveDepth.accepted)
     }
 
+
+    @Test
+    fun `scene entity insertion rejects duplicates and enforces hard capacity`() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        assertNull(SceneHierarchy.appendEntity(base, base.first()))
+
+        val unique = base.first().copy(id = SceneHierarchy.createUniqueId("test", base))
+        val expanded = SceneHierarchy.appendEntity(base, unique)
+        assertNotNull(expanded)
+        assertEquals(base.size + 1, expanded!!.size)
+
+        val full = List(SceneHierarchy.MAX_SCENE_ENTITIES) { index ->
+            base.first().copy(id = "entity_$index")
+        }
+        assertNull(SceneHierarchy.appendEntity(full, base.first().copy(id = "overflow")))
+
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            full,
+            listOf("entity_0", "entity_1")
+        )
+        assertNull(containerId)
+        assertEquals(full, grouped)
+    }
+
+    @Test
+    fun `shooter projectile population remains within fixed budget`() {
+        val world = GameSimulation.createLevelWorld(1, genreId = "shooter")
+        repeat(GameSimulation.MAX_PROJECTILES - 1) { index ->
+            world.projectiles.add(
+                SimProjectile(
+                    id = 10_000 + index,
+                    x = 2_000f + index,
+                    y = 2_000f,
+                    vx = 0f,
+                    vy = 0f,
+                    fromPlayer = true,
+                    damage = 1,
+                    life = 10f
+                )
+            )
+        }
+
+        GameSimulation.stepGameWorld(world, SimInput(attackPressed = true), 0.001f, SimConfig())
+        assertEquals(GameSimulation.MAX_PROJECTILES, world.projectiles.size)
+
+        world.player.attackCooldown = 0f
+        GameSimulation.stepGameWorld(world, SimInput(attackPressed = true), 0.001f, SimConfig())
+        assertEquals(GameSimulation.MAX_PROJECTILES, world.projectiles.size)
+    }
+
+    @Test
+    fun `project metadata bounds deduplicate and cap persisted collections`() {
+        val rules = (0 until 80).map { index ->
+            EventRuleSpec("rule_$index", "enemy_defeated", "heal_10", true)
+        } + EventRuleSpec("rule_0", "shard_collect", "score_100", false)
+        val boundedRules = ProjectDataBounds.normalizeEventRules(rules)
+        assertEquals(ProjectDataBounds.MAX_EVENT_RULES, boundedRules.size)
+        assertEquals("rule_0", boundedRules.first().id)
+
+        val starter = AiMcpAgent.STARTER_WIZARD_GAMES.first()
+        val games = (0 until 80).map { index ->
+            starter.copy(id = "game_$index", name = "Game $index")
+        }
+        val boundedGames = ProjectDataBounds.normalizeWizardGames(games)
+        assertEquals(ProjectDataBounds.MAX_WIZARD_GAMES, boundedGames.size)
+        assertEquals("game_0", boundedGames.first().id)
+        assertTrue(ProjectDataBounds.resolveWizardGames(emptyList(), games).isEmpty())
+        assertEquals(
+            ProjectDataBounds.MAX_WIZARD_GAMES,
+            ProjectDataBounds.resolveWizardGames(null, games).size
+        )
+
+        val ids = setOf("rule_reserved")
+        val generatedA = ProjectDataBounds.createUniqueId("rule", ids)
+        val generatedB = ProjectDataBounds.createUniqueId("rule", ids + generatedA)
+        assertFalse(generatedA in ids)
+        assertFalse(generatedB in ids)
+        assertNotEquals(generatedA, generatedB)
+    }
+
+    @Test
+    fun sceneHierarchyRejectsUnboundedAndNonFiniteEntityData() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        assertNull(SceneHierarchy.appendEntity(base, base.first()))
+        assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_name", name = "x".repeat(81))))
+        assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_position", x = Float.NaN)))
+        assertNull(SceneHierarchy.appendEntity(base, base.first().copy(id = "bad_scale", scaleX = Float.POSITIVE_INFINITY)))
+
+        val valid = base.first().copy(id = "valid_new_entity")
+        assertNotNull(SceneHierarchy.appendEntity(base, valid))
+
+        val unchanged = SceneHierarchy.updateEntityTransform(
+            base, "ent_bowo",
+            newX = Float.NaN,
+            newY = Float.POSITIVE_INFINITY,
+            newScaleX = Float.NaN,
+            newRotDeg = Float.NaN
+        )
+        assertEquals(base.first().x, unchanged.first().x, 0.001f)
+        assertEquals(base.first().y, unchanged.first().y, 0.001f)
+        assertEquals(base.first().scaleX, unchanged.first().scaleX, 0.001f)
+        assertEquals(base.first().rotationDeg, unchanged.first().rotationDeg, 0.001f)
+
+        val unchangedCollider = SceneHierarchy.updateEntityCollider(
+            base, "ent_bowo",
+            width = Float.NaN,
+            height = Float.POSITIVE_INFINITY,
+            radius = Float.NaN
+        )
+        assertEquals(base.first().collider, unchangedCollider.first().collider)
+
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            base, listOf("ent_bowo", "ent_luma"), "N".repeat(200)
+        )
+        assertNotNull(containerId)
+        assertEquals(80, grouped.last().name.length)
+    }
+
+    @Test
+    fun groupedChildDirectEditsRemainStableAfterParentTransform() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            base, listOf("ent_bowo", "ent_luma"), "Hero Group"
+        )
+        assertNotNull(containerId)
+        val childMoved = SceneHierarchy.updateEntityTransform(
+            grouped, "ent_bowo", newX = 120f, newY = 160f
+        )
+        val beforeParentMove = childMoved.first { it.id == "ent_bowo" }
+        val parent = childMoved.first { it.id == containerId }
+        val movedParent = SceneHierarchy.updateEntityTransform(
+            childMoved, containerId!!, newX = parent.x + 12f, newY = parent.y - 7f
+        )
+        val afterParentMove = movedParent.first { it.id == "ent_bowo" }
+        assertEquals(beforeParentMove.x + 12f, afterParentMove.x, 0.01f)
+        assertEquals(beforeParentMove.y - 7f, afterParentMove.y, 0.01f)
+    }
+
+    @Test
+    fun groupingRejectsAlreadyParentedChildrenWithoutCorruptingHierarchy() {
+        val base = SceneHierarchy.createDefaultSceneEntities(1)
+        val (grouped, containerId) = SceneHierarchy.groupEntitiesIntoContainer(
+            base, listOf("ent_bowo", "ent_luma")
+        )
+        assertNotNull(containerId)
+        val before = grouped
+        val (after, secondId) = SceneHierarchy.groupEntitiesIntoContainer(
+            grouped, listOf("ent_bowo", "ent_enemy_1")
+        )
+        assertNull(secondId)
+        assertEquals(before, after)
+        assertEquals(
+            listOf("ent_bowo", "ent_luma"),
+            after.first { it.id == containerId }.children
+        )
+    }
+
 }

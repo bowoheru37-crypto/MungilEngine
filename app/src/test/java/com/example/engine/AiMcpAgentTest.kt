@@ -51,9 +51,34 @@ class AiMcpAgentTest {
     fun onlyToolsWithConcreteHandlersAreEnabled() {
         assertEquals(16, AiMcpAgent.LOCAL_MCP_TOOLS.size)
         assertEquals(7, AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size)
+        assertEquals("7/16 tools implemented; remaining tools are planned and disabled.", AiMcpAgent.mcpStatusSummary())
+        assertTrue(AiMcpAgent.QOLBU_ENGINE_TOPICS.first { it.id == "mcp" }.title.contains("7 implemented"))
         assertTrue(AiMcpAgent.isToolImplemented("validate_game"))
         assertTrue(AiMcpAgent.isToolImplemented("spawn_entity"))
         assertFalse(AiMcpAgent.isToolImplemented("create_game"))
         assertFalse(AiMcpAgent.isToolImplemented("generate_asset"))
     }
+    @Test
+    fun wizardCreationUsesCurrentUtcTimestampAndMcpHelpReportsRealHandlerCount() {
+        val spec = AiMcpAgent.buildWizardGameSpec(
+            name = "Stabilization Test", genre = "Runner", sprite = "Hero",
+            characterName = "Hero", preset = "NORMAL", map = "Test Map",
+            enemies = 2, items = 2, aiMode = "Sendiri", difficulty = "Normal",
+            durationSec = 90
+        )
+        assertTrue(Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$").matches(spec.createdAt))
+        val (mcpReply, _) = AiMcpAgent.askQolbuAgent("MCP tools")
+        assertTrue(mcpReply.contains("7 handler tersedia"))
+        assertTrue(mcpReply.contains("9 tool masih direncanakan"))
+        assertFalse(mcpReply.contains("16 tool aktif"))
+    }
+
+
+    @Test
+    fun audioStatusDoesNotClaimAnAudioTrackPoolThatIsNotImplemented() {
+        val audioTopic = AiMcpAgent.QOLBU_ENGINE_TOPICS.first { it.id == "audio" }
+        assertTrue(audioTopic.title.contains("scratch-buffer reuse"))
+        assertTrue(audioTopic.detail.contains("AudioTrack masih dibuat per playback"))
+    }
+
 }

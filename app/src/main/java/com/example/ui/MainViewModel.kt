@@ -58,13 +58,14 @@ data class AppUiState(
     val latestSave: SaveSlotSummary? = null,
     val hud: HudSnapshot = HudSnapshot(),
     val statusBanner: String? = null,
-    val mcpLogs: List<String> = listOf("[MCP] Ready: 16 local offline tools initialized.")
+    val mcpLogs: List<String> = listOf("[MCP] ${AiMcpAgent.mcpStatusSummary()}")
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val storage = StorageRepository(application)
     val assetManager = AssetManager(2_097_152)
 
+    private val settingsUpdateLock = Any()
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
 
@@ -178,7 +179,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun launchBlueprint(bp: GeneratedGameBlueprintSpec) {
         assetManager.loadLevelBundle(1)
         activeWorld = GameSimulation.createLevelWorld(1, _state.value.customCharacter, bp.genreId)
-        val mergedRules = (bp.rules + _state.value.eventRules).distinctBy { it.id }
+        val mergedRules = ProjectDataBounds.normalizeEventRules(bp.rules + _state.value.eventRules)
         storage.saveEventRules(mergedRules)
         _state.update {
             it.copy(
@@ -349,29 +350,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(requestedTier = tier, powerSaveAuto = powerSave, deviceProfile = next) }
     }
 
-    fun updateSettings(transform: (AppUiState) -> AppUiState) {
-        _state.update { cur ->
-            val next = transform(cur)
-            if (next.touchConfig != cur.touchConfig) storage.saveTouchConfig(next.touchConfig)
-            if (next.auth != cur.auth) storage.saveAuthProfile(next.auth)
-            if (next.eventRules != cur.eventRules) storage.saveEventRules(next.eventRules)
-            if (next.myWizardGames != cur.myWizardGames) storage.saveWizardGames(next.myWizardGames)
-            if (next.muted != cur.muted) SoundEngine.setMuted(next.muted)
-            next
+    /** The transform must be side-effect-free because compare-and-set may retry it. */
+    fun updateSettings(transform: (AppUiState) -> AppUiState) = synchronized(settingsUpdateLock) {
+        while (true) {
+            val current = _state.value
+            val requested = transform(current)
+            val next = requested.copy(
+                eventRules = ProjectDataBounds.normalizeEventRules(requested.eventRules),
+                myWizardGames = ProjectDataBounds.normalizeWizardGames(requested.myWizardGames)
+            )
+            if (!_state.compareAndSet(current, next)) continue
+
+            // Serialize commit and persistence so concurrent settings calls cannot write stale state last.
+            if (next.touchConfig != current.touchConfig) storage.saveTouchConfig(next.touchConfig)
+            if (next.auth != current.auth) storage.saveAuthProfile(next.auth)
+            if (next.eventRules != current.eventRules) storage.saveEventRules(next.eventRules)
+            if (next.myWizardGames != current.myWizardGames) storage.saveWizardGames(next.myWizardGames)
+            if (next.muted != current.muted) SoundEngine.setMuted(next.muted)
+            return@synchronized
         }
     }
 
     fun executeLocalMcpTool(toolId: String) {
         val logLine = when (toolId) {
-            "list_tools" -> "[MCP] ${AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size}/${AiMcpAgent.LOCAL_MCP_TOOLS.size} tools implemented; remaining tools are planned and disabled."
+            "list_tools" -> "[MCP] ${AiMcpAgent.mcpStatusSummary()}"
             "validate_game" -> {
                 val report = QolbuCore.runQolbu8StageAudit(_state.value.hud.drawCalls, _state.value.hud.heapMb)
                 "[MCP] Qolbu 8-Stage Audit: passed=${report.allPassed} (${report.fuzzBlockedCount}/${report.fuzzEventsTested} fuzz blocked)"
             }
             "spawn_entity" -> {
-                val added = SceneEntityNode("ent_mcp_${System.currentTimeMillis() % 999}", "MCP Slime", "enemy", x = 200f, y = 120f)
-                _state.update { it.copy(sceneEntities = it.sceneEntities + added) }
-                "[MCP] Spawned MCP Slime into Scene Hierarchy."
+                var inserted = false
+                var atCapacity = false
+                while (!inserted && !atCapacity) {
+                    val current = _state.value
+                    if (current.sceneEntities.size >= SceneHierarchy.MAX_SCENE_ENTITIES) {
+                        atCapacity = true
+                        break
+                    }
+                    val added = SceneEntityNode(
+                        SceneHierarchy.createUniqueId("ent_mcp", current.sceneEntities),
+                        "MCP Slime",
+                        "enemy",
+                        x = 200f,
+                        y = 120f
+                    )
+                    val nextEntities = SceneHierarchy.appendEntity(current.sceneEntities, added)
+                        ?: continue
+                    inserted = _state.compareAndSet(current, current.copy(sceneEntities = nextEntities))
+                }
+                if (inserted) "[MCP] Spawned MCP Slime into Scene Hierarchy."
+                else "[MCP] Scene entity limit reached (${SceneHierarchy.MAX_SCENE_ENTITIES}); no entity was added."
             }
             "play_ai" -> {
                 _state.update { it.copy(studioTab = StudioTab.ARENA, forcedArenaMode = ArenaMode.SOLO) }

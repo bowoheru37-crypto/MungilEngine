@@ -682,6 +682,61 @@ data class WizardGameSpec(
     val createdAt: String
 )
 
+/** Shared bounds for user-created project metadata persisted in local preferences. */
+object ProjectDataBounds {
+    const val MAX_EVENT_RULES = 64
+    const val MAX_WIZARD_GAMES = 64
+    const val MAX_EVENT_RULES_JSON_CHARS = 32 * 1024
+    const val MAX_WIZARD_GAMES_JSON_CHARS = 64 * 1024
+
+    private val idSequence = java.util.concurrent.atomic.AtomicLong(0L)
+
+    fun createUniqueId(prefix: String, existingIds: Collection<String> = emptyList()): String {
+        require(prefix.matches(Regex("[a-z][a-z0-9_]{0,31}"))) { "Invalid project ID prefix." }
+        val known = existingIds.toHashSet()
+        while (true) {
+            val candidate = "${prefix}_${System.currentTimeMillis().toString(36)}_${idSequence.incrementAndGet().toString(36)}"
+            if (candidate !in known) return candidate
+        }
+    }
+
+    fun normalizeEventRules(rules: List<EventRuleSpec>): List<EventRuleSpec> =
+        rules.asSequence()
+            .take(MAX_EVENT_RULES * 4)
+            .filter {
+                it.id.isNotBlank() && it.id.length <= 64 &&
+                    it.condition.length <= 48 && it.action.length <= 48
+            }
+            .distinctBy { it.id }
+            .take(MAX_EVENT_RULES)
+            .toList()
+
+    fun normalizeWizardGames(games: List<WizardGameSpec>): List<WizardGameSpec> =
+        games.asSequence()
+            .take(MAX_WIZARD_GAMES * 4)
+            .filter {
+                it.id.isNotBlank() && it.id.length <= 64 && it.id.none(Char::isISOControl) &&
+                    it.name.length <= 80 && it.name.none(Char::isISOControl) &&
+                    it.genre.length <= 48 && it.genre.none(Char::isISOControl) &&
+                    it.sprite.length <= 80 && it.sprite.none(Char::isISOControl) &&
+                    it.characterName.length <= 80 && it.characterName.none(Char::isISOControl) &&
+                    it.preset.length <= 48 && it.preset.none(Char::isISOControl) &&
+                    it.map.length <= 80 && it.map.none(Char::isISOControl) &&
+                    it.aiMode.length <= 24 && it.aiMode.none(Char::isISOControl) &&
+                    it.difficulty.length <= 24 && it.difficulty.none(Char::isISOControl) &&
+                    it.createdAt.length <= 40 && it.createdAt.none(Char::isISOControl) &&
+                    it.enemies in 0..64 && it.items in 0..64 &&
+                    it.durationSec in 1..600
+            }
+            .distinctBy { it.id }
+            .take(MAX_WIZARD_GAMES)
+            .toList()
+
+    /** Preserve an intentionally empty collection; use the fallback only when decoding failed. */
+    fun resolveWizardGames(decoded: List<WizardGameSpec>?, fallback: List<WizardGameSpec>): List<WizardGameSpec> =
+        decoded?.let(::normalizeWizardGames) ?: normalizeWizardGames(fallback)
+}
+
 enum class GitHubRepoCategory(val id: String, val label: String) {
     ALL("all", "All"),
     FAKE_3D_RAYCAST("fake_3d_raycast", "Fake 3D & Raycast"),
