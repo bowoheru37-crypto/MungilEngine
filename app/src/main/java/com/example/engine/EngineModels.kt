@@ -735,6 +735,7 @@ object ProjectDataBounds {
     /** Preserve an intentionally empty collection; use the fallback only when decoding failed. */
     fun resolveWizardGames(decoded: List<WizardGameSpec>?, fallback: List<WizardGameSpec>): List<WizardGameSpec> =
         decoded?.let(::normalizeWizardGames) ?: normalizeWizardGames(fallback)
+}
 
 enum class GitHubRepoCategory(val id: String, val label: String) {
     ALL("all", "All"),
