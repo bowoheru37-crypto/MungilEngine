@@ -73,4 +73,12 @@ class AiMcpAgentTest {
         assertFalse(mcpReply.contains("16 tool aktif"))
     }
 
+
+    @Test
+    fun audioStatusDoesNotClaimAnAudioTrackPoolThatIsNotImplemented() {
+        val audioTopic = AiMcpAgent.QOLBU_ENGINE_TOPICS.first { it.id == "audio" }
+        assertTrue(audioTopic.title.contains("scratch-buffer reuse"))
+        assertTrue(audioTopic.desc.contains("AudioTrack masih dibuat per playback"))
+    }
+
 }
