@@ -3,7 +3,7 @@
 > **Current development boundary (3 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
 >
 > - **Mainline:** RUN51 portable C99 core, RUN52 AABB geometry, and RUN54 broad-phase benchmark/reference audit are merged; Android bytecode, storage, audio and save-import hardening from PR #31 is also merged.
-> - **Current hardening status:** RUN56 foundation hardening was merged through PR #45; archive-derived contracts, manifest diagnostics and initial audio lifecycle safeguards were merged through PR #46 (`1f144403dc8fd40600eb0afe3d7357e0332bbfb8`). RUN58 tracker-cadence correction is under test on `fix/run58-audio-tracker-cadence`; physical-device audio, thermal, memory, network-security and import-retirement checks remain release gates.
+> - **Current hardening status:** RUN56 foundation hardening was merged through PR #45; archive-derived contracts, manifest diagnostics and initial audio lifecycle safeguards were merged through PR #46 (`1f144403dc8fd40600eb0afe3d7357e0332bbfb8`). RUN58 tracker-cadence correction is merged through PR #47; JVM tests and debug APK assembly have passed in Android CI run #534, while optimized release APK assembly is still running. Physical-device audio, thermal, memory, network-security and import-retirement checks remain release gates.
 > - **Scope boundary:** Android/native and portable C99 remain separate from the historical Web/Studio workspace. No binary, archive or asset cleanup is performed without provenance and hash review.
 > - **Not yet verified:** standalone HTML/WASM export, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition.
 > - **Research policy:** RUN48/RUN49 inventories are discovery shortlists, not proof that all candidate repositories were cloned, licensed, audited, benchmarked or integrated.
@@ -30,7 +30,7 @@ gradle :app:testDebugUnitTest
 ## Current project status
 
 - Mainline baseline: RUN51 portable C99 core, RUN52 AABB collision geometry and RUN54 broad-phase benchmark/reference audit are merged into `main`.
-- Android bytecode, editor storage, audio-buffer and save-import hardening from PR #31 is merged. RUN53 resource-bound/save hardening is being revalidated on the RUN56 candidate branch.
+- Android bytecode, editor storage, audio-buffer and save-import hardening from PR #31 is merged. Archive-derived contracts and manifest diagnostics from PR #46 are merged. RUN58 cadence correction from PR #47 is merged; release assembly and device-level audio verification remain outstanding.
 - Android: Kotlin + Jetpack Compose app in the `:app` Gradle module. CI runs JVM unit tests and assembles debug and optimized release APKs. Assembly success alone is not proof of a signed production release or physical-device compatibility.
 - Portable core: C99 library under `portable-core/`, built and tested independently with GCC and Clang, including AddressSanitizer and UndefinedBehaviorSanitizer. It is not yet integrated into the Android app runtime.
 - Browser export: a verified standalone HTML/WASM runtime is not yet part of the release artifacts. The portable C source must be compiled for WebAssembly and tested in a browser before such an artifact can be claimed.
@@ -44,6 +44,7 @@ gradle :app:testDebugUnitTest
 - [Unified engine migration and archive retirement gates](docs/UNIFIED_ENGINE_MIGRATION_AND_ARCHIVE_RETIREMENT.md)
 - [RUN57 audio runtime remediation](docs/RUN57_AUDIO_RUNTIME_REMEDIATION.md)
 - [RUN58 audio tracker cadence correction](docs/RUN58_AUDIO_TRACKER_CADENCE.md)
+- [RUN59 persistent audio mixer plan](docs/RUN59_AUDIO_MIXER_PLAN.md)
 - [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
 - [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
 
