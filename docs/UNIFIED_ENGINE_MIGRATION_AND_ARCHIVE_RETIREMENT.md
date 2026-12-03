@@ -72,3 +72,21 @@ Treat these as project targets to measure, not guarantees: 30 Hz simulation; no 
 ## Current branch status
 
 The archive audit and initial Android audio lifecycle hardening are on `integration/archive-import-unification-audit` in PR #46. This plan does not imply that all archive content is already ported. The PR must pass CI and review before merge. Physical-device audio, thermal, memory, and frame-time validation remain outstanding.
+
+
+## Additional platform and asset references (3 December 2026)
+
+- Android Developers, [Optimize games](https://developer.android.com/games/optimize): use system tracing, frame pacing and memory diagnostics; treat long-session thermal throttling and memory pressure as first-class acceptance tests, not just startup FPS.
+- Android Developers, [Slow sessions for games](https://developer.android.com/topic/performance/issues/slow-session): evaluate frame-time stability, display refresh alignment, Android Frame Pacing (Swappy), Vulkan and Android Dynamic Performance Framework (ADPF).
+- Android Developers, [Optimize power efficiency](https://developer.android.com/games/optimize/power): observe thermal status and reduce workload quality or frame rate under thermal stress; support Game Mode policy where applicable.
+- Khronos, [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html): use glTF/GLB as an interchange boundary for nodes, scenes, transforms, meshes, materials, textures, cameras, skins and animation data. Runtime playback semantics, streaming policy, compression support and memory budgets remain engine responsibilities.
+- MDN, [AudioWorklet](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet) and [AudioWorkletProcessor](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor): browser-side custom audio processing belongs on the Web Audio rendering thread, not the UI main thread; keep the WebAudio adapter separate from Android AudioTrack ownership.
+- Godot, [Architecture overview](https://docs.godotengine.org/en/latest/engine_details/architecture/godot_architecture_diagram.html): reference the separation between scene layer, subsystem servers, platform drivers, core and lifecycle/main loop. Reuse the layering principle only; do not copy Godot implementation or create duplicate MUNGIL subsystem singletons.
+
+### Concrete implications for MUNGIL
+
+1. Add long-session profiling (at least 45–60 minutes on target hardware) alongside cold-start benchmarks; record frame-time percentiles, thermal status, CPU/GPU load, memory, battery and quality-tier transitions.
+2. Keep the fixed simulation clock independent of display pacing. Android's render adapter should evaluate Swappy/AGDK frame pacing where compatible; the 30 Hz simulation target must not be implemented by sleeping in a UI/frame callback.
+3. Define one canonical glTF import pipeline: bounded container/JSON parsing, extension allowlist, external-resource path policy, buffer/accessor bounds, image dimension limits, skin/joint caps, animation channel validation, then atomic Asset Vault registration. Unsupported extensions must fail or degrade explicitly.
+4. For Web/Studio, route generated audio through a bounded AudioWorklet mixer with fixed voice and buffer caps; for Android, keep a separate bounded native audio backend. Share audio event/mix intent, not platform track objects.
+5. Add graceful thermal and memory degradation tiers (resolution, particles, shadows, animation update rate, audio voice count, background AI frequency) with deterministic thresholds and telemetry. Never hide a quality downgrade or silently exceed the memory budget.
