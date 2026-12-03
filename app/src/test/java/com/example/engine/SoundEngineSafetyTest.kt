@@ -92,6 +92,24 @@ class SoundEngineSafetyTest {
         assertEquals(0.35f, safe.volume, 0f)
     }
 
+
+    @Test
+    fun audioVoiceLimiterCapsConcurrentVoicesAndRejectsUnderflow() {
+        val limiter = BoundedVoiceLimiter(maximumVoices = 4)
+
+        repeat(4) { assertTrue(limiter.tryAcquire()) }
+        assertEquals(4, limiter.activeCount())
+        assertFalse(limiter.tryAcquire())
+
+        assertTrue(limiter.release())
+        assertTrue(limiter.tryAcquire())
+        assertEquals(4, limiter.activeCount())
+
+        repeat(4) { assertTrue(limiter.release()) }
+        assertFalse(limiter.release())
+        assertEquals(0, limiter.activeCount())
+    }
+
     private fun assertInvalid(block: () -> Unit) {
         try {
             block()
