@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.engine.*
+import ai.mungil.engine.*
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 
@@ -289,7 +289,7 @@ fun StudioAgentTab(
                     var ghQuery by remember { mutableStateOf("") }
                     var ghCategory by remember { mutableStateOf(GitHubRepoCategory.ALL) }
                     var ghPlugins by remember { mutableStateOf(GitHubConnectors.CURATED_GITHUB_PLUGINS) }
-                    var ghStatus by remember { mutableStateOf("21 Curated Offline Cleanroom Plugins") }
+                    var ghStatus by remember { mutableStateOf("${GitHubConnectors.CURATED_GITHUB_PLUGINS.size} Curated Offline Cleanroom Plugins") }
                     var searching by remember { mutableStateOf(false) }
 
                     Card(shape = RoundedCornerShape(16.dp)) {
@@ -365,7 +365,7 @@ fun StudioAgentTab(
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Qolbu 8-Stage Audit & Fuzz", style = MaterialTheme.typography.titleMedium)
+                                Text("Qolbu v13.0 8-Stage Audit & 10k Fuzz", style = MaterialTheme.typography.titleMedium)
                                 Button(
                                     onClick = { auditReport = QolbuCore.runQolbu8StageAudit(state.hud.drawCalls, state.hud.heapMb) },
                                     modifier = Modifier.minimumInteractiveComponentSize().testTag("qolbu_run_audit_btn")

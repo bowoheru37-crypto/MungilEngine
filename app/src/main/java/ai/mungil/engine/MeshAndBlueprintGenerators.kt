@@ -1,4 +1,4 @@
-package com.example.engine
+package ai.mungil.engine
 
 import kotlin.math.PI
 import kotlin.math.cos
@@ -72,7 +72,7 @@ object MeshAndBlueprintGenerators {
         triangles.forEach { t -> objBuilder.append("f ${t.a + 1} ${t.b + 1} ${t.c + 1}\n") }
 
         val gltf = """{
-  "asset": { "version": "2.0", "generator": "Mungil-Engine-V7" },
+  "asset": { "version": "2.0", "generator": "Mungil-Engine-V7-FDLite2" },
   "scene": 0,
   "scenes": [{ "nodes": [0] }],
   "nodes": [{ "mesh": 0, "name": "${prompt.take(24)}" }],
@@ -128,21 +128,50 @@ object MeshAndBlueprintGenerators {
             q.contains("race") || q.contains("mode-7") -> "racing"
             q.contains("danmaku") || q.contains("space") || q.contains("shooter") -> "shooter"
             q.contains("isometric") || q.contains("rpg") -> "rpg"
-            q.contains("hex") || q.contains("bastion") -> "tower_defense"
+            q.contains("hex") || q.contains("bastion") || q.contains("defense") -> "tower_defense"
+            q.contains("rhythm") || q.contains("beat") -> "rhythm"
+            q.contains("brawl") -> "brawler"
+            q.contains("fight") || q.contains("duel") -> "fighting"
+            q.contains("roguelike") || q.contains("crypt") -> "roguelike"
+            q.contains("metroid") -> "metroidvania"
+            q.contains("novel") || q.contains("story") -> "visual_novel"
+            q.contains("surv") -> "survival"
+            q.contains("puzzle") -> "puzzle"
+            q.contains("idle") -> "idle"
+            q.contains("sim") -> "simulation"
+            q.contains("arena") -> "ai_arena"
             else -> "platformer"
+        }
+        val renderMode = when {
+            q.contains("3d-stack") || q.contains("real 3d") -> RenderMode.MODE_3D_STACK
+            q.contains("2d") && !q.contains("2.5d") -> RenderMode.MODE_2D
+            else -> RenderMode.MODE_2_5D
         }
         val styleId = when {
             q.contains("cyber") || q.contains("neon") -> ArtStyleId.CYBERPUNK
             q.contains("voxel") -> ArtStyleId.VOXEL
             q.contains("anime") -> ArtStyleId.ANIME
+            q.contains("retro") || q.contains("crt") -> ArtStyleId.RETRO
+            q.contains("watercolor") -> ArtStyleId.WATERCOLOR
+            q.contains("chibi") -> ArtStyleId.CHIBI
+            q.contains("lowpoly") || q.contains("low-poly") -> ArtStyleId.LOWPOLY
+            q.contains("cartoon") -> ArtStyleId.CARTOON
+            q.contains("silhouette") || q.contains("noir") -> ArtStyleId.SILHOUETTE
+            q.contains("isometric") -> ArtStyleId.ISOMETRIC
+            q.contains("minimal") -> ArtStyleId.MINIMAL
             else -> ArtStyleId.PIXEL
         }
-        val weather = if (q.contains("storm") || q.contains("badai") || q.contains("rain")) WeatherKind.HUJAN else WeatherKind.CERAH
+        val weather = when {
+            q.contains("storm") || q.contains("badai") || q.contains("rain") || q.contains("hujan") -> WeatherKind.HUJAN
+            q.contains("snow") || q.contains("salju") || q.contains("blizzard") -> WeatherKind.SALJU
+            else -> WeatherKind.CERAH
+        }
         val prefabs = listOf(
-            BlueprintPrefabSpec("Hero Bowo Rig", "player", "character", 120, "Capsule/Box"),
-            BlueprintPrefabSpec("Guardian Mob", "enemy", "prop", 64, "Circle"),
+            BlueprintPrefabSpec("Hero Bowo 15-Bone Rig", "player", "character", 120, "Capsule/Box"),
+            BlueprintPrefabSpec("Guardian Mob (8-Bone)", "enemy", "prop", 64, "Circle"),
             BlueprintPrefabSpec("Light Relic", "pickup", "prop", 24, "Trigger")
         )
+        val fsm = Generators.generateStateMachineSpec(seed, "movement", prompt)
         return GeneratedGameBlueprintSpec(
             seed = seed,
             title = prompt.ifBlank { "Mungil Quest Forge" },
@@ -153,11 +182,11 @@ object MeshAndBlueprintGenerators {
             cameraPreset = cameraPreset,
             hybridMode = hybridMode,
             physicsMode = if (genreId == "shooter") PhysicsMode.ZERO_G else PhysicsMode.ARCADE,
-            renderMode = RenderMode.MODE_2_5D,
+            renderMode = renderMode,
             styleId = styleId,
             weather = weather,
             aiMode = aiMode,
-            repoStack = listOf(activeRepoId, "gh_axmol", "gh_mcp_game_deck"),
+            repoStack = listOf(activeRepoId, "gh_rive", "gh_axmol", "gh_mcp_game_deck"),
             prefabs = prefabs,
             levelQuests = listOf(
                 "Ch 1: Collect Shards & Awaken Shrine",
@@ -174,7 +203,9 @@ object MeshAndBlueprintGenerators {
                 trisEst = 208,
                 heapMbEst = 21.5f,
                 passesA70 = true
-            )
+            ),
+            stateMachineJson = fsm.riveJson,
+            atlasSpecSummary = "${SpriteAtlas1024.ATLAS_SIZE_PX}x${SpriteAtlas1024.ATLAS_SIZE_PX} ${SpriteAtlas1024.COMPRESSION_FORMAT} + ${SpriteAtlas1024.LUT_SIZE_DESC}"
         )
     }
 }

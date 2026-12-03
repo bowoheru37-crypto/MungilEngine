@@ -18,9 +18,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.example.engine.ArtStyles
-import com.example.engine.CharacterAnimState
-import com.example.engine.TouchControlConfig
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import ai.mungil.engine.ArtStyles
+import ai.mungil.engine.CharacterAnimState
+import ai.mungil.engine.LutGradingPreset
+import ai.mungil.engine.TouchControlConfig
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 import com.example.ui.canvas.GameCanvasRenderers
@@ -267,10 +270,25 @@ fun StudioArtTab(
 
                     val ov = state.styleOverrides
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        FilterChip(selected = ov.outline, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(outline = !ov.outline)) } }, label = { Text("Outline") }, modifier = Modifier.weight(1f))
-                        FilterChip(selected = ov.shadow, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(shadow = !ov.shadow)) } }, label = { Text("Shadow") }, modifier = Modifier.weight(1f))
-                        FilterChip(selected = ov.glow, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(glow = !ov.glow)) } }, label = { Text("Glow") }, modifier = Modifier.weight(1f))
-                        FilterChip(selected = ov.scanline, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(scanline = !ov.scanline)) } }, label = { Text("CRT") }, modifier = Modifier.weight(1f))
+                        FilterChip(selected = ov.outline, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(outline = !ov.outline)) } }, label = { Text("Outline") }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize())
+                        FilterChip(selected = ov.sdfOutline, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(sdfOutline = !ov.sdfOutline)) } }, label = { Text("SDF") }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("art_sdf_chip"))
+                        FilterChip(selected = ov.shadow, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(shadow = !ov.shadow)) } }, label = { Text("Shadow") }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize())
+                        FilterChip(selected = ov.glow, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(glow = !ov.glow)) } }, label = { Text("Glow") }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize())
+                        FilterChip(selected = ov.scanline, onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(scanline = !ov.scanline)) } }, label = { Text("CRT") }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize())
+                    }
+                    Text("256x16 LUT Color Grading: ${ov.lutPreset.label}", style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    ) {
+                        LutGradingPreset.entries.forEach { lut ->
+                            FilterChip(
+                                selected = ov.lutPreset == lut,
+                                onClick = { viewModel.updateSettings { it.copy(styleOverrides = ov.copy(lutPreset = lut)) } },
+                                label = { Text(lut.label) },
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("lut_${lut.id}")
+                            )
+                        }
                     }
                     Text("Stroke: ${String.format("%.1f", ov.strokeWidth)}px · Brightness: ${(ov.brightness * 100).toInt()}% · Contrast: ${(ov.contrast * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
                     Slider(value = ov.strokeWidth, onValueChange = { v -> viewModel.updateSettings { it.copy(styleOverrides = ov.copy(strokeWidth = v)) } }, valueRange = 1f..4f)

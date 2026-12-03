@@ -1,4 +1,4 @@
-package com.example.engine
+package ai.mungil.engine
 
 data class SimRect(val x: Float, val y: Float, val w: Float, val h: Float)
 
@@ -44,6 +44,7 @@ data class SimPlayer(
     var maxHp: Int = 100,
     var energy: Float = 100f,
     var maxEnergy: Float = 100f,
+    var stamina: Float = 100f,
     var grounded: Boolean = false,
     var coyoteTimer: Float = 0f,
     var jumpBufferTimer: Float = 0f,
@@ -55,6 +56,7 @@ data class SimPlayer(
     var invulnTimer: Float = 0f,
     var hurtFlash: Float = 0f,
     var animState: CharacterAnimState = CharacterAnimState.IDLE,
+    var fdPose: FdLitePoseId = FdLitePoseId.IDLE,
     val cloakSpring: CloakSpringState = CloakSpringState()
 )
 

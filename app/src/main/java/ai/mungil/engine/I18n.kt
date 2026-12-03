@@ -1,4 +1,4 @@
-package com.example.engine
+package ai.mungil.engine
 
 data class TabStrings(
     val play: String,

@@ -30,7 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.engine.*
+import ai.mungil.engine.*
 import com.example.ui.AppUiState
 import com.example.ui.canvas.GameCanvasRenderers
 import kotlinx.coroutines.delay
@@ -486,7 +486,7 @@ fun LandingScreen(
             item {
                 SectionCard(
                     title = "02. Generators, Pseudo-3D DNA & AI Skills",
-                    subtitle = "25 Top-5 open-source architectural patterns + multi-LLM packs"
+                    subtitle = "Top-20+ open-source architectural patterns + multi-LLM packs"
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

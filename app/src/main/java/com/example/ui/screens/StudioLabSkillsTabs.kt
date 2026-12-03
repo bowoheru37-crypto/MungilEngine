@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.example.engine.*
+import ai.mungil.engine.*
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 
@@ -164,7 +164,7 @@ fun StudioLabTab(
             }
         }
 
-        item { Text("32 Open-Source Cleanroom Inspiration Credits", style = MaterialTheme.typography.titleMedium) }
+        item { Text("${Catalogs.REPO_CREDITS.size} Open-Source Cleanroom Inspiration Credits", style = MaterialTheme.typography.titleMedium) }
         items(Catalogs.REPO_CREDITS, key = { it.name }) { rc ->
             Card(shape = RoundedCornerShape(10.dp)) {
                 Column(modifier = Modifier.padding(10.dp)) {
@@ -229,7 +229,7 @@ fun StudioSkillsTab(
             }
         }
 
-        item { Text("5-Keyword Top-5 GitHub Matrix", style = MaterialTheme.typography.titleMedium) }
+        item { Text("Top-20+ Ecosystem Matrix", style = MaterialTheme.typography.titleMedium) }
         Catalogs.KEYWORD_TOP5_REPOS.forEach { (kw, list) ->
             item(key = kw) {
                 Card(shape = RoundedCornerShape(12.dp)) {

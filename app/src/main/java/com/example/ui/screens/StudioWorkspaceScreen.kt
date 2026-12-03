@@ -15,9 +15,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.engine.GameShellState
-import com.example.engine.I18n
-import com.example.engine.StudioTab
+import ai.mungil.engine.GameShellState
+import ai.mungil.engine.I18n
+import ai.mungil.engine.StudioTab
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 

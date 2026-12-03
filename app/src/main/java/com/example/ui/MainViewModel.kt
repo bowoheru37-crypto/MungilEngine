@@ -5,7 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.engine.*
+import ai.mungil.engine.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -448,5 +448,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             onDone(GitHubConnectors.searchGitHubReposWithFallback(query, cat))
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        SoundEngine.shutdownTts()
     }
 }

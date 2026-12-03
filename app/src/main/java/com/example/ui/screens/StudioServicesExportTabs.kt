@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.example.engine.*
+import ai.mungil.engine.*
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 

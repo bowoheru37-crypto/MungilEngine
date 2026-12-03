@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.example.engine.*
+import ai.mungil.engine.*
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 import com.example.ui.canvas.GameCanvasRenderers
@@ -265,11 +265,11 @@ fun StudioGeneratorsTab(
                             GeneratorRenderers.drawCutsceneCanvas(this, cutscene, playhead, style, state.styleOverrides)
                         }
                         val activeCaption = cutscene.keyframes.lastOrNull { it.timeSec <= playhead }?.caption ?: ""
-                        Text("${String.format("%.1f", playhead)}s / ${cutscene.durationSec}s · $activeCaption", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text("${String.format("%.1f", playhead)}s / ${cutscene.durationSec}s · RIFE ${cutscene.rifeFpsTarget}fps · $activeCaption", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = { cutscene = Generators.composeMovieFromPrompt(verbPrompt, 606, state.weather); playhead = 0f }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text("Compose") }
                             FilledTonalButton(onClick = { playing = !playing }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text(if (playing) "Pause" else "Play") }
-                            OutlinedButton(onClick = { onExportFile("storyboard_${cutscene.seed}.json", "application/json", cutscene.keyframes.joinToString("\n") { "${it.timeSec}s: ${it.pose.id} - ${it.caption}" }.encodeToByteArray()) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize()) { Text("Export") }
+                            OutlinedButton(onClick = { onExportFile("storyboard_${cutscene.seed}.lottie.json", "application/json", cutscene.omniLottieJson.ifBlank { cutscene.keyframes.joinToString("\n") { "${it.timeSec}s: ${it.pose.id} - ${it.caption}" } }.encodeToByteArray()) }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("export_omnilottie_btn")) { Text("OmniLottie") }
                         }
                     }
                 }
@@ -306,11 +306,14 @@ fun StudioGeneratorsTab(
             else -> item {
                 var prompt by remember { mutableStateOf("Cyber Guardian Isometric Boss Quest") }
                 var blueprint by remember { mutableStateOf(MeshAndBlueprintGenerators.generateCompleteGameBlueprint(808, "Cyber Guardian Isometric Boss Quest", state.activeGitHubRepoId)) }
-                var fsmSpec by remember { mutableStateOf(Generators.generateStateMachineSpec(808, "behavior", prompt)) }
+                var fsmSpec by remember { mutableStateOf(Generators.generateStateMachineSpec(808, "movement", prompt)) }
+                var showGmrDsl by remember { mutableStateOf(true) }
+                var prunePoseIdx by remember { mutableIntStateOf(2) }
+                var pruneResult by remember { mutableStateOf(FdLitePipeline.pruneSkeletonKeyframes(FdLitePoseId.MUAY_THAI_READY)) }
 
                 Card(shape = RoundedCornerShape(16.dp)) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Complete Game Blueprint Forge + FSM", style = MaterialTheme.typography.titleMedium)
+                        Text("Complete Game Blueprint Forge + Rive/GMR FSM", style = MaterialTheme.typography.titleMedium)
                         OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text("1-Prompt Full Game Spec") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("forge_prompt_input"))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
@@ -326,8 +329,44 @@ fun StudioGeneratorsTab(
                             ) { Text("Launch Game") }
                         }
                         Text("${blueprint.title} · ${blueprint.hybridMode.label} · ${blueprint.cameraPreset.label}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                        Text("Budget A70: ${blueprint.budgetReport.targetFps} FPS · ${blueprint.budgetReport.drawCallsEst} DC · ${blueprint.budgetReport.trisEst} tris · Pass=${blueprint.budgetReport.passesA70}", style = MaterialTheme.typography.bodySmall)
+                        Text("Budget A70: ${blueprint.budgetReport.targetFps} FPS · ${blueprint.budgetReport.drawCallsEst} DC · ${blueprint.budgetReport.trisEst} tris · ${blueprint.atlasSpecSummary}", style = MaterialTheme.typography.bodySmall)
                         Text("FSM (${fsmSpec.kind}): ${fsmSpec.states.joinToString(" → ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(selected = showGmrDsl, onClick = { showGmrDsl = true }, label = { Text("GMR DSL") }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize())
+                            FilterChip(selected = !showGmrDsl, onClick = { showGmrDsl = false }, label = { Text("Rive JSON") }, modifier = Modifier.weight(1f).minimumInteractiveComponentSize())
+                            OutlinedButton(
+                                onClick = {
+                                    val payload = if (showGmrDsl) fsmSpec.gmrDsl else fsmSpec.riveJson
+                                    val ext = if (showGmrDsl) "gmr" else "rive.json"
+                                    onExportFile("fsm_${fsmSpec.seed}.$ext", "text/plain", payload.encodeToByteArray())
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("export_fsm_btn")
+                            ) { Text("Export FSM") }
+                        }
+                        Surface(color = Color(0xFF070D19), shape = RoundedCornerShape(10.dp)) {
+                            Text(
+                                text = if (showGmrDsl) fsmSpec.gmrDsl else fsmSpec.riveJson,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFCBD5E1),
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.fillMaxWidth().padding(10.dp)
+                            )
+                        }
+                        HorizontalDivider()
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("FD Lite v2 Skeleton Pruner (${pruneResult.poseId.label})", style = MaterialTheme.typography.labelMedium)
+                                Text("${pruneResult.originalKeys} -> ${pruneResult.keptKeys} keys (saved ${pruneResult.prunedPercent}%)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    prunePoseIdx = (prunePoseIdx + 1) % FdLitePoseId.entries.size
+                                    pruneResult = FdLitePipeline.pruneSkeletonKeyframes(FdLitePoseId.entries[prunePoseIdx])
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("fdlite_prune_btn")
+                            ) { Text("FD Lite Prune") }
+                        }
+                        Text(pruneResult.skelJson, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -30,7 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.engine.*
+import ai.mungil.engine.*
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 import com.example.ui.canvas.GameCanvasRenderers
@@ -197,12 +197,12 @@ fun GameShellScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Lv.${hud.level} ${hud.levelName} · HP ${hud.hp}/${hud.maxHp} · EN ${hud.energy}",
+                                text = "Lv.${hud.level} ${hud.levelName} (${hud.dayPhase}) · HP ${hud.hp}/${hud.maxHp} · EN ${hud.energy}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Shards ${hud.shards}/${hud.requiredShards} · Sw ${hud.switchesActive}/${hud.requiredSwitches} · Coins ${hud.coins} · Score ${hud.score} · ${hud.fps} FPS",
+                                text = "Shards ${hud.shards}/${hud.requiredShards} · Sw ${hud.switchesActive}/${hud.requiredSwitches} · Coins ${hud.coins} · Culled ${hud.culledCount} · ${hud.fps} FPS",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -393,6 +393,16 @@ fun GameShellScreen(
                             onClick = { viewModel.loadProgress(slot, true) },
                             modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("pause_load_$slot")
                         ) { Text("Load $slot") }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                    VisualQualityPresetId.entries.forEach { qp ->
+                        FilterChip(
+                            selected = state.visualQuality == qp,
+                            onClick = { viewModel.updateSettings { it.copy(visualQuality = qp) } },
+                            label = { Text(qp.id.substringBefore("_").uppercase()) },
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("pause_quality_${qp.id}")
+                        )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
