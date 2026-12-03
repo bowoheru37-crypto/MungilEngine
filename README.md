@@ -41,6 +41,7 @@ gradle :app:testDebugUnitTest
 - [RUN56 foundation stabilization audit](docs/STABILIZATION_RUN56_AUDIT.md)
 - [Archive import integration audit](docs/ARCHIVE_IMPORT_INTEGRATION_AUDIT.md)
 - [Unified engine integration contract](docs/UNIFIED_ENGINE_INTEGRATION_CONTRACT.md)
+- [RUN57 audio runtime remediation](docs/RUN57_AUDIO_RUNTIME_REMEDIATION.md)
 - [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
 - [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
 
