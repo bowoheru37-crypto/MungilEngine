@@ -170,4 +170,29 @@ static void fixed_loop_scheduler(void) {
  assert(mungil_fixed_loop_advance(&loop,0u,fixed_step_counter,&calls,NULL,&alpha)==MUNGIL_ERR_ARGUMENT);
 }
 
-int main(void){fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+
+static void rle_decode_safety(void) {
+ const uint8_t encoded[]={3u,(uint8_t)'A',2u,(uint8_t)'B'};
+ const uint8_t odd[]={2u,(uint8_t)'C',1u};
+ const uint8_t zero_run[]={0u,(uint8_t)'D'};
+ uint8_t output[8],before[8];size_t written=99u;
+ memset(output,0xcc,sizeof(output));
+ assert(mungil_rle_decode(encoded,sizeof(encoded),output,2u,sizeof(output),&written)==MUNGIL_OK);
+ assert(written==5u&&output[0]==0xcc&&output[1]==0xcc);
+ assert(output[2]=='A'&&output[3]=='A'&&output[4]=='A'&&output[5]=='B'&&output[6]=='B');
+ memcpy(before,output,sizeof(output));
+ written=99u;
+ assert(mungil_rle_decode(odd,sizeof(odd),output,0u,sizeof(output),&written)==MUNGIL_ERR_FORMAT);
+ assert(written==0u&&memcmp(output,before,sizeof(output))==0);
+ assert(mungil_rle_decode(zero_run,sizeof(zero_run),output,0u,sizeof(output),&written)==MUNGIL_ERR_FORMAT);
+ assert(written==0u&&memcmp(output,before,sizeof(output))==0);
+ assert(mungil_rle_decode(encoded,2u,output,7u,sizeof(output),&written)==MUNGIL_ERR_BUFFER_TOO_SMALL);
+ assert(written==0u&&memcmp(output,before,sizeof(output))==0);
+ assert(mungil_rle_decode(encoded,sizeof(encoded),output,SIZE_MAX,sizeof(output),&written)==MUNGIL_ERR_RANGE);
+ assert(mungil_rle_decode(NULL,2u,output,0u,sizeof(output),&written)==MUNGIL_ERR_ARGUMENT);
+ assert(mungil_rle_decode(encoded,sizeof(encoded),NULL,0u,sizeof(output),&written)==MUNGIL_ERR_ARGUMENT);
+ assert(mungil_rle_decode(NULL,0u,NULL,0u,0u,&written)==MUNGIL_OK&&written==0u);
+ assert(mungil_rle_decode(encoded,sizeof(encoded),output,0u,sizeof(output),NULL)==MUNGIL_ERR_ARGUMENT);
+}
+
+int main(void){rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
