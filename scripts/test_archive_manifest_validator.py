@@ -50,6 +50,17 @@ class ArchiveManifestAuditTest(unittest.TestCase):
             self.assertTrue(has_errors(report))
             self.assertEqual(report["missing"][0]["path"], "archive-import/demo/asset.bin")
 
+    def test_declared_count_mismatch_is_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(root)
+            manifest_path = root / "archive-import/MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["total_files"] = 2
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            report = audit(root)
+            self.assertTrue(has_errors(report))
+
     def test_hash_mismatch_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
