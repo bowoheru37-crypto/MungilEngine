@@ -107,7 +107,7 @@ def has_errors(report: dict) -> bool:
     return any(report[key] for key in (
         "missing", "extra_paths", "duplicate_manifest_paths", "invalid_paths",
         "invalid_hashes", "size_mismatches", "hash_mismatches"
-    )) or report["sum_archive_file_counts"] != report["manifest_entry_count"]
+    )) or report["sum_archive_file_counts"] != report["manifest_entry_count"] or report["declared_total_files"] != report["manifest_entry_count"] or report["declared_total_bytes"] != report["sum_entry_bytes"]
 
 
 def main() -> int:
