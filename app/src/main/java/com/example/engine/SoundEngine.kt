@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -13,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
@@ -27,6 +29,36 @@ data class LevelTrackConfig(
     val bass: List<Float>,
     val perc: List<Int>
 )
+
+/**
+ * Lock-free, non-queuing audio voice cap. Saturation drops the new one-shot voice
+ * instead of building an unbounded coroutine/AudioTrack backlog.
+ */
+internal class BoundedVoiceLimiter(private val maximumVoices: Int) {
+    private val active = AtomicInteger(0)
+
+    init {
+        require(maximumVoices > 0)
+    }
+
+    fun tryAcquire(): Boolean {
+        while (true) {
+            val current = active.get()
+            if (current >= maximumVoices) return false
+            if (active.compareAndSet(current, current + 1)) return true
+        }
+    }
+
+    fun release(): Boolean {
+        while (true) {
+            val current = active.get()
+            if (current <= 0) return false
+            if (active.compareAndSet(current, current - 1)) return true
+        }
+    }
+
+    fun activeCount(): Int = active.get()
+}
 
 /** Per-worker scratch storage; callers must finish the synchronous AudioTrack write before reuse. */
 internal class PcmScratchBuffer(private val maxSamples: Int) {
@@ -48,7 +80,9 @@ object SoundEngine {
     private const val SAMPLE_RATE = 22050
     private const val MAX_PCM_SAMPLES = SAMPLE_RATE / 2
     private const val MAX_TRACK_STEPS = 64
+    private const val MAX_CONCURRENT_AUDIO_VOICES = 4
     private val pcmScratch = PcmScratchBuffer(MAX_PCM_SAMPLES)
+    private val voiceLimiter = BoundedVoiceLimiter(MAX_CONCURRENT_AUDIO_VOICES)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile private var muted = false
@@ -225,7 +259,13 @@ object SoundEngine {
                 val leadFreq = track.lead[idx]
                 val bassFreq = track.bass[idx % track.bass.size]
                 val percCode = track.perc[idx % track.perc.size]
-                playMixedStep(leadFreq, track.leadWave, bassFreq, track.bassWave, percCode, duck)
+                if (voiceLimiter.tryAcquire()) {
+                    try {
+                        playMixedStep(leadFreq, track.leadWave, bassFreq, track.bassWave, percCode, duck)
+                    } finally {
+                        voiceLimiter.release()
+                    }
+                }
 
                 bgmStep = (bgmStep + 1) % track.lead.size
                 val stepMs = maxOf(115L, ((60_000f / track.bpm) / 2f).toLong())
@@ -234,7 +274,7 @@ object SoundEngine {
         }
     }
 
-    private fun playMixedStep(
+    private suspend fun playMixedStep(
         leadFreq: Float,
         leadWave: String,
         bassFreq: Float,
@@ -296,7 +336,7 @@ object SoundEngine {
     fun playCustomSfx(spec: GeneratedSfxSpec) {
         if (muted || suspended) return
         val safeSpec = normalizeSfxSpec(spec)
-        scope.launch {
+        launchVoice {
             playTone(
                 startFreq = safeSpec.freqStart,
                 endFreq = safeSpec.freqEnd,
@@ -321,7 +361,7 @@ object SoundEngine {
         val jitter = if (isUi) 1f else 0.92f + Random.nextFloat() * 0.16f
         val atten = if (isUi) 1f else (1f - (kotlin.math.abs(panOffsetX) / 480f).coerceIn(0f, 1f) * 0.55f).coerceAtLeast(0.35f)
 
-        scope.launch {
+        launchVoice {
             when (kind) {
                 "footstep" -> playTone(145f * jitter, 82f * jitter, 0.045f, "triangle", 0.09f * atten)
                 "land" -> playTone(135f * jitter, 58f * jitter, 0.08f, "sine", 0.14f * atten)
@@ -375,7 +415,7 @@ object SoundEngine {
         }
     }
 
-    private fun playTone(
+    private suspend fun playTone(
         startFreq: Float,
         endFreq: Float,
         durationSec: Float,
@@ -406,7 +446,11 @@ object SoundEngine {
         }
     }
 
-    private fun writePcmStatic(pcm: ShortArray, sampleCount: Int) {
+    /**
+     * One-shot static track with deterministic ownership. The caller holds one
+     * bounded voice slot for the entire PCM generation + playback lifecycle.
+     */
+    private suspend fun writePcmStatic(pcm: ShortArray, sampleCount: Int) {
         if (sampleCount !in 1..pcm.size) return
         var track: AudioTrack? = null
         try {
@@ -429,36 +473,44 @@ object SoundEngine {
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
             track = createdTrack
-
-            if (createdTrack.write(pcm, 0, sampleCount) != sampleCount) {
-                createdTrack.release()
-                return
-            }
+            if (createdTrack.state != AudioTrack.STATE_INITIALIZED) return
+            if (createdTrack.write(pcm, 0, sampleCount) != sampleCount) return
             createdTrack.play()
-            val playingTrack = createdTrack
-            scope.launch {
-                delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
+            delay((sampleCount * 1000L / SAMPLE_RATE) + 40L)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // AudioTrack can be unavailable after focus loss or on headless JVM.
+        } finally {
+            val ownedTrack = track
+            if (ownedTrack != null) {
                 try {
-                    if (playingTrack.state == AudioTrack.STATE_INITIALIZED &&
-                        playingTrack.playState == AudioTrack.PLAYSTATE_PLAYING
+                    if (ownedTrack.state == AudioTrack.STATE_INITIALIZED &&
+                        ownedTrack.playState == AudioTrack.PLAYSTATE_PLAYING
                     ) {
-                        playingTrack.stop()
+                        ownedTrack.stop()
                     }
                 } catch (_: Exception) {
-                    // Stop may fail after an audio service interruption.
+                    // Stop is best-effort during interruption and cancellation.
                 } finally {
                     try {
-                        playingTrack.release()
+                        ownedTrack.release()
                     } catch (_: Exception) {
-                        // Always attempt release, including partially initialized tracks.
+                        // Release is attempted exactly once for every created track.
                     }
                 }
             }
-        } catch (_: Exception) {
+        }
+    }
+
+    private fun launchVoice(block: suspend () -> Unit) {
+        if (!voiceLimiter.tryAcquire()) return
+        scope.launch {
             try {
-                track?.release()
-            } catch (_: Exception) {}
-            // AudioTrack unavailable on headless JVM unit test environment.
+                block()
+            } finally {
+                voiceLimiter.release()
+            }
         }
     }
 }
