@@ -98,7 +98,7 @@ object SoundEngine {
     @Volatile private var customTrack: LevelTrackConfig? = null
     private var bgmJob: Job? = null
     private var bgmStep = 0
-    private var lastUiHoverMs = 0L
+    private var lastUiHoverMs = -70L
     @Volatile private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
     @Volatile private var ttsGeneration = 0
