@@ -25,6 +25,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate archive manifest tooling
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+          python3 scripts/validate_archive_manifest.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
