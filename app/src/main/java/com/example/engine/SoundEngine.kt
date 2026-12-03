@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -80,6 +81,9 @@ object SoundEngine {
     private const val SAMPLE_RATE = 22050
     private const val MAX_PCM_SAMPLES = SAMPLE_RATE / 2
     private const val MAX_TRACK_STEPS = 64
+    private const val TRACKER_PCM_GUARD_MS = 40L
+    private const val MAX_TRACKER_PCM_MS = 160L
+    private const val MIN_TRACKER_PCM_MS = 40L
     private const val MAX_CONCURRENT_AUDIO_VOICES = 4
     private val pcmScratch = PcmScratchBuffer(MAX_PCM_SAMPLES)
     private val voiceLimiter = BoundedVoiceLimiter(MAX_CONCURRENT_AUDIO_VOICES)
@@ -94,7 +98,7 @@ object SoundEngine {
     @Volatile private var customTrack: LevelTrackConfig? = null
     private var bgmJob: Job? = null
     private var bgmStep = 0
-    private var lastUiHoverMs = 0L
+    private var lastUiHoverMs = -70L
     @Volatile private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
     @Volatile private var ttsGeneration = 0
@@ -258,28 +262,39 @@ object SoundEngine {
         bgmJob = scope.launch {
             while (isActive) {
                 if (muted || !bgmEnabled || suspended) break
+                val stepStartedAtMs = SystemClock.elapsedRealtime()
                 val track = customTrack ?: getTrackConfig(activeLevel)
                 val idx = bgmStep % track.lead.size
-                val nowMs = System.currentTimeMillis()
+                val nowMs = SystemClock.elapsedRealtime()
                 val duck = if (nowMs < duckUntilMs) 0.35f else 1f
+                val stepMs = maxOf(115L, ((60_000f / track.bpm) / 2f).toLong())
+                val pcmDurationMs = trackerPcmDurationMs(stepMs)
 
                 val leadFreq = track.lead[idx]
                 val bassFreq = track.bass[idx % track.bass.size]
                 val percCode = track.perc[idx % track.perc.size]
                 if (voiceLimiter.tryAcquire()) {
                     try {
-                        playMixedStep(leadFreq, track.leadWave, bassFreq, track.bassWave, percCode, duck)
+                        playMixedStep(leadFreq, track.leadWave, bassFreq, track.bassWave, percCode, duck, pcmDurationMs)
                     } finally {
                         voiceLimiter.release()
                     }
                 }
 
                 bgmStep = (bgmStep + 1) % track.lead.size
-                val stepMs = maxOf(115L, ((60_000f / track.bpm) / 2f).toLong())
-                delay(stepMs)
+                val elapsedMs = SystemClock.elapsedRealtime() - stepStartedAtMs
+                delay(trackerRemainingDelayMs(stepMs, elapsedMs))
             }
         }
     }
+
+    /** Keeps generated PCM shorter than the tracker interval so setup/playback can fit. */
+    internal fun trackerPcmDurationMs(stepMs: Long): Long =
+        (stepMs - TRACKER_PCM_GUARD_MS).coerceIn(MIN_TRACKER_PCM_MS, MAX_TRACKER_PCM_MS)
+
+    /** Uses monotonic elapsed time, including synthesis and AudioTrack setup, to avoid double-waiting. */
+    internal fun trackerRemainingDelayMs(stepMs: Long, elapsedMs: Long): Long =
+        (stepMs - elapsedMs).coerceAtLeast(0L)
 
     private suspend fun playMixedStep(
         leadFreq: Float,
@@ -287,9 +302,10 @@ object SoundEngine {
         bassFreq: Float,
         bassWave: String,
         percCode: Int,
-        duck: Float
+        duck: Float,
+        durationMs: Long
     ) {
-        val durSec = 0.16f
+        val durSec = durationMs / 1_000f
         val samples = (SAMPLE_RATE * durSec).toInt()
         val pcm = pcmScratch.acquire(samples)
         var leadPhase = 0f
@@ -357,7 +373,7 @@ object SoundEngine {
     @Synchronized
     fun playSfx(kind: String, panOffsetX: Float = 0f) {
         if (muted || suspended) return
-        val nowMs = System.currentTimeMillis()
+        val nowMs = SystemClock.elapsedRealtime()
         if (kind == "ui_hover") {
             if (nowMs - lastUiHoverMs < 70L) return
             lastUiHoverMs = nowMs

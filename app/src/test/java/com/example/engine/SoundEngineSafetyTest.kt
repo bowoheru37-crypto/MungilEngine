@@ -95,6 +95,25 @@ class SoundEngineSafetyTest {
 
 
     @Test
+    fun trackerPcmDurationFitsConfiguredStepInterval() {
+        // 240 BPM -> 125 ms eighth-note step; leave the 40 ms playback guard.
+        assertEquals(85L, SoundEngine.trackerPcmDurationMs(125L))
+        // At moderate and slow tempos, PCM remains capped at 160 ms.
+        assertEquals(160L, SoundEngine.trackerPcmDurationMs(254L))
+        assertEquals(160L, SoundEngine.trackerPcmDurationMs(750L))
+        // Even invalidly small intervals cannot produce a zero-length PCM buffer.
+        assertEquals(40L, SoundEngine.trackerPcmDurationMs(1L))
+    }
+
+    @Test
+    fun trackerDelayUsesRemainingMonotonicBudgetInsteadOfAddingFullStep() {
+        assertEquals(125L, SoundEngine.trackerRemainingDelayMs(125L, 0L))
+        assertEquals(45L, SoundEngine.trackerRemainingDelayMs(254L, 209L))
+        assertEquals(0L, SoundEngine.trackerRemainingDelayMs(125L, 130L))
+        assertEquals(0L, SoundEngine.trackerRemainingDelayMs(115L, Long.MAX_VALUE))
+    }
+
+    @Test
     fun audioVoiceLimiterCapsConcurrentVoicesAndRejectsUnderflow() {
         val limiter = BoundedVoiceLimiter(maximumVoices = 4)
 
