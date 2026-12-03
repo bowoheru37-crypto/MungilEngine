@@ -35,13 +35,13 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
 
     for archive in manifest.get("archives", []):
         output_dir = PurePosixPath(str(archive.get("output_dir", "")))
-        if output_dir.is_absolute() or ".." in output_dir.parts or not output_dir.parts or output_dir.parts[0] != "archive-import":
+        if output_dir.is_absolute() or ".." in output_dir.parts or not output_dir.parts or output_dir.parts[0] != "archive-import" or ":" in output_dir.parts[0]:
             invalid_paths.append(str(output_dir))
             continue
         for entry in archive.get("entries", []):
             raw = str(entry.get("path", ""))
             relative = PurePosixPath(raw.replace(chr(92), "/"))
-            if not raw or relative.is_absolute() or ".." in relative.parts:
+            if not raw or not relative.parts or relative.is_absolute() or ".." in relative.parts or ":" in relative.parts[0]:
                 invalid_paths.append(f"{output_dir}/{raw}")
                 continue
             full = (output_dir / relative).as_posix()
@@ -61,7 +61,7 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
 
     for relative, entry in expected.items():
         path = root / relative
-        if not path.is_file():
+        if not path.is_file() or path.is_symlink():
             missing.append({"path": relative, "size": entry.get("size"), "archive": next(
                 (a.get("archive") for a in manifest.get("archives", [])
                  if any((PurePosixPath(str(a.get("output_dir", ""))) /
