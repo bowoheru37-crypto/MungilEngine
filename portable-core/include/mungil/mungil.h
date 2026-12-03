@@ -38,12 +38,22 @@ typedef struct MungilWorld {
 typedef struct MungilEntityView { int32_t x,y,vx,vy; } MungilEntityView;
 /* Inclusive bounds; touching edges are not an overlap. Coordinates use engine fixed-point units. */
 typedef struct MungilAabb { int32_t min_x,min_y,max_x,max_y; } MungilAabb;
+typedef struct MungilFixedLoop {
+ uint64_t step_ns, accumulator_ns, previous_ns;
+ uint32_t max_steps, dropped_frames;
+ uint8_t started;
+} MungilFixedLoop;
+typedef void (*MungilFixedStepCallback)(void *context);
 void mungil_world_init(MungilWorld *world);
 MungilStatus mungil_entity_spawn(MungilWorld *world,int32_t x,int32_t y,MungilHandle *out_handle);
 MungilStatus mungil_entity_destroy(MungilWorld *world,MungilHandle handle);
 MungilStatus mungil_entity_set_velocity(MungilWorld *world,MungilHandle handle,int32_t vx,int32_t vy);
 MungilStatus mungil_entity_read(const MungilWorld *world,MungilHandle handle,MungilEntityView *out_view);
-/* Advances one deterministic tick; input-to-command mapping belongs to the host layer. */
+/* Fixed-step scheduler; no allocation, sleep, or platform API calls. */
+MungilStatus mungil_fixed_loop_init(MungilFixedLoop *loop,uint32_t hz,uint32_t max_steps);
+MungilStatus mungil_fixed_loop_reset(MungilFixedLoop *loop);
+MungilStatus mungil_fixed_loop_advance(MungilFixedLoop *loop,uint64_t now_ns,MungilFixedStepCallback callback,void *context,uint32_t *out_steps,float *out_alpha);
+/* Advances one deterministic world tick; input-to-command mapping belongs to the host layer. */
 MungilStatus mungil_world_step(MungilWorld *world);
 /* Geometry helpers allocate no memory and leave output structures unchanged on error. */
 MungilStatus mungil_aabb_validate(const MungilAabb *bounds);
@@ -54,6 +64,8 @@ size_t mungil_save_max_size(void);
 MungilStatus mungil_world_serialize(const MungilWorld *world,uint8_t *buffer,size_t capacity,size_t *out_size);
 MungilStatus mungil_world_deserialize(MungilWorld *world,const uint8_t *buffer,size_t size);
 uint32_t mungil_crc32(const uint8_t *data,size_t size);
+/* Decode (run,value) byte pairs without allocation; src/dst must not overlap; validation completes before dst is modified. */
+MungilStatus mungil_rle_decode(const uint8_t *src,size_t src_size,uint8_t *dst,size_t dst_offset,size_t dst_capacity,size_t *out_written);
 #ifdef __cplusplus
 }
 #endif

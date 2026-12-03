@@ -49,6 +49,54 @@ MungilStatus mungil_entity_read(const MungilWorld *w,MungilHandle h,MungilEntity
  const MungilEntity *e;if(!out)return MUNGIL_ERR_ARGUMENT;e=resolve_c(w,h);
  if(!e)return MUNGIL_ERR_NOT_FOUND;out->x=e->x;out->y=e->y;out->vx=e->vx;out->vy=e->vy;return MUNGIL_OK;
 }
+MungilStatus mungil_fixed_loop_init(MungilFixedLoop *loop,uint32_t hz,uint32_t max_steps) {
+ if(!loop)return MUNGIL_ERR_ARGUMENT;
+ if(hz==0u||hz>1000000000u||max_steps==0u)return MUNGIL_ERR_RANGE;
+ memset(loop,0,sizeof(*loop));
+ loop->step_ns=1000000000ull/(uint64_t)hz;
+ if(loop->step_ns==0u)return MUNGIL_ERR_RANGE;
+ loop->max_steps=max_steps;
+ return MUNGIL_OK;
+}
+MungilStatus mungil_fixed_loop_reset(MungilFixedLoop *loop) {
+ if(!loop)return MUNGIL_ERR_ARGUMENT;
+ loop->accumulator_ns=0u;
+ loop->previous_ns=0u;
+ loop->started=0u;
+ return MUNGIL_OK;
+}
+MungilStatus mungil_fixed_loop_advance(MungilFixedLoop *loop,uint64_t now_ns,
+ MungilFixedStepCallback callback,void *context,uint32_t *out_steps,float *out_alpha) {
+ uint64_t delta;
+ uint32_t steps=0u;
+ if(!loop||!callback||!out_steps||!out_alpha)return MUNGIL_ERR_ARGUMENT;
+ if(loop->step_ns==0u||loop->max_steps==0u)return MUNGIL_ERR_RANGE;
+ *out_steps=0u;*out_alpha=0.0f;
+ if(!loop->started) {
+  loop->previous_ns=now_ns;
+  loop->started=1u;
+  return MUNGIL_OK;
+ }
+ delta=now_ns>=loop->previous_ns?now_ns-loop->previous_ns:0u;
+ loop->previous_ns=now_ns;
+ if(delta>250000000ull)delta=250000000ull;
+ if(UINT64_MAX-loop->accumulator_ns<delta)loop->accumulator_ns=UINT64_MAX;
+ else loop->accumulator_ns+=delta;
+ while(loop->accumulator_ns>=loop->step_ns&&steps<loop->max_steps) {
+  callback(context);
+  loop->accumulator_ns-=loop->step_ns;
+  ++steps;
+ }
+ if(loop->accumulator_ns>=loop->step_ns) {
+  loop->accumulator_ns=0u;
+  if(loop->dropped_frames<UINT32_MAX)++loop->dropped_frames;
+ }
+ *out_steps=steps;
+ *out_alpha=(float)((double)loop->accumulator_ns/(double)loop->step_ns);
+ if(*out_alpha<0.0f)*out_alpha=0.0f;
+ if(*out_alpha>1.0f)*out_alpha=1.0f;
+ return MUNGIL_OK;
+}
 MungilStatus mungil_world_step(MungilWorld *w) {
  size_t i;if(!w)return MUNGIL_ERR_ARGUMENT;
  for(i=0;i<MUNGIL_MAX_ENTITIES;++i) if(w->entities[i].active) {
@@ -89,6 +137,31 @@ uint32_t mungil_crc32(const uint8_t *data,size_t n) {
  uint32_t crc=0xffffffffu;size_t i;unsigned b;if(!data&&n)return 0u;
  for(i=0;i<n;++i){crc^=data[i];for(b=0;b<8u;++b){uint32_t mask=(uint32_t)-(int32_t)(crc&1u);crc=(crc>>1)^(0xedb88320u&mask);}}
  return crc^0xffffffffu;
+}
+MungilStatus mungil_rle_decode(const uint8_t *src,size_t src_size,uint8_t *dst,
+ size_t dst_offset,size_t dst_capacity,size_t *out_written) {
+ size_t i,produced=0u,write_offset;
+ if(!out_written)return MUNGIL_ERR_ARGUMENT;
+ *out_written=0u;
+ if((src_size>0u&&!src)||(src_size>0u&&!dst))return MUNGIL_ERR_ARGUMENT;
+ if(dst_offset>dst_capacity)return MUNGIL_ERR_RANGE;
+ if((src_size&1u)!=0u)return MUNGIL_ERR_FORMAT;
+ /* Validate the complete stream and capacity before changing caller memory. */
+ for(i=0u;i<src_size;i+=2u) {
+  size_t run=(size_t)src[i];
+  if(run==0u)return MUNGIL_ERR_FORMAT;
+  if(produced>dst_capacity-dst_offset||run>dst_capacity-dst_offset-produced)
+   return MUNGIL_ERR_BUFFER_TOO_SMALL;
+  produced+=run;
+ }
+ write_offset=dst_offset;
+ for(i=0u;i<src_size;i+=2u) {
+  size_t run=(size_t)src[i],j;
+  uint8_t value=src[i+1u];
+  for(j=0u;j<run;++j)dst[write_offset++]=value;
+ }
+ *out_written=produced;
+ return MUNGIL_OK;
 }
 static void put16(uint8_t*p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
 static void put32(uint8_t*p,uint32_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);}

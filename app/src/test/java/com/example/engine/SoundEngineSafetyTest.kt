@@ -1,6 +1,7 @@
 package com.example.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,6 +91,24 @@ class SoundEngineSafetyTest {
         assertEquals(440f, safe.freqEnd, 0f)
         assertEquals(0.08f, safe.durationSec, 0f)
         assertEquals(0.35f, safe.volume, 0f)
+    }
+
+
+    @Test
+    fun audioVoiceLimiterCapsConcurrentVoicesAndRejectsUnderflow() {
+        val limiter = BoundedVoiceLimiter(maximumVoices = 4)
+
+        repeat(4) { assertTrue(limiter.tryAcquire()) }
+        assertEquals(4, limiter.activeCount())
+        assertFalse(limiter.tryAcquire())
+
+        assertTrue(limiter.release())
+        assertTrue(limiter.tryAcquire())
+        assertEquals(4, limiter.activeCount())
+
+        repeat(4) { assertTrue(limiter.release()) }
+        assertFalse(limiter.release())
+        assertEquals(0, limiter.activeCount())
     }
 
     private fun assertInvalid(block: () -> Unit) {
