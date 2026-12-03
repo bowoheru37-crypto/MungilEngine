@@ -7,7 +7,7 @@
 
 ## Executive result
 
-The archive import is already committed to the repository. This pass does not duplicate the imported directories or remove historical snapshots. The checked `archive-import/MANIFEST.json` records 25 archive packages, 2,523 extracted files and 184,147,443 uncompressed bytes. The manifest declares a 2 GiB total uncompressed limit, a 90 MiB per-file limit and a 100,000-file limit.
+The archive import is already committed to the repository. This pass does not duplicate the imported directories or remove historical snapshots. The checked `archive-import/MANIFEST.json` declares 25 archive records, `total_files: 2,523`, `total_uncompressed_bytes: 184,147,443`, a 2 GiB total limit, a 90 MiB per-file limit and a 100,000-file limit. A fresh recursive Git tree inspection of `main` reports 2,750 paths under `archive-import/`: 2,125 blob files and 625 directories, totaling 184,471,822 bytes by Git tree blob sizes. The manifest's per-archive `files` values sum to 2,151, not 2,523, and the Git tree byte total differs from the manifest total by 324,379 bytes. These count/size discrepancies are an unresolved integrity issue: do not regenerate or delete the manifest/archive based on either number until nested ZIP handling, duplicate paths, and tree-vs-manifest coverage are reconciled.
 
 A SHA-256 comparison of manifest entries finds 325 groups with repeated content and 1,171 additional duplicate paths. This is evidence for a deduplication review, not permission to delete files. Several duplicates represent different package roles or historical snapshots. Git already stores identical blob objects efficiently; removing paths may break packaging, provenance or external references without reducing Git object storage proportionally.
 
