@@ -110,3 +110,14 @@ The archived compatibility note describes an APK for the itel A70 and claims bro
 ## Explicit non-claims
 
 This audit does not claim all 2,523 files were individually code-reviewed, all licenses are cleared, the archived APK is safe to distribute, the Web/Studio workspace is mirrored in this repository, the browser export is production-ready, or itel A70 performance has been physically verified. No archive files were deleted or moved.
+
+
+## Follow-up manifest reconciliation
+
+A path-by-path comparison of every manifest entry against the `main` Git tree resolves the earlier byte-count discrepancy: the manifest entries sum to 184,147,443 bytes, while the tracked archive payload (excluding `MANIFEST.json`) is 184,026,816 bytes. The remaining 120,627 bytes belong to 27 manifest paths absent from the Git tree. The 445,006-byte `MANIFEST.json` explains why the full tree total is 184,471,822 bytes; it must not be counted as extracted payload.
+
+The 27 absent paths break down into 19 `.log` files, 7 nested `.zip` files and one nested `.gitignore`. The repository-wide `*.log` ignore rule explains the log omissions. The extraction script recursively processes and deletes ZIP inputs, while the outer manifest still records nested ZIP files as extracted entries; this explains why at least the nested ZIP entries can be listed but absent after recursive extraction. The single nested `.gitignore` omission remains unexplained and requires source-archive recovery or explicit provenance review. No missing bytes are silently reclassified as integrated.
+
+A read-only validator was added at `scripts/validate_archive_manifest.py`, with unit tests at `scripts/test_archive_manifest_validator.py`. It checks path traversal, duplicate paths, SHA-256 format, missing/extra files, sizes and hashes. Default mode is diagnostic so the existing known gaps are visible without blocking unrelated Android builds; `--strict` is available as a retirement gate. CI now runs its unit tests and diagnostic report. The validator does not mutate, restore, or delete archive content.
+
+**Retirement decision remains blocked.** Before deleting `archive-import/`, recover or formally disposition the 27 missing entries, correct the extractor so directory entries are not counted as files and nested ZIP provenance is represented accurately, regenerate the manifest from a verified source set, and pass strict validation. Preserve the original manifest and archive snapshot until that work is complete.
