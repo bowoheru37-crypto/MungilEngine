@@ -64,6 +64,8 @@ size_t mungil_save_max_size(void);
 MungilStatus mungil_world_serialize(const MungilWorld *world,uint8_t *buffer,size_t capacity,size_t *out_size);
 MungilStatus mungil_world_deserialize(MungilWorld *world,const uint8_t *buffer,size_t size);
 uint32_t mungil_crc32(const uint8_t *data,size_t size);
+/* Decode (run,value) byte pairs without allocation; validation completes before dst is modified. */
+MungilStatus mungil_rle_decode(const uint8_t *src,size_t src_size,uint8_t *dst,size_t dst_offset,size_t dst_capacity,size_t *out_written);
 #ifdef __cplusplus
 }
 #endif
