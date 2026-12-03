@@ -49,6 +49,54 @@ MungilStatus mungil_entity_read(const MungilWorld *w,MungilHandle h,MungilEntity
  const MungilEntity *e;if(!out)return MUNGIL_ERR_ARGUMENT;e=resolve_c(w,h);
  if(!e)return MUNGIL_ERR_NOT_FOUND;out->x=e->x;out->y=e->y;out->vx=e->vx;out->vy=e->vy;return MUNGIL_OK;
 }
+MungilStatus mungil_fixed_loop_init(MungilFixedLoop *loop,uint32_t hz,uint32_t max_steps) {
+ if(!loop)return MUNGIL_ERR_ARGUMENT;
+ if(hz==0u||hz>1000000000u||max_steps==0u)return MUNGIL_ERR_RANGE;
+ memset(loop,0,sizeof(*loop));
+ loop->step_ns=1000000000ull/(uint64_t)hz;
+ if(loop->step_ns==0u)return MUNGIL_ERR_RANGE;
+ loop->max_steps=max_steps;
+ return MUNGIL_OK;
+}
+MungilStatus mungil_fixed_loop_reset(MungilFixedLoop *loop) {
+ if(!loop)return MUNGIL_ERR_ARGUMENT;
+ loop->accumulator_ns=0u;
+ loop->previous_ns=0u;
+ loop->started=0u;
+ return MUNGIL_OK;
+}
+MungilStatus mungil_fixed_loop_advance(MungilFixedLoop *loop,uint64_t now_ns,
+ MungilFixedStepCallback callback,void *context,uint32_t *out_steps,float *out_alpha) {
+ uint64_t delta;
+ uint32_t steps=0u;
+ if(!loop||!callback||!out_steps||!out_alpha)return MUNGIL_ERR_ARGUMENT;
+ if(loop->step_ns==0u||loop->max_steps==0u)return MUNGIL_ERR_RANGE;
+ *out_steps=0u;*out_alpha=0.0f;
+ if(!loop->started) {
+  loop->previous_ns=now_ns;
+  loop->started=1u;
+  return MUNGIL_OK;
+ }
+ delta=now_ns>=loop->previous_ns?now_ns-loop->previous_ns:0u;
+ loop->previous_ns=now_ns;
+ if(delta>250000000ull)delta=250000000ull;
+ if(UINT64_MAX-loop->accumulator_ns<delta)loop->accumulator_ns=UINT64_MAX;
+ else loop->accumulator_ns+=delta;
+ while(loop->accumulator_ns>=loop->step_ns&&steps<loop->max_steps) {
+  callback(context);
+  loop->accumulator_ns-=loop->step_ns;
+  ++steps;
+ }
+ if(loop->accumulator_ns>=loop->step_ns) {
+  loop->accumulator_ns=0u;
+  if(loop->dropped_frames<UINT32_MAX)++loop->dropped_frames;
+ }
+ *out_steps=steps;
+ *out_alpha=(float)((double)loop->accumulator_ns/(double)loop->step_ns);
+ if(*out_alpha<0.0f)*out_alpha=0.0f;
+ if(*out_alpha>1.0f)*out_alpha=1.0f;
+ return MUNGIL_OK;
+}
 MungilStatus mungil_world_step(MungilWorld *w) {
  size_t i;if(!w)return MUNGIL_ERR_ARGUMENT;
  for(i=0;i<MUNGIL_MAX_ENTITIES;++i) if(w->entities[i].active) {
