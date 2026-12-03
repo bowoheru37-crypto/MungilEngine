@@ -133,3 +133,8 @@ A candidate module may replace an existing implementation only when:
 5. A rollback path and migration strategy exist.
 
 Until then it remains an isolated reference or adapter candidate. This avoids double constructors, parallel state owners, duplicate caches, split scene graphs and regressions hidden by wholesale file copying.
+
+
+## First archive-derived runtime port: fixed-step scheduler
+
+The archived `engine_core_stage1` fixed-loop concept has now been adapted into `portable-core` as `MungilFixedLoop`; the archived Java class itself is not linked into the Android runtime. The C API validates non-zero frequency and catch-up capacity, clamps wall-clock delta to 250 ms, bounds updates per call, drops excess backlog with a saturating overload counter, handles backward clock samples as zero elapsed time, exposes interpolation alpha, and performs no allocation, sleeping or platform calls. Tests cover invalid configuration, first-frame initialization, exact step timing, backward timestamps, bounded catch-up, overload accounting, reset and invalid arguments. GCC/Clang sanitizer CI is the required validation gate; Android/Web adapters must consume the shared timing contract rather than create competing authoritative simulation clocks.
