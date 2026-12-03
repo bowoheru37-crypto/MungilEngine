@@ -71,7 +71,7 @@ Treat these as project targets to measure, not guarantees: 30 Hz simulation; no 
 
 ## Current branch status
 
-The archive audit and initial Android audio lifecycle hardening are on `integration/archive-import-unification-audit` in PR #46. This plan does not imply that all archive content is already ported. The PR must pass CI and review before merge. Physical-device audio, thermal, memory, and frame-time validation remain outstanding.
+The archive audit and initial Android audio lifecycle hardening from PR #46 have been merged into `main` (merge commit `1f144403dc8fd40600eb0afe3d7357e0332bbfb8`). Android CI and Portable Core CI both passed on the PR head. The merge covers only the audited contracts, manifest diagnostics, bounded fixed-step/RLE adaptations and interim audio lifecycle safeguards; it does not mean all archive content is ported. Physical-device audio, thermal, memory, and frame-time validation remain outstanding. `archive-import/` remains preserved because manifest gaps and per-path dispositions are still unresolved.
 
 
 ## Additional platform and asset references (3 December 2026)
