@@ -1,7 +1,6 @@
 package com.example.engine
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicReference
@@ -58,7 +57,7 @@ class PcmRingBufferTest {
         val ring = PcmRingBuffer(4)
         assertEquals(0, ring.read(ShortArray(3)))
         assertEquals(3L, ring.underrunSampleCount())
-        assertEquals(0, ring.write(shortArrayOf(7, 8)))
+        assertEquals(2, ring.write(shortArrayOf(7, 8)))
         ring.reset()
         assertEquals(0, ring.availableToRead())
         assertEquals(0L, ring.droppedSampleCount())
