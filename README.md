@@ -1,9 +1,9 @@
 # MUNGIL Engine — Architecture and Development Status
 
-> **Current development boundary (2 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
+> **Current development boundary (3 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
 >
 > - **Mainline:** RUN51 portable C99 core, RUN52 AABB geometry, and RUN54 broad-phase benchmark/reference audit are merged; Android bytecode, storage, audio and save-import hardening from PR #31 is also merged.
-> - **Current hardening status:** RUN56 foundation hardening is proposed in open PR #45 and is not yet merged. The latest candidate includes follow-up fixes for project-list persistence, scene hierarchy invariants and RLE input bounds; its CI and review gates must pass before merge. Physical-device benchmarks, network security review, audio lifecycle redesign, and the remaining persistence/import audit remain release gates.
+> - **Current hardening status:** RUN56 foundation hardening was merged through PR #45 (merge commit `41e7688d5fde491c8fbc9c551c973e02e280e864`). Physical-device benchmarks, network security review, audio lifecycle redesign, and the remaining persistence/import audit remain release gates.
 > - **Scope boundary:** Android/native and portable C99 remain separate from the historical Web/Studio workspace. No binary, archive or asset cleanup is performed without provenance and hash review.
 > - **Not yet verified:** standalone HTML/WASM export, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition.
 > - **Research policy:** RUN48/RUN49 inventories are discovery shortlists, not proof that all candidate repositories were cloned, licensed, audited, benchmarked or integrated.
@@ -39,6 +39,8 @@ gradle :app:testDebugUnitTest
 ## Development documentation
 
 - [RUN56 foundation stabilization audit](docs/STABILIZATION_RUN56_AUDIT.md)
+- [Archive import integration audit](docs/ARCHIVE_IMPORT_INTEGRATION_AUDIT.md)
+- [Unified engine integration contract](docs/UNIFIED_ENGINE_INTEGRATION_CONTRACT.md)
 - [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
 - [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
 
