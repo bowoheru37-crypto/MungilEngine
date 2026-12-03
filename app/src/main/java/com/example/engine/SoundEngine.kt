@@ -90,8 +90,8 @@ object SoundEngine {
     @Volatile private var suspended = false
     @Volatile private var duckUntilMs = 0L
 
-    private var activeLevel = 1
-    private var customTrack: LevelTrackConfig? = null
+    @Volatile private var activeLevel = 1
+    @Volatile private var customTrack: LevelTrackConfig? = null
     private var bgmJob: Job? = null
     private var bgmStep = 0
     private var lastUiHoverMs = 0L
@@ -166,6 +166,7 @@ object SoundEngine {
 
     fun getTrackConfig(level: Int): LevelTrackConfig = LEVEL_TRACKS[level.coerceIn(1, 3)] ?: LEVEL_TRACKS.getValue(1)
 
+    @Synchronized
     fun setMuted(value: Boolean) {
         muted = value
         if (value) stopTracker()
@@ -173,20 +174,24 @@ object SoundEngine {
 
     fun isMuted(): Boolean = muted
 
+    @Synchronized
     fun setBgmEnabled(enabled: Boolean) {
         bgmEnabled = enabled
         if (!enabled) stopTracker()
     }
 
+    @Synchronized
     fun suspend() {
         suspended = true
         stopTracker()
     }
 
+    @Synchronized
     fun resume() {
         suspended = false
     }
 
+    @Synchronized
     fun startTracker(level: Int) {
         val clamped = level.coerceIn(1, 3)
         val changed = activeLevel != clamped
@@ -198,6 +203,7 @@ object SoundEngine {
         launchTrackerLoop()
     }
 
+    @Synchronized
     fun playCustomTrack(spec: GeneratedTrackSpec) {
         stopTracker()
         customTrack = normalizeTrackSpec(spec)
@@ -241,6 +247,7 @@ object SoundEngine {
         )
     }
 
+    @Synchronized
     fun stopTracker() {
         bgmJob?.cancel()
         bgmJob = null
@@ -347,6 +354,7 @@ object SoundEngine {
         }
     }
 
+    @Synchronized
     fun playSfx(kind: String, panOffsetX: Float = 0f) {
         if (muted || suspended) return
         val nowMs = System.currentTimeMillis()
