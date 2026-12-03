@@ -3,7 +3,7 @@
 **Audit date:** 3 December 2026  
 **Source:** `archive-import/` on `main`  
 **Target branch:** `integration/archive-import-unification-audit`  
-**Decision:** preserve all imported source snapshots; integrate only through reviewed adapters and contracts.
+**Decision:** preserve all imported source snapshots; integrate only through reviewed adapters and contracts. PR #46 was merged into `main` as `1f144403dc8fd40600eb0afe3d7357e0332bbfb8`; Android and Portable Core CI both passed on the PR head. This merge adds audit/contracts, manifest diagnostics, bounded fixed-step/RLE primitives and interim Android audio voice-lifecycle hardening. It does not mean all archive packages have been ported.
 
 ## Executive result
 
