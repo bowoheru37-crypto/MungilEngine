@@ -139,4 +139,35 @@ static void malformed_save_records(void) {
 
 
 
-int main(void){handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+
+static void fixed_step_counter(void *context) { ++*(uint32_t *)context; }
+static void fixed_loop_scheduler(void) {
+ MungilFixedLoop loop;uint32_t calls=0u,steps=0u;float alpha=9.0f;
+ assert(mungil_fixed_loop_init(&loop,0u,4u)==MUNGIL_ERR_RANGE);
+ assert(mungil_fixed_loop_init(&loop,60u,0u)==MUNGIL_ERR_RANGE);
+ assert(mungil_fixed_loop_init(&loop,60u,4u)==MUNGIL_OK);
+ assert(mungil_fixed_loop_advance(&loop,100u,fixed_step_counter,&calls,&steps,&alpha)==MUNGIL_OK);
+ assert(steps==0u&&calls==0u&&alpha==0.0f);
+ assert(mungil_fixed_loop_advance(&loop,16666766ull,fixed_step_counter,&calls,&steps,&alpha)==MUNGIL_OK);
+ assert(steps==1u&&calls==1u&&alpha<0.001f);
+ /* A backwards monotonic clock sample is treated as zero elapsed time. */
+ assert(mungil_fixed_loop_advance(&loop,50u,fixed_step_counter,&calls,&steps,&alpha)==MUNGIL_OK);
+ assert(steps==0u&&calls==1u);
+ /* Delta is clamped and catch-up work is bounded; overload drops the backlog. */
+ assert(mungil_fixed_loop_advance(&loop,1000000050ull,fixed_step_counter,&calls,&steps,&alpha)==MUNGIL_OK);
+ assert(steps==4u&&calls==5u&&loop.dropped_frames==1u&&alpha==0.0f);
+ loop.dropped_frames=UINT32_MAX;
+ assert(mungil_fixed_loop_advance(&loop,1250000050ull,fixed_step_counter,&calls,&steps,&alpha)==MUNGIL_OK);
+ assert(steps==4u&&loop.dropped_frames==UINT32_MAX);
+ assert(mungil_fixed_loop_reset(&loop)==MUNGIL_OK);
+ assert(loop.started==0u&&loop.accumulator_ns==0u);
+ assert(mungil_fixed_loop_advance(&loop,500u,fixed_step_counter,&calls,&steps,&alpha)==MUNGIL_OK);
+ assert(steps==0u);
+ assert(mungil_fixed_loop_advance(&loop,500u,fixed_step_counter,&calls,&steps,&alpha)==MUNGIL_OK);
+ assert(steps==0u);
+ assert(mungil_fixed_loop_advance(NULL,0u,fixed_step_counter,&calls,&steps,&alpha)==MUNGIL_ERR_ARGUMENT);
+ assert(mungil_fixed_loop_advance(&loop,0u,NULL,&calls,&steps,&alpha)==MUNGIL_ERR_ARGUMENT);
+ assert(mungil_fixed_loop_advance(&loop,0u,fixed_step_counter,&calls,NULL,&alpha)==MUNGIL_ERR_ARGUMENT);
+}
+
+int main(void){fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
