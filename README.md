@@ -45,7 +45,7 @@ gradle :app:testDebugUnitTest
 - [RUN57 audio runtime remediation](docs/RUN57_AUDIO_RUNTIME_REMEDIATION.md)
 - [RUN58 audio tracker cadence correction](docs/RUN58_AUDIO_TRACKER_CADENCE.md)
 - [RUN61 engine foundation research and hardening](docs/RUN61_ENGINE_FOUNDATION_RESEARCH_AND_HARDENING.md)
-- [RUN62 Android canonical engine package remediation](docs/RUN62_ANDROID_CANONICAL_ENGINE_PACKAGE_REMEDIATION.md)
+- [RUN62 Android canonical engine package remediation PR #51](https://github.com/bowoheru37-crypto/MungilEngine/pull/51)
 - [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
 - [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
 
