@@ -45,13 +45,17 @@ class Gles3RenderBackend(
         assertContextThread()
         val limits = IntArray(1)
         GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, limits, 0)
-        val maxTexture = limits[0].coerceAtLeast(64)
+        val maxTexture = limits[0]
         GLES30.glGetIntegerv(GLES30.GL_MAX_VERTEX_ATTRIBS, limits, 0)
-        val maxAttributes = limits[0].coerceAtLeast(8)
+        val maxAttributes = limits[0]
+        GLES30.glGetIntegerv(GLES30.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, limits, 0)
+        val maxTextureUnits = limits[0]
+        val hardware = Gles3HardwareLimits.from(maxTexture, maxAttributes, maxTextureUnits)
+            ?: error("GLES driver reported invalid hardware limits.")
         capabilities = RendererCapabilities3D(
             backendName = "OpenGL ES 3.0",
-            maxTextureSize = maxTexture,
-            maxVertexAttributes = maxAttributes,
+            maxTextureSize = hardware.maxTextureSize,
+            maxVertexAttributes = hardware.maxVertexAttributes,
             supportsDepthTexture = false,
             supportsInstancing = false,
             supportsUIntIndices = false

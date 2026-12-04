@@ -73,9 +73,14 @@ class Gles3TextureStore(
         assertThread()
         val value = IntArray(1)
         GLES30.glGetIntegerv(GLES30.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, value, 0)
-        maxTextureUnits = value[0].coerceAtLeast(1)
+        val reportedTextureUnits = value[0]
         GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, value, 0)
-        hardwareMaxTextureDimension = value[0].coerceAtLeast(1)
+        val reportedTextureDimension = value[0]
+        require(reportedTextureUnits > 0 && reportedTextureDimension > 0) {
+            "GLES driver reported invalid texture limits."
+        }
+        maxTextureUnits = reportedTextureUnits
+        hardwareMaxTextureDimension = reportedTextureDimension
     }
 
     val residentBytes: Long get() = allocatedBytes
