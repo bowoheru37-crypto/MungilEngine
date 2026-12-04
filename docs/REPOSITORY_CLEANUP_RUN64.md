@@ -132,11 +132,13 @@ The archive extractor now exposes a small pure accounting helper. Unit tests pro
 
 ## Verified duplicate retirement batch (RUN64)
 
-Nine redundant paths were removed after SHA-256 equality, retained canonical paths, and repository text-reference checks. The manifest was updated in the same commit so every removed path is reflected in its per-archive and top-level file/byte totals. Full path/hash/size/replacement rationale is preserved in `docs/REPOSITORY_DEDUPLICATION_RUN64.json`.
+Ten redundant paths were removed after SHA-256 equality, retained canonical paths, and repository text-reference checks. The manifest was updated in the same commit so every removed path is reflected in its per-archive and top-level file/byte totals. Full path/hash/size/replacement rationale is preserved in `docs/REPOSITORY_DEDUPLICATION_RUN64.json`.
 
-- Removed paths: 9
-- Removed checkout bytes: 10454516
-- Manifest entries: 2141
-- Manifest bytes: 173692925
+- Removed paths: 10
+- Removed checkout bytes: 10454979
+- Manifest entries: 2140
+- Manifest bytes: 173692462
 - Retained unique source snapshots, models, textures, audio, Android resources and build-referenced APK.
 - Git object storage may not shrink by the full deleted byte count because identical blobs remain referenced by canonical paths and prior commits.
+
+A further hidden `.grok/favicon.svg` copy was retired after confirming exact hash/size equality with `public/favicon.svg` and no references to the hidden path. The public favicon remains in place.

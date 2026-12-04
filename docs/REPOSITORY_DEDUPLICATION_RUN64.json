@@ -2,8 +2,8 @@
   "format": 1,
   "audit": "RUN64",
   "policy": "delete only exact-hash duplicate paths after retaining a referenced canonical path",
-  "deleted_count": 9,
-  "deleted_bytes": 10454516,
+  "deleted_count": 10,
+  "deleted_bytes": 10454979,
   "entries": [
     {
       "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN5.md",
@@ -76,6 +76,14 @@
       "size": 10373981,
       "sha256": "582283beb8875976e9c98c5d3110366cebe687fac61f1014efc276eb7fab7ff2",
       "reason": "Exact SHA-256 and size duplicate; app-release.apk is referenced by build scripts, CI/CD docs and checksum metadata."
+    },
+    {
+      "path": "archive-import/grok-workspace-2/.grok/favicon.svg",
+      "retained_path": "archive-import/grok-workspace-2/public/favicon.svg",
+      "archive": "grok-workspace-2.zip",
+      "size": 463,
+      "sha256": "b1844edc27066c3cb6ace166ce9ee9feea68cc57e8a64b52052856cdc68a1228",
+      "reason": "Exact SHA-256 duplicate of the public/favicon.svg asset; code search found no reference to the hidden .grok copy, while the public path remains canonical."
     }
   ]
 }

@@ -3297,8 +3297,8 @@
       "archive": "grok-workspace-2.zip",
       "archive_sha256": "47eed79e8ebebfcacea401b678beea11e7f5c31d4bf1b5ecc1207bc669ed1315",
       "output_dir": "archive-import/grok-workspace-2",
-      "files": 199,
-      "uncompressed_bytes": 4691792,
+      "files": 198,
+      "uncompressed_bytes": 4691329,
       "entries": [
         {
           "path": ".grok/app-env.json",
@@ -3314,11 +3314,6 @@
           "path": ".grok/favicon-preview.png",
           "size": 4931,
           "sha256": "104b61e0b8ee37512b5b62073c3024655a969b85e808f1ebb2b42495952ea3d9"
-        },
-        {
-          "path": ".grok/favicon.svg",
-          "size": 463,
-          "sha256": "b1844edc27066c3cb6ace166ce9ee9feea68cc57e8a64b52052856cdc68a1228"
         },
         {
           "path": ".grok/og-card.html",
@@ -10982,6 +10977,6 @@
     "file_bytes": 94371840,
     "files": 100000
   },
-  "total_files": 2141,
-  "total_uncompressed_bytes": 173692925
+  "total_files": 2140,
+  "total_uncompressed_bytes": 173692462
 }
