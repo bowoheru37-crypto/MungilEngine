@@ -41,6 +41,8 @@ try {
   assert.throws(() => runtime.setVelocity(created.handle, 0, 2147483648), RangeError);
   assert.throws(() => runtime.read(0), RangeError);
   assert.throws(() => runtime.deserialize(new ArrayBuffer(8)), TypeError);
+  assert.equal(runtime.deserialize(new Uint8Array(8)), MUNGIL_STATUS.FORMAT);
+  assert.equal(runtime.deserialize(new Uint8Array(runtime.saveCapacity + 1)), MUNGIL_STATUS.RANGE);
 
   assert.equal(runtime.destroy(created.handle), MUNGIL_STATUS.OK);
   assert.equal(runtime.read(created.handle).status, MUNGIL_STATUS.NOT_FOUND);
@@ -49,3 +51,15 @@ try {
   runtime.dispose();
   runtime.dispose();
 }
+
+const memoryBytes = module.HEAPU8.buffer.byteLength;
+for (let i = 0; i < 64; i++) {
+  const transient = new MungilWasmRuntime(module);
+  const entity = transient.spawn(i, -i);
+  assert.equal(entity.status, MUNGIL_STATUS.OK);
+  assert.equal(transient.step(), MUNGIL_STATUS.OK);
+  transient.dispose();
+  transient.dispose();
+}
+assert.equal(module.HEAPU8.buffer.byteLength, memoryBytes);
+console.log("MUNGIL WASM repeated lifecycle and fixed-memory test: PASS");
