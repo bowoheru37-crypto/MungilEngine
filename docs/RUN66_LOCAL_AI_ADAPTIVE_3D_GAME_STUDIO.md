@@ -678,3 +678,21 @@ Added a platform-neutral math layer with caller-owned mutable outputs:
   - Adds ten JVM tests for vector math, zero normalization, quaternion rotation/product, TRS, quaternion normalization, invalid rotations, perspective validation and matrix composition.
 
 **Boundary:** this is a tested math primitive layer, not yet a complete scene graph, camera system, frustum culler, physics solver, shader pipeline or renderer. Coordinate handedness and clip-space conventions must be fixed in the engine API contract before more rendering modules depend on them. Current matrix projection follows a right-handed OpenGL-style clip-space convention.
+
+
+## 24. RUN69 — Bounded 3D scene graph
+
+Added `app/src/main/java/com/example/engine/SceneGraph3D.kt` as a separate 3D hierarchy primitive. The existing 2D `SceneHierarchy` APIs and persisted scene structures remain untouched.
+
+- Fixed-capacity node storage (default 512, configurable 1–4096) with bounded ID lookup and slot reuse.
+- Parent/child links use integer indices and singly linked child lists; no recursive object tree.
+- Validates IDs, names, finite transforms, scale bounds, normalized non-zero quaternion input, duplicate IDs and parent existence.
+- Reparenting rejects self-parenting and ancestry cycles.
+- Local transforms are copied into graph-owned objects; callers cannot mutate graph state by retaining an input transform.
+- Parent-before-child world matrix propagation uses a preallocated integer stack and preallocated matrix storage; no per-update collections or recursive traversal.
+- World matrix and position are copied into caller-owned output objects.
+- Subtree removal is bounded and releases slots for reuse.
+
+New tests in `SceneGraph3DTest.kt` cover hierarchy propagation, validation, cycle prevention, reparenting, transform ownership, subtree removal, capacity and output-copy isolation.
+
+**Integration boundary:** this graph is not yet connected to the existing Studio editor or renderer. Structural edits are expected on the authoring/simulation thread; do not mutate it concurrently with world-transform propagation. Current reparenting retains local transform values, so world-space placement may change when moving a node between parents. A future editor operation that promises world-space preservation must explicitly compute and validate the inverse parent transform.
