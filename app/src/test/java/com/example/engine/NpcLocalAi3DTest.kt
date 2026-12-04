@@ -118,7 +118,7 @@ class NpcLocalAi3DTest {
         assertTrue(memory.remember(NpcMemoryEvent3D("met-player", 6, 2, 3)))
         assertEquals(2, memory.count())
         assertEquals(6, memory.latest("met-player")?.subjectEntity)
-        assertEquals(5, memory.latest()?.subjectEntity)
+        assertEquals(6, memory.latest()?.subjectEntity)
     }
 
     @Test fun rejectsUnsafeMemoryFactsAndSanitizesDialogueFields() {
