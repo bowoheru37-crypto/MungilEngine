@@ -12,7 +12,7 @@ import kotlin.math.abs
  */
 enum class NpcAction3D {
     IDLE, PATROL, MOVE_TO, FOLLOW, GUARD, INVESTIGATE, TALK, TRADE,
-    ATTACK, DEFEND, FLEE, HELP, INTERACT
+    ATTACK, DEFEND, FLEE, HELP, INTERACT, SCAVENGE, TRACK, STEALTH_APPROACH, SEEK_SHADE
 }
 
 enum class NpcGoal3D { SURVIVE, PROTECT, EXPLORE, SOCIALIZE, ACQUIRE, SERVE, REST, DOMINATE }
@@ -85,13 +85,22 @@ data class NpcPerception3D(
     val isInCombat: Boolean = false,
     val playerRequestedHelp: Boolean = false,
     val playerRequestedTrade: Boolean = false,
-    val playerRequestedTalk: Boolean = false
+    val playerRequestedTalk: Boolean = false,
+    val isInBrightLight: Boolean = false,
+    val isNearFire: Boolean = false,
+    val fireThreat: Int = 0,
+    val isInWater: Boolean = false,
+    val waterThreat: Int = 0,
+    val hasValuableLoot: Boolean = false,
+    val lootEntity: Int = -1,
+    val hasFreshTrack: Boolean = false,
+    val trackEntity: Int = -1
 ) {
     init {
         require(selfEntity >= 0)
         require(playerDistance >= 0f && !playerDistance.isNaN())
         require(enemyDistance >= 0f && !enemyDistance.isNaN())
-        require(allyHealthPercent in 0..100 && enemyThreat in 0..100)
+        require(allyHealthPercent in 0..100 && enemyThreat in 0..100)\n        require(fireThreat in 0..100 && waterThreat in 0..100)
         require(healthPercent in 0..100 && staminaPercent in 0..100)
     }
 }
@@ -212,7 +221,7 @@ class NpcAgent3D(
             }
             if (perception.playerRequestedHelp && perception.allyEntity >= 0) {
                 add(NpcAction3D.HELP, perception.allyEntity,
-                    (55 + p.loyalty / 3 + if (NpcTrait3D.MEDIC in traits) 25 else 0).coerceAtMost(100),
+                    (55 + p.loyalty / 3 + (if (NpcTrait3D.MEDIC in traits) 25 else 0) -\n                        (if (NpcTrait3D.LONE_WOLF in traits) 20 else 0)).coerceAtMost(100),
                     "help-request")
             }
             if (playerNear && perception.playerRequestedTrade && NpcTrait3D.MERCHANT in traits) {
@@ -226,6 +235,24 @@ class NpcAgent3D(
                 add(NpcAction3D.INVESTIGATE, perception.interestingObjectEntity,
                     (20 + p.curiosity / 2 + if (NpcTrait3D.CURIOUS in traits) 25 else 0).coerceAtMost(100),
                     "interesting-object")
+            }
+            if (NpcTrait3D.SCAVENGER in traits && perception.hasValuableLoot && perception.lootEntity >= 0) {
+                add(NpcAction3D.SCAVENGE, perception.lootEntity, 65 + p.greed / 3, "scavenger-trait")
+            }
+            if (NpcTrait3D.TRACKER in traits && perception.hasFreshTrack && perception.trackEntity >= 0) {
+                add(NpcAction3D.TRACK, perception.trackEntity, 55 + p.curiosity / 3, "tracker-trait")
+            }
+            if (NpcTrait3D.STEALTHY in traits && enemyNear && !perception.isInCombat) {
+                add(NpcAction3D.STEALTH_APPROACH, perception.enemyEntity, 60 + p.caution / 3, "stealth-trait")
+            }
+            if (NpcTrait3D.PHOTOPHOBIC in traits && perception.isInBrightLight) {
+                add(NpcAction3D.SEEK_SHADE, profile.homeAnchor, 60 + p.caution / 3, "photophobic-trait")
+            }
+            if (perception.isNearFire && perception.fireThreat >= 40 && NpcTrait3D.FIRE_RESISTANT !in traits) {
+                add(NpcAction3D.FLEE, profile.homeAnchor, 55 + perception.fireThreat / 2, "fire-threat")
+            }
+            if (perception.isInWater && perception.waterThreat >= 40 && NpcTrait3D.AQUATIC !in traits) {
+                add(NpcAction3D.FLEE, profile.homeAnchor, 55 + perception.waterThreat / 2, "water-threat")
             }
             if (playerNear && p.sociability >= 60 && !perception.isInCombat) {
                 add(NpcAction3D.TALK, perception.playerEntity, p.sociability, "social-personality")
