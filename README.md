@@ -2,10 +2,10 @@
 
 > **Current development boundary (4 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
 >
-> - **Mainline:** RUN51 portable C99 core, RUN52 AABB geometry, and RUN54 broad-phase benchmark/reference audit are merged; Android bytecode, storage, audio and save-import hardening from PR #31 is also merged. Candidate PR #50 adds an isolated Emscripten/WASM adapter, versioned bounded save/load and CI smoke tests; it is still draft and not merged.
-> - **Current hardening status:** RUN56 foundation hardening was merged through PR #45; archive-derived contracts, manifest diagnostics and initial audio lifecycle safeguards were merged through PR #46 (`1f144403dc8fd40600eb0afe3d7357e0332bbfb8`). RUN58 tracker-cadence correction remains under test on `fix/run58-audio-tracker-cadence`. Android model/package compilation remediation is in separate draft PR #51. Physical-device audio, thermal, memory, network-security and import-retirement checks remain release gates.
+> - **Mainline:** RUN51 portable C99 core, RUN52 AABB geometry, and RUN54 broad-phase benchmark/reference audit are merged; Android bytecode, storage, audio and save-import hardening from PR #31 is also merged. PR #50 was merged on 4 December 2026: it adds an isolated Emscripten/WASM adapter, versioned bounded save/load and CI smoke tests.
+> - **Current hardening status:** RUN56 foundation hardening was merged through PR #45; archive-derived contracts, manifest diagnostics and initial audio lifecycle safeguards were merged through PR #46 (`1f144403dc8fd40600eb0afe3d7357e0332bbfb8`). RUN58 tracker-cadence correction remains under test on `fix/run58-audio-tracker-cadence`. Android model/package remediation from PR #51 is merged; follow-up regression-test fixes are under review in PR #52. Android CI must pass JVM tests and both APK assemblies before release sign-off. Physical-device audio, thermal, memory, network-security and import-retirement checks remain release gates.
 > - **Scope boundary:** Android/native and portable C99 remain separate from the historical Web/Studio workspace. No binary, archive or asset cleanup is performed without provenance and hash review.
-> - **Not yet verified:** standalone HTML/PWA export, browser E2E and low-end Android browser profiling, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition. The WASM CI artifact is not a complete browser game export.
+> - **Not yet verified:** standalone HTML/PWA export, browser E2E and low-end Android browser profiling, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition. The WASM CI artifact is not a complete browser game export. Optional Clang libFuzzer coverage for save deserialization and RLE is proposed in PR #53; it is not merged yet.
 > - **Research policy:** RUN48/RUN49 inventories are discovery shortlists, not proof that all candidate repositories were cloned, licensed, audited, benchmarked or integrated.
 >
 > The Android application described below is the existing repository product baseline; it is not evidence that Android release/device validation has been completed for the portable runtime.
@@ -45,6 +45,10 @@ gradle :app:testDebugUnitTest
 - [RUN57 audio runtime remediation](docs/RUN57_AUDIO_RUNTIME_REMEDIATION.md)
 - [RUN58 audio tracker cadence correction](docs/RUN58_AUDIO_TRACKER_CADENCE.md)
 - [RUN61 engine foundation research and hardening](docs/RUN61_ENGINE_FOUNDATION_RESEARCH_AND_HARDENING.md)
+- [RUN62 Android canonical engine package remediation](docs/RUN62_ANDROID_CANONICAL_ENGINE_PACKAGE_REMEDIATION.md)
+- [RUN63 portable core parser fuzz hardening](docs/RUN63_PORTABLE_CORE_FUZZ_HARDENING.md)
+- [RUN52 Android test follow-up PR](https://github.com/bowoheru37-crypto/MungilEngine/pull/52)
+- [RUN53 parser fuzzing PR](https://github.com/bowoheru37-crypto/MungilEngine/pull/53)
 - [RUN62 Android canonical engine package remediation PR #51](https://github.com/bowoheru37-crypto/MungilEngine/pull/51)
 - [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
 - [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
