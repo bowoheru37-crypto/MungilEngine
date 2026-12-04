@@ -11,7 +11,15 @@ enum class BinaryAssetType(val wireId: Int) {
     SCENE(6);
 
     companion object {
-        fun fromWireId(id: Int): BinaryAssetType? = values().firstOrNull { it.wireId == id }
+        fun fromWireId(id: Int): BinaryAssetType? = when (id) {
+            1 -> MESH
+            2 -> TEXTURE
+            3 -> MATERIAL
+            4 -> AUDIO
+            5 -> ANIMATION
+            6 -> SCENE
+            else -> null
+        }
     }
 }
 
@@ -55,7 +63,7 @@ object BinaryAssetContainer {
     ): ByteArray? {
         if (maxPayloadBytes !in 0..DEFAULT_MAX_PAYLOAD_BYTES ||
             payload.size > maxPayloadBytes ||
-            flags < 0 || flags and ALLOWED_FLAGS.inv() != 0) return null
+            flags < 0 || (flags and ALLOWED_FLAGS.inv()) != 0) return null
         val crc = checksum(payload, 0, payload.size)
         val result = ByteArray(HEADER_BYTES + payload.size)
         for (i in MAGIC.indices) result[i] = MAGIC[i]
@@ -84,7 +92,7 @@ object BinaryAssetContainer {
         val flagsLong = readU32(container, 8)
         if (flagsLong > Int.MAX_VALUE.toLong()) return invalid("Unsupported flags.")
         val flags = flagsLong.toInt()
-        if (flags and ALLOWED_FLAGS.inv() != 0) return invalid("Unknown asset flags.")
+        if ((flags and ALLOWED_FLAGS.inv()) != 0) return invalid("Unknown asset flags.")
         val payloadLengthLong = readU32(container, 12)
         if (payloadLengthLong > maxPayloadBytes.toLong()) return invalid("Payload exceeds configured limit.")
         if (payloadLengthLong > Int.MAX_VALUE.toLong()) return invalid("Payload length overflow.")
