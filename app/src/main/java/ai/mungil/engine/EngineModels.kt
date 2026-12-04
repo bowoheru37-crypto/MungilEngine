@@ -723,8 +723,9 @@ object ProjectDataBounds {
         rules.asSequence()
             .take(MAX_EVENT_RULES * 4)
             .filter {
-                it.id.isNotBlank() && it.id.length <= 64 &&
-                    it.condition.length <= 48 && it.action.length <= 48
+                it.id.isNotBlank() && it.id.length <= 64 && !it.id.any(Char::isISOControl) &&
+                    it.condition.isNotBlank() && it.condition.length <= 48 && !it.condition.any(Char::isISOControl) &&
+                    it.action.isNotBlank() && it.action.length <= 48 && !it.action.any(Char::isISOControl)
             }
             .distinctBy { it.id }
             .take(MAX_EVENT_RULES)
@@ -735,15 +736,15 @@ object ProjectDataBounds {
             .take(MAX_WIZARD_GAMES * 4)
             .filter {
                 it.id.isNotBlank() && it.id.length <= 64 && it.id.none(Char::isISOControl) &&
-                    it.name.length <= 80 && it.name.none(Char::isISOControl) &&
-                    it.genre.length <= 48 && it.genre.none(Char::isISOControl) &&
-                    it.sprite.length <= 80 && it.sprite.none(Char::isISOControl) &&
-                    it.characterName.length <= 80 && it.characterName.none(Char::isISOControl) &&
-                    it.preset.length <= 48 && it.preset.none(Char::isISOControl) &&
-                    it.map.length <= 80 && it.map.none(Char::isISOControl) &&
-                    it.aiMode.length <= 24 && it.aiMode.none(Char::isISOControl) &&
-                    it.difficulty.length <= 24 && it.difficulty.none(Char::isISOControl) &&
-                    it.createdAt.length <= 40 && it.createdAt.none(Char::isISOControl) &&
+                    it.name.isNotBlank() && it.name.length <= 80 && it.name.none(Char::isISOControl) &&
+                    it.genre.isNotBlank() && it.genre.length <= 48 && it.genre.none(Char::isISOControl) &&
+                    it.sprite.isNotBlank() && it.sprite.length <= 80 && it.sprite.none(Char::isISOControl) &&
+                    it.characterName.isNotBlank() && it.characterName.length <= 80 && it.characterName.none(Char::isISOControl) &&
+                    it.preset.isNotBlank() && it.preset.length <= 48 && it.preset.none(Char::isISOControl) &&
+                    it.map.isNotBlank() && it.map.length <= 80 && it.map.none(Char::isISOControl) &&
+                    it.aiMode.isNotBlank() && it.aiMode.length <= 24 && it.aiMode.none(Char::isISOControl) &&
+                    it.difficulty.isNotBlank() && it.difficulty.length <= 24 && it.difficulty.none(Char::isISOControl) &&
+                    it.createdAt.isNotBlank() && it.createdAt.length <= 40 && it.createdAt.none(Char::isISOControl) &&
                     it.enemies in 0..64 && it.items in 0..64 &&
                     it.durationSec in 1..600
             }
