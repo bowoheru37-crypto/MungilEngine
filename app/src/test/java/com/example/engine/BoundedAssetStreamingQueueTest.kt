@@ -56,8 +56,8 @@ class BoundedAssetStreamingQueueTest {
     @Test
     fun cancellationReleasesQueuedAndActiveReservations() {
         val queue = BoundedAssetStreamingQueue(maxPending = 3, maxInFlight = 2)
-        assertTrue(queue.enqueue(request("queued", 50)))
-        assertTrue(queue.enqueue(request("active", 70)))
+        assertTrue(queue.enqueue(request("queued", 50, priority = 0)))
+        assertTrue(queue.enqueue(request("active", 70, priority = 1)))
         assertEquals("active", queue.takeNext()!!.key)
         assertTrue(queue.cancel("queued"))
         assertTrue(queue.cancel("active"))
