@@ -21,6 +21,7 @@ class Camera3D(
 
     fun update(aspectRatio: Float): Boolean {
         isUpdated = false
+        frustum.invalidate()
         if (!position.isFinite() || !target.isFinite() || !up.isFinite()) return false
         if (!Mat4f.perspective(projectionMatrix, verticalFovRadians, aspectRatio, nearPlane, farPlane)) return false
         Vec3f.subtract(target, position, forward)
@@ -135,11 +136,10 @@ class Renderer3D(
             for (source in 0 until commandCount) {
                 if (bounded[source]) {
                     val offset = source * 3
-                    val bounds = Aabb3f(
+                    if (!camera.frustum.intersects(
                         minBounds[offset], minBounds[offset + 1], minBounds[offset + 2],
                         maxBounds[offset], maxBounds[offset + 1], maxBounds[offset + 2]
-                    )
-                    if (!camera.frustum.intersects(bounds)) continue
+                    )) continue
                 }
                 if (visibleCount != source) {
                     meshHandles[visibleCount] = meshHandles[source]
