@@ -133,7 +133,10 @@ class Mat4f {
         return this
     }
 
-    fun isFinite(): Boolean = values.all { it.isFinite() }
+    fun isFinite(): Boolean {
+        for (value in values) if (!value.isFinite()) return false
+        return true
+    }
 
     companion object {
         /** out = a * b. Output must be a distinct matrix to avoid hidden allocations. */
@@ -185,7 +188,14 @@ class Mat4f {
             scale: Vec3f
         ): Boolean {
             if (!position.isFinite() || !rotation.isFinite() || !scale.isFinite()) return false
-            val x = rotation.x; val y = rotation.y; val z = rotation.z; val w = rotation.w
+            val normSquared = rotation.x * rotation.x + rotation.y * rotation.y +
+                rotation.z * rotation.z + rotation.w * rotation.w
+            if (!normSquared.isFinite() || normSquared <= 1e-16f) return false
+            val inverseNorm = 1f / sqrt(normSquared)
+            val x = rotation.x * inverseNorm
+            val y = rotation.y * inverseNorm
+            val z = rotation.z * inverseNorm
+            val w = rotation.w * inverseNorm
             val xx = x * x; val yy = y * y; val zz = z * z
             val xy = x * y; val xz = x * z; val yz = y * z
             val wx = w * x; val wy = w * y; val wz = w * z
