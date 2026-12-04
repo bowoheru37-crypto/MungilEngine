@@ -52,9 +52,9 @@ class Gles3RenderBackend(
             backendName = "OpenGL ES 3.0",
             maxTextureSize = maxTexture,
             maxVertexAttributes = maxAttributes,
-            supportsDepthTexture = true,
-            supportsInstancing = true,
-            supportsUIntIndices = true
+            supportsDepthTexture = false,
+            supportsInstancing = false,
+            supportsUIntIndices = false
         )
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
         positionLocation = GLES30.glGetAttribLocation(program, "aPosition")
