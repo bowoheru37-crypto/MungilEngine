@@ -60,8 +60,9 @@ class Gles3RenderBackend(
         positionLocation = GLES30.glGetAttribLocation(program, "aPosition")
         mvpLocation = GLES30.glGetUniformLocation(program, "uMvp")
         colorLocation = GLES30.glGetUniformLocation(program, "uColor")
-        check(positionLocation >= 0 && mvpLocation >= 0 && colorLocation >= 0) {
-            "GLES shader interface is incomplete."
+        if (positionLocation < 0 || mvpLocation < 0 || colorLocation < 0) {
+            GLES30.glDeleteProgram(program)
+            error("GLES shader interface is incomplete.")
         }
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthFunc(GLES30.GL_LEQUAL)
