@@ -9,20 +9,16 @@ package com.example.engine
  *
  * Positions and scales are XYZ triples; colors are linear RGBA quads.
  */
-class Gles3FrameSnapshotBuffer(
-    val capacity: Int = DEFAULT_CAPACITY
-) {
-    private val positions = FloatArray(capacity * 3)
-    private val scales = FloatArray(capacity * 3)
-    private val colors = FloatArray(capacity * 4)
-    private val kinds = ByteArray(capacity)
+class Gles3FrameSnapshotBuffer(capacity: Int = DEFAULT_CAPACITY) {
+    val capacity: Int = checkedCapacity(capacity)
+    private val positions = FloatArray(this.capacity * 3)
+    private val scales = FloatArray(this.capacity * 3)
+    private val colors = FloatArray(this.capacity * 4)
+    private val kinds = ByteArray(this.capacity)
     private var publishedFrameId = Long.MIN_VALUE
     private var consumedFrameId = Long.MIN_VALUE
     private var publishedCount = 0
 
-    init {
-        require(capacity in 1..MAX_CAPACITY)
-    }
 
     /**
      * Publishes a monotonically increasing frame. All inputs are validated before
@@ -101,21 +97,28 @@ class Gles3FrameSnapshotBuffer(
         const val KIND_MESH: Byte = 2
         const val MIN_KIND: Byte = KIND_RECT
         const val MAX_KIND: Byte = KIND_MESH
+
+        private fun checkedCapacity(value: Int): Int {
+            require(value in 1..MAX_CAPACITY)
+            return value
+        }
     }
 }
 
 /** Reusable destination owned exclusively by the consumer/render thread. */
-class Gles3FrameSnapshot(val capacity: Int = Gles3FrameSnapshotBuffer.DEFAULT_CAPACITY) {
-    val positions = FloatArray(capacity * 3)
-    val scales = FloatArray(capacity * 3)
-    val colors = FloatArray(capacity * 4)
-    val kinds = ByteArray(capacity)
+class Gles3FrameSnapshot(capacity: Int = Gles3FrameSnapshotBuffer.DEFAULT_CAPACITY) {
+    val capacity: Int = checkedCapacity(capacity)
+    val positions = FloatArray(this.capacity * 3)
+    val scales = FloatArray(this.capacity * 3)
+    val colors = FloatArray(this.capacity * 4)
+    val kinds = ByteArray(this.capacity)
     var entityCount: Int = 0
         internal set
     var frameId: Long = Long.MIN_VALUE
         internal set
 
-    init {
-        require(capacity in 1..Gles3FrameSnapshotBuffer.MAX_CAPACITY)
+    private fun checkedCapacity(value: Int): Int {
+        require(value in 1..Gles3FrameSnapshotBuffer.MAX_CAPACITY)
+        return value
     }
 }
