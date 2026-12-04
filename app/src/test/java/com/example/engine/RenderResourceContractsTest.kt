@@ -1,0 +1,97 @@
+package com.example.engine
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class RenderResourceContractsTest {
+    private fun texture(bytes: Long = 1024L) = RenderResourceDescriptor(
+        kind = RenderResourceKind.TEXTURE, byteSize = bytes, width = 16, height = 16, format = 1
+    )
+
+    @Test fun allocatesAndPublishesOnlyForCurrentContext() {
+        val registry = RenderResourceRegistry(capacity = 2)
+        val handle = registry.allocate(texture())!!
+        assertEquals(RenderResourceState.QUEUED, registry.state(handle))
+        assertFalse(registry.markReady(handle, 2, 7))
+        assertTrue(registry.markReady(handle, 1, 7))
+        assertEquals(7, registry.backendId(handle))
+    }
+
+    @Test fun rejectsInvalidAndOverBudgetDescriptors() {
+        val registry = RenderResourceRegistry(capacity = 1, maxResourceBytes = 2048, maxTextureDimension = 64)
+        assertNull(registry.allocate(texture(2049)))
+        assertNull(registry.allocate(texture().copy(width = 65)))
+        assertNull(registry.allocate(texture().copy(width = -1)))
+        assertNull(registry.allocate(texture().copy(byteSize = 0)))
+        assertNotNull(registry.allocate(texture()))
+    }
+
+    @Test fun staleHandleCannotAliasReusedSlot() {
+        val registry = RenderResourceRegistry(capacity = 1)
+        val first = registry.allocate(texture())!!
+        assertTrue(registry.queueRelease(first))
+        assertTrue(registry.confirmReleased(first))
+        assertNull(registry.state(first))
+        val second = registry.allocate(texture())!!
+        assertEquals(first.slot, second.slot)
+        assertNotEquals(first.generation, second.generation)
+        assertNull(registry.state(first))
+        assertEquals(RenderResourceState.QUEUED, registry.state(second))
+    }
+
+    @Test fun contextLossInvalidatesBackendIdsAndRestoresWithinBudget() {
+        val registry = RenderResourceRegistry(capacity = 3)
+        val a = registry.allocate(texture(100))!!
+        val b = registry.allocate(texture(200))!!
+        assertTrue(registry.markReady(a, 1, 11))
+        assertTrue(registry.markReady(b, 1, 12))
+        assertTrue(registry.onContextLost(2))
+        assertNull(registry.backendId(a))
+        assertFalse(registry.onContextLost(2))
+        assertEquals(1, registry.requeueLost(150))
+        assertEquals(RenderResourceState.QUEUED, registry.state(a))
+        assertEquals(RenderResourceState.LOST, registry.state(b))
+        assertFalse(registry.markReady(a, 1, 21))
+        assertTrue(registry.markReady(a, 2, 21))
+    }
+
+    @Test fun failedCreationMustBeReleasedBeforeSlotReuse() {
+        val registry = RenderResourceRegistry(capacity = 1)
+        val failed = registry.allocate(texture())!!
+        assertTrue(registry.markFailed(failed))
+        assertNull(registry.allocate(texture()))
+        assertTrue(registry.queueRelease(failed))
+        assertTrue(registry.confirmReleased(failed))
+        assertNotNull(registry.allocate(texture()))
+    }
+
+    @Test fun renderPassValidationRejectsUnsafeStateCombinations() {
+        val opaque = RenderPassDescriptor(
+            RenderPassKind.OPAQUE, viewportWidth = 1280, viewportHeight = 720,
+            clearColor = true, clearDepth = true
+        )
+        val transparent = RenderPassDescriptor(
+            RenderPassKind.TRANSPARENT, viewportWidth = 1280, viewportHeight = 720,
+            depthWrite = false, blending = true
+        )
+        val overlay = RenderPassDescriptor(
+            RenderPassKind.OVERLAY, viewportWidth = 1280, viewportHeight = 720,
+            depthTest = false, depthWrite = false, blending = true
+        )
+        assertTrue(opaque.isValid(4096))
+        assertTrue(transparent.isValid(4096))
+        assertTrue(overlay.isValid(4096))
+        assertFalse(transparent.copy(depthWrite = true).isValid(4096))
+        assertFalse(overlay.copy(depthTest = true).isValid(4096))
+        assertFalse(opaque.copy(blending = true).isValid(4096))
+        assertFalse(opaque.copy(viewportWidth = 0).isValid(4096))
+        val wrongTarget = RenderResourceHandle(RenderResourceKind.TEXTURE, 0, 1)
+        assertFalse(opaque.copy(targetHandle = wrongTarget).isValid(4096))
+    }
+
+    @Test fun registryCapacityIsStrictlyBounded() {
+        val registry = RenderResourceRegistry(capacity = 1)
+        assertNotNull(registry.allocate(texture()))
+        assertNull(registry.allocate(texture()))
+    }
+}
