@@ -23,7 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.engine.GameShellState
+import ai.mungil.engine.GameShellState
 import com.example.engine.SaveImportGuard
 import com.example.engine.SoundEngine
 import com.example.ui.MainViewModel
