@@ -85,6 +85,46 @@ class ArchiveManifestAuditTest(unittest.TestCase):
             self.assertTrue(has_errors(report))
             self.assertEqual(report["archive_file_count_mismatches"][0]["declared"], 2)
 
+    def test_missing_nested_archive_is_accepted_only_with_matching_child_record(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(root)
+            manifest_path = root / "archive-import/MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            (root / "archive-import/demo/asset.bin").unlink()
+            manifest["archives"][0]["entries"][0].update({
+                "kind": "nested_archive",
+                "path": "nested.zip",
+                "sha256": "a" * 64,
+            })
+            manifest["archives"].append({
+                "archive": "archive-import/demo/nested.zip",
+                "archive_sha256": "a" * 64,
+                "output_dir": "archive-import/demo/nested",
+                "files": 0,
+                "uncompressed_bytes": 0,
+                "entries": [],
+            })
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            report = audit(root)
+            self.assertNotIn("archive-import/demo/nested.zip", [x["path"] for x in report["missing"]])
+
+    def test_ignored_log_requires_explicit_reason(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(root)
+            manifest_path = root / "archive-import/MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            (root / "archive-import/demo/asset.bin").unlink()
+            manifest["archives"][0]["entries"][0].update({
+                "kind": "ignored_artifact",
+                "omission_reason": "repository .gitignore (*.log)",
+                "path": "build.log",
+            })
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            report = audit(root)
+            self.assertFalse(report["missing"])
+
     def test_hash_mismatch_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
