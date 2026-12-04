@@ -32,6 +32,17 @@ class GameDevKnowledgePack3DTest {
         assertTrue(skill.all { it.record.body.isNotBlank() && it.record.source.isNotBlank() })
     }
 
+    @Test fun buildsBoundedGroundedContextForOptionalLocalModel() {
+        val ai = LocalAiCore()
+        val context = ai.buildKnowledgeContext("shader material GLES3", 5, 1_024)
+        assertTrue(context.startsWith("MUNGIL LOCAL KNOWLEDGE"))
+        assertTrue(context.contains("Source:"))
+        assertTrue(context.length <= 1_024)
+        assertTrue(context.contains("reference data only"))
+        assertEquals("", ai.buildKnowledgeContext("shader", 5, 128))
+        assertEquals("", ai.buildKnowledgeContext("shader", 5, 16_385))
+    }
+
     @Test fun explicitKnowledgeIndexRemainsSupported() {
         val custom = KnowledgeRecord(
             id = "custom-test",
