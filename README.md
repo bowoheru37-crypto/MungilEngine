@@ -39,6 +39,8 @@ gradle :app:testDebugUnitTest
 ## Development documentation
 
 - [RUN56 foundation stabilization audit](docs/STABILIZATION_RUN56_AUDIT.md)
+- [RUN53 foundation audit](docs/FOUNDATION_AUDIT_RUN53.md)
+- [Unified development roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Archive import integration audit](docs/ARCHIVE_IMPORT_INTEGRATION_AUDIT.md)
 - [Unified engine integration contract](docs/UNIFIED_ENGINE_INTEGRATION_CONTRACT.md)
 - [Unified engine migration and archive retirement gates](docs/UNIFIED_ENGINE_MIGRATION_AND_ARCHIVE_RETIREMENT.md)
