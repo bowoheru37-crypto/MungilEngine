@@ -36,7 +36,7 @@ const runtime = new MungilWasmRuntime(module);
 - JavaScript sees entity handles and signed 32-bit coordinates/velocities only.
 - One reusable 16-byte scratch buffer and one bounded save buffer are allocated per facade instance; reads and spawns do not allocate per call. Save output returns a copied Uint8Array only when explicitly requested.
 - `dispose()` releases the save buffer, scratch buffer and world. It is idempotent.
-- The initial WASM memory is fixed at 16 MiB; memory growth is disabled for predictable bounds.
+- The initial WASM memory is fixed at 16 MiB; memory growth is disabled for predictable bounds. Emscripten malloc aborts are disabled so allocation exhaustion returns a null pointer and can be handled as a normal construction error.
 - Filesystem support, pthreads and a DOM dependency are not enabled.
 - Status values preserve the portable C99 `MungilStatus` enum.
 
@@ -44,4 +44,4 @@ The adapter exposes world creation/destruction, spawn, entity destruction, veloc
 
 ## Validation
 
-The GitHub Actions workflow builds with the pinned Emscripten SDK container and runs a Node smoke test against the generated module. Native GCC/Clang sanitizer CI remains a separate required gate. Browser integration, low-end Android browser profiling, PWA offline behavior and device thermal testing are still pending; a successful WASM link alone is not a release sign-off.
+The GitHub Actions workflow builds with the pinned Emscripten SDK container and runs a Node smoke test against the generated module, including repeated create/dispose cycles and fixed-memory verification. Native GCC/Clang sanitizer CI remains a separate required gate. Browser integration, low-end Android browser profiling, PWA offline behavior and device thermal testing are still pending; a successful WASM link alone is not a release sign-off.
