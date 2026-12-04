@@ -43,21 +43,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Verify Gradle wrapper
-        run: |
-          test -x ./gradlew
-          ./gradlew --version
+        run: bash ./gradlew --version
 
       - name: Run JVM unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: bash ./gradlew --no-daemon testDebugUnitTest
 
       - name: Assemble debug APK
-        run: ./gradlew --no-daemon assembleDebug
+        run: bash ./gradlew --no-daemon assembleDebug
 
       - name: Assemble optimized release APK
-        run: ./gradlew --no-daemon assembleRelease
+        run: bash ./gradlew --no-daemon assembleRelease
 
       - name: Build release bundle
-        run: ./gradlew --no-daemon bundleRelease
+        run: bash ./gradlew --no-daemon bundleRelease
 
       - name: Upload build outputs and test reports
         if: always()
