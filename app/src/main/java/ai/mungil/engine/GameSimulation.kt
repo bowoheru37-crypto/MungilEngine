@@ -198,11 +198,24 @@ object GameSimulation {
         aiMode: AiPlayMode = AiPlayMode.OFF
     ): List<SimEvent> {
         val events = mutableListOf<SimEvent>()
-        if (world.status != "playing") return events
+        stepGameWorldInto(world, rawInput, rawDt, cfg, events, aiMode)
+        return events
+    }
+
+    /** Append events into a caller-owned buffer so the render loop can reuse it without per-tick list allocation. */
+    internal fun stepGameWorldInto(
+        world: GameWorld,
+        rawInput: SimInput,
+        rawDt: Float,
+        cfg: SimConfig,
+        events: MutableList<SimEvent>,
+        aiMode: AiPlayMode = AiPlayMode.OFF
+    ) {
+        if (world.status != "playing") return
         val dt = fastClampDt(rawDt)
         if (world.hitstopTimer > 0f) {
             world.hitstopTimer = max(0f, world.hitstopTimer - dt)
-            return events
+            return
         }
 
         val aiOverride = stepAi15Hz(world, aiMode, dt)
@@ -629,7 +642,7 @@ object GameSimulation {
             if (!Culling.isRectInViewport(plat.x, plat.y, plat.w, plat.h, vp)) culled++
         }
         world.lastCulledCount = culled
-        return events
+        return
     }
 
     private fun damageEnemy(
