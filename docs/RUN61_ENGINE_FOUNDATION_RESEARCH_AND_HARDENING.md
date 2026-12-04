@@ -194,3 +194,22 @@ The references below are primary specifications or official project documentatio
 - No claim that save-v2 is backwards compatible with version-1 saves.
 - No claim that Android CI is green; the current failure is already present on the PR base commit.
 - No archive deletion or bulk Godot source import is authorized by this research.
+
+### Additional production-engine references
+- Godot CPU optimization: https://docs.godotengine.org/en/latest/tutorials/performance/cpu_optimization.html
+- Godot performance overview and tradeoffs: https://docs.godotengine.org/en/latest/tutorials/performance/
+- Defold render pipeline and draw-call batching: https://defold.com/manuals/render/
+- Defold runtime performance and scene graph optimization: https://defold.com/manuals/optimization-speed/
+- PixiJS v8 performance tips: https://pixijs.com/8.x/guides/concepts/performance-tips
+- PixiJS production performance guide: https://pixijs.com/8.x/guides/production/performance-tips/
+- Three.js resource disposal and GPU lifetime: https://threejs.org/manual/pages/how-to-dispose-of-objects.html
+- Three.js InstancedMesh API: https://threejs.org/docs/pages/InstancedMesh.html
+- Flecs query caching and archetype tradeoffs: https://www.flecs.dev/flecs/Queries.html
+
+### Practical lessons adopted for MUNGIL
+- Profile before optimizing; culling can hurt CPU-bound workloads even while reducing GPU work. Use measured CPU/GPU frame time to choose.
+- Batch compatible sprites/materials and avoid alternating render classes that break batches; preserve visual ordering where transparency requires it.
+- Treat GPU resources as explicitly owned objects. Dispose geometry, material and texture lifetimes separately; reference-count shared textures and delay bulk eviction to avoid frame spikes.
+- Keep collision geometry simpler than visual geometry and reuse pooled actors when active counts are bounded.
+- ECS query caching/archetype layouts are not automatically faster for every workload; benchmark structural-change frequency and iteration speed before adopting them.
+- Keep WebGL2 as a verified fallback even if a WebGPU renderer is available, and avoid per-frame object creation in custom render loops.
