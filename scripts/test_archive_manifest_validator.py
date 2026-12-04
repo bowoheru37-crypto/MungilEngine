@@ -136,6 +136,46 @@ class ArchiveManifestAuditTest(unittest.TestCase):
             self.assertFalse(report["missing"])
             self.assertEqual(report["intentional_omissions"][0]["kind"], "ignored_artifact")
 
+    def test_non_log_cannot_use_ignored_artifact_exception(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(root)
+            manifest_path = root / "archive-import/MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            (root / "archive-import/demo/asset.bin").unlink()
+            manifest["archives"][0]["entries"][0].update({
+                "kind": "ignored_artifact",
+                "omission_reason": "repository .gitignore (*.log)",
+                "path": "source.py",
+            })
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            report = audit(root)
+            self.assertTrue(has_errors(report))
+            self.assertEqual(report["missing"][0]["path"], "archive-import/demo/source.py")
+            self.assertFalse(report["intentional_omissions"])
+
+    def test_symlink_cannot_use_ignored_artifact_exception(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(root)
+            manifest_path = root / "archive-import/MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            (root / "archive-import/demo/asset.bin").unlink()
+            target = root / "outside.log"
+            target.write_text("outside", encoding="utf-8")
+            link = root / "archive-import/demo/missing.log"
+            link.symlink_to(target)
+            manifest["archives"][0]["entries"][0].update({
+                "kind": "ignored_artifact",
+                "omission_reason": "repository .gitignore (*.log)",
+                "path": "missing.log",
+            })
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            report = audit(root)
+            self.assertTrue(has_errors(report))
+            self.assertTrue(report["symlink_paths"])
+            self.assertFalse(report["intentional_omissions"])
+
     def test_hash_mismatch_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
