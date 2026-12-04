@@ -625,3 +625,10 @@ The first code increment reuses the existing `LocalAiCore` host without adding a
   - Adds five tests for valid workflow, invalid platform/budget, non-finite values, non-3D perspective, missing/cyclic dependencies and low-end warnings.
 
 **Status:** files are committed on the research branch. GitHub Actions Android CI was queued for commit `0dfa4e74a661bd1c79068fbec8dbb57bbec944cf`; its final result must be checked before treating this increment as validated. The planner only creates validated task plans; it does not yet invoke 3D asset generators, render scenes or export games.
+
+
+## 20. Bilingual 3D AI evaluation set
+
+Added `docs/ai/eval/local-llm-3d-eval-v1.jsonl` with 12 authored Indonesian/English cases covering 3D GameSpec planning, resource budgets, camera selection, offline behavior, API grounding, thermal adaptation, scene DAG validation, package size, tool safety, hardware profiles and inference lifecycle separation.
+
+The dataset is separate from the original local LLM v1 set to preserve historical comparisons. It contains prompts and observable checks, not training examples or model-generated reference answers. The evaluation README documents the separation and scoring policy.
