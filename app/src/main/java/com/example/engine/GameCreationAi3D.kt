@@ -58,7 +58,10 @@ class GameCreationAi3D(private val core: LocalAiCore = LocalAiCore()) {
 
         val features = featureMatrix(request.targetPlatforms)
         val limitations = features.filter { it.state != EngineFeatureState3D.AVAILABLE }
-            .map { "${it.id}: ${it.note}" }
+            .map { "${it.id}: ${it.note}" }.toMutableList()
+        if (request.allowOptionalLocalModel) {
+            limitations += "Optional local LLM requested, but no inference runtime is bundled; use deterministic rules and authored fallbacks."
+        }
         val knowledgeQuery = buildString {
             append(if (is3d) "3D " else "2D ")
             append(spec.genre).append(' ')
