@@ -44,7 +44,7 @@ data class PbrDirectionalLight(
  * Ambient occlusion is deliberately not applied to direct illumination.
  */
 object PbrLightingReference {
-    private const val PI_F = PI.toFloat()
+    private val PI_F = PI.toFloat()
     private const val DIELECTRIC_F0 = 0.04f
 
     fun evaluateDirect(
