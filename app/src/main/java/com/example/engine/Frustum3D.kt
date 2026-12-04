@@ -32,6 +32,8 @@ class Frustum3D {
     var isValid: Boolean = false
         private set
 
+    fun invalidate() { isValid = false }
+
     fun update(viewProjection: Mat4f): Boolean {
         isValid = false
         if (!viewProjection.isFinite()) return false
@@ -64,17 +66,23 @@ class Frustum3D {
     }
 
     /** Returns false for invalid bounds or an invalid frustum. */
-    fun intersects(bounds: Aabb3f): Boolean {
-        if (!isValid || !bounds.isValid()) return false
+    fun intersects(bounds: Aabb3f): Boolean =
+        intersects(bounds.minX, bounds.minY, bounds.minZ, bounds.maxX, bounds.maxY, bounds.maxZ)
+
+    /** Allocation-free overload for render-loop callers. */
+    fun intersects(minX: Float, minY: Float, minZ: Float, maxX: Float, maxY: Float, maxZ: Float): Boolean {
+        if (!isValid || !minX.isFinite() || !minY.isFinite() || !minZ.isFinite() ||
+            !maxX.isFinite() || !maxY.isFinite() || !maxZ.isFinite() ||
+            minX > maxX || minY > maxY || minZ > maxZ) return false
         for (plane in 0 until 6) {
             val offset = plane * 4
             val a = planes[offset]
             val b = planes[offset + 1]
             val c = planes[offset + 2]
             val d = planes[offset + 3]
-            val px = if (a >= 0f) bounds.maxX else bounds.minX
-            val py = if (b >= 0f) bounds.maxY else bounds.minY
-            val pz = if (c >= 0f) bounds.maxZ else bounds.minZ
+            val px = if (a >= 0f) maxX else minX
+            val py = if (b >= 0f) maxY else minY
+            val pz = if (c >= 0f) maxZ else minZ
             if (a * px + b * py + c * pz + d < 0f) return false
         }
         return true
