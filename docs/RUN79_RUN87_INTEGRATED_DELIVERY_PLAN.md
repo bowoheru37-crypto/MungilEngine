@@ -113,8 +113,9 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 
 - Added `SnapshotInterpolationBuffer.kt`: fixed-capacity per-entity history (2–32 snapshots), bounded out-of-order insertion, duplicate/cross-entity rejection, oldest-sample eviction, finite-value/quaternion validation, interpolation, normalized quaternion interpolation, and capped velocity extrapolation.
 - Added `SnapshotPacketGuard` to reject unsupported protocol versions, oversized encoded packets (64 KiB), excessive snapshot counts (128), and invalid sequence numbers before decoded snapshots are admitted.
-- Added JVM tests for ordering, interpolation, eviction, duplicate/malformed input, cross-entity isolation, bounded extrapolation, quaternion normalization, reset and envelope limits.
-- Scope remains **RUN86 partial**: this is a deterministic presentation/validation contract, not a completed transport, authoritative replication loop, delta codec, reliability/acknowledgement protocol, or end-to-end network integration. Those remain required before RUN86 can be marked complete.
+- Added JVM tests for ordering, interpolation, eviction, duplicate/malformed input, cross-entity isolation, bounded extrapolation, quaternion normalization, reset, envelope limits and extreme finite values that would overflow during interpolation.
+- Added `SnapshotPacketCodec`: versioned little-endian packet header, fixed-width entity records, caller-owned encode/decode buffers, strict size/count/sequence/version checks, duplicate entity-tick rejection, and all-record validation before destination mutation.
+- Scope remains **RUN86 partial**: this is a bounded wire codec and presentation contract, not a completed transport, authoritative replication loop, delta compression, reliability/acknowledgement protocol, interest management, or end-to-end network integration. Those remain required before RUN86 can be marked complete.
 - New head after this slice: `7c817bfb71ae50fb09cead1f21147596c7996a5e`. CI must validate this exact head; no test result from an earlier commit is transferable.
 
 
