@@ -3302,8 +3302,8 @@
       "archive": "grok-workspace-2.zip",
       "archive_sha256": "47eed79e8ebebfcacea401b678beea11e7f5c31d4bf1b5ecc1207bc669ed1315",
       "output_dir": "archive-import/grok-workspace-2",
-      "files": 199,
-      "uncompressed_bytes": 4691792,
+      "files": 198,
+      "uncompressed_bytes": 4691329,
       "entries": [
         {
           "path": ".grok/app-env.json",
@@ -4294,11 +4294,6 @@
           "path": "vite.config.ts",
           "size": 6750,
           "sha256": "5451c22b17e7d8408674909b3d231f0ae4a4d017b740491ce7df008d961a7eee"
-        },
-        {
-          "path": ".grok/favicon.svg",
-          "size": 463,
-          "sha256": "b1844edc27066c3cb6ace166ce9ee9feea68cc57e8a64b52052856cdc68a1228"
         }
       ]
     },
@@ -4640,8 +4635,8 @@
       "archive": "mungil-engine-run14-final.zip",
       "archive_sha256": "2011b182d7c6607a23c79341e3fbc10b8e344d68a4ac242d2bf224ad2e32681c",
       "output_dir": "archive-import/mungil-engine-run14-final",
-      "files": 454,
-      "uncompressed_bytes": 30364074,
+      "files": 446,
+      "uncompressed_bytes": 30283539,
       "entries": [
         {
           "path": "MUNGIL-Run5/ENGINE_REFERENCE_RESEARCH_RUN10.md",
@@ -6906,46 +6901,6 @@
           "path": "MUNGIL-Run5/samples/archipelago-drift-run5.html",
           "size": 17046,
           "sha256": "47b5546aeb1ba40124f6a82b25eb34ee44abe1d21ceaf056e12124047fd924a8"
-        },
-        {
-          "path": "MUNGIL-Run5/aetherfall-workspace/demos/archipelago-drift-run5.html",
-          "size": 17046,
-          "sha256": "47b5546aeb1ba40124f6a82b25eb34ee44abe1d21ceaf056e12124047fd924a8"
-        },
-        {
-          "path": "MUNGIL-Run5/aetherfall-workspace/docs/GENRE_SUPPORT_MATRIX_RUN5.md",
-          "size": 11133,
-          "sha256": "9048dc9601eed112f99d5a9bb3db43e4fd33a382962b9ac118985d34ad5f55ec"
-        },
-        {
-          "path": "MUNGIL-Run5/aetherfall-workspace/docs/RUN5_IMPLEMENTATION_ADDENDUM.md",
-          "size": 4004,
-          "sha256": "ce506a0096bcdfc6ccc91c7d09a3b7d0bb70f5226529714151ff99da095c63c3"
-        },
-        {
-          "path": "MUNGIL-Run5/aetherfall-workspace/docs/RUN5_TECHNICAL_AUDIT.md",
-          "size": 4990,
-          "sha256": "6bc175100e040bd0e6801d12152826796a365852b3c45baabeba850b93af58c1"
-        },
-        {
-          "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN5.md",
-          "size": 19665,
-          "sha256": "1f1555b159944ec136f1d1c31c1386b9d051fcea1fb3bb0bfa4f6aba8132aed2"
-        },
-        {
-          "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN6.md",
-          "size": 19542,
-          "sha256": "1d4599cb6dc874654647c51f316f637e2f9ef4c9268ca26180b449301341635b"
-        },
-        {
-          "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/RUN6_IMPLEMENTATION_ADDENDUM.md",
-          "size": 1991,
-          "sha256": "b3601cc26f9c9aa8e842633d56f80d7fce7cffd21fef2b24c2efaec1a67af4b5"
-        },
-        {
-          "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/RUN6_TECHNICAL_AUDIT.md",
-          "size": 2164,
-          "sha256": "e80a754f16512b5f9fe0b719a3a9fc80bd313132460631cdaa6473db8722d0e5"
         }
       ]
     },
@@ -11027,6 +10982,6 @@
     "file_bytes": 94371840,
     "files": 100000
   },
-  "total_files": 2150,
-  "total_uncompressed_bytes": 184147441
+  "total_files": 2141,
+  "total_uncompressed_bytes": 184066443
 }

@@ -1,0 +1,101 @@
+{
+  "format": 2,
+  "audit": "RUN64",
+  "policy": "delete only byte-identical duplicate paths after retaining canonical copies; keep binary candidates until direct byte-level verification is available",
+  "deleted_count": 9,
+  "deleted_bytes": 80998,
+  "entries": [
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN5.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/ENGINE_REFERENCE_RESEARCH_RUN5.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 19665,
+      "sha256": "1f1555b159944ec136f1d1c31c1386b9d051fcea1fb3bb0bfa4f6aba8132aed2",
+      "git_blob_sha": "ca1aae11511d940fab858b763e680259d39c8027",
+      "reason": "Exact duplicate; retained canonical Run 5 research document has the identical Git blob SHA."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN6.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/ENGINE_REFERENCE_RESEARCH_RUN6.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 19542,
+      "sha256": "1d4599cb6dc874654647c51f316f637e2f9ef4c9268ca26180b449301341635b",
+      "git_blob_sha": "a566b5907da493adffe0c44aceb075056affbe97",
+      "reason": "Exact duplicate; retained Aetherfall Run 6 research document has the identical Git blob SHA and is the referenced copy."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/RUN6_IMPLEMENTATION_ADDENDUM.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/RUN6_IMPLEMENTATION_ADDENDUM.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 1991,
+      "sha256": "b3601cc26f9c9aa8e842633d56f80d7fce7cffd21fef2b24c2efaec1a67af4b5",
+      "git_blob_sha": "712f16b3dde618d8c32dc4ee5be4c884dc963962",
+      "reason": "Exact duplicate; retained Run 6 addendum has the identical Git blob SHA."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/RUN6_TECHNICAL_AUDIT.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/RUN6_TECHNICAL_AUDIT.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 2164,
+      "sha256": "e80a754f16512b5f9fe0b719a3a9fc80bd313132460631cdaa6473db8722d0e5",
+      "git_blob_sha": "975990a843608fa29b8e5d5c43ef30c7912de98a",
+      "reason": "Exact duplicate; retained Run 6 audit has the identical Git blob SHA."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/GENRE_SUPPORT_MATRIX_RUN5.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/GENRE_SUPPORT_MATRIX_RUN5.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 11133,
+      "sha256": "9048dc9601eed112f99d5a9bb3db43e4fd33a382962b9ac118985d34ad5f55ec",
+      "git_blob_sha": "8a9d0cc255debc81d231f43c828e5b30dd74dda3",
+      "reason": "Exact duplicate; retained package-root Run 5 matrix has the identical Git blob SHA and is the README-referenced copy."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/RUN5_IMPLEMENTATION_ADDENDUM.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN5_IMPLEMENTATION_ADDENDUM.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 4004,
+      "sha256": "ce506a0096bcdfc6ccc91c7d09a3b7d0bb70f5226529714151ff99da095c63c3",
+      "git_blob_sha": "ea173c4f4a4813c4f57a1a71c189b5ebc6e23013",
+      "reason": "Exact duplicate; retained package-root Run 5 addendum has the identical Git blob SHA."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/RUN5_TECHNICAL_AUDIT.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN5_TECHNICAL_AUDIT.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 4990,
+      "sha256": "6bc175100e040bd0e6801d12152826796a365852b3c45baabeba850b93af58c1",
+      "git_blob_sha": "13f775a26bb68c816e9432e3db601b62f1166c93",
+      "reason": "Exact duplicate; retained package-root Run 5 audit has the identical Git blob SHA."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/demos/archipelago-drift-run5.html",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/samples/archipelago-drift-run5.html",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 17046,
+      "sha256": "47b5546aeb1ba40124f6a82b25eb34ee44abe1d21ceaf056e12124047fd924a8",
+      "git_blob_sha": "87784b4a185eef514dff739c1b8b001902c0d90e",
+      "reason": "Exact duplicate; retained samples/ demo has the identical Git blob SHA and is the README-referenced copy."
+    },
+    {
+      "path": "archive-import/grok-workspace-2/.grok/favicon.svg",
+      "retained_path": "archive-import/grok-workspace-2/public/favicon.svg",
+      "archive": "grok-workspace-2.zip",
+      "size": 463,
+      "sha256": "b1844edc27066c3cb6ace166ce9ee9feea68cc57e8a64b52052856cdc68a1228",
+      "git_blob_sha": "a39cd5daa10decba683bd45195d8481ec91d628f",
+      "reason": "Exact duplicate; retained public/favicon.svg has the identical Git blob SHA; code search found no reference to the hidden copy."
+    }
+  ],
+  "pending_review": [
+    {
+      "path": "archive-import/T3D-Engine-itelA70-LowRAM-Release-APK/apks/T3D-Engine-v1.0-itelA70-LowRAM-Universal.apk",
+      "retained_path": "archive-import/T3D-Engine-itelA70-LowRAM-Release-APK/apks/app-release.apk",
+      "archive": "T3D-Engine-itelA70-LowRAM-Release-APK.zip",
+      "size": 10373981,
+      "previously_reported_sha256": "582283beb8875976e9c98c5d3110366cebe687fac61f1014efc276eb7fab7ff2",
+      "verification_status": "retained_pending_independent_binary_revalidation",
+      "reason": "A prior RUN64 ledger reports an exact SHA-256 duplicate, but this pass could not retrieve the binary bytes through the repository file connector to independently compare the current blob. The duplicate remains present and is retained in MANIFEST.json."
+    }
+  ]
+}

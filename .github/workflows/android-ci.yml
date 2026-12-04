@@ -7,6 +7,7 @@ on:
       - "fix/**"
       - "feature/**"
       - "research/**"
+      - "maintenance/**"
   pull_request:
     branches:
       - main
@@ -30,6 +31,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py' -v
           python3 scripts/validate_archive_manifest.py --strict
+          python3 scripts/validate_archive_deduplication_ledger.py --strict
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
