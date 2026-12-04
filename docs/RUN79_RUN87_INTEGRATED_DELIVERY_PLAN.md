@@ -139,5 +139,7 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 
 - Added `SpatialAudioMixer.kt`: validated listener basis, inverse-distance attenuation, max-distance cutoff, equal-power stereo pan, bounded Doppler ratio, and caller-buffer mono-to-interleaved-stereo PCM conversion.
 - Added JVM tests for center/left/right panning, attenuation, cutoff, approaching/receding Doppler direction, invalid listener data and output-buffer bounds.
-- Scope remains **RUN84 partial**: the mixer is a tested DSP/reference primitive, not yet connected to simulation world-space emitter components, the existing SoundEngine/AudioTrack voice pool, audio focus/device route changes, timestamped event scheduling or hardware spatial-audio validation.
-- Implementation commits: `7f845a27`, `23ae51e9`, `f4c3aca4`. CI must validate the latest PR head.
+- Connected `SoundEngine.playSpatialPcm` to the mixer and existing `AudioPool16`: validated world-space inputs are converted to bounded stereo PCM and played through a stereo `AudioTrack`; Doppler adjusts playback rate within a safe range. The input is copied before asynchronous processing and the track/voice slot are released on completion or failure.
+- Added integration-guard tests for empty/oversized PCM and invalid listener/source data. Existing DSP tests continue to cover panning, attenuation, Doppler direction and caller-buffer bounds.
+- Scope remains **RUN84 partial**: simulation-owned emitter components, timestamped event scheduling, audio focus/device-route recovery, safe voice-steal semantics and physical-device latency/spatial validation are still outstanding.
+- Implementation commits include `7f845a27`, `23ae51e9`, `f4c3aca4`, `32e0d894`, `45e02152`, and `bf5db8cc`. CI must validate the latest PR head.
