@@ -34,12 +34,13 @@ object SceneSerializationCodec {
         val ids = HashSet<String>(nodes.size)
         var payloadBytes = 0
         for (node in nodes) {
-            if (!validNode(node) || !ids.add(node.id)) return null
-            if (node.parentId != null && node.parentId !in ids.dropLast(1)) return null
-            payloadBytes += RECORD_FIXED_BYTES +
-                node.id.toByteArray(Charsets.UTF_8).size +
-                node.name.toByteArray(Charsets.UTF_8).size +
-                (node.parentId?.toByteArray(Charsets.UTF_8)?.size ?: 0)
+            val idBytes = node.id.toByteArray(Charsets.UTF_8)
+            val nameBytes = node.name.toByteArray(Charsets.UTF_8)
+            val parentBytes = node.parentId?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
+            if (!validNode(node) || idBytes.size !in 1..64 || nameBytes.size !in 1..255 ||
+                parentBytes.size > 64 || (node.parentId != null && node.parentId !in ids) ||
+                !ids.add(node.id)) return null
+            payloadBytes += RECORD_FIXED_BYTES + idBytes.size + nameBytes.size + parentBytes.size
             if (payloadBytes > MAX_BYTES - HEADER_BYTES) return null
         }
         val output = ByteBuffer.allocate(HEADER_BYTES + payloadBytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -95,7 +96,7 @@ object SceneSerializationCodec {
             val qx = input.float; val qy = input.float; val qz = input.float; val qw = input.float
             val sx = input.float; val sy = input.float; val sz = input.float
             val stringBytes = idLength + nameLength + parentLength
-            if (idLength !in 1..64 || nameLength !in 1..96 || parentLength !in 0..64 ||
+            if (idLength !in 1..64 || nameLength !in 1..255 || parentLength !in 0..64 ||
                 input.remaining() < stringBytes) return invalid("Invalid scene string lengths.")
             val idData = ByteArray(idLength); input.get(idData)
             val nameData = ByteArray(nameLength); input.get(nameData)
@@ -104,8 +105,9 @@ object SceneSerializationCodec {
             val name = nameData.toString(Charsets.UTF_8)
             val parent = if (parentLength == 0) null else parentData.toString(Charsets.UTF_8)
             val node = SceneNodeRecord(id, name, parent, px, py, pz, qx, qy, qz, qw, sx, sy, sz)
-            if (!validNode(node) || !ids.add(id)) return invalid("Invalid or duplicate scene node.")
-            if (parent != null && parent !in ids.dropLast(1)) return invalid("Parent must precede child.")
+            if (!validNode(node) || (parent != null && parent !in ids) || !ids.add(id)) {
+                return invalid("Invalid, duplicate, or forward-referenced scene node.")
+            }
             nodes.add(node)
         }
         if (input.hasRemaining()) return invalid("Unexpected trailing scene bytes.")
