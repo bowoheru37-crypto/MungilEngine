@@ -88,8 +88,8 @@ object SpatialAudioMixer {
             sourceVelocity.z * dz) * inverseDistance
         val radialListener = (listenerVelocity.x * dx + listenerVelocity.y * dy +
             listenerVelocity.z * dz) * inverseDistance
-        val numerator = SPEED_OF_SOUND - radialListener
-        val denominator = SPEED_OF_SOUND - radialSource
+        val numerator = SPEED_OF_SOUND + radialListener
+        val denominator = SPEED_OF_SOUND + radialSource
         val doppler = if (abs(denominator) <= EPSILON) 1f
             else (numerator / denominator).coerceIn(0.5f, 2f)
         return SpatialMix(gain, pan, left, right, doppler)
