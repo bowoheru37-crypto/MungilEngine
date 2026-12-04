@@ -661,3 +661,20 @@ Added a platform-neutral runtime controller, independent of Android APIs and AI 
 - Recommended composition: the new governor selects a bounded quality tier and feature flags; a single resolution scaler applies the tier's resolution target and frame-time correction. Thermal adapters sample platform APIs outside the frame callback and pass an enum value into the controller.
 - The quality controller does not prove that thermal pressure is measured on a device, that GPU frame time is available, or that the current Compose Canvas UI is a 3D renderer. Those are separate integration milestones.
 - CI must run the new tests and both debug/release builds on the latest branch commit. Do not merge RUN67 based on an earlier successful commit.
+
+
+## 23. RUN68 — Core 3D math primitives
+
+Added a platform-neutral math layer with caller-owned mutable outputs:
+
+- `app/src/main/java/com/example/engine/Math3D.kt`
+  - `Vec3f`: set/add/subtract/scale/dot/cross/normalize/finite checks.
+  - `Quaternionf`: identity, normalization, axis-angle construction, Hamilton product and vector rotation.
+  - `Mat4f`: column-major identity, matrix multiply, validated perspective projection, TRS construction and point transform.
+  - `Transform3D`: reusable position/rotation/scale state writing into a caller-owned matrix.
+  - Matrix and quaternion output aliasing is rejected where unsupported; transform construction normalizes quaternion input without mutating it.
+  - Finite checks use primitive loops; hot-path APIs accept reusable output objects/arrays rather than allocating result objects.
+- `app/src/test/java/com/example/engine/Math3DTest.kt`
+  - Adds ten JVM tests for vector math, zero normalization, quaternion rotation/product, TRS, quaternion normalization, invalid rotations, perspective validation and matrix composition.
+
+**Boundary:** this is a tested math primitive layer, not yet a complete scene graph, camera system, frustum culler, physics solver, shader pipeline or renderer. Coordinate handedness and clip-space conventions must be fixed in the engine API contract before more rendering modules depend on them. Current matrix projection follows a right-handed OpenGL-style clip-space convention.
