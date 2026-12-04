@@ -23,6 +23,21 @@ class Local3DGamePlannerTest {
         assertEquals("3d_package", result.tasks.last().id)
     }
 
+
+    @Test
+    fun supportsSeparateProfilesForEachTargetPlatform() {
+        val result = Local3DGamePlanner.validate(
+            validSpec().copy(
+                platformProfiles = mapOf(
+                    "android" to "android_low",
+                    "web" to "web_low"
+                )
+            )
+        )
+        assertTrue(result.errors.toString(), result.valid)
+        assertTrue(result.warnings.none { it.contains("separate capability profile") })
+    }
+
     @Test
     fun rejectsInvalidPlatformAndUnboundedBudget() {
         val spec = validSpec().copy(
