@@ -83,8 +83,15 @@ class NpcWorldIntegration3DTest {
 
     @Test fun invalidIntentIsRejectedBeforeQueueing() {
         val dispatcher = NpcWorldCommandDispatcher3D()
+        val valid = intent(NpcAction3D.PATROL)
         assertFalse(dispatcher.enqueue(intent(NpcAction3D.ATTACK, target = -1)))
         assertFalse(dispatcher.enqueue(intent(NpcAction3D.PATROL, utility = 101)))
+        assertFalse(dispatcher.enqueue(valid.copy(npcId = "bad" + 10.toChar() + "id")))
+        assertFalse(dispatcher.enqueue(valid.copy(npcId = "x".repeat(65))))
+        assertFalse(dispatcher.enqueue(valid.copy(targetEntity = -2)))
+        assertFalse(dispatcher.enqueue(valid.copy(decisionTick = -1L)))
+        assertFalse(dispatcher.enqueue(valid.copy(reasonCode = "")))
+        assertFalse(dispatcher.enqueue(valid.copy(reasonCode = "bad reason")))
         assertEquals(0, dispatcher.queuedCommands())
     }
 
