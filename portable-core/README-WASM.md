@@ -31,7 +31,7 @@ const runtime = new MungilWasmRuntime(module);
 
 ## Adapter contract
 
-- ABI version: `1`.
+- ABI version: `1` (bridge contract); world save format version: `2`.
 - The C world pointer is opaque and remains inside the WASM module.
 - JavaScript sees entity handles and signed 32-bit coordinates/velocities only.
 - One reusable 16-byte scratch buffer and one bounded save buffer are allocated per facade instance; reads and spawns do not allocate per call. Save output returns a copied Uint8Array only when explicitly requested.
@@ -40,7 +40,7 @@ const runtime = new MungilWasmRuntime(module);
 - Filesystem support, pthreads and a DOM dependency are not enabled.
 - Status values preserve the portable C99 `MungilStatus` enum.
 
-The adapter exposes world creation/destruction, spawn, entity destruction, velocity, one simulation step, entity read, and bounded serialize/deserialize for save/load. Deserialization delegates to the core's validate-before-mutate loader, including format and CRC checks. It is not yet the complete scene, render, physics, audio or asset API.
+The adapter exposes world creation/destruction, spawn, entity destruction, velocity, one simulation step, entity read, and bounded serialize/deserialize for save/load. Save format v2 stores every entity slot, including inactive-slot generation counters, so a stale handle cannot become valid again merely because a save was loaded. The format is capacity-specific (`MUNGIL_MAX_ENTITIES` must match); version-1 sparse saves are rejected rather than silently weakening handle safety. Deserialization validates the complete slot table, inactive-slot canonical zeros, format and CRC before mutating the world. It is not yet the complete scene, render, physics, audio or asset API.
 
 ## Validation
 
