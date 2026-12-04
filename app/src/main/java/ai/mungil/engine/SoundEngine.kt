@@ -371,7 +371,9 @@ object SoundEngine {
         if (mix.gain <= 0f) return false
         val pcmCopy = monoPcm.copyOf()
         scope.launch {
-            writeSpatialPcmStatic(pcmCopy, mix.leftGain, mix.rightGain, mix.dopplerRatio)
+            if (!muted && !suspended) {
+                writeSpatialPcmStatic(pcmCopy, mix.leftGain, mix.rightGain, mix.dopplerRatio)
+            }
         }
         return true
     }
@@ -382,6 +384,7 @@ object SoundEngine {
         rightGain: Float,
         dopplerRatio: Float
     ) {
+        if (muted || suspended) return
         val stereo = ShortArray(monoPcm.size * 2)
         if (!SpatialAudioMixer.panPcmInto(monoPcm, stereo, leftGain, rightGain)) return
         val playbackRate = (SAMPLE_RATE * dopplerRatio).toInt().coerceIn(11_025, 44_100)
@@ -443,6 +446,7 @@ object SoundEngine {
     private fun writePcmStatic(pcm: ShortArray) {
         val durMs = (pcm.size * 1000L / SAMPLE_RATE) + 40L
         val slot = voicePool.acquireVoice(System.currentTimeMillis(), durMs)
+        if (slot < 0) return
         try {
             val byteSize = pcm.size * 2
             val track = AudioTrack.Builder()
