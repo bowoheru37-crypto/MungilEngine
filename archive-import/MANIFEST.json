@@ -520,14 +520,9 @@
       "archive": "T3D-Engine-itelA70-LowRAM-Release-APK.zip",
       "archive_sha256": "6f3ea8f69411cee33bb943198ae702a1efbe3ad155fadc94a48584687b763cdd",
       "output_dir": "archive-import/T3D-Engine-itelA70-LowRAM-Release-APK",
-      "files": 5,
-      "uncompressed_bytes": 20767273,
+      "files": 4,
+      "uncompressed_bytes": 10393292,
       "entries": [
-        {
-          "path": "apks/T3D-Engine-v1.0-itelA70-LowRAM-Universal.apk",
-          "size": 10373981,
-          "sha256": "582283beb8875976e9c98c5d3110366cebe687fac61f1014efc276eb7fab7ff2"
-        },
         {
           "path": "apks/app-release.apk",
           "size": 10373981,
@@ -4640,8 +4635,8 @@
       "archive": "mungil-engine-run14-final.zip",
       "archive_sha256": "2011b182d7c6607a23c79341e3fbc10b8e344d68a4ac242d2bf224ad2e32681c",
       "output_dir": "archive-import/mungil-engine-run14-final",
-      "files": 454,
-      "uncompressed_bytes": 30364074,
+      "files": 446,
+      "uncompressed_bytes": 30283539,
       "entries": [
         {
           "path": "MUNGIL-Run5/ENGINE_REFERENCE_RESEARCH_RUN10.md",
@@ -5687,11 +5682,6 @@
           "sha256": "702a816d6b33015b474155d8643d9fae01f50176594b7c000bc9dbb501cd7adc"
         },
         {
-          "path": "MUNGIL-Run5/aetherfall-workspace/demos/archipelago-drift-run5.html",
-          "size": 17046,
-          "sha256": "47b5546aeb1ba40124f6a82b25eb34ee44abe1d21ceaf056e12124047fd924a8"
-        },
-        {
           "path": "MUNGIL-Run5/aetherfall-workspace/docs/ENGINE_REFERENCE_RESEARCH_RUN5.md",
           "size": 19665,
           "sha256": "1f1555b159944ec136f1d1c31c1386b9d051fcea1fb3bb0bfa4f6aba8132aed2"
@@ -5705,21 +5695,6 @@
           "path": "MUNGIL-Run5/aetherfall-workspace/docs/ENGINE_REFERENCE_RESEARCH_RUN7.md",
           "size": 8677,
           "sha256": "67baaf498870c0e6944b85b01e2110879e89c3dbe56267316afd656c7f16021f"
-        },
-        {
-          "path": "MUNGIL-Run5/aetherfall-workspace/docs/GENRE_SUPPORT_MATRIX_RUN5.md",
-          "size": 11133,
-          "sha256": "9048dc9601eed112f99d5a9bb3db43e4fd33a382962b9ac118985d34ad5f55ec"
-        },
-        {
-          "path": "MUNGIL-Run5/aetherfall-workspace/docs/RUN5_IMPLEMENTATION_ADDENDUM.md",
-          "size": 4004,
-          "sha256": "ce506a0096bcdfc6ccc91c7d09a3b7d0bb70f5226529714151ff99da095c63c3"
-        },
-        {
-          "path": "MUNGIL-Run5/aetherfall-workspace/docs/RUN5_TECHNICAL_AUDIT.md",
-          "size": 4990,
-          "sha256": "6bc175100e040bd0e6801d12152826796a365852b3c45baabeba850b93af58c1"
         },
         {
           "path": "MUNGIL-Run5/aetherfall-workspace/docs/RUN6_IMPLEMENTATION_ADDENDUM.md",
@@ -6828,29 +6803,9 @@
           "sha256": "42b56a27854dcae1cebade44e8351f7a7a9c0c186dab6ec55178512cc540b82c"
         },
         {
-          "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN5.md",
-          "size": 19665,
-          "sha256": "1f1555b159944ec136f1d1c31c1386b9d051fcea1fb3bb0bfa4f6aba8132aed2"
-        },
-        {
-          "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN6.md",
-          "size": 19542,
-          "sha256": "1d4599cb6dc874654647c51f316f637e2f9ef4c9268ca26180b449301341635b"
-        },
-        {
           "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/RUN5_SIDECAR_AUDIT.md",
           "size": 2309,
           "sha256": "8198ada11403400609f1b3c0094de4aa9cec5f3f6ca8b3688ec34474b9ce5c88"
-        },
-        {
-          "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/RUN6_IMPLEMENTATION_ADDENDUM.md",
-          "size": 1991,
-          "sha256": "b3601cc26f9c9aa8e842633d56f80d7fce7cffd21fef2b24c2efaec1a67af4b5"
-        },
-        {
-          "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/RUN6_TECHNICAL_AUDIT.md",
-          "size": 2164,
-          "sha256": "e80a754f16512b5f9fe0b719a3a9fc80bd313132460631cdaa6473db8722d0e5"
         },
         {
           "path": "MUNGIL-Run5/mungil-editor-sidecar/docs/SOURCE_MAP.md",
@@ -11027,6 +10982,6 @@
     "file_bytes": 94371840,
     "files": 100000
   },
-  "total_files": 2150,
-  "total_uncompressed_bytes": 184147441
+  "total_files": 2141,
+  "total_uncompressed_bytes": 173692925
 }

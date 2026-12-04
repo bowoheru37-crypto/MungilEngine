@@ -128,3 +128,15 @@ After that documented exclusion, the materialized manifest declares **2,150 entr
 ## Extraction counter regression test
 
 The archive extractor now exposes a small pure accounting helper. Unit tests prove that ZIP directory records do not increase the extracted-file count or byte budget, while regular file entries do. The Android CI runs the full Python test suite and strict archive-manifest validation before Gradle tests/builds.
+
+
+## Verified duplicate retirement batch (RUN64)
+
+Nine redundant paths were removed after SHA-256 equality, retained canonical paths, and repository text-reference checks. The manifest was updated in the same commit so every removed path is reflected in its per-archive and top-level file/byte totals. Full path/hash/size/replacement rationale is preserved in `docs/REPOSITORY_DEDUPLICATION_RUN64.json`.
+
+- Removed paths: 9
+- Removed checkout bytes: 10454516
+- Manifest entries: 2141
+- Manifest bytes: 173692925
+- Retained unique source snapshots, models, textures, audio, Android resources and build-referenced APK.
+- Git object storage may not shrink by the full deleted byte count because identical blobs remain referenced by canonical paths and prior commits.

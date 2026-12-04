@@ -109,7 +109,7 @@ The archived compatibility note describes an APK for the itel A70 and claims bro
 
 ## Explicit non-claims
 
-This audit does not claim all 2,150 manifest entries were individually code-reviewed, all licenses are cleared, the archived APK is safe to distribute, the Web/Studio workspace is mirrored in this repository, the browser export is production-ready, or itel A70 performance has been physically verified. No source snapshot or asset package has been deleted or moved.
+This audit does not claim all 2,150 manifest entries were individually code-reviewed, all licenses are cleared, the archived APK is safe to distribute, the Web/Studio workspace is mirrored in this repository, the browser export is production-ready, or itel A70 performance has been physically verified. No source snapshot or unique asset package has been deleted or moved. Nine exact duplicate paths were retired in RUN64; their canonical copies and SHA-256 provenance remain.
 
 
 ## Follow-up manifest reconciliation and cleanup (RUN64)
@@ -124,3 +124,8 @@ The Git tree contains 2,124 materialized files under `archive-import/`. The diff
 The read-only validator at `scripts/validate_archive_manifest.py` reports verified intentional omissions, symlinks, per-archive count drift, missing/extra paths, invalid paths, size mismatches and SHA-256 mismatches. Android CI now runs the Python unit tests and `python3 scripts/validate_archive_manifest.py --strict` before Gradle tests and APK builds. Strict validation covers the committed archive snapshot; it does not establish that every archive package has been integrated into the runtime.
 
 **Retirement decision:** archive packages and source snapshots remain preserved. Do not delete an archive project merely because it is old or has duplicate hashes. Remove a path only after its exact implementation/asset replacement, license, dependency references, packaging role, and regression evidence are recorded. The 2-byte omission remains recoverable only from the original source archive outside this repository; it is not treated as integrated.
+
+
+### Verified duplicate retirement (RUN64)
+
+Nine exact duplicate paths were removed after confirming matching SHA-256 and size, a retained canonical path, and no remaining text references to the removed path. The detailed deletion ledger is `docs/REPOSITORY_DEDUPLICATION_RUN64.json`. Model textures duplicated across FBX/OBJ/Texturizer material folders, Android launcher aliases, identical audio tracks referenced by code, and other path-sensitive resources were deliberately retained.

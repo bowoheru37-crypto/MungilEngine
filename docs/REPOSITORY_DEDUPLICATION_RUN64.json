@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "audit": "RUN64",
+  "policy": "delete only exact-hash duplicate paths after retaining a referenced canonical path",
+  "deleted_count": 9,
+  "deleted_bytes": 10454516,
+  "entries": [
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN5.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/ENGINE_REFERENCE_RESEARCH_RUN5.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 19665,
+      "sha256": "1f1555b159944ec136f1d1c31c1386b9d051fcea1fb3bb0bfa4f6aba8132aed2",
+      "reason": "Exact SHA-256 duplicate; canonical Run 5 research document retained."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/REFERENCE_RESEARCH_RUN6.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/ENGINE_REFERENCE_RESEARCH_RUN6.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 19542,
+      "sha256": "1d4599cb6dc874654647c51f316f637e2f9ef4c9268ca26180b449301341635b",
+      "reason": "Exact SHA-256 duplicate; Run 7 README links to the Aetherfall workspace copy."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/RUN6_IMPLEMENTATION_ADDENDUM.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/RUN6_IMPLEMENTATION_ADDENDUM.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 1991,
+      "sha256": "b3601cc26f9c9aa8e842633d56f80d7fce7cffd21fef2b24c2efaec1a67af4b5",
+      "reason": "Exact SHA-256 duplicate; canonical Run 6 addendum retained."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/docs/RUN6_TECHNICAL_AUDIT.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/RUN6_TECHNICAL_AUDIT.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 2164,
+      "sha256": "e80a754f16512b5f9fe0b719a3a9fc80bd313132460631cdaa6473db8722d0e5",
+      "reason": "Exact SHA-256 duplicate; canonical Run 6 audit retained."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/GENRE_SUPPORT_MATRIX_RUN5.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/GENRE_SUPPORT_MATRIX_RUN5.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 11133,
+      "sha256": "9048dc9601eed112f99d5a9bb3db43e4fd33a382962b9ac118985d34ad5f55ec",
+      "reason": "Exact SHA-256 duplicate; Run 5 README references the canonical package-root copy."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/RUN5_IMPLEMENTATION_ADDENDUM.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN5_IMPLEMENTATION_ADDENDUM.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 4004,
+      "sha256": "ce506a0096bcdfc6ccc91c7d09a3b7d0bb70f5226529714151ff99da095c63c3",
+      "reason": "Exact SHA-256 duplicate; Run 5 README references the canonical package-root copy."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/docs/RUN5_TECHNICAL_AUDIT.md",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN5_TECHNICAL_AUDIT.md",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 4990,
+      "sha256": "6bc175100e040bd0e6801d12152826796a365852b3c45baabeba850b93af58c1",
+      "reason": "Exact SHA-256 duplicate; Run 5 README references the canonical package-root copy."
+    },
+    {
+      "path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/demos/archipelago-drift-run5.html",
+      "retained_path": "archive-import/mungil-engine-run14-final/MUNGIL-Run5/samples/archipelago-drift-run5.html",
+      "archive": "mungil-engine-run14-final.zip",
+      "size": 17046,
+      "sha256": "47b5546aeb1ba40124f6a82b25eb34ee44abe1d21ceaf056e12124047fd924a8",
+      "reason": "Exact SHA-256 duplicate; Run 5 README names the samples/ copy."
+    },
+    {
+      "path": "archive-import/T3D-Engine-itelA70-LowRAM-Release-APK/apks/T3D-Engine-v1.0-itelA70-LowRAM-Universal.apk",
+      "retained_path": "archive-import/T3D-Engine-itelA70-LowRAM-Release-APK/apks/app-release.apk",
+      "archive": "T3D-Engine-itelA70-LowRAM-Release-APK.zip",
+      "size": 10373981,
+      "sha256": "582283beb8875976e9c98c5d3110366cebe687fac61f1014efc276eb7fab7ff2",
+      "reason": "Exact SHA-256 and size duplicate; app-release.apk is referenced by build scripts, CI/CD docs and checksum metadata."
+    }
+  ]
+}
