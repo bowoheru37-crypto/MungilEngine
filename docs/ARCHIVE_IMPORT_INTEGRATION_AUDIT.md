@@ -109,14 +109,14 @@ The archived compatibility note describes an APK for the itel A70 and claims bro
 
 ## Explicit non-claims
 
-This audit does not claim all 2,141 manifest entries were individually code-reviewed, all licenses are cleared, the archived APK is safe to distribute, the Web/Studio workspace is mirrored in this repository, the browser export is production-ready, or itel A70 performance has been physically verified. No source snapshot or unique asset package has been deleted or moved. Nine exact duplicate paths were retired in RUN64; their canonical copies and SHA-256 provenance remain.
+This audit does not claim all 2,140 manifest entries were individually code-reviewed, all licenses are cleared, the archived APK is safe to distribute, the Web/Studio workspace is mirrored in this repository, the browser export is production-ready, or itel A70 performance has been physically verified. No source snapshot or unique asset package has been deleted or moved. Nine exact duplicate paths were retired in RUN64; their canonical copies and SHA-256 provenance remain.
 
 
 ## Follow-up manifest reconciliation and cleanup (RUN64)
 
-The original manifest count of 2,523 was inflated because the RUN41 extractor incremented its file counter before filtering ZIP directory entries. The extractor now excludes directory records from file and byte accounting, with a dedicated regression test. The corrected manifest initially contained 2,150 entries; after the verified duplicate retirement batch, it contains 2,141 entries totaling 173,692,925 bytes across 25 archive records.
+The original manifest count of 2,523 was inflated because the RUN41 extractor incremented its file counter before filtering ZIP directory entries. The extractor now excludes directory records from file and byte accounting, with a dedicated regression test. The corrected manifest initially contained 2,150 entries; after the verified duplicate retirement batch, it contains 2,140 entries totaling 173,692,462 bytes across 25 archive records.
 
-The current Git tree contains 2,115 materialized files under `archive-import/`. The difference is fully explained in the manifest:
+The current Git tree contains 2,114 materialized files under `archive-import/`. The difference is fully explained in the manifest:
 - 7 nested ZIP members are marked `kind: nested_archive`; each is accepted as absent only when a child archive record exists at the exact source path and its `archive_sha256` matches the parent member's SHA-256.
 - 19 `.log` members are marked `kind: ignored_artifact` with the exact `repository .gitignore (*.log)` omission reason.
 - One 2-byte nested `.gitignore` had no corresponding Git blob, path history, or duplicate content in inspected branches. Its path, source archive, size and SHA-256 are preserved in `docs/ARCHIVE_IMPORT_OMISSIONS_RUN64.json`; its content was not reconstructed. It is excluded from the materialized manifest and remains an explicit unrecovered provenance gap.
