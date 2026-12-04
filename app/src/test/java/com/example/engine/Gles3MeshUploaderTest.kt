@@ -26,7 +26,7 @@ class Gles3MeshUploaderTest {
              1f, 0f, 0f, 0f, 1f, 0f,
              0f, 1f, 0f, 0f, 1f, 0f
         )
-        values.forEach(b::putFloat)
+        values.forEach { b.putFloat(it) }
         return b.array()
     }
 
