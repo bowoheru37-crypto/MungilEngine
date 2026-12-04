@@ -1,6 +1,5 @@
 package com.example.engine
 
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -47,10 +46,6 @@ class BoundedAssetStreamingWorkerPool(
 
     private val tokens = HashMap<String, Token>()
     private var closed = false
-
-    init {
-        require(workerCount in 1..4)
-    }
 
     /** Starts as many queued requests as the queue's in-flight and byte limits allow. */
     @Synchronized
