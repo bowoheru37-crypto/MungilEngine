@@ -24,10 +24,11 @@ class Adaptive3DQualityControllerTest {
         val controller = Adaptive3DQualityController(
             targetFps = 30,
             initialQualityLevel = 3,
-            degradeAfterSamples = 4
+            degradeAfterSamples = 4,
+            emaAlpha = 0.5f
         )
         assertFalse(controller.sample(80f))
-        repeat(3) { assertFalse(controller.sample(20f)) }
+        repeat(3) { assertFalse(controller.sample(5f)) }
         assertEquals(3, controller.qualityLevel())
     }
 
@@ -64,9 +65,10 @@ class Adaptive3DQualityControllerTest {
     @Test
     fun moderateThermalPressureBlocksQualityUpgrade() {
         val controller = Adaptive3DQualityController(
-            initialQualityLevel = 1,
+            initialQualityLevel = 2,
             upgradeAfterSamples = 3
         )
+        assertTrue(controller.sample(8f, ThermalPressure.MODERATE))
         repeat(10) { assertFalse(controller.sample(8f, ThermalPressure.MODERATE)) }
         assertEquals(1, controller.qualityLevel())
     }
