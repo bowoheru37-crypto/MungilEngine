@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "audit": "RUN64",
+  "status": "unrecovered_source_entry_excluded_from_materialized_manifest",
+  "source_manifest_blob_sha_before_cleanup": "bb13900f57d9d4fba02826941081aa1a518436b0",
+  "omissions": [
+    {
+      "path": "archive-import/untitled (1)/assets/.aistudio/.gitignore",
+      "source_archive": "untitled (1).zip",
+      "size": 2,
+      "sha256": "cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b",
+      "reason": "Manifest entry had no corresponding Git tree blob and no recoverable file history or copy in inspected repository branches. Content was not reconstructed or fabricated. The 2-byte entry is removed from the materialized-file manifest and retained here as an explicit provenance gap.",
+      "disposition": "unrecovered; not treated as integrated"
+    }
+  ]
+}
