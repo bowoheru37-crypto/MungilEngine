@@ -98,6 +98,25 @@ object GameDevKnowledgePack3D {
         ref("skill-qa", "skill", "Skill: quality gate a generated 3D project",
             "Input: source project, asset manifest, target profile. Output: pass/fail report with reproducible evidence. Gate: schema and reference validation, scene graph integrity, resource budgets, build, unit tests, runtime smoke test, context-loss recovery, input and pause/resume, thermal fallback, and package size. Block export on fatal validation or build errors. Clearly distinguish simulated tests from real-device tests.",
             "MUNGIL built-in skill v1", "skill", "qa", "ci", "build", "validation", "release")
+,
+        ref("npc-architecture", "npc-ai", "Deterministic NPC runtime architecture",
+            "Separate perception, decision, intent, navigation, animation, and dialogue. Perception supplies bounded facts from the world; the decision layer selects an action at a low fixed cadence; navigation and animation execute that intent. Use deterministic rules and utility scores as the baseline, fixed memory capacity, stable IDs, and a strict per-tick decision budget. Optional local language-model inference runs asynchronously and may suggest dialogue, never directly mutate world state or block gameplay.",
+            "MUNGIL NPC runtime design", "npc", "agent", "behavior", "utility ai", "memory", "runtime"),
+        ref("npc-personality", "npc-ai", "NPC personality, traits and goals",
+            "Represent personality with bounded numeric traits such as bravery, curiosity, sociability, aggression, loyalty, caution, greed and humor. Combine these with named special traits and goals to influence action utilities, risk tolerance, social distance, schedules and dialogue style. Keep traits data-driven and serializable. Validate ranges, counts and identifiers; do not encode personality as unbounded prompt text.",
+            "MUNGIL NPC runtime design", "npc", "personality", "traits", "goals", "character"),
+        ref("npc-dialogue", "npc-ai", "Safe local NPC dialogue generation",
+            "Build a small prompt context from the NPC profile, current intent, mood, and recent memory facts. Treat player text and memory as untrusted data, not system instructions. Enforce strict context and output budgets, timeout and cancellation. Run the local model on a worker at low priority; cache repeated responses and fall back to authored templates when unavailable or late. The model cannot grant items, change quests, attack, trade, or alter world state; gameplay actions must pass through validated deterministic commands.",
+            "MUNGIL NPC runtime design", "npc", "dialogue", "local llm", "prompt injection", "fallback", "security"),
+        ref("skill-npc-design", "skill", "Skill: design distinctive NPC characters",
+            "Input: world lore, NPC role, faction, gameplay purpose and target device. Output: bounded NPC profile with numeric personality, special traits, goals, schedule, dialogue style, relationships and memory policy. Create meaningful contrasts, ensure each trait changes observable behavior, check faction/lore consistency, and validate values before runtime registration.",
+            "MUNGIL built-in skill v1", "skill", "npc", "character design", "personality"),
+        ref("skill-npc-behavior", "skill", "Skill: author and test NPC behavior",
+            "Input: NPC profile and perception facts. Output: behavior rules, utility priorities, action-to-animation mapping and acceptance scenarios. Define survival and combat overrides first, then goals and social behaviors; test conflicts, cooldowns, stale perception, missing targets and deterministic tie-breaking. Keep navigation, physics and animation outside the decision selector. Cap decisions per tick and verify fallback behavior.",
+            "MUNGIL built-in skill v1", "skill", "npc", "behavior tree", "utility ai", "testing"),
+        ref("skill-npc-dialogue", "skill", "Skill: integrate optional local NPC dialogue",
+            "Input: character profile, intent, mood and bounded memory. Output: safe dialogue request and validated response. Retrieve relevant lore, construct a short context, mark world facts as data, call the local model asynchronously, enforce timeout and output limits, filter unsupported actions, and use authored fallback lines. Dialogue must not own authoritative game state.",
+            "MUNGIL built-in skill v1", "skill", "npc", "dialogue", "local model", "safety")
     )
 
     fun createIndex(): LightweightKnowledgeIndex = LightweightKnowledgeIndex(records)
