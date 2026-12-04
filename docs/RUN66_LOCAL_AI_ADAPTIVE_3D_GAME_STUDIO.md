@@ -632,3 +632,23 @@ The first code increment reuses the existing `LocalAiCore` host without adding a
 Added `docs/ai/eval/local-llm-3d-eval-v1.jsonl` with 12 authored Indonesian/English cases covering 3D GameSpec planning, resource budgets, camera selection, offline behavior, API grounding, thermal adaptation, scene DAG validation, package size, tool safety, hardware profiles and inference lifecycle separation.
 
 The dataset is separate from the original local LLM v1 set to preserve historical comparisons. It contains prompts and observable checks, not training examples or model-generated reference answers. The evaluation README documents the separation and scoring policy.
+
+
+## 21. RUN67 — Adaptive 3D runtime quality governor
+
+Added a platform-neutral runtime controller, independent of Android APIs and AI inference:
+
+- `app/src/main/java/com/example/engine/Adaptive3DQualityController.kt`
+  - Uses a fixed five-level resolution-quality ladder (0.60, 0.70, 0.80, 0.90, 1.00).
+  - Maintains an exponential moving average of frame time.
+  - Uses separate degrade/upgrade hysteresis windows to avoid quality oscillation.
+  - Reacts to thermal-pressure escalation; severe pressure drops two quality levels and critical pressure moves directly to the configured minimum.
+  - Blocks quality upgrades while moderate-or-higher thermal pressure is present.
+  - Ignores invalid/non-finite/out-of-range frame samples.
+  - Mutates primitive state per sample; diagnostic snapshot allocation is explicit and should not be called from the frame loop.
+  - Does not perform I/O, Android service queries, AI inference or resource loading.
+- `app/src/test/java/com/example/engine/Adaptive3DQualityControllerTest.kt`
+  - Adds eight tests for frame-time hysteresis, thermal escalation, upgrade gating, invalid samples and quality bounds.
+- `Local3DGamePlanner` now rejects platform/profile family mismatches (e.g. Android mapped to a desktop preset); one additional unit test covers this validation.
+
+**Integration boundary:** the controller is not yet wired to a real renderer, GPU timer queries, Android Thermal API or OS performance hint manager. Those adapters must feed measured frame times and thermal state from outside the render callback. Resolution changes must be applied at a safe render-frame boundary. Quality levels are a control signal, not a claim that a complete renderer or dynamic-resolution backend exists.
