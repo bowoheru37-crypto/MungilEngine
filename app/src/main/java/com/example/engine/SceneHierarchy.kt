@@ -1,5 +1,7 @@
 package com.example.engine
 
+import ai.mungil.engine.fastClampDt
+import ai.mungil.engine.isValidMove
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
