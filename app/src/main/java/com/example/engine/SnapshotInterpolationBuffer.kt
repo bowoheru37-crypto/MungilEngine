@@ -72,10 +72,9 @@ class SnapshotInterpolationBuffer(
             count++
         } else {
             // Evict the oldest sample, then shift within the fixed array.
-            for (i in 0 until insertion) entries[i] = entries[i + 1]
-            val adjusted = insertion - 1
-            for (i in capacity - 1 downTo adjusted + 1) entries[i] = entries[i - 1]
-            insertion = adjusted
+            for (i in 0 until capacity - 1) entries[i] = entries[i + 1]
+            insertion = (insertion - 1).coerceAtLeast(0)
+            for (i in capacity - 1 downTo insertion + 1) entries[i] = entries[i - 1]
         }
         entries[insertion] = snapshot
         return true
@@ -107,7 +106,7 @@ class SnapshotInterpolationBuffer(
         val extra = (targetTick - last.tick.toDouble()).coerceAtLeast(0.0)
             .coerceAtMost(maxExtrapolationTicks.toDouble()).toFloat()
         return last.copy(
-            tick = targetTick.toLong(),
+            tick = last.tick + extra.toLong(),
             px = last.px + last.vx * extra,
             py = last.py + last.vy * extra,
             pz = last.pz + last.vz * extra
