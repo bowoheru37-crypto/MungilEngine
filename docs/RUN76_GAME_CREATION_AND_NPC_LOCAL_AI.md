@@ -29,11 +29,11 @@ The runtime NPC subsystem is separate from the authoring agent. It uses determin
 Each `NpcProfile3D` has:
 - Identity: stable ID, display name, role.
 - Personality: bravery, curiosity, sociability, aggression, loyalty, caution, greed, humor (0–100).
-- Special traits: e.g. MEDIC, TRACKER, PACIFIST, BERSERKER, COWARD, MERCHANT, PRANKSTER, NIGHT_OWL, STEALTHY.
+- Special traits: e.g. MEDIC, TRACKER, SCAVENGER, PACIFIST, BERSERKER, COWARD, MERCHANT, PRANKSTER, NIGHT_OWL, PHOTOPHOBIC, FIRE_RESISTANT, AQUATIC, STEALTHY, LONE_WOLF.
 - Goals: SURVIVE, PROTECT, EXPLORE, SOCIALIZE, ACQUIRE, SERVE, REST, DOMINATE.
 - Home/faction anchors and dialogue style.
 
-Trait and personality values are validated. The initial decision layer uses a bounded candidate set and deterministic utility rules. The returned intent includes action, target entity, utility, mood, tick, dialogue style and reason code.
+Trait and personality values are validated. The initial decision layer uses a bounded candidate set and deterministic utility rules. Role/environment traits can drive scavenging, tracking, stealth approach, seeking shade, and hazard avoidance. The returned intent includes action, target entity, utility, mood, tick, dialogue style and reason code.
 
 ## 3. Decision and memory behavior
 
@@ -77,4 +77,4 @@ No model weights, tokenizer, inference runtime, or speech model are bundled by t
 
 ## 7. Tests
 
-JVM tests cover personality-driven behavior, special-trait overrides, decision throttling, bounded memory, scheduler caps, dialogue-context size, and engine-aware creation plans. Android CI on the exact PR head is still required before the work is considered validated.
+JVM tests cover personality-driven behavior, special-trait overrides, environmental traits, decision throttling, bounded memory, scheduler caps, dialogue-context sanitization/size, and engine-aware creation plans. Android CI on the exact PR head is still required before the work is considered validated.
