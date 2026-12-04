@@ -4,7 +4,6 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
 
 /** Reads one asset on a worker and must honor the supplied maximum byte count. */
 fun interface AssetStreamReader {
@@ -146,10 +145,5 @@ class BoundedAssetStreamingWorkerPool(
         tokens.clear()
         queue.clear()
         executor.shutdownNow()
-        try {
-            executor.awaitTermination(250L, TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
     }
 }
