@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import com.example.engine.ArtStyleId
+import ai.mungil.engine.ArtStyleId
 import com.example.engine.ArtStyleSpec
 import com.example.engine.ArtStyles
 import com.example.engine.CharacterAnimState
