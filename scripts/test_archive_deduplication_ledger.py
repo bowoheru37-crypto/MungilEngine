@@ -8,7 +8,7 @@ from validate_archive_deduplication_ledger import audit, has_errors
 
 
 def git_blob_sha1(data: bytes) -> str:
-    return hashlib.sha1(f"blob {len(data)}\\0".encode("ascii") + data).hexdigest()
+    return hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data).hexdigest()
 
 
 class ArchiveDeduplicationLedgerTest(unittest.TestCase):
