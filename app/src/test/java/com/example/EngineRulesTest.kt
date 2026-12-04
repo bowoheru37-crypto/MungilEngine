@@ -1,6 +1,14 @@
 package com.example
 
 import com.example.engine.*
+import ai.mungil.engine.MeshAndBlueprintGenerators
+import ai.mungil.engine.QolbuCore
+import ai.mungil.engine.QolbuSpace3D
+import ai.mungil.engine.QolbuSpace3DMath
+import ai.mungil.engine.SimConfig
+import ai.mungil.engine.SimInput
+import ai.mungil.engine.SimProjectile
+import ai.mungil.engine.Space3DConstants
 import org.junit.Assert.*
 import org.junit.Test
 
