@@ -22,6 +22,8 @@ class Gles3RenderBackend(
 
     private val ownerThreadId = Thread.currentThread().id
     private val meshes = arrayOfNulls<GpuMesh>(maxMeshes)
+    private val meshGenerations = IntArray(maxMeshes) { 1 }
+    private val materialGenerations = IntArray(maxMaterials) { 1 }
     private val materialColors = Array(maxMaterials) { FloatArray(4) }
     private val materialUsed = BooleanArray(maxMaterials)
     private val modelScratch = Mat4f()
@@ -39,7 +41,7 @@ class Gles3RenderBackend(
     override val capabilities: RendererCapabilities3D
 
     init {
-        require(maxMeshes in 1..1024 && maxMaterials in 1..256)
+        require(maxMeshes in 1..MAX_HANDLE_SLOTS && maxMaterials in 1..MAX_HANDLE_SLOTS)
         assertContextThread()
         val limits = IntArray(1)
         GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, limits, 0)
@@ -106,7 +108,7 @@ class Gles3RenderBackend(
             GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 2, indexData, GLES30.GL_STATIC_DRAW)
             checkNoGlError("mesh upload")
             meshes[slot] = GpuMesh(vertexBuffer[0], indexBuffer[0], indices.size)
-            return slot + 1
+            return encodeHandle(slot, meshGenerations[slot])
         } catch (failure: Exception) {
             if (vertexBuffer[0] != 0) GLES30.glDeleteBuffers(1, vertexBuffer, 0)
             if (indexBuffer[0] != 0) GLES30.glDeleteBuffers(1, indexBuffer, 0)
@@ -128,25 +130,27 @@ class Gles3RenderBackend(
         materialColors[slot][2] = b.coerceIn(0f, 1f)
         materialColors[slot][3] = a.coerceIn(0f, 1f)
         materialUsed[slot] = true
-        return slot + 1
+        return encodeHandle(slot, materialGenerations[slot])
     }
 
     fun releaseMesh(handle: Int): Boolean {
         assertUsable()
-        val slot = handle - 1
-        if (slot !in meshes.indices) return false
+        val slot = decodeSlot(handle, meshes.size) ?: return false
+        if (decodeGeneration(handle) != meshGenerations[slot]) return false
         val mesh = meshes[slot] ?: return false
         GLES30.glDeleteBuffers(1, intArrayOf(mesh.vertexBuffer), 0)
         GLES30.glDeleteBuffers(1, intArrayOf(mesh.indexBuffer), 0)
         meshes[slot] = null
+        meshGenerations[slot] = nextGeneration(meshGenerations[slot])
         return true
     }
 
     fun releaseMaterial(handle: Int): Boolean {
         assertUsable()
-        val slot = handle - 1
-        if (slot !in materialUsed.indices || !materialUsed[slot]) return false
+        val slot = decodeSlot(handle, materialUsed.size) ?: return false
+        if (decodeGeneration(handle) != materialGenerations[slot] || !materialUsed[slot]) return false
         materialUsed[slot] = false
+        materialGenerations[slot] = nextGeneration(materialGenerations[slot])
         materialColors[slot].fill(0f)
         return true
     }
@@ -175,9 +179,11 @@ class Gles3RenderBackend(
     ) {
         assertUsable()
         check(frameOpen) { "drawBatch requires an open frame." }
-        val mesh = meshes.getOrNull(meshHandle - 1) ?: return
-        val materialSlot = materialHandle - 1
-        if (materialSlot !in materialUsed.indices || !materialUsed[materialSlot]) return
+        val meshSlot = decodeSlot(meshHandle, meshes.size) ?: return
+        if (decodeGeneration(meshHandle) != meshGenerations[meshSlot]) return
+        val mesh = meshes[meshSlot] ?: return
+        val materialSlot = decodeSlot(materialHandle, materialUsed.size) ?: return
+        if (decodeGeneration(materialHandle) != materialGenerations[materialSlot] || !materialUsed[materialSlot]) return
         if (instanceCount <= 0 || matrixOffset < 0 ||
             matrixOffset.toLong() + instanceCount.toLong() * 16L > modelMatrices.size.toLong()) return
 
@@ -234,6 +240,21 @@ class Gles3RenderBackend(
         closed = true
     }
 
+    private fun encodeHandle(slot: Int, generation: Int): Int = (generation shl HANDLE_SLOT_BITS) or (slot + 1)
+
+    private fun decodeSlot(handle: Int, limit: Int): Int? {
+        if (handle <= 0) return null
+        val encodedSlot = handle and HANDLE_SLOT_MASK
+        val slot = encodedSlot - 1
+        if (encodedSlot == 0 || slot !in 0 until limit || decodeGeneration(handle) <= 0) return null
+        return slot
+    }
+
+    private fun decodeGeneration(handle: Int): Int = handle ushr HANDLE_SLOT_BITS
+
+    private fun nextGeneration(current: Int): Int =
+        if (current >= MAX_HANDLE_GENERATION) 1 else current + 1
+
     private fun assertUsable() {
         assertContextThread()
         check(!closed) { "GLES backend is closed." }
@@ -289,6 +310,10 @@ class Gles3RenderBackend(
     }
 
     companion object {
+        private const val HANDLE_SLOT_BITS = 10
+        private const val HANDLE_SLOT_MASK = (1 shl HANDLE_SLOT_BITS) - 1
+        private const val MAX_HANDLE_SLOTS = HANDLE_SLOT_MASK
+        private const val MAX_HANDLE_GENERATION = (1 shl (31 - HANDLE_SLOT_BITS)) - 1
         private const val MAX_VERTEX_FLOATS = 3 * 65_535
         private const val MAX_INDICES = 196_605
         private const val VERTEX_SHADER = """
