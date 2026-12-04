@@ -54,3 +54,56 @@ A path may be deleted only after all of the following are recorded:
 ## Next audit work
 
 Reconcile the archive manifest against the complete Git tree; generate a per-path disposition ledger; inspect dependency references across source/build/test/CI/docs; then create small deletion batches on a dedicated branch. Do not delete the full archive tree in one operation.
+
+
+## Exact manifest reconciliation (RUN64 follow-up)
+
+The manifest was compared using each archive record's `output_dir` plus its entry-relative `path` (not the archive filename). This corrects the earlier shorthand byte comparison.
+
+- Manifest archive records: 25.
+- Manifest entry rows and sum of per-archive `files`: 2,151.
+- Manifest top-level `total_files`: 2,523 (does not reconcile with the 2,151 entry rows; difference 372).
+- Manifest entry bytes: 184,147,443; equal to the declared `total_uncompressed_bytes`.
+- Git tree files under `archive-import/`, excluding `MANIFEST.json`: 2,124.
+- Missing manifest paths: 27; extra tracked archive paths: 0; duplicate manifest paths: 0.
+
+The 27 absent paths are:
+- 19 `.log` files, likely excluded by the repository-wide `*.log` ignore rule.
+- 7 nested `.zip` files. The prior extraction notes say nested ZIP inputs were recursively processed and removed; this does not prove every nested archive's content or provenance was preserved.
+- 1 nested `.gitignore` at `archive-import/untitled (1)/assets/.aistudio/.gitignore`, with no confirmed explanation.
+
+The absent paths are not treated as deleted legacy files: they are manifest records with missing materializations. Do not remove their manifest entries or rewrite the count until the original source archives or a verified extraction log establishes the correct disposition. The earlier tree byte total of 184,471,822 includes the 445,006-byte manifest itself; the extracted payload bytes are a separate measure.
+
+### Exact missing paths
+
+```text
+archive-import/T3D-Engine-itelA70-LowRAM-Release-APK/packages/T3D-Engine-SketchwarePro-V7.0.0-Source.zip
+archive-import/aetherfall-itel-a70-optimized/.grok/preview.log
+archive-import/aetherfall-itel-a70-optimized/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip
+archive-import/grok-workspace-1/.grok/preview.log
+archive-import/grok-workspace-1/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip
+archive-import/mungil-ai-game-platform-prototype/mungil-workspace/baseline/mungil-ultimate-agent-kit.zip
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_ANDROID_BUILD_ATTEMPT.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_BROWSER_BUILD.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_BROWSER_SMOKE.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_RUNTIME_TESTS.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_TSC.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/android-build-blocked.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/android-feature-gate-syntax.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/browser-bundle-build.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/browser-e2e-blocked.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/browser-runtime-smoke.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/runtime-tests.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/runtime-typecheck.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/VALIDATION_LOGS/service-worker-syntax.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/VALIDATION_LOGS/studio-runtime-script-syntax.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/VALIDATION_LOGS/studio-ui-script-syntax.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/.grok/preview.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/baseline/mungil-ultimate-agent-kit.zip
+archive-import/untitled (1)/assets/.aistudio/.gitignore
+archive-import/workspace/workspace/.grok/preview.log
+archive-import/workspace/workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip
+```
+
+**Retirement gate remains closed.** No archive path is deleted in this follow-up. The next safe operation is recovery or documented disposition of the 27 absent entries, followed by a strict validator run against a complete checkout and a separate per-path integration ledger.
