@@ -14,12 +14,37 @@ try {
   assert.notEqual(created.handle, 0);
   assert.equal(runtime.setVelocity(created.handle, 3, -2), 0);
   assert.equal(runtime.step(), 0);
-  assert.deepEqual(runtime.read(created.handle), {
+  const expected = {
     status: 0, entity: { x: 13, y: 18, vx: 3, vy: -2 }
+  };
+  assert.deepEqual(runtime.read(created.handle), expected);
+
+  const saved = runtime.serialize();
+  assert.equal(saved.status, 0);
+  assert.ok(saved.data instanceof Uint8Array);
+  assert.ok(saved.data.byteLength >= 20);
+  assert.ok(saved.data.byteLength <= module._mungil_wasm_save_max_size());
+
+  assert.equal(runtime.step(), 0);
+  assert.deepEqual(runtime.read(created.handle).entity, {
+    x: 16, y: 16, vx: 3, vy: -2
   });
+  assert.equal(runtime.deserialize(saved.data), 0);
+  assert.deepEqual(runtime.read(created.handle), expected);
+
+  const corrupted = saved.data.slice();
+  corrupted[corrupted.length - 1] ^= 0x40;
+  assert.equal(runtime.deserialize(corrupted), 6);
+  assert.deepEqual(runtime.read(created.handle), expected);
+
+  assert.throws(() => runtime.spawn(1.5, 0), RangeError);
+  assert.throws(() => runtime.setVelocity(created.handle, 0, 2147483648), RangeError);
+  assert.throws(() => runtime.read(0), RangeError);
+  assert.throws(() => runtime.deserialize(new ArrayBuffer(8)), TypeError);
+
   assert.equal(runtime.destroy(created.handle), 0);
   assert.equal(runtime.read(created.handle).status, 3);
-  console.log("MUNGIL WASM smoke test: PASS");
+  console.log("MUNGIL WASM world + persistence smoke test: PASS");
 } finally {
   runtime.dispose();
   runtime.dispose();
