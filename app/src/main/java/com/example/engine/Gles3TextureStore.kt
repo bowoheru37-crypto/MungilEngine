@@ -58,6 +58,7 @@ class Gles3TextureStore(
     private val textureGenerations = IntArray(maxTextures) { 1 }
     private val textureBytes = LongArray(maxTextures)
     private val textureMipmaps = BooleanArray(maxTextures)
+    private val textureContentHashes = arrayOfNulls<String>(maxTextures)
     private val samplerIds = IntArray(maxSamplers)
     private val samplerGenerations = IntArray(maxSamplers) { 1 }
     private val samplerDescriptors = arrayOfNulls<Gles3SamplerDescriptor>(maxSamplers)
@@ -111,6 +112,7 @@ class Gles3TextureStore(
             textureIds[slot] = generated[0]
             textureBytes[slot] = required
             textureMipmaps[slot] = upload.generateMipmaps
+            textureContentHashes[slot] = upload.contentHash
             allocatedBytes += required
             return encodeHandle(slot, textureGenerations[slot])
         } catch (failure: Exception) {
@@ -163,6 +165,14 @@ class Gles3TextureStore(
         return GLES30.glGetError() == GLES30.GL_NO_ERROR
     }
 
+    /** Returns the caller-supplied SHA-256 identity for diagnostics/cache coordination. */
+    fun contentHash(handle: Int): String? {
+        assertUsable()
+        val slot = decodeSlot(handle, textureIds.size) ?: return null
+        if (textureGenerations[slot] != decodeGeneration(handle) || textureIds[slot] == 0) return null
+        return textureContentHashes[slot]
+    }
+
     fun releaseTexture(handle: Int): Boolean {
         assertUsable()
         val slot = decodeSlot(handle, textureIds.size) ?: return false
@@ -172,6 +182,7 @@ class Gles3TextureStore(
         textureIds[slot] = 0
         textureBytes[slot] = 0L
         textureMipmaps[slot] = false
+        textureContentHashes[slot] = null
         textureGenerations[slot] = nextGeneration(textureGenerations[slot])
         return true
     }
@@ -193,6 +204,7 @@ class Gles3TextureStore(
         for (slot in textureIds.indices) {
             if (textureIds[slot] != 0) GLES30.glDeleteTextures(1, intArrayOf(textureIds[slot]), 0)
             textureIds[slot] = 0
+            textureContentHashes[slot] = null
         }
         for (slot in samplerIds.indices) {
             if (samplerIds[slot] != 0) GLES30.glDeleteSamplers(1, intArrayOf(samplerIds[slot]), 0)
