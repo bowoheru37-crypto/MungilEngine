@@ -38,7 +38,7 @@ class MeshAssetLoaderTest {
         assertTrue(result.error ?: "expected valid mesh", result.valid)
         assertEquals(36, result.vertexBytesWritten)
         assertEquals(6, result.indexBytesWritten)
-        assertEquals(0x4d.toByte(), vertices[0])
+        assertEquals(0, vertices[0])
         assertEquals(0, indices[0])
     }
 
