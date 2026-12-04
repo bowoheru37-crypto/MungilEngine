@@ -1,0 +1,133 @@
+package com.example.engine
+
+import kotlin.math.abs
+import kotlin.math.sqrt
+import kotlin.math.tan
+
+/** Camera state is mutable and caller-owned. Matrices are written into reusable storage. */
+class Camera3D(
+    val position: Vec3f = Vec3f(0f, 0f, 5f),
+    val target: Vec3f = Vec3f(),
+    val up: Vec3f = Vec3f(0f, 1f, 0f),
+    var verticalFovRadians: Float = 1.0471976f,
+    var nearPlane: Float = 0.1f,
+    var farPlane: Float = 1000f
+) {
+    val viewMatrix = Mat4f()
+    val projectionMatrix = Mat4f()
+    val viewProjectionMatrix = Mat4f()
+    private val forward = Vec3f()
+    private val right = Vec3f()
+    private val correctedUp = Vec3f()
+
+    fun update(aspectRatio: Float): Boolean {
+        if (!position.isFinite() || !target.isFinite() || !up.isFinite()) return false
+        if (!Mat4f.perspective(projectionMatrix, verticalFovRadians, aspectRatio, nearPlane, farPlane)) return false
+        Vec3f.subtract(target, position, forward)
+        if (forward.lengthSquared() <= 1e-12f) return false
+        forward.normalize()
+        Vec3f.cross(forward, up, right)
+        if (right.lengthSquared() <= 1e-12f) return false
+        right.normalize()
+        Vec3f.cross(right, forward, correctedUp).normalize()
+        val m = viewMatrix.values
+        m[0] = right.x; m[1] = correctedUp.x; m[2] = -forward.x; m[3] = 0f
+        m[4] = right.y; m[5] = correctedUp.y; m[6] = -forward.y; m[7] = 0f
+        m[8] = right.z; m[9] = correctedUp.z; m[10] = -forward.z; m[11] = 0f
+        m[12] = -right.dot(position)
+        m[13] = -correctedUp.dot(position)
+        m[14] = forward.dot(position)
+        m[15] = 1f
+        Mat4f.multiply(viewProjectionMatrix, projectionMatrix, viewMatrix)
+        return viewMatrix.isFinite() && viewProjectionMatrix.isFinite()
+    }
+}
+
+data class RendererCapabilities3D(
+    val backendName: String,
+    val maxTextureSize: Int,
+    val maxVertexAttributes: Int,
+    val supportsDepthTexture: Boolean,
+    val supportsInstancing: Boolean,
+    val supportsUIntIndices: Boolean
+) {
+    fun isValid(): Boolean = backendName.isNotBlank() && maxTextureSize >= 64 &&
+        maxVertexAttributes >= 8
+}
+
+/**
+ * Backend contract. Implementations own GPU objects and must be called on their
+ * graphics context thread. Matrix storage is read-only and valid for the call only.
+ */
+interface RenderBackend3D {
+    val capabilities: RendererCapabilities3D
+    fun beginFrame(clearR: Float, clearG: Float, clearB: Float, clearA: Float, clearDepth: Float)
+    fun drawBatch(meshHandle: Int, materialHandle: Int, modelMatrices: FloatArray, matrixOffset: Int, instanceCount: Int, camera: Camera3D)
+    fun endFrame()
+}
+
+/**
+ * Bounded renderer submission queue. No per-submit object allocation, sorting,
+ * I/O, shader compilation or GPU resource creation occurs in render().
+ * Adjacent compatible commands are coalesced into one backend batch.
+ */
+class Renderer3D(
+    private val backend: RenderBackend3D,
+    val maxCommands: Int = 256
+) {
+    private val meshHandles = IntArray(maxCommands)
+    private val materialHandles = IntArray(maxCommands)
+    private val matrices = FloatArray(maxCommands * 16)
+    private var commandCount = 0
+    private var frameOpen = false
+
+    init {
+        require(maxCommands in 1..4096)
+        require(backend.capabilities.isValid())
+    }
+
+    val queuedCommands: Int get() = commandCount
+
+    fun beginFrame(): Boolean {
+        if (frameOpen) return false
+        commandCount = 0
+        frameOpen = true
+        return true
+    }
+
+    /** Copies the model matrix; caller may safely reuse it after submission. */
+    fun submit(meshHandle: Int, materialHandle: Int, model: Mat4f): Boolean {
+        if (!frameOpen || commandCount >= maxCommands || meshHandle <= 0 ||
+            materialHandle <= 0 || !model.isFinite()) return false
+        meshHandles[commandCount] = meshHandle
+        materialHandles[commandCount] = materialHandle
+        model.values.copyInto(matrices, commandCount * 16)
+        commandCount++
+        return true
+    }
+
+    /** Returns false for invalid camera/frame state. Backend exceptions propagate. */
+    fun render(camera: Camera3D): Boolean {
+        if (!frameOpen || !camera.viewProjectionMatrix.isFinite()) return false
+        backend.beginFrame(0f, 0f, 0f, 1f, 1f)
+        var start = 0
+        while (start < commandCount) {
+            val mesh = meshHandles[start]
+            val material = materialHandles[start]
+            var end = start + 1
+            while (end < commandCount && meshHandles[end] == mesh &&
+                materialHandles[end] == material) end++
+            backend.drawBatch(mesh, material, matrices, start * 16, end - start, camera)
+            start = end
+        }
+        backend.endFrame()
+        frameOpen = false
+        commandCount = 0
+        return true
+    }
+
+    fun abortFrame() {
+        commandCount = 0
+        frameOpen = false
+    }
+}
