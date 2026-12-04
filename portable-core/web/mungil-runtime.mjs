@@ -2,9 +2,26 @@
  * Small, allocation-bounded JavaScript facade for the MUNGIL WASM core.
  * Pass an initialized Emscripten module instance. This file has no DOM dependency.
  */
+function toI32(value, label) {
+  if (!Number.isInteger(value) || value < -2147483648 || value > 2147483647) {
+    throw new RangeError(label + " must be a signed 32-bit integer");
+  }
+  return value;
+}
+
+function toHandle(value) {
+  if (!Number.isInteger(value) || value < 1 || value > 0xffffffff) {
+    throw new RangeError("Entity handle must be a non-zero unsigned 32-bit integer");
+  }
+  return value;
+}
+
 export class MungilWasmRuntime {
   constructor(module) {
-    if (!module || typeof module._mungil_wasm_world_create !== "function") {
+    if (!module || typeof module._mungil_wasm_world_create !== "function" ||
+        typeof module._malloc !== "function" || typeof module._free !== "function" ||
+        !(module.HEAP32 instanceof Int32Array) ||
+        !(module.HEAPU32 instanceof Uint32Array)) {
       throw new TypeError("A compatible MUNGIL WASM module is required");
     }
     if (module._mungil_wasm_abi_version() !== 1) {
@@ -39,7 +56,7 @@ export class MungilWasmRuntime {
 
   destroy(handle) {
     this.assertActive();
-    return this.module._mungil_wasm_world_destroy_entity(this.world, handle >>> 0);
+    return this.module._mungil_wasm_world_destroy_entity(this.world, toHandle(handle));
   }
 
   setVelocity(handle, vx, vy) {
@@ -62,7 +79,7 @@ export class MungilWasmRuntime {
     const m = this.module;
     const p = this.scratch;
     const status = m._mungil_wasm_world_read(
-      this.world, handle >>> 0, p, p + 4, p + 8, p + 12
+      this.world, toHandle(handle), p, p + 4, p + 8, p + 12
     );
     if (status !== 0) return { status, entity: null };
     const i = p >>> 2;
