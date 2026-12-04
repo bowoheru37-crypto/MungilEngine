@@ -42,6 +42,8 @@ class CanonicalEngineContractsTest {
         )
         assertTrue(first.id != second.id)
         assertTrue(first.createdAt.endsWith("Z"))
+        assertTrue(ProjectDataBounds.normalizeWizardGames(listOf(first.copy(name = ""))).isEmpty())
+        assertTrue(ProjectDataBounds.normalizeEventRules(listOf(EventRuleSpec("bad", "bad\\ncondition", "heal_10"))).isEmpty())
         assertTrue(AiMcpAgent.isToolImplemented("spawn_entity"))
         assertFalse(AiMcpAgent.isToolImplemented("generate_asset"))
         assertEquals(7, AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size)
