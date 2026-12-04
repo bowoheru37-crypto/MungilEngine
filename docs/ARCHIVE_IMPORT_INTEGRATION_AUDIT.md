@@ -7,7 +7,7 @@
 
 ## Executive result
 
-The archive import is already committed to the repository. This pass does not duplicate the imported directories or remove historical snapshots. The checked `archive-import/MANIFEST.json` declares 25 archive records, `total_files: 2,523`, `total_uncompressed_bytes: 184,147,443`, a 2 GiB total limit, a 90 MiB per-file limit and a 100,000-file limit. A fresh recursive Git tree inspection of `main` reports 2,750 paths under `archive-import/`: 2,125 blob files and 625 directories, totaling 184,471,822 bytes by Git tree blob sizes. The manifest's per-archive `files` values sum to 2,151, not 2,523, and the Git tree byte total differs from the manifest total by 324,379 bytes. These count/size discrepancies are an unresolved integrity issue: do not regenerate or delete the manifest/archive based on either number until nested ZIP handling, duplicate paths, and tree-vs-manifest coverage are reconciled.
+At the initial import audit (before RUN64), `archive-import/MANIFEST.json` declared 25 archive records, `total_files: 2,523` and `total_uncompressed_bytes: 184,147,443`. The initial recursive tree contained 2,750 paths under `archive-import/` (2,125 blobs and 625 directories). The count discrepancy was traced to ZIP directory entries being counted as files. RUN64 corrected the extractor and manifest; see the current reconciliation below.
 
 A SHA-256 comparison of manifest entries finds 325 groups with repeated content and 1,171 additional duplicate paths. This is evidence for a deduplication review, not permission to delete files. Several duplicates represent different package roles or historical snapshots. Git already stores identical blob objects efficiently; removing paths may break packaging, provenance or external references without reducing Git object storage proportionally.
 
@@ -109,14 +109,14 @@ The archived compatibility note describes an APK for the itel A70 and claims bro
 
 ## Explicit non-claims
 
-This audit does not claim all 2,150 manifest entries were individually code-reviewed, all licenses are cleared, the archived APK is safe to distribute, the Web/Studio workspace is mirrored in this repository, the browser export is production-ready, or itel A70 performance has been physically verified. No source snapshot or unique asset package has been deleted or moved. Nine exact duplicate paths were retired in RUN64; their canonical copies and SHA-256 provenance remain.
+This audit does not claim all 2,141 manifest entries were individually code-reviewed, all licenses are cleared, the archived APK is safe to distribute, the Web/Studio workspace is mirrored in this repository, the browser export is production-ready, or itel A70 performance has been physically verified. No source snapshot or unique asset package has been deleted or moved. Nine exact duplicate paths were retired in RUN64; their canonical copies and SHA-256 provenance remain.
 
 
 ## Follow-up manifest reconciliation and cleanup (RUN64)
 
-The original manifest count of 2,523 was inflated because the RUN41 extractor incremented its file counter before filtering ZIP directory entries. The extractor now excludes directory records from file and byte accounting, with a dedicated regression test. The corrected materialized manifest contains 2,150 entries totaling 184,147,441 bytes across 25 archive records.
+The original manifest count of 2,523 was inflated because the RUN41 extractor incremented its file counter before filtering ZIP directory entries. The extractor now excludes directory records from file and byte accounting, with a dedicated regression test. The corrected manifest initially contained 2,150 entries; after the verified duplicate retirement batch, it contains 2,141 entries totaling 173,692,925 bytes across 25 archive records.
 
-The Git tree contains 2,124 materialized files under `archive-import/`. The difference is fully explained in the manifest:
+The current Git tree contains 2,115 materialized files under `archive-import/`. The difference is fully explained in the manifest:
 - 7 nested ZIP members are marked `kind: nested_archive`; each is accepted as absent only when a child archive record exists at the exact source path and its `archive_sha256` matches the parent member's SHA-256.
 - 19 `.log` members are marked `kind: ignored_artifact` with the exact `repository .gitignore (*.log)` omission reason.
 - One 2-byte nested `.gitignore` had no corresponding Git blob, path history, or duplicate content in inspected branches. Its path, source archive, size and SHA-256 are preserved in `docs/ARCHIVE_IMPORT_OMISSIONS_RUN64.json`; its content was not reconstructed. It is excluded from the materialized manifest and remains an explicit unrecovered provenance gap.
@@ -128,4 +128,4 @@ The read-only validator at `scripts/validate_archive_manifest.py` reports verifi
 
 ### Verified duplicate retirement (RUN64)
 
-Nine exact duplicate paths were removed after confirming matching SHA-256 and size, a retained canonical path, and no remaining text references to the removed path. The detailed deletion ledger is `docs/REPOSITORY_DEDUPLICATION_RUN64.json`. Model textures duplicated across FBX/OBJ/Texturizer material folders, Android launcher aliases, identical audio tracks referenced by code, and other path-sensitive resources were deliberately retained.
+Nine exact duplicate paths were removed after confirming matching SHA-256 and size, a retained canonical path, and no remaining text references to the removed path. The removal reduced the checked-out archive tree by 10,454,516 bytes and the manifest by nine entries. The detailed deletion ledger is `docs/REPOSITORY_DEDUPLICATION_RUN64.json`. Model textures duplicated across FBX/OBJ/Texturizer material folders, Android launcher aliases, identical audio tracks referenced by code, and other path-sensitive resources were deliberately retained.

@@ -122,7 +122,7 @@ The manifest's seven absent nested ZIP members are retained as provenance entrie
 
 The one absent 2-byte nested `.gitignore` had no matching Git blob, path history, or duplicate content entry in the inspected branches. Its metadata and SHA-256 are preserved in `docs/ARCHIVE_IMPORT_OMISSIONS_RUN64.json`; its content was not fabricated. It is excluded from the materialized-file manifest and remains an explicit unrecovered provenance gap.
 
-After that documented exclusion, the materialized manifest declares **2,150 entries** and **184,147,441 bytes**. The strict validator is now part of Android CI, so future archive path/count/hash drift fails the build. This validates the committed snapshot; it does not claim every archive package has been integrated into runtime.
+After that documented exclusion, the manifest initially declared 2,150 entries and 184,147,441 bytes. The subsequent verified duplicate retirement batch removed nine redundant paths, leaving **2,141 entries** and **173,692,925 bytes**. The strict validator is now part of Android CI, so future archive path/count/hash drift fails the build. This validates the committed snapshot; it does not claim every archive package has been integrated into runtime.
 
 
 ## Extraction counter regression test
