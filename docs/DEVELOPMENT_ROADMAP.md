@@ -212,3 +212,8 @@ Execution order is dependency-driven:
 7. Validate Android, desktop and PWA/WASM builds with visual regression, GPU/CPU profiling, thermal soak, memory, audio and network fault tests.
 
 Every stage must record actual implementation paths, tests, benchmark environment, before/after measurements, compatibility impact and remaining limitations. Architecture proposals are not implementation evidence. The first RUN78 implementation slice is deliberately limited to a versioned plan plus CPU-side frustum culling; it does not claim a GPU backend or PBR pipeline.
+
+
+## 10. RUN79 — Renderer resource contracts and render-pass foundation
+
+RUN79 starts from the verified RUN78 merge commit. Its scope and acceptance criteria are recorded in [RUN79_RENDERER_RESOURCE_CONTRACTS.md](RUN79_RENDERER_RESOURCE_CONTRACTS.md). The work establishes typed generation-safe GPU resource handles, bounded context-thread command delivery, deterministic lifecycle and context-loss recovery contracts, and validated render-pass descriptors. It must preserve existing renderer constructors/submission behavior and avoid claiming a concrete GPU backend. RUN80 is the first GLES3 indexed-mesh vertical slice after RUN79's contract and lifecycle tests pass.
