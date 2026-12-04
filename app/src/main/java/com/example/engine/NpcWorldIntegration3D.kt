@@ -40,6 +40,13 @@ data class NpcWorldCommand3D(
 /** Converts intent to a bounded command; authoritative systems validate targets again. */
 object NpcIntentWorldBridge3D {
     fun translate(intent: NpcIntent3D): NpcWorldCommand3D? {
+        // Reject malformed or oversized AI output before mapping it into the world queue.
+        if (intent.npcId.isBlank() || intent.npcId.length > 64 ||
+            intent.npcId.any { it.isISOControl() } ||
+            intent.targetEntity < -1 || intent.utility !in 0..100 ||
+            intent.decisionTick < 0L || intent.reasonCode.length !in 1..48 ||
+            !intent.reasonCode.all { it.isLetterOrDigit() || it == '-' || it == '_' }) return null
+
         val kind = when (intent.action) {
             NpcAction3D.IDLE -> NpcWorldCommandKind3D.REST
             NpcAction3D.PATROL -> NpcWorldCommandKind3D.PATROL
