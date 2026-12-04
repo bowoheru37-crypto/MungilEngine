@@ -72,3 +72,27 @@ if(MUNGIL_BUILD_WASM)
   "-sEXPORTED_FUNCTIONS=['_malloc','_free','_mungil_wasm_abi_version','_mungil_wasm_save_max_size','_mungil_wasm_world_create','_mungil_wasm_world_destroy','_mungil_wasm_world_spawn','_mungil_wasm_world_destroy_entity','_mungil_wasm_world_set_velocity','_mungil_wasm_world_step','_mungil_wasm_world_read','_mungil_wasm_world_serialize','_mungil_wasm_world_deserialize']"
  )
 endif()
+
+option(MUNGIL_BUILD_FUZZERS "Build Clang libFuzzer parser targets" OFF)
+if(MUNGIL_BUILD_FUZZERS)
+ if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+  message(FATAL_ERROR "MUNGIL_BUILD_FUZZERS requires Clang with libFuzzer support")
+ endif()
+ foreach(fuzz_target IN ITEMS mungil_fuzz_deserialize mungil_fuzz_rle)
+  if(fuzz_target STREQUAL "mungil_fuzz_deserialize")
+   set(fuzz_source fuzz/fuzz_deserialize.c)
+  else()
+   set(fuzz_source fuzz/fuzz_rle.c)
+  endif()
+  add_executable(${fuzz_target} ${fuzz_source} src/mungil.c)
+  target_include_directories(${fuzz_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_features(${fuzz_target} PRIVATE c_std_99)
+  target_compile_options(${fuzz_target} PRIVATE
+   -O1 -g -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+   -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
+  )
+  target_link_options(${fuzz_target} PRIVATE
+   -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer
+  )
+ endforeach()
+endif()
