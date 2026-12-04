@@ -202,7 +202,7 @@ class NpcAgent3D(
             val fleeScore = (65 + p.caution / 3 - p.bravery / 4 +
                 (if (NpcTrait3D.COWARD in traits) 20 else 0) -
                 (if (NpcTrait3D.BERSERKER in traits) 25 else 0)).coerceIn(1, 100)
-            add(NpcAction3D.FLEE, perception.homeAnchor, fleeScore, "critical-health")
+            add(NpcAction3D.FLEE, profile.homeAnchor, fleeScore, "critical-health")
             if (NpcTrait3D.MEDIC in traits && perception.allyEntity >= 0) {
                 add(NpcAction3D.HELP, perception.allyEntity, 90, "medic-trait")
             }
