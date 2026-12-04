@@ -1,13 +1,13 @@
 # Archive Import Integration Audit
 
-**Audit date:** 3 December 2026  
+**Audit date:** 5 December 2026  
 **Source:** `archive-import/` on `main`  
 **Target branch:** `integration/archive-import-unification-audit`  
 **Decision:** preserve all imported source snapshots; integrate only through reviewed adapters and contracts. PR #46 was merged into `main` as `1f144403dc8fd40600eb0afe3d7357e0332bbfb8`; Android and Portable Core CI both passed on the PR head. This merge adds audit/contracts, manifest diagnostics, bounded fixed-step/RLE primitives and interim Android audio voice-lifecycle hardening. It does not mean all archive packages have been ported.
 
 ## Executive result
 
-The archive import is already committed to the repository. This pass does not duplicate the imported directories or remove historical snapshots. The checked `archive-import/MANIFEST.json` declares 25 archive records, `total_files: 2,523`, `total_uncompressed_bytes: 184,147,443`, a 2 GiB total limit, a 90 MiB per-file limit and a 100,000-file limit. A fresh recursive Git tree inspection of `main` reports 2,750 paths under `archive-import/`: 2,125 blob files and 625 directories, totaling 184,471,822 bytes by Git tree blob sizes. The manifest's per-archive `files` values sum to 2,151, not 2,523, and the Git tree byte total differs from the manifest total by 324,379 bytes. These count/size discrepancies are an unresolved integrity issue: do not regenerate or delete the manifest/archive based on either number until nested ZIP handling, duplicate paths, and tree-vs-manifest coverage are reconciled.
+RUN64 manifest reconciliation now records 25 archive records, 2,150 manifest entries, a per-archive file-count sum of 2,150, and 184,147,441 uncompressed bytes. The current Git tree contains 2,124 materialized regular files under `archive-import/` (excluding `MANIFEST.json`). The 26-entry difference is accounted for by seven nested ZIP source members with matching child archive records and 19 ignored `.log` artifacts with the exact repository ignore reason. One unrecovered 2-byte `.gitignore` source entry is not fabricated and is tracked separately in `docs/ARCHIVE_IMPORT_OMISSIONS_RUN64.json`. The strict validator checks per-archive file and byte totals, safe paths, symlink absence, file sizes, SHA-256 values, and the exact rules for intentional omissions. Ten exact duplicate paths identified during RUN64 are retained in this reconciliation to preserve provenance; no source files are deleted here. Any retirement of those paths remains a separate change requiring fresh hash and reference verification.
 
 A SHA-256 comparison of manifest entries finds 325 groups with repeated content and 1,171 additional duplicate paths. This is evidence for a deduplication review, not permission to delete files. Several duplicates represent different package roles or historical snapshots. Git already stores identical blob objects efficiently; removing paths may break packaging, provenance or external references without reducing Git object storage proportionally.
 
