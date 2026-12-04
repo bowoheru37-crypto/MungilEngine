@@ -4,6 +4,8 @@ import tempfile
 import unittest
 
 from validate_archive_manifest import audit, has_errors
+from extract_archives import account_file_entry
+import zipfile
 
 
 class ArchiveManifestAuditTest(unittest.TestCase):
@@ -31,6 +33,13 @@ class ArchiveManifestAuditTest(unittest.TestCase):
         (root / "archive-import" / "MANIFEST.json").write_text(
             json.dumps(manifest), encoding="utf-8"
         )
+
+    def test_archive_directory_entries_do_not_consume_file_budget(self):
+        directory = zipfile.ZipInfo("folder/")
+        file_entry = zipfile.ZipInfo("folder/data.bin")
+        file_entry.file_size = 17
+        self.assertEqual(account_file_entry(directory, 100, 5), (100, 5))
+        self.assertEqual(account_file_entry(file_entry, 100, 5), (117, 6))
 
     def test_valid_manifest_matches_checkout(self):
         with tempfile.TemporaryDirectory() as temp:
