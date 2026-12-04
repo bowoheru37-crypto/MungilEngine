@@ -32,8 +32,19 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
     size_mismatches: list[dict] = []
     hash_mismatches: list[str] = []
     missing: list[dict] = []
+    intentional_omissions: list[dict] = []
+    symlink_paths: list[str] = []
+    archive_file_count_mismatches: list[dict] = []
 
     for archive in manifest.get("archives", []):
+        archive_entries = archive.get("entries", [])
+        declared_archive_files = archive.get("files")
+        if isinstance(declared_archive_files, int) and declared_archive_files != len(archive_entries):
+            archive_file_count_mismatches.append({
+                "archive": archive.get("archive"),
+                "declared": declared_archive_files,
+                "entry_count": len(archive_entries),
+            })
         output_dir = PurePosixPath(str(archive.get("output_dir", "")))
         if output_dir.is_absolute() or ".." in output_dir.parts or not output_dir.parts or output_dir.parts[0] != "archive-import" or ":" in output_dir.parts[0]:
             invalid_paths.append(str(output_dir))
@@ -53,6 +64,12 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
                 invalid_hashes.append(full)
 
     actual_root = root / "archive-import"
+    if actual_root.exists():
+        symlink_paths = sorted(
+            path.relative_to(root).as_posix()
+            for path in actual_root.rglob("*")
+            if path.is_symlink()
+        )
     actual = {
         path.relative_to(root).as_posix(): path
         for path in actual_root.rglob("*")
@@ -62,6 +79,33 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
     for relative, entry in expected.items():
         path = root / relative
         if not path.is_file() or path.is_symlink():
+            # Nested ZIP members are intentionally removed after their own child
+            # archive record has been extracted and verified. Require exact path
+            # and SHA-256 linkage before accepting the absent parent member.
+            if not path.is_symlink() and entry.get("kind") == "nested_archive":
+                child = next((a for a in manifest.get("archives", [])
+                              if a.get("archive") == relative), None)
+                child_output = PurePosixPath(str(child.get("output_dir", ""))) if child else PurePosixPath(".")
+                child_output_is_safe = (
+                    bool(child_output.parts)
+                    and not child_output.is_absolute()
+                    and ".." not in child_output.parts
+                    and child_output.parts[0] == "archive-import"
+                    and ":" not in child_output.parts[0]
+                )
+                if (child and child_output_is_safe
+                        and str(child.get("archive_sha256", "")).lower() == str(entry.get("sha256", "")).lower()):
+                    intentional_omissions.append({"path": relative, "kind": "nested_archive", "child_archive": child.get("archive")})
+                    continue
+            # Only absent .log files covered by the explicit repository ignore
+            # rule may be retained as provenance-only artifacts. Never allow
+            # this exception to hide arbitrary missing source files or symlinks.
+            if (not path.is_symlink()
+                    and entry.get("kind") == "ignored_artifact"
+                    and PurePosixPath(relative).suffix.lower() == ".log"
+                    and entry.get("omission_reason") == "repository .gitignore (*.log)"):
+                intentional_omissions.append({"path": relative, "kind": "ignored_artifact", "reason": entry.get("omission_reason")})
+                continue
             missing.append({"path": relative, "size": entry.get("size"), "archive": next(
                 (a.get("archive") for a in manifest.get("archives", [])
                  if any((PurePosixPath(str(a.get("output_dir", ""))) /
@@ -94,7 +138,10 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
         "checkout_file_count": len(actual),
         "checkout_bytes": sum(p.stat().st_size for p in actual.values()),
         "missing": missing,
+        "intentional_omissions": intentional_omissions,
         "extra_paths": extras,
+        "symlink_paths": symlink_paths,
+        "archive_file_count_mismatches": archive_file_count_mismatches,
         "duplicate_manifest_paths": sorted(set(duplicate_paths)),
         "invalid_paths": sorted(set(invalid_paths)),
         "invalid_hashes": sorted(set(invalid_hashes)),
@@ -105,9 +152,10 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
 
 def has_errors(report: dict) -> bool:
     return any(report[key] for key in (
-        "missing", "extra_paths", "duplicate_manifest_paths", "invalid_paths",
-        "invalid_hashes", "size_mismatches", "hash_mismatches"
-    )) or report["sum_archive_file_counts"] != report["manifest_entry_count"] or report["declared_total_files"] != report["manifest_entry_count"] or report["declared_total_bytes"] != report["sum_entry_bytes"]
+        "missing", "extra_paths", "symlink_paths", "archive_file_count_mismatches",
+        "duplicate_manifest_paths", "invalid_paths", "invalid_hashes",
+        "size_mismatches", "hash_mismatches"
+    )) or report["sum_archive_file_counts"] != report["manifest_entry_count"] or report["declared_total_files"] != report["manifest_entry_count"] or report["sum_archive_bytes"] != report["sum_entry_bytes"] or report["declared_total_bytes"] != report["sum_entry_bytes"]
 
 
 def main() -> int:

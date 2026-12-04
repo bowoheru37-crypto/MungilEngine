@@ -41,6 +41,13 @@ def tracked_zips() -> set[Path]:
     result = subprocess.run(["git", "ls-files", "-z", "*.zip"], check=True, capture_output=True)
     return {Path(p.decode("utf-8")) for p in result.stdout.split(b"\0") if p}
 
+def account_file_entry(info: zipfile.ZipInfo, total: int, count: int) -> tuple[int, int]:
+    """Count regular extracted files only; ZIP directory records are metadata."""
+    if info.is_dir():
+        return total, count
+    return total + info.file_size, count + 1
+
+
 def main() -> None:
     DEST.mkdir(exist_ok=True)
     manifest_path = DEST / "MANIFEST.json"
@@ -96,14 +103,14 @@ def main() -> None:
                             raise ValueError(f"{archive}: invalid compressed size: {info.filename}")
                         if info.compress_size and info.file_size / info.compress_size > MAX_RATIO:
                             raise ValueError(f"{archive}: suspicious compression ratio: {info.filename}")
-                        total += info.file_size
-                        count += 1
-                        if total > MAX_TOTAL or count > MAX_FILES:
-                            raise ValueError("Archive set exceeds extraction safety budget")
                         out = staged_target.joinpath(*rel.parts)
+                        total, count = account_file_entry(info, total, count)
                         if info.is_dir():
                             out.mkdir(parents=True, exist_ok=True)
                             continue
+                        # Directory records are excluded by account_file_entry().
+                        if total > MAX_TOTAL or count > MAX_FILES:
+                            raise ValueError("Archive set exceeds extraction safety budget")
                         out.parent.mkdir(parents=True, exist_ok=True)
                         with zf.open(info, "r") as src, out.open("xb") as dst:
                             shutil.copyfileobj(src, dst, 1024 * 1024)
