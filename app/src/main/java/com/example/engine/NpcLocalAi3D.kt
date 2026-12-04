@@ -188,8 +188,8 @@ class NpcAgent3D(
 
         if (criticalHealth) {
             val fleeScore = (65 + p.caution / 3 - p.bravery / 4 +
-                if (NpcTrait3D.COWARD in traits) 20 else 0 -
-                if (NpcTrait3D.BERSERKER in traits) 25 else 0).coerceIn(1, 100)
+                (if (NpcTrait3D.COWARD in traits) 20 else 0) -
+                (if (NpcTrait3D.BERSERKER in traits) 25 else 0)).coerceIn(1, 100)
             add(NpcAction3D.FLEE, perception.homeAnchor, fleeScore, "critical-health")
             if (NpcTrait3D.MEDIC in traits && perception.allyEntity >= 0) {
                 add(NpcAction3D.HELP, perception.allyEntity, 90, "medic-trait")
@@ -198,8 +198,8 @@ class NpcAgent3D(
             if (enemyNear) {
                 val attack = (25 + p.aggression / 2 + p.bravery / 4 +
                     perception.enemyThreat / 5 -
-                    if (NpcTrait3D.PACIFIST in traits) 70 else 0 -
-                    if (NpcTrait3D.COWARD in traits) 20 else 0).coerceIn(0, 100)
+                    (if (NpcTrait3D.PACIFIST in traits) 70 else 0) -
+                    (if (NpcTrait3D.COWARD in traits) 20 else 0)).coerceIn(0, 100)
                 add(NpcAction3D.ATTACK, perception.enemyEntity, attack, "enemy-visible")
                 add(NpcAction3D.DEFEND, perception.selfEntity,
                     (35 + p.caution / 2 + (100 - perception.healthPercent) / 2).coerceIn(0, 100),
