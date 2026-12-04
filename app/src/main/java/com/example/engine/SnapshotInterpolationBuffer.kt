@@ -99,18 +99,26 @@ class SnapshotInterpolationBuffer(
                 if (span <= 0L) return null
                 val t = ((targetTick - left.tick.toDouble()) / span.toDouble()).toFloat()
                     .coerceIn(0f, 1f)
-                return interpolate(left, right, t, targetTick.toLong())
+                val result = interpolate(left, right, t, targetTick.toLong())
+                return if (result.isValid()) result else null
             }
         }
 
         val extra = (targetTick - last.tick.toDouble()).coerceAtLeast(0.0)
             .coerceAtMost(maxExtrapolationTicks.toDouble()).toFloat()
-        return last.copy(
-            tick = last.tick + extra.toLong(),
+        val extraTicks = extra.toLong()
+        val outputTick = if (extraTicks > Long.MAX_VALUE - last.tick) {
+            Long.MAX_VALUE
+        } else {
+            last.tick + extraTicks
+        }
+        val result = last.copy(
+            tick = outputTick,
             px = last.px + last.vx * extra,
             py = last.py + last.vy * extra,
             pz = last.pz + last.vz * extra
         )
+        return if (result.isValid()) result else null
     }
 
     fun clear() {
