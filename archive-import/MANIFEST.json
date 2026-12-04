@@ -536,7 +536,8 @@
         {
           "path": "packages/T3D-Engine-SketchwarePro-V7.0.0-Source.zip",
           "size": 18312,
-          "sha256": "5d750b4372ab12c34b1e3b960d1519b4e5a60c1748eab152555af1d2c3c5f85a"
+          "sha256": "5d750b4372ab12c34b1e3b960d1519b4e5a60c1748eab152555af1d2c3c5f85a",
+          "kind": "nested_archive"
         },
         {
           "path": "metadata/checksums.sha256",
@@ -674,7 +675,9 @@
         {
           "path": ".grok/preview.log",
           "size": 1156,
-          "sha256": "7fc4f14ef455fd2eb0be82ed8b3977366618f05bdc92388e6732db63dec67846"
+          "sha256": "7fc4f14ef455fd2eb0be82ed8b3977366618f05bdc92388e6732db63dec67846",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": ".grok/references/browser-qa.md",
@@ -1144,7 +1147,8 @@
         {
           "path": "attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip",
           "size": 5893,
-          "sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743"
+          "sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743",
+          "kind": "nested_archive"
         },
         {
           "path": "attachments/atelier-1024p.png",
@@ -1937,7 +1941,9 @@
         {
           "path": ".grok/preview.log",
           "size": 1156,
-          "sha256": "7fc4f14ef455fd2eb0be82ed8b3977366618f05bdc92388e6732db63dec67846"
+          "sha256": "7fc4f14ef455fd2eb0be82ed8b3977366618f05bdc92388e6732db63dec67846",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": ".grok/references/browser-qa.md",
@@ -2627,7 +2633,8 @@
         {
           "path": "attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip",
           "size": 5893,
-          "sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743"
+          "sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743",
+          "kind": "nested_archive"
         },
         {
           "path": "attachments/atelier-1024p.png",
@@ -4350,7 +4357,8 @@
         {
           "path": "mungil-workspace/baseline/mungil-ultimate-agent-kit.zip",
           "size": 18152,
-          "sha256": "d2d0a80c8edef17bbed9c914b5f8cfc9193c2539dec536094bb0c15643ed8eae"
+          "sha256": "d2d0a80c8edef17bbed9c914b5f8cfc9193c2539dec536094bb0c15643ed8eae",
+          "kind": "nested_archive"
         },
         {
           "path": "mungil-workspace/baseline/source.original.html",
@@ -4783,7 +4791,9 @@
         {
           "path": "MUNGIL-Run5/RUN14_ANDROID_BUILD_ATTEMPT.log",
           "size": 83,
-          "sha256": "73e5ce731148bf8d48d3cbf31aed4880bfa8a678cedc2d3af481c2414b5047d4"
+          "sha256": "73e5ce731148bf8d48d3cbf31aed4880bfa8a678cedc2d3af481c2414b5047d4",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_ANDROID_BUILD_STATUS.md",
@@ -4793,12 +4803,16 @@
         {
           "path": "MUNGIL-Run5/RUN14_BROWSER_BUILD.log",
           "size": 48,
-          "sha256": "897d7065cea8e9ad5668714112354f28c86a0894a39d738de90f3f1b927a67a8"
+          "sha256": "897d7065cea8e9ad5668714112354f28c86a0894a39d738de90f3f1b927a67a8",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_BROWSER_SMOKE.log",
           "size": 152,
-          "sha256": "b466795fb5a5ac4d18dd9b8970a6d09b2504ede21fc344d4d86253430f3739b8"
+          "sha256": "b466795fb5a5ac4d18dd9b8970a6d09b2504ede21fc344d4d86253430f3739b8",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_IMPLEMENTATION_ADDENDUM.md",
@@ -4808,7 +4822,9 @@
         {
           "path": "MUNGIL-Run5/RUN14_RUNTIME_TESTS.log",
           "size": 18130,
-          "sha256": "28dd3580d76829f8bc984c7b9b5447a4ffc165556fdee18f6416a3247bfefcf2"
+          "sha256": "28dd3580d76829f8bc984c7b9b5447a4ffc165556fdee18f6416a3247bfefcf2",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_TECHNICAL_AUDIT.md",
@@ -4818,57 +4834,79 @@
         {
           "path": "MUNGIL-Run5/RUN14_TSC.log",
           "size": 0,
-          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/android-build-blocked.log",
           "size": 83,
-          "sha256": "73e5ce731148bf8d48d3cbf31aed4880bfa8a678cedc2d3af481c2414b5047d4"
+          "sha256": "73e5ce731148bf8d48d3cbf31aed4880bfa8a678cedc2d3af481c2414b5047d4",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/android-feature-gate-syntax.log",
           "size": 0,
-          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/browser-bundle-build.log",
           "size": 48,
-          "sha256": "897d7065cea8e9ad5668714112354f28c86a0894a39d738de90f3f1b927a67a8"
+          "sha256": "897d7065cea8e9ad5668714112354f28c86a0894a39d738de90f3f1b927a67a8",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/browser-e2e-blocked.log",
           "size": 990,
-          "sha256": "69fe33f51830ff70afb60c864c708b5ab36d75da2a07e85e8946670863c325fd"
+          "sha256": "69fe33f51830ff70afb60c864c708b5ab36d75da2a07e85e8946670863c325fd",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/browser-runtime-smoke.log",
           "size": 152,
-          "sha256": "b466795fb5a5ac4d18dd9b8970a6d09b2504ede21fc344d4d86253430f3739b8"
+          "sha256": "b466795fb5a5ac4d18dd9b8970a6d09b2504ede21fc344d4d86253430f3739b8",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/runtime-tests.log",
           "size": 18127,
-          "sha256": "d432f4dabb0b58481da819ddfbd1a4edc983769cc370443f4b0e5eb4bcf2a640"
+          "sha256": "d432f4dabb0b58481da819ddfbd1a4edc983769cc370443f4b0e5eb4bcf2a640",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/runtime-typecheck.log",
           "size": 0,
-          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/service-worker-syntax.log",
           "size": 0,
-          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/studio-runtime-script-syntax.log",
           "size": 0,
-          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_LOGS/studio-ui-script-syntax.log",
           "size": 0,
-          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/RUN14_VALIDATION_REPORT.md",
@@ -4928,7 +4966,9 @@
         {
           "path": "MUNGIL-Run5/aetherfall-workspace/.grok/preview.log",
           "size": 1156,
-          "sha256": "7fc4f14ef455fd2eb0be82ed8b3977366618f05bdc92388e6732db63dec67846"
+          "sha256": "7fc4f14ef455fd2eb0be82ed8b3977366618f05bdc92388e6732db63dec67846",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "MUNGIL-Run5/aetherfall-workspace/.grok/references/browser-qa.md",
@@ -5618,7 +5658,8 @@
         {
           "path": "MUNGIL-Run5/aetherfall-workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip",
           "size": 5893,
-          "sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743"
+          "sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743",
+          "kind": "nested_archive"
         },
         {
           "path": "MUNGIL-Run5/aetherfall-workspace/attachments/atelier-1024p.png",
@@ -6763,7 +6804,8 @@
         {
           "path": "MUNGIL-Run5/mungil-editor-sidecar/baseline/mungil-ultimate-agent-kit.zip",
           "size": 18152,
-          "sha256": "d2d0a80c8edef17bbed9c914b5f8cfc9193c2539dec536094bb0c15643ed8eae"
+          "sha256": "d2d0a80c8edef17bbed9c914b5f8cfc9193c2539dec536094bb0c15643ed8eae",
+          "kind": "nested_archive"
         },
         {
           "path": "MUNGIL-Run5/mungil-editor-sidecar/baseline/source.original.html",
@@ -9129,7 +9171,9 @@
         {
           "path": "workspace/.grok/preview.log",
           "size": 1156,
-          "sha256": "7fc4f14ef455fd2eb0be82ed8b3977366618f05bdc92388e6732db63dec67846"
+          "sha256": "7fc4f14ef455fd2eb0be82ed8b3977366618f05bdc92388e6732db63dec67846",
+          "kind": "ignored_artifact",
+          "omission_reason": "repository .gitignore (*.log)"
         },
         {
           "path": "workspace/.grok/references/browser-qa.md",
@@ -9819,7 +9863,8 @@
         {
           "path": "workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip",
           "size": 5893,
-          "sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743"
+          "sha256": "6b35f6f1beaa9d3c29d964414d97e1bb6a6925139fef726901784a3efece3743",
+          "kind": "nested_archive"
         },
         {
           "path": "workspace/attachments/atelier-1024p.png",
@@ -10987,6 +11032,6 @@
     "file_bytes": 94371840,
     "files": 100000
   },
-  "total_files": 2523,
+  "total_files": 2151,
   "total_uncompressed_bytes": 184147443
 }
