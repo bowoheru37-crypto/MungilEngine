@@ -46,7 +46,7 @@ class PcmRingBufferTest {
         val first = ShortArray(3)
         assertEquals(3, ring.write(shortArrayOf(1, 2, 3)))
         assertEquals(2, ring.read(first, length = 2))
-        assertEquals(2, ring.write(shortArrayOf(4, 5, 6)))
+        assertEquals(3, ring.write(shortArrayOf(4, 5, 6)))
         val out = ShortArray(4)
         assertEquals(4, ring.read(out))
         assertTrue(out.contentEquals(shortArrayOf(3, 4, 5, 6)))
@@ -74,10 +74,15 @@ class PcmRingBufferTest {
                 var next = 0
                 val chunk = ShortArray(127)
                 while (next < total) {
-                    val count = minOf(chunk.size, total - next)
-                    for (i in 0 until count) chunk[i] = (next + i).toShort()
-                    next += ring.write(chunk, length = count)
-                    if (count > 0 && ring.availableToWrite() == 0) Thread.yield()
+                    val writable = minOf(chunk.size, total - next, ring.availableToWrite())
+                    if (writable == 0) {
+                        Thread.yield()
+                        continue
+                    }
+                    for (i in 0 until writable) chunk[i] = (next + i).toShort()
+                    val accepted = ring.write(chunk, length = writable)
+                    if (accepted != writable) throw AssertionError("SPSC producer lost writable capacity")
+                    next += accepted
                 }
             } catch (error: Throwable) {
                 failure.compareAndSet(null, error)
