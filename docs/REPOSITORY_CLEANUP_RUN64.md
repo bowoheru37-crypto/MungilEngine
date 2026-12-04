@@ -95,9 +95,9 @@ archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/brows
 archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/browser-runtime-smoke.log
 archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/runtime-tests.log
 archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/runtime-typecheck.log
-archive-import/mungil-engine-run14-final/MUNGIL-Run5/VALIDATION_LOGS/service-worker-syntax.log
-archive-import/mungil-engine-run14-final/MUNGIL-Run5/VALIDATION_LOGS/studio-runtime-script-syntax.log
-archive-import/mungil-engine-run14-final/MUNGIL-Run5/VALIDATION_LOGS/studio-ui-script-syntax.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/service-worker-syntax.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/studio-runtime-script-syntax.log
+archive-import/mungil-engine-run14-final/MUNGIL-Run5/RUN14_VALIDATION_LOGS/studio-ui-script-syntax.log
 archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/.grok/preview.log
 archive-import/mungil-engine-run14-final/MUNGIL-Run5/aetherfall-workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_Demo_Blueprint_v1.zip
 archive-import/mungil-engine-run14-final/MUNGIL-Run5/mungil-editor-sidecar/baseline/mungil-ultimate-agent-kit.zip
