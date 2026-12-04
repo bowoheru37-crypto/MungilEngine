@@ -116,3 +116,12 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 - Added JVM tests for ordering, interpolation, eviction, duplicate/malformed input, cross-entity isolation, bounded extrapolation, quaternion normalization, reset and envelope limits.
 - Scope remains **RUN86 partial**: this is a deterministic presentation/validation contract, not a completed transport, authoritative replication loop, delta codec, reliability/acknowledgement protocol, or end-to-end network integration. Those remain required before RUN86 can be marked complete.
 - New head after this slice: `7c817bfb71ae50fb09cead1f21147596c7996a5e`. CI must validate this exact head; no test result from an earlier commit is transferable.
+
+
+## RUN85 implementation update — bounded streaming scheduler (2026-12-05)
+
+- Added `BoundedAssetStreamingQueue.kt` with fixed pending/in-flight capacities, shared byte reservations, deterministic priority/FIFO scheduling, duplicate-key rejection, cancellation for queued and active work, scene-epoch invalidation, and exact-once reservation release.
+- Completion rejects actual byte counts above the request reservation; this prevents silently exceeding the scheduler's declared memory budget.
+- Added JVM tests for queue saturation, byte budgets, priority order, concurrency limits, completion/cancellation, epoch invalidation and reuse after clear.
+- Scope remains **RUN85 partial**: this schedules work but does not yet own worker threads, file/network decoding, cache eviction/content hashes, LOD selection, or incremental GL upload. Those operations must be integrated through existing storage/import/runtime boundaries and must never run on render/audio callbacks.
+- New implementation commits: `fe8d87c0`, `4869314b`, `52400742`, `f2d51a7b`. CI must validate the latest branch head.
