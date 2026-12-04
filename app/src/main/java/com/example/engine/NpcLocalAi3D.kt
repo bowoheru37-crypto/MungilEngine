@@ -55,7 +55,8 @@ data class NpcProfile3D(
     init {
         require(id.isNotBlank() && id.length <= 64)
         require(displayName.isNotBlank() && displayName.length <= 64)
-        require(role.length <= 48 && dialogueStyle.length <= 48)\n        require(listOf(id, displayName, role, dialogueStyle).none { value -> value.any { it.isISOControl() } })
+        require(role.length <= 48 && dialogueStyle.length <= 48)
+        require(listOf(id, displayName, role, dialogueStyle).none { value -> value.any { it.isISOControl() } })
         require(traits.size <= MAX_TRAITS && goals.size <= MAX_GOALS)
     }
 
@@ -349,7 +350,7 @@ object NpcDialogueContext3D {
         output.append("Traits: ").append(profile.traits.joinToString(",")).append(". Goals: ")
             .append(profile.goals.joinToString(",")).append(".\n")
         output.append("Current action: ").append(intent.action).append("; mood: ").append(intent.mood)
-            .append("; dialogue style: ").append(intent.dialogueStyle).append(".\n")
+            .append("; dialogue style: ").append(safeStyle(intent.dialogueStyle)).append(".\n")
         for (event in recentMemory.takeLast(MAX_MEMORY_ITEMS)) {
             val safeKind = safeField(event.kind, 32)
             val line = "Memory fact: kind=$safeKind, subject=${event.subjectEntity}, value=${event.value}.\n"
@@ -362,5 +363,8 @@ object NpcDialogueContext3D {
     const val MAX_MEMORY_ITEMS = 8
 
     private fun safeField(value: String, maxLength: Int): String =
-        value.filterNot { it.isISOControl() }.take(maxLength)
+        value.map { if (it.isISOControl()) ' ' else it }.joinToString("").take(maxLength)
+
+    private fun safeStyle(value: String): String =
+        if (value.length <= 48 && value.all { it.isLetterOrDigit() || it == '-' || it == '_' }) value else "neutral"
 }
