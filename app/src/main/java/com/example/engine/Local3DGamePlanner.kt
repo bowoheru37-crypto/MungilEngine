@@ -77,8 +77,15 @@ object Local3DGamePlanner {
         }
         if (spec.platformProfiles.size > supportedPlatforms.size ||
             spec.platformProfiles.keys.any { it !in supportedPlatforms || it !in spec.targetPlatforms } ||
-            spec.platformProfiles.values.any { it !in supportedProfiles }) {
-            errors.add("platformProfiles must map supported target platforms to supported profiles.")
+            spec.platformProfiles.any { (platform, profile) ->
+                profile !in supportedProfiles || when (platform) {
+                    "android" -> !profile.startsWith("android_")
+                    "web" -> !profile.startsWith("web_")
+                    "windows", "linux", "macos" -> !profile.startsWith("desktop_")
+                    else -> true
+                }
+            }) {
+            errors.add("platformProfiles must map each target platform to a compatible supported profile.")
         }
         if (spec.perspective != "3d") {
             errors.add("This planner accepts 3D projects only.")
