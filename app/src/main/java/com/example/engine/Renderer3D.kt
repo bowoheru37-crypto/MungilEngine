@@ -1,9 +1,5 @@
 package com.example.engine
 
-import kotlin.math.abs
-import kotlin.math.sqrt
-import kotlin.math.tan
-
 /** Camera state is mutable and caller-owned. Matrices are written into reusable storage. */
 class Camera3D(
     val position: Vec3f = Vec3f(0f, 0f, 5f),
@@ -19,8 +15,11 @@ class Camera3D(
     private val forward = Vec3f()
     private val right = Vec3f()
     private val correctedUp = Vec3f()
+    var isUpdated: Boolean = false
+        private set
 
     fun update(aspectRatio: Float): Boolean {
+        isUpdated = false
         if (!position.isFinite() || !target.isFinite() || !up.isFinite()) return false
         if (!Mat4f.perspective(projectionMatrix, verticalFovRadians, aspectRatio, nearPlane, farPlane)) return false
         Vec3f.subtract(target, position, forward)
@@ -39,7 +38,8 @@ class Camera3D(
         m[14] = forward.dot(position)
         m[15] = 1f
         Mat4f.multiply(viewProjectionMatrix, projectionMatrix, viewMatrix)
-        return viewMatrix.isFinite() && viewProjectionMatrix.isFinite()
+        isUpdated = viewMatrix.isFinite() && viewProjectionMatrix.isFinite()
+        return isUpdated
     }
 }
 
@@ -108,22 +108,30 @@ class Renderer3D(
 
     /** Returns false for invalid camera/frame state. Backend exceptions propagate. */
     fun render(camera: Camera3D): Boolean {
-        if (!frameOpen || !camera.viewProjectionMatrix.isFinite()) return false
-        backend.beginFrame(0f, 0f, 0f, 1f, 1f)
-        var start = 0
-        while (start < commandCount) {
-            val mesh = meshHandles[start]
-            val material = materialHandles[start]
-            var end = start + 1
-            while (end < commandCount && meshHandles[end] == mesh &&
-                materialHandles[end] == material) end++
-            backend.drawBatch(mesh, material, matrices, start * 16, end - start, camera)
-            start = end
+        if (!frameOpen || !camera.isUpdated) return false
+        var backendFrameStarted = false
+        try {
+            backend.beginFrame(0f, 0f, 0f, 1f, 1f)
+            backendFrameStarted = true
+            var start = 0
+            while (start < commandCount) {
+                val mesh = meshHandles[start]
+                val material = materialHandles[start]
+                var end = start + 1
+                while (end < commandCount && meshHandles[end] == mesh &&
+                    materialHandles[end] == material) end++
+                backend.drawBatch(mesh, material, matrices, start * 16, end - start, camera)
+                start = end
+            }
+            return true
+        } finally {
+            try {
+                if (backendFrameStarted) backend.endFrame()
+            } finally {
+                frameOpen = false
+                commandCount = 0
+            }
         }
-        backend.endFrame()
-        frameOpen = false
-        commandCount = 0
-        return true
     }
 
     fun abortFrame() {
