@@ -1,5 +1,9 @@
 package ai.mungil.engine
 
+import com.example.engine.SpatialAudioMixer
+import com.example.engine.SpatialListener
+import com.example.engine.SpatialVec3
+
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -335,6 +339,103 @@ object SoundEngine {
             "sawtooth" -> (2f * p - 1f) * 0.8f
             "triangle" -> 1f - 4f * kotlin.math.abs(p - 0.5f)
             else -> sin(p * 2f * PI.toFloat())
+        }
+    }
+
+    /**
+     * Plays bounded mono PCM as spatialized stereo audio.
+     * Spatial calculations are validated on the caller thread; PCM conversion
+     * and AudioTrack ownership run on the audio worker. The input is copied
+     * before returning so callers may safely reuse their simulation buffer.
+     */
+    fun playSpatialPcm(
+        monoPcm: ShortArray,
+        listener: SpatialListener,
+        sourcePosition: SpatialVec3,
+        sourceVelocity: SpatialVec3 = SpatialVec3(0f, 0f, 0f),
+        listenerVelocity: SpatialVec3 = SpatialVec3(0f, 0f, 0f),
+        referenceDistance: Float = 1f,
+        maxDistance: Float = 48f,
+        rolloff: Float = 1f
+    ): Boolean {
+        if (muted || suspended || monoPcm.isEmpty() || monoPcm.size > SAMPLE_RATE / 2) return false
+        val mix = SpatialAudioMixer.evaluate(
+            listener = listener,
+            sourcePosition = sourcePosition,
+            sourceVelocity = sourceVelocity,
+            listenerVelocity = listenerVelocity,
+            referenceDistance = referenceDistance,
+            maxDistance = maxDistance,
+            rolloff = rolloff
+        ) ?: return false
+        if (mix.gain <= 0f) return false
+        val pcmCopy = monoPcm.copyOf()
+        scope.launch {
+            writeSpatialPcmStatic(pcmCopy, mix.leftGain, mix.rightGain, mix.dopplerRatio)
+        }
+        return true
+    }
+
+    private fun writeSpatialPcmStatic(
+        monoPcm: ShortArray,
+        leftGain: Float,
+        rightGain: Float,
+        dopplerRatio: Float
+    ) {
+        val stereo = ShortArray(monoPcm.size * 2)
+        if (!SpatialAudioMixer.panPcmInto(monoPcm, stereo, leftGain, rightGain)) return
+        val playbackRate = (SAMPLE_RATE * dopplerRatio).toInt().coerceIn(11_025, 44_100)
+        val durationMs = (monoPcm.size * 1_000L / playbackRate) + 60L
+        val slot = voicePool.acquireVoice(System.currentTimeMillis(), durationMs)
+        if (slot < 0) return
+        var track: AudioTrack? = null
+        try {
+            track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                        .build()
+                )
+                .setBufferSizeInBytes(stereo.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                track.release()
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
+            track.setPlaybackRate(playbackRate)
+            val written = track.write(stereo, 0, stereo.size)
+            if (written != stereo.size) {
+                track.release()
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
+            track.play()
+            val activeTrack = track
+            scope.launch {
+                delay(durationMs)
+                try {
+                    activeTrack.stop()
+                    activeTrack.release()
+                } catch (_: Throwable) {
+                } finally {
+                    voicePool.releaseVoice(slot)
+                }
+            }
+        } catch (_: Throwable) {
+            try { track?.release() } catch (_: Throwable) {}
+            voicePool.releaseVoice(slot)
         }
     }
 
