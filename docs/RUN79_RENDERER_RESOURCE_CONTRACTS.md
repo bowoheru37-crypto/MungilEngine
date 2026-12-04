@@ -83,3 +83,7 @@ Keep existing `Renderer3D` constructors and submit overloads compatible. Do not 
 ## 7. Exit criteria
 
 RUN79 is complete only when the backend-neutral contracts and tests are implemented, reviewed and merged. RUN80 then implements the first GLES3 vertical slice: context ownership, buffer/texture resource operations, explicit GL state and a minimal indexed-mesh draw path. WebGL2 follows as an independent browser adapter after the native contract stabilizes.
+
+## 3.5 Implemented bounded graphics-thread command delivery (branch update)
+
+`RenderCommandQueue` now provides a fixed-capacity, non-blocking producer queue for CREATE/UPDATE/RELEASE/RESTORE control-plane commands. It binds a single consumer thread, enforces per-drain command budgets, preserves FIFO order, rejects malformed/stale-generation metadata, and supports deterministic close-and-clear shutdown. Queue saturation is explicit (`offer` returns false); producers must retain/retry or degrade work outside the frame loop rather than block the graphics thread. JVM tests cover capacity, FIFO, drain budgets, invalid commands and shutdown. This queue is a transport contract only: concrete GLES3 resource creation remains RUN80 work.
