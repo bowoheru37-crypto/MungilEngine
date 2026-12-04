@@ -53,7 +53,8 @@ class GameDevKnowledgePack3DTest {
         val behavior = ai.retrieve("NPC behavior utility AI decision scheduler", 10)
         assertTrue(behavior.any { it.record.id == "npc-architecture" || it.record.id == "skill-npc-behavior" })
     }
-\n    @Test fun explicitKnowledgeIndexRemainsSupported() {
+
+    @Test fun explicitKnowledgeIndexRemainsSupported() {
         val custom = KnowledgeRecord(
             id = "custom-test",
             domain = "test",
