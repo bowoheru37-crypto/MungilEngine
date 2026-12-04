@@ -44,6 +44,7 @@ gradle :app:testDebugUnitTest
 - [Unified engine migration and archive retirement gates](docs/UNIFIED_ENGINE_MIGRATION_AND_ARCHIVE_RETIREMENT.md)
 - [RUN57 audio runtime remediation](docs/RUN57_AUDIO_RUNTIME_REMEDIATION.md)
 - [RUN58 audio tracker cadence correction](docs/RUN58_AUDIO_TRACKER_CADENCE.md)
+- [RUN59 persistent audio mixer plan](docs/RUN59_AUDIO_MIXER_PLAN.md)
 - [RUN61 engine foundation research and hardening](docs/RUN61_ENGINE_FOUNDATION_RESEARCH_AND_HARDENING.md)
 - [RUN62 Android canonical engine package remediation](docs/RUN62_ANDROID_CANONICAL_ENGINE_PACKAGE_REMEDIATION.md)
 - [RUN63 portable core parser fuzz hardening](docs/RUN63_PORTABLE_CORE_FUZZ_HARDENING.md)
