@@ -16,7 +16,7 @@ class SnapshotPacketCodecTest {
 
     @Test
     fun roundTripsVersionedPacketIntoCallerOwnedArray() {
-        val source = arrayOf(snapshot(11L, 100L, 1.5f), snapshot(12L, 101L, -2f))
+        val source = arrayOf<EntityStateSnapshot?>(snapshot(11L, 100L, 1.5f), snapshot(12L, 101L, -2f))
         val packet = ByteArray(SnapshotPacketCodec.encodedSize(2)!!)
         assertEquals(packet.size, SnapshotPacketCodec.encodeInto(source, 2, 77L, packet))
         val destination = arrayOfNulls<EntityStateSnapshot>(4)
@@ -31,7 +31,7 @@ class SnapshotPacketCodecTest {
     @Test
     fun rejectsBadMagicVersionLengthAndNegativeSequence() {
         val valid = ByteArray(SnapshotPacketCodec.encodedSize(1)!!)
-        assertEquals(valid.size, SnapshotPacketCodec.encodeInto(arrayOf(snapshot(1L, 1L, 0f)), 1, 1L, valid))
+        assertEquals(valid.size, SnapshotPacketCodec.encodeInto(arrayOf<EntityStateSnapshot?>(snapshot(1L, 1L, 0f)), 1, 1L, valid))
         val destination = arrayOfNulls<EntityStateSnapshot>(1)
 
         val badMagic = valid.copyOf().also { it[0] = 0 }
@@ -57,7 +57,7 @@ class SnapshotPacketCodecTest {
         val invalid = arrayOf(snapshot(3L, 4L, Float.NaN))
         assertNull(SnapshotPacketCodec.encodeInto(invalid, 1, 1L, ByteArray(128)))
 
-        val valid = arrayOf(snapshot(3L, 4L, 1f))
+        val valid = arrayOf<EntityStateSnapshot?>(snapshot(3L, 4L, 1f))
         val packet = ByteArray(SnapshotPacketCodec.encodedSize(1)!!)
         assertTrue(SnapshotPacketCodec.encodeInto(valid, 1, 1L, packet) != null)
         assertNull(SnapshotPacketCodec.decodeInto(packet, emptyArray()))
@@ -68,7 +68,7 @@ class SnapshotPacketCodecTest {
     fun invalidDecodeDoesNotMutateDestination() {
         val destination = arrayOf<EntityStateSnapshot?>(snapshot(90L, 9L, 9f))
         val invalid = ByteArray(SnapshotPacketCodec.encodedSize(1)!!)
-        SnapshotPacketCodec.encodeInto(arrayOf(snapshot(1L, 1L, 1f)), 1, 1L, invalid)
+        SnapshotPacketCodec.encodeInto(arrayOf<EntityStateSnapshot?>(snapshot(1L, 1L, 1f)), 1, 1L, invalid)
         invalid[32] = 0; invalid[33] = 0; invalid[34] = 0x80.toByte(); invalid[35] = 0x7f // +Infinity
         assertNull(SnapshotPacketCodec.decodeInto(invalid, destination))
         assertEquals(snapshot(90L, 9L, 9f), destination[0])
