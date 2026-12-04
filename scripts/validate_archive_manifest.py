@@ -32,8 +32,18 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
     size_mismatches: list[dict] = []
     hash_mismatches: list[str] = []
     missing: list[dict] = []
+    symlink_paths: list[str] = []
+    archive_file_count_mismatches: list[dict] = []
 
     for archive in manifest.get("archives", []):
+        archive_entries = archive.get("entries", [])
+        declared_archive_files = archive.get("files")
+        if isinstance(declared_archive_files, int) and declared_archive_files != len(archive_entries):
+            archive_file_count_mismatches.append({
+                "archive": archive.get("archive"),
+                "declared": declared_archive_files,
+                "entry_count": len(archive_entries),
+            })
         output_dir = PurePosixPath(str(archive.get("output_dir", "")))
         if output_dir.is_absolute() or ".." in output_dir.parts or not output_dir.parts or output_dir.parts[0] != "archive-import" or ":" in output_dir.parts[0]:
             invalid_paths.append(str(output_dir))
@@ -53,6 +63,12 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
                 invalid_hashes.append(full)
 
     actual_root = root / "archive-import"
+    if actual_root.exists():
+        symlink_paths = sorted(
+            path.relative_to(root).as_posix()
+            for path in actual_root.rglob("*")
+            if path.is_symlink()
+        )
     actual = {
         path.relative_to(root).as_posix(): path
         for path in actual_root.rglob("*")
@@ -95,6 +111,8 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
         "checkout_bytes": sum(p.stat().st_size for p in actual.values()),
         "missing": missing,
         "extra_paths": extras,
+        "symlink_paths": symlink_paths,
+        "archive_file_count_mismatches": archive_file_count_mismatches,
         "duplicate_manifest_paths": sorted(set(duplicate_paths)),
         "invalid_paths": sorted(set(invalid_paths)),
         "invalid_hashes": sorted(set(invalid_hashes)),
@@ -105,8 +123,9 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
 
 def has_errors(report: dict) -> bool:
     return any(report[key] for key in (
-        "missing", "extra_paths", "duplicate_manifest_paths", "invalid_paths",
-        "invalid_hashes", "size_mismatches", "hash_mismatches"
+        "missing", "extra_paths", "symlink_paths", "archive_file_count_mismatches",
+        "duplicate_manifest_paths", "invalid_paths", "invalid_hashes",
+        "size_mismatches", "hash_mismatches"
     )) or report["sum_archive_file_counts"] != report["manifest_entry_count"] or report["declared_total_files"] != report["manifest_entry_count"] or report["declared_total_bytes"] != report["sum_entry_bytes"]
 
 
