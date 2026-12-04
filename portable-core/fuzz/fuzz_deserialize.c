@@ -1,5 +1,6 @@
 #include "mungil/mungil.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static void fuzz_fail(void) {
