@@ -91,3 +91,32 @@ At audit time, mainline already includes the archive audit/contract work and RUN
 - No archive deletion or runtime replacement was performed.
 
 **Next safe implementation slice:** build and benchmark the existing portable C99 core as an isolated WASM module behind a versioned JS ABI, then integrate it into the separate PWA shell only after browser and low-end-device regression gates pass.
+
+
+## 8. Implementation update — isolated WASM adapter
+
+The first isolated WASM adapter is now implemented on this branch. It compiles only the existing portable C99 core and `wasm_bridge.c`; it does not compile or copy the Godot engine.
+
+- Emscripten target is opt-in via `MUNGIL_BUILD_WASM`.
+- Versioned C ABI keeps the world pointer opaque and exposes bounded world/entity operations.
+- JavaScript facade owns allocations and has idempotent disposal.
+- World save/load is exposed through bounded buffers.
+- CI built the module and passed the Node smoke test on commit `ec2558620c060c28e8480169372a1da0619898a9`.
+- GCC and Clang Portable Core CI passed on that commit.
+- Android CI failed on that commit with Kotlin compile errors that are also present on its base commit `087a37981f6b5acc4a9aee5939205d6d953ff157`; the failing Kotlin files have identical blob hashes on main and the WASM branch. The failure is a pre-existing mainline regression and must be repaired separately.
+
+## 9. Save format hardening
+
+A review of the sparse v1 save format found an entity-handle ABA defect: inactive entity generation counters were not serialized. Deserialization reset inactive slots to generation 1, allowing a stale handle to become valid after slot reuse.
+
+The branch now changes the world save format to v2:
+- Full fixed slot table is serialized, including inactive generations.
+- Slot indices must be unique and in range; generations must be nonzero.
+- Active flags are validated; inactive records must contain zero position and velocity.
+- Full payload and CRC are checked before world mutation.
+- Version-1 sparse saves are rejected, not silently migrated.
+- A regression test verifies stale handles remain invalid after save/load and slot reuse.
+
+See `docs/RUN61_ENGINE_FOUNDATION_RESEARCH_AND_HARDENING.md` for the architecture decisions, reference research, performance budgets and next implementation gates.
+
+**Current branch state:** save-v2 changes and the RUN61 research document have been committed after the last successful CI result. New CI runs are required for the latest branch head. PR #50 remains draft and must not be merged until the new GCC, Clang and WASM checks pass and the Android baseline regression is explicitly dispositioned.
