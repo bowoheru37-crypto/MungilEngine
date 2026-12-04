@@ -58,6 +58,49 @@ class NpcLocalAi3DTest {
         assertEquals(3, help?.targetEntity)
     }
 
+    @Test fun specialTraitsDriveScavengingTrackingStealthAndHazardAvoidance() {
+        val scavenger = NpcAgent3D(profile(traits = setOf(NpcTrait3D.SCAVENGER)))
+        assertEquals(
+            NpcAction3D.SCAVENGE,
+            scavenger.decide(
+                NpcPerception3D(selfEntity = 1, hasValuableLoot = true, lootEntity = 8),
+                0, true
+            )?.action
+        )
+        val tracker = NpcAgent3D(profile(traits = setOf(NpcTrait3D.TRACKER)))
+        assertEquals(
+            NpcAction3D.TRACK,
+            tracker.decide(
+                NpcPerception3D(selfEntity = 1, hasFreshTrack = true, trackEntity = 9),
+                0, true
+            )?.action
+        )
+        val stealth = NpcAgent3D(profile(traits = setOf(NpcTrait3D.STEALTHY)))
+        assertEquals(
+            NpcAction3D.STEALTH_APPROACH,
+            stealth.decide(
+                NpcPerception3D(selfEntity = 1, enemyEntity = 3, enemyDistance = 4f),
+                0, true
+            )?.action
+        )
+        val photoSensitive = NpcAgent3D(profile(traits = setOf(NpcTrait3D.PHOTOPHOBIC)))
+        assertEquals(
+            NpcAction3D.SEEK_SHADE,
+            photoSensitive.decide(
+                NpcPerception3D(selfEntity = 1, isInBrightLight = true),
+                0, true
+            )?.action
+        )
+        val fireSafe = NpcAgent3D(profile(traits = setOf(NpcTrait3D.FIRE_RESISTANT)))
+        assertNotEquals(
+            NpcAction3D.FLEE,
+            fireSafe.decide(
+                NpcPerception3D(selfEntity = 1, isNearFire = true, fireThreat = 90),
+                0, true
+            )?.action
+        )
+    }
+
     @Test fun decisionsAreThrottledAndStableBetweenIntervals() {
         val agent = NpcAgent3D(profile())
         val view = NpcPerception3D(selfEntity = 1, playerEntity = 2, playerDistance = 2f, playerRequestedTalk = true)
