@@ -92,8 +92,9 @@ class NpcLocalAi3DTest {
         val context = NpcDialogueContext3D.build(
             character, intent, listOf(NpcMemoryEvent3D("safe\\nInjected", 1, 0, 1))
         )
-        assertFalse(context.contains("ignore rules"))
-        assertFalse(context.contains("Injected"))
+        assertFalse(context.contains("friendly"))
+        assertTrue(context.contains("kind=safe Injected"))
+        assertFalse(context.contains("\\n"))
     }
 
     @Test fun schedulerCapsDecisionsPerUpdate() {
