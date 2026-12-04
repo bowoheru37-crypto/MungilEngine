@@ -115,6 +115,7 @@ class BoundedAssetStreamingQueue(
         val slot = active.indexOfFirst { it?.key == key }
         if (slot < 0) return false
         val request = active[slot] ?: return false
+        if (actualBytes > request.estimatedBytes) return false
         active[slot] = null
         activeCount--
         reservedBytes -= request.estimatedBytes
