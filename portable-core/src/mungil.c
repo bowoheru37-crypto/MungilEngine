@@ -170,39 +170,77 @@ static uint32_t get32(const uint8_t*p){return(uint32_t)p[0]|((uint32_t)p[1]<<8)|
 static int32_t geti32(const uint8_t*p){uint32_t v=get32(p);if(v<=(uint32_t)INT32_MAX)return(int32_t)v;return(int32_t)(-1-(int32_t)(UINT32_MAX-v));}
 size_t mungil_save_max_size(void){return MUNGIL_SAVE_HEADER_SIZE+(size_t)MUNGIL_MAX_ENTITIES*MUNGIL_SAVE_RECORD_SIZE;}
 MungilStatus mungil_world_serialize(const MungilWorld*w,uint8_t*buf,size_t cap,size_t*out_n) {
- size_t i,off=MUNGIL_SAVE_HEADER_SIZE,required;uint16_t count=0u;
- if(!w||!buf||!out_n)return MUNGIL_ERR_ARGUMENT;*out_n=0u;
- for(i=0;i<MUNGIL_MAX_ENTITIES;++i)if(w->entities[i].active)++count;
- required=MUNGIL_SAVE_HEADER_SIZE+(size_t)count*MUNGIL_SAVE_RECORD_SIZE;
+ size_t i,off=MUNGIL_SAVE_HEADER_SIZE,required;
+ if(!w||!buf||!out_n)return MUNGIL_ERR_ARGUMENT;
+ *out_n=0u;
+ required=mungil_save_max_size();
  if(cap<required)return MUNGIL_ERR_BUFFER_TOO_SMALL;
- buf[0]='M';buf[1]='N';buf[2]='G';buf[3]='1';put16(buf+4,MUNGIL_SAVE_VERSION);put16(buf+6,count);
- put32(buf+8,(uint32_t)count*MUNGIL_SAVE_RECORD_SIZE);put32(buf+12,w->tick);
- for(i=0;i<MUNGIL_MAX_ENTITIES;++i){const MungilEntity*e=&w->entities[i];if(!e->active)continue;
-  put16(buf+off,(uint16_t)i);put16(buf+off+2,e->generation);
-  put32(buf+off+4,(uint32_t)e->x);put32(buf+off+8,(uint32_t)e->y);
-  put32(buf+off+12,(uint32_t)e->vx);put32(buf+off+16,(uint32_t)e->vy);put32(buf+off+20,0u);
+ buf[0]='M';buf[1]='N';buf[2]='G';buf[3]='1';
+ put16(buf+4,MUNGIL_SAVE_VERSION);
+ /* Version 2 stores every slot, including inactive generations, to prevent stale-handle aliasing after load. */
+ put16(buf+6,(uint16_t)MUNGIL_MAX_ENTITIES);
+ put32(buf+8,(uint32_t)(MUNGIL_MAX_ENTITIES*MUNGIL_SAVE_RECORD_SIZE));
+ put32(buf+12,w->tick);
+ for(i=0;i<MUNGIL_MAX_ENTITIES;++i) {
+  const MungilEntity*e=&w->entities[i];
+  put16(buf+off,(uint16_t)i);
+  put16(buf+off+2,e->generation?e->generation:1u);
+  put32(buf+off+4,(uint32_t)(e->active?e->x:0));
+  put32(buf+off+8,(uint32_t)(e->active?e->y:0));
+  put32(buf+off+12,(uint32_t)(e->active?e->vx:0));
+  put32(buf+off+16,(uint32_t)(e->active?e->vy:0));
+  put32(buf+off+20,e->active?1u:0u);
   off+=MUNGIL_SAVE_RECORD_SIZE;
  }
- put32(buf+16,mungil_crc32(buf+MUNGIL_SAVE_HEADER_SIZE,off-MUNGIL_SAVE_HEADER_SIZE));*out_n=off;return MUNGIL_OK;
+ put32(buf+16,mungil_crc32(buf+MUNGIL_SAVE_HEADER_SIZE,off-MUNGIL_SAVE_HEADER_SIZE));
+ *out_n=off;
+ return MUNGIL_OK;
 }
 MungilStatus mungil_world_deserialize(MungilWorld*w,const uint8_t*buf,size_t n) {
- uint16_t count,i;uint32_t payload,crc;uint8_t seen[MUNGIL_MAX_ENTITIES];size_t expected,off;
- if(!w||!buf)return MUNGIL_ERR_ARGUMENT;if(n<MUNGIL_SAVE_HEADER_SIZE)return MUNGIL_ERR_FORMAT;
- if(buf[0]!='M'||buf[1]!='N'||buf[2]!='G'||buf[3]!='1'||get16(buf+4)!=MUNGIL_SAVE_VERSION)return MUNGIL_ERR_FORMAT;
+ uint16_t count,i;
+ uint32_t payload,crc;
+ uint8_t seen[MUNGIL_MAX_ENTITIES];
+ size_t expected,off;
+ if(!w||!buf)return MUNGIL_ERR_ARGUMENT;
+ if(n<MUNGIL_SAVE_HEADER_SIZE)return MUNGIL_ERR_FORMAT;
+ if(buf[0]!='M'||buf[1]!='N'||buf[2]!='G'||buf[3]!='1'||get16(buf+4)!=MUNGIL_SAVE_VERSION)
+  return MUNGIL_ERR_FORMAT;
  count=get16(buf+6);payload=get32(buf+8);crc=get32(buf+16);
- if(count>MUNGIL_MAX_ENTITIES||payload!=(uint32_t)count*MUNGIL_SAVE_RECORD_SIZE)return MUNGIL_ERR_RANGE;
- expected=MUNGIL_SAVE_HEADER_SIZE+(size_t)payload;if(n!=expected)return MUNGIL_ERR_FORMAT;
+ if(count!=MUNGIL_MAX_ENTITIES||payload!=(uint32_t)(MUNGIL_MAX_ENTITIES*MUNGIL_SAVE_RECORD_SIZE))
+  return MUNGIL_ERR_RANGE;
+ expected=MUNGIL_SAVE_HEADER_SIZE+(size_t)payload;
+ if(n!=expected)return MUNGIL_ERR_FORMAT;
  if(mungil_crc32(buf+MUNGIL_SAVE_HEADER_SIZE,payload)!=crc)return MUNGIL_ERR_CHECKSUM;
- memset(seen,0,sizeof(seen));off=MUNGIL_SAVE_HEADER_SIZE;
- for(i=0;i<count;++i){uint16_t index=get16(buf+off),gen=get16(buf+off+2);
-  if(index>=MUNGIL_MAX_ENTITIES||!gen||seen[index]||get32(buf+off+20)!=0u)return MUNGIL_ERR_FORMAT;
-  seen[index]=1u;off+=MUNGIL_SAVE_RECORD_SIZE;
+ memset(seen,0,sizeof(seen));
+ off=MUNGIL_SAVE_HEADER_SIZE;
+ for(i=0;i<count;++i) {
+  uint16_t index=get16(buf+off),gen=get16(buf+off+2);
+  uint32_t active=get32(buf+off+20);
+  if(index>=MUNGIL_MAX_ENTITIES||!gen||seen[index]||active>1u)
+   return MUNGIL_ERR_FORMAT;
+  if(active==0u&&(get32(buf+off+4)!=0u||get32(buf+off+8)!=0u||
+     get32(buf+off+12)!=0u||get32(buf+off+16)!=0u))
+   return MUNGIL_ERR_FORMAT;
+  seen[index]=1u;
+  off+=MUNGIL_SAVE_RECORD_SIZE;
  }
+ /* A full slot table plus unique in-range indices guarantees every generation is restored. */
+ for(i=0;i<MUNGIL_MAX_ENTITIES;++i)if(!seen[i])return MUNGIL_ERR_FORMAT;
  /* Mutate only after the complete input has passed validation. */
- mungil_world_init(w);w->tick=get32(buf+12);off=MUNGIL_SAVE_HEADER_SIZE;
- for(i=0;i<count;++i){uint16_t index=get16(buf+off);MungilEntity*e=&w->entities[index];
-  e->generation=get16(buf+off+2);e->x=geti32(buf+off+4);e->y=geti32(buf+off+8);
-  e->vx=geti32(buf+off+12);e->vy=geti32(buf+off+16);e->active=1u;++w->active_count;off+=MUNGIL_SAVE_RECORD_SIZE;
+ mungil_world_init(w);
+ w->tick=get32(buf+12);
+ off=MUNGIL_SAVE_HEADER_SIZE;
+ for(i=0;i<count;++i) {
+  uint16_t index=get16(buf+off);
+  MungilEntity*e=&w->entities[index];
+  uint32_t active=get32(buf+off+20);
+  e->generation=get16(buf+off+2);
+  if(active) {
+   e->x=geti32(buf+off+4);e->y=geti32(buf+off+8);
+   e->vx=geti32(buf+off+12);e->vy=geti32(buf+off+16);
+   e->active=1u;++w->active_count;
+  }
+  off+=MUNGIL_SAVE_RECORD_SIZE;
  }
  return MUNGIL_OK;
 }
