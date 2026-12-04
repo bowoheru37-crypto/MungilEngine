@@ -23,6 +23,7 @@ class Gles3SnapshotSceneRenderer(
     private var backend: Gles3RenderBackend? = null
     private var renderer: Renderer3D? = null
     private var quadHandle = 0
+    private var ellipseHandle = 0
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var hasFrame = false
@@ -44,6 +45,27 @@ class Gles3SnapshotSceneRenderer(
             shortArrayOf(0, 1, 2, 0, 2, 3)
         ) ?: error("Unable to upload snapshot quad mesh.")
 
+        val ellipseVertices = FloatArray(39)
+        for (i in 0 until 12) {
+            val angle = (i.toFloat() / 12f) * (2f * Math.PI.toFloat())
+            val offset = (i + 1) * 3
+            ellipseVertices[offset] = kotlin.math.cos(angle) * 0.5f
+            ellipseVertices[offset + 1] = kotlin.math.sin(angle) * 0.5f
+            ellipseVertices[offset + 2] = 0f
+        }
+        val ellipseIndices = ShortArray(36)
+        for (i in 0 until 12) {
+            val offset = i * 3
+            ellipseIndices[offset] = 0
+            ellipseIndices[offset + 1] = (i + 1).toShort()
+            ellipseIndices[offset + 2] = ((i + 1) % 12 + 1).toShort()
+        }
+        val ellipse = backend.uploadPositionMesh(ellipseVertices, ellipseIndices)
+            ?: run {
+                backend.releaseMesh(quad)
+                error("Unable to upload snapshot ellipse mesh.")
+            }
+
         var created = 0
         try {
             for (i in palette.indices) {
@@ -54,12 +76,14 @@ class Gles3SnapshotSceneRenderer(
             }
             this.backend = backend
             quadHandle = quad
+            ellipseHandle = ellipse
             renderer = Renderer3D(backend, snapshots.capacity)
         } catch (failure: Exception) {
             for (i in 0 until created) {
                 backend.releaseMaterial(materialHandles[i])
                 materialHandles[i] = 0
             }
+            backend.releaseMesh(ellipse)
             backend.releaseMesh(quad)
             throw failure
         }
@@ -96,7 +120,12 @@ class Gles3SnapshotSceneRenderer(
                 position.set(frame.positions[p], worldHeight - frame.positions[p + 1], frame.positions[p + 2])
                 scale.set(frame.scales[p], frame.scales[p + 1], frame.scales[p + 2])
                 if (!Mat4f.fromTransform(model, position, rotation, scale)) continue
-                activeRenderer.submit(quadHandle, materialHandles[material], model)
+                val mesh = if (frame.kinds[i] == Gles3FrameSnapshotBuffer.KIND_ELLIPSE) {
+                    ellipseHandle
+                } else {
+                    quadHandle
+                }
+                activeRenderer.submit(mesh, materialHandles[material], model)
             }
             activeRenderer.render(camera)
         } catch (failure: Exception) {
@@ -110,6 +139,7 @@ class Gles3SnapshotSceneRenderer(
         backend = null
         renderer = null
         quadHandle = 0
+        ellipseHandle = 0
         materialHandles.fill(0)
     }
 
