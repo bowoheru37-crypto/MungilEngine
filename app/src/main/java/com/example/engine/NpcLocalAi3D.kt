@@ -217,7 +217,7 @@ class NpcAgent3D(
                     (35 + p.caution / 2 + (100 - perception.healthPercent) / 2).coerceIn(0, 100),
                     "defensive-response")
                 if (attack < 35 || NpcTrait3D.COWARD in traits) {
-                    add(NpcAction3D.FLEE, profile.homeAnchor, 75 - p.bravery / 3, "threat-avoidance")
+                    add(NpcAction3D.FLEE, profile.homeAnchor, 75 + p.caution / 3 - p.bravery / 4, "threat-avoidance")
                 }
             }
             if (perception.playerRequestedHelp && perception.allyEntity >= 0) {
