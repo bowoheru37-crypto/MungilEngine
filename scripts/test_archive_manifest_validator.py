@@ -108,6 +108,7 @@ class ArchiveManifestAuditTest(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             report = audit(root)
             self.assertNotIn("archive-import/demo/nested.zip", [x["path"] for x in report["missing"]])
+            self.assertEqual(report["intentional_omissions"][0]["kind"], "nested_archive")
 
     def test_ignored_log_requires_explicit_reason(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -124,6 +125,7 @@ class ArchiveManifestAuditTest(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             report = audit(root)
             self.assertFalse(report["missing"])
+            self.assertEqual(report["intentional_omissions"][0]["kind"], "ignored_artifact")
 
     def test_hash_mismatch_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
