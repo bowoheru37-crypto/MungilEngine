@@ -32,6 +32,7 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
     size_mismatches: list[dict] = []
     hash_mismatches: list[str] = []
     missing: list[dict] = []
+    intentional_omissions: list[dict] = []
     symlink_paths: list[str] = []
     archive_file_count_mismatches: list[dict] = []
 
@@ -85,10 +86,12 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
                 child = next((a for a in manifest.get("archives", [])
                               if a.get("archive") == relative), None)
                 if child and str(child.get("archive_sha256", "")).lower() == str(entry.get("sha256", "")).lower():
+                    intentional_omissions.append({"path": relative, "kind": "nested_archive", "child_archive": child.get("archive")})
                     continue
             # Logs are intentionally excluded by the repository-wide *.log rule;
             # preserve their hashes/sizes in the manifest as provenance metadata.
             if entry.get("kind") == "ignored_artifact" and entry.get("omission_reason") == "repository .gitignore (*.log)":
+                intentional_omissions.append({"path": relative, "kind": "ignored_artifact", "reason": entry.get("omission_reason")})
                 continue
             missing.append({"path": relative, "size": entry.get("size"), "archive": next(
                 (a.get("archive") for a in manifest.get("archives", [])
@@ -122,6 +125,7 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
         "checkout_file_count": len(actual),
         "checkout_bytes": sum(p.stat().st_size for p in actual.values()),
         "missing": missing,
+        "intentional_omissions": intentional_omissions,
         "extra_paths": extras,
         "symlink_paths": symlink_paths,
         "archive_file_count_mismatches": archive_file_count_mismatches,
