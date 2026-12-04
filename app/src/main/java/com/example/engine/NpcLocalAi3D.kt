@@ -100,7 +100,8 @@ data class NpcPerception3D(
         require(selfEntity >= 0)
         require(playerDistance >= 0f && !playerDistance.isNaN())
         require(enemyDistance >= 0f && !enemyDistance.isNaN())
-        require(allyHealthPercent in 0..100 && enemyThreat in 0..100)\n        require(fireThreat in 0..100 && waterThreat in 0..100)
+        require(allyHealthPercent in 0..100 && enemyThreat in 0..100)
+        require(fireThreat in 0..100 && waterThreat in 0..100)
         require(healthPercent in 0..100 && staminaPercent in 0..100)
     }
 }
@@ -221,7 +222,8 @@ class NpcAgent3D(
             }
             if (perception.playerRequestedHelp && perception.allyEntity >= 0) {
                 add(NpcAction3D.HELP, perception.allyEntity,
-                    (55 + p.loyalty / 3 + (if (NpcTrait3D.MEDIC in traits) 25 else 0) -\n                        (if (NpcTrait3D.LONE_WOLF in traits) 20 else 0)).coerceAtMost(100),
+                    (55 + p.loyalty / 3 + (if (NpcTrait3D.MEDIC in traits) 25 else 0) -
+                        (if (NpcTrait3D.LONE_WOLF in traits) 20 else 0)).coerceAtMost(100),
                     "help-request")
             }
             if (playerNear && perception.playerRequestedTrade && NpcTrait3D.MERCHANT in traits) {
