@@ -137,9 +137,8 @@ export class MungilWasmRuntime {
     if (!(data instanceof Uint8Array)) {
       throw new TypeError("Save data must be a Uint8Array");
     }
-    if (data.byteLength < 20 || data.byteLength > this.saveCapacity) {
-      return MUNGIL_STATUS.RANGE;
-    }
+    if (data.byteLength < 20) return MUNGIL_STATUS.FORMAT;
+    if (data.byteLength > this.saveCapacity) return MUNGIL_STATUS.RANGE;
     const m = this.module;
     m.HEAPU8.set(data, this.saveBuffer);
     return m._mungil_wasm_world_deserialize(this.world, this.saveBuffer, data.byteLength);
