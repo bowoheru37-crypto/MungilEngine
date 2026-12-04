@@ -69,3 +69,12 @@ The GitHub Actions workflow runs both targets with AddressSanitizer and Undefine
 - A bounded CI fuzz run is not proof of parser correctness or exhaustive coverage.
 - The initial targets cover save deserialization and RLE only; project JSON, archive extraction, scene graph import and Android SAF import need their own parser-specific fuzz targets.
 - No archive-import deletion or source retirement is part of this work.
+
+## Tooling references
+
+- LLVM libFuzzer: https://llvm.org/docs/LibFuzzer.html
+- Clang AddressSanitizer: https://clang.llvm.org/docs/AddressSanitizer.html
+- Clang UndefinedBehaviorSanitizer: https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html
+- LLVM sanitizer coverage instrumentation: https://clang.llvm.org/docs/SanitizerCoverage.html
+- OWASP File Upload Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+- OWASP Path Traversal testing guidance: https://owasp.org/www-community/attacks/Path_Traversal
