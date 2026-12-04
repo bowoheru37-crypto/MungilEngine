@@ -1,5 +1,5 @@
 /**
- * Small, allocation-bounded JavaScript facade for the MUNGIL WASM core.
+ * Allocation-bounded JavaScript facade for the MUNGIL WASM core.
  * Pass an initialized Emscripten module instance. This file has no DOM dependency.
  */
 function toI32(value, label) {
@@ -18,18 +18,18 @@ function toHandle(value) {
 
 export class MungilWasmRuntime {
   constructor(module) {
-    if (!module ||
-        typeof module._mungil_wasm_abi_version !== "function" ||
-        typeof module._mungil_wasm_world_create !== "function" ||
-        typeof module._mungil_wasm_world_destroy !== "function" ||
-        typeof module._mungil_wasm_world_spawn !== "function" ||
-        typeof module._mungil_wasm_world_destroy_entity !== "function" ||
-        typeof module._mungil_wasm_world_set_velocity !== "function" ||
-        typeof module._mungil_wasm_world_step !== "function" ||
-        typeof module._mungil_wasm_world_read !== "function" ||
-        typeof module._malloc !== "function" || typeof module._free !== "function" ||
+    const required = [
+      "_mungil_wasm_abi_version", "_mungil_wasm_save_max_size",
+      "_mungil_wasm_world_create", "_mungil_wasm_world_destroy",
+      "_mungil_wasm_world_spawn", "_mungil_wasm_world_destroy_entity",
+      "_mungil_wasm_world_set_velocity", "_mungil_wasm_world_step",
+      "_mungil_wasm_world_read", "_mungil_wasm_world_serialize",
+      "_mungil_wasm_world_deserialize", "_malloc", "_free"
+    ];
+    if (!module || required.some(name => typeof module[name] !== "function") ||
         !(module.HEAP32 instanceof Int32Array) ||
-        !(module.HEAPU32 instanceof Uint32Array)) {
+        !(module.HEAPU32 instanceof Uint32Array) ||
+        !(module.HEAPU8 instanceof Uint8Array)) {
       throw new TypeError("A compatible MUNGIL WASM module is required");
     }
     if (module._mungil_wasm_abi_version() !== 1) {
@@ -43,6 +43,17 @@ export class MungilWasmRuntime {
       module._mungil_wasm_world_destroy(this.world);
       this.world = 0;
       throw new Error("Unable to allocate WASM read buffer");
+    }
+    this.saveCapacity = module._mungil_wasm_save_max_size();
+    this.saveBuffer = module._malloc(this.saveCapacity);
+    if (!this.saveCapacity || !this.saveBuffer) {
+      if (this.saveBuffer) module._free(this.saveBuffer);
+      module._free(this.scratch);
+      module._mungil_wasm_world_destroy(this.world);
+      this.saveBuffer = 0;
+      this.scratch = 0;
+      this.world = 0;
+      throw new Error("Unable to allocate bounded WASM save buffer");
     }
     this.disposed = false;
   }
@@ -95,11 +106,41 @@ export class MungilWasmRuntime {
     };
   }
 
+  serialize() {
+    this.assertActive();
+    const m = this.module;
+    const sizePointer = this.scratch;
+    const status = m._mungil_wasm_world_serialize(
+      this.world, this.saveBuffer, this.saveCapacity, sizePointer
+    );
+    if (status !== 0) return { status, data: null };
+    const size = m.HEAPU32[sizePointer >>> 2];
+    if (size > this.saveCapacity) {
+      throw new Error("WASM core returned an invalid save size");
+    }
+    return { status: 0, data: m.HEAPU8.slice(this.saveBuffer, this.saveBuffer + size) };
+  }
+
+  deserialize(data) {
+    this.assertActive();
+    if (!(data instanceof Uint8Array)) {
+      throw new TypeError("Save data must be a Uint8Array");
+    }
+    if (data.byteLength < 20 || data.byteLength > this.saveCapacity) {
+      return 7; // MUNGIL_ERR_RANGE / malformed size is rejected before core mutation.
+    }
+    const m = this.module;
+    m.HEAPU8.set(data, this.saveBuffer);
+    return m._mungil_wasm_world_deserialize(this.world, this.saveBuffer, data.byteLength);
+  }
+
   dispose() {
     if (this.disposed) return;
     const m = this.module;
+    m._free(this.saveBuffer);
     m._free(this.scratch);
     m._mungil_wasm_world_destroy(this.world);
+    this.saveBuffer = 0;
     this.scratch = 0;
     this.world = 0;
     this.disposed = true;
