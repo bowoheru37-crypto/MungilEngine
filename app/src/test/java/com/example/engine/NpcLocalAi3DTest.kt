@@ -148,6 +148,23 @@ class NpcLocalAi3DTest {
         assertEquals(3, agents.count { it.currentIntent() != null })
     }
 
+    @Test fun schedulerBoundsPerceptionVisitsEvenWhenNoNpcIsReady() {
+        val agents = (0 until 100).map { NpcAgent3D(profile(id = "idle-$it")) }
+        val scheduler = NpcDecisionScheduler3D(agents, maxDecisionsPerTick = 4)
+        var visits = 0
+        val processed = scheduler.update(0, {
+            visits++
+            null
+        })
+        assertEquals(0, processed)
+        assertEquals(4, visits)
+        assertThrows(IllegalArgumentException::class.java) {
+            NpcDecisionScheduler3D(
+                (0..NpcDecisionScheduler3D.MAX_AGENTS).map { NpcAgent3D(profile(id = "cap-$it")) }
+            )
+        }
+    }
+
     @Test fun dialogueContextIsBoundedAndContainsCharacterDefinition() {
         val agent = NpcAgent3D(
             profile(
