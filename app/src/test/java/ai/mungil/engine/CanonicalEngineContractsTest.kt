@@ -50,6 +50,14 @@ class CanonicalEngineContractsTest {
     }
 
     @Test
+    fun cullingViewportEdgeOverloadsPreserveBoundaryBehavior() {
+        assertTrue(Culling.isRectInViewport(98f, 10f, 4f, 4f, 0f, 100f, 0f, 100f, 0f))
+        assertFalse(Culling.isRectInViewport(105f, 10f, 4f, 4f, 0f, 100f, 0f, 100f, 0f))
+        assertTrue(Culling.isCircleInViewport(99f, 50f, 2f, 0f, 100f, 0f, 100f, 0f))
+        assertFalse(Culling.isCircleInViewport(110f, 50f, 2f, 0f, 100f, 0f, 100f, 0f))
+    }
+
+    @Test
     fun reusableEventBufferMatchesLegacyStepOutputAndAppends() {
         val legacyWorld = GameSimulation.createLevelWorld(1)
         val bufferedWorld = GameSimulation.createLevelWorld(1)
