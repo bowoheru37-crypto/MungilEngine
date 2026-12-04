@@ -139,7 +139,9 @@ class AudioPool16 {
             val idx = (cursor + attempt) and 15
             if (!active[idx]) {
                 active[idx] = true
-                releaseAtMs[idx] = nowMs + durationMs.coerceIn(20L, 600L)
+                val lifetimeMs = durationMs.coerceIn(20L, 600L)
+                // Saturate to prevent monotonic timestamp overflow.
+                releaseAtMs[idx] = if (nowMs > Long.MAX_VALUE - lifetimeMs) Long.MAX_VALUE else nowMs + lifetimeMs
                 channelKind[idx] = kind
                 cursor = (idx + 1) and 15
                 return idx
