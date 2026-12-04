@@ -18,7 +18,15 @@ function toHandle(value) {
 
 export class MungilWasmRuntime {
   constructor(module) {
-    if (!module || typeof module._mungil_wasm_world_create !== "function" ||
+    if (!module ||
+        typeof module._mungil_wasm_abi_version !== "function" ||
+        typeof module._mungil_wasm_world_create !== "function" ||
+        typeof module._mungil_wasm_world_destroy !== "function" ||
+        typeof module._mungil_wasm_world_spawn !== "function" ||
+        typeof module._mungil_wasm_world_destroy_entity !== "function" ||
+        typeof module._mungil_wasm_world_set_velocity !== "function" ||
+        typeof module._mungil_wasm_world_step !== "function" ||
+        typeof module._mungil_wasm_world_read !== "function" ||
         typeof module._malloc !== "function" || typeof module._free !== "function" ||
         !(module.HEAP32 instanceof Int32Array) ||
         !(module.HEAPU32 instanceof Uint32Array)) {
@@ -45,9 +53,8 @@ export class MungilWasmRuntime {
 
   spawn(x, y) {
     this.assertActive();
-    if (!Number.isInteger(x) || !Number.isInteger(y)) {
-      throw new TypeError("Entity coordinates must be 32-bit integers");
-    }
+    x = toI32(x, "x");
+    y = toI32(y, "y");
     const m = this.module;
     const status = m._mungil_wasm_world_spawn(this.world, x, y, this.scratch);
     if (status !== 0) return { status, handle: 0 };
@@ -61,12 +68,10 @@ export class MungilWasmRuntime {
 
   setVelocity(handle, vx, vy) {
     this.assertActive();
-    if (!Number.isInteger(vx) || !Number.isInteger(vy)) {
-      throw new TypeError("Velocity components must be 32-bit integers");
-    }
-    return this.module._mungil_wasm_world_set_velocity(
-      this.world, handle >>> 0, vx, vy
-    );
+    handle = toHandle(handle);
+    vx = toI32(vx, "vx");
+    vy = toI32(vy, "vy");
+    return this.module._mungil_wasm_world_set_velocity(this.world, handle, vx, vy);
   }
 
   step() {
