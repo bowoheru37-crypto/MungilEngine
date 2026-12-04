@@ -127,6 +127,13 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 - New implementation commits: `fe8d87c0`, `4869314b`, `52400742`, `f2d51a7b`. CI must validate the latest branch head.
 
 
+## RUN85 worker integration update — bounded asynchronous asset reads (2026-12-05)
+
+- Added `BoundedAssetStreamingWorkerPool` over the existing byte-budgeted scheduler. It submits only admitted requests to a 1–4 worker executor, passes the request reservation as the reader's maximum byte contract, and returns payload ownership to a worker-thread listener.
+- Successful, failed, oversized and cancelled reads release reservations; token identity prevents a cancelled worker from publishing stale data if a key is later reused. Scene-epoch cancellation invalidates both queued and active work.
+- Added JVM tests for worker execution, reservation release on success and oversize rejection, and stale-result suppression after cancellation.
+- RUN85 remains partial: the reader/listener are integration seams, not yet connected to StorageRepository/content-addressed cache, MGB3/MSH1 decode pipelines, LOD policy, cancellation-aware decompression or render-thread incremental GPU upload. Listener code must hand off GPU work to the GL thread and must not upload directly from the worker callback.
+
 ## RUN83 implementation update — bounded CPU skinning reference (2026-12-05)
 
 - Added `BoundedSkinning.kt`: deterministic four-influence linear blend skinning with caller-owned output buffers, column-major bone matrices, finite-value validation, index bounds, bounded skeleton size (42 bones), and explicit vertex/influence caps.
