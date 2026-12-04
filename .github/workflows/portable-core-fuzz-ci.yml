@@ -1,0 +1,61 @@
+name: Portable Core Fuzz CI
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "portable-core/**"
+      - ".github/workflows/portable-core-fuzz-ci.yml"
+  pull_request:
+    paths:
+      - "portable-core/**"
+      - ".github/workflows/portable-core-fuzz-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mungil-portable-fuzz-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parser-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify deterministic fuzz corpus generator
+        run: |
+          python3 portable-core/fuzz/make_corpus.py build-fuzz/corpus-save
+          test -s build-fuzz/corpus-save/save_v2_empty.bin
+          test -s build-fuzz/corpus-save/save_v2_active_tombstone.bin
+          test -s build-fuzz/corpus-save/rle_valid.bin
+
+      - name: Configure Clang fuzz targets
+        run: |
+          cmake -S portable-core -B build-fuzz \
+            -DCMAKE_C_COMPILER=clang \
+            -DMUNGIL_BUILD_TESTS=OFF \
+            -DMUNGIL_BUILD_FUZZERS=ON
+
+      - name: Build fuzz targets
+        run: cmake --build build-fuzz --parallel 2
+
+      - name: Fuzz save deserialization
+        env:
+          ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          ./build-fuzz/mungil_fuzz_deserialize \
+            -runs=5000 -max_len=4096 build-fuzz/corpus-save
+
+      - name: Fuzz RLE decoder
+        env:
+          ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          ./build-fuzz/mungil_fuzz_rle \
+            -runs=10000 -max_len=4096 build-fuzz/corpus-save
+
