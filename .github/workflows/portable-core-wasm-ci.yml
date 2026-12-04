@@ -1,0 +1,48 @@
+name: Portable Core WebAssembly CI
+
+on:
+  push:
+    paths:
+      - "portable-core/**"
+      - ".github/workflows/portable-core-wasm-ci.yml"
+  pull_request:
+    paths:
+      - "portable-core/**"
+      - ".github/workflows/portable-core-wasm-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wasm-build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated WASM module
+        run: |
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            emscripten/emsdk:3.1.74 \
+            emcmake cmake -S portable-core -B portable-core/build-wasm \
+              -DMUNGIL_BUILD_TESTS=OFF \
+              -DMUNGIL_BUILD_WASM=ON \
+              -DCMAKE_BUILD_TYPE=Release
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            emscripten/emsdk:3.1.74 \
+            cmake --build portable-core/build-wasm --parallel 2
+      - name: Smoke test generated WASM through JavaScript facade
+        run: |
+          node portable-core/tests/wasm_smoke.mjs \
+            "$PWD/portable-core/build-wasm/wasm/mungil-core.mjs"
+      - name: Upload WASM build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mungil-portable-core-wasm
+          path: |
+            portable-core/build-wasm/wasm/mungil-core.mjs
+            portable-core/build-wasm/wasm/mungil-core.wasm
+          if-no-files-found: error
+          retention-days: 14

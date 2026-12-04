@@ -14,7 +14,7 @@ extern "C" {
 #define MUNGIL_FIXED_ONE ((int32_t)65536)
 #define MUNGIL_SAVE_HEADER_SIZE 20u
 #define MUNGIL_SAVE_RECORD_SIZE 24u
-#define MUNGIL_SAVE_VERSION 1u
+#define MUNGIL_SAVE_VERSION 2u
 typedef uint32_t MungilHandle;
 typedef enum MungilStatus {
  MUNGIL_OK = 0, MUNGIL_ERR_ARGUMENT, MUNGIL_ERR_CAPACITY, MUNGIL_ERR_NOT_FOUND,
@@ -60,6 +60,7 @@ MungilStatus mungil_aabb_validate(const MungilAabb *bounds);
 MungilStatus mungil_aabb_overlaps(const MungilAabb *a,const MungilAabb *b,uint8_t *out_overlap);
 MungilStatus mungil_aabb_contains_point(const MungilAabb *bounds,int32_t x,int32_t y,uint8_t *out_contains);
 MungilStatus mungil_aabb_translate(const MungilAabb *bounds,int32_t dx,int32_t dy,MungilAabb *out_bounds);
+/* Save v2 stores every entity slot and generation, including inactive slots, to prevent stale-handle aliasing after load. */
 size_t mungil_save_max_size(void);
 MungilStatus mungil_world_serialize(const MungilWorld *world,uint8_t *buffer,size_t capacity,size_t *out_size);
 MungilStatus mungil_world_deserialize(MungilWorld *world,const uint8_t *buffer,size_t size);

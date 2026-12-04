@@ -40,3 +40,35 @@ if(MUNGIL_BUILD_BENCHMARKS)
   endif()
  endif()
 endif()
+
+option(MUNGIL_BUILD_WASM "Build the portable core as a browser-loadable WASM module" OFF)
+if(MUNGIL_BUILD_WASM)
+ if(NOT EMSCRIPTEN)
+  message(FATAL_ERROR "MUNGIL_BUILD_WASM requires the Emscripten CMake toolchain")
+ endif()
+ add_executable(mungil_core_wasm src/mungil.c src/wasm_bridge.c)
+ target_include_directories(mungil_core_wasm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+ target_compile_features(mungil_core_wasm PRIVATE c_std_99)
+ target_compile_options(mungil_core_wasm PRIVATE -O3 -flto -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+ set_target_properties(mungil_core_wasm PROPERTIES
+  OUTPUT_NAME "mungil-core"
+  SUFFIX ".mjs"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/wasm"
+ )
+ target_link_options(mungil_core_wasm PRIVATE
+  "-O3"
+  "-flto"
+  "--no-entry"
+  "-sMODULARIZE=1"
+  "-sEXPORT_ES6=1"
+  "-sEXPORT_NAME=createMungilModule"
+  "-sENVIRONMENT=web,worker,node"
+  "-sFILESYSTEM=0"
+  "-sALLOW_MEMORY_GROWTH=0"
+  "-sABORTING_MALLOC=0"
+  "-sINITIAL_MEMORY=16777216"
+  "-sSTACK_SIZE=1048576"
+  "-sMALLOC=emmalloc"
+  "-sEXPORTED_FUNCTIONS=['_malloc','_free','_mungil_wasm_abi_version','_mungil_wasm_save_max_size','_mungil_wasm_world_create','_mungil_wasm_world_destroy','_mungil_wasm_world_spawn','_mungil_wasm_world_destroy_entity','_mungil_wasm_world_set_velocity','_mungil_wasm_world_step','_mungil_wasm_world_read','_mungil_wasm_world_serialize','_mungil_wasm_world_deserialize']"
+ )
+endif()
