@@ -390,7 +390,7 @@ object SoundEngine {
         if (slot < 0) return
         var track: AudioTrack? = null
         try {
-            track = AudioTrack.Builder()
+            val createdTrack = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -407,22 +407,23 @@ object SoundEngine {
                 .setBufferSizeInBytes(stereo.size * 2)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-            if (track.state != AudioTrack.STATE_INITIALIZED) {
-                track.release()
+            track = createdTrack
+            if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
+                createdTrack.release()
                 track = null
                 voicePool.releaseVoice(slot)
                 return
             }
-            track.setPlaybackRate(playbackRate)
-            val written = track.write(stereo, 0, stereo.size)
+            createdTrack.setPlaybackRate(playbackRate)
+            val written = createdTrack.write(stereo, 0, stereo.size)
             if (written != stereo.size) {
-                track.release()
+                createdTrack.release()
                 track = null
                 voicePool.releaseVoice(slot)
                 return
             }
-            track.play()
-            val activeTrack = track
+            createdTrack.play()
+            val activeTrack = createdTrack
             scope.launch {
                 delay(durationMs)
                 try {
