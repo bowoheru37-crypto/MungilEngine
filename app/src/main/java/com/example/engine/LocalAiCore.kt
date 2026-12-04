@@ -123,10 +123,6 @@ class LocalAiCore(
     fun selectProvider(capability: String, allowMetered: Boolean = false): ProviderDescriptor? =
         providers.select(capability, allowMetered)
 
-    companion object {
-        const val MAX_PROMPT_CHARS = 4_096
-        const val MAX_DEVICE_TIER_CHARS = 24
-    }
 }
 
 class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
