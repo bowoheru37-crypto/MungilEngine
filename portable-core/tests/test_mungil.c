@@ -116,6 +116,16 @@ static void serialization_bounds(void) {
  assert(written==0u);
  assert(mungil_world_serialize(&world,save,mungil_save_max_size(),&written)==MUNGIL_OK);
  assert(written==mungil_save_max_size());
+ /* Invalid in-memory worlds must not emit partial or misleading saves. */
+ memset(save,0xa5,mungil_save_max_size());
+ world.entities[0].generation=0u;
+ written=99u;
+ assert(mungil_world_serialize(&world,save,mungil_save_max_size(),&written)==MUNGIL_ERR_FORMAT);
+ assert(written==0u&&save[0]==0xa5u);
+ world.entities[0].generation=1u;
+ world.active_count=0u;
+ assert(mungil_world_serialize(&world,save,mungil_save_max_size(),&written)==MUNGIL_ERR_FORMAT);
+ assert(written==0u&&save[0]==0xa5u);
  free(save);
 }
 static void malformed_save_records(void) {
