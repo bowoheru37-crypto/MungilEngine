@@ -96,14 +96,16 @@ def main() -> None:
                             raise ValueError(f"{archive}: invalid compressed size: {info.filename}")
                         if info.compress_size and info.file_size / info.compress_size > MAX_RATIO:
                             raise ValueError(f"{archive}: suspicious compression ratio: {info.filename}")
-                        total += info.file_size
-                        count += 1
-                        if total > MAX_TOTAL or count > MAX_FILES:
-                            raise ValueError("Archive set exceeds extraction safety budget")
                         out = staged_target.joinpath(*rel.parts)
                         if info.is_dir():
                             out.mkdir(parents=True, exist_ok=True)
                             continue
+                        # Directory records are not files and must not consume the
+                        # extracted-file count or byte budget.
+                        total += info.file_size
+                        count += 1
+                        if total > MAX_TOTAL or count > MAX_FILES:
+                            raise ValueError("Archive set exceeds extraction safety budget")
                         out.parent.mkdir(parents=True, exist_ok=True)
                         with zf.open(info, "r") as src, out.open("xb") as dst:
                             shutil.copyfileobj(src, dst, 1024 * 1024)
