@@ -67,7 +67,7 @@ class NpcLocalAi3DTest {
                 0, true
             )?.action
         )
-        val tracker = NpcAgent3D(profile(traits = setOf(NpcTrait3D.TRACKER)))
+        val tracker = NpcAgent3D(profile(traits = setOf(NpcTrait3D.TRACKER), goals = emptySet()))
         assertEquals(
             NpcAction3D.TRACK,
             tracker.decide(
