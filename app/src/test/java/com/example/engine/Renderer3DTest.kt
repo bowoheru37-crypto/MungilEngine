@@ -18,13 +18,41 @@ class Renderer3DTest {
         override fun endFrame() { ends++ }
     }
 
-    @Test fun cameraBuildsFiniteViewProjection() {
+    @Test fun cameraBuildsFiniteViewProjectionAndFrustum() {
         val camera = Camera3D()
         assertTrue(camera.update(16f / 9f))
         assertTrue(camera.viewProjectionMatrix.isFinite())
-        assertTrue(camera.isUpdated)
+        assertTrue(camera.frustum.isValid)
+        assertTrue(camera.frustum.intersects(Aabb3f(-1f, -1f, -1f, 1f, 1f, 1f)))
         assertFalse(camera.update(0f))
         assertFalse(camera.isUpdated)
+        assertFalse(camera.frustum.isValid)
+    }
+
+    @Test fun cullsOutsideBoundsAndKeepsInsideAndUnboundedCommands() {
+        val backend = FakeBackend()
+        val renderer = Renderer3D(backend, 4)
+        val model = Mat4f()
+        val camera = Camera3D()
+        assertTrue(camera.update(1f))
+        assertTrue(renderer.beginFrame())
+        assertTrue(renderer.submit(1, 2, model, Aabb3f(-1f, -1f, -1f, 1f, 1f, 1f)))
+        assertTrue(renderer.submit(1, 2, model, Aabb3f(100f, 100f, 100f, 101f, 101f, 101f)))
+        assertTrue(renderer.submit(3, 2, model))
+        assertTrue(renderer.render(camera))
+        assertEquals(listOf(Triple(1, 2, 1), Triple(3, 2, 1)), backend.batches)
+        assertEquals(1, backend.begins)
+        assertEquals(1, backend.ends)
+        assertEquals(0, renderer.queuedCommands)
+    }
+
+    @Test fun rejectsInvalidBoundsAndPreservesQueueLimits() {
+        val renderer = Renderer3D(FakeBackend(), 1)
+        assertTrue(renderer.beginFrame())
+        assertFalse(renderer.submit(1, 1, Mat4f(), Aabb3f(1f, 0f, 0f, 0f, 1f, 1f)))
+        assertTrue(renderer.submit(1, 1, Mat4f()))
+        assertFalse(renderer.submit(2, 1, Mat4f()))
+        renderer.abortFrame()
     }
 
     @Test fun coalescesAdjacentCompatibleCommands() {
