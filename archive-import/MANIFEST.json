@@ -7091,8 +7091,8 @@
       "archive": "untitled (1).zip",
       "archive_sha256": "f8b2cb66c5333e634e60d94d8862e882f7528274f96710a959c4b6fce72f5544",
       "output_dir": "archive-import/untitled (1)",
-      "files": 409,
-      "uncompressed_bytes": 22174247,
+      "files": 408,
+      "uncompressed_bytes": 22174245,
       "entries": [
         {
           "path": "metadata.json",
@@ -9038,11 +9038,6 @@
           "path": "app/src/test/screenshots/greeting.png",
           "size": 2868,
           "sha256": "08b77a026d9f6bc52b9404021e164eaf16d033701ddc0cdb1caabe6f5e7ed01b"
-        },
-        {
-          "path": "assets/.aistudio/.gitignore",
-          "size": 2,
-          "sha256": "cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b"
         },
         {
           "path": "build.gradle.kts",
@@ -11032,6 +11027,6 @@
     "file_bytes": 94371840,
     "files": 100000
   },
-  "total_files": 2151,
-  "total_uncompressed_bytes": 184147443
+  "total_files": 2150,
+  "total_uncompressed_bytes": 184147441
 }
