@@ -61,6 +61,30 @@ class ArchiveManifestAuditTest(unittest.TestCase):
             report = audit(root)
             self.assertTrue(has_errors(report))
 
+    def test_symlink_is_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(root)
+            target = root / "outside.bin"
+            target.write_bytes(b"outside")
+            link = root / "archive-import/demo/linked.bin"
+            link.symlink_to(target)
+            report = audit(root)
+            self.assertTrue(has_errors(report))
+            self.assertIn("archive-import/demo/linked.bin", report["symlink_paths"])
+
+    def test_archive_file_count_mismatch_is_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(root)
+            manifest_path = root / "archive-import/MANIFEST.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["archives"][0]["files"] = 2
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            report = audit(root)
+            self.assertTrue(has_errors(report))
+            self.assertEqual(report["archive_file_count_mismatches"][0]["declared"], 2)
+
     def test_hash_mismatch_is_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
