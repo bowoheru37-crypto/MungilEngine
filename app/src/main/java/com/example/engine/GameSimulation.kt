@@ -1,5 +1,15 @@
 package com.example.engine
 
+import ai.mungil.engine.*
+import ai.mungil.engine.AiPlayMode as CanonicalAiPlayMode
+import ai.mungil.engine.CharacterAnimState as CanonicalCharacterAnimState
+import ai.mungil.engine.FdLitePipeline as CanonicalFdLitePipeline
+import ai.mungil.engine.FdLitePoseId as CanonicalFdLitePoseId
+import ai.mungil.engine.GeneratedCharacterSpec as CanonicalGeneratedCharacterSpec
+import ai.mungil.engine.GenreSimulationKind as CanonicalGenreSimulationKind
+import ai.mungil.engine.LevelDefinition as CanonicalLevelDefinition
+import ai.mungil.engine.PhysicsMode as CanonicalPhysicsMode
+
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -10,16 +20,16 @@ import kotlin.math.sin
 
 class GameWorld(
     val level: Int,
-    val def: LevelDefinition,
+    val def: CanonicalLevelDefinition,
     val genreId: String,
-    val simKind: GenreSimulationKind,
-    val customCharacter: GeneratedCharacterSpec? = null
+    val simKind: CanonicalGenreSimulationKind,
+    val customCharacter: CanonicalGeneratedCharacterSpec? = null
 ) {
     val player = SimPlayer(
         x = def.playerSpawnX,
         y = def.playerSpawnY,
-        w = if (simKind == GenreSimulationKind.SHOOTER) 16f else 26f,
-        h = if (simKind == GenreSimulationKind.SHOOTER) 16f else 36f,
+        w = if (simKind == CanonicalGenreSimulationKind.SHOOTER) 16f else 26f,
+        h = if (simKind == CanonicalGenreSimulationKind.SHOOTER) 16f else 36f,
         hp = 100 + (customCharacter?.hpBonus ?: 0),
         maxHp = 100 + (customCharacter?.hpBonus ?: 0)
     )
@@ -42,7 +52,7 @@ class GameWorld(
     val coins = def.coins.mapIndexed { i, p -> SimPickup(i, p.first, p.second) }.toMutableList()
     val switches = def.switches.mapIndexed { i, p -> SimSwitch(i, p.first, p.second) }.toMutableList()
     val projectiles = mutableListOf<SimProjectile>()
-    val obstacles: List<SimRect> = if (simKind == GenreSimulationKind.TOPDOWN) {
+    val obstacles: List<SimRect> = if (simKind == CanonicalGenreSimulationKind.TOPDOWN) {
         listOf(
             SimRect(240f, 160f, 56f, 56f),
             SimRect(420f, 220f, 64f, 48f),
@@ -50,7 +60,7 @@ class GameWorld(
             SimRect(780f, 230f, 54f, 54f)
         )
     } else emptyList()
-    val beatNotes = if (simKind == GenreSimulationKind.RHYTHM) {
+    val beatNotes = if (simKind == CanonicalGenreSimulationKind.RHYTHM) {
         MutableList(8) { i -> SimBeatNote(i, 360f + i * 110f, i % 3) }
     } else mutableListOf()
     val turrets = mutableListOf<SimTurret>()
@@ -87,7 +97,7 @@ object GameSimulation {
 
     fun createLevelWorld(
         level: Int,
-        customChar: GeneratedCharacterSpec? = null,
+        customChar: CanonicalGeneratedCharacterSpec? = null,
         genreId: String = "platformer"
     ): GameWorld {
         val lvl = level.coerceIn(1, 3)
@@ -104,7 +114,7 @@ object GameSimulation {
     }
 
     fun selectVisualNovelChoice(world: GameWorld, choiceIndex: Int): Boolean {
-        if (world.simKind != GenreSimulationKind.VISUAL_NOVEL || world.status != "playing") return false
+        if (world.simKind != CanonicalGenreSimulationKind.VISUAL_NOVEL || world.status != "playing") return false
         val nodes = GameSimulationData.VN_STORY_NODES
         val node = nodes.getOrNull(world.vnStep) ?: return false
         val bonus = node.choices.getOrNull(choiceIndex)?.second ?: 100
@@ -122,10 +132,10 @@ object GameSimulation {
 
     fun stepAi15Hz(
         world: GameWorld,
-        mode: AiPlayMode,
+        mode: CanonicalAiPlayMode,
         dt: Float
     ): SimInput? {
-        if (mode == AiPlayMode.OFF) {
+        if (mode == CanonicalAiPlayMode.OFF) {
             world.companion.active = false
             return null
         }
@@ -140,7 +150,7 @@ object GameSimulation {
         world.companion.x += (tx - world.companion.x) * 0.35f
         world.companion.y += (ty - world.companion.y) * 0.35f
 
-        if (mode == AiPlayMode.COOP) {
+        if (mode == CanonicalAiPlayMode.COOP) {
             if (world.player.hp <= 40 && world.companion.healCooldown <= 0f) {
                 world.player.hp = min(world.player.maxHp, world.player.hp + 15)
                 world.companion.healCooldown = 6f
@@ -181,7 +191,7 @@ object GameSimulation {
         world.companion.lastActionText = if (incoming) "Autopilot Dash Parry!" else "Autopilot -> Gate"
         return SimInput(
             moveX = moveX,
-            moveY = if (world.simKind == GenreSimulationKind.TOPDOWN) -0.2f else 0f,
+            moveY = if (world.simKind == CanonicalGenreSimulationKind.TOPDOWN) -0.2f else 0f,
             jumpPressed = needJump,
             jumpHeld = needJump,
             attackPressed = needAttack,
@@ -195,7 +205,7 @@ object GameSimulation {
         rawInput: SimInput,
         rawDt: Float,
         cfg: SimConfig,
-        aiMode: AiPlayMode = AiPlayMode.OFF
+        aiMode: CanonicalAiPlayMode = CanonicalAiPlayMode.OFF
     ): List<SimEvent> {
         val events = mutableListOf<SimEvent>()
         stepGameWorldInto(world, rawInput, rawDt, cfg, events, aiMode)
@@ -212,7 +222,7 @@ object GameSimulation {
         rawDt: Float,
         cfg: SimConfig,
         events: MutableList<SimEvent>,
-        aiMode: AiPlayMode = AiPlayMode.OFF
+        aiMode: CanonicalAiPlayMode = CanonicalAiPlayMode.OFF
     ) {
         if (world.status != "playing") return
         val dt = fastClampDt(rawDt)
@@ -241,7 +251,7 @@ object GameSimulation {
         val speedBase = 215f * cfg.speedMul * (world.customCharacter?.speedMul ?: 1f)
 
         when (world.simKind) {
-            GenreSimulationKind.RUNNER -> {
+            CanonicalGenreSimulationKind.RUNNER -> {
                 if (world.laneSwitchCd <= 0f && abs(input.moveY) > 0.45f) {
                     world.lane = (world.lane + if (input.moveY > 0f) 1 else -1).coerceIn(0, 2)
                     world.laneSwitchCd = 0.18f
@@ -251,7 +261,7 @@ object GameSimulation {
                 p.x = (p.x + (95f + input.moveX * 140f) * dt).coerceIn(36f, world.def.worldWidth - 48f)
                 p.y = 220f + world.lane * 48f
             }
-            GenreSimulationKind.RHYTHM -> {
+            CanonicalGenreSimulationKind.RHYTHM -> {
                 if (world.laneSwitchCd <= 0f && abs(input.moveY) > 0.45f) {
                     world.lane = (world.lane + if (input.moveY > 0f) 1 else -1).coerceIn(0, 2)
                     world.laneSwitchCd = 0.16f
@@ -272,7 +282,7 @@ object GameSimulation {
                     }
                 }
             }
-            GenreSimulationKind.TOPDOWN, GenreSimulationKind.SHOOTER, GenreSimulationKind.BRAWLER, GenreSimulationKind.DEFENSE -> {
+            CanonicalGenreSimulationKind.TOPDOWN, CanonicalGenreSimulationKind.SHOOTER, CanonicalGenreSimulationKind.BRAWLER, CanonicalGenreSimulationKind.DEFENSE -> {
                 p.vx = input.moveX * speedBase
                 p.vy = input.moveY * speedBase
                 val nx = (p.x + p.vx * dt).coerceIn(16f, world.def.worldWidth - p.w - 16f)
@@ -305,13 +315,13 @@ object GameSimulation {
                 if (p.dashTimer > 0f) {
                     p.vx = p.facing * 420f
                 } else {
-                    val accel = if (cfg.physicsMode == PhysicsMode.REALISTIC) 0.18f else 0.35f
+                    val accel = if (cfg.physicsMode == CanonicalPhysicsMode.REALISTIC) 0.18f else 0.35f
                     p.vx += (input.moveX * speedBase - p.vx) * accel
                 }
 
                 val grav = when {
-                    cfg.physicsMode == PhysicsMode.ZERO_G -> 180f * cfg.gravityMul
-                    cfg.physicsMode == PhysicsMode.REALISTIC -> 980f * cfg.gravityMul
+                    cfg.physicsMode == CanonicalPhysicsMode.ZERO_G -> 180f * cfg.gravityMul
+                    cfg.physicsMode == CanonicalPhysicsMode.REALISTIC -> 980f * cfg.gravityMul
                     else -> 860f * cfg.gravityMul
                 }
                 p.vy += grav * dt
@@ -380,7 +390,7 @@ object GameSimulation {
             p.attackTimer = 0.22f
             p.attackCooldown = 0.34f
             events.add(SimEvent("attack", p.x - world.cameraX))
-            if (world.simKind == GenreSimulationKind.SHOOTER) {
+            if (world.simKind == CanonicalGenreSimulationKind.SHOOTER) {
                 for (ang in shooterSpreadAngles) {
                     if (world.projectiles.size >= MAX_PROJECTILES) break
                     world.projectiles.add(
@@ -414,7 +424,7 @@ object GameSimulation {
             }
         }
 
-        if (world.simKind == GenreSimulationKind.DEFENSE && input.burstPressed && world.turrets.size < 4) {
+        if (world.simKind == CanonicalGenreSimulationKind.DEFENSE && input.burstPressed && world.turrets.size < 4) {
             world.turrets.add(SimTurret(world.turrets.size + 1, p.x, p.y))
         }
 
@@ -441,7 +451,7 @@ object GameSimulation {
         }
         for (coin in world.coins) {
             if (coin.collected) continue
-            if (world.simKind == GenreSimulationKind.COLLECTOR) {
+            if (world.simKind == CanonicalGenreSimulationKind.COLLECTOR) {
                 val dx = (p.x + p.w * 0.5f) - coin.x
                 val dy = (p.y + p.h * 0.5f) - coin.y
                 val d = hypot(dx, dy)
@@ -607,14 +617,14 @@ object GameSimulation {
 
         // Animation FSM + Cloak Spring
         p.animState = when {
-            p.hp <= 0 -> CharacterAnimState.KO
-            p.hurtFlash > 0f -> CharacterAnimState.HURT
-            p.dashTimer > 0f -> CharacterAnimState.DASH
-            p.attackTimer > 0f -> CharacterAnimState.ATTACK
-            !p.grounded && p.vy < -20f -> CharacterAnimState.JUMP
-            !p.grounded && p.vy > 20f -> CharacterAnimState.FALL
-            abs(p.vx) > 22f || abs(p.vy) > 22f -> CharacterAnimState.WALK
-            else -> CharacterAnimState.IDLE
+            p.hp <= 0 -> CanonicalCharacterAnimState.KO
+            p.hurtFlash > 0f -> CanonicalCharacterAnimState.HURT
+            p.dashTimer > 0f -> CanonicalCharacterAnimState.DASH
+            p.attackTimer > 0f -> CanonicalCharacterAnimState.ATTACK
+            !p.grounded && p.vy < -20f -> CanonicalCharacterAnimState.JUMP
+            !p.grounded && p.vy > 20f -> CanonicalCharacterAnimState.FALL
+            abs(p.vx) > 22f || abs(p.vy) > 22f -> CanonicalCharacterAnimState.WALK
+            else -> CanonicalCharacterAnimState.IDLE
         }
         val fsmTarget = QolbuCore.CHARACTER_FSM_TABLE.find { it.state == p.animState }?.cloakTargetAngle ?: -0.1f
         QolbuCore.stepCloakSpring(p.cloakSpring, fsmTarget, p.vx, dt)
@@ -684,7 +694,7 @@ object GameSimulation {
         )
     }
 
-    fun restoreWorldFromSave(save: SaveSlotData, customChar: GeneratedCharacterSpec? = null): GameWorld {
+    fun restoreWorldFromSave(save: SaveSlotData, customChar: CanonicalGeneratedCharacterSpec? = null): GameWorld {
         val genreId = save.worldState?.genreId ?: "platformer"
         val world = createLevelWorld(save.level, customChar, genreId)
         world.player.hp = save.hp.coerceIn(1, world.player.maxHp)
@@ -713,9 +723,9 @@ object GameSimulation {
         return world
     }
 
-    fun toHudSnapshot(world: GameWorld, fps: Int, dynamicScale: Float, aiMode: AiPlayMode): HudSnapshot {
+    fun toHudSnapshot(world: GameWorld, fps: Int, dynamicScale: Float, aiMode: CanonicalAiPlayMode): HudSnapshot {
         val boss = world.enemies.firstOrNull { it.archetype == "boss_kala" && !it.dead }
-        val vnNode = if (world.simKind == GenreSimulationKind.VISUAL_NOVEL) {
+        val vnNode = if (world.simKind == CanonicalGenreSimulationKind.VISUAL_NOVEL) {
             GameSimulationData.VN_STORY_NODES.getOrNull(world.vnStep)
         } else null
         val obj = when {
