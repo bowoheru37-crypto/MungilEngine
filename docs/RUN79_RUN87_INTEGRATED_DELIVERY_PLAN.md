@@ -93,3 +93,17 @@ A backend interface, architecture document, mock renderer or fake benchmark is n
 ## RUN80 implementation update — GLES3 first vertical slice
 
 Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` adapter. It probes active-context limits, compiles/links a minimal unlit shader, uploads bounded position-only Float32 indexed meshes to VBO/IBO storage, creates bounded flat-color material handles, draws using the camera view-projection and copied model matrices, enforces owning-thread access, and releases context-owned buffers/programs. Unsupported mesh layouts are deliberately rejected rather than silently interpreted. This is a first executable GLES slice, not a complete production renderer: it is not yet wired into the Compose application lifecycle, has no EGL/context-loss restoration adapter, no textures/PBR/lighting/shadows/post-processing, and currently issues one indexed draw per instance rather than GPU instancing. Those are explicit RUN80–RUN82 follow-up gates.
+
+
+## Implementation evidence update — RUN80 / RUN81 (2026-12-05)
+
+- Added `Gles3RuntimeDriver` to connect `Gles3SurfaceView` callbacks with concrete `Gles3RenderBackend` and `Gles3TextureStore` instances. It recreates context-owned services after EGL recreation, drops stale GL names without deleting them in a replacement context, and performs deterministic teardown when the GL thread is still current.
+- Added a bounded GLES3 RGBA8 texture/sampler store with direct-buffer upload, probed hardware texture-size and texture-unit limits, mip-chain byte budgeting, generation-checked handles, sampler deduplication, stale-handle rejection and explicit release.
+- Added JVM contract tests for texture byte budgets, dimensions, SHA-256 identity syntax and mipmap sampler compatibility.
+- These changes are an incremental implementation slice, not completion of RUN80 or RUN81. The runtime driver is not yet mounted into the Compose gameplay screen; scene-specific restoration callbacks still need an application integration and instrumentation test. The texture store is not yet bound into the existing draw material/shader path, the MSH1 interleaved vertex/index layouts are not uploaded by the GLES backend, and retained CPU asset re-upload remains the scene adapter's responsibility.
+- Latest verified baseline before these additions: Android CI run #855 passed JVM tests, Debug APK and optimized Release APK builds on commit `7c5c3e52dc20bbd8d75a86153514578634e0fdd7`. New commits require their own green workflow evidence; this prior result does not validate the new code.
+- Vercel deployment checks on the earlier PR head failed due to the account's daily deployment quota. Treat this as deployment unavailable/rate-limited, not as a successful deployment and not as an Android build failure.
+
+### Reference constraints applied
+- Android's `GLSurfaceView` lifecycle requires forwarding Activity pause/resume and treating `onSurfaceCreated` as the authoritative context creation/recreation callback. Context-owned GPU objects must be recreated after context loss.
+- glTF 2.0 metallic-roughness material semantics are the compatibility target for future PBR work: base-color texture RGB uses sRGB transfer while metallic/roughness data uses linear transfer; texture priority must degrade predictably on resource-limited devices.
