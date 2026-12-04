@@ -6,8 +6,6 @@ on:
     paths:
       - "app/**"
       - "gradle/**"
-      - "gradlew"
-      - "gradlew.bat"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle/libs.versions.toml"
@@ -39,23 +37,30 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      - name: Verify Gradle wrapper
-        run: bash ./gradlew --version
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
       - name: Run JVM unit tests
-        run: bash ./gradlew --no-daemon testDebugUnitTest
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Assemble debug APK
-        run: bash ./gradlew --no-daemon assembleDebug
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Assemble optimized release APK
-        run: bash ./gradlew --no-daemon assembleRelease
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Build release bundle
-        run: bash ./gradlew --no-daemon bundleRelease
+        run: gradle :app:bundleRelease --no-daemon --stacktrace
 
       - name: Upload build outputs and test reports
         if: always()
