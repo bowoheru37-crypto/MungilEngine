@@ -111,7 +111,10 @@ object SoundEngine {
 
     fun setMuted(value: Boolean) {
         muted = value
-        if (value) stopTracker()
+        if (value) {
+            stopTracker()
+            stopActiveTracks()
+        }
     }
 
     fun isMuted(): Boolean = muted
@@ -121,13 +124,11 @@ object SoundEngine {
         if (!enabled) stopTracker()
     }
 
-    fun suspend() {
+    private fun stopActiveTracks() {
         synchronized(audioLock) {
-            suspended = true
-            stopTracker()
-            // Stop hardware immediately, but keep voice reservations until their
-            // scheduled owners retire them. Clearing/reusing slots here lets an
-            // old completion job release a newer voice that reused the same slot.
+            // Keep voice reservations until their scheduled owners retire them.
+            // Clearing/reusing slots here lets an old completion job release a
+            // newer voice that reused the same slot.
             activeTracks.values.forEach { track ->
                 try { track.pause() } catch (_: Throwable) {}
                 try { track.flush() } catch (_: Throwable) {}
@@ -136,6 +137,12 @@ object SoundEngine {
             }
             activeTracks.clear()
         }
+    }
+
+    fun suspend() {
+        synchronized(audioLock) { suspended = true }
+        stopTracker()
+        stopActiveTracks()
     }
 
     fun resume() {
@@ -155,7 +162,7 @@ object SoundEngine {
                     track.play()
                     true
                 } catch (failure: Throwable) {
-                    activeTracks.remove(slot, track)
+                    if (activeTracks[slot] === track) activeTracks.remove(slot)
                     try { track.release() } catch (_: Throwable) {}
                     false
                 }
