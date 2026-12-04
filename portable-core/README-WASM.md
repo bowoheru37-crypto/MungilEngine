@@ -1,0 +1,47 @@
+# Portable Core WebAssembly Adapter
+
+This is the first isolated browser target for MUNGIL. It compiles the existing portable C99 core and a narrow wasm32 adapter; it does not port Godot source or replace the Android runtime.
+
+## Build
+
+Install CMake and the Emscripten SDK, activate the SDK environment, then run:
+
+```sh
+emcmake cmake -S portable-core -B portable-core/build-wasm \
+  -DMUNGIL_BUILD_TESTS=OFF \
+  -DMUNGIL_BUILD_WASM=ON \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build portable-core/build-wasm --parallel
+```
+
+Outputs:
+
+- `portable-core/build-wasm/wasm/mungil-core.mjs`
+- `portable-core/build-wasm/wasm/mungil-core.wasm`
+
+The module is an ES module factory and is intended to be loaded asynchronously:
+
+```js
+import createMungilModule from "./mungil-core.mjs";
+import { MungilWasmRuntime } from "./mungil-runtime.mjs";
+
+const module = await createMungilModule();
+const runtime = new MungilWasmRuntime(module);
+```
+
+## Adapter contract
+
+- ABI version: `1`.
+- The C world pointer is opaque and remains inside the WASM module.
+- JavaScript sees entity handles and signed 32-bit coordinates/velocities only.
+- One reusable 16-byte scratch buffer is allocated per facade instance; reads and spawns do not allocate per call.
+- `dispose()` releases both the scratch buffer and world. It is idempotent.
+- The initial WASM memory is fixed at 16 MiB; memory growth is disabled for predictable bounds.
+- Filesystem support, pthreads and a DOM dependency are not enabled.
+- Status values preserve the portable C99 `MungilStatus` enum.
+
+This first adapter intentionally exposes only world creation/destruction, spawn, entity destruction, velocity, one simulation step and entity read. It is not yet the complete scene, render, physics, audio or asset API.
+
+## Validation
+
+The GitHub Actions workflow builds with the pinned Emscripten SDK container and runs a Node smoke test against the generated module. Native GCC/Clang sanitizer CI remains a separate required gate. Browser integration, low-end Android browser profiling, PWA offline behavior and device thermal testing are still pending; a successful WASM link alone is not a release sign-off.
