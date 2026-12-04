@@ -125,3 +125,11 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 - Added JVM tests for queue saturation, byte budgets, priority order, concurrency limits, completion/cancellation, epoch invalidation and reuse after clear.
 - Scope remains **RUN85 partial**: this schedules work but does not yet own worker threads, file/network decoding, cache eviction/content hashes, LOD selection, or incremental GL upload. Those operations must be integrated through existing storage/import/runtime boundaries and must never run on render/audio callbacks.
 - New implementation commits: `fe8d87c0`, `4869314b`, `52400742`, `f2d51a7b`. CI must validate the latest branch head.
+
+
+## RUN83 implementation update — bounded CPU skinning reference (2026-12-05)
+
+- Added `BoundedSkinning.kt`: deterministic four-influence linear blend skinning with caller-owned output buffers, column-major bone matrices, finite-value validation, index bounds, bounded skeleton size (42 bones), and explicit vertex/influence caps.
+- Added JVM tests for identity, translation, weighted blending, invalid indices/weights, malformed buffers, non-finite inputs and skeleton limits.
+- This is a CPU reference/contract only. It is not yet connected to animation clips, skeleton hierarchy evaluation, pose interpolation, GPU vertex skinning, normal inverse-transpose handling, or the gameplay draw submission path. RUN83 remains partial until those pieces and device tests are complete.
+- Implementation commits: `f3d4efdd`, `c65f00b5`. CI must validate the latest PR head.
