@@ -103,9 +103,9 @@ def main() -> None:
                             raise ValueError(f"{archive}: invalid compressed size: {info.filename}")
                         if info.compress_size and info.file_size / info.compress_size > MAX_RATIO:
                             raise ValueError(f"{archive}: suspicious compression ratio: {info.filename}")
+                        out = staged_target.joinpath(*rel.parts)
                         total, count = account_file_entry(info, total, count)
                         if info.is_dir():
-                            out = staged_target.joinpath(*rel.parts)
                             out.mkdir(parents=True, exist_ok=True)
                             continue
                         # Directory records are excluded by account_file_entry().
