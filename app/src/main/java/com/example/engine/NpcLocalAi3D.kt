@@ -358,4 +358,7 @@ object NpcDialogueContext3D {
     }
 
     const val MAX_MEMORY_ITEMS = 8
+
+    private fun safeField(value: String, maxLength: Int): String =
+        value.filterNot { it.isISOControl() }.take(maxLength)
 }
