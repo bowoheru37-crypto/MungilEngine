@@ -622,7 +622,7 @@ The first code increment reuses the existing `LocalAiCore` host without adding a
   - Validates task IDs, missing dependencies, duplicate IDs, dependency bounds and cycles.
   - Exposes `LocalAiCore.plan3D(spec)` as a convenience extension.
 - `app/src/test/java/com/example/engine/Local3DGamePlannerTest.kt`
-  - Adds six tests for valid workflow, invalid platform/budget, non-finite values, non-3D perspective, missing/cyclic dependencies, low-end warnings and separate Android/Web quality profiles.
+  - Adds seven tests for valid workflow, invalid platform/budget, non-finite values, non-3D perspective, missing/cyclic dependencies, low-end warnings, separate Android/Web quality profiles and incompatible platform/profile rejection.
 
 **Status:** files are committed on the research branch. GitHub Actions Android CI was queued for commit `0dfa4e74a661bd1c79068fbec8dbb57bbec944cf`; its final result must be checked before treating this increment as validated. The planner only creates validated task plans; it does not yet invoke 3D asset generators, render scenes or export games.
 
@@ -652,3 +652,12 @@ Added a platform-neutral runtime controller, independent of Android APIs and AI 
 - `Local3DGamePlanner` now rejects platform/profile family mismatches (e.g. Android mapped to a desktop preset); one additional unit test covers this validation.
 
 **Integration boundary:** the controller is not yet wired to a real renderer, GPU timer queries, Android Thermal API or OS performance hint manager. Those adapters must feed measured frame times and thermal state from outside the render callback. Resolution changes must be applied at a safe render-frame boundary. Quality levels are a control signal, not a claim that a complete renderer or dynamic-resolution backend exists.
+
+
+## 22. RUN67 acceptance and integration notes
+
+- New controller has eight JVM tests; the 3D planner has seven JVM tests.
+- The controller is a high-level discrete quality governor. The existing `AdaptiveResolutionController` in `PortableRuntime.kt` remains available as a lower-level continuous scaler; do not run both controllers independently against the same resolution variable. The renderer integration must choose one owner or compose them with clearly separated responsibilities.
+- Recommended composition: the new governor selects a bounded quality tier and feature flags; a single resolution scaler applies the tier's resolution target and frame-time correction. Thermal adapters sample platform APIs outside the frame callback and pass an enum value into the controller.
+- The quality controller does not prove that thermal pressure is measured on a device, that GPU frame time is available, or that the current Compose Canvas UI is a 3D renderer. Those are separate integration milestones.
+- CI must run the new tests and both debug/release builds on the latest branch commit. Do not merge RUN67 based on an earlier successful commit.
