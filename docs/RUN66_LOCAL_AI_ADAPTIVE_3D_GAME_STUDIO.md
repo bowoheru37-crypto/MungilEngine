@@ -696,3 +696,18 @@ Added `app/src/main/java/com/example/engine/SceneGraph3D.kt` as a separate 3D hi
 New tests in `SceneGraph3DTest.kt` cover hierarchy propagation, validation, cycle prevention, reparenting, transform ownership, subtree removal, capacity and output-copy isolation.
 
 **Integration boundary:** this graph is not yet connected to the existing Studio editor or renderer. Structural edits are expected on the authoring/simulation thread; do not mutate it concurrently with world-transform propagation. Current reparenting retains local transform values, so world-space placement may change when moving a node between parents. A future editor operation that promises world-space preservation must explicitly compute and validate the inverse parent transform.
+
+
+## 25. RUN70 — MGB3 binary asset envelope
+
+Added `app/src/main/java/com/example/engine/BinaryAssetContainer.kt`:
+
+- Versioned 20-byte little-endian header: `MGB3` magic, version, asset type, flags, payload length and CRC32.
+- Explicit asset type IDs for mesh, texture, material, audio, animation and scene.
+- Bounded payload size (16 MiB default), exact container-length validation and rejection of unknown versions/types/flags.
+- CRC32 validation before payload is copied to a caller-owned destination.
+- Metadata inspection validates the full envelope without allocating a payload copy.
+- Encoding is intended for authoring/import/export paths, never the render frame loop.
+- Six JVM tests cover round-trip, header validation, corruption, trailing bytes, payload limits and unknown flags.
+
+**Boundary:** the envelope does not yet define mesh vertex layouts, compression codecs, texture transcodes, streaming IO, signatures or a full asset manifest. The compressed flag is metadata only; no decompressor is invoked. Future format changes require a new compatible version or a documented extension policy.
