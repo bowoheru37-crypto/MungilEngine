@@ -7,6 +7,7 @@ on:
       - "fix/**"
       - "feature/**"
       - "research/**"
+      - "maintenance/**"
   pull_request:
     branches:
       - main
