@@ -152,3 +152,10 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 - Added integration-guard tests for empty/oversized PCM and invalid listener/source data. Existing DSP tests continue to cover panning, attenuation, Doppler direction and caller-buffer bounds.
 - Scope remains **RUN84 partial**: simulation-owned emitter components, timestamped event scheduling, audio focus/device-route recovery, safe voice-steal semantics and physical-device latency/spatial validation are still outstanding.
 - Implementation commits include `7f845a27`, `23ae51e9`, `f4c3aca4`, `32e0d894`, `45e02152`, and `bf5db8cc`. CI must validate the latest PR head.
+
+
+## RUN87 thermal adapter update — platform sampling (2026-12-05)
+
+- Added `DeviceProfiler.detectThermalPressure` to sample Android's PowerManager thermal status on API 29+, with a safe `NONE` fallback on older versions or unavailable services.
+- Added a pure mapping for NONE/LIGHT/MODERATE/SEVERE/CRITICAL/EMERGENCY/SHUTDOWN and JVM regression coverage. The adapter is deliberately not called from the render hot path; a low-frequency platform monitor must feed the result into `Adaptive3DQualityController.sample`.
+- RUN87 remains partial: this is platform thermal input only. No periodic monitor is wired into the Activity/runtime, GPU timer queries, benchmark fixture suite, sustained thermal soak, device-tier calibration or physical-device evidence has been delivered.
