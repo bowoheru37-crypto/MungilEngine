@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: mungil-android-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Let the active build finish; newer PR commits can queue a fresh validation run.
+  cancel-in-progress: false
 
 jobs:
   android:
