@@ -55,7 +55,7 @@ data class NpcProfile3D(
     init {
         require(id.isNotBlank() && id.length <= 64)
         require(displayName.isNotBlank() && displayName.length <= 64)
-        require(role.length <= 48 && dialogueStyle.length <= 48)
+        require(role.length <= 48 && dialogueStyle.length <= 48)\n        require(listOf(id, displayName, role, dialogueStyle).none { value -> value.any { it.isISOControl() } })
         require(traits.size <= MAX_TRAITS && goals.size <= MAX_GOALS)
     }
 
@@ -122,7 +122,7 @@ class NpcMemory3D(private val capacity: Int = DEFAULT_CAPACITY) {
     init { require(capacity in 1..MAX_CAPACITY) }
 
     fun remember(event: NpcMemoryEvent3D): Boolean {
-        if (event.kind.isBlank() || event.kind.length > 32 || event.subjectEntity < -1) return false
+        if (event.kind.isBlank() || event.kind.length > 32 || event.kind.any { it.isISOControl() } ||\n            event.subjectEntity < -1 || event.value !in -100..100 || event.tick < 0L) return false
         events[writeIndex] = event
         writeIndex = (writeIndex + 1) % capacity
         if (count < capacity) count++
