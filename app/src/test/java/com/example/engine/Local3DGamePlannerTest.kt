@@ -87,4 +87,18 @@ class Local3DGamePlannerTest {
         assertTrue(result.valid)
         assertTrue(result.warnings.size >= 3)
     }
+
+    @Test
+    fun rejectsPlatformProfileFromWrongPlatformFamily() {
+        val result = Local3DGamePlanner.validate(
+            validSpec().copy(
+                platformProfiles = mapOf(
+                    "android" to "desktop_high",
+                    "web" to "web_low"
+                )
+            )
+        )
+        assertFalse(result.valid)
+        assertTrue(result.errors.any { it.contains("compatible supported profile") })
+    }
 }
