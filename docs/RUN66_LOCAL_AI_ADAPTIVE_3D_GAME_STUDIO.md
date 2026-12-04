@@ -553,3 +553,58 @@ A build cannot be labeled release-ready until:
 - No shipping LLM weights, compiler, editor or asset-generation models in every game.
 - No universal "all devices" claim without a tested minimum specification and graceful fallback.
 - No forced installation or download of model weights until storage and memory are measured.
+
+
+## 18. Repository integration audit — reuse existing RUN33 implementation
+
+A follow-up source inspection found that the repository already contains a substantial Local AI foundation. RUN66 must extend it rather than create duplicate classes, providers, queues or model catalogs.
+
+### Existing implementation observed on this branch
+
+- `app/src/main/java/com/example/engine/LocalAiCore.kt`: deterministic prompt parsing into `GameSpec`, bounded BM25-style `LightweightKnowledgeIndex`, provider registry, task nodes and bounded task queue.
+- `app/src/main/java/com/example/engine/LocalLlmRuntime.kt`: `LocalLlmBackend`, bounded `LocalLlmConfig`, `LocalLlmCoordinator`, probe/warm-up gate and `LlamaCppLoopbackBackend`.
+- `app/src/main/java/com/example/engine/LmStudioProvider.kt`: OpenAI-compatible HTTP transport, structured-output request support, request/response limits and URL validation.
+- `app/src/main/java/ai/mungil/engine/DeviceProfiler.kt`: existing Android memory/core-count tier selection and dynamic-resolution helper.
+- `app/src/main/java/ai/mungil/engine/BytecodeVm.kt`: a small Kotlin integer-instruction VM used by the current application. It is not the proposed MGB container, native machine code, a verified general-purpose 3D bytecode VM, or the WebAssembly backend.
+- `app/src/main/java/ai/mungil/engine/AiMcpAgent.kt` and `AgentSkills.kt`: existing assistant/tool descriptions, tutorial content and lightweight asset-management prototype.
+- `docs/LOCAL_LLM_RUN33.md`: existing Local LLM architecture, device envelope, model candidates, benchmark gates and runtime boundaries.
+- `docs/ai/model-catalog.json`: model candidates with benchmark-before-enable policy.
+- `docs/ai/eval/local-llm-eval-v1.jsonl`: authored Indonesian/English AI evaluation prompts and observable checks.
+- Existing tests: `LocalAiCoreTest.kt`, `LocalLlmRuntimeTest.kt`, `LmStudioProviderTest.kt` and `AiMcpAgentTest.kt`.
+
+### Integration implications
+
+1. Preserve `LocalAiCore` as Tier 0 and extend its GameSpec/task graph with explicit 3D project fields only through backward-compatible schema evolution.
+2. Preserve `LocalLlmCoordinator` and `LocalLlmBackend` as the inference boundary. Add LiteRT-LM or ExecuTorch only as independently tested implementations of the existing interface, not parallel coordinators.
+3. Reuse `LmStudioProvider` transport where appropriate. Keep LAN endpoints opt-in and authenticated; the existing loopback llama.cpp configuration must remain loopback-only.
+4. Extend the existing model catalog and evaluation set; do not create a second model registry or duplicate test corpus.
+5. Generate an engine API registry from actual public source declarations and attach source revision/hash to retrieved records.
+6. Extend `DeviceProfiler` rather than introduce a second profile detector. Its current memory/core heuristic is insufficient for 3D capability decisions; add optional GPU/API/texture-format/thermal/storage probes with conservative unknown-capability fallbacks.
+7. Keep AI inference out of simulation, rendering, audio callback and frame-critical paths. Unload or suspend model sessions before low-memory builds, asset imports and gameplay.
+8. Keep the existing Kotlin VM explicitly separate from the RUN65 proposed typed IR/MGB/WebAssembly execution model. Any future VM expansion requires a versioned binary contract, verifier, instruction fuel budget and fuzz tests.
+
+### Audit gaps and next implementation sequence
+
+**AI integration**
+- Inspect and document the full GameSpec schema, task queue lifecycle and provider selection rules.
+- Add versioned 3D fields for target platform/profile, perspective, world scale, art direction, camera, lighting, asset budget, simulation budget and renderer capabilities.
+- Add role-specific task templates and typed outputs to the existing planner; initially run agents sequentially over one model to avoid concurrent memory pressure.
+- Add approval-gated tool execution. Model output may propose an action but cannot directly execute filesystem, shell, network or project mutations.
+- Add schema validation, artifact hashes, cancellation, resumable checkpoints and bounded retries.
+- Add tests for malformed model output, unknown tool IDs, stale artifact hashes, cyclic dependencies, prompt injection and budget overflow.
+
+**Local runtime**
+- The current llama.cpp backend is an HTTP client; packaging, native process supervision, model download/install, lifecycle and device benchmark history remain separate work.
+- Keep weights outside APK/Git. Add pinned revision, SHA-256, exact quantization, tokenizer/template, license and attribution before a model can be enabled.
+- Preserve 0.1B–0.6B 4-bit initial candidate range and 1,024-token context starting point from RUN33 until real device measurements justify changes.
+- Compare llama.cpp against LiteRT-LM and ExecuTorch on the same device/task set before shipping another runtime.
+
+**3D profile integration**
+- Replace no existing behavior abruptly. Add GPU feature probing and thermal awareness as optional fields, with safe fallback to the lowest supported profile.
+- Profile by measured capabilities, not device marketing name or RAM alone.
+- Separate AI-authoring profile from game-play profile; never assume the same memory budget is available for both.
+- Add 3D-specific benchmark scenes before enabling higher tiers.
+
+### Existing source files are the implementation authority
+
+RUN33 and the Kotlin sources take precedence over duplicated architectural descriptions in older archive folders. Historical prototypes must not be copied into the active application without a source comparison, license review and tests. This audit is a branch inspection, not a claim that every listed capability has passed current CI or physical-device validation.
