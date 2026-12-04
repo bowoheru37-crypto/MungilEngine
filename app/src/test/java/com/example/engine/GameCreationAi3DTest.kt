@@ -38,6 +38,19 @@ class GameCreationAi3DTest {
         }
     }
 
+    @Test fun reportsOptionalLocalModelAsUnavailableUntilRuntimeExists() {
+        val plan = GameCreationAi3D().plan(
+            GameCreationRequest3D(
+                prompt = "3D adventure game with NPC dialogue",
+                allowOptionalLocalModel = true
+            )
+        )
+        assertTrue(plan.limitations.any { it.contains("no inference runtime is bundled") })
+        assertTrue(plan.features.any {
+            it.id == "local-llm-inference" && it.state == EngineFeatureState3D.NOT_IMPLEMENTED
+        })
+    }
+
     @Test fun rejectsEmptyOrOversizedPrompt() {
         assertThrows(IllegalArgumentException::class.java) {
             GameCreationRequest3D(" ")
