@@ -171,8 +171,17 @@ static int32_t geti32(const uint8_t*p){uint32_t v=get32(p);if(v<=(uint32_t)INT32
 size_t mungil_save_max_size(void){return MUNGIL_SAVE_HEADER_SIZE+(size_t)MUNGIL_MAX_ENTITIES*MUNGIL_SAVE_RECORD_SIZE;}
 MungilStatus mungil_world_serialize(const MungilWorld*w,uint8_t*buf,size_t cap,size_t*out_n) {
  size_t i,off=MUNGIL_SAVE_HEADER_SIZE,required;
+ uint16_t active_count=0u;
  if(!w||!buf||!out_n)return MUNGIL_ERR_ARGUMENT;
  *out_n=0u;
+ /* Validate the public world structure before writing any output bytes. */
+ if(w->reserved!=0u)return MUNGIL_ERR_FORMAT;
+ for(i=0;i<MUNGIL_MAX_ENTITIES;++i) {
+  const MungilEntity*e=&w->entities[i];
+  if(e->active>1u||e->generation==0u||e->reserved!=0u)return MUNGIL_ERR_FORMAT;
+  if(e->active)++active_count;
+ }
+ if(active_count!=w->active_count)return MUNGIL_ERR_FORMAT;
  required=mungil_save_max_size();
  if(cap<required)return MUNGIL_ERR_BUFFER_TOO_SMALL;
  buf[0]='M';buf[1]='N';buf[2]='G';buf[3]='1';
