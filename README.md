@@ -1,11 +1,11 @@
 # MUNGIL Engine — Architecture and Development Status
 
-> **Current development boundary (3 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
+> **Current development boundary (4 December 2026):** the editable RUN32 web/Studio workspace is maintained separately in the canonical ChatGPT Library workspace. This GitHub repository is a separate Android/native source stream. Do not treat either as a mirror of the other.
 >
-> - **Mainline:** RUN51 portable C99 core, RUN52 AABB geometry, and RUN54 broad-phase benchmark/reference audit are merged; Android bytecode, storage, audio and save-import hardening from PR #31 is also merged.
-> - **Current hardening status:** RUN56 foundation hardening was merged through PR #45; archive-derived contracts, manifest diagnostics and initial audio lifecycle safeguards were merged through PR #46 (`1f144403dc8fd40600eb0afe3d7357e0332bbfb8`). RUN58 tracker-cadence correction is under test on `fix/run58-audio-tracker-cadence`; physical-device audio, thermal, memory, network-security and import-retirement checks remain release gates.
+> - **Mainline:** RUN51 portable C99 core, RUN52 AABB geometry, and RUN54 broad-phase benchmark/reference audit are merged; Android bytecode, storage, audio and save-import hardening from PR #31 is also merged. Candidate PR #50 adds an isolated Emscripten/WASM adapter, versioned bounded save/load and CI smoke tests; it is still draft and not merged.
+> - **Current hardening status:** RUN56 foundation hardening was merged through PR #45; archive-derived contracts, manifest diagnostics and initial audio lifecycle safeguards were merged through PR #46 (`1f144403dc8fd40600eb0afe3d7357e0332bbfb8`). RUN58 tracker-cadence correction remains under test on `fix/run58-audio-tracker-cadence`. Android model/package compilation remediation is in separate draft PR #51. Physical-device audio, thermal, memory, network-security and import-retirement checks remain release gates.
 > - **Scope boundary:** Android/native and portable C99 remain separate from the historical Web/Studio workspace. No binary, archive or asset cleanup is performed without provenance and hash review.
-> - **Not yet verified:** standalone HTML/WASM export, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition.
+> - **Not yet verified:** standalone HTML/PWA export, browser E2E and low-end Android browser profiling, physical-device performance, retro-console/ROM compatibility, and full external-repository acquisition. The WASM CI artifact is not a complete browser game export.
 > - **Research policy:** RUN48/RUN49 inventories are discovery shortlists, not proof that all candidate repositories were cloned, licensed, audited, benchmarked or integrated.
 >
 > The Android application described below is the existing repository product baseline; it is not evidence that Android release/device validation has been completed for the portable runtime.
@@ -44,6 +44,8 @@ gradle :app:testDebugUnitTest
 - [Unified engine migration and archive retirement gates](docs/UNIFIED_ENGINE_MIGRATION_AND_ARCHIVE_RETIREMENT.md)
 - [RUN57 audio runtime remediation](docs/RUN57_AUDIO_RUNTIME_REMEDIATION.md)
 - [RUN58 audio tracker cadence correction](docs/RUN58_AUDIO_TRACKER_CADENCE.md)
+- [RUN61 engine foundation research and hardening](docs/RUN61_ENGINE_FOUNDATION_RESEARCH_AND_HARDENING.md)
+- [RUN62 Android canonical engine package remediation](docs/RUN62_ANDROID_CANONICAL_ENGINE_PACKAGE_REMEDIATION.md)
 - [RUN51 project status audit](docs/PROJECT_STATUS_AUDIT_RUN51_2026-12-01.md)
 - [Architecture audit RUN34](docs/ARCHITECTURE_AUDIT_RUN34.md)
 
