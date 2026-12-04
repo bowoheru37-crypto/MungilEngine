@@ -84,21 +84,20 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
         check(runtimeState == NativeRuntimeState.MODEL_READY) { "Load a verified local model first." }
         runtimeState = NativeRuntimeState.GENERATING
         try {
+            val prompt = request.systemInstruction + "\n\nUser: " + request.prompt + "\nAssistant:"
             val output = suspendCancellableCoroutine<String> { continuation ->
-                bridge.nativeResetCancel()
                 continuation.invokeOnCancellation { bridge.nativeCancel() }
-                inferenceExecutor.execute {
-                    if (!continuation.isActive) return@execute
-                    try {
-                        val result = bridge.nativeGenerate(
-                            request.systemInstruction + "\n\nUser: " + request.prompt + "\nAssistant:",
-                            request.maxOutputTokens
-                        ) ?: throw IllegalStateException("Native inference failed or context budget was exceeded.")
-                        if (continuation.isActive) continuation.resume(result)
-                    } catch (error: Exception) {
-                        if (continuation.isActive) continuation.resumeWithException(error)
-                    }
-                }
+                NativeInferenceTask.enqueue(
+                    executor = inferenceExecutor,
+                    isActive = { continuation.isActive },
+                    resetCancel = { bridge.nativeResetCancel() },
+                    generate = {
+                        bridge.nativeGenerate(prompt, request.maxOutputTokens)
+                            ?: throw IllegalStateException("Native inference failed or context budget was exceeded.")
+                    },
+                    onSuccess = { continuation.resume(it) },
+                    onFailure = { continuation.resumeWithException(it) }
+                )
             }
             runtimeState = NativeRuntimeState.MODEL_READY
             output
@@ -151,5 +150,32 @@ class LocalLlmRuntimeManager(context: Context) : LocalLlmBackend, ComponentCallb
     companion object {
         private const val MIN_FREE_RAM_BEFORE_LOAD = 384L * 1024L * 1024L
         private const val MAX_LOW_RAM_MODEL_BYTES = 512L * 1024L * 1024L
+    }
+}
+
+/**
+ * Runs one native generation on the serial worker. Cancellation reset must happen
+ * inside the worker immediately before generation, never when the task is queued:
+ * otherwise a later request can clear the cancel flag of an earlier in-flight call.
+ */
+internal object NativeInferenceTask {
+    fun enqueue(
+        executor: java.util.concurrent.Executor,
+        isActive: () -> Boolean,
+        resetCancel: () -> Unit,
+        generate: () -> String,
+        onSuccess: (String) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        executor.execute {
+            if (!isActive()) return@execute
+            resetCancel()
+            try {
+                val result = generate()
+                if (isActive()) onSuccess(result)
+            } catch (error: Exception) {
+                if (isActive()) onFailure(error)
+            }
+        }
     }
 }
