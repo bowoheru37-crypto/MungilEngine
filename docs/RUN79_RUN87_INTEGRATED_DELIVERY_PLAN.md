@@ -133,3 +133,11 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 - Added JVM tests for identity, translation, weighted blending, invalid indices/weights, malformed buffers, non-finite inputs and skeleton limits.
 - This is a CPU reference/contract only. It is not yet connected to animation clips, skeleton hierarchy evaluation, pose interpolation, GPU vertex skinning, normal inverse-transpose handling, or the gameplay draw submission path. RUN83 remains partial until those pieces and device tests are complete.
 - Implementation commits: `f3d4efdd`, `c65f00b5`. CI must validate the latest PR head.
+
+
+## RUN84 implementation update — spatial audio math and PCM panning (2026-12-05)
+
+- Added `SpatialAudioMixer.kt`: validated listener basis, inverse-distance attenuation, max-distance cutoff, equal-power stereo pan, bounded Doppler ratio, and caller-buffer mono-to-interleaved-stereo PCM conversion.
+- Added JVM tests for center/left/right panning, attenuation, cutoff, approaching/receding Doppler direction, invalid listener data and output-buffer bounds.
+- Scope remains **RUN84 partial**: the mixer is a tested DSP/reference primitive, not yet connected to simulation world-space emitter components, the existing SoundEngine/AudioTrack voice pool, audio focus/device route changes, timestamped event scheduling or hardware spatial-audio validation.
+- Implementation commits: `7f845a27`, `23ae51e9`, `f4c3aca4`. CI must validate the latest PR head.
