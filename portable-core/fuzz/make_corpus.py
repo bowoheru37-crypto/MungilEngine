@@ -12,7 +12,7 @@ def save_seed(active: bool = False, tombstone: bool = False) -> bytes:
     records = bytearray()
     for index in range(128):
         generation = 2 if tombstone and index == 0 else 1
-        is_active = active and index == 0
+        is_active = active and index == (1 if tombstone else 0)
         x, y, vx, vy = (120, -80, 3, -2) if is_active else (0, 0, 0, 0)
         records.extend(struct.pack("<HHiiiii", index, generation, x, y, vx, vy, int(is_active)))
     header = struct.pack(
