@@ -19,7 +19,7 @@ MUNGIL's default `LocalAiCore` now loads a compact, offline knowledge pack throu
 
 - Default constructor: `LocalAiCore()` uses `GameDevKnowledgePack3D.createIndex()`.
 - Custom injection remains supported: `LocalAiCore(LightweightKnowledgeIndex(customRecords))`.
-- Existing bounded BM25-like retrieval limits remain in force: 256 records, 4,096 characters per record body, 512 characters per query, 128 query tokens, and at most 10 returned hits.
+- Existing bounded BM25-like retrieval limits remain in force: 256 records, 4,096 characters per record body, 512 characters per query, 128 query tokens, and at most 10 returned hits.\n- `buildKnowledgeContext(query, limit, maxChars)` packages retrieved records with provenance into a bounded prompt context (maximum 16,384 characters). The context explicitly labels records as reference data, not instructions.
 - Knowledge is static Kotlin data and is available without network access. Source URLs are provenance pointers only; the runtime does not fetch them.
 - Records contain authored summaries, not copied upstream manuals or source code. Each record identifies its domain, source, license note, version, and tags.
 
@@ -55,7 +55,7 @@ These official or upstream references are pointers for future research. They are
 
 ## Deliberate limitations
 
-This pack does not implement a shader compiler, GLES3/WebGL2 renderer backend, physics solver, glTF importer, texture transcoder, multiplayer transport, code execution sandbox, vector database, embeddings, or retrieval-augmented model inference. It does not claim that a small local model can independently produce AAA-quality games. It provides domain-specific retrieval and bounded procedures that a rules engine or optional local model can use. Every generated change still requires compilation, tests, runtime profiling, and target-device validation.
+This pack does not implement a shader compiler, GLES3/WebGL2 renderer backend, physics solver, glTF importer, texture transcoder, multiplayer transport, code execution sandbox, vector database, embeddings, or retrieval-augmented model inference. It does not claim that a small local model can independently produce AAA-quality games. It provides domain-specific retrieval, bounded prompt-context assembly, and actionable procedures that a rules engine or optional local model can use. Every generated change still requires compilation, tests, runtime profiling, and target-device validation.
 
 ## Validation
 
