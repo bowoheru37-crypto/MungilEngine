@@ -36,6 +36,8 @@ object SoundEngine {
     private const val SAMPLE_RATE = 22050
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val voicePool = AudioPool16()
+    private val audioLock = Any()
+    private val activeTracks = HashMap<Int, AudioTrack>()
 
     @Volatile private var muted = false
     @Volatile private var bgmEnabled = true
@@ -120,13 +122,54 @@ object SoundEngine {
     }
 
     fun suspend() {
-        suspended = true
-        stopTracker()
-        voicePool.clear()
+        synchronized(audioLock) {
+            suspended = true
+            stopTracker()
+            // Stop hardware immediately, but keep voice reservations until their
+            // scheduled owners retire them. Clearing/reusing slots here lets an
+            // old completion job release a newer voice that reused the same slot.
+            activeTracks.values.forEach { track ->
+                try { track.pause() } catch (_: Throwable) {}
+                try { track.flush() } catch (_: Throwable) {}
+                try { track.stop() } catch (_: Throwable) {}
+                try { track.release() } catch (_: Throwable) {}
+            }
+            activeTracks.clear()
+        }
     }
 
     fun resume() {
-        suspended = false
+        synchronized(audioLock) {
+            suspended = false
+        }
+    }
+
+    private fun registerAndPlayTrack(slot: Int, track: AudioTrack): Boolean =
+        synchronized(audioLock) {
+            if (suspended || muted) {
+                try { track.release() } catch (_: Throwable) {}
+                false
+            } else {
+                activeTracks[slot] = track
+                try {
+                    track.play()
+                    true
+                } catch (failure: Throwable) {
+                    activeTracks.remove(slot, track)
+                    try { track.release() } catch (_: Throwable) {}
+                    false
+                }
+            }
+        }
+
+    private fun retireTrack(slot: Int, track: AudioTrack) {
+        synchronized(audioLock) {
+            activeTracks.remove(slot, track)
+            try { track.stop() } catch (_: Throwable) {}
+            try { track.release() } catch (_: Throwable) {}
+        }
+        // The reservation is released only by its own completion task.
+        voicePool.releaseVoice(slot)
     }
 
     fun startTracker(level: Int) {
@@ -424,17 +467,15 @@ object SoundEngine {
                 voicePool.releaseVoice(slot)
                 return
             }
-            createdTrack.play()
+            if (!registerAndPlayTrack(slot, createdTrack)) {
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
             val activeTrack = createdTrack
             scope.launch {
                 delay(durationMs)
-                try {
-                    activeTrack.stop()
-                    activeTrack.release()
-                } catch (_: Throwable) {
-                } finally {
-                    voicePool.releaseVoice(slot)
-                }
+                retireTrack(slot, activeTrack)
             }
         } catch (_: Throwable) {
             try { track?.release() } catch (_: Throwable) {}
@@ -465,17 +506,19 @@ object SoundEngine {
                 .setBufferSizeInBytes(byteSize)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-            track.write(pcm, 0, pcm.size)
-            track.play()
+            val written = track.write(pcm, 0, pcm.size)
+            if (written != pcm.size) {
+                track.release()
+                voicePool.releaseVoice(slot)
+                return
+            }
+            if (!registerAndPlayTrack(slot, track)) {
+                voicePool.releaseVoice(slot)
+                return
+            }
             scope.launch {
                 delay(durMs)
-                try {
-                    track.stop()
-                    track.release()
-                } catch (_: Throwable) {
-                } finally {
-                    voicePool.releaseVoice(slot)
-                }
+                retireTrack(slot, track)
             }
         } catch (_: Throwable) {
             voicePool.releaseVoice(slot)
