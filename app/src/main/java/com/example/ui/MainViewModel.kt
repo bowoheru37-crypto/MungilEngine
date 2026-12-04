@@ -381,11 +381,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "spawn_entity" -> {
                 var inserted = false
                 var atCapacity = false
-                while (!inserted && !atCapacity) {
+                var invalidScene = false
+                // Bound CAS retries so concurrent editor changes cannot spin on the UI thread.
+                repeat(8) {
+                    if (inserted || atCapacity || invalidScene) return@repeat
                     val current = _state.value
                     if (current.sceneEntities.size >= SceneHierarchy.MAX_SCENE_ENTITIES) {
                         atCapacity = true
-                        break
+                        return@repeat
                     }
                     val added = SceneEntityNode(
                         SceneHierarchy.createUniqueId("ent_mcp", current.sceneEntities),
@@ -395,11 +398,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         y = 120f
                     )
                     val nextEntities = SceneHierarchy.appendEntity(current.sceneEntities, added)
-                        ?: continue
+                    if (nextEntities == null) {
+                        invalidScene = true
+                        return@repeat
+                    }
                     inserted = _state.compareAndSet(current, current.copy(sceneEntities = nextEntities))
                 }
-                if (inserted) "[MCP] Spawned MCP Slime into Scene Hierarchy."
-                else "[MCP] Scene entity limit reached (${SceneHierarchy.MAX_SCENE_ENTITIES}); no entity was added."
+                when {
+                    inserted -> "[MCP] Spawned MCP Slime into Scene Hierarchy."
+                    atCapacity -> "[MCP] Scene entity limit reached (${SceneHierarchy.MAX_SCENE_ENTITIES}); no entity was added."
+                    invalidScene -> "[MCP] Scene entity validation failed; no entity was added."
+                    else -> "[MCP] Scene changed concurrently; retry the command."
+                }
             }
             "play_ai" -> {
                 _state.update { it.copy(studioTab = StudioTab.ARENA, forcedArenaMode = ArenaMode.SOLO) }
