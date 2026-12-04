@@ -494,9 +494,10 @@ object SoundEngine {
         val durMs = (pcm.size * 1000L / SAMPLE_RATE) + 40L
         val slot = voicePool.acquireVoice(System.currentTimeMillis(), durMs)
         if (slot < 0) return
+        var track: AudioTrack? = null
         try {
             val byteSize = pcm.size * 2
-            val track = AudioTrack.Builder()
+            val createdTrack = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -513,21 +514,32 @@ object SoundEngine {
                 .setBufferSizeInBytes(byteSize)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-            val written = track.write(pcm, 0, pcm.size)
+            track = createdTrack
+            if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
+                createdTrack.release()
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
+            val written = createdTrack.write(pcm, 0, pcm.size)
             if (written != pcm.size) {
-                track.release()
+                createdTrack.release()
+                track = null
                 voicePool.releaseVoice(slot)
                 return
             }
-            if (!registerAndPlayTrack(slot, track)) {
+            if (!registerAndPlayTrack(slot, createdTrack)) {
+                track = null // registerAndPlayTrack releases rejected tracks.
                 voicePool.releaseVoice(slot)
                 return
             }
+            track = null // Ownership has moved to activeTracks/completion job.
             scope.launch {
                 delay(durMs)
-                retireTrack(slot, track)
+                retireTrack(slot, createdTrack)
             }
         } catch (_: Throwable) {
+            try { track?.release() } catch (_: Throwable) {}
             voicePool.releaseVoice(slot)
         }
     }
