@@ -12,6 +12,7 @@ data class GameSpec3D(
     val genre: String,
     val targetPlatforms: Set<String>,
     val targetProfile: String = "android_low",
+    val platformProfiles: Map<String, String> = emptyMap(),
     val perspective: String = "3d",
     val camera: String = "third_person",
     val artStyle: String = "stylized",
@@ -46,7 +47,8 @@ object Local3DGamePlanner {
     private val supportedPlatforms = setOf("android", "web", "windows", "linux", "macos")
     private val supportedProfiles = setOf(
         "android_ultra_low", "android_low", "android_mid", "android_high",
-        "desktop_low", "desktop_mid", "desktop_high"
+        "desktop_low", "desktop_mid", "desktop_high",
+        "web_low", "web_mid", "web_high"
     )
     private val supportedCameras = setOf(
         "first_person", "third_person", "top_down", "isometric", "fixed", "free"
@@ -72,6 +74,11 @@ object Local3DGamePlanner {
         }
         if (spec.targetProfile !in supportedProfiles) {
             errors.add("targetProfile is not supported.")
+        }
+        if (spec.platformProfiles.size > supportedPlatforms.size ||
+            spec.platformProfiles.keys.any { it !in supportedPlatforms || it !in spec.targetPlatforms } ||
+            spec.platformProfiles.values.any { it !in supportedProfiles }) {
+            errors.add("platformProfiles must map supported target platforms to supported profiles.")
         }
         if (spec.perspective != "3d") {
             errors.add("This planner accepts 3D projects only.")
@@ -116,7 +123,8 @@ object Local3DGamePlanner {
         if (spec.networkPolicy == "online_required") {
             warnings.add("The exported game will require network access by design.")
         }
-        if (spec.targetPlatforms.size > 1) {
+        if (spec.targetPlatforms.size > 1 &&
+            spec.targetPlatforms.any { it !in spec.platformProfiles }) {
             warnings.add("Generate and validate a separate capability profile for each target platform.")
         }
 
