@@ -70,9 +70,9 @@ class BoundedAssetStreamingQueueTest {
     @Test
     fun sceneEpochCancellationRemovesOnlyMatchingWork() {
         val queue = BoundedAssetStreamingQueue(maxPending = 4, maxInFlight = 2)
+        assertTrue(queue.enqueue(request("old-active", 30, epoch = 3)))
         assertTrue(queue.enqueue(request("old-queued", 10, epoch = 3)))
         assertTrue(queue.enqueue(request("new-queued", 20, epoch = 4)))
-        assertTrue(queue.enqueue(request("old-active", 30, epoch = 3)))
         assertEquals("old-active", queue.takeNext()!!.key)
         assertEquals(2, queue.cancelSceneEpoch(3))
         assertEquals(1, queue.queuedCount)
