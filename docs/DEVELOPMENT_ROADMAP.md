@@ -196,3 +196,19 @@ Re-check vendor documentation when implementation begins; pin toolchain versions
 This plan is saved as the active roadmap. The first implementation slice is RUN53 foundation hardening on branch `codex/run53-foundation-hardening-v2`, based on the merged RUN52 mainline: improve portable-core malformed-save regression coverage, correct MCP capability status, and bound MCP scene-entity insertion with unique IDs, and cap active simulation projectiles, bound persisted project metadata, and move settings side effects after successful state commits. No new dependencies or public save-format changes are introduced. The source audit and branch reconciliation continue before broader refactors or destructive cleanup.
 
 See `docs/FOUNDATION_AUDIT_RUN53.md` for findings and the exact scope of the first patch.
+
+
+## 9. RUN78 — Graphics, audiovisual and cross-platform quality program
+
+The detailed, versioned plan is maintained in [RUN78_GRAPHICS_AUDIOVISUAL_ARCHITECTURE_AND_EXECUTION_PLAN.md](RUN78_GRAPHICS_AUDIOVISUAL_ARCHITECTURE_AND_EXECUTION_PLAN.md). It extends (and does not supersede) the existing RUN65, RUN73, RUN74, RUN59 and unified-engine contracts.
+
+Execution order is dependency-driven:
+1. Consolidate ownership, package/API boundaries, feature capability reporting and resource lifecycle contracts.
+2. Complete reusable 3D math, frustum/bounds visibility, render snapshots and deterministic render-list tests.
+3. Implement a real GLES3/WebGL2 compatibility backend first, then Vulkan/WebGPU only behind tested capability gates; do not claim a backend until it draws the shared conformance scene on hardware/browser.
+4. Add versioned material/PBR/shader and GPU resource contracts, then GLB/glTF and KTX2/PNG/WebP/SVG asset import, streaming, mipmaps and memory budgets.
+5. Add animation, physics, camera, particles and persistent audio mixer in bounded, independently tested slices.
+6. Add network replication and optional AI authoring/NPC adapters without putting inference or network I/O on simulation/render/audio critical paths.
+7. Validate Android, desktop and PWA/WASM builds with visual regression, GPU/CPU profiling, thermal soak, memory, audio and network fault tests.
+
+Every stage must record actual implementation paths, tests, benchmark environment, before/after measurements, compatibility impact and remaining limitations. Architecture proposals are not implementation evidence. The first RUN78 implementation slice is deliberately limited to a versioned plan plus CPU-side frustum culling; it does not claim a GPU backend or PBR pipeline.
