@@ -107,3 +107,12 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 ### Reference constraints applied
 - Android's `GLSurfaceView` lifecycle requires forwarding Activity pause/resume and treating `onSurfaceCreated` as the authoritative context creation/recreation callback. Context-owned GPU objects must be recreated after context loss.
 - glTF 2.0 metallic-roughness material semantics are the compatibility target for future PBR work: base-color texture RGB uses sRGB transfer while metallic/roughness data uses linear transfer; texture priority must degrade predictably on resource-limited devices.
+
+
+## RUN86 implementation update — bounded snapshot interpolation contract (2026-12-05)
+
+- Added `SnapshotInterpolationBuffer.kt`: fixed-capacity per-entity history (2–32 snapshots), bounded out-of-order insertion, duplicate/cross-entity rejection, oldest-sample eviction, finite-value/quaternion validation, interpolation, normalized quaternion interpolation, and capped velocity extrapolation.
+- Added `SnapshotPacketGuard` to reject unsupported protocol versions, oversized encoded packets (64 KiB), excessive snapshot counts (128), and invalid sequence numbers before decoded snapshots are admitted.
+- Added JVM tests for ordering, interpolation, eviction, duplicate/malformed input, cross-entity isolation, bounded extrapolation, quaternion normalization, reset and envelope limits.
+- Scope remains **RUN86 partial**: this is a deterministic presentation/validation contract, not a completed transport, authoritative replication loop, delta codec, reliability/acknowledgement protocol, or end-to-end network integration. Those remain required before RUN86 can be marked complete.
+- New head after this slice: `7c817bfb71ae50fb09cead1f21147596c7996a5e`. CI must validate this exact head; no test result from an earlier commit is transferable.
