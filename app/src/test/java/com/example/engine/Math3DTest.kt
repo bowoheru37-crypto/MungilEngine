@@ -92,4 +92,34 @@ class Math3DTest {
         assertEquals(2f, out.y, 1e-5f)
         assertEquals(2f, out.z, 1e-5f)
     }
+
+    @Test
+    fun transformMatrixNormalizesNonUnitQuaternion() {
+        val rotation = Quaternionf().setAxisAngle(
+            Vec3f(0f, 0f, 1f),
+            (PI / 2.0).toFloat()
+        )
+        rotation.x *= 2f
+        rotation.y *= 2f
+        rotation.z *= 2f
+        rotation.w *= 2f
+        val matrix = Mat4f()
+        assertTrue(Mat4f.fromTransform(matrix, Vec3f(), rotation, Vec3f(1f, 1f, 1f)))
+        val out = Vec3f()
+        assertTrue(Mat4f.transformPoint(matrix, Vec3f(1f, 0f, 0f), out))
+        assertEquals(0f, out.x, 1e-5f)
+        assertEquals(1f, out.y, 1e-5f)
+    }
+
+    @Test
+    fun transformMatrixRejectsZeroQuaternion() {
+        assertFalse(
+            Mat4f.fromTransform(
+                Mat4f(),
+                Vec3f(),
+                Quaternionf(0f, 0f, 0f, 0f),
+                Vec3f(1f, 1f, 1f)
+            )
+        )
+    }
 }
