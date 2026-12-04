@@ -3,6 +3,7 @@ package com.example
 import com.example.engine.*
 import ai.mungil.engine.MeshAndBlueprintGenerators
 import ai.mungil.engine.QolbuCore
+import ai.mungil.engine.QolbuConstants
 import ai.mungil.engine.QolbuSpace3D
 import ai.mungil.engine.QolbuSpace3DMath
 import ai.mungil.engine.SimConfig
@@ -88,11 +89,11 @@ class EngineRulesTest {
     }
 
     @Test
-    fun `qolbu 8 stage audit and 2000 event security fuzz pass`() {
+    fun `qolbu 8 stage audit and bounded event security fuzz pass`() {
         val report = QolbuCore.runQolbu8StageAudit(drawCalls = 18, heapMb = 22.0f)
         assertTrue(report.allPassed)
-        assertEquals(2000, report.fuzzEventsTested)
-        assertEquals(2000, report.fuzzBlockedCount)
+        assertEquals(QolbuConstants.FUZZ_EVENT_TARGET, report.fuzzEventsTested)
+        assertEquals(QolbuConstants.FUZZ_EVENT_TARGET, report.fuzzBlockedCount)
     }
 
     @Test
