@@ -34,13 +34,13 @@ const runtime = new MungilWasmRuntime(module);
 - ABI version: `1`.
 - The C world pointer is opaque and remains inside the WASM module.
 - JavaScript sees entity handles and signed 32-bit coordinates/velocities only.
-- One reusable 16-byte scratch buffer is allocated per facade instance; reads and spawns do not allocate per call.
+- One reusable 16-byte scratch buffer and one bounded save buffer are allocated per facade instance; reads and spawns do not allocate per call. Save output returns a copied Uint8Array only when explicitly requested.
 - `dispose()` releases both the scratch buffer and world. It is idempotent.
 - The initial WASM memory is fixed at 16 MiB; memory growth is disabled for predictable bounds.
 - Filesystem support, pthreads and a DOM dependency are not enabled.
 - Status values preserve the portable C99 `MungilStatus` enum.
 
-This first adapter intentionally exposes only world creation/destruction, spawn, entity destruction, velocity, one simulation step and entity read. It is not yet the complete scene, render, physics, audio or asset API.
+The adapter exposes world creation/destruction, spawn, entity destruction, velocity, one simulation step, entity read, and bounded serialize/deserialize for save/load. Deserialization delegates to the core's validate-before-mutate loader, including format and CRC checks. It is not yet the complete scene, render, physics, audio or asset API.
 
 ## Validation
 
