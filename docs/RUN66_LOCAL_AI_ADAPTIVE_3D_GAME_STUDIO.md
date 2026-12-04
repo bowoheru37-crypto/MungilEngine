@@ -618,11 +618,11 @@ The first code increment reuses the existing `LocalAiCore` host without adding a
   - Adds typed `GameSpec3D` project constraints.
   - Validates supported platforms, 3D perspective, camera, world scale, profile, FPS, memory, entity, draw-call, triangle, texture and asset-pack budgets.
   - Emits warnings for expensive low-end Android budgets and multi-platform profile requirements.
-  - Produces a 13-stage deterministic task graph for requirements, knowledge, platform profiles, world, assets, materials, scene, gameplay, compile, smoke tests, profiling, optimization and packaging.
+  - Produces a 13-stage deterministic task graph with per-platform quality profiles for requirements, knowledge, platform profiles, world, assets, materials, scene, gameplay, compile, smoke tests, profiling, optimization and packaging.
   - Validates task IDs, missing dependencies, duplicate IDs, dependency bounds and cycles.
   - Exposes `LocalAiCore.plan3D(spec)` as a convenience extension.
 - `app/src/test/java/com/example/engine/Local3DGamePlannerTest.kt`
-  - Adds five tests for valid workflow, invalid platform/budget, non-finite values, non-3D perspective, missing/cyclic dependencies and low-end warnings.
+  - Adds six tests for valid workflow, invalid platform/budget, non-finite values, non-3D perspective, missing/cyclic dependencies, low-end warnings and separate Android/Web quality profiles.
 
 **Status:** files are committed on the research branch. GitHub Actions Android CI was queued for commit `0dfa4e74a661bd1c79068fbec8dbb57bbec944cf`; its final result must be checked before treating this increment as validated. The planner only creates validated task plans; it does not yet invoke 3D asset generators, render scenes or export games.
 
