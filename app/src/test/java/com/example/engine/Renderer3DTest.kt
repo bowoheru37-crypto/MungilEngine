@@ -22,7 +22,9 @@ class Renderer3DTest {
         val camera = Camera3D()
         assertTrue(camera.update(16f / 9f))
         assertTrue(camera.viewProjectionMatrix.isFinite())
+        assertTrue(camera.isUpdated)
         assertFalse(camera.update(0f))
+        assertFalse(camera.isUpdated)
     }
 
     @Test fun coalescesAdjacentCompatibleCommands() {
@@ -51,6 +53,9 @@ class Renderer3DTest {
         assertFalse(renderer.submit(2, 1, Mat4f()))
         renderer.abortFrame()
         assertFalse(renderer.render(Camera3D()))
+        assertTrue(renderer.beginFrame())
+        assertFalse(renderer.render(Camera3D()))
+        renderer.abortFrame()
     }
 
     @Test fun rejectsDegenerateCameraDirectionAndUp() {
