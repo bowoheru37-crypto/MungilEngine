@@ -104,7 +104,7 @@ class BoundedAssetStreamingWorkerPool(
                 throw IllegalArgumentException("Asset exceeded its reserved byte estimate.")
             }
             payload = loaded
-        } catch (failure: Throwable) {
+        } catch (failure: Exception) {
             if (failure is InterruptedException) Thread.currentThread().interrupt()
             error = (failure.message ?: "Asset read failed.").take(256)
         }
@@ -132,7 +132,7 @@ class BoundedAssetStreamingWorkerPool(
     private fun notifySafely(result: AssetStreamResult) {
         try {
             listener.onResult(result)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             // Listener failures must not strand queue reservations or worker capacity.
         }
     }
