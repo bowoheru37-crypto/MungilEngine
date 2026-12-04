@@ -69,7 +69,7 @@ class SnapshotPacketCodecTest {
         val destination = arrayOf<EntityStateSnapshot?>(snapshot(90L, 9L, 9f))
         val invalid = ByteArray(SnapshotPacketCodec.encodedSize(1)!!)
         SnapshotPacketCodec.encodeInto(arrayOf(snapshot(1L, 1L, 1f)), 1, 1L, invalid)
-        invalid[16 + 16] = 0x7f // corrupt the first position float into a non-finite value
+        invalid[32] = 0; invalid[33] = 0; invalid[34] = 0x80.toByte(); invalid[35] = 0x7f // +Infinity
         assertNull(SnapshotPacketCodec.decodeInto(invalid, destination))
         assertEquals(snapshot(90L, 9L, 9f), destination[0])
     }
