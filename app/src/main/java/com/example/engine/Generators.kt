@@ -1,5 +1,6 @@
 package com.example.engine
 
+import ai.mungil.engine.GameSimulationData
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.jsonObject
@@ -261,7 +262,7 @@ object Generators {
             q.contains("defense") || q.contains("tower") -> "tower_defense"
             else -> "platformer"
         }
-        val simKind = GameSimulationData.simKindForGenre(genreId)
+        val simKind = GenreSimulationKind.valueOf(GameSimulationData.simKindForGenre(genreId).name)
         val phys = if (genreId == "shooter") PhysicsMode.ZERO_G else PhysicsMode.ARCADE
         val render = if (q.contains("2d")) RenderMode.MODE_2D else RenderMode.MODE_2_5D
         val weather = if (q.contains("badai") || q.contains("storm") || q.contains("rain")) WeatherKind.HUJAN else WeatherKind.CERAH
