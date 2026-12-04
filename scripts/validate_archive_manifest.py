@@ -82,15 +82,28 @@ def audit(root: Path, manifest_relative: str = "archive-import/MANIFEST.json") -
             # Nested ZIP members are intentionally removed after their own child
             # archive record has been extracted and verified. Require exact path
             # and SHA-256 linkage before accepting the absent parent member.
-            if entry.get("kind") == "nested_archive":
+            if not path.is_symlink() and entry.get("kind") == "nested_archive":
                 child = next((a for a in manifest.get("archives", [])
                               if a.get("archive") == relative), None)
-                if child and str(child.get("archive_sha256", "")).lower() == str(entry.get("sha256", "")).lower():
+                child_output = PurePosixPath(str(child.get("output_dir", ""))) if child else PurePosixPath(".")
+                child_output_is_safe = (
+                    bool(child_output.parts)
+                    and not child_output.is_absolute()
+                    and ".." not in child_output.parts
+                    and child_output.parts[0] == "archive-import"
+                    and ":" not in child_output.parts[0]
+                )
+                if (child and child_output_is_safe
+                        and str(child.get("archive_sha256", "")).lower() == str(entry.get("sha256", "")).lower()):
                     intentional_omissions.append({"path": relative, "kind": "nested_archive", "child_archive": child.get("archive")})
                     continue
-            # Logs are intentionally excluded by the repository-wide *.log rule;
-            # preserve their hashes/sizes in the manifest as provenance metadata.
-            if entry.get("kind") == "ignored_artifact" and entry.get("omission_reason") == "repository .gitignore (*.log)":
+            # Only absent .log files covered by the explicit repository ignore
+            # rule may be retained as provenance-only artifacts. Never allow
+            # this exception to hide arbitrary missing source files or symlinks.
+            if (not path.is_symlink()
+                    and entry.get("kind") == "ignored_artifact"
+                    and PurePosixPath(relative).suffix.lower() == ".log"
+                    and entry.get("omission_reason") == "repository .gitignore (*.log)"):
                 intentional_omissions.append({"path": relative, "kind": "ignored_artifact", "reason": entry.get("omission_reason")})
                 continue
             missing.append({"path": relative, "size": entry.get("size"), "archive": next(
