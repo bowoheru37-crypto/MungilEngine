@@ -107,3 +107,8 @@ archive-import/workspace/workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_D
 ```
 
 **Retirement gate remains closed.** No archive path is deleted in this follow-up. The next safe operation is recovery or documented disposition of the 27 absent entries, followed by a strict validator run against a complete checkout and a separate per-path integration ledger.
+
+
+## Validator hardening
+
+The read-only archive validator now reports symbolic-link paths explicitly and checks each archive record's declared `files` count against that record's own entry count. These conditions are included in strict-mode failure criteria. Unit tests cover both cases. The validator remains non-mutating: it does not restore, rewrite, or delete archive files.
