@@ -2,6 +2,17 @@
  * Allocation-bounded JavaScript facade for the MUNGIL WASM core.
  * Pass an initialized Emscripten module instance. This file has no DOM dependency.
  */
+export const MUNGIL_STATUS = Object.freeze({
+  OK: 0,
+  ARGUMENT: 1,
+  CAPACITY: 2,
+  NOT_FOUND: 3,
+  BUFFER_TOO_SMALL: 4,
+  FORMAT: 5,
+  CHECKSUM: 6,
+  RANGE: 7
+});
+
 function toI32(value, label) {
   if (!Number.isInteger(value) || value < -2147483648 || value > 2147483647) {
     throw new RangeError(label + " must be a signed 32-bit integer");
@@ -127,7 +138,7 @@ export class MungilWasmRuntime {
       throw new TypeError("Save data must be a Uint8Array");
     }
     if (data.byteLength < 20 || data.byteLength > this.saveCapacity) {
-      return 7; // MUNGIL_ERR_RANGE / malformed size is rejected before core mutation.
+      return MUNGIL_STATUS.RANGE;
     }
     const m = this.module;
     m.HEAPU8.set(data, this.saveBuffer);
