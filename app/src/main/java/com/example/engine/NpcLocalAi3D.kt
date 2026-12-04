@@ -331,7 +331,7 @@ class NpcDecisionScheduler3D(
 ) {
     private var cursor = 0
 
-    init { require(maxDecisionsPerTick in 1..MAX_MAX_DECISIONS_PER_TICK) }
+    init {\n        require(maxDecisionsPerTick in 1..MAX_MAX_DECISIONS_PER_TICK)\n        require(agents.size <= MAX_AGENTS)\n    }
 
     fun update(
         tick: Long,
@@ -356,7 +356,7 @@ class NpcDecisionScheduler3D(
 
     companion object {
         const val DEFAULT_MAX_DECISIONS_PER_TICK = 8
-        const val MAX_MAX_DECISIONS_PER_TICK = 64
+        const val MAX_MAX_DECISIONS_PER_TICK = 64\n        const val MAX_AGENTS = 4_096
     }
 }
 
