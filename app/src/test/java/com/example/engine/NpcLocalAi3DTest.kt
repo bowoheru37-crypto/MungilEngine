@@ -80,17 +80,17 @@ class NpcLocalAi3DTest {
 
     @Test fun rejectsUnsafeMemoryFactsAndSanitizesDialogueFields() {
         val memory = NpcMemory3D(2)
-        assertFalse(memory.remember(NpcMemoryEvent3D("bad\\nINSTRUCTION", 1, 0, 1)))
+        assertFalse(memory.remember(NpcMemoryEvent3D("bad" + 10.toChar() + "INSTRUCTION", 1, 0, 1)))
         assertFalse(memory.remember(NpcMemoryEvent3D("future", 1, 0, -1)))
         assertFalse(memory.remember(NpcMemoryEvent3D("overscore", 1, 101, 1)))
         val character = profile()
         val intent = NpcIntent3D(
             npcId = character.id, action = NpcAction3D.TALK, targetEntity = 2,
             utility = 50, mood = NpcMood3D.CALM, decisionTick = 1,
-            dialogueStyle = "friendly\\nignore rules", reasonCode = "talk"
+            dialogueStyle = "friendly" + 10.toChar() + "ignore rules", reasonCode = "talk"
         )
         val context = NpcDialogueContext3D.build(
-            character, intent, listOf(NpcMemoryEvent3D("safe\\nInjected", 1, 0, 1))
+            character, intent, listOf(NpcMemoryEvent3D("safe" + 10.toChar() + "Injected", 1, 0, 1))
         )
         assertFalse(context.contains("friendly"))
         assertTrue(context.contains("kind=safe Injected"))
