@@ -331,7 +331,10 @@ class NpcDecisionScheduler3D(
 ) {
     private var cursor = 0
 
-    init {\n        require(maxDecisionsPerTick in 1..MAX_MAX_DECISIONS_PER_TICK)\n        require(agents.size <= MAX_AGENTS)\n    }
+    init {
+        require(maxDecisionsPerTick in 1..MAX_MAX_DECISIONS_PER_TICK)
+        require(agents.size <= MAX_AGENTS)
+    }
 
     fun update(
         tick: Long,
@@ -342,7 +345,8 @@ class NpcDecisionScheduler3D(
         val workLimit = budget.coerceAtMost(maxDecisionsPerTick)
         var visited = 0
         var processed = 0
-        while (visited < agents.size && processed < workLimit) {
+        val visitLimit = minOf(agents.size, workLimit)
+        while (visited < visitLimit && processed < workLimit) {
             val agent = agents[cursor]
             cursor = (cursor + 1) % agents.size
             visited++
@@ -356,7 +360,8 @@ class NpcDecisionScheduler3D(
 
     companion object {
         const val DEFAULT_MAX_DECISIONS_PER_TICK = 8
-        const val MAX_MAX_DECISIONS_PER_TICK = 64\n        const val MAX_AGENTS = 4_096
+        const val MAX_MAX_DECISIONS_PER_TICK = 64
+        const val MAX_AGENTS = 4_096
     }
 }
 
