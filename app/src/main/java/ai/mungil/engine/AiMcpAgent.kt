@@ -84,6 +84,17 @@ object AiMcpAgent {
         McpToolSpec("vs_ai", "vs_ai", "Tantang Boss Kala Adaptif di Arena VS AI.", "{ mode: \"vs\" }")
     )
 
+    /** Only these MCP tools have concrete local handlers in MainViewModel. */
+    val IMPLEMENTED_MCP_TOOL_IDS: Set<String> = setOf(
+        "list_tools", "spawn_entity", "validate_game",
+        "export_game", "play_ai", "co_play_ai", "vs_ai"
+    )
+
+    fun isToolImplemented(toolId: String): Boolean = toolId in IMPLEMENTED_MCP_TOOL_IDS
+
+    fun mcpStatusSummary(): String =
+        "${IMPLEMENTED_MCP_TOOL_IDS.size}/${LOCAL_MCP_TOOLS.size} tools implemented; remaining tools are planned and disabled."
+
     val STARTER_WIZARD_GAMES: List<WizardGameSpec> = listOf(
         WizardGameSpec("starter_lentera_runner", "Lentera Runner", "Runner", "Bowo Api", "Bowo Kilat", "SLIPPERY", "Jembatan Cahaya", 3, 4, "Sendiri", "Normal", 60, "2026-01-01T00:00:00Z"),
         WizardGameSpec("starter_arena_kala", "Arena Kala Mini", "Arena", "Ksatria Cahaya", "Guardian", "NORMAL", "Arena Qolbu", 1, 3, "Lawan", "Hard", 90, "2026-01-01T00:00:00Z"),
@@ -101,21 +112,23 @@ object AiMcpAgent {
         items: Int,
         aiMode: String,
         difficulty: String,
-        durationSec: Int
+        durationSec: Int,
+        existingIds: Collection<String> = emptyList()
     ): WizardGameSpec = WizardGameSpec(
-        id = "game_${System.currentTimeMillis().toString(36)}",
-        name = name.trim().ifBlank { "$genre Qolbu" },
-        genre = genre,
-        sprite = sprite.ifBlank { "Bowo Guardian" },
-        characterName = characterName.trim().ifBlank { "Bowo" },
-        preset = preset,
-        map = map,
+        id = ProjectDataBounds.createUniqueId("game", existingIds),
+        name = name.trim().take(80).ifBlank { "${genre.take(48)} Qolbu" },
+        genre = genre.take(48),
+        sprite = sprite.take(80).ifBlank { "Bowo Guardian" },
+        characterName = characterName.trim().take(80).ifBlank { "Bowo" },
+        preset = preset.take(48),
+        map = map.take(80),
         enemies = enemies.coerceIn(1, 6),
         items = items.coerceIn(2, 6),
-        aiMode = aiMode,
-        difficulty = difficulty,
+        aiMode = aiMode.take(24),
+        difficulty = difficulty.take(24),
         durationSec = durationSec.coerceIn(30, 300),
-        createdAt = "2026-11-25T00:00:00Z"
+        createdAt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
     )
 
     fun askQolbuAgent(question: String): Pair<String, StudioTab?> {
@@ -133,7 +146,7 @@ object AiMcpAgent {
             q.contains("collision") || q.contains("tabrak") || q.contains("hitbox") ->
                 "Collision Shape Editor mendukung Box, Circle, dan Polygon yang dapat digeser di kanvas dengan indikator Aman/Dekat/Overlap." to StudioTab.SCENE
             q.contains("mcp") || q.contains("tool") ->
-                "MCP Hub lokal berjalan 100% offline dengan 16 tool aktif tanpa memerlukan API key eksternal." to StudioTab.AGENT
+                "MCP Hub lokal menyediakan 7 handler dari 16 tool; tool yang belum memiliki handler tetap dinonaktifkan." to StudioTab.AGENT
             q.contains("ai") || q.contains("arena") || q.contains("kala") ->
                 "Qolbu Arena AI mendukung 3 mode: Solo AI (Coach directive), Co-Play (Qolbu auto-heal <40% + 1x revive), dan VS Boss Kala." to StudioTab.ARENA
             q.contains("apk") || q.contains("android") || q.contains("export") ->
