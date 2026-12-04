@@ -160,13 +160,14 @@ class Gles3RenderBackend(
         check(!frameOpen) { "GLES frame is already open." }
         require(clearR.isFinite() && clearG.isFinite() && clearB.isFinite() &&
             clearA.isFinite() && clearDepth.isFinite())
-        frameOpen = true
         GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
         GLES30.glClearColor(clearR.coerceIn(0f, 1f), clearG.coerceIn(0f, 1f),
             clearB.coerceIn(0f, 1f), clearA.coerceIn(0f, 1f))
         GLES30.glClearDepthf(clearDepth.coerceIn(0f, 1f))
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glUseProgram(program)
+        checkNoGlError("frame begin")
+        frameOpen = true
     }
 
     override fun drawBatch(
@@ -187,25 +188,28 @@ class Gles3RenderBackend(
         if (instanceCount <= 0 || matrixOffset < 0 ||
             matrixOffset.toLong() + instanceCount.toLong() * 16L > modelMatrices.size.toLong()) return
 
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, mesh.vertexBuffer)
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, mesh.indexBuffer)
-        GLES30.glEnableVertexAttribArray(positionLocation)
-        GLES30.glVertexAttribPointer(positionLocation, 3, GLES30.GL_FLOAT, false, 12, 0)
-        val color = materialColors[materialSlot]
-        GLES30.glUniform4f(colorLocation, color[0], color[1], color[2], color[3])
+        try {
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, mesh.vertexBuffer)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, mesh.indexBuffer)
+            GLES30.glEnableVertexAttribArray(positionLocation)
+            GLES30.glVertexAttribPointer(positionLocation, 3, GLES30.GL_FLOAT, false, 12, 0)
+            val color = materialColors[materialSlot]
+            GLES30.glUniform4f(colorLocation, color[0], color[1], color[2], color[3])
 
-        repeat(instanceCount) { instance ->
-            val offset = matrixOffset + instance * 16
-            modelMatrices.copyInto(modelScratch.values, 0, offset, offset + 16)
-            Mat4f.multiply(mvpScratch, camera.viewProjectionMatrix, modelScratch)
-            mvpScratch.values.copyInto(matrixScratch)
-            GLES30.glUniformMatrix4fv(mvpLocation, 1, false, matrixScratch, 0)
-            GLES30.glDrawElements(GLES30.GL_TRIANGLES, mesh.indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+            repeat(instanceCount) { instance ->
+                val offset = matrixOffset + instance * 16
+                modelMatrices.copyInto(modelScratch.values, 0, offset, offset + 16)
+                Mat4f.multiply(mvpScratch, camera.viewProjectionMatrix, modelScratch)
+                mvpScratch.values.copyInto(matrixScratch)
+                GLES30.glUniformMatrix4fv(mvpLocation, 1, false, matrixScratch, 0)
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, mesh.indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+            }
+            checkNoGlError("mesh draw")
+        } finally {
+            GLES30.glDisableVertexAttribArray(positionLocation)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
         }
-        GLES30.glDisableVertexAttribArray(positionLocation)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
-        checkNoGlError("mesh draw")
     }
 
     override fun endFrame() {
@@ -291,7 +295,11 @@ class Gles3RenderBackend(
         val fragment = try { compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSource) }
             catch (failure: Exception) { GLES30.glDeleteShader(vertex); throw failure }
         val linked = GLES30.glCreateProgram()
-        check(linked != 0) { "Unable to create GLES program." }
+        if (linked == 0) {
+            GLES30.glDeleteShader(vertex)
+            GLES30.glDeleteShader(fragment)
+            error("Unable to create GLES program.")
+        }
         try {
             GLES30.glAttachShader(linked, vertex)
             GLES30.glAttachShader(linked, fragment)
