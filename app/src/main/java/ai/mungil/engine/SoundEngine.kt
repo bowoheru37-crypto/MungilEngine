@@ -84,7 +84,6 @@ object SoundEngine {
 
     fun shutdownTts() {
         stopTracker()
-        voicePool.clear()
         try {
             tts?.stop()
             tts?.shutdown()
