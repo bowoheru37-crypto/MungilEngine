@@ -8,7 +8,7 @@ class GameDevKnowledgePack3DTest {
         val domains = GameDevKnowledgePack3D.domains()
         assertTrue(domains.containsAll(setOf(
             "architecture", "rendering", "assets", "platform",
-            "optimization", "gameplay", "network", "security", "skill"
+            "optimization", "gameplay", "network", "security", "skill", "npc-ai"
         )))
         assertTrue(GameDevKnowledgePack3D.records.size >= 18)
         assertEquals(GameDevKnowledgePack3D.records.size, GameDevKnowledgePack3D.records.map { it.id }.toSet().size)
@@ -43,7 +43,17 @@ class GameDevKnowledgePack3DTest {
         assertEquals("", ai.buildKnowledgeContext("shader", 5, 16_385))
     }
 
-    @Test fun explicitKnowledgeIndexRemainsSupported() {
+
+    @Test fun npcDesignAndDialogueSkillsAreRetrievableOffline() {
+        val ai = LocalAiCore()
+        val character = ai.retrieve("NPC personality traits goals character design", 10)
+        assertTrue(character.any { it.record.id == "npc-personality" || it.record.id == "skill-npc-design" })
+        val dialogue = ai.retrieve("NPC local LLM dialogue prompt injection fallback", 10)
+        assertTrue(dialogue.any { it.record.id == "npc-dialogue" || it.record.id == "skill-npc-dialogue" })
+        val behavior = ai.retrieve("NPC behavior utility AI decision scheduler", 10)
+        assertTrue(behavior.any { it.record.id == "npc-architecture" || it.record.id == "skill-npc-behavior" })
+    }
+\n    @Test fun explicitKnowledgeIndexRemainsSupported() {
         val custom = KnowledgeRecord(
             id = "custom-test",
             domain = "test",
