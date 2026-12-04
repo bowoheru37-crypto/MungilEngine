@@ -69,7 +69,7 @@ data class AssetRecord(
 )
 
 class LocalAiCore(
-    private val knowledge: LightweightKnowledgeIndex = LightweightKnowledgeIndex(),
+    private val knowledge: LightweightKnowledgeIndex = GameDevKnowledgePack3D.createIndex(),
     private val providers: LocalProviderRegistry = LocalProviderRegistry()
 ) {
     fun parsePrompt(prompt: String, deviceTier: String = "eco"): GameSpec =
