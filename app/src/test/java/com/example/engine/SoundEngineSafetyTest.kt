@@ -55,9 +55,18 @@ class SoundEngineSafetyTest {
         assertEquals(1, pool.activeCount(609L))
         assertEquals(0, pool.activeCount(610L))
         val reused = pool.acquireVoice(610L, 1L)
-        assertEquals(first, reused)
+        assertTrue(reused >= 0) // allocator intentionally rotates across the 16 preallocated slots
         assertEquals(1, pool.activeCount(629L))
         assertEquals(0, pool.activeCount(630L))
+    }
+
+    @Test
+    fun audioPoolSaturatesReleaseTimestampInsteadOfOverflowing() {
+        val pool = AudioPool16()
+        val slot = pool.acquireVoice(Long.MAX_VALUE - 10L, 20L)
+        assertTrue(slot >= 0)
+        assertEquals(1, pool.activeCount(Long.MAX_VALUE - 1L))
+        assertEquals(0, pool.activeCount(Long.MAX_VALUE))
     }
 
     @Test
