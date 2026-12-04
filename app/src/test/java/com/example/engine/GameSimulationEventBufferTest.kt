@@ -4,10 +4,6 @@ import ai.mungil.engine.SimConfig
 import ai.mungil.engine.SimEvent
 import ai.mungil.engine.SimInput
 
-import ai.mungil.engine.SimConfig
-import ai.mungil.engine.SimEvent
-import ai.mungil.engine.SimInput
-
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
