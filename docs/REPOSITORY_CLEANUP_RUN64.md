@@ -112,3 +112,14 @@ archive-import/workspace/workspace/attachments/THE_LIGHT_WITHIN_Album01_Weekly_D
 ## Validator hardening
 
 The read-only archive validator now reports symbolic-link paths explicitly and checks each archive record's declared `files` count against that record's own entry count. These conditions are included in strict-mode failure criteria. Unit tests cover both cases. The validator remains non-mutating: it does not restore, rewrite, or delete archive files.
+
+
+## Manifest correction and strict retirement validation
+
+The extractor previously incremented the extracted-file counter before checking `ZipInfo.is_dir()`. Directory records therefore inflated `total_files` without creating file entries. The extractor now skips directory records before incrementing file/byte budgets.
+
+The manifest's seven absent nested ZIP members are retained as provenance entries tagged `kind: nested_archive`; the validator accepts them only when a child archive record exists at the exact path and its `archive_sha256` matches the parent member's SHA-256. Nineteen absent `.log` entries remain in the manifest with an explicit `ignored_artifact` marker and the exact repository ignore-rule reason.
+
+The one absent 2-byte nested `.gitignore` had no matching Git blob, path history, or duplicate content entry in the inspected branches. Its metadata and SHA-256 are preserved in `docs/ARCHIVE_IMPORT_OMISSIONS_RUN64.json`; its content was not fabricated. It is excluded from the materialized-file manifest and remains an explicit unrecovered provenance gap.
+
+After that documented exclusion, the materialized manifest declares **2,150 entries** and **184,147,441 bytes**. The strict validator is now part of Android CI, so future archive path/count/hash drift fails the build. This validates the committed snapshot; it does not claim every archive package has been integrated into runtime.
