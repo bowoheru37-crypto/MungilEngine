@@ -50,11 +50,11 @@ class SnapshotPacketCodecTest {
 
     @Test
     fun rejectsInvalidSnapshotsDuplicateEntityTicksAndSmallDestinations() {
-        val duplicate = arrayOf(snapshot(3L, 4L, 1f), snapshot(3L, 4L, 2f))
+        val duplicate = arrayOf<EntityStateSnapshot?>(snapshot(3L, 4L, 1f), snapshot(3L, 4L, 2f))
         val duplicatePacket = ByteArray(SnapshotPacketCodec.encodedSize(2)!!)
         assertNull(SnapshotPacketCodec.encodeInto(duplicate, 2, 1L, duplicatePacket))
 
-        val invalid = arrayOf(snapshot(3L, 4L, Float.NaN))
+        val invalid = arrayOf<EntityStateSnapshot?>(snapshot(3L, 4L, Float.NaN))
         assertNull(SnapshotPacketCodec.encodeInto(invalid, 1, 1L, ByteArray(128)))
 
         val valid = arrayOf<EntityStateSnapshot?>(snapshot(3L, 4L, 1f))
