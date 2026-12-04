@@ -11,6 +11,20 @@ data class ViewportBounds(
 )
 
 object Culling {
+    /** Compatibility overload for renderers that pass viewport edges instead of a bounds object. */
+    fun isRectInViewport(
+        x: Float, y: Float, w: Float, h: Float,
+        left: Float, right: Float, top: Float, bottom: Float,
+        margin: Float = 48f
+    ): Boolean = isRectInViewport(x, y, w, h, ViewportBounds(left, right, top, bottom), margin)
+
+    /** Compatibility overload for circle culling with explicit viewport edges. */
+    fun isCircleInViewport(
+        cx: Float, cy: Float, r: Float,
+        left: Float, right: Float, top: Float, bottom: Float,
+        margin: Float = 48f
+    ): Boolean = isCircleInViewport(cx, cy, r, ViewportBounds(left, right, top, bottom), margin)
+
     fun isRectInViewport(
         x: Float,
         y: Float,
