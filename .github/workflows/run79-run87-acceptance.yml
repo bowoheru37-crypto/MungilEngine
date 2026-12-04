@@ -10,16 +10,13 @@ on:
       - "settings.gradle.kts"
       - "gradle/libs.versions.toml"
       - ".github/workflows/run79-run87-acceptance.yml"
-  push:
-    branches:
-      - "feature/run79-renderer-resource-contracts"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: run79-run87-${{ github.workflow }}-${{ github.ref }}
+  group: run79-run87-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
