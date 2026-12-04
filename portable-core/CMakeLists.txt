@@ -49,7 +49,7 @@ if(MUNGIL_BUILD_WASM)
  add_executable(mungil_core_wasm src/mungil.c src/wasm_bridge.c)
  target_include_directories(mungil_core_wasm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
  target_compile_features(mungil_core_wasm PRIVATE c_std_99)
- target_compile_options(mungil_core_wasm PRIVATE -O3 -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+ target_compile_options(mungil_core_wasm PRIVATE -O3 -flto -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
  set_target_properties(mungil_core_wasm PROPERTIES
   OUTPUT_NAME "mungil-core"
   SUFFIX ".mjs"
