@@ -35,7 +35,7 @@ const runtime = new MungilWasmRuntime(module);
 - The C world pointer is opaque and remains inside the WASM module.
 - JavaScript sees entity handles and signed 32-bit coordinates/velocities only.
 - One reusable 16-byte scratch buffer and one bounded save buffer are allocated per facade instance; reads and spawns do not allocate per call. Save output returns a copied Uint8Array only when explicitly requested.
-- `dispose()` releases both the scratch buffer and world. It is idempotent.
+- `dispose()` releases the save buffer, scratch buffer and world. It is idempotent.
 - The initial WASM memory is fixed at 16 MiB; memory growth is disabled for predictable bounds.
 - Filesystem support, pthreads and a DOM dependency are not enabled.
 - Status values preserve the portable C99 `MungilStatus` enum.
