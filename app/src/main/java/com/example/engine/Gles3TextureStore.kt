@@ -62,6 +62,7 @@ class Gles3TextureStore(
     private val samplerGenerations = IntArray(maxSamplers) { 1 }
     private val samplerDescriptors = arrayOfNulls<Gles3SamplerDescriptor>(maxSamplers)
     private val maxTextureUnits: Int
+    private val hardwareMaxTextureDimension: Int
     private var allocatedBytes = 0L
     private var closed = false
 
@@ -72,6 +73,8 @@ class Gles3TextureStore(
         val value = IntArray(1)
         GLES30.glGetIntegerv(GLES30.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, value, 0)
         maxTextureUnits = value[0].coerceAtLeast(1)
+        GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, value, 0)
+        hardwareMaxTextureDimension = value[0].coerceAtLeast(1)
     }
 
     val residentBytes: Long get() = allocatedBytes
@@ -79,7 +82,7 @@ class Gles3TextureStore(
     /** Uploads tightly packed RGBA8 pixels from a direct buffer. */
     fun uploadRgba8(upload: Gles3TextureUpload, pixels: ByteBuffer): Int? {
         assertUsable()
-        if (!upload.isValid(maxTextureDimension, maxGpuBytes)) return null
+        if (!upload.isValid(minOf(maxTextureDimension, hardwareMaxTextureDimension), maxGpuBytes)) return null
         val baseBytes = upload.width.toLong() * upload.height.toLong() * 4L
         if (pixels.remaining().toLong() != baseBytes || !pixels.isDirect) return null
         val required = upload.requiredBytes()
@@ -152,7 +155,8 @@ class Gles3TextureStore(
         val samplerSlot = decodeSlot(samplerHandle, samplerIds.size) ?: return false
         if (textureGenerations[textureSlot] != decodeGeneration(textureHandle) ||
             samplerGenerations[samplerSlot] != decodeGeneration(samplerHandle) ||
-            textureIds[textureSlot] == 0 || samplerIds[samplerSlot] == 0) return false
+            textureIds[textureSlot] == 0 || samplerIds[samplerSlot] == 0 ||
+            samplerDescriptors[samplerSlot]?.isValid(textureMipmaps[textureSlot]) != true) return false
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + textureUnit)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureIds[textureSlot])
         GLES30.glBindSampler(textureUnit, samplerIds[samplerSlot])
