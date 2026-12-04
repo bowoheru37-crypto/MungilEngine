@@ -33,11 +33,11 @@ Each `NpcProfile3D` has:
 - Goals: SURVIVE, PROTECT, EXPLORE, SOCIALIZE, ACQUIRE, SERVE, REST, DOMINATE.
 - Home/faction anchors and dialogue style.
 
-Trait and personality values are validated. The initial decision layer uses a bounded candidate set and deterministic utility rules. Role/environment traits can drive scavenging, tracking, stealth approach, seeking shade, and hazard avoidance. The returned intent includes action, target entity, utility, mood, tick, dialogue style and reason code.
+Trait and personality values are validated. The initial decision layer uses a bounded candidate set and deterministic utility rules. Role/environment traits can drive scavenging, tracking, stealth approach, seeking shade, fire/water hazard avoidance, and role-specific social/combat behavior. The returned intent includes action, target entity, utility, mood, tick, dialogue style and reason code.
 
 ## 3. Decision and memory behavior
 
-Perception is provided by game systems as a bounded snapshot. The AI does not query the scene graph or physics engine directly. Decisions are throttled by a configurable tick interval (default 6 simulation ticks). `NpcDecisionScheduler3D` spreads work round-robin with a hard per-update cap (default 8 decisions).
+Perception is provided by game systems as a bounded snapshot. The AI does not query the scene graph or physics engine directly. Decisions are throttled by a configurable tick interval (default 6 simulation ticks). `NpcDecisionScheduler3D` spreads work round-robin with a hard per-update cap (default 8 decisions and at most 8 perception visits), and rejects registries larger than 4,096 agents.
 
 Memory is a fixed-capacity ring (default 16, maximum 64) containing compact event facts. It is not a vector database and does not persist across sessions yet. Game save/load integration remains a future task.
 
