@@ -29,9 +29,12 @@ class Gles3RuntimeDriver(
         // In that case the old GL names are already invalid: discard references,
         // notify the scene, and never try to delete them in the new context.
         if (backend != null || textures != null) {
-            scene.onContextLost()
-            backend = null
-            textures = null
+            try {
+                scene.onContextLost()
+            } finally {
+                backend = null
+                textures = null
+            }
         }
         val nextBackend = Gles3RenderBackend()
         val nextTextures = try {
