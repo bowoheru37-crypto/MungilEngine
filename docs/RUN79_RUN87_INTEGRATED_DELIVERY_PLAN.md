@@ -89,3 +89,7 @@ A test that cannot run in hosted CI (physical GPU, thermal soak, audio device, b
 ## Scope guard
 
 A backend interface, architecture document, mock renderer or fake benchmark is not a production implementation. A stage is complete only when its code is connected to the runtime and the relevant automated or hardware evidence exists. If a stage reveals a foundational defect, fix it at its source rather than adding a parallel subsystem.
+
+## RUN80 implementation update — GLES3 first vertical slice
+
+Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` adapter. It probes active-context limits, compiles/links a minimal unlit shader, uploads bounded position-only Float32 indexed meshes to VBO/IBO storage, creates bounded flat-color material handles, draws using the camera view-projection and copied model matrices, enforces owning-thread access, and releases context-owned buffers/programs. Unsupported mesh layouts are deliberately rejected rather than silently interpreted. This is a first executable GLES slice, not a complete production renderer: it is not yet wired into the Compose application lifecycle, has no EGL/context-loss restoration adapter, no textures/PBR/lighting/shadows/post-processing, and currently issues one indexed draw per instance rather than GPU instancing. Those are explicit RUN80–RUN82 follow-up gates.
