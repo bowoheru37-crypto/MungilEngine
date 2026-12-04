@@ -68,6 +68,6 @@ if(MUNGIL_BUILD_WASM)
   "-sINITIAL_MEMORY=16777216"
   "-sSTACK_SIZE=1048576"
   "-sMALLOC=emmalloc"
-  "-sEXPORTED_FUNCTIONS=['_malloc','_free','_mungil_wasm_abi_version','_mungil_wasm_world_create','_mungil_wasm_world_destroy','_mungil_wasm_world_spawn','_mungil_wasm_world_destroy_entity','_mungil_wasm_world_set_velocity','_mungil_wasm_world_step','_mungil_wasm_world_read']"
+  "-sEXPORTED_FUNCTIONS=['_malloc','_free','_mungil_wasm_abi_version','_mungil_wasm_save_max_size','_mungil_wasm_world_create','_mungil_wasm_world_destroy','_mungil_wasm_world_spawn','_mungil_wasm_world_destroy_entity','_mungil_wasm_world_set_velocity','_mungil_wasm_world_step','_mungil_wasm_world_read','_mungil_wasm_world_serialize','_mungil_wasm_world_deserialize']"
  )
 endif()
