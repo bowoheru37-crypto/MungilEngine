@@ -1,0 +1,362 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { Download, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, validateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
+
+const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
+  { value: 'mobile', label: 'Mobile · efficient topology' },
+  { value: 'hero', label: 'Hero · balanced detail' },
+  { value: 'cinematic', label: 'Cinematic · high geometry' },
+];
+const STYLE_OPTIONS: Array<{ value: HumanoidArtStyle; label: string }> = [
+  { value: 'stylized', label: 'Stylized sculptural' },
+  { value: 'anime', label: 'Anime-inspired' },
+  { value: 'cyberpunk', label: 'Cyberpunk' },
+  { value: 'lowpoly', label: 'Low-poly' },
+  { value: 'semi_realistic', label: 'Semi-realistic' },
+  { value: 'realistic', label: 'Realistic material response' },
+];
+const BODY_OPTIONS: Array<{ value: HumanoidBodyType; label: string }> = [
+  { value: 'athletic', label: 'Athletic' },
+  { value: 'slender', label: 'Slender' },
+  { value: 'broad', label: 'Broad / armored' },
+  { value: 'heavy', label: 'Heavy / brute' },
+  { value: 'chibi', label: 'Chibi proportions' },
+];
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
+function safeFilename(prompt: string): string {
+  return (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'humanoid-character');
+}
+
+export const HumanoidGeneratorPanel: React.FC = () => {
+  const [prompt, setPrompt] = useState('Fantasy guardian with layered armor, practical boots and a flowing cloak');
+  const [seed, setSeed] = useState(2026);
+  const [qualityTier, setQualityTier] = useState<HumanoidQualityTier>('hero');
+  const [artStyle, setArtStyle] = useState<HumanoidArtStyle>('stylized');
+  const [bodyType, setBodyType] = useState<HumanoidBodyType>('athletic');
+  const [slot, setSlot] = useState<LiveGameplaySlotId>('3d_hero');
+  const [asset, setAsset] = useState<HumanoidAsset | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('Generate a rigged humanoid, validate it, then export or bind the GLB to gameplay.');
+  const [previewError, setPreviewError] = useState('');
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+
+  const generate = () => {
+    try {
+      const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType });
+      setAsset(next);
+      setStatus(`Validated ${next.report.vertexCount.toLocaleString()} vertices · ${next.report.triangleCount.toLocaleString()} triangles · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips`);
+      setPreviewError('');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'HUMANOID_GENERATION_FAILED');
+    }
+  };
+
+  useEffect(() => {
+    if (!asset || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    } catch {
+      setPreviewError('WebGL preview is unavailable on this device. GLB generation and export remain available.');
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x101827);
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+    camera.position.set(2.55, 1.55, 3.6);
+    camera.lookAt(0, 0.95, 0);
+    scene.add(new THREE.HemisphereLight(0xdcecff, 0x30303c, 2.1));
+    const key = new THREE.DirectionalLight(0xffe2bd, 2.5);
+    key.position.set(3, 5, 4);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0x8cbaff, 1.1);
+    fill.position.set(-4, 2, -3);
+    scene.add(fill);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshStandardMaterial({ color: 0x263347, roughness: 0.95 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.015;
+    scene.add(floor);
+    const previewRoot = new THREE.Group();
+    previewRoot.name = 'HumanoidPreviewTurntable';
+    previewRoot.add(asset.root);
+    scene.add(previewRoot);
+    const mixer = new THREE.AnimationMixer(asset.root);
+    mixerRef.current = mixer;
+    const idle = asset.animations.find((clip) => clip.name === 'Idle');
+    if (idle) mixer.clipAction(idle).play();
+    const clock = new THREE.Clock();
+    let active = true;
+    const resize = () => {
+      const width = Math.max(1, canvas.clientWidth);
+      const height = Math.max(1, canvas.clientHeight);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    observer?.observe(canvas);
+    resize();
+    const frame = () => {
+      if (!active) return;
+      const delta = Math.min(clock.getDelta(), 0.05);
+      mixer.update(delta);
+      previewRoot.rotation.y += delta * 0.12;
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    };
+    const request = requestAnimationFrame(frame);
+    return () => {
+      active = false;
+      cancelAnimationFrame(request);
+      observer?.disconnect();
+      mixer.stopAllAction();
+      if (mixerRef.current === mixer) mixerRef.current = null;
+      scene.remove(previewRoot);
+      floor.geometry.dispose();
+      (floor.material as THREE.Material).dispose();
+      renderer.dispose();
+    };
+  }, [asset]);
+
+  useEffect(() => () => asset?.dispose(), [asset]);
+
+  const handleAutoRigUpload = async (file?: File) => {
+    if (!file || busy) return;
+    setBusy(true);
+    setStatus('Inspecting source GLB and preparing automatic humanoid rig...');
+    let importedScene: THREE.Group | null = null;
+    try {
+      if (file.size < 20 || file.size > 32 * 1024 * 1024) throw new Error('HUMANOID_SOURCE_SIZE_OUT_OF_RANGE');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const loader = new GLTFLoader();
+      const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+      importedScene = parsed.scene;
+      let sourceMesh: THREE.Mesh | null = null;
+      importedScene.traverse((object) => {
+        if (!sourceMesh && (object as THREE.Mesh).isMesh && !(object as THREE.SkinnedMesh).isSkinnedMesh) {
+          sourceMesh = object as THREE.Mesh;
+        }
+      });
+      if (!sourceMesh) throw new Error('HUMANOID_SOURCE_STATIC_MESH_NOT_FOUND');
+      const rigged = autoRigHumanoidMesh(sourceMesh, file.name);
+      setAsset(rigged);
+      setStatus(`Auto-rig complete · ${rigged.report.vertexCount.toLocaleString()} vertices · ${rigged.report.boneCount} bones · 4-weight skinning · 7 clips. Review deformation before production use.`);
+      setPreviewError('');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'HUMANOID_AUTO_RIG_FAILED');
+    } finally {
+      if (importedScene) {
+        importedScene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          mesh.geometry?.dispose();
+          const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+          mats.forEach((material) => material.dispose());
+        });
+      }
+      setBusy(false);
+    }
+  };
+
+  const handleRetargetUpload = async (file?: File) => {
+    if (!file || !asset || busy) return;
+    setBusy(true);
+    setStatus('Inspecting animated GLB and mapping its humanoid skeleton...');
+    let importedScene: THREE.Group | null = null;
+    const previousAnimations = [...asset.animations];
+    const previousReport = asset.report;
+    try {
+      if (file.size < 20 || file.size > 32 * 1024 * 1024) throw new Error('HUMANOID_RETARGET_SOURCE_SIZE_OUT_OF_RANGE');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const loader = new GLTFLoader();
+      const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+      importedScene = parsed.scene;
+      let sourceMesh: THREE.SkinnedMesh | null = null;
+      importedScene.traverse((object) => {
+        if (!sourceMesh && (object as THREE.SkinnedMesh).isSkinnedMesh) sourceMesh = object as THREE.SkinnedMesh;
+      });
+      if (!sourceMesh) throw new Error('HUMANOID_RETARGET_SOURCE_SKIN_NOT_FOUND');
+      if (!parsed.animations.length) throw new Error('HUMANOID_RETARGET_SOURCE_CLIPS_NOT_FOUND');
+      const clips = parsed.animations.map((clip) =>
+        retargetHumanoidClip(asset, importedScene!, sourceMesh!.skeleton, clip)
+      );
+      setStatus(`Retargeted ${clips.length} clip(s) · ${asset.report.boneCount} target bones · ${asset.animations.length} total actions`);
+    } catch (error) {
+      asset.animations.splice(0, asset.animations.length, ...previousAnimations);
+      asset.report = previousReport;
+      asset.root.userData.qualityReport = previousReport;
+      asset.mesh.userData.qualityReport = previousReport;
+      const previousRetargetedNames = previousAnimations.filter((clip) => clip.name.startsWith('Retargeted_')).map((clip) => clip.name);
+      asset.root.userData.retargetedClipNames = previousRetargetedNames;
+      asset.mesh.userData.retargetedClipNames = previousRetargetedNames;
+      setStatus(error instanceof Error ? error.message : 'HUMANOID_RETARGET_FAILED');
+    } finally {
+      if (importedScene) {
+        importedScene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          mesh.geometry?.dispose();
+          const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+          mats.forEach((material) => material.dispose());
+        });
+      }
+      setBusy(false);
+    }
+  };
+
+  const exportLodSet = async () => {
+    if (busy) return;
+    setBusy(true);
+    setStatus('Generating compatible LOD0 / LOD1 / LOD2 variants...');
+    let variants: ReturnType<typeof generateHumanoidLodSet> | null = null;
+    try {
+      variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType });
+      const entries = [
+        { level: 0, key: 'lod0' as const, asset: variants.lod0 },
+        { level: 1, key: 'lod1' as const, asset: variants.lod1 },
+        { level: 2, key: 'lod2' as const, asset: variants.lod2 },
+      ];
+      const exported = await Promise.all(entries.map(async (entry) => ({
+        ...entry,
+        bytes: await exportHumanoidGlb(entry.asset),
+      })));
+      const preferredLevel = qualityTier === 'cinematic' ? 0 : qualityTier === 'hero' ? 1 : 2;
+      for (const entry of exported) {
+        const filename = `${safeFilename(prompt)}_LOD${entry.level}.glb`;
+        const file = new File([toArrayBuffer(entry.bytes)], filename, { type: 'model/gltf-binary' });
+        const result = await liveAssetBridge.importAndBindFile(file, entry.level === preferredLevel ? slot : 'none');
+        if (!result.ok) throw new Error(result.error);
+        const blob = new Blob([toArrayBuffer(entry.bytes)], { type: 'model/gltf-binary' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+      setStatus(`LOD set exported and validated · ${exported.map((entry) => `LOD${entry.level}: ${entry.asset.report.triangleCount.toLocaleString()} tris`).join(' · ')} · LOD${preferredLevel} bound to ${slot}`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'HUMANOID_LOD_EXPORT_FAILED');
+    } finally {
+      variants?.lod0.dispose();
+      variants?.lod1.dispose();
+      variants?.lod2.dispose();
+      setBusy(false);
+    }
+  };
+
+  const exportAndBind = async () => {
+    if (!asset || busy) return;
+    setBusy(true);
+    setStatus('Exporting and validating GLB 2.0...');
+    mixerRef.current?.stopAllAction();
+    try {
+      const bytes = await exportHumanoidGlb(asset);
+      const filename = `${safeFilename(prompt)}.glb`;
+      const file = new File([toArrayBuffer(bytes)], filename, { type: 'model/gltf-binary' });
+      const bound = await liveAssetBridge.importAndBindFile(file, slot);
+      if (!bound.ok) throw new Error(bound.error);
+      const blob = new Blob([toArrayBuffer(bytes)], { type: 'model/gltf-binary' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setStatus(`GLB validated · ${bound.triangleCount?.toLocaleString() ?? asset.report.triangleCount.toLocaleString()} triangles · saved to vault and bound to ${slot}`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'HUMANOID_EXPORT_FAILED');
+    } finally {
+      if (asset) {
+        resetHumanoidRestPose(asset);
+        const idle = asset.animations.find((clip) => clip.name === 'Idle');
+        if (idle) mixerRef.current?.clipAction(idle).reset().play();
+      }
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-2xl border border-cyan-800/60 bg-[#0b1421] p-4 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-extrabold text-cyan-100 flex items-center gap-2"><Sparkles className="h-4 w-4" /> Professional Humanoid Generator</h3>
+          <p className="text-xs text-slate-400 mt-1">Deterministic procedural humanoid · 29-bone rig · skin weights · gameplay animation clips · GLB 2.0</p>
+        </div>
+        <button type="button" onClick={generate} className="min-h-[42px] rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 flex items-center gap-2">
+          <RefreshCw className="h-4 w-4" /> Generate humanoid
+        </button>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="space-y-3">
+          <label className="block text-xs text-slate-300">Character design prompt
+            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={3} maxLength={500} className="mt-1 w-full rounded-xl border border-slate-700 bg-[#080d16] p-3 text-sm text-white outline-none focus:border-cyan-400" />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs text-slate-300">Quality tier
+              <select value={qualityTier} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
+                {QUALITY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-slate-300">Art style
+              <select value={artStyle} onChange={(event) => setArtStyle(event.target.value as HumanoidArtStyle)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
+                {STYLE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-slate-300">Body proportions
+              <select value={bodyType} onChange={(event) => setBodyType(event.target.value as HumanoidBodyType)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
+                {BODY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-slate-300">Gameplay slot
+              <select value={slot} onChange={(event) => setSlot(event.target.value as LiveGameplaySlotId)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
+                <option value="3d_hero">3D Hero</option>
+                <option value="3d_npc">3D NPC / Boss</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setSeed((value) => value + 1)} className="min-h-[38px] rounded-lg border border-slate-700 px-3 text-xs text-slate-200">Variation seed: {seed}</button>
+            <label className="min-h-[38px] cursor-pointer rounded-lg border border-cyan-700 px-3 text-xs text-cyan-200 flex items-center">
+              Auto-rig static GLB
+              <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={busy} onChange={(event) => { void handleAutoRigUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+            </label>
+            <label className="min-h-[38px] cursor-pointer rounded-lg border border-violet-700 px-3 text-xs text-violet-200 flex items-center">
+              Retarget animated GLB
+              <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={!asset || busy} onChange={(event) => { void handleRetargetUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+            </label>
+            <button type="button" onClick={exportAndBind} disabled={!asset || busy} className="min-h-[38px] rounded-lg bg-emerald-500 px-3 text-xs font-bold text-slate-950 disabled:opacity-40 flex items-center gap-2">
+              <Download className="h-4 w-4" /> Export GLB &amp; bind
+            </button>
+            <button type="button" onClick={exportLodSet} disabled={busy} className="min-h-[38px] rounded-lg border border-emerald-700 px-3 text-xs font-semibold text-emerald-200 disabled:opacity-40">
+              Export LOD0–LOD2
+            </button>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-[#080d16] p-3 text-xs text-slate-300 flex items-start gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />{status}</div>
+        </div>
+        <div className="min-w-0 space-y-2">
+          <canvas ref={canvasRef} className="h-[340px] w-full rounded-xl border border-slate-800 bg-[#101827]" aria-label="Generated humanoid 3D preview" />
+          {previewError && <p className="text-xs text-amber-300">{previewError}</p>}
+          {asset && <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-slate-900 p-2"><div className="text-sm font-bold text-white">{asset.report.triangleCount.toLocaleString()}</div><div className="text-[10px] text-slate-400">Triangles</div></div>
+            <div className="rounded-lg bg-slate-900 p-2"><div className="text-sm font-bold text-white">{asset.report.boneCount}</div><div className="text-[10px] text-slate-400">Bones</div></div>
+            <div className="rounded-lg bg-slate-900 p-2"><div className="text-sm font-bold text-white">{asset.report.animationNames.length}</div><div className="text-[10px] text-slate-400">Clips</div></div>
+          </div>}
+          <p className="text-[11px] leading-relaxed text-slate-500">Procedural output is a rigged stylized base mesh. Cinematic skin detail, facial blendshapes, cloth simulation, manual deformation-aware retopology and scanned anatomy require a dedicated sculpting or external generative-3D stage; the generator does not claim those features are synthesized here.</p>
+        </div>
+      </div>
+    </section>
+  );
+};

@@ -8,6 +8,7 @@
 
 - **Web & 3D Studio (`src/`)**: React 19 + TypeScript + Vite + Three.js WebGL2, dilengkapi:
   - **Game Generator Studio & Fast Image Forge** (multi-agent blueprint & sintesis aset SVG/GLB/WAV).
+  - **Professional Humanoid Generator** (`src/engine/humanoidGenerator.ts`): continuous skinned humanoid isosurface, 29-joint rig, 19 gameplay clips, static-GLB auto-rig, Mixamo-style animation retargeting, three LOD exports and Khronos GLB validation; see [`docs/PROFESSIONAL_HUMANOID_GENERATOR.md`](docs/PROFESSIONAL_HUMANOID_GENERATOR.md).
   - **Mungil Sandbox & Bowo Action RPG** dengan `DynamicResolutionScaler` (`0.55x–1.0x`), `BatterySaverUtility`, dan *Idle Power Governor*.
   - **Portable Runtime Core (`src/engine/runtime/`)**:
     - **RUN52 Collision Primitives**: `validateAabb`, `aabbOverlapsStrict`, `aabbContainsPoint`, `aabbTranslateClamped`, `capsuleVsAabb`, `sweptAabbToi`.

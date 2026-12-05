@@ -1,7 +1,9 @@
 import { preflightGltf } from './gltfPreflight';
+import { convertObjToGlb } from './objToGlb';
 import { safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core';
 import {
   inspectAssetFile,
+  inspectAssetBytes,
   localAssetVault,
   mpak7AssetCache,
   type InspectedAssetMeta,
@@ -254,8 +256,20 @@ class LiveAssetBridge {
     if (!inspected.ok) return inspected;
 
     let triangleCount: number | undefined;
+    let assetMeta = inspected.asset;
+    let runtimeBytes = inspected.bytes;
     if (inspected.asset.kind === 'model') {
-      const preflight = preflightGltf(inspected.bytes);
+      if (inspected.asset.mime === 'model/obj') {
+        try {
+          runtimeBytes = convertObjToGlb(inspected.bytes, file.name);
+          const normalized = inspectAssetBytes(runtimeBytes, `${inspected.asset.id}.glb`);
+          if (!normalized.ok) return { ok: false, error: normalized.error };
+          assetMeta = normalized.asset;
+        } catch (error) {
+          return { ok: false, error: error instanceof Error ? error.message : 'OBJ_CONVERSION_FAILED' };
+        }
+      }
+      const preflight = preflightGltf(runtimeBytes);
       if (!preflight.ok) {
         const issue = preflight.issues[0];
         return { ok: false, error: issue ? `${issue.code}: ${issue.message}` : 'INVALID_GLTF_MODEL' };
@@ -263,24 +277,24 @@ class LiveAssetBridge {
       triangleCount = preflight.stats.estimatedTriangles;
     }
 
-    this.bytesCache.set(inspected.asset.id, inspected.bytes);
-    await localAssetVault.put(inspected.asset, inspected.bytes, false);
+    this.bytesCache.set(assetMeta.id, runtimeBytes);
+    await localAssetVault.put(assetMeta, runtimeBytes, false);
 
     // Mirror into MPAK7 cache so mobile pool stats stay accurate
-    if (inspected.asset.kind === 'image' || inspected.asset.kind === 'texture') {
+    if (assetMeta.kind === 'image' || assetMeta.kind === 'texture') {
       mpak7AssetCache.put(
-        `vault/${inspected.asset.id}`,
-        inspected.asset.kind === 'texture' ? 'texture' : 'sprite',
-        inspected.bytes.subarray(0, Math.min(inspected.bytes.byteLength, 32768)),
+        `vault/${assetMeta.id}`,
+        assetMeta.kind === 'texture' ? 'texture' : 'sprite',
+        runtimeBytes.subarray(0, Math.min(runtimeBytes.byteLength, 32768)),
         {
-          width: inspected.asset.width ?? 128,
-          height: inspected.asset.height ?? 128,
-          declaredSizeBytes: inspected.asset.bytes,
+          width: assetMeta.width ?? 128,
+          height: assetMeta.height ?? 128,
+          declaredSizeBytes: assetMeta.bytes,
         }
       );
-    } else if (inspected.asset.kind === 'audio') {
+    } else if (assetMeta.kind === 'audio') {
       mpak7AssetCache.put(
-        `vault/${inspected.asset.id}`,
+        `vault/${assetMeta.id}`,
         'audio_pcm',
         inspected.bytes.subarray(0, Math.min(inspected.bytes.byteLength, 32768)),
         { declaredSizeBytes: inspected.asset.bytes }
@@ -289,9 +303,9 @@ class LiveAssetBridge {
 
     let resolvedSlot: LiveGameplaySlotId | null = null;
     if (targetSlot === 'auto') {
-      resolvedSlot = suggestGameplaySlot(inspected.asset);
+      resolvedSlot = suggestGameplaySlot(assetMeta);
     } else if (targetSlot !== 'none') {
-      if (!isAssetCompatibleWithSlot(inspected.asset, targetSlot)) {
+      if (!isAssetCompatibleWithSlot(assetMeta, targetSlot)) {
         return { ok: false, error: `INCOMPATIBLE_SLOT_${targetSlot.toUpperCase()}` };
       }
       resolvedSlot = targetSlot;
@@ -300,27 +314,27 @@ class LiveAssetBridge {
     if (resolvedSlot) {
       this.bindings[resolvedSlot] = {
         slotId: resolvedSlot,
-        assetId: inspected.asset.id,
-        path: inspected.asset.path,
-        mime: inspected.asset.mime,
-        bytes: inspected.asset.bytes,
-        checksum: inspected.asset.checksum,
-        width: inspected.asset.width,
-        height: inspected.asset.height,
+        assetId: assetMeta.id,
+        path: assetMeta.path,
+        mime: assetMeta.mime,
+        bytes: assetMeta.bytes,
+        checksum: assetMeta.checksum,
+        width: assetMeta.width,
+        height: assetMeta.height,
         ...(typeof triangleCount === 'number' ? { triangleCount } : {}),
         assignedAt: new Date().toISOString(),
       };
       this.persistBindings();
       if (resolvedSlot.startsWith('2d_')) {
-        await this.ensureImageLoaded(inspected.asset.id, inspected.asset.mime);
+        await this.ensureImageLoaded(assetMeta.id, assetMeta.mime);
       }
       this.notify();
     }
 
     return {
       ok: true,
-      asset: inspected.asset,
-      bytes: inspected.bytes,
+      asset: assetMeta,
+      bytes: runtimeBytes,
       slotApplied: resolvedSlot,
       triangleCount,
     };

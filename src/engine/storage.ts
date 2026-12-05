@@ -1,4 +1,5 @@
 import { computeChecksum } from './bytecode';
+import { parseObjMesh } from './gltfPreflight';
 import { safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core';
 
 export const MPAK7_MAGIC = 'MPAK7\x00';
@@ -557,6 +558,17 @@ export function inspectAssetBytes(
   } else if (bytes.length >= 20 && readAscii(bytes, 0, 4) === 'glTF' && bytes[4] === 2) {
     kind = 'model';
     mime = 'model/gltf-binary';
+  } else if (rawName.toLowerCase().endsWith('.obj')) {
+    try {
+      const objText = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      const mesh = parseObjMesh(objText);
+      if (mesh.vertexCount < 3 || mesh.triangleCount < 1) return { ok: false, error: 'OBJ_GEOMETRY_MISSING' };
+      if (mesh.vertexCount > 200_000 || mesh.triangleCount > 400_000) return { ok: false, error: 'OBJ_COMPLEXITY_LIMIT' };
+      kind = 'model';
+      mime = 'model/obj';
+    } catch {
+      return { ok: false, error: 'INVALID_OBJ_PAYLOAD' };
+    }
   } else if (rawName.toLowerCase().endsWith('.svg')) {
     let svgText = '';
     try {
