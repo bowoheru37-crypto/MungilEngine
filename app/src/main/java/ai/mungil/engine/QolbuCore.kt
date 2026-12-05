@@ -29,8 +29,10 @@ fun fastClampDt(dtSec: Float): Float {
 
 fun isValidMove(prevX: Float, prevY: Float, nextX: Float, nextY: Float): Boolean {
     if (!prevX.isFinite() || !prevY.isFinite() || !nextX.isFinite() || !nextY.isFinite()) return false
-    if (nextX < QolbuConstants.WORLD_MIN_X || nextX > QolbuConstants.WORLD_MAX_X) return false
-    if (nextY < QolbuConstants.WORLD_MIN_Y || nextY > QolbuConstants.WORLD_MAX_Y) return false
+    if (prevX !in QolbuConstants.WORLD_MIN_X..QolbuConstants.WORLD_MAX_X ||
+        prevY !in QolbuConstants.WORLD_MIN_Y..QolbuConstants.WORLD_MAX_Y) return false
+    if (nextX !in QolbuConstants.WORLD_MIN_X..QolbuConstants.WORLD_MAX_X ||
+        nextY !in QolbuConstants.WORLD_MIN_Y..QolbuConstants.WORLD_MAX_Y) return false
     val dx = nextX - prevX
     val dy = nextY - prevY
     return (dx * dx + dy * dy) <= QolbuConstants.MAX_TELEPORT_DELTA_PX * QolbuConstants.MAX_TELEPORT_DELTA_PX
@@ -42,19 +44,24 @@ fun validateMoveBounds(
     nextX: Float,
     nextY: Float
 ): Triple<Float, Float, Boolean> {
-    if (!nextX.isFinite() || !nextY.isFinite()) return Triple(prevX, prevY, false)
+    val previousValid = prevX.isFinite() && prevY.isFinite() &&
+        prevX in QolbuConstants.WORLD_MIN_X..QolbuConstants.WORLD_MAX_X &&
+        prevY in QolbuConstants.WORLD_MIN_Y..QolbuConstants.WORLD_MAX_Y
+    val safePrevX = if (prevX.isFinite()) prevX.coerceIn(QolbuConstants.WORLD_MIN_X, QolbuConstants.WORLD_MAX_X) else 0f
+    val safePrevY = if (prevY.isFinite()) prevY.coerceIn(QolbuConstants.WORLD_MIN_Y, QolbuConstants.WORLD_MAX_Y) else 0f
+    if (!nextX.isFinite() || !nextY.isFinite()) return Triple(safePrevX, safePrevY, false)
     val clampedX = nextX.coerceIn(QolbuConstants.WORLD_MIN_X, QolbuConstants.WORLD_MAX_X)
     val clampedY = nextY.coerceIn(QolbuConstants.WORLD_MIN_Y, QolbuConstants.WORLD_MAX_Y)
-    val dx = clampedX - prevX
-    val dy = clampedY - prevY
+    val dx = clampedX - safePrevX
+    val dy = clampedY - safePrevY
     val distSq = dx * dx + dy * dy
     val maxSq = QolbuConstants.MAX_TELEPORT_DELTA_PX * QolbuConstants.MAX_TELEPORT_DELTA_PX
     return if (distSq > maxSq) {
         val dist = sqrt(distSq)
         val scale = QolbuConstants.MAX_TELEPORT_DELTA_PX / dist
-        Triple(prevX + dx * scale, prevY + dy * scale, false)
+        Triple(safePrevX + dx * scale, safePrevY + dy * scale, false)
     } else {
-        Triple(clampedX, clampedY, clampedX == nextX && clampedY == nextY)
+        Triple(clampedX, clampedY, previousValid && clampedX == nextX && clampedY == nextY)
     }
 }
 
@@ -68,20 +75,20 @@ class FastFormatter {
 
     fun fastItoA(value: Int, offset: Int): Int {
         var pos = offset
-        if (pos >= buffer.size) return pos
+        if (pos < 0 || pos >= buffer.size) return pos
         if (value == 0) {
             buffer[pos++] = '0'
             return pos
         }
-        var v = value
-        if (v < 0) {
+        var v = value.toLong()
+        if (v < 0L) {
             buffer[pos++] = '-'
-            v = if (v == Int.MIN_VALUE) Int.MAX_VALUE else -v
+            v = -v
         }
         val start = pos
-        while (v > 0 && pos < buffer.size) {
-            buffer[pos++] = ('0'.code + (v % 10)).toChar()
-            v /= 10
+        while (v > 0L && pos < buffer.size) {
+            buffer[pos++] = ('0'.code + (v % 10L).toInt()).toChar()
+            v /= 10L
         }
         var l = start
         var r = pos - 1
@@ -219,7 +226,7 @@ class MotionMatch120 {
     val currentBoneAngles = FloatArray(boneCount)
 
     fun findBestPoseIndex(speedPx: Float): Int {
-        val target = abs(speedPx)
+        val target = if (speedPx.isFinite()) abs(speedPx) else 0f
         var lo = 0
         var hi = poseCount - 1
         while (lo < hi) {
@@ -235,7 +242,7 @@ class MotionMatch120 {
     fun blendToSpeedPose(speedPx: Float, alpha: Float): Int {
         val idx = findBestPoseIndex(speedPx)
         val base = idx * boneCount
-        val a = alpha.coerceIn(0f, 1f)
+        val a = if (alpha.isFinite()) alpha.coerceIn(0f, 1f) else 0f
         for (b in 0 until boneCount) {
             val tgt = poseAngleTable[base + b]
             currentBoneAngles[b] += (tgt - currentBoneAngles[b]) * a
@@ -245,6 +252,8 @@ class MotionMatch120 {
 }
 
 class SoAWorld(val capacity: Int = 1024) {
+    init { require(capacity in 1..65_536) { "capacity must be within 1..65536" } }
+
     val active = BooleanArray(capacity)
     val kind = IntArray(capacity)
     val x = FloatArray(capacity)
@@ -289,6 +298,8 @@ class SoAWorld(val capacity: Int = 1024) {
 }
 
 class ParticlePool(val capacity: Int = 160) {
+    init { require(capacity in 1..4_096) { "capacity must be within 1..4096" } }
+
     val active = BooleanArray(capacity)
     val x = FloatArray(capacity)
     val y = FloatArray(capacity)
@@ -309,6 +320,8 @@ class ParticlePool(val capacity: Int = 160) {
         pSize: Float,
         pColorKind: Int
     ) {
+        if (!px.isFinite() || !py.isFinite() || !pvx.isFinite() || !pvy.isFinite() ||
+            !pLife.isFinite() || pLife <= 0f || !pSize.isFinite() || pSize < 0f) return
         val idx = cursor
         cursor = (cursor + 1) % capacity
         active[idx] = true
@@ -324,16 +337,21 @@ class ParticlePool(val capacity: Int = 160) {
 
     fun step(dt: Float): Int {
         var alive = 0
+        if (!dt.isFinite() || dt <= 0f) {
+            for (isActive in active) if (isActive) alive++
+            return alive
+        }
+        val safeDt = dt.coerceAtMost(QolbuConstants.DT_MAX_SEC)
         for (i in 0 until capacity) {
             if (!active[i]) continue
-            life[i] -= dt
+            life[i] -= safeDt
             if (life[i] <= 0f) {
                 active[i] = false
                 continue
             }
-            x[i] += vx[i] * dt
-            y[i] += vy[i] * dt
-            vy[i] += 140f * dt
+            x[i] += vx[i] * safeDt
+            y[i] += vy[i] * safeDt
+            vy[i] += 140f * safeDt
             alive++
         }
         return alive
@@ -346,37 +364,87 @@ class ParticlePool(val capacity: Int = 160) {
 }
 
 class SpatialHashGrid(private val cellSize: Float = 32f) {
+    companion object {
+        private const val MAX_CELLS_PER_OPERATION = 4_096L
+        private const val MAX_BUCKETS = 4_096
+        private const val MAX_IDS_PER_BUCKET = 256
+        private const val MAX_QUERY_RESULTS = 4_096
+    }
+
     private val buckets = HashMap<Long, MutableList<Int>>(64)
     private val queryCache = ArrayList<Int>(32)
 
+    init {
+        require(cellSize.isFinite() && cellSize > 0f) { "cellSize must be finite and positive" }
+    }
+
     private fun key(cx: Int, cy: Int): Long = (cx.toLong() shl 32) or (cy.toLong() and 0xffffffffL)
+
+    private fun cellRange(min: Float, max: Float): IntRange? {
+        if (!min.isFinite() || !max.isFinite() || max < min) return null
+        val scaledMin = min / cellSize
+        val scaledMax = max / cellSize
+        if (!scaledMin.isFinite() || !scaledMax.isFinite() ||
+            scaledMin < Int.MIN_VALUE.toFloat() || scaledMin >= 2_147_483_648f ||
+            scaledMax < Int.MIN_VALUE.toFloat() || scaledMax >= 2_147_483_648f) return null
+        val first = floor(scaledMin).toInt()
+        val last = floor(scaledMax).toInt()
+        val count = last.toLong() - first.toLong() + 1L
+        if (count <= 0L || count > MAX_CELLS_PER_OPERATION) return null
+        return first..last
+    }
+
+    private fun validBounds(x: Float, y: Float, w: Float, h: Float): Boolean =
+        x.isFinite() && y.isFinite() && w.isFinite() && h.isFinite() &&
+            w >= 0f && h >= 0f && (x + w).isFinite() && (y + h).isFinite()
 
     fun clear() {
         buckets.values.forEach { it.clear() }
+        queryCache.clear()
     }
 
     fun insert(id: Int, x: Float, y: Float, w: Float, h: Float) {
-        val minCx = floor(x / cellSize).toInt()
-        val maxCx = floor((x + w) / cellSize).toInt()
-        val minCy = floor(y / cellSize).toInt()
-        val maxCy = floor((y + h) / cellSize).toInt()
-        for (cy in minCy..maxCy) {
-            for (cx in minCx..maxCx) {
+        if (!validBounds(x, y, w, h)) return
+        val xRange = cellRange(x, x + w) ?: return
+        val yRange = cellRange(y, y + h) ?: return
+        if (xRange.count().toLong() * yRange.count().toLong() > MAX_CELLS_PER_OPERATION) return
+
+        // Preflight the complete insertion so capacity exhaustion cannot leave
+        // an entity indexed in only part of its covered cells.
+        var missingBuckets = 0
+        for (cy in yRange) {
+            for (cx in xRange) {
+                val list = buckets[key(cx, cy)]
+                if (list == null) {
+                    missingBuckets++
+                } else if (list.size >= MAX_IDS_PER_BUCKET && id !in list) {
+                    return
+                }
+            }
+        }
+        if (buckets.size + missingBuckets > MAX_BUCKETS) return
+
+        for (cy in yRange) {
+            for (cx in xRange) {
                 val list = buckets.getOrPut(key(cx, cy)) { ArrayList(8) }
-                list.add(id)
+                if (id !in list && list.size < MAX_IDS_PER_BUCKET) list.add(id)
             }
         }
     }
 
     fun query(x: Float, y: Float, w: Float, h: Float): List<Int> {
         queryCache.clear()
-        val minCx = floor(x / cellSize).toInt()
-        val maxCx = floor((x + w) / cellSize).toInt()
-        val minCy = floor(y / cellSize).toInt()
-        val maxCy = floor((y + h) / cellSize).toInt()
-        for (cy in minCy..maxCy) {
-            for (cx in minCx..maxCx) {
-                buckets[key(cx, cy)]?.let { queryCache.addAll(it) }
+        if (!validBounds(x, y, w, h)) return queryCache
+        val xRange = cellRange(x, x + w) ?: return queryCache
+        val yRange = cellRange(y, y + h) ?: return queryCache
+        if (xRange.count().toLong() * yRange.count().toLong() > MAX_CELLS_PER_OPERATION) return queryCache
+        for (cy in yRange) {
+            for (cx in xRange) {
+                val list = buckets[key(cx, cy)] ?: continue
+                for (id in list) {
+                    if (queryCache.size >= MAX_QUERY_RESULTS) return queryCache
+                    if (!queryCache.contains(id)) queryCache.add(id)
+                }
             }
         }
         return queryCache
