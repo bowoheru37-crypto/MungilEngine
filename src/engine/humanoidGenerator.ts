@@ -122,12 +122,12 @@ function createHumanoidSkeleton(): { rootBone: THREE.Bone; bones: THREE.Bone[]; 
 
   for (const [side, sign] of [['Left', 1], ['Right', -1]] as const) {
     const shoulder = makeBone(`${side}Shoulder`, upperChest, new THREE.Vector3(sign * 0.17, 0.075, 0), bones, map);
-    const upperArm = makeBone(`${side}UpperArm`, shoulder, new THREE.Vector3(sign * 0.075, 0, 0), bones, map);
-    const lowerArm = makeBone(`${side}LowerArm`, upperArm, new THREE.Vector3(sign * 0.29, 0, 0), bones, map);
-    const hand = makeBone(`${side}Hand`, lowerArm, new THREE.Vector3(sign * 0.25, 0, 0), bones, map);
-    makeBone(`${side}ThumbProximal`, hand, new THREE.Vector3(sign * 0.005, -0.025, 0.035), bones, map);
-    makeBone(`${side}IndexProximal`, hand, new THREE.Vector3(sign * 0.015, -0.018, 0.065), bones, map);
-    makeBone(`${side}MiddleProximal`, hand, new THREE.Vector3(sign * 0.015, -0.018, 0.015), bones, map);
+    const upperArm = makeBone(`${side}UpperArm`, shoulder, new THREE.Vector3(sign * 0.12, 0, 0), bones, map);
+    const lowerArm = makeBone(`${side}LowerArm`, upperArm, new THREE.Vector3(sign * 0.36, 0, 0), bones, map);
+    const hand = makeBone(`${side}Hand`, lowerArm, new THREE.Vector3(sign * 0.32, 0, 0), bones, map);
+    makeBone(`${side}ThumbProximal`, hand, new THREE.Vector3(sign * 0.04, -0.025, 0.035), bones, map);
+    makeBone(`${side}IndexProximal`, hand, new THREE.Vector3(sign * 0.07, -0.018, 0.065), bones, map);
+    makeBone(`${side}MiddleProximal`, hand, new THREE.Vector3(sign * 0.07, -0.018, 0.015), bones, map);
 
     const upperLeg = makeBone(`${side}UpperLeg`, hips, new THREE.Vector3(sign * 0.115, -0.075, 0), bones, map);
     const lowerLeg = makeBone(`${side}LowerLeg`, upperLeg, new THREE.Vector3(0, -0.42, 0), bones, map);
@@ -448,8 +448,9 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     }),
   ];
 
+  const verticalScale = bodyScale.y * 0.925;
   const rig = createHumanoidSkeleton();
-  scaleRigBonePositions(rig.bones, new THREE.Vector3(bodyScale.x, bodyScale.y, bodyScale.z));
+  scaleRigBonePositions(rig.bones, new THREE.Vector3(bodyScale.x, verticalScale, bodyScale.z));
   const root = new THREE.Group();
   root.name = 'MUNGIL_Humanoid';
   root.userData.generator = 'MUNGIL Professional Humanoid Generator';
@@ -466,7 +467,6 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   const normals: number[] = [];
   const colors: number[] = [];
   const uvs: number[] = [];
-  const colors: number[] = [];
   const indices: number[] = [];
   const skinIndices: number[] = [];
   const skinWeights: number[] = [];
@@ -536,14 +536,14 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     true,
     maxPolyCount
   );
-  field.position.set(0, bodyScale.y, 0);
-  field.scale.set(1.15 * bodyScale.x, bodyScale.y, 0.4 * bodyScale.z);
+  field.position.set(0, 1.1 * verticalScale, 0);
+  field.scale.set(1.15 * bodyScale.x, 1.1 * verticalScale, 0.4 * bodyScale.z);
   field.isolation = 80;
   field.reset();
 
   const addBall = (x: number, y: number, z: number, strength: number, color: THREE.Color) => {
     const fx = clamp01((x / 1.15 + 1) * 0.5);
-    const fy = clamp01(y * 0.5);
+    const fy = clamp01(y / 2.2);
     const fz = clamp01((z / 0.4 + 1) * 0.5);
     field.addBall(fx, fy, fz, strength, 12, color);
   };
