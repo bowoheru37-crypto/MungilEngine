@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Omni Dev Studio</string>
+    <string name="app_subtitle">AIDE Companion | 1GB RAM Optimized</string>
+    <string name="title_projects">Projects</string>
+    <string name="title_editor">Editor</string>
+    <string name="label_projects">My Projects</string>
+    <string name="label_templates">Quick Templates</string>
+    <string name="label_settings">Device Optimize</string>
+    <string name="label_about">About</string>
+    <string name="btn_new">+ NEW</string>
+    <string name="btn_open">OPEN</string>
+    <string name="btn_delete">DEL</string>
+    <string name="btn_save">SAVE</string>
+    <string name="btn_back">BACK</string>
+    <string name="msg_empty_projects">No projects found.
+Tap + NEW to create one.</string>
+    <string name="footer_note">Optimized for itel A70 | Android 5+ | Java 7</string>
+</resources>
