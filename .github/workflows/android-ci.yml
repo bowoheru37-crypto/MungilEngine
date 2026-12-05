@@ -31,7 +31,7 @@ jobs:
           python3 -c "import json, pathlib; r=json.loads(pathlib.Path('public/assets/optimized/pipeline-report.json').read_text()); assert r['summary']['optimizedBytes'] > 0 and r['summary']['footprintReductionPct'] > 80, r"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
