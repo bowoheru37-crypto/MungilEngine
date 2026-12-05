@@ -72,6 +72,7 @@ The AI module is not a physics solver, navmesh or general obstacle-avoidance sys
 - Damage, stagger and terminal death behavior.
 - Invalid time/coordinates and large-delta bounds.
 - Integration of each arena role with `UniversalMovementEngine`.
+- Native Android `GameSimulation` integration through `NpcDecisionScheduler3D` and `NpcWorldCommandDispatcher3D`, including attack/flee command consumption and bounded combat memory.
 - Deterministic replay for identical inputs.
 - Existing player hitbox, dodge i-frame, movement and repository test suites remain in the CI test command.
 
