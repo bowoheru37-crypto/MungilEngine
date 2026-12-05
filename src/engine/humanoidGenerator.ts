@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { preflightGltf } from './gltfPreflight';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
-export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'semi_realistic' | 'realistic';
+export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
 export type HumanoidBodyType = 'athletic' | 'slender' | 'broad' | 'heavy' | 'chibi';
 
 export interface HumanoidGenerationOptions {
@@ -216,7 +216,7 @@ function createAnimationClips(): THREE.AnimationClip[] {
       quaternionTrack('LeftLowerLeg', loopTimes, [[0, 0, 0], [0.48, 0, 0], [0, 0, 0]]),
       quaternionTrack('RightLowerLeg', loopTimes, [[0.48, 0, 0], [0, 0, 0], [0.48, 0, 0]]),
     ]),
-    loop('Run', loopTimes.map((_, i) => quaternionTrack('Chest', [0, 0.325, 0.65], [[0.12, 0, 0], [0.18, 0, 0], [0.12, 0, 0]])), 0.65),
+    loop('Run', [quaternionTrack('Chest', [0, 0.325, 0.65], [[0.12, 0, 0], [0.18, 0, 0], [0.12, 0, 0]])], 0.65),
     new THREE.AnimationClip('Jump', 0.8, [
       quaternionTrack('LeftUpperArm', [0, 0.35, 0.8], [[0, 0, 0], [-1.0, 0, 0.15], [0, 0, 0]]),
       quaternionTrack('RightUpperArm', [0, 0.35, 0.8], [[0, 0, 0], [-1.0, 0, -0.15], [0, 0, 0]]),
@@ -362,6 +362,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.qualityTier = qualityTier;
   root.userData.artStyle = artStyle;
   root.userData.humanoidBoneMap = [...BONE_NAMES];
+  root.scale.set(bodyScale.x, bodyScale.y, bodyScale.z);
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
@@ -412,7 +413,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     const transform = new THREE.Matrix4().compose(
       new THREE.Vector3(center[0], center[1], center[2]),
       new THREE.Quaternion(),
-      new THREE.Vector3(scale[0] * bodyScale.x, scale[1] * bodyScale.y, scale[2] * bodyScale.z)
+      new THREE.Vector3(scale[0], scale[1], scale[2])
     );
     appendPart(geo, material, weights, transform);
   };
@@ -470,8 +471,8 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     addSphere([sign * 1.015, 1.47, 0.08], [0.015, 0.015, 0.035], 0, single(`${side}IndexProximal`));
     addSphere([sign * 1.015, 1.47, 0.015], [0.015, 0.015, 0.035], 0, single(`${side}MiddleProximal`));
 
-    addCapsuleSegment([sign * 0.115, 0.86, 0], [sign * 0.115, 0.49, 0], 0.105 * bodyScale.x, 0.073 * bodyScale.x, 1, `${side}UpperLeg`, `${side}LowerLeg`);
-    addCapsuleSegment([sign * 0.115, 0.46, 0], [sign * 0.115, 0.12, 0], 0.074 * bodyScale.x, 0.052 * bodyScale.x, 1, `${side}LowerLeg`, `${side}Foot`);
+    addCapsuleSegment([sign * 0.115, 0.86, 0], [sign * 0.115, 0.49, 0], 0.105, 0.073, 1, `${side}UpperLeg`, `${side}LowerLeg`);
+    addCapsuleSegment([sign * 0.115, 0.46, 0], [sign * 0.115, 0.12, 0], 0.074, 0.052, 1, `${side}LowerLeg`, `${side}Foot`);
   }
 
   // Belt, chest insignia, armor panels, optional cape and accessory forms.
@@ -485,7 +486,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     }
   }
   if (options.includeCape ?? /cape|cloak|mantle/i.test(prompt)) {
-    const cape = new THREE.BoxGeometry(0.36 * bodyScale.x, 0.62, 0.035);
+    const cape = new THREE.BoxGeometry(0.36, 0.62, 0.035);
     const capeTransform = new THREE.Matrix4().compose(
       new THREE.Vector3(0, 1.18, -0.17),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12, 0, 0)),
