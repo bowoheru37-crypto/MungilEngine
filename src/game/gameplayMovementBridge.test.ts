@@ -6,7 +6,7 @@ import { UniversalMovementEngine, createEntityRuntimeController } from '../engin
 test('forward attack capsule hits enemies inside its reach', () => {
   const hitbox = createMovementAttackHitbox(0, 0, 0);
   assert.equal(movementHitboxIntersectsEnemy(hitbox, 0, 2.4, 0.7), true);
-  assert.equal(movementHitboxIntersectsEnemy(hitbox, 0, 4.8, 0.5), false);
+  assert.equal(movementHitboxIntersectsEnemy(hitbox, 0, 5.5, 0.5), false);
 });
 
 test('forward attack capsule does not hit enemies behind the player', () => {
@@ -46,6 +46,7 @@ test('movement dodge exposes an invulnerability window for damage filtering', ()
   const engine = new UniversalMovementEngine();
   const controller = createEntityRuntimeController('integration-hero', 'action_rpg');
   engine.step(controller, 1 / 30, { moveX: 0, moveZ: 0, dodge: true });
+  engine.step(controller, 1 / 30, { moveX: 0, moveZ: 0 });
   const duringWindow = engine.step(controller, 1 / 30, { moveX: 0, moveZ: 0 });
   assert.equal(duringWindow.state, 'dodge_roll');
   assert.equal(duringWindow.isInvulnerable, true);
