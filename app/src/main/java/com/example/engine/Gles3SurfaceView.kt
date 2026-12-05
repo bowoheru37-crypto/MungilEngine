@@ -78,7 +78,7 @@ class Gles3SurfaceView(
                 }
                 return configs[0] ?: run {
                     val failure = IllegalStateException("EGL returned an empty GLES 3 config.")
-                    failOnce(failure)
+                    failOnce(failure, cleanupCurrentContext = false)
                     throw failure
                 }
             }
@@ -94,7 +94,7 @@ class Gles3SurfaceView(
                 if (created == null || created == EGL10.EGL_NO_CONTEXT) {
                     val error = egl.eglGetError()
                     val failure = IllegalStateException("Unable to create GLES 3 context (EGL error 0x${error.toString(16)}).")
-                    failOnce(failure)
+                    failOnce(failure, cleanupCurrentContext = false)
                     throw failure
                 }
                 return created
