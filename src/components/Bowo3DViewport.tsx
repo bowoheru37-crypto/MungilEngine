@@ -1140,11 +1140,27 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               }
             }
 
+            const previousEnemyX = en.controller.position[0];
+            const previousEnemyZ = en.controller.position[2];
             const movementMagnitude = aiStep.moveSpeed / (4.2 * 1.85);
             const enemyMovement = movementEngine.step(en.controller, dt, {
               moveX: aiStep.moveX * movementMagnitude,
               moveZ: aiStep.moveZ * movementMagnitude,
             });
+            // MovementEngine owns the state/heading; rescale its step displacement to the
+            // role-specific AI speed without changing the shared locomotion state machine.
+            const requestedDirection = Math.hypot(aiStep.moveX, aiStep.moveZ);
+            const actualDx = en.controller.position[0] - previousEnemyX;
+            const actualDz = en.controller.position[2] - previousEnemyZ;
+            const actualDistance = Math.hypot(actualDx, actualDz);
+            const requestedDistance = aiStep.moveSpeed * Math.min(1, requestedDirection) * dt;
+            if (actualDistance > 1e-8 && requestedDistance > 0) {
+              const correction = requestedDistance / actualDistance;
+              en.controller.position[0] = previousEnemyX + actualDx * correction;
+              en.controller.position[2] = previousEnemyZ + actualDz * correction;
+              en.controller.velocity[0] *= correction;
+              en.controller.velocity[2] *= correction;
+            }
             en.x = en.controller.position[0];
             en.z = en.controller.position[2];
 
