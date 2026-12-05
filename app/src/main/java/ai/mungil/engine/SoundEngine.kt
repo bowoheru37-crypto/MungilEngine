@@ -169,14 +169,16 @@ object SoundEngine {
             }
         }
 
-    private fun retireTrack(slot: Int, track: AudioTrack) {
+    private fun retireTrack(lease: Long, track: AudioTrack) {
+        val slot = lease.toInt()
         synchronized(audioLock) {
             activeTracks.remove(slot, track)
             try { track.stop() } catch (_: Throwable) {}
             try { track.release() } catch (_: Throwable) {}
         }
-        // The reservation is released only by its own completion task.
-        voicePool.releaseVoice(slot)
+        // Generation validation prevents a stale completion from releasing a
+        // newer reservation if a slot has been explicitly reset or reused.
+        voicePool.releaseVoiceLease(lease)
     }
 
     fun startTracker(level: Int) {
@@ -438,8 +440,9 @@ object SoundEngine {
         if (!SpatialAudioMixer.panPcmInto(monoPcm, stereo, leftGain, rightGain)) return
         val playbackRate = (SAMPLE_RATE * dopplerRatio).toInt().coerceIn(11_025, 44_100)
         val durationMs = (monoPcm.size * 1_000L / playbackRate) + 60L
-        val slot = voicePool.acquireVoice(System.currentTimeMillis(), durationMs)
-        if (slot < 0) return
+        val lease = voicePool.acquireVoiceLease(System.currentTimeMillis(), durationMs)
+        if (lease == 0L) return
+        val slot = lease.toInt()
         var track: AudioTrack? = null
         try {
             val createdTrack = AudioTrack.Builder()
@@ -463,7 +466,7 @@ object SoundEngine {
             if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
                 createdTrack.release()
                 track = null
-                voicePool.releaseVoice(slot)
+                voicePool.releaseVoiceLease(lease)
                 return
             }
             createdTrack.setPlaybackRate(playbackRate)
@@ -471,29 +474,30 @@ object SoundEngine {
             if (written != stereo.size) {
                 createdTrack.release()
                 track = null
-                voicePool.releaseVoice(slot)
+                voicePool.releaseVoiceLease(lease)
                 return
             }
             if (!registerAndPlayTrack(slot, createdTrack)) {
                 track = null
-                voicePool.releaseVoice(slot)
+                voicePool.releaseVoiceLease(lease)
                 return
             }
+            track = null // Ownership has moved to activeTracks/completion job.
             val activeTrack = createdTrack
             scope.launch {
                 delay(durationMs)
-                retireTrack(slot, activeTrack)
+                retireTrack(lease, activeTrack)
             }
         } catch (_: Throwable) {
             try { track?.release() } catch (_: Throwable) {}
-            voicePool.releaseVoice(slot)
+            voicePool.releaseVoiceLease(lease)
         }
     }
 
     private fun writePcmStatic(pcm: ShortArray) {
         val durMs = (pcm.size * 1000L / SAMPLE_RATE) + 40L
-        val slot = voicePool.acquireVoice(System.currentTimeMillis(), durMs)
-        if (slot < 0) return
+        val lease = voicePool.acquireVoiceLease(System.currentTimeMillis(), durMs)
+        if (lease == 0L) return
         var track: AudioTrack? = null
         try {
             val byteSize = pcm.size * 2
@@ -518,29 +522,29 @@ object SoundEngine {
             if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
                 createdTrack.release()
                 track = null
-                voicePool.releaseVoice(slot)
+                voicePool.releaseVoiceLease(lease)
                 return
             }
             val written = createdTrack.write(pcm, 0, pcm.size)
             if (written != pcm.size) {
                 createdTrack.release()
                 track = null
-                voicePool.releaseVoice(slot)
+                voicePool.releaseVoiceLease(lease)
                 return
             }
             if (!registerAndPlayTrack(slot, createdTrack)) {
                 track = null // registerAndPlayTrack releases rejected tracks.
-                voicePool.releaseVoice(slot)
+                voicePool.releaseVoiceLease(lease)
                 return
             }
             track = null // Ownership has moved to activeTracks/completion job.
             scope.launch {
                 delay(durMs)
-                retireTrack(slot, createdTrack)
+                retireTrack(lease, createdTrack)
             }
         } catch (_: Throwable) {
             try { track?.release() } catch (_: Throwable) {}
-            voicePool.releaseVoice(slot)
+            voicePool.releaseVoiceLease(lease)
         }
     }
 }
