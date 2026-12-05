@@ -16,7 +16,7 @@ jobs:
       matrix:
         compiler: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure
         run: cmake -S portable-core -B build -DCMAKE_C_COMPILER=${{ matrix.compiler }} -DMUNGIL_ENABLE_SANITIZERS=ON -DMUNGIL_BUILD_BENCHMARKS=ON
       - name: Build
@@ -29,7 +29,7 @@ jobs:
   portable-core-wasm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up Emscripten
         uses: mymindstorm/setup-emsdk@v14
       - name: Configure WASM
@@ -45,7 +45,7 @@ jobs:
   portable-core-fuzz:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure fuzz targets
         run: >-
           cmake -S portable-core -B build-fuzz
