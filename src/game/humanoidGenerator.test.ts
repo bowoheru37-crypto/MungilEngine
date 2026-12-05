@@ -5,6 +5,7 @@ import {
   autoRigHumanoidMesh,
   generateHumanoidAsset,
   generateHumanoidLodSet,
+  retargetHumanoidClip,
   validateHumanoidAsset,
 } from '../engine/humanoidGenerator';
 import { preflightGltf } from '../engine/gltfPreflight';
@@ -150,4 +151,21 @@ test('GLB export round-trips through Three GLTFLoader with skin and all action c
   assert.equal(skinnedMeshes[0]!.skeleton.bones.length, 29);
   assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), ['Attack', 'AttackCombo', 'Block', 'Death', 'Dodge', 'EmoteWave', 'Fall', 'HitReact', 'Idle', 'Interact', 'Jump', 'Land', 'Run', 'Start', 'Stop', 'StrafeLeft', 'StrafeRight', 'Turn', 'Walk'].sort());
   asset.dispose();
+});
+
+test('retargets an imported humanoid action clip and preserves both source and target poses', () => {
+  const source = generateHumanoidAsset({ prompt: 'Source Mixamo-style biped', seed: 501, qualityTier: 'mobile' });
+  const target = generateHumanoidAsset({ prompt: 'Target stylized guardian', seed: 502, qualityTier: 'mobile' });
+  const sourceHeadPose = source.bones.get('Head')!.quaternion.clone();
+  const targetHeadPose = target.bones.get('Head')!.quaternion.clone();
+  const sourceWalk = source.animations.find((clip) => clip.name === 'Walk')!;
+  const retargeted = retargetHumanoidClip(target, source.root, source.skeleton, sourceWalk);
+  assert.equal(retargeted.name, 'Retargeted_Walk');
+  assert.ok(retargeted.tracks.length >= 10);
+  assert.ok(target.animations.includes(retargeted));
+  assert.equal(validateHumanoidAsset(target).valid, true);
+  assert.ok(source.bones.get('Head')!.quaternion.angleTo(sourceHeadPose) < 1e-6);
+  assert.ok(target.bones.get('Head')!.quaternion.angleTo(targetHeadPose) < 1e-6);
+  source.dispose();
+  target.dispose();
 });
