@@ -59,6 +59,17 @@ jobs:
       - name: Build release bundle
         run: gradle :app:bundleRelease --no-daemon --stacktrace
 
+      - name: Run GLES3 instrumentation smoke test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+
       - name: Upload build outputs and test reports
         if: always()
         uses: actions/upload-artifact@v4
