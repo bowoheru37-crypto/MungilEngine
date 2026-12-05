@@ -37,6 +37,41 @@ class GameWorld(
             maxHp = e.hp
         )
     }.toMutableList()
+    /** Each Android game enemy receives the same deterministic NPC utility brain and command boundary. */
+    val enemyAiAgents: List<NpcAgent3D> = enemies.mapIndexed { index, enemy ->
+        val boss = enemy.archetype == "boss_kala"
+        val sentinel = enemy.archetype == "sentinel"
+        val traits = when {
+            boss -> setOf(NpcTrait3D.BERSERKER)
+            sentinel -> setOf(NpcTrait3D.TRACKER)
+            enemy.archetype == "wisp" -> setOf(NpcTrait3D.STEALTHY)
+            else -> setOf(NpcTrait3D.COWARD)
+        }
+        NpcAgent3D(NpcProfile3D(
+            id = "game-$level-enemy-${enemy.id}",
+            displayName = when (enemy.archetype) {
+                "boss_kala" -> "Boss Kala"
+                "sentinel" -> "Sentinel"
+                "wisp" -> "Wisp"
+                else -> "Slime"
+            },
+            role = enemy.archetype,
+            personality = NpcPersonality3D(
+                bravery = if (boss) 92 else if (sentinel) 70 else 48,
+                curiosity = 36, sociability = 5,
+                aggression = if (boss) 92 else if (sentinel) 72 else 54,
+                loyalty = 40,
+                caution = if (boss) 12 else if (sentinel) 48 else 68,
+                greed = 10, humor = 0
+            ),
+            traits = traits,
+            goals = setOf(NpcGoal3D.EXPLORE, NpcGoal3D.DOMINATE),
+            homeAnchor = index, factionId = 2, dialogueStyle = "combat"
+        ))
+    }
+    val enemyAiScheduler = NpcDecisionScheduler3D(enemyAiAgents)
+    val enemyCommandDispatcher = NpcWorldCommandDispatcher3D()
+    var simulationTick = 0L
 
     val shards = def.shards.mapIndexed { i, p -> SimPickup(i, p.first, p.second) }.toMutableList()
     val coins = def.coins.mapIndexed { i, p -> SimPickup(i, p.first, p.second) }.toMutableList()
@@ -492,6 +527,8 @@ object GameSimulation {
             }
         }
 
+        updateEnemyAi(world)
+
         for (e in world.enemies) {
             if (e.dead) {
                 e.koProgress = min(1f, e.koProgress + dt * 2.5f)
@@ -516,14 +553,12 @@ object GameSimulation {
                 "sentinel" -> 64f
                 else -> 48f
             }
-            if (e.vx == 0f) e.vx = spd
-            e.x += e.vx * dt
-            if (e.x < e.patrolMinX) { e.x = e.patrolMinX; e.vx = spd }
-            if (e.x > e.patrolMaxX) { e.x = e.patrolMaxX; e.vx = -spd }
+            updateEnemyAiMovement(world, e, spd, dt)
 
             e.attackTimer -= dt
-            e.telegraphTimer = if (e.attackTimer < 0.45f) 1f else 0f
-            if (e.attackTimer <= 0f && (e.archetype == "wisp" || e.archetype == "boss_kala")) {
+            e.telegraphTimer = if (e.aiCommand == NpcWorldCommandKind3D.ATTACK && e.attackTimer < 0.45f) 1f else 0f
+            if (e.aiCommand == NpcWorldCommandKind3D.ATTACK && e.attackTimer <= 0f &&
+                (e.archetype == "wisp" || e.archetype == "boss_kala")) {
                 e.attackTimer = if (e.archetype == "boss_kala") max(1.1f, 2.2f - e.bossPhase * 0.35f) else 2.2f
                 val dx = (p.x + p.w * 0.5f) - e.x
                 val dy = (p.y + p.h * 0.5f) - e.y
@@ -551,7 +586,8 @@ object GameSimulation {
                     damageEnemy(world, e, 16, events, cfg)
                     events.add(SimEvent("parry", p.x - world.cameraX))
                 } else {
-                    damagePlayer(world, if (e.archetype == "boss_kala") 22 else 14, events)
+                    val contactDamage = if (e.archetype == "boss_kala") 22 else 14
+                    damagePlayer(world, if (e.aiCommand == NpcWorldCommandKind3D.DEFEND) max(1, contactDamage / 2) else contactDamage, events)
                 }
             }
         }
@@ -643,6 +679,72 @@ object GameSimulation {
         }
         world.lastCulledCount = culled
         return
+    }
+
+    /** Runs bounded decisions, validates intents through the world bridge, and applies commands as intent only. */
+    private fun updateEnemyAi(world: GameWorld) {
+        if (world.simulationTick < Long.MAX_VALUE) world.simulationTick++ else world.simulationTick = 0L
+        val player = world.player
+        world.enemyAiScheduler.update(world.simulationTick, { agent ->
+            val enemy = world.enemies.getOrNull(agent.profile.homeAnchor)
+            if (enemy == null || enemy.dead) null else {
+                val distance = hypot(player.x + player.w * 0.5f - enemy.x, player.y + player.h * 0.5f - enemy.y)
+                val scaledDistance = distance / 16f
+                NpcPerception3D(
+                    selfEntity = enemy.id + 1, playerEntity = 0,
+                    playerDistance = scaledDistance, enemyEntity = 0, enemyDistance = scaledDistance,
+                    enemyThreat = if (player.attackTimer > 0f || player.dashTimer > 0f) 90 else 35,
+                    healthPercent = ((enemy.hp.toFloat() / enemy.maxHp.coerceAtLeast(1)) * 100f).toInt().coerceIn(0, 100),
+                    staminaPercent = 100, homeVisible = true, isInCombat = distance <= 192f
+                )
+            }
+        })
+        for (agent in world.enemyAiAgents) {
+            val intent = agent.currentIntent() ?: continue
+            if (intent.decisionTick == world.simulationTick) world.enemyCommandDispatcher.enqueue(intent)
+        }
+        world.enemyCommandDispatcher.dispatch(NpcWorldCommandConsumer3D { command ->
+            val agent = world.enemyAiAgents.firstOrNull { it.profile.id == command.npcId }
+            val enemy = agent?.let { world.enemies.getOrNull(it.profile.homeAnchor) }
+            if (enemy == null || enemy.dead) false else {
+                enemy.aiCommand = command.kind
+                enemy.aiMood = command.mood
+                true
+            }
+        })
+    }
+
+    private fun updateEnemyAiMovement(world: GameWorld, enemy: SimEnemy, speed: Float, dt: Float) {
+        val playerX = world.player.x + world.player.w * 0.5f
+        when (enemy.aiCommand) {
+            NpcWorldCommandKind3D.ATTACK, NpcWorldCommandKind3D.MOVE_TO,
+            NpcWorldCommandKind3D.INVESTIGATE, NpcWorldCommandKind3D.TRACK,
+            NpcWorldCommandKind3D.STEALTH_APPROACH -> {
+                val dx = playerX - enemy.x
+                val direction = if (abs(dx) <= 6f) 0f else if (dx > 0f) 1f else -1f
+                val multiplier = if (enemy.aiCommand == NpcWorldCommandKind3D.STEALTH_APPROACH) 0.65f else 1f
+                enemy.vx = direction * speed * multiplier
+                enemy.x = (enemy.x + enemy.vx * dt).coerceIn(enemy.patrolMinX, enemy.patrolMaxX)
+            }
+            NpcWorldCommandKind3D.FLEE -> {
+                val dx = enemy.x - playerX
+                val direction = if (abs(dx) <= 1f) {
+                    if (enemy.x < world.def.worldWidth * 0.5f) -1f else 1f
+                } else if (dx > 0f) 1f else -1f
+                enemy.vx = direction * speed
+                enemy.x = (enemy.x + enemy.vx * dt).coerceIn(enemy.patrolMinX, enemy.patrolMaxX)
+            }
+            NpcWorldCommandKind3D.DEFEND, NpcWorldCommandKind3D.STOP_MOVEMENT,
+            NpcWorldCommandKind3D.REST, NpcWorldCommandKind3D.TALK,
+            NpcWorldCommandKind3D.TRADE, NpcWorldCommandKind3D.HELP,
+            NpcWorldCommandKind3D.INTERACT, NpcWorldCommandKind3D.SEEK_SHADE -> enemy.vx = 0f
+            else -> {
+                if (enemy.vx == 0f) enemy.vx = speed
+                enemy.x += enemy.vx * dt
+                if (enemy.x < enemy.patrolMinX) { enemy.x = enemy.patrolMinX; enemy.vx = speed }
+                if (enemy.x > enemy.patrolMaxX) { enemy.x = enemy.patrolMaxX; enemy.vx = -speed }
+            }
+        }
     }
 
     private fun damageEnemy(
