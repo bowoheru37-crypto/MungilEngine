@@ -55,8 +55,8 @@ class Math3DTest {
         assertFalse(Mat4f.fromTransform(
             matrix,
             Vec3f(),
-            Quaternionf(),
-            Vec3f(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
+            Quaternionf(Float.MAX_VALUE, 0f, 0f, Float.MAX_VALUE),
+            Vec3f(1f, 1f, 1f)
         ))
         assertTrue(before.contentEquals(matrix.values))
     }
