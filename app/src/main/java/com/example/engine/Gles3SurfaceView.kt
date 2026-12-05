@@ -46,6 +46,33 @@ class Gles3SurfaceView(
 
     init {
         setEGLContextClientVersion(3)
+        setEGLConfigChooser(object : EGLConfigChooser {
+            override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+                val attributes = intArrayOf(
+                    EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR,
+                    EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
+                    EGL10.EGL_RED_SIZE, 8,
+                    EGL10.EGL_GREEN_SIZE, 8,
+                    EGL10.EGL_BLUE_SIZE, 8,
+                    EGL10.EGL_ALPHA_SIZE, 8,
+                    EGL10.EGL_DEPTH_SIZE, 16,
+                    EGL10.EGL_NONE
+                )
+                val configs = arrayOfNulls<EGLConfig>(1)
+                val count = IntArray(1)
+                if (!egl.eglChooseConfig(display, attributes, configs, 1, count) || count[0] == 0) {
+                    val error = egl.eglGetError()
+                    val failure = IllegalStateException("No EGL config supports GLES 3 (EGL error 0x${error.toString(16)}).")
+                    failOnce(failure)
+                    throw failure
+                }
+                return configs[0] ?: run {
+                    val failure = IllegalStateException("EGL returned an empty GLES 3 config.")
+                    failOnce(failure)
+                    throw failure
+                }
+            }
+        })
         setEGLContextFactory(object : EGLContextFactory {
             override fun createContext(
                 egl: EGL10,
@@ -131,5 +158,7 @@ class Gles3SurfaceView(
     }
     companion object {
         private const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
+        private const val EGL_RENDERABLE_TYPE = 0x3040
+        private const val EGL_OPENGL_ES3_BIT_KHR = 0x0040
     }
 }
