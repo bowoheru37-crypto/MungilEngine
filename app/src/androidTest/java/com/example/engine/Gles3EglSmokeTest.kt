@@ -82,6 +82,36 @@ class Gles3EglSmokeTest {
             assertTrue("MUNGIL GLES backend reported GL error 0x${glError.toString(16)}",
                 glError == GLES30.GL_NO_ERROR)
             driver.onContextLost()
+
+            // A scene can fail after partially acquiring context-owned state.
+            // The runtime must notify it before releasing backend resources.
+            var failedSceneCleanupCount = 0
+            val failingScene = object : Gles3SceneFrameRenderer {
+                override fun onContextCreated(
+                    backend: Gles3RenderBackend,
+                    textures: Gles3TextureStore
+                ) {
+                    error("Synthetic scene initialization failure.")
+                }
+
+                override fun onSurfaceResized(width: Int, height: Int) = Unit
+                override fun onDrawFrame() = Unit
+                override fun onContextLost() {
+                    failedSceneCleanupCount++
+                }
+            }
+            val failingDriver = Gles3RuntimeDriver(failingScene)
+            var initializationFailed = false
+            try {
+                failingDriver.onContextCreated()
+            } catch (_: IllegalStateException) {
+                initializationFailed = true
+            }
+            assertTrue("Synthetic scene failure was not propagated", initializationFailed)
+            assertTrue(
+                "Partially initialized scene was not notified of context loss",
+                failedSceneCleanupCount == 1
+            )
         } finally {
             egl.eglMakeCurrent(display, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
             if (surface != null && surface != EGL10.EGL_NO_SURFACE) egl.eglDestroySurface(display, surface)
