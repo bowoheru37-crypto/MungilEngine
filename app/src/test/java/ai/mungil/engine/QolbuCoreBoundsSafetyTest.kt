@@ -79,6 +79,8 @@ class QolbuCoreBoundsSafetyTest {
         val grid = SpatialHashGrid(8f)
         grid.insert(42, 0f, 0f, 16f, 16f)
         assertEquals(listOf(42), grid.query(0f, 0f, 16f, 16f))
+        // Dedupe state belongs to one query only; later queries must return the same entity.
+        assertEquals(listOf(42), grid.query(0f, 0f, 16f, 16f))
     }
 
     @Test
