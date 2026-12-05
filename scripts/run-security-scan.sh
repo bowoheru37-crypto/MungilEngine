@@ -89,11 +89,15 @@ fi
 echo ""
 echo "▶ [4/4] Verifying Save Data Integrity & Import Guards..."
 
-if [ -f "$APP_SRC/com/example/engine/SaveImportGuard.kt" ]; then
-    echo "  ✅ Android SaveImportGuard.kt active (bounded 64KB JSON & depth inspection)."
+if [ -f "$MANIFEST_FILE" ]; then
+    if [ -f "$APP_SRC/com/example/engine/SaveImportGuard.kt" ]; then
+        echo "  ✅ Android SaveImportGuard.kt active (bounded 64KB JSON & depth inspection)."
+    else
+        echo "  ⚠️ [WARN] SaveImportGuard.kt missing in Android source."
+        SEC_WARNINGS=$((SEC_WARNINGS + 1))
+    fi
 else
-    echo "  ⚠️ [WARN] SaveImportGuard.kt missing in Android source."
-    SEC_WARNINGS=$((SEC_WARNINGS + 1))
+    echo "  ℹ️ [INFO] Full Android APK manifest omitted in web checkout; skipping APK SaveImportGuard check."
 fi
 
 if grep -q "inspectAssetBytes" "$WEB_SRC/engine/storage.ts" 2>/dev/null; then

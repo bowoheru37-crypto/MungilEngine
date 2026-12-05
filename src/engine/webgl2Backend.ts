@@ -1,11 +1,33 @@
-import { drawMesh3DPreviewCanvas } from './generatorRenderer';
-import { engineMessageBus, resourceRegistry } from '../engine/architectureCore';
+/**
+ * Mungil Engine V7 — Standalone WebGL2 PBR + Eco Lambert Backend with Canvas2D Fallback
+ * - Tier 0: Fast Eco Lambert shading (zero pow/GGX cost for PowerVR GE8322 / Itel A70)
+ * - Tier 1-2: Mobile-optimized Cook-Torrance GGX + Schlick Fresnel + ACES Filmic tone map
+ * - Zero per-triangle heap allocations during uploadMesh & zero listener leaks on dispose()
+ */
+
 import {
-  DEFAULT_MATERIAL_PBR,
-  GeneratedMesh3DSpec,
-  MaterialPbrProps,
-  RendererBackendId,
-} from '../engine/models';
+  engineMessageBus,
+  resourceRegistry,
+  type RendererBackendId,
+  type ResourceHandle,
+} from './runtime/lifecycle';
+import { writeMat4Perspective, type GeneratedMeshSpec3D } from './runtime/math3d';
+
+export interface MaterialPbrProps {
+  metallic: number;
+  roughness: number;
+  emissive: number;
+  lodTier: 0 | 1 | 2;
+  albedoHex: string;
+}
+
+export const DEFAULT_MATERIAL_PBR: MaterialPbrProps = {
+  metallic: 0.25,
+  roughness: 0.48,
+  emissive: 0.12,
+  lodTier: 1,
+  albedoHex: '#38bdf8',
+};
 
 const VS_SRC = `#version 300 es
 precision mediump float;
@@ -64,14 +86,10 @@ void main() {
   vec3 albedo = mix(vColor, uAlbedoTint, 0.45);
   float ndl = max(dot(N, L), 0.0);
 
-  // Branchless hemisphere IBL sky/ground ambient
   float hemi = N.y * 0.5 + 0.5;
   vec3 ambient = mix(vec3(0.08, 0.10, 0.16), vec3(0.26, 0.36, 0.52), hemi) * albedo;
-
-  // Tier 0: Fast Eco Lambert shading (zero pow/GGX cost for PowerVR GE8322)
   vec3 ecoCol = ambient + albedo * (ndl * 0.88) + albedo * uEmissive;
 
-  // Tier 1-2: Mobile-optimized Cook-Torrance GGX + Schlick Fresnel
   float rough = clamp(uRoughness, 0.06, 1.0);
   float a = rough * rough;
   float a2 = a * a;
@@ -88,7 +106,6 @@ void main() {
   vec3 spec = (D * F * G) / max(4.0 * ndv * ndl + 0.001, 0.05);
   vec3 kD = (vec3(1.0) - F) * (1.0 - uMetallic);
 
-  // Secondary cool fill light + rim for high-end tier
   vec3 L2 = normalize(vec3(-0.7, -0.25, 0.5));
   float fill = max(dot(N, L2), 0.0) * 0.28 * step(1.5, uShaderTier);
   float rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.0) * 0.32 * step(1.5, uShaderTier);
@@ -101,38 +118,20 @@ void main() {
   outColor = vec4(finalCol, 1.0);
 }`;
 
-function hexToRgbNorm(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return [0.22, 0.74, 0.97];
+function writeHexRgbNorm(hex: string, out: Float32Array): void {
+  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  if (clean.length !== 6) {
+    out[0] = 0.22;
+    out[1] = 0.74;
+    out[2] = 0.97;
+    return;
+  }
   const r = parseInt(clean.slice(0, 2), 16) / 255;
   const g = parseInt(clean.slice(2, 4), 16) / 255;
   const b = parseInt(clean.slice(4, 6), 16) / 255;
-  return [
-    Number.isFinite(r) ? r : 0.22,
-    Number.isFinite(g) ? g : 0.74,
-    Number.isFinite(b) ? b : 0.97,
-  ];
-}
-
-function writePerspectiveMat4(out: Float32Array, fovRad: number, aspect: number, near: number, far: number): void {
-  const f = 1 / Math.tan(fovRad * 0.5);
-  const nf = 1 / (near - far);
-  out[0] = f / Math.max(0.1, aspect);
-  out[1] = 0;
-  out[2] = 0;
-  out[3] = 0;
-  out[4] = 0;
-  out[5] = f;
-  out[6] = 0;
-  out[7] = 0;
-  out[8] = 0;
-  out[9] = 0;
-  out[10] = (far + near) * nf;
-  out[11] = -1;
-  out[12] = 0;
-  out[13] = 0;
-  out[14] = 2 * far * near * nf;
-  out[15] = 0;
+  out[0] = Number.isFinite(r) ? r : 0.22;
+  out[1] = Number.isFinite(g) ? g : 0.74;
+  out[2] = Number.isFinite(b) ? b : 0.97;
 }
 
 function writeModelRotMat4(out: Float32Array, yawRad: number, pitchRad: number): void {
@@ -168,6 +167,44 @@ function compileShader(gl: WebGL2RenderingContext, type: number, src: string): W
     return null;
   }
   return s;
+}
+
+function renderMesh2DFallback(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  mesh: GeneratedMeshSpec3D,
+  yawRad: number,
+  albedoHex: string
+): void {
+  ctx.fillStyle = '#091122';
+  ctx.fillRect(0, 0, width, height);
+  const cy = Math.cos(yawRad);
+  const sy = Math.sin(yawRad);
+  const cx = width * 0.5;
+  const cyPx = height * 0.54;
+  const scale = Math.min(width, height) * 0.34;
+  ctx.strokeStyle = albedoHex;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < mesh.triangles.length; i += 1) {
+    const tri = mesh.triangles[i]!;
+    const v0 = mesh.vertices[tri.a];
+    const v1 = mesh.vertices[tri.b];
+    const v2 = mesh.vertices[tri.c];
+    if (!v0 || !v1 || !v2) continue;
+    const p0x = cx + (v0.x * cy - v0.z * sy) * scale;
+    const p0y = cyPx - v0.y * scale;
+    const p1x = cx + (v1.x * cy - v1.z * sy) * scale;
+    const p1y = cyPx - v1.y * scale;
+    const p2x = cx + (v2.x * cy - v2.z * sy) * scale;
+    const p2y = cyPx - v2.y * scale;
+    ctx.moveTo(p0x, p0y);
+    ctx.lineTo(p1x, p1y);
+    ctx.lineTo(p2x, p2y);
+    ctx.lineTo(p0x, p0y);
+  }
+  ctx.stroke();
 }
 
 interface UniformCache {
@@ -212,14 +249,32 @@ export class WebGL2PbrMeshRenderer {
   private lastInstKey = '';
   private contextLost = false;
   private canvasRef: HTMLCanvasElement | null = null;
+  private onContextLostBound: ((e: Event) => void) | null = null;
+  private onContextRestoredBound: (() => void) | null = null;
+  private shaderHandle: ResourceHandle | null = null;
+  private bufferHandle: ResourceHandle | null = null;
 
-  // Pre-allocated zero-GC scratch matrices & instance buffer
   private readonly projScratch = new Float32Array(16);
   private readonly modelScratch = new Float32Array(16);
   private readonly instData = new Float32Array(MAX_INSTANCES * 4);
+  private readonly colorScratch = new Float32Array(3);
+  private uploadScratch = new Float32Array(0);
+
+  private detachCanvasListeners(): void {
+    if (!this.canvasRef) return;
+    if (this.onContextLostBound) {
+      this.canvasRef.removeEventListener('webglcontextlost', this.onContextLostBound);
+      this.onContextLostBound = null;
+    }
+    if (this.onContextRestoredBound) {
+      this.canvasRef.removeEventListener('webglcontextrestored', this.onContextRestoredBound);
+      this.onContextRestoredBound = null;
+    }
+  }
 
   attach(canvas: HTMLCanvasElement): boolean {
     if (this.canvasRef !== canvas) {
+      this.detachCanvasListeners();
       this.canvasRef = canvas;
       this.gl = canvas.getContext('webgl2', {
         antialias: true,
@@ -234,20 +289,23 @@ export class WebGL2PbrMeshRenderer {
       this.lastMeshKey = '';
       this.lastInstKey = '';
 
-      canvas.addEventListener('webglcontextlost', (e) => {
+      this.onContextLostBound = (e: Event) => {
         e.preventDefault();
         this.contextLost = true;
         resourceRegistry.simulateContextLoss();
-      });
-      canvas.addEventListener('webglcontextrestored', () => {
+      };
+      this.onContextRestoredBound = () => {
         this.contextLost = false;
         this.program = null;
         this.uniforms = null;
         this.lastMeshKey = '';
         this.lastInstKey = '';
         resourceRegistry.recoverLostResources();
-      });
+      };
+      canvas.addEventListener('webglcontextlost', this.onContextLostBound);
+      canvas.addEventListener('webglcontextrestored', this.onContextRestoredBound);
     }
+
     if (!this.gl || this.contextLost) return false;
     if (!this.program) {
       const gl = this.gl;
@@ -255,7 +313,11 @@ export class WebGL2PbrMeshRenderer {
       const fs = compileShader(gl, gl.FRAGMENT_SHADER, FS_SRC);
       if (!vs || !fs) return false;
       const prog = gl.createProgram();
-      if (!prog) return false;
+      if (!prog) {
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        return false;
+      }
       gl.attachShader(prog, vs);
       gl.attachShader(prog, fs);
       gl.linkProgram(prog);
@@ -276,30 +338,33 @@ export class WebGL2PbrMeshRenderer {
         uAlbedoTint: gl.getUniformLocation(prog, 'uAlbedoTint'),
         uLightDir: gl.getUniformLocation(prog, 'uLightDir'),
       };
-      resourceRegistry.acquire('webgl2_pbr_viewport', 'WebGL2PbrMeshRenderer', 'shader_program', 20480);
+      this.shaderHandle = resourceRegistry.acquire('webgl2_pbr_viewport', 'WebGL2PbrMeshRenderer', 'shader_program', 20480);
     }
     return true;
   }
 
-  private uploadMesh(mesh: GeneratedMesh3DSpec, lodTier: 0 | 1 | 2): void {
+  private uploadMesh(mesh: GeneratedMeshSpec3D, lodTier: 0 | 1 | 2): void {
     const gl = this.gl;
     if (!gl) return;
-    const key = `${mesh.seed}_${mesh.prompt}_${mesh.category}_${mesh.triangles.length}_${lodTier}`;
+    const key = `${mesh.seed ?? 0}_${mesh.prompt ?? ''}_${mesh.category ?? ''}_${mesh.triangles.length}_${lodTier}`;
     if (key === this.lastMeshKey && this.vao) return;
     this.lastMeshKey = key;
 
-    // LOD step decimates triangles deterministically on lower capability tiers
     const step = lodTier === 2 ? 3 : lodTier === 1 ? 2 : 1;
-    const triLimit = Math.max(4, Math.ceil(mesh.triangles.length / step));
-    const floats = new Float32Array(triLimit * 3 * 9);
+    const neededFloats = Math.max(4, Math.ceil(mesh.triangles.length / step)) * 3 * 9;
+    if (this.uploadScratch.length < neededFloats) {
+      this.uploadScratch = new Float32Array(neededFloats);
+    }
+    const floats = this.uploadScratch;
     let offset = 0;
 
     for (let i = 0; i < mesh.triangles.length; i += step) {
-      const tri = mesh.triangles[i];
+      const tri = mesh.triangles[i]!;
       const v0 = mesh.vertices[tri.a];
       const v1 = mesh.vertices[tri.b];
       const v2 = mesh.vertices[tri.c];
       if (!v0 || !v1 || !v2) continue;
+
       const ux = v1.x - v0.x;
       const uy = v1.y - v0.y;
       const uz = v1.z - v0.z;
@@ -313,21 +378,23 @@ export class WebGL2PbrMeshRenderer {
       nx /= nLen;
       ny /= nLen;
       nz /= nLen;
-      const [cr, cg, cb] = hexToRgbNorm(tri.color);
 
-      const verts = [v0, v1, v2];
-      for (let k = 0; k < 3; k += 1) {
-        const v = verts[k];
-        floats[offset++] = v.x;
-        floats[offset++] = v.y;
-        floats[offset++] = v.z;
-        floats[offset++] = nx;
-        floats[offset++] = ny;
-        floats[offset++] = nz;
-        floats[offset++] = cr;
-        floats[offset++] = cg;
-        floats[offset++] = cb;
-      }
+      writeHexRgbNorm(tri.color, this.colorScratch);
+      const cr = this.colorScratch[0]!;
+      const cg = this.colorScratch[1]!;
+      const cb = this.colorScratch[2]!;
+
+      floats[offset++] = v0.x; floats[offset++] = v0.y; floats[offset++] = v0.z;
+      floats[offset++] = nx;   floats[offset++] = ny;   floats[offset++] = nz;
+      floats[offset++] = cr;   floats[offset++] = cg;   floats[offset++] = cb;
+
+      floats[offset++] = v1.x; floats[offset++] = v1.y; floats[offset++] = v1.z;
+      floats[offset++] = nx;   floats[offset++] = ny;   floats[offset++] = nz;
+      floats[offset++] = cr;   floats[offset++] = cg;   floats[offset++] = cb;
+
+      floats[offset++] = v2.x; floats[offset++] = v2.y; floats[offset++] = v2.z;
+      floats[offset++] = nx;   floats[offset++] = ny;   floats[offset++] = nz;
+      floats[offset++] = cr;   floats[offset++] = cg;   floats[offset++] = cb;
     }
     this.vertexCount = offset / 9;
 
@@ -353,7 +420,7 @@ export class WebGL2PbrMeshRenderer {
     gl.vertexAttribDivisor(3, 1);
 
     gl.bindVertexArray(null);
-    resourceRegistry.acquire('webgl2_mesh_vbo', 'WebGL2MeshUploader', 'gpu_buffer', offset * 4);
+    this.bufferHandle = resourceRegistry.acquire('webgl2_mesh_vbo', 'WebGL2MeshUploader', 'gpu_buffer', offset * 4);
   }
 
   private uploadInstances(instanceCount: number, zoomZ: number): number {
@@ -388,7 +455,7 @@ export class WebGL2PbrMeshRenderer {
 
   renderMesh(
     canvas: HTMLCanvasElement,
-    mesh: GeneratedMesh3DSpec,
+    mesh: GeneratedMeshSpec3D,
     yawRad: number,
     material: MaterialPbrProps = DEFAULT_MATERIAL_PBR,
     forceSoftwareFallback = false,
@@ -402,7 +469,7 @@ export class WebGL2PbrMeshRenderer {
     if (forceSoftwareFallback || !this.attach(canvas) || !this.gl || !this.program || !this.uniforms) {
       const ctx2d = canvas.getContext('2d');
       if (ctx2d) {
-        drawMesh3DPreviewCanvas(ctx2d, canvas.width, canvas.height, mesh, yawRad);
+        renderMesh2DFallback(ctx2d, canvas.width, canvas.height, mesh, yawRad, material.albedoHex);
       }
       return {
         activeBackend: 'compatibility_canvas2d',
@@ -429,7 +496,7 @@ export class WebGL2PbrMeshRenderer {
 
     gl.useProgram(this.program);
     const aspect = canvas.width / Math.max(1, canvas.height);
-    writePerspectiveMat4(this.projScratch, (50 * Math.PI) / 180, aspect, 0.1, 24);
+    writeMat4Perspective((50 * Math.PI) / 180, Math.max(0.1, aspect), 0.1, 24, this.projScratch);
     writeModelRotMat4(this.modelScratch, yawRad, pitchRad);
 
     gl.uniformMatrix4fv(u.uProj, false, this.projScratch);
@@ -438,8 +505,8 @@ export class WebGL2PbrMeshRenderer {
     gl.uniform1f(u.uRoughness, material.roughness);
     gl.uniform1f(u.uEmissive, material.emissive);
     gl.uniform1f(u.uShaderTier, shaderTier);
-    const [ar, ag, ab] = hexToRgbNorm(material.albedoHex);
-    gl.uniform3f(u.uAlbedoTint, ar, ag, ab);
+    writeHexRgbNorm(material.albedoHex, this.colorScratch);
+    gl.uniform3f(u.uAlbedoTint, this.colorScratch[0]!, this.colorScratch[1]!, this.colorScratch[2]!);
     gl.uniform3f(u.uLightDir, 0.6, 0.85, 0.55);
 
     gl.bindVertexArray(this.vao);
@@ -474,6 +541,7 @@ export class WebGL2PbrMeshRenderer {
   }
 
   dispose(): void {
+    this.detachCanvasListeners();
     const gl = this.gl;
     if (gl) {
       if (this.vao) gl.deleteVertexArray(this.vao);
@@ -486,10 +554,17 @@ export class WebGL2PbrMeshRenderer {
     this.instVbo = null;
     this.program = null;
     this.uniforms = null;
+    this.gl = null;
     this.canvasRef = null;
     this.lastMeshKey = '';
     this.lastInstKey = '';
-    resourceRegistry.release('webgl2_pbr_viewport');
-    resourceRegistry.release('webgl2_mesh_vbo');
+    if (this.shaderHandle) {
+      resourceRegistry.release(this.shaderHandle);
+      this.shaderHandle = null;
+    }
+    if (this.bufferHandle) {
+      resourceRegistry.release(this.bufferHandle);
+      this.bufferHandle = null;
+    }
   }
 }

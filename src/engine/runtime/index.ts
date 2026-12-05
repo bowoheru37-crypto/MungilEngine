@@ -1,9 +1,13 @@
 export * from './core';
 export * from './spatial';
 export * from './collision';
+export * from './math3d';
+export * from './lifecycle';
 export * from './profiles';
 export * from './canvas2dAdapter';
 export * from './projectDocument';
+export * from '../bytecode';
+export * from '../webgl2Backend';
 export * from '../pixelSpriteEngine';
 export * from '../mungilPluginBridge';
 export * from '../gameSpecV2';
@@ -30,4 +34,3 @@ export * from '../controllerMap';
 export * from '../knowledgeBase';
 export * from '../powerScaler';
 export * from '../modules';
-

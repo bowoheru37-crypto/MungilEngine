@@ -65,14 +65,14 @@ export const ENGINE_FUSION_MATRIX: readonly FusedEngineCapability[] = [
     id: 'godot',
     name: 'Godot',
     adoptedPattern: 'Hierarchical SceneTree containers + typed Signal Event Bus (MungilEngineApi)',
-    runtimeModule: 'sceneHierarchy.ts + bytecode.ts',
+    runtimeModule: 'runtime/math3d.ts + bytecode.ts',
     mobileOptimization: 'Flat array propagation with lock/hide culling before draw traversal',
   },
   {
     id: 'unity',
     name: 'Unity',
     adoptedPattern: 'Transform + PhysicsPreset components + Prefab object pooling',
-    runtimeModule: 'ecs.ts + sceneHierarchy.ts + runtime/core.ts',
+    runtimeModule: 'ecs.ts + runtime/math3d.ts + runtime/core.ts',
     mobileOptimization: 'Pre-allocated FixedObjectPool & SoA TypedArrays (Zero-GC at 30 FPS)',
   },
   {

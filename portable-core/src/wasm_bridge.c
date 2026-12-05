@@ -1,7 +1,9 @@
 #include "mungil/mungil.h"
+#include "mungil/math3d.h"
+#include "mungil/scene3d.h"
 #include <stdlib.h>
 
-/* Narrow wasm32 adapter. World and buffer pointers never escape to JavaScript. */
+/* Narrow wasm32 adapter. World, scene, and math pointers stay bounded within linear memory. */
 uint32_t mungil_wasm_abi_version(void) { return 1u; }
 
 uint32_t mungil_wasm_save_max_size(void) {
@@ -73,4 +75,130 @@ MungilStatus mungil_wasm_world_deserialize(
     MungilWorld *world, const uint8_t *buffer, uint32_t size) {
     if (!world || !buffer) return MUNGIL_ERR_ARGUMENT;
     return mungil_world_deserialize(world, buffer, (size_t)size);
+}
+
+uint32_t mungil_wasm_crc32(const uint8_t *data, uint32_t size) {
+    if (!data && size > 0u) return 0u;
+    return mungil_crc32(data, (size_t)size);
+}
+
+MungilStatus mungil_wasm_rle_decode(
+    const uint8_t *src, uint32_t src_size,
+    uint8_t *dst, uint32_t dst_capacity, uint32_t *out_written) {
+    size_t written = 0u;
+    MungilStatus status;
+    if (!out_written) return MUNGIL_ERR_ARGUMENT;
+    *out_written = 0u;
+    status = mungil_rle_decode(src, (size_t)src_size, dst, 0u, (size_t)dst_capacity, &written);
+    if (status == MUNGIL_OK) *out_written = (uint32_t)written;
+    return status;
+}
+
+MungilStatus mungil_wasm_ray3_intersect_aabb(
+    float ox, float oy, float oz,
+    float dx, float dy, float dz,
+    float min_x, float min_y, float min_z,
+    float max_x, float max_y, float max_z,
+    uint8_t *out_hit, float *out_distance) {
+    MungilRay3 ray;
+    MungilAabb3 box;
+    ray.origin.x = ox; ray.origin.y = oy; ray.origin.z = oz;
+    ray.direction.x = dx; ray.direction.y = dy; ray.direction.z = dz;
+    box.min.x = min_x; box.min.y = min_y; box.min.z = min_z;
+    box.max.x = max_x; box.max.y = max_y; box.max.z = max_z;
+    return mungil_ray3_intersect_aabb(&ray, &box, out_hit, out_distance);
+}
+
+MungilStatus mungil_wasm_frustum3_intersects_aabb(
+    const float *view_proj_16,
+    float min_x, float min_y, float min_z,
+    float max_x, float max_y, float max_z,
+    uint8_t *out_intersects) {
+    MungilMat4 mat;
+    MungilFrustum3 frustum;
+    MungilAabb3 box;
+    MungilStatus status;
+    unsigned i;
+    if (!view_proj_16 || !out_intersects) return MUNGIL_ERR_ARGUMENT;
+    for (i = 0u; i < 16u; ++i) mat.m[i] = view_proj_16[i];
+    status = mungil_frustum3_from_matrix(&mat, &frustum);
+    if (status != MUNGIL_OK) return status;
+    box.min.x = min_x; box.min.y = min_y; box.min.z = min_z;
+    box.max.x = max_x; box.max.y = max_y; box.max.z = max_z;
+    return mungil_frustum3_intersects_aabb(&frustum, &box, out_intersects);
+}
+
+MungilScene3D *mungil_wasm_scene3d_create(void) {
+    MungilScene3D *scene = (MungilScene3D *)malloc(sizeof(MungilScene3D));
+    if (scene) mungil_scene3d_init(scene);
+    return scene;
+}
+
+void mungil_wasm_scene3d_destroy(MungilScene3D *scene) {
+    free(scene);
+}
+
+MungilStatus mungil_wasm_scene3d_spawn(
+    MungilScene3D *scene,
+    float tx, float ty, float tz,
+    float rx, float ry, float rz, float rw,
+    float sx, float sy, float sz,
+    uint32_t *out_slot, uint32_t *out_gen) {
+    MungilVec3 t, s;
+    MungilQuat r;
+    MungilScene3DHandle handle;
+    MungilStatus status;
+    if (!scene || !out_slot || !out_gen) return MUNGIL_ERR_ARGUMENT;
+    t.x = tx; t.y = ty; t.z = tz;
+    r.x = rx; r.y = ry; r.z = rz; r.w = rw;
+    s.x = sx; s.y = sy; s.z = sz;
+    status = mungil_scene3d_create(scene, &t, &r, &s, &handle);
+    if (status == MUNGIL_OK) {
+        *out_slot = handle.slot;
+        *out_gen = handle.generation;
+    }
+    return status;
+}
+
+MungilStatus mungil_wasm_scene3d_destroy_node(
+    MungilScene3D *scene, uint32_t slot, uint32_t gen) {
+    MungilScene3DHandle handle;
+    handle.slot = slot;
+    handle.generation = gen;
+    return mungil_scene3d_destroy(scene, handle);
+}
+
+MungilStatus mungil_wasm_scene3d_set_parent(
+    MungilScene3D *scene,
+    uint32_t child_slot, uint32_t child_gen,
+    uint32_t parent_slot, uint32_t parent_gen) {
+    MungilScene3DHandle child, parent;
+    child.slot = child_slot;
+    child.generation = child_gen;
+    if (parent_slot == UINT32_MAX && parent_gen == 0u) {
+        return mungil_scene3d_set_parent(scene, child, NULL);
+    }
+    parent.slot = parent_slot;
+    parent.generation = parent_gen;
+    return mungil_scene3d_set_parent(scene, child, &parent);
+}
+
+MungilStatus mungil_wasm_scene3d_update_world(MungilScene3D *scene) {
+    return mungil_scene3d_update_world(scene);
+}
+
+MungilStatus mungil_wasm_scene3d_read_world(
+    const MungilScene3D *scene, uint32_t slot, uint32_t gen, float *out_mat16) {
+    MungilScene3DHandle handle;
+    MungilMat4 world;
+    MungilStatus status;
+    unsigned i;
+    if (!scene || !out_mat16) return MUNGIL_ERR_ARGUMENT;
+    handle.slot = slot;
+    handle.generation = gen;
+    status = mungil_scene3d_read_world(scene, handle, &world);
+    if (status == MUNGIL_OK) {
+        for (i = 0u; i < 16u; ++i) out_mat16[i] = world.m[i];
+    }
+    return status;
 }

@@ -507,7 +507,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     renderer.toneMappingExposure = 1.05;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const envScene = new RoomEnvironment();
+    const roomEnv = pmrem.fromScene(envScene, 0.04).texture;
+    envScene.dispose();
 
     const scene = new THREE.Scene();
     scene.environment = roomEnv;
@@ -532,12 +534,16 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     rim.position.set(-10, 8, -14);
     scene.add(rim);
 
+    // Static arena container disposed cleanly on unmount
+    const arenaGroup = new THREE.Group();
+    scene.add(arenaGroup);
+
     // Horizon terrain & walkable sanctum plaza
     const floorTex = createStoneFloorTexture(styleSpec.palette[1] || '#141e33', styleSpec.palette[4] || '#f59e0b');
     const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.86, metalness: 0.08 });
     const plaza = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_RADIUS + 2, ARENA_RADIUS + 3.5, 0.8, 32), floorMat);
     plaza.position.y = -0.4;
-    scene.add(plaza);
+    arenaGroup.add(plaza);
 
     // Crisp outer arena ring so bounds read cleanly on small mobile LCDs
     const arenaRingGeo = new THREE.RingGeometry(ARENA_RADIUS - 0.35, ARENA_RADIUS, 36);
@@ -549,7 +555,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     });
     const arenaRingMesh = new THREE.Mesh(arenaRingGeo, arenaRingMat);
     arenaRingMesh.position.y = 0.03;
-    scene.add(arenaRingMesh);
+    arenaGroup.add(arenaRingMesh);
 
     // Distant horizon ring terrain (prevents floating room abyss)
     const distantGround = new THREE.Mesh(
@@ -558,7 +564,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     );
     distantGround.rotation.x = -Math.PI / 2;
     distantGround.position.y = -0.5;
-    scene.add(distantGround);
+    arenaGroup.add(distantGround);
 
     // Ancient stone perimeter monoliths + glowing lantern crystals (8 outer anchors = low draw calls)
     const pillarMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8, metalness: 0.15 });
@@ -585,7 +591,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       monolith.add(beacon);
       monolith.position.set(px, 0, pz);
       monolith.lookAt(0, 0, 0);
-      scene.add(monolith);
+      arenaGroup.add(monolith);
     }
 
     const shadowTex = createContactShadowTexture();
@@ -761,7 +767,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
         customNpcLoaded.group.parent.remove(customNpcLoaded.group);
       }
       while (dynamicGroup.children.length > 0) {
-        dynamicGroup.remove(dynamicGroup.children[0]!);
+        const child = dynamicGroup.children[0]!;
+        dynamicGroup.remove(child);
+        disposeThreeTree(child);
       }
       const s = simRef.current;
       s.enemies = [];
@@ -845,14 +853,32 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     let lastHeight = 0;
     let lastDpr = -1;
     let lastFpsTick = performance.now();
+    let lastFrameNow = lastFpsTick;
     let frameCounter = 0;
     let liveFps = 30;
     let hudTimer = 0;
     let rafId = 0;
     let syncHandle: WebGLSync | null = null;
+    let contextLost = false;
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+      if (syncHandle) {
+        const gl2 = renderer.getContext() as WebGL2RenderingContext;
+        gl2.deleteSync?.(syncHandle);
+        syncHandle = null;
+      }
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      lastDpr = -1;
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     const afterDraw = () => {
-      if (!isSoftwareGl) return;
+      if (!isSoftwareGl || contextLost) return;
       const gl2 = renderer.getContext() as WebGL2RenderingContext;
       if (typeof gl2.fenceSync === 'function') {
         if (syncHandle && typeof gl2.deleteSync === 'function') gl2.deleteSync(syncHandle);
@@ -879,6 +905,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
+      if (!sceneAlive || contextLost) return;
+      const frameDeltaSec = Math.min(0.05, Math.max(0.001, (now - lastFrameNow) / 1000));
+      lastFrameNow = now;
       const s = simRef.current;
 
       if (s.needsReset) {
@@ -1034,14 +1063,14 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       heroRig.group.rotation.y = s.playerYaw;
       heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
       heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
-      heroMixer?.update(0.016);
-      npcMixer?.update(0.016);
+      heroMixer?.update(frameDeltaSec);
+      npcMixer?.update(frameDeltaSec);
 
-      // Camera smooth follow with minor shake
+      // Camera smooth follow with minor shake (frame-rate independent damping)
       const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
       const shakeZ = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
       _tmpCamPos.set(s.playerX * 0.72 + shakeX, 11.2, s.playerZ * 0.72 + 12.2 + shakeZ);
-      camera.position.lerp(_tmpCamPos, 0.12);
+      camera.position.lerp(_tmpCamPos, 1 - Math.exp(-7.5 * frameDeltaSec));
       _tmpLook.set(s.playerX, 1.0, s.playerZ - 1.2);
       camera.lookAt(_tmpLook);
 
@@ -1063,7 +1092,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
         lastFpsTick = now;
       }
 
-      hudTimer += 16;
+      hudTimer += frameDeltaSec * 1000;
       if (hudTimer >= 160) {
         hudTimer = 0;
         setHud({
@@ -1088,10 +1117,23 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       sceneAlive = false;
       unsub3DAssets();
       cancelAnimationFrame(rafId);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       if (syncHandle) {
         const gl2 = renderer.getContext() as WebGL2RenderingContext;
         gl2.deleteSync?.(syncHandle);
+        syncHandle = null;
       }
+      if (customNpcLoaded?.group.parent) {
+        customNpcLoaded.group.parent.remove(customNpcLoaded.group);
+      }
+      while (dynamicGroup.children.length > 0) {
+        const child = dynamicGroup.children[0]!;
+        dynamicGroup.remove(child);
+        disposeThreeTree(child);
+      }
+      disposeThreeTree(arenaGroup);
+      disposeThreeTree(propMount);
       customHeroLoaded?.dispose();
       customNpcLoaded?.dispose();
       customPropLoaded?.dispose();
@@ -1102,6 +1144,8 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       arenaRingGeo.dispose();
       arenaRingMat.dispose();
       shadowTex.dispose();
+      sun.shadow.map?.dispose();
+      renderer.renderLists.dispose();
       pmrem.dispose();
       renderer.dispose();
     };

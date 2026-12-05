@@ -1029,7 +1029,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const envScene = new RoomEnvironment();
+    const roomEnv = pmrem.fromScene(envScene, 0.04).texture;
+    envScene.dispose();
 
     const scene = new THREE.Scene();
     scene.environment = roomEnv;
@@ -1262,7 +1264,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
     const syncStructures = () => {
       while (structuresGroup.children.length > 0) {
-        structuresGroup.remove(structuresGroup.children[0]!);
+        const child = structuresGroup.children[0]!;
+        structuresGroup.remove(child);
+        disposeThreeTree(child);
       }
       for (const blk of worldRef.current.structures) {
         structuresGroup.add(buildStructureMesh(blk));
@@ -1272,7 +1276,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const rebuildIslandScene = () => {
       const w = worldRef.current;
       while (worldGroup.children.length > 0) {
-        worldGroup.remove(worldGroup.children[0]!);
+        const child = worldGroup.children[0]!;
+        worldGroup.remove(child);
+        if (child !== resourcePool?.group && child !== terrainMesh) {
+          disposeThreeTree(child);
+        }
       }
       disposeResourceBatchPool(resourcePool);
       resourcePool = null;
@@ -1379,6 +1387,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
     const simClock = new FixedStepClock({ stepSec: 1 / 30, maxDeltaSec: 0.1, maxSubsteps: 3 });
     let disposed = false;
+    let contextLost = false;
     let timerType: 'raf' | 'timeout' = 'raf';
     let loopHandle = 0;
     let lastNow = performance.now();
@@ -1387,13 +1396,27 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let hudAccum = 0;
     let flyAngle = 0.4;
 
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      lastDpr = -1;
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
+
     const afterDraw = (cb: () => void) => {
+      if (disposed || contextLost) return;
       const gl = renderer.getContext() as WebGL2RenderingContext;
       if (typeof gl.fenceSync === 'function') {
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
         const poll = () => {
-          if (disposed) {
+          if (disposed || contextLost) {
             if (sync) gl.deleteSync(sync);
             return;
           }
@@ -1417,6 +1440,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
     const tick = (nowArg?: number) => {
       if (disposed) return;
+      if (contextLost) {
+        timerType = 'timeout';
+        loopHandle = window.setTimeout(() => tick(), 120);
+        return;
+      }
       const now = typeof nowArg === 'number' ? nowArg : performance.now();
       const frameDeltaMs = Math.max(1, now - lastNow);
       lastNow = now;
@@ -1686,8 +1714,23 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       disposed = true;
       sceneAlive = false;
       unsubSandboxAssets();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       if (timerType === 'raf') cancelAnimationFrame(loopHandle);
       else clearTimeout(loopHandle);
+      while (structuresGroup.children.length > 0) {
+        const child = structuresGroup.children[0]!;
+        structuresGroup.remove(child);
+        disposeThreeTree(child);
+      }
+      while (worldGroup.children.length > 0) {
+        const child = worldGroup.children[0]!;
+        worldGroup.remove(child);
+        if (child !== resourcePool?.group && child !== terrainMesh) {
+          disposeThreeTree(child);
+        }
+      }
+      disposeThreeTree(customPropMount);
       customHeroLoaded?.dispose();
       customNpcLoaded?.dispose();
       customPropLoaded?.dispose();
@@ -1695,6 +1738,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       disposeThreeTree(heroRig.group);
       disposeThreeTree(npcRig.group);
       disposeResourceBatchPool(resourcePool);
+      previewMesh.geometry.dispose();
+      (previewMesh.material as THREE.Material).dispose();
       roomEnv.dispose();
       terrainTex.dispose();
       shadowTex.dispose();
@@ -1704,6 +1749,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       shoreMat.dispose();
       terrainMat.dispose();
       terrainMesh?.geometry.dispose();
+      sun.shadow.map?.dispose();
+      renderer.renderLists.dispose();
       pmrem.dispose();
       renderer.dispose();
       if (canvas.parentElement === mount) {

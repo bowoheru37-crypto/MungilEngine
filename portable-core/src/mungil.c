@@ -38,16 +38,25 @@ MungilStatus mungil_entity_spawn(MungilWorld *w,int32_t x,int32_t y,MungilHandle
  return MUNGIL_ERR_CAPACITY;
 }
 MungilStatus mungil_entity_destroy(MungilWorld *w,MungilHandle h) {
- MungilEntity *e=resolve(w,h);if(!e)return MUNGIL_ERR_NOT_FOUND;
+ MungilEntity *e=resolve(w,h);
+ if(!e) return MUNGIL_ERR_NOT_FOUND;
  e->active=0u;e->x=e->y=e->vx=e->vy=0;e->generation=next_gen(e->generation);
- if(w->active_count)--w->active_count;return MUNGIL_OK;
+ if(w->active_count) --w->active_count;
+ return MUNGIL_OK;
 }
 MungilStatus mungil_entity_set_velocity(MungilWorld *w,MungilHandle h,int32_t vx,int32_t vy) {
- MungilEntity *e=resolve(w,h);if(!e)return MUNGIL_ERR_NOT_FOUND;e->vx=vx;e->vy=vy;return MUNGIL_OK;
+ MungilEntity *e=resolve(w,h);
+ if(!e) return MUNGIL_ERR_NOT_FOUND;
+ e->vx=vx;e->vy=vy;
+ return MUNGIL_OK;
 }
 MungilStatus mungil_entity_read(const MungilWorld *w,MungilHandle h,MungilEntityView *out) {
- const MungilEntity *e;if(!out)return MUNGIL_ERR_ARGUMENT;e=resolve_c(w,h);
- if(!e)return MUNGIL_ERR_NOT_FOUND;out->x=e->x;out->y=e->y;out->vx=e->vx;out->vy=e->vy;return MUNGIL_OK;
+ const MungilEntity *e;
+ if(!out) return MUNGIL_ERR_ARGUMENT;
+ e=resolve_c(w,h);
+ if(!e) return MUNGIL_ERR_NOT_FOUND;
+ out->x=e->x;out->y=e->y;out->vx=e->vx;out->vy=e->vy;
+ return MUNGIL_OK;
 }
 MungilStatus mungil_fixed_loop_init(MungilFixedLoop *loop,uint32_t hz,uint32_t max_steps) {
  if(!loop)return MUNGIL_ERR_ARGUMENT;

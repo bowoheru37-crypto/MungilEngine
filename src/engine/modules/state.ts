@@ -52,3 +52,25 @@ export {
   type LiveGameplaySlotId,
   type LiveSlotBinding,
 } from '../liveAssetBridge';
+export {
+  BoundedMessageBus,
+  engineMessageBus,
+  type BusChannel,
+  type BusMessage,
+  type BusStats,
+} from '../runtime/lifecycle';
+export {
+  ASM_PRESET_PROGRAMS,
+  AsmOpcodes,
+  MungilEngineApi,
+  compileAssembly,
+  computeChecksum,
+  decodeBinaryProgramMBIN2,
+  encodeBinaryProgramMBIN2,
+  packRleBytes,
+  runRegisterVm,
+  unpackRleBytes,
+  verifyAssemblyBytecode,
+  type CompiledAssemblyProgram,
+  type RegisterVmResult,
+} from '../bytecode';

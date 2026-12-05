@@ -1,9 +1,56 @@
 /**
- * Mungil Engine Audio Bus — Low-Overhead Procedural BGM + SFX for Mobile Browsers (Itel A70).
+ * Mungil Engine Audio Bus — Bounded Low-Overhead Procedural BGM + SFX for Mobile Browsers (Itel A70).
  * - Unlocks cleanly on first user gesture (no console errors on autoplay block)
- * - Rate-limited SFX calls prevent WebAudio node floods on rapid combat
- * - 3-Chapter pentatonic chiptune sequencer + ambient pad with smooth ducking & visibility pause
+ * - RUN59 bounded 16-voice cap (`maxVoices = 16`) with drop counter & DynamicsCompressorNode clipping guard
+ * - Finite/clamped frequency, duration, gain & optional stereo panning
+ * - 3-Chapter pentatonic chiptune sequencer + custom OGG/WebM asset playback + visibility lifecycle
  */
+
+export const MAX_AUDIO_VOICES = 16;
+
+export interface AudioPoolStats {
+  activeVoices: number;
+  maxVoices: number;
+  droppedVoices: number;
+  sampleRate: number;
+  state: AudioContextState | 'uninitialized';
+  compressorActive: boolean;
+}
+
+export class BoundedAudioVoicePool {
+  readonly maxVoices: number;
+  private active = 0;
+  private dropped = 0;
+
+  constructor(maxVoices = MAX_AUDIO_VOICES) {
+    this.maxVoices = Math.max(1, Math.min(64, Math.floor(maxVoices)));
+  }
+
+  tryAcquire(): boolean {
+    if (this.active >= this.maxVoices) {
+      this.dropped += 1;
+      return false;
+    }
+    this.active += 1;
+    return true;
+  }
+
+  release(): void {
+    this.active = Math.max(0, this.active - 1);
+  }
+
+  reset(): void {
+    this.active = 0;
+  }
+
+  get activeVoices(): number {
+    return this.active;
+  }
+
+  get droppedVoices(): number {
+    return this.dropped;
+  }
+}
 
 export interface MungilAudioBus {
   unlock: () => void;
@@ -22,6 +69,9 @@ export interface MungilAudioBus {
   playChapterClear: () => void;
   playEnd: (victory: boolean) => void;
   playUi: () => void;
+  playSpatialTone?: (freq: number, durSec: number, wave: OscillatorType, peakGain: number, pan?: number) => void;
+  speakText: (text: string, langCode?: string, pitch?: number, rate?: number) => void;
+  getStats: () => AudioPoolStats;
   setCustomBgmFromBytes: (
     bytes: Uint8Array | null,
     mime?: string
@@ -37,9 +87,9 @@ export interface MungilAudioBus {
 }
 
 const CHAPTER_SCALES: Readonly<Record<number, readonly number[]>> = {
-  1: [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66], // C pentatonic warm
-  2: [220.0, 261.63, 293.66, 329.63, 392.0, 329.63, 293.66, 246.94], // A minor frost
-  3: [196.0, 233.08, 261.63, 293.66, 349.23, 293.66, 261.63, 220.0], // G minor boss tension
+  1: [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66],
+  2: [220.0, 261.63, 293.66, 329.63, 392.0, 329.63, 293.66, 246.94],
+  3: [196.0, 233.08, 261.63, 293.66, 349.23, 293.66, 261.63, 220.0],
 };
 
 export function normalizeGain(raw: number): number {
@@ -47,11 +97,23 @@ export function normalizeGain(raw: number): number {
   return Math.max(0.0001, Math.min(0.6, raw));
 }
 
+export function normalizeFreq(raw: number): number {
+  if (!Number.isFinite(raw)) return 440;
+  return Math.max(30, Math.min(14000, raw));
+}
+
+export function normalizeDuration(raw: number): number {
+  if (!Number.isFinite(raw)) return 0.1;
+  return Math.max(0.02, Math.min(4.0, raw));
+}
+
 export function createMungilAudioBus(): MungilAudioBus {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
+  let compressor: DynamicsCompressorNode | null = null;
   let musicGain: GainNode | null = null;
   let sfxGain: GainNode | null = null;
+  const voicePool = new BoundedAudioVoicePool(MAX_AUDIO_VOICES);
   let muted = false;
   let chapter = 1;
   let stepIdx = 0;
@@ -83,7 +145,19 @@ export function createMungilAudioBus(): MungilAudioBus {
       master.gain.value = muted ? 0 : 0.85;
       musicGain.connect(master);
       sfxGain.connect(master);
-      master.connect(ctx.destination);
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-16, ctx.currentTime);
+        comp.knee.setValueAtTime(18, ctx.currentTime);
+        comp.ratio.setValueAtTime(6, ctx.currentTime);
+        comp.attack.setValueAtTime(0.005, ctx.currentTime);
+        comp.release.setValueAtTime(0.14, ctx.currentTime);
+        master.connect(comp);
+        comp.connect(ctx.destination);
+        compressor = comp;
+      } else {
+        master.connect(ctx.destination);
+      }
       return ctx;
     } catch {
       ctx = null;
@@ -97,40 +171,70 @@ export function createMungilAudioBus(): MungilAudioBus {
     durSec: number,
     type: OscillatorType,
     peakGain: number,
-    endFreq?: number
+    endFreq?: number,
+    pan = 0
   ): void {
     if (!ctx || muted || !appActive) return;
     const bus = target === 'music' ? musicGain : sfxGain;
     if (!bus) return;
+    if (!voicePool.tryAcquire()) return;
     const now = ctx.currentTime;
+    const safeStartFreq = normalizeFreq(freq);
+    const safeDur = normalizeDuration(durSec);
+    const safePeak = normalizeGain(peakGain);
+    let released = false;
+    const releaseVoice = () => {
+      if (released) return;
+      released = true;
+      voicePool.release();
+    };
     try {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
+      let panner: StereoPannerNode | null = null;
       osc.type = type;
-      osc.frequency.setValueAtTime(Math.max(40, freq), now);
-      if (typeof endFreq === 'number' && endFreq >= 40) {
-        osc.frequency.exponentialRampToValueAtTime(endFreq, now + durSec);
+      osc.frequency.setValueAtTime(safeStartFreq, now);
+      if (typeof endFreq === 'number' && Number.isFinite(endFreq) && endFreq >= 30) {
+        osc.frequency.exponentialRampToValueAtTime(normalizeFreq(endFreq), now + safeDur);
       }
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(normalizeGain(peakGain), now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
-      osc.connect(gain);
-      gain.connect(bus);
-      osc.start(now);
-      osc.stop(now + durSec + 0.025);
+      gain.gain.exponentialRampToValueAtTime(safePeak, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + safeDur);
+      if (
+        typeof ctx.createStereoPanner === 'function' &&
+        Number.isFinite(pan) &&
+        Math.abs(pan) > 0.01
+      ) {
+        panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), now);
+        osc.connect(gain);
+        gain.connect(panner);
+        panner.connect(bus);
+      } else {
+        osc.connect(gain);
+        gain.connect(bus);
+      }
       osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
+        releaseVoice();
+        try {
+          osc.disconnect();
+          gain.disconnect();
+          panner?.disconnect();
+        } catch {
+          // ignore cleanup errors
+        }
       };
+      osc.start(now);
+      osc.stop(now + safeDur + 0.025);
     } catch {
-      // ignore audio node errors
+      releaseVoice();
     }
   }
 
   function tickMusicStep(): void {
     if (!ctx || muted || !appActive || ctx.state !== 'running') return;
-    const notes = CHAPTER_SCALES[chapter] ?? CHAPTER_SCALES[1];
-    const lead = notes[stepIdx % notes.length];
+    const notes = CHAPTER_SCALES[chapter] ?? CHAPTER_SCALES[1]!;
+    const lead = notes[stepIdx % notes.length]!;
     const bass = lead * 0.5;
     scheduleTone('music', lead, 0.24, chapter === 3 ? 'sawtooth' : 'triangle', 0.12);
     if (stepIdx % 2 === 0) {
@@ -240,6 +344,11 @@ export function createMungilAudioBus(): MungilAudioBus {
       }
       if (muted) {
         stopSequencer();
+        try {
+          if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
+        } catch {
+          // ignore
+        }
       } else if (ctx && appActive) {
         if (ctx.state === 'suspended') {
           void ctx.resume().then(startSequencer).catch(() => undefined);
@@ -304,6 +413,42 @@ export function createMungilAudioBus(): MungilAudioBus {
     playUi() {
       if (!canTriggerSfx(40)) return;
       scheduleTone('sfx', 620, 0.05, 'sine', 0.08);
+    },
+    playSpatialTone(freq: number, durSec: number, wave: OscillatorType, peakGain: number, pan = 0) {
+      if (!canTriggerSfx(35)) return;
+      scheduleTone('sfx', freq, durSec, wave, peakGain, undefined, pan);
+    },
+    speakText(text: string, langCode = 'id', pitch = 1, rate = 1) {
+      if (muted || !appActive || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(String(text).slice(0, 280));
+        utter.lang =
+          langCode === 'id'
+            ? 'id-ID'
+            : langCode === 'ja'
+            ? 'ja-JP'
+            : langCode === 'ko'
+            ? 'ko-KR'
+            : langCode === 'es'
+            ? 'es-ES'
+            : 'en-US';
+        utter.pitch = Math.min(1.6, Math.max(0.6, Number.isFinite(pitch) ? pitch : 1));
+        utter.rate = Math.min(1.6, Math.max(0.6, Number.isFinite(rate) ? rate : 1));
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // ignore speech synthesis blocks
+      }
+    },
+    getStats(): AudioPoolStats {
+      return {
+        activeVoices: voicePool.activeVoices,
+        maxVoices: voicePool.maxVoices,
+        droppedVoices: voicePool.droppedVoices,
+        sampleRate: ctx?.sampleRate ?? 48000,
+        state: ctx?.state ?? 'uninitialized',
+        compressorActive: Boolean(compressor),
+      };
     },
     async setCustomBgmFromBytes(bytes: Uint8Array | null, mime = 'audio/ogg') {
       stopCustomBgmPlayback();
@@ -387,14 +532,25 @@ export function createMungilAudioBus(): MungilAudioBus {
       if (muted || !appActive) return false;
       if (!canTriggerSfx(45)) return false;
       if (customSfxBuffer && ctx && sfxGain && ctx.state === 'running') {
+        if (!voicePool.tryAcquire()) return false;
+        let released = false;
+        const releaseVoice = () => {
+          if (released) return;
+          released = true;
+          voicePool.release();
+        };
         try {
           const src = ctx.createBufferSource();
           src.buffer = customSfxBuffer;
           src.connect(sfxGain);
+          src.onended = () => {
+            releaseVoice();
+            src.disconnect();
+          };
           src.start(0);
-          src.onended = () => src.disconnect();
           return true;
         } catch {
+          releaseVoice();
           return false;
         }
       }
@@ -414,6 +570,7 @@ export function createMungilAudioBus(): MungilAudioBus {
     hasCustomSfx: () => Boolean(customSfxBuffer || customSfxElement),
     dispose() {
       stopSequencer();
+      voicePool.reset();
       customBgmBuffer = null;
       customSfxBuffer = null;
       if (customBgmElement) {
@@ -433,11 +590,25 @@ export function createMungilAudioBus(): MungilAudioBus {
         customSfxBlobUrl = null;
       }
       appActive = false;
+      try {
+        if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
+      } catch {
+        // ignore
+      }
+      try {
+        musicGain?.disconnect();
+        sfxGain?.disconnect();
+        master?.disconnect();
+        compressor?.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
       if (ctx && ctx.state !== 'closed') {
         void ctx.close().catch(() => undefined);
       }
       ctx = null;
       master = null;
+      compressor = null;
       musicGain = null;
       sfxGain = null;
     },
