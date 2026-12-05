@@ -281,9 +281,9 @@ class LiveAssetBridge {
     await localAssetVault.put(assetMeta, runtimeBytes, false);
 
     // Mirror into MPAK7 cache so mobile pool stats stay accurate
-    if (inspected.asset.kind === 'image' || inspected.asset.kind === 'texture') {
+    if (assetMeta.kind === 'image' || assetMeta.kind === 'texture') {
       mpak7AssetCache.put(
-        `vault/${inspected.asset.id}`,
+        `vault/${assetMeta.id}`,
         assetMeta.kind === 'texture' ? 'texture' : 'sprite',
         runtimeBytes.subarray(0, Math.min(runtimeBytes.byteLength, 32768)),
         {
@@ -294,7 +294,7 @@ class LiveAssetBridge {
       );
     } else if (assetMeta.kind === 'audio') {
       mpak7AssetCache.put(
-        `vault/${inspected.asset.id}`,
+        `vault/${assetMeta.id}`,
         'audio_pcm',
         inspected.bytes.subarray(0, Math.min(inspected.bytes.byteLength, 32768)),
         { declaredSizeBytes: inspected.asset.bytes }
@@ -303,9 +303,9 @@ class LiveAssetBridge {
 
     let resolvedSlot: LiveGameplaySlotId | null = null;
     if (targetSlot === 'auto') {
-      resolvedSlot = suggestGameplaySlot(inspected.asset);
+      resolvedSlot = suggestGameplaySlot(assetMeta);
     } else if (targetSlot !== 'none') {
-      if (!isAssetCompatibleWithSlot(inspected.asset, targetSlot)) {
+      if (!isAssetCompatibleWithSlot(assetMeta, targetSlot)) {
         return { ok: false, error: `INCOMPATIBLE_SLOT_${targetSlot.toUpperCase()}` };
       }
       resolvedSlot = targetSlot;
@@ -314,19 +314,19 @@ class LiveAssetBridge {
     if (resolvedSlot) {
       this.bindings[resolvedSlot] = {
         slotId: resolvedSlot,
-        assetId: inspected.asset.id,
-        path: inspected.asset.path,
-        mime: inspected.asset.mime,
-        bytes: inspected.asset.bytes,
-        checksum: inspected.asset.checksum,
-        width: inspected.asset.width,
-        height: inspected.asset.height,
+        assetId: assetMeta.id,
+        path: assetMeta.path,
+        mime: assetMeta.mime,
+        bytes: assetMeta.bytes,
+        checksum: assetMeta.checksum,
+        width: assetMeta.width,
+        height: assetMeta.height,
         ...(typeof triangleCount === 'number' ? { triangleCount } : {}),
         assignedAt: new Date().toISOString(),
       };
       this.persistBindings();
       if (resolvedSlot.startsWith('2d_')) {
-        await this.ensureImageLoaded(inspected.asset.id, inspected.asset.mime);
+        await this.ensureImageLoaded(assetMeta.id, assetMeta.mime);
       }
       this.notify();
     }
