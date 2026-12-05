@@ -95,6 +95,10 @@ Reference hubs already present in the engine (Kenney, Quaternius, Poly Pizza, Op
 - Godot supported 3D formats and OBJ limitations: https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html
 - Godot 3D scene import pipeline: https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/index.html
 - Khronos KTX/Basis artist guide: https://github.com/KhronosGroup/3D-Formats-Guidelines/blob/main/KTXArtistGuide.md
-- Aseprite documentation for sprite animation and sprite sheets: https://aseprite.org/docs
+- Aseprite animation workflow (frame tags, timing, onion skinning): https://aseprite.org/docs/animation/
+- Aseprite sprite-sheet import/export and atlas concepts: https://aseprite.org/docs/sprite-sheet/
+- Adobe Mixamo auto-rigging requirements and limitations (bipedal humanoids, neutral pose, clean centered mesh): https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html
+- Kenney licensing FAQ (CC0 applies to assets on its asset pages; verify the individual pack): https://kenney.nl/support
+- OpenGameArt license and attribution guidance (license differs per asset): https://opengameart.org/content/faq
 
 These references establish format and workflow constraints; they do not certify third-party asset licenses or guarantee a model's artistic quality.
