@@ -12,6 +12,7 @@
   - **Portable Runtime Core (`src/engine/runtime/`)**:
     - **RUN52 Collision Primitives**: `validateAabb`, `aabbOverlapsStrict`, `aabbContainsPoint`, `aabbTranslateClamped`, `capsuleVsAabb`, `sweptAabbToi`.
     - **RUN54 Broadphase**: `SweepAndPruneBroadphase` (Zero-GC `Float64Array`/`Int32Array`) + `UniformSpatialGrid` parity oracle.
+  - **Universal Movement Runtime** (`src/engine/universalMovementSystem.ts`): 37 typed movement/combat/AI/vehicle states, bounded fixed-step kinematics, combo/hitbox/i-frame timing, resource costs, and GLB clip crossfades via `MovementModule`.
     - **RUN53 & RUN47 Storage Security (`src/engine/storage.ts`)**: Format biner `MNG1` v2 dengan IEEE CRC32 + kompatibilitas v1, guard *archive/zip-bomb*, magic-byte inspector, dan OWASP HTML sanitizer.
   - **Compiled Asset Runtime (`public/assets/optimized/` & `src/engine/optimizedAssetRuntime.ts`)**: 57 aset mentah terkompilasi menjadi **2.76 MB (`-88.6%` memori)** dengan decoder runtime `.mesh.mpak7 → GLB 2.0` dan `.adpcm.mpak7` / `.midi.mpak7 → RIFF WAV` langsung ke gameplay.
   - **Universal Engine Importer (`src/engine/projectImporters.ts`)**: Impor proyek/scene dari 11 engine populer (Godot, Unity, Unreal, RPG Maker, GDevelop, Construct 3, Tiled, Ren'Py, LÖVE2D, Phaser, Mungil).
