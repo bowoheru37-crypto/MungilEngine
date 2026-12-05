@@ -100,6 +100,16 @@ class RenderResourceRegistry(
         if (states[slot] == RenderResourceState.RELEASE_QUEUED ||
             states[slot] == RenderResourceState.RELEASED) return true
         if (states[slot] == RenderResourceState.FREE) return false
+        if (states[slot] == RenderResourceState.LOST) {
+            // The owning context is already destroyed, so no GPU delete callback can
+            // arrive. Finalize immediately and invalidate the old generation handle.
+            backendIds[slot] = 0
+            descriptors[slot] = null
+            kinds[slot] = null
+            states[slot] = RenderResourceState.RELEASED
+            generations[slot] = nextGeneration(generations[slot])
+            return true
+        }
         states[slot] = RenderResourceState.RELEASE_QUEUED
         return true
     }
