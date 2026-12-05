@@ -192,7 +192,7 @@ export function stepEnemyAi(
         agent.stateTimerSec = Math.max(0, agent.stateTimerSec - d);
         if (distance > tuning.attackRange * 1.8) {
           transition(agent, 'chase');
-        } else if (agent.stateTimerSec <= 0) {
+        } else if (agent.stateTimerSec <= TIMER_EPSILON) {
           transition(agent, 'attack');
           attackStarted = true;
         }
@@ -213,11 +213,11 @@ export function stepEnemyAi(
         break;
       case 'recover':
         agent.stateTimerSec = Math.max(0, agent.stateTimerSec - d);
-        if (agent.stateTimerSec <= 0) transition(agent, distance <= tuning.leashRadius ? 'chase' : 'idle');
+        if (agent.stateTimerSec <= TIMER_EPSILON) transition(agent, distance <= tuning.leashRadius ? 'chase' : 'idle');
         break;
       case 'stagger':
         agent.stateTimerSec = Math.max(0, agent.stateTimerSec - d);
-        if (agent.stateTimerSec <= 0) transition(agent, 'chase');
+        if (agent.stateTimerSec <= TIMER_EPSILON) transition(agent, 'chase');
         break;
       case 'dead':
         break;
