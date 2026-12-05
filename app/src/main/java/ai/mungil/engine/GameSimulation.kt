@@ -57,11 +57,11 @@ class GameWorld(
             },
             role = enemy.archetype,
             personality = NpcPersonality3D(
-                bravery = if (boss) 92 else if (sentinel) 70 else 48,
+                bravery = if (boss) 92 else if (sentinel) 70 else 75,
                 curiosity = 36, sociability = 5,
-                aggression = if (boss) 92 else if (sentinel) 72 else 54,
+                aggression = if (boss) 92 else if (sentinel) 72 else 84,
                 loyalty = 40,
-                caution = if (boss) 12 else if (sentinel) 48 else 68,
+                caution = if (boss) 12 else if (sentinel) 48 else 30,
                 greed = 10, humor = 0
             ),
             traits = traits,
