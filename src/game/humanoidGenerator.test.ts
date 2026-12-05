@@ -75,6 +75,8 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   assert.equal(a.report.normalizedWeightVertices, a.report.vertexCount);
   assert.ok(a.report.triangleCount > 1000);
   assert.ok(a.report.triangleCount < 80000);
+  assert.equal(a.report.materialCount, 1);
+  assert.ok(a.report.vertexCount < a.report.triangleCount * 3, 'isosurface vertices should be welded into an indexed mesh');
   a.dispose();
   b.dispose();
 });
