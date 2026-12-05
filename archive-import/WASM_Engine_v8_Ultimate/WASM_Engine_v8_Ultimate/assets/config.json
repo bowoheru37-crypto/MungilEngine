@@ -1,0 +1,200 @@
+{
+  "engine": {
+    "name": "WASM Engine OS",
+    "version": "8.0-ULTIMATE",
+    "target_fps": 30,
+    "sample_rate": 22050,
+    "audio_buffer": 512,
+    "max_undo": 16,
+    "max_cache": 32,
+    "max_bodies": 128,
+    "max_sounds": 4,
+    "low_memory_mb": 150,
+    "physics_dt": 0.016667,
+    "default_backend": "gles"
+  },
+  "templates": [
+    {
+      "id": "platformer",
+      "name": "Platformer",
+      "desc": "2D side-scrolling",
+      "features": [
+        "gravity",
+        "jump",
+        "collectible",
+        "enemy"
+      ]
+    },
+    {
+      "id": "fps",
+      "name": "FPS",
+      "desc": "First-person shooter",
+      "features": [
+        "weapon",
+        "ammo",
+        "health",
+        "ai_enemy",
+        "raycast"
+      ]
+    },
+    {
+      "id": "rpg",
+      "name": "RPG",
+      "desc": "Role-playing",
+      "features": [
+        "inventory",
+        "quest",
+        "dialog",
+        "stats",
+        "levelup"
+      ]
+    },
+    {
+      "id": "rts",
+      "name": "RTS",
+      "desc": "Real-time strategy",
+      "features": [
+        "unit",
+        "building",
+        "resource",
+        "fog",
+        "pathfinding"
+      ]
+    },
+    {
+      "id": "puzzle",
+      "name": "Puzzle",
+      "desc": "Logic puzzle",
+      "features": [
+        "grid",
+        "match3",
+        "timer",
+        "score"
+      ]
+    },
+    {
+      "id": "racing",
+      "name": "Racing",
+      "desc": "Vehicle racing",
+      "features": [
+        "vehicle",
+        "track",
+        "lap",
+        "nitro",
+        "drift"
+      ]
+    },
+    {
+      "id": "fighting",
+      "name": "Fighting",
+      "desc": "1v1 combat",
+      "features": [
+        "combo",
+        "health_bar",
+        "special",
+        "block"
+      ]
+    },
+    {
+      "id": "visualnovel",
+      "name": "Visual Novel",
+      "desc": "Story-driven",
+      "features": [
+        "dialog_tree",
+        "branch",
+        "character",
+        "bgm"
+      ]
+    },
+    {
+      "id": "sandbox",
+      "name": "Sandbox",
+      "desc": "Open world",
+      "features": [
+        "terrain",
+        "craft",
+        "build",
+        "mine"
+      ]
+    },
+    {
+      "id": "horror",
+      "name": "Horror",
+      "desc": "Survival horror",
+      "features": [
+        "darkness",
+        "sanity",
+        "monster",
+        "flashlight"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "name": "three",
+      "version": "0.160.0",
+      "desc": "3D"
+    },
+    {
+      "name": "babylonjs",
+      "version": "6.0.0",
+      "desc": "Game"
+    },
+    {
+      "name": "phaser",
+      "version": "3.70.0",
+      "desc": "2D"
+    },
+    {
+      "name": "pixi.js",
+      "version": "7.3.0",
+      "desc": "2D"
+    },
+    {
+      "name": "ammo.js",
+      "version": "1.0.0",
+      "desc": "Physics"
+    },
+    {
+      "name": "cannon-es",
+      "version": "0.20.0",
+      "desc": "Physics"
+    },
+    {
+      "name": "howler",
+      "version": "2.2.0",
+      "desc": "Audio"
+    },
+    {
+      "name": "tone",
+      "version": "14.8.0",
+      "desc": "Synth"
+    },
+    {
+      "name": "gsap",
+      "version": "3.12.0",
+      "desc": "Anim"
+    },
+    {
+      "name": "wasm-gl",
+      "version": "1.0.0",
+      "desc": "WASM"
+    }
+  ],
+  "syntax": {
+    "js": "var|let|const|function|return|if|else|for|while|class|extends|new|this",
+    "py": "def|class|if|else|elif|for|while|return|import|from|as|try|except",
+    "lua": "function|local|if|then|else|elseif|end|for|while|do|return",
+    "c": "int|float|char|void|if|else|for|while|return|struct|typedef|include",
+    "cpp": "int|float|char|void|if|else|for|while|return|class|public|private|template",
+    "rs": "fn|let|mut|if|else|for|while|return|struct|impl|trait|use|mod"
+  },
+  "postfx": {
+    "bloom": false,
+    "tone_mapping": true,
+    "fxaa": false,
+    "vignette": true,
+    "exposure": 1.0,
+    "gamma": 2.2
+  }
+}
