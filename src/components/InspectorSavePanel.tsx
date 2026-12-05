@@ -913,7 +913,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
               ref={fileInputRef}
               type="file"
               data-testid="vault-asset-upload"
-              accept=".png,.svg,.webp,.jpg,.jpeg,.gif,.ktx2,.ogg,.webm,.wav,.mp3,.glb,.gltf,.json,.mpak7,.tscn,.godot,.unity,.prefab,.uproject,.t3d,.tmj,.tmx,.c3proj,.rpy,.lua"
+              accept=".png,.svg,.webp,.jpg,.jpeg,.gif,.ktx2,.ogg,.webm,.wav,.mp3,.glb,.gltf,.obj,.json,.mpak7,.tscn,.godot,.unity,.prefab,.uproject,.t3d,.tmj,.tmx,.c3proj,.rpy,.lua"
               onChange={(ev) => void handleImportFiles(ev)}
               className="hidden"
             />
