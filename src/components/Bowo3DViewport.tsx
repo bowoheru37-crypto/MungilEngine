@@ -1139,7 +1139,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             const previousEnemyX = en.controller.position[0];
             const previousEnemyZ = en.controller.position[2];
             const movementMagnitude = aiStep.moveSpeed / (4.2 * 1.85);
-            const enemyMovement = movementEngine.step(en.controller, dt, {
+            movementEngine.step(en.controller, dt, {
               moveX: aiStep.moveX * movementMagnitude,
               moveZ: aiStep.moveZ * movementMagnitude,
             });
@@ -1196,7 +1196,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             en.group.scale.setScalar(telegraphPulse);
             en.group.position.set(en.x, en.hitFlash > 0 ? 0.18 : 0, en.z);
             en.group.lookAt(s.playerX, 0, s.playerZ);
-            if (enemyMovement.state === 'death') en.group.visible = false;
           }
 
           if (aliveEnemies === 0 && s.shardsCollected >= s.shardsTotal && s.status === 'playing') {
