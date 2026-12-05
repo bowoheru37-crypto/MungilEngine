@@ -69,6 +69,7 @@ export const ENEMY_AI_TUNING: Readonly<Record<EnemyAiRole, EnemyAiTuning>> = {
 
 const clampDt = (dt: number): number => Math.min(0.1, Math.max(0, dt));
 const finite = (n: number): boolean => Number.isFinite(n);
+const TIMER_EPSILON = 1e-8;
 const transition = (agent: EnemyAiAgent, state: EnemyAiState, timer = 0): boolean => {
   if (agent.state === state) return false;
   agent.state = state;
@@ -163,7 +164,7 @@ export function stepEnemyAi(
       case 'alert':
         agent.stateTimerSec = Math.max(0, agent.stateTimerSec - d);
         if (distance > tuning.leashRadius) transition(agent, 'idle');
-        else if (agent.stateTimerSec <= 0) transition(agent, 'chase');
+        else if (agent.stateTimerSec <= TIMER_EPSILON) transition(agent, 'chase');
         break;
       case 'chase':
       case 'flee':
