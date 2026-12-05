@@ -1,6 +1,7 @@
 package com.example.engine
 
 import android.opengl.GLES30
+import ai.mungil.engine.GameSimulation
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -62,6 +63,24 @@ class Gles3EglSmokeTest {
             val glVersion = GLES30.glGetString(GLES30.GL_VERSION)
             assertNotNull("GLES version query returned null", glVersion)
             assertTrue("Context is not OpenGL ES 3: $glVersion", glVersion!!.contains("OpenGL ES 3"))
+
+            // Exercise the actual MUNGIL GLES backend, scene upload and indexed draw path.
+            val world = GameSimulation.createLevelWorld(1)
+            val snapshots = Gles3FrameSnapshotBuffer()
+            val publisher = Gles3GameWorldSnapshotPublisher(snapshots)
+            val scene = Gles3SnapshotSceneRenderer(
+                snapshots,
+                world.def.worldWidth,
+                world.def.worldHeight
+            )
+            val driver = Gles3RuntimeDriver(scene)
+            driver.onContextCreated()
+            driver.onSurfaceResized(256, 256)
+            assertTrue("Gameplay snapshot was rejected", publisher.publish(world, 1L))
+            driver.onDrawFrame()
+            assertTrue("MUNGIL GLES backend reported GL error 0x${GLES30.glGetError().toString(16)}",
+                GLES30.glGetError() == GLES30.GL_NO_ERROR)
+            driver.onContextLost()
         } finally {
             egl.eglMakeCurrent(display, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
             if (surface != null && surface != EGL10.EGL_NO_SURFACE) egl.eglDestroySurface(display, surface)
