@@ -683,7 +683,7 @@ object GameSimulation {
 
     /** Runs bounded decisions, validates intents through the world bridge, and applies commands as intent only. */
     private fun updateEnemyAi(world: GameWorld) {
-        if (world.simulationTick < Long.MAX_VALUE) world.simulationTick++ else world.simulationTick = 0L
+        if (world.simulationTick < Long.MAX_VALUE) world.simulationTick++
         val player = world.player
         world.enemyAiScheduler.update(world.simulationTick, { agent ->
             val enemy = world.enemies.getOrNull(agent.profile.homeAnchor)
