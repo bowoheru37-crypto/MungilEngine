@@ -97,6 +97,11 @@ function makeBone(
   const bone = new THREE.Bone();
   bone.name = name;
   bone.position.copy(position);
+  bone.userData.mungilRestPose = {
+    position: bone.position.toArray(),
+    quaternion: bone.quaternion.toArray(),
+    scale: bone.scale.toArray(),
+  };
   if (parent) parent.add(bone);
   bones.push(bone);
   map.set(name, bone);
@@ -820,33 +825,65 @@ function extractGlbJson(bytes: Uint8Array): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
+/** Restores the neutral bind pose before export or a new animation preview. */
+export function resetHumanoidRestPose(asset: Pick<HumanoidAsset, 'root' | 'skeleton'>): void {
+  for (const bone of asset.skeleton.bones) {
+    const rest = bone.userData.mungilRestPose as {
+      position?: [number, number, number];
+      quaternion?: [number, number, number, number];
+      scale?: [number, number, number];
+    } | undefined;
+    if (!rest?.position || !rest.quaternion || !rest.scale) continue;
+    bone.position.fromArray(rest.position);
+    bone.quaternion.fromArray(rest.quaternion);
+    bone.scale.fromArray(rest.scale);
+  }
+  asset.root.updateMatrixWorld(true);
+}
+
 /** Exports a validated, portable GLB 2.0 with skin, inverse bind matrices and named clips. */
 export async function exportHumanoidGlb(asset: HumanoidAsset): Promise<Uint8Array> {
   const before = validateHumanoidAsset(asset);
   if (!before.valid) throw new Error(`HUMANOID_EXPORT_SOURCE_INVALID:${before.issues.join(',')}`);
-  const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
-  const exporter = new GLTFExporter();
-  asset.root.updateMatrixWorld(true);
-  const exported = await exporter.parseAsync(asset.root, {
-    binary: true,
-    trs: true,
-    onlyVisible: true,
-    animations: [...asset.animations],
-  });
-  if (!(exported instanceof ArrayBuffer)) throw new Error('HUMANOID_EXPORT_BINARY_REQUIRED');
-  const bytes = new Uint8Array(exported);
-  const preflight = preflightGltf(bytes);
-  if (!preflight.ok) throw new Error(`HUMANOID_EXPORT_GLTF_INVALID:${preflight.issues[0]?.code ?? 'UNKNOWN'}`);
-  const json = extractGlbJson(bytes);
-  const skins = Array.isArray(json.skins) ? json.skins : [];
-  const animations = Array.isArray(json.animations) ? json.animations : [];
-  if (!skins.length) throw new Error('HUMANOID_EXPORT_SKIN_MISSING');
-  const firstSkin = skins[0] as { joints?: unknown[]; inverseBindMatrices?: number };
-  if (!Array.isArray(firstSkin.joints) || firstSkin.joints.length !== 29) throw new Error('HUMANOID_EXPORT_JOINT_MAP_INVALID');
-  if (!Number.isInteger(firstSkin.inverseBindMatrices)) throw new Error('HUMANOID_EXPORT_INVERSE_BIND_MATRICES_MISSING');
-  const exportedNames = animations.map((item) => (item as { name?: string }).name ?? '');
-  for (const required of before.animationNames) {
-    if (!exportedNames.includes(required)) throw new Error(`HUMANOID_EXPORT_ANIMATION_MISSING:${required}`);
+  const snapshots = asset.skeleton.bones.map((bone) => ({
+    bone,
+    position: bone.position.clone(),
+    quaternion: bone.quaternion.clone(),
+    scale: bone.scale.clone(),
+  }));
+  try {
+    resetHumanoidRestPose(asset);
+    const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
+    const exporter = new GLTFExporter();
+    asset.root.updateMatrixWorld(true);
+    const exported = await exporter.parseAsync(asset.root, {
+      binary: true,
+      trs: true,
+      onlyVisible: true,
+      animations: [...asset.animations],
+    });
+    if (!(exported instanceof ArrayBuffer)) throw new Error('HUMANOID_EXPORT_BINARY_REQUIRED');
+    const bytes = new Uint8Array(exported);
+    const preflight = preflightGltf(bytes);
+    if (!preflight.ok) throw new Error(`HUMANOID_EXPORT_GLTF_INVALID:${preflight.issues[0]?.code ?? 'UNKNOWN'}`);
+    const json = extractGlbJson(bytes);
+    const skins = Array.isArray(json.skins) ? json.skins : [];
+    const animations = Array.isArray(json.animations) ? json.animations : [];
+    if (!skins.length) throw new Error('HUMANOID_EXPORT_SKIN_MISSING');
+    const firstSkin = skins[0] as { joints?: unknown[]; inverseBindMatrices?: number };
+    if (!Array.isArray(firstSkin.joints) || firstSkin.joints.length !== 29) throw new Error('HUMANOID_EXPORT_JOINT_MAP_INVALID');
+    if (!Number.isInteger(firstSkin.inverseBindMatrices)) throw new Error('HUMANOID_EXPORT_INVERSE_BIND_MATRICES_MISSING');
+    const exportedNames = animations.map((item) => (item as { name?: string }).name ?? '');
+    for (const required of before.animationNames) {
+      if (!exportedNames.includes(required)) throw new Error(`HUMANOID_EXPORT_ANIMATION_MISSING:${required}`);
+    }
+    return bytes;
+  } finally {
+    for (const snapshot of snapshots) {
+      snapshot.bone.position.copy(snapshot.position);
+      snapshot.bone.quaternion.copy(snapshot.quaternion);
+      snapshot.bone.scale.copy(snapshot.scale);
+    }
+    asset.root.updateMatrixWorld(true);
   }
-  return bytes;
 }
