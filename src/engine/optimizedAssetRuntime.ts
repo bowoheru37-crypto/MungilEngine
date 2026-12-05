@@ -1,6 +1,6 @@
 /**
  * Mungil Engine V7 — Runtime Decoder & Loader for `public/assets/optimized/` (.mpak7 Packs)
- * Bridges assets compiled from `archive-import/consolidated` (`pipeline-report.json`, `-88.6%` footprint)
+ * Loads the precompiled mobile asset catalog from `public/assets/optimized/`.
  * directly into playable RIFF WAV audio, glTF 2.0 GLB 3D meshes, and live gameplay slots.
  */
 

@@ -5,7 +5,7 @@
  * for low-entry Android devices (Itel A70, Android 5+, <=300MB RAM, <=35 DC).
  *
  * Usage:
- *   node scripts/asset-pipeline.mjs --input archive-import/consolidated --out public/assets/optimized
+ *   node scripts/asset-pipeline.mjs --input /path/to/verified-source-assets --out public/assets/optimized
  */
 
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 
 function parseArgs(argv) {
   const opts = {
-    input: 'archive-import/consolidated',
+    input: '.asset-source',
     out: 'public/assets/optimized',
     maxCharTris: 1800,
     maxPropTris: 600,
