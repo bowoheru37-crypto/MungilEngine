@@ -12,39 +12,23 @@ android {
         applicationId = "com.aistudio.mungilengine.kxqmzv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
+        versionCode = 1
         versionName = "7.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    signingConfigs {
-        create("release") {
-            val envKeystorePath = System.getenv("KEYSTORE_PATH")
-            val customKeystore = envKeystorePath?.takeIf { it.isNotBlank() }?.let { file(it) }
-            if (customKeystore != null && customKeystore.exists()) {
-                storeFile = customKeystore
-                storePassword = System.getenv("STORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: ""
-            }
-        }
-    }
-
     buildTypes {
         release {
-            isCrunchPngs = true
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            val envKeystorePath = System.getenv("KEYSTORE_PATH")
-            if (!envKeystorePath.isNullOrBlank() && file(envKeystorePath).exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
         }
+        // Let AGP create/use its standard local debug keystore. CI must not
+        // depend on a developer-specific keystore committed to the repository.
     }
 
     compileOptions {
@@ -55,35 +39,6 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    dependenciesInfo {
-        includeInApk = false
-        includeInBundle = true
-    }
-
-    lint {
-        abortOnError = false
-        checkReleaseBuilds = true
-        warningsAsErrors = false
-        htmlReport = true
-        xmlReport = true
-        textReport = true
-        enable += setOf(
-            "UnusedResources",
-            "DuplicateIds",
-            "DuplicateIncludedIds",
-            "SecureRandom",
-            "HardcodedDebugMode",
-            "GetInstance",
-            "BadHostnameVerifier",
-            "ExportedService",
-            "DrawAllocation",
-            "Wakelock",
-            "Recycle",
-            "UseSparseArrays"
-        )
-        disable += setOf("MissingTranslation")
     }
 }
 
@@ -107,5 +62,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

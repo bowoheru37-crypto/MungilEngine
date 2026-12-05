@@ -1,0 +1,78 @@
+package com.example.engine
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class HybridGamePlannerTest {
+    private class FakeProvider(
+        private val result: JsonElement? = null,
+        private val failure: Boolean = false
+    ) : StructuredAiProvider {
+        var called = false
+        override suspend fun completeStructured(
+            messages: List<LmStudioMessage>,
+            schemaName: String,
+            schema: JsonObject,
+            maxTokens: Int
+        ): JsonElement {
+            called = true
+            check(messages.isNotEmpty() && schemaName == "mungil_game_enhancement" && maxTokens == 192)
+            if (failure) error("server offline")
+            return result ?: buildJsonObject {
+                put("summary", "Compact Android platformer")
+                put("suggestions", kotlinx.serialization.json.buildJsonArray {
+                    add(kotlinx.serialization.json.JsonPrimitive("Keep sprites small"))
+                })
+            }
+        }
+    }
+
+    @Test
+    fun keepsOfflineTierZeroWhenProviderIsNotEnabled() = runBlocking {
+        val provider = FakeProvider()
+        val result = HybridGamePlanner().createPlan("Buat platformer Android", provider, false)
+        assertEquals(HybridPlanSource.OFFLINE_TIER_0, result.source)
+        assertNull(result.enhancement)
+        assertEquals(false, provider.called)
+    }
+
+    @Test
+    fun acceptsBoundedEnhancementWithoutChangingCanonicalSpec() = runBlocking {
+        val provider = FakeProvider()
+        val result = HybridGamePlanner().createPlan("Buat platformer Android", provider, true)
+        assertEquals(HybridPlanSource.OFFLINE_TIER_0_LM_STUDIO, result.source)
+        assertNotNull(result.enhancement)
+        assertEquals("platformer", result.spec.genre)
+        assertEquals("Compact Android platformer", result.enhancement?.summary)
+        assertEquals(1, result.enhancement?.suggestions?.size)
+    }
+
+    @Test
+    fun fallsBackToOfflineWhenProviderFails() = runBlocking {
+        val result = HybridGamePlanner().createPlan("Buat puzzle", FakeProvider(failure = true), true)
+        assertEquals(HybridPlanSource.OFFLINE_TIER_0, result.source)
+        assertEquals("LM_STUDIO_UNAVAILABLE", result.warning)
+        assertEquals("puzzle", result.spec.genre)
+    }
+
+    @Test
+    fun rejectsOversizedModelSuggestions() = runBlocking {
+        val invalid = buildJsonObject {
+            put("summary", "ok")
+            put("suggestions", kotlinx.serialization.json.buildJsonArray {
+                add(kotlinx.serialization.json.JsonPrimitive("x".repeat(181)))
+            })
+        }
+        val result = HybridGamePlanner().createPlan("Buat RPG", FakeProvider(invalid), true)
+        assertNull(result.enhancement)
+        assertEquals("LM_STUDIO_INVALID_ENHANCEMENT", result.warning)
+        assertEquals("rpg", result.spec.genre)
+    }
+}
