@@ -10,6 +10,7 @@ import {
 import { preflightGltf } from '../engine/gltfPreflight';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { validateBytes } from 'gltf-validator';
 
 test('generates a deterministic 29-bone humanoid with normalized four-influence skinning', () => {
   const a = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
@@ -38,7 +39,12 @@ test('supports all mobile quality tiers and body silhouettes without breaking ri
 
 test('exports a self-contained GLB with one humanoid skin and named gameplay clips', async () => {
   const asset = generateHumanoidAsset({ prompt: 'Lantern knight hero', seed: 2026, qualityTier: 'mobile' });
+  asset.bones.get('Head')!.rotation.y = 0.27;
+  const beforeExportPose = asset.bones.get('Head')!.quaternion.clone();
   const bytes = await exportHumanoidGlb(asset);
+  assert.ok(asset.bones.get('Head')!.quaternion.angleTo(beforeExportPose) < 1e-6, 'export must preserve the live preview pose');
+  const official = await validateBytes(bytes, { uri: 'mungil-humanoid.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
+  assert.equal(official.issues.numErrors, 0, JSON.stringify(official.issues.messages));
   const report = preflightGltf(bytes);
   assert.equal(report.ok, true);
   assert.equal(report.format, 'glb');
@@ -76,6 +82,8 @@ test('auto-rigs a clean static humanoid mesh with bounded nearest-segment weight
 test('GLB export round-trips through Three GLTFLoader with skin and all action clips', async () => {
   const asset = generateHumanoidAsset({ prompt: 'Anime ranger', seed: 77, qualityTier: 'mobile', artStyle: 'anime' });
   const bytes = await exportHumanoidGlb(asset);
+  const official = await validateBytes(bytes, { uri: 'mungil-humanoid-roundtrip.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
+  assert.equal(official.issues.numErrors, 0, JSON.stringify(official.issues.messages));
   const loader = new GLTFLoader();
   const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
   let skinned: THREE.SkinnedMesh | null = null;
