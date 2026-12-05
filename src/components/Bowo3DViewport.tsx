@@ -650,6 +650,8 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     let heroAnimator: InstanceType<typeof MovementModule.ThreeMovementAnimator> | null = null;
     let heroFallbackAction: THREE.AnimationAction | null = null;
     let npcMixer: THREE.AnimationMixer | null = null;
+    let npcAnimator: InstanceType<typeof MovementModule.ThreeMovementAnimator> | null = null;
+    let npcFallbackAction: THREE.AnimationAction | null = null;
     let lastHeroChk = '';
     let lastNpcChk = '';
     let lastPropChk = '';
@@ -718,7 +720,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       const nChk = npcSlot?.binding.checksum ?? '';
       if (nChk !== lastNpcChk) {
         lastNpcChk = nChk;
+        npcAnimator?.dispose();
+        npcAnimator = null;
         npcMixer = null;
+        npcFallbackAction = null;
         if (customNpcLoaded) {
           customNpcLoaded.group.parent?.remove(customNpcLoaded.group);
           customNpcLoaded.dispose();
@@ -734,7 +739,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             customNpcLoaded = loaded;
             if (loaded.animations.length > 0) {
               npcMixer = new THREE.AnimationMixer(loaded.group);
-              npcMixer.clipAction(loaded.animations[0]!).play();
+              npcAnimator = new MovementModule.ThreeMovementAnimator(npcMixer, loaded.animations);
+              if (!npcAnimator.play('idle') && loaded.animations[0]) {
+                npcFallbackAction = npcMixer.clipAction(loaded.animations[0]).play();
+              }
             }
           } catch {
             customNpcLoaded = null;
@@ -1126,6 +1134,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
                 aiStep.state === 'dead' ? 'death' :
                 aiStep.state === 'chase' ? 'behavior_chase' : 'idle';
               movementEngine.requestState(en.controller, animationState, true);
+              if (en.kind === 'keeper' && npcAnimator?.play(animationState)) {
+                npcFallbackAction?.fadeOut(0.12);
+                npcFallbackAction = null;
+              }
             }
 
             const movementMagnitude = aiStep.moveSpeed / (4.2 * 1.85);
@@ -1189,6 +1201,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             }
           }
           heroAnimator?.update(dt);
+          npcAnimator?.update(dt);
         });
       }
 
@@ -1197,7 +1210,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       heroRig.group.rotation.y = s.playerYaw;
       heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
       heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
-      npcMixer?.update(frameDeltaSec);
 
       // Camera smooth follow with minor shake (frame-rate independent damping)
       const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
@@ -1270,6 +1282,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       heroAnimator?.dispose();
       heroAnimator = null;
       heroFallbackAction = null;
+      npcAnimator?.dispose();
+      npcAnimator = null;
+      npcFallbackAction = null;
+      npcMixer = null;
       customHeroLoaded?.dispose();
       customNpcLoaded?.dispose();
       customPropLoaded?.dispose();
