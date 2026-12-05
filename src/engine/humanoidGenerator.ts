@@ -488,7 +488,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       const n = new THREE.Vector3().fromBufferAttribute(normal, i);
       positions.push(p.x, p.y, p.z);
       normals.push(n.x, n.y, n.z);
-      colors.push(color?.getX(i) ?? 1, color?.getY(i) ?? 1, color?.getZ(i) ?? 1);
+      colors.push(clamp01(color?.getX(i) ?? 1), clamp01(color?.getY(i) ?? 1), clamp01(color?.getZ(i) ?? 1));
       uvs.push(uv?.getX(i) ?? 0, uv?.getY(i) ?? 0);
       const weights = normalizedInfluences(weightForVertex(p), boneIndex);
       skinIndices.push(...weights.indices);
@@ -656,7 +656,9 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   mesh.name = 'HumanoidBody';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  Object.assign(mesh.userData, root.userData);
   root.add(mesh);
+  mesh.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(rig.bones);
   skeleton.calculateInverses();
@@ -675,6 +677,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     throw new Error(`HUMANOID_GENERATION_VALIDATION_FAILED:${report.issues.join(',')}`);
   }
   root.userData.qualityReport = report;
+  mesh.userData.qualityReport = report;
   return {
     root, mesh, skeleton, bones, animations, seed, qualityTier, artStyle, report,
     dispose: () => {
@@ -846,7 +849,9 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   mesh.name = 'AutoRiggedHumanoidMesh';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  Object.assign(mesh.userData, root.userData);
   root.add(mesh);
+  mesh.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(rig.bones);
   skeleton.calculateInverses();
@@ -863,6 +868,7 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
     throw new Error('HUMANOID_AUTO_RIG_VALIDATION_FAILED:' + report.issues.join(','));
   }
   root.userData.qualityReport = report;
+  mesh.userData.qualityReport = report;
   return {
     root, mesh, skeleton, bones, animations,
     seed: hashSeed(prompt, 0), qualityTier: 'hero', artStyle: 'stylized', report,
@@ -919,7 +925,7 @@ export async function exportHumanoidGlb(asset: HumanoidAsset): Promise<Uint8Arra
     const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
     const exporter = new GLTFExporter();
     asset.root.updateMatrixWorld(true);
-    const exported = await exporter.parseAsync(asset.root, {
+    const exported = await exporter.parseAsync(asset.mesh, {
       binary: true,
       trs: true,
       onlyVisible: true,
