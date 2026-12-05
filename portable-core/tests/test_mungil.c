@@ -430,12 +430,15 @@ static void scene3d_bounded_max_depth_and_capacity(void) {
     mungil_scene3d_init(&scene);
     for(i=0u;i<MUNGIL_SCENE3D_MAX_NODES;++i) {
         assert(scene3d_create_at(&scene,1.0f,&handles[i])==MUNGIL_OK);
-        if(i>0u) assert(mungil_scene3d_set_parent(&scene,handles[i],&handles[i-1u])==MUNGIL_OK);
+    }
+    /* Reverse slot order so update_world must walk the full unresolved parent chain. */
+    for(i=0u;i+1u<MUNGIL_SCENE3D_MAX_NODES;++i) {
+        assert(mungil_scene3d_set_parent(&scene,handles[i],&handles[i+1u])==MUNGIL_OK);
     }
     assert(scene.active_count==MUNGIL_SCENE3D_MAX_NODES);
     assert(scene3d_create_at(&scene,1.0f,&overflow)==MUNGIL_ERR_CAPACITY);
     assert(mungil_scene3d_update_world(&scene)==MUNGIL_OK);
-    assert(mungil_scene3d_read_world(&scene,handles[MUNGIL_SCENE3D_MAX_NODES-1u],&world)==MUNGIL_OK);
+    assert(mungil_scene3d_read_world(&scene,handles[0],&world)==MUNGIL_OK);
     assert(fabsf(world.m[12]-(float)MUNGIL_SCENE3D_MAX_NODES)<1e-3f);
 }
 
