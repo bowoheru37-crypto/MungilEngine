@@ -329,14 +329,14 @@ class Gles3RenderBackend(
         private const val MAX_HANDLE_GENERATION = (1 shl (31 - HANDLE_SLOT_BITS)) - 1
         private const val MAX_VERTEX_FLOATS = 3 * 65_535
         private const val MAX_INDICES = 196_605
-        private const val VERTEX_SHADER = """
+        private val VERTEX_SHADER = """
             #version 300 es
             precision highp float;
             layout(location = 0) in vec3 aPosition;
             uniform mat4 uMvp;
             void main() { gl_Position = uMvp * vec4(aPosition, 1.0); }
         """.trimIndent()
-        private const val FRAGMENT_SHADER = """
+        private val FRAGMENT_SHADER = """
             #version 300 es
             precision mediump float;
             uniform vec4 uColor;
