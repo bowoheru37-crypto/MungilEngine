@@ -1,0 +1,78 @@
+package ai.mungil.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.Assert.assertThrows
+
+class QolbuCoreBoundsSafetyTest {
+    @Test
+    fun formatterHandlesIntMinValueExactly() {
+        val formatter = FastFormatter()
+        val length = formatter.fastItoA(Int.MIN_VALUE, 0)
+        assertEquals("-2147483648", String(formatter.buffer, 0, length))
+    }
+
+    @Test
+    fun spatialGridRejectsInvalidAndUnboundedRanges() {
+        assertThrows(IllegalArgumentException::class.java) { SpatialHashGrid(0f) }
+        assertThrows(IllegalArgumentException::class.java) { SpatialHashGrid(Float.NaN) }
+
+        val grid = SpatialHashGrid(32f)
+        grid.insert(7, 0f, 0f, 16f, 16f)
+        assertEquals(listOf(7), grid.query(0f, 0f, 16f, 16f))
+        assertTrue(grid.query(Float.NaN, 0f, 1f, 1f).isEmpty())
+        assertTrue(grid.query(0f, 0f, Float.MAX_VALUE, 1f).isEmpty())
+        grid.insert(9, 0f, 0f, Float.MAX_VALUE, 1f)
+        assertEquals(listOf(7), grid.query(0f, 0f, 16f, 16f))
+    }
+
+    @Test
+    fun spatialGridDeduplicatesIdsAcrossCells() {
+        val grid = SpatialHashGrid(8f)
+        grid.insert(42, 0f, 0f, 16f, 16f)
+        assertEquals(listOf(42), grid.query(0f, 0f, 16f, 16f))
+    }
+
+    @Test
+    fun particlePoolBoundsCapacityAndRejectsInvalidParticles() {
+        assertThrows(IllegalArgumentException::class.java) { ParticlePool(0) }
+        assertThrows(IllegalArgumentException::class.java) { ParticlePool(4_097) }
+
+        val pool = ParticlePool(4)
+        pool.spawn(Float.NaN, 0f, 0f, 0f, 1f, 1f, 0)
+        pool.spawn(0f, 0f, 0f, 0f, -1f, 1f, 0)
+        assertFalse(pool.active.any { it })
+
+        pool.spawn(1f, 2f, 3f, 4f, 1f, 2f, 0)
+        assertTrue(pool.active[0])
+        val beforeX = pool.x[0]
+        assertEquals(1, pool.step(Float.NaN))
+        assertEquals(beforeX, pool.x[0])
+    }
+
+    @Test
+    fun soaWorldRejectsInvalidCapacity() {
+        assertThrows(IllegalArgumentException::class.java) { SoAWorld(0) }
+        assertThrows(IllegalArgumentException::class.java) { SoAWorld(65_537) }
+        assertEquals(1, SoAWorld(1).alloc())
+    }
+
+    @Test
+    fun motionMatcherDoesNotPropagateNonFiniteInputs() {
+        val matcher = MotionMatch120()
+        assertEquals(0, matcher.findBestPoseIndex(Float.NaN))
+        matcher.blendToSpeedPose(12f, Float.NaN)
+        assertTrue(matcher.currentBoneAngles.all { it.isFinite() })
+    }
+
+    @Test
+    fun movementBoundsPreventOverflowFromInvalidPreviousPosition() {
+        val result = validateMoveBounds(Float.MAX_VALUE, Float.MAX_VALUE, 100f, 100f)
+        assertTrue(result.first.isFinite())
+        assertTrue(result.second.isFinite())
+        assertTrue(result.first in QolbuConstants.WORLD_MIN_X..QolbuConstants.WORLD_MAX_X)
+        assertTrue(result.second in QolbuConstants.WORLD_MIN_Y..QolbuConstants.WORLD_MAX_Y)
+    }
+}
