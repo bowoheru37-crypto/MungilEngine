@@ -32,16 +32,21 @@ class Gles3SurfaceView(
     private var surfaceWidth = 0
     private var surfaceHeight = 0
 
-    private fun failOnce(error: Throwable) {
+    private fun reportFailureOnce(error: Throwable) {
         if (failed) return
         failed = true
         contextActive = false
+        mainHandler.post { onFailure?.invoke(error) }
+    }
+
+    private fun failOnce(error: Throwable) {
+        if (failed) return
         try {
             driver.onContextLost()
         } catch (_: Exception) {
             // Best-effort cleanup; the context may already be invalid.
         }
-        mainHandler.post { onFailure?.invoke(error) }
+        reportFailureOnce(error)
     }
 
     init {
@@ -92,7 +97,7 @@ class Gles3SurfaceView(
 
             override fun destroyContext(egl: EGL10, display: EGLDisplay, context: EGLContext) {
                 if (!egl.eglDestroyContext(display, context)) {
-                    failOnce(IllegalStateException("Unable to destroy EGL context (error 0x${egl.eglGetError().toString(16)})."))
+                    reportFailureOnce(IllegalStateException("Unable to destroy EGL context (error 0x${egl.eglGetError().toString(16)})."))
                 }
             }
         })
