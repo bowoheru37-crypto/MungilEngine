@@ -990,7 +990,7 @@ export function retargetHumanoidClip(
       scale: options.scale ?? 1,
       useFirstFramePosition: options.useFirstFramePosition ?? false,
       preserveBoneMatrix: true,
-      preserveBonePositions: true,
+      preserveHipPosition: true,
     });
     clip.name = 'Retargeted_' + (sourceClip.name || 'Animation');
     const existingIndex = target.animations.findIndex((item) => item.name === clip.name);
