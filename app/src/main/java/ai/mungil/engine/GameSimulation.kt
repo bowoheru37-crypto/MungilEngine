@@ -707,6 +707,10 @@ object GameSimulation {
             val agent = world.enemyAiAgents.firstOrNull { it.profile.id == command.npcId }
             val enemy = agent?.let { world.enemies.getOrNull(it.profile.homeAnchor) }
             if (enemy == null || enemy.dead) false else {
+                if (command.kind == NpcWorldCommandKind3D.ATTACK &&
+                    enemy.aiCommand != NpcWorldCommandKind3D.ATTACK) {
+                    enemy.attackTimer = if (enemy.archetype == "boss_kala") 0.85f else 0.55f
+                }
                 enemy.aiCommand = command.kind
                 enemy.aiMood = command.mood
                 true
