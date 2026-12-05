@@ -157,7 +157,7 @@ export function stepEnemyAi(
 
     switch (agent.state) {
       case 'idle':
-        if (context.targetAlive !== false && distance <= tuning.aggroRadius) {
+        if (distance <= tuning.aggroRadius) {
           transition(agent, 'alert', 0.24);
         }
         break;
@@ -218,8 +218,6 @@ export function stepEnemyAi(
       case 'stagger':
         agent.stateTimerSec = Math.max(0, agent.stateTimerSec - d);
         if (agent.stateTimerSec <= TIMER_EPSILON) transition(agent, 'chase');
-        break;
-      case 'dead':
         break;
     }
   }
