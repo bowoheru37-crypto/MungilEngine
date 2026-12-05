@@ -75,6 +75,17 @@ test('invulnerable target blocks damage but consumes the attack window', () => {
   assert.equal(result.damage, 0);
 });
 
+test('low-health non-boss agents retreat until they recover above the flee threshold', () => {
+  const a = createEnemyAiAgent('retreat', 'swarmer', 100, 100);
+  damageEnemyAi(a, 85);
+  advance(a, 0.3, 4);
+  assert.equal(a.state, 'flee');
+  const retreat = stepEnemyAi(a, 1 / 30, ctx(4));
+  assert.ok(retreat.moveX < 0);
+  a.hp = 40;
+  assert.equal(stepEnemyAi(a, 1 / 30, ctx(4)).state, 'chase');
+});
+
 test('damage causes stagger and death is terminal', () => {
   const a = createEnemyAiAgent('s4', 'keeper', 20);
   assert.equal(damageEnemyAi(a, 5), 5);
