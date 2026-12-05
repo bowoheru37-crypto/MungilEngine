@@ -341,6 +341,23 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
   }
 
   const requiredClips = ['Idle', 'Walk', 'Run', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Jump', 'Fall', 'Land', 'Attack', 'AttackCombo', 'HitReact', 'Dodge', 'Block', 'Interact', 'Death', 'EmoteWave'];
+  const boneNames = new Set(asset.skeleton.bones.map((bone) => bone.name));
+  for (const name of BONE_NAMES) if (!boneNames.has(name)) issues.push(`HUMANOID_BONE_MISSING_${name.toUpperCase()}`);
+  for (const clip of asset.animations) {
+    const targets = new Set<string>();
+    for (const track of clip.tracks) {
+      const target = track.name.slice(0, track.name.lastIndexOf('.'));
+      if (targets.has(target)) issues.push(`HUMANOID_ANIMATION_DUPLICATE_TARGET_${clip.name}`);
+      targets.add(target);
+      if (track.times.length < 2 || Array.from(track.times).some((time, i, all) =>
+        !Number.isFinite(time) || (i > 0 && time <= all[i - 1]!))) {
+        issues.push(`HUMANOID_ANIMATION_TIME_INVALID_${clip.name}`);
+      }
+      if (Array.from(track.values).some((value) => !Number.isFinite(value))) {
+        issues.push(`HUMANOID_ANIMATION_VALUE_INVALID_${clip.name}`);
+      }
+    }
+  }
   const animationNames = asset.animations.map((clip) => clip.name);
   for (const name of requiredClips) if (!animationNames.includes(name)) issues.push(`HUMANOID_ANIMATION_MISSING_${name.toUpperCase()}`);
   if (asset.animations.some((clip) => !Number.isFinite(clip.duration) || clip.duration <= 0)) {
@@ -358,7 +375,7 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
     animationNames,
     maxInfluencesPerVertex,
     normalizedWeightVertices,
-    targetHeight: 1.85,
+    targetHeight: (() => { asset.mesh.updateWorldMatrix(true, false); return new THREE.Box3().setFromObject(asset.mesh).getSize(new THREE.Vector3()).y; })(),
     issues: [...new Set(issues)],
     warnings,
   };
