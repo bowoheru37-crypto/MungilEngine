@@ -70,6 +70,11 @@ jobs:
 
       - name: Run GLES3 instrumentation smoke test on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners may not expose KVM. Explicitly allow
+          # the emulator's TCG software CPU backend instead of launching with
+          # -accel off (which Android Emulator 37 rejects by default).
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
