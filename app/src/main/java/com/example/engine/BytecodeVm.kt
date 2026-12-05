@@ -15,11 +15,17 @@ data class CompiledBytecode(
     val errors: List<String>
 )
 
+enum class BytecodeVmTermination { HALTED, COMPLETED, FUEL_EXHAUSTED, TRAPPED }
+enum class BytecodeVmTrapCode { INVALID_BYTECODE }
+
 data class BytecodeVmResult(
     val halted: Boolean,
     val steps: Int,
     val registers: IntArray,
-    val log: List<String>
+    val log: List<String>,
+    val termination: BytecodeVmTermination =
+        if (halted) BytecodeVmTermination.HALTED else BytecodeVmTermination.COMPLETED,
+    val trapCode: BytecodeVmTrapCode? = null
 )
 
 data class BytecodeValidation(val valid: Boolean, val errors: List<String>)
@@ -128,7 +134,14 @@ object BytecodeVm {
         val log = ArrayList<String>()
         val validation = verifyBytecode(instructions)
         if (!validation.valid) {
-            return BytecodeVmResult(true, 0, regs, validation.errors.take(MAX_LOG_ENTRIES))
+            return BytecodeVmResult(
+                halted = true,
+                steps = 0,
+                registers = regs,
+                log = validation.errors.take(MAX_LOG_ENTRIES),
+                termination = BytecodeVmTermination.TRAPPED,
+                trapCode = BytecodeVmTrapCode.INVALID_BYTECODE
+            )
         }
         val stepLimit = maxSteps.coerceIn(0, MAX_VM_STEPS)
         var pc = 0
@@ -159,7 +172,12 @@ object BytecodeVm {
                 }
             }
         }
-        return BytecodeVmResult(halted, steps, regs, log)
+        val termination = when {
+            halted -> BytecodeVmTermination.HALTED
+            pc >= instructions.size -> BytecodeVmTermination.COMPLETED
+            else -> BytecodeVmTermination.FUEL_EXHAUSTED
+        }
+        return BytecodeVmResult(halted, steps, regs, log, termination)
     }
 
     fun createSeedRng(seed: Int): () -> Float {
@@ -251,22 +269,39 @@ object BytecodeVm {
             packed.size > MAX_RLE_PACKED_BYTES ||
             (packed.size - 5) % 2 != 0
         ) return ""
-        if (!packed.copyOfRange(0, 5).contentEquals("MPAK7".encodeToByteArray())) return ""
-        val initialCapacity = minOf(MAX_RLE_UNPACKED_BYTES.toLong(), (packed.size - 5L) * 2L).toInt()
-        val out = java.io.ByteArrayOutputStream(initialCapacity)
-        var i = 5
-        while (i < packed.size) {
-            val count = packed[i].toInt() and 0xFF
-            if (count == 0 || out.size().toLong() + count > MAX_RLE_UNPACKED_BYTES) return ""
-            val value = packed[i + 1]
-            repeat(count) { out.write(value.toInt()) }
-            i += 2
+        if (packed[0] != 0x4d.toByte() || packed[1] != 0x50.toByte() ||
+            packed[2] != 0x41.toByte() || packed[3] != 0x4b.toByte() ||
+            packed[4] != 0x37.toByte()) return ""
+
+        // First pass validates every run and computes the exact output size. Never
+        // reserve the global 16 MiB limit merely because the encoded input is large.
+        var expandedBytes = 0L
+        var index = 5
+        while (index < packed.size) {
+            val count = packed[index].toInt() and 0xFF
+            if (count == 0 || expandedBytes > MAX_RLE_UNPACKED_BYTES.toLong() - count) return ""
+            expandedBytes += count.toLong()
+            index += 2
         }
+
+        // One exact-size output allocation; avoid ByteArrayOutputStream's growth
+        // buffers and toByteArray() copy on memory-constrained Android devices.
+        val output = ByteArray(expandedBytes.toInt())
+        var outputOffset = 0
+        index = 5
+        while (index < packed.size) {
+            val count = packed[index].toInt() and 0xFF
+            val value = packed[index + 1]
+            output.fill(value, outputOffset, outputOffset + count)
+            outputOffset += count
+            index += 2
+        }
+
         return try {
             Charsets.UTF_8.newDecoder()
                 .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
                 .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                .decode(java.nio.ByteBuffer.wrap(out.toByteArray()))
+                .decode(java.nio.ByteBuffer.wrap(output))
                 .toString()
         } catch (_: java.nio.charset.CharacterCodingException) {
             ""
