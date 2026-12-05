@@ -234,24 +234,25 @@ class Mat4f {
             val xx = x * x; val yy = y * y; val zz = z * z
             val xy = x * y; val xz = x * z; val yz = y * z
             val wx = w * x; val wy = w * y; val wz = w * z
+            val m0 = (1f - 2f * (yy + zz)) * scale.x
+            val m1 = (2f * (xy + wz)) * scale.x
+            val m2 = (2f * (xz - wy)) * scale.x
+            val m4 = (2f * (xy - wz)) * scale.y
+            val m5 = (1f - 2f * (xx + zz)) * scale.y
+            val m6 = (2f * (yz + wx)) * scale.y
+            val m8 = (2f * (xz + wy)) * scale.z
+            val m9 = (2f * (yz - wx)) * scale.z
+            val m10 = (1f - 2f * (xx + yy)) * scale.z
+            if (!m0.isFinite() || !m1.isFinite() || !m2.isFinite() ||
+                !m4.isFinite() || !m5.isFinite() || !m6.isFinite() ||
+                !m8.isFinite() || !m9.isFinite() || !m10.isFinite()) return false
+
             val m = out.values
-            m[0] = (1f - 2f * (yy + zz)) * scale.x
-            m[1] = (2f * (xy + wz)) * scale.x
-            m[2] = (2f * (xz - wy)) * scale.x
-            m[3] = 0f
-            m[4] = (2f * (xy - wz)) * scale.y
-            m[5] = (1f - 2f * (xx + zz)) * scale.y
-            m[6] = (2f * (yz + wx)) * scale.y
-            m[7] = 0f
-            m[8] = (2f * (xz + wy)) * scale.z
-            m[9] = (2f * (yz - wx)) * scale.z
-            m[10] = (1f - 2f * (xx + yy)) * scale.z
-            m[11] = 0f
-            m[12] = position.x
-            m[13] = position.y
-            m[14] = position.z
-            m[15] = 1f
-            return out.isFinite()
+            m[0] = m0; m[1] = m1; m[2] = m2; m[3] = 0f
+            m[4] = m4; m[5] = m5; m[6] = m6; m[7] = 0f
+            m[8] = m8; m[9] = m9; m[10] = m10; m[11] = 0f
+            m[12] = position.x; m[13] = position.y; m[14] = position.z; m[15] = 1f
+            return true
         }
 
         fun transformPoint(matrix: Mat4f, point: Vec3f, out: Vec3f): Boolean {
