@@ -35,6 +35,8 @@ data class LevelTrackConfig(
 
 object SoundEngine {
     private const val SAMPLE_RATE = 22050
+    private const val MAX_TRACK_STEPS = 64
+    private const val MAX_PCM_SAMPLES = SAMPLE_RATE / 2
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val voicePool = AudioPool16()
     private val audioLock = Any()
@@ -76,6 +78,7 @@ object SoundEngine {
         )
     )
 
+    @Synchronized
     fun initTts(context: Context) {
         if (tts != null) return
         try {
@@ -87,6 +90,7 @@ object SoundEngine {
         }
     }
 
+    @Synchronized
     fun shutdownTts() {
         stopTracker()
         try {
@@ -138,7 +142,7 @@ object SoundEngine {
                 try { track.flush() } catch (_: IllegalStateException) {}
                 try { track.stop() } catch (_: IllegalStateException) {}
             }
-            activeTracks.clear()
+            // Keep entries until their owner retires and releases each track.
         }
     }
 
@@ -200,14 +204,30 @@ object SoundEngine {
 
     private fun retireTrack(lease: Long, track: AudioTrack) {
         val slot = lease.toInt()
-        synchronized(audioLock) {
-            activeTracks.remove(slot, track)
-            try { track.stop() } catch (_: Throwable) {}
-            try { track.release() } catch (_: Throwable) {}
+        try {
+            synchronized(audioLock) {
+                if (activeTracks[slot] === track) activeTracks.remove(slot)
+                try { track.stop() } catch (_: Exception) {}
+                try { track.release() } catch (_: Exception) {}
+            }
+        } finally {
+            voicePool.releaseVoiceLease(lease)
         }
-        // Generation validation prevents a stale completion from releasing a
-        // newer reservation if a slot has been explicitly reset or reused.
-        voicePool.releaseVoiceLease(lease)
+    }
+
+    /** Completion always releases the AudioTrack, including coroutine cancellation. */
+    private fun scheduleTrackRetirement(lease: Long, track: AudioTrack, durationMs: Long) {
+        try {
+            scope.launch {
+                try {
+                    delay(durationMs.coerceAtLeast(0L))
+                } finally {
+                    retireTrack(lease, track)
+                }
+            }
+        } catch (_: Exception) {
+            retireTrack(lease, track)
+        }
     }
 
     fun startTracker(level: Int) {
@@ -221,22 +241,51 @@ object SoundEngine {
         launchTrackerLoop()
     }
 
-    fun playCustomTrack(spec: GeneratedTrackSpec) {
-        stopTracker()
-        customTrack = LevelTrackConfig(
+    internal fun normalizeTrackSpec(spec: GeneratedTrackSpec): LevelTrackConfig {
+        val fallback = LEVEL_TRACKS.getValue(1)
+        fun notes(values: List<Float>, defaults: List<Float>, maximum: Float): List<Float> =
+            values.asSequence().take(MAX_TRACK_STEPS)
+                .map { if (it.isFinite()) it.coerceIn(0f, maximum) else 0f }
+                .toList().ifEmpty { defaults }
+        val lead = notes(spec.leadNotes, fallback.lead, 8_000f)
+        val bass = notes(spec.bassNotes, fallback.bass, 4_000f)
+        val percussion = spec.percHits.asSequence().take(MAX_TRACK_STEPS)
+            .map { it.coerceIn(0, 2) }.toList().ifEmpty { fallback.perc }
+        return LevelTrackConfig(
             level = 1,
-            title = spec.title,
-            bpm = spec.bpm,
+            title = spec.title.take(80).ifBlank { fallback.title },
+            bpm = spec.bpm.coerceIn(40, 240),
             leadWave = when (spec.scale) {
                 "phrygian" -> "sawtooth"
                 "dorian" -> "square"
                 else -> "triangle"
             },
             bassWave = "triangle",
-            lead = spec.leadNotes,
-            bass = spec.bassNotes,
-            perc = spec.percHits
+            lead = lead,
+            bass = bass,
+            perc = percussion
         )
+    }
+
+    internal fun normalizeSfxSpec(spec: GeneratedSfxSpec): GeneratedSfxSpec {
+        fun bounded(value: Float, fallback: Float, min: Float, max: Float): Float =
+            if (value.isFinite()) value.coerceIn(min, max) else fallback
+        val safeWave = when (spec.wave) {
+            "sine", "triangle", "square", "sawtooth" -> spec.wave
+            else -> "sine"
+        }
+        return spec.copy(
+            wave = safeWave,
+            freqStart = bounded(spec.freqStart, 440f, 40f, 8_000f),
+            freqEnd = bounded(spec.freqEnd, 440f, 35f, 8_000f),
+            durationSec = bounded(spec.durationSec, 0.08f, 0.03f, 0.5f),
+            volume = bounded(spec.volume, 0.15f, 0.05f, 0.35f)
+        )
+    }
+
+    fun playCustomTrack(spec: GeneratedTrackSpec) {
+        stopTracker()
+        customTrack = normalizeTrackSpec(spec)
         if (!muted && bgmEnabled && !suspended) {
             launchTrackerLoop()
         }
@@ -312,20 +361,16 @@ object SoundEngine {
 
     fun playCustomSfx(spec: GeneratedSfxSpec) {
         if (muted || suspended) return
+        val safeSpec = normalizeSfxSpec(spec)
         launchBoundedAudioTask {
-            playTone(
-                startFreq = spec.freqStart.coerceAtLeast(40f),
-                endFreq = spec.freqEnd.coerceAtLeast(35f),
-                durationSec = spec.durationSec.coerceIn(0.03f, 0.5f),
-                wave = spec.wave,
-                volume = spec.volume.coerceIn(0.05f, 0.35f)
-            )
+            playTone(safeSpec.freqStart, safeSpec.freqEnd, safeSpec.durationSec, safeSpec.wave, safeSpec.volume)
         }
     }
 
     fun playSfx(kind: String, panOffsetX: Float = 0f) {
         if (muted || suspended) return
         val nowMs = System.currentTimeMillis()
+        val safePanOffsetX = if (panOffsetX.isFinite()) panOffsetX else 0f
         if (kind == "ui_hover") {
             if (nowMs - lastUiHoverMs < 70L) return
             lastUiHoverMs = nowMs
@@ -335,7 +380,7 @@ object SoundEngine {
             duckUntilMs = nowMs + 240L
         }
         val jitter = if (isUi) 1f else 0.92f + Random.nextFloat() * 0.16f
-        val atten = if (isUi) 1f else (1f - (kotlin.math.abs(panOffsetX) / 480f).coerceIn(0f, 1f) * 0.55f).coerceAtLeast(0.35f)
+        val atten = if (isUi) 1f else (1f - (kotlin.math.abs(safePanOffsetX) / 480f).coerceIn(0f, 1f) * 0.55f).coerceAtLeast(0.35f)
 
         launchBoundedAudioTask {
             when (kind) {
@@ -519,10 +564,7 @@ object SoundEngine {
             }
             track = null // Ownership has moved to activeTracks/completion job.
             val activeTrack = createdTrack
-            scope.launch {
-                delay(durationMs)
-                retireTrack(lease, activeTrack)
-            }
+            scheduleTrackRetirement(lease, activeTrack, durationMs)
         } catch (_: Throwable) {
             try { track?.release() } catch (_: Throwable) {}
             voicePool.releaseVoiceLease(lease)
@@ -530,6 +572,7 @@ object SoundEngine {
     }
 
     private fun writePcmStatic(pcm: ShortArray) {
+        if (pcm.isEmpty() || pcm.size > MAX_PCM_SAMPLES) return
         val durMs = (pcm.size * 1000L / SAMPLE_RATE) + 40L
         val lease = voicePool.acquireVoiceLease(System.currentTimeMillis(), durMs)
         if (lease == 0L) return
@@ -573,10 +616,7 @@ object SoundEngine {
                 return
             }
             track = null // Ownership has moved to activeTracks/completion job.
-            scope.launch {
-                delay(durMs)
-                retireTrack(lease, createdTrack)
-            }
+            scheduleTrackRetirement(lease, createdTrack, durMs)
         } catch (_: Throwable) {
             try { track?.release() } catch (_: Throwable) {}
             voicePool.releaseVoiceLease(lease)
