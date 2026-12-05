@@ -33,6 +33,36 @@ MungilStatus mungil_mat4_perspective(float vertical_fov_radians, float aspect,
 MungilStatus mungil_aabb3_validate(const MungilAabb3 *bounds);
 MungilStatus mungil_aabb3_overlaps(const MungilAabb3 *a, const MungilAabb3 *b, uint8_t *out_overlap);
 
+/* Ray directions need not be normalized; returned distances use the input direction scale. */
+typedef struct MungilRay3 { MungilVec3 origin, direction; } MungilRay3;
+typedef struct MungilPlane3 { MungilVec3 normal; float d; } MungilPlane3;
+typedef struct MungilFrustum3 { MungilPlane3 planes[6]; } MungilFrustum3;
+
+typedef enum MungilFrustumPlane {
+    MUNGIL_FRUSTUM_LEFT = 0,
+    MUNGIL_FRUSTUM_RIGHT = 1,
+    MUNGIL_FRUSTUM_BOTTOM = 2,
+    MUNGIL_FRUSTUM_TOP = 3,
+    MUNGIL_FRUSTUM_NEAR = 4,
+    MUNGIL_FRUSTUM_FAR = 5
+} MungilFrustumPlane;
+
+/* Inclusive slab test; reports distance zero when the ray origin is inside the box. */
+MungilStatus mungil_ray3_intersect_aabb(
+    const MungilRay3 *ray, const MungilAabb3 *bounds, uint8_t *out_hit, float *out_distance
+);
+/* Two-sided Moller-Trumbore test; barycentric coordinates are returned as u and v. */
+MungilStatus mungil_ray3_intersect_triangle(
+    const MungilRay3 *ray, const MungilVec3 *a, const MungilVec3 *b, const MungilVec3 *c,
+    uint8_t *out_hit, float *out_distance, float *out_u, float *out_v
+);
+/* Extracts normalized inward-facing planes from a column-major OpenGL clip matrix. */
+MungilStatus mungil_frustum3_from_matrix(const MungilMat4 *view_projection, MungilFrustum3 *out_frustum);
+/* AABB touching a frustum plane is considered intersecting. */
+MungilStatus mungil_frustum3_intersects_aabb(
+    const MungilFrustum3 *frustum, const MungilAabb3 *bounds, uint8_t *out_intersects
+);
+
 #ifdef __cplusplus
 }
 #endif
