@@ -650,11 +650,18 @@ export function generateHumanoidLodSet(options: HumanoidGenerationOptions): Huma
 }
 
 function distanceSquaredToSegment(point: THREE.Vector3, start: THREE.Vector3, end: THREE.Vector3): number {
-  const axis = end.clone().sub(start);
-  const lengthSq = Math.max(1e-8, axis.lengthSq());
-  const t = clamp01(point.clone().sub(start).dot(axis) / lengthSq);
-  const closest = start.clone().addScaledVector(axis, t);
-  return point.distanceToSquared(closest);
+  const abx = end.x - start.x;
+  const aby = end.y - start.y;
+  const abz = end.z - start.z;
+  const lengthSq = Math.max(1e-8, abx * abx + aby * aby + abz * abz);
+  const apx = point.x - start.x;
+  const apy = point.y - start.y;
+  const apz = point.z - start.z;
+  const t = clamp01((apx * abx + apy * aby + apz * abz) / lengthSq);
+  const dx = point.x - (start.x + abx * t);
+  const dy = point.y - (start.y + aby * t);
+  const dz = point.z - (start.z + abz * t);
+  return dx * dx + dy * dy + dz * dz;
 }
 
 /**
@@ -667,6 +674,12 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   if (!source.geometry?.getAttribute('position')) throw new Error('HUMANOID_SOURCE_POSITION_MISSING');
   source.updateWorldMatrix(true, false);
   const geometry = source.geometry.clone();
+  const sourcePosition = geometry.getAttribute('position');
+  const sourceTriangles = geometry.index ? Math.floor(geometry.index.count / 3) : Math.floor(sourcePosition.count / 3);
+  if (sourcePosition.count > 200_000 || sourceTriangles > 400_000) {
+    geometry.dispose();
+    throw new Error('HUMANOID_SOURCE_COMPLEXITY_LIMIT');
+  }
   geometry.applyMatrix4(source.matrixWorld);
   geometry.computeBoundingBox();
   const bounds = geometry.boundingBox;
@@ -722,20 +735,36 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   const indices: number[] = [];
   const weights: number[] = [];
   const point = new THREE.Vector3();
+  const nearestIndices = [-1, -1, -1, -1];
+  const nearestDistances = [Infinity, Infinity, Infinity, Infinity];
   for (let vertex = 0; vertex < position.count; vertex++) {
     point.fromBufferAttribute(position, vertex);
-    const nearest = segments
-      .map((segment) => ({
-        name: segment.name,
-        distance: distanceSquaredToSegment(point, segment.start, segment.end),
-      }))
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 4);
-    const raw = nearest.map((entry) => 1 / Math.max(0.0004, entry.distance));
-    const total = raw.reduce((sum, value) => sum + value, 0);
-    for (let i = 0; i < 4; i++) {
-      indices.push(boneIndex.get(nearest[i]!.name)!);
-      weights.push(raw[i]! / total);
+    nearestIndices.fill(-1);
+    nearestDistances.fill(Infinity);
+    for (let segmentIndex = 0; segmentIndex < segments.length; segmentIndex++) {
+      const segment = segments[segmentIndex]!;
+      const distance = distanceSquaredToSegment(point, segment.start, segment.end);
+      for (let slot = 0; slot < 4; slot++) {
+        if (distance >= nearestDistances[slot]!) continue;
+        for (let shift = 3; shift > slot; shift--) {
+          nearestDistances[shift] = nearestDistances[shift - 1]!;
+          nearestIndices[shift] = nearestIndices[shift - 1]!;
+        }
+        nearestDistances[slot] = distance;
+        nearestIndices[slot] = segmentIndex;
+        break;
+      }
+    }
+    let total = 0;
+    const raw = [0, 0, 0, 0];
+    for (let slot = 0; slot < 4; slot++) {
+      raw[slot] = 1 / Math.max(0.0004, nearestDistances[slot]!);
+      total += raw[slot]!;
+    }
+    for (let slot = 0; slot < 4; slot++) {
+      const segment = segments[nearestIndices[slot]!]!;
+      indices.push(boneIndex.get(segment.name)!);
+      weights.push(raw[slot]! / total);
     }
   }
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
@@ -743,6 +772,8 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
 
   const sourceMaterials = Array.isArray(source.material) ? source.material : [source.material];
   const materials = sourceMaterials.map((material) => material.clone());
+  const maxMaterialIndex = geometry.groups.reduce((max, group) => Math.max(max, group.materialIndex), 0);
+  while (materials.length <= maxMaterialIndex) materials.push(sourceMaterials[0]!.clone());
   const mesh = new THREE.SkinnedMesh(geometry, materials);
   mesh.name = 'AutoRiggedHumanoidMesh';
   mesh.castShadow = true;
