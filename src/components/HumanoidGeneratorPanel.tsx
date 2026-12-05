@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
-import { exportHumanoidGlb, generateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { disposeThreeTree } from '../engine/glbRuntime';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -12,6 +14,7 @@ const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
 const STYLE_OPTIONS: Array<{ value: HumanoidArtStyle; label: string }> = [
   { value: 'stylized', label: 'Stylized sculptural' },
   { value: 'anime', label: 'Anime-inspired' },
+  { value: 'cyberpunk', label: 'Cyberpunk' },
   { value: 'lowpoly', label: 'Low-poly' },
   { value: 'semi_realistic', label: 'Semi-realistic' },
   { value: 'realistic', label: 'Realistic material response' },
@@ -44,10 +47,7 @@ export const HumanoidGeneratorPanel: React.FC = () => {
   const generate = () => {
     try {
       const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType });
-      setAsset((previous) => {
-        previous?.dispose();
-        return next;
-      });
+      setAsset(next);
       setStatus(`Validated ${next.report.vertexCount.toLocaleString()} vertices · ${next.report.triangleCount.toLocaleString()} triangles · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips`);
       setPreviewError('');
     } catch (error) {
@@ -123,6 +123,43 @@ export const HumanoidGeneratorPanel: React.FC = () => {
 
   useEffect(() => () => asset?.dispose(), [asset]);
 
+  const handleAutoRigUpload = async (file?: File) => {
+    if (!file || busy) return;
+    setBusy(true);
+    setStatus('Inspecting source GLB and preparing automatic humanoid rig...');
+    let importedScene: THREE.Group | null = null;
+    try {
+      if (file.size < 20 || file.size > 32 * 1024 * 1024) throw new Error('HUMANOID_SOURCE_SIZE_OUT_OF_RANGE');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const loader = new GLTFLoader();
+      const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+      importedScene = parsed.scene;
+      let sourceMesh: THREE.Mesh | null = null;
+      importedScene.traverse((object) => {
+        if (!sourceMesh && (object as THREE.Mesh).isMesh && !(object as THREE.SkinnedMesh).isSkinnedMesh) {
+          sourceMesh = object as THREE.Mesh;
+        }
+      });
+      if (!sourceMesh) throw new Error('HUMANOID_SOURCE_STATIC_MESH_NOT_FOUND');
+      const rigged = autoRigHumanoidMesh(sourceMesh, file.name);
+      setAsset(rigged);
+      setStatus(`Auto-rig complete · ${rigged.report.vertexCount.toLocaleString()} vertices · ${rigged.report.boneCount} bones · 4-weight skinning · 7 clips. Review deformation before production use.`);
+      setPreviewError('');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'HUMANOID_AUTO_RIG_FAILED');
+    } finally {
+      if (importedScene) {
+        importedScene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          mesh.geometry?.dispose();
+          const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+          mats.forEach((material) => material.dispose());
+        });
+      }
+      setBusy(false);
+    }
+  };
+
   const exportAndBind = async () => {
     if (!asset || busy) return;
     setBusy(true);
@@ -189,6 +226,10 @@ export const HumanoidGeneratorPanel: React.FC = () => {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setSeed((value) => value + 1)} className="min-h-[38px] rounded-lg border border-slate-700 px-3 text-xs text-slate-200">Variation seed: {seed}</button>
+            <label className="min-h-[38px] cursor-pointer rounded-lg border border-cyan-700 px-3 text-xs text-cyan-200 flex items-center">
+              Auto-rig static GLB
+              <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={busy} onChange={(event) => { void handleAutoRigUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+            </label>
             <button type="button" onClick={exportAndBind} disabled={!asset || busy} className="min-h-[38px] rounded-lg bg-emerald-500 px-3 text-xs font-bold text-slate-950 disabled:opacity-40 flex items-center gap-2">
               <Download className="h-4 w-4" /> Export GLB &amp; bind
             </button>
