@@ -200,8 +200,8 @@ object GenerationContextResolver {
         val cleanBase = sanitizeText(basePrompt).ifBlank { "Fantasy Hero" }
         val parts = ArrayList<String>(10)
         parts.add(cleanBase)
-        parts.add("Dimension: ${context.dimensionMode.label} (${context.cameraPerspective.promptFragment})")
-        parts.add("Art direction: ${context.artStyle.promptFragment}")
+        parts.add("Dimension: ${context.dimensionMode.label} (${context.cameraPerspective.label}: ${context.cameraPerspective.promptFragment})")
+        parts.add("Art direction: ${context.artStyle.label}: ${context.artStyle.promptFragment}")
 
         if (mediaKind == MediaKind.IMAGE) {
             if (isHuman) {
@@ -330,8 +330,8 @@ object GenerationContextResolver {
     }
 
     private fun inferHairStyle(lower: String, dress: DressStyle, rng: () -> Float): HairStyle = when {
-        lower.hasAny("ponytail", "kuncir") -> HairStyle.PONYTAIL
         lower.hasAny("twin tail", "twintail", "twin-tail", "kuncir dua") -> HairStyle.TWIN_TAILS
+        lower.hasAny("ponytail", "kuncir") -> HairStyle.PONYTAIL
         lower.hasAny("braid", "kepang") -> HairStyle.BRAIDED
         lower.hasAny("bob", "sebahu") -> HairStyle.BOB_CUT
         lower.hasAny("spiky", "landak", "punk") -> HairStyle.SPIKY
