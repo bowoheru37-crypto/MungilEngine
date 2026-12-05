@@ -151,11 +151,19 @@ export function parseHexRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+const TINT_CACHE = new Map<string, string>();
+const MAX_TINT_CACHE = 512;
+
 export function applyStyleTint(
   hex: string,
   overrides: StyleOverrides = DEFAULT_STYLE_OVERRIDES,
   alpha = 1
 ): string {
+  const aQuant = Math.round(Math.min(1, Math.max(0, alpha)) * 100);
+  const key = `${hex}|${overrides.brightness.toFixed(2)}|${overrides.contrast.toFixed(2)}|${overrides.lutPreset}|${aQuant}`;
+  const cached = TINT_CACHE.get(key);
+  if (cached !== undefined) return cached;
+
   const [r0, g0, b0] = parseHexRgb(hex);
   const b = Math.min(1.8, Math.max(0.4, overrides.brightness));
   const c = Math.min(1.8, Math.max(0.4, overrides.contrast));
@@ -177,8 +185,14 @@ export function applyStyleTint(
   const r = adj(r0, tr, warmR);
   const g = adj(g0, tg, satG);
   const bl = adj(b0, tb, coolB);
-  const a = Math.min(1, Math.max(0, alpha));
-  return `rgba(${r}, ${g}, ${bl}, ${a})`;
+  const a = aQuant / 100;
+  const result = `rgba(${r}, ${g}, ${bl}, ${a})`;
+  if (TINT_CACHE.size >= MAX_TINT_CACHE) {
+    const oldest = TINT_CACHE.keys().next().value;
+    if (oldest !== undefined) TINT_CACHE.delete(oldest);
+  }
+  TINT_CACHE.set(key, result);
+  return result;
 }
 
 export interface ValidatorCheck {

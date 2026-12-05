@@ -1,15 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Layers, Plus } from 'lucide-react';
 import { drawSceneEditorCanvas } from '../../canvas/gameRenderer';
-import { ColliderShapeKind, PhysicsPresetId, createUniqueId } from '../../engine/models';
+import { extractOrthoFrustumPlanes, intersectFrustumAabb } from '../../engine/architectureCore';
+import {
+  ColliderShapeKind,
+  DEFAULT_MATERIAL_PBR,
+  PhysicsPresetId,
+  createUniqueId,
+} from '../../engine/models';
 import {
   PHYSICS_PRESETS,
   applyPhysicsPreset,
   detectEntityOverlaps,
   groupEntitiesIntoContainer,
+  pickSceneEntityWithRay,
+  setEntityParentSafe,
   toggleEntityTrigger,
   ungroupContainer,
   updateEntityCollider,
+  updateEntityMaterial,
   updateEntityTransform,
 } from '../../engine/sceneHierarchy';
 import { soundEngine } from '../../engine/soundEngine';
@@ -22,11 +31,19 @@ export const StudioSceneEditorTab: React.FC<{ store: EngineStore }> = ({ store }
   const entities = state.sceneEntities;
   const [selectedId, setSelectedId] = useState(entities[0]?.id ?? 'ent_bowo');
   const [selectedMultiIds, setSelectedMultiIds] = useState<string[]>(['ent_bowo', 'ent_luma']);
+  const [rayHitDist, setRayHitDist] = useState<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
 
   const selected = entities.find((e) => e.id === selectedId) ?? entities[0];
   const overlaps = detectEntityOverlaps(entities);
+  const frustumPlanes = extractOrthoFrustumPlanes(360, 240);
+  const visibleInFrustum = entities.filter((e) =>
+    intersectFrustumAabb(frustumPlanes, {
+      min: { x: e.x - 16, y: e.y - 16, z: -10 },
+      max: { x: e.x + 16, y: e.y + 16, z: 10 },
+    })
+  ).length;
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -49,6 +66,13 @@ export const StudioSceneEditorTab: React.FC<{ store: EngineStore }> = ({ store }
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const { sx, sy } = toSceneCoords(e);
+    const rayPick = pickSceneEntityWithRay(entities, sx, sy);
+    if (rayPick.entityId) {
+      setSelectedId(rayPick.entityId);
+      setRayHitDist(rayPick.hitDistance);
+      draggingRef.current = true;
+      return;
+    }
     let bestId = selectedId;
     let bestDist = Infinity;
     for (const node of entities) {
@@ -61,6 +85,7 @@ export const StudioSceneEditorTab: React.FC<{ store: EngineStore }> = ({ store }
     }
     if (bestDist < 42) {
       setSelectedId(bestId);
+      setRayHitDist(null);
       draggingRef.current = true;
     }
   };
@@ -132,11 +157,15 @@ export const StudioSceneEditorTab: React.FC<{ store: EngineStore }> = ({ store }
           className="w-full h-60 rounded-xl border border-[var(--border)] touch-none cursor-grab active:cursor-grabbing"
         />
 
-        {/* Overlap Status */}
+        {/* Overlap & Frustum Culling Status */}
         <div className="rounded-xl bg-[var(--surface-variant)]/70 p-2.5 text-xs space-y-1">
-          <p className="font-semibold text-[var(--primary)]">
-            Collision Status: {overlaps.length === 0 ? 'Aman (No Overlap)' : `${overlaps.length} Pair Detected`}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[var(--primary)]">
+            <span>Collision Status: {overlaps.length === 0 ? 'Aman (No Overlap)' : `${overlaps.length} Pair Detected`}</span>
+            <span className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
+              Frustum: {visibleInFrustum}/{entities.length} visible
+              {rayHitDist !== null ? ` · Ray-AABB t=${rayHitDist.toFixed(1)}` : ''}
+            </span>
+          </div>
           {overlaps.map((o, idx) => (
             <p key={idx} className={o.near ? 'text-[var(--tertiary)]' : 'text-[var(--danger)]'}>
               {o.aName} ↔ {o.bName}: {o.near ? 'Dekat (<8px)' : `Overlap ${o.penetrationPx.toFixed(1)}px`}
@@ -328,6 +357,126 @@ export const StudioSceneEditorTab: React.FC<{ store: EngineStore }> = ({ store }
               />
               <span>Sensor Trigger</span>
             </label>
+          </div>
+
+          {/* Cycle-Safe Parent & PBR Material Inspector */}
+          <div className="pt-3 border-t border-[var(--border)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold">Hierarchy Parent (Cycle-Safe)</span>
+              <select
+                value={selected.parentId ?? ''}
+                onChange={(e) => {
+                  const targetParent = e.target.value || null;
+                  const res = setEntityParentSafe(entities, selected.id, targetParent);
+                  if (!res.ok) {
+                    store.showBanner(res.reason);
+                    return;
+                  }
+                  store.updateSettings((s) => ({ ...s, sceneEntities: res.entities }));
+                  store.showBanner(res.reason);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-variant)]"
+              >
+                <option value="">Root (No Parent)</option>
+                {entities
+                  .filter((n) => n.id !== selected.id)
+                  .map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            {(() => {
+              const mat = selected.material ?? DEFAULT_MATERIAL_PBR;
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                  <label className="space-y-1">
+                    <span>Albedo</span>
+                    <input
+                      type="color"
+                      value={mat.albedoHex}
+                      onChange={(e) =>
+                        store.updateSettings((s) => ({
+                          ...s,
+                          sceneEntities: updateEntityMaterial(s.sceneEntities, selected.id, { albedoHex: e.target.value }),
+                        }))
+                      }
+                      className="block w-full h-8 rounded cursor-pointer border border-[var(--border)] bg-transparent"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="tabular-nums">Metallic ({mat.metallic.toFixed(2)})</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={mat.metallic}
+                      onChange={(e) =>
+                        store.updateSettings((s) => ({
+                          ...s,
+                          sceneEntities: updateEntityMaterial(s.sceneEntities, selected.id, { metallic: Number(e.target.value) }),
+                        }))
+                      }
+                      className="w-full accent-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="tabular-nums">Roughness ({mat.roughness.toFixed(2)})</span>
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={1}
+                      step={0.05}
+                      value={mat.roughness}
+                      onChange={(e) =>
+                        store.updateSettings((s) => ({
+                          ...s,
+                          sceneEntities: updateEntityMaterial(s.sceneEntities, selected.id, { roughness: Number(e.target.value) }),
+                        }))
+                      }
+                      className="w-full accent-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="tabular-nums">Emissive ({mat.emissive.toFixed(2)})</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={mat.emissive}
+                      onChange={(e) =>
+                        store.updateSettings((s) => ({
+                          ...s,
+                          sceneEntities: updateEntityMaterial(s.sceneEntities, selected.id, { emissive: Number(e.target.value) }),
+                        }))
+                      }
+                      className="w-full accent-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span>LOD Tier</span>
+                    <select
+                      value={mat.lodTier}
+                      onChange={(e) =>
+                        store.updateSettings((s) => ({
+                          ...s,
+                          sceneEntities: updateEntityMaterial(s.sceneEntities, selected.id, { lodTier: Number(e.target.value) as 0 | 1 | 2 }),
+                        }))
+                      }
+                      className="w-full px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-variant)]"
+                    >
+                      <option value={0}>LOD0 (Full)</option>
+                      <option value={1}>LOD1 (60%)</option>
+                      <option value={2}>LOD2 (30%)</option>
+                    </select>
+                  </label>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

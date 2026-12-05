@@ -1,11 +1,18 @@
 import {
+  computeIncrementalAStar,
+  evaluateBehaviorTree,
+  intersectRayAabb,
+} from './architectureCore';
+import {
   ArenaCoachDirective,
   ArenaCompanionOrder,
   ArenaDifficulty,
   ArenaMode,
   ColliderShapeKind,
   CollisionOverlapInfo,
+  DEFAULT_MATERIAL_PBR,
   EntityPhysicsProps,
+  MaterialPbrProps,
   PhysicsPresetId,
   SceneEntityNode,
   WizardGameSpec,
@@ -78,6 +85,7 @@ export function createSceneEntity(partial: Partial<SceneEntityNode> & { id: stri
     visible: true,
     physics: { ...PHYSICS_PRESETS.normal.config },
     collider: { kind: 'box', width: 32, height: 32, radius: 16, polygonPoints: [] },
+    material: { ...DEFAULT_MATERIAL_PBR },
     ...partial,
   };
 }
@@ -278,6 +286,97 @@ export function updateEntityCollider(
   });
 }
 
+export function wouldCreateCycle(
+  entities: SceneEntityNode[],
+  childId: string,
+  candidateParentId: string | null
+): boolean {
+  if (!candidateParentId) return false;
+  if (candidateParentId === childId) return true;
+  const byId = new Map(entities.map((e) => [e.id, e]));
+  let curr: string | null = candidateParentId;
+  let hops = 0;
+  while (curr && hops < MAX_SCENE_ENTITIES) {
+    if (curr === childId) return true;
+    curr = byId.get(curr)?.parentId ?? null;
+    hops += 1;
+  }
+  return false;
+}
+
+export function setEntityParentSafe(
+  entities: SceneEntityNode[],
+  childId: string,
+  newParentId: string | null
+): { entities: SceneEntityNode[]; ok: boolean; reason: string } {
+  if (wouldCreateCycle(entities, childId, newParentId)) {
+    return { entities, ok: false, reason: 'Cycle detected: parenting rejected' };
+  }
+  const parent = newParentId ? entities.find((e) => e.id === newParentId) : null;
+  if (newParentId && !parent) {
+    return { entities, ok: false, reason: 'Target parent not found' };
+  }
+  const updated = entities.map((n) => {
+    if (n.id === childId) {
+      return {
+        ...n,
+        parentId: newParentId,
+        localX: parent ? n.x - parent.x : 0,
+        localY: parent ? n.y - parent.y : 0,
+      };
+    }
+    const nextChildren = n.children.filter((cid) => cid !== childId);
+    if (parent && n.id === parent.id) nextChildren.push(childId);
+    return { ...n, children: nextChildren };
+  });
+  return { entities: updated, ok: true, reason: parent ? `Parented to ${parent.name}` : 'Detached to root' };
+}
+
+export function updateEntityMaterial(
+  entities: SceneEntityNode[],
+  id: string,
+  patch: Partial<MaterialPbrProps>
+): SceneEntityNode[] {
+  return entities.map((n) =>
+    n.id === id
+      ? {
+          ...n,
+          material: {
+            ...(n.material ?? DEFAULT_MATERIAL_PBR),
+            ...patch,
+          },
+        }
+      : n
+  );
+}
+
+export function pickSceneEntityWithRay(
+  entities: SceneEntityNode[],
+  sceneX: number,
+  sceneY: number
+): { entityId: string | null; hitDistance: number } {
+  const ray = {
+    origin: { x: sceneX, y: sceneY, z: 120 },
+    dir: { x: 0, y: 0, z: -1 },
+  };
+  let bestId: string | null = null;
+  let bestDist = Infinity;
+  for (const node of entities) {
+    if (!node.visible) continue;
+    const hw = Math.max(12, node.collider.width * node.scaleX * 0.5);
+    const hh = Math.max(12, node.collider.height * node.scaleY * 0.5);
+    const res = intersectRayAabb(ray, {
+      min: { x: node.x - hw, y: node.y - hh, z: -20 },
+      max: { x: node.x + hw, y: node.y + hh, z: 20 },
+    });
+    if (res.hit && res.tMin < bestDist) {
+      bestDist = res.tMin;
+      bestId = node.id;
+    }
+  }
+  return { entityId: bestId, hitDistance: bestDist };
+}
+
 export function detectEntityOverlaps(entities: SceneEntityNode[]): CollisionOverlapInfo[] {
   const active = entities.filter((e) => e.visible && e.kind !== 'container');
   const results: CollisionOverlapInfo[] = [];
@@ -375,6 +474,7 @@ export interface ArenaWorld {
   hitFlashTimer: number;
   aiPath: [number, number][];
   aiAccum: number;
+  btActiveNode: string;
 }
 
 export function createArenaWorld(mode: ArenaMode, spec: WizardGameSpec | null = null): ArenaWorld {
@@ -466,6 +566,7 @@ export function createArenaWorld(mode: ArenaMode, spec: WizardGameSpec | null = 
     hitFlashTimer: 0,
     aiPath: [],
     aiAccum: 0,
+    btActiveNode: 'BT::Selector->Init',
   };
 }
 
@@ -531,35 +632,48 @@ export function stepArenaWorld(
   if (world.mode === 'solo') {
     const targetItem = world.items.find((i) => !i.collected);
     const targetEnemy = world.enemies.find((e) => !e.dead);
+    const enemyDist = targetEnemy ? Math.hypot(targetEnemy.x - world.player.x, targetEnemy.y - world.player.y) : null;
+    const itemDist = targetItem ? Math.hypot(targetItem.x - world.player.x, targetItem.y - world.player.y) : null;
+    const bt = evaluateBehaviorTree({
+      hpPct: world.player.hp / Math.max(1, world.player.maxHp),
+      nearestEnemyDist: enemyDist,
+      nearestItemDist: itemDist,
+      directive: coachDirective,
+    });
+    world.btActiveNode = bt.activeNode;
+
     let gx = 180;
     let gy = 120;
-    if (world.player.hp < 45 && targetItem?.kind === 'potion') {
+    if (bt.intent === 'heal' && targetItem) {
       gx = targetItem.x;
       gy = targetItem.y;
-    } else if (coachDirective === 'Farming' && targetItem) {
+    } else if (bt.intent === 'collect' && targetItem) {
       gx = targetItem.x;
       gy = targetItem.y;
-    } else if (coachDirective === 'Bertahan' && targetEnemy) {
-      gx = world.player.x - (targetEnemy.x - world.player.x);
+    } else if (bt.intent === 'retreat' && targetEnemy) {
+      gx = Math.min(336, Math.max(24, world.player.x - (targetEnemy.x - world.player.x)));
       gy = world.player.y;
     } else if (targetEnemy) {
       gx = targetEnemy.x;
       gy = targetEnemy.y;
     }
-    const dx = gx - world.player.x;
-    const dy = gy - world.player.y;
+    const obstacles = world.enemies
+      .filter((e) => !e.dead && targetEnemy && e.id !== targetEnemy.id)
+      .map((e) => ({ x: e.x, y: e.y, r: 18 }));
+    const astarPath = computeIncrementalAStar(world.player.x, world.player.y, gx, gy, obstacles);
+    world.aiPath = astarPath;
+    const nextWp = astarPath[1] ?? [gx, gy];
+    const dx = nextWp[0] - world.player.x;
+    const dy = nextWp[1] - world.player.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
-    mx = dist > 14 ? dx / dist : 0;
-    my = dist > 14 ? dy / dist : 0;
-    world.aiPath = [
-      [world.player.x, world.player.y],
-      [gx, gy],
-    ];
+    mx = dist > 8 ? dx / dist : 0;
+    my = dist > 8 ? dy / dist : 0;
     if (targetEnemy && Math.hypot(targetEnemy.x - world.player.x, targetEnemy.y - world.player.y) < 42 && world.player.attackCd <= 0) {
       triggerArenaAction(world, 'attack');
     }
   } else {
     world.aiPath = [];
+    world.btActiveNode = world.mode === 'coplay' ? 'BT::Companion->CoOpAssist' : 'BT::Boss->PatternAdapter';
   }
 
   const speed = 118;

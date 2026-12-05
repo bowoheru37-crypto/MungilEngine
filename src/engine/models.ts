@@ -595,6 +595,24 @@ export interface ColliderShapeSpec {
   polygonPoints: [number, number][];
 }
 
+export interface MaterialPbrProps {
+  albedoHex: string;
+  metallic: number;
+  roughness: number;
+  emissive: number;
+  normalStrength: number;
+  lodTier: 0 | 1 | 2;
+}
+
+export const DEFAULT_MATERIAL_PBR: MaterialPbrProps = {
+  albedoHex: '#38bdf8',
+  metallic: 0.25,
+  roughness: 0.55,
+  emissive: 0.1,
+  normalStrength: 0.5,
+  lodTier: 0,
+};
+
 export interface SceneEntityNode {
   id: string;
   name: string;
@@ -614,6 +632,7 @@ export interface SceneEntityNode {
   visible: boolean;
   physics: EntityPhysicsProps;
   collider: ColliderShapeSpec;
+  material?: MaterialPbrProps;
 }
 
 export interface CollisionOverlapInfo {
@@ -715,3 +734,63 @@ export function createUniqueId(prefix: string, existingIds: string[] = []): stri
     if (!known.has(candidate)) return candidate;
   }
 }
+
+export type CapabilityTierNumber = 0 | 1 | 2 | 3 | 4;
+
+export type RendererBackendId =
+  | 'compatibility_canvas2d'
+  | 'mobile_webgl2'
+  | 'highend_pbr';
+
+export interface HardwareCapabilityReport {
+  tier: CapabilityTierNumber;
+  tierLabel: string;
+  recommendedBackend: RendererBackendId;
+  webgl2Supported: boolean;
+  maxTextureSize: number;
+  cpuCores: number;
+  deviceMemoryGb: number;
+  dpr: number;
+  supportsInstancing: boolean;
+  supportsFloatTextures: boolean;
+  targetFps: number;
+  maxEntities: number;
+  maxDrawCalls: number;
+  reason: string;
+}
+
+export interface AssetProvenanceEntry {
+  id: string;
+  kind: 'character' | 'mesh3d' | 'sprite' | 'music' | 'sfx' | 'cutscene' | 'terrain' | 'blueprint';
+  name: string;
+  contentHash: string;
+  license: string;
+  source: 'procedural-seed' | 'user-edited' | 'ai-pipeline';
+  seed: number;
+  dedupHits: number;
+  createdAt: string;
+}
+
+export interface PipelineStageResult {
+  stage: number;
+  id: string;
+  label: string;
+  status: 'passed' | 'repaired' | 'failed';
+  detail: string;
+  durationMs: number;
+}
+
+export interface MultiAgentPipelineRun {
+  runId: string;
+  prompt: string;
+  seed: number;
+  schemaValid: boolean;
+  repairedCount: number;
+  qaPassed: boolean;
+  stages: PipelineStageResult[];
+  blueprint: GeneratedGameBlueprintSpec;
+  generatedEntities: SceneEntityNode[];
+  provenance: AssetProvenanceEntry[];
+  createdAt: string;
+}
+

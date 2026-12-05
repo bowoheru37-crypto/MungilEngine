@@ -542,7 +542,9 @@ export function stepGameWorld(
         colorKind: 1,
       });
     }
-    if (world.particles.length > 160) world.particles.splice(0, world.particles.length - 160);
+    if (world.particles.length > 64) {
+      world.particles.length = 64;
+    }
     for (const e of world.enemies) {
       if (!e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 120) {
         damageEnemy(world, e, 36, events, cfg);
@@ -757,7 +759,9 @@ export function stepGameWorld(
     const pt = world.particles[i];
     pt.life -= dt;
     if (pt.life <= 0) {
-      world.particles.splice(i, 1);
+      const last = world.particles.length - 1;
+      if (i !== last) world.particles[i] = world.particles[last];
+      world.particles.pop();
       continue;
     }
     pt.x += pt.vx * dt;

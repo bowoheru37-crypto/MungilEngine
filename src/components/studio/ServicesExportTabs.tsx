@@ -13,6 +13,33 @@ import { copyToClipboard, triggerFileDownload, useEngineStore } from '../../stat
 
 type EngineStore = ReturnType<typeof useEngineStore>;
 
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function buildStandaloneSnapshotHtml(params: {
+  gameName: string;
+  activeLevel: number;
+  activeGenreId: string;
+  capabilityTier: number | string;
+  rendererBackend: string;
+  entityCount: number;
+  projectJson: string;
+}): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';"><title>${escapeHtml(params.gameName)}</title>
+<style>body{background:#0b1221;color:#f8fafc;font-family:sans-serif;padding:24px;max-width:860px;margin:auto}pre{background:#020617;padding:16px;border-radius:12px;overflow:auto;font-size:12px}</style></head>
+<body><h1>${escapeHtml(params.gameName)} — Mungil Unified Project Snapshot</h1>
+<p>Level ${escapeHtml(params.activeLevel)} · Genre ${escapeHtml(params.activeGenreId)} · Capability Tier ${escapeHtml(params.capabilityTier)} · Backend ${escapeHtml(params.rendererBackend)} · Entities ${escapeHtml(params.entityCount)}</p>
+<pre>${escapeHtml(params.projectJson)}</pre></body></html>`;
+}
+
 export const StudioServicesTab: React.FC<{ store: EngineStore }> = ({ store }) => {
   const { state } = store;
   const [importText, setImportText] = useState('');
@@ -170,17 +197,20 @@ export const StudioExportTab: React.FC<{ store: EngineStore }> = ({ store }) => 
 
   const projectJson = JSON.stringify(
     {
-      engine: 'Mungil Engine V7',
+      engine: 'Mungil Engine V7 — Adaptive Hybrid Architecture',
       qolbuVersion: '13.0.0-final',
       gameName: state.gameName,
       level: state.activeLevel,
       genreId: state.activeGenreId,
+      capabilityTier: state.capabilityReport.tier,
+      rendererBackend: state.rendererBackend,
       styleId: state.styleId,
       renderMode: state.renderMode,
       physicsMode: state.physicsMode,
       weather: state.weather,
       sceneEntities: state.sceneEntities,
       eventRules: state.eventRules,
+      provenanceRegistry: state.provenanceRegistry,
     },
     null,
     2
@@ -188,13 +218,16 @@ export const StudioExportTab: React.FC<{ store: EngineStore }> = ({ store }) => 
 
   const apkPack = generatePlatformTargetSpec(707, 'apk', state.gameName);
 
-  const buildStandaloneHtml = () => `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8"><title>${state.gameName}</title>
-<style>body{background:#0b1221;color:#f8fafc;font-family:sans-serif;padding:24px}</style></head>
-<body><h1>${state.gameName} — Mungil Engine V7 Snapshot</h1>
-<p>Level ${state.activeLevel} · Genre ${state.activeGenreId} · Style ${state.styleId}</p>
-<pre>${projectJson.replace(/</g, '&lt;')}</pre></body></html>`;
+  const buildStandaloneHtml = () =>
+    buildStandaloneSnapshotHtml({
+      gameName: state.gameName,
+      activeLevel: state.activeLevel,
+      activeGenreId: state.activeGenreId,
+      capabilityTier: state.capabilityReport.tier,
+      rendererBackend: state.rendererBackend,
+      entityCount: state.sceneEntities.length,
+      projectJson,
+    });
 
   return (
     <div className="space-y-4">

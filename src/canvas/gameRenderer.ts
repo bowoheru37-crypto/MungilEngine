@@ -329,6 +329,8 @@ export function drawEnemyEntity(
   }
 }
 
+const SKY_GRADIENT_CACHE = new WeakMap<CanvasRenderingContext2D, { key: string; grad: CanvasGradient }>();
+
 export function drawGameWorld(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -349,10 +351,16 @@ export function drawGameWorld(
 
   const skyTop = applyStyleTint(world.level === 3 ? '#090414' : world.level === 2 ? '#0c192c' : style.palette[0], overrides);
   const skyBot = applyStyleTint(world.level === 3 ? '#1e1038' : world.level === 2 ? '#1b365d' : style.palette[5], overrides);
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, skyTop);
-  grad.addColorStop(1, skyBot);
-  ctx.fillStyle = grad;
+  const gradKey = `${w}x${h}|${skyTop}|${skyBot}`;
+  let cachedSky = SKY_GRADIENT_CACHE.get(ctx);
+  if (!cachedSky || cachedSky.key !== gradKey) {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, skyTop);
+    grad.addColorStop(1, skyBot);
+    cachedSky = { key: gradKey, grad };
+    SKY_GRADIENT_CACHE.set(ctx, cachedSky);
+  }
+  ctx.fillStyle = cachedSky.grad;
   ctx.fillRect(0, 0, w, h);
 
   if (hybridMode === 'raycast_pseudo3d' || perspective === 'fake_3d_raycast') {
@@ -541,13 +549,14 @@ export function drawGameWorld(
     ctx.stroke();
   } else if (weather === 'Salju') {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.beginPath();
     for (let i = 0; i < 24; i += 1) {
       const rx = (i * 61 + Math.floor(tSec * 45)) % Math.max(1, Math.floor(w));
       const ry = (i * 41 + Math.floor(tSec * 90)) % Math.max(1, Math.floor(h));
-      ctx.beginPath();
+      ctx.moveTo(rx + 2.5, ry);
       ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
-      ctx.fill();
     }
+    ctx.fill();
   }
 
   if (physicsDebug) {

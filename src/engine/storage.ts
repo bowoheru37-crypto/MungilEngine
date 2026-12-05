@@ -46,6 +46,62 @@ function safeRemove(key: string): void {
   }
 }
 
+const ALLOWED_SAVE_SLOTS = new Set(['auto', '1', '2', '3']);
+const VALID_STYLE_IDS = new Set<ArtStyleId>([
+  'pixel',
+  'anime',
+  'cartoon',
+  'minimal',
+  'retro',
+  'cyberpunk',
+  'lowpoly',
+  'watercolor',
+  'chibi',
+  'isometric',
+  'silhouette',
+  'voxel',
+]);
+const DISALLOWED_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function isAllowedSaveSlot(slotId: string): boolean {
+  return typeof slotId === 'string' && ALLOWED_SAVE_SLOTS.has(slotId);
+}
+
+function sanitizeSafeText(val: unknown, fallback: string, maxLen: number): string {
+  if (typeof val !== 'string') return fallback;
+  let cleaned = '';
+  for (let i = 0; i < val.length; i += 1) {
+    const code = val.charCodeAt(i);
+    if (code >= 0x20 && code !== 0x7f) {
+      cleaned += val[i];
+    }
+  }
+  const trimmed = cleaned.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : fallback;
+}
+
+function safeParseJsonObject(raw: string, maxBytes = 65536): Record<string, unknown> | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > maxBytes) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!DISALLOWED_OBJECT_KEYS.has(k)) {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+function normalizeStyleId(val: unknown): ArtStyleId {
+  return typeof val === 'string' && VALID_STYLE_IDS.has(val as ArtStyleId) ? (val as ArtStyleId) : 'pixel';
+}
+
 export function buildSavePayload(params: {
   slotId: string;
   gameTitle: string;
@@ -60,21 +116,23 @@ export function buildSavePayload(params: {
   styleId: ArtStyleId;
   worldState?: WorldSaveProgress | null;
 }): SaveSlotData {
-  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
+  const clamp = (v: number, lo: number, hi: number) =>
+    Math.min(hi, Math.max(lo, Math.round(Number.isFinite(v) ? v : lo)));
+  const safeSlot = isAllowedSaveSlot(params.slotId) ? params.slotId : '1';
   const raw: SaveSlotData = {
     version: '7.0.0',
-    slotId: params.slotId,
+    slotId: safeSlot,
     updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    gameTitle: (params.gameTitle || 'Bowo: Penjaga Cahaya').slice(0, 64),
+    gameTitle: sanitizeSafeText(params.gameTitle, 'Bowo: Penjaga Cahaya', 64),
     level: clamp(params.level, 1, 3),
     hp: clamp(params.hp, 0, 100),
     energy: clamp(params.energy, 0, 100),
     coins: clamp(params.coins, 0, 9999),
     shards: clamp(params.shards, 0, 7),
-    score: Math.max(0, Math.round(params.score)),
-    kills: Math.max(0, Math.round(params.kills)),
+    score: Math.max(0, Math.round(Number.isFinite(params.score) ? params.score : 0)),
+    kills: Math.max(0, Math.round(Number.isFinite(params.kills) ? params.kills : 0)),
     potions: clamp(params.potions, 0, 9),
-    styleId: params.styleId,
+    styleId: normalizeStyleId(params.styleId),
     checksum: '',
     worldState: params.worldState ?? null,
   };
@@ -90,9 +148,28 @@ export interface ParsedSaveResult {
   checksumValid: boolean;
 }
 
+const MAX_SAVE_JSON_BYTES = 131072; // 128 KB import safety guard
+
+function sanitizeIdList(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out: number[] = [];
+  for (let i = 0; i < raw.length && out.length < 64; i += 1) {
+    const n = Number(raw[i]);
+    if (Number.isInteger(n) && n >= 0 && n <= 4096) out.push(n);
+  }
+  return out;
+}
+
 export function parseAndMigrateSave(rawJson: string, fallbackSlotId = '1'): ParsedSaveResult {
-  const obj = JSON.parse(rawJson) as Record<string, unknown>;
-  const ver = typeof obj.version === 'string' ? obj.version : '6.1.0';
+  if (typeof rawJson !== 'string' || rawJson.length > MAX_SAVE_JSON_BYTES) {
+    throw new Error('Save payload exceeds 128KB safety limit');
+  }
+  const obj = safeParseJsonObject(rawJson, MAX_SAVE_JSON_BYTES);
+  if (!obj) {
+    throw new Error('Invalid save JSON object');
+  }
+  const safeFallbackSlot = isAllowedSaveSlot(fallbackSlotId) ? fallbackSlotId : '1';
+  const ver = typeof obj.version === 'string' ? obj.version.slice(0, 16) : '6.1.0';
   const migrated = !ver.startsWith('7.');
   if (migrated) {
     const chapter = Number(obj.chapter ?? obj.level ?? 1) || 1;
@@ -101,8 +178,8 @@ export function parseAndMigrateSave(rawJson: string, fallbackSlotId = '1'): Pars
     const shards = Number(obj.shards ?? 0) || 0;
     const score = Number(obj.score ?? 0) || 0;
     const converted = buildSavePayload({
-      slotId: fallbackSlotId,
-      gameTitle: 'Bowo: Penjaga Cahaya',
+      slotId: safeFallbackSlot,
+      gameTitle: sanitizeSafeText(obj.gameTitle, 'Bowo: Penjaga Cahaya', 64),
       level: chapter,
       hp: Number.isFinite(hp) ? hp : 100,
       energy: 100,
@@ -111,37 +188,83 @@ export function parseAndMigrateSave(rawJson: string, fallbackSlotId = '1'): Pars
       score,
       kills: 0,
       potions: 2,
-      styleId: 'pixel',
+      styleId: normalizeStyleId(obj.styleId),
     });
     return { data: converted, migrated: true, checksumValid: true };
   }
 
-  const decoded = obj as unknown as SaveSlotData;
+  const rawSlot = typeof obj.slotId === 'string' ? obj.slotId.slice(0, 16) : safeFallbackSlot;
+  const rawLevel = Number(obj.level);
+  const rawHp = Number(obj.hp);
+  const rawEnergy = Number(obj.energy ?? 100);
+  const rawCoins = Number(obj.coins ?? 0);
+  const rawShards = Number(obj.shards ?? 0);
+  const rawScore = Number(obj.score ?? 0);
+  const rawKills = Number(obj.kills ?? 0);
+  const rawPotions = Number(obj.potions ?? 2);
+  const rawChecksum = typeof obj.checksum === 'string' ? obj.checksum.slice(0, 16) : '';
+
   const expected = computeChecksum(
-    `${decoded.version}|${decoded.slotId}|${decoded.level}|${decoded.hp}|${decoded.coins}|${decoded.shards}|${decoded.score}`
+    `${ver}|${rawSlot}|${rawLevel}|${rawHp}|${rawCoins}|${rawShards}|${rawScore}`
   );
-  const valid = decoded.checksum === expected;
+  const valid = rawChecksum === expected;
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
+  const wsRaw = obj.worldState;
+  const ws =
+    wsRaw && typeof wsRaw === 'object' && !Array.isArray(wsRaw)
+      ? (wsRaw as Record<string, unknown>)
+      : null;
+  const safeWorldState: WorldSaveProgress | null = ws
+    ? {
+        genreId: sanitizeSafeText(ws.genreId, 'platformer', 32),
+        playerX: clamp(Number(ws.playerX ?? 72), -80, 2400),
+        playerY: clamp(Number(ws.playerY ?? 280), -120, 960),
+        facing: ws.facing === -1 ? -1 : 1,
+        time: Math.max(0, Number.isFinite(Number(ws.time)) ? Number(ws.time) : 0),
+        collectedShards: sanitizeIdList(ws.collectedShards),
+        collectedCoins: sanitizeIdList(ws.collectedCoins),
+        activeSwitches: sanitizeIdList(ws.activeSwitches),
+        defeatedEnemies: sanitizeIdList(ws.defeatedEnemies),
+        vnStep: clamp(Number(ws.vnStep ?? 0), 0, 32),
+      }
+    : null;
+
+  const updatedAtRaw = typeof obj.updatedAt === 'string' ? obj.updatedAt : '';
+  const safeUpdatedAt = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(updatedAtRaw)
+    ? updatedAtRaw.slice(0, 32)
+    : new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
   const clamped: SaveSlotData = {
-    ...decoded,
-    level: clamp(decoded.level, 1, 3),
-    hp: clamp(decoded.hp, 0, 100),
-    energy: clamp(decoded.energy, 0, 100),
-    coins: clamp(decoded.coins, 0, 9999),
-    shards: clamp(decoded.shards, 0, 7),
-    potions: clamp(decoded.potions, 0, 9),
-    score: Math.max(0, decoded.score || 0),
+    version: '7.0.0',
+    slotId: isAllowedSaveSlot(rawSlot) ? rawSlot : safeFallbackSlot,
+    updatedAt: safeUpdatedAt,
+    gameTitle: sanitizeSafeText(obj.gameTitle, 'Bowo: Penjaga Cahaya', 64),
+    level: clamp(rawLevel, 1, 3),
+    hp: clamp(rawHp, 0, 100),
+    energy: clamp(rawEnergy, 0, 100),
+    coins: clamp(rawCoins, 0, 9999),
+    shards: clamp(rawShards, 0, 7),
+    potions: clamp(rawPotions, 0, 9),
+    score: Math.max(0, Number.isFinite(rawScore) ? rawScore : 0),
+    kills: Math.max(0, Number.isFinite(rawKills) ? rawKills : 0),
+    styleId: normalizeStyleId(obj.styleId),
+    checksum: rawChecksum,
+    worldState: safeWorldState,
   };
   return { data: clamped, migrated: false, checksumValid: valid };
 }
 
 export function saveSlotLocal(slotId: string, payload: SaveSlotData): { ok: boolean; bytes: number } {
-  const text = JSON.stringify(payload);
+  if (!isAllowedSaveSlot(slotId)) {
+    return { ok: false, bytes: 0 };
+  }
+  const text = JSON.stringify({ ...payload, slotId });
   safeSet(`${KEY_SAVE_PREFIX}${slotId}`, text);
   return { ok: true, bytes: new TextEncoder().encode(text).length };
 }
 
 export function loadSlotLocal(slotId: string): ParsedSaveResult | null {
+  if (!isAllowedSaveSlot(slotId)) return null;
   const raw = safeGet(`${KEY_SAVE_PREFIX}${slotId}`);
   if (!raw) return null;
   try {
@@ -152,10 +275,12 @@ export function loadSlotLocal(slotId: string): ParsedSaveResult | null {
 }
 
 export function deleteSlotLocal(slotId: string): void {
+  if (!isAllowedSaveSlot(slotId)) return;
   safeRemove(`${KEY_SAVE_PREFIX}${slotId}`);
 }
 
 export function exportSlotJson(slotId: string): string | null {
+  if (!isAllowedSaveSlot(slotId)) return null;
   return safeGet(`${KEY_SAVE_PREFIX}${slotId}`);
 }
 
@@ -188,11 +313,23 @@ export function getLatestSaveSlot(): SaveSlotSummary | null {
 export function loadTouchConfig(): TouchControlConfig {
   const raw = safeGet(KEY_TOUCH);
   if (!raw) return { ...DEFAULT_TOUCH_CONFIG };
-  try {
-    return { ...DEFAULT_TOUCH_CONFIG, ...(JSON.parse(raw) as Partial<TouchControlConfig>) };
-  } catch {
-    return { ...DEFAULT_TOUCH_CONFIG };
-  }
+  const obj = safeParseJsonObject(raw, 8192);
+  if (!obj) return { ...DEFAULT_TOUCH_CONFIG };
+  const clamp = (v: unknown, def: number, lo: number, hi: number) => {
+    const n = Number(v);
+    return Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : def));
+  };
+  return {
+    joystickSide: obj.joystickSide === 'right' ? 'right' : 'left',
+    joystickOffsetX: clamp(obj.joystickOffsetX, DEFAULT_TOUCH_CONFIG.joystickOffsetX, 0, 120),
+    joystickOffsetY: clamp(obj.joystickOffsetY, DEFAULT_TOUCH_CONFIG.joystickOffsetY, 0, 120),
+    buttonSize: clamp(obj.buttonSize, DEFAULT_TOUCH_CONFIG.buttonSize, 48, 84),
+    joystickDiameter: clamp(obj.joystickDiameter, DEFAULT_TOUCH_CONFIG.joystickDiameter, 88, 176),
+    opacity: clamp(obj.opacity, DEFAULT_TOUCH_CONFIG.opacity, 0.25, 1.0),
+    deadzone: clamp(obj.deadzone, DEFAULT_TOUCH_CONFIG.deadzone, 0.05, 0.45),
+    haptics: typeof obj.haptics === 'boolean' ? obj.haptics : DEFAULT_TOUCH_CONFIG.haptics,
+    showLabels: typeof obj.showLabels === 'boolean' ? obj.showLabels : DEFAULT_TOUCH_CONFIG.showLabels,
+  };
 }
 
 export function saveTouchConfig(cfg: TouchControlConfig): void {
@@ -213,11 +350,23 @@ export function loadAnalytics(): AnalyticsSummary {
   };
   const raw = safeGet(KEY_ANALYTICS);
   if (!raw) return fallback;
-  try {
-    return { ...fallback, ...(JSON.parse(raw) as Partial<AnalyticsSummary>) };
-  } catch {
-    return fallback;
-  }
+  const obj = safeParseJsonObject(raw, 8192);
+  if (!obj) return fallback;
+  const nonNegInt = (v: unknown, def: number) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1_000_000, Math.round(n))) : def;
+  };
+  return {
+    sessions: Math.max(1, nonNegInt(obj.sessions, 1)),
+    totalPlaySec: nonNegInt(obj.totalPlaySec, 0),
+    level1Clears: nonNegInt(obj.level1Clears, 0),
+    level2Clears: nonNegInt(obj.level2Clears, 0),
+    level3Clears: nonNegInt(obj.level3Clears, 0),
+    enemiesDefeated: nonNegInt(obj.enemiesDefeated, 0),
+    shardsCollected: nonNegInt(obj.shardsCollected, 0),
+    deaths: nonNegInt(obj.deaths, 0),
+    activeSeconds: nonNegInt(obj.activeSeconds, 0),
+  };
 }
 
 export function saveAnalytics(summary: AnalyticsSummary): void {
@@ -233,11 +382,14 @@ export function loadAuthProfile(): AuthProfile {
   };
   const raw = safeGet(KEY_AUTH);
   if (!raw) return fallback;
-  try {
-    return { ...fallback, ...(JSON.parse(raw) as Partial<AuthProfile>) };
-  } catch {
-    return fallback;
-  }
+  const obj = safeParseJsonObject(raw, 4096);
+  if (!obj) return fallback;
+  return {
+    provider: sanitizeSafeText(obj.provider, fallback.provider, 48),
+    uid: sanitizeSafeText(obj.uid, fallback.uid, 48),
+    displayName: sanitizeSafeText(obj.displayName, fallback.displayName, 48),
+    syncedAt: sanitizeSafeText(obj.syncedAt, fallback.syncedAt, 48),
+  };
 }
 
 export function saveAuthProfile(profile: AuthProfile): void {
@@ -246,10 +398,28 @@ export function saveAuthProfile(profile: AuthProfile): void {
 
 export function loadEventRules(): EventRuleSpec[] {
   const raw = safeGet(KEY_EVENT_RULES);
-  if (raw) {
+  if (raw && raw.length <= 65536) {
     try {
-      const parsed = JSON.parse(raw) as EventRuleSpec[];
-      if (Array.isArray(parsed)) return parsed;
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        const sanitized: EventRuleSpec[] = [];
+        for (let i = 0; i < parsed.length && sanitized.length < 64; i += 1) {
+          const item = parsed[i];
+          if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+          const rec = item as Record<string, unknown>;
+          const id = sanitizeSafeText(rec.id, '', 32);
+          const condition = sanitizeSafeText(rec.condition, '', 48);
+          const action = sanitizeSafeText(rec.action, '', 48);
+          if (!id || !condition || !action) continue;
+          sanitized.push({
+            id,
+            condition,
+            action,
+            enabled: typeof rec.enabled === 'boolean' ? rec.enabled : true,
+          });
+        }
+        return sanitized;
+      }
     } catch {
       // fallback
     }
@@ -262,15 +432,45 @@ export function loadEventRules(): EventRuleSpec[] {
 }
 
 export function saveEventRules(rules: EventRuleSpec[]): void {
-  safeSet(KEY_EVENT_RULES, JSON.stringify(rules));
+  safeSet(KEY_EVENT_RULES, JSON.stringify(rules.slice(0, 64)));
 }
 
 export function loadWizardGames(): WizardGameSpec[] {
   const raw = safeGet(KEY_WIZARD_GAMES);
-  if (raw) {
+  if (raw && raw.length <= 131072) {
     try {
-      const list = JSON.parse(raw) as WizardGameSpec[];
-      if (Array.isArray(list) && list.length > 0) return list;
+      const list = JSON.parse(raw) as unknown;
+      if (Array.isArray(list) && list.length > 0) {
+        const sanitized: WizardGameSpec[] = [];
+        for (let i = 0; i < list.length && sanitized.length < 32; i += 1) {
+          const item = list[i];
+          if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+          const rec = item as Record<string, unknown>;
+          const id = sanitizeSafeText(rec.id, '', 40);
+          const name = sanitizeSafeText(rec.name, '', 64);
+          if (!id || !name) continue;
+          const clampInt = (v: unknown, def: number, lo: number, hi: number) => {
+            const n = Number(v);
+            return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : def;
+          };
+          sanitized.push({
+            id,
+            name,
+            genre: sanitizeSafeText(rec.genre, 'Platformer', 32),
+            sprite: sanitizeSafeText(rec.sprite, 'hero', 32),
+            characterName: sanitizeSafeText(rec.characterName, 'Bowo', 48),
+            preset: sanitizeSafeText(rec.preset, 'pixel', 32),
+            map: sanitizeSafeText(rec.map, 'Desa Fajar', 48),
+            enemies: clampInt(rec.enemies, 3, 0, 64),
+            items: clampInt(rec.items, 4, 0, 64),
+            aiMode: sanitizeSafeText(rec.aiMode, 'Co-Play', 24),
+            difficulty: sanitizeSafeText(rec.difficulty, 'Normal', 24),
+            durationSec: clampInt(rec.durationSec, 120, 15, 3600),
+            createdAt: sanitizeSafeText(rec.createdAt, 'Offline', 32),
+          });
+        }
+        if (sanitized.length > 0) return sanitized;
+      }
     } catch {
       // fallback
     }
@@ -279,13 +479,16 @@ export function loadWizardGames(): WizardGameSpec[] {
 }
 
 export function saveWizardGames(games: WizardGameSpec[]): void {
-  safeSet(KEY_WIZARD_GAMES, JSON.stringify(games));
+  safeSet(KEY_WIZARD_GAMES, JSON.stringify(games.slice(0, 32)));
 }
 
 export function loadPixelGrid(size = 16): number[] {
   const raw = safeGet(KEY_PIXEL_GRID);
-  if (raw) {
-    const parts = raw.split(',').map((s) => parseInt(s, 10)).filter((n) => !Number.isNaN(n));
+  if (raw && raw.length <= 8192) {
+    const parts = raw
+      .split(',')
+      .map((s) => parseInt(s, 10))
+      .filter((n) => Number.isInteger(n) && n >= 0 && n <= 16);
     if (parts.length === size * size) return parts;
   }
   return Array.from({ length: size * size }, (_, idx) => {
@@ -296,13 +499,16 @@ export function loadPixelGrid(size = 16): number[] {
 }
 
 export function savePixelGrid(grid: number[]): void {
-  safeSet(KEY_PIXEL_GRID, grid.join(','));
+  safeSet(KEY_PIXEL_GRID, grid.slice(0, 1024).join(','));
 }
 
 export function loadTilemap(): number[] {
   const raw = safeGet(KEY_TILEMAP);
-  if (raw) {
-    const parts = raw.split(',').map((s) => parseInt(s, 10)).filter((n) => !Number.isNaN(n));
+  if (raw && raw.length <= 8192) {
+    const parts = raw
+      .split(',')
+      .map((s) => parseInt(s, 10))
+      .filter((n) => Number.isInteger(n) && n >= 0 && n <= 16);
     if (parts.length === 12 * 8) return parts;
   }
   return Array.from({ length: 12 * 8 }, (_, idx) => {
@@ -316,7 +522,7 @@ export function loadTilemap(): number[] {
 }
 
 export function saveTilemap(tiles: number[]): void {
-  safeSet(KEY_TILEMAP, tiles.join(','));
+  safeSet(KEY_TILEMAP, tiles.slice(0, 256).join(','));
 }
 
 export interface ManagedAsset {

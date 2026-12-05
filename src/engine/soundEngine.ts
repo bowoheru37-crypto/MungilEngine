@@ -11,6 +11,15 @@ export interface LevelTrackConfig {
   perc: number[];
 }
 
+export interface AudioPoolStats {
+  activeVoices: number;
+  maxVoices: number;
+  droppedVoices: number;
+  sampleRate: number;
+  state: AudioContextState | 'uninitialized';
+  compressorActive: boolean;
+}
+
 export const LEVEL_TRACKS: Record<number, LevelTrackConfig> = {
   1: {
     level: 1,
@@ -46,6 +55,8 @@ export const LEVEL_TRACKS: Record<number, LevelTrackConfig> = {
 
 class WebSoundEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private masterCompressor: DynamicsCompressorNode | null = null;
   private muted = false;
   private bgmEnabled = true;
   private suspended = false;
@@ -56,15 +67,46 @@ class WebSoundEngine {
   private duckUntilMs = 0;
   private lastUiHoverMs = 0;
   private activeVoices = 0;
+  private droppedVoices = 0;
   private readonly maxVoices = 16;
+  private lifecycleBound = false;
+
+  private bindVisibilityLifecycle(): void {
+    if (this.lifecycleBound || typeof document === 'undefined') return;
+    this.lifecycleBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.suspend();
+      } else if (!this.muted) {
+        this.resume();
+      }
+    });
+  }
 
   private ensureContext(): AudioContext | null {
     if (this.muted || this.suspended || typeof window === 'undefined') return null;
+    this.bindVisibilityLifecycle();
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       try {
-        this.ctx = new AudioCtx();
+        this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.setValueAtTime(0.88, this.ctx.currentTime);
+        if (typeof this.ctx.createDynamicsCompressor === 'function') {
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.setValueAtTime(-16, this.ctx.currentTime);
+          comp.knee.setValueAtTime(18, this.ctx.currentTime);
+          comp.ratio.setValueAtTime(6, this.ctx.currentTime);
+          comp.attack.setValueAtTime(0.005, this.ctx.currentTime);
+          comp.release.setValueAtTime(0.14, this.ctx.currentTime);
+          this.masterGain.connect(comp);
+          comp.connect(this.ctx.destination);
+          this.masterCompressor = comp;
+        } else {
+          this.masterGain.connect(this.ctx.destination);
+        }
       } catch {
         return null;
       }
@@ -73,6 +115,17 @@ class WebSoundEngine {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  getAudioStats(): AudioPoolStats {
+    return {
+      activeVoices: this.activeVoices,
+      maxVoices: this.maxVoices,
+      droppedVoices: this.droppedVoices,
+      sampleRate: this.ctx?.sampleRate ?? 48000,
+      state: this.ctx?.state ?? 'uninitialized',
+      compressorActive: Boolean(this.masterCompressor),
+    };
   }
 
   getTrackConfig(level: number): LevelTrackConfig {
@@ -85,6 +138,9 @@ class WebSoundEngine {
 
   setMuted(value: boolean): void {
     this.muted = value;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(value ? 0 : 0.88, this.ctx.currentTime, 0.015);
+    }
     if (value) {
       this.stopTracker();
       try {
@@ -116,6 +172,28 @@ class WebSoundEngine {
       if (!this.muted) this.ctx?.resume();
     } catch {
       // ignore
+    }
+  }
+
+  dispose(): void {
+    this.stopTracker();
+    this.activeVoices = 0;
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // ignore
+    }
+    if (this.ctx) {
+      try {
+        this.masterGain?.disconnect();
+        this.masterCompressor?.disconnect();
+        this.ctx.close().catch(() => {});
+      } catch {
+        // ignore
+      }
+      this.ctx = null;
+      this.masterGain = null;
+      this.masterCompressor = null;
     }
   }
 
@@ -163,6 +241,7 @@ class WebSoundEngine {
         this.stopTracker();
         return;
       }
+      if (typeof document !== 'undefined' && document.hidden) return;
       const active = this.customTrack ?? this.getTrackConfig(this.activeLevel);
       const idx = this.bgmStep % active.lead.length;
       const duck = Date.now() < this.duckUntilMs ? 0.35 : 1;
@@ -212,8 +291,8 @@ class WebSoundEngine {
       case 'hit': this.playTone(190 * jitter, 85 * jitter, 0.11, 'sawtooth', 0.16 * atten, pan); break;
       case 'parry': this.playTone(760 * jitter, 1180 * jitter, 0.16, 'triangle', 0.18 * atten, pan); break;
       case 'potion':
-        this.playTone(440, 880, 0.14, 'sine', 0.14);
-        window.setTimeout(() => this.playTone(660, 1180, 0.13, 'triangle', 0.12), 50);
+        this.playTone(440, 880, 0.14, 'sine', 0.14, 0, 0);
+        this.playTone(660, 1180, 0.13, 'triangle', 0.12, 0, 0.05);
         break;
       case 'coin': this.playTone(680 * jitter, 1020 * jitter, 0.10, 'sine', 0.14 * atten, pan); break;
       case 'shard': this.playTone(520 * jitter, 1040 * jitter, 0.20, 'triangle', 0.18 * atten, pan); break;
@@ -222,23 +301,23 @@ class WebSoundEngine {
       case 'burst': this.playTone(220 * jitter, 880 * jitter, 0.24, 'sawtooth', 0.18 * atten, pan); break;
       case 'hurt': this.playTone(170 * jitter, 75 * jitter, 0.16, 'sawtooth', 0.18 * atten, pan); break;
       case 'boss_phase':
-        this.playTone(130, 260, 0.24, 'sawtooth', 0.18);
-        window.setTimeout(() => this.playTone(196, 392, 0.20, 'square', 0.12), 70);
+        this.playTone(130, 260, 0.24, 'sawtooth', 0.18, 0, 0);
+        this.playTone(196, 392, 0.20, 'square', 0.12, 0, 0.07);
         break;
       case 'level_clear':
-        this.playTone(392, 523.25, 0.13, 'triangle', 0.16);
-        window.setTimeout(() => this.playTone(523.25, 659.25, 0.15, 'triangle', 0.16), 90);
-        window.setTimeout(() => this.playTone(659.25, 783.99, 0.20, 'triangle', 0.18), 180);
+        this.playTone(392, 523.25, 0.13, 'triangle', 0.16, 0, 0);
+        this.playTone(523.25, 659.25, 0.15, 'triangle', 0.16, 0, 0.09);
+        this.playTone(659.25, 783.99, 0.20, 'triangle', 0.18, 0, 0.18);
         break;
       case 'victory':
-        this.playTone(523.25, 587.33, 0.13, 'triangle', 0.18);
-        window.setTimeout(() => this.playTone(659.25, 783.99, 0.14, 'triangle', 0.18), 100);
-        window.setTimeout(() => this.playTone(783.99, 1046.5, 0.26, 'triangle', 0.20), 200);
+        this.playTone(523.25, 587.33, 0.13, 'triangle', 0.18, 0, 0);
+        this.playTone(659.25, 783.99, 0.14, 'triangle', 0.18, 0, 0.10);
+        this.playTone(783.99, 1046.5, 0.26, 'triangle', 0.20, 0, 0.20);
         break;
       case 'gameover':
-        this.playTone(293.66, 220, 0.16, 'sawtooth', 0.16);
-        window.setTimeout(() => this.playTone(220, 146.83, 0.20, 'sawtooth', 0.16), 130);
-        window.setTimeout(() => this.playTone(146.83, 88, 0.28, 'triangle', 0.15), 260);
+        this.playTone(293.66, 220, 0.16, 'sawtooth', 0.16, 0, 0);
+        this.playTone(220, 146.83, 0.20, 'sawtooth', 0.16, 0, 0.13);
+        this.playTone(146.83, 88, 0.28, 'triangle', 0.15, 0, 0.26);
         break;
       case 'ui_tab': this.playTone(480, 680, 0.05, 'triangle', 0.09); break;
       case 'ui_toggle': this.playTone(420, 620, 0.045, 'sine', 0.09); break;
@@ -252,7 +331,16 @@ class WebSoundEngine {
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = langCode === 'id' ? 'id-ID' : langCode === 'ja' ? 'ja-JP' : langCode === 'ko' ? 'ko-KR' : langCode === 'es' ? 'es-ES' : 'en-US';
+      utter.lang =
+        langCode === 'id'
+          ? 'id-ID'
+          : langCode === 'ja'
+          ? 'ja-JP'
+          : langCode === 'ko'
+          ? 'ko-KR'
+          : langCode === 'es'
+          ? 'es-ES'
+          : 'en-US';
       utter.pitch = Math.min(1.6, Math.max(0.6, pitch));
       utter.rate = Math.min(1.6, Math.max(0.6, rate));
       window.speechSynthesis.speak(utter);
@@ -267,39 +355,52 @@ class WebSoundEngine {
     durationSec: number,
     wave: OscillatorType,
     volume: number,
-    pan = 0
+    pan = 0,
+    delaySec = 0
   ): void {
-    if (this.activeVoices >= this.maxVoices) return;
+    if (this.activeVoices >= this.maxVoices) {
+      this.droppedVoices += 1;
+      return;
+    }
     const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!ctx || !this.masterGain) return;
     try {
       this.activeVoices += 1;
-      const now = ctx.currentTime;
+      const startTime = ctx.currentTime + Math.max(0, delaySec);
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = wave;
-      osc.frequency.setValueAtTime(Math.max(30, startFreq), now);
-      osc.frequency.linearRampToValueAtTime(Math.max(30, endFreq), now + durationSec);
+      let panner: StereoPannerNode | null = null;
 
-      gain.gain.setValueAtTime(Math.max(0.001, volume), now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec);
+      osc.type = wave;
+      osc.frequency.setValueAtTime(Math.max(30, startFreq), startTime);
+      osc.frequency.linearRampToValueAtTime(Math.max(30, endFreq), startTime + durationSec);
+
+      gain.gain.setValueAtTime(Math.max(0.001, volume), startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0008, startTime + durationSec);
 
       if (typeof ctx.createStereoPanner === 'function' && Math.abs(pan) > 0.01) {
-        const panner = ctx.createStereoPanner();
-        panner.pan.setValueAtTime(pan, now);
+        panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime(pan, startTime);
         osc.connect(gain);
         gain.connect(panner);
-        panner.connect(ctx.destination);
+        panner.connect(this.masterGain);
       } else {
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this.masterGain);
       }
 
       osc.onended = () => {
         this.activeVoices = Math.max(0, this.activeVoices - 1);
+        try {
+          osc.disconnect();
+          gain.disconnect();
+          panner?.disconnect();
+        } catch {
+          // ignore cleanup errors
+        }
       };
-      osc.start(now);
-      osc.stop(now + durationSec + 0.01);
+      osc.start(startTime);
+      osc.stop(startTime + durationSec + 0.01);
     } catch {
       this.activeVoices = Math.max(0, this.activeVoices - 1);
     }

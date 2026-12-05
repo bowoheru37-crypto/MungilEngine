@@ -3,11 +3,13 @@ import { Download, Play, Sparkles, Volume2 } from 'lucide-react';
 import { drawBowoCharacter } from '../../canvas/gameRenderer';
 import {
   drawCutsceneCanvas,
-  drawMesh3DPreviewCanvas,
   drawSfxWaveformCanvas,
   drawTerrainCanvas,
 } from '../../canvas/generatorRenderer';
+import { WebGL2MeshRenderStatus, WebGL2PbrMeshRenderer } from '../../canvas/webgl2Backend';
+import { createProvenanceEntry, validateMesh3D } from '../../engine/architectureCore';
 import { getStyleSpec } from '../../engine/artStyles';
+import { DEFAULT_MATERIAL_PBR } from '../../engine/models';
 import {
   composeMovieFromPrompt,
   generateCharacter,
@@ -55,11 +57,41 @@ export const StudioGeneratorsTab: React.FC<{ store: EngineStore }> = ({ store })
   const [atelierJsonInput, setAtelierJsonInput] = useState(rigSpec.atelier.rawJson);
   const charCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Mesh3D
+  // Mesh3D & WebGL2 PBR Viewport
   const [meshPrompt, setMeshPrompt] = useState('Guardian Bowo Statue');
   const [meshCategory, setMeshCategory] = useState('character');
   const [meshSpec, setMeshSpec] = useState(() => generateMesh3DFromPrompt(707, 'Guardian Bowo Statue', 'character'));
+  const [meshAlbedo, setMeshAlbedo] = useState(DEFAULT_MATERIAL_PBR.albedoHex);
+  const [meshMetallic, setMeshMetallic] = useState(DEFAULT_MATERIAL_PBR.metallic);
+  const [meshRoughness, setMeshRoughness] = useState(DEFAULT_MATERIAL_PBR.roughness);
+  const [meshEmissive, setMeshEmissive] = useState(DEFAULT_MATERIAL_PBR.emissive);
+  const [meshShaderTier, setMeshShaderTier] = useState<0 | 1 | 2>(() =>
+    state.capabilityReport.tier >= 3 ? 2 : state.capabilityReport.tier >= 1 ? 1 : 0
+  );
+  const [meshInstanceCount, setMeshInstanceCount] = useState<number>(1);
+  const [forceFallback, setForceFallback] = useState(false);
+  const [meshStatus, setMeshStatus] = useState<WebGL2MeshRenderStatus>({
+    activeBackend: state.rendererBackend,
+    contextLost: false,
+    drawCalls: 1,
+    trisRendered: meshSpec.triangles.length,
+    instancedCount: 1,
+    shaderTier: 1,
+    shaderCompiled: false,
+  });
   const meshCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const glRendererRef = useRef<WebGL2PbrMeshRenderer | null>(null);
+  const orbitRef = useRef({ yaw: 0, pitch: 0.25, dragging: false, lastX: 0, lastY: 0, autoSpin: true });
+  const meshValidation = validateMesh3D(meshSpec, 800);
+  const meshProvenance = createProvenanceEntry(
+    'mesh3d',
+    meshSpec.prompt,
+    meshSpec.gltfJson,
+    meshSpec.seed,
+    'procedural-seed',
+    state.provenanceRegistry
+  ).entry;
+  const useSoftwareFallback = forceFallback || state.rendererBackend === 'compatibility_canvas2d';
 
   // Sprite & Prop
   const [spritePrompt, setSpritePrompt] = useState('Lantern Relic Shield');
@@ -122,21 +154,66 @@ export const StudioGeneratorsTab: React.FC<{ store: EngineStore }> = ({ store })
   }, [subtab, rigSpec, style, state.styleOverrides]);
 
   useEffect(() => {
+    return () => {
+      glRendererRef.current?.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
     if (subtab !== 'mesh3d') return;
+    glRendererRef.current ??= new WebGL2PbrMeshRenderer();
     let rafId = 0;
-    let yaw = 0;
     const draw = () => {
-      yaw += 0.02;
+      if (orbitRef.current.autoSpin && !orbitRef.current.dragging) {
+        orbitRef.current.yaw += 0.016;
+      }
       const c = meshCanvasRef.current;
-      if (c) {
-        const ctx = c.getContext('2d');
-        if (ctx) drawMesh3DPreviewCanvas(ctx, c.width, c.height, meshSpec, yaw);
+      if (c && glRendererRef.current) {
+        const status = glRendererRef.current.renderMesh(
+          c,
+          meshSpec,
+          orbitRef.current.yaw,
+          {
+            ...DEFAULT_MATERIAL_PBR,
+            albedoHex: meshAlbedo,
+            metallic: meshMetallic,
+            roughness: meshRoughness,
+            emissive: meshEmissive,
+            lodTier: meshShaderTier === 0 ? 1 : 0,
+          },
+          useSoftwareFallback,
+          {
+            pitchRad: orbitRef.current.pitch,
+            instanceCount: meshInstanceCount,
+            shaderTier: meshShaderTier,
+          }
+        );
+        setMeshStatus((prev) =>
+          prev.activeBackend === status.activeBackend &&
+          prev.contextLost === status.contextLost &&
+          prev.shaderCompiled === status.shaderCompiled &&
+          prev.trisRendered === status.trisRendered &&
+          prev.instancedCount === status.instancedCount &&
+          prev.shaderTier === status.shaderTier
+            ? prev
+            : status
+        );
       }
       rafId = requestAnimationFrame(draw);
     };
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [subtab, meshSpec]);
+  }, [
+    subtab,
+    meshSpec,
+    meshAlbedo,
+    meshMetallic,
+    meshRoughness,
+    meshEmissive,
+    meshShaderTier,
+    meshInstanceCount,
+    useSoftwareFallback,
+  ]);
 
   useEffect(() => {
     if (subtab !== 'sfx') return;
@@ -293,13 +370,115 @@ export const StudioGeneratorsTab: React.FC<{ store: EngineStore }> = ({ store })
       {/* MESH 3D */}
       {subtab === 'mesh3d' && (
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display font-bold text-base">Low-Poly 3D Mesh Loft Generator (≤800 tris)</h3>
-            <span className="text-xs font-mono text-[var(--secondary)]">
-              Tris: {meshSpec.triangles.length} · LOD: {meshSpec.lodCounts.join('/')}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display font-bold text-base">Low-Poly 3D Mesh Loft &amp; WebGL2 GGX PBR Viewport</h3>
+            <span className="text-xs font-mono tabular-nums text-[var(--secondary)]">
+              Tris: {meshStatus.trisRendered} ({meshStatus.instancedCount}x inst, {meshStatus.drawCalls} DC) · {meshStatus.activeBackend}
             </span>
           </div>
-          <canvas ref={meshCanvasRef} width={520} height={210} className="w-full h-48 rounded-xl border border-[var(--border)]" />
+          <canvas
+            key={useSoftwareFallback ? 'c2d' : 'gl2'}
+            ref={meshCanvasRef}
+            width={520}
+            height={210}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              orbitRef.current.dragging = true;
+              orbitRef.current.autoSpin = false;
+              orbitRef.current.lastX = e.clientX;
+              orbitRef.current.lastY = e.clientY;
+            }}
+            onPointerMove={(e) => {
+              if (!orbitRef.current.dragging) return;
+              const dx = e.clientX - orbitRef.current.lastX;
+              const dy = e.clientY - orbitRef.current.lastY;
+              orbitRef.current.lastX = e.clientX;
+              orbitRef.current.lastY = e.clientY;
+              orbitRef.current.yaw += dx * 0.014;
+              orbitRef.current.pitch = Math.max(-1.1, Math.min(1.1, orbitRef.current.pitch + dy * 0.01));
+            }}
+            onPointerUp={() => {
+              orbitRef.current.dragging = false;
+            }}
+            className="w-full h-48 rounded-xl border border-[var(--border)] touch-none cursor-grab active:cursor-grabbing"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-[var(--text-muted)]">
+            <span>
+              Drag canvas to orbit 3D · Validator: {meshValidation.valid ? 'OK' : 'ERR'} · NaN: {meshValidation.nanVertices} · Budget {meshValidation.withinLowEndBudget ? 'PASS' : 'OVER'}
+            </span>
+            <span>Hash: {meshProvenance.contentHash}</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+            <label className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-3 py-1.5">
+              <span>Albedo Tint</span>
+              <input
+                type="color"
+                value={meshAlbedo}
+                onChange={(e) => setMeshAlbedo(e.target.value)}
+                className="w-8 h-6 rounded border border-[var(--border)] bg-transparent cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-3 py-1.5 tabular-nums">
+              <span>Metallic {meshMetallic.toFixed(2)}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={meshMetallic}
+                onChange={(e) => setMeshMetallic(Number(e.target.value))}
+                className="w-24"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-3 py-1.5 tabular-nums">
+              <span>Roughness {meshRoughness.toFixed(2)}</span>
+              <input
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.05}
+                value={meshRoughness}
+                onChange={(e) => setMeshRoughness(Number(e.target.value))}
+                className="w-24"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-3 py-1.5 tabular-nums">
+              <span>Emissive {meshEmissive.toFixed(2)}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={meshEmissive}
+                onChange={(e) => setMeshEmissive(Number(e.target.value))}
+                className="w-24"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-3 py-1.5">
+              <span>Shader</span>
+              <select
+                value={meshShaderTier}
+                onChange={(e) => setMeshShaderTier(Number(e.target.value) as 0 | 1 | 2)}
+                className="bg-transparent font-semibold text-xs"
+              >
+                <option value={0}>Eco Lambert (T0-1)</option>
+                <option value={1}>Mobile GGX PBR (T2)</option>
+                <option value={2}>High-End ACES (T3-4)</option>
+              </select>
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-3 py-1.5">
+              <span>GPU Instancing</span>
+              <select
+                value={meshInstanceCount}
+                onChange={(e) => setMeshInstanceCount(Number(e.target.value))}
+                className="bg-transparent font-semibold text-xs"
+              >
+                <option value={1}>1x Single Mesh</option>
+                <option value={5}>5x Ring (1 Draw)</option>
+                <option value={9}>9x Crowd (1 Draw)</option>
+              </select>
+            </label>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
               type="text"
@@ -319,22 +498,58 @@ export const StudioGeneratorsTab: React.FC<{ store: EngineStore }> = ({ store })
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setMeshSpec(generateMesh3DFromPrompt(seed, meshPrompt, meshCategory))}
-              className="px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] text-xs font-bold"
+              onClick={() => {
+                const nextMesh = generateMesh3DFromPrompt(seed, meshPrompt, meshCategory, state.activeGitHubRepoId);
+                setMeshSpec(nextMesh);
+                store.updateSettings((s) => ({
+                  ...s,
+                  provenanceRegistry: createProvenanceEntry(
+                    'mesh3d',
+                    nextMesh.prompt,
+                    nextMesh.gltfJson,
+                    nextMesh.seed,
+                    'procedural-seed',
+                    s.provenanceRegistry
+                  ).updatedList,
+                }));
+              }}
+              className="px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] text-xs font-bold whitespace-nowrap shrink-0"
             >
               Generate Loft Mesh
             </button>
             <button
               type="button"
+              onClick={() => {
+                glRendererRef.current?.simulateLoss();
+                setForceFallback(true);
+                store.showBanner('Simulated WebGL2 context loss — Canvas2D fallback active');
+              }}
+              className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] text-xs font-semibold whitespace-nowrap shrink-0"
+            >
+              Simulate Context Loss
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                glRendererRef.current?.restoreLoss();
+                setForceFallback(false);
+                store.showBanner('Restored GPU resources');
+              }}
+              className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] text-xs font-semibold whitespace-nowrap shrink-0"
+            >
+              Restore GPU
+            </button>
+            <button
+              type="button"
               onClick={() => triggerFileDownload('mungil_mesh.obj', meshSpec.objText, 'text/plain')}
-              className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] text-xs font-semibold flex items-center gap-1"
+              className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" /> .OBJ
             </button>
             <button
               type="button"
               onClick={() => triggerFileDownload('mungil_mesh.gltf', meshSpec.gltfJson, 'application/json')}
-              className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] text-xs font-semibold flex items-center gap-1"
+              className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" /> .glTF
             </button>

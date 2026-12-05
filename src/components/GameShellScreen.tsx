@@ -95,22 +95,45 @@ export const GameShellScreen: React.FC<GameShellScreenProps> = ({ store }) => {
   }, [pauseGame, resumeGame, triggerPotion]);
 
   const isRunningShell = state.shellState === 'PLAYING' || state.shellState === 'PAUSED';
+  const tier = state.capabilityReport.tier;
+  const renderWidth = tier <= 1 ? 720 : tier === 2 ? 960 : 1280;
+  const renderHeight = tier <= 1 ? 405 : tier === 2 ? 540 : 720;
 
-  // Fixed-timestep simulation & render loop
+  // Auto-pause & prevent background thermal burn when mobile app/tab loses visibility
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && liveRef.current.state.shellState === 'PLAYING') {
+        pauseGame();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [pauseGame]);
+
+  // Fixed-timestep simulation & thermal-paced render loop
   useEffect(() => {
     if (!isRunningShell) return;
 
     let rafId = 0;
     let lastMs = performance.now();
+    let lastRenderMs = lastMs;
     let accum = 0;
     let fpsFrames = 0;
     let fpsTimer = 0;
-    let currentFps = liveRef.current.state.deviceProfile.targetFps;
+    let currentFps = liveRef.current.state.capabilityReport.targetFps;
     let hudTimer = 0;
 
     const tick = (nowMs: number) => {
       const { state: s, style: activeStyle } = liveRef.current;
-      const fixedDt = s.deviceProfile.targetFps <= 35 ? 1 / 30 : 1 / 60;
+      const targetFps = Math.min(s.deviceProfile.targetFps, s.capabilityReport.targetFps);
+      const minFrameMs = targetFps <= 32 ? 30 : targetFps <= 48 ? 20 : 14;
+      if (nowMs - lastRenderMs < minFrameMs) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      lastRenderMs = nowMs;
+
+      const fixedDt = targetFps <= 35 ? 1 / 30 : 1 / 60;
       const rawDt = Math.min(0.05, Math.max(0, (nowMs - lastMs) / 1000));
       lastMs = nowMs;
 
@@ -321,8 +344,8 @@ export const GameShellScreen: React.FC<GameShellScreenProps> = ({ store }) => {
       {/* Main Canvas Stage */}
       <canvas
         ref={canvasRef}
-        width={960}
-        height={540}
+        width={renderWidth}
+        height={renderHeight}
         className="w-full h-full object-contain block"
       />
 
