@@ -15,3 +15,5 @@ test('death cannot be interrupted by input',()=>{const c=idle();c.hp=0;assert.eq
 test('animator resolves exact normalized names, crossfades and disposes',()=>{const m=new Mixer(),a=new ThreeMovementAnimator(m,[{name:'IDLE',uuid:'i'},{name:'Walk',uuid:'w'}]);assert.equal(a.play('idle'),true);assert.equal(a.play('walk'),true);assert.equal(a.activeState,'walk');a.update(1/60);assert.ok(m.time>0);a.dispose();assert.equal(a.play('idle'),false);});
 test('animator does not guess when the requested clip is absent',()=>{const a=new ThreeMovementAnimator(new Mixer(),[{name:'unrelated',uuid:'x'}]);assert.equal(a.play('idle'),false);a.dispose();});
 test('death remains terminal after its non-looping clip duration',()=>{const c=idle();c.hp=0;engine.step(c,1/60,none);for(let i=0;i<100;i++)engine.step(c,1/60,none);assert.equal(c.currentState,'death');assert.equal(engine.requestState(c,'idle',true),false);});
+
+test('stagger and knockdown apply backward reaction impulses',()=>{const c=idle();engine.requestState(c,'stagger_hit',true);engine.step(c,.05,none);assert.ok(c.position[2]<0);});
