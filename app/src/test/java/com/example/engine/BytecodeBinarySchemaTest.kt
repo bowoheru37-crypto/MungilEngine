@@ -15,7 +15,9 @@ class BytecodeBinarySchemaTest {
 
         val payload = BytecodeBinarySchema.encode(compiled.instructions)
         assertNotNull(payload)
-        assertTrue(BytecodeBinarySchema.inspect(payload!!).valid)
+        val inspection = BytecodeBinarySchema.inspect(payload!!)
+        assertTrue(inspection.valid)
+        assertEquals(compiled.instructions.size, inspection.instructionCount)
         val decoded = BytecodeBinarySchema.decode(payload)
         assertTrue(decoded.valid)
         assertTrue(compiled.instructions.contentEquals(decoded.instructions!!))
@@ -45,6 +47,7 @@ class BytecodeBinarySchemaTest {
         assertFalse(BytecodeBinarySchema.inspect(valid.copyOf(8)).valid)
         assertFalse(BytecodeBinarySchema.inspect(valid + byteArrayOf(0)).valid)
         assertFalse(BytecodeBinarySchema.inspect(ByteArray(BytecodeBinarySchema.MAX_PAYLOAD_BYTES + 1)).valid)
+        assertNull(BytecodeBinarySchema.decode(valid.copyOf(8)).instructions)
     }
 
     @Test
@@ -57,6 +60,7 @@ class BytecodeBinarySchemaTest {
             it[17] = 0x70
         }
         assertFalse(BytecodeBinarySchema.inspect(malformed).valid)
+        assertNull(BytecodeBinarySchema.decode(malformed).instructions)
     }
 
     @Test
@@ -74,6 +78,7 @@ class BytecodeBinarySchemaTest {
     fun permitsEmptyProgramButEnforcesInstructionLimit() {
         val empty = BytecodeBinarySchema.encode(intArrayOf())!!
         assertTrue(BytecodeBinarySchema.decode(empty).valid)
+        assertEquals(0, BytecodeBinarySchema.inspect(empty).instructionCount)
         assertNull(BytecodeBinarySchema.encode(IntArray(BytecodeBinarySchema.MAX_INSTRUCTIONS + 1)))
     }
 }
