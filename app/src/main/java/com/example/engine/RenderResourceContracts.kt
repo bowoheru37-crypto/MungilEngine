@@ -80,10 +80,15 @@ class RenderResourceRegistry(
         return true
     }
 
+    /**
+     * Completes a failed upload only for the context generation that owned the attempt.
+     * A stale failure callback must not poison a resource requeued after context recovery.
+     */
     @Synchronized
-    fun markFailed(handle: RenderResourceHandle): Boolean {
+    fun markFailed(handle: RenderResourceHandle, expectedContextGeneration: Int): Boolean {
         val slot = validSlot(handle) ?: return false
-        if (states[slot] != RenderResourceState.QUEUED) return false
+        if (expectedContextGeneration != contextGeneration ||
+            states[slot] != RenderResourceState.QUEUED) return false
         backendIds[slot] = 0
         states[slot] = RenderResourceState.FAILED
         return true
@@ -109,7 +114,7 @@ class RenderResourceRegistry(
         descriptors[slot] = null
         kinds[slot] = null
         states[slot] = RenderResourceState.RELEASED
-        generations[slot] = if (generations[slot] == Int.MAX_VALUE) 1 else generations[slot] + 1
+        generations[slot] = nextGeneration(generations[slot])
         return true
     }
 
@@ -119,12 +124,22 @@ class RenderResourceRegistry(
         if (newContextGeneration <= contextGeneration) return false
         contextGeneration = newContextGeneration
         for (slot in states.indices) {
-            if (states[slot] == RenderResourceState.READY ||
-                states[slot] == RenderResourceState.QUEUED) {
-                // Pending uploads are tied to the old context just like published GPU IDs.
-                // Invalidate them so stale commands cannot strand a slot in QUEUED.
-                backendIds[slot] = 0
-                states[slot] = RenderResourceState.LOST
+            when (states[slot]) {
+                RenderResourceState.READY, RenderResourceState.QUEUED -> {
+                    // Published IDs and pending uploads both belong to the old context.
+                    backendIds[slot] = 0
+                    states[slot] = RenderResourceState.LOST
+                }
+                RenderResourceState.RELEASE_QUEUED -> {
+                    // Context destruction implicitly destroys its objects. Do not wait for
+                    // a backend delete callback that can never safely run on the lost context.
+                    backendIds[slot] = 0
+                    descriptors[slot] = null
+                    kinds[slot] = null
+                    states[slot] = RenderResourceState.RELEASED
+                    generations[slot] = nextGeneration(generations[slot])
+                }
+                else -> Unit
             }
         }
         return true
@@ -167,6 +182,9 @@ class RenderResourceRegistry(
             kinds[slot] != handle.kind) return null
         return slot
     }
+
+    private fun nextGeneration(current: Int): Int =
+        if (current == Int.MAX_VALUE) 1 else current + 1
 }
 
 enum class RenderPassKind { OPAQUE, TRANSPARENT, OVERLAY }
