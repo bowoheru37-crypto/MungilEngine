@@ -22,7 +22,7 @@ The built-in procedural generator is a stylized production base, not a replaceme
 
 1. Resolve a bounded prompt and stable seed; choose body proportions, style family and geometry tier.
 2. Build the 29-joint hierarchy in a neutral T-pose.
-3. Construct overlapping sculptural body volumes and limb segments into a single indexed mesh with separate PBR material groups.
+3. Construct a smooth metaball isosurface that blends the torso, neck, limbs and hands into one continuous indexed surface; vertex colors keep costume and skin regions in one PBR material.
 4. Assign region-aware two-bone blend weights at torso and limb transitions; normalize and clamp to four influences.
 5. Bind the skin to inverse bind matrices generated from the rest-pose skeleton.
 6. Build reusable named action clips using quaternion and translation keyframe tracks.
@@ -52,6 +52,8 @@ Godot's SkeletonProfileHumanoid retargeting expects a neutral T-pose, +Z forward
 - Khronos glTF Sample Assets — reference and regression assets for skins, animation, PBR and GLB interoperability; inspect each model's own license before reuse: https://github.com/KhronosGroup/glTF-Sample-Assets
 - VRM 1.0 humanoid bone assignment — additional standardized humanoid mapping reference (not exported as VRM by this generator): https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md
 - Khronos glTF skinning rules — joint/weight attributes, four influences per set, non-negative normalized weights and inverse bind matrices: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+- Three.js MarchingCubes — smooth isosurface generation for connected organic forms: https://threejs.org/docs/pages/MarchingCubes.html
+- Three.js BufferGeometryUtils.mergeVertices — weld duplicate vertices while preserving geometry attributes: https://threejs.org/docs/pages/module-BufferGeometryUtils.html
 - Three.js GLTFExporter — GLB binary export, skinned meshes, animations: https://threejs.org/docs/pages/GLTFExporter.html
 - Three.js SkinnedMesh — binding and skinning API: https://threejs.org/docs/pages/SkinnedMesh.html
 - Three.js Skeleton — bones and inverse bind matrices: https://threejs.org/docs/pages/Skeleton.html
