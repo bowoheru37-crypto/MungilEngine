@@ -238,6 +238,67 @@ function createAnimationClips(): THREE.AnimationClip[] {
       quaternionTrack('LeftUpperArm', [0, 0.6, 1.35], [[0, 0, 0], [0, 0, 0.8], [0, 0, 1.1]]),
       quaternionTrack('RightUpperArm', [0, 0.6, 1.35], [[0, 0, 0], [0, 0, -0.8], [0, 0, -1.1]]),
     ]),
+    loop('StrafeLeft', [
+      quaternionTrack('LeftUpperLeg', loopTimes, [[0, 0, 0.32], [0, 0, -0.32], [0, 0, 0.32]]),
+      quaternionTrack('RightUpperLeg', loopTimes, [[0, 0, -0.32], [0, 0, 0.32], [0, 0, -0.32]]),
+      quaternionTrack('Chest', loopTimes, [[0, 0.12, 0], [0, 0.12, 0], [0, 0.12, 0]]),
+    ]),
+    loop('StrafeRight', [
+      quaternionTrack('LeftUpperLeg', loopTimes, [[0, 0, -0.32], [0, 0, 0.32], [0, 0, -0.32]]),
+      quaternionTrack('RightUpperLeg', loopTimes, [[0, 0, 0.32], [0, 0, -0.32], [0, 0, 0.32]]),
+      quaternionTrack('Chest', loopTimes, [[0, -0.12, 0], [0, -0.12, 0], [0, -0.12, 0]]),
+    ]),
+    new THREE.AnimationClip('Start', 0.32, [
+      quaternionTrack('Chest', [0, 0.16, 0.32], [[0, 0, 0], [0.16, 0, 0], [0.08, 0, 0]]),
+      quaternionTrack('LeftUpperArm', [0, 0.16, 0.32], [[0, 0, 0], [-0.18, 0, 0], [-0.08, 0, 0]]),
+      quaternionTrack('RightUpperArm', [0, 0.16, 0.32], [[0, 0, 0], [-0.18, 0, 0], [-0.08, 0, 0]]),
+    ]),
+    new THREE.AnimationClip('Stop', 0.38, [
+      quaternionTrack('Chest', [0, 0.18, 0.38], [[0.08, 0, 0], [-0.12, 0, 0], [0, 0, 0]]),
+      quaternionTrack('LeftUpperLeg', [0, 0.18, 0.38], [[0.22, 0, 0], [-0.08, 0, 0], [0, 0, 0]]),
+      quaternionTrack('RightUpperLeg', [0, 0.18, 0.38], [[-0.22, 0, 0], [0.08, 0, 0], [0, 0, 0]]),
+    ]),
+    new THREE.AnimationClip('Turn', 0.42, [
+      quaternionTrack('Hips', [0, 0.21, 0.42], [[0, 0, 0], [0, 0.75, 0], [0, 1.5, 0]]),
+      quaternionTrack('Chest', [0, 0.21, 0.42], [[0, 0, 0], [0, -0.18, 0], [0, -0.28, 0]]),
+    ]),
+    new THREE.AnimationClip('Fall', 0.7, [
+      quaternionTrack('Chest', [0, 0.35, 0.7], [[0, 0, 0], [0.45, 0, 0], [0.9, 0, 0]]),
+      quaternionTrack('LeftUpperArm', [0, 0.35, 0.7], [[0, 0, 0], [-0.65, 0, 0.4], [-0.9, 0, 0.55]]),
+      quaternionTrack('RightUpperArm', [0, 0.35, 0.7], [[0, 0, 0], [-0.65, 0, -0.4], [-0.9, 0, -0.55]]),
+    ]),
+    new THREE.AnimationClip('Land', 0.45, [
+      quaternionTrack('LeftUpperLeg', [0, 0.2, 0.45], [[0.1, 0, 0], [0.55, 0, 0], [0, 0, 0]]),
+      quaternionTrack('RightUpperLeg', [0, 0.2, 0.45], [[0.1, 0, 0], [0.55, 0, 0], [0, 0, 0]]),
+      quaternionTrack('Chest', [0, 0.2, 0.45], [[0, 0, 0], [0.18, 0, 0], [0, 0, 0]]),
+    ]),
+    new THREE.AnimationClip('AttackCombo', 1.05, [
+      quaternionTrack('RightUpperArm', [0, 0.25, 0.52, 0.78, 1.05], [[0, 0, 0], [-0.9, 0, -0.4], [0.65, 0, -0.7], [-1.0, 0, 0.3], [0, 0, 0]]),
+      quaternionTrack('RightLowerArm', [0, 0.25, 0.52, 0.78, 1.05], [[0, 0, 0], [-0.2, 0, 0], [-0.6, 0, 0], [-0.25, 0, 0], [0, 0, 0]]),
+      quaternionTrack('Chest', [0, 0.25, 0.52, 0.78, 1.05], [[0, 0, 0], [0, -0.12, 0], [0, 0.12, 0], [0, -0.08, 0], [0, 0, 0]]),
+    ]),
+    new THREE.AnimationClip('Dodge', 0.62, [
+      quaternionTrack('Hips', [0, 0.31, 0.62], [[0, 0, 0], [0, 0, 0.48], [0, 0, 0]]),
+      quaternionTrack('Chest', [0, 0.31, 0.62], [[0, 0, 0], [0, 0, -0.35], [0, 0, 0]]),
+      quaternionTrack('LeftUpperArm', [0, 0.31, 0.62], [[0, 0, 0], [-0.7, 0, 0.2], [0, 0, 0]]),
+      quaternionTrack('RightUpperArm', [0, 0.31, 0.62], [[0, 0, 0], [-0.7, 0, -0.2], [0, 0, 0]]),
+    ]),
+    new THREE.AnimationClip('Block', 0.55, [
+      quaternionTrack('LeftUpperArm', [0, 0.2, 0.55], [[0, 0, 0], [-1.0, 0, 0.35], [-1.0, 0, 0.35]]),
+      quaternionTrack('RightUpperArm', [0, 0.2, 0.55], [[0, 0, 0], [-1.0, 0, -0.35], [-1.0, 0, -0.35]]),
+      quaternionTrack('LeftLowerArm', [0, 0.2, 0.55], [[0, 0, 0], [-0.5, 0, 0], [-0.5, 0, 0]]),
+      quaternionTrack('RightLowerArm', [0, 0.2, 0.55], [[0, 0, 0], [-0.5, 0, 0], [-0.5, 0, 0]]),
+    ]),
+    new THREE.AnimationClip('Interact', 0.8, [
+      quaternionTrack('Chest', [0, 0.4, 0.8], [[0, 0, 0], [0.18, 0, 0], [0, 0, 0]]),
+      quaternionTrack('RightUpperArm', [0, 0.4, 0.8], [[0, 0, 0], [-0.55, 0, -0.12], [0, 0, 0]]),
+      quaternionTrack('RightLowerArm', [0, 0.4, 0.8], [[0, 0, 0], [-0.45, 0, 0], [0, 0, 0]]),
+    ]),
+    new THREE.AnimationClip('EmoteWave', 1.2, [
+      quaternionTrack('RightUpperArm', [0, 0.3, 0.6, 0.9, 1.2], [[0, 0, 0], [-1.3, 0, -0.2], [-1.3, 0, 0.35], [-1.3, 0, -0.2], [0, 0, 0]]),
+      quaternionTrack('RightLowerArm', [0, 0.3, 0.6, 0.9, 1.2], [[0, 0, 0], [-0.3, 0, 0], [0.3, 0, 0], [-0.3, 0, 0], [0, 0, 0]]),
+      quaternionTrack('Head', [0, 0.6, 1.2], [[0, 0, 0], [0, 0.1, 0], [0, 0, 0]]),
+    ]),
   ];
 }
 
@@ -279,7 +340,7 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
     }
   }
 
-  const requiredClips = ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death'];
+  const requiredClips = ['Idle', 'Walk', 'Run', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Jump', 'Fall', 'Land', 'Attack', 'AttackCombo', 'HitReact', 'Dodge', 'Block', 'Interact', 'Death', 'EmoteWave'];
   const animationNames = asset.animations.map((clip) => clip.name);
   for (const name of requiredClips) if (!animationNames.includes(name)) issues.push(`HUMANOID_ANIMATION_MISSING_${name.toUpperCase()}`);
   if (asset.animations.some((clip) => !Number.isFinite(clip.duration) || clip.duration <= 0)) {
