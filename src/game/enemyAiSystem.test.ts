@@ -66,11 +66,11 @@ test('attack telegraph is cancellable and strike resolves once', () => {
 
 test('invulnerable target blocks damage but consumes the attack window', () => {
   const a = createEnemyAiAgent('s3', 'swarmer', 30);
-  advance(a, 0.3, 1.5);
+  advance(a, 0.24, 1.5);
   stepEnemyAi(a, 0.02, ctx(1.5));
   advance(a, 0.4, 1.5, true);
   assert.equal(a.state, 'attack');
-  const result = stepEnemyAi(a, 0.2, ctx(1.5, { targetInvulnerable: true }));
+  const result = stepEnemyAi(a, 0.02, ctx(1.5, { targetInvulnerable: true }));
   assert.equal(result.attackHit, true);
   assert.equal(result.damage, 0);
 });
