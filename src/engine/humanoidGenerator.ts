@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { preflightGltf } from './gltfPreflight';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
@@ -361,7 +362,7 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
   for (const clip of asset.animations) {
     const targets = new Set<string>();
     for (const track of clip.tracks) {
-      const target = track.name.slice(0, track.name.lastIndexOf('.'));
+      const target = track.name;
       if (targets.has(target)) issues.push(`HUMANOID_ANIMATION_DUPLICATE_TARGET_${clip.name}`);
       targets.add(target);
       if (track.times.length < 2 || Array.from(track.times).some((time, i, all) =>
@@ -878,6 +879,156 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
       skeleton.dispose();
     },
   };
+}
+
+
+export interface HumanoidRetargetOptions {
+  /** Explicit target-bone -> source-bone names; inferred Mixamo/common names are used when omitted. */
+  boneNameMap?: Record<string, string>;
+  fps?: number;
+  scale?: number;
+  useFirstFramePosition?: boolean;
+}
+
+const RETARGET_BONE_ALIASES: Record<string, string[]> = {
+  Hips: ['Hips', 'Hip', 'Pelvis'],
+  Spine: ['Spine', 'Spine1', 'Spine01'],
+  Chest: ['Chest', 'Spine2', 'Spine02'],
+  UpperChest: ['UpperChest', 'Spine3', 'Spine03'],
+  Neck: ['Neck'],
+  Head: ['Head'],
+  LeftShoulder: ['LeftShoulder', 'LeftClavicle'],
+  LeftUpperArm: ['LeftUpperArm', 'LeftArm'],
+  LeftLowerArm: ['LeftLowerArm', 'LeftForeArm'],
+  LeftHand: ['LeftHand'],
+  LeftThumbProximal: ['LeftThumbProximal', 'LeftHandThumb1', 'LeftThumb1'],
+  LeftIndexProximal: ['LeftIndexProximal', 'LeftHandIndex1', 'LeftIndex1'],
+  LeftMiddleProximal: ['LeftMiddleProximal', 'LeftHandMiddle1', 'LeftMiddle1'],
+  RightShoulder: ['RightShoulder', 'RightClavicle'],
+  RightUpperArm: ['RightUpperArm', 'RightArm'],
+  RightLowerArm: ['RightLowerArm', 'RightForeArm'],
+  RightHand: ['RightHand'],
+  RightThumbProximal: ['RightThumbProximal', 'RightHandThumb1', 'RightThumb1'],
+  RightIndexProximal: ['RightIndexProximal', 'RightHandIndex1', 'RightIndex1'],
+  RightMiddleProximal: ['RightMiddleProximal', 'RightHandMiddle1', 'RightMiddle1'],
+  LeftUpperLeg: ['LeftUpperLeg', 'LeftUpLeg'],
+  LeftLowerLeg: ['LeftLowerLeg', 'LeftLeg'],
+  LeftFoot: ['LeftFoot'],
+  LeftToes: ['LeftToes', 'LeftToeBase'],
+  RightUpperLeg: ['RightUpperLeg', 'RightUpLeg'],
+  RightLowerLeg: ['RightLowerLeg', 'RightLeg'],
+  RightFoot: ['RightFoot'],
+  RightToes: ['RightToes', 'RightToeBase'],
+};
+
+function normalizeBoneName(name: string): string {
+  return name.toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, '');
+}
+
+export function inferHumanoidBoneNameMap(sourceSkeleton: THREE.Skeleton): Record<string, string> {
+  const sourceNames = sourceSkeleton.bones.map((bone) => bone.name);
+  const normalized = new Map(sourceNames.map((name) => [normalizeBoneName(name), name]));
+  const mapping: Record<string, string> = {};
+  for (const [targetName, aliases] of Object.entries(RETARGET_BONE_ALIASES)) {
+    for (const alias of aliases) {
+      const found = normalized.get(normalizeBoneName(alias));
+      if (found) {
+        mapping[targetName] = found;
+        break;
+      }
+    }
+  }
+  return mapping;
+}
+
+/** Retargets a source GLB animation onto the standard humanoid rig and appends a validated clip. */
+export function retargetHumanoidClip(
+  target: HumanoidAsset,
+  sourceRoot: THREE.Object3D,
+  sourceSkeleton: THREE.Skeleton,
+  sourceClip: THREE.AnimationClip,
+  options: HumanoidRetargetOptions = {}
+): THREE.AnimationClip {
+  if (!sourceClip.tracks.length || sourceClip.duration <= 0) throw new Error('HUMANOID_RETARGET_SOURCE_CLIP_INVALID');
+  if (!sourceSkeleton.bones.length) throw new Error('HUMANOID_RETARGET_SOURCE_SKELETON_EMPTY');
+  const sourceObjectIds = new Set<number>();
+  sourceRoot.traverse((object) => sourceObjectIds.add(object.id));
+  if (sourceSkeleton.bones.some((bone) => !sourceObjectIds.has(bone.id))) {
+    throw new Error('HUMANOID_RETARGET_SOURCE_BONES_NOT_IN_SCENE');
+  }
+
+  const names = options.boneNameMap ?? inferHumanoidBoneNameMap(sourceSkeleton);
+  const required = ['Hips', 'Spine', 'Head', 'LeftUpperArm', 'RightUpperArm', 'LeftUpperLeg', 'RightUpperLeg'];
+  for (const name of required) {
+    if (!names[name] || !sourceSkeleton.bones.some((bone) => bone.name === names[name])) {
+      throw new Error('HUMANOID_RETARGET_BONE_MAP_INCOMPLETE:' + name);
+    }
+  }
+
+  const sourceCarrier = sourceRoot as THREE.Object3D & { skeleton?: THREE.Skeleton };
+  const targetCarrier = target.root as THREE.Group & { skeleton?: THREE.Skeleton };
+  const previousSourceSkeleton = sourceCarrier.skeleton;
+  const previousTargetSkeleton = targetCarrier.skeleton;
+  const snapshot = (skeleton: THREE.Skeleton) => skeleton.bones.map((bone) => ({
+    bone,
+    position: bone.position.clone(),
+    quaternion: bone.quaternion.clone(),
+    scale: bone.scale.clone(),
+  }));
+  const sourcePose = snapshot(sourceSkeleton);
+  const targetPose = snapshot(target.skeleton);
+
+  try {
+    sourceCarrier.skeleton = sourceSkeleton;
+    targetCarrier.skeleton = target.skeleton;
+    sourceRoot.updateMatrixWorld(true);
+    target.root.updateMatrixWorld(true);
+    const clip = retargetClip(targetCarrier, sourceCarrier, sourceClip, {
+      names,
+      hip: names.Hips ?? 'Hips',
+      fps: options.fps ?? 30,
+      scale: options.scale ?? 1,
+      useFirstFramePosition: options.useFirstFramePosition ?? false,
+      preserveBoneMatrix: true,
+      preserveBonePositions: true,
+    });
+    clip.name = 'Retargeted_' + (sourceClip.name || 'Animation');
+    const existingIndex = target.animations.findIndex((item) => item.name === clip.name);
+    const previousClip = existingIndex >= 0 ? target.animations[existingIndex] : undefined;
+    if (existingIndex >= 0) target.animations[existingIndex] = clip;
+    else target.animations.push(clip);
+
+    const report = validateHumanoidAsset(target);
+    if (!report.valid) {
+      if (existingIndex >= 0 && previousClip) target.animations[existingIndex] = previousClip;
+      else target.animations.pop();
+      throw new Error('HUMANOID_RETARGET_VALIDATION_FAILED:' + report.issues.join(','));
+    }
+    target.report = report;
+    target.root.userData.qualityReport = report;
+    target.mesh.userData.qualityReport = report;
+    target.root.userData.retargetedClipNames = target.animations
+      .filter((item) => item.name.startsWith('Retargeted_'))
+      .map((item) => item.name);
+    return clip;
+  } finally {
+    for (const state of sourcePose) {
+      state.bone.position.copy(state.position);
+      state.bone.quaternion.copy(state.quaternion);
+      state.bone.scale.copy(state.scale);
+    }
+    for (const state of targetPose) {
+      state.bone.position.copy(state.position);
+      state.bone.quaternion.copy(state.quaternion);
+      state.bone.scale.copy(state.scale);
+    }
+    if (previousSourceSkeleton) sourceCarrier.skeleton = previousSourceSkeleton;
+    else delete sourceCarrier.skeleton;
+    if (previousTargetSkeleton) targetCarrier.skeleton = previousTargetSkeleton;
+    else delete targetCarrier.skeleton;
+    sourceRoot.updateMatrixWorld(true);
+    target.root.updateMatrixWorld(true);
+  }
 }
 
 function extractGlbJson(bytes: Uint8Array): Record<string, unknown> {
