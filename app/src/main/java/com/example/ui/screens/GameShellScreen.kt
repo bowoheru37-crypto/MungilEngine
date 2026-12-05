@@ -26,11 +26,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
 import ai.mungil.engine.*
+import com.example.engine.Gles3FrameSnapshotBuffer
+import com.example.engine.Gles3GameWorldSnapshotPublisher
+import com.example.engine.Gles3RuntimeDriver
+import com.example.engine.Gles3SnapshotSceneRenderer
+import com.example.engine.Gles3SurfaceView
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 import com.example.ui.canvas.GameCanvasRenderers
@@ -57,6 +67,41 @@ fun GameShellScreen(
     val dashQueued = remember { mutableStateOf(false) }
     val burstQueued = remember { mutableStateOf(false) }
     var frameTick by remember { mutableIntStateOf(0) }
+    var renderFrameId by remember { mutableLongStateOf(0L) }
+    val snapshotBuffer = remember { Gles3FrameSnapshotBuffer() }
+    val snapshotPublisher = remember(snapshotBuffer) { Gles3GameWorldSnapshotPublisher(snapshotBuffer) }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val worldWidth = viewModel.activeWorld.def.worldWidth
+    val worldHeight = viewModel.activeWorld.def.worldHeight
+    val glesScene = remember(snapshotBuffer, worldWidth, worldHeight) {
+        Gles3SnapshotSceneRenderer(snapshotBuffer, worldWidth, worldHeight)
+    }
+    var glesAvailable by remember(glesScene) { mutableStateOf(true) }
+    val glesSurface = remember(context, glesScene) {
+        Gles3SurfaceView(
+            context = context,
+            driver = Gles3RuntimeDriver(glesScene),
+            onFailure = { glesAvailable = false }
+        )
+    }
+
+    DisposableEffect(glesSurface, lifecycleOwner, state.shellState, glesAvailable) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> if (state.shellState == GameShellState.PLAYING) glesSurface.onResume()
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> glesSurface.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            state.shellState == GameShellState.PLAYING) glesSurface.onResume() else glesSurface.onPause()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            glesSurface.onPause()
+        }
+    }
 
     BackHandler {
         when (state.shellState) {
@@ -136,6 +181,8 @@ fun GameShellScreen(
                     allEvents,
                     state.aiMode
                 )
+                renderFrameId = if (renderFrameId == Long.MAX_VALUE) 1L else renderFrameId + 1L
+                snapshotPublisher.publish(viewModel.activeWorld, renderFrameId)
                 accum -= fixedDt
                 steps++
             }
@@ -154,25 +201,31 @@ fun GameShellScreen(
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // Live Game Canvas
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("game_stage_canvas")
-        ) {
-            @Suppress("UNUSED_EXPRESSION")
-            frameTick
-            GameCanvasRenderers.drawGameWorld(
-                scope = this,
-                world = viewModel.activeWorld,
-                style = style,
-                renderMode = state.renderMode,
-                weather = state.weather,
-                physicsDebug = state.physicsDebug,
-                overrides = state.styleOverrides,
-                hybridMode = state.hybridMode,
-                perspective = state.perspectiveConnector
+        // GLES3 is preferred. Any EGL/driver failure switches the world layer
+        // back to the complete Compose renderer without removing HUD or controls.
+        if (glesAvailable) {
+            AndroidView(
+                factory = { glesSurface },
+                modifier = Modifier.fillMaxSize().testTag("game_stage_gles")
             )
+        } else {
+            Canvas(
+                modifier = Modifier.fillMaxSize().testTag("game_stage_canvas_fallback")
+            ) {
+                @Suppress("UNUSED_EXPRESSION")
+                frameTick
+                GameCanvasRenderers.drawGameWorld(
+                    scope = this,
+                    world = viewModel.activeWorld,
+                    style = style,
+                    renderMode = state.renderMode,
+                    weather = state.weather,
+                    physicsDebug = state.physicsDebug,
+                    overrides = state.styleOverrides,
+                    hybridMode = state.hybridMode,
+                    perspective = state.perspectiveConnector
+                )
+            }
         }
 
         // Top Compact HUD

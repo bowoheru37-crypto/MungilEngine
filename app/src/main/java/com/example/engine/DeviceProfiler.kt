@@ -2,6 +2,8 @@ package com.example.engine
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
+import android.os.PowerManager
 
 data class ViewportBounds(
     val left: Float,
@@ -92,6 +94,31 @@ object DeviceProfiler {
             cores = cores,
             lowRamDevice = am?.isLowRamDevice == true
         )
+    }
+
+    /**
+     * Samples Android thermal pressure outside the render hot path. Call from a
+     * low-frequency platform monitor and pass the result to Adaptive3DQualityController.
+     * Older Android versions safely report NONE because no thermal API is available.
+     */
+    fun detectThermalPressure(context: Context?): ThermalPressure {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return ThermalPressure.NONE
+        }
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            ?: return ThermalPressure.NONE
+        return mapThermalStatus(power.currentThermalStatus)
+    }
+
+    /** Pure mapping for platform-independent regression tests. */
+    fun mapThermalStatus(status: Int): ThermalPressure = when (status) {
+        PowerManager.THERMAL_STATUS_LIGHT -> ThermalPressure.LIGHT
+        PowerManager.THERMAL_STATUS_MODERATE -> ThermalPressure.MODERATE
+        PowerManager.THERMAL_STATUS_SEVERE -> ThermalPressure.SEVERE
+        PowerManager.THERMAL_STATUS_CRITICAL,
+        PowerManager.THERMAL_STATUS_EMERGENCY,
+        PowerManager.THERMAL_STATUS_SHUTDOWN -> ThermalPressure.CRITICAL
+        else -> ThermalPressure.NONE
     }
 
     /** Pure classifier so device-tier decisions can be regression-tested without Android hardware. */

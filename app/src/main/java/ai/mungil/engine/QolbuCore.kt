@@ -128,6 +128,7 @@ class AudioPool16 {
     val channelKind = IntArray(16)
     private var cursor = 0
 
+    @Synchronized
     fun acquireVoice(nowMs: Long, durationMs: Long, kind: Int = 0): Int {
         for (i in 0 until 16) {
             if (active[i] && nowMs >= releaseAtMs[i]) {
@@ -138,24 +139,25 @@ class AudioPool16 {
             val idx = (cursor + attempt) and 15
             if (!active[idx]) {
                 active[idx] = true
-                releaseAtMs[idx] = nowMs + durationMs.coerceIn(20L, 600L)
+                val lifetimeMs = durationMs.coerceIn(20L, 600L)
+                // Saturate to prevent monotonic timestamp overflow.
+                releaseAtMs[idx] = if (nowMs > Long.MAX_VALUE - lifetimeMs) Long.MAX_VALUE else nowMs + lifetimeMs
                 channelKind[idx] = kind
                 cursor = (idx + 1) and 15
                 return idx
             }
         }
-        val stealIdx = cursor
-        cursor = (cursor + 1) and 15
-        active[stealIdx] = true
-        releaseAtMs[stealIdx] = nowMs + durationMs.coerceIn(20L, 600L)
-        channelKind[stealIdx] = kind
-        return stealIdx
+        // Do not "steal" a slot without owning/stopping its AudioTrack: that
+        // would let the previous voice outlive the slot and break the hard cap.
+        return -1
     }
 
+    @Synchronized
     fun releaseVoice(slot: Int) {
         if (slot in 0 until 16) active[slot] = false
     }
 
+    @Synchronized
     fun activeCount(nowMs: Long): Int {
         var c = 0
         for (i in 0 until 16) {
@@ -164,6 +166,7 @@ class AudioPool16 {
         return c
     }
 
+    @Synchronized
     fun clear() {
         active.fill(false)
         releaseAtMs.fill(0L)

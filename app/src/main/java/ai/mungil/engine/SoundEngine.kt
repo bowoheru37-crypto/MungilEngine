@@ -1,5 +1,9 @@
 package ai.mungil.engine
 
+import com.example.engine.SpatialAudioMixer
+import com.example.engine.SpatialListener
+import com.example.engine.SpatialVec3
+
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -32,6 +36,8 @@ object SoundEngine {
     private const val SAMPLE_RATE = 22050
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val voicePool = AudioPool16()
+    private val audioLock = Any()
+    private val activeTracks = HashMap<Int, AudioTrack>()
 
     @Volatile private var muted = false
     @Volatile private var bgmEnabled = true
@@ -80,7 +86,6 @@ object SoundEngine {
 
     fun shutdownTts() {
         stopTracker()
-        voicePool.clear()
         try {
             tts?.stop()
             tts?.shutdown()
@@ -106,7 +111,10 @@ object SoundEngine {
 
     fun setMuted(value: Boolean) {
         muted = value
-        if (value) stopTracker()
+        if (value) {
+            stopTracker()
+            stopActiveTracks()
+        }
     }
 
     fun isMuted(): Boolean = muted
@@ -116,14 +124,59 @@ object SoundEngine {
         if (!enabled) stopTracker()
     }
 
+    private fun stopActiveTracks() {
+        synchronized(audioLock) {
+            // Keep voice reservations until their scheduled owners retire them.
+            // Clearing/reusing slots here lets an old completion job release a
+            // newer voice that reused the same slot.
+            activeTracks.values.forEach { track ->
+                try { track.pause() } catch (_: Throwable) {}
+                try { track.flush() } catch (_: Throwable) {}
+                try { track.stop() } catch (_: Throwable) {}
+                try { track.release() } catch (_: Throwable) {}
+            }
+            activeTracks.clear()
+        }
+    }
+
     fun suspend() {
-        suspended = true
+        synchronized(audioLock) { suspended = true }
         stopTracker()
-        voicePool.clear()
+        stopActiveTracks()
     }
 
     fun resume() {
-        suspended = false
+        synchronized(audioLock) {
+            suspended = false
+        }
+    }
+
+    private fun registerAndPlayTrack(slot: Int, track: AudioTrack): Boolean =
+        synchronized(audioLock) {
+            if (suspended || muted) {
+                try { track.release() } catch (_: Throwable) {}
+                false
+            } else {
+                activeTracks[slot] = track
+                try {
+                    track.play()
+                    true
+                } catch (failure: Throwable) {
+                    if (activeTracks[slot] === track) activeTracks.remove(slot)
+                    try { track.release() } catch (_: Throwable) {}
+                    false
+                }
+            }
+        }
+
+    private fun retireTrack(slot: Int, track: AudioTrack) {
+        synchronized(audioLock) {
+            activeTracks.remove(slot, track)
+            try { track.stop() } catch (_: Throwable) {}
+            try { track.release() } catch (_: Throwable) {}
+        }
+        // The reservation is released only by its own completion task.
+        voicePool.releaseVoice(slot)
     }
 
     fun startTracker(level: Int) {
@@ -338,12 +391,113 @@ object SoundEngine {
         }
     }
 
+    /**
+     * Plays bounded mono PCM as spatialized stereo audio.
+     * Spatial calculations are validated on the caller thread; PCM conversion
+     * and AudioTrack ownership run on the audio worker. The input is copied
+     * before returning so callers may safely reuse their simulation buffer.
+     */
+    fun playSpatialPcm(
+        monoPcm: ShortArray,
+        listener: SpatialListener,
+        sourcePosition: SpatialVec3,
+        sourceVelocity: SpatialVec3 = SpatialVec3(0f, 0f, 0f),
+        listenerVelocity: SpatialVec3 = SpatialVec3(0f, 0f, 0f),
+        referenceDistance: Float = 1f,
+        maxDistance: Float = 48f,
+        rolloff: Float = 1f
+    ): Boolean {
+        if (muted || suspended || monoPcm.isEmpty() || monoPcm.size > SAMPLE_RATE / 2) return false
+        val mix = SpatialAudioMixer.evaluate(
+            listener = listener,
+            sourcePosition = sourcePosition,
+            sourceVelocity = sourceVelocity,
+            listenerVelocity = listenerVelocity,
+            referenceDistance = referenceDistance,
+            maxDistance = maxDistance,
+            rolloff = rolloff
+        ) ?: return false
+        if (mix.gain <= 0f) return false
+        val pcmCopy = monoPcm.copyOf()
+        scope.launch {
+            if (!muted && !suspended) {
+                writeSpatialPcmStatic(pcmCopy, mix.leftGain, mix.rightGain, mix.dopplerRatio)
+            }
+        }
+        return true
+    }
+
+    private fun writeSpatialPcmStatic(
+        monoPcm: ShortArray,
+        leftGain: Float,
+        rightGain: Float,
+        dopplerRatio: Float
+    ) {
+        if (muted || suspended) return
+        val stereo = ShortArray(monoPcm.size * 2)
+        if (!SpatialAudioMixer.panPcmInto(monoPcm, stereo, leftGain, rightGain)) return
+        val playbackRate = (SAMPLE_RATE * dopplerRatio).toInt().coerceIn(11_025, 44_100)
+        val durationMs = (monoPcm.size * 1_000L / playbackRate) + 60L
+        val slot = voicePool.acquireVoice(System.currentTimeMillis(), durationMs)
+        if (slot < 0) return
+        var track: AudioTrack? = null
+        try {
+            val createdTrack = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                        .build()
+                )
+                .setBufferSizeInBytes(stereo.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track = createdTrack
+            if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
+                createdTrack.release()
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
+            createdTrack.setPlaybackRate(playbackRate)
+            val written = createdTrack.write(stereo, 0, stereo.size)
+            if (written != stereo.size) {
+                createdTrack.release()
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
+            if (!registerAndPlayTrack(slot, createdTrack)) {
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
+            val activeTrack = createdTrack
+            scope.launch {
+                delay(durationMs)
+                retireTrack(slot, activeTrack)
+            }
+        } catch (_: Throwable) {
+            try { track?.release() } catch (_: Throwable) {}
+            voicePool.releaseVoice(slot)
+        }
+    }
+
     private fun writePcmStatic(pcm: ShortArray) {
         val durMs = (pcm.size * 1000L / SAMPLE_RATE) + 40L
         val slot = voicePool.acquireVoice(System.currentTimeMillis(), durMs)
+        if (slot < 0) return
+        var track: AudioTrack? = null
         try {
             val byteSize = pcm.size * 2
-            val track = AudioTrack.Builder()
+            val createdTrack = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -360,19 +514,32 @@ object SoundEngine {
                 .setBufferSizeInBytes(byteSize)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-            track.write(pcm, 0, pcm.size)
-            track.play()
+            track = createdTrack
+            if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
+                createdTrack.release()
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
+            val written = createdTrack.write(pcm, 0, pcm.size)
+            if (written != pcm.size) {
+                createdTrack.release()
+                track = null
+                voicePool.releaseVoice(slot)
+                return
+            }
+            if (!registerAndPlayTrack(slot, createdTrack)) {
+                track = null // registerAndPlayTrack releases rejected tracks.
+                voicePool.releaseVoice(slot)
+                return
+            }
+            track = null // Ownership has moved to activeTracks/completion job.
             scope.launch {
                 delay(durMs)
-                try {
-                    track.stop()
-                    track.release()
-                } catch (_: Throwable) {
-                } finally {
-                    voicePool.releaseVoice(slot)
-                }
+                retireTrack(slot, createdTrack)
             }
         } catch (_: Throwable) {
+            try { track?.release() } catch (_: Throwable) {}
             voicePool.releaseVoice(slot)
         }
     }

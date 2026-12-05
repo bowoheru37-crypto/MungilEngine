@@ -2,6 +2,7 @@ package com.example.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import android.os.PowerManager
 
 class DeviceProfilerTest {
     @Test
