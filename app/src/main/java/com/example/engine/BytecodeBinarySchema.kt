@@ -48,9 +48,12 @@ object BytecodeBinarySchema {
         return result
     }
 
-    /** Validates the full payload and all opcodes without exposing executable native code. */
-    fun inspect(payload: ByteArray): BytecodeBinaryInspection {
-        fun invalid(reason: String) = BytecodeBinaryInspection(false, 0, reason)
+    /**
+     * Performs structural and opcode validation. The validated instruction array is
+     * retained by the result so decode() never allocates and validates the same program twice.
+     */
+    private fun decodeValidated(payload: ByteArray): BytecodeBinaryDecodeResult {
+        fun invalid(reason: String) = BytecodeBinaryDecodeResult(null, reason)
         if (payload.size < HEADER_BYTES) return invalid("Truncated MBC1 header.")
         if (payload.size > MAX_PAYLOAD_BYTES) return invalid("MBC1 payload exceeds limit.")
         for (i in MAGIC.indices) if (payload[i] != MAGIC[i]) return invalid("Invalid MBC1 magic.")
@@ -61,6 +64,7 @@ object BytecodeBinarySchema {
         if (readU32(payload, 12) != 0L) return invalid("MBC1 reserved field must be zero.")
         val expectedSize = HEADER_BYTES.toLong() + countLong * 2L
         if (expectedSize != payload.size.toLong()) return invalid("MBC1 payload length mismatch.")
+
         val instructions = IntArray(countLong.toInt())
         var offset = HEADER_BYTES
         for (index in instructions.indices) {
@@ -68,22 +72,25 @@ object BytecodeBinarySchema {
             offset += 2
         }
         val validation = BytecodeVm.verifyBytecode(instructions)
-        if (!validation.valid) return invalid(validation.errors.firstOrNull() ?: "Invalid bytecode.")
-        return BytecodeBinaryInspection(true, instructions.size, null)
-    }
-
-    /** Decodes only after complete structural and opcode validation. */
-    fun decode(payload: ByteArray): BytecodeBinaryDecodeResult {
-        val inspection = inspect(payload)
-        if (!inspection.valid) return BytecodeBinaryDecodeResult(null, inspection.error)
-        val instructions = IntArray(inspection.instructionCount)
-        var offset = HEADER_BYTES
-        for (index in instructions.indices) {
-            instructions[index] = readU16(payload, offset)
-            offset += 2
+        if (!validation.valid) {
+            return invalid(validation.errors.firstOrNull() ?: "Invalid bytecode.")
         }
         return BytecodeBinaryDecodeResult(instructions, null)
     }
+
+    /** Validates the full payload and all opcodes without exposing executable native code. */
+    fun inspect(payload: ByteArray): BytecodeBinaryInspection {
+        val decoded = decodeValidated(payload)
+        val instructions = decoded.instructions
+        return BytecodeBinaryInspection(
+            valid = decoded.valid,
+            instructionCount = instructions?.size ?: 0,
+            error = decoded.error
+        )
+    }
+
+    /** Decodes after complete validation, with one bounded instruction-array allocation. */
+    fun decode(payload: ByteArray): BytecodeBinaryDecodeResult = decodeValidated(payload)
 
     /** Wraps MBC1 in the existing MGB3 asset envelope with CRC32 integrity. */
     fun encodeAsset(instructions: IntArray): ByteArray? {
