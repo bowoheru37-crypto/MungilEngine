@@ -587,7 +587,11 @@ object GameSimulation {
                     events.add(SimEvent("parry", p.x - world.cameraX))
                 } else {
                     val contactDamage = if (e.archetype == "boss_kala") 22 else 14
-                    damagePlayer(world, if (e.aiCommand == NpcWorldCommandKind3D.DEFEND) max(1, contactDamage / 2) else contactDamage, events)
+                    val appliedContactDamage = if (e.aiCommand == NpcWorldCommandKind3D.DEFEND) max(1, contactDamage / 2) else contactDamage
+                    world.enemyAiAgents.getOrNull(e.id)?.let { agent ->
+                        NpcWorldMemoryBridge3D.record(agent, "hit-player", 0, appliedContactDamage, world.simulationTick)
+                    }
+                    damagePlayer(world, appliedContactDamage, events)
                 }
             }
         }
@@ -759,12 +763,18 @@ object GameSimulation {
         cfg: SimConfig
     ) {
         e.hp = max(0, e.hp - dmg)
+        world.enemyAiAgents.getOrNull(e.id)?.let { agent ->
+            NpcWorldMemoryBridge3D.record(agent, "took-damage", 0, dmg.coerceIn(0, 100), world.simulationTick)
+        }
         e.hurtFlash = 0.16f
         world.hitstopTimer = 0.035f
         world.shakeTimer = max(world.shakeTimer, 0.12f)
         events.add(SimEvent("hit", e.x - world.cameraX))
         if (e.hp <= 0 && !e.dead) {
             e.dead = true
+            world.enemyAiAgents.getOrNull(e.id)?.let { agent ->
+                NpcWorldMemoryBridge3D.record(agent, "defeated", 0, 100, world.simulationTick)
+            }
             world.kills++
             world.score += if (e.archetype == "boss_kala") 400 else 100
             applyEventRule(world, "enemy_defeated", cfg)
