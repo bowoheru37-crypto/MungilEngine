@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { preflightGltf } from './gltfPreflight';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
@@ -438,11 +439,13 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   }
 
   const materials = [
-    new THREE.MeshStandardMaterial({ color: palette.skin, roughness: artStyle === 'realistic' ? 0.72 : 0.82 }),
-    new THREE.MeshStandardMaterial({ color: palette.outfit, roughness: 0.78 }),
-    new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.88 }),
-    new THREE.MeshStandardMaterial({ color: palette.armor, roughness: 0.38, metalness: 0.52 }),
-    new THREE.MeshStandardMaterial({ color: palette.accent, roughness: 0.34, metalness: 0.28, emissive: palette.accent.clone().multiplyScalar(0.035) }),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: artStyle === 'realistic' || artStyle === 'semi_realistic' ? 0.68 : 0.82,
+      metalness: artStyle === 'cyberpunk' ? 0.18 : 0.06,
+      flatShading: artStyle === 'lowpoly',
+    }),
   ];
 
   const rig = createHumanoidSkeleton();
@@ -454,13 +457,16 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.qualityTier = qualityTier;
   root.userData.artStyle = artStyle;
   root.userData.humanoidBoneMap = [...BONE_NAMES];
+  root.userData.geometryMethod = 'smooth-metaball-isosurface';
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
 
   const positions: number[] = [];
   const normals: number[] = [];
+  const colors: number[] = [];
   const uvs: number[] = [];
+  const colors: number[] = [];
   const indices: number[] = [];
   const skinIndices: number[] = [];
   const skinWeights: number[] = [];
@@ -470,139 +476,173 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     geometry.applyMatrix4(transform);
     const pos = geometry.getAttribute('position');
     const normal = geometry.getAttribute('normal');
+    const color = geometry.getAttribute('color');
     const uv = geometry.getAttribute('uv');
+    const vertexCount = Number.isFinite(geometry.drawRange.count)
+      ? Math.min(pos.count, geometry.drawRange.count)
+      : pos.count;
     const baseVertex = positions.length / 3;
-    for (let i = 0; i < pos.count; i++) {
+    for (let i = 0; i < vertexCount; i++) {
       const p = new THREE.Vector3().fromBufferAttribute(pos, i);
       const n = new THREE.Vector3().fromBufferAttribute(normal, i);
       positions.push(p.x, p.y, p.z);
       normals.push(n.x, n.y, n.z);
+      colors.push(color?.getX(i) ?? 1, color?.getY(i) ?? 1, color?.getZ(i) ?? 1);
       uvs.push(uv?.getX(i) ?? 0, uv?.getY(i) ?? 0);
       const weights = normalizedInfluences(weightForVertex(p), boneIndex);
       skinIndices.push(...weights.indices);
       skinWeights.push(...weights.weights);
     }
     const sourceIndex = geometry.index;
-    const start = indices.length;
+    const startIndex = indices.length;
     if (sourceIndex) {
-      for (let i = 0; i < sourceIndex.count; i++) indices.push(baseVertex + sourceIndex.getX(i));
+      const indexCount = Number.isFinite(geometry.drawRange.count)
+        ? Math.min(sourceIndex.count, geometry.drawRange.count)
+        : sourceIndex.count;
+      for (let i = 0; i < indexCount; i++) indices.push(baseVertex + sourceIndex.getX(i));
     } else {
-      for (let i = 0; i < pos.count; i++) indices.push(baseVertex + i);
+      for (let i = 0; i < vertexCount; i++) indices.push(baseVertex + i);
     }
-    groups.push({ start, count: indices.length - start, material: materialIndex });
+    groups.push({ start: startIndex, count: indices.length - startIndex, material: materialIndex });
     geometry.dispose();
   };
 
-  const addSphere = (
-    center: [number, number, number],
-    scale: [number, number, number],
-    material: number,
-    weights: WeightFunction,
-    detail = 1
-  ) => {
-    const geo = new THREE.SphereGeometry(1, Math.max(8, Math.round(segments.radial * detail)), Math.max(6, Math.round(segments.vertical * detail)));
-    const transform = new THREE.Matrix4().compose(
-      new THREE.Vector3(center[0], center[1], center[2]),
-      new THREE.Quaternion(),
-      new THREE.Vector3(scale[0], scale[1], scale[2])
-    );
-    appendPart(geo, material, weights, transform);
+  const segmentsForRig = rig.bones.flatMap((bone) => {
+    if (!(bone.parent instanceof THREE.Bone)) return [];
+    const startPoint = new THREE.Vector3();
+    const endPoint = new THREE.Vector3();
+    bone.parent.getWorldPosition(startPoint);
+    bone.getWorldPosition(endPoint);
+    return [{ name: bone.name, start: startPoint, end: endPoint }];
+  });
+  const nearestBoneWeights: WeightFunction = (point) => {
+    const nearest = segmentsForRig
+      .map((segment) => ({ name: segment.name, distance: distanceSquaredToSegment(point, segment.start, segment.end) }))
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 4);
+    const raw = nearest.map((entry) => 1 / Math.max(0.0004, entry.distance));
+    const total = raw.reduce((sum, value) => sum + value, 0);
+    return nearest.map((entry, index) => [entry.name, raw[index]! / total] as Influence);
   };
 
-  const addCapsuleSegment = (
-    start: [number, number, number],
-    end: [number, number, number],
-    radiusStart: number,
-    radiusEnd: number,
-    material: number,
-    startBone: string,
-    endBone: string
-  ) => {
-    const a = new THREE.Vector3(...start);
-    const b = new THREE.Vector3(...end);
-    const direction = b.clone().sub(a);
-    const length = direction.length();
-    const geometry = new THREE.CylinderGeometry(radiusEnd, radiusStart, Math.max(0.001, length), segments.radial, 4, false);
-    const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-    const transform = new THREE.Matrix4().compose(a.add(b).multiplyScalar(0.5), quaternion, new THREE.Vector3(1, 1, 1));
-    appendPart(geometry, material, segmentWeights(a.clone().addScaledVector(direction, -length * 0.5), a.clone().addScaledVector(direction, length * 0.5), startBone, endBone), transform);
+  // Smooth isosurface construction blends the torso, neck, limbs and hands into one continuous surface.
+  // The selected tier controls voxel resolution and a hard polygon-buffer ceiling for mobile memory safety.
+  const marchingResolution = Math.max(32, Math.round(segments.radial * 2.3));
+  const maxPolyCount = qualityTier === 'mobile' ? 32_000 : qualityTier === 'hero' ? 80_000 : 130_000;
+  const field = new MarchingCubes(
+    marchingResolution,
+    materials[0]!,
+    true,
+    true,
+    maxPolyCount
+  );
+  field.position.set(0, bodyScale.y, 0);
+  field.scale.set(1.15 * bodyScale.x, bodyScale.y, 0.4 * bodyScale.z);
+  field.isolation = 80;
+  field.reset();
+
+  const addBall = (x: number, y: number, z: number, strength: number, color: THREE.Color) => {
+    const fx = clamp01((x / 1.15 + 1) * 0.5);
+    const fy = clamp01(y * 0.5);
+    const fz = clamp01((z / 0.4 + 1) * 0.5);
+    field.addBall(fx, fy, fz, strength, 12, color);
   };
+  const skinColor = palette.skin;
+  const outfitColor = palette.outfit;
+  const hairColor = palette.hair;
+  const armorColor = palette.armor;
+  const accentColor = palette.accent;
+  const armorEnabled = options.includeArmor ?? /armor|armour|knight|paladin|guardian/i.test(prompt);
+  const capeEnabled = options.includeCape ?? /cape|cloak|mantle/i.test(prompt);
+  const headStrength = bodyType === 'chibi' ? 1.35 : 0.78;
+  const torsoStrength = bodyType === 'heavy' ? 0.95 : 0.72;
 
-  // Core torso: overlapping sculptural volumes are deliberately kept inside a single skinned draw call.
-  addSphere([0, 0.93, 0], [0.19, 0.17, 0.13], 1, blendAtHeight('Hips', 'Spine', 0.85, 1.12));
-  addSphere([0, 1.13, 0], [0.16, 0.22, 0.115], 1, blendAtHeight('Spine', 'Chest', 1.03, 1.36));
-  addSphere([0, 1.39, 0], [0.225, 0.23, 0.145], 1, blendAtHeight('Chest', 'UpperChest', 1.24, 1.59));
-  addSphere([0, 1.56, 0], [0.24, 0.115, 0.14], options.includeArmor ? 3 : 1, single('UpperChest'));
-  addSphere([0, 1.66, 0], [0.065, 0.105, 0.07], 0, blendAtHeight('Neck', 'Head', 1.60, 1.76));
-  addSphere([0, 1.80, 0], [0.13, 0.17, 0.12], 0, single('Head'));
-  addSphere([0, 1.73, 0.085], [0.092, 0.07, 0.055], 0, single('Head'));
-  addSphere([0, 1.79, 0.115], [0.018, 0.026, 0.012], 4, single('Head'));
-  addSphere([0, 1.87, -0.012], [0.14, 0.075, 0.13], 2, single('Head'));
-  addSphere([0, 1.83, -0.085], [0.115, 0.105, 0.055], 2, single('Head'));
+  // Pelvis, abdomen, chest, upper chest, neck and head.
+  addBall(0, 0.94, -0.005, torsoStrength * 0.82, outfitColor);
+  addBall(0, 1.12, 0, torsoStrength * 0.88, outfitColor);
+  addBall(0, 1.34, 0, torsoStrength * 1.15, outfitColor);
+  addBall(0, 1.51, 0, torsoStrength * 0.94, armorEnabled ? armorColor : outfitColor);
+  addBall(0, 1.65, 0, 0.24, skinColor);
+  addBall(0, 1.79, 0, headStrength, skinColor);
+  addBall(0, 1.72, 0.07, 0.22, skinColor);
+  addBall(0, 1.78, 0.145, 0.055, skinColor);
+  addBall(0, 1.91, -0.015, 0.48, hairColor);
+  addBall(0, 1.82, -0.105, 0.27, hairColor);
 
-  // Facial details and hairline. Eyes are paired and mirrored with a consistent forward (+Z) axis.
+  // Eyes, brows, ears and optional hair silhouettes.
   for (const sign of [-1, 1]) {
-    addSphere([sign * 0.052, 1.805, 0.111], [0.018, 0.012, 0.009], 2, single('Head'));
-    addSphere([sign * 0.052, 1.805, 0.12], [0.007, 0.007, 0.004], 4, single('Head'));
-    addSphere([sign * 0.17, 1.54, 0], [0.105, 0.115, 0.13], options.includeArmor ? 3 : 1, single(sign > 0 ? 'LeftShoulder' : 'RightShoulder'));
-    addSphere([sign * 0.63, 1.50, 0], [0.075, 0.075, 0.075], 1, single(sign > 0 ? 'LeftLowerArm' : 'RightLowerArm'));
-    addSphere([sign * 0.88, 1.48, 0.015], [0.10, 0.06, 0.07], 0, single(sign > 0 ? 'LeftHand' : 'RightHand'));
-    addSphere([sign * 0.115, 0.90, 0], [0.11, 0.14, 0.12], 1, single(sign > 0 ? 'LeftUpperLeg' : 'RightUpperLeg'));
-    addSphere([sign * 0.115, 0.48, 0], [0.075, 0.085, 0.085], 3, single(sign > 0 ? 'LeftLowerLeg' : 'RightLowerLeg'));
-    addSphere([sign * 0.115, 0.075, 0.065], [0.078, 0.065, 0.16], 3, single(sign > 0 ? 'LeftFoot' : 'RightFoot'));
-    addSphere([sign * 0.115, 0.07, 0.19], [0.065, 0.05, 0.09], 1, single(sign > 0 ? 'LeftToes' : 'RightToes'));
+    addBall(sign * 0.052, 1.815, 0.13, 0.026, hairColor);
+    addBall(sign * 0.052, 1.815, 0.151, 0.012, accentColor);
+    addBall(sign * 0.132, 1.80, 0, 0.075, skinColor);
+  }
+  if (/ponytail|long hair|braid/i.test(prompt)) {
+    addBall(0, 1.72, -0.17, 0.22, hairColor);
+    addBall(0, 1.56, -0.22, 0.14, hairColor);
+  }
+  if (/hood|hooded/i.test(prompt)) {
+    addBall(0, 1.82, -0.04, 0.60, outfitColor);
   }
 
-  // Limbs use segment-aware two-bone blending around shoulders, elbows, wrists, hips and knees.
-  for (const [side, sign] of [['Left', 1], ['Right', -1]] as const) {
-    addCapsuleSegment([sign * 0.24, 1.52, 0], [sign * 0.62, 1.50, 0], 0.085, 0.06, 1, `${side}UpperArm`, `${side}LowerArm`);
-    addCapsuleSegment([sign * 0.64, 1.50, 0], [sign * 0.88, 1.48, 0], 0.061, 0.045, 0, `${side}LowerArm`, `${side}Hand`);
-    addSphere([sign * 0.98, 1.47, 0.02], [0.065, 0.035, 0.045], 0, single(`${side}Hand`));
-    addSphere([sign * 1.005, 1.45, 0.055], [0.018, 0.018, 0.035], 0, single(`${side}ThumbProximal`));
-    addSphere([sign * 1.015, 1.47, 0.08], [0.015, 0.015, 0.035], 0, single(`${side}IndexProximal`));
-    addSphere([sign * 1.015, 1.47, 0.015], [0.015, 0.015, 0.035], 0, single(`${side}MiddleProximal`));
-
-    addCapsuleSegment([sign * 0.115, 0.86, 0], [sign * 0.115, 0.49, 0], 0.105, 0.073, 1, `${side}UpperLeg`, `${side}LowerLeg`);
-    addCapsuleSegment([sign * 0.115, 0.46, 0], [sign * 0.115, 0.12, 0], 0.074, 0.052, 1, `${side}LowerLeg`, `${side}Foot`);
-  }
-
-  // Belt, chest insignia, armor panels, optional cape and accessory forms.
-  addSphere([0, 1.04, 0.006], [0.18, 0.035, 0.125], 3, single('Hips'));
-  addSphere([0, 1.42, 0.13], [0.055, 0.065, 0.022], 4, single('Chest'));
-  if (options.includeArmor ?? /armor|armour|knight|paladin|guardian/i.test(prompt)) {
-    addSphere([0, 1.36, 0.145], [0.15, 0.16, 0.035], 3, single('Chest'));
-    addSphere([0, 1.17, 0.12], [0.14, 0.075, 0.025], 3, single('Spine'));
-    for (const sign of [-1, 1]) {
-      addSphere([sign * 0.2, 1.55, 0], [0.12, 0.09, 0.14], 3, single(sign > 0 ? 'LeftUpperArm' : 'RightUpperArm'));
+  // Arms: shoulder-to-hand metaballs overlap deliberately to form continuous elbow and wrist transitions.
+  for (const sign of [-1, 1]) {
+    const shoulderColor = armorEnabled ? armorColor : outfitColor;
+    addBall(sign * 0.20, 1.54, 0, 0.42, shoulderColor);
+    addBall(sign * 0.34, 1.53, 0, 0.28, outfitColor);
+    addBall(sign * 0.47, 1.52, 0, 0.25, outfitColor);
+    addBall(sign * 0.60, 1.50, 0, 0.24, outfitColor);
+    addBall(sign * 0.72, 1.49, 0, 0.22, outfitColor);
+    addBall(sign * 0.83, 1.48, 0, 0.17, armorEnabled ? armorColor : outfitColor);
+    addBall(sign * 0.94, 1.47, 0.018, 0.20, skinColor);
+    addBall(sign * 1.015, 1.45, 0.055, 0.055, skinColor);
+    addBall(sign * 1.055, 1.47, 0.08, 0.045, skinColor);
+    addBall(sign * 1.055, 1.47, 0.025, 0.05, skinColor);
+    addBall(sign * 1.05, 1.46, -0.025, 0.045, skinColor);
+    if (armorEnabled) {
+      addBall(sign * 0.76, 1.49, 0.025, 0.14, armorColor);
     }
   }
-  if (options.includeCape ?? /cape|cloak|mantle/i.test(prompt)) {
-    const cape = new THREE.BoxGeometry(0.36, 0.62, 0.035);
-    const capeTransform = new THREE.Matrix4().compose(
-      new THREE.Vector3(0, 1.18, -0.17),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12, 0, 0)),
-      new THREE.Vector3(1, 1, 1)
-    );
-    appendPart(cape, 1, (p) => [[p.y > 1.45 ? 'UpperChest' : 'Spine', 1]], capeTransform);
+
+  // Legs, knees, calves, ankles and forward-facing feet.
+  for (const sign of [-1, 1]) {
+    addBall(sign * 0.115, 0.86, 0, 0.36, outfitColor);
+    addBall(sign * 0.115, 0.72, 0, 0.36, outfitColor);
+    addBall(sign * 0.115, 0.59, 0, 0.31, outfitColor);
+    addBall(sign * 0.115, 0.47, 0, 0.22, armorEnabled ? armorColor : outfitColor);
+    addBall(sign * 0.115, 0.34, 0, 0.27, outfitColor);
+    addBall(sign * 0.115, 0.21, 0, 0.22, outfitColor);
+    addBall(sign * 0.115, 0.105, 0.015, 0.16, armorColor);
+    addBall(sign * 0.115, 0.075, 0.105, 0.23, armorColor);
+    addBall(sign * 0.115, 0.065, 0.205, 0.12, outfitColor);
   }
 
-  for (let i = 0; i < positions.length; i += 3) {
-    positions[i] *= bodyScale.x;
-    positions[i + 1] *= bodyScale.y;
-    positions[i + 2] *= bodyScale.z;
-    const nx = normals[i]! / bodyScale.x;
-    const ny = normals[i + 1]! / bodyScale.y;
-    const nz = normals[i + 2]! / bodyScale.z;
-    const normalLength = Math.max(1e-8, Math.hypot(nx, ny, nz));
-    normals[i] = nx / normalLength;
-    normals[i + 1] = ny / normalLength;
-    normals[i + 2] = nz / normalLength;
+  // Costume language and faction accents remain separate from gameplay dimensions.
+  addBall(0, 1.04, 0.095, 0.12, accentColor);
+  if (armorEnabled) {
+    addBall(0, 1.36, 0.12, 0.25, armorColor);
+    addBall(0, 1.18, 0.105, 0.16, armorColor);
+    for (const sign of [-1, 1]) addBall(sign * 0.205, 1.56, 0.015, 0.22, armorColor);
   }
+  if (capeEnabled) {
+    addBall(0, 1.32, -0.17, 0.30, outfitColor);
+    addBall(0, 1.13, -0.19, 0.28, outfitColor);
+    addBall(0, 0.94, -0.19, 0.24, outfitColor);
+    addBall(0, 0.76, -0.16, 0.18, outfitColor);
+  }
+
+  field.update();
+  if (field.count < 900 || field.count / 3 >= maxPolyCount) {
+    field.geometry.dispose();
+    materials.forEach((material) => material.dispose());
+    throw new Error('HUMANOID_ISOSURFACE_POLYGON_BUDGET_EXCEEDED');
+  }
+  field.updateMatrix();
+  appendPart(field.geometry, 0, nearestBoneWeights, field.matrix);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
   geometry.setIndex(indices);
