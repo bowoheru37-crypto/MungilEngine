@@ -74,32 +74,36 @@ class FastFormatter {
         private set
 
     fun fastItoA(value: Int, offset: Int): Int {
+        if (offset < 0 || offset >= buffer.size) return offset
+        var magnitude = value.toLong()
+        val negative = magnitude < 0L
+        if (negative) magnitude = -magnitude
+        var digits = 1
+        var remaining = magnitude
+        while (remaining >= 10L) {
+            remaining /= 10L
+            digits++
+        }
+        val required = digits + if (negative) 1 else 0
+        if (offset + required > buffer.size) return offset
+
         var pos = offset
-        if (pos < 0 || pos >= buffer.size) return pos
-        if (value == 0) {
-            buffer[pos++] = '0'
-            return pos
+        if (negative) buffer[pos++] = '-'
+        val end = pos + digits
+        while (pos < end) {
+            buffer[pos++] = ('0'.code + (magnitude % 10L).toInt()).toChar()
+            magnitude /= 10L
         }
-        var v = value.toLong()
-        if (v < 0L) {
-            buffer[pos++] = '-'
-            v = -v
+        var left = end - digits
+        var right = end - 1
+        while (left < right) {
+            val tmp = buffer[left]
+            buffer[left] = buffer[right]
+            buffer[right] = tmp
+            left++
+            right--
         }
-        val start = pos
-        while (v > 0L && pos < buffer.size) {
-            buffer[pos++] = ('0'.code + (v % 10L).toInt()).toChar()
-            v /= 10L
-        }
-        var l = start
-        var r = pos - 1
-        while (l < r) {
-            val tmp = buffer[l]
-            buffer[l] = buffer[r]
-            buffer[r] = tmp
-            l++
-            r--
-        }
-        return pos
+        return end
     }
 
     private fun appendAscii(text: String, offset: Int): Int {
@@ -298,6 +302,13 @@ class SoAWorld(val capacity: Int = 1024) {
 }
 
 class ParticlePool(val capacity: Int = 160) {
+    companion object {
+        private const val MAX_POSITION_ABS = 1_000_000f
+        private const val MAX_SPEED_ABS = 20_000f
+        private const val MAX_LIFETIME_SEC = 60f
+        private const val MAX_PARTICLE_SIZE = 4_096f
+    }
+
     init { require(capacity in 1..4_096) { "capacity must be within 1..4096" } }
 
     val active = BooleanArray(capacity)
@@ -321,7 +332,10 @@ class ParticlePool(val capacity: Int = 160) {
         pColorKind: Int
     ) {
         if (!px.isFinite() || !py.isFinite() || !pvx.isFinite() || !pvy.isFinite() ||
-            !pLife.isFinite() || pLife <= 0f || !pSize.isFinite() || pSize < 0f) return
+            !pLife.isFinite() || pLife <= 0f || !pSize.isFinite() || pSize < 0f ||
+            abs(px) > MAX_POSITION_ABS || abs(py) > MAX_POSITION_ABS ||
+            abs(pvx) > MAX_SPEED_ABS || abs(pvy) > MAX_SPEED_ABS ||
+            pLife > MAX_LIFETIME_SEC || pSize > MAX_PARTICLE_SIZE) return
         val idx = cursor
         cursor = (cursor + 1) % capacity
         active[idx] = true
@@ -349,9 +363,18 @@ class ParticlePool(val capacity: Int = 160) {
                 active[i] = false
                 continue
             }
-            x[i] += vx[i] * safeDt
-            y[i] += vy[i] * safeDt
-            vy[i] += 140f * safeDt
+            val nextX = x[i] + vx[i] * safeDt
+            val nextY = y[i] + vy[i] * safeDt
+            val nextVy = vy[i] + 140f * safeDt
+            if (!nextX.isFinite() || !nextY.isFinite() || !nextVy.isFinite() ||
+                abs(nextX) > MAX_POSITION_ABS || abs(nextY) > MAX_POSITION_ABS ||
+                abs(nextVy) > MAX_SPEED_ABS) {
+                active[i] = false
+                continue
+            }
+            x[i] = nextX
+            y[i] = nextY
+            vy[i] = nextVy
             alive++
         }
         return alive
@@ -373,6 +396,7 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
 
     private val buckets = HashMap<Long, MutableList<Int>>(64)
     private val queryCache = ArrayList<Int>(32)
+    private val querySeen = HashSet<Int>(64)
 
     init {
         require(cellSize.isFinite() && cellSize > 0f) { "cellSize must be finite and positive" }
@@ -401,6 +425,7 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
     fun clear() {
         buckets.values.forEach { it.clear() }
         queryCache.clear()
+        querySeen.clear()
     }
 
     fun insert(id: Int, x: Float, y: Float, w: Float, h: Float) {
@@ -434,6 +459,7 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
 
     fun query(x: Float, y: Float, w: Float, h: Float): List<Int> {
         queryCache.clear()
+        querySeen.clear()
         if (!validBounds(x, y, w, h)) return queryCache
         val xRange = cellRange(x, x + w) ?: return queryCache
         val yRange = cellRange(y, y + h) ?: return queryCache
@@ -442,8 +468,11 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
             for (cx in xRange) {
                 val list = buckets[key(cx, cy)] ?: continue
                 for (id in list) {
-                    if (queryCache.size >= MAX_QUERY_RESULTS) return queryCache
-                    if (!queryCache.contains(id)) queryCache.add(id)
+                    if (id !in querySeen) {
+                        if (queryCache.size >= MAX_QUERY_RESULTS) return queryCache
+                        querySeen.add(id)
+                        queryCache.add(id)
+                    }
                 }
             }
         }
@@ -452,6 +481,8 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
 }
 
 class DoubleBufferedTransforms(val capacity: Int = 256) {
+    init { require(capacity in 1..65_536) { "capacity must be within 1..65536" } }
+
     var frontX = FloatArray(capacity)
         private set
     var frontY = FloatArray(capacity)
@@ -545,9 +576,20 @@ object QolbuCore {
         vx: Float,
         dt: Float
     ) {
+        if (!targetAngle.isFinite() || !vx.isFinite() || !dt.isFinite() ||
+            !spring.angle1.isFinite() || !spring.vel1.isFinite() ||
+            !spring.angle2.isFinite() || !spring.vel2.isFinite() ||
+            abs(spring.angle1) > 20f || abs(spring.angle2) > 20f ||
+            abs(spring.vel1) > 1_000f || abs(spring.vel2) > 1_000f) {
+            spring.angle1 = 0f
+            spring.vel1 = 0f
+            spring.angle2 = 0f
+            spring.vel2 = 0f
+            return
+        }
         val clampedDt = dt.coerceIn(0.001f, 0.05f)
-        val windOffset = (-vx * 0.0022f).coerceIn(-0.45f, 0.45f)
-        val t1 = targetAngle + windOffset
+        val windOffset = (-vx.coerceIn(-20_000f, 20_000f) * 0.0022f).coerceIn(-0.45f, 0.45f)
+        val t1 = targetAngle.coerceIn(-3.14f, 3.14f) + windOffset
         val stiffness = 135f
         val damping = 16f
         val acc1 = (t1 - spring.angle1) * stiffness - spring.vel1 * damping
