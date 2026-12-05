@@ -36,11 +36,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
 import ai.mungil.engine.*
-import com.example.engine.Gles3FrameSnapshotBuffer
-import com.example.engine.Gles3GameWorldSnapshotPublisher
-import com.example.engine.Gles3RuntimeDriver
-import com.example.engine.Gles3SnapshotSceneRenderer
-import com.example.engine.Gles3SurfaceView
+import ai.mungil.engine.Gles3FrameSnapshotBuffer
+import ai.mungil.engine.Gles3GameWorldSnapshotPublisher
+import ai.mungil.engine.Gles3RuntimeDriver
+import ai.mungil.engine.Gles3SnapshotSceneRenderer
+import ai.mungil.engine.Gles3SurfaceView
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 import com.example.ui.canvas.GameCanvasRenderers

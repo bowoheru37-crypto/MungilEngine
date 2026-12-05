@@ -1,8 +1,8 @@
 package ai.mungil.engine
 
-import com.example.engine.SpatialAudioMixer
-import com.example.engine.SpatialListener
-import com.example.engine.SpatialVec3
+import ai.mungil.engine.SpatialAudioMixer
+import ai.mungil.engine.SpatialListener
+import ai.mungil.engine.SpatialVec3
 
 import android.content.Context
 import android.media.AudioAttributes
@@ -31,6 +31,21 @@ data class LevelTrackConfig(
     val bass: List<Float>,
     val perc: List<Int>
 )
+
+internal class PcmScratchBuffer(private val maxSamples: Int) {
+    private val localBuffer = object : ThreadLocal<ShortArray>() {
+        override fun initialValue(): ShortArray = ShortArray(maxSamples)
+    }
+
+    init {
+        require(maxSamples > 0)
+    }
+
+    fun acquire(sampleCount: Int): ShortArray {
+        require(sampleCount in 1..maxSamples)
+        return localBuffer.get() ?: ShortArray(maxSamples).also(localBuffer::set)
+    }
+}
 
 object SoundEngine {
     private const val SAMPLE_RATE = 22050

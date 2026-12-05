@@ -24,7 +24,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ai.mungil.engine.GameShellState
-import com.example.engine.SaveImportGuard
+import ai.mungil.engine.SaveImportGuard
 import ai.mungil.engine.SoundEngine
 import com.example.ui.MainViewModel
 import com.example.ui.screens.GameShellScreen
