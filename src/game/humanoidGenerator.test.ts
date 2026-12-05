@@ -16,7 +16,7 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   const b = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   assert.equal(a.seed, b.seed);
   assert.equal(a.skeleton.bones.length, 29);
-  assert.deepEqual(a.report.animationNames, ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death']);
+  assert.deepEqual(a.report.animationNames, ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Fall', 'Land', 'AttackCombo', 'Dodge', 'Block', 'Interact', 'EmoteWave']);
   assert.equal(validateHumanoidAsset(a).valid, true);
   assert.equal(a.report.normalizedWeightVertices, a.report.vertexCount);
   assert.ok(a.report.triangleCount > 1000);
@@ -84,6 +84,6 @@ test('GLB export round-trips through Three GLTFLoader with skin and all action c
   });
   assert.ok(skinned);
   assert.equal(skinned!.skeleton.bones.length, 29);
-  assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), ['Attack', 'Death', 'HitReact', 'Idle', 'Jump', 'Run', 'Walk'].sort());
+  assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), ['Attack', 'AttackCombo', 'Block', 'Death', 'Dodge', 'EmoteWave', 'Fall', 'HitReact', 'Idle', 'Interact', 'Jump', 'Land', 'Run', 'Start', 'Stop', 'StrafeLeft', 'StrafeRight', 'Turn', 'Walk'].sort());
   asset.dispose();
 });
