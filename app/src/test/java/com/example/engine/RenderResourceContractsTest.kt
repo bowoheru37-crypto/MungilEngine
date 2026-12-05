@@ -135,4 +135,23 @@ class RenderResourceContractsTest {
         assertNotNull(registry.allocate(texture()))
         assertNull(registry.allocate(texture()))
     }
+    @Test fun releaseRequestedAfterContextLossDoesNotStrandLostSlot() {
+        val registry = RenderResourceRegistry(capacity = 1)
+        val old = registry.allocate(texture())!!
+        assertTrue(registry.markReady(old, 1, 55))
+        assertTrue(registry.onContextLost(2))
+        assertEquals(RenderResourceState.LOST, registry.state(old))
+
+        assertTrue(registry.queueRelease(old))
+        assertNull(registry.state(old))
+        assertNull(registry.backendId(old))
+        assertFalse(registry.confirmReleased(old))
+
+        val replacement = registry.allocate(texture())!!
+        assertEquals(old.slot, replacement.slot)
+        assertNotEquals(old.generation, replacement.generation)
+        assertNull(registry.state(old))
+        assertEquals(RenderResourceState.QUEUED, registry.state(replacement))
+    }
+
 }
