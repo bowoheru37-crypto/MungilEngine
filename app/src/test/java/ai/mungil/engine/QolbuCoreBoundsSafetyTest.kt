@@ -56,7 +56,7 @@ class QolbuCoreBoundsSafetyTest {
     fun soaWorldRejectsInvalidCapacity() {
         assertThrows(IllegalArgumentException::class.java) { SoAWorld(0) }
         assertThrows(IllegalArgumentException::class.java) { SoAWorld(65_537) }
-        assertEquals(1, SoAWorld(1).alloc())
+        assertEquals(0, SoAWorld(1).alloc())
     }
 
     @Test
