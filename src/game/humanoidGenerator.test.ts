@@ -61,7 +61,7 @@ test('builds three compatible LOD variants with monotonic triangle budgets', () 
 
 test('auto-rigs a clean static humanoid mesh with bounded nearest-segment weights', () => {
   const sourceAsset = generateHumanoidAsset({ prompt: 'Neutral T-pose source', seed: 17, qualityTier: 'mobile' });
-  const source = new THREE.Mesh(sourceAsset.mesh.geometry.clone(), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  const source = new THREE.Mesh(sourceAsset.mesh.geometry.clone(), (sourceAsset.mesh.material as THREE.Material[]).map((material) => material.clone()));
   const rigged = autoRigHumanoidMesh(source, 'source-character.glb');
   assert.equal(rigged.report.valid, true);
   assert.equal(rigged.report.boneCount, 29);
