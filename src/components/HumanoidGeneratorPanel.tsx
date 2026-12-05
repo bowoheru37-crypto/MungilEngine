@@ -26,6 +26,12 @@ const BODY_OPTIONS: Array<{ value: HumanoidBodyType; label: string }> = [
   { value: 'chibi', label: 'Chibi proportions' },
 ];
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 function safeFilename(prompt: string): string {
   return (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'humanoid-character');
 }
@@ -184,10 +190,10 @@ export const HumanoidGeneratorPanel: React.FC = () => {
       const preferredLevel = qualityTier === 'cinematic' ? 0 : qualityTier === 'hero' ? 1 : 2;
       for (const entry of exported) {
         const filename = `${safeFilename(prompt)}_LOD${entry.level}.glb`;
-        const file = new File([entry.bytes], filename, { type: 'model/gltf-binary' });
+        const file = new File([toArrayBuffer(entry.bytes)], filename, { type: 'model/gltf-binary' });
         const result = await liveAssetBridge.importAndBindFile(file, entry.level === preferredLevel ? slot : 'none');
         if (!result.ok) throw new Error(result.error);
-        const blob = new Blob([entry.bytes], { type: 'model/gltf-binary' });
+        const blob = new Blob([toArrayBuffer(entry.bytes)], { type: 'model/gltf-binary' });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
@@ -214,10 +220,10 @@ export const HumanoidGeneratorPanel: React.FC = () => {
     try {
       const bytes = await exportHumanoidGlb(asset);
       const filename = `${safeFilename(prompt)}.glb`;
-      const file = new File([bytes], filename, { type: 'model/gltf-binary' });
+      const file = new File([toArrayBuffer(bytes)], filename, { type: 'model/gltf-binary' });
       const bound = await liveAssetBridge.importAndBindFile(file, slot);
       if (!bound.ok) throw new Error(bound.error);
-      const blob = new Blob([bytes], { type: 'model/gltf-binary' });
+      const blob = new Blob([toArrayBuffer(bytes)], { type: 'model/gltf-binary' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
