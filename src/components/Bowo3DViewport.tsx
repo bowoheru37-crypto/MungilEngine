@@ -13,6 +13,9 @@ import {
 import { liveAssetBridge } from '../engine/liveAssetBridge';
 import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
 import { FixedStepClock } from '../engine/runtime/core';
+import { createMovementAttackHitbox, movementHitboxIntersectsEnemy } from '../engine/gameplayMovementBridge';
+import { MovementModule } from '../engine/modules';
+import type { EntityRuntimeController, UniversalStateName } from '../engine/modules/movement';
 import type { ArtStyleId } from '../engine/types';
 
 export interface Bowo3DViewportProps {
@@ -54,6 +57,9 @@ const ARENA_RADIUS = 16;
 const _tmpDir = new THREE.Vector3();
 const _tmpCamPos = new THREE.Vector3();
 const _tmpLook = new THREE.Vector3();
+
+const isMovementAttackState = (state: UniversalStateName): boolean =>
+  state.startsWith('attack_') || state.startsWith('skill_') || state === 'aim_shoot';
 
 function createStoneFloorTexture(primary: string, accent: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -282,6 +288,15 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
   if (!audioRef.current) {
     audioRef.current = createMungilAudioBus();
   }
+  const movementEngineRef = useRef<InstanceType<typeof MovementModule.UniversalMovementEngine> | null>(null);
+  if (!movementEngineRef.current) movementEngineRef.current = new MovementModule.UniversalMovementEngine();
+  const movementControllerRef = useRef<EntityRuntimeController | null>(null);
+  if (!movementControllerRef.current) {
+    movementControllerRef.current = MovementModule.createEntityRuntimeController('player', 'action_rpg', {
+      position: [0, 0, 6],
+      yawRad: Math.PI,
+    });
+  }
 
   const simRef = useRef({
     status: (autoStart ? 'playing' : 'title') as SimStatus,
@@ -406,7 +421,25 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     s.playerZ = 6;
     s.invulnTimer = 0;
     s.attackTimer = 0;
+    s.attackCooldown = 0;
     s.dashTimer = 0;
+    s.dashCooldown = 0;
+    s.healCooldown = 0;
+    const controller = movementControllerRef.current;
+    if (controller) {
+      controller.currentState = 'idle';
+      controller.stateElapsedSec = 0;
+      controller.stateDurationSec = 1;
+      controller.comboStep = 0;
+      controller.position = [0, 0, 6];
+      controller.velocity = [0, 0, 0];
+      controller.yawRad = Math.PI;
+      controller.grounded = true;
+      controller.hp = 100;
+      controller.maxHp = 100;
+      controller.stamina = 100;
+      controller.mana = 100;
+    }
     s.needsReset = true;
     s.banner = 'WASD Move · Space/J Slash · K Dash · L Heal';
     audioRef.current?.unlock();
@@ -611,7 +644,8 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     let customNpcLoaded: StandardizedGlbModel | null = null;
     let customPropLoaded: StandardizedGlbModel | null = null;
     let customFloorTex: THREE.Texture | null = null;
-    let heroMixer: THREE.AnimationMixer | null = null;
+    let heroAnimator: InstanceType<typeof MovementModule.ThreeMovementAnimator> | null = null;
+    let heroFallbackAction: THREE.AnimationAction | null = null;
     let npcMixer: THREE.AnimationMixer | null = null;
     let lastHeroChk = '';
     let lastNpcChk = '';
@@ -643,7 +677,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       const hChk = heroSlot?.binding.checksum ?? '';
       if (hChk !== lastHeroChk) {
         lastHeroChk = hChk;
-        heroMixer = null;
+        heroAnimator?.dispose();
+        heroAnimator = null;
+        heroFallbackAction = null;
         while (heroRig.customMount.children.length > 0) {
           heroRig.customMount.remove(heroRig.customMount.children[0]!);
         }
@@ -660,8 +696,11 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             heroRig.customMount.add(loaded.group);
             heroRig.proceduralRoot.visible = false;
             if (loaded.animations.length > 0) {
-              heroMixer = new THREE.AnimationMixer(loaded.group);
-              heroMixer.clipAction(loaded.animations[0]!).play();
+              const mixer = new THREE.AnimationMixer(loaded.group);
+              heroAnimator = new MovementModule.ThreeMovementAnimator(mixer, loaded.animations);
+              if (!heroAnimator.play('idle') && loaded.animations[0]) {
+                heroFallbackAction = mixer.clipAction(loaded.animations[0]).play();
+              }
             }
           } catch {
             heroRig.proceduralRoot.visible = true;
@@ -841,6 +880,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     });
 
     const clock = new FixedStepClock({ stepSec: 1 / 30, maxDeltaSec: 0.1, maxSubsteps: 3 });
+    const movementEngine = movementEngineRef.current!;
+    const playerController = movementControllerRef.current!;
+    const attackHitsThisState = new Set<number>();
+    let activeAttackState: UniversalStateName | null = null;
     const scaler = new DynamicResolutionScaler({
       targetFps: eco30Fps ? 30 : 60,
       minScale: 0.58,
@@ -924,74 +967,103 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           if (keys.has('w') || keys.has('arrowup')) iz -= 1;
           if (keys.has('s') || keys.has('arrowdown')) iz += 1;
 
-          _tmpDir.set(ix, 0, iz);
-          if (_tmpDir.lengthSq() > 1e-4) {
-            _tmpDir.normalize();
-            const speed = s.dashTimer > 0 ? 15.5 : 7.6;
-            s.playerX += _tmpDir.x * speed * dt;
-            s.playerZ += _tmpDir.z * speed * dt;
-            s.playerYaw = Math.atan2(_tmpDir.x, _tmpDir.z);
-          }
+          playerController.hp = s.hp;
+          const wantsDash = actionRef.current.dash && s.dashCooldown <= 0;
+          const movementStep = movementEngine.step(playerController, dt, {
+            moveX: ix,
+            moveZ: iz,
+            attack: actionRef.current.attack && s.attackCooldown <= 0,
+            dodge: wantsDash,
+          });
+          actionRef.current.attack = false;
+          actionRef.current.dash = false;
 
-          // Clamp inside Sanctum plaza radius cleanly
+          s.playerX = playerController.position[0];
+          s.playerZ = playerController.position[2];
+          s.playerYaw = playerController.yawRad;
+
+          // Keep the movement controller and arena bounds in the same authoritative position.
           const distFromCenter = Math.hypot(s.playerX, s.playerZ);
           if (distFromCenter > ARENA_RADIUS - 0.8) {
             const k = (ARENA_RADIUS - 0.8) / distFromCenter;
             s.playerX *= k;
             s.playerZ *= k;
+            playerController.position[0] = s.playerX;
+            playerController.position[2] = s.playerZ;
           }
 
-          if (actionRef.current.dash && s.dashCooldown <= 0) {
-            s.dashTimer = 0.22;
+          if (wantsDash && movementStep.stateChanged && movementStep.state === 'dodge_roll') {
             s.dashCooldown = 1.1;
             s.invulnTimer = Math.max(s.invulnTimer, 0.35);
             audioRef.current?.playDash();
           }
           if (actionRef.current.heal && s.healCooldown <= 0 && s.hp < s.maxHp) {
             s.hp = Math.min(s.maxHp, s.hp + 28);
+            playerController.hp = s.hp;
             s.healCooldown = 4.0;
             audioRef.current?.playHeal();
             s.banner = 'Lantern Pulse +28 HP!';
           }
-          if (actionRef.current.attack && s.attackCooldown <= 0) {
-            s.attackTimer = 0.24;
-            s.attackCooldown = 0.34;
-            if (!audioRef.current?.playCustomSfx()) audioRef.current?.playSlash();
-            const fx = Math.sin(s.playerYaw);
-            const fz = Math.cos(s.playerYaw);
-            let hits = 0;
+          actionRef.current.heal = false;
+
+          if (movementStep.stateChanged) {
+            if (isMovementAttackState(movementStep.state)) {
+              activeAttackState = movementStep.state;
+              attackHitsThisState.clear();
+              s.attackCooldown = 0.34;
+              if (!audioRef.current?.playCustomSfx()) audioRef.current?.playSlash();
+            } else {
+              activeAttackState = null;
+              attackHitsThisState.clear();
+            }
+            if (heroAnimator?.play(movementStep.state)) {
+              heroFallbackAction?.fadeOut(0.12);
+              heroFallbackAction = null;
+            }
+          }
+
+          const attacking = isMovementAttackState(movementStep.state);
+          s.attackTimer = attacking
+            ? Math.max(0, (1 - movementStep.normalizedTime) * playerController.stateDurationSec)
+            : 0;
+          s.dashTimer = movementStep.state === 'dodge_roll'
+            ? Math.max(0, playerController.stateDurationSec - playerController.stateElapsedSec)
+            : 0;
+
+          let attackHits = 0;
+          if (attacking && movementStep.hitboxActive) {
+            if (activeAttackState !== movementStep.state) {
+              activeAttackState = movementStep.state;
+              attackHitsThisState.clear();
+            }
+            const hitbox = createMovementAttackHitbox(s.playerX, s.playerZ, s.playerYaw);
             for (const en of s.enemies) {
-              if (en.hp <= 0) continue;
+              if (en.hp <= 0 || attackHitsThisState.has(en.id)) continue;
+              if (!movementHitboxIntersectsEnemy(hitbox, en.x, en.z, en.radius)) continue;
+              attackHitsThisState.add(en.id);
               const dx = en.x - s.playerX;
               const dz = en.z - s.playerZ;
               const dist = Math.hypot(dx, dz);
-              const forwardDot = dist > 0.01 ? (dx / dist) * fx + (dz / dist) * fz : 1;
-              if (dist <= 3.6 + en.radius && forwardDot > -0.25) {
-                en.hp -= 28;
-                en.hitFlash = 0.18;
-                const push = 4.2;
-                en.x += (dx / Math.max(0.2, dist)) * push * 0.28;
-                en.z += (dz / Math.max(0.2, dist)) * push * 0.28;
-                hits++;
-                if (en.hp <= 0) {
-                  en.group.visible = false;
-                  s.score += en.kind === 'keeper' ? 250 : 100;
-                  s.banner = `${en.kind === 'keeper' ? 'Sanctum Keeper' : 'Sentinel'} defeated!`;
-                }
+              en.hp -= 28;
+              en.hitFlash = 0.18;
+              const push = 4.2;
+              en.x += (dx / Math.max(0.2, dist)) * push * 0.28;
+              en.z += (dz / Math.max(0.2, dist)) * push * 0.28;
+              attackHits += 1;
+              if (en.hp <= 0) {
+                en.group.visible = false;
+                s.score += en.kind === 'keeper' ? 250 : 100;
+                s.banner = `${en.kind === 'keeper' ? 'Sanctum Keeper' : 'Sentinel'} defeated!`;
               }
             }
-            if (hits > 0) {
-              s.shakeTimer = 0.12;
-              audioRef.current?.playHit(hits > 1);
-            }
           }
-          actionRef.current.attack = false;
-          actionRef.current.dash = false;
-          actionRef.current.heal = false;
+          if (attackHits > 0) {
+            s.shakeTimer = 0.12;
+            audioRef.current?.playHit(attackHits > 1);
+          }
 
-          s.attackTimer = Math.max(0, s.attackTimer - dt);
+          const playerIsInvulnerable = movementStep.isInvulnerable || s.invulnTimer > 0;
           s.attackCooldown = Math.max(0, s.attackCooldown - dt);
-          s.dashTimer = Math.max(0, s.dashTimer - dt);
           s.dashCooldown = Math.max(0, s.dashCooldown - dt);
           s.healCooldown = Math.max(0, s.healCooldown - dt);
           s.invulnTimer = Math.max(0, s.invulnTimer - dt);
@@ -1024,10 +1096,16 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             if (dist > en.radius + 1.05) {
               en.x += (dx / dist) * speed * dt;
               en.z += (dz / dist) * speed * dt;
-            } else if (en.attackCooldown <= 0 && s.invulnTimer <= 0) {
+            } else if (en.attackCooldown <= 0 && !playerIsInvulnerable && s.invulnTimer <= 0) {
               const dmg = en.kind === 'keeper' ? 18 : 10;
               s.hp = Math.max(0, s.hp - dmg);
+              playerController.hp = s.hp;
               s.invulnTimer = 0.85;
+              movementEngine.requestState(playerController, s.hp <= 0 ? 'death' : 'stagger_hit', true);
+              if (heroAnimator?.play(s.hp <= 0 ? 'death' : 'stagger_hit')) {
+                heroFallbackAction?.fadeOut(0.12);
+                heroFallbackAction = null;
+              }
               s.shakeTimer = 0.16;
               en.attackCooldown = 1.45;
               audioRef.current?.playHit(true);
@@ -1055,6 +1133,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               s.banner = '3D Sanctum Restored!';
             }
           }
+          heroAnimator?.update(dt);
         });
       }
 
@@ -1063,7 +1142,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       heroRig.group.rotation.y = s.playerYaw;
       heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
       heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
-      heroMixer?.update(frameDeltaSec);
       npcMixer?.update(frameDeltaSec);
 
       // Camera smooth follow with minor shake (frame-rate independent damping)
@@ -1134,6 +1212,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       }
       disposeThreeTree(arenaGroup);
       disposeThreeTree(propMount);
+      heroAnimator?.dispose();
+      heroAnimator = null;
+      heroFallbackAction = null;
       customHeroLoaded?.dispose();
       customNpcLoaded?.dispose();
       customPropLoaded?.dispose();
