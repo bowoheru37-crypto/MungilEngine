@@ -34,38 +34,52 @@ class SoundEngineSafetyTest {
     }
 
     @Test
-    fun audioPoolReleasesExpiredAndExplicitlyReleasedVoices() {
+    fun audioPoolDoesNotExpireOwnedVoicesAndSupportsExplicitRelease() {
         val pool = AudioPool16()
         val first = pool.acquireVoice(1_000L, 100L)
         assertTrue(first >= 0)
         assertEquals(1, pool.activeCount(1_050L))
-        assertEquals(0, pool.activeCount(1_100L))
+        // Deadline is metadata only; an AudioTrack owner must release explicitly.
+        assertEquals(1, pool.activeCount(1_100L))
         val second = pool.acquireVoice(2_000L, 100L)
         assertTrue(second >= 0)
         pool.releaseVoice(second)
+        assertEquals(1, pool.activeCount(2_001L))
+        pool.releaseVoice(first)
         assertEquals(0, pool.activeCount(2_001L))
         assertFalse(pool.active[first])
     }
 
     @Test
-    fun audioPoolClampsVoiceLifetimeAndReusesExpiredSlot() {
+    fun audioPoolClampsDiagnosticLifetimeWithoutReclaimingOwnedSlot() {
         val pool = AudioPool16()
         val first = pool.acquireVoice(10L, Long.MAX_VALUE)
         assertTrue(first >= 0)
+        assertEquals(610L, pool.releaseAtMs[first])
         assertEquals(1, pool.activeCount(609L))
-        assertEquals(0, pool.activeCount(610L))
+        assertEquals(1, pool.activeCount(610L))
+        val otherSlot = pool.acquireVoice(610L, 1L)
+        assertTrue(otherSlot >= 0)
+        assertTrue(otherSlot != first)
+        pool.releaseVoice(otherSlot)
+        assertEquals(1, pool.activeCount(610L))
+        pool.releaseVoice(first)
         val reused = pool.acquireVoice(610L, 1L)
-        assertTrue(reused >= 0) // allocator intentionally rotates across the 16 preallocated slots
-        assertEquals(1, pool.activeCount(629L))
+        assertTrue(reused >= 0)
+        assertEquals(630L, pool.releaseAtMs[reused])
+        pool.releaseVoice(reused)
         assertEquals(0, pool.activeCount(630L))
     }
 
     @Test
-    fun audioPoolSaturatesReleaseTimestampInsteadOfOverflowing() {
+    fun audioPoolSaturatesDiagnosticTimestampWithoutExpiringVoice() {
         val pool = AudioPool16()
         val slot = pool.acquireVoice(Long.MAX_VALUE - 10L, 20L)
         assertTrue(slot >= 0)
+        assertEquals(Long.MAX_VALUE, pool.releaseAtMs[slot])
         assertEquals(1, pool.activeCount(Long.MAX_VALUE - 1L))
+        assertEquals(1, pool.activeCount(Long.MAX_VALUE))
+        pool.releaseVoice(slot)
         assertEquals(0, pool.activeCount(Long.MAX_VALUE))
     }
 
