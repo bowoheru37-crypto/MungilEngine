@@ -8,9 +8,8 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 /**
- * EGL/GLES3 lifecycle host. All driver callbacks run on GLSurfaceView's GL thread.
- * The host owns no scene state; the supplied driver must recreate context-owned
- * resources in onContextCreated after every EGL context recreation.
+ * EGL/GLES3 lifecycle host. Driver callbacks execute on the GLSurfaceView GL thread.
+ * A driver failure is reported once on the main thread so the UI can switch to Canvas.
  */
 interface Gles3FrameDriver {
     fun onContextCreated()
@@ -27,16 +26,20 @@ class Gles3SurfaceView(
     @Volatile private var contextActive = false
     @Volatile private var failed = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
 
     private fun failOnce(error: Throwable) {
         if (failed) return
         failed = true
         contextActive = false
-        try { driver.onContextLost() } catch (_: Exception) { /* best-effort context cleanup */ }
+        try {
+            driver.onContextLost()
+        } catch (_: Exception) {
+            // Best-effort cleanup; the context may already be invalid.
+        }
         mainHandler.post { onFailure?.invoke(error) }
     }
-    private var surfaceWidth = 0
-    private var surfaceHeight = 0
 
     init {
         setEGLContextClientVersion(3)
@@ -48,11 +51,7 @@ class Gles3SurfaceView(
                     driver.onContextCreated()
                     contextActive = true
                     if (surfaceWidth > 0 && surfaceHeight > 0) {
-                        if (!failed) try {
-                    driver.onSurfaceResized(surfaceWidth, surfaceHeight)
-                } catch (failure: Exception) {
-                    failOnce(failure)
-                }
+                        driver.onSurfaceResized(surfaceWidth, surfaceHeight)
                     }
                 } catch (failure: Exception) {
                     failOnce(failure)
@@ -62,11 +61,17 @@ class Gles3SurfaceView(
             override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
                 surfaceWidth = width.coerceAtLeast(1)
                 surfaceHeight = height.coerceAtLeast(1)
-                driver.onSurfaceResized(surfaceWidth, surfaceHeight)
+                if (!contextActive || failed) return
+                try {
+                    driver.onSurfaceResized(surfaceWidth, surfaceHeight)
+                } catch (failure: Exception) {
+                    failOnce(failure)
+                }
             }
 
             override fun onDrawFrame(gl: GL10?) {
-                if (contextActive && !failed) try {
+                if (!contextActive || failed) return
+                try {
                     driver.onDrawFrame()
                 } catch (failure: Exception) {
                     failOnce(failure)
@@ -77,12 +82,17 @@ class Gles3SurfaceView(
     }
 
     override fun onPause() {
-        // Queue this callback before GLSurfaceView pauses its GL thread.
+        // Queue cleanup before GLSurfaceView pauses its GL thread.
         if (contextActive) {
             queueEvent {
                 if (contextActive) {
-                    try { driver.onContextLost() } catch (failure: Exception) { failOnce(failure) }
-                    contextActive = false
+                    try {
+                        driver.onContextLost()
+                    } catch (failure: Exception) {
+                        failOnce(failure)
+                    } finally {
+                        contextActive = false
+                    }
                 }
             }
         }
@@ -91,7 +101,6 @@ class Gles3SurfaceView(
 
     override fun onResume() {
         super.onResume()
-        // EGL may preserve or recreate the context; onSurfaceCreated is the
-        // authoritative recreation callback and always reinitializes the driver.
+        // onSurfaceCreated is authoritative after EGL context recreation.
     }
 }
