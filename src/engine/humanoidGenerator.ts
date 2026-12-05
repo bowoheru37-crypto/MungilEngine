@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { preflightGltf } from './gltfPreflight';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
@@ -537,12 +538,12 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     maxPolyCount
   );
   field.position.set(0, 1.05 * verticalScale, 0);
-  field.scale.set(1.15 * bodyScale.x, 1.15 * verticalScale, 1.25 * bodyScale.z);
+  field.scale.set(1.35 * bodyScale.x, 1.15 * verticalScale, 1.25 * bodyScale.z);
   field.isolation = 80;
   field.reset();
 
   const addBall = (x: number, y: number, z: number, strength: number, color: THREE.Color) => {
-    const fx = clamp01((x / 1.15 + 1) * 0.5);
+    const fx = clamp01((x / 1.35 + 1) * 0.5);
     const fy = clamp01((y + 0.1) / 2.3);
     const fz = clamp01((z / 1.25 + 1) * 0.5);
     field.addBall(fx, fy, fz, strength, 12, color);
@@ -647,9 +648,11 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
   geometry.setIndex(indices);
   for (const group of groups) geometry.addGroup(group.start, group.count, group.material);
-  geometry.computeBoundingSphere();
+  const optimizedGeometry = mergeVertices(geometry, 1e-5);
+  geometry.dispose();
+  optimizedGeometry.computeBoundingSphere();
 
-  const mesh = new THREE.SkinnedMesh(geometry, materials);
+  const mesh = new THREE.SkinnedMesh(optimizedGeometry, materials);
   mesh.name = 'HumanoidBody';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
