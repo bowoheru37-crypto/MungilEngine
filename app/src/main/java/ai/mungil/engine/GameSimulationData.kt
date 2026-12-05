@@ -78,7 +78,9 @@ data class SimEnemy(
     var attackTimer: Float = 1.4f,
     var telegraphTimer: Float = 0f,
     var bossPhase: Int = 1,
-    var koProgress: Float = 0f
+    var koProgress: Float = 0f,
+    var aiCommand: NpcWorldCommandKind3D = NpcWorldCommandKind3D.PATROL,
+    var aiMood: NpcMood3D = NpcMood3D.CALM
 )
 
 data class SimPickup(
