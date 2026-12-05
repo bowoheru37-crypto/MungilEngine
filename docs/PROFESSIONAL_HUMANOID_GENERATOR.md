@@ -11,7 +11,7 @@ The built-in procedural generator is a stylized production base, not a replaceme
 - GLB 2.0 binary with a single skinned body mesh, PBR materials and embedded data.
 - 29 named humanoid joints with a stable root/hips/spine/chest/neck/head, bilateral arm and leg chains, feet, toes and proximal hand digits.
 - Four skinning influences per vertex, finite non-negative weights normalized to 1, valid joint indices.
-- Named clips: Idle, Walk, Run, Jump, Attack, HitReact, Death.
+- Named clips: Idle, Walk, Run, StrafeLeft, StrafeRight, Start, Stop, Turn, Jump, Fall, Land, Attack, AttackCombo, HitReact, Dodge, Block, Interact, Death and EmoteWave.
 - T-pose rest pose, Y-up, +Z forward, character centered at origin, target height approximately 1.85 units.
 - Deterministic prompt + seed output; seed, art family and quality tier recorded in glTF extras.
 - Mobile, Hero and Cinematic geometry tiers; quality tiers control mesh tessellation and are not claims of photorealistic fidelity.
@@ -67,7 +67,7 @@ Godot's SkeletonProfileHumanoid retargeting expects a neutral T-pose, +Z forward
 | Skeleton | Exactly 29 unique bones with expected hierarchy and stable names |
 | Skin | JOINTS_0/WEIGHTS_0, four influences max, finite weights, normalized sums |
 | Bind pose | T-pose, Y-up, +Z forward, centered origin |
-| Animation | All seven required named clips export |
+| Animation | All the required named gameplay clip set export |
 | GLB | glTF 2.0 binary; self-contained buffers; skin and inverse bind matrices |
 | Runtime | GLTFLoader loads the export, finds 29 skin joints and discovers all clips |
 | Auto-rig | Static neutral humanoid GLB accepted; invalid proportions or missing geometry rejected |
