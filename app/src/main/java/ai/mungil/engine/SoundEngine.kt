@@ -32,6 +32,21 @@ data class LevelTrackConfig(
     val perc: List<Int>
 )
 
+internal class PcmScratchBuffer(private val maxSamples: Int) {
+    private val localBuffer = object : ThreadLocal<ShortArray>() {
+        override fun initialValue(): ShortArray = ShortArray(maxSamples)
+    }
+
+    init {
+        require(maxSamples > 0)
+    }
+
+    fun acquire(sampleCount: Int): ShortArray {
+        require(sampleCount in 1..maxSamples)
+        return localBuffer.get() ?: ShortArray(maxSamples).also(localBuffer::set)
+    }
+}
+
 object SoundEngine {
     private const val SAMPLE_RATE = 22050
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
