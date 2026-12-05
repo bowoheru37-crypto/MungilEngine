@@ -8,6 +8,60 @@ import kotlin.math.PI
 
 class Math3DTest {
     @Test
+    fun vectorNormalizationHandlesExtremeFiniteComponents() {
+        val vector = Vec3f(Float.MAX_VALUE, Float.MAX_VALUE, 0f).normalize()
+        assertTrue(vector.isFinite())
+        assertEquals(1f, vector.lengthSquared(), 1e-5f)
+    }
+
+    @Test
+    fun quaternionAxisAngleHandlesExtremeFiniteAxis() {
+        val quaternion = Quaternionf().setAxisAngle(
+            Vec3f(Float.MAX_VALUE, 0f, 0f),
+            (PI / 2.0).toFloat()
+        )
+        assertTrue(quaternion.isFinite())
+        assertEquals(1f, quaternion.x * quaternion.x + quaternion.y * quaternion.y +
+            quaternion.z * quaternion.z + quaternion.w * quaternion.w, 1e-5f)
+    }
+
+    @Test
+    fun perspectiveFailureLeavesOutputUnchanged() {
+        val matrix = Mat4f()
+        matrix.values[12] = 17f
+        val before = matrix.values.copyOf()
+        assertFalse(Mat4f.perspective(
+            matrix, 1f, 1f, Float.MAX_VALUE * 0.75f, Float.MAX_VALUE
+        ))
+        assertTrue(before.contentEquals(matrix.values))
+    }
+
+    @Test
+    fun transformPointFailureDoesNotCorruptOutput() {
+        val matrix = Mat4f()
+        matrix.values[0] = Float.MAX_VALUE
+        val out = Vec3f(7f, 8f, 9f)
+        assertFalse(Mat4f.transformPoint(matrix, Vec3f(2f, 1f, 1f), out))
+        assertEquals(7f, out.x, 0f)
+        assertEquals(8f, out.y, 0f)
+        assertEquals(9f, out.z, 0f)
+    }
+
+    @Test
+    fun transformMatrixOverflowLeavesOutputUnchanged() {
+        val matrix = Mat4f()
+        matrix.values[12] = 23f
+        val before = matrix.values.copyOf()
+        assertFalse(Mat4f.fromTransform(
+            matrix,
+            Vec3f(),
+            Quaternionf(),
+            Vec3f(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
+        ))
+        assertTrue(before.contentEquals(matrix.values))
+    }
+
+    @Test
     fun vectorCrossProductIsOrthogonal() {
         val out = Vec3f()
         Vec3f.cross(Vec3f(1f, 0f, 0f), Vec3f(0f, 1f, 0f), out)
