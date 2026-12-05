@@ -1128,6 +1128,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
                 aiStep.state === 'attack' ? (en.kind === 'keeper' || en.kind === 'charger' ? 'attack_heavy' : 'attack_light_1') :
                 aiStep.state === 'stagger' ? 'stagger_hit' :
                 aiStep.state === 'dead' ? 'death' :
+                aiStep.state === 'flee' ? 'behavior_flee' :
                 aiStep.state === 'chase' ? 'behavior_chase' : 'idle';
               movementEngine.requestState(en.controller, animationState, true);
               if (en.kind === 'keeper' && npcAnimator?.play(animationState)) {
