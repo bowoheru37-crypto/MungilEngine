@@ -44,6 +44,9 @@ fun validateMoveBounds(
     nextX: Float,
     nextY: Float
 ): Triple<Float, Float, Boolean> {
+    val previousValid = prevX.isFinite() && prevY.isFinite() &&
+        prevX in QolbuConstants.WORLD_MIN_X..QolbuConstants.WORLD_MAX_X &&
+        prevY in QolbuConstants.WORLD_MIN_Y..QolbuConstants.WORLD_MAX_Y
     val safePrevX = if (prevX.isFinite()) prevX.coerceIn(QolbuConstants.WORLD_MIN_X, QolbuConstants.WORLD_MAX_X) else 0f
     val safePrevY = if (prevY.isFinite()) prevY.coerceIn(QolbuConstants.WORLD_MIN_Y, QolbuConstants.WORLD_MAX_Y) else 0f
     if (!nextX.isFinite() || !nextY.isFinite()) return Triple(safePrevX, safePrevY, false)
@@ -58,7 +61,7 @@ fun validateMoveBounds(
         val scale = QolbuConstants.MAX_TELEPORT_DELTA_PX / dist
         Triple(safePrevX + dx * scale, safePrevY + dy * scale, false)
     } else {
-        Triple(clampedX, clampedY, clampedX == nextX && clampedY == nextY)
+        Triple(clampedX, clampedY, previousValid && clampedX == nextX && clampedY == nextY)
     }
 }
 
