@@ -35,8 +35,8 @@ export function createEntityRuntimeController(entityId:string,genre:GameGenrePre
 }
 export class UniversalMovementEngine {
  requestState(c:EntityRuntimeController,next:UniversalStateName,force=false):boolean{
-  if(!valid(c)||!Object.hasOwn(UNIVERSAL_STATE_TABLE,next)||(c.hp<=0&&next!=='death')||(c.currentState==='death'&&next!=='death'))return false; const cur=UNIVERSAL_STATE_TABLE[c.currentState],n=UNIVERSAL_STATE_TABLE[next]; if(c.currentState===next&&n.loop)return true; if(!force&&!cur.canInterrupt&&next!=='dodge_roll'&&next!=='dash_step'&&c.currentState!==next)return false;
-  c.currentState=next;c.stateElapsedSec=0;c.stateDurationSec=n.durationSec; if(next==='attack_light_1')c.comboStep=1;else if(next==='attack_light_2')c.comboStep=2;else if(next==='attack_light_3'||!COMBOS.includes(next))c.comboStep=0;return true;
+  if(!valid(c)||!Object.hasOwn(UNIVERSAL_STATE_TABLE,next)||(c.hp<=0&&next!=='death')||(c.currentState==='death'&&next!=='death'))return false; const cur=UNIVERSAL_STATE_TABLE[c.currentState],n=UNIVERSAL_STATE_TABLE[next]; if(c.currentState===next&&n.loop)return true; if(c.stamina<(n.staminaCost??0)||c.mana<(n.manaCost??0))return false; if(!force&&!cur.canInterrupt&&next!=='dodge_roll'&&next!=='dash_step'&&c.currentState!==next)return false;
+  c.currentState=next;c.stateElapsedSec=0;c.stateDurationSec=n.durationSec;c.stamina=clamp(c.stamina-(n.staminaCost??0),0,100);c.mana=clamp(c.mana-(n.manaCost??0),0,100); if(next==='attack_light_1')c.comboStep=1;else if(next==='attack_light_2')c.comboStep=2;else if(next==='attack_light_3'||!COMBOS.includes(next))c.comboStep=0;return true;
  }
  step(c:EntityRuntimeController,dt:number,input:MovementInput):MovementStepResult{
   if(!valid(c))throw new TypeError('Invalid entity runtime controller'); if(!Number.isFinite(dt)||dt<0)throw new RangeError('dt must be finite and non-negative'); const d=Math.min(dt,MOVEMENT_MAX_STEP_SEC),start=c.currentState;
@@ -56,7 +56,6 @@ export class UniversalMovementEngine {
    else if(input.block)acted=this.requestState(c,'block_guard');
    else if(input.jump&&c.grounded){acted=this.requestState(c,'jump_start');if(acted){c.velocity[1]=MOVEMENT_JUMP_SPEED;c.grounded=false;}}
   }
-  if(acted){const a=UNIVERSAL_STATE_TABLE[c.currentState];c.stamina=clamp(c.stamina-(a.staminaCost??0),0,100);c.mana=clamp(c.mana-(a.manaCost??0),0,100);}
   cfg=UNIVERSAL_STATE_TABLE[c.currentState]; if(!acted&&c.currentState!=='death'&&cfg.canInterrupt&&c.grounded){if(mag>.05){const n:UniversalStateName=c.genre==='racing_vehicle'?'vehicle_drive':input.crouch?'crouch_walk':input.sprint?'sprint':mag>.65?'run':'walk';if(LOCOMOTION.has(c.currentState)||cfg.canInterrupt)this.requestState(c,n);}else if(LOCOMOTION.has(c.currentState))this.requestState(c,'idle');}
   cfg=UNIVERSAL_STATE_TABLE[c.currentState];if(mag>.05)c.yawRad=Math.atan2(dx,dz);const speed=cfg.movementMode==='none'?0:cfg.movementMode==='forward'?MOVEMENT_BASE_SPEED*cfg.speedMultiplier:mag>.05?MOVEMENT_BASE_SPEED*cfg.speedMultiplier*mag:0;c.velocity[0]=Math.sin(c.yawRad)*speed;c.velocity[2]=Math.cos(c.yawRad)*speed;
   if(!c.grounded){c.velocity[1]-=MOVEMENT_GRAVITY*d;if(c.currentState==='jump_start'&&c.velocity[1]<=0)this.requestState(c,'fall_loop',true);}c.position[0]+=c.velocity[0]*d;c.position[1]+=c.velocity[1]*d;c.position[2]+=c.velocity[2]*d;
