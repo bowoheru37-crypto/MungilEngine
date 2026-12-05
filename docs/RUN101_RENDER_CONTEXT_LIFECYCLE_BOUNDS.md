@@ -14,8 +14,9 @@ The renderer resource registry had four control-plane defects or gaps:
 - Context loss invalidates `READY` and `QUEUED` resources into `LOST`, clearing backend IDs and preserving descriptors for restoration.
 - Upload failure completion now requires the expected context generation. Old-context callbacks cannot mutate a new-context upload.
 - Context loss finalizes `RELEASE_QUEUED` resources: their context-owned backend IDs are invalidated, descriptors are cleared, slot generation advances, and stale handles stop resolving.
+- A later release request against a resource already in `LOST` now finalizes immediately; it cannot wait for a delete callback from a context that no longer exists.
 - Viewport validation checks origin and extent together using subtraction after dimension validation, avoiding integer-addition overflow.
-- Regression tests cover stale failure callbacks, release completion during context loss, stale handle invalidation, pending upload recovery, and viewport boundaries.
+- Regression tests cover stale failure callbacks, release completion during context loss, release requested after context loss, stale handle invalidation, pending upload recovery, and viewport boundaries.
 
 ## Lifecycle contract
 
