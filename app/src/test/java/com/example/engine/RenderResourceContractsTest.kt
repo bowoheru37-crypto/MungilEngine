@@ -67,10 +67,36 @@ class RenderResourceContractsTest {
         assertTrue(registry.markReady(pending, 2, 100))
     }
 
+    @Test fun staleFailureCallbackCannotFailResourceRequeuedOnNewContext() {
+        val registry = RenderResourceRegistry(capacity = 1)
+        val pending = registry.allocate(texture(128))!!
+        assertTrue(registry.onContextLost(2))
+        assertEquals(1, registry.requeueLost(128))
+        assertFalse(registry.markFailed(pending, 1))
+        assertEquals(RenderResourceState.QUEUED, registry.state(pending))
+        assertTrue(registry.markFailed(pending, 2))
+        assertEquals(RenderResourceState.FAILED, registry.state(pending))
+    }
+
+    @Test fun releaseQueuedResourceIsFinalizedWhenItsContextIsLost() {
+        val registry = RenderResourceRegistry(capacity = 1)
+        val ready = registry.allocate(texture())!!
+        assertTrue(registry.markReady(ready, 1, 77))
+        assertTrue(registry.queueRelease(ready))
+        assertTrue(registry.onContextLost(2))
+        assertEquals(RenderResourceState.RELEASED, registry.state(ready).let { null })
+        assertNull(registry.backendId(ready))
+        assertFalse(registry.confirmReleased(ready))
+        val replacement = registry.allocate(texture())!!
+        assertEquals(ready.slot, replacement.slot)
+        assertNotEquals(ready.generation, replacement.generation)
+        assertEquals(RenderResourceState.QUEUED, registry.state(replacement))
+    }
+
     @Test fun failedCreationMustBeReleasedBeforeSlotReuse() {
         val registry = RenderResourceRegistry(capacity = 1)
         val failed = registry.allocate(texture())!!
-        assertTrue(registry.markFailed(failed))
+        assertTrue(registry.markFailed(failed, 1))
         assertNull(registry.allocate(texture()))
         assertTrue(registry.queueRelease(failed))
         assertTrue(registry.confirmReleased(failed))
