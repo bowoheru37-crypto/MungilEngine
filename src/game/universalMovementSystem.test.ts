@@ -17,3 +17,5 @@ test('animator does not guess when the requested clip is absent',()=>{const a=ne
 test('death remains terminal after its non-looping clip duration',()=>{const c=idle();c.hp=0;engine.step(c,1/60,none);for(let i=0;i<100;i++)engine.step(c,1/60,none);assert.equal(c.currentState,'death');assert.equal(engine.requestState(c,'idle',true),false);});
 
 test('stagger and knockdown apply backward reaction impulses',()=>{const c=idle();engine.requestState(c,'stagger_hit',true);engine.step(c,.05,none);assert.ok(c.position[2]<0);});
+
+test('locked attacks retain configured forward root motion without stick input',()=>{const c=idle();engine.step(c,1/60,{...none,attack:true});assert.ok(c.position[2]>0);});
