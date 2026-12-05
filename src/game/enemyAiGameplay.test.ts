@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createEnemyAiAgent, stepEnemyAi, damageEnemyAi } from '../engine/enemyAiSystem';
 import { UniversalMovementEngine, createEntityRuntimeController } from '../engine/universalMovementSystem';
 
-function simulate(role: 'swarmer' | 'charger' | 'keeper', frames: number) {
+function simulate(role: 'swarmer' | 'charger' | 'keeper' | 'guard' | 'companion', frames: number) {
   const ai = createEnemyAiAgent('integration-' + role, role, 60, 60);
   const movement = new UniversalMovementEngine();
   const controller = createEntityRuntimeController('integration-' + role, 'action_rpg');
@@ -48,7 +48,7 @@ function simulate(role: 'swarmer' | 'charger' | 'keeper', frames: number) {
 }
 
 test('AI decisions and UniversalMovementEngine locomotion integrate for every arena role', () => {
-  for (const role of ['swarmer', 'charger', 'keeper'] as const) {
+  for (const role of ['swarmer', 'charger', 'keeper', 'guard', 'companion'] as const) {
     const result = simulate(role, 600);
     assert.ok(result.telegraphs > 0, role + ' should telegraph attacks');
     assert.ok(result.attacks > 0, role + ' should enter attack state');
