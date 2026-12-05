@@ -66,6 +66,36 @@ class BoundedAssetStreamingWorkerPoolTest {
     }
 
     @Test
+    fun fatalWorkerErrorReleasesReservationWithoutPublishingStalePayload() {
+        val queue = BoundedAssetStreamingQueue(maxPending = 2, maxInFlight = 1, maxReservedBytes = 64, maxSingleAssetBytes = 32)
+        val started = CountDownLatch(1)
+        val callback = CountDownLatch(1)
+        val workers = BoundedAssetStreamingWorkerPool(
+            queue,
+            AssetStreamReader { _, _ ->
+                started.countDown()
+                throw AssertionError("synthetic fatal worker failure")
+            },
+            AssetStreamResultListener { callback.countDown() },
+            workerCount = 1
+        )
+        try {
+            assertTrue(queue.enqueue(AssetStreamRequest("mesh/fatal", 1L, 8L, 0, 0)))
+            assertEquals(1, workers.pump())
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (queue.inFlightCount != 0 && System.nanoTime() < deadline) {
+                Thread.yield()
+            }
+            assertEquals(0, queue.inFlightCount)
+            assertEquals(0L, queue.bytesReserved)
+            assertFalse(callback.await(100, TimeUnit.MILLISECONDS))
+        } finally {
+            workers.close()
+        }
+    }
+
+    @Test
     fun cancelledWorkerCannotPublishStaleResult() {
         val queue = BoundedAssetStreamingQueue(maxPending = 2, maxInFlight = 1, maxReservedBytes = 64, maxSingleAssetBytes = 32)
         val started = CountDownLatch(1)
