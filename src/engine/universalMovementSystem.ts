@@ -35,14 +35,14 @@ export function createEntityRuntimeController(entityId:string,genre:GameGenrePre
 }
 export class UniversalMovementEngine {
  requestState(c:EntityRuntimeController,next:UniversalStateName,force=false):boolean{
-  if(!valid(c)||!Object.hasOwn(UNIVERSAL_STATE_TABLE,next)||(c.hp<=0&&next!=='death'))return false; const cur=UNIVERSAL_STATE_TABLE[c.currentState],n=UNIVERSAL_STATE_TABLE[next]; if(c.currentState===next&&n.loop)return true; if(!force&&!cur.canInterrupt&&next!=='dodge_roll'&&next!=='dash_step'&&c.currentState!==next)return false;
+  if(!valid(c)||!Object.hasOwn(UNIVERSAL_STATE_TABLE,next)||(c.hp<=0&&next!=='death')||(c.currentState==='death'&&next!=='death'))return false; const cur=UNIVERSAL_STATE_TABLE[c.currentState],n=UNIVERSAL_STATE_TABLE[next]; if(c.currentState===next&&n.loop)return true; if(!force&&!cur.canInterrupt&&next!=='dodge_roll'&&next!=='dash_step'&&c.currentState!==next)return false;
   c.currentState=next;c.stateElapsedSec=0;c.stateDurationSec=n.durationSec; if(next==='attack_light_1')c.comboStep=1;else if(next==='attack_light_2')c.comboStep=2;else if(next==='attack_light_3'||!COMBOS.includes(next))c.comboStep=0;return true;
  }
  step(c:EntityRuntimeController,dt:number,input:MovementInput):MovementStepResult{
   if(!valid(c))throw new TypeError('Invalid entity runtime controller'); if(!Number.isFinite(dt)||dt<0)throw new RangeError('dt must be finite and non-negative'); const d=Math.min(dt,MOVEMENT_MAX_STEP_SEC),start=c.currentState;
   const x=Number.isFinite(input.moveX)?input.moveX:0,z=Number.isFinite(input.moveZ)?input.moveZ:0,raw=Math.hypot(x,z),mag=Math.min(1,raw),dx=raw>1e-8?x/raw:0,dz=raw>1e-8?z/raw:0;
   let cfg=UNIVERSAL_STATE_TABLE[c.currentState]; c.stateElapsedSec+=d; let t=cfg.loop?(c.stateElapsedSec/cfg.durationSec)%1:clamp(c.stateElapsedSec/cfg.durationSec,0,1);
-  if(!cfg.loop&&t>=1){const old=c.currentState;this.requestState(c,cfg.nextStateOnFinish??'idle',true);if(COMBOS.includes(old))c.comboStep=0;cfg=UNIVERSAL_STATE_TABLE[c.currentState];t=0;}
+  if(!cfg.loop&&t>=1){const old=c.currentState;if(old==='death'){c.stateElapsedSec=cfg.durationSec;t=1;}else{this.requestState(c,cfg.nextStateOnFinish??'idle',true);if(COMBOS.includes(old))c.comboStep=0;cfg=UNIVERSAL_STATE_TABLE[c.currentState];t=0;}}
   if(c.hp<=0&&c.currentState!=='death')this.requestState(c,'death',true);
   let acted=false;
   if(c.currentState!=='death'){
