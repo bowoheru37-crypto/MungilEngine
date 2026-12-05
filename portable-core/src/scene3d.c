@@ -187,9 +187,12 @@ MungilStatus mungil_scene3d_update_world(MungilScene3D *scene) {
             node = &scene->nodes[cursor];
             if (!node->active) return MUNGIL_ERR_NOT_FOUND;
             if (is_root_parent(node->parent)) break;
-            node = resolve_node_const(scene, node->parent);
-            if (!node) return MUNGIL_ERR_NOT_FOUND;
-            cursor = node->parent.slot;
+            {
+                uint32_t parent_slot = node->parent.slot;
+                node = resolve_node_const(scene, node->parent);
+                if (!node) return MUNGIL_ERR_NOT_FOUND;
+                cursor = parent_slot;
+            }
         }
 
         while (path_count > 0u) {
