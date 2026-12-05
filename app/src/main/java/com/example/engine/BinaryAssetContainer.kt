@@ -8,7 +8,8 @@ enum class BinaryAssetType(val wireId: Int) {
     MATERIAL(3),
     AUDIO(4),
     ANIMATION(5),
-    SCENE(6);
+    SCENE(6),
+    BYTECODE(7);
 
     companion object {
         fun fromWireId(id: Int): BinaryAssetType? = when (id) {
@@ -18,6 +19,7 @@ enum class BinaryAssetType(val wireId: Int) {
             4 -> AUDIO
             5 -> ANIMATION
             6 -> SCENE
+            7 -> BYTECODE
             else -> null
         }
     }
