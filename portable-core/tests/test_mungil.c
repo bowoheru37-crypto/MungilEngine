@@ -278,4 +278,75 @@ static void math3d_contracts(void) {
     assert(mungil_vec3_add(NULL,&a,&out)==MUNGIL_ERR_ARGUMENT);
 }
 
-int main(void){math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+
+static void math3d_numeric_properties(void) {
+    const float tiny=nextafterf(0.0f,1.0f);
+    MungilVec3 tiny_vec={tiny,0.0f,0.0f}, normalized={7.0f,8.0f,9.0f};
+    MungilQuat tiny_quat={0.0f,tiny,0.0f,0.0f}, normalized_quat;
+    MungilQuat identity_quat={0.0f,0.0f,0.0f,1.0f};
+    const float half_sqrt=0.7071067811865475f;
+    MungilQuat rot_z={0.0f,0.0f,half_sqrt,half_sqrt};
+    MungilQuat rot_x={half_sqrt,0.0f,0.0f,half_sqrt};
+    MungilQuat zx,xz;
+    MungilMat4 transform,identity,in_place,before;
+    MungilVec3 translation={0.0f,0.0f,0.0f},scale={1.0f,1.0f,1.0f};
+    MungilAabb3 a,b;
+    unsigned i;
+
+    assert(tiny>0.0f);
+    assert(mungil_vec3_normalize(&tiny_vec,&normalized)==MUNGIL_OK);
+    assert(normalized.x==1.0f&&normalized.y==0.0f&&normalized.z==0.0f);
+    assert(mungil_quat_normalize(&tiny_quat,&normalized_quat)==MUNGIL_OK);
+    assert(normalized_quat.x==0.0f&&normalized_quat.y==1.0f&&
+           normalized_quat.z==0.0f&&normalized_quat.w==0.0f);
+
+    assert(mungil_quat_multiply(&identity_quat,&rot_z,&zx)==MUNGIL_OK);
+    assert(fabsf(zx.z-rot_z.z)<1e-6f&&fabsf(zx.w-rot_z.w)<1e-6f);
+    assert(mungil_quat_multiply(&rot_z,&rot_x,&zx)==MUNGIL_OK);
+    assert(mungil_quat_multiply(&rot_x,&rot_z,&xz)==MUNGIL_OK);
+    assert(fabsf(zx.x-xz.x)>0.1f||fabsf(zx.y-xz.y)>0.1f||
+           fabsf(zx.z-xz.z)>0.1f);
+
+    assert(mungil_mat4_from_transform(&translation,&rot_z,&scale,&transform)==MUNGIL_OK);
+    assert(fabsf(transform.m[0])<1e-6f);
+    assert(fabsf(transform.m[1]-1.0f)<1e-6f);
+    assert(fabsf(transform.m[4]+1.0f)<1e-6f);
+    assert(fabsf(transform.m[5])<1e-6f);
+
+    assert(mungil_mat4_identity(&identity)==MUNGIL_OK);
+    in_place=transform;
+    assert(mungil_mat4_multiply(&identity,&in_place,&in_place)==MUNGIL_OK);
+    assert(memcmp(&in_place,&transform,sizeof(transform))==0);
+
+    before=transform;
+    {
+        MungilMat4 invalid=identity;
+        invalid.m[5]=NAN;
+        assert(mungil_mat4_multiply(&invalid,&transform,&transform)==MUNGIL_ERR_RANGE);
+        assert(memcmp(&transform,&before,sizeof(transform))==0);
+    }
+    {
+        MungilQuat zero={0.0f,0.0f,0.0f,0.0f};
+        assert(mungil_mat4_from_transform(&translation,&zero,&scale,&transform)==MUNGIL_ERR_RANGE);
+        assert(memcmp(&transform,&before,sizeof(transform))==0);
+    }
+
+    for(i=0;i<2000u;++i) {
+        uint8_t ab=0u,ba=0u;
+        int32_t ax=random_coord(),ay=random_coord(),az=random_coord();
+        int32_t bx=random_coord(),by=random_coord(),bz=random_coord();
+        a.min.x=(float)ax;a.min.y=(float)ay;a.min.z=(float)az;
+        a.max.x=a.min.x+(float)(next_random()%501u);
+        a.max.y=a.min.y+(float)(next_random()%501u);
+        a.max.z=a.min.z+(float)(next_random()%501u);
+        b.min.x=(float)bx;b.min.y=(float)by;b.min.z=(float)bz;
+        b.max.x=b.min.x+(float)(next_random()%501u);
+        b.max.y=b.min.y+(float)(next_random()%501u);
+        b.max.z=b.min.z+(float)(next_random()%501u);
+        assert(mungil_aabb3_overlaps(&a,&b,&ab)==MUNGIL_OK);
+        assert(mungil_aabb3_overlaps(&b,&a,&ba)==MUNGIL_OK);
+        assert(ab==ba);
+    }
+}
+
+int main(void){math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
