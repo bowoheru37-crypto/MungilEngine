@@ -536,15 +536,15 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     true,
     maxPolyCount
   );
-  field.position.set(0, 1.1 * verticalScale, 0);
-  field.scale.set(1.15 * bodyScale.x, 1.1 * verticalScale, 0.4 * bodyScale.z);
+  field.position.set(0, 1.05 * verticalScale, 0);
+  field.scale.set(1.15 * bodyScale.x, 1.15 * verticalScale, 1.25 * bodyScale.z);
   field.isolation = 80;
   field.reset();
 
   const addBall = (x: number, y: number, z: number, strength: number, color: THREE.Color) => {
     const fx = clamp01((x / 1.15 + 1) * 0.5);
-    const fy = clamp01(y / 2.2);
-    const fz = clamp01((z / 0.4 + 1) * 0.5);
+    const fy = clamp01((y + 0.1) / 2.3);
+    const fz = clamp01((z / 1.25 + 1) * 0.5);
     field.addBall(fx, fy, fz, strength, 12, color);
   };
   const skinColor = palette.skin;
