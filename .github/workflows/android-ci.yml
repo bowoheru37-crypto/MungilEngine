@@ -70,7 +70,7 @@ jobs:
           {
             echo "### APK sizes (compressed, per variant)"
             for f in "${apks[@]}"; do
-              printf -- "- %s: %s bytes\\n" "$f" "$(stat -c %s "$f")"
+              printf -- "- %s: %s bytes\n" "$f" "$(stat -c %s "$f")"
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
