@@ -1132,8 +1132,8 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               audioRef.current?.playEnd(true);
               s.banner = '3D Sanctum Restored!';
             }
-          heroAnimator?.update(dt);
           }
+          heroAnimator?.update(dt);
         });
       }
 
