@@ -93,7 +93,8 @@ class Gles3SnapshotSceneRenderer(
         require(width > 0 && height > 0)
         viewportWidth = width
         viewportHeight = height
-        backend?.resize(width, height)
+        // Gles3RuntimeDriver owns the GLES viewport resize. This adapter only
+        // updates projection dimensions, avoiding a duplicate glViewport call.
     }
 
     override fun onDrawFrame() {
