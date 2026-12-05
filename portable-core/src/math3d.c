@@ -221,7 +221,6 @@ MungilStatus mungil_ray3_intersect_triangle(
     double determinant, inverse, u, v, t;
     double dx, dy, dz;
     float distance_f, u_f, v_f;
-    unsigned i;
     if (!ray || !a || !b || !c || !out_hit || !out_distance || !out_u || !out_v)
         return MUNGIL_ERR_ARGUMENT;
     if (!finite_ray3(ray) || !finite3(a) || !finite3(b) || !finite3(c)) return MUNGIL_ERR_RANGE;
@@ -253,7 +252,6 @@ MungilStatus mungil_ray3_intersect_triangle(
     }
     if (!to_float(t,&distance_f) || !to_float(u,&u_f) || !to_float(v,&v_f))
         return MUNGIL_ERR_RANGE;
-    for (i=0u;i<3u;++i) { (void)i; }
     *out_hit=1u; *out_distance=distance_f; *out_u=u_f; *out_v=v_f;
     return MUNGIL_OK;
 }
