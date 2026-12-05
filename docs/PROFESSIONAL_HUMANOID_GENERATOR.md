@@ -11,7 +11,7 @@ The built-in procedural generator is a stylized production base, not a replaceme
 - GLB 2.0 binary with a single skinned body mesh, PBR materials and embedded data.
 - 29 named humanoid joints with a stable root/hips/spine/chest/neck/head, bilateral arm and leg chains, feet, toes and proximal hand digits.
 - Four skinning influences per vertex, finite non-negative weights normalized to 1, valid joint indices.
-- Named clips: Idle, Walk, Run, StrafeLeft, StrafeRight, Start, Stop, Turn, Jump, Fall, Land, Attack, AttackCombo, HitReact, Dodge, Block, Interact, Death and EmoteWave.
+- Named clips: Idle, Walk, Run, StrafeLeft, StrafeRight, Start, Stop, Turn, Jump, Fall, Land, Attack, AttackCombo, HitReact, Dodge, Block, Interact, Death and EmoteWave. Imported clips can be retargeted and appended under a Retargeted_ prefix.
 - T-pose rest pose, Y-up, +Z forward, character centered at origin, target height approximately 1.85 units.
 - Deterministic prompt + seed output; seed, art family and quality tier recorded in glTF extras.
 - Mobile, Hero and Cinematic geometry tiers; quality tiers control mesh tessellation and are not claims of photorealistic fidelity.
@@ -57,6 +57,7 @@ Godot's SkeletonProfileHumanoid retargeting expects a neutral T-pose, +Z forward
 - Three.js GLTFExporter — GLB binary export, skinned meshes, animations: https://threejs.org/docs/pages/GLTFExporter.html
 - Three.js SkinnedMesh — binding and skinning API: https://threejs.org/docs/pages/SkinnedMesh.html
 - Three.js Skeleton — bones and inverse bind matrices: https://threejs.org/docs/pages/Skeleton.html
+- Three.js SkeletonUtils.retargetClip — humanoid animation retargeting between compatible skeletons: https://threejs.org/docs/pages/module-SkeletonUtils.html
 - Blender Armature modifier — bone-driven mesh deformation: https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/armature.html
 - Blender vertex weights — normalized deform groups and influence weights: https://docs.blender.org/manual/en/latest/modeling/meshes/properties/vertex_groups/vertex_weights.html
 - Blender retopology — deformation-aware edge flow; generic voxel remesh is not final character topology: https://docs.blender.org/manual/en/latest/modeling/meshes/retopology.html
