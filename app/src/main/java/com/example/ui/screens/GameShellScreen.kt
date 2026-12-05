@@ -72,11 +72,16 @@ fun GameShellScreen(
     val glesScene = remember(snapshotBuffer, worldWidth, worldHeight) {
         Gles3SnapshotSceneRenderer(snapshotBuffer, worldWidth, worldHeight)
     }
+    var glesAvailable by remember(glesScene) { mutableStateOf(true) }
     val glesSurface = remember(context, glesScene) {
-        Gles3SurfaceView(context, Gles3RuntimeDriver(glesScene))
+        Gles3SurfaceView(
+            context = context,
+            driver = Gles3RuntimeDriver(glesScene),
+            onFailure = { glesAvailable = false }
+        )
     }
 
-    DisposableEffect(glesSurface, lifecycleOwner, state.shellState) {
+    DisposableEffect(glesSurface, lifecycleOwner, state.shellState, glesAvailable) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> if (state.shellState == GameShellState.PLAYING) glesSurface.onResume()
@@ -191,12 +196,32 @@ fun GameShellScreen(
             .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        // GLES3 is the active gameplay world renderer. Simulation remains on the
-        // Compose/main owner; only bounded immutable snapshots cross to the GL thread.
-        AndroidView(
-            factory = { glesSurface },
-            modifier = Modifier.fillMaxSize().testTag("game_stage_gles")
-        )
+        // GLES3 is preferred. Any EGL/driver failure switches the world layer
+        // back to the complete Compose renderer without removing HUD or controls.
+        if (glesAvailable) {
+            AndroidView(
+                factory = { glesSurface },
+                modifier = Modifier.fillMaxSize().testTag("game_stage_gles")
+            )
+        } else {
+            Canvas(
+                modifier = Modifier.fillMaxSize().testTag("game_stage_canvas_fallback")
+            ) {
+                @Suppress("UNUSED_EXPRESSION")
+                frameTick
+                GameCanvasRenderers.drawGameWorld(
+                    scope = this,
+                    world = viewModel.activeWorld,
+                    style = style,
+                    renderMode = state.renderMode,
+                    weather = state.weather,
+                    physicsDebug = state.physicsDebug,
+                    overrides = state.styleOverrides,
+                    hybridMode = state.hybridMode,
+                    perspective = state.perspectiveConnector
+                )
+            }
+        }
 
         // Top Compact HUD
         if (state.shellState == GameShellState.PLAYING || state.shellState == GameShellState.PAUSED) {
