@@ -577,7 +577,9 @@ object QolbuCore {
     ) {
         if (!targetAngle.isFinite() || !vx.isFinite() || !dt.isFinite() ||
             !spring.angle1.isFinite() || !spring.vel1.isFinite() ||
-            !spring.angle2.isFinite() || !spring.vel2.isFinite()) {
+            !spring.angle2.isFinite() || !spring.vel2.isFinite() ||
+            abs(spring.angle1) > 20f || abs(spring.angle2) > 20f ||
+            abs(spring.vel1) > 1_000f || abs(spring.vel2) > 1_000f) {
             spring.angle1 = 0f
             spring.vel1 = 0f
             spring.angle2 = 0f
