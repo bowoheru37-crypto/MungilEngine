@@ -1,6 +1,8 @@
 package com.example.engine
 
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -38,10 +40,18 @@ class Vec3f(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f) {
     fun lengthSquared(): Float = x * x + y * y + z * z
 
     fun normalize(epsilon: Float = 1e-8f): Vec3f {
-        val lengthSquared = lengthSquared()
-        if (!lengthSquared.isFinite() || lengthSquared <= epsilon * epsilon) return set(0f, 0f, 0f)
-        val inverseLength = 1f / sqrt(lengthSquared)
-        return scale(inverseLength)
+        val safeEpsilon = if (epsilon.isFinite() && epsilon >= 0f) epsilon else 1e-8f
+        if (!isFinite()) return set(0f, 0f, 0f)
+        val maxComponent = max(abs(x), max(abs(y), abs(z)))
+        if (maxComponent == 0f || maxComponent <= safeEpsilon / 1.7320508f) {
+            return set(0f, 0f, 0f)
+        }
+        val sx = x / maxComponent
+        val sy = y / maxComponent
+        val sz = z / maxComponent
+        val scaledLength = sqrt(sx * sx + sy * sy + sz * sz)
+        if (!scaledLength.isFinite() || scaledLength <= 0f) return set(0f, 0f, 0f)
+        return set(sx / scaledLength, sy / scaledLength, sz / scaledLength)
     }
 
     fun isFinite(): Boolean = x.isFinite() && y.isFinite() && z.isFinite()
@@ -72,23 +82,36 @@ class Quaternionf(
     }
 
     fun normalize(): Quaternionf {
-        val lengthSquared = x * x + y * y + z * z + w * w
-        if (!lengthSquared.isFinite() || lengthSquared <= 1e-16f) return identity()
-        val inverseLength = 1f / sqrt(lengthSquared)
-        x *= inverseLength; y *= inverseLength; z *= inverseLength; w *= inverseLength
+        if (!isFinite()) return identity()
+        val maxComponent = max(max(abs(x), abs(y)), max(abs(z), abs(w)))
+        if (maxComponent <= 1e-8f) return identity()
+        val sx = x / maxComponent
+        val sy = y / maxComponent
+        val sz = z / maxComponent
+        val sw = w / maxComponent
+        val scaledLength = sqrt(sx * sx + sy * sy + sz * sz + sw * sw)
+        if (!scaledLength.isFinite() || scaledLength <= 0f) return identity()
+        x = sx / scaledLength
+        y = sy / scaledLength
+        z = sz / scaledLength
+        w = sw / scaledLength
         return this
     }
 
     fun setAxisAngle(axis: Vec3f, radians: Float): Quaternionf {
         if (!radians.isFinite() || !axis.isFinite()) return identity()
-        val lengthSquared = axis.lengthSquared()
-        if (lengthSquared <= 1e-16f) return identity()
-        val inverseLength = 1f / sqrt(lengthSquared)
-        val half = radians * 0.5f
-        val sine = sin(half) * inverseLength
-        x = axis.x * sine
-        y = axis.y * sine
-        z = axis.z * sine
+        val maxComponent = max(abs(axis.x), max(abs(axis.y), abs(axis.z)))
+        if (maxComponent <= 1e-8f) return identity()
+        val sx = axis.x / maxComponent
+        val sy = axis.y / maxComponent
+        val sz = axis.z / maxComponent
+        val scaledLength = sqrt(sx * sx + sy * sy + sz * sz)
+        if (!scaledLength.isFinite() || scaledLength <= 0f) return identity()
+        val half = (radians % (2f * Math.PI.toFloat())) * 0.5f
+        val sine = sin(half) / scaledLength
+        x = sx * sine
+        y = sy * sine
+        z = sz * sine
         w = cos(half)
         return normalize()
     }
@@ -169,15 +192,27 @@ class Mat4f {
                 !near.isFinite() || !far.isFinite() ||
                 verticalFovRadians <= 0f || verticalFovRadians >= 3.13f ||
                 aspectRatio <= 0f || near <= 0f || far <= near) return false
-            val tangent = tan(verticalFovRadians * 0.5f)
-            if (!tangent.isFinite() || tangent <= 1e-8f) return false
-            val f = 1f / tangent
-            out.values.fill(0f)
-            out.values[0] = f / aspectRatio
-            out.values[5] = f
-            out.values[10] = (far + near) / (near - far)
-            out.values[11] = -1f
-            out.values[14] = (2f * far * near) / (near - far)
+
+            val tangent = tan(verticalFovRadians.toDouble() * 0.5)
+            if (!tangent.isFinite() || tangent <= 1e-12) return false
+            val f = 1.0 / tangent
+            val depth = near.toDouble() - far.toDouble()
+            val m0 = f / aspectRatio.toDouble()
+            val m5 = f
+            val m10 = (far.toDouble() + near.toDouble()) / depth
+            val m14 = (2.0 * far.toDouble() * near.toDouble()) / depth
+            val maxFloat = Float.MAX_VALUE.toDouble()
+            if (!m0.isFinite() || !m5.isFinite() || !m10.isFinite() || !m14.isFinite() ||
+                abs(m0) > maxFloat || abs(m5) > maxFloat ||
+                abs(m10) > maxFloat || abs(m14) > maxFloat) return false
+
+            val values = out.values
+            values.fill(0f)
+            values[0] = m0.toFloat()
+            values[5] = m5.toFloat()
+            values[10] = m10.toFloat()
+            values[11] = -1f
+            values[14] = m14.toFloat()
             return out.isFinite()
         }
 
@@ -222,13 +257,19 @@ class Mat4f {
         fun transformPoint(matrix: Mat4f, point: Vec3f, out: Vec3f): Boolean {
             val m = matrix.values
             val x = point.x; val y = point.y; val z = point.z
+            if (!point.isFinite()) return false
             val tx = m[0] * x + m[4] * y + m[8] * z + m[12]
             val ty = m[1] * x + m[5] * y + m[9] * z + m[13]
             val tz = m[2] * x + m[6] * y + m[10] * z + m[14]
             val tw = m[3] * x + m[7] * y + m[11] * z + m[15]
             if (!tx.isFinite() || !ty.isFinite() || !tz.isFinite() ||
-                !tw.isFinite() || kotlin.math.abs(tw) <= 1e-8f) return false
-            return out.set(tx / tw, ty / tw, tz / tw).isFinite()
+                !tw.isFinite() || abs(tw) <= 1e-8f) return false
+            val resultX = tx / tw
+            val resultY = ty / tw
+            val resultZ = tz / tw
+            if (!resultX.isFinite() || !resultY.isFinite() || !resultZ.isFinite()) return false
+            out.set(resultX, resultY, resultZ)
+            return true
         }
     }
 }
