@@ -82,6 +82,12 @@ Run:
 
 Android JVM tests and debug/release APK builds are also required for changes that touch the Android engine modules. Browser 3D visual acceptance still requires an actual browser/device session; a successful TypeScript build is not a substitute for gameplay playtesting.
 
+## Existing non-combat NPC runtime
+
+The island sandbox's civilian NPC is already updated by `stepNpcController` from `stepSandboxWorld`. It owns daily schedule waypoints, nearby-player observing/conversation behavior, needs, mood, trust, bounded remembered events and quest progression. It is intentionally kept as a schedule/social/quest controller instead of being forced into the arena combat FSM; both are deterministic fixed-step systems, but they have different authoritative inputs and actions. Existing sandbox tests cover the offline schedule, memory and quest loop.
+
+The Android `NpcAgent3D` utility selector and `NpcWorldCommandDispatcher3D` are also separate engine-side intent/command foundations. Their bridge still requires concrete owning-system consumers for navigation, combat, inventory and quest operations, as described by RUN76/RUN77.
+
 ## Explicit remaining boundaries
 
 - The web arena currently spawns swarmer, charger and keeper roles. Guard and companion profiles are available in the shared AI contract for future world registrations; they are not automatically spawned as new gameplay entities.
