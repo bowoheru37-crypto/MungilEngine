@@ -26,6 +26,9 @@ class QolbuCoreBoundsSafetyTest {
         assertTrue(grid.query(0f, 0f, Float.MAX_VALUE, 1f).isEmpty())
         grid.insert(9, 0f, 0f, Float.MAX_VALUE, 1f)
         assertEquals(listOf(7), grid.query(0f, 0f, 16f, 16f))
+
+        val tinyCellGrid = SpatialHashGrid(Float.MIN_VALUE)
+        assertTrue(tinyCellGrid.query(Float.MAX_VALUE, 0f, 0f, 0f).isEmpty())
     }
 
     @Test
@@ -50,6 +53,8 @@ class QolbuCoreBoundsSafetyTest {
         val beforeX = pool.x[0]
         assertEquals(1, pool.step(Float.NaN))
         assertEquals(beforeX, pool.x[0])
+        pool.step(100f)
+        assertTrue(pool.x[0] < beforeX + 1f)
     }
 
     @Test
@@ -74,5 +79,6 @@ class QolbuCoreBoundsSafetyTest {
         assertTrue(result.second.isFinite())
         assertTrue(result.first in QolbuConstants.WORLD_MIN_X..QolbuConstants.WORLD_MAX_X)
         assertTrue(result.second in QolbuConstants.WORLD_MIN_Y..QolbuConstants.WORLD_MAX_Y)
+        assertFalse(validateMoveBounds(Float.NaN, 0f, 10f, 10f).third)
     }
 }
