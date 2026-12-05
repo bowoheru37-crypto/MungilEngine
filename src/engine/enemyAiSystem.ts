@@ -167,14 +167,25 @@ export function stepEnemyAi(
         else if (agent.stateTimerSec <= TIMER_EPSILON) transition(agent, 'chase');
         break;
       case 'chase':
-      case 'flee':
-        if (distance > tuning.leashRadius) {
+        if (agent.role !== 'keeper' && agent.role !== 'companion' && agent.hp / agent.maxHp <= 0.2) {
+          transition(agent, 'flee');
+        } else if (distance > tuning.leashRadius) {
           transition(agent, 'idle');
         } else if (distance <= tuning.attackRange && agent.attackCooldownSec <= 0) {
           transition(agent, 'telegraph', tuning.telegraphSec);
         } else if (distance > tuning.attackRange * 0.82) {
           moveX = dirX;
           moveZ = dirZ;
+        }
+        break;
+      case 'flee':
+        if (agent.hp / agent.maxHp >= 0.35) {
+          transition(agent, 'chase');
+        } else if (distance > tuning.leashRadius) {
+          transition(agent, 'idle');
+        } else {
+          moveX = -dirX;
+          moveZ = -dirZ;
         }
         break;
       case 'telegraph':
