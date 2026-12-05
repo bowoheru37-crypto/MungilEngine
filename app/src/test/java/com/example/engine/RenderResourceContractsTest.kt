@@ -154,4 +154,17 @@ class RenderResourceContractsTest {
         assertEquals(RenderResourceState.QUEUED, registry.state(replacement))
     }
 
+    @Test fun rejectsInvalidCapacityBeforeRegistryAllocation() {
+        assertThrows(IllegalArgumentException::class.java) {
+            RenderResourceRegistry(capacity = 0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RenderResourceRegistry(capacity = -1)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RenderResourceRegistry(capacity = 4097)
+        }
+        assertNotNull(RenderResourceRegistry(capacity = 4096))
+    }
+
 }
