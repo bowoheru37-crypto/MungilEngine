@@ -23,7 +23,7 @@ class SoundEngineInputBoundsTest {
         assertEquals(SoundEngine.LEVEL_TRACKS.getValue(1).bass, normalized.bass)
         assertEquals(SoundEngine.LEVEL_TRACKS.getValue(1).perc, normalized.perc)
         assertEquals(40, normalized.bpm)
-        assertEquals(1, normalized.title.length.coerceAtLeast(1))
+        assertEquals(SoundEngine.LEVEL_TRACKS.getValue(1).title, normalized.title)
     }
 
     @Test
