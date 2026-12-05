@@ -1132,6 +1132,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               audioRef.current?.playEnd(true);
               s.banner = '3D Sanctum Restored!';
             }
+          heroAnimator?.update(dt);
           }
         });
       }
@@ -1141,7 +1142,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       heroRig.group.rotation.y = s.playerYaw;
       heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
       heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
-      heroAnimator?.update(frameDeltaSec);
       npcMixer?.update(frameDeltaSec);
 
       // Camera smooth follow with minor shake (frame-rate independent damping)
