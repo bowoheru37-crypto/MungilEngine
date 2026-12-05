@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
-import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -159,6 +159,46 @@ export const HumanoidGeneratorPanel: React.FC = () => {
     }
   };
 
+  const exportLodSet = async () => {
+    if (busy) return;
+    setBusy(true);
+    setStatus('Generating compatible LOD0 / LOD1 / LOD2 variants...');
+    const variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType });
+    try {
+      const entries = [
+        { level: 0, key: 'lod0' as const, asset: variants.lod0 },
+        { level: 1, key: 'lod1' as const, asset: variants.lod1 },
+        { level: 2, key: 'lod2' as const, asset: variants.lod2 },
+      ];
+      const exported = await Promise.all(entries.map(async (entry) => ({
+        ...entry,
+        bytes: await exportHumanoidGlb(entry.asset),
+      })));
+      const preferredLevel = qualityTier === 'cinematic' ? 0 : qualityTier === 'hero' ? 1 : 2;
+      for (const entry of exported) {
+        const filename = `${safeFilename(prompt)}_LOD${entry.level}.glb`;
+        const file = new File([entry.bytes], filename, { type: 'model/gltf-binary' });
+        const result = await liveAssetBridge.importAndBindFile(file, entry.level === preferredLevel ? slot : 'none');
+        if (!result.ok) throw new Error(result.error);
+        const blob = new Blob([entry.bytes], { type: 'model/gltf-binary' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+      setStatus(`LOD set exported and validated · ${exported.map((entry) => `LOD${entry.level}: ${entry.asset.report.triangleCount.toLocaleString()} tris`).join(' · ')} · LOD${preferredLevel} bound to ${slot}`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'HUMANOID_LOD_EXPORT_FAILED');
+    } finally {
+      variants.lod0.dispose();
+      variants.lod1.dispose();
+      variants.lod2.dispose();
+      setBusy(false);
+    }
+  };
+
   const exportAndBind = async () => {
     if (!asset || busy) return;
     setBusy(true);
@@ -231,6 +271,9 @@ export const HumanoidGeneratorPanel: React.FC = () => {
             </label>
             <button type="button" onClick={exportAndBind} disabled={!asset || busy} className="min-h-[38px] rounded-lg bg-emerald-500 px-3 text-xs font-bold text-slate-950 disabled:opacity-40 flex items-center gap-2">
               <Download className="h-4 w-4" /> Export GLB &amp; bind
+            </button>
+            <button type="button" onClick={exportLodSet} disabled={busy} className="min-h-[38px] rounded-lg border border-emerald-700 px-3 text-xs font-semibold text-emerald-200 disabled:opacity-40">
+              Export LOD0–LOD2
             </button>
           </div>
           <div className="rounded-xl border border-slate-800 bg-[#080d16] p-3 text-xs text-slate-300 flex items-start gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />{status}</div>
