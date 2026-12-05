@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "mungil-game-agent": {
-      "command": "node",
-      "args": ["/ABSOLUTE/PATH/TO/mungil-workspace/mcp/server.js"]
-    }
-  }
-}
