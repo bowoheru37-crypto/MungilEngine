@@ -123,53 +123,84 @@ class FastFormatter {
  * Pre-allocated 16-voice slot pool so SFX bursts never churn AudioTrack instances or allocate voices.
  */
 class AudioPool16 {
-    val active = BooleanArray(16)
-    val releaseAtMs = LongArray(16)
-    val channelKind = IntArray(16)
+    companion object {
+        const val VOICE_COUNT = 16
+        private const val SLOT_MASK = 0xffff_ffffL
+    }
+
+    val active = BooleanArray(VOICE_COUNT)
+    val releaseAtMs = LongArray(VOICE_COUNT)
+    val channelKind = IntArray(VOICE_COUNT)
+    private val generations = IntArray(VOICE_COUNT)
     private var cursor = 0
 
+    /**
+     * Acquires a generation-tagged lease. The time value is diagnostic metadata:
+     * a deadline must never reclaim a slot while its AudioTrack may still exist.
+     * The owning completion path is responsible for releasing the lease.
+     */
+    @Synchronized
+    fun acquireVoiceLease(nowMs: Long, durationMs: Long, kind: Int = 0): Long {
+        for (attempt in 0 until VOICE_COUNT) {
+            val slot = (cursor + attempt) and (VOICE_COUNT - 1)
+            if (!active[slot]) {
+                active[slot] = true
+                generations[slot] = if (generations[slot] == Int.MAX_VALUE) 1 else generations[slot] + 1
+                val lifetimeMs = durationMs.coerceIn(20L, 600L)
+                releaseAtMs[slot] =
+                    if (nowMs > Long.MAX_VALUE - lifetimeMs) Long.MAX_VALUE else nowMs + lifetimeMs
+                channelKind[slot] = kind
+                cursor = (slot + 1) and (VOICE_COUNT - 1)
+                return (generations[slot].toLong() shl 32) or (slot.toLong() and SLOT_MASK)
+            }
+        }
+        return 0L
+    }
+
+    /** Compatibility API for callers that manage a slot synchronously. */
     @Synchronized
     fun acquireVoice(nowMs: Long, durationMs: Long, kind: Int = 0): Int {
-        for (i in 0 until 16) {
-            if (active[i] && nowMs >= releaseAtMs[i]) {
-                active[i] = false
-            }
-        }
-        for (attempt in 0 until 16) {
-            val idx = (cursor + attempt) and 15
-            if (!active[idx]) {
-                active[idx] = true
-                val lifetimeMs = durationMs.coerceIn(20L, 600L)
-                // Saturate to prevent monotonic timestamp overflow.
-                releaseAtMs[idx] = if (nowMs > Long.MAX_VALUE - lifetimeMs) Long.MAX_VALUE else nowMs + lifetimeMs
-                channelKind[idx] = kind
-                cursor = (idx + 1) and 15
-                return idx
-            }
-        }
-        // Do not "steal" a slot without owning/stopping its AudioTrack: that
-        // would let the previous voice outlive the slot and break the hard cap.
-        return -1
+        val lease = acquireVoiceLease(nowMs, durationMs, kind)
+        return if (lease == 0L) -1 else lease.toInt()
     }
 
+    @Synchronized
+    fun releaseVoiceLease(lease: Long): Boolean {
+        if (lease == 0L) return false
+        val slot = (lease and SLOT_MASK).toInt()
+        val generation = (lease ushr 32).toInt()
+        if (slot !in 0 until VOICE_COUNT || generation <= 0 ||
+            !active[slot] || generations[slot] != generation) return false
+        active[slot] = false
+        releaseAtMs[slot] = 0L
+        channelKind[slot] = 0
+        return true
+    }
+
+    /** Compatibility release; asynchronous owners must use releaseVoiceLease. */
     @Synchronized
     fun releaseVoice(slot: Int) {
-        if (slot in 0 until 16) active[slot] = false
+        if (slot in 0 until VOICE_COUNT) {
+            active[slot] = false
+            releaseAtMs[slot] = 0L
+            channelKind[slot] = 0
+        }
     }
 
     @Synchronized
-    fun activeCount(nowMs: Long): Int {
-        var c = 0
-        for (i in 0 until 16) {
-            if (active[i] && nowMs < releaseAtMs[i]) c++ else active[i] = false
-        }
-        return c
+    fun activeCount(@Suppress("UNUSED_PARAMETER") nowMs: Long): Int {
+        var count = 0
+        for (isActive in active) if (isActive) count++
+        return count
     }
 
     @Synchronized
     fun clear() {
         active.fill(false)
         releaseAtMs.fill(0L)
+        channelKind.fill(0)
+        // Keep generations so a completion from before clear cannot release a
+        // newly acquired voice in the same slot.
     }
 }
 
