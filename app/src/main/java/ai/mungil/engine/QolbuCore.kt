@@ -75,7 +75,7 @@ class FastFormatter {
 
     fun fastItoA(value: Int, offset: Int): Int {
         var pos = offset
-        if (pos >= buffer.size) return pos
+        if (pos < 0 || pos >= buffer.size) return pos
         if (value == 0) {
             buffer[pos++] = '0'
             return pos
@@ -341,16 +341,17 @@ class ParticlePool(val capacity: Int = 160) {
             for (isActive in active) if (isActive) alive++
             return alive
         }
+        val safeDt = dt.coerceAtMost(QolbuConstants.DT_MAX_SEC)
         for (i in 0 until capacity) {
             if (!active[i]) continue
-            life[i] -= dt
+            life[i] -= safeDt
             if (life[i] <= 0f) {
                 active[i] = false
                 continue
             }
-            x[i] += vx[i] * dt
-            y[i] += vy[i] * dt
-            vy[i] += 140f * dt
+            x[i] += vx[i] * safeDt
+            y[i] += vy[i] * safeDt
+            vy[i] += 140f * safeDt
             alive++
         }
         return alive
@@ -381,8 +382,13 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
 
     private fun cellRange(min: Float, max: Float): IntRange? {
         if (!min.isFinite() || !max.isFinite() || max < min) return null
-        val first = floor(min / cellSize).toInt()
-        val last = floor(max / cellSize).toInt()
+        val scaledMin = min / cellSize
+        val scaledMax = max / cellSize
+        if (!scaledMin.isFinite() || !scaledMax.isFinite() ||
+            scaledMin < Int.MIN_VALUE.toFloat() || scaledMin >= 2_147_483_648f ||
+            scaledMax < Int.MIN_VALUE.toFloat() || scaledMax >= 2_147_483_648f) return null
+        val first = floor(scaledMin).toInt()
+        val last = floor(scaledMax).toInt()
         val count = last.toLong() - first.toLong() + 1L
         if (count <= 0L || count > MAX_CELLS_PER_OPERATION) return null
         return first..last
@@ -402,16 +408,26 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
         val xRange = cellRange(x, x + w) ?: return
         val yRange = cellRange(y, y + h) ?: return
         if (xRange.count().toLong() * yRange.count().toLong() > MAX_CELLS_PER_OPERATION) return
+
+        // Preflight the complete insertion so capacity exhaustion cannot leave
+        // an entity indexed in only part of its covered cells.
+        var missingBuckets = 0
         for (cy in yRange) {
             for (cx in xRange) {
-                val bucketKey = key(cx, cy)
-                var list = buckets[bucketKey]
+                val list = buckets[key(cx, cy)]
                 if (list == null) {
-                    if (buckets.size >= MAX_BUCKETS) return
-                    list = ArrayList(8)
-                    buckets[bucketKey] = list
+                    missingBuckets++
+                } else if (list.size >= MAX_IDS_PER_BUCKET && id !in list) {
+                    return
                 }
-                if (list.size < MAX_IDS_PER_BUCKET) list.add(id)
+            }
+        }
+        if (buckets.size + missingBuckets > MAX_BUCKETS) return
+
+        for (cy in yRange) {
+            for (cx in xRange) {
+                val list = buckets.getOrPut(key(cx, cy)) { ArrayList(8) }
+                if (id !in list && list.size < MAX_IDS_PER_BUCKET) list.add(id)
             }
         }
     }
