@@ -49,8 +49,8 @@ class GameSimulationEnemyAiIntegrationTest {
     fun enemyAiAndCommandDispatchAreDeterministicAcrossIdenticalWorlds() {
         val first = GameSimulation.createLevelWorld(3)
         val second = GameSimulation.createLevelWorld(3)
-        first.enemies.forEachIndexed { index, enemy -> placePlayerNear(first, enemy) }
-        second.enemies.forEachIndexed { index, enemy -> placePlayerNear(second, enemy) }
+        placePlayerNear(first, first.enemies.last())
+        placePlayerNear(second, second.enemies.last())
 
         repeat(180) {
             GameSimulation.stepGameWorld(first, SimInput(), 1f / 60f, SimConfig(practiceMode = true))
