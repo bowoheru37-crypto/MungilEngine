@@ -11,8 +11,12 @@ extern "C" {
 #define MUNGIL_SCENE3D_MAX_NODES 128u
 #endif
 
-#if MUNGIL_SCENE3D_MAX_NODES < 1 || MUNGIL_SCENE3D_MAX_NODES > 65534
-#error "MUNGIL_SCENE3D_MAX_NODES must be between 1 and 65534"
+/*
+ * update_world() uses bounded temporary matrix/path storage on the caller's
+ * stack. Keep the configurable ceiling small enough for mobile thread stacks.
+ */
+#if MUNGIL_SCENE3D_MAX_NODES < 1 || MUNGIL_SCENE3D_MAX_NODES > 256
+#error "MUNGIL_SCENE3D_MAX_NODES must be between 1 and 256"
 #endif
 
 typedef struct MungilScene3DHandle {
