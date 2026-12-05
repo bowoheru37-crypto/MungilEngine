@@ -36,20 +36,35 @@ class Gles3RuntimeDriver(
                 textures = null
             }
         }
+
         val nextBackend = Gles3RenderBackend()
         val nextTextures = try {
             Gles3TextureStore(maxGpuBytes = maxTextureBytes)
         } catch (failure: Exception) {
-            nextBackend.close()
+            closePreservingFailure(nextBackend, failure)
             throw failure
         }
+
         try {
             scene.onContextCreated(nextBackend, nextTextures)
             backend = nextBackend
             textures = nextTextures
             contextGeneration = if (contextGeneration == Int.MAX_VALUE) 1 else contextGeneration + 1
         } catch (failure: Exception) {
-            try { nextTextures.close() } finally { nextBackend.close() }
+            // A scene may have acquired some of its own GPU handles before
+            // failing. Drop its CPU-side handle references while this context
+            // is still current, then release the runtime-owned stores.
+            try {
+                scene.onContextLost()
+            } catch (cleanupFailure: Exception) {
+                failure.addSuppressed(cleanupFailure)
+            }
+            try {
+                nextTextures.close()
+            } catch (cleanupFailure: Exception) {
+                failure.addSuppressed(cleanupFailure)
+            }
+            closePreservingFailure(nextBackend, failure)
             throw failure
         }
     }
@@ -79,4 +94,12 @@ class Gles3RuntimeDriver(
     }
 
     val currentContextGeneration: Int get() = contextGeneration
+
+    private fun closePreservingFailure(resource: AutoCloseable, failure: Exception) {
+        try {
+            resource.close()
+        } catch (cleanupFailure: Exception) {
+            failure.addSuppressed(cleanupFailure)
+        }
+    }
 }
