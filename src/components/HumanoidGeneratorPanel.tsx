@@ -199,6 +199,9 @@ export const HumanoidGeneratorPanel: React.FC = () => {
       asset.report = previousReport;
       asset.root.userData.qualityReport = previousReport;
       asset.mesh.userData.qualityReport = previousReport;
+      const previousRetargetedNames = previousAnimations.filter((clip) => clip.name.startsWith('Retargeted_')).map((clip) => clip.name);
+      asset.root.userData.retargetedClipNames = previousRetargetedNames;
+      asset.mesh.userData.retargetedClipNames = previousRetargetedNames;
       setStatus(error instanceof Error ? error.message : 'HUMANOID_RETARGET_FAILED');
     } finally {
       if (importedScene) {

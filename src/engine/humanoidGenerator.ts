@@ -922,7 +922,8 @@ const RETARGET_BONE_ALIASES: Record<string, string[]> = {
 };
 
 function normalizeBoneName(name: string): string {
-  return name.toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, '');
+  const leaf = name.split(/[|/]/).pop() ?? name;
+  return leaf.toLowerCase().replace(/^mixamorig[:_]?/, '').replace(/[^a-z0-9]/g, '');
 }
 
 export function inferHumanoidBoneNameMap(sourceSkeleton: THREE.Skeleton): Record<string, string> {
@@ -1007,9 +1008,11 @@ export function retargetHumanoidClip(
     target.report = report;
     target.root.userData.qualityReport = report;
     target.mesh.userData.qualityReport = report;
-    target.root.userData.retargetedClipNames = target.animations
+    const retargetedNames = target.animations
       .filter((item) => item.name.startsWith('Retargeted_'))
       .map((item) => item.name);
+    target.root.userData.retargetedClipNames = retargetedNames;
+    target.mesh.userData.retargetedClipNames = retargetedNames;
     return clip;
   } finally {
     for (const state of sourcePose) {

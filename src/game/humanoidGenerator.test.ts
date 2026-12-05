@@ -5,6 +5,7 @@ import {
   autoRigHumanoidMesh,
   generateHumanoidAsset,
   generateHumanoidLodSet,
+  inferHumanoidBoneNameMap,
   retargetHumanoidClip,
   validateHumanoidAsset,
 } from '../engine/humanoidGenerator';
@@ -121,7 +122,7 @@ test('builds three compatible LOD variants with monotonic triangle budgets', () 
   variants.lod2.dispose();
 });
 
-test('auto-rigs a clean static humanoid mesh with bounded nearest-segment weights', () => {
+test('auto-rigs a clean static humanoid mesh with bounded nearest-segment weights and valid GLB export', async () => {
   const sourceAsset = generateHumanoidAsset({ prompt: 'Neutral T-pose source', seed: 17, qualityTier: 'mobile' });
   const source = new THREE.Mesh(sourceAsset.mesh.geometry.clone(), (sourceAsset.mesh.material as THREE.Material[]).map((material) => material.clone()));
   const rigged = autoRigHumanoidMesh(source, 'source-character.glb');
@@ -129,6 +130,11 @@ test('auto-rigs a clean static humanoid mesh with bounded nearest-segment weight
   assert.equal(rigged.report.boneCount, 29);
   assert.equal(rigged.report.normalizedWeightVertices, rigged.report.vertexCount);
   assert.equal(rigged.report.maxInfluencesPerVertex, 4);
+  const riggedBytes = await exportHumanoidGlb(rigged);
+  const riggedValidation = await validateBytes(riggedBytes, { uri: 'mungil-auto-rigged.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
+  assert.equal(riggedValidation.issues.numErrors, 0, JSON.stringify(riggedValidation.issues.messages));
+  const riggedParsed = await new GLTFLoader().parseAsync(toArrayBuffer(riggedBytes), '');
+  assert.ok(riggedParsed.animations.some((clip) => clip.name === 'Idle'));
   rigged.dispose();
   source.geometry.dispose();
   const sourceMaterials = Array.isArray(source.material) ? source.material : [source.material];
@@ -153,7 +159,7 @@ test('GLB export round-trips through Three GLTFLoader with skin and all action c
   asset.dispose();
 });
 
-test('retargets an imported humanoid action clip and preserves both source and target poses', () => {
+test('retargets an imported humanoid action clip and preserves both source and target poses', async () => {
   const source = generateHumanoidAsset({ prompt: 'Source Mixamo-style biped', seed: 501, qualityTier: 'mobile' });
   const target = generateHumanoidAsset({ prompt: 'Target stylized guardian', seed: 502, qualityTier: 'mobile' });
   const sourceHeadPose = source.bones.get('Head')!.quaternion.clone();
@@ -166,6 +172,30 @@ test('retargets an imported humanoid action clip and preserves both source and t
   assert.equal(validateHumanoidAsset(target).valid, true);
   assert.ok(source.bones.get('Head')!.quaternion.angleTo(sourceHeadPose) < 1e-6);
   assert.ok(target.bones.get('Head')!.quaternion.angleTo(targetHeadPose) < 1e-6);
+  const retargetedBytes = await exportHumanoidGlb(target);
+  const retargetedValidation = await validateBytes(retargetedBytes, { uri: 'mungil-retargeted.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
+  assert.equal(retargetedValidation.issues.numErrors, 0, JSON.stringify(retargetedValidation.issues.messages));
+  const retargetedParsed = await new GLTFLoader().parseAsync(toArrayBuffer(retargetedBytes), '');
+  assert.ok(retargetedParsed.animations.some((clip) => clip.name === 'Retargeted_Walk'));
   source.dispose();
   target.dispose();
+});
+
+test('infers common Mixamo humanoid bone names without changing target conventions', () => {
+  const sourceBones = [
+    'mixamorig:Hips', 'mixamorig:Spine', 'mixamorig:Head',
+    'mixamorig:LeftArm', 'mixamorig:RightArm',
+    'mixamorig:LeftUpLeg', 'mixamorig:RightUpLeg',
+  ].map((name) => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    return bone;
+  });
+  const mapping = inferHumanoidBoneNameMap(new THREE.Skeleton(sourceBones));
+  assert.equal(mapping.Hips, 'mixamorig:Hips');
+  assert.equal(mapping.Spine, 'mixamorig:Spine');
+  assert.equal(mapping.LeftUpperArm, 'mixamorig:LeftArm');
+  assert.equal(mapping.RightUpperArm, 'mixamorig:RightArm');
+  assert.equal(mapping.LeftUpperLeg, 'mixamorig:LeftUpLeg');
+  assert.equal(mapping.RightUpperLeg, 'mixamorig:RightUpLeg');
 });
