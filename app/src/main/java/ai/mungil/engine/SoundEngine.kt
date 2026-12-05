@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
@@ -38,6 +39,8 @@ object SoundEngine {
     val voicePool = AudioPool16()
     private val audioLock = Any()
     private val activeTracks = HashMap<Int, AudioTrack>()
+    private const val MAX_PENDING_AUDIO_TASKS = 16
+    private val pendingAudioTasks = AtomicInteger(0)
 
     @Volatile private var muted = false
     @Volatile private var bgmEnabled = true
@@ -149,6 +152,32 @@ object SoundEngine {
         synchronized(audioLock) {
             suspended = false
         }
+    }
+
+    /** Bounds pending SFX/spatial jobs before they allocate PCM or AudioTrack resources. */
+    private fun reserveAudioTask(): Boolean {
+        while (true) {
+            val current = pendingAudioTasks.get()
+            if (current >= MAX_PENDING_AUDIO_TASKS) return false
+            if (pendingAudioTasks.compareAndSet(current, current + 1)) return true
+        }
+    }
+
+    private fun launchReservedAudioTask(block: suspend () -> Unit) {
+        try {
+            scope.launch { block() }.invokeOnCompletion {
+                pendingAudioTasks.decrementAndGet()
+            }
+        } catch (failure: Throwable) {
+            pendingAudioTasks.decrementAndGet()
+            throw failure
+        }
+    }
+
+    private fun launchBoundedAudioTask(block: suspend () -> Unit): Boolean {
+        if (!reserveAudioTask()) return false
+        launchReservedAudioTask(block)
+        return true
     }
 
     private fun registerAndPlayTrack(slot: Int, track: AudioTrack): Boolean =
@@ -283,7 +312,7 @@ object SoundEngine {
 
     fun playCustomSfx(spec: GeneratedSfxSpec) {
         if (muted || suspended) return
-        scope.launch {
+        launchBoundedAudioTask {
             playTone(
                 startFreq = spec.freqStart.coerceAtLeast(40f),
                 endFreq = spec.freqEnd.coerceAtLeast(35f),
@@ -308,7 +337,7 @@ object SoundEngine {
         val jitter = if (isUi) 1f else 0.92f + Random.nextFloat() * 0.16f
         val atten = if (isUi) 1f else (1f - (kotlin.math.abs(panOffsetX) / 480f).coerceIn(0f, 1f) * 0.55f).coerceAtLeast(0.35f)
 
-        scope.launch {
+        launchBoundedAudioTask {
             when (kind) {
                 "footstep" -> playTone(145f * jitter, 82f * jitter, 0.045f, "triangle", 0.09f * atten)
                 "land" -> playTone(135f * jitter, 58f * jitter, 0.08f, "sine", 0.14f * atten)
@@ -420,8 +449,14 @@ object SoundEngine {
             rolloff = rolloff
         ) ?: return false
         if (mix.gain <= 0f) return false
-        val pcmCopy = monoPcm.copyOf()
-        scope.launch {
+        if (!reserveAudioTask()) return false
+        val pcmCopy = try {
+            monoPcm.copyOf()
+        } catch (failure: Throwable) {
+            pendingAudioTasks.decrementAndGet()
+            throw failure
+        }
+        launchReservedAudioTask {
             if (!muted && !suspended) {
                 writeSpatialPcmStatic(pcmCopy, mix.leftGain, mix.rightGain, mix.dopplerRatio)
             }
