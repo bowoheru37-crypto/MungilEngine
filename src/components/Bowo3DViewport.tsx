@@ -14,6 +14,7 @@ import { liveAssetBridge } from '../engine/liveAssetBridge';
 import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
 import { FixedStepClock } from '../engine/runtime/core';
 import { createMovementAttackHitbox, movementHitboxIntersectsEnemy } from '../engine/gameplayMovementBridge';
+import { createEnemyAiAgent, damageEnemyAi, stepEnemyAi, type EnemyAiAgent, type EnemyAiRole } from '../engine/enemyAiSystem';
 import { MovementModule } from '../engine/modules';
 import type { EntityRuntimeController, UniversalStateName } from '../engine/modules/movement';
 import type { ArtStyleId } from '../engine/types';
@@ -37,12 +38,10 @@ interface Enemy3D {
   maxHp: number;
   x: number;
   z: number;
-  vx: number;
-  vz: number;
   radius: number;
-  telegraphTimer: number;
-  attackCooldown: number;
   hitFlash: number;
+  ai: EnemyAiAgent;
+  controller: EntityRuntimeController;
 }
 
 interface Shard3D {
@@ -647,6 +646,8 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     let heroAnimator: InstanceType<typeof MovementModule.ThreeMovementAnimator> | null = null;
     let heroFallbackAction: THREE.AnimationAction | null = null;
     let npcMixer: THREE.AnimationMixer | null = null;
+    let npcAnimator: InstanceType<typeof MovementModule.ThreeMovementAnimator> | null = null;
+    let npcFallbackAction: THREE.AnimationAction | null = null;
     let lastHeroChk = '';
     let lastNpcChk = '';
     let lastPropChk = '';
@@ -715,7 +716,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       const nChk = npcSlot?.binding.checksum ?? '';
       if (nChk !== lastNpcChk) {
         lastNpcChk = nChk;
+        npcAnimator?.dispose();
+        npcAnimator = null;
         npcMixer = null;
+        npcFallbackAction = null;
         if (customNpcLoaded) {
           customNpcLoaded.group.parent?.remove(customNpcLoaded.group);
           customNpcLoaded.dispose();
@@ -731,7 +735,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             customNpcLoaded = loaded;
             if (loaded.animations.length > 0) {
               npcMixer = new THREE.AnimationMixer(loaded.group);
-              npcMixer.clipAction(loaded.animations[0]!).play();
+              npcAnimator = new MovementModule.ThreeMovementAnimator(npcMixer, loaded.animations);
+              if (!npcAnimator.play('idle') && loaded.animations[0]) {
+                npcFallbackAction = npcMixer.clipAction(loaded.animations[0]).play();
+              }
             }
           } catch {
             customNpcLoaded = null;
@@ -832,12 +839,15 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           maxHp: cfg.hp,
           x: cfg.x,
           z: cfg.z,
-          vx: 0,
-          vz: 0,
           radius: cfg.radius,
-          telegraphTimer: 0,
-          attackCooldown: 1.1 + idx * 0.35,
           hitFlash: 0,
+          ai: createEnemyAiAgent(`enemy-${s.wave}-${idx + 1}`, cfg.kind as EnemyAiRole, cfg.hp, cfg.hp, 0.55 + idx * 0.2),
+          controller: MovementModule.createEntityRuntimeController(`enemy-${s.wave}-${idx + 1}`, 'action_rpg', {
+            position: [cfg.x, 0, cfg.z],
+            yawRad: Math.atan2(-cfg.x, s.playerZ - cfg.z),
+            hp: cfg.hp,
+            maxHp: cfg.hp,
+          }),
         });
       });
 
@@ -1044,11 +1054,20 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               const dx = en.x - s.playerX;
               const dz = en.z - s.playerZ;
               const dist = Math.hypot(dx, dz);
-              en.hp -= 28;
+              damageEnemyAi(en.ai, 28);
+              en.hp = en.ai.hp;
+              en.controller.hp = en.hp;
               en.hitFlash = 0.18;
+              movementEngine.requestState(en.controller, en.hp <= 0 ? 'death' : 'stagger_hit', true);
+              if (en.kind === 'keeper' && npcAnimator?.play(en.hp <= 0 ? 'death' : 'stagger_hit')) {
+                npcFallbackAction?.fadeOut(0.12);
+                npcFallbackAction = null;
+              }
               const push = 4.2;
               en.x += (dx / Math.max(0.2, dist)) * push * 0.28;
               en.z += (dz / Math.max(0.2, dist)) * push * 0.28;
+              en.controller.position[0] = en.x;
+              en.controller.position[2] = en.z;
               attackHits += 1;
               if (en.hp <= 0) {
                 en.group.visible = false;
@@ -1083,21 +1102,79 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             }
           }
 
-          // Enemy chase + telegraph step
+          // Shared deterministic enemy/NPC AI -> UniversalMovementEngine locomotion/combat.
           let aliveEnemies = 0;
           for (const en of s.enemies) {
-            if (en.hp <= 0) continue;
+            if (en.ai.state === 'dead' || en.hp <= 0) {
+              en.hp = 0;
+              en.group.visible = false;
+              continue;
+            }
             aliveEnemies++;
             en.hitFlash = Math.max(0, en.hitFlash - dt);
-            const dx = s.playerX - en.x;
-            const dz = s.playerZ - en.z;
-            const dist = Math.hypot(dx, dz);
-            const speed = en.kind === 'swarmer' ? 4.4 : en.kind === 'charger' ? 3.5 : 2.35;
-            if (dist > en.radius + 1.05) {
-              en.x += (dx / dist) * speed * dt;
-              en.z += (dz / dist) * speed * dt;
-            } else if (en.attackCooldown <= 0 && !playerIsInvulnerable && s.invulnTimer <= 0) {
-              const dmg = en.kind === 'keeper' ? 18 : 10;
+            const aiStep = stepEnemyAi(en.ai, dt, {
+              x: en.x,
+              z: en.z,
+              targetX: s.playerX,
+              targetZ: s.playerZ,
+              targetAlive: s.status === 'playing' && s.hp > 0,
+              targetInvulnerable: playerIsInvulnerable || s.invulnTimer > 0,
+            });
+
+            if (aiStep.stateChanged) {
+              const animationState: UniversalStateName =
+                aiStep.state === 'alert' ? 'behavior_alert' :
+                aiStep.state === 'telegraph' ? 'behavior_aggro' :
+                aiStep.state === 'attack' ? (en.kind === 'keeper' || en.kind === 'charger' ? 'attack_heavy' : 'attack_light_1') :
+                aiStep.state === 'stagger' ? 'stagger_hit' :
+                aiStep.state === 'dead' ? 'death' :
+                aiStep.state === 'flee' ? 'behavior_flee' :
+                aiStep.state === 'chase' ? 'behavior_chase' : 'idle';
+              movementEngine.requestState(en.controller, animationState, true);
+              if (en.kind === 'keeper' && npcAnimator?.play(animationState)) {
+                npcFallbackAction?.fadeOut(0.12);
+                npcFallbackAction = null;
+              }
+            }
+
+            const previousEnemyX = en.controller.position[0];
+            const previousEnemyZ = en.controller.position[2];
+            const movementMagnitude = aiStep.moveSpeed / (4.2 * 1.85);
+            movementEngine.step(en.controller, dt, {
+              moveX: aiStep.moveX * movementMagnitude,
+              moveZ: aiStep.moveZ * movementMagnitude,
+            });
+            // MovementEngine owns the state/heading; rescale its step displacement to the
+            // role-specific AI speed without changing the shared locomotion state machine.
+            const requestedDirection = Math.hypot(aiStep.moveX, aiStep.moveZ);
+            const actualDx = en.controller.position[0] - previousEnemyX;
+            const actualDz = en.controller.position[2] - previousEnemyZ;
+            const actualDistance = Math.hypot(actualDx, actualDz);
+            const requestedDistance = aiStep.moveSpeed * Math.min(1, requestedDirection) * dt;
+            if (actualDistance > 1e-8 && requestedDistance > 0) {
+              const correction = requestedDistance / actualDistance;
+              en.controller.position[0] = previousEnemyX + actualDx * correction;
+              en.controller.position[2] = previousEnemyZ + actualDz * correction;
+              en.controller.velocity[0] *= correction;
+              en.controller.velocity[2] *= correction;
+            }
+            en.x = en.controller.position[0];
+            en.z = en.controller.position[2];
+
+            // Keep enemies inside the arena and synchronize the controller after clamping.
+            const enemyArenaRadius = ARENA_RADIUS - Math.min(0.65, en.radius * 0.35);
+            const enemyDistance = Math.hypot(en.x, en.z);
+            if (enemyDistance > enemyArenaRadius) {
+              const scale = enemyArenaRadius / enemyDistance;
+              en.x *= scale;
+              en.z *= scale;
+              en.controller.position[0] = en.x;
+              en.controller.position[2] = en.z;
+            }
+            en.controller.yawRad = Math.atan2(s.playerX - en.x, s.playerZ - en.z);
+
+            if (aiStep.attackHit && aiStep.damage > 0 && !playerIsInvulnerable && s.invulnTimer <= 0) {
+              const dmg = aiStep.damage;
               s.hp = Math.max(0, s.hp - dmg);
               playerController.hp = s.hp;
               s.invulnTimer = 0.85;
@@ -1107,7 +1184,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
                 heroFallbackAction = null;
               }
               s.shakeTimer = 0.16;
-              en.attackCooldown = 1.45;
               audioRef.current?.playHit(true);
               s.banner = `Hit by ${en.kind} (-${dmg} HP)!`;
               if (s.hp <= 0) {
@@ -1115,7 +1191,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
                 audioRef.current?.playEnd(false);
               }
             }
-            en.attackCooldown = Math.max(0, en.attackCooldown - dt);
+
+            // Telegraph feedback is visible even with procedural or uploaded enemy rigs.
+            const telegraphPulse = aiStep.telegraphing ? 1 + Math.sin(en.ai.stateElapsedSec * 24) * 0.045 : 1;
+            en.group.scale.setScalar(telegraphPulse);
             en.group.position.set(en.x, en.hitFlash > 0 ? 0.18 : 0, en.z);
             en.group.lookAt(s.playerX, 0, s.playerZ);
           }
@@ -1134,6 +1213,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             }
           }
           heroAnimator?.update(dt);
+          npcAnimator?.update(dt);
         });
       }
 
@@ -1142,7 +1222,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       heroRig.group.rotation.y = s.playerYaw;
       heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
       heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
-      npcMixer?.update(frameDeltaSec);
 
       // Camera smooth follow with minor shake (frame-rate independent damping)
       const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
@@ -1215,6 +1294,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       heroAnimator?.dispose();
       heroAnimator = null;
       heroFallbackAction = null;
+      npcAnimator?.dispose();
+      npcAnimator = null;
+      npcFallbackAction = null;
+      npcMixer = null;
       customHeroLoaded?.dispose();
       customNpcLoaded?.dispose();
       customPropLoaded?.dispose();

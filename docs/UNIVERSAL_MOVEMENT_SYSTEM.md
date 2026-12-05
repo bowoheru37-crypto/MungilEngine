@@ -29,6 +29,11 @@ Run `npm test` and `npm run lint` for verification.
 - Dash input requests `dodge_roll`. Its returned `isInvulnerable` signal is combined with the existing short damage-grace timer before enemy contact damage is applied.
 - Incoming damage updates controller HP and requests `stagger_hit` or the terminal `death` state. Healing and wave HP rewards are synchronized back into the controller.
 - Uploaded hero GLB clips are passed to `ThreeMovementAnimator`. State changes select normalized clip names, with the first clip retained only as a compatibility fallback when the GLB has no matching idle clip. The hero mixer advances on fixed simulation ticks and is disposed before its GLB rig is replaced or released.
-- The existing enemy chase behavior, shard collection, wave progression, HUD, audio, rendering scaler and NPC/prop asset paths remain intact.
+- Arena enemies now use the shared deterministic role-driven AI state machine. AI steering is consumed by `UniversalMovementEngine`; telegraph, attack, stagger and death transitions are synchronized with gameplay and the keeper GLB animator. Shard collection, wave progression, HUD, audio, rendering scaler and NPC/prop asset paths remain intact.
 
 The attack collision bridge is covered by `src/game/gameplayMovementBridge.test.ts`, including forward/rear hit detection, yaw rotation, invalid bounds, attack-window timing and dodge invulnerability.
+
+
+## Unified enemy and NPC AI
+
+See [UNIFIED_ENEMY_NPC_AI.md](./UNIFIED_ENEMY_NPC_AI.md) for the role profiles, decision-state contract, fixed-step integration, authority boundaries, test coverage and explicitly unimplemented navigation capabilities. The AI module is exported through `AiModule` in `src/engine/modules/index.ts`.
