@@ -331,7 +331,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   if (artStyle === 'anime') {
     palette.outfit.setHSL((0.55 + hue * 0.08) % 1, 0.68, 0.42);
     palette.accent.setHSL((0.08 + hue * 0.12) % 1, 0.82, 0.58);
-  } else if (artStyle === 'cyberpunk' as HumanoidArtStyle) {
+  } else if (artStyle === 'cyberpunk') {
     palette.outfit.setHSL((0.72 + hue * 0.1) % 1, 0.72, 0.22);
     palette.accent.setHSL(0.49, 0.95, 0.58);
   } else if (artStyle === 'lowpoly') {
@@ -532,6 +532,165 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     root, mesh, skeleton, bones, animations, seed, qualityTier, artStyle, report,
     dispose: () => {
       mesh.geometry.dispose();
+      materials.forEach((material) => material.dispose());
+      skeleton.dispose();
+    },
+  };
+}
+
+
+export interface HumanoidLodSet {
+  lod0: HumanoidAsset;
+  lod1: HumanoidAsset;
+  lod2: HumanoidAsset;
+}
+
+/** Creates compatible high/medium/low topology variants with an identical humanoid bone contract. */
+export function generateHumanoidLodSet(options: HumanoidGenerationOptions): HumanoidLodSet {
+  const common = { ...options };
+  const lod0 = generateHumanoidAsset({ ...common, qualityTier: 'cinematic' });
+  try {
+    const lod1 = generateHumanoidAsset({ ...common, qualityTier: 'hero' });
+    try {
+      const lod2 = generateHumanoidAsset({ ...common, qualityTier: 'mobile' });
+      lod0.root.userData.lodLevel = 0;
+      lod1.root.userData.lodLevel = 1;
+      lod2.root.userData.lodLevel = 2;
+      if (!(lod0.report.triangleCount > lod1.report.triangleCount &&
+            lod1.report.triangleCount > lod2.report.triangleCount)) {
+        throw new Error('HUMANOID_LOD_TRIANGLE_ORDER_INVALID');
+      }
+      return { lod0, lod1, lod2 };
+    } catch (error) {
+      lod1.dispose();
+      throw error;
+    }
+  } catch (error) {
+    lod0.dispose();
+    throw error;
+  }
+}
+
+function distanceSquaredToSegment(point: THREE.Vector3, start: THREE.Vector3, end: THREE.Vector3): number {
+  const axis = end.clone().sub(start);
+  const lengthSq = Math.max(1e-8, axis.lengthSq());
+  const t = clamp01(point.clone().sub(start).dot(axis) / lengthSq);
+  const closest = start.clone().addScaledVector(axis, t);
+  return point.distanceToSquared(closest);
+}
+
+/**
+ * Best-effort automatic skinning for a clean, centered, neutral T-pose biped mesh.
+ * This does not repair topology or infer arbitrary poses; it builds a standard 29-bone
+ * rig and assigns four nearest-segment weights using bounded inverse-distance weighting.
+ */
+export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported humanoid'): HumanoidAsset {
+  if (source instanceof THREE.SkinnedMesh) throw new Error('HUMANOID_SOURCE_ALREADY_SKINNED');
+  if (!source.geometry?.getAttribute('position')) throw new Error('HUMANOID_SOURCE_POSITION_MISSING');
+  source.updateWorldMatrix(true, false);
+  const geometry = source.geometry.clone();
+  geometry.applyMatrix4(source.matrixWorld);
+  geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox;
+  if (!bounds) throw new Error('HUMANOID_SOURCE_BOUNDS_MISSING');
+  const size = bounds.getSize(new THREE.Vector3());
+  if (!Number.isFinite(size.y) || size.y < 0.45 || size.x / size.y < 0.22 || size.x / size.y > 1.75 || size.z / size.y > 0.72) {
+    geometry.dispose();
+    throw new Error('HUMANOID_SOURCE_PROPORTIONS_UNSUPPORTED');
+  }
+  const scale = 1.85 / size.y;
+  const center = bounds.getCenter(new THREE.Vector3());
+  const position = geometry.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    position.setXYZ(
+      i,
+      (position.getX(i) - center.x) * scale,
+      (position.getY(i) - bounds.min.y) * scale,
+      (position.getZ(i) - center.z) * scale
+    );
+  }
+  position.needsUpdate = true;
+  if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
+  geometry.deleteAttribute('skinIndex');
+  geometry.deleteAttribute('skinWeight');
+
+  const rig = createHumanoidSkeleton();
+  const root = new THREE.Group();
+  root.name = 'MUNGIL_AutoRiggedHumanoid';
+  root.userData.generator = 'MUNGIL Humanoid Auto-Rig';
+  root.userData.sourceName = prompt.slice(0, 96);
+  root.userData.riggingMethod = 'nearest-bone-segment-four-influence';
+  const widthScale = Math.max(0.55, Math.min(1.45, size.x * scale / 2.05));
+  const depthScale = Math.max(0.55, Math.min(1.8, size.z * scale / 0.30));
+  rig.rootBone.scale.set(widthScale, 1, depthScale);
+  root.add(rig.rootBone);
+  root.updateMatrixWorld(true);
+
+  const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
+  const segments: Array<{ name: string; start: THREE.Vector3; end: THREE.Vector3 }> = [];
+  for (const bone of rig.bones) {
+    if (!(bone.parent instanceof THREE.Bone)) continue;
+    const start = new THREE.Vector3();
+    const end = new THREE.Vector3();
+    bone.parent.getWorldPosition(start);
+    bone.getWorldPosition(end);
+    segments.push({ name: bone.name, start, end });
+  }
+  if (segments.length < 20) {
+    geometry.dispose();
+    throw new Error('HUMANOID_RIG_SEGMENTS_INCOMPLETE');
+  }
+
+  const indices: number[] = [];
+  const weights: number[] = [];
+  const point = new THREE.Vector3();
+  for (let vertex = 0; vertex < position.count; vertex++) {
+    point.fromBufferAttribute(position, vertex);
+    const nearest = segments
+      .map((segment) => ({
+        name: segment.name,
+        distance: distanceSquaredToSegment(point, segment.start, segment.end),
+      }))
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 4);
+    const raw = nearest.map((entry) => 1 / Math.max(0.0004, entry.distance));
+    const total = raw.reduce((sum, value) => sum + value, 0);
+    for (let i = 0; i < 4; i++) {
+      indices.push(boneIndex.get(nearest[i]!.name)!);
+      weights.push(raw[i]! / total);
+    }
+  }
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+
+  const sourceMaterials = Array.isArray(source.material) ? source.material : [source.material];
+  const materials = sourceMaterials.map((material) => material.clone());
+  const mesh = new THREE.SkinnedMesh(geometry, materials);
+  mesh.name = 'AutoRiggedHumanoidMesh';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(rig.bones);
+  skeleton.calculateInverses();
+  mesh.bind(skeleton, mesh.matrixWorld);
+  mesh.normalizeSkinWeights();
+
+  const animations = createAnimationClips();
+  const bones = new Map(rig.map);
+  const report = validateHumanoidAsset({ mesh, skeleton, bones, animations });
+  if (!report.valid) {
+    geometry.dispose();
+    materials.forEach((material) => material.dispose());
+    skeleton.dispose();
+    throw new Error('HUMANOID_AUTO_RIG_VALIDATION_FAILED:' + report.issues.join(','));
+  }
+  root.userData.qualityReport = report;
+  return {
+    root, mesh, skeleton, bones, animations,
+    seed: hashSeed(prompt, 0), qualityTier: 'hero', artStyle: 'stylized', report,
+    dispose: () => {
+      geometry.dispose();
       materials.forEach((material) => material.dispose());
       skeleton.dispose();
     },
