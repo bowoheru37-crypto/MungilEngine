@@ -442,4 +442,73 @@ static void scene3d_bounded_max_depth_and_capacity(void) {
     assert(fabsf(world.m[12]-(float)MUNGIL_SCENE3D_MAX_NODES)<1e-3f);
 }
 
-int main(void){scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+int main(void){geometry_frustum_contracts();geometry_ray_triangle_contracts();geometry_ray_aabb_contracts();scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+
+
+static void geometry_ray_aabb_contracts(void) {
+    const MungilAabb3 box={{-1.0f,-1.0f,-1.0f},{1.0f,1.0f,1.0f}};
+    MungilRay3 ray={{-2.0f,0.0f,0.0f},{2.0f,0.0f,0.0f}};
+    uint8_t hit=9u;
+    float distance=99.0f;
+    assert(mungil_ray3_intersect_aabb(&ray,&box,&hit,&distance)==MUNGIL_OK);
+    assert(hit==1u&&fabsf(distance-0.5f)<1e-6f);
+    ray.origin.x=0.0f;ray.direction.x=1.0f;
+    assert(mungil_ray3_intersect_aabb(&ray,&box,&hit,&distance)==MUNGIL_OK);
+    assert(hit==1u&&distance==0.0f);
+    ray.origin.x=2.0f;ray.direction.x=0.0f;ray.direction.y=1.0f;
+    assert(mungil_ray3_intersect_aabb(&ray,&box,&hit,&distance)==MUNGIL_OK);
+    assert(hit==0u&&distance==0.0f);
+    ray.origin.x=2.0f;ray.origin.y=0.0f;ray.direction.x=-1.0f;ray.direction.y=0.0f;
+    assert(mungil_ray3_intersect_aabb(&ray,&box,&hit,&distance)==MUNGIL_OK);
+    assert(hit==1u&&fabsf(distance-1.0f)<1e-6f);
+    hit=77u;distance=88.0f;ray.direction.x=0.0f;ray.direction.y=0.0f;ray.direction.z=0.0f;
+    assert(mungil_ray3_intersect_aabb(&ray,&box,&hit,&distance)==MUNGIL_ERR_RANGE);
+    assert(hit==77u&&distance==88.0f);
+}
+
+static void geometry_ray_triangle_contracts(void) {
+    const MungilVec3 a={0.0f,0.0f,0.0f}, b={1.0f,0.0f,0.0f}, c={0.0f,1.0f,0.0f};
+    MungilRay3 ray={{0.25f,0.25f,1.0f},{0.0f,0.0f,-2.0f}};
+    uint8_t hit=9u;
+    float distance=99.0f,u=99.0f,v=99.0f;
+    assert(mungil_ray3_intersect_triangle(&ray,&a,&b,&c,&hit,&distance,&u,&v)==MUNGIL_OK);
+    assert(hit==1u&&fabsf(distance-0.5f)<1e-6f);
+    assert(fabsf(u-0.25f)<1e-6f&&fabsf(v-0.25f)<1e-6f);
+    /* Two-sided intersection: reverse the ray direction and start below the plane. */
+    ray.origin.z=-1.0f;ray.direction.z=2.0f;
+    assert(mungil_ray3_intersect_triangle(&ray,&a,&b,&c,&hit,&distance,&u,&v)==MUNGIL_OK);
+    assert(hit==1u&&fabsf(distance-0.5f)<1e-6f);
+    ray.origin.x=2.0f;ray.origin.y=2.0f;ray.origin.z=1.0f;ray.direction.z=-1.0f;
+    assert(mungil_ray3_intersect_triangle(&ray,&a,&b,&c,&hit,&distance,&u,&v)==MUNGIL_OK);
+    assert(hit==0u&&distance==0.0f&&u==0.0f&&v==0.0f);
+    {
+        const MungilVec3 degenerate={2.0f,0.0f,0.0f};
+        ray.origin.x=0.25f;ray.origin.y=0.25f;ray.origin.z=1.0f;
+        assert(mungil_ray3_intersect_triangle(&ray,&a,&b,&degenerate,&hit,&distance,&u,&v)==MUNGIL_OK);
+        assert(hit==0u);
+    }
+    hit=71u;distance=72.0f;u=73.0f;v=74.0f;ray.direction.x=NAN;
+    assert(mungil_ray3_intersect_triangle(&ray,&a,&b,&c,&hit,&distance,&u,&v)==MUNGIL_ERR_RANGE);
+    assert(hit==71u&&distance==72.0f&&u==73.0f&&v==74.0f);
+}
+
+static void geometry_frustum_contracts(void) {
+    MungilMat4 identity;
+    MungilFrustum3 frustum;
+    MungilAabb3 inside={{-0.5f,-0.5f,-0.5f},{0.5f,0.5f,0.5f}};
+    MungilAabb3 outside={{2.0f,0.0f,0.0f},{3.0f,0.5f,0.5f}};
+    MungilAabb3 touching={{1.0f,-0.2f,-0.2f},{2.0f,0.2f,0.2f}};
+    uint8_t visible=9u;
+    assert(mungil_mat4_identity(&identity)==MUNGIL_OK);
+    assert(mungil_frustum3_from_matrix(&identity,&frustum)==MUNGIL_OK);
+    assert(mungil_frustum3_intersects_aabb(&frustum,&inside,&visible)==MUNGIL_OK&&visible==1u);
+    assert(mungil_frustum3_intersects_aabb(&frustum,&outside,&visible)==MUNGIL_OK&&visible==0u);
+    assert(mungil_frustum3_intersects_aabb(&frustum,&touching,&visible)==MUNGIL_OK&&visible==1u);
+    visible=55u;identity.m[0]=NAN;
+    assert(mungil_frustum3_from_matrix(&identity,&frustum)==MUNGIL_ERR_RANGE);
+    assert(visible==55u);
+    assert(mungil_frustum3_intersects_aabb(NULL,&inside,&visible)==MUNGIL_ERR_ARGUMENT);
+    frustum.planes[0].normal.x=NAN;visible=66u;
+    assert(mungil_frustum3_intersects_aabb(&frustum,&inside,&visible)==MUNGIL_ERR_RANGE);
+    assert(visible==66u);
+}
