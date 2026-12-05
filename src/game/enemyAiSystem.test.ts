@@ -49,7 +49,7 @@ test('agents respect aggro and leash radii and reacquire deterministically', () 
 
 test('attack telegraph is cancellable and strike resolves once', () => {
   const a = createEnemyAiAgent('charger', 'charger', 50);
-  advance(a, 0.3, 2);
+  advance(a, 0.3, 3);
   assert.equal(a.state, 'chase');
   const telegraph = stepEnemyAi(a, 0.02, ctx(2));
   assert.equal(telegraph.state, 'telegraph');
