@@ -163,8 +163,9 @@ export const HumanoidGeneratorPanel: React.FC = () => {
     if (busy) return;
     setBusy(true);
     setStatus('Generating compatible LOD0 / LOD1 / LOD2 variants...');
-    const variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType });
+    let variants: ReturnType<typeof generateHumanoidLodSet> | null = null;
     try {
+      variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType });
       const entries = [
         { level: 0, key: 'lod0' as const, asset: variants.lod0 },
         { level: 1, key: 'lod1' as const, asset: variants.lod1 },
@@ -192,9 +193,9 @@ export const HumanoidGeneratorPanel: React.FC = () => {
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'HUMANOID_LOD_EXPORT_FAILED');
     } finally {
-      variants.lod0.dispose();
-      variants.lod1.dispose();
-      variants.lod2.dispose();
+      variants?.lod0.dispose();
+      variants?.lod1.dispose();
+      variants?.lod2.dispose();
       setBusy(false);
     }
   };
