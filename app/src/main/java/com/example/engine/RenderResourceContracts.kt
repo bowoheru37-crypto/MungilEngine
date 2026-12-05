@@ -119,7 +119,10 @@ class RenderResourceRegistry(
         if (newContextGeneration <= contextGeneration) return false
         contextGeneration = newContextGeneration
         for (slot in states.indices) {
-            if (states[slot] == RenderResourceState.READY) {
+            if (states[slot] == RenderResourceState.READY ||
+                states[slot] == RenderResourceState.QUEUED) {
+                // Pending uploads are tied to the old context just like published GPU IDs.
+                // Invalidate them so stale commands cannot strand a slot in QUEUED.
                 backendIds[slot] = 0
                 states[slot] = RenderResourceState.LOST
             }
@@ -184,7 +187,9 @@ data class RenderPassDescriptor(
     fun isValid(maxViewportDimension: Int): Boolean {
         if (maxViewportDimension <= 0 || viewportX < 0 || viewportY < 0 ||
             viewportWidth !in 1..maxViewportDimension ||
-            viewportHeight !in 1..maxViewportDimension) return false
+            viewportHeight !in 1..maxViewportDimension ||
+            viewportX > maxViewportDimension - viewportWidth ||
+            viewportY > maxViewportDimension - viewportHeight) return false
         if (kind == RenderPassKind.TRANSPARENT && depthWrite) return false
         if (kind == RenderPassKind.OVERLAY && depthTest) return false
         if (kind == RenderPassKind.TRANSPARENT && !blending) return false
