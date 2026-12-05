@@ -12,6 +12,53 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
 
+import { Buffer } from 'node:buffer';
+
+class NodeFileReaderPolyfill {
+  result: string | ArrayBuffer | null = null;
+  error: DOMException | null = null;
+  readyState = 0;
+  onload: ((event: ProgressEvent<FileReader>) => void) | null = null;
+  onloadend: ((event: ProgressEvent<FileReader>) => void) | null = null;
+  onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;
+
+  readAsArrayBuffer(blob: Blob): void {
+    this.readyState = 1;
+    blob.arrayBuffer().then((value) => {
+      this.result = value;
+      this.readyState = 2;
+      const event = {} as ProgressEvent<FileReader>;
+      this.onload?.(event);
+      this.onloadend?.(event);
+    }).catch((error: unknown) => {
+      this.error = error instanceof DOMException ? error : new DOMException(String(error));
+      this.readyState = 2;
+      this.onerror?.({} as ProgressEvent<FileReader>);
+      this.onloadend?.({} as ProgressEvent<FileReader>);
+    });
+  }
+
+  readAsDataURL(blob: Blob): void {
+    this.readyState = 1;
+    blob.arrayBuffer().then((value) => {
+      this.result = `data:${blob.type || 'application/octet-stream'};base64,${Buffer.from(value).toString('base64')}`;
+      this.readyState = 2;
+      const event = {} as ProgressEvent<FileReader>;
+      this.onload?.(event);
+      this.onloadend?.(event);
+    }).catch((error: unknown) => {
+      this.error = error instanceof DOMException ? error : new DOMException(String(error));
+      this.readyState = 2;
+      this.onerror?.({} as ProgressEvent<FileReader>);
+      this.onloadend?.({} as ProgressEvent<FileReader>);
+    });
+  }
+}
+
+if (typeof globalThis.FileReader === 'undefined') {
+  Object.defineProperty(globalThis, 'FileReader', { value: NodeFileReaderPolyfill, configurable: true });
+}
+
 test('generates a deterministic 29-bone humanoid with normalized four-influence skinning', () => {
   const a = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   const b = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
