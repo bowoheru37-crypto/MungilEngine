@@ -38,11 +38,7 @@ interface Enemy3D {
   maxHp: number;
   x: number;
   z: number;
-  vx: number;
-  vz: number;
   radius: number;
-  telegraphTimer: number;
-  attackCooldown: number;
   hitFlash: number;
   ai: EnemyAiAgent;
   controller: EntityRuntimeController;
@@ -843,11 +839,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           maxHp: cfg.hp,
           x: cfg.x,
           z: cfg.z,
-          vx: 0,
-          vz: 0,
           radius: cfg.radius,
-          telegraphTimer: 0,
-          attackCooldown: 1.1 + idx * 0.35,
           hitFlash: 0,
           ai: createEnemyAiAgent(`enemy-${s.wave}-${idx + 1}`, cfg.kind as EnemyAiRole, cfg.hp, cfg.hp, 0.55 + idx * 0.2),
           controller: MovementModule.createEntityRuntimeController(`enemy-${s.wave}-${idx + 1}`, 'action_rpg', {
@@ -1067,6 +1059,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               en.controller.hp = en.hp;
               en.hitFlash = 0.18;
               movementEngine.requestState(en.controller, en.hp <= 0 ? 'death' : 'stagger_hit', true);
+              if (en.kind === 'keeper' && npcAnimator?.play(en.hp <= 0 ? 'death' : 'stagger_hit')) {
+                npcFallbackAction?.fadeOut(0.12);
+                npcFallbackAction = null;
+              }
               const push = 4.2;
               en.x += (dx / Math.max(0.2, dist)) * push * 0.28;
               en.z += (dz / Math.max(0.2, dist)) * push * 0.28;
