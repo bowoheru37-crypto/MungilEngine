@@ -335,13 +335,13 @@ class Gles3RenderBackend(
             layout(location = 0) in vec3 aPosition;
             uniform mat4 uMvp;
             void main() { gl_Position = uMvp * vec4(aPosition, 1.0); }
-        """
+        """.trimIndent()
         private const val FRAGMENT_SHADER = """
             #version 300 es
             precision mediump float;
             uniform vec4 uColor;
             out vec4 fragColor;
             void main() { fragColor = uColor; }
-        """
+        """.trimIndent()
     }
 }
