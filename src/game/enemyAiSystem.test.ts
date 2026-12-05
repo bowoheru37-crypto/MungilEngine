@@ -27,7 +27,7 @@ test('agent construction validates identity, health and cooldown', () => {
   assert.throws(() => createEnemyAiAgent('', 'guard', 10), TypeError);
   assert.throws(() => createEnemyAiAgent('bad', 'guard', 11, 10), RangeError);
   assert.throws(() => createEnemyAiAgent('bad', 'guard', 10, 10, -1), RangeError);
-  assert.equal(createEnemyAiAgent('dead', 'guard', 0).state, 'dead');
+  assert.equal(createEnemyAiAgent('dead', 'guard', 0, 10).state, 'dead');
 });
 
 test('idle agents acquire targets and transition through alert into chase', () => {
@@ -57,7 +57,7 @@ test('attack telegraph is cancellable and strike resolves once', () => {
   assert.equal(stepEnemyAi(a, 0.02, ctx(8)).state, 'chase');
   advance(a, 0.3, 2);
   stepEnemyAi(a, 0.02, ctx(2));
-  advance(a, 0.7, 2);
+  advance(a, 0.3, 2);
   assert.equal(a.state, 'attack');
   let hits = 0;
   for (let i = 0; i < 20; i++) if (stepEnemyAi(a, 0.02, ctx(2)).attackHit) hits++;
