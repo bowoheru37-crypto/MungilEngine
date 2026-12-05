@@ -13,3 +13,9 @@ Attack, jump, dodge, block, heavy-attack and skill inputs should be one-tick pul
 Hitbox and i-frame values are signals, not collision resolution. The caller must use the existing `runtime/collision.ts` and world damage layer to query overlaps and honor invulnerability. The movement module does not replace broadphase, obstacle response, slopes or rigid-body physics.
 
 Run `npm test` and `npm run lint` for verification.
+## Technical references
+
+- [Glenn Fiedler — Fix Your Timestep](https://gafferongames.com/post/fix_your_timestep/): fixed-step accumulation, bounded frame delta and interpolation.
+- [Three.js AnimationMixer](https://threejs.org/docs/pages/AnimationMixer.html): clip actions, mixer update lifecycle and root-scoped cleanup.
+- [Three.js AnimationAction](https://threejs.org/docs/pages/AnimationAction.html): looping, one-shot playback, clamping and fade transitions.
+- [Khronos glTF 2.0 Specification — Animations](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#animations): animation channels, samplers, keyframe time and interpolation. glTF defines animation data, while runtime playback policy (selection, looping and transitions) belongs to the application.
