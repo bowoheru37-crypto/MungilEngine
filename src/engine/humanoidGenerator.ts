@@ -797,7 +797,7 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
 
   const sourceMaterials = Array.isArray(source.material) ? source.material : [source.material];
   const materials = sourceMaterials.map((material) => material.clone());
-  const maxMaterialIndex = geometry.groups.reduce((max, group) => Math.max(max, group.materialIndex), 0);
+  const maxMaterialIndex = geometry.groups.reduce((max, group) => Math.max(max, group.materialIndex ?? 0), 0);
   while (materials.length <= maxMaterialIndex) materials.push(sourceMaterials[0]!.clone());
   const mesh = new THREE.SkinnedMesh(geometry, materials);
   mesh.name = 'AutoRiggedHumanoidMesh';
