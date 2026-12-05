@@ -111,4 +111,46 @@ class BytecodeVmTest {
         assertEquals("", BytecodeVm.unpackRleBytes(packed.bytes))
     }
 
+    @Test
+    fun distinguishesNormalCompletionFromFuelExhaustion() {
+        val completed = BytecodeVm.runBytecodeVm(intArrayOf(0x1001, 0xF000), maxSteps = 8)
+        assertTrue(completed.halted)
+        assertEquals(BytecodeVmTermination.HALTED, completed.termination)
+
+        val naturallyCompleted = BytecodeVm.runBytecodeVm(intArrayOf(0x1001), maxSteps = 8)
+        assertFalse(naturallyCompleted.halted)
+        assertEquals(BytecodeVmTermination.COMPLETED, naturallyCompleted.termination)
+
+        val exhausted = BytecodeVm.runBytecodeVm(intArrayOf(0x0000, 0x0000), maxSteps = 1)
+        assertFalse(exhausted.halted)
+        assertEquals(1, exhausted.steps)
+        assertEquals(BytecodeVmTermination.FUEL_EXHAUSTED, exhausted.termination)
+
+        val invalid = BytecodeVm.runBytecodeVm(intArrayOf(0x7000))
+        assertTrue(invalid.halted)
+        assertEquals(BytecodeVmTermination.TRAPPED, invalid.termination)
+        assertEquals(BytecodeVmTrapCode.INVALID_BYTECODE, invalid.trapCode)
+    }
+
+    @Test
+    fun rleDecoderValidatesAllRunsBeforeProducingOutput() {
+        val valid = "MPAK7".encodeToByteArray() + byteArrayOf(3, 65, 2, 66)
+        assertEquals("AAABB", BytecodeVm.unpackRleBytes(valid))
+
+        val invalidLateRun = "MPAK7".encodeToByteArray() + byteArrayOf(3, 65, 0, 66)
+        assertEquals("", BytecodeVm.unpackRleBytes(invalidLateRun))
+    }
+
+    @Test
+    fun rleDecoderHandlesLargeRunCountWithoutChangingDecodedContent() {
+        val pairCount = 32_768
+        val packed = ByteArray(5 + pairCount * 2)
+        "MPAK7".encodeToByteArray().copyInto(packed)
+        for (i in 0 until pairCount) {
+            packed[5 + i * 2] = 1
+            packed[6 + i * 2] = 65
+        }
+        assertEquals("A".repeat(pairCount), BytecodeVm.unpackRleBytes(packed))
+    }
+
 }
