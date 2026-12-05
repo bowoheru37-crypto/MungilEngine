@@ -48,7 +48,10 @@ Godot's SkeletonProfileHumanoid retargeting expects a neutral T-pose, +Z forward
 ## Reference material
 
 - Khronos glTF 2.0 specification — skin, JOINTS/WEIGHTS, inverse bind matrices, animation channels: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
-- Khronos glTF Validator — structural and binary validation, embedded-resource checks: https://github.com/KhronosGroup/glTF-Validator
+- Khronos glTF Validator — official binary, accessor, skinning, animation and embedded-resource validation; npm API is used in automated tests: https://github.com/KhronosGroup/glTF-Validator
+- Khronos glTF Sample Assets — reference and regression assets for skins, animation, PBR and GLB interoperability; inspect each model's own license before reuse: https://github.com/KhronosGroup/glTF-Sample-Assets
+- VRM 1.0 humanoid bone assignment — additional standardized humanoid mapping reference (not exported as VRM by this generator): https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md
+- Khronos glTF skinning rules — joint/weight attributes, four influences per set, non-negative normalized weights and inverse bind matrices: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
 - Three.js GLTFExporter — GLB binary export, skinned meshes, animations: https://threejs.org/docs/pages/GLTFExporter.html
 - Three.js SkinnedMesh — binding and skinning API: https://threejs.org/docs/pages/SkinnedMesh.html
 - Three.js Skeleton — bones and inverse bind matrices: https://threejs.org/docs/pages/Skeleton.html
