@@ -25,3 +25,36 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Run research benchmark smoke test
         run: ./build/mungil_broadphase_benchmark
+
+  portable-core-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+      - name: Configure WASM
+        run: >-
+          emcmake cmake -S portable-core -B build-wasm
+          -DMUNGIL_BUILD_TESTS=OFF
+          -DMUNGIL_BUILD_WASM=ON
+      - name: Build WASM
+        run: cmake --build build-wasm --parallel 2
+      - name: Verify module output
+        run: test -s build-wasm/wasm/mungil-core.mjs
+
+  portable-core-fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure fuzz targets
+        run: >-
+          cmake -S portable-core -B build-fuzz
+          -DCMAKE_C_COMPILER=clang
+          -DMUNGIL_BUILD_TESTS=OFF
+          -DMUNGIL_BUILD_FUZZERS=ON
+      - name: Build fuzz targets
+        run: cmake --build build-fuzz --parallel 2
+      - name: Fuzz save deserialization
+        run: ./build-fuzz/mungil_fuzz_deserialize -max_total_time=15 -max_len=4096
+      - name: Fuzz RLE decoder
+        run: ./build-fuzz/mungil_fuzz_rle -max_total_time=15 -max_len=4096
