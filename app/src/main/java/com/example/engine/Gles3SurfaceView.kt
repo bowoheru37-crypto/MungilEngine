@@ -2,6 +2,8 @@ package com.example.engine
 
 import android.content.Context
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -19,9 +21,20 @@ interface Gles3FrameDriver {
 
 class Gles3SurfaceView(
     context: Context,
-    private val driver: Gles3FrameDriver
+    private val driver: Gles3FrameDriver,
+    private val onFailure: ((Throwable) -> Unit)? = null
 ) : GLSurfaceView(context) {
-    private var contextActive = false
+    @Volatile private var contextActive = false
+    @Volatile private var failed = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun failOnce(error: Throwable) {
+        if (failed) return
+        failed = true
+        contextActive = false
+        try { driver.onContextLost() } catch (_: Exception) { /* best-effort context cleanup */ }
+        mainHandler.post { onFailure?.invoke(error) }
+    }
     private var surfaceWidth = 0
     private var surfaceHeight = 0
 
@@ -30,10 +43,19 @@ class Gles3SurfaceView(
         preserveEGLContextOnPause = false
         setRenderer(object : Renderer {
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-                contextActive = true
-                driver.onContextCreated()
-                if (surfaceWidth > 0 && surfaceHeight > 0) {
+                if (failed) return
+                try {
+                    driver.onContextCreated()
+                    contextActive = true
+                    if (surfaceWidth > 0 && surfaceHeight > 0) {
+                        if (!failed) try {
                     driver.onSurfaceResized(surfaceWidth, surfaceHeight)
+                } catch (failure: Exception) {
+                    failOnce(failure)
+                }
+                    }
+                } catch (failure: Exception) {
+                    failOnce(failure)
                 }
             }
 
@@ -44,7 +66,11 @@ class Gles3SurfaceView(
             }
 
             override fun onDrawFrame(gl: GL10?) {
-                if (contextActive) driver.onDrawFrame()
+                if (contextActive && !failed) try {
+                    driver.onDrawFrame()
+                } catch (failure: Exception) {
+                    failOnce(failure)
+                }
             }
         })
         renderMode = RENDERMODE_CONTINUOUSLY
@@ -55,7 +81,7 @@ class Gles3SurfaceView(
         if (contextActive) {
             queueEvent {
                 if (contextActive) {
-                    driver.onContextLost()
+                    try { driver.onContextLost() } catch (failure: Exception) { failOnce(failure) }
                     contextActive = false
                 }
             }
