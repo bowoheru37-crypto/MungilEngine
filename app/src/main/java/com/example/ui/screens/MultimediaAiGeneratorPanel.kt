@@ -26,7 +26,7 @@ fun MultimediaAiGeneratorPanel(
     var model by remember { mutableStateOf("") }
     var aspect by remember { mutableStateOf("1:1") }
     var duration by remember { mutableIntStateOf(5) }
-    var genContext by remember { mutableStateOf(GenerationContext()) }
+    val genContext = remember { GenerationContext() }
     var status by remember { mutableStateOf<GenerationState>(GenerationState.Idle) }
     var output by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf("") }
@@ -72,7 +72,7 @@ fun MultimediaAiGeneratorPanel(
         OutlinedTextField(token, { token = it }, label = { Text("Bearer token (optional)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(model, { model = it }, label = { Text("Model ID (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(prompt, { prompt = it }, label = { Text("Generation prompt") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        GenerationContextControls(context = genContext, onChange = { genContext = it })
+        Text("Generation context: automatic defaults", style = MaterialTheme.typography.bodySmall)
         if (resolvedPreview.isNotBlank()) {
             Text(
                 text = "Enriched prompt: $resolvedPreview",

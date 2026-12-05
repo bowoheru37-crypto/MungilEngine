@@ -40,7 +40,7 @@ class HttpMultimediaGeneratorProvider(
         val resolved = ctx?.let {
             GenerationContextResolver.resolve(
                 prompt = request.prompt,
-                seed = request.seed ?: request.prompt.hashCode(),
+                seed = request.seed?.toInt() ?: request.prompt.hashCode(),
                 explicitContext = it
             )
         }

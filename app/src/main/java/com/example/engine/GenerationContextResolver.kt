@@ -56,6 +56,7 @@ object GenerationContextResolver {
             ArtStyle.STYLIZED_PAINTERLY -> ArtStyleId.WATERCOLOR
             ArtStyle.PHOTOREAL_MOBILE -> ArtStyleId.LOWPOLY
             ArtStyle.AUTO -> fallback
+            else -> fallback
         }
 
     fun resolve(
@@ -516,7 +517,7 @@ object GenerationContextResolver {
             cloak = chosen.second,
             accent = chosen.third,
             outline = outline,
-            eye = eye
+            eye = eye ?: styleSpec.palette.getOrNull(1) ?: "#38bdf8"
         )
     }
 
