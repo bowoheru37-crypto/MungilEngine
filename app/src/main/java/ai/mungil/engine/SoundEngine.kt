@@ -129,14 +129,14 @@ object SoundEngine {
 
     private fun stopActiveTracks() {
         synchronized(audioLock) {
-            // Keep voice reservations until their scheduled owners retire them.
-            // Clearing/reusing slots here lets an old completion job release a
-            // newer voice that reused the same slot.
+            // The completion coroutine owns final release and lease retirement.
+            // Stop playback here, but do not release the AudioTrack: the same
+            // completion path may still run and must remain the sole releaser.
+            // Keeping the lease reserved also prevents premature slot reuse.
             activeTracks.values.forEach { track ->
-                try { track.pause() } catch (_: Throwable) {}
-                try { track.flush() } catch (_: Throwable) {}
-                try { track.stop() } catch (_: Throwable) {}
-                try { track.release() } catch (_: Throwable) {}
+                try { track.pause() } catch (_: IllegalStateException) {}
+                try { track.flush() } catch (_: IllegalStateException) {}
+                try { track.stop() } catch (_: IllegalStateException) {}
             }
             activeTracks.clear()
         }
