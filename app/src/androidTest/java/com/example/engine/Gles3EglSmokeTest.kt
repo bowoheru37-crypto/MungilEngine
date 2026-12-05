@@ -78,8 +78,9 @@ class Gles3EglSmokeTest {
             driver.onSurfaceResized(256, 256)
             assertTrue("Gameplay snapshot was rejected", publisher.publish(world, 1L))
             driver.onDrawFrame()
-            assertTrue("MUNGIL GLES backend reported GL error 0x${GLES30.glGetError().toString(16)}",
-                GLES30.glGetError() == GLES30.GL_NO_ERROR)
+            val glError = GLES30.glGetError()
+            assertTrue("MUNGIL GLES backend reported GL error 0x${glError.toString(16)}",
+                glError == GLES30.GL_NO_ERROR)
             driver.onContextLost()
         } finally {
             egl.eglMakeCurrent(display, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
