@@ -309,3 +309,292 @@ export function safeJsonStorageRead<T>(key: string): T | null {
     return null;
   }
 }
+
+export interface FramePacingSnapshot {
+  targetFps: number;
+  targetFrameMs: number;
+  samples: number;
+  averageFrameMs: number | null;
+  fps: number | null;
+  p95FrameMs: number | null;
+  longFrames: number;
+  longFrameThresholdMs: number;
+  capacity: number;
+}
+
+/**
+ * Zero-GC Frame-Pacing Probe backed by a pre-allocated Float64Array ring buffer.
+ */
+export class FramePacingProbe {
+  readonly capacity: number;
+  readonly targetFps: number;
+  readonly longFrameMs: number;
+  readonly pauseResetMs: number;
+  private readonly samples: Float64Array;
+  private readonly sortScratch: Float64Array;
+  private next = 0;
+  private count = 0;
+  private sum = 0;
+  private longCount = 0;
+  private lastMs: number | null = null;
+
+  constructor(options: { capacity?: number; targetFps?: number; longFrameMs?: number; pauseResetMs?: number } = {}) {
+    const cap = Math.floor(options.capacity ?? 120);
+    const fps = options.targetFps ?? 30;
+    const longMs = options.longFrameMs ?? 50;
+    const pauseMs = options.pauseResetMs ?? 250;
+    this.capacity = Math.max(8, Math.min(600, Number.isFinite(cap) ? cap : 120));
+    this.targetFps = Math.max(1, Math.min(240, Number.isFinite(fps) ? fps : 30));
+    this.longFrameMs = Math.max(1, Number.isFinite(longMs) ? longMs : 50);
+    this.pauseResetMs = Math.max(this.longFrameMs, Number.isFinite(pauseMs) ? pauseMs : 250);
+    this.samples = new Float64Array(this.capacity);
+    this.sortScratch = new Float64Array(this.capacity);
+  }
+
+  push(timestampMs: number): boolean {
+    if (!Number.isFinite(timestampMs)) return false;
+    if (this.lastMs === null) {
+      this.lastMs = timestampMs;
+      return false;
+    }
+    const dt = timestampMs - this.lastMs;
+    this.lastMs = timestampMs;
+    if (!(dt > 0)) return false;
+    if (dt > this.pauseResetMs) {
+      this.clearSamples();
+      this.lastMs = timestampMs;
+      return false;
+    }
+    const old = this.count === this.capacity ? this.samples[this.next] : 0;
+    if (this.count === this.capacity && old >= this.longFrameMs) {
+      this.longCount -= 1;
+    }
+    this.samples[this.next] = dt;
+    this.sum += dt - old;
+    if (dt >= this.longFrameMs) {
+      this.longCount += 1;
+    }
+    this.next = (this.next + 1) % this.capacity;
+    if (this.count < this.capacity) {
+      this.count += 1;
+    }
+    return true;
+  }
+
+  clearSamples(): void {
+    this.samples.fill(0);
+    this.next = 0;
+    this.count = 0;
+    this.sum = 0;
+    this.longCount = 0;
+  }
+
+  reset(timestampMs?: number): void {
+    this.clearSamples();
+    this.lastMs = typeof timestampMs === 'number' && Number.isFinite(timestampMs) ? timestampMs : null;
+  }
+
+  averageMs(): number {
+    return this.count > 0 ? this.sum / this.count : 0;
+  }
+
+  snapshot(): FramePacingSnapshot {
+    if (this.count === 0) {
+      return {
+        targetFps: this.targetFps,
+        targetFrameMs: 1000 / this.targetFps,
+        samples: 0,
+        averageFrameMs: null,
+        fps: null,
+        p95FrameMs: null,
+        longFrames: 0,
+        longFrameThresholdMs: this.longFrameMs,
+        capacity: this.capacity,
+      };
+    }
+    const avg = this.sum / this.count;
+    const view = this.sortScratch.subarray(0, this.count);
+    view.set(this.samples.subarray(0, this.count));
+    view.sort();
+    const p95Idx = Math.max(0, Math.ceil(this.count * 0.95) - 1);
+    return {
+      targetFps: this.targetFps,
+      targetFrameMs: 1000 / this.targetFps,
+      samples: this.count,
+      averageFrameMs: avg,
+      fps: avg > 0 ? 1000 / avg : null,
+      p95FrameMs: view[p95Idx]!,
+      longFrames: this.longCount,
+      longFrameThresholdMs: this.longFrameMs,
+      capacity: this.capacity,
+    };
+  }
+}
+
+export type QualityTier = 0 | 1 | 2;
+
+/**
+ * Hysteretic dynamic quality & resolution governor for Itel A70 thermal stability.
+ * Tier 0 = 0.72x render scale, Tier 1 = 0.85x, Tier 2 = 1.0x.
+ */
+export class QualityGovernor {
+  private readonly samples: Float32Array;
+  private readonly downMs: number;
+  private readonly upMs: number;
+  private readonly allowUpgrade: boolean;
+  private tier: QualityTier;
+  private cursor = 0;
+  private count = 0;
+  private sum = 0;
+  private slowWindows = 0;
+  private fastWindows = 0;
+  private sinceEval = 0;
+
+  constructor(
+    initialTier: QualityTier = 1,
+    options: { sampleCount?: number; downMs?: number; upMs?: number; allowUpgrade?: boolean } = {}
+  ) {
+    const req = Number.isFinite(options.sampleCount) ? Math.floor(options.sampleCount!) : 45;
+    const n = Math.max(12, Math.min(240, req));
+    this.samples = new Float32Array(n);
+    this.tier = initialTier === 0 ? 0 : initialTier === 2 ? 2 : 1;
+    this.downMs = Number.isFinite(options.downMs) && options.downMs! > 0 ? options.downMs! : 26;
+    this.upMs = Number.isFinite(options.upMs) && options.upMs! > 0 ? Math.min(options.upMs!, this.downMs) : 17;
+    this.allowUpgrade = options.allowUpgrade !== false;
+  }
+
+  sample(frameWorkMs: number): QualityTier {
+    if (!Number.isFinite(frameWorkMs) || frameWorkMs < 0 || frameWorkMs > 1000) {
+      return this.tier;
+    }
+    if (this.count === this.samples.length) {
+      this.sum -= this.samples[this.cursor];
+    } else {
+      this.count += 1;
+    }
+    this.samples[this.cursor] = frameWorkMs;
+    this.sum += frameWorkMs;
+    this.cursor = (this.cursor + 1) % this.samples.length;
+
+    if (this.count < this.samples.length) return this.tier;
+    this.sinceEval += 1;
+    if (this.sinceEval < this.samples.length) return this.tier;
+    this.sinceEval = 0;
+
+    const avg = this.sum / this.count;
+    if (avg > this.downMs) {
+      this.slowWindows += 1;
+      this.fastWindows = 0;
+    } else if (avg < this.upMs) {
+      this.fastWindows += 1;
+      this.slowWindows = 0;
+    } else {
+      this.slowWindows = 0;
+      this.fastWindows = 0;
+    }
+
+    if (this.slowWindows >= 2 && this.tier > 0) {
+      this.tier = (this.tier - 1) as QualityTier;
+      this.slowWindows = 0;
+    } else if (this.allowUpgrade && this.fastWindows >= 4 && this.tier < 2) {
+      this.tier = (this.tier + 1) as QualityTier;
+      this.fastWindows = 0;
+    }
+    return this.tier;
+  }
+
+  get currentTier(): QualityTier {
+    return this.tier;
+  }
+
+  get renderScale(): number {
+    return this.tier === 0 ? 0.72 : this.tier === 1 ? 0.85 : 1.0;
+  }
+
+  get averageMs(): number {
+    return this.count > 0 ? this.sum / this.count : 0;
+  }
+}
+
+export interface PowerGovernorSnapshot {
+  mode: 'active' | 'idle_throttled' | 'low_battery';
+  targetFps: number;
+  idleMs: number;
+  batteryLevel: number;
+  batteryCharging: boolean;
+}
+
+/**
+ * Battery & User-Inactivity Power Governor for Itel A70 / Android 5+ devices.
+ * Reduces render cadence to ~12 FPS during prolonged user inactivity or <20% unplugged battery,
+ * and wakes instantaneously to active target FPS on any user input.
+ */
+export class IdlePowerGovernor {
+  readonly activeFps: number;
+  readonly idleFps: number;
+  readonly idleThresholdMs: number;
+  readonly lowBatteryThreshold: number;
+  private lastInteractionMs: number;
+  private lastRenderMs = 0;
+  private batteryLevel = 1.0;
+  private batteryCharging = true;
+
+  constructor(options: {
+    activeFps?: number;
+    idleFps?: number;
+    idleThresholdMs?: number;
+    lowBatteryThreshold?: number;
+    nowMs?: number;
+  } = {}) {
+    this.activeFps = Math.max(15, Math.min(120, options.activeFps ?? 30));
+    this.idleFps = Math.max(4, Math.min(this.activeFps, options.idleFps ?? 12));
+    this.idleThresholdMs = Math.max(1000, options.idleThresholdMs ?? 8000);
+    this.lowBatteryThreshold = Math.max(0.05, Math.min(0.5, options.lowBatteryThreshold ?? 0.2));
+    this.lastInteractionMs = options.nowMs ?? 0;
+  }
+
+  recordInteraction(nowMs: number): void {
+    if (Number.isFinite(nowMs)) {
+      this.lastInteractionMs = nowMs;
+      this.lastRenderMs = 0;
+    }
+  }
+
+  updateBattery(level: number, charging: boolean): void {
+    if (Number.isFinite(level)) {
+      this.batteryLevel = Math.max(0, Math.min(1, level));
+    }
+    this.batteryCharging = Boolean(charging);
+  }
+
+  evaluate(nowMs: number): PowerGovernorSnapshot {
+    const idleMs = Math.max(0, nowMs - this.lastInteractionMs);
+    const lowBattery = !this.batteryCharging && this.batteryLevel <= this.lowBatteryThreshold;
+    const isIdle = idleMs >= this.idleThresholdMs;
+    const mode: PowerGovernorSnapshot['mode'] = lowBattery
+      ? 'low_battery'
+      : isIdle
+        ? 'idle_throttled'
+        : 'active';
+    const targetFps = mode === 'active' ? this.activeFps : this.idleFps;
+    return {
+      mode,
+      targetFps,
+      idleMs,
+      batteryLevel: this.batteryLevel,
+      batteryCharging: this.batteryCharging,
+    };
+  }
+
+  shouldRenderFrame(nowMs: number): boolean {
+    const snap = this.evaluate(nowMs);
+    const minIntervalMs = 1000 / snap.targetFps;
+    if (this.lastRenderMs === 0 || nowMs - this.lastRenderMs >= minIntervalMs - 0.5) {
+      this.lastRenderMs = nowMs;
+      return true;
+    }
+    return false;
+  }
+}
+
+

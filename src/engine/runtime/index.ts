@@ -1,5 +1,6 @@
 export * from './core';
 export * from './spatial';
+export * from './collision';
 export * from './profiles';
 export * from './canvas2dAdapter';
 export * from './projectDocument';
@@ -8,8 +9,25 @@ export * from '../mungilPluginBridge';
 export * from '../gameSpecV2';
 export * from '../engineFusion';
 export {
+  AssetVault,
   MPAK7_EVICT_THRESHOLD_BYTES,
   MPAK7_HARD_LIMIT_BYTES,
   Mpak7BinaryAssetCache,
+  buildPlayableHtml5Export,
+  inspectAssetBytes,
+  inspectAssetFile,
+  localAssetVault,
   mpak7AssetCache,
+  rleDecode,
+  rleEncode,
 } from '../storage';
+export * from '../audio';
+export * from '../worldScale';
+export * from '../kernel';
+export * from '../gltfPreflight';
+export * from '../spriteAtlas';
+export * from '../controllerMap';
+export * from '../knowledgeBase';
+export * from '../powerScaler';
+export * from '../modules';
+

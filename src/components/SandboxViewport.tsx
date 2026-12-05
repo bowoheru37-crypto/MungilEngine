@@ -1,0 +1,2198 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+  Axe,
+  Backpack,
+  BookOpen,
+  Flame,
+  Hammer,
+  MessageCircle,
+  Pause,
+  Save,
+  Trash2,
+  Utensils,
+} from 'lucide-react';
+import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import {
+  disposeThreeTree,
+  loadStandardizedGlbFromBytes,
+  loadTextureFromImageBytes,
+  type StandardizedGlbModel,
+} from '../engine/glbRuntime';
+import { liveAssetBridge } from '../engine/liveAssetBridge';
+import { BatterySaverUtility, DynamicResolutionScaler } from '../engine/powerScaler';
+import { FixedStepClock } from '../engine/runtime/core';
+import {
+  defaultOfflineNpcAdapter,
+  openNpcDialogue,
+  type NpcDialogueChoice,
+  type NpcDialogueTurn,
+} from '../sandbox/npcAi';
+import {
+  confirmRespawnAtCheckpoint,
+  craftRecipe,
+  createSandboxWorld,
+  eatFoodItem,
+  findNearestInteractableNode,
+  getPlacementPreviewCoords,
+  harvestNode,
+  hasSavedSandboxWorld,
+  loadSandboxWorldSlot,
+  placeStructureBlock,
+  removeNearestStructure,
+  restoreSandboxWorldFromSlot,
+  saveSandboxWorld,
+  stepSandboxWorld,
+} from '../sandbox/sandboxSim';
+import type {
+  HotbarSlotId,
+  ItemId,
+  QualityPreset,
+  SandboxPerformanceMetrics,
+  SandboxStatus,
+  SandboxWorldState,
+  StructureBlock,
+  StructureKind,
+} from '../sandbox/types';
+import {
+  ISLAND_RADIUS,
+  QUALITY_PRESETS,
+  groundHeightAt,
+  normalizeSeed,
+} from '../sandbox/worldGen';
+import {
+  InventoryCraftingModal,
+  NpcDialogueModal,
+  PauseSettingsModal,
+  QuestJournalModal,
+  RespawnOverlay,
+  SandboxTitleOverlay,
+  VictoryOverlay,
+} from './SandboxModals';
+
+export interface SandboxViewportProps {
+  autoStart?: boolean;
+  onSwitchToClassicModes: () => void;
+}
+
+const _camTarget = new THREE.Vector3();
+const _camDesired = new THREE.Vector3();
+const _frustum = new THREE.Frustum();
+const _projScreenMat = new THREE.Matrix4();
+const _sphere = new THREE.Sphere();
+const _dummy = new THREE.Object3D();
+
+function createTerrainDetailTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 160; i++) {
+      const x = (i * 73 + (i % 7) * 19) % 256;
+      const y = (i * 137 + (i % 5) * 23) % 256;
+      const r = 10 + (i % 16);
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const light = i % 2 === 0;
+      grad.addColorStop(0, light ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.09)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(14, 14);
+  return tex;
+}
+
+function createContactShadowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(0,0,0,0.48)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildTerrainGeometry(seed: number): THREE.PlaneGeometry {
+  const size = 160;
+  const segs = 64;
+  const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  const cColor = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const h = groundHeightAt(seed, x, z);
+    pos.setY(i, h);
+
+    const r = Math.hypot(x, z);
+    if (h < 0.55) {
+      cColor.set('#e7cf9e'); // Warm beach sand
+    } else if (r < 18.5) {
+      cColor.set('#84b96a'); // Sunlit village meadow
+    } else if (h > 4.2 || (x > 10 && z < 8)) {
+      cColor.set(h > 6.4 ? '#94a3b8' : '#64748b'); // Rocky highland stone & slate
+    } else {
+      cColor.set('#3d8b53'); // Forest moss green
+    }
+    colors[i * 3] = cColor.r;
+    colors[i * 3 + 1] = cColor.g;
+    colors[i * 3 + 2] = cColor.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function buildCharacterRig(
+  tunicColor: string,
+  hatColor: string,
+  shadowTex: THREE.CanvasTexture,
+  hasTool: boolean
+): { group: THREE.Group; proceduralRoot: THREE.Group; customMount: THREE.Group; armGroup: THREE.Group } {
+  const group = new THREE.Group();
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4, 1.4),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  group.add(shadow);
+
+  const proceduralRoot = new THREE.Group();
+  group.add(proceduralRoot);
+
+  const customMount = new THREE.Group();
+  group.add(customMount);
+
+  const tunicMat = new THREE.MeshStandardMaterial({ color: tunicColor, roughness: 0.72, metalness: 0.08 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#fde0b6', roughness: 0.55, metalness: 0.02 });
+  const leatherMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.8, metalness: 0.1 });
+  const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.65, metalness: 0.1 });
+
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.62, 8), leatherMat);
+  legs.position.y = 0.31;
+  legs.castShadow = true;
+  proceduralRoot.add(legs);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.38), tunicMat);
+  torso.position.y = 0.96;
+  torso.castShadow = true;
+  proceduralRoot.add(torso);
+
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.24), leatherMat);
+  pack.position.set(0, 1.0, -0.28);
+  proceduralRoot.add(pack);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 10), skinMat);
+  head.position.y = 1.54;
+  head.castShadow = true;
+  proceduralRoot.add(head);
+
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.08, 12), hatMat);
+  brim.position.y = 1.72;
+  proceduralRoot.add(brim);
+
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.34, 10), hatMat);
+  crown.position.y = 1.9;
+  proceduralRoot.add(crown);
+
+  const armGroup = new THREE.Group();
+  armGroup.position.set(0.42, 1.12, 0.08);
+  if (hasTool) {
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.82, 6), leatherMat);
+    shaft.rotation.x = Math.PI / 2;
+    shaft.position.z = 0.34;
+    armGroup.add(shaft);
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.24, 0.14),
+      new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.3, metalness: 0.65 })
+    );
+    blade.position.set(0, 0.06, 0.72);
+    armGroup.add(blade);
+  } else {
+    const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.22), leatherMat);
+    satchel.position.set(0, -0.18, 0.1);
+    armGroup.add(satchel);
+  }
+  proceduralRoot.add(armGroup);
+
+  return { group, proceduralRoot, customMount, armGroup };
+}
+
+function buildLandmarkGroup(kind: string, shadowTex: THREE.CanvasTexture): THREE.Group {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.85, metalness: 0.08 });
+  const timberMat = new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.75, metalness: 0.05 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.7, metalness: 0.05 });
+  const plasterMat = new THREE.MeshStandardMaterial({ color: '#f1e7d2', roughness: 0.88, metalness: 0.02 });
+  const emberMat = new THREE.MeshStandardMaterial({
+    color: '#fb923c',
+    emissive: '#f97316',
+    emissiveIntensity: 1.7,
+    roughness: 0.25,
+  });
+
+  if (kind === 'cottage') {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.5, 4.2), stoneMat);
+    base.position.y = 0.25;
+    base.receiveShadow = true;
+    base.castShadow = true;
+    g.add(base);
+
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.3, 3.8), plasterMat);
+    walls.position.y = 1.65;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    g.add(walls);
+
+    const beamL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.35, 3.95), timberMat);
+    beamL.position.set(-2.12, 1.65, 0);
+    g.add(beamL);
+    const beamR = beamL.clone();
+    beamR.position.x = 2.12;
+    g.add(beamR);
+
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.45, 2.0, 4), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 3.75;
+    roof.castShadow = true;
+    g.add(roof);
+
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.65, 0.2), timberMat);
+    door.position.set(0, 1.32, 1.92);
+    g.add(door);
+
+    const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.32), emberMat);
+    lantern.position.set(0.85, 2.1, 2.08);
+    g.add(lantern);
+  } else if (kind === 'stall') {
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.9, 1.4), timberMat);
+    counter.position.y = 0.45;
+    counter.castShadow = true;
+    g.add(counter);
+
+    const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.4, 6), timberMat);
+    postL.position.set(-1.25, 1.2, 0.55);
+    g.add(postL);
+    const postR = postL.clone();
+    postR.position.x = 1.25;
+    g.add(postR);
+
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(3.1, 0.22, 1.9),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.68 })
+    );
+    awning.position.set(0, 2.4, 0);
+    awning.rotation.x = 0.16;
+    awning.castShadow = true;
+    g.add(awning);
+  } else if (kind === 'hearth') {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.24, 7, 12), stoneMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.18;
+    g.add(ring);
+
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.1, 7), emberMat);
+    flame.position.y = 0.65;
+    flame.name = 'hearthFlame';
+    g.add(flame);
+
+    const light = new THREE.PointLight('#fb923c', 1.8, 13, 1.6);
+    light.position.set(0, 1.6, 0);
+    g.add(light);
+  } else if (kind === 'watchtower') {
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.9, 1.2, 8), stoneMat);
+    plinth.position.y = 0.6;
+    plinth.castShadow = true;
+    g.add(plinth);
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 4.2, 8), timberMat);
+    tower.position.y = 3.2;
+    tower.castShadow = true;
+    g.add(tower);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.5, 8), roofMat);
+    roof.position.y = 6.0;
+    roof.castShadow = true;
+    g.add(roof);
+    const beacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 1.5 })
+    );
+    beacon.position.y = 7.1;
+    g.add(beacon);
+  } else {
+    // Signpost
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, 0.9),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02;
+    g.add(shadow);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.9, 6), timberMat);
+    post.position.y = 0.95;
+    g.add(post);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 0.1), plasterMat);
+    board.position.set(0.2, 1.65, 0);
+    g.add(board);
+  }
+
+  return g;
+}
+
+function prepMergedPart(
+  geo: THREE.BufferGeometry,
+  tx = 0,
+  ty = 0,
+  tz = 0,
+  sx = 1,
+  sy = 1,
+  sz = 1
+): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  if (sx !== 1 || sy !== 1 || sz !== 1) g.scale(sx, sy, sz);
+  if (tx !== 0 || ty !== 0 || tz !== 0) g.translate(tx, ty, tz);
+  g.computeVertexNormals();
+  return g;
+}
+
+function mergeNonIndexedParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+interface ResourceBatchPool {
+  group: THREE.Group;
+  shadowMesh: THREE.InstancedMesh;
+  woodTrunk: THREE.InstancedMesh;
+  woodCanopyHigh: THREE.InstancedMesh;
+  woodLow: THREE.InstancedMesh;
+  stoneHigh: THREE.InstancedMesh;
+  stoneLow: THREE.InstancedMesh;
+  oreBase: THREE.InstancedMesh;
+  oreCrystal: THREE.InstancedMesh;
+  oreLow: THREE.InstancedMesh;
+  berryBushHigh: THREE.InstancedMesh;
+  berryFruit: THREE.InstancedMesh;
+  berryLow: THREE.InstancedMesh;
+  geometries: THREE.BufferGeometry[];
+  materials: THREE.Material[];
+}
+
+function createResourceBatchPool(
+  nodes: SandboxWorldState['island']['nodes'],
+  shadowTex: THREE.CanvasTexture
+): ResourceBatchPool {
+  const group = new THREE.Group();
+  const totalCount = Math.max(1, nodes.length);
+  const woodCount = Math.max(1, nodes.filter((n) => n.kind === 'wood').length);
+  const stoneCount = Math.max(1, nodes.filter((n) => n.kind === 'stone').length);
+  const oreCount = Math.max(1, nodes.filter((n) => n.kind === 'ore').length);
+  const berryCount = Math.max(1, nodes.filter((n) => n.kind === 'berry').length);
+
+  const shadowGeo = new THREE.PlaneGeometry(1, 1);
+  shadowGeo.rotateX(-Math.PI / 2);
+  shadowGeo.translate(0, 0.02, 0);
+  const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
+
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.85, metalness: 0.04 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.72, metalness: 0.03 });
+  const rockMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.88, metalness: 0.08 });
+  const oreBaseMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85, metalness: 0.15 });
+  const gemMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0284c7',
+    emissiveIntensity: 1.2,
+    roughness: 0.22,
+    metalness: 0.45,
+  });
+  const bushMat = new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.78 });
+  const berryMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.35 });
+
+  const woodTrunkGeo = prepMergedPart(new THREE.CylinderGeometry(0.22, 0.36, 2.2, 7), 0, 1.1, 0);
+  const woodCanopyHighGeo = mergeNonIndexedParts([
+    prepMergedPart(new THREE.ConeGeometry(1.45, 2.1, 7), 0, 2.75, 0),
+    prepMergedPart(new THREE.ConeGeometry(1.1, 1.8, 7), 0, 3.85, 0),
+    prepMergedPart(new THREE.ConeGeometry(0.7, 1.35, 7), 0, 4.75, 0),
+  ]);
+  const woodLowGeo = prepMergedPart(new THREE.ConeGeometry(1.3, 3.6, 5), 0, 2.1, 0);
+
+  const stoneHighGeo = mergeNonIndexedParts([
+    prepMergedPart(new THREE.DodecahedronGeometry(0.95, 0), 0, 0.7, 0, 1.2, 0.85, 1.0),
+    prepMergedPart(new THREE.DodecahedronGeometry(0.55, 0), 0.65, 0.4, 0.3),
+  ]);
+  const stoneLowGeo = prepMergedPart(new THREE.DodecahedronGeometry(0.95, 0), 0, 0.65, 0);
+
+  const oreBaseGeo = prepMergedPart(new THREE.DodecahedronGeometry(0.9, 0), 0, 0.65, 0);
+  const oreCrystalGeo = mergeNonIndexedParts([
+    prepMergedPart(new THREE.OctahedronGeometry(0.36, 0), 0.35, 1.05, 0.2),
+    prepMergedPart(new THREE.OctahedronGeometry(0.28, 0), -0.35, 0.95, -0.15),
+  ]);
+  const oreLowGeo = prepMergedPart(new THREE.DodecahedronGeometry(0.85, 0), 0, 0.65, 0);
+
+  const berryBushHighGeo = prepMergedPart(new THREE.DodecahedronGeometry(0.68, 0), 0, 0.52, 0);
+  const berryParts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    berryParts.push(
+      prepMergedPart(
+        new THREE.SphereGeometry(0.11, 6, 6),
+        Math.cos(a) * 0.45,
+        0.58 + (i % 2) * 0.14,
+        Math.sin(a) * 0.45
+      )
+    );
+  }
+  const berryFruitGeo = mergeNonIndexedParts(berryParts);
+  const berryLowGeo = prepMergedPart(new THREE.DodecahedronGeometry(0.62, 0), 0, 0.5, 0);
+
+  const makeInstanced = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    capacity: number,
+    castShadow = false
+  ): THREE.InstancedMesh => {
+    const inst = new THREE.InstancedMesh(geo, mat, capacity);
+    inst.count = 0;
+    inst.frustumCulled = false;
+    inst.castShadow = castShadow;
+    inst.receiveShadow = castShadow;
+    group.add(inst);
+    return inst;
+  };
+
+  const shadowMesh = makeInstanced(shadowGeo, shadowMat, totalCount, false);
+  const woodTrunk = makeInstanced(woodTrunkGeo, trunkMat, woodCount, true);
+  const woodCanopyHigh = makeInstanced(woodCanopyHighGeo, leafMat, woodCount, true);
+  const woodLow = makeInstanced(woodLowGeo, leafMat, woodCount, false);
+  const stoneHigh = makeInstanced(stoneHighGeo, rockMat, stoneCount, true);
+  const stoneLow = makeInstanced(stoneLowGeo, rockMat, stoneCount, false);
+  const oreBase = makeInstanced(oreBaseGeo, oreBaseMat, oreCount, true);
+  const oreCrystal = makeInstanced(oreCrystalGeo, gemMat, oreCount, false);
+  const oreLow = makeInstanced(oreLowGeo, gemMat, oreCount, false);
+  const berryBushHigh = makeInstanced(berryBushHighGeo, bushMat, berryCount, false);
+  const berryFruit = makeInstanced(berryFruitGeo, berryMat, berryCount, false);
+  const berryLow = makeInstanced(berryLowGeo, bushMat, berryCount, false);
+
+  return {
+    group,
+    shadowMesh,
+    woodTrunk,
+    woodCanopyHigh,
+    woodLow,
+    stoneHigh,
+    stoneLow,
+    oreBase,
+    oreCrystal,
+    oreLow,
+    berryBushHigh,
+    berryFruit,
+    berryLow,
+    geometries: [
+      shadowGeo,
+      woodTrunkGeo,
+      woodCanopyHighGeo,
+      woodLowGeo,
+      stoneHighGeo,
+      stoneLowGeo,
+      oreBaseGeo,
+      oreCrystalGeo,
+      oreLowGeo,
+      berryBushHighGeo,
+      berryFruitGeo,
+      berryLowGeo,
+    ],
+    materials: [shadowMat, trunkMat, leafMat, rockMat, oreBaseMat, gemMat, bushMat, berryMat],
+  };
+}
+
+function disposeResourceBatchPool(pool: ResourceBatchPool | null): void {
+  if (!pool) return;
+  for (const g of pool.geometries) g.dispose();
+  for (const m of pool.materials) m.dispose();
+}
+
+function buildStructureMesh(blk: StructureBlock): THREE.Group {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#a16207', roughness: 0.72, metalness: 0.05 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.8, metalness: 0.08 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.85, metalness: 0.1 });
+
+  if (blk.kind === 'timber_wall') {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.55, 1.45), woodMat);
+    body.position.y = 0.78;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.22, 1.52), trimMat);
+    cap.position.y = 1.55;
+    g.add(cap);
+  } else if (blk.kind === 'timber_floor') {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.24, 1.48), woodMat);
+    deck.position.y = 0.12;
+    deck.receiveShadow = true;
+    g.add(deck);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.08, 0.35), trimMat);
+    beam.position.y = 0.25;
+    g.add(beam);
+  } else if (blk.kind === 'stone_wall') {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.46, 1.58, 1.46), stoneMat);
+    body.position.y = 0.79;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+  } else {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.14, 6, 10), stoneMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.14;
+    g.add(ring);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.28, 0.75, 6),
+      new THREE.MeshStandardMaterial({
+        color: '#fb923c',
+        emissive: '#f97316',
+        emissiveIntensity: 1.6,
+        roughness: 0.25,
+      })
+    );
+    flame.position.y = 0.45;
+    g.add(flame);
+  }
+  g.position.set(blk.x, blk.y, blk.z);
+  return g;
+}
+
+export const SandboxViewport: React.FC<SandboxViewportProps> = ({
+  autoStart = false,
+  onSwitchToClassicModes,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const savedInitially = hasSavedSandboxWorld();
+
+  const [seedInput, setSeedInput] = useState('4207');
+  const [qualityState, setQualityState] = useState<QualityPreset>('medium');
+  const worldRef = useRef<SandboxWorldState>(
+    createSandboxWorld(4207, 'medium', autoStart)
+  );
+
+  // Input refs (zero React reconciliation in simulation loop)
+  const keysRef = useRef<Set<string>>(new Set());
+  const jumpQueuedRef = useRef(false);
+  const lookDeltaRef = useRef<{ yaw: number; pitch: number }>({ yaw: 0, pitch: 0 });
+  const joyRef = useRef<{ active: boolean; x: number; y: number; originX: number; originY: number; pointerId: number | null }>({
+    active: false,
+    x: 0,
+    y: 0,
+    originX: 0,
+    originY: 0,
+    pointerId: null,
+  });
+  const camDragRef = useRef<{ active: boolean; lastX: number; lastY: number; pointerId: number | null; movedDist: number }>({
+    active: false,
+    lastX: 0,
+    lastY: 0,
+    pointerId: null,
+    movedDist: 0,
+  });
+  const sceneRebuildRef = useRef<() => void>(() => undefined);
+  const structureSyncRef = useRef<() => void>(() => undefined);
+  const qualityApplyRef = useRef<(q: QualityPreset) => void>(() => undefined);
+  const batterySaverRef = useRef(
+    new BatterySaverUtility({
+      profile: 'auto',
+      activeFps: 45,
+      idleFps: 12,
+      idleThresholdMs: 9000,
+    })
+  );
+  const resolutionScalerRef = useRef(
+    new DynamicResolutionScaler({
+      targetFps: 30,
+      minScale: 0.6,
+      maxScale: 1.0,
+      initialScale: 0.85,
+      maxDpr: 1.5,
+      sampleCount: 30,
+    })
+  );
+  const audioRef = useRef<MungilAudioBus | null>(null);
+  if (!audioRef.current) {
+    audioRef.current = createMungilAudioBus();
+  }
+
+  const [hud, setHud] = useState({
+    status: worldRef.current.status as SandboxStatus,
+    health: 100,
+    stamina: 100,
+    food: 88,
+    biome: 'village',
+    selectedHotbar: 'tool_action' as HotbarSlotId,
+    wood: 0,
+    stone: 0,
+    ore: 0,
+    berry: 2,
+    ration: 1,
+    hasAxe: false,
+    hasPick: false,
+    timberWall: 0,
+    timberFloor: 0,
+    stoneWall: 0,
+    campfire: 0,
+    questStage: worldRef.current.quest.stage,
+    blocksPlaced: 0,
+    npcNear: false,
+    nodePrompt: '',
+    banner: worldRef.current.lastEventText,
+    respawnSec: 0,
+    seed: worldRef.current.seed,
+  });
+
+  const [metrics, setMetrics] = useState<SandboxPerformanceMetrics>({
+    fps: 30,
+    frameTimeMs: 16.0,
+    ramMb: null,
+    drawCalls: 0,
+    loadTimeMs: 0,
+    visibleChunks: 0,
+    lodTierSummary: 'LOD0+1',
+    renderScale: 0.85,
+    powerMode: 'active',
+  });
+
+  const [activeModal, setActiveModal] = useState<'none' | 'bag' | 'quest' | 'dialogue'>('none');
+  const [dialogueTurn, setDialogueTurn] = useState<NpcDialogueTurn | null>(null);
+  const [aiEnhancing, setAiEnhancing] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState('');
+  const [hasSaved, setHasSaved] = useState(savedInitially);
+  const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
+
+  const syncHudFromWorld = () => {
+    const w = worldRef.current;
+    const nearNode = findNearestInteractableNode(w, 4.2);
+    const npcDist = Math.hypot(w.npc.x - w.player.x, w.npc.z - w.player.z);
+    setHud({
+      status: w.status,
+      health: Math.round(w.player.health),
+      stamina: Math.round(w.player.stamina),
+      food: Math.round(w.player.food),
+      biome: w.player.biome,
+      selectedHotbar: w.selectedHotbar,
+      wood: w.inventory.wood,
+      stone: w.inventory.stone,
+      ore: w.inventory.ore,
+      berry: w.inventory.berry,
+      ration: w.inventory.ration,
+      hasAxe: w.inventory.stone_axe > 0,
+      hasPick: w.inventory.stone_pickaxe > 0,
+      timberWall: w.inventory.timber_wall,
+      timberFloor: w.inventory.timber_floor,
+      stoneWall: w.inventory.stone_wall,
+      campfire: w.inventory.campfire,
+      questStage: w.quest.stage,
+      blocksPlaced: w.structures.filter((s) => s.placedByPlayer).length,
+      npcNear: npcDist <= 5.2,
+      nodePrompt: nearNode ? `${nearNode.kind.toUpperCase()} (${nearNode.hp}/${nearNode.maxHp})` : '',
+      banner: w.lastEventText,
+      respawnSec: w.respawnTimerSec,
+      seed: w.seed,
+    });
+  };
+
+  // Audio lifecycle + live uploaded BGM/SFX sync
+  useEffect(() => {
+    const bus = audioRef.current;
+    let active = true;
+    let lastBgmChk = '';
+    let lastSfxChk = '';
+
+    const syncLiveAudio = async () => {
+      if (!bus || !active) return;
+      const bgmData = await liveAssetBridge.getSlotBytes('audio_bgm');
+      if (!active) return;
+      const bChk = bgmData?.binding.checksum ?? '';
+      if (bChk !== lastBgmChk) {
+        lastBgmChk = bChk;
+        await bus.setCustomBgmFromBytes(bgmData ? bgmData.bytes : null, bgmData?.binding.mime);
+      }
+      const sfxData = await liveAssetBridge.getSlotBytes('audio_sfx');
+      if (!active) return;
+      const sChk = sfxData?.binding.checksum ?? '';
+      if (sChk !== lastSfxChk) {
+        lastSfxChk = sChk;
+        await bus.setCustomSfxFromBytes(sfxData ? sfxData.bytes : null, sfxData?.binding.mime);
+      }
+    };
+
+    const onVis = () => {
+      if (!bus) return;
+      if (document.hidden) bus.suspend();
+      else bus.resume();
+    };
+    const detachBattery = batterySaverRef.current.attachBatteryMonitor(
+      navigator as unknown as Parameters<BatterySaverUtility['attachBatteryMonitor']>[0],
+      document
+    );
+    document.addEventListener('visibilitychange', onVis);
+    void syncLiveAudio();
+    const unsubAudio = liveAssetBridge.subscribe(() => {
+      void syncLiveAudio();
+    });
+
+    return () => {
+      active = false;
+      unsubAudio();
+      detachBattery();
+      document.removeEventListener('visibilitychange', onVis);
+      bus?.dispose();
+    };
+  }, []);
+
+  // Keep body[data-state] strictly synced for E2E & Accessibility state checks
+  useEffect(() => {
+    document.body.dataset.state =
+      hud.status === 'victory' || hud.status === 'respawn' ? 'gameover' : hud.status;
+  }, [hud.status]);
+
+  // Actions
+  const handleStartNewWorld = () => {
+    const parsed = normalizeSeed(seedInput);
+    const nextWorld = createSandboxWorld(parsed, qualityState, true);
+    worldRef.current = nextWorld;
+    setActiveModal('none');
+    setDialogueTurn(null);
+    setSaveFeedback('');
+    sceneRebuildRef.current();
+    qualityApplyRef.current(qualityState);
+    audioRef.current?.unlock();
+    audioRef.current?.setChapter(1);
+    audioRef.current?.playUi();
+    syncHudFromWorld();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  };
+
+  const handleContinueSaved = () => {
+    const slot = loadSandboxWorldSlot();
+    if (!slot) return;
+    const restored = restoreSandboxWorldFromSlot(slot, true);
+    worldRef.current = restored;
+    setSeedInput(String(restored.seed));
+    setQualityState(restored.qualityPreset);
+    setActiveModal('none');
+    setDialogueTurn(null);
+    setSaveFeedback('');
+    sceneRebuildRef.current();
+    qualityApplyRef.current(restored.qualityPreset);
+    audioRef.current?.unlock();
+    audioRef.current?.playUi();
+    syncHudFromWorld();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  };
+
+  const handlePrimaryAction = () => {
+    const w = worldRef.current;
+    if (w.status !== 'playing') return;
+    audioRef.current?.unlock();
+    const slot = w.selectedHotbar;
+    if (slot === 'tool_action') {
+      const res = harvestNode(w);
+      if (res.ok) {
+        if (!audioRef.current?.playCustomSfx()) audioRef.current?.playSlash();
+        if (res.harvested) audioRef.current?.playPickup(false);
+      } else {
+        audioRef.current?.playSlash();
+      }
+      syncHudFromWorld();
+      return;
+    }
+    if (slot === 'eat_food') {
+      const ate = eatFoodItem(w);
+      if (ate.ok) audioRef.current?.playHeal();
+      syncHudFromWorld();
+      return;
+    }
+    const res = placeStructureBlock(w, slot as StructureKind);
+    if (res.ok) {
+      structureSyncRef.current();
+      if (!audioRef.current?.playCustomSfx()) audioRef.current?.playGateOpen();
+    }
+    syncHudFromWorld();
+  };
+
+  const handleRemoveAction = () => {
+    const w = worldRef.current;
+    if (w.status !== 'playing') return;
+    const res = removeNearestStructure(w);
+    if (res.ok) {
+      structureSyncRef.current();
+      audioRef.current?.playHit(false);
+    }
+    syncHudFromWorld();
+  };
+
+  const handleOpenDialogueOrInteract = () => {
+    const w = worldRef.current;
+    if (w.status !== 'playing') return;
+    const distNpc = Math.hypot(w.npc.x - w.player.x, w.npc.z - w.player.z);
+    if (distNpc <= 5.2) {
+      const turn = openNpcDialogue(w);
+      setDialogueTurn(turn);
+      setActiveModal('dialogue');
+      syncHudFromWorld();
+    } else {
+      // Otherwise trigger harvest/eat gracefully
+      harvestNode(w);
+      syncHudFromWorld();
+    }
+  };
+
+  const handleDialogueChoice = (choiceId: NpcDialogueChoice['id']) => {
+    const w = worldRef.current;
+    const turn = openNpcDialogue(w, choiceId);
+    setDialogueTurn(turn);
+    if (turn.questCompletedNow) {
+      w.status = 'victory';
+      w.victoryTimestampSec = w.worldTimeSec;
+      setActiveModal('none');
+    }
+    syncHudFromWorld();
+  };
+
+  const handleAskCustomNpcQuestion = async (question: string) => {
+    setAiEnhancing(true);
+    const w = worldRef.current;
+    const reply = await defaultOfflineNpcAdapter.enhanceAsync!(w, question);
+    setDialogueTurn((prev) =>
+      prev
+        ? {
+            ...prev,
+            text: `${reply.text} [${reply.source === 'local-api' ? 'Local/Online Enhanced' : 'Offline Fallback'}]`,
+          }
+        : prev
+    );
+    setAiEnhancing(false);
+  };
+
+  const handleSaveWorld = () => {
+    const res = saveSandboxWorld(worldRef.current);
+    setHasSaved(true);
+    setSaveFeedback(res.ok ? `Saved locally (${res.bytes} bytes)` : res.reason || 'Save failed');
+    syncHudFromWorld();
+  };
+
+  // Keyboard listener (always cleared on blur)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      batterySaverRef.current.recordInteraction(performance.now());
+      const k = e.key.toLowerCase();
+      keysRef.current.add(k);
+
+      const w = worldRef.current;
+      if (w.status === 'title' && (k === 'enter' || k === ' ')) {
+        e.preventDefault();
+        handleStartNewWorld();
+        return;
+      }
+
+      if (k === 'escape' || k === 'p') {
+        if (activeModal !== 'none') {
+          setActiveModal('none');
+          return;
+        }
+        if (w.status === 'playing') {
+          document.exitPointerLock?.();
+          w.status = 'paused';
+          syncHudFromWorld();
+        } else if (w.status === 'paused') {
+          w.status = 'playing';
+          syncHudFromWorld();
+        }
+        return;
+      }
+
+      if (w.status !== 'playing') return;
+
+      if (k === 'tab' || k === 'i') {
+        e.preventDefault();
+        setActiveModal((m) => (m === 'bag' ? 'none' : 'bag'));
+      } else if (k === 'j') {
+        setActiveModal((m) => (m === 'quest' ? 'none' : 'quest'));
+      } else if (k === ' ' && activeModal === 'none') {
+        e.preventDefault();
+        jumpQueuedRef.current = true;
+      } else if (k === 'e' && activeModal === 'none') {
+        e.preventDefault();
+        handleOpenDialogueOrInteract();
+      } else if (k === 'f' && activeModal === 'none') {
+        handlePrimaryAction();
+      } else if (k === 'x' && activeModal === 'none') {
+        handleRemoveAction();
+      } else if (k === '1') {
+        w.selectedHotbar = 'tool_action';
+        syncHudFromWorld();
+      } else if (k === '2') {
+        w.selectedHotbar = 'timber_wall';
+        syncHudFromWorld();
+      } else if (k === '3') {
+        w.selectedHotbar = 'timber_floor';
+        syncHudFromWorld();
+      } else if (k === '4') {
+        w.selectedHotbar = 'stone_wall';
+        syncHudFromWorld();
+      } else if (k === '5') {
+        w.selectedHotbar = 'campfire';
+        syncHudFromWorld();
+      } else if (k === '6') {
+        w.selectedHotbar = 'eat_food';
+        syncHudFromWorld();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.key.toLowerCase());
+    };
+    const onBlur = () => {
+      keysRef.current.clear();
+      joyRef.current.active = false;
+      joyRef.current.x = 0;
+      joyRef.current.y = 0;
+      setJoyOffset({ x: 0, y: 0 });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeModal, qualityState, seedInput]);
+
+  // Single-mount Three.js renderer with full software-WebGL afterDraw(tick) pacing
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    const tMountStart = performance.now();
+
+    const canvas = document.createElement('canvas');
+    canvas.dataset.testid = 'sandbox-canvas-3d';
+    canvas.className = 'w-full h-full block';
+    mount.appendChild(canvas);
+
+    const glProbe = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    let isSoftwareGl = false;
+    if (glProbe) {
+      const dbg = glProbe.getExtension('WEBGL_debug_renderer_info');
+      const unmasked = dbg ? String(glProbe.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+      isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(unmasked);
+    }
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isSoftwareGl,
+      powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const scene = new THREE.Scene();
+    scene.environment = roomEnv;
+    scene.background = new THREE.Color('#bae6fd');
+    scene.fog = new THREE.FogExp2('#bae6fd', 0.0055);
+
+    const camera = new THREE.PerspectiveCamera(54, 16 / 9, 0.15, 220);
+
+    // Outdoor three-point sunlit palette calibrated for low-entry mobile LCD visibility
+    const hemi = new THREE.HemisphereLight('#e0f2fe', '#365314', 0.94);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight('#fff5db', 1.82);
+    sun.position.set(28, 42, 22);
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 110;
+    sun.shadow.camera.left = -45;
+    sun.shadow.camera.right = 45;
+    sun.shadow.camera.top = 45;
+    sun.shadow.camera.bottom = -45;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun);
+
+    const terrainTex = createTerrainDetailTexture();
+    terrainTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const shadowTex = createContactShadowTexture();
+
+    // Animated surrounding coastal water plane + shallow turquoise shoreline ring
+    const waterGeo = new THREE.CircleGeometry(180, 36);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: '#0284c7',
+      roughness: 0.2,
+      metalness: 0.16,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.position.y = 0.0;
+    scene.add(waterMesh);
+
+    const shoreGeo = new THREE.RingGeometry(24.2, 31.0, 36);
+    shoreGeo.rotateX(-Math.PI / 2);
+    const shoreMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.28,
+    });
+    const shoreMesh = new THREE.Mesh(shoreGeo, shoreMat);
+    shoreMesh.position.y = 0.03;
+    scene.add(shoreMesh);
+
+    const terrainMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: terrainTex,
+      vertexColors: true,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    const structuresGroup = new THREE.Group();
+    scene.add(structuresGroup);
+
+    let resourcePool: ResourceBatchPool | null = null;
+    let terrainMesh: THREE.Mesh | null = null;
+    let hearthFlameRef: THREE.Object3D | null = null;
+    let cameraNeedsSnap = true;
+
+    // Placement preview ghost box
+    const previewMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.48, 1.56, 1.48),
+      new THREE.MeshBasicMaterial({ color: '#38bdf8', wireframe: true, transparent: true, opacity: 0.7 })
+    );
+    previewMesh.visible = false;
+    scene.add(previewMesh);
+
+    const heroRig = buildCharacterRig('#2563eb', '#f59e0b', shadowTex, true);
+    scene.add(heroRig.group);
+
+    const npcRig = buildCharacterRig('#b45309', '#fde68a', shadowTex, false);
+    scene.add(npcRig.group);
+
+    const customPropMount = new THREE.Group();
+    customPropMount.position.set(-4.8, groundHeightAt(worldRef.current.seed, -4.8, 1.8), 1.8);
+    scene.add(customPropMount);
+
+    let customHeroLoaded: StandardizedGlbModel | null = null;
+    let customNpcLoaded: StandardizedGlbModel | null = null;
+    let customPropLoaded: StandardizedGlbModel | null = null;
+    let customTerrainTex: THREE.Texture | null = null;
+    let heroMixer: THREE.AnimationMixer | null = null;
+    let npcMixer: THREE.AnimationMixer | null = null;
+    let lastHeroChk = '';
+    let lastNpcChk = '';
+    let lastPropChk = '';
+    let lastTexChk = '';
+    let sceneAlive = true;
+
+    const syncCustomSandboxAssets = async () => {
+      if (!sceneAlive) return;
+      const heroSlot = await liveAssetBridge.getSlotBytes('3d_hero');
+      if (!sceneAlive) return;
+      const hChk = heroSlot?.binding.checksum ?? '';
+      if (hChk !== lastHeroChk) {
+        lastHeroChk = hChk;
+        heroMixer = null;
+        while (heroRig.customMount.children.length > 0) {
+          heroRig.customMount.remove(heroRig.customMount.children[0]!);
+        }
+        customHeroLoaded?.dispose();
+        customHeroLoaded = null;
+        if (heroSlot) {
+          try {
+            const loaded = await loadStandardizedGlbFromBytes(heroSlot.bytes, { targetHeight: 1.9 });
+            if (!sceneAlive) {
+              loaded.dispose();
+              return;
+            }
+            customHeroLoaded = loaded;
+            heroRig.customMount.add(loaded.group);
+            heroRig.proceduralRoot.visible = false;
+            if (loaded.animations.length > 0) {
+              heroMixer = new THREE.AnimationMixer(loaded.group);
+              heroMixer.clipAction(loaded.animations[0]!).play();
+            }
+          } catch {
+            heroRig.proceduralRoot.visible = true;
+          }
+        } else {
+          heroRig.proceduralRoot.visible = true;
+        }
+      }
+
+      const npcSlot = await liveAssetBridge.getSlotBytes('3d_npc');
+      if (!sceneAlive) return;
+      const nChk = npcSlot?.binding.checksum ?? '';
+      if (nChk !== lastNpcChk) {
+        lastNpcChk = nChk;
+        npcMixer = null;
+        while (npcRig.customMount.children.length > 0) {
+          npcRig.customMount.remove(npcRig.customMount.children[0]!);
+        }
+        customNpcLoaded?.dispose();
+        customNpcLoaded = null;
+        if (npcSlot) {
+          try {
+            const loaded = await loadStandardizedGlbFromBytes(npcSlot.bytes, { targetHeight: 1.9 });
+            if (!sceneAlive) {
+              loaded.dispose();
+              return;
+            }
+            customNpcLoaded = loaded;
+            npcRig.customMount.add(loaded.group);
+            npcRig.proceduralRoot.visible = false;
+            if (loaded.animations.length > 0) {
+              npcMixer = new THREE.AnimationMixer(loaded.group);
+              npcMixer.clipAction(loaded.animations[0]!).play();
+            }
+          } catch {
+            npcRig.proceduralRoot.visible = true;
+          }
+        } else {
+          npcRig.proceduralRoot.visible = true;
+        }
+      }
+
+      const propSlot = await liveAssetBridge.getSlotBytes('3d_prop');
+      if (!sceneAlive) return;
+      const pChk = propSlot?.binding.checksum ?? '';
+      if (pChk !== lastPropChk) {
+        lastPropChk = pChk;
+        while (customPropMount.children.length > 0) {
+          customPropMount.remove(customPropMount.children[0]!);
+        }
+        customPropLoaded?.dispose();
+        customPropLoaded = null;
+        if (propSlot) {
+          try {
+            const loaded = await loadStandardizedGlbFromBytes(propSlot.bytes, {
+              targetHeight: 2.3,
+              scaleByMaxAxis: true,
+            });
+            if (!sceneAlive) {
+              loaded.dispose();
+              return;
+            }
+            customPropLoaded = loaded;
+            customPropMount.add(loaded.group);
+          } catch {
+            customPropLoaded = null;
+          }
+        }
+      }
+
+      const texSlot = await liveAssetBridge.getSlotBytes('3d_texture');
+      if (!sceneAlive) return;
+      const tChk = texSlot?.binding.checksum ?? '';
+      if (tChk !== lastTexChk) {
+        lastTexChk = tChk;
+        if (customTerrainTex) {
+          customTerrainTex.dispose();
+          customTerrainTex = null;
+        }
+        if (texSlot) {
+          try {
+            const loadedTex = await loadTextureFromImageBytes(texSlot.bytes, texSlot.binding.mime, {
+              repeat: 14,
+              anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
+            });
+            if (!sceneAlive) {
+              loadedTex.dispose();
+              return;
+            }
+            customTerrainTex = loadedTex;
+            terrainMat.map = loadedTex;
+            terrainMat.needsUpdate = true;
+          } catch {
+            terrainMat.map = terrainTex;
+            terrainMat.needsUpdate = true;
+          }
+        } else {
+          terrainMat.map = terrainTex;
+          terrainMat.needsUpdate = true;
+        }
+      }
+    };
+
+    const syncStructures = () => {
+      while (structuresGroup.children.length > 0) {
+        structuresGroup.remove(structuresGroup.children[0]!);
+      }
+      for (const blk of worldRef.current.structures) {
+        structuresGroup.add(buildStructureMesh(blk));
+      }
+    };
+
+    const rebuildIslandScene = () => {
+      const w = worldRef.current;
+      while (worldGroup.children.length > 0) {
+        worldGroup.remove(worldGroup.children[0]!);
+      }
+      disposeResourceBatchPool(resourcePool);
+      resourcePool = null;
+      hearthFlameRef = null;
+
+      if (terrainMesh) {
+        terrainMesh.geometry.dispose();
+      }
+      const tGeo = buildTerrainGeometry(w.seed);
+      terrainMesh = new THREE.Mesh(tGeo, terrainMat);
+      terrainMesh.receiveShadow = true;
+      worldGroup.add(terrainMesh);
+
+      for (const lm of w.island.landmarks) {
+        const lg = buildLandmarkGroup(lm.kind, shadowTex);
+        lg.position.set(lm.x, lm.y, lm.z);
+        lg.rotation.y = lm.rotationY;
+        worldGroup.add(lg);
+        if (lm.kind === 'hearth') {
+          hearthFlameRef = lg.getObjectByName('hearthFlame') ?? null;
+        }
+      }
+
+      resourcePool = createResourceBatchPool(w.island.nodes, shadowTex);
+      worldGroup.add(resourcePool.group);
+      customPropMount.position.set(-4.8, groundHeightAt(w.seed, -4.8, 1.8), 1.8);
+      cameraNeedsSnap = true;
+
+      syncStructures();
+    };
+
+    let activeQuality: QualityPreset = worldRef.current.qualityPreset;
+    let lastW = 0;
+    let lastH = 0;
+    let lastDpr = -1;
+
+    const applyQuality = (q: QualityPreset) => {
+      activeQuality = q;
+      const cfg = QUALITY_PRESETS[q];
+      const saver = batterySaverRef.current;
+      const scaler = resolutionScalerRef.current;
+      if (q === 'low') {
+        saver.setProfile('battery_saver');
+        saver.setActiveFps(30);
+        scaler.setTargetFps(30);
+        scaler.setMaxScaleCap(0.82);
+      } else if (q === 'high') {
+        saver.setProfile('performance');
+        saver.setActiveFps(60);
+        scaler.setTargetFps(60);
+        scaler.setMaxScaleCap(1.0);
+      } else {
+        saver.setProfile('auto');
+        saver.setActiveFps(45);
+        scaler.setTargetFps(30);
+        scaler.setMaxScaleCap(0.95);
+      }
+      renderer.shadowMap.enabled = cfg.shadowsEnabled && !isSoftwareGl;
+      sun.castShadow = cfg.shadowsEnabled && !isSoftwareGl;
+      if (sun.shadow.mapSize.width !== cfg.shadowMapSize) {
+        sun.shadow.mapSize.width = cfg.shadowMapSize;
+        sun.shadow.mapSize.height = cfg.shadowMapSize;
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+      }
+      lastDpr = -1;
+    };
+
+    sceneRebuildRef.current = rebuildIslandScene;
+    structureSyncRef.current = syncStructures;
+    qualityApplyRef.current = applyQuality;
+
+    rebuildIslandScene();
+    applyQuality(worldRef.current.qualityPreset);
+    void syncCustomSandboxAssets();
+    const unsubSandboxAssets = liveAssetBridge.subscribe(() => {
+      void syncCustomSandboxAssets();
+    });
+
+    const loadMs = Math.round(performance.now() - tMountStart);
+    setMetrics((m) => ({ ...m, loadTimeMs: loadMs }));
+
+    const resizeIfNeeded = () => {
+      const cw = Math.max(320, mount.clientWidth || 800);
+      const ch = Math.max(240, mount.clientHeight || 480);
+      const cfg = QUALITY_PRESETS[activeQuality];
+      const scaled = resolutionScalerRef.current.computeCanvasSize(
+        cw,
+        ch,
+        window.devicePixelRatio || 1,
+        isSoftwareGl
+      );
+      const targetDpr = Math.min(cfg.pixelRatioCap, scaled.pixelRatio);
+      if (cw !== lastW || ch !== lastH || Math.abs(targetDpr - lastDpr) > 0.01) {
+        lastW = cw;
+        lastH = ch;
+        lastDpr = targetDpr;
+        renderer.setPixelRatio(targetDpr);
+        renderer.setSize(cw, ch, false);
+        camera.aspect = cw / ch;
+        camera.updateProjectionMatrix();
+      }
+    };
+
+    const simClock = new FixedStepClock({ stepSec: 1 / 30, maxDeltaSec: 0.1, maxSubsteps: 3 });
+    let disposed = false;
+    let timerType: 'raf' | 'timeout' = 'raf';
+    let loopHandle = 0;
+    let lastNow = performance.now();
+    let fpsCounter = 0;
+    let fpsTimer = lastNow;
+    let hudAccum = 0;
+    let flyAngle = 0.4;
+
+    const afterDraw = (cb: () => void) => {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (typeof gl.fenceSync === 'function') {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          if (disposed) {
+            if (sync) gl.deleteSync(sync);
+            return;
+          }
+          const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (state === gl.UNSIGNALED) {
+            timerType = 'timeout';
+            loopHandle = window.setTimeout(poll, 5);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            timerType = 'timeout';
+            loopHandle = window.setTimeout(cb, 80);
+          }
+        };
+        timerType = 'timeout';
+        loopHandle = window.setTimeout(poll, 5);
+      } else {
+        timerType = 'timeout';
+        loopHandle = window.setTimeout(cb, 80);
+      }
+    };
+
+    const tick = (nowArg?: number) => {
+      if (disposed) return;
+      const now = typeof nowArg === 'number' ? nowArg : performance.now();
+      const frameDeltaMs = Math.max(1, now - lastNow);
+      lastNow = now;
+      const w = worldRef.current;
+
+      if (w.status === 'title') {
+        cameraNeedsSnap = true;
+        // Live World Camera Tour orbiting the sunlit 3-biome island
+        flyAngle += Math.min(0.05, frameDeltaMs / 1000) * 0.16;
+        _camDesired.set(Math.cos(flyAngle) * 36, 17, Math.sin(flyAngle) * 36);
+        camera.position.copy(_camDesired);
+        _camTarget.set(0, 2.2, -2);
+        camera.lookAt(_camTarget);
+      } else {
+        simClock.tick(now, (dt) => {
+          const keys = keysRef.current;
+          let mx = joyRef.current.active ? joyRef.current.x : 0;
+          let mz = joyRef.current.active ? joyRef.current.y : 0;
+          if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
+          if (keys.has('d') || keys.has('arrowright')) mx += 1;
+          if (keys.has('w') || keys.has('arrowup')) mz -= 1;
+          if (keys.has('s') || keys.has('arrowdown')) mz += 1;
+
+          const yawDelta = lookDeltaRef.current.yaw;
+          const pitchDelta = lookDeltaRef.current.pitch;
+          lookDeltaRef.current.yaw = 0;
+          lookDeltaRef.current.pitch = 0;
+
+          const jump = jumpQueuedRef.current;
+          jumpQueuedRef.current = false;
+
+          stepSandboxWorld(w, dt, {
+            moveX: mx,
+            moveZ: mz,
+            yawDelta,
+            pitchDelta,
+            sprint: keys.has('shift'),
+            jumpPressed: jump,
+          });
+        });
+
+        // Sync Hero & Villager Kael transforms + optional custom GLB mixers
+        heroRig.group.position.set(w.player.x, w.player.y, w.player.z);
+        heroRig.group.rotation.y = w.player.yaw;
+        heroRig.armGroup.rotation.x =
+          w.player.swingTimer > 0 ? -Math.sin((w.player.swingTimer / 0.28) * Math.PI) * 1.35 : 0;
+
+        npcRig.group.position.set(w.npc.x, w.npc.y, w.npc.z);
+        npcRig.group.rotation.y = w.npc.yaw;
+
+        const mixerDt = Math.min(0.05, frameDeltaMs / 1000);
+        heroMixer?.update(mixerDt);
+        npcMixer?.update(mixerDt);
+
+        // Build placement ghost preview
+        const hotbar = w.selectedHotbar;
+        if (
+          w.status === 'playing' &&
+          (hotbar === 'timber_wall' ||
+            hotbar === 'timber_floor' ||
+            hotbar === 'stone_wall' ||
+            hotbar === 'campfire')
+        ) {
+          const prev = getPlacementPreviewCoords(w);
+          previewMesh.visible = true;
+          previewMesh.position.set(prev.x, prev.y + 0.8, prev.z);
+        } else {
+          previewMesh.visible = false;
+        }
+
+        // Smooth third-person camera behind player yaw/pitch
+        const camDist = 8.4;
+        const camHoriz = Math.cos(w.player.pitch) * camDist;
+        const camVert = 2.6 + Math.sin(w.player.pitch) * camDist;
+        _camDesired.set(
+          w.player.x - Math.sin(w.player.yaw) * camHoriz,
+          w.player.y + camVert,
+          w.player.z - Math.cos(w.player.yaw) * camHoriz
+        );
+        if (cameraNeedsSnap) {
+          camera.position.copy(_camDesired);
+          cameraNeedsSnap = false;
+        } else {
+          camera.position.lerp(_camDesired, 0.2);
+        }
+        _camTarget.set(w.player.x, w.player.y + 1.4, w.player.z);
+        camera.lookAt(_camTarget);
+      }
+
+      // Subtle Hearth animation
+      if (hearthFlameRef) {
+        const s = 0.92 + Math.sin(now * 0.012) * 0.14;
+        hearthFlameRef.scale.set(s, 0.95 + Math.cos(now * 0.015) * 0.18, s);
+      }
+
+      // Tiered World Streaming / Distance LOD & Frustum Culling per chunk/node
+      camera.updateMatrixWorld();
+      _projScreenMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _frustum.setFromProjectionMatrix(_projScreenMat);
+
+      const qCfg = QUALITY_PRESETS[activeQuality];
+      const refX = w.status === 'title' ? 0 : w.player.x;
+      const refZ = w.status === 'title' ? 0 : w.player.z;
+
+      let lod0 = 0;
+      let lod1 = 0;
+      if (resourcePool) {
+        let shadowIdx = 0;
+        let woodHIdx = 0;
+        let woodLIdx = 0;
+        let stoneHIdx = 0;
+        let stoneLIdx = 0;
+        let oreHIdx = 0;
+        let oreLIdx = 0;
+        let berryHIdx = 0;
+        let berryLIdx = 0;
+
+        for (const node of w.island.nodes) {
+          if (node.harvested) continue;
+          const dist = Math.hypot(node.x - refX, node.z - refZ);
+          if (dist > qCfg.chunkDrawRadius) continue;
+          _sphere.center.set(node.x, node.y + 1.5, node.z);
+          _sphere.radius = 3.2;
+          if (!_frustum.intersectsSphere(_sphere)) continue;
+
+          _dummy.position.set(node.x, node.y, node.z);
+          _dummy.rotation.set(0, node.rotationY, 0);
+          _dummy.scale.setScalar(node.scale);
+          _dummy.updateMatrix();
+
+          const useHigh = dist <= qCfg.lod0Distance;
+          if (useHigh) lod0++;
+          else lod1++;
+
+          if (node.kind === 'wood') {
+            if (useHigh) {
+              resourcePool.woodTrunk.setMatrixAt(woodHIdx, _dummy.matrix);
+              resourcePool.woodCanopyHigh.setMatrixAt(woodHIdx, _dummy.matrix);
+              woodHIdx++;
+            } else {
+              resourcePool.woodLow.setMatrixAt(woodLIdx++, _dummy.matrix);
+            }
+          } else if (node.kind === 'stone') {
+            if (useHigh) {
+              resourcePool.stoneHigh.setMatrixAt(stoneHIdx++, _dummy.matrix);
+            } else {
+              resourcePool.stoneLow.setMatrixAt(stoneLIdx++, _dummy.matrix);
+            }
+          } else if (node.kind === 'ore') {
+            if (useHigh) {
+              resourcePool.oreBase.setMatrixAt(oreHIdx, _dummy.matrix);
+              resourcePool.oreCrystal.setMatrixAt(oreHIdx, _dummy.matrix);
+              oreHIdx++;
+            } else {
+              resourcePool.oreLow.setMatrixAt(oreLIdx++, _dummy.matrix);
+            }
+          } else {
+            if (useHigh) {
+              resourcePool.berryBushHigh.setMatrixAt(berryHIdx, _dummy.matrix);
+              resourcePool.berryFruit.setMatrixAt(berryHIdx, _dummy.matrix);
+              berryHIdx++;
+            } else {
+              resourcePool.berryLow.setMatrixAt(berryLIdx++, _dummy.matrix);
+            }
+          }
+
+          const sSize = (node.kind === 'wood' ? 2.4 : 1.5) * node.scale;
+          _dummy.scale.set(sSize, 1, sSize);
+          _dummy.updateMatrix();
+          resourcePool.shadowMesh.setMatrixAt(shadowIdx++, _dummy.matrix);
+        }
+
+        const instUpdates: Array<[THREE.InstancedMesh, number]> = [
+          [resourcePool.shadowMesh, shadowIdx],
+          [resourcePool.woodTrunk, woodHIdx],
+          [resourcePool.woodCanopyHigh, woodHIdx],
+          [resourcePool.woodLow, woodLIdx],
+          [resourcePool.stoneHigh, stoneHIdx],
+          [resourcePool.stoneLow, stoneLIdx],
+          [resourcePool.oreBase, oreHIdx],
+          [resourcePool.oreCrystal, oreHIdx],
+          [resourcePool.oreLow, oreLIdx],
+          [resourcePool.berryBushHigh, berryHIdx],
+          [resourcePool.berryFruit, berryHIdx],
+          [resourcePool.berryLow, berryLIdx],
+        ];
+        for (const [inst, count] of instUpdates) {
+          inst.count = count;
+          if (count > 0) {
+            inst.instanceMatrix.needsUpdate = true;
+          }
+        }
+      }
+
+      let visibleChunks = 0;
+      for (const ch of w.island.chunks) {
+        const d = Math.hypot(ch.centerX - refX, ch.centerZ - refZ);
+        if (d <= qCfg.chunkDrawRadius) visibleChunks++;
+      }
+
+      const powerSnap = batterySaverRef.current.evaluate(now);
+      const scaler = resolutionScalerRef.current;
+      scaler.setMaxScaleCap(powerSnap.recommendedMaxScale);
+      sun.castShadow =
+        qCfg.shadowsEnabled && !isSoftwareGl && powerSnap.allowShadows && scaler.shadowsRecommended;
+
+      const shouldRender = batterySaverRef.current.shouldRenderFrame(now);
+      let renderWorkMs = scaler.averageWorkMs || 8;
+      if (shouldRender) {
+        const workStart = performance.now();
+        resizeIfNeeded();
+        renderer.render(scene, camera);
+        renderWorkMs = performance.now() - workStart;
+        scaler.recordFrame(renderWorkMs);
+        fpsCounter++;
+      }
+
+      if (now - fpsTimer >= 1000) {
+        const perfMem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+        const ramMb =
+          perfMem && Number.isFinite(perfMem.usedJSHeapSize)
+            ? Math.round(perfMem.usedJSHeapSize / (1024 * 1024))
+            : null;
+        setMetrics({
+          fps: fpsCounter,
+          frameTimeMs: Number((renderWorkMs > 0 ? renderWorkMs : frameDeltaMs).toFixed(1)),
+          ramMb,
+          drawCalls: renderer.info.render.calls,
+          loadTimeMs: loadMs,
+          visibleChunks,
+          lodTierSummary: `L0:${lod0} L1:${lod1}`,
+          renderScale: scaler.renderScale,
+          powerMode: powerSnap.mode,
+        });
+        fpsCounter = 0;
+        fpsTimer = now;
+      }
+
+      hudAccum += frameDeltaMs;
+      if (hudAccum >= 140) {
+        hudAccum = 0;
+        syncHudFromWorld();
+      }
+
+      if (isSoftwareGl) {
+        if (shouldRender) {
+          afterDraw(() => tick());
+        } else {
+          timerType = 'timeout';
+          loopHandle = window.setTimeout(() => tick(), 95);
+        }
+      } else {
+        timerType = 'raf';
+        loopHandle = requestAnimationFrame(tick);
+      }
+    };
+
+    if (isSoftwareGl) {
+      timerType = 'timeout';
+      loopHandle = window.setTimeout(() => tick(), 32);
+    } else {
+      timerType = 'raf';
+      loopHandle = requestAnimationFrame(tick);
+    }
+
+    return () => {
+      disposed = true;
+      sceneAlive = false;
+      unsubSandboxAssets();
+      if (timerType === 'raf') cancelAnimationFrame(loopHandle);
+      else clearTimeout(loopHandle);
+      customHeroLoaded?.dispose();
+      customNpcLoaded?.dispose();
+      customPropLoaded?.dispose();
+      customTerrainTex?.dispose();
+      disposeThreeTree(heroRig.group);
+      disposeThreeTree(npcRig.group);
+      disposeResourceBatchPool(resourcePool);
+      roomEnv.dispose();
+      terrainTex.dispose();
+      shadowTex.dispose();
+      waterGeo.dispose();
+      waterMat.dispose();
+      shoreGeo.dispose();
+      shoreMat.dispose();
+      terrainMat.dispose();
+      terrainMesh?.geometry.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+      if (canvas.parentElement === mount) {
+        mount.removeChild(canvas);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Pointer drag look + click action on canvas
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    batterySaverRef.current.recordInteraction(performance.now());
+    if (worldRef.current.status !== 'playing' || activeModal !== 'none') return;
+    if (camDragRef.current.pointerId !== null) return;
+    camDragRef.current = {
+      active: true,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      pointerId: e.pointerId,
+      movedDist: 0,
+    };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!camDragRef.current.active || camDragRef.current.pointerId !== e.pointerId) return;
+    const dx = e.clientX - camDragRef.current.lastX;
+    const dy = e.clientY - camDragRef.current.lastY;
+    camDragRef.current.lastX = e.clientX;
+    camDragRef.current.lastY = e.clientY;
+    camDragRef.current.movedDist += Math.hypot(dx, dy);
+    lookDeltaRef.current.yaw -= dx * 0.0065;
+    lookDeltaRef.current.pitch += dy * 0.0045;
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (camDragRef.current.pointerId !== e.pointerId) return;
+    const wasClick = camDragRef.current.movedDist < 7;
+    camDragRef.current.active = false;
+    camDragRef.current.pointerId = null;
+    if (wasClick && worldRef.current.status === 'playing' && activeModal === 'none') {
+      if (e.button === 2) {
+        handleRemoveAction();
+      } else {
+        handlePrimaryAction();
+      }
+    }
+  };
+
+  // Left Virtual Joystick handlers (Mobile Touch)
+  const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    batterySaverRef.current.recordInteraction(performance.now());
+    const rect = e.currentTarget.getBoundingClientRect();
+    joyRef.current = {
+      active: true,
+      x: 0,
+      y: 0,
+      originX: rect.left + rect.width / 2,
+      originY: rect.top + rect.height / 2,
+      pointerId: e.pointerId,
+    };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!joyRef.current.active || joyRef.current.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const maxR = Math.max(24, e.currentTarget.clientWidth * 0.36);
+    const dx = e.clientX - joyRef.current.originX;
+    const dy = e.clientY - joyRef.current.originY;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(maxR, dist);
+    const ang = Math.atan2(dy, dx);
+    const ox = Math.cos(ang) * clamped;
+    const oy = Math.sin(ang) * clamped;
+    joyRef.current.x = ox / maxR;
+    joyRef.current.y = oy / maxR;
+    setJoyOffset({ x: ox, y: oy });
+  };
+
+  const handleJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyRef.current.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    joyRef.current.active = false;
+    joyRef.current.x = 0;
+    joyRef.current.y = 0;
+    joyRef.current.pointerId = null;
+    setJoyOffset({ x: 0, y: 0 });
+  };
+
+  const hotbarSlots: Array<{
+    id: HotbarSlotId;
+    keyLabel: string;
+    label: string;
+    count: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'tool_action',
+      keyLabel: '1',
+      label: hud.hasAxe ? 'Axe' : hud.hasPick ? 'Pick' : 'Gather',
+      count: `${hud.wood}W·${hud.stone}S`,
+      icon: <Axe className="w-4 h-4" />,
+    },
+    {
+      id: 'timber_wall',
+      keyLabel: '2',
+      label: 'T.Wall',
+      count: String(hud.timberWall),
+      icon: <Hammer className="w-4 h-4" />,
+    },
+    {
+      id: 'timber_floor',
+      keyLabel: '3',
+      label: 'Floor',
+      count: String(hud.timberFloor),
+      icon: <Hammer className="w-4 h-4" />,
+    },
+    {
+      id: 'stone_wall',
+      keyLabel: '4',
+      label: 'Stone',
+      count: String(hud.stoneWall),
+      icon: <Hammer className="w-4 h-4" />,
+    },
+    {
+      id: 'campfire',
+      keyLabel: '5',
+      label: 'Fire',
+      count: String(hud.campfire),
+      icon: <Flame className="w-4 h-4" />,
+    },
+    {
+      id: 'eat_food',
+      keyLabel: '6',
+      label: 'Food',
+      count: String(hud.berry + hud.ration),
+      icon: <Utensils className="w-4 h-4" />,
+    },
+  ];
+
+  const questGoalText: Record<string, string> = {
+    meet_kael: 'Speak with Kael [E] in Village',
+    gather_and_craft: `Gather 3 Wood (${hud.wood}) & 2 Stone (${hud.stone}), Craft Tool`,
+    build_shelter: `Build 2 Shelter Blocks (${hud.blocksPlaced}/2)`,
+    report_kael: 'Report back to Kael [E]!',
+    completed: 'Homestead Quest Complete',
+  };
+
+  return (
+    <div
+      className="relative w-full h-full bg-[#0a1622] overflow-hidden select-none touch-none"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* Dedicated WebGL Canvas Container */}
+      <div
+        ref={mountRef}
+        className="absolute inset-0 w-full h-full"
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={handleCanvasPointerUp}
+      />
+
+      {/* Playing / Victory Perimeter HUD (<= 3 corner clusters, >85% viewport clear) */}
+      {(hud.status === 'playing' || hud.status === 'victory') && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-2 sm:p-3.5">
+          {/* Top Bar */}
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            {/* Cluster 1: Survival Bars & Biome */}
+            <div className="pointer-events-auto rounded-xl bg-[#0b1520]/88 border border-slate-700/75 px-2 py-1.5 sm:px-3 sm:py-2 w-[132px] sm:w-auto sm:min-w-[215px] shrink-0">
+              <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                <span className="truncate">{hud.biome}</span>
+                <span className="font-mono text-slate-300 tabular-nums shrink-0">
+                  <span className="sm:hidden">{metrics.fps}·{metrics.drawCalls}c</span>
+                  <span className="hidden sm:inline">{metrics.fps} FPS · {metrics.drawCalls}c</span>
+                </span>
+              </div>
+              <div className="mt-1 sm:mt-1.5 space-y-1">
+                <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px]">
+                  <span className="w-6 sm:w-7 text-rose-300 font-bold">HP</span>
+                  <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full bg-rose-500 transition-all" style={{ width: `${hud.health}%` }} />
+                  </div>
+                  <span className="w-6 sm:w-7 text-right font-mono text-white tabular-nums">{hud.health}</span>
+                </div>
+                <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px]">
+                  <span className="w-6 sm:w-7 text-cyan-300 font-bold">STA</span>
+                  <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full bg-cyan-400 transition-all" style={{ width: `${hud.stamina}%` }} />
+                  </div>
+                  <span className="w-6 sm:w-7 text-right font-mono text-white tabular-nums">{hud.stamina}</span>
+                </div>
+                <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px]">
+                  <span className="w-6 sm:w-7 text-amber-300 font-bold">FD</span>
+                  <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full bg-amber-400 transition-all" style={{ width: `${hud.food}%` }} />
+                  </div>
+                  <span className="w-6 sm:w-7 text-right font-mono text-white tabular-nums">{hud.food}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Cluster 2: Objective + Quick Utility Actions */}
+            <div className="pointer-events-auto min-w-0 flex-1 flex flex-col items-end gap-1.5">
+              <div className="flex items-center justify-end gap-1 sm:gap-1.5 flex-nowrap">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal((m) => (m === 'quest' ? 'none' : 'quest'))}
+                  className="min-h-[44px] min-w-[44px] px-2 sm:px-3 rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-xs font-bold text-slate-100 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="hidden sm:inline">{questGoalText[hud.questStage]}</span>
+                  <span className="sm:hidden">Quest</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveWorld}
+                  aria-label="Quick Save World"
+                  className="min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-emerald-300 flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
+                >
+                  <Save className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Save</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    worldRef.current.status = 'paused';
+                    syncHudFromWorld();
+                  }}
+                  aria-label="Pause Menu"
+                  className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-slate-100 flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <Pause className="w-4 h-4" />
+                </button>
+              </div>
+              {hud.banner && (
+                <div className="max-w-[205px] sm:max-w-sm truncate rounded-lg bg-[#0b1520]/85 border border-slate-700/60 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] text-slate-200">
+                  {hud.banner}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom Controls + Hotbar */}
+          <div className="flex items-end justify-between gap-2">
+            {/* Left Virtual Touch Stick */}
+            <div
+              role="application"
+              aria-label="Movement Joystick"
+              onPointerDown={handleJoyDown}
+              onPointerMove={handleJoyMove}
+              onPointerUp={handleJoyUp}
+              onPointerCancel={handleJoyUp}
+              className="pointer-events-auto relative w-20 h-20 [@media(max-height:440px)]:w-16 [@media(max-height:440px)]:h-16 sm:w-24 sm:h-24 rounded-full bg-[#0b1520]/80 border border-slate-500/80 flex items-center justify-center touch-none shrink-0"
+            >
+              <div
+                className="w-8 h-8 [@media(max-height:440px)]:w-6 [@media(max-height:440px)]:h-6 sm:w-10 sm:h-10 rounded-full bg-amber-500/95 border-2 border-amber-200 shadow-lg pointer-events-none"
+                style={{ transform: `translate(${joyOffset.x}px, ${joyOffset.y}px)` }}
+              />
+            </div>
+
+            {/* Center Hotbar (Compact Desktop + Tablet) */}
+            <div className="pointer-events-auto hidden md:flex items-center gap-1 rounded-2xl bg-[#0b1520]/90 border border-slate-700/80 p-1.5">
+              {hotbarSlots.map((slot) => {
+                const selected = hud.selectedHotbar === slot.id;
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    onClick={() => {
+                      worldRef.current.selectedHotbar = slot.id;
+                      syncHudFromWorld();
+                    }}
+                    className={`min-w-[60px] min-h-[48px] px-2 py-1 rounded-xl flex flex-col items-center justify-center text-[11px] font-bold transition cursor-pointer ${
+                      selected
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-slate-800/80 text-slate-200 hover:bg-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1">
+                      {slot.icon}
+                      <span className="font-mono text-[10px] opacity-75">[{slot.keyLabel}]</span>
+                    </div>
+                    <span className="truncate">{slot.label} · {slot.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Right Touch Action Buttons (2-row stack on <640px for ample center clearance) */}
+            <div className="pointer-events-auto flex flex-col items-end gap-1.5 shrink-0">
+              {hud.npcNear && (
+                <button
+                  type="button"
+                  onClick={handleOpenDialogueOrInteract}
+                  className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Talk to Kael [E]</span>
+                </button>
+              )}
+              {!hud.npcNear && hud.nodePrompt && (
+                <div className="rounded-lg bg-[#0b1520]/88 border border-amber-500/40 px-2.5 py-1 text-[11px] font-bold text-amber-200">
+                  {hud.nodePrompt}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5">
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Cycle Hotbar Slot"
+                    onClick={() => {
+                      const order: HotbarSlotId[] = [
+                        'tool_action',
+                        'timber_wall',
+                        'timber_floor',
+                        'stone_wall',
+                        'campfire',
+                        'eat_food',
+                      ];
+                      const idx = order.indexOf(worldRef.current.selectedHotbar);
+                      worldRef.current.selectedHotbar = order[(idx + 1) % order.length]!;
+                      syncHudFromWorld();
+                    }}
+                    className="md:hidden min-w-[40px] min-h-[40px] sm:min-w-[46px] sm:min-h-[46px] px-1.5 rounded-xl bg-[#0b1520]/90 border border-slate-600 text-cyan-200 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
+                  >
+                    <Hammer className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>{hud.selectedHotbar === 'tool_action' ? 'Tool' : hud.selectedHotbar === 'eat_food' ? 'Food' : 'Blk'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Open Backpack & Craft"
+                    onClick={() => setActiveModal((m) => (m === 'bag' ? 'none' : 'bag'))}
+                    className="min-w-[40px] min-h-[40px] sm:min-w-[46px] sm:min-h-[46px] rounded-xl bg-[#0b1520]/90 border border-slate-600 text-slate-100 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
+                  >
+                    <Backpack className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Bag</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Remove Nearby Block"
+                    onClick={handleRemoveAction}
+                    className="min-w-[40px] min-h-[40px] sm:min-w-[46px] sm:min-h-[46px] rounded-xl bg-[#0b1520]/90 border border-slate-600 text-rose-200 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Del</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Jump"
+                    onClick={() => {
+                      jumpQueuedRef.current = true;
+                    }}
+                    className="min-w-[44px] min-h-[44px] sm:min-w-[48px] sm:min-h-[48px] rounded-xl bg-slate-800/95 border border-slate-500 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    Jump
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Use Tool or Build"
+                    onClick={handlePrimaryAction}
+                    className="min-w-[50px] min-h-[50px] sm:min-w-[56px] sm:min-h-[56px] rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex flex-col items-center justify-center shadow-lg cursor-pointer"
+                  >
+                    <Axe className="w-4 h-4" />
+                    <span>{hud.selectedHotbar === 'tool_action' ? 'Act' : 'Build'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Overlays & Modals */}
+      {hud.status === 'title' && (
+        <SandboxTitleOverlay
+          seedInput={seedInput}
+          onChangeSeedInput={setSeedInput}
+          onRandomizeSeed={() => setSeedInput(String(Math.floor(1000 + Math.random() * 8999)))}
+          qualityPreset={qualityState}
+          onChangeQuality={(q) => {
+            setQualityState(q);
+            worldRef.current.qualityPreset = q;
+            qualityApplyRef.current(q);
+          }}
+          hasSavedWorld={hasSaved}
+          onStartNewWorld={handleStartNewWorld}
+          onContinueSavedWorld={handleContinueSaved}
+          onOpenClassicModes={onSwitchToClassicModes}
+        />
+      )}
+
+      {activeModal === 'bag' && hud.status === 'playing' && (
+        <InventoryCraftingModal
+          world={worldRef.current}
+          onCraft={(recipeId) => {
+            craftRecipe(worldRef.current, recipeId);
+            syncHudFromWorld();
+          }}
+          onEat={(item) => {
+            eatFoodItem(worldRef.current, item);
+            syncHudFromWorld();
+          }}
+          onSelectHotbar={(slot) => {
+            worldRef.current.selectedHotbar = slot;
+            syncHudFromWorld();
+          }}
+          onClose={() => setActiveModal('none')}
+        />
+      )}
+
+      {activeModal === 'quest' && (hud.status === 'playing' || hud.status === 'victory') && (
+        <QuestJournalModal
+          quest={worldRef.current.quest}
+          inventory={worldRef.current.inventory}
+          onClose={() => setActiveModal('none')}
+        />
+      )}
+
+      {activeModal === 'dialogue' && dialogueTurn && (
+        <NpcDialogueModal
+          turn={dialogueTurn}
+          aiEnhancing={aiEnhancing}
+          onSelectChoice={handleDialogueChoice}
+          onAskCustomQuestion={handleAskCustomNpcQuestion}
+          onClose={() => setActiveModal('none')}
+        />
+      )}
+
+      {hud.status === 'paused' && (
+        <PauseSettingsModal
+          qualityPreset={qualityState}
+          metrics={metrics}
+          hasSaved={hasSaved}
+          saveStatusText={saveFeedback}
+          onChangeQuality={(q) => {
+            setQualityState(q);
+            worldRef.current.qualityPreset = q;
+            qualityApplyRef.current(q);
+          }}
+          onSaveWorld={handleSaveWorld}
+          onLoadWorld={handleContinueSaved}
+          onResume={() => {
+            worldRef.current.status = 'playing';
+            setSaveFeedback('');
+            syncHudFromWorld();
+          }}
+          onReturnToTitle={() => {
+            worldRef.current = createSandboxWorld(normalizeSeed(seedInput), qualityState, false);
+            setActiveModal('none');
+            sceneRebuildRef.current();
+            syncHudFromWorld();
+          }}
+        />
+      )}
+
+      {hud.status === 'respawn' && (
+        <RespawnOverlay
+          secondsLeft={hud.respawnSec}
+          onConfirmRespawn={() => {
+            confirmRespawnAtCheckpoint(worldRef.current);
+            syncHudFromWorld();
+          }}
+        />
+      )}
+
+      {hud.status === 'victory' && activeModal === 'none' && (
+        <VictoryOverlay
+          seed={hud.seed}
+          blocksBuilt={hud.blocksPlaced}
+          trust={worldRef.current.npc.memory.trust}
+          onSaveAndContinue={() => {
+            saveSandboxWorld(worldRef.current);
+            setHasSaved(true);
+            worldRef.current.status = 'playing';
+            syncHudFromWorld();
+          }}
+          onReturnToTitle={() => {
+            worldRef.current = createSandboxWorld(normalizeSeed(seedInput), qualityState, false);
+            sceneRebuildRef.current();
+            syncHudFromWorld();
+          }}
+        />
+      )}
+    </div>
+  );
+};

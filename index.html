@@ -1,26 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Mungil Engine V7 — Bowo: Penjaga Cahaya</title>
+    <meta name="theme-color" content="#080c14" />
+    <title>Mungil Engine</title>
     <meta
       name="description"
-      content="Bowo: Penjaga Cahaya — Lightweight 2D/2.5D/3D-Stack game engine and interactive studio with 3-chapter Action RPG, 16 genre templates, 12 art styles, procedural generators, and Qolbu Arena AI."
+      content="Lightweight mobile-first game engine and playable 3-level action-RPG optimized for low-entry Android devices (Itel A70), featuring 12 procedural art styles, zero-GC ECS, customizable touch controls, bytecode VM, offline PWA support, and industry-standard export."
     />
-    <meta property="og:title" content="Mungil Engine V7 — Bowo: Penjaga Cahaya" />
+    <meta property="og:title" content="Mungil Engine" />
     <meta
       property="og:description"
-      content="Lightweight 2D/2.5D/3D-Stack game engine and interactive studio with 3-chapter Action RPG, 16 genre templates, 12 art styles, procedural generators, and Qolbu Arena AI."
+      content="Lightweight mobile-first game engine and playable 3-level action-RPG optimized for low-entry Android devices (Itel A70)."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
-      rel="stylesheet"
-    />
+    <meta property="og:type" content="website" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Mungil7" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="/icons/mungil-192.png" />
   </head>
-  <body class="bg-[#0B1221] text-[#F8FAFC] antialiased">
+  <body class="bg-[#080c14] text-[#eef2ff] antialiased selection:bg-amber-500/30 selection:text-amber-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

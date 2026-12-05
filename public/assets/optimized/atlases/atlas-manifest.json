@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 1,
+  "maxAtlasSize": 1024,
+  "padding": 2,
+  "pages": [
+    {
+      "index": 0,
+      "width": 1024,
+      "height": 774
+    },
+    {
+      "index": 1,
+      "width": 573,
+      "height": 1024
+    },
+    {
+      "index": 2,
+      "width": 1024,
+      "height": 573
+    },
+    {
+      "index": 3,
+      "width": 1024,
+      "height": 573
+    },
+    {
+      "index": 4,
+      "width": 1024,
+      "height": 766
+    },
+    {
+      "index": 5,
+      "width": 1024,
+      "height": 926
+    },
+    {
+      "index": 6,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 7,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 8,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 9,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 10,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 11,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 12,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 13,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 14,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 15,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 16,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 17,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "index": 18,
+      "width": 760,
+      "height": 516
+    },
+    {
+      "index": 19,
+      "width": 740,
+      "height": 740
+    },
+    {
+      "index": 20,
+      "width": 604,
+      "height": 604
+    },
+    {
+      "index": 21,
+      "width": 516,
+      "height": 516
+    },
+    {
+      "index": 22,
+      "width": 516,
+      "height": 516
+    }
+  ],
+  "frames": [
+    {
+      "id": "bg_parallax_6358c0",
+      "page": 0,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 569,
+      "origWidth": 1376,
+      "origHeight": 768
+    },
+    {
+      "id": "bg_sect_floating_islands_3c14d6",
+      "page": 1,
+      "x": 2,
+      "y": 2,
+      "width": 569,
+      "height": 1020,
+      "origWidth": 768,
+      "origHeight": 1376
+    },
+    {
+      "id": "img_grand_sect_hub_d47dea",
+      "page": 2,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 569,
+      "origWidth": 1376,
+      "origHeight": 768
+    },
+    {
+      "id": "img_xianxia_openworld_89e012",
+      "page": 3,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 569,
+      "origWidth": 1376,
+      "origHeight": 768
+    },
+    {
+      "id": "img_alchemy_chamber_05a4b7",
+      "page": 4,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 762,
+      "origWidth": 1200,
+      "origHeight": 896
+    },
+    {
+      "id": "sundanese_tex_di2ng_e4a9bb",
+      "page": 5,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 922,
+      "origWidth": 1054,
+      "origHeight": 953
+    },
+    {
+      "id": "atlas_game_25885a",
+      "page": 6,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "img_cultivator_hero_09f873",
+      "page": 7,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "obj_3d_alchemy_4fab61",
+      "page": 8,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "obj_3d_forge_c4f3fa",
+      "page": 9,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "obj_3d_herb_garden_e2c7cb",
+      "page": 10,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "obj_3d_main_hall_cf16fb",
+      "page": 11,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "obj_3d_scripture_587525",
+      "page": 12,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "obj_3d_spirit_pool_f112c1",
+      "page": 13,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "obj_3d_terrain_c0cce4",
+      "page": 14,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "spritesheet_battle_5793f8",
+      "page": 15,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "spritesheet_walk_034e80",
+      "page": 16,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "tileset_fantasy_40fd49",
+      "page": 17,
+      "x": 2,
+      "y": 2,
+      "width": 1020,
+      "height": 1020,
+      "origWidth": 1024,
+      "origHeight": 1024
+    },
+    {
+      "id": "sundanese_Grass_be85c7",
+      "page": 18,
+      "x": 2,
+      "y": 2,
+      "width": 756,
+      "height": 512,
+      "origWidth": 756,
+      "origHeight": 512
+    },
+    {
+      "id": "sundanese_stone_lantai_bwh_bd5db0",
+      "page": 19,
+      "x": 2,
+      "y": 2,
+      "width": 736,
+      "height": 736,
+      "origWidth": 736,
+      "origHeight": 736
+    },
+    {
+      "id": "sundanese_tex_lantai_8ff62a",
+      "page": 20,
+      "x": 2,
+      "y": 2,
+      "width": 600,
+      "height": 600,
+      "origWidth": 600,
+      "origHeight": 600
+    },
+    {
+      "id": "mungil-512_d2840b",
+      "page": 21,
+      "x": 2,
+      "y": 2,
+      "width": 512,
+      "height": 512,
+      "origWidth": 512,
+      "origHeight": 512
+    },
+    {
+      "id": "sundanese_roof_1_c706f0",
+      "page": 22,
+      "x": 2,
+      "y": 2,
+      "width": 512,
+      "height": 512,
+      "origWidth": 512,
+      "origHeight": 512
+    },
+    {
+      "id": "sundanese_texture-sumur_1c16d4",
+      "page": 0,
+      "x": 2,
+      "y": 575,
+      "width": 200,
+      "height": 197,
+      "origWidth": 200,
+      "origHeight": 197
+    },
+    {
+      "id": "mungil-192_81bfbc",
+      "page": 0,
+      "x": 206,
+      "y": 575,
+      "width": 192,
+      "height": 192,
+      "origWidth": 192,
+      "origHeight": 192
+    }
+  ]
+}

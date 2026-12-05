@@ -265,10 +265,12 @@ export function runThinkingProtocolV2(rawPrompt: string): ThinkingProtocolResult
  */
 export function parsePromptToGameSpecV2(
   originalPrompt: string,
-  seed = 3201
+  seed = 3201,
+  variationSalt = 0
 ): { spec: GameSpecV2; protocol: ThinkingProtocolResult } {
   const protocol = runThinkingProtocolV2(originalPrompt);
   const lower = originalPrompt.toLowerCase();
+  const saltedSeed = ((seed >>> 0) ^ ((variationSalt >>> 0) * 2654435761)) >>> 0;
 
   const weirdCount = protocol.stage1DeepListening.unusualOrContradictoryTokens.length;
   const innovationLevel: InnovationLevel =
@@ -305,7 +307,7 @@ export function parsePromptToGameSpecV2(
     $schema: 'https://mungil.engine/schemas/gamespec-v2.json',
     version: '2.0',
     meta: {
-      id: `gs2_${(seed >>> 0).toString(36)}_${protocol.stage5StructuredTranslation.checksum}`,
+      id: `gs2_${saltedSeed.toString(36)}_${protocol.stage5StructuredTranslation.checksum}`,
       title: derivedTitle,
       originalPrompt, // Stored strictly verbatim as source of truth
       interpretedIntent: protocol.stage2SoulExtraction.theBigIdea,

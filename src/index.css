@@ -1,66 +1,99 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+@layer base {
+  :root {
+    --bg-canvas: #f1f5f9;
+    --bg-surface: #ffffff;
+    --bg-elevated: #e2e8f0;
+    --border-subtle: rgba(15, 23, 42, 0.14);
+    --text-primary: #0f172a;
+    --text-muted: #475569;
+    --accent-amber: #d97706;
+    --accent-cyan: #0891b2;
+    color-scheme: light dark;
+  }
+
+  :root.dark,
+  .dark {
+    --bg-canvas: #080c14;
+    --bg-surface: #0f1623;
+    --bg-elevated: #161f31;
+    --border-subtle: rgba(148, 163, 184, 0.16);
+    --text-primary: #eef2ff;
+    --text-muted: #94a3b8;
+    --accent-amber: #f59e0b;
+    --accent-cyan: #22d3ee;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--accent-amber);
+    outline-offset: 2px;
+  }
+
+  code,
+  pre,
+  .font-mono,
+  .tabular-nums {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-:root {
-  --bg: #0B1221;
-  --surface: #111B2E;
-  --surface-variant: #1A2842;
-  --border: #273959;
-  --primary: #38BDF8;
-  --on-primary: #0B1221;
-  --secondary: #34D399;
-  --on-secondary: #0B1221;
-  --tertiary: #FBBF24;
-  --danger: #F43F5E;
-  --text: #F8FAFC;
-  --text-muted: #94A3B8;
+@layer utilities {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pixel-crisp {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
 }
 
-.theme-light {
-  --bg: #F1F5F9;
-  --surface: #FFFFFF;
-  --surface-variant: #E2E8F0;
-  --border: #CBD5E1;
-  --primary: #0284C7;
-  --on-primary: #FFFFFF;
-  --secondary: #059669;
-  --on-secondary: #FFFFFF;
-  --tertiary: #FBBF24;
-  --danger: #F43F5E;
-  --text: #0F172A;
-  --text-muted: #475569;
+[data-sunlight="true"] {
+  --bg-canvas: #04070d;
+  --bg-surface: #090f1a;
+  --bg-elevated: #111c2d;
+  --border-subtle: rgba(251, 191, 36, 0.38);
+  --text-primary: #ffffff;
+  --text-muted: #cbd5e1;
 }
 
-.theme-hc {
-  --bg: #000000;
-  --surface: #0A0A0A;
-  --surface-variant: #1A1A1A;
-  --border: #FFFFFF;
-  --primary: #FFFF00;
-  --on-primary: #000000;
-  --secondary: #00FFAA;
-  --on-secondary: #000000;
-  --tertiary: #38BDF8;
-  --danger: #FF4D6D;
-  --text: #FFFFFF;
-  --text-muted: #E5E5E5;
+[data-sunlight="true"] button,
+[data-sunlight="true"] input,
+[data-sunlight="true"] select {
+  border-color: rgba(248, 250, 252, 0.28);
 }
 
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-  background-color: var(--bg);
-  color: var(--text);
-  font-family: var(--font-sans);
+[data-sunlight="true"] canvas {
+  filter: contrast(1.08) brightness(1.06);
 }
 
-button:not(:disabled) {
-  cursor: pointer;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

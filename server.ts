@@ -1,0 +1,309 @@
+import 'dotenv/config';
+import express, { type Request, type Response } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { GoogleGenAI } from '@google/genai';
+
+const PORT = Number(process.env.PORT || 3000);
+const DIST_DIR = path.resolve(process.cwd(), 'dist');
+
+interface GenerationJobRecord {
+  id: string;
+  kind: 'sprite' | 'blueprint' | 'guide' | 'audio';
+  status: 'completed' | 'failed';
+  prompt: string;
+  descriptivePrompt: string;
+  provider: string;
+  model: string;
+  createdAt: string;
+  result: Record<string, unknown>;
+}
+
+const generationStore = new Map<string, GenerationJobRecord>();
+
+function buildBackendDescriptivePrompt(body: Record<string, unknown>): string {
+  const prompt = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.trim() : 'Bowo Lantern Guardian';
+  const ctx = (body.generationContext && typeof body.generationContext === 'object'
+    ? body.generationContext
+    : {}) as Record<string, unknown>;
+
+  const perspective = typeof ctx.CameraPerspective === 'string' ? ctx.CameraPerspective : 'side_scrolling_2_5d';
+  const artStyle = typeof ctx.ArtStyle === 'string' ? ctx.ArtStyle : 'pixel_art';
+  const skillMovement = typeof ctx.SkillMovement === 'string' ? ctx.SkillMovement : 'dash_slash';
+  const behavioralStyle = typeof ctx.BehavioralStyle === 'string' ? ctx.BehavioralStyle : 'heroic_guardian';
+  const dressStyle = typeof ctx.DressStyle === 'string' ? ctx.DressStyle : 'traveler_cloak';
+  const hairStyle = typeof ctx.HairStyle === 'string' ? ctx.HairStyle : 'windswept_short';
+  const dimensionMode = typeof ctx.DimensionMode === 'string' ? ctx.DimensionMode : '2.5D';
+
+  return [
+    `Subject: ${prompt}`,
+    `Dimension: ${dimensionMode}`,
+    `CameraPerspective: ${perspective}`,
+    `ArtStyle: ${artStyle}`,
+    `SkillMovement: ${skillMovement}`,
+    `BehavioralStyle: ${behavioralStyle}`,
+    `DressStyle: ${dressStyle}`,
+    `HairStyle: ${hairStyle}`,
+    'Target: Itel A70 Forward-Mobile (<=35 draw calls, 1024px ASTC atlas, 10-slot material ramp, crisp readable silhouette)',
+  ].join(' | ');
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      engine: 'Mungil Engine V7',
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.post('/v1/generations', async (req: Request, res: Response) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    if (!rawPrompt) {
+      res.status(400).json({ error: 'Prompt is required.' });
+      return;
+    }
+
+    const kindRaw = typeof body.kind === 'string' ? body.kind : 'sprite';
+    const kind: GenerationJobRecord['kind'] =
+      kindRaw === 'blueprint' || kindRaw === 'guide' || kindRaw === 'audio' ? kindRaw : 'sprite';
+
+    const descriptivePrompt = buildBackendDescriptivePrompt(body);
+    const id = `gen_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+    const ai = getGeminiClient();
+    let aiNotes = '';
+    let provider = 'local-deterministic-forge';
+    let model = 'mungil-loomis-v7';
+
+    if (ai) {
+      try {
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: [
+            `You are the Mungil Engine AI Director for low-end mobile (Itel A70, 3GB RAM, <=35 draw calls).`,
+            `Refine and summarize a compact 3-bullet game design & asset spec for: ${descriptivePrompt}`,
+          ].join('\n'),
+        });
+        aiNotes = (response.text || '').trim();
+        provider = 'google-genai';
+        model = 'gemini-4-hydrogen';
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Gemini request failed';
+        aiNotes = `Fallback local synthesis (${message})`;
+      }
+    } else {
+      aiNotes = 'Synthesized locally via Mungil Loomis V6 + 12-Layer Engine Pipeline (no external key required).';
+    }
+
+    const record: GenerationJobRecord = {
+      id,
+      kind,
+      status: 'completed',
+      prompt: rawPrompt.slice(0, 280),
+      descriptivePrompt,
+      provider,
+      model,
+      createdAt: new Date().toISOString(),
+      result: {
+        descriptivePrompt,
+        aiNotes,
+        itelA70Budget: {
+          maxDrawCalls: 35,
+          maxTrisFrame: 44000,
+          maxHeapMb: 300,
+          targetFps: 30,
+        },
+      },
+    };
+
+    if (generationStore.size > 100) {
+      const oldestKey = generationStore.keys().next().value;
+      if (oldestKey) generationStore.delete(oldestKey);
+    }
+    generationStore.set(id, record);
+    res.status(201).json(record);
+  });
+
+  app.get('/v1/generations/:id', (req: Request, res: Response) => {
+    const id = String(req.params.id || '');
+    const found = generationStore.get(id);
+    if (!found) {
+      res.status(404).json({ error: 'Generation job not found.' });
+      return;
+    }
+    res.json(found);
+  });
+
+  app.post('/api/ai/guide', async (req: Request, res: Response) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const question = typeof body.question === 'string' ? body.question.trim() : '';
+    if (!question) {
+      res.status(400).json({ error: 'Question is required.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (ai) {
+      try {
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: [
+            'You are Qolbu AI Guide inside Mungil Engine (Zero-GC SoA ECS, MPAK7 300MB LRU, 15Hz AI, Itel A70 <=35 draw calls, Physics Presets Bouncy/Heavy/Ghost/Slippery, GenerationContext 2D/2.5D/3D). Answer concisely in 2-4 practical sentences.',
+            `User question: ${question.slice(0, 400)}`,
+          ].join('\n'),
+        });
+        const text = (response.text || '').trim();
+        if (text) {
+          res.json({
+            provider: 'google-genai',
+            model: 'gemini-4-hydrogen',
+            answer: text,
+          });
+          return;
+        }
+      } catch {
+        // Upstream transient error (e.g. 503 high demand): fall back deterministically to offline Qolbu MCP
+      }
+    }
+
+    res.json({
+      provider: 'local-qolbu-mcp',
+      model: 'mungil-mcp-guide-v7',
+      answer:
+        'Mungil Engine runs a fixed-timestep Zero-GC loop (15Hz AI decimation, UniformSpatialGrid broadphase, MPAK7 280MB/300MB LRU cache) tuned for Itel A70 (30 FPS, <=35 draw calls). Use Forge AI to diversify sprites via GenerationContext, or open Inspector & Save to apply Bouncy/Heavy/Ghost/Slippery presets.',
+    });
+  });
+
+  // Fast, high-volume zero-paid-key Text-to-Image Create & Edit Forge endpoints
+  const imageSessions = new Map<string, ReturnType<typeof Object>>();
+  const {
+    createForgedImageFromPrompt,
+    editForgedImage,
+  } = await import('./src/engine/imageForge');
+  const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter');
+
+  app.post('/api/images/generate', async (req: Request, res: Response) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const prompt = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.trim().slice(0, 240) : 'Guardian Spirit';
+    const seed = typeof body.seed === 'number' && Number.isFinite(body.seed) ? body.seed : 2026;
+    const size = body.size === 128 ? 128 : 64;
+    const context = (body.generationContext && typeof body.generationContext === 'object'
+      ? body.generationContext
+      : undefined) as Record<string, unknown> | undefined;
+
+    const forged = createForgedImageFromPrompt({
+      prompt,
+      seed,
+      size,
+      context: context as never,
+    });
+
+    if (imageSessions.size > 64) {
+      const oldest = imageSessions.keys().next().value;
+      if (oldest) imageSessions.delete(oldest);
+    }
+    imageSessions.set(forged.id, forged);
+
+    res.status(201).json({
+      id: forged.id,
+      prompt: forged.prompt,
+      width: forged.width,
+      height: forged.height,
+      styleId: forged.styleId,
+      seed: forged.seed,
+      salt: forged.salt,
+      dataUrl: forged.dataUrl,
+      mpak7Key: forged.mpak7Key,
+      provider: forged.provider,
+      editsApplied: forged.editsApplied,
+      paletteHex: forged.paletteHex,
+    });
+  });
+
+  app.post('/api/images/edit', async (req: Request, res: Response) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const id = typeof body.id === 'string' ? body.id : '';
+    const op = String(body.op || 'outline_boost');
+    const existing = imageSessions.get(id) as Parameters<typeof editForgedImage>[0] | undefined;
+    const source =
+      existing ||
+      createForgedImageFromPrompt({
+        prompt: typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.trim() : 'Guardian Spirit',
+        seed: typeof body.seed === 'number' ? body.seed : 2026,
+      });
+
+    const updated = editForgedImage(source, op as Parameters<typeof editForgedImage>[1], {
+      tintHex: typeof body.tintHex === 'string' ? body.tintHex : undefined,
+      amount: typeof body.amount === 'number' ? body.amount : undefined,
+    });
+    imageSessions.set(updated.id, updated);
+
+    res.json({
+      id: updated.id,
+      prompt: updated.prompt,
+      width: updated.width,
+      height: updated.height,
+      styleId: updated.styleId,
+      seed: updated.seed,
+      salt: updated.salt,
+      dataUrl: updated.dataUrl,
+      mpak7Key: updated.mpak7Key,
+      provider: updated.provider,
+      editsApplied: updated.editsApplied,
+      paletteHex: updated.paletteHex,
+    });
+  });
+
+  app.post('/api/mcp', (req: Request, res: Response) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const reply = handleMcpJsonRpc(body as Parameters<typeof handleMcpJsonRpc>[0]);
+    if (!reply) {
+      res.status(204).end();
+      return;
+    }
+    res.json(reply);
+  });
+
+  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
+  if (isProd) {
+    app.use(express.static(DIST_DIR));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(DIST_DIR, 'index.html'));
+    });
+  } else {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true, hmr: false },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`[Mungil Engine] Server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('[Mungil Engine] Failed to start server:', err);
+  process.exit(1);
+});

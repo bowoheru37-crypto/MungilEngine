@@ -1,0 +1,1002 @@
+/**
+ * Universal Popular Game Engine Project Importer (Mungil Engine V7).
+ * Parses, validates, and converts project/scene files from:
+ * - Mungil (.json, .mpak7)
+ * - Godot Engine (project.godot, .tscn)
+ * - Unity (.unity, .prefab, ProjectSettings.asset)
+ * - Unreal Engine (.uproject, .t3d)
+ * - RPG Maker MV/MZ (System.json, Map*.json)
+ * - GDevelop 5 (game.json)
+ * - Construct 3 (.c3proj, project.json)
+ * - Tiled Map Editor (.tmj, .tmx)
+ * - Ren'Py (.rpy)
+ * - LÖVE2D (conf.lua, main.lua)
+ * - Phaser 3 (.json)
+ * into a unified MungilProjectDocument ready for live editing & gameplay.
+ */
+
+import { createPhysicsConfig } from './engineCore';
+import {
+  createProjectDocument,
+  validateAndMigrateProjectDocument,
+  type MungilProjectDocument,
+} from './runtime/projectDocument';
+import { Mpak7BinaryAssetCache, rleDecode } from './storage';
+import type {
+  ArtStyleId,
+  CollisionShapeKind,
+  PhysicsPresetId,
+  RenderMode,
+  SceneEntityNode,
+} from './types';
+
+export type SupportedExternalEngine =
+  | 'mungil'
+  | 'godot'
+  | 'unity'
+  | 'unreal'
+  | 'rpgmaker'
+  | 'gdevelop'
+  | 'construct3'
+  | 'tiled'
+  | 'renpy'
+  | 'love2d'
+  | 'phaser';
+
+export interface ImportedEngineStats {
+  players: number;
+  enemies: number;
+  platforms: number;
+  pickups: number;
+  total: number;
+}
+
+export type EngineImportResult =
+  | {
+      ok: true;
+      engineId: SupportedExternalEngine;
+      engineLabel: string;
+      sourceFormat: string;
+      preferredDimension: '2D' | '2.5D' | '3D';
+      projectDocument: MungilProjectDocument;
+      stats: ImportedEngineStats;
+      warnings: string[];
+      summary: string;
+      snapshotOverride?: {
+        level?: number;
+        score?: number;
+        hp?: number;
+        shardsCollected?: number;
+      };
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export const SUPPORTED_ENGINE_FORMATS: ReadonlyArray<{
+  id: SupportedExternalEngine;
+  label: string;
+  extensions: string;
+}> = [
+  { id: 'godot', label: 'Godot 3/4', extensions: '.tscn, project.godot' },
+  { id: 'unity', label: 'Unity', extensions: '.unity, .prefab, .asset' },
+  { id: 'unreal', label: 'Unreal Engine', extensions: '.uproject, .t3d' },
+  { id: 'rpgmaker', label: 'RPG Maker MV/MZ', extensions: 'System.json, Map*.json' },
+  { id: 'gdevelop', label: 'GDevelop 5', extensions: 'game.json' },
+  { id: 'construct3', label: 'Construct 3', extensions: '.c3proj, .json' },
+  { id: 'tiled', label: 'Tiled Map', extensions: '.tmj, .tmx' },
+  { id: 'renpy', label: "Ren'Py", extensions: '.rpy' },
+  { id: 'love2d', label: 'LÖVE2D', extensions: 'conf.lua, .lua' },
+  { id: 'phaser', label: 'Phaser 3', extensions: '.json' },
+  { id: 'mungil', label: 'Mungil Engine', extensions: '.json, .mpak7' },
+];
+
+export const MAX_PROJECT_IMPORT_BYTES = 8 * 1024 * 1024;
+const LOGICAL_W = 960;
+const LOGICAL_H = 540;
+
+function clampWorldX(x: number): number {
+  if (!Number.isFinite(x)) return 480;
+  return Math.round(Math.max(48, Math.min(LOGICAL_W - 48, x)));
+}
+
+function clampWorldY(y: number): number {
+  if (!Number.isFinite(y)) return 270;
+  return Math.round(Math.max(52, Math.min(LOGICAL_H - 52, y)));
+}
+
+function sanitizeTitle(raw: string, fallback: string): string {
+  const cleaned = raw.replace(/[\u0000-\u001f<>]/g, ' ').trim();
+  return (cleaned || fallback).slice(0, 64);
+}
+
+function inferEntityKind(rawName: string, rawType = ''): SceneEntityNode['kind'] {
+  const text = `${rawName} ${rawType}`.toLowerCase();
+  // Check enemies/bosses before Godot/Unity engine type keywords (e.g. CharacterBody2D)
+  if (/(enemy|boss|slime|sentinel|goblin|monster|guard|warden|mob|zombie|skeleton)/.test(text)) {
+    return 'enemy';
+  }
+  if (/(player|hero|bowo|actor_0|knight|protagonist)/.test(text)) {
+    return 'player';
+  }
+  if (/(coin|shard|gem|potion|pickup|loot|item|chest|key|collect|star)/.test(text)) {
+    return 'prop';
+  }
+  if (/(npc|villager|kael|merchant|elder|dialogue|speaker|pawn)/.test(text)) {
+    return 'prop';
+  }
+  if (/(trigger|portal|gate|door|zone|area|sensor)/.test(text)) {
+    return 'trigger';
+  }
+  if (/(platform|floor|wall|tile|ground|terrain|brick|ice|stone|staticbody|collider|box)/.test(text)) {
+    return 'platform';
+  }
+  if (/(characterbody|kinematic)/.test(text)) {
+    return 'player';
+  }
+  return 'prop';
+}
+
+function makeNode(
+  id: string,
+  name: string,
+  kind: SceneEntityNode['kind'],
+  x: number,
+  y: number,
+  opts: {
+    preset?: PhysicsPresetId;
+    shape?: CollisionShapeKind;
+    width?: number;
+    height?: number;
+    tag?: string;
+  } = {}
+): SceneEntityNode {
+  const isPickup = /(coin|shard|gem|potion|pickup|loot|item|chest|key|collect|star)/i.test(
+    `${name} ${opts.tag ?? ''}`
+  );
+  const preset: PhysicsPresetId =
+    opts.preset ??
+    (kind === 'enemy' && /boss|warden|heavy/i.test(name)
+      ? 'Heavy'
+      : kind === 'enemy' && /slime|bounc/i.test(name)
+        ? 'Bouncy'
+        : isPickup || kind === 'trigger'
+          ? 'Ghost'
+          : /ice|slip/i.test(name)
+            ? 'Slippery'
+            : 'Default');
+
+  const shape: CollisionShapeKind =
+    opts.shape ?? (kind === 'platform' || kind === 'trigger' ? 'aabb' : isPickup ? 'circle' : 'capsule');
+
+  return {
+    id: id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || `node_${Math.round(x)}_${Math.round(y)}`,
+    name: sanitizeTitle(name, kind.toUpperCase()).slice(0, 48),
+    kind,
+    x: clampWorldX(x),
+    y: clampWorldY(y),
+    scale: kind === 'enemy' && /boss|warden/i.test(name) ? 1.25 : 1,
+    rotationDeg: 0,
+    visible: true,
+    physics: createPhysicsConfig(preset, shape, {
+      width: Math.max(20, Math.min(240, Math.round(opts.width ?? (kind === 'platform' ? 140 : 32)))),
+      height: Math.max(20, Math.min(200, Math.round(opts.height ?? (kind === 'platform' ? 56 : 36)))),
+      radius: 16,
+    }),
+    tag: opts.tag ?? (isPickup ? 'pickup' : kind),
+  };
+}
+
+function finalizeEntityList(nodes: SceneEntityNode[], fallbackTitle: string): SceneEntityNode[] {
+  const bounded = nodes.slice(0, 128);
+  const hasPlayer = bounded.some((n) => n.kind === 'player');
+  if (!hasPlayer) {
+    bounded.unshift(
+      makeNode('player_bowo', `${fallbackTitle.slice(0, 18)} Hero`, 'player', 120, 270, {
+        tag: 'player',
+      })
+    );
+  }
+  return bounded;
+}
+
+function computeStats(entities: SceneEntityNode[]): ImportedEngineStats {
+  let players = 0;
+  let enemies = 0;
+  let platforms = 0;
+  let pickups = 0;
+  for (const e of entities) {
+    if (e.kind === 'player') players++;
+    else if (e.kind === 'enemy') enemies++;
+    else if (e.kind === 'platform') platforms++;
+    else if (
+      e.tag === 'pickup' ||
+      /(coin|shard|gem|potion|pickup|loot|item|chest|key|collect|star)/i.test(e.name)
+    ) {
+      pickups++;
+    }
+  }
+  return { players, enemies, platforms, pickups, total: entities.length };
+}
+
+function inferStyleFromText(text: string): ArtStyleId {
+  const lower = text.toLowerCase();
+  if (/(cyber|neon|sci-fi|scifi|synth|laser|holo)/.test(lower)) return 'cyberpunk';
+  if (/(gothic|dark|dungeon|shadow|crypt|horror)/.test(lower)) return 'dark';
+  if (/(anime|cel|manga|jrpg|visual novel|renpy)/.test(lower)) return 'anime';
+  if (/(clay|pastel|cozy|farm|village)/.test(lower)) return 'clay';
+  if (/(lowpoly|low-poly|3d|unreal|unity|godot 3d)/.test(lower)) return 'realistis';
+  if (/(vector|flat|geometric)/.test(lower)) return 'vector';
+  return 'pixel';
+}
+
+function buildSuccessResult(params: {
+  engineId: SupportedExternalEngine;
+  engineLabel: string;
+  sourceFormat: string;
+  title: string;
+  genreId: string;
+  preferredDimension: '2D' | '2.5D' | '3D';
+  styleId: ArtStyleId;
+  entities: SceneEntityNode[];
+  warnings?: string[];
+  snapshotOverride?: { level?: number; score?: number; hp?: number; shardsCollected?: number };
+}): EngineImportResult {
+  const finalEntities = finalizeEntityList(params.entities, params.title);
+  const renderMode: RenderMode = params.preferredDimension === '3D' ? '3D' : params.preferredDimension;
+  const doc = createProjectDocument({
+    projectId: `imp_${params.engineId}_${Date.now().toString(36)}`,
+    title: sanitizeTitle(params.title, `${params.engineLabel} Project`),
+    genreId: params.genreId,
+    styleId: params.styleId,
+    renderMode,
+    physicsMode: 'Arcade',
+    perspectiveConnector:
+      params.preferredDimension === '3D'
+        ? 'third_person_3d'
+        : params.preferredDimension === '2D'
+          ? '2d_side'
+          : '2_5d_parallax',
+    targetTier: 'T1',
+    entities: finalEntities,
+    eventRules: [],
+  });
+
+  const stats = computeStats(finalEntities);
+  const warnings = params.warnings ?? [];
+  return {
+    ok: true,
+    engineId: params.engineId,
+    engineLabel: params.engineLabel,
+    sourceFormat: params.sourceFormat,
+    preferredDimension: params.preferredDimension,
+    projectDocument: doc,
+    stats,
+    warnings,
+    summary: `${params.engineLabel} (${params.sourceFormat}) imported: "${doc.title}" · ${stats.total} entities (${stats.enemies} enemies, ${stats.platforms} platforms)`,
+    ...(params.snapshotOverride ? { snapshotOverride: params.snapshotOverride } : {}),
+  };
+}
+
+function parseGodotTscn(text: string, filename: string): EngineImportResult {
+  const warnings: string[] = [];
+  const is3D = /Node3D|CharacterBody3D|RigidBody3D|StaticBody3D|MeshInstance3D|Transform3D/.test(text);
+  const entities: SceneEntityNode[] = [];
+  let rootTitle = filename.replace(/\.[^.]+$/, '');
+
+  const lines = text.split(/\r?\n/);
+  let current: { name: string; type: string; parent: string; x: number; y: number; isFirst: boolean } | null = null;
+
+  const flush = () => {
+    if (!current) return;
+    if (current.isFirst && !current.parent) {
+      rootTitle = current.name || rootTitle;
+    }
+    const kind = current.isFirst && /root|level|world|main|scene/i.test(current.name)
+      ? null
+      : inferEntityKind(current.name, current.type);
+    if (kind) {
+      entities.push(
+        makeNode(
+          `godot_${entities.length + 1}`,
+          current.name,
+          kind,
+          current.x,
+          current.y,
+          { tag: current.type || 'godot_node' }
+        )
+      );
+    }
+    current = null;
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line.startsWith('[node ')) {
+      flush();
+      const nameM = line.match(/name="([^"]+)"/);
+      const typeM = line.match(/type="([^"]+)"/);
+      const parentM = line.match(/parent="([^"]*)"/);
+      current = {
+        name: nameM?.[1] || `Node_${entities.length + 1}`,
+        type: typeM?.[1] || 'Node2D',
+        parent: parentM?.[1] ?? '',
+        x: 160 + ((entities.length * 130) % 660),
+        y: 120 + ((entities.length * 85) % 300),
+        isFirst: entities.length === 0 && !parentM,
+      };
+    } else if (line.startsWith('[')) {
+      flush();
+    } else if (current) {
+      const v2 = line.match(/position\s*=\s*Vector2\(\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\)/);
+      if (v2) {
+        current.x = Number(v2[1]);
+        current.y = Number(v2[2]);
+      }
+      const v3 = line.match(/Transform3D\([^)]*?,\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\)/);
+      if (v3) {
+        current.x = 480 + Number(v3[1]) * 24;
+        current.y = 270 + Number(v3[3]) * 24;
+      }
+    }
+  }
+  flush();
+
+  if (entities.length === 0) {
+    warnings.push('No explicit child entity nodes found; generated starter hero & guard.');
+    entities.push(makeNode('godot_guard', 'Godot Sentinel', 'enemy', 580, 270));
+  }
+
+  return buildSuccessResult({
+    engineId: 'godot',
+    engineLabel: 'Godot Engine',
+    sourceFormat: '.tscn Scene',
+    title: rootTitle,
+    genreId: 'action-rpg',
+    preferredDimension: is3D ? '3D' : '2.5D',
+    styleId: inferStyleFromText(text + ' ' + filename),
+    entities,
+    warnings,
+  });
+}
+
+function parseProjectGodot(text: string): EngineImportResult {
+  const nameMatch = text.match(/config\/name\s*=\s*"([^"]+)"/);
+  const mainScene = text.match(/run\/main_scene\s*=\s*"([^"]+)"/);
+  const widthM = text.match(/window\/size\/viewport_width\s*=\s*(\d+)/);
+  const rendererM = text.match(/rendering\/renderer\/rendering_method\s*=\s*"([^"]+)"/);
+  const title = nameMatch?.[1] || 'Godot Project';
+  const is3D = /forward_plus/i.test(rendererM?.[1] || '') || /3d/i.test(title);
+  const warnings: string[] = [];
+  if (mainScene?.[1]) {
+    warnings.push(`Entry scene detected: ${mainScene[1]} (import its .tscn file to bring in full actors).`);
+  }
+  if (widthM?.[1]) {
+    warnings.push(`Viewport configured at ${widthM[1]}px width — normalized to Mungil 960x540 logical space.`);
+  }
+
+  return buildSuccessResult({
+    engineId: 'godot',
+    engineLabel: 'Godot Engine',
+    sourceFormat: 'project.godot',
+    title,
+    genreId: 'platformer',
+    preferredDimension: is3D ? '3D' : '2.5D',
+    styleId: inferStyleFromText(text),
+    entities: [
+      makeNode('godot_player', `${title.slice(0, 16)} Hero`, 'player', 120, 270),
+      makeNode('godot_enemy_1', 'Godot Slime Scout', 'enemy', 560, 210, { preset: 'Bouncy' }),
+      makeNode('godot_plat_1', 'Imported Floor', 'platform', 380, 320, { width: 180, height: 64 }),
+    ],
+    warnings,
+  });
+}
+
+function parseUnityYaml(text: string, filename: string): EngineImportResult {
+  const hasNonZeroZ = /m_LocalPosition:\s*\{x:[^}]*z:\s*(?!0(?:\.0+)?\})[-0-9.]+/.test(text);
+  const is3D =
+    (/MeshRenderer:|MeshFilter:|BoxCollider:|Rigidbody:|SphereCollider:/.test(text) || hasNonZeroZ) &&
+    !/SpriteRenderer:|Collider2D/.test(text);
+  const prodName = text.match(/productName:\s*(.+)/)?.[1]?.trim();
+  const title = prodName || filename.replace(/\.[^.]+$/, '');
+
+  // Split YAML documents (--- !u!type &fileId)
+  const docs = text.split(/^--- /m);
+  const gameObjects = new Map<string, { name: string }>();
+  const transforms: Array<{ goId: string; x: number; y: number; z: number }> = [];
+
+  for (const doc of docs) {
+    const goMatch = doc.match(/^!u!1\s+&(\d+)/);
+    if (goMatch) {
+      const mName = doc.match(/m_Name:\s*([^\r\n]+)/)?.[1]?.trim() || 'GameObject';
+      gameObjects.set(goMatch[1]!, { name: mName });
+      continue;
+    }
+    const trMatch = doc.match(/^!u!(?:4|224)\s+&\d+/);
+    if (trMatch) {
+      const goRef = doc.match(/m_GameObject:\s*\{fileID:\s*(\d+)/)?.[1];
+      const posM = doc.match(/m_LocalPosition:\s*\{x:\s*([-0-9.eE]+),\s*y:\s*([-0-9.eE]+),\s*z:\s*([-0-9.eE]+)\}/);
+      if (goRef && posM) {
+        transforms.push({
+          goId: goRef,
+          x: Number(posM[1]),
+          y: Number(posM[2]),
+          z: Number(posM[3]),
+        });
+      }
+    }
+  }
+
+  const entities: SceneEntityNode[] = [];
+  const usedGo = new Set<string>();
+  for (const tr of transforms) {
+    const go = gameObjects.get(tr.goId);
+    if (!go) continue;
+    if (/main camera|directional light|eventSystem|canvas/i.test(go.name)) continue;
+    usedGo.add(tr.goId);
+    const kind = inferEntityKind(go.name);
+    const px = 480 + tr.x * 36;
+    const py = is3D ? 270 + tr.z * 36 : 270 - tr.y * 36;
+    entities.push(makeNode(`unity_${tr.goId}`, go.name, kind, px, py, { tag: 'unity_go' }));
+  }
+
+  for (const [id, go] of gameObjects) {
+    if (usedGo.has(id) || /main camera|directional light|eventSystem|canvas/i.test(go.name)) continue;
+    const idx = entities.length;
+    entities.push(
+      makeNode(`unity_${id}`, go.name, inferEntityKind(go.name), 220 + ((idx * 130) % 580), 150 + ((idx * 90) % 240))
+    );
+  }
+
+  return buildSuccessResult({
+    engineId: 'unity',
+    engineLabel: 'Unity Engine',
+    sourceFormat: filename.toLowerCase().endsWith('.prefab') ? '.prefab' : '.unity Scene',
+    title,
+    genreId: 'action-rpg',
+    preferredDimension: is3D ? '3D' : '2.5D',
+    styleId: inferStyleFromText(text + ' ' + title),
+    entities,
+  });
+}
+
+function parseUnrealT3d(text: string, filename: string): EngineImportResult {
+  const entities: SceneEntityNode[] = [];
+  const actorBlocks = text.split(/Begin Actor\s+/i).slice(1);
+  for (let i = 0; i < actorBlocks.length; i++) {
+    const blk = actorBlocks[i]!;
+    const cls = blk.match(/Class=([^\s]+)/)?.[1] || 'Actor';
+    const name = blk.match(/Name=([^\s]+)/)?.[1] || cls;
+    if (/SkyLight|DirectionalLight|ExponentialHeightFog|PlayerStart/i.test(cls) && !/PlayerStart/i.test(cls)) continue;
+    const loc = blk.match(/RelativeLocation=\(X=([-0-9.]+),\s*Y=([-0-9.]+),\s*Z=([-0-9.]+)\)/);
+    const ux = loc ? Number(loc[1]) / 10 : (i * 120) % 600;
+    const uy = loc ? Number(loc[2]) / 10 : (i * 75) % 280;
+    const kind = /PlayerStart/i.test(cls) ? 'player' : inferEntityKind(name, cls);
+    entities.push(makeNode(`ue_${i + 1}`, name, kind, 480 + ux, 270 + uy, { tag: cls }));
+  }
+
+  return buildSuccessResult({
+    engineId: 'unreal',
+    engineLabel: 'Unreal Engine',
+    sourceFormat: '.t3d Level',
+    title: filename.replace(/\.[^.]+$/, ''),
+    genreId: 'sandbox-3d',
+    preferredDimension: '3D',
+    styleId: 'realistis',
+    entities,
+    warnings: ['Unreal meshes/actors mapped to Itel A70 lightweight 3D entity budget.'],
+  });
+}
+
+function parseTiledTmx(xml: string, filename: string): EngineImportResult {
+  const entities: SceneEntityNode[] = [];
+  const mapM = xml.match(/<map[^>]*width="(\d+)"[^>]*height="(\d+)"[^>]*tilewidth="(\d+)"[^>]*tileheight="(\d+)"/i);
+  const mapPxW = mapM ? Math.max(1, Number(mapM[1]) * Number(mapM[3])) : 960;
+  const mapPxH = mapM ? Math.max(1, Number(mapM[2]) * Number(mapM[4])) : 540;
+
+  const objMatches = xml.matchAll(/<object\b([^>]*)\/?>/gi);
+  let idx = 0;
+  for (const m of objMatches) {
+    const attrs = m[1] || '';
+    const name = attrs.match(/\bname="([^"]+)"/i)?.[1] || `Object_${idx + 1}`;
+    const type = attrs.match(/\b(?:type|class)="([^"]+)"/i)?.[1] || '';
+    const ox = Number(attrs.match(/\bx="([-0-9.]+)"/i)?.[1] || 180);
+    const oy = Number(attrs.match(/\by="([-0-9.]+)"/i)?.[1] || 240);
+    const ow = Number(attrs.match(/\bwidth="([0-9.]+)"/i)?.[1] || 36);
+    const oh = Number(attrs.match(/\bheight="([0-9.]+)"/i)?.[1] || 36);
+
+    entities.push(
+      makeNode(
+        `tmx_${idx + 1}`,
+        name,
+        inferEntityKind(name, type),
+        (ox / mapPxW) * LOGICAL_W,
+        (oy / mapPxH) * LOGICAL_H,
+        { width: ow, height: oh, tag: type || 'tiled_object' }
+      )
+    );
+    idx++;
+  }
+
+  return buildSuccessResult({
+    engineId: 'tiled',
+    engineLabel: 'Tiled Map Editor',
+    sourceFormat: '.tmx XML',
+    title: filename.replace(/\.[^.]+$/, ''),
+    genreId: 'rpg',
+    preferredDimension: '2D',
+    styleId: inferStyleFromText(xml),
+    entities,
+  });
+}
+
+function parseRenpyScript(text: string, filename: string): EngineImportResult {
+  const entities: SceneEntityNode[] = [];
+  const chars = text.matchAll(/define\s+([a-zA-Z0-9_]+)\s*=\s*Character\(\s*["']([^"']+)["']/g);
+  let idx = 0;
+  for (const m of chars) {
+    const kind: SceneEntityNode['kind'] = idx === 0 ? 'player' : 'prop';
+    entities.push(makeNode(`renpy_${m[1]}`, m[2]!, kind, 140 + idx * 180, 260, { tag: 'dialogue_actor' }));
+    idx++;
+  }
+  return buildSuccessResult({
+    engineId: 'renpy',
+    engineLabel: "Ren'Py Engine",
+    sourceFormat: '.rpy Script',
+    title: filename.replace(/\.[^.]+$/, ''),
+    genreId: 'narrative-rpg',
+    preferredDimension: '2D',
+    styleId: 'anime',
+    entities,
+  });
+}
+
+function parseLove2dLua(text: string, filename: string): EngineImportResult {
+  const title = text.match(/t\.(?:window\.)?title\s*=\s*["']([^"']+)["']/)?.[1] || filename.replace(/\.[^.]+$/, '');
+  const w = Number(text.match(/t\.window\.width\s*=\s*(\d+)/)?.[1] || 960);
+  const h = Number(text.match(/t\.window\.height\s*=\s*(\d+)/)?.[1] || 540);
+  return buildSuccessResult({
+    engineId: 'love2d',
+    engineLabel: 'LÖVE2D',
+    sourceFormat: filename,
+    title,
+    genreId: 'arcade',
+    preferredDimension: '2D',
+    styleId: inferStyleFromText(text),
+    entities: [
+      makeNode('love_player', `${title.slice(0, 14)} Hero`, 'player', 120, 270),
+      makeNode('love_enemy', 'Lua Sentinel', 'enemy', 600, 270),
+    ],
+    warnings: [`LÖVE2D window ${w}x${h} adapted cleanly to responsive Mungil 960x540 playfield.`],
+  });
+}
+
+function parseJsonProject(raw: Record<string, unknown>, filename: string): EngineImportResult {
+  const lowerName = filename.toLowerCase();
+
+  // 1. Mungil native MungilProjectDocument
+  if (typeof raw.schemaVersion === 'string' && Array.isArray(raw.entities)) {
+    const res = validateAndMigrateProjectDocument(raw);
+    if (res.ok && res.doc) {
+      const dim = res.doc.renderMode === '3D' ? '3D' : res.doc.renderMode === '2D' ? '2D' : '2.5D';
+      return {
+        ok: true,
+        engineId: 'mungil',
+        engineLabel: 'Mungil Engine',
+        sourceFormat: 'MungilProjectDocument .json',
+        preferredDimension: dim,
+        projectDocument: res.doc,
+        stats: computeStats(res.doc.entities),
+        warnings: res.migrated ? ['Migrated project schema to v7.1.0.'] : [],
+        summary: `Mungil Project "${res.doc.title}" loaded (${res.doc.entities.length} entities).`,
+      };
+    }
+  }
+
+  // 2. Mungil Quick Save Snapshot JSON
+  if (typeof raw.level === 'number' || typeof raw.score === 'number') {
+    const title = typeof raw.title === 'string' ? raw.title : 'Bowo Snapshot';
+    return buildSuccessResult({
+      engineId: 'mungil',
+      engineLabel: 'Mungil Engine',
+      sourceFormat: 'Save Snapshot .json',
+      title,
+      genreId: 'action-rpg',
+      preferredDimension: '2.5D',
+      styleId: (typeof raw.styleId === 'string' ? raw.styleId : 'pixel') as ArtStyleId,
+      entities: [makeNode('player_bowo', 'Bowo (Hero)', 'player', 110, 270)],
+      snapshotOverride: {
+        level: typeof raw.level === 'number' ? raw.level : undefined,
+        score: typeof raw.score === 'number' ? raw.score : undefined,
+        hp: typeof raw.hp === 'number' ? raw.hp : undefined,
+        shardsCollected: typeof raw.shardsCollected === 'number' ? raw.shardsCollected : undefined,
+      },
+    });
+  }
+
+  // 3. Unreal Engine .uproject JSON
+  if (typeof raw.EngineAssociation === 'string' || Array.isArray(raw.Modules) || lowerName.endsWith('.uproject')) {
+    const desc = typeof raw.Description === 'string' && raw.Description.trim() ? raw.Description : filename.replace(/\.[^.]+$/, '');
+    const modules = Array.isArray(raw.Modules)
+      ? (raw.Modules as Array<Record<string, unknown>>).map((m, idx) =>
+          makeNode(`ue_mod_${idx}`, String(m.Name || `Module_${idx}`), idx === 0 ? 'player' : 'platform', 180 + idx * 170, 260)
+        )
+      : [];
+    return buildSuccessResult({
+      engineId: 'unreal',
+      engineLabel: 'Unreal Engine',
+      sourceFormat: '.uproject',
+      title: desc,
+      genreId: 'sandbox-3d',
+      preferredDimension: '3D',
+      styleId: 'realistis',
+      entities: modules,
+      warnings: [`EngineAssociation: ${String(raw.EngineAssociation || 'UE5')}`],
+    });
+  }
+
+  // 4. Tiled Map Editor .tmj / JSON map
+  if (Array.isArray(raw.layers) && typeof raw.tilewidth === 'number') {
+    const mapPxW = Math.max(1, Number(raw.width || 30) * Number(raw.tilewidth || 32));
+    const mapPxH = Math.max(1, Number(raw.height || 17) * Number(raw.tileheight || 32));
+    const entities: SceneEntityNode[] = [];
+    for (const layer of raw.layers as Array<Record<string, unknown>>) {
+      if (!Array.isArray(layer.objects)) continue;
+      for (const obj of layer.objects as Array<Record<string, unknown>>) {
+        const name = String(obj.name || obj.type || `TileObj_${entities.length + 1}`);
+        const type = String(obj.type || obj.class || '');
+        entities.push(
+          makeNode(
+            `tmj_${entities.length + 1}`,
+            name,
+            inferEntityKind(name, type),
+            (Number(obj.x || 150) / mapPxW) * LOGICAL_W,
+            (Number(obj.y || 240) / mapPxH) * LOGICAL_H,
+            {
+              width: Number(obj.width || 40),
+              height: Number(obj.height || 40),
+              tag: type || 'tiled_object',
+            }
+          )
+        );
+      }
+    }
+    return buildSuccessResult({
+      engineId: 'tiled',
+      engineLabel: 'Tiled Map Editor',
+      sourceFormat: '.tmj JSON',
+      title: filename.replace(/\.[^.]+$/, ''),
+      genreId: 'rpg',
+      preferredDimension: '2D',
+      styleId: 'pixel',
+      entities,
+    });
+  }
+
+  // 5. RPG Maker MV/MZ System.json or Map*.json
+  if (typeof raw.gameTitle === 'string' || Array.isArray(raw.events)) {
+    const title =
+      typeof raw.gameTitle === 'string'
+        ? raw.gameTitle
+        : typeof raw.displayName === 'string' && raw.displayName.trim()
+          ? raw.displayName
+          : filename.replace(/\.[^.]+$/, '');
+    const entities: SceneEntityNode[] = [];
+    if (Array.isArray(raw.events)) {
+      const mapW = Math.max(1, Number(raw.width || 17));
+      const mapH = Math.max(1, Number(raw.height || 13));
+      for (const ev of raw.events as Array<Record<string, unknown> | null>) {
+        if (!ev || typeof ev !== 'object') continue;
+        const name = String(ev.name || `Event_${ev.id || entities.length + 1}`);
+        entities.push(
+          makeNode(
+            `rm_${ev.id ?? entities.length + 1}`,
+            name,
+            inferEntityKind(name),
+            (Number(ev.x || 4) / mapW) * LOGICAL_W,
+            (Number(ev.y || 6) / mapH) * LOGICAL_H,
+            { tag: 'rpgmaker_event' }
+          )
+        );
+      }
+    }
+    return buildSuccessResult({
+      engineId: 'rpgmaker',
+      engineLabel: 'RPG Maker MV/MZ',
+      sourceFormat: typeof raw.gameTitle === 'string' ? 'System.json' : 'Map.json',
+      title,
+      genreId: 'rpg',
+      preferredDimension: '2D',
+      styleId: 'pixel',
+      entities,
+    });
+  }
+
+  // 6. GDevelop 5 game.json
+  if (raw.properties && typeof raw.properties === 'object' && Array.isArray(raw.layouts)) {
+    const props = raw.properties as Record<string, unknown>;
+    const title = String(props.name || 'GDevelop Game');
+    const entities: SceneEntityNode[] = [];
+    const layouts = raw.layouts as Array<Record<string, unknown>>;
+    const firstLayout = layouts[0];
+    if (firstLayout && Array.isArray(firstLayout.instances)) {
+      for (const inst of firstLayout.instances as Array<Record<string, unknown>>) {
+        const name = String(inst.name || `GD_${entities.length + 1}`);
+        entities.push(
+          makeNode(
+            `gd_${entities.length + 1}`,
+            name,
+            inferEntityKind(name),
+            Number(inst.x || 220),
+            Number(inst.y || 240),
+            { tag: 'gdevelop_instance' }
+          )
+        );
+      }
+    }
+    return buildSuccessResult({
+      engineId: 'gdevelop',
+      engineLabel: 'GDevelop 5',
+      sourceFormat: 'game.json',
+      title,
+      genreId: 'platformer',
+      preferredDimension: '2D',
+      styleId: 'vector',
+      entities,
+    });
+  }
+
+  // 7. Construct 3 (.c3proj / project.json)
+  if (
+    lowerName.endsWith('.c3proj') ||
+    Array.isArray(raw.objectTypes) ||
+    (raw.objectTypes && typeof raw.objectTypes === 'object') ||
+    raw.firstLayout !== undefined
+  ) {
+    const title = typeof raw.name === 'string' ? raw.name : filename.replace(/\.[^.]+$/, '');
+    const entities: SceneEntityNode[] = [];
+    const otSource = Array.isArray(raw.objectTypes)
+      ? raw.objectTypes
+      : raw.objectTypes && typeof raw.objectTypes === 'object' && Array.isArray((raw.objectTypes as { items?: unknown }).items)
+        ? ((raw.objectTypes as { items: unknown[] }).items)
+        : [];
+    otSource.forEach((ot, idx) => {
+      const name =
+        typeof ot === 'string'
+          ? ot
+          : String((ot as Record<string, unknown>).name || `C3Object_${idx + 1}`);
+      const pluginId =
+        typeof ot === 'object' && ot !== null
+          ? String((ot as Record<string, unknown>)['plugin-id'] || '')
+          : '';
+      entities.push(
+        makeNode(
+          `c3_${idx + 1}`,
+          name,
+          inferEntityKind(name, pluginId),
+          150 + ((idx * 145) % 660),
+          130 + ((idx * 95) % 280),
+          { tag: 'construct3' }
+        )
+      );
+    });
+    return buildSuccessResult({
+      engineId: 'construct3',
+      engineLabel: 'Construct 3',
+      sourceFormat: '.c3proj',
+      title,
+      genreId: 'arcade',
+      preferredDimension: '2D',
+      styleId: 'vector',
+      entities,
+    });
+  }
+
+  // 8. Phaser 3 Config/Scene JSON
+  if (raw.physics !== undefined || raw.scene !== undefined || raw.renderer !== undefined) {
+    const title = typeof raw.title === 'string' ? raw.title : filename.replace(/\.[^.]+$/, '');
+    const entities: SceneEntityNode[] = [];
+    if (Array.isArray(raw.entities)) {
+      (raw.entities as Array<Record<string, unknown>>).forEach((ent, idx) => {
+        const name = String(ent.name || `PhaserObj_${idx + 1}`);
+        entities.push(
+          makeNode(`phaser_${idx + 1}`, name, inferEntityKind(name, String(ent.type || '')), Number(ent.x || 240 + idx * 120), Number(ent.y || 260))
+        );
+      });
+    }
+    return buildSuccessResult({
+      engineId: 'phaser',
+      engineLabel: 'Phaser 3',
+      sourceFormat: 'Phaser JSON',
+      title,
+      genreId: 'arcade',
+      preferredDimension: '2D',
+      styleId: 'pixel',
+      entities,
+    });
+  }
+
+  return {
+    ok: false,
+    error: 'UNRECOGNIZED_JSON_PROJECT_SCHEMA',
+  };
+}
+
+export function importExternalEngineProjectBytes(
+  bytes: Uint8Array,
+  filename: string
+): EngineImportResult {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 4 || bytes.byteLength > MAX_PROJECT_IMPORT_BYTES) {
+    return { ok: false, error: 'PROJECT_FILE_SIZE_OUT_OF_RANGE' };
+  }
+  const lower = filename.toLowerCase();
+
+  // Binary MPAK7 Packet
+  if (lower.endsWith('.mpak7')) {
+    const decodedPacket = Mpak7BinaryAssetCache.decodePacket(bytes);
+    if (!decodedPacket.valid) {
+      return { ok: false, error: 'INVALID_MPAK7_HEADER' };
+    }
+    const rawJsonBytes = rleDecode(decodedPacket.payload);
+    if (!rawJsonBytes) {
+      return { ok: false, error: 'INVALID_MPAK7_RLE_STREAM' };
+    }
+    try {
+      const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawJsonBytes)) as Record<string, unknown>;
+      const nodes = Array.isArray(parsed.entities) ? (parsed.entities as SceneEntityNode[]) : [];
+      return buildSuccessResult({
+        engineId: 'mungil',
+        engineLabel: 'Mungil Engine',
+        sourceFormat: 'RLE .mpak7 Bundle',
+        title: typeof parsed.title === 'string' ? parsed.title : 'MPAK7 Project',
+        genreId: 'action-rpg',
+        preferredDimension: '2.5D',
+        styleId: 'pixel',
+        entities: nodes,
+        snapshotOverride: {
+          level: typeof parsed.level === 'number' ? parsed.level : undefined,
+          score: typeof parsed.score === 'number' ? parsed.score : undefined,
+        },
+      });
+    } catch {
+      return { ok: false, error: 'CORRUPT_MPAK7_BLUEPRINT_JSON' };
+    }
+  }
+
+  let text = '';
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return { ok: false, error: 'PROJECT_FILE_NOT_UTF8_TEXT' };
+  }
+
+  if (lower.endsWith('.tscn') || /\[gd_scene\b/.test(text)) {
+    return parseGodotTscn(text, filename);
+  }
+  if (lower.endsWith('.godot') || /config_version=\d/.test(text)) {
+    return parseProjectGodot(text);
+  }
+  if (lower.endsWith('.unity') || lower.endsWith('.prefab') || lower.endsWith('.asset') || /%YAML 1\.1/.test(text)) {
+    return parseUnityYaml(text, filename);
+  }
+  if (lower.endsWith('.t3d') || /Begin Actor\s+/i.test(text)) {
+    return parseUnrealT3d(text, filename);
+  }
+  if (lower.endsWith('.tmx') || /<map\b[^>]*tilewidth=/i.test(text)) {
+    return parseTiledTmx(text, filename);
+  }
+  if (lower.endsWith('.rpy') || /define\s+\w+\s*=\s*Character\(/.test(text)) {
+    return parseRenpyScript(text, filename);
+  }
+  if (lower.endsWith('.lua') || /function\s+love\.conf/.test(text)) {
+    return parseLove2dLua(text, filename);
+  }
+
+  // JSON-backed formats (Mungil, Unreal .uproject, RPG Maker, GDevelop, Construct 3, Tiled .tmj, Phaser)
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'INVALID_JSON_PROJECT_ROOT' };
+    }
+    return parseJsonProject(parsed as Record<string, unknown>, filename);
+  } catch {
+    return { ok: false, error: 'UNSUPPORTED_OR_MALFORMED_ENGINE_PROJECT' };
+  }
+}
+
+export async function importExternalEngineProjectFile(file: File): Promise<EngineImportResult> {
+  if (file.size > MAX_PROJECT_IMPORT_BYTES) {
+    return { ok: false, error: 'PROJECT_FILE_EXCEEDS_8MB_LIMIT' };
+  }
+  try {
+    const buf = await file.arrayBuffer();
+    return importExternalEngineProjectBytes(new Uint8Array(buf), file.name);
+  } catch {
+    return { ok: false, error: 'PROJECT_FILE_READ_FAILED' };
+  }
+}
+
+export const SAMPLE_ENGINE_PROJECT_TEMPLATES: ReadonlyArray<{
+  id: string;
+  label: string;
+  engineBadge: string;
+  filename: string;
+  content: string;
+}> = [
+  {
+    id: 'sample_godot_tscn',
+    label: 'Godot 4 Action Scene (.tscn)',
+    engineBadge: 'Godot',
+    filename: 'NeonTempleLevel.tscn',
+    content: `[gd_scene load_steps=3 format=3]
+[node name="NeonTempleLevel" type="Node2D"]
+[node name="PlayerHero" type="CharacterBody2D" parent="."]
+position = Vector2(140, 270)
+[node name="CyberSlime" type="CharacterBody2D" parent="."]
+position = Vector2(540, 210)
+[node name="SentinelBoss" type="CharacterBody2D" parent="."]
+position = Vector2(740, 320)
+[node name="IceBridgePlatform" type="StaticBody2D" parent="."]
+position = Vector2(440, 260)
+`,
+  },
+  {
+    id: 'sample_unity_scene',
+    label: 'Unity 3D Sanctum Scene (.unity)',
+    engineBadge: 'Unity',
+    filename: 'SanctumKeep.unity',
+    content: `%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &101
+GameObject:
+  m_Name: PaladinPlayer
+--- !u!4 &102
+Transform:
+  m_GameObject: {fileID: 101}
+  m_LocalPosition: {x: -6, y: 0, z: 1}
+--- !u!1 &201
+GameObject:
+  m_Name: HeavyStoneWardenBoss
+--- !u!4 &202
+Transform:
+  m_GameObject: {fileID: 201}
+  m_LocalPosition: {x: 5, y: 0, z: -2}
+--- !u!1 &301
+GameObject:
+  m_Name: IceBridgePlatform
+--- !u!4 &302
+Transform:
+  m_GameObject: {fileID: 301}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+`,
+  },
+  {
+    id: 'sample_tiled_tmj',
+    label: 'Tiled RPG Courtyard (.tmj)',
+    engineBadge: 'Tiled',
+    filename: 'VillageCourtyard.tmj',
+    content: JSON.stringify(
+      {
+        width: 30,
+        height: 17,
+        tilewidth: 32,
+        tileheight: 32,
+        layers: [
+          {
+            name: 'Entities',
+            type: 'objectgroup',
+            objects: [
+              { name: 'HeroSpawn', type: 'player', x: 120, y: 270, width: 32, height: 40 },
+              { name: 'ForestSlime', type: 'enemy', x: 520, y: 180, width: 32, height: 32 },
+              { name: 'ShadowKnight', type: 'enemy', x: 680, y: 340, width: 36, height: 42 },
+              { name: 'IceCourtyard', type: 'platform', x: 380, y: 240, width: 170, height: 80 },
+            ],
+          },
+        ],
+      },
+      null,
+      2
+    ),
+  },
+];

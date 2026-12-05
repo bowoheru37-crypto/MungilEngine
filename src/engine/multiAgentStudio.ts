@@ -105,6 +105,8 @@ export function runMultiAgentGamePipeline(input: {
   prompt: string;
   buttonSize?: number;
   preferredRepoId?: string;
+  context?: Partial<import('./types').GenerationContext>;
+  variationSalt?: number;
 }): MultiAgentRunResult {
   const cleanPrompt = input.prompt.trim() || 'Cyber Isometric Guardian Quest with AI Co-Op';
   const localRoute = routeWithLocalKnowledgeAi(cleanPrompt);
@@ -150,7 +152,13 @@ export function runMultiAgentGamePipeline(input: {
   });
 
   // 1. Creative Director (Layers 2 & 7)
-  let blueprint = generateCompleteGameBlueprint(input.seed, cleanPrompt, input.preferredRepoId);
+  let blueprint = generateCompleteGameBlueprint(
+    input.seed,
+    cleanPrompt,
+    input.preferredRepoId,
+    input.context,
+    input.variationSalt
+  );
   const gddAdjustments: string[] = [];
   if (blueprint.levelQuests.length < 3) {
     gddAdjustments.push('Expanded quests to 3 chapters');

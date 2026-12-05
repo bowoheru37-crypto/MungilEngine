@@ -1,0 +1,1344 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Pause, Play, RotateCcw, Shield, Sparkles, Swords, Volume2, VolumeX, Wind } from 'lucide-react';
+import { getStyleSpec } from '../engine/artStyles';
+import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import {
+  disposeThreeTree,
+  loadStandardizedGlbFromBytes,
+  loadTextureFromImageBytes,
+  type StandardizedGlbModel,
+} from '../engine/glbRuntime';
+import { liveAssetBridge } from '../engine/liveAssetBridge';
+import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
+import { FixedStepClock } from '../engine/runtime/core';
+import type { ArtStyleId } from '../engine/types';
+
+export interface Bowo3DViewportProps {
+  styleId: ArtStyleId;
+  gameTitle: string;
+  eco30Fps: boolean;
+  onToggleEco30Fps: () => void;
+  onSwitchTo2D: () => void;
+  autoStart?: boolean;
+}
+
+type SimStatus = 'title' | 'playing' | 'paused' | 'victory' | 'gameover';
+
+interface Enemy3D {
+  id: number;
+  kind: 'swarmer' | 'charger' | 'keeper';
+  group: THREE.Group;
+  hp: number;
+  maxHp: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  radius: number;
+  telegraphTimer: number;
+  attackCooldown: number;
+  hitFlash: number;
+}
+
+interface Shard3D {
+  id: number;
+  group: THREE.Group;
+  x: number;
+  z: number;
+  collected: boolean;
+}
+
+const ARENA_RADIUS = 16;
+const _tmpDir = new THREE.Vector3();
+const _tmpCamPos = new THREE.Vector3();
+const _tmpLook = new THREE.Vector3();
+
+function createStoneFloorTexture(primary: string, accent: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = primary;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = 0.25;
+    ctx.lineWidth = 2;
+    for (let x = 0; x <= 256; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 256);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= 256; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(256, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.14;
+    for (let i = 0; i < 40; i++) {
+      const rx = ((i * 59) % 240) + 8;
+      const ry = ((i * 97) % 240) + 8;
+      ctx.fillStyle = i % 2 === 0 ? accent : '#ffffff';
+      ctx.fillRect(rx, ry, 4, 4);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  return tex;
+}
+
+function createContactShadowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.52)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildHeroGroup(
+  bodyColor: string,
+  accentColor: string,
+  shadowTex: THREE.CanvasTexture
+): {
+  group: THREE.Group;
+  proceduralRoot: THREE.Group;
+  customMount: THREE.Group;
+  bladeGroup: THREE.Group;
+  lanternMat: THREE.MeshStandardMaterial;
+} {
+  const group = new THREE.Group();
+
+  // Ground contact shadow
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.7, 1.7),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  group.add(shadow);
+
+  const proceduralRoot = new THREE.Group();
+  group.add(proceduralRoot);
+
+  const customMount = new THREE.Group();
+  group.add(customMount);
+
+  const clothMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.65, metalness: 0.15 });
+  const armorMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.35, metalness: 0.65 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.55, metalness: 0.05 });
+  const lanternMat = new THREE.MeshStandardMaterial({
+    color: accentColor,
+    emissive: accentColor,
+    emissiveIntensity: 1.4,
+    roughness: 0.25,
+    metalness: 0.2,
+  });
+
+  // Legs / cloak base grounded cleanly at y = 0
+  const cloak = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 0.9, 10), clothMat);
+  cloak.position.y = 0.45;
+  proceduralRoot.add(cloak);
+
+  // Chest cuirass + shoulder pauldrons
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.68, 0.48), armorMat);
+  torso.position.y = 1.15;
+  proceduralRoot.add(torso);
+
+  const pauldronL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), armorMat);
+  pauldronL.position.set(-0.48, 1.38, 0);
+  proceduralRoot.add(pauldronL);
+
+  const pauldronR = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), armorMat);
+  pauldronR.position.set(0.48, 1.38, 0);
+  proceduralRoot.add(pauldronR);
+
+  // Head + hood visor
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), skinMat);
+  head.position.y = 1.75;
+  proceduralRoot.add(head);
+
+  const crest = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.36, 6), clothMat);
+  crest.position.set(0, 2.02, -0.05);
+  crest.rotation.x = -0.25;
+  proceduralRoot.add(crest);
+
+  // Lantern core on left hip + Radiant Blade on right hand
+  const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), lanternMat);
+  lantern.position.set(-0.5, 0.95, 0.26);
+  proceduralRoot.add(lantern);
+
+  const bladeGroup = new THREE.Group();
+  bladeGroup.position.set(0.55, 1.12, 0.12);
+  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), armorMat);
+  hilt.rotation.x = Math.PI / 2;
+  bladeGroup.add(hilt);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 1.25), lanternMat);
+  blade.position.z = 0.68;
+  bladeGroup.add(blade);
+  proceduralRoot.add(bladeGroup);
+
+  return { group, proceduralRoot, customMount, bladeGroup, lanternMat };
+}
+
+function buildEnemyGroup(kind: Enemy3D['kind'], shadowTex: THREE.CanvasTexture): THREE.Group {
+  const group = new THREE.Group();
+  const radius = kind === 'keeper' ? 1.35 : kind === 'charger' ? 0.9 : 0.72;
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(radius * 2.2, radius * 2.2),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  group.add(shadow);
+
+  if (kind === 'keeper') {
+    const stone = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.75, metalness: 0.25 });
+    const rune = new THREE.MeshStandardMaterial({
+      color: '#ef4444',
+      emissive: '#ef4444',
+      emissiveIntensity: 1.5,
+      roughness: 0.3,
+    });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.08, 1.4, 8), stone);
+    base.position.y = 0.7;
+    group.add(base);
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), stone);
+    crown.position.y = 1.9;
+    group.add(crown);
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.2, 0.22), rune);
+    eye.position.set(0, 1.9, 0.52);
+    group.add(eye);
+    const orbit = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.06, 6, 18), rune);
+    orbit.rotation.x = Math.PI / 2;
+    orbit.position.y = 1.25;
+    group.add(orbit);
+  } else if (kind === 'charger') {
+    const hull = new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.45, metalness: 0.45 });
+    const core = new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#f59e0b', emissiveIntensity: 1.2 });
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.45, 6), hull);
+    body.position.y = 0.75;
+    group.add(body);
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), core);
+    visor.position.set(0, 1.05, 0.4);
+    group.add(visor);
+  } else {
+    const shell = new THREE.MeshStandardMaterial({ color: '#a855f7', roughness: 0.35, metalness: 0.4 });
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), shell);
+    gem.position.y = 0.72;
+    group.add(gem);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.68, 0.05, 6, 16),
+      new THREE.MeshStandardMaterial({ color: '#e879f9', emissive: '#c026d3', emissiveIntensity: 1.1 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.72;
+    group.add(ring);
+  }
+
+  return group;
+}
+
+export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
+  styleId,
+  gameTitle,
+  eco30Fps,
+  onToggleEco30Fps,
+  onSwitchTo2D,
+  autoStart = false,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const keysRef = useRef<Set<string>>(new Set());
+  const touchDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const actionRef = useRef<{ attack: boolean; dash: boolean; heal: boolean }>({
+    attack: false,
+    dash: false,
+    heal: false,
+  });
+  const powerGovRef = useRef(
+    new BatterySaverUtility({
+      profile: eco30Fps ? 'battery_saver' : 'auto',
+      activeFps: eco30Fps ? 30 : 60,
+      idleFps: 12,
+      idleThresholdMs: 9000,
+    })
+  );
+  const audioRef = useRef<MungilAudioBus | null>(null);
+  if (!audioRef.current) {
+    audioRef.current = createMungilAudioBus();
+  }
+
+  const simRef = useRef({
+    status: (autoStart ? 'playing' : 'title') as SimStatus,
+    hp: 100,
+    maxHp: 100,
+    score: 0,
+    wave: 1,
+    shardsCollected: 0,
+    shardsTotal: 5,
+    playerX: 0,
+    playerZ: 6,
+    playerYaw: Math.PI,
+    attackTimer: 0,
+    attackCooldown: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
+    healCooldown: 0,
+    invulnTimer: 0,
+    shakeTimer: 0,
+    enemies: [] as Enemy3D[],
+    shards: [] as Shard3D[],
+    needsReset: true,
+    banner: 'Kumpulkan 5 Light Shards & Kalahkan Stone Keeper!',
+  });
+
+  const [isMuted, setIsMuted] = useState(false);
+  const [hud, setHud] = useState({
+    status: (autoStart ? 'playing' : 'title') as SimStatus,
+    hp: 100,
+    maxHp: 100,
+    score: 0,
+    wave: 1,
+    shardsCollected: 0,
+    shardsTotal: 5,
+    fps: 30,
+    powerMode: 'active' as PowerModeState,
+    renderScale: 0.85,
+    banner: 'Arena 3D WebGL Ready',
+  });
+
+  // Keep BatterySaverUtility profile synced with eco30Fps toggle
+  useEffect(() => {
+    powerGovRef.current.setProfile(eco30Fps ? 'battery_saver' : 'auto');
+    powerGovRef.current.setActiveFps(eco30Fps ? 30 : 60);
+  }, [eco30Fps]);
+
+  // Sync body state attribute cleanly
+  useEffect(() => {
+    document.body.dataset.state = hud.status === 'victory' ? 'gameover' : hud.status;
+  }, [hud.status]);
+
+  // Battery status monitor + interaction wakeup + Audio visibility suspend
+  useEffect(() => {
+    const bus = audioRef.current;
+    const onVis = () => {
+      if (!bus) return;
+      if (document.hidden) bus.suspend();
+      else bus.resume();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    const detachBattery = powerGovRef.current.attachBatteryMonitor(
+      navigator as unknown as Parameters<BatterySaverUtility['attachBatteryMonitor']>[0],
+      document
+    );
+
+    return () => {
+      detachBattery();
+      document.removeEventListener('visibilitychange', onVis);
+      bus?.dispose();
+    };
+  }, []);
+
+  // Subscribe to live uploaded audio slots (BGM / SFX)
+  useEffect(() => {
+    let active = true;
+    let lastBgmChk = '';
+    let lastSfxChk = '';
+
+    const syncAudio = async () => {
+      const bus = audioRef.current;
+      if (!bus || !active) return;
+      const bgmData = await liveAssetBridge.getSlotBytes('audio_bgm');
+      if (!active) return;
+      const bChk = bgmData?.binding.checksum ?? '';
+      if (bChk !== lastBgmChk) {
+        lastBgmChk = bChk;
+        await bus.setCustomBgmFromBytes(bgmData ? bgmData.bytes : null, bgmData?.binding.mime);
+      }
+      const sfxData = await liveAssetBridge.getSlotBytes('audio_sfx');
+      if (!active) return;
+      const sChk = sfxData?.binding.checksum ?? '';
+      if (sChk !== lastSfxChk) {
+        lastSfxChk = sChk;
+        await bus.setCustomSfxFromBytes(sfxData ? sfxData.bytes : null, sfxData?.binding.mime);
+      }
+    };
+
+    void syncAudio();
+    const unsub = liveAssetBridge.subscribe(() => {
+      void syncAudio();
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
+  const wakeAndTouch = () => {
+    powerGovRef.current.recordInteraction(performance.now());
+  };
+
+  const start3DRun = () => {
+    wakeAndTouch();
+    const s = simRef.current;
+    s.status = 'playing';
+    s.hp = 100;
+    s.maxHp = 100;
+    s.score = 0;
+    s.wave = 1;
+    s.shardsCollected = 0;
+    s.playerX = 0;
+    s.playerZ = 6;
+    s.invulnTimer = 0;
+    s.attackTimer = 0;
+    s.dashTimer = 0;
+    s.needsReset = true;
+    s.banner = 'WASD Move · Space/J Slash · K Dash · L Heal';
+    audioRef.current?.unlock();
+    audioRef.current?.setChapter(2);
+    audioRef.current?.playUi();
+    setHud((prev) => ({
+      ...prev,
+      status: 'playing',
+      hp: 100,
+      score: 0,
+      wave: 1,
+      shardsCollected: 0,
+      banner: s.banner,
+    }));
+  };
+
+  const togglePause = () => {
+    wakeAndTouch();
+    const s = simRef.current;
+    if (s.status === 'playing') {
+      s.status = 'paused';
+      audioRef.current?.suspend();
+    } else if (s.status === 'paused') {
+      s.status = 'playing';
+      audioRef.current?.resume();
+    }
+    setHud((prev) => ({ ...prev, status: s.status }));
+  };
+
+  // Keyboard bindings
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      wakeAndTouch();
+      const key = e.key.toLowerCase();
+      keysRef.current.add(key);
+
+      if (simRef.current.status === 'title' && (key === 'enter' || key === ' ')) {
+        e.preventDefault();
+        start3DRun();
+        return;
+      }
+      if (key === 'escape' || key === 'p') {
+        if (simRef.current.status === 'playing' || simRef.current.status === 'paused') {
+          e.preventDefault();
+          togglePause();
+        }
+        return;
+      }
+      if (key === ' ' || key === 'j') {
+        e.preventDefault();
+        actionRef.current.attack = true;
+      } else if (key === 'shift' || key === 'k') {
+        actionRef.current.dash = true;
+      } else if (key === 'e' || key === 'l') {
+        actionRef.current.heal = true;
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.key.toLowerCase());
+    };
+    const onBlur = () => {
+      keysRef.current.clear();
+      touchDirRef.current = { x: 0, y: 0 };
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Single-mount Three.js scene + SwiftShader pace guard + Zero-GC fixed sim loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const glProbe = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    let isSoftwareGl = false;
+    if (glProbe) {
+      const dbg = glProbe.getExtension('WEBGL_debug_renderer_info');
+      const unmasked = dbg ? String(glProbe.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+      isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(unmasked);
+    }
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isSoftwareGl,
+      powerPreference: isSoftwareGl || eco30Fps ? 'low-power' : 'high-performance',
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const scene = new THREE.Scene();
+    scene.environment = roomEnv;
+
+    const styleSpec = getStyleSpec(styleId);
+    const skyColor = new THREE.Color(styleSpec.palette[0] || '#0b1220');
+    scene.background = skyColor;
+    scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.022);
+
+    const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 140);
+    camera.position.set(0, 11.5, 16.5);
+
+    // Three-point outdoor lighting (warm key + cool sky hemisphere + subtle rim)
+    const hemi = new THREE.HemisphereLight('#bae6fd', '#1e293b', 0.85);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight('#fff1d6', 1.65);
+    sun.position.set(12, 22, 10);
+    scene.add(sun);
+
+    const rim = new THREE.DirectionalLight('#38bdf8', 0.55);
+    rim.position.set(-10, 8, -14);
+    scene.add(rim);
+
+    // Horizon terrain & walkable sanctum plaza
+    const floorTex = createStoneFloorTexture(styleSpec.palette[1] || '#141e33', styleSpec.palette[4] || '#f59e0b');
+    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.86, metalness: 0.08 });
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_RADIUS + 2, ARENA_RADIUS + 3.5, 0.8, 32), floorMat);
+    plaza.position.y = -0.4;
+    scene.add(plaza);
+
+    // Crisp outer arena ring so bounds read cleanly on small mobile LCDs
+    const arenaRingGeo = new THREE.RingGeometry(ARENA_RADIUS - 0.35, ARENA_RADIUS, 36);
+    arenaRingGeo.rotateX(-Math.PI / 2);
+    const arenaRingMat = new THREE.MeshBasicMaterial({
+      color: styleSpec.palette[5] || '#fbbf24',
+      transparent: true,
+      opacity: 0.45,
+    });
+    const arenaRingMesh = new THREE.Mesh(arenaRingGeo, arenaRingMat);
+    arenaRingMesh.position.y = 0.03;
+    scene.add(arenaRingMesh);
+
+    // Distant horizon ring terrain (prevents floating room abyss)
+    const distantGround = new THREE.Mesh(
+      new THREE.RingGeometry(ARENA_RADIUS + 2.5, 95, 36),
+      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.95, metalness: 0.02 })
+    );
+    distantGround.rotation.x = -Math.PI / 2;
+    distantGround.position.y = -0.5;
+    scene.add(distantGround);
+
+    // Ancient stone perimeter monoliths + glowing lantern crystals (8 outer anchors = low draw calls)
+    const pillarMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8, metalness: 0.15 });
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: styleSpec.palette[5] || '#f59e0b',
+      emissive: styleSpec.palette[5] || '#f59e0b',
+      emissiveIntensity: 1.15,
+      roughness: 0.25,
+    });
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + 0.22;
+      const px = Math.cos(ang) * (ARENA_RADIUS + 1.1);
+      const pz = Math.sin(ang) * (ARENA_RADIUS + 1.1);
+      const shaftH = 3.6 + (i % 2) * 1.0;
+      const monolith = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.1, shaftH, 1.1), pillarMat);
+      shaft.position.y = shaftH / 2;
+      monolith.add(shaft);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.28, 1.38), pillarMat);
+      cap.position.y = shaftH + 0.14;
+      monolith.add(cap);
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), crystalMat);
+      beacon.position.y = shaftH + 0.72;
+      monolith.add(beacon);
+      monolith.position.set(px, 0, pz);
+      monolith.lookAt(0, 0, 0);
+      scene.add(monolith);
+    }
+
+    const shadowTex = createContactShadowTexture();
+    const heroRig = buildHeroGroup(styleSpec.palette[4] || '#2563eb', styleSpec.palette[5] || '#fbbf24', shadowTex);
+    scene.add(heroRig.group);
+
+    // Dynamic entity container cleanly managed inside scene
+    const dynamicGroup = new THREE.Group();
+    scene.add(dynamicGroup);
+
+    // Optional uploaded 3D Prop mount
+    const propMount = new THREE.Group();
+    propMount.position.set(5.2, 0, -4.4);
+    scene.add(propMount);
+
+    let customHeroLoaded: StandardizedGlbModel | null = null;
+    let customNpcLoaded: StandardizedGlbModel | null = null;
+    let customPropLoaded: StandardizedGlbModel | null = null;
+    let customFloorTex: THREE.Texture | null = null;
+    let heroMixer: THREE.AnimationMixer | null = null;
+    let npcMixer: THREE.AnimationMixer | null = null;
+    let lastHeroChk = '';
+    let lastNpcChk = '';
+    let lastPropChk = '';
+    let lastTexChk = '';
+    let sceneAlive = true;
+
+    const attachNpcOverrideToKeeper = () => {
+      const keeper = simRef.current.enemies.find((e) => e.kind === 'keeper');
+      if (!keeper) return;
+      if (customNpcLoaded) {
+        for (const child of keeper.group.children) {
+          child.visible = child === customNpcLoaded.group;
+        }
+        if (!keeper.group.children.includes(customNpcLoaded.group)) {
+          keeper.group.add(customNpcLoaded.group);
+        }
+      } else {
+        for (const child of keeper.group.children) {
+          child.visible = true;
+        }
+      }
+    };
+
+    const syncCustom3DAssets = async () => {
+      if (!sceneAlive) return;
+      const heroSlot = await liveAssetBridge.getSlotBytes('3d_hero');
+      if (!sceneAlive) return;
+      const hChk = heroSlot?.binding.checksum ?? '';
+      if (hChk !== lastHeroChk) {
+        lastHeroChk = hChk;
+        heroMixer = null;
+        while (heroRig.customMount.children.length > 0) {
+          heroRig.customMount.remove(heroRig.customMount.children[0]!);
+        }
+        customHeroLoaded?.dispose();
+        customHeroLoaded = null;
+        if (heroSlot) {
+          try {
+            const loaded = await loadStandardizedGlbFromBytes(heroSlot.bytes, { targetHeight: 2.0 });
+            if (!sceneAlive) {
+              loaded.dispose();
+              return;
+            }
+            customHeroLoaded = loaded;
+            heroRig.customMount.add(loaded.group);
+            heroRig.proceduralRoot.visible = false;
+            if (loaded.animations.length > 0) {
+              heroMixer = new THREE.AnimationMixer(loaded.group);
+              heroMixer.clipAction(loaded.animations[0]!).play();
+            }
+          } catch {
+            heroRig.proceduralRoot.visible = true;
+          }
+        } else {
+          heroRig.proceduralRoot.visible = true;
+        }
+      }
+
+      const npcSlot = await liveAssetBridge.getSlotBytes('3d_npc');
+      if (!sceneAlive) return;
+      const nChk = npcSlot?.binding.checksum ?? '';
+      if (nChk !== lastNpcChk) {
+        lastNpcChk = nChk;
+        npcMixer = null;
+        if (customNpcLoaded) {
+          customNpcLoaded.group.parent?.remove(customNpcLoaded.group);
+          customNpcLoaded.dispose();
+          customNpcLoaded = null;
+        }
+        if (npcSlot) {
+          try {
+            const loaded = await loadStandardizedGlbFromBytes(npcSlot.bytes, { targetHeight: 2.4 });
+            if (!sceneAlive) {
+              loaded.dispose();
+              return;
+            }
+            customNpcLoaded = loaded;
+            if (loaded.animations.length > 0) {
+              npcMixer = new THREE.AnimationMixer(loaded.group);
+              npcMixer.clipAction(loaded.animations[0]!).play();
+            }
+          } catch {
+            customNpcLoaded = null;
+          }
+        }
+        attachNpcOverrideToKeeper();
+      }
+
+      const propSlot = await liveAssetBridge.getSlotBytes('3d_prop');
+      if (!sceneAlive) return;
+      const pChk = propSlot?.binding.checksum ?? '';
+      if (pChk !== lastPropChk) {
+        lastPropChk = pChk;
+        while (propMount.children.length > 0) {
+          propMount.remove(propMount.children[0]!);
+        }
+        customPropLoaded?.dispose();
+        customPropLoaded = null;
+        if (propSlot) {
+          try {
+            const loaded = await loadStandardizedGlbFromBytes(propSlot.bytes, {
+              targetHeight: 2.2,
+              scaleByMaxAxis: true,
+            });
+            if (!sceneAlive) {
+              loaded.dispose();
+              return;
+            }
+            customPropLoaded = loaded;
+            propMount.add(loaded.group);
+          } catch {
+            customPropLoaded = null;
+          }
+        }
+      }
+
+      const texSlot = await liveAssetBridge.getSlotBytes('3d_texture');
+      if (!sceneAlive) return;
+      const tChk = texSlot?.binding.checksum ?? '';
+      if (tChk !== lastTexChk) {
+        lastTexChk = tChk;
+        if (customFloorTex) {
+          customFloorTex.dispose();
+          customFloorTex = null;
+        }
+        if (texSlot) {
+          try {
+            const loadedTex = await loadTextureFromImageBytes(texSlot.bytes, texSlot.binding.mime, {
+              repeat: 8,
+              anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()),
+            });
+            if (!sceneAlive) {
+              loadedTex.dispose();
+              return;
+            }
+            customFloorTex = loadedTex;
+            floorMat.map = loadedTex;
+            floorMat.needsUpdate = true;
+          } catch {
+            floorMat.map = floorTex;
+            floorMat.needsUpdate = true;
+          }
+        } else {
+          floorMat.map = floorTex;
+          floorMat.needsUpdate = true;
+        }
+      }
+    };
+
+    const populateWave = () => {
+      if (customNpcLoaded?.group.parent) {
+        customNpcLoaded.group.parent.remove(customNpcLoaded.group);
+      }
+      while (dynamicGroup.children.length > 0) {
+        dynamicGroup.remove(dynamicGroup.children[0]!);
+      }
+      const s = simRef.current;
+      s.enemies = [];
+      s.shards = [];
+
+      const configs: Array<{ kind: Enemy3D['kind']; x: number; z: number; hp: number; radius: number }> = [
+        { kind: 'swarmer', x: -7, z: -5, hp: 35, radius: 0.72 },
+        { kind: 'swarmer', x: 7, z: -6, hp: 35, radius: 0.72 },
+        { kind: 'charger', x: -5, z: -10, hp: 65, radius: 0.9 },
+        { kind: 'keeper', x: 0, z: -11, hp: 140 + (s.wave - 1) * 45, radius: 1.35 },
+      ];
+      configs.forEach((cfg, idx) => {
+        const g = buildEnemyGroup(cfg.kind, shadowTex);
+        g.position.set(cfg.x, 0, cfg.z);
+        dynamicGroup.add(g);
+        s.enemies.push({
+          id: idx + 1,
+          kind: cfg.kind,
+          group: g,
+          hp: cfg.hp,
+          maxHp: cfg.hp,
+          x: cfg.x,
+          z: cfg.z,
+          vx: 0,
+          vz: 0,
+          radius: cfg.radius,
+          telegraphTimer: 0,
+          attackCooldown: 1.1 + idx * 0.35,
+          hitFlash: 0,
+        });
+      });
+
+      const shardMat = new THREE.MeshStandardMaterial({
+        color: '#38bdf8',
+        emissive: '#0ea5e9',
+        emissiveIntensity: 1.4,
+        roughness: 0.2,
+      });
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2 + 0.4;
+        const dist = 7 + (i % 2) * 3.5;
+        const sg = new THREE.Group();
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), shardMat);
+        gem.position.y = 0.95;
+        sg.add(gem);
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.42, 0.58, 16),
+          new THREE.MeshBasicMaterial({ color: '#7dd3fc', side: THREE.DoubleSide })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.04;
+        sg.add(halo);
+        const sx = Math.cos(ang) * dist;
+        const sz = Math.sin(ang) * dist;
+        sg.position.set(sx, 0, sz);
+        dynamicGroup.add(sg);
+        s.shards.push({ id: i + 1, group: sg, x: sx, z: sz, collected: false });
+      }
+      s.shardsTotal = 5;
+      s.shardsCollected = 0;
+      s.needsReset = false;
+      attachNpcOverrideToKeeper();
+    };
+
+    populateWave();
+    void syncCustom3DAssets();
+    const unsub3DAssets = liveAssetBridge.subscribe(() => {
+      void syncCustom3DAssets();
+    });
+
+    const clock = new FixedStepClock({ stepSec: 1 / 30, maxDeltaSec: 0.1, maxSubsteps: 3 });
+    const scaler = new DynamicResolutionScaler({
+      targetFps: eco30Fps ? 30 : 60,
+      minScale: 0.58,
+      maxScale: 1.0,
+      initialScale: eco30Fps ? 0.82 : 0.95,
+      maxDpr: 1.5,
+      sampleCount: 36,
+    });
+    let lastWidth = 0;
+    let lastHeight = 0;
+    let lastDpr = -1;
+    let lastFpsTick = performance.now();
+    let frameCounter = 0;
+    let liveFps = 30;
+    let hudTimer = 0;
+    let rafId = 0;
+    let syncHandle: WebGLSync | null = null;
+
+    const afterDraw = () => {
+      if (!isSoftwareGl) return;
+      const gl2 = renderer.getContext() as WebGL2RenderingContext;
+      if (typeof gl2.fenceSync === 'function') {
+        if (syncHandle && typeof gl2.deleteSync === 'function') gl2.deleteSync(syncHandle);
+        syncHandle = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl2.flush();
+      }
+    };
+
+    const resizeIfNeeded = () => {
+      const parent = canvas.parentElement;
+      const cw = Math.max(320, parent?.clientWidth || canvas.clientWidth || 800);
+      const ch = Math.max(240, parent?.clientHeight || canvas.clientHeight || 480);
+      const scaled = scaler.computeCanvasSize(cw, ch, window.devicePixelRatio || 1, isSoftwareGl);
+      if (cw !== lastWidth || ch !== lastHeight || Math.abs(scaled.pixelRatio - lastDpr) > 0.01) {
+        lastWidth = cw;
+        lastHeight = ch;
+        lastDpr = scaled.pixelRatio;
+        renderer.setPixelRatio(scaled.pixelRatio);
+        renderer.setSize(cw, ch, false);
+        camera.aspect = cw / ch;
+        camera.updateProjectionMatrix();
+      }
+    };
+
+    const tick = (now: number) => {
+      rafId = requestAnimationFrame(tick);
+      const s = simRef.current;
+
+      if (s.needsReset) {
+        populateWave();
+      }
+
+      if (s.status === 'playing') {
+        clock.tick(now, (dt) => {
+          const keys = keysRef.current;
+          let ix = touchDirRef.current.x;
+          let iz = touchDirRef.current.y;
+          if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
+          if (keys.has('d') || keys.has('arrowright')) ix += 1;
+          if (keys.has('w') || keys.has('arrowup')) iz -= 1;
+          if (keys.has('s') || keys.has('arrowdown')) iz += 1;
+
+          _tmpDir.set(ix, 0, iz);
+          if (_tmpDir.lengthSq() > 1e-4) {
+            _tmpDir.normalize();
+            const speed = s.dashTimer > 0 ? 15.5 : 7.6;
+            s.playerX += _tmpDir.x * speed * dt;
+            s.playerZ += _tmpDir.z * speed * dt;
+            s.playerYaw = Math.atan2(_tmpDir.x, _tmpDir.z);
+          }
+
+          // Clamp inside Sanctum plaza radius cleanly
+          const distFromCenter = Math.hypot(s.playerX, s.playerZ);
+          if (distFromCenter > ARENA_RADIUS - 0.8) {
+            const k = (ARENA_RADIUS - 0.8) / distFromCenter;
+            s.playerX *= k;
+            s.playerZ *= k;
+          }
+
+          if (actionRef.current.dash && s.dashCooldown <= 0) {
+            s.dashTimer = 0.22;
+            s.dashCooldown = 1.1;
+            s.invulnTimer = Math.max(s.invulnTimer, 0.35);
+            audioRef.current?.playDash();
+          }
+          if (actionRef.current.heal && s.healCooldown <= 0 && s.hp < s.maxHp) {
+            s.hp = Math.min(s.maxHp, s.hp + 28);
+            s.healCooldown = 4.0;
+            audioRef.current?.playHeal();
+            s.banner = 'Lantern Pulse +28 HP!';
+          }
+          if (actionRef.current.attack && s.attackCooldown <= 0) {
+            s.attackTimer = 0.24;
+            s.attackCooldown = 0.34;
+            if (!audioRef.current?.playCustomSfx()) audioRef.current?.playSlash();
+            const fx = Math.sin(s.playerYaw);
+            const fz = Math.cos(s.playerYaw);
+            let hits = 0;
+            for (const en of s.enemies) {
+              if (en.hp <= 0) continue;
+              const dx = en.x - s.playerX;
+              const dz = en.z - s.playerZ;
+              const dist = Math.hypot(dx, dz);
+              const forwardDot = dist > 0.01 ? (dx / dist) * fx + (dz / dist) * fz : 1;
+              if (dist <= 3.6 + en.radius && forwardDot > -0.25) {
+                en.hp -= 28;
+                en.hitFlash = 0.18;
+                const push = 4.2;
+                en.x += (dx / Math.max(0.2, dist)) * push * 0.28;
+                en.z += (dz / Math.max(0.2, dist)) * push * 0.28;
+                hits++;
+                if (en.hp <= 0) {
+                  en.group.visible = false;
+                  s.score += en.kind === 'keeper' ? 250 : 100;
+                  s.banner = `${en.kind === 'keeper' ? 'Sanctum Keeper' : 'Sentinel'} defeated!`;
+                }
+              }
+            }
+            if (hits > 0) {
+              s.shakeTimer = 0.12;
+              audioRef.current?.playHit(hits > 1);
+            }
+          }
+          actionRef.current.attack = false;
+          actionRef.current.dash = false;
+          actionRef.current.heal = false;
+
+          s.attackTimer = Math.max(0, s.attackTimer - dt);
+          s.attackCooldown = Math.max(0, s.attackCooldown - dt);
+          s.dashTimer = Math.max(0, s.dashTimer - dt);
+          s.dashCooldown = Math.max(0, s.dashCooldown - dt);
+          s.healCooldown = Math.max(0, s.healCooldown - dt);
+          s.invulnTimer = Math.max(0, s.invulnTimer - dt);
+          s.shakeTimer = Math.max(0, s.shakeTimer - dt);
+
+          // Collect Shards
+          for (const sh of s.shards) {
+            if (sh.collected) continue;
+            sh.group.rotation.y += dt * 1.9;
+            if (Math.hypot(sh.x - s.playerX, sh.z - s.playerZ) <= 1.45) {
+              sh.collected = true;
+              sh.group.visible = false;
+              s.shardsCollected += 1;
+              s.score += 75;
+              audioRef.current?.playPickup(false);
+              s.banner = `Shard ${s.shardsCollected}/${s.shardsTotal} collected!`;
+            }
+          }
+
+          // Enemy chase + telegraph step
+          let aliveEnemies = 0;
+          for (const en of s.enemies) {
+            if (en.hp <= 0) continue;
+            aliveEnemies++;
+            en.hitFlash = Math.max(0, en.hitFlash - dt);
+            const dx = s.playerX - en.x;
+            const dz = s.playerZ - en.z;
+            const dist = Math.hypot(dx, dz);
+            const speed = en.kind === 'swarmer' ? 4.4 : en.kind === 'charger' ? 3.5 : 2.35;
+            if (dist > en.radius + 1.05) {
+              en.x += (dx / dist) * speed * dt;
+              en.z += (dz / dist) * speed * dt;
+            } else if (en.attackCooldown <= 0 && s.invulnTimer <= 0) {
+              const dmg = en.kind === 'keeper' ? 18 : 10;
+              s.hp = Math.max(0, s.hp - dmg);
+              s.invulnTimer = 0.85;
+              s.shakeTimer = 0.16;
+              en.attackCooldown = 1.45;
+              audioRef.current?.playHit(true);
+              s.banner = `Hit by ${en.kind} (-${dmg} HP)!`;
+              if (s.hp <= 0) {
+                s.status = 'gameover';
+                audioRef.current?.playEnd(false);
+              }
+            }
+            en.attackCooldown = Math.max(0, en.attackCooldown - dt);
+            en.group.position.set(en.x, en.hitFlash > 0 ? 0.18 : 0, en.z);
+            en.group.lookAt(s.playerX, 0, s.playerZ);
+          }
+
+          if (aliveEnemies === 0 && s.shardsCollected >= s.shardsTotal && s.status === 'playing') {
+            if (s.wave < 2) {
+              s.wave += 1;
+              s.hp = Math.min(s.maxHp, s.hp + 25);
+              s.needsReset = true;
+              audioRef.current?.playChapterClear();
+              s.banner = `Wave ${s.wave} Sanctum Trial Started!`;
+            } else {
+              s.status = 'victory';
+              audioRef.current?.playEnd(true);
+              s.banner = '3D Sanctum Restored!';
+            }
+          }
+        });
+      }
+
+      // Sync hero visual transform + attack swing animation + optional GLB AnimationMixers
+      heroRig.group.position.set(s.playerX, s.dashTimer > 0 ? 0.18 : 0, s.playerZ);
+      heroRig.group.rotation.y = s.playerYaw;
+      heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
+      heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
+      heroMixer?.update(0.016);
+      npcMixer?.update(0.016);
+
+      // Camera smooth follow with minor shake
+      const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
+      const shakeZ = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
+      _tmpCamPos.set(s.playerX * 0.72 + shakeX, 11.2, s.playerZ * 0.72 + 12.2 + shakeZ);
+      camera.position.lerp(_tmpCamPos, 0.12);
+      _tmpLook.set(s.playerX, 1.0, s.playerZ - 1.2);
+      camera.lookAt(_tmpLook);
+
+      // Battery + Idle + Dynamic Resolution Scaler gate
+      const powerSnap = powerGovRef.current.evaluate(now);
+      scaler.setMaxScaleCap(eco30Fps ? Math.min(0.88, powerSnap.recommendedMaxScale) : powerSnap.recommendedMaxScale);
+      if (powerGovRef.current.shouldRenderFrame(now)) {
+        const workStart = performance.now();
+        resizeIfNeeded();
+        renderer.render(scene, camera);
+        afterDraw();
+        scaler.recordFrame(performance.now() - workStart, liveFps);
+        frameCounter += 1;
+      }
+
+      if (now - lastFpsTick >= 1000) {
+        liveFps = frameCounter;
+        frameCounter = 0;
+        lastFpsTick = now;
+      }
+
+      hudTimer += 16;
+      if (hudTimer >= 160) {
+        hudTimer = 0;
+        setHud({
+          status: s.status,
+          hp: Math.round(s.hp),
+          maxHp: s.maxHp,
+          score: s.score,
+          wave: s.wave,
+          shardsCollected: s.shardsCollected,
+          shardsTotal: s.shardsTotal,
+          fps: liveFps,
+          powerMode: powerSnap.mode,
+          renderScale: scaler.renderScale,
+          banner: s.banner,
+        });
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      sceneAlive = false;
+      unsub3DAssets();
+      cancelAnimationFrame(rafId);
+      if (syncHandle) {
+        const gl2 = renderer.getContext() as WebGL2RenderingContext;
+        gl2.deleteSync?.(syncHandle);
+      }
+      customHeroLoaded?.dispose();
+      customNpcLoaded?.dispose();
+      customPropLoaded?.dispose();
+      customFloorTex?.dispose();
+      disposeThreeTree(heroRig.group);
+      roomEnv.dispose();
+      floorTex.dispose();
+      arenaRingGeo.dispose();
+      arenaRingMat.dispose();
+      shadowTex.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+    };
+  }, [styleId, eco30Fps]);
+
+  const setTouchPad = (x: number, y: number) => {
+    wakeAndTouch();
+    touchDirRef.current = { x, y };
+  };
+
+  return (
+    <div
+      className="relative w-full h-full flex items-center justify-center bg-[#060911] overflow-hidden select-none"
+      onPointerDown={wakeAndTouch}
+    >
+      <canvas ref={canvasRef} data-testid="canvas-3d" className="w-full h-full block" />
+
+      {/* Top HUD Bar (wraps cleanly at 360px with zero horizontal overflow) */}
+      {hud.status !== 'title' && (
+        <div className="pointer-events-none absolute top-2 inset-x-2 sm:top-2.5 sm:inset-x-2.5 flex flex-wrap items-start justify-between gap-2 z-10">
+          <div className="pointer-events-auto flex items-center gap-2 bg-[#0f1623]/92 border border-slate-700/70 rounded-xl px-2.5 py-1 sm:px-3 sm:py-1.5 shadow-lg">
+            <div>
+              <div className="text-[10px] sm:text-[11px] uppercase tracking-wider text-cyan-300 font-bold whitespace-nowrap">
+                3D W{hud.wave} · {hud.shardsCollected}/{hud.shardsTotal} Shards
+              </div>
+              <div className="flex items-center gap-2 mt-0.5">
+                <div className="w-16 sm:w-28 h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all"
+                    style={{ width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%` }}
+                  />
+                </div>
+                <span className="font-mono text-xs text-slate-200 tabular-nums">{hud.hp}</span>
+                <span className="font-mono text-xs font-bold text-amber-300 tabular-nums">{hud.score}p</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-1.5 ml-auto">
+            <button
+              type="button"
+              onClick={onSwitchTo2D}
+              className="min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-xs font-semibold text-cyan-300 hover:border-cyan-400 whitespace-nowrap"
+            >
+              2D View
+            </button>
+            <button
+              type="button"
+              onClick={onToggleEco30Fps}
+              className="min-h-[42px] sm:min-h-[44px] px-2.5 rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-xs font-mono text-slate-200 whitespace-nowrap"
+              title="Dynamic Resolution + Idle Power Governor"
+            >
+              {hud.fps} FPS<span className="hidden sm:inline"> · {Math.round(hud.renderScale * 100)}%</span>
+              {hud.powerMode !== 'active' ? ' (Eco)' : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                wakeAndTouch();
+                const next = audioRef.current?.toggleMuted() ?? false;
+                setIsMuted(next);
+              }}
+              aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
+              className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-slate-100"
+            >
+              {isMuted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-amber-300" />}
+            </button>
+            <button
+              type="button"
+              onClick={togglePause}
+              aria-label={hud.status === 'paused' ? 'Resume Game' : 'Pause Game'}
+              className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-slate-100"
+            >
+              {hud.status === 'paused' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Touch Controls + Action Buttons */}
+      {hud.status === 'playing' && (
+        <>
+          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 hidden md:block max-w-[calc(100vw-420px)] truncate whitespace-nowrap bg-[#0f1623]/85 border border-slate-700/60 rounded-lg px-3 py-1 text-xs text-slate-300">
+            {hud.banner}
+          </div>
+
+          <div className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[124px] sm:w-[138px] z-10 md:opacity-80 hover:opacity-100">
+            <div />
+            <button
+              type="button"
+              aria-label="Move Forward"
+              onPointerDown={() => setTouchPad(0, -1)}
+              onPointerUp={() => setTouchPad(0, 0)}
+              onPointerLeave={() => setTouchPad(0, 0)}
+              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
+            >
+              ▲
+            </button>
+            <div />
+            <button
+              type="button"
+              aria-label="Move Left"
+              onPointerDown={() => setTouchPad(-1, 0)}
+              onPointerUp={() => setTouchPad(0, 0)}
+              onPointerLeave={() => setTouchPad(0, 0)}
+              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
+            >
+              ◀
+            </button>
+            <button
+              type="button"
+              aria-label="Move Back"
+              onPointerDown={() => setTouchPad(0, 1)}
+              onPointerUp={() => setTouchPad(0, 0)}
+              onPointerLeave={() => setTouchPad(0, 0)}
+              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
+            >
+              ▼
+            </button>
+            <button
+              type="button"
+              aria-label="Move Right"
+              onPointerDown={() => setTouchPad(1, 0)}
+              onPointerUp={() => setTouchPad(0, 0)}
+              onPointerLeave={() => setTouchPad(0, 0)}
+              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
+            >
+              ▶
+            </button>
+          </div>
+
+          <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 flex items-center gap-1.5 sm:gap-2 z-10">
+            <button
+              type="button"
+              aria-label="Heal"
+              onClick={() => { wakeAndTouch(); actionRef.current.heal = true; }}
+              className="min-w-[44px] min-h-[44px] sm:min-w-[48px] sm:min-h-[48px] flex flex-col items-center justify-center rounded-2xl bg-emerald-950/90 border border-emerald-500/50 text-emerald-200 text-[10px] sm:text-[11px] font-bold"
+            >
+              <Shield className="w-4 h-4" />
+              <span>Heal</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Dash"
+              onClick={() => { wakeAndTouch(); actionRef.current.dash = true; }}
+              className="min-w-[44px] min-h-[44px] sm:min-w-[48px] sm:min-h-[48px] flex flex-col items-center justify-center rounded-2xl bg-cyan-950/90 border border-cyan-500/50 text-cyan-200 text-[10px] sm:text-[11px] font-bold"
+            >
+              <Wind className="w-4 h-4" />
+              <span>Dash</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Attack"
+              onClick={() => { wakeAndTouch(); actionRef.current.attack = true; }}
+              className="min-w-[54px] min-h-[54px] sm:min-w-[58px] sm:min-h-[58px] flex flex-col items-center justify-center rounded-2xl bg-amber-500 text-slate-950 text-xs font-extrabold shadow-lg shadow-amber-500/30"
+            >
+              <Swords className="w-5 h-5" />
+              <span>Slash</span>
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Clean Solid Title Screen (scrollable on short landscape screens) */}
+      {hud.status === 'title' && (
+        <div className="absolute inset-0 z-20 overflow-y-auto flex items-center justify-center bg-[#080c14]/88 p-3 sm:p-4">
+          <div className="w-full max-w-md my-auto rounded-2xl bg-[#0f1623] border border-slate-700 p-4 sm:p-6 shadow-2xl text-center">
+            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
+              {gameTitle} · 3D Sanctum
+            </h1>
+            <p className="mt-1.5 text-xs sm:text-sm text-slate-300">
+              Forward-Mobile Three.js WebGL Arena · Dynamic Resolution + Idle Battery Governor
+            </p>
+            <div className="mt-4 sm:mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                data-start="true"
+                onClick={start3DRun}
+                className="w-full min-h-[46px] sm:min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Start 3D Sanctum Arena</span>
+              </button>
+              <button
+                type="button"
+                onClick={onSwitchTo2D}
+                className="w-full min-h-[42px] sm:min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs cursor-pointer"
+              >
+                Switch to 2D Modes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(hud.status === 'paused' || hud.status === 'victory' || hud.status === 'gameover') && (
+        <div className="absolute inset-0 z-20 overflow-y-auto flex items-center justify-center bg-[#080c14]/88 p-4">
+          <div className="w-full max-w-sm my-auto rounded-2xl bg-[#0f1623] border border-slate-700 p-5 sm:p-6 text-center shadow-2xl">
+            <h2 className="text-xl font-extrabold text-white">
+              {hud.status === 'paused'
+                ? '3D Arena Paused'
+                : hud.status === 'victory'
+                  ? '3D Sanctum Restored!'
+                  : 'Guardian Fallen'}
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-300">
+              Score: <span className="font-mono font-bold text-amber-300">{hud.score}</span> · Wave {hud.wave}
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              {hud.status === 'paused' && (
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  className="min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm"
+                >
+                  Resume
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={start3DRun}
+                className="min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-sm flex items-center justify-center gap-2"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Play Again</span>
+              </button>
+              <button
+                type="button"
+                onClick={onSwitchTo2D}
+                className="min-h-[44px] rounded-xl bg-transparent hover:bg-slate-800 text-slate-300 text-xs font-medium"
+              >
+                Switch to 2D Modes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
