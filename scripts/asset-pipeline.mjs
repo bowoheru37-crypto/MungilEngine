@@ -456,6 +456,9 @@ function walkFiles(dir, rootDir) {
 export function runAssetPipeline(options) {
   const inputRoot = path.resolve(options.input);
   const outRoot = path.resolve(options.out);
+  if (outRoot === inputRoot || outRoot.startsWith(inputRoot + path.sep)) {
+    throw new Error('OUTPUT_MUST_NOT_BE_INSIDE_INPUT');
+  }
   const dirs = ['atlases', 'models', 'audio', 'scenes', 'source'];
   for (const d of dirs) fs.mkdirSync(path.join(outRoot, d), { recursive: true });
 
