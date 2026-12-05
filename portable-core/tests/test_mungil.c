@@ -1,5 +1,6 @@
 #include "mungil/mungil.h"
 #include "mungil/math3d.h"
+#include "mungil/scene3d.h"
 #include <float.h>
 #include <math.h>
 #include <assert.h>
@@ -349,4 +350,96 @@ static void math3d_numeric_properties(void) {
     }
 }
 
-int main(void){math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+
+static MungilStatus scene3d_create_at(
+    MungilScene3D *scene,
+    float x,
+    MungilScene3DHandle *out_handle
+) {
+    const MungilVec3 translation={x,0.0f,0.0f};
+    const MungilQuat rotation={0.0f,0.0f,0.0f,1.0f};
+    const MungilVec3 scale={1.0f,1.0f,1.0f};
+    return mungil_scene3d_create(scene,&translation,&rotation,&scale,out_handle);
+}
+
+static void scene3d_hierarchy_contracts(void) {
+    MungilScene3D scene;
+    MungilScene3DHandle root,child,grandchild,replacement,invalid_parent;
+    MungilMat4 world;
+    mungil_scene3d_init(&scene);
+
+    assert(scene3d_create_at(&scene,10.0f,&root)==MUNGIL_OK);
+    assert(scene3d_create_at(&scene,2.0f,&child)==MUNGIL_OK);
+    assert(scene3d_create_at(&scene,3.0f,&grandchild)==MUNGIL_OK);
+    assert(scene.active_count==3u);
+
+    assert(mungil_scene3d_set_parent(&scene,child,&root)==MUNGIL_OK);
+    assert(mungil_scene3d_set_parent(&scene,grandchild,&child)==MUNGIL_OK);
+    assert(mungil_scene3d_update_world(&scene)==MUNGIL_OK);
+    assert(mungil_scene3d_read_world(&scene,grandchild,&world)==MUNGIL_OK);
+    assert(fabsf(world.m[12]-15.0f)<1e-5f);
+
+    /* Reject self-parenting and ancestor cycles without changing the valid hierarchy. */
+    assert(mungil_scene3d_set_parent(&scene,root,&root)==MUNGIL_ERR_RANGE);
+    assert(mungil_scene3d_set_parent(&scene,root,&grandchild)==MUNGIL_ERR_RANGE);
+    invalid_parent.slot=MUNGIL_SCENE3D_MAX_NODES;
+    invalid_parent.generation=1u;
+    assert(mungil_scene3d_set_parent(&scene,grandchild,&invalid_parent)==MUNGIL_ERR_NOT_FOUND);
+    assert(mungil_scene3d_update_world(&scene)==MUNGIL_OK);
+    assert(mungil_scene3d_read_world(&scene,grandchild,&world)==MUNGIL_OK);
+    assert(fabsf(world.m[12]-15.0f)<1e-5f);
+
+    /* Parent deletion is rejected until children are detached. */
+    assert(mungil_scene3d_destroy(&scene,child)==MUNGIL_ERR_RANGE);
+    assert(mungil_scene3d_destroy(&scene,root)==MUNGIL_ERR_RANGE);
+    assert(mungil_scene3d_set_parent(&scene,grandchild,NULL)==MUNGIL_OK);
+    assert(mungil_scene3d_destroy(&scene,child)==MUNGIL_OK);
+    assert(mungil_scene3d_read_world(&scene,child,&world)==MUNGIL_ERR_NOT_FOUND);
+    assert(scene3d_create_at(&scene,99.0f,&replacement)==MUNGIL_OK);
+    assert(replacement.slot==child.slot);
+    assert(replacement.generation!=child.generation);
+    assert(mungil_scene3d_destroy(&scene,root)==MUNGIL_OK);
+    assert(mungil_scene3d_destroy(&scene,grandchild)==MUNGIL_OK);
+    assert(mungil_scene3d_destroy(&scene,replacement)==MUNGIL_OK);
+    assert(scene.active_count==0u);
+}
+
+static void scene3d_update_is_atomic_on_invalid_transform(void) {
+    MungilScene3D scene;
+    MungilScene3DHandle root,child;
+    MungilMat4 before,after;
+    mungil_scene3d_init(&scene);
+    assert(scene3d_create_at(&scene,4.0f,&root)==MUNGIL_OK);
+    assert(scene3d_create_at(&scene,5.0f,&child)==MUNGIL_OK);
+    assert(mungil_scene3d_set_parent(&scene,child,&root)==MUNGIL_OK);
+    assert(mungil_scene3d_update_world(&scene)==MUNGIL_OK);
+    assert(mungil_scene3d_read_world(&scene,child,&before)==MUNGIL_OK);
+
+    /* Simulate corrupted in-memory state: failed recomputation must not publish partial matrices. */
+    scene.nodes[root.slot].local_translation.x=NAN;
+    assert(mungil_scene3d_update_world(&scene)==MUNGIL_ERR_RANGE);
+    assert(mungil_scene3d_read_world(&scene,child,&after)==MUNGIL_OK);
+    assert(memcmp(&before,&after,sizeof(before))==0);
+}
+
+static void scene3d_bounded_max_depth_and_capacity(void) {
+    MungilScene3D scene;
+    MungilScene3DHandle handles[MUNGIL_SCENE3D_MAX_NODES],overflow;
+    MungilMat4 world;
+    uint32_t i;
+    mungil_scene3d_init(&scene);
+    for(i=0u;i<MUNGIL_SCENE3D_MAX_NODES;++i) {
+        assert(scene3d_create_at(&scene,1.0f,&handles[i])==MUNGIL_OK);
+    }
+    /* Reverse slot order so update_world must walk the full unresolved parent chain. */
+    for(i=0u;i+1u<MUNGIL_SCENE3D_MAX_NODES;++i) {
+        assert(mungil_scene3d_set_parent(&scene,handles[i],&handles[i+1u])==MUNGIL_OK);
+    }
+    assert(scene.active_count==MUNGIL_SCENE3D_MAX_NODES);
+    assert(scene3d_create_at(&scene,1.0f,&overflow)==MUNGIL_ERR_CAPACITY);
+    assert(mungil_scene3d_update_world(&scene)==MUNGIL_OK);
+    assert(mungil_scene3d_read_world(&scene,handles[0],&world)==MUNGIL_OK);
+    assert(fabsf(world.m[12]-(float)MUNGIL_SCENE3D_MAX_NODES)<1e-3f);
+}
+
+int main(void){scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
