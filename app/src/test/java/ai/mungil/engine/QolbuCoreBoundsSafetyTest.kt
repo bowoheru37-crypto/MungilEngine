@@ -8,6 +8,44 @@ import org.junit.Assert.assertThrows
 
 class QolbuCoreBoundsSafetyTest {
     @Test
+    fun formatterDoesNotPartiallyWriteWhenOutputDoesNotFit() {
+        val formatter = FastFormatter()
+        formatter.buffer[63] = 'X'
+        assertEquals(63, formatter.fastItoA(Int.MIN_VALUE, 63))
+        assertEquals('X', formatter.buffer[63])
+        assertEquals(0, formatter.fastItoA(1, -1))
+    }
+
+    @Test
+    fun particlePoolRejectsExtremeFiniteInputsAndRetiresOverflow() {
+        val pool = ParticlePool(2)
+        pool.spawn(0f, 0f, Float.MAX_VALUE, 0f, 1f, 1f, 0)
+        assertFalse(pool.active.any { it })
+
+        pool.spawn(999_999f, 0f, 20_000f, 0f, 1f, 1f, 0)
+        assertTrue(pool.active[0])
+        pool.step(QolbuConstants.DT_MAX_SEC)
+        assertFalse(pool.active[0])
+    }
+
+    @Test
+    fun doubleBufferedTransformCapacityIsBounded() {
+        assertThrows(IllegalArgumentException::class.java) { DoubleBufferedTransforms(0) }
+        assertThrows(IllegalArgumentException::class.java) { DoubleBufferedTransforms(65_537) }
+        assertTrue(DoubleBufferedTransforms(1).writeBack(0, 1f, 2f, 3f))
+    }
+
+    @Test
+    fun cloakSpringResetsOnNonFiniteInput() {
+        val spring = CloakSpringState(angle1 = Float.NaN, vel1 = 1f, angle2 = 2f, vel2 = 3f)
+        QolbuCore.stepCloakSpring(spring, 0f, 0f, 1f / 30f)
+        assertEquals(0f, spring.angle1, 0f)
+        assertEquals(0f, spring.vel1, 0f)
+        assertEquals(0f, spring.angle2, 0f)
+        assertEquals(0f, spring.vel2, 0f)
+    }
+
+    @Test
     fun formatterHandlesIntMinValueExactly() {
         val formatter = FastFormatter()
         val length = formatter.fastItoA(Int.MIN_VALUE, 0)
