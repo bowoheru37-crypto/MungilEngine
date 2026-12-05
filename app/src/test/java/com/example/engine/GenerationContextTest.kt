@@ -122,8 +122,8 @@ class GenerationContextTest {
                 displayName = "Test Gateway",
                 supportedKinds = setOf(MediaKind.IMAGE),
                 supportedModes = setOf(GenerationMode.TEXT_TO_MEDIA),
-                requiresNetwork = true,
-                supportsPolling = true
+                requiresRemoteBackend = true,
+                enabled = true
             )
         )
 
@@ -171,7 +171,7 @@ class GenerationContextTest {
 
     @Test
     fun `blueprint generator respects explicit camera perspective and art style`() {
-        val bp = MeshAndBlueprintGenerators.generateCompleteGameBlueprint(
+        val bp = ai.mungil.engine.MeshAndBlueprintGenerators.generateCompleteGameBlueprint(
             seed = 909,
             prompt = "Forest Adventure",
             context = GenerationContext(
