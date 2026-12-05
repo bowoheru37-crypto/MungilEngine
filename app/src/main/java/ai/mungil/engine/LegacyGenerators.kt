@@ -1,4 +1,4 @@
-package ai.mungil.engine.legacy
+package ai.mungil.engine
 
 import ai.mungil.engine.*
 
@@ -12,7 +12,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-object Generators {
+object LegacyGenerators {
     private val ATELIER_PRESETS: Map<String, AtelierSetupSpec> = mapOf(
         "guardian_mint" to AtelierSetupSpec("guardian_mint", "Guardian Mint", "#b3ffe0", 1.0f, 1.0f, 0.25f, mapOf("bone_1" to 0f, "bone_2" to 4f, "bone_3" to -6f), """{"app":"CharacterAtelier","settings":{"tint":"#b3ffe0","sy":1.0,"animSpeed":1.0}}"""),
         "cobalt_knight" to AtelierSetupSpec("cobalt_knight", "Cobalt Knight", "#b9c8ff", 1.05f, 0.9f, 0.30f, mapOf("bone_1" to 2f, "bone_2" to -8f, "bone_3" to 8f), """{"app":"CharacterAtelier","settings":{"tint":"#b9c8ff","sy":1.05,"animSpeed":0.9}}"""),

@@ -367,6 +367,135 @@ data class VnDialogView(
 )
 
 @Serializable
+enum class CameraPerspective(val id: String, val label: String, val promptFragment: String) {
+    AUTO("auto", "Auto", "balanced dynamic framing"),
+    SIDE_SCROLL_2D("side_scroll_2d", "2D Side", "crisp 2D side-scrolling profile view, orthographic horizontal alignment"),
+    TOP_DOWN("top_down", "Top-Down", "overhead top-down 8-way RPG view with readable head and shoulders"),
+    ISOMETRIC("isometric", "Isometric", "2:1 isometric diamond 3/4 elevated diorama perspective"),
+    THREE_QUARTER("three_quarter", "3/4 Action", "classic three-quarter hero angle showing face, torso, and weapon depth"),
+    FIRST_PERSON("first_person", "1st Person", "immersive first-person perspective with foreground weapon or hands"),
+    THIRD_PERSON_ORBIT("third_person_orbit", "3rd Person", "over-the-shoulder third-person 3D chase camera framing"),
+    PARALLAX_2_5D("parallax_2_5d", "2.5D Depth", "2.5D parallax layered stage with foreground silhouette separation"),
+    PORTRAIT_BUST("portrait_bust", "Portrait", "expressive upper-body character portrait with detailed facial lighting"),
+    DYNAMIC_ACTION("dynamic_action", "Dynamic Tilt", "cinematic tilted action camera accentuating motion lines and silhouette")
+}
+
+@Serializable
+enum class ArtStyle(
+    val id: String,
+    val label: String,
+    val mappedStyleId: ArtStyleId? = null,
+    val promptFragment: String
+) {
+    AUTO("auto", "Auto", null, "clean stylized game art with crisp figure-ground contrast"),
+    PIXEL_RETRO("pixel_retro", "Pixel 16-bit", ArtStyleId.PIXEL, "hand-crafted 16-bit pixel art, hue-shifted shading, selective 1px outline, clean palette"),
+    ANIME_CEL("anime_cel", "Anime Cel", ArtStyleId.ANIME, "expressive anime cel-shading, two-tone crisp shadows, anisotropic hair sheen, rim light"),
+    CARTOON_BOLD("cartoon_bold", "Cartoon Bold", ArtStyleId.CARTOON, "bold thick tapered ink outlines, vibrant cel colors, squash-and-stretch appeal"),
+    MINIMAL_VECTOR("minimal_vector", "Minimal Clean", ArtStyleId.MINIMAL, "clean geometric vector illustration, flat balanced shapes, airy negative space"),
+    RETRO_CRT("retro_crt", "Retro Arcade", ArtStyleId.RETRO, "retro 90s arcade sprite art, rich phosphor contrast, limited 16-color ramp"),
+    CYBERPUNK_NEON("cyberpunk_neon", "Cyberpunk Neon", ArtStyleId.CYBERPUNK, "cyberpunk sci-fi illustration, neon cyan-magenta rim lighting, sleek dark visor"),
+    LOW_POLY_3D("low_poly_3d", "Low-Poly 3D", ArtStyleId.LOWPOLY, "faceted low-poly 3D character render, flat crisp triangle normals, mobile-ready topology"),
+    WATERCOLOR_WASH("watercolor_wash", "Watercolor", ArtStyleId.WATERCOLOR, "hand-painted watercolor wash, textured paper grain, delicate pigment blooms"),
+    CHIBI_PASTEL("chibi_pastel", "Chibi Pastel", ArtStyleId.CHIBI, "adorable chibi 3-head-tall proportions, large expressive eyes, soft pastel palette"),
+    ISOMETRIC_DIORAMA("isometric_diorama", "Iso Diorama", ArtStyleId.ISOMETRIC, "clean isometric miniature diorama rendering, crisp directional sunlight"),
+    NOIR_SILHOUETTE("noir_silhouette", "Noir Shadow", ArtStyleId.SILHOUETTE, "dramatic high-contrast noir silhouette, glowing eyes, moody atmospheric rim light"),
+    VOXEL_CUBE("voxel_cube", "Voxel 3D", ArtStyleId.VOXEL, "stylized 3D voxel block sculpture, playful beveled cube clusters, ambient occlusion"),
+    STYLIZED_PAINTERLY("stylized_painterly", "Painterly HD", null, "rich stylized digital painting, confident brushwork, warm subsurface skin bounce"),
+    PHOTOREAL_MOBILE("photoreal_mobile", "Stylized PBR", null, "high-detail PBR character render, subtle cloth weave, realistic specular catchlights")
+}
+
+@Serializable
+enum class SkillMovement(val id: String, val label: String, val promptFragment: String) {
+    AUTO("auto", "Auto", "natural heroic ready stance"),
+    AGILE_DASH_PARRY("agile_dash_parry", "Dash Parry", "agile forward dash-parry lunge with trailing light scarf and blade spark"),
+    ACROBATIC_AERIAL("acrobatic_aerial", "Aerial Leap", "mid-air acrobatic somersault leap with dynamic cape billowing"),
+    ARCANE_CASTER("arcane_caster", "Arcane Cast", "channeling luminous floating runes around outstretched palm and staff"),
+    HEAVY_VANGUARD("heavy_vanguard", "Heavy Cleave", "grounded heavy vanguard slam stance with broad weighted weapon swing"),
+    STEALTH_ASSASSIN("stealth_assassin", "Stealth Blink", "low coiled shadow-step crouch with twin reversed daggers and smoke wisps"),
+    RANGED_MARKSMAN("ranged_marksman", "Marksman Aim", "poised ranged aim draw with taut bowstring or energy reticle focus"),
+    SUMMONER_TACTICIAN("summoner_tactician", "Summoner", "commanding tactical gesture with hovering spirit familiar wisp beside shoulder"),
+    MECH_THRUSTER("mech_thruster", "Jet Thruster", "boosted jet-thruster hover pose with glowing exhaust vents and stabilizer wings")
+}
+
+@Serializable
+enum class BehavioralStyle(val id: String, val label: String, val promptFragment: String) {
+    AUTO("auto", "Auto", "balanced alert demeanor"),
+    AGGRESSIVE_RUSHER("aggressive_rusher", "Aggressive", "fierce relentless rusher gaze, forward-leaning intimidating combat aura"),
+    TACTICAL_KITER("tactical_kiter", "Tactical Kiter", "calm calculating strategist posture keeping optimal spacing and poised guard"),
+    STALWART_GUARDIAN("stalwart_guardian", "Guardian Tank", "steadfast protective bastion stance shielding allies with resolute calm"),
+    STEALTH_STALKER("stealth_stalker", "Stealth Stalker", "elusive silent predator demeanor half-veiled in cool shadow"),
+    SUPPORT_ALTRUIST("support_altruist", "Support Healer", "warm benevolent healer expression radiating restorative golden-mint aura"),
+    BERSERK_PREDATOR("berserk_predator", "Berserk Fury", "wild untamed berserker intensity with crackling crimson energy arcs"),
+    CURIOUS_COMPANION("curious_companion", "Friendly Ally", "cheerful curious companion smile, approachable inviting body language")
+}
+
+@Serializable
+enum class DressStyle(val id: String, val label: String, val promptFragment: String) {
+    AUTO("auto", "Auto", "character-fitting layered game attire"),
+    ADVENTURER_TUNIC("adventurer_tunic", "Adventurer Tunic", "layered adventurer tunic with utility belt, satchel, and leather bracers"),
+    PLATE_ARMOR("plate_armor", "Knight Armor", "articulated steel pauldrons, engraved chestplate, and knight tabard"),
+    ARCANE_ROBE("arcane_robe", "Mage Robe", "flowing embroidered scholar-mage robes with sash and arcane stole"),
+    KIMONO_QIPAO("kimono_qipao", "Kimono / Qipao", "ornate traditional silk kimono or qipao with embroidered sleeves and obi sash"),
+    NOBLE_DRESS("noble_dress", "Layered Dress", "pleated multi-tiered ribbon dress with crisp fabric gravity folds"),
+    TACTICAL_CLOAK("tactical_cloak", "Stealth Cloak", "weathered hooded asymmetrical stealth cloak over lightweight leather rig"),
+    STREET_JACKET("street_jacket", "Street Jacket", "cropped modern technical jacket with high collar and strapped pockets"),
+    CYBER_SUIT("cyber_suit", "Cyber Armor", "sleek segmented cybernetic bodysuit with glowing seam conduits")
+}
+
+@Serializable
+enum class HairStyle(val id: String, val label: String, val promptFragment: String) {
+    AUTO("auto", "Auto", "natural clumped hair strands with soft rim sheen"),
+    PONYTAIL("ponytail", "Ponytail", "high sweeping ponytail with ribbon tie and loose forehead bangs"),
+    LONG_FLOWING("long_flowing", "Long Flowing", "long cascading layered hair with anisotropic sheen and loose flyaways"),
+    TWIN_TAILS("twin_tails", "Twin Tails", "twin bouncy side tails framing the cheeks with tapered tips"),
+    BOB_CUT("bob_cut", "Bob Cut", "chin-length asymmetrical bob cut with softly curved ends"),
+    SPIKY("spiky", "Spiky", "energetic swept-back spiky locks with dynamic silhouette peaks"),
+    BRAIDED("braided", "Braided", "intricately woven side braid draped over one shoulder"),
+    HOODED("hooded", "Hooded", "shadowed traveler hood revealing parted bangs and bright eyes"),
+    SHORT_CROP("short_crop", "Short Crop", "neat layered short crop framing the brow and ears")
+}
+
+@Serializable
+enum class BodySilhouette(val id: String, val label: String) {
+    AUTO("auto", "Auto"),
+    ATHLETIC("athletic", "Athletic"),
+    PETITE_CHIBI("petite_chibi", "Petite / Chibi"),
+    ARMORED_BROAD("armored_broad", "Armored Broad"),
+    AGILE_SLIM("agile_slim", "Agile Slim"),
+    TOWERING_GOLEM("towering_golem", "Towering")
+}
+
+@Serializable
+enum class DimensionMode(val id: String, val label: String) {
+    AUTO("auto", "Auto"),
+    DIM_2D("2d", "2D"),
+    DIM_2_5D("2.5d", "2.5D"),
+    DIM_3D("3d", "3D")
+}
+
+@Serializable
+data class GenerationContext(
+    val cameraPerspective: CameraPerspective = CameraPerspective.AUTO,
+    val artStyle: ArtStyle = ArtStyle.AUTO,
+    val skillMovement: SkillMovement = SkillMovement.AUTO,
+    val behavioralStyle: BehavioralStyle = BehavioralStyle.AUTO,
+    val dressStyle: DressStyle = DressStyle.AUTO,
+    val hairStyle: HairStyle = HairStyle.AUTO,
+    val bodySilhouette: BodySilhouette = BodySilhouette.AUTO,
+    val dimensionMode: DimensionMode = DimensionMode.AUTO,
+    val moodExpression: String = "",
+    val lightingCue: String = "",
+    val propOrWeapon: String = ""
+)
+
+@Serializable
+data class GeneratedCharacterSpec(
+    val id: String,
+    val name: String,
+    val seed: Int,
+    val dimension: String,
+
+@Serializable
 data class GeneratedCharacterSpec(
     val id: String,
     val name: String,
@@ -379,7 +508,11 @@ data class GeneratedCharacterSpec(
     val weapon: String,
     val hpBonus: Int,
     val speedMul: Float,
-    val spriteGrid: List<String>
+    val spriteGrid: List<String>,
+    val skinColor: String = "#f6cba8",
+    val hairColor: String = "#282233",
+    val generationContext: GenerationContext = GenerationContext(),
+    val descriptivePrompt: String = ""
 )
 
 data class GeneratedTrackSpec(
@@ -450,7 +583,10 @@ data class GeneratedImageSpriteSpec(
     val prompt: String,
     val size: Int,
     val palette: List<String>,
-    val grid: List<String>
+    val grid: List<String>,
+    val generationContext: GenerationContext = GenerationContext(),
+    val descriptivePrompt: String = "",
+    val styleSummary: String = ""
 )
 
 data class AtelierSetupSpec(
