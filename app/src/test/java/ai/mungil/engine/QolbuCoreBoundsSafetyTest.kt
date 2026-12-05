@@ -43,6 +43,11 @@ class QolbuCoreBoundsSafetyTest {
         assertEquals(0f, spring.vel1, 0f)
         assertEquals(0f, spring.angle2, 0f)
         assertEquals(0f, spring.vel2, 0f)
+
+        val extreme = CloakSpringState(angle1 = Float.MAX_VALUE, vel1 = 1f)
+        QolbuCore.stepCloakSpring(extreme, 0f, 0f, 1f / 30f)
+        assertEquals(0f, extreme.angle1, 0f)
+        assertTrue(extreme.angle1.isFinite() && extreme.vel1.isFinite())
     }
 
     @Test
