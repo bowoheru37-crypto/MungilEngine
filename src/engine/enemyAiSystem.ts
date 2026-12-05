@@ -45,7 +45,7 @@ export interface EnemyAiStep {
   distance: number;
 }
 
-interface EnemyAiTuning {
+export interface EnemyAiTuning {
   aggroRadius: number;
   leashRadius: number;
   attackRange: number;
