@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
 import ai.mungil.engine.*
+import com.example.engine.*
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 import com.example.ui.canvas.GameCanvasRenderers
