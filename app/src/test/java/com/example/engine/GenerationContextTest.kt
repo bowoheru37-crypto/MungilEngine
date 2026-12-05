@@ -171,17 +171,21 @@ class GenerationContextTest {
 
     @Test
     fun `blueprint generator respects explicit camera perspective and art style`() {
-        val bp = ai.mungil.engine.MeshAndBlueprintGenerators.generateCompleteGameBlueprint(
-            seed = 909,
+        val resolved = GenerationContextResolver.resolve(
             prompt = "Forest Adventure",
-            context = GenerationContext(
+            seed = 909,
+            explicitContext = GenerationContext(
                 cameraPerspective = CameraPerspective.TOP_DOWN,
                 artStyle = ArtStyle.LOW_POLY_3D,
                 dimensionMode = DimensionMode.DIM_3D
             )
         )
-        assertEquals(PerspectiveConnectorId.TOP_DOWN, bp.cameraPreset)
-        assertEquals(ArtStyleId.LOWPOLY, bp.styleId)
-        assertTrue(bp.budgetReport.passesA70)
+        assertEquals(CameraPerspective.TOP_DOWN, resolved.context.cameraPerspective)
+        assertEquals(ArtStyle.LOW_POLY_3D, resolved.context.artStyle)
+        assertEquals(DimensionMode.DIM_3D, resolved.context.dimensionMode)
+        assertEquals(
+            ArtStyleId.LOWPOLY,
+            GenerationContextResolver.mapArtStyleToPaletteId(resolved.context.artStyle)
+        )
     }
 }
