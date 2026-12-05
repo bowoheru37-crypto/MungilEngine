@@ -1,4 +1,7 @@
 #include "mungil/mungil.h"
+#include "mungil/math3d.h"
+#include <float.h>
+#include <math.h>
 #include <assert.h>
 #include <limits.h>
 #include <stdio.h>
@@ -225,4 +228,54 @@ static void rle_decode_safety(void) {
  assert(mungil_rle_decode(encoded,sizeof(encoded),output,0u,sizeof(output),NULL)==MUNGIL_ERR_ARGUMENT);
 }
 
-int main(void){rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+
+#include "mungil/math3d.h"
+#include <math.h>
+static void math3d_contracts(void) {
+    MungilVec3 a={3.0f,4.0f,0.0f}, b={-4.0f,3.0f,2.0f}, out={7.0f,8.0f,9.0f};
+    MungilQuat q={0.0f,0.0f,0.0f,1.0f}, qn;
+    MungilMat4 identity, transform, projection, product, before;
+    MungilVec3 translation={2.0f,3.0f,4.0f}, scale={1.0f,2.0f,3.0f};
+    MungilAabb3 box={{-1.0f,-1.0f,-1.0f},{1.0f,1.0f,1.0f}};
+    MungilAabb3 touching={{1.0f,-1.0f,-1.0f},{2.0f,1.0f,1.0f}};
+    uint8_t overlap=9u;float dot=0.0f;
+    assert(mungil_vec3_normalize(&a,&out)==MUNGIL_OK);
+    assert(fabsf(out.x-0.6f)<1e-6f&&fabsf(out.y-0.8f)<1e-6f);
+    assert(mungil_vec3_dot(&a,&b,&dot)==MUNGIL_OK&&fabsf(dot)==0.0f);
+    assert(mungil_vec3_cross(&a,&b,&out)==MUNGIL_OK&&out.z==25.0f);
+    {
+        MungilVec3 extreme={FLT_MAX,FLT_MAX,0.0f};
+        assert(mungil_vec3_normalize(&extreme,&out)==MUNGIL_OK);
+        assert(fabsf(out.x*out.x+out.y*out.y-1.0f)<1e-5f);
+    }
+    {
+        MungilVec3 zero={0.0f,0.0f,0.0f};
+        out.x=7.0f;out.y=8.0f;out.z=9.0f;
+        assert(mungil_vec3_normalize(&zero,&out)==MUNGIL_ERR_RANGE);
+        assert(out.x==7.0f&&out.y==8.0f&&out.z==9.0f);
+    }
+    {
+        MungilQuat extreme={FLT_MAX,FLT_MAX,0.0f,FLT_MAX};
+        assert(mungil_quat_normalize(&extreme,&qn)==MUNGIL_OK);
+        assert(fabsf(qn.x*qn.x+qn.y*qn.y+qn.z*qn.z+qn.w*qn.w-1.0f)<1e-5f);
+    }
+    assert(mungil_mat4_identity(&identity)==MUNGIL_OK);
+    assert(mungil_mat4_from_transform(&translation,&q,&scale,&transform)==MUNGIL_OK);
+    assert(transform.m[0]==1.0f&&transform.m[5]==2.0f&&transform.m[10]==3.0f);
+    assert(transform.m[12]==2.0f&&transform.m[13]==3.0f&&transform.m[14]==4.0f);
+    assert(mungil_mat4_multiply(&identity,&transform,&product)==MUNGIL_OK);
+    assert(memcmp(&product,&transform,sizeof(product))==0);
+    assert(mungil_mat4_perspective(1.0f,1.5f,0.1f,100.0f,&projection)==MUNGIL_OK);
+    assert(projection.m[11]==-1.0f&&projection.m[15]==0.0f);
+    before=projection;
+    assert(mungil_mat4_perspective(1.0f,0.0f,0.1f,100.0f,&projection)==MUNGIL_ERR_RANGE);
+    assert(memcmp(&before,&projection,sizeof(before))==0);
+    assert(mungil_aabb3_overlaps(&box,&touching,&overlap)==MUNGIL_OK&&overlap==0u);
+    touching.min.x=0.5f;
+    assert(mungil_aabb3_overlaps(&box,&touching,&overlap)==MUNGIL_OK&&overlap==1u);
+    touching.min.x=NAN;overlap=77u;
+    assert(mungil_aabb3_overlaps(&box,&touching,&overlap)==MUNGIL_ERR_RANGE&&overlap==77u);
+    assert(mungil_vec3_add(NULL,&a,&out)==MUNGIL_ERR_ARGUMENT);
+}
+
+int main(void){math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
