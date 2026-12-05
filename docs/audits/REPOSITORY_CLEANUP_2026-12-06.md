@@ -1,53 +1,70 @@
 # Repository Cleanup — 2026-12-06
 
-## Safety and Git history
+## Current mainline
 
-- Original branch tips were backed up under `backup/pre-cleanup/` before cleanup. The backup set contains a matching backup for each of the 82 original branch refs, including `main`.
-- The backup branch for the original main tip is `backup/pre-cleanup/main`, pointing to `e6c3f5a38b42ac43abaf384e02c109ed39d5ab58`.
-- Commit history was preserved. No squash, rebase, force-push, or history rewrite was performed.
-- All 13 open PRs (#71–#84) were closed without merging. Their head commits remain reachable through the backup refs.
-- Non-main branch deletion is still pending: the connected GitHub actions available in this session can create and update refs but do not expose a branch/ref deletion operation. Do not interpret backup refs as deletion of the original branches.
+- Mainline cleanup and Android recovery are committed through `d218b9d70bbd447c2b2ba86d5dc8920f378e121a`.
+- Recursive tree: **509 entries**, **12,450,875 tracked blob bytes**.
+- Original main tree: **2,015 entries**, **167,559,332 tracked blob bytes**.
+- Active tree reduction: **155,108,457 bytes (92.57%)**.
+- GitHub repository storage still reports about **180,392 KB** because history was intentionally preserved; deleting files from the current tree does not remove historical Git objects.
 
-## Mainline changes
+## Backup and Git policy
 
-- `9c97c723fbc1347a02eea349c80ea4400b750e26`: removed `archive-import/` and `Compressedfile.zip` from the active mainline tree.
-- `6de13931ae3724530e5d15fd95ce67498ec3be93`: removed five archive-specific extraction/manifest validation scripts and their standalone tests because the archive snapshot is no longer in the active tree.
-- `0db590f94323325cd46aebbc9a99482a3f6cca84`: removed the unused standalone `studio-pwa/` shell and three root-level Atelier JSON artifacts that were unused or duplicated by the retained public asset.
-- The 17.3 MB `public/assets/aistudio/studio__1__702a816d.html` standalone export was also retired from active mainline because no runtime or source reference points to it. The pre-cleanup backup preserves it.
+- All **82 original branch refs**, including `main`, received matching backup refs under `backup/pre-cleanup/`.
+- The backup set contains **83 refs** because it also includes a backup of the pre-existing `backup/pre-v7-main` branch.
+- Original branch tip SHAs were preserved. No squash, rebase, force-push, or history rewrite was performed.
+- All **13 open PRs (#71–#84)** were closed without merging. There are currently **0 open PRs**.
+- Original non-main branches have **not** been deleted. The GitHub integration available for this session can create and update refs but does not expose a branch/ref deletion operation. The original branches and backup branches remain until the user runs the documented local deletion procedure after exporting a bundle or converting backup refs to tags.
 
-## Size impact
+## Mainline cleanup
 
-Before cleanup, the recursive main tree contained 2,015 entries and 167,559,332 bytes of tracked blobs.
-After the initial archive retirement, it contained 347 entries and 26,979,819 bytes.
-After follow-up cleanup and orphaned export retirement, it contained 332 entries and 9,595,928 bytes.
-The active tree therefore dropped by 157,963,404 bytes (about 94.3%) relative to the original tracked-blob total.
+Removed from active `main`:
+- `archive-import/` and `Compressedfile.zip`.
+- Five archive extraction/manifest validation scripts and their standalone tests, now orphaned from the active source tree.
+- The unused `studio-pwa/` shell.
+- Three root-level Atelier JSON artifacts that were unused or duplicated.
+- The unreferenced 17.3 MB `public/assets/aistudio/studio__1__702a816d.html` export.
 
-This is a working-tree/tree-size reduction, not a Git object database reduction. Because history was intentionally preserved, old blobs remain reachable through historical commits and backup branches; repository storage and clone size will not fall by the same amount until history is rewritten and garbage-collected.
+The original archive and removed files remain recoverable from `backup/pre-cleanup/main`. The archive was not individually reviewed file-by-file for licensing or provenance before retirement; this limitation is intentional and recorded rather than presented as a completed provenance audit.
 
-## Deliberate limitations
+The asset pipeline no longer points at the deleted archive directory by default. The committed optimized asset pack remains in `public/assets/optimized/`; its manifest verification passed in Android CI.
 
-- The archive snapshot was not individually reviewed file-by-file for licensing or source provenance before retirement. It remains recoverable from `backup/pre-cleanup/main`.
-- No runtime implementation was deleted based solely on similar names. Cross-platform C99, TypeScript, and Kotlin implementations remain until API parity and lifecycle ownership can be tested.
-- No broad constructor/dead-code rewrite has been committed. That requires a complete dependency/call-site audit and passing regression suites.
-- The Android CI run for the cleanup head was still in progress at the last check. Build and unit-test success are not claimed here.
-- Original non-main branches have not yet been deleted.
+## Android restoration and regression fixes
 
-## Verification targets
+The main branch contained an incomplete Android module. A targeted restoration copied the Android app subtree from the already CI-tested `recovery/run107-restore-android-module` branch without merging its PR. Newer mainline generation-context files were preserved.
 
-Run on the cleanup head:
+The restoration added the Android manifest, activity, UI, resources, engine modules and tests. Follow-up fixes:
+- Reordered bilingual hair inference so `kuncir dua` resolves to twin tails rather than a generic ponytail.
+- Added the selected art-style and camera-perspective labels to descriptive prompts.
+- Corrected provider seed conversion and stale test contracts.
+- Replaced a reference to the missing `GenerationContextControls` composable with the existing automatic-default context behavior.
+- Confirmed `MainViewModel` has a single `onCleared()` override.
 
-```bash
-npm ci
-npm test
-npm run lint
-npm run build
-npm run assets:optimize
-bash scripts/run-security-scan.sh
-bash scripts/run-static-analysis.sh
-cmake -S portable-core -B build -DMUNGIL_ENABLE_SANITIZERS=ON
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-gradle :app:testDebugUnitTest
-gradle :app:assembleDebug
-gradle :app:assembleRelease
-```
+Latest Android CI run: [47559135476](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/47559135476).
+At the time of this report:
+- Optimized asset manifest verification: passed.
+- JVM unit tests: **268 passed**.
+- Debug APK assembly: passed.
+- Optimized Release APK assembly: still running; no Release success is claimed yet.
+
+## Remaining architectural duplication
+
+The Android source tree has 19 files in `ai.mungil.engine` and 55 in `com.example.engine`. Twelve basenames exist in both packages:
+`AgentSkills`, `AiMcpAgent`, `ArtStyles`, `BytecodeVm`, `DeviceProfiler`, `EngineModels`, `GameSimulation`, `Generators`, `GitHubConnectors`, `SceneHierarchy`, `SoundEngine`, and `StorageRepository`.
+
+These are **not byte-identical**. Their public functions and model fields overlap but differ; for example, the `com.example` bytecode VM has an additional verifier, and its engine models contain generation-context types absent from the `ai` model set. Removing either package wholesale would break call sites or discard behavior. The architecture documentation identifies `ai.mungil.engine` as the canonical direction, with `com.example.engine` requiring staged adapter migration. No unsafe mass deletion was performed.
+
+No exact duplicate Kotlin/TypeScript/C source blobs were found in the current tree. Identical icon/image resource paths are retained where they serve separate platform resource contracts.
+
+## Not yet completed
+
+- Delete all non-main branch refs. Backups are in place, but the deletion operation is not available through the connected GitHub interface.
+- Convert the two Android package families into one canonical implementation through API adapters and parity tests.
+- Complete semantic dead-code and duplicate-constructor analysis across all TypeScript, Kotlin and C files.
+- Run Web/TypeScript tests, type-check, production build, and security/static-analysis scripts. No Web CI workflow currently exists.
+- Run portable-core GCC/Clang sanitizer tests after any C changes.
+- Complete physical-device profiling; no performance gain is claimed without measurements.
+
+## Safe branch-retirement procedure
+
+Use a local mirror, create a bundle, convert each non-main branch tip into a tag, push tags, then delete remote branches other than `main`. This preserves branch-tip commits without keeping backup branches. Verify the bundle and pushed tags before deleting refs.
