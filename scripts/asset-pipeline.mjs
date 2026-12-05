@@ -456,13 +456,15 @@ function walkFiles(dir, rootDir) {
 export function runAssetPipeline(options) {
   const inputRoot = path.resolve(options.input);
   const outRoot = path.resolve(options.out);
-  const dirs = ['atlases', 'models', 'audio'];
+  const dirs = ['atlases', 'models', 'audio', 'scenes', 'source'];
   for (const d of dirs) fs.mkdirSync(path.join(outRoot, d), { recursive: true });
 
   const files = walkFiles(inputRoot, inputRoot);
   const images = [];
   const models = [];
   const audio = [];
+  const scenes = [];
+  const sourceAssets = [];
   let totalRawBytes = 0;
   let totalOptimizedBytes = 0;
 
@@ -471,8 +473,16 @@ export function runAssetPipeline(options) {
     const baseName = path.basename(filePath, ext).replace(/[^a-zA-Z0-9_.-]/g, '_');
     const raw = fs.readFileSync(filePath);
     const sha = crypto.createHash('sha256').update(raw).digest('hex').slice(0, 12);
+    const relativeSource = path.relative(inputRoot, filePath);
+    const sourceOut = path.resolve(outRoot, 'source', relativeSource);
+    const sourceRoot = path.resolve(outRoot, 'source');
+    if (sourceOut.startsWith(sourceRoot + path.sep)) {
+      fs.mkdirSync(path.dirname(sourceOut), { recursive: true });
+      fs.copyFileSync(filePath, sourceOut);
+      sourceAssets.push({ file: relativeSource, output: path.relative(outRoot, sourceOut), extension: ext, rawBytes: raw.byteLength, sha256: sha });
+    }
 
-    if (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp') {
+    if (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.svg') {
       totalRawBytes += raw.byteLength;
       const dims = readImageDimensions(raw, ext);
       images.push({ id: `${baseName}_${sha.slice(0, 6)}`, file: path.relative(inputRoot, filePath), w: dims.width, h: dims.height, rawBytes: raw.byteLength });
@@ -539,6 +549,24 @@ export function runAssetPipeline(options) {
           optimizedBytes: res.packet.byteLength,
         });
       }
+    } else if (ext === '.ogg') {
+      totalRawBytes += raw.byteLength;
+      audio.push({
+        file: relativeSource,
+        codec: 'ogg-source-preserved',
+        rawBytes: raw.byteLength,
+        optimizedBytes: raw.byteLength,
+        runtimeReady: true,
+      });
+    } else if (ext === '.tscn') {
+      totalRawBytes += raw.byteLength;
+      scenes.push({
+        file: relativeSource,
+        output: path.relative(outRoot, sourceOut),
+        format: 'godot-text-scene',
+        bytes: raw.byteLength,
+        dependencyResolution: 'required-in-target-Godot-project',
+      });
     } else if (ext === '.mid') {
       totalRawBytes += raw.byteLength;
       const res = parseMidiToBytecode(raw);
@@ -580,6 +608,8 @@ export function runAssetPipeline(options) {
     atlas,
     models,
     audio,
+    scenes,
+    sourceAssets,
   };
   fs.writeFileSync(path.join(outRoot, 'pipeline-report.json'), JSON.stringify(report, null, 2));
   return report;
