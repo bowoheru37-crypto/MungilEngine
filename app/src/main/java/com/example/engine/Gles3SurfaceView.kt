@@ -39,12 +39,17 @@ class Gles3SurfaceView(
         mainHandler.post { onFailure?.invoke(error) }
     }
 
-    private fun failOnce(error: Throwable) {
+    private fun failOnce(error: Throwable, cleanupCurrentContext: Boolean = true) {
         if (failed) return
-        try {
-            driver.onContextLost()
-        } catch (_: Exception) {
-            // Best-effort cleanup; the context may already be invalid.
+        // EGL config selection and context creation run without a current GLES
+        // context. Never issue GL deletes from those callbacks; the runtime will
+        // discard stale names on the next successful context creation.
+        if (cleanupCurrentContext && contextActive) {
+            try {
+                driver.onContextLost()
+            } catch (_: Exception) {
+                // Best-effort cleanup; the context may already be invalid.
+            }
         }
         reportFailureOnce(error)
     }
@@ -68,7 +73,7 @@ class Gles3SurfaceView(
                 if (!egl.eglChooseConfig(display, attributes, configs, 1, count) || count[0] == 0) {
                     val error = egl.eglGetError()
                     val failure = IllegalStateException("No EGL config supports GLES 3 (EGL error 0x${error.toString(16)}).")
-                    failOnce(failure)
+                    failOnce(failure, cleanupCurrentContext = false)
                     throw failure
                 }
                 return configs[0] ?: run {
