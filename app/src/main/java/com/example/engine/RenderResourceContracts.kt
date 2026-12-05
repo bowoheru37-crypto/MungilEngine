@@ -42,15 +42,17 @@ class RenderResourceRegistry(
     private val maxResourceBytes: Long = 64L * 1024L * 1024L,
     private val maxTextureDimension: Int = 4096
 ) {
-    private val generations = IntArray(capacity) { 1 }
-    private val states = Array(capacity) { RenderResourceState.FREE }
-    private val kinds = arrayOfNulls<RenderResourceKind>(capacity)
-    private val descriptors = arrayOfNulls<RenderResourceDescriptor>(capacity)
-    private val backendIds = IntArray(capacity)
+    // Validate capacity before allocating any arrays. A caller-supplied huge or
+    // negative capacity must fail predictably instead of attempting an OOM allocation.
+    private val validatedCapacity = capacity.also { require(it in 1..4096) }
+    private val generations = IntArray(validatedCapacity) { 1 }
+    private val states = Array(validatedCapacity) { RenderResourceState.FREE }
+    private val kinds = arrayOfNulls<RenderResourceKind>(validatedCapacity)
+    private val descriptors = arrayOfNulls<RenderResourceDescriptor>(validatedCapacity)
+    private val backendIds = IntArray(validatedCapacity)
     private var contextGeneration = 1
 
     init {
-        require(capacity in 1..4096)
         require(maxResourceBytes > 0L)
         require(maxTextureDimension in 1..16384)
     }
