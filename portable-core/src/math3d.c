@@ -309,11 +309,18 @@ MungilStatus mungil_frustum3_intersects_aabb(
     if (!frustum || !bounds || !out_intersects) return MUNGIL_ERR_ARGUMENT;
     status=mungil_aabb3_validate(bounds);
     if (status != MUNGIL_OK) return status;
+    /* Validate every plane before classification, so malformed trailing planes cannot
+     * be hidden by an earlier plane that already rejects the box. */
+    for (i=0u;i<6u;++i) {
+        const MungilPlane3 *plane=&frustum->planes[i];
+        if (!finite3(&plane->normal) || !isfinite(plane->d) ||
+            (plane->normal.x==0.0f && plane->normal.y==0.0f && plane->normal.z==0.0f))
+            return MUNGIL_ERR_RANGE;
+    }
     for (i=0u;i<6u;++i) {
         const MungilPlane3 *plane=&frustum->planes[i];
         MungilVec3 positive;
         double distance;
-        if (!finite3(&plane->normal) || !isfinite(plane->d)) return MUNGIL_ERR_RANGE;
         positive.x=plane->normal.x >= 0.0f ? bounds->max.x : bounds->min.x;
         positive.y=plane->normal.y >= 0.0f ? bounds->max.y : bounds->min.y;
         positive.z=plane->normal.z >= 0.0f ? bounds->max.z : bounds->min.z;
