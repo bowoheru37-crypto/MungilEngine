@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
-import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -42,6 +42,7 @@ export const HumanoidGeneratorPanel: React.FC = () => {
   const [status, setStatus] = useState('Generate a rigged humanoid, validate it, then export or bind the GLB to gameplay.');
   const [previewError, setPreviewError] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
 
   const generate = () => {
     try {
@@ -83,8 +84,12 @@ export const HumanoidGeneratorPanel: React.FC = () => {
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.015;
     scene.add(floor);
-    scene.add(asset.root);
+    const previewRoot = new THREE.Group();
+    previewRoot.name = 'HumanoidPreviewTurntable';
+    previewRoot.add(asset.root);
+    scene.add(previewRoot);
     const mixer = new THREE.AnimationMixer(asset.root);
+    mixerRef.current = mixer;
     const idle = asset.animations.find((clip) => clip.name === 'Idle');
     if (idle) mixer.clipAction(idle).play();
     const clock = new THREE.Clock();
@@ -103,7 +108,7 @@ export const HumanoidGeneratorPanel: React.FC = () => {
       if (!active) return;
       const delta = Math.min(clock.getDelta(), 0.05);
       mixer.update(delta);
-      asset.root.rotation.y += delta * 0.12;
+      previewRoot.rotation.y += delta * 0.12;
       renderer.render(scene, camera);
       requestAnimationFrame(frame);
     };
@@ -113,7 +118,8 @@ export const HumanoidGeneratorPanel: React.FC = () => {
       cancelAnimationFrame(request);
       observer?.disconnect();
       mixer.stopAllAction();
-      scene.remove(asset.root);
+      if (mixerRef.current === mixer) mixerRef.current = null;
+      scene.remove(previewRoot);
       floor.geometry.dispose();
       (floor.material as THREE.Material).dispose();
       renderer.dispose();
@@ -204,6 +210,7 @@ export const HumanoidGeneratorPanel: React.FC = () => {
     if (!asset || busy) return;
     setBusy(true);
     setStatus('Exporting and validating GLB 2.0...');
+    mixerRef.current?.stopAllAction();
     try {
       const bytes = await exportHumanoidGlb(asset);
       const filename = `${safeFilename(prompt)}.glb`;
@@ -221,6 +228,11 @@ export const HumanoidGeneratorPanel: React.FC = () => {
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'HUMANOID_EXPORT_FAILED');
     } finally {
+      if (asset) {
+        resetHumanoidRestPose(asset);
+        const idle = asset.animations.find((clip) => clip.name === 'Idle');
+        if (idle) mixerRef.current?.clipAction(idle).reset().play();
+      }
       setBusy(false);
     }
   };
