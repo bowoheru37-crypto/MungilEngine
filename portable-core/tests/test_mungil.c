@@ -512,7 +512,10 @@ static void geometry_frustum_contracts(void) {
     assert(mungil_frustum3_from_matrix(&identity,&frustum)==MUNGIL_ERR_RANGE);
     assert(visible==55u);
     assert(mungil_frustum3_intersects_aabb(NULL,&inside,&visible)==MUNGIL_ERR_ARGUMENT);
-    frustum.planes[0].normal.x=NAN;visible=66u;
+    frustum.planes[5].normal.x=NAN;visible=66u;
+    assert(mungil_frustum3_intersects_aabb(&frustum,&outside,&visible)==MUNGIL_ERR_RANGE);
+    assert(visible==66u);
+    frustum.planes[5].normal.x=0.0f;frustum.planes[5].normal.y=0.0f;frustum.planes[5].normal.z=0.0f;
     assert(mungil_frustum3_intersects_aabb(&frustum,&inside,&visible)==MUNGIL_ERR_RANGE);
     assert(visible==66u);
 }
