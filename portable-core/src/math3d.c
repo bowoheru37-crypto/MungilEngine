@@ -60,7 +60,7 @@ MungilStatus mungil_vec3_normalize(const MungilVec3 *v,MungilVec3 *out) {
     if(!finite3(v))return MUNGIL_ERR_RANGE;
     x=fabs((double)v->x);y=fabs((double)v->y);z=fabs((double)v->z);
     magnitude=fmax(x,fmax(y,z));
-    if(magnitude<=1e-30)return MUNGIL_ERR_RANGE;
+    if(magnitude==0.0)return MUNGIL_ERR_RANGE;
     x=(double)v->x/magnitude;y=(double)v->y/magnitude;z=(double)v->z/magnitude;
     length=sqrt(x*x+y*y+z*z);
     if(!isfinite(length)||length<=0.0)return MUNGIL_ERR_RANGE;
@@ -73,7 +73,7 @@ MungilStatus mungil_quat_normalize(const MungilQuat *q,MungilQuat *out) {
     if(!finite4(q))return MUNGIL_ERR_RANGE;
     m=fmax(fmax(fabs((double)q->x),fabs((double)q->y)),
            fmax(fabs((double)q->z),fabs((double)q->w)));
-    if(m<=1e-30)return MUNGIL_ERR_RANGE;
+    if(m==0.0)return MUNGIL_ERR_RANGE;
     x=q->x/m;y=q->y/m;z=q->z/m;w=q->w/m;
     length=sqrt(x*x+y*y+z*z+w*w);
     if(!isfinite(length)||length<=0.0)return MUNGIL_ERR_RANGE;
