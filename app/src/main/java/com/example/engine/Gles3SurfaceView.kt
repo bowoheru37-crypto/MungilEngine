@@ -4,7 +4,10 @@ import android.content.Context
 import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.Looper
+import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLContext
+import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.opengles.GL10
 
 /**
@@ -43,6 +46,29 @@ class Gles3SurfaceView(
 
     init {
         setEGLContextClientVersion(3)
+        setEGLContextFactory(object : EGLContextFactory {
+            override fun createContext(
+                egl: EGL10,
+                display: EGLDisplay,
+                config: EGLConfig
+            ): EGLContext {
+                val attributes = intArrayOf(EGL_CONTEXT_CLIENT_VERSION, 3, EGL10.EGL_NONE)
+                val created = egl.eglCreateContext(display, config, EGL10.EGL_NO_CONTEXT, attributes)
+                if (created == null || created == EGL10.EGL_NO_CONTEXT) {
+                    val error = egl.eglGetError()
+                    val failure = IllegalStateException("Unable to create GLES 3 context (EGL error 0x${error.toString(16)}).")
+                    failOnce(failure)
+                    throw failure
+                }
+                return created
+            }
+
+            override fun destroyContext(egl: EGL10, display: EGLDisplay, context: EGLContext) {
+                if (!egl.eglDestroyContext(display, context)) {
+                    failOnce(IllegalStateException("Unable to destroy EGL context (error 0x${egl.eglGetError().toString(16)})."))
+                }
+            }
+        })
         preserveEGLContextOnPause = false
         setRenderer(object : Renderer {
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -102,5 +128,8 @@ class Gles3SurfaceView(
     override fun onResume() {
         super.onResume()
         // onSurfaceCreated is authoritative after EGL context recreation.
+    }
+    companion object {
+        private const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
     }
 }
