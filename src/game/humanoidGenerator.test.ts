@@ -59,6 +59,12 @@ if (typeof globalThis.FileReader === 'undefined') {
   Object.defineProperty(globalThis, 'FileReader', { value: NodeFileReaderPolyfill, configurable: true });
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 test('generates a deterministic 29-bone humanoid with normalized four-influence skinning', () => {
   const a = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   const b = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
@@ -133,13 +139,13 @@ test('GLB export round-trips through Three GLTFLoader with skin and all action c
   const official = await validateBytes(bytes, { uri: 'mungil-humanoid-roundtrip.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
   assert.equal(official.issues.numErrors, 0, JSON.stringify(official.issues.messages));
   const loader = new GLTFLoader();
-  const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-  let skinned: THREE.SkinnedMesh | null = null;
+  const parsed = await loader.parseAsync(toArrayBuffer(bytes), '');
+  const skinnedMeshes: THREE.SkinnedMesh[] = [];
   parsed.scene.traverse((object) => {
-    if ((object as THREE.SkinnedMesh).isSkinnedMesh) skinned = object as THREE.SkinnedMesh;
+    if ((object as THREE.SkinnedMesh).isSkinnedMesh) skinnedMeshes.push(object as THREE.SkinnedMesh);
   });
-  assert.ok(skinned);
-  assert.equal(skinned!.skeleton.bones.length, 29);
+  assert.ok(skinnedMeshes.length > 0);
+  assert.equal(skinnedMeshes[0]!.skeleton.bones.length, 29);
   assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), ['Attack', 'AttackCombo', 'Block', 'Death', 'Dodge', 'EmoteWave', 'Fall', 'HitReact', 'Idle', 'Interact', 'Jump', 'Land', 'Run', 'Start', 'Stop', 'StrafeLeft', 'StrafeRight', 'Turn', 'Walk'].sort());
   asset.dispose();
 });
