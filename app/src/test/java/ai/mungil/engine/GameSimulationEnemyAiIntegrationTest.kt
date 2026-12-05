@@ -46,6 +46,21 @@ class GameSimulationEnemyAiIntegrationTest {
     }
 
     @Test
+    fun authoritativeCombatOutcomesAreRecordedInBoundedEnemyMemory() {
+        val world = GameSimulation.createLevelWorld(1)
+        val enemy = world.enemies.first()
+        placePlayerNear(world, enemy)
+        world.player.facing = 1
+        world.player.attackTimer = 0.2f
+
+        GameSimulation.stepGameWorld(world, SimInput(), 1f / 60f, SimConfig(practiceMode = true))
+
+        assertEquals(enemy.maxHp - 22, enemy.hp)
+        assertEquals("took-damage", world.enemyAiAgents.first().memory().latest()?.kind)
+        assertEquals(0L, world.enemyAiAgents.first().memory().latest()?.tick)
+    }
+
+    @Test
     fun enemyAiAndCommandDispatchAreDeterministicAcrossIdenticalWorlds() {
         val first = GameSimulation.createLevelWorld(3)
         val second = GameSimulation.createLevelWorld(3)
