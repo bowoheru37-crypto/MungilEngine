@@ -55,6 +55,18 @@ class RenderResourceContractsTest {
         assertTrue(registry.markReady(a, 2, 21))
     }
 
+    @Test fun queuedResourcesAreInvalidatedAndCanBeRequeuedAfterContextLoss() {
+        val registry = RenderResourceRegistry(capacity = 1)
+        val pending = registry.allocate(texture(128))!!
+        assertEquals(RenderResourceState.QUEUED, registry.state(pending))
+        assertTrue(registry.onContextLost(2))
+        assertEquals(RenderResourceState.LOST, registry.state(pending))
+        assertFalse(registry.markReady(pending, 1, 99))
+        assertEquals(1, registry.requeueLost(128))
+        assertEquals(RenderResourceState.QUEUED, registry.state(pending))
+        assertTrue(registry.markReady(pending, 2, 100))
+    }
+
     @Test fun failedCreationMustBeReleasedBeforeSlotReuse() {
         val registry = RenderResourceRegistry(capacity = 1)
         val failed = registry.allocate(texture())!!
@@ -85,6 +97,9 @@ class RenderResourceContractsTest {
         assertFalse(overlay.copy(depthTest = true).isValid(4096))
         assertFalse(opaque.copy(blending = true).isValid(4096))
         assertFalse(opaque.copy(viewportWidth = 0).isValid(4096))
+        assertFalse(opaque.copy(viewportX = 4000).isValid(4096))
+        assertFalse(opaque.copy(viewportY = Int.MAX_VALUE).isValid(4096))
+        assertTrue(opaque.copy(viewportX = 2816, viewportY = 0, viewportWidth = 1280).isValid(4096))
         val wrongTarget = RenderResourceHandle(RenderResourceKind.TEXTURE, 0, 1)
         assertFalse(opaque.copy(targetHandle = wrongTarget).isValid(4096))
     }
