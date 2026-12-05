@@ -136,6 +136,14 @@ function createHumanoidSkeleton(): { rootBone: THREE.Bone; bones: THREE.Bone[]; 
   return { rootBone: root, bones, map };
 }
 
+function scaleRigBonePositions(bones: THREE.Bone[], scale: THREE.Vector3): void {
+  for (const bone of bones) {
+    bone.position.multiply(scale);
+    const rest = bone.userData.mungilRestPose as { position?: number[] } | undefined;
+    if (rest) rest.position = bone.position.toArray();
+  }
+}
+
 function normalizedInfluences(
   influences: Influence[],
   boneIndex: ReadonlyMap<string, number>
@@ -438,6 +446,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   ];
 
   const rig = createHumanoidSkeleton();
+  scaleRigBonePositions(rig.bones, new THREE.Vector3(bodyScale.x, bodyScale.y, bodyScale.z));
   const root = new THREE.Group();
   root.name = 'MUNGIL_Humanoid';
   root.userData.generator = 'MUNGIL Professional Humanoid Generator';
@@ -445,7 +454,6 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.qualityTier = qualityTier;
   root.userData.artStyle = artStyle;
   root.userData.humanoidBoneMap = [...BONE_NAMES];
-  root.scale.set(bodyScale.x, bodyScale.y, bodyScale.z);
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
@@ -578,6 +586,19 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     appendPart(cape, 1, (p) => [[p.y > 1.45 ? 'UpperChest' : 'Spine', 1]], capeTransform);
   }
 
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] *= bodyScale.x;
+    positions[i + 1] *= bodyScale.y;
+    positions[i + 2] *= bodyScale.z;
+    const nx = normals[i]! / bodyScale.x;
+    const ny = normals[i + 1]! / bodyScale.y;
+    const nz = normals[i + 2]! / bodyScale.z;
+    const normalLength = Math.max(1e-8, Math.hypot(nx, ny, nz));
+    normals[i] = nx / normalLength;
+    normals[i + 1] = ny / normalLength;
+    normals[i + 2] = nz / normalLength;
+  }
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
@@ -632,24 +653,23 @@ export interface HumanoidLodSet {
 export function generateHumanoidLodSet(options: HumanoidGenerationOptions): HumanoidLodSet {
   const common = { ...options };
   const lod0 = generateHumanoidAsset({ ...common, qualityTier: 'cinematic' });
+  let lod1: HumanoidAsset | null = null;
+  let lod2: HumanoidAsset | null = null;
   try {
-    const lod1 = generateHumanoidAsset({ ...common, qualityTier: 'hero' });
-    try {
-      const lod2 = generateHumanoidAsset({ ...common, qualityTier: 'mobile' });
-      lod0.root.userData.lodLevel = 0;
-      lod1.root.userData.lodLevel = 1;
-      lod2.root.userData.lodLevel = 2;
-      if (!(lod0.report.triangleCount > lod1.report.triangleCount &&
-            lod1.report.triangleCount > lod2.report.triangleCount)) {
-        throw new Error('HUMANOID_LOD_TRIANGLE_ORDER_INVALID');
-      }
-      return { lod0, lod1, lod2 };
-    } catch (error) {
-      lod1.dispose();
-      throw error;
+    lod1 = generateHumanoidAsset({ ...common, qualityTier: 'hero' });
+    lod2 = generateHumanoidAsset({ ...common, qualityTier: 'mobile' });
+    lod0.root.userData.lodLevel = 0;
+    lod1.root.userData.lodLevel = 1;
+    lod2.root.userData.lodLevel = 2;
+    if (!(lod0.report.triangleCount > lod1.report.triangleCount &&
+          lod1.report.triangleCount > lod2.report.triangleCount)) {
+      throw new Error('HUMANOID_LOD_TRIANGLE_ORDER_INVALID');
     }
+    return { lod0, lod1, lod2 };
   } catch (error) {
     lod0.dispose();
+    lod1?.dispose();
+    lod2?.dispose();
     throw error;
   }
 }
@@ -688,7 +708,7 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   geometry.applyMatrix4(source.matrixWorld);
   geometry.computeBoundingBox();
   const bounds = geometry.boundingBox;
-  if (!bounds) throw new Error('HUMANOID_SOURCE_BOUNDS_MISSING');
+  if (!bounds) { geometry.dispose(); throw new Error('HUMANOID_SOURCE_BOUNDS_MISSING'); }
   const size = bounds.getSize(new THREE.Vector3());
   if (!Number.isFinite(size.y) || size.y < 0.45 || size.x / size.y < 0.22 || size.x / size.y > 1.75 || size.z / size.y > 0.72) {
     geometry.dispose();
@@ -718,7 +738,7 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   root.userData.riggingMethod = 'nearest-bone-segment-four-influence';
   const widthScale = Math.max(0.55, Math.min(1.45, size.x * scale / 2.05));
   const depthScale = Math.max(0.55, Math.min(1.8, size.z * scale / 0.30));
-  rig.rootBone.scale.set(widthScale, 1, depthScale);
+  scaleRigBonePositions(rig.bones, new THREE.Vector3(widthScale, 1, depthScale));
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
 
