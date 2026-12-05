@@ -494,13 +494,6 @@ data class GeneratedCharacterSpec(
     val name: String,
     val seed: Int,
     val dimension: String,
-
-@Serializable
-data class GeneratedCharacterSpec(
-    val id: String,
-    val name: String,
-    val seed: Int,
-    val dimension: String,
     val archetype: String,
     val primaryColor: String,
     val cloakColor: String,
