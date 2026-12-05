@@ -1,0 +1,27 @@
+name: Portable Core CI
+on:
+  push:
+    branches: ["**"]
+    paths: ["portable-core/**", ".github/workflows/portable-core-ci.yml"]
+  pull_request:
+    paths: ["portable-core/**", ".github/workflows/portable-core-ci.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable-core:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S portable-core -B build -DCMAKE_C_COMPILER=${{ matrix.compiler }} -DMUNGIL_ENABLE_SANITIZERS=ON -DMUNGIL_BUILD_BENCHMARKS=ON
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Run research benchmark smoke test
+        run: ./build/mungil_broadphase_benchmark
