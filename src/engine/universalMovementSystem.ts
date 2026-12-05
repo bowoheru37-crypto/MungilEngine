@@ -1,3 +1,4 @@
+import { LoopOnce, LoopRepeat } from 'three';
 /** Universal, renderer-independent movement/combat FSM plus a structural Three.js AnimationMixer adapter. */
 export type GameGenrePreset = 'action_rpg'|'open_world_survival'|'shooter_tps_fps'|'platformer_3d'|'fighting_arena'|'racing_vehicle'|'strategy_rts_sim'|'stealth_adventure';
 export type UniversalStateName =
@@ -72,7 +73,7 @@ const clipKey=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 export class ThreeMovementAnimator {
  private readonly actions=new Map<string,MovementAnimationAction>(); private readonly clips=new Map<string,MovementAnimationClip>(); private current:MovementAnimationAction|null=null; private state:UniversalStateName|null=null; private disposed=false;
  private readonly mixer:MovementAnimationMixer; private readonly root:unknown; private readonly fadeSec:number; private readonly loopOnce:number; private readonly loopRepeat:number;
- constructor(mixer:MovementAnimationMixer,clips:readonly MovementAnimationClip[],root:unknown=mixer.getRoot(),fadeSec=.12,loopOnce=2200,loopRepeat=2201){this.mixer=mixer;this.root=root;this.fadeSec=fadeSec;this.loopOnce=loopOnce;this.loopRepeat=loopRepeat;for(const c of clips){const k=clipKey(c.name);if(k&&!this.clips.has(k))this.clips.set(k,c);}}
+ constructor(mixer:MovementAnimationMixer,clips:readonly MovementAnimationClip[],root:unknown=mixer.getRoot(),fadeSec=.12,loopOnce=LoopOnce,loopRepeat=LoopRepeat){this.mixer=mixer;this.root=root;this.fadeSec=fadeSec;this.loopOnce=loopOnce;this.loopRepeat=loopRepeat;for(const c of clips){const k=clipKey(c.name);if(k&&!this.clips.has(k))this.clips.set(k,c);}}
  play(name:UniversalStateName,fade=this.fadeSec):boolean{if(this.disposed)return false;const cfg=UNIVERSAL_STATE_TABLE[name],clip=this.clips.get(clipKey(cfg.clipName))??this.clips.get(clipKey(cfg.fallbackClipName));if(!clip)return false;if(this.state===name&&this.current?.isRunning())return true;let action=this.actions.get(clip.uuid);if(!action){action=this.mixer.clipAction(clip,this.root);this.actions.set(clip.uuid,action);}const f=Number.isFinite(fade)?Math.max(0,fade):0;action.reset();action.enabled=true;action.setEffectiveTimeScale(cfg.animationSpeedMultiplier);action.setLoop(cfg.loop?this.loopRepeat:this.loopOnce,cfg.loop?Infinity:1);action.clampWhenFinished=!cfg.loop;action.fadeIn(f).play();if(this.current&&this.current!==action)this.current.fadeOut(f);this.current=action;this.state=name;return true;}
  update(dt:number):void{if(!this.disposed&&Number.isFinite(dt)&&dt>0)this.mixer.update(Math.min(dt,MOVEMENT_MAX_STEP_SEC));}
  get activeState():UniversalStateName|null{return this.state;}
