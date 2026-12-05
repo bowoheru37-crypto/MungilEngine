@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   exportHumanoidGlb,
+  autoRigHumanoidMesh,
   generateHumanoidAsset,
+  generateHumanoidLodSet,
   validateHumanoidAsset,
 } from '../engine/humanoidGenerator';
 import { preflightGltf } from '../engine/gltfPreflight';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 test('generates a deterministic 29-bone humanoid with normalized four-influence skinning', () => {
   const a = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
@@ -39,5 +43,47 @@ test('exports a self-contained GLB with one humanoid skin and named gameplay cli
   assert.equal(report.ok, true);
   assert.equal(report.format, 'glb');
   assert.ok(report.stats.estimatedTriangles > 1000);
+  asset.dispose();
+});
+
+test('builds three compatible LOD variants with monotonic triangle budgets', () => {
+  const variants = generateHumanoidLodSet({ prompt: 'Knight with a short cloak', seed: 81 });
+  assert.ok(variants.lod0.report.triangleCount > variants.lod1.report.triangleCount);
+  assert.ok(variants.lod1.report.triangleCount > variants.lod2.report.triangleCount);
+  assert.deepEqual(
+    [variants.lod0, variants.lod1, variants.lod2].map((asset) => asset.skeleton.bones.map((bone) => bone.name)),
+    [variants.lod0.skeleton.bones.map((bone) => bone.name), variants.lod0.skeleton.bones.map((bone) => bone.name), variants.lod0.skeleton.bones.map((bone) => bone.name)]
+  );
+  variants.lod0.dispose();
+  variants.lod1.dispose();
+  variants.lod2.dispose();
+});
+
+test('auto-rigs a clean static humanoid mesh with bounded nearest-segment weights', () => {
+  const sourceAsset = generateHumanoidAsset({ prompt: 'Neutral T-pose source', seed: 17, qualityTier: 'mobile' });
+  const source = new THREE.Mesh(sourceAsset.mesh.geometry.clone(), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  const rigged = autoRigHumanoidMesh(source, 'source-character.glb');
+  assert.equal(rigged.report.valid, true);
+  assert.equal(rigged.report.boneCount, 29);
+  assert.equal(rigged.report.normalizedWeightVertices, rigged.report.vertexCount);
+  assert.equal(rigged.report.maxInfluencesPerVertex, 4);
+  rigged.dispose();
+  source.geometry.dispose();
+  (source.material as THREE.Material).dispose();
+  sourceAsset.dispose();
+});
+
+test('GLB export round-trips through Three GLTFLoader with skin and all action clips', async () => {
+  const asset = generateHumanoidAsset({ prompt: 'Anime ranger', seed: 77, qualityTier: 'mobile', artStyle: 'anime' });
+  const bytes = await exportHumanoidGlb(asset);
+  const loader = new GLTFLoader();
+  const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  let skinned: THREE.SkinnedMesh | null = null;
+  parsed.scene.traverse((object) => {
+    if ((object as THREE.SkinnedMesh).isSkinnedMesh) skinned = object as THREE.SkinnedMesh;
+  });
+  assert.ok(skinned);
+  assert.equal(skinned!.skeleton.bones.length, 29);
+  assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), ['Attack', 'Death', 'HitReact', 'Idle', 'Jump', 'Run', 'Walk'].sort());
   asset.dispose();
 });
