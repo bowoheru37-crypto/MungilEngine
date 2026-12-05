@@ -459,6 +459,7 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
 
     fun query(x: Float, y: Float, w: Float, h: Float): List<Int> {
         queryCache.clear()
+        querySeen.clear()
         if (!validBounds(x, y, w, h)) return queryCache
         val xRange = cellRange(x, x + w) ?: return queryCache
         val yRange = cellRange(y, y + h) ?: return queryCache
