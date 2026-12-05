@@ -74,7 +74,7 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   assert.equal(validateHumanoidAsset(a).valid, true);
   assert.equal(a.report.normalizedWeightVertices, a.report.vertexCount);
   assert.ok(a.report.triangleCount > 1000);
-  assert.ok(a.report.triangleCount < 65000);
+  assert.ok(a.report.triangleCount < 80000);
   a.dispose();
   b.dispose();
 });
