@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { HumanoidGeneratorPanel } from './HumanoidGeneratorPanel';
 import { Cpu, Download, ImagePlus, Layers, Palette, Sparkles, Wand2 } from 'lucide-react';
 import {
   DEFAULT_GENERATION_CONTEXT,
@@ -513,6 +514,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           </div>
         </div>
       )}
+      <HumanoidGeneratorPanel />
     </div>
   );
 };
