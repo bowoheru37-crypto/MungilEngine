@@ -146,17 +146,11 @@ object GameCanvasRenderers {
         val primaryHex = customChar?.primaryColor ?: style.palette[1]
         val cloakHex = customChar?.cloakColor ?: style.palette[2]
         val accentHex = customChar?.accentColor ?: style.palette[3]
-        val skinHex = customChar?.skinColor ?: style.palette[6]
-        val hairHex = customChar?.hairColor ?: "#282233"
-
-        val ctx = customChar?.generationContext
-        val resolvedStyle = ctx?.artStyle?.mappedStyleId?.let { ArtStyles.getStyleSpec(it) } ?: style
 
         val bodyCol = ArtStyles.applyStyleTint(primaryHex, overrides)
         val cloakCol = ArtStyles.applyStyleTint(cloakHex, overrides)
         val accentCol = ArtStyles.applyStyleTint(accentHex, overrides)
-        val skinCol = ArtStyles.applyStyleTint(skinHex, overrides)
-        val hairCol = ArtStyles.applyStyleTint(hairHex, overrides)
+        val rimCol = ArtStyles.applyStyleTint(style.palette[6], overrides)
 
         val bob = when (pose) {
             CharacterAnimState.WALK -> abs(sin(timeSec * 10f)) * -4f
@@ -175,180 +169,75 @@ object GameCanvasRenderers {
             )
         }
 
-        if (customChar != null && customChar.spriteGrid.isNotEmpty() && !rig3d) {
-            val gridRows = customChar.spriteGrid.size
-            val gridCols = customChar.spriteGrid.firstOrNull()?.length ?: gridRows
-            if (gridRows >= 8 && gridCols >= 8) {
-                val cell = (size * 1.25f) / gridRows.toFloat()
-                val startX = cx - (cell * gridCols * 0.5f)
-                val startY = yPos - (cell * gridRows * 0.5f)
-                for (r in 0 until gridRows) {
-                    val row = customChar.spriteGrid[r]
-                    for (c in 0 until minOf(gridCols, row.length)) {
-                        val ch = row[c]
-                        if (ch == '.') continue
-                        val pxCol = when (ch) {
-                            'S' -> skinCol
-                            'R' -> hairCol
-                            'C' -> cloakCol
-                            'H', 'E' -> accentCol
-                            'L' -> Color(0xFF1E293B)
-                            else -> bodyCol
-                        }
-                        val drawC = if (facing < 0) (gridCols - 1 - c) else c
-                        scope.drawRect(pxCol, Offset(startX + drawC * cell, startY + r * cell), Size(cell + 0.5f, cell + 0.5f))
+        if (customChar != null && customChar.spriteGrid.size == 12 && !rig3d) {
+            val cell = (size * 1.15f) / 12f
+            val startX = cx - (cell * 6f)
+            val startY = yPos - (cell * 6f)
+            for (r in customChar.spriteGrid.indices) {
+                val row = customChar.spriteGrid[r]
+                for (c in row.indices) {
+                    val ch = row[c]
+                    if (ch == '.') continue
+                    val pxCol = when (ch) {
+                        'H' -> accentCol
+                        'C' -> cloakCol
+                        else -> bodyCol
                     }
+                    val drawC = if (facing < 0) 11 - c else c
+                    scope.drawRect(pxCol, Offset(startX + drawC * cell, startY + r * cell), Size(cell + 0.5f, cell + 0.5f))
                 }
-                return
             }
+            return
         }
 
-        val silhouette = ctx?.bodySilhouette ?: com.example.engine.BodySilhouette.AUTO
-        val dress = ctx?.dressStyle ?: com.example.engine.DressStyle.ADVENTURER_TUNIC
-        val hair = ctx?.hairStyle ?: com.example.engine.HairStyle.SHORT_CROP
-        val skill = ctx?.skillMovement ?: com.example.engine.SkillMovement.AGILE_DASH_PARRY
-        val behavior = ctx?.behavioralStyle ?: com.example.engine.BehavioralStyle.STALWART_GUARDIAN
-        val cam = ctx?.cameraPerspective ?: com.example.engine.CameraPerspective.PARALLAX_2_5D
-
-        // Behavioral aura halo
-        val auraAlpha = if (resolvedStyle.glow || overrides.glow) 0.24f else 0.10f
-        val auraColor = when (behavior) {
-            com.example.engine.BehavioralStyle.BERSERK_PREDATOR -> Color(0xFFF43F5E)
-            com.example.engine.BehavioralStyle.SUPPORT_ALTRUIST -> Color(0xFF34D399)
-            com.example.engine.BehavioralStyle.STEALTH_STALKER -> Color(0xFFA855F7)
-            else -> accentCol
-        }
-        scope.drawCircle(auraColor.copy(alpha = auraAlpha), size * 0.72f, Offset(cx, yPos))
-
-        // Camera perspective squash / scale adjustments
-        val torsoWidthFactor = when (silhouette) {
-            com.example.engine.BodySilhouette.ARMORED_BROAD, com.example.engine.BodySilhouette.TOWERING_GOLEM -> 1.24f
-            com.example.engine.BodySilhouette.AGILE_SLIM -> 0.84f
-            else -> 1.0f
-        }
-        val perspectiveHeightFactor = when (cam) {
-            com.example.engine.CameraPerspective.TOP_DOWN -> 0.76f
-            com.example.engine.CameraPerspective.PORTRAIT_BUST -> 1.18f
-            else -> 1.0f
-        }
-
-        // Cloak / Flowing Hair Back Layer
-        if (hair == com.example.engine.HairStyle.LONG_FLOWING || hair == com.example.engine.HairStyle.BRAIDED) {
-            scope.drawRoundRect(
-                color = hairCol,
-                topLeft = Offset(cx - size * 0.34f, yPos - size * 0.46f),
-                size = Size(size * 0.68f, size * 0.72f),
-                cornerRadius = CornerRadius(10f, 10f)
-            )
-        } else if (hair == com.example.engine.HairStyle.PONYTAIL) {
-            scope.drawOval(
-                color = hairCol,
-                topLeft = Offset(cx - facing * size * 0.48f - size * 0.14f, yPos - size * 0.56f),
-                size = Size(size * 0.28f, size * 0.52f)
-            )
-        } else if (hair == com.example.engine.HairStyle.TWIN_TAILS) {
-            scope.drawOval(hairCol, Offset(cx - size * 0.52f, yPos - size * 0.45f), Size(size * 0.22f, size * 0.56f))
-            scope.drawOval(hairCol, Offset(cx + size * 0.30f, yPos - size * 0.45f), Size(size * 0.22f, size * 0.56f))
-        }
-
+        // Cloak with spring angle
         val cloakShift = sin(cloakAngle) * size * 0.45f
         val cloakPath = Path().apply {
             moveTo(cx - facing * size * 0.1f, yPos - size * 0.1f)
-            lineTo(cx - facing * (size * 0.68f + abs(cloakShift)), yPos + size * 0.48f)
-            lineTo(cx + facing * size * 0.18f, yPos + size * 0.42f)
+            lineTo(cx - facing * (size * 0.65f + abs(cloakShift)), yPos + size * 0.48f)
+            lineTo(cx + facing * size * 0.15f, yPos + size * 0.42f)
             close()
         }
         scope.drawPath(cloakPath, cloakCol)
 
-        // 3D-Stack Torso Slices or 2D Torso tailored by DressStyle
+        // 3D-Stack Torso Slices or 2D Torso
         val slices = if (rig3d) 5 else 1
         val yawShift = if (rig3d) sin(yawRad) * 4.5f else 0f
-        val skirtWiden = if (dress == com.example.engine.DressStyle.NOBLE_DRESS || dress == com.example.engine.DressStyle.ARCANE_ROBE) 1.32f else 1.0f
         for (s in 0 until slices) {
             val depth = s - (slices - 1) * 0.5f
             val sx = cx + depth * yawShift * 0.4f
             val sy = yPos - depth * 1.4f
-            val tw = size * 0.64f * torsoWidthFactor * (if (s == 0) skirtWiden else 1f)
-            val th = size * 0.58f * perspectiveHeightFactor
             scope.drawRoundRect(
                 color = if (s == slices - 1) bodyCol else bodyCol.copy(alpha = 0.78f),
-                topLeft = Offset(sx - tw * 0.5f, sy - size * 0.18f),
-                size = Size(tw, th),
-                cornerRadius = CornerRadius(if (dress == com.example.engine.DressStyle.PLATE_ARMOR) 2f else 7f, 7f)
+                topLeft = Offset(sx - size * 0.32f, sy - size * 0.18f),
+                size = Size(size * 0.64f, size * 0.58f),
+                cornerRadius = CornerRadius(6f, 6f)
             )
-        }
-        if (dress == com.example.engine.DressStyle.PLATE_ARMOR) {
-            scope.drawCircle(accentCol, size * 0.14f, Offset(cx - size * 0.36f * torsoWidthFactor, yPos - size * 0.12f))
-            scope.drawCircle(accentCol, size * 0.14f, Offset(cx + size * 0.36f * torsoWidthFactor, yPos - size * 0.12f))
-        } else if (dress == com.example.engine.DressStyle.KIMONO_QIPAO) {
-            scope.drawRect(accentCol, Offset(cx - size * 0.24f, yPos + size * 0.04f), Size(size * 0.48f, size * 0.10f))
         }
 
         // Head
-        val headScale = if (resolvedStyle.id == ArtStyleId.CHIBI || silhouette == com.example.engine.BodySilhouette.PETITE_CHIBI) 1.28f else 1f
+        val headScale = if (style.id == ArtStyleId.CHIBI) 1.3f else 1f
         val headR = size * 0.32f * headScale
-        val headCenter = Offset(cx + yawShift * 0.5f, yPos - size * 0.44f)
-        scope.drawCircle(skinCol, headR, headCenter)
+        scope.drawCircle(rimCol, headR, Offset(cx + yawShift * 0.5f, yPos - size * 0.44f))
         if (overrides.outline) {
-            val strokeW = if (resolvedStyle.id == ArtStyleId.CARTOON) overrides.strokeWidth * 1.35f else overrides.strokeWidth
-            scope.drawCircle(Color.Black.copy(alpha = 0.72f), headR, headCenter, style = Stroke(strokeW))
+            scope.drawCircle(Color.Black.copy(alpha = 0.7f), headR, Offset(cx + yawShift * 0.5f, yPos - size * 0.44f), style = Stroke(overrides.strokeWidth))
         }
-
-        // Hair Bangs / Hood / Spikes
-        if (hair == com.example.engine.HairStyle.HOODED) {
-            scope.drawArc(
-                color = cloakCol,
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = true,
-                topLeft = Offset(headCenter.x - headR * 1.12f, headCenter.y - headR * 1.15f),
-                size = Size(headR * 2.24f, headR * 1.5f)
-            )
-        } else {
-            scope.drawArc(
-                color = hairCol,
-                startAngle = 185f,
-                sweepAngle = 170f,
-                useCenter = true,
-                topLeft = Offset(headCenter.x - headR * 1.06f, headCenter.y - headR * 1.08f),
-                size = Size(headR * 2.12f, headR * 1.1f)
-            )
-            if (hair == com.example.engine.HairStyle.SPIKY) {
-                for (i in -1..1) {
-                    scope.drawLine(
-                        color = hairCol,
-                        start = Offset(headCenter.x + i * headR * 0.45f, headCenter.y - headR * 0.7f),
-                        end = Offset(headCenter.x + i * headR * 0.7f, headCenter.y - headR * 1.45f),
-                        strokeWidth = 3f
-                    )
-                }
-            }
-        }
-
-        // Expressive Eyes with Catchlight
-        val eyeCenter = Offset(headCenter.x + facing * headR * 0.34f, headCenter.y + headR * 0.06f)
+        // Visor / Eyes
         scope.drawCircle(
             color = if (pose == CharacterAnimState.HURT) Color(0xFFF43F5E) else accentCol,
-            radius = headR * 0.24f,
-            center = eyeCenter
+            radius = headR * 0.25f,
+            center = Offset(cx + facing * headR * 0.36f + yawShift * 0.5f, yPos - size * 0.44f)
         )
-        scope.drawCircle(Color.White, headR * 0.08f, Offset(eyeCenter.x - headR * 0.06f, eyeCenter.y - headR * 0.06f))
 
-        // Weapon & Skill Movement VFX
+        // Lantern Weapon / Attack Arc
         val atkDeg = if (pose == CharacterAnimState.ATTACK) facing * 58f else facing * 12f
         scope.rotate(degrees = atkDeg, pivot = Offset(cx + facing * size * 0.24f, yPos)) {
             scope.drawRoundRect(
                 color = accentCol,
                 topLeft = Offset(cx + facing * size * 0.22f, yPos - size * 0.42f),
-                size = Size(if (skill == com.example.engine.SkillMovement.HEAVY_VANGUARD) 7f else 5f, size * 0.64f),
+                size = Size(5f, size * 0.62f),
                 cornerRadius = CornerRadius(3f, 3f)
             )
-            if (skill == com.example.engine.SkillMovement.ARCANE_CASTER) {
-                scope.drawCircle(accentCol, size * 0.14f, Offset(cx + facing * size * 0.28f, yPos - size * 0.46f))
-            }
-        }
-        if (skill == com.example.engine.SkillMovement.SUMMONER_TACTICIAN) {
-            scope.drawCircle(accentCol.copy(alpha = 0.7f), size * 0.14f, Offset(cx - facing * size * 0.55f, yPos - size * 0.65f))
         }
         if (pose == CharacterAnimState.ATTACK) {
             scope.drawArc(
