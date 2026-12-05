@@ -107,6 +107,17 @@ class BoundedAssetStreamingWorkerPool(
         } catch (failure: Exception) {
             if (failure is InterruptedException) Thread.currentThread().interrupt()
             error = (failure.message ?: "Asset read failed.").take(256)
+        } catch (fatal: Throwable) {
+            // Errors such as OutOfMemoryError must not strand an active byte
+            // reservation or a token forever. Do only bounded, allocation-free
+            // bookkeeping here, then preserve the fatal failure for diagnostics.
+            synchronized(this) {
+                if (tokens[request.key] === token) {
+                    tokens.remove(request.key)
+                    queue.cancel(request.key)
+                }
+            }
+            throw fatal
         }
 
         val shouldDeliver = synchronized(this) {
