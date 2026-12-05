@@ -19,8 +19,8 @@
 
 Before cleanup, the recursive main tree contained 2,015 entries and 167,559,332 bytes of tracked blobs.
 After the initial archive retirement, it contained 347 entries and 26,979,819 bytes.
-After follow-up cleanup, it contained 333 entries and 26,911,034 bytes.
-The active tree therefore dropped by 140,648,298 bytes (about 83.9%) relative to the original tracked-blob total.
+After follow-up cleanup and orphaned export retirement, it contained 332 entries and 9,595,928 bytes.
+The active tree therefore dropped by 157,963,404 bytes (about 94.3%) relative to the original tracked-blob total.
 
 This is a working-tree/tree-size reduction, not a Git object database reduction. Because history was intentionally preserved, old blobs remain reachable through historical commits and backup branches; repository storage and clone size will not fall by the same amount until history is rewritten and garbage-collected.
 
