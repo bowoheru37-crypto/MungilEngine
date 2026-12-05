@@ -75,7 +75,8 @@ test('auto-rigs a clean static humanoid mesh with bounded nearest-segment weight
   assert.equal(rigged.report.maxInfluencesPerVertex, 4);
   rigged.dispose();
   source.geometry.dispose();
-  (source.material as THREE.Material).dispose();
+  const sourceMaterials = Array.isArray(source.material) ? source.material : [source.material];
+  sourceMaterials.forEach((material) => material.dispose());
   sourceAsset.dispose();
 });
 
