@@ -164,3 +164,167 @@ MungilStatus mungil_aabb3_overlaps(const MungilAabb3 *a,const MungilAabb3 *b,uin
                    a->min.z<b->max.z&&a->max.z>b->min.z);
     return MUNGIL_OK;
 }
+
+
+/* RUN106: bounded, allocation-free geometry queries. */
+static int finite_ray3(const MungilRay3 *ray) {
+    return ray && finite3(&ray->origin) && finite3(&ray->direction) &&
+           (ray->direction.x != 0.0f || ray->direction.y != 0.0f || ray->direction.z != 0.0f);
+}
+
+MungilStatus mungil_ray3_intersect_aabb(
+    const MungilRay3 *ray, const MungilAabb3 *bounds, uint8_t *out_hit, float *out_distance
+) {
+    double t_min = 0.0, t_max = DBL_MAX;
+    const double origin[3] = {ray ? ray->origin.x : 0.0, ray ? ray->origin.y : 0.0, ray ? ray->origin.z : 0.0};
+    const double direction[3] = {ray ? ray->direction.x : 0.0, ray ? ray->direction.y : 0.0, ray ? ray->direction.z : 0.0};
+    const double lower[3] = {bounds ? bounds->min.x : 0.0, bounds ? bounds->min.y : 0.0, bounds ? bounds->min.z : 0.0};
+    const double upper[3] = {bounds ? bounds->max.x : 0.0, bounds ? bounds->max.y : 0.0, bounds ? bounds->max.z : 0.0};
+    unsigned axis;
+    uint8_t hit;
+    float distance = 0.0f;
+    MungilStatus status;
+
+    if (!ray || !bounds || !out_hit || !out_distance) return MUNGIL_ERR_ARGUMENT;
+    if (!finite_ray3(ray)) return MUNGIL_ERR_RANGE;
+    status = mungil_aabb3_validate(bounds);
+    if (status != MUNGIL_OK) return status;
+
+    for (axis = 0u; axis < 3u; ++axis) {
+        if (direction[axis] == 0.0) {
+            if (origin[axis] < lower[axis] || origin[axis] > upper[axis]) {
+                t_min = DBL_MAX;
+                break;
+            }
+        } else {
+            double t1 = (lower[axis] - origin[axis]) / direction[axis];
+            double t2 = (upper[axis] - origin[axis]) / direction[axis];
+            double swap;
+            if (t1 > t2) { swap = t1; t1 = t2; t2 = swap; }
+            if (t1 > t_min) t_min = t1;
+            if (t2 < t_max) t_max = t2;
+            if (t_min > t_max) { t_min = DBL_MAX; break; }
+        }
+    }
+    hit = (uint8_t)(t_min != DBL_MAX && t_max >= 0.0);
+    if (hit && !to_float(t_min, &distance)) return MUNGIL_ERR_RANGE;
+    *out_hit = hit;
+    *out_distance = hit ? distance : 0.0f;
+    return MUNGIL_OK;
+}
+
+MungilStatus mungil_ray3_intersect_triangle(
+    const MungilRay3 *ray, const MungilVec3 *a, const MungilVec3 *b, const MungilVec3 *c,
+    uint8_t *out_hit, float *out_distance, float *out_u, float *out_v
+) {
+    double e1[3], e2[3], p[3], q[3], tvec[3];
+    double determinant, inverse, u, v, t;
+    double dx, dy, dz;
+    float distance_f, u_f, v_f;
+    unsigned i;
+    if (!ray || !a || !b || !c || !out_hit || !out_distance || !out_u || !out_v)
+        return MUNGIL_ERR_ARGUMENT;
+    if (!finite_ray3(ray) || !finite3(a) || !finite3(b) || !finite3(c)) return MUNGIL_ERR_RANGE;
+
+    e1[0]=(double)b->x-a->x; e1[1]=(double)b->y-a->y; e1[2]=(double)b->z-a->z;
+    e2[0]=(double)c->x-a->x; e2[1]=(double)c->y-a->y; e2[2]=(double)c->z-a->z;
+    dx=ray->direction.x; dy=ray->direction.y; dz=ray->direction.z;
+    p[0]=dy*e2[2]-dz*e2[1]; p[1]=dz*e2[0]-dx*e2[2]; p[2]=dx*e2[1]-dy*e2[0];
+    determinant=e1[0]*p[0]+e1[1]*p[1]+e1[2]*p[2];
+    if (!isfinite(determinant)) return MUNGIL_ERR_RANGE;
+    if (determinant == 0.0) {
+        *out_hit=0u; *out_distance=0.0f; *out_u=0.0f; *out_v=0.0f;
+        return MUNGIL_OK;
+    }
+    inverse=1.0/determinant;
+    tvec[0]=(double)ray->origin.x-a->x;
+    tvec[1]=(double)ray->origin.y-a->y;
+    tvec[2]=(double)ray->origin.z-a->z;
+    u=(tvec[0]*p[0]+tvec[1]*p[1]+tvec[2]*p[2])*inverse;
+    q[0]=tvec[1]*e1[2]-tvec[2]*e1[1];
+    q[1]=tvec[2]*e1[0]-tvec[0]*e1[2];
+    q[2]=tvec[0]*e1[1]-tvec[1]*e1[0];
+    v=(dx*q[0]+dy*q[1]+dz*q[2])*inverse;
+    t=(e2[0]*q[0]+e2[1]*q[1]+e2[2]*q[2])*inverse;
+    if (!isfinite(u) || !isfinite(v) || !isfinite(t)) return MUNGIL_ERR_RANGE;
+    if (u < 0.0 || v < 0.0 || u+v > 1.0 || t < 0.0) {
+        *out_hit=0u; *out_distance=0.0f; *out_u=0.0f; *out_v=0.0f;
+        return MUNGIL_OK;
+    }
+    if (!to_float(t,&distance_f) || !to_float(u,&u_f) || !to_float(v,&v_f))
+        return MUNGIL_ERR_RANGE;
+    for (i=0u;i<3u;++i) { (void)i; }
+    *out_hit=1u; *out_distance=distance_f; *out_u=u_f; *out_v=v_f;
+    return MUNGIL_OK;
+}
+
+static MungilStatus normalize_plane(double a, double b, double c, double d, MungilPlane3 *out) {
+    double magnitude = fmax(fabs(a), fmax(fabs(b), fabs(c)));
+    double x, y, z, length;
+    MungilPlane3 result;
+    if (!isfinite(a) || !isfinite(b) || !isfinite(c) || !isfinite(d) || magnitude == 0.0)
+        return MUNGIL_ERR_RANGE;
+    x=a/magnitude; y=b/magnitude; z=c/magnitude;
+    length=sqrt(x*x+y*y+z*z);
+    if (!isfinite(length) || length == 0.0) return MUNGIL_ERR_RANGE;
+    if (!to_float(x/length,&result.normal.x) ||
+        !to_float(y/length,&result.normal.y) ||
+        !to_float(z/length,&result.normal.z) ||
+        !to_float((d/magnitude)/length,&result.d)) return MUNGIL_ERR_RANGE;
+    *out=result;
+    return MUNGIL_OK;
+}
+
+MungilStatus mungil_frustum3_from_matrix(const MungilMat4 *matrix, MungilFrustum3 *out_frustum) {
+    MungilFrustum3 result;
+    double rows[4][4];
+    MungilStatus status;
+    unsigned row,col;
+    if (!matrix || !out_frustum) return MUNGIL_ERR_ARGUMENT;
+    for (row=0u;row<4u;++row) for (col=0u;col<4u;++col) {
+        float value=matrix->m[col*4u+row];
+        if (!isfinite(value)) return MUNGIL_ERR_RANGE;
+        rows[row][col]=value;
+    }
+#define MUNGIL_EXTRACT_PLANE(index, sign, axis) \
+    status=normalize_plane(rows[3][0]+(sign)*rows[axis][0], rows[3][1]+(sign)*rows[axis][1], \
+                           rows[3][2]+(sign)*rows[axis][2], rows[3][3]+(sign)*rows[axis][3], \
+                           &result.planes[index]); \
+    if (status != MUNGIL_OK) return status
+    MUNGIL_EXTRACT_PLANE(MUNGIL_FRUSTUM_LEFT, 1.0, 0u);
+    MUNGIL_EXTRACT_PLANE(MUNGIL_FRUSTUM_RIGHT, -1.0, 0u);
+    MUNGIL_EXTRACT_PLANE(MUNGIL_FRUSTUM_BOTTOM, 1.0, 1u);
+    MUNGIL_EXTRACT_PLANE(MUNGIL_FRUSTUM_TOP, -1.0, 1u);
+    MUNGIL_EXTRACT_PLANE(MUNGIL_FRUSTUM_NEAR, 1.0, 2u);
+    MUNGIL_EXTRACT_PLANE(MUNGIL_FRUSTUM_FAR, -1.0, 2u);
+#undef MUNGIL_EXTRACT_PLANE
+    *out_frustum=result;
+    return MUNGIL_OK;
+}
+
+MungilStatus mungil_frustum3_intersects_aabb(
+    const MungilFrustum3 *frustum, const MungilAabb3 *bounds, uint8_t *out_intersects
+) {
+    unsigned i;
+    MungilStatus status;
+    uint8_t intersects=1u;
+    if (!frustum || !bounds || !out_intersects) return MUNGIL_ERR_ARGUMENT;
+    status=mungil_aabb3_validate(bounds);
+    if (status != MUNGIL_OK) return status;
+    for (i=0u;i<6u;++i) {
+        const MungilPlane3 *plane=&frustum->planes[i];
+        MungilVec3 positive;
+        double distance;
+        if (!finite3(&plane->normal) || !isfinite(plane->d)) return MUNGIL_ERR_RANGE;
+        positive.x=plane->normal.x >= 0.0f ? bounds->max.x : bounds->min.x;
+        positive.y=plane->normal.y >= 0.0f ? bounds->max.y : bounds->min.y;
+        positive.z=plane->normal.z >= 0.0f ? bounds->max.z : bounds->min.z;
+        distance=(double)plane->normal.x*positive.x+
+                 (double)plane->normal.y*positive.y+
+                 (double)plane->normal.z*positive.z+plane->d;
+        if (!isfinite(distance)) return MUNGIL_ERR_RANGE;
+        if (distance < 0.0) { intersects=0u; break; }
+    }
+    *out_intersects=intersects;
+    return MUNGIL_OK;
+}
