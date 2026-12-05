@@ -477,7 +477,7 @@ object SoundEngine {
                 voicePool.releaseVoiceLease(lease)
                 return
             }
-            if (!registerAndPlayTrack(slot, createdTrack)) {
+            if (!registerAndPlayTrack(lease.toInt(), createdTrack)) {
                 track = null
                 voicePool.releaseVoiceLease(lease)
                 return
@@ -532,7 +532,7 @@ object SoundEngine {
                 voicePool.releaseVoiceLease(lease)
                 return
             }
-            if (!registerAndPlayTrack(slot, createdTrack)) {
+            if (!registerAndPlayTrack(lease.toInt(), createdTrack)) {
                 track = null // registerAndPlayTrack releases rejected tracks.
                 voicePool.releaseVoiceLease(lease)
                 return
