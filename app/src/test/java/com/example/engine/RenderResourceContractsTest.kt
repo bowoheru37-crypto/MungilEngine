@@ -84,7 +84,7 @@ class RenderResourceContractsTest {
         assertTrue(registry.markReady(ready, 1, 77))
         assertTrue(registry.queueRelease(ready))
         assertTrue(registry.onContextLost(2))
-        assertEquals(RenderResourceState.RELEASED, registry.state(ready).let { null })
+        assertNull(registry.state(ready))
         assertNull(registry.backendId(ready))
         assertFalse(registry.confirmReleased(ready))
         val replacement = registry.allocate(texture())!!
