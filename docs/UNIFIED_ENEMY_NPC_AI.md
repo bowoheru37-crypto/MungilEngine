@@ -23,6 +23,7 @@ Additional transitions:
 - `chase/alert -> idle` when the target leaves the leash radius.
 - `any living state -> stagger` after validated gameplay damage.
 - `stagger -> chase` after the bounded reaction interval.
+- Low-health swarmer, charger and guard agents can enter `flee`; they resume chasing after HP recovers above the configured threshold. Bosses and companion profiles do not use this retreat rule.
 - `living state -> dead` when HP reaches zero. Death is terminal.
 
 The decision function returns normalized steering, role movement speed, state-transition events, a one-shot strike event, damage and telegraph status. It never mutates the player, scene graph, renderer, or enemy mesh.
@@ -35,7 +36,7 @@ The decision function returns normalized steering, role movement speed, state-tr
 | Charger | Deliberate lunge | Longer tell, faster committed strike, longer recovery |
 | Keeper | Heavy boss pressure | Largest aggro/leash and attack reach, slow tell, high damage |
 | Guard | General-purpose humanoid NPC | Balanced speed and timing |
-| Companion | Support-oriented NPC profile | Lower damage and shorter cooldown |
+| Companion | Allied combat profile; caller supplies the hostile target | Lower damage; follow/heal behavior is not part of this combat FSM |
 
 Tuning is centralized in `ENEMY_AI_TUNING`; role-specific behavior is not scattered through the viewport.
 
