@@ -8,6 +8,7 @@ The renderer resource registry had four control-plane defects or gaps:
 2. Render-pass validation bounded viewport width and height but did not bound viewport origin plus extent.
 3. A stale asynchronous upload-failure callback could call `markFailed(handle)` after context recovery. Because the handle generation identifies a registry slot rather than a graphics context, the stale callback could incorrectly fail a newly requeued upload.
 4. A resource in `RELEASE_QUEUED` could remain stranded if context loss prevented its backend deletion callback from running.
+5. The registry allocated arrays using caller-supplied capacity before validating the 1..4096 limit, so invalid/huge capacities could throw the wrong exception or attempt excessive allocation before the guard.
 
 ## Changes
 
@@ -16,7 +17,8 @@ The renderer resource registry had four control-plane defects or gaps:
 - Context loss finalizes `RELEASE_QUEUED` resources: their context-owned backend IDs are invalidated, descriptors are cleared, slot generation advances, and stale handles stop resolving.
 - A later release request against a resource already in `LOST` now finalizes immediately; it cannot wait for a delete callback from a context that no longer exists.
 - Viewport validation checks origin and extent together using subtraction after dimension validation, avoiding integer-addition overflow.
-- Regression tests cover stale failure callbacks, release completion during context loss, release requested after context loss, stale handle invalidation, pending upload recovery, and viewport boundaries.
+- Validate registry capacity before allocating its fixed arrays, so invalid values fail before resource reservation.
+- Regression tests cover stale failure callbacks, release completion during context loss, release requested after context loss, invalid capacities, stale handle invalidation, pending upload recovery, and viewport boundaries.
 
 ## Lifecycle contract
 
