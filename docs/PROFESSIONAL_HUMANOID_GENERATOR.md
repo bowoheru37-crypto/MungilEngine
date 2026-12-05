@@ -4,7 +4,7 @@
 
 This feature generates an actual, editable, rigged humanoid base mesh in the browser, previews its animation, exports a portable GLB 2.0, validates the exported skin and animation contract, and can bind the resulting GLB directly to the 3D Hero or 3D NPC gameplay slot.
 
-The built-in procedural generator is a stylized production base, not a replacement for a human character artist or a learned high-fidelity text-to-3D model. It does not synthesize pore-level skin, production facial blendshapes, groomed hair strands, cloth simulation, hand-authored deformation loops or photoreal texture maps. The UI states this explicitly. A future remote text/image-to-3D provider can be added behind a secure server-side adapter without putting provider credentials in the browser.
+The built-in procedural generator is a stylized production base, not a replacement for a human character artist or a learned high-fidelity text-to-3D model. It also provides a best-effort auto-rig path for a clean, centered, neutral T-pose static biped GLB, using four nearest bone-segment weights. This is a starting rig that must be deformation-reviewed; it does not repair topology or infer arbitrary source poses. It does not synthesize pore-level skin, production facial blendshapes, groomed hair strands, cloth simulation, hand-authored deformation loops or photoreal texture maps. The UI states this explicitly. A future remote text/image-to-3D provider can be added behind a secure server-side adapter without putting provider credentials in the browser.
 
 ## Output contract
 
@@ -15,6 +15,7 @@ The built-in procedural generator is a stylized production base, not a replaceme
 - T-pose rest pose, Y-up, +Z forward, character centered at origin, target height approximately 1.85 units.
 - Deterministic prompt + seed output; seed, art family and quality tier recorded in glTF extras.
 - Mobile, Hero and Cinematic geometry tiers; quality tiers control mesh tessellation and are not claims of photorealistic fidelity.
+- A LOD-set builder emits matched LOD0 (Cinematic), LOD1 (Hero) and LOD2 (Mobile) variants with identical bone names and clip contracts. They are exported as separate GLB files for an engine-side LOD selector.
 - Export gate checks Khronos-compatible GLB structure, skin joint count, inverse bind matrices and animation clip inventory before the file is accepted.
 
 ## Geometry and rigging workflow
@@ -28,6 +29,7 @@ The built-in procedural generator is a stylized production base, not a replaceme
 7. Validate vertex attributes, finite values, weight sums, joint indices, bone names, clip names and triangle bounds.
 8. Export with Three.js GLTFExporter, run glTF preflight, then independently verify that the GLB contains a skin, the expected 29 joints, inverse bind matrices and every required clip.
 9. Bind only after successful validation through the existing Live Asset Bridge; preserve the existing asset binding if generation or export fails.
+10. Optional static-mesh auto-rig: accept a clean neutral T-pose GLB, normalize its bounds, map vertices to the nearest four bone segments, normalize weights and run the same skeleton/clip validation.
 
 ## Device profiles
 
@@ -53,6 +55,7 @@ Godot's SkeletonProfileHumanoid retargeting expects a neutral T-pose, +Z forward
 - Blender Armature modifier — bone-driven mesh deformation: https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/armature.html
 - Blender vertex weights — normalized deform groups and influence weights: https://docs.blender.org/manual/en/latest/modeling/meshes/properties/vertex_groups/vertex_weights.html
 - Blender retopology — deformation-aware edge flow; generic voxel remesh is not final character topology: https://docs.blender.org/manual/en/latest/modeling/meshes/retopology.html
+- Blender skinning and vertex group normalization — weight-based deformation and normalized influence sets: https://docs.blender.org/manual/en/latest/modeling/meshes/properties/vertex_groups/vertex_weights.html
 - Godot 4 retargeting — BoneMap, SkeletonProfileHumanoid, rest pose, T-pose, +Z forward and Y-up: https://docs.godotengine.org/en/latest/tutorials/assets_pipeline/retargeting_3d_skeletons.html
 - Adobe Mixamo FAQ — bipedal humanoid auto-rigging prerequisites and limitations: https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html
 
@@ -66,6 +69,8 @@ Godot's SkeletonProfileHumanoid retargeting expects a neutral T-pose, +Z forward
 | Bind pose | T-pose, Y-up, +Z forward, centered origin |
 | Animation | All seven required named clips export |
 | GLB | glTF 2.0 binary; self-contained buffers; skin and inverse bind matrices |
-| Runtime | GLTFLoader loads the export and discovers all clips |
+| Runtime | GLTFLoader loads the export, finds 29 skin joints and discovers all clips |
+| Auto-rig | Static neutral humanoid GLB accepted; invalid proportions or missing geometry rejected |
+| LOD | LOD0 triangle count > LOD1 > LOD2; bone maps and animation names remain identical |
 | Gameplay | Existing live asset bridge binds to 3D Hero or 3D NPC only after validation |
 | Failure safety | Failed generation/export never overwrites an existing gameplay slot |
