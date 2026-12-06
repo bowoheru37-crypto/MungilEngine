@@ -549,7 +549,7 @@ export async function analyzeIso9660(blob: Blob): Promise<Iso9660Report> {
       cursor += recordLength;
       if (identifierBytes.length === 1 && (identifierBytes[0] === 0 || identifierBytes[0] === 1)) continue;
       const name = decodeIsoIdentifier(identifierBytes);
-      if (!name || name.length > 255 || name.includes('..')) fail('ISO9660_FILE_IDENTIFIER_INVALID');
+      if (!name || name.length > 255 || name === '.' || name === '..') fail('ISO9660_FILE_IDENTIFIER_INVALID');
       const isDirectory = (view.getUint8(25) & 0x02) !== 0;
       const multiExtent = (view.getUint8(25) & 0x80) !== 0;
       const extentLba = readBothEndian32(view, 2, 'ISO9660_FILE_EXTENT_MISMATCH');
@@ -634,6 +634,8 @@ export async function extractIso9660Files(
     if (signal?.aborted) fail('ISO9660_EXTRACTION_CANCELLED');
     const entry = entries.get(path);
     if (!entry || entry.isDirectory || entry.multiExtent) fail('ISO9660_EXTRACTION_UNSUPPORTED_ENTRY');
+    const safePath = sanitizeAssetPath('iso/' + entry.path);
+    if (!safePath.valid || safePath.normalized !== 'iso/' + entry.path) fail('ISO9660_EXTRACTION_PATH_UNSAFE');
     if (!Number.isSafeInteger(entry.byteOffset) || !Number.isSafeInteger(entry.byteLength) ||
         entry.byteOffset < 0 || entry.byteLength < 0 || entry.byteOffset + entry.byteLength > blob.size) {
       fail('ISO9660_EXTRACTION_RANGE_INVALID');
@@ -644,7 +646,7 @@ export async function extractIso9660Files(
     const bytes = new Uint8Array(await blob.slice(entry.byteOffset, entry.byteOffset + entry.byteLength).arrayBuffer());
     if (signal?.aborted) fail('ISO9660_EXTRACTION_CANCELLED');
     if (bytes.byteLength !== entry.byteLength) fail('ISO9660_EXTRACTION_READ_TRUNCATED');
-    output.push({ path: 'iso/' + path, bytes, crc32: crc32(bytes) });
+    output.push({ path: safePath.normalized, bytes, crc32: crc32(bytes) });
   }
   return output;
 }
