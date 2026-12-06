@@ -62,7 +62,7 @@ const CHARACTER_TERMS: LexiconEntry[] = [
 const GENRE_TERMS: LexiconEntry[] = [
   { id: 'action_rpg', label: 'Action RPG', terms: ['action rpg', 'rpg', 'role playing'] },
   { id: 'platformer', label: 'Platformer', terms: ['platformer', 'platform'] },
-  { id: 'shooter', label: 'Shooter', terms: ['shooter', 'fps', 'tps', 'tembak'] },
+  { id: 'shooter', label: 'Shooter', terms: ['shooter', 'first-person shooter', 'first person shooter', 'third-person shooter', 'third person shooter', 'tembak'] },
   { id: 'strategy', label: 'Strategy', terms: ['strategy', 'strategi', 'tactical', 'taktik'] },
   { id: 'simulation', label: 'Simulation', terms: ['simulation', 'simulasi', 'sandbox', 'management'] },
   { id: 'horror', label: 'Horror', terms: ['horror', 'horor', 'survival horror'] },
