@@ -12,9 +12,8 @@ test('JSON-RPC rejects malformed envelopes and invalid identifiers', () => {
   assert.equal((invalidVersion as { error: { code: number } }).error.code, -32600);
   const invalidId = handleMcpJsonRpc({ jsonrpc: '2.0', id: Number.NaN, method: 'ping' });
   assert.equal((invalidId as { error: { code: number } }).error.code, -32600);
-  assert.deepEqual(handleMcpJsonRpc({ jsonrpc: '2.0', id: null, method: 'ping' }), {
-    jsonrpc: '2.0', id: null, result: {},
-  });
+  const nullId = handleMcpJsonRpc({ jsonrpc: '2.0', id: null, method: 'ping' });
+  assert.equal((nullId as { error: { code: number } }).error.code, -32600);
   const invalidMethod = handleMcpJsonRpc({ jsonrpc: '2.0', id: 1, method: '' });
   assert.equal((invalidMethod as { error: { code: number } }).error.code, -32600);
 });
