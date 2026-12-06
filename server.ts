@@ -9,6 +9,7 @@ import {
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
   trimOldestEntriesBeforeInsert,
+  validateGenerationPrompt,
 } from './src/engine/serverSafety';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -83,15 +84,12 @@ async function startServer() {
 
   app.post('/v1/generations', async (req: Request, res: Response) => {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
-    const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-    if (!rawPrompt) {
-      res.status(400).json({ error: 'Prompt is required.' });
+    const promptValidation = validateGenerationPrompt(body.prompt);
+    if (!promptValidation.ok) {
+      res.status(promptValidation.status).json({ error: promptValidation.error });
       return;
     }
-    if (rawPrompt.length > MAX_GENERATION_PROMPT_CHARS) {
-      res.status(413).json({ error: `Prompt exceeds the ${MAX_GENERATION_PROMPT_CHARS}-character limit.` });
-      return;
-    }
+    const rawPrompt = promptValidation.prompt;
 
     const kindRaw = typeof body.kind === 'string' ? body.kind : 'sprite';
     const kind: GenerationJobRecord['kind'] =
