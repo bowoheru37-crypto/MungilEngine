@@ -26,11 +26,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language:
-          - actions
-          - cpp
-          - java-kotlin
-          - javascript-typescript
+        include:
+          - language: actions
+            build-mode: none
+          - language: cpp
+            build-mode: autobuild
+          - language: java-kotlin
+            build-mode: autobuild
+          - language: javascript-typescript
+            build-mode: none
 
     steps:
       - name: Checkout
@@ -40,7 +44,7 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          build-mode: autobuild
+          build-mode: ${{ matrix.build-mode }}
 
       - name: Set up JDK 17 for Android analysis
         if: matrix.language == 'java-kotlin'
@@ -48,9 +52,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v4
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
