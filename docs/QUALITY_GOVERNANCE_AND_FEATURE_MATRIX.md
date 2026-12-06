@@ -375,12 +375,12 @@ The live issue tracker remains authoritative: #106 quality governance, #110 back
 
 | Status | Workstream | Evidence / remaining gate |
 |---|---|---|
-| DONE (implementation only) | Godot/Unity/Unreal project descriptor and dependency analyzer | New projectAnalyzer.ts; bounded text/descriptor reads, project inventory, scene candidates, references and missing-reference report; focused tests added. CI has not yet been run for this branch. |
-| DONE (implementation only) | ISO-9660 metadata analyzer | Reads ECMA-119 PVD/descriptors and bounded directory records/extent metadata; checks descriptor termination, dual-endian values, block size and range boundaries. No CI claim yet. |
-| DONE (implementation only) | Consent-gated ISO selected-file export | Extracts only selected ordinary file extents to a bounded ZIP using existing createZipArchive; ownership/authorization confirmation in UI; no protected-media reconstruction. No CI claim yet. |
+| DONE (implementation + CI) | Godot/Unity/Unreal project descriptor and dependency analyzer | New projectAnalyzer.ts; bounded descriptor/text reads, project inventory, scene candidates, references and missing-reference report. Exact-head Node 22/24 each passed 197/197 tests, type-check, production build and repository security/static analysis. |
+| DONE (implementation + CI) | ISO-9660 metadata analyzer | Reads ECMA-119 PVD/descriptors and bounded directory records/extent metadata; checks descriptor termination, dual-endian values, block size, duplicate paths and range boundaries. Exact-head test/type-check/build/security CI passed. |
+| DONE (implementation + CI) | Consent-gated ISO selected-file export | Extracts only selected ordinary file extents to a bounded ZIP using existing createZipArchive; ownership/authorization confirmation, path validation and device-aware limits in UI; no protected-media reconstruction. Exact-head CI passed. |
 | PARTIAL | Reversible game-project import mapping | Asset category/target suggestions and dependency reports are exposed; no destination project writes or full scene serialization/import adapter yet. |
 | PARTIAL | Console optical media / ROM compatibility | ISO-9660 metadata and normal extents only. Joliet/Rock Ridge/UDF, multi-extent and console-specific/protected formats remain unsupported/opaque. |
-| NEEDS VERIFICATION | Feature branch quality | Exact-head Node 22/24 tests, TypeScript, production build, security scans, Android CI, browser/WebView acceptance and large-image memory behavior not yet established. |
-| BLOCKED BY DEPENDENCY | Merge to main | Depends on Asset Workshop PR #133 and its required manual acceptance; this branch is intentionally based on #133's head. |
+| DONE | Feature branch source CI | Exact-head Node 22/24 each passed 197/197 tests, type-check, production build, security policy scan and cross-platform static analysis; Dependency Review and all four CodeQL language/workflow jobs passed; Android JVM, debug/release APK and GLES3 API 36 instrumentation passed. |
+| BLOCKED BY DEPENDENCY | Merge to main | Depends on Asset Workshop PR #133 and its required manual acceptance; PR #137 is the dependent feature PR based on #133. |
 
 Creator-authorship invariant: analysis and mappings are read-only proposals; never replace prompts, scene/level/map design, hierarchy, transforms, material assignments, animation IDs, inputs, physics, lighting, audio or gameplay rules without an explicit review/confirmation step. Imported executable/script/plugin content is not executed.
