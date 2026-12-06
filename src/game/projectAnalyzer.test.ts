@@ -177,3 +177,15 @@ test('ISO directory and file extents cannot point into volume descriptor sectors
   writeBoth32(pvd, 156 + 2, 17);
   await assert.rejects(analyzeIso9660(new Blob([malformed])), /ISO9660_DIRECTORY_OVERLAPS_VOLUME_DESCRIPTORS/);
 });
+
+
+test('ISO selected extraction rejects a tampered traversal path in an untrusted report', async () => {
+  const blob = makeIso();
+  const report = await analyzeIso9660(blob);
+  const source = report.files.find((entry) => entry.path === 'README.TXT')!;
+  const forged = { ...report, files: [{ ...source, path: '../escape.txt' }] };
+  await assert.rejects(
+    extractIso9660Files(blob, forged, ['../escape.txt']),
+    /ISO9660_EXTRACTION_PATH_UNSAFE/
+  );
+});
