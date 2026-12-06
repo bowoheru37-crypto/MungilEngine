@@ -262,7 +262,7 @@ function sha256Digest(value: string): Buffer {
  * Local development remains zero-config; never expose this server token in browser bundles.
  */
 export function isProductionApiTokenConfigured(expectedToken: string | undefined, nodeEnv: string | undefined): boolean {
-  if (nodeEnv !== 'production') return true;
+  if (nodeEnv === 'development' || nodeEnv === 'test') return true;
   if (typeof expectedToken !== 'string') return false;
   const token = expectedToken.trim();
   const tokenBytes = Buffer.byteLength(token, 'utf8');
