@@ -1,5 +1,5 @@
 import wabtFactory from 'wabt';
-import { inspectWasmSections, MAX_WASM_MODULE_BYTES } from '../engine/wasm/moduleInspector';
+import { inspectWasmImportsExports, inspectWasmSections, MAX_WASM_MODULE_BYTES } from '../engine/wasm/moduleInspector';
 import { validateWatSource } from '../engine/wasm/compilerLimits';
 
 interface CompileRequest {
@@ -40,14 +40,17 @@ workerScope.addEventListener('message', (event) => {
       }
 
       const bytes = output.buffer.slice();
+      const validationBytes = new Uint8Array(bytes.byteLength);
+      validationBytes.set(bytes);
+      if (!WebAssembly.validate(validationBytes.buffer)) throw new Error('WASM_OUTPUT_INVALID');
       const sections = inspectWasmSections(bytes);
-      const compiled = await WebAssembly.compile(bytes);
+      const metadata = inspectWasmImportsExports(bytes);
       const transferBuffer = bytes.buffer as ArrayBuffer;
       workerScope.postMessage({
         ok: true,
         buffer: transferBuffer,
-        imports: WebAssembly.Module.imports(compiled).map((item) => item.module + '.' + item.name + ' (' + item.kind + ')'),
-        exports: WebAssembly.Module.exports(compiled).map((item) => item.name + ' (' + item.kind + ')'),
+        imports: metadata.imports,
+        exports: metadata.exports,
         sections,
         log: output.log,
       }, [transferBuffer]);
