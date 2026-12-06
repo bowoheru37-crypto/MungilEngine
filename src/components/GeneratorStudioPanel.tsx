@@ -15,6 +15,7 @@ import {
   type ImageForgeEditOp,
 } from '../engine/imageForge';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio';
+import { analyzeConceptPrompt } from '../engine/conceptIntelligence';
 import type {
   ArtStyle,
   ArtStyleId,
@@ -108,6 +109,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const descriptivePrompt = useMemo(() => {
     return buildDescriptivePromptFromContext(prompt, context);
   }, [prompt, context]);
+
+  const conceptAnalysis = useMemo(() => analyzeConceptPrompt(prompt), [prompt]);
 
   // Draw crisp pixel-art RGBA buffer onto preview canvas
   useEffect(() => {
@@ -371,6 +374,26 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="rounded-xl bg-[#080c14] border border-cyan-900/60 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] uppercase tracking-wider text-cyan-300">Concept Intelligence · {conceptAnalysis.intent}</div>
+              <div className="text-[11px] font-mono text-slate-400">Quality {conceptAnalysis.qualityScore}/100</div>
+            </div>
+            <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-full bg-cyan-400" style={{ width: `${conceptAnalysis.qualityScore}%` }} />
+            </div>
+            {conceptAnalysis.conflicts.length > 0 && (
+              <ul className="list-disc pl-4 text-xs text-rose-300">{conceptAnalysis.conflicts.map((item) => <li key={item}>{item}</li>)}</ul>
+            )}
+            {conceptAnalysis.ambiguities.length > 0 && (
+              <ul className="list-disc pl-4 text-xs text-amber-300">{conceptAnalysis.ambiguities.map((item) => <li key={item}>{item}</li>)}</ul>
+            )}
+            {conceptAnalysis.missingInformation.length > 0 && (
+              <div className="text-xs text-slate-400">Belum ditentukan: {conceptAnalysis.missingInformation.join(' · ')}</div>
+            )}
+            <div className="text-[10px] font-mono text-slate-500">Deterministic offline analysis · {conceptAnalysis.checksum}</div>
           </div>
 
           <div className="rounded-xl bg-[#080c14] border border-slate-800 p-3">

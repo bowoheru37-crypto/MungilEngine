@@ -217,3 +217,19 @@ Every stage must record actual implementation paths, tests, benchmark environmen
 ## 10. RUN79 — Renderer resource contracts and render-pass foundation
 
 RUN79 resource contracts are implemented and merged; the current state and acceptance gaps are recorded in [RUN79_RENDERER_RESOURCE_CONTRACTS.md](RUN79_RENDERER_RESOURCE_CONTRACTS.md). RUN80 is an integrated but partial GLES3 vertical slice: Compose gameplay snapshot publishing, EGL lifecycle recovery, indexed primitive draws and emulator instrumentation are connected. It must not be called production-complete until supported asset layouts, texture-backed materials, physical-device visual/performance evidence and fallback parity are verified.
+
+## 11. P9 — Unified Game / Character Concept Intelligence
+
+The staged implementation and acceptance criteria are maintained in [P9_UNIFIED_CONCEPT_INTELLIGENCE.md](P9_UNIFIED_CONCEPT_INTELLIGENCE.md). P9 is part of the official roadmap and must integrate with existing GameSpecV2, GenerationContext, humanoid generation and asset routing rather than duplicate them.
+
+Initial deterministic prompt analysis is implemented on branch `feat/unified-concept-intelligence-p9`; it is not yet a complete semantic/LLM compiler. Preserve the original prompt, report ambiguity and conflicts, and keep optional inference off the runtime critical path.
+
+## 12. Cross-platform single-source policy
+
+- One canonical domain model, versioned contracts, deterministic simulation rules and shared conformance fixtures.
+- One maintained implementation per shared subsystem; avoid parallel Android/Web gameplay logic where a portable implementation is viable.
+- Platform-specific adapters are allowed and required for OS lifecycle, input, graphics/audio contexts, storage, networking, permissions and console SDKs.
+- TypeScript/React remains the current Web/Studio UI; Kotlin remains the Android host until a staged migration has proven compatibility; portable C99 is the compact runtime candidate and WASM compilation target.
+- Evaluate Kotlin Multiplatform/Compose for incremental shared application logic/UI only after Web stability, bundle size, startup and Android integration are measured. Do not replace the current stack by assumption.
+- SDL3 may be evaluated as a native platform adapter; console support requires vendor SDK/devkit access and cannot be inferred from generic SDL platform listings.
+- Every shared contract must have TypeScript/Kotlin/C99/WASM conformance tests where that target is implemented. A target is not marked supported until build, automated tests and hardware/browser smoke tests pass.
