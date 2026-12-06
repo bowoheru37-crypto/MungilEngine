@@ -146,8 +146,9 @@ function oneOrWarn<T>(
 function buildGenerationContextHints(analysis: ConceptAnalysis, warnings: string[]): Partial<GenerationContext> {
   const hints: Partial<GenerationContext> = {};
   const dimensions = unique(analysis.constraints.dimensions);
-  if (dimensions.length === 1 && (dimensions[0] === '2D' || dimensions[0] === '2.5D' || dimensions[0] === '3D')) {
-    hints.DimensionMode = dimensions[0];
+  const dimension = dimensions[0];
+  if (dimensions.length === 1 && (dimension === '2D' || dimension === '2.5D' || dimension === '3D')) {
+    hints.DimensionMode = dimension;
   } else if (dimensions.length > 1) {
     warnings.push('Dimension hints conflict; the existing GenerationContext dimension was preserved.');
   }
