@@ -305,3 +305,28 @@ This section is the latest verified status snapshot and supersedes earlier track
 - Android Network Security Configuration: https://developer.android.com/privacy-and-security/security-config
 - GitHub Actions secure use: https://docs.github.com/en/actions/reference/security/secure-use
 - SLSA v1.2: https://slsa.dev/spec/v1.2/
+
+
+## 13. Endpoint concurrency and request parsing hardening — 6 December 2026
+
+### Implemented on branch `fix/backend-inflight-resource-guards`
+
+- [x] Add process-local in-flight gates before JSON parsing for MCP, generation, guide and image route groups.
+- [x] Bound concurrent generation requests to 2, guide to 4, image to 4 and MCP to 8 per Node process.
+- [x] Release concurrency permits on response finish or close, with idempotent release.
+- [x] Return stable HTTP 503 with Retry-After when an endpoint gate is saturated.
+- [x] Reject compressed bodies on bounded JSON routes to avoid accepting compressed request expansion at this boundary.
+- [x] Normalize malformed JSON and oversized-body errors to stable JSON 400/413 responses without echoing parser internals.
+- [x] Add tests for saturation, recovery, idempotent release and configured endpoint budgets.
+
+### Scope and residual risk
+
+These gates are per Node.js process only. They do not coordinate across multiple workers, containers or regions, and they are not a substitute for edge/WAF rate limiting, authenticated per-user quotas, network flood mitigation or provider spending caps. The limits are conservative initial values and must be load-tested against expected production traffic before release. A client that disconnects after an upstream provider call starts may still leave that provider operation running unless the provider SDK supports cancellation; this change does not claim upstream cancellation.
+
+### Acceptance before merge
+
+- Exact-head Web Node 22/24, Android, instrumentation, CodeQL and Dependency Review checks pass.
+- No regressions in existing clients or API response contracts.
+- Verify 400/413/415/503 behavior with deployment integration tests.
+- Load test single-process saturation and multi-instance gateway enforcement separately.
+- Keep Issue #110 open until shared deployment-level authentication, rate limits, concurrency quotas, request deadlines, spend controls and TLS are verified.
