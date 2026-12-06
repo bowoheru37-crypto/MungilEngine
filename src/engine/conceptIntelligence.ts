@@ -153,13 +153,29 @@ function scoreCompleteness(input: {
  * Deterministic, offline-first prompt analysis. This is a transparent heuristic compiler,
  * not an LLM: it never invents missing facts and reports uncertainty explicitly.
  */
+function exceedsCodePointLimit(value: string, maxCodePoints: number): boolean {
+  let count = 0;
+  for (const _codePoint of value) {
+    count += 1;
+    if (count > maxCodePoints) return true;
+  }
+  return false;
+}
+
 function truncateCodePoints(value: string, maxCodePoints: number): string {
-  return Array.from(value).slice(0, maxCodePoints).join('');
+  let result = '';
+  let count = 0;
+  for (const codePoint of value) {
+    if (count >= maxCodePoints) break;
+    result += codePoint;
+    count += 1;
+  }
+  return result;
 }
 
 export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
   const input = typeof rawPrompt === 'string' ? rawPrompt : '';
-  const sourceTruncated = Array.from(input).length > MAX_CONCEPT_PROMPT_LENGTH;
+  const sourceTruncated = exceedsCodePointLimit(input, MAX_CONCEPT_PROMPT_LENGTH);
   const sourcePrompt = truncateCodePoints(input, MAX_CONCEPT_PROMPT_LENGTH);
   const normalizedPrompt = sourcePrompt.normalize('NFKC').trim().replace(/\s+/g, ' ');
   const boundedPrompt = truncateCodePoints(normalizedPrompt, MAX_CONCEPT_PROMPT_LENGTH);
