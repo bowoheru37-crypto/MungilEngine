@@ -77,4 +77,16 @@ class GameSimulationEnemyAiIntegrationTest {
         assertEquals(first.enemies.map { it.x }, second.enemies.map { it.x })
         assertEquals(first.enemies.map { it.hp }, second.enemies.map { it.hp })
     }
+
+    @Test
+    fun lumaUsesNpcUtilityBrainToHealAPlayerInCriticalNeed() {
+        val world = GameSimulation.createLevelWorld(1)
+        world.player.hp = 30
+        world.companion.healCooldown = 0f
+        val input = GameSimulation.stepAi15Hz(world, AiPlayMode.COOP, 0.1f)
+        assertEquals(null, input)
+        assertEquals(45, world.player.hp)
+        assertEquals("Luma Auto-Heal (+15 HP)", world.companion.lastActionText)
+        assertEquals(NpcAction3D.HELP, world.companionAiAgent.currentIntent()?.action)
+    }
 }
