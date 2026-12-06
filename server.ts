@@ -15,6 +15,7 @@ import {
   validateMcpProtocolHeader,
 } from './src/engine/mcpHttpSecurity';
 import { stripUnsafeKeysDeep } from './src/engine/runtime/core';
+import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins';
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
@@ -151,7 +152,7 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-async function startServer() {
+export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -211,8 +212,15 @@ async function startServer() {
     next();
   };
 
+  const mcpAllowedOrigins = buildDeploymentOriginAllowList([
+    ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
+    process.env.PUBLIC_APP_ORIGIN,
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+  ]);
+
   app.use('/api/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
-    if (!isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
+    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
       res.status(403).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
       return;
     }
@@ -616,8 +624,9 @@ async function startServer() {
   };
   app.use(safeRequestErrorHandler);
 
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
-  if (isProd) {
+  if (options.serveFrontend !== false) {
+    const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
+    if (isProd) {
     // The SPA fallback serves the application shell and must not bypass the
     // same process-local request budget applied to API endpoints.
     app.use(staticAssetRateLimit);
@@ -625,22 +634,30 @@ async function startServer() {
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(DIST_DIR, 'index.html'));
     });
-  } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+    } else {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
   }
 
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = await createApp();
   const host = process.env.HOST?.trim() || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   app.listen(PORT, host, () => {
     console.log(`[Mungil Engine] Server listening on http://${host}:${PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('[Mungil Engine] Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('[Mungil Engine] Failed to start server:', err);
+    process.exit(1);
+  });
+}
