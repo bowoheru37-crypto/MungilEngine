@@ -228,3 +228,18 @@ test('SlidingWindowRateLimiter supports per-key decrement and reset for Store ad
   assert.equal(limiter.check('client-a', 5000).remaining, 1);
   assert.ok(limiter.trackedClients <= 1);
 });
+
+
+test('SlidingWindowRateLimiter rejects new keys when full without evicting active budgets', () => {
+  const limiter = new SlidingWindowRateLimiter({ windowMs: 10_000, maxRequests: 1, maxTrackedClients: 8 });
+  for (let i = 0; i < 8; i += 1) {
+    assert.equal(limiter.check(`client-${i}`, 1000).allowed, true);
+  }
+  const rejectedNew = limiter.check('client-new', 2000);
+  assert.equal(rejectedNew.allowed, false);
+  assert.ok(rejectedNew.retryAfterSec >= 1);
+  assert.equal(limiter.trackedClients, 8);
+  // The original active client's budget remains exhausted; adding unique keys did not evict it.
+  assert.equal(limiter.check('client-0', 3000).allowed, false);
+  assert.equal(limiter.check('client-new', 11_001).allowed, true);
+});
