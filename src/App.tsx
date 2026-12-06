@@ -9,7 +9,8 @@ import { LibraryDashboardPanel } from './components/LibraryDashboardPanel';
 import { SandboxViewport } from './components/SandboxViewport';
 import { assetManager } from './engine/assetManager';
 import type { EngineImportResult } from './engine/projectImporters';
-import { saveProjectDocumentLocal, type MungilProjectDocument } from './engine/runtime/projectDocument';
+import { createProjectDocument, saveProjectDocumentLocal, type MungilProjectDocument } from './engine/runtime/projectDocument';
+import { safeJsonStorageWrite } from './engine/runtime/core';
 import type {
   ArtStyleId,
   GameBlueprint,
@@ -54,6 +55,7 @@ export function App() {
 
   const [entities, setEntities] = useState<SceneEntityNode[]>(() => buildSceneNodesFromWorld(worldRef.current));
   const [selectedEntityId, setSelectedEntityId] = useState<string>('player_bowo');
+  const [activeProjectDoc, setActiveProjectDoc] = useState<MungilProjectDocument | null>(null);
   const [, setHudVersion] = useState(0);
 
   useEffect(() => {
@@ -86,6 +88,16 @@ export function App() {
 
   const handleUpdateEntity = (updated: SceneEntityNode) => {
     setEntities((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    setActiveProjectDoc((current) => {
+      if (!current) return current;
+      const next = createProjectDocument({
+        ...current,
+        updatedAt: new Date().toISOString(),
+        entities: current.entities.map((entity) => entity.id === updated.id ? updated : entity),
+      });
+      safeJsonStorageWrite('mungil_project_' + next.projectId, next);
+      return next;
+    });
     const w = worldRef.current;
     if (updated.id === 'player_bowo') {
       w.player.physics = { ...updated.physics };
@@ -116,6 +128,7 @@ export function App() {
   const handleImportEngineProject = (result: Extract<EngineImportResult, { ok: true }>, switchToPlay = false) => {
     const doc = result.projectDocument;
     saveProjectDocumentLocal(doc);
+    setActiveProjectDoc(doc);
     setGameTitle(doc.title);
     setStyleId(doc.styleId);
     setPreferredDimension(result.preferredDimension);
@@ -197,6 +210,7 @@ export function App() {
 
   const handleOpenLibraryProject = (doc: MungilProjectDocument) => {
     saveProjectDocumentLocal(doc);
+    setActiveProjectDoc(doc);
     setGameTitle(doc.title);
     setStyleId(doc.styleId);
     setPreferredDimension(doc.renderMode === '2D' || doc.renderMode === '3D' ? doc.renderMode : '2.5D');
