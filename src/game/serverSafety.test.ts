@@ -20,6 +20,7 @@ import {
   validateGenerationPrompt,
   validateGuideQuestion,
   validateImageEditOp,
+  isProductionApiTokenConfigured,
 } from '../engine/serverSafety';
 
 test('API body budgets are explicit and ordered by route cost', () => {
@@ -157,3 +158,19 @@ test('route validators reject malformed IDs, unsupported image ops, control char
   assert.equal(headers['X-Frame-Options'], undefined);
 });
 
+
+
+test('production API authentication fails closed without a strong server-only token', () => {
+  assert.equal(isProductionApiTokenConfigured(undefined, 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('', 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('short-token', 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(31), 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(32), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(512), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(513), 'production'), false);
+});
+
+test('local development keeps zero-config API token behavior', () => {
+  assert.equal(isProductionApiTokenConfigured(undefined, 'development'), true);
+  assert.equal(isProductionApiTokenConfigured('', 'test'), true);
+});
