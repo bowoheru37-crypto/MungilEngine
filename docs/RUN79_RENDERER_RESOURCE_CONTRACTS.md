@@ -4,7 +4,7 @@
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Base:** `main` at `c950135135521aacbf1398aa400ab0258e8a9b3d`  
 **Branch:** `feature/run79-renderer-resource-contracts`  
-**Status:** Design/contract stage; implementation and CI evidence are required before merge.
+**Status:** RUN79 contracts and JVM tests are implemented in `main`; RUN80 GLES3 is a connected but partial runtime vertical slice. Emulator instrumentation is now part of Android CI; physical-device profiling and full renderer parity remain open.
 
 ## 1. Objective
 
@@ -15,8 +15,8 @@ Turn the RUN73 backend-neutral submission interface plus RUN78 CPU frustum/AABB 
 - `Renderer3D` has a bounded command queue, copied model matrices, adjacent compatible batching and CPU frustum culling for submissions carrying world-space AABBs.
 - Unbounded legacy submissions remain visible for compatibility.
 - `RenderBackend3D` is a narrow interface and backend implementations are expected to execute on their owning graphics-context thread.
-- There is no verified concrete GLES3/WebGL2 backend, GPU buffer/texture ownership layer, render graph, shader cache, material/PBR system, GPU timer, or device benchmark in RUN78.
-- Android JVM/Debug/Release CI passed on the RUN78 merge commit. The three Vercel status contexts remain blocked by account build-rate limits and are not Android failures.
+- The repository now has a concrete Android GLES3 backend, context-owned buffer/program/texture stores, a runtime lifecycle driver and a Compose gameplay adapter. WebGL2, render graph, shader cache, texture-backed/PBR materials, GPU timer queries and device benchmarks remain incomplete.
+- Android JVM, Debug and optimized Release CI pass on the current mainline. GLES3 EGL/indexed-draw and GLSurfaceView lifecycle instrumentation now run on an API 36 emulator in CI. The three Vercel status contexts may remain blocked by account build-rate limits; they are not Android failures or deployment evidence.
 
 ## 3. Scope and deliverables
 
@@ -52,7 +52,7 @@ Keep existing `Renderer3D` constructors and submit overloads compatible. Do not 
 
 ## 4. Non-goals
 
-- No claim of GLES3, WebGL2, Vulkan or WebGPU implementation.
+- GLES3 is implemented for a bounded Android primitive subset; this is not full visual parity or a claim of WebGL2, Vulkan or WebGPU support.
 - No PBR, shader language/compiler, texture compression/transcoding, GLB runtime, GPU skinning, shadows, post-processing or spatial audio in this stage.
 - No change to save formats or project schema.
 - No new third-party dependency without a measured requirement.
@@ -82,7 +82,7 @@ Keep existing `Renderer3D` constructors and submit overloads compatible. Do not 
 
 ## 7. Exit criteria
 
-RUN79 is complete only when the backend-neutral contracts and tests are implemented, reviewed and merged. RUN80 then implements the first GLES3 vertical slice: context ownership, buffer/texture resource operations, explicit GL state and a minimal indexed-mesh draw path. WebGL2 follows as an independent browser adapter after the native contract stabilizes.
+RUN79 contracts and tests are implemented and merged. RUN80 now includes context ownership, buffer/program/texture resources, explicit GL-thread lifecycle, Compose gameplay snapshot integration, a minimal indexed-mesh draw path, EGL smoke coverage and emulator lifecycle instrumentation. RUN80 remains partial until supported mesh layouts, texture-backed materials, visual parity, physical-device testing and measured performance are complete. WebGL2 remains an independent browser adapter after the native contract stabilizes.
 
 ## 3.5 Implemented bounded graphics-thread command delivery (branch update)
 

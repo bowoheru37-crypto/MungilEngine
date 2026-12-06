@@ -1,12 +1,12 @@
 # RUN79–RUN87 Integrated Delivery Plan
 
-**Target branch:** `feature/run79-renderer-resource-contracts`  
-**Base:** RUN78 merge `c950135135521aacbf1398aa400ab0258e8a9b3d`  
-**Merge policy:** one integrated PR; no intermediate merges to `main`.
+**Current baseline:** `main` before this delivery slice: `4f3253044c42027df6804d785e6b94b145acf1fd`  
+**Status:** RUN79 contracts are implemented; RUN80 is an integrated but still partial GLES3 vertical slice; RUN81–RUN87 remain staged work.  
+**Delivery policy:** land each verified stage in a focused PR from current `main`; do not mark a stage complete from documentation or a build-only result.
 
 ## Delivery rule
 
-Complete the dependency-linked implementation across RUN79–RUN87 on this branch. Use existing modules and adapters wherever possible. Do not introduce a new framework or dependency unless the current code demonstrably cannot meet a requirement. Keep changes small, cohesive and reviewable within the one integration branch. No release claim or merge based on documentation alone.
+Continue the dependency-linked implementation across RUN79–RUN87 from the latest `main`. Reuse existing modules and adapters wherever possible. Add a framework or dependency only when the current code demonstrably cannot meet an acceptance requirement. Keep each stage small, cohesive and reviewable. No release claim or merge based on documentation alone.
 
 Run only quick source/contract checks needed to avoid compounding a known defect during implementation. The full acceptance matrix is run after RUN87 is implemented, then all required workflows are rerun against the merge commit. GitHub CI may run automatically on pushes; those results are recorded, not bypassed.
 
@@ -92,7 +92,7 @@ A backend interface, architecture document, mock renderer or fake benchmark is n
 
 ## RUN80 implementation update — GLES3 first vertical slice
 
-Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` adapter. It probes active-context limits, compiles/links a minimal unlit shader, uploads bounded position-only Float32 indexed meshes to VBO/IBO storage, creates bounded flat-color material handles, draws using the camera view-projection and copied model matrices, enforces owning-thread access, and releases context-owned buffers/programs. Unsupported mesh layouts are deliberately rejected rather than silently interpreted. This is a first executable GLES slice, not a complete production renderer: it is not yet wired into the Compose application lifecycle, has no EGL/context-loss restoration adapter, no textures/PBR/lighting/shadows/post-processing, and currently issues one indexed draw per instance rather than GPU instancing. Those are explicit RUN80–RUN82 follow-up gates.
+Added `Gles3RenderBackend.kt` as an Android GLES 3.0 `RenderBackend3D` adapter. It probes active-context limits, compiles/links a minimal unlit shader, uploads bounded position-only Float32 indexed meshes to VBO/IBO storage, creates bounded flat-color material handles, draws using the camera view-projection and copied model matrices, enforces owning-thread access, and releases context-owned buffers/programs. Unsupported mesh layouts are rejected rather than silently interpreted. This first executable slice was subsequently extended with EGL/context lifecycle handling and Compose gameplay integration; see the 2026-12-06 update below. It remains a limited renderer, not full production visual parity.
 
 
 ## Implementation evidence update — RUN80 / RUN81 (2026-12-05)
@@ -100,7 +100,7 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 - Added `Gles3RuntimeDriver` to connect `Gles3SurfaceView` callbacks with concrete `Gles3RenderBackend` and `Gles3TextureStore` instances. It recreates context-owned services after EGL recreation, drops stale GL names without deleting them in a replacement context, and performs deterministic teardown when the GL thread is still current.
 - Added a bounded GLES3 RGBA8 texture/sampler store with direct-buffer upload, probed hardware texture-size and texture-unit limits, mip-chain byte budgeting, generation-checked handles, sampler deduplication, stale-handle rejection and explicit release.
 - Added JVM contract tests for texture byte budgets, dimensions, SHA-256 identity syntax and mipmap sampler compatibility.
-- These changes are an incremental implementation slice, not completion of RUN80 or RUN81. The runtime driver is not yet mounted into the Compose gameplay screen; scene-specific restoration callbacks still need an application integration and instrumentation test. The texture store is not yet bound into the existing draw material/shader path, the MSH1 interleaved vertex/index layouts are not uploaded by the GLES backend, and retained CPU asset re-upload remains the scene adapter's responsibility.
+- These changes are an incremental implementation slice, not completion of RUN80 or RUN81. Subsequent work has mounted the runtime driver into the Compose gameplay screen and added an EGL smoke test; emulator-driven lifecycle coverage is being added in the current delivery. The texture store is still not bound into the draw material/shader path, MSH1 interleaved vertex/index layouts are not uploaded by the GLES backend, and retained CPU asset re-upload remains the scene adapter's responsibility.
 - Latest verified baseline before these additions: Android CI run #855 passed JVM tests, Debug APK and optimized Release APK builds on commit `7c5c3e52dc20bbd8d75a86153514578634e0fdd7`. New commits require their own green workflow evidence; this prior result does not validate the new code.
 - Vercel deployment checks on the earlier PR head failed due to the account's daily deployment quota. Treat this as deployment unavailable/rate-limited, not as a successful deployment and not as an Android build failure.
 
@@ -159,3 +159,13 @@ Added `Gles3RenderBackend.kt` as an actual Android GLES 3.0 `RenderBackend3D` ad
 - Added `DeviceProfiler.detectThermalPressure` to sample Android's PowerManager thermal status on API 29+, with a safe `NONE` fallback on older versions or unavailable services.
 - Added a pure mapping for NONE/LIGHT/MODERATE/SEVERE/CRITICAL/EMERGENCY/SHUTDOWN and JVM regression coverage. The adapter is deliberately not called from the render hot path; a low-frequency platform monitor must feed the result into `Adaptive3DQualityController.sample`.
 - RUN87 remains partial: this is platform thermal input only. No periodic monitor is wired into the Activity/runtime, GPU timer queries, benchmark fixture suite, sustained thermal soak, device-tier calibration or physical-device evidence has been delivered.
+
+
+## RUN80 implementation update — Compose gameplay and emulator lifecycle validation (2026-12-06)
+
+- Mounted Gles3SurfaceView into GameShellScreen through AndroidView; the fixed-step simulation publishes bounded GameWorld snapshots to the GL thread without allowing the GL thread to read mutable simulation state.
+- Forwarded lifecycle pause/resume to the GLSurfaceView. EGL/driver failure switches the world layer to the complete Compose Canvas renderer while preserving the HUD and controls.
+- Gles3SnapshotSceneRenderer consumes bounded snapshots and draws the supported primitive subset through indexed GLES3 meshes and flat-color materials. Gles3EglSmokeTest exercises an ES3 EGL context, actual backend mesh upload/indexed draw, GL error check and resource cleanup.
+- Added Gles3SurfaceViewLifecycleTest to exercise real GLSurfaceView context creation, frame callbacks, pause cleanup and context recreation. Android CI now runs connectedDebugAndroidTest on an API 36 Google APIs x86_64 emulator using SwiftShader, and uploads instrumentation reports.
+- Emulator evidence validates the GLES3 path and lifecycle under a software renderer; it does not substitute for physical-device GPU/driver compatibility, visual parity, performance, thermal soak or sustained memory testing.
+- RUN80 remains partial: only the bounded position-only mesh/ellipse and flat-color material subset is rendered. MSH1 interleaved layouts, texture/material binding, PBR/lighting/shadows/post-processing, instancing, GPU timers, full Canvas visual parity and physical-device evidence remain open.
