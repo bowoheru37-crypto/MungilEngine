@@ -88,7 +88,10 @@ function validResponse(request: EngineGenerationRequest): EngineGenerationRespon
     artifacts: request.targets.map((target, index) => ({
       artifactId: `asset_${index}`,
       target,
-      format: target === 'glb' || target === 'humanoid_model' ? 'glb' as const : 'json' as const,
+      format: target === 'glb' || target === 'humanoid_model' ? 'glb' as const
+        : target === 'audiovisual' ? 'wav' as const
+          : target === 'sprite' || target === 'image' ? 'png' as const
+            : 'json' as const,
       byteLength: 128,
       sha256: 'a'.repeat(64),
       status: 'validated' as const,
@@ -128,5 +131,14 @@ test('generation response cannot claim completion while targets are missing or u
   const request = validRequest();
   const response = validResponse(request);
   response.artifacts[0]!.status = 'pending';
+  assert.equal(validateEngineGenerationResponse(response, request).ok, false);
+});
+
+test('generation response rejects artifact formats incompatible with the requested target', () => {
+  const request = validRequest();
+  const response = validResponse(request);
+  const audio = response.artifacts.find((artifact) => artifact.target === 'audiovisual');
+  assert.ok(audio);
+  audio.format = 'glb';
   assert.equal(validateEngineGenerationResponse(response, request).ok, false);
 });
