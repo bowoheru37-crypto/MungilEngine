@@ -40,9 +40,11 @@ export interface EngineGenerationRequest {
   seed: number;
   sourcePrompt: string;
   sourceChecksum: string;
+  sourceTruncated: boolean;
   intent: EngineGenerationIntent;
   targets: EngineGenerationTarget[];
   modules: EngineGenerationModule[];
+  hints: { genres: string[]; mechanics: string[]; visualStyles: string[] };
   constraints: EngineGenerationConstraints;
 }
 
@@ -87,7 +89,7 @@ function uniqueBoundedStrings(value: unknown, maxItems: number, pattern?: RegExp
 /** Validate external/provider data before it reaches a generator or engine subsystem. */
 export function validateEngineGenerationRequest(input: unknown): EngineGenerationValidation {
   if (!isRecord(input) || !hasExactKeys(input, [
-    'schemaVersion', 'requestId', 'seed', 'sourcePrompt', 'sourceChecksum', 'intent', 'targets', 'modules', 'constraints',
+    'schemaVersion', 'requestId', 'seed', 'sourcePrompt', 'sourceChecksum', 'sourceTruncated', 'intent', 'targets', 'modules', 'hints', 'constraints',
   ])) return { ok: false, error: 'INVALID_GENERATION_REQUEST_SHAPE' };
 
   if (input.schemaVersion !== ENGINE_GENERATION_SCHEMA_VERSION) return { ok: false, error: 'UNSUPPORTED_GENERATION_SCHEMA' };
@@ -102,6 +104,7 @@ export function validateEngineGenerationRequest(input: unknown): EngineGeneratio
   if (typeof input.sourceChecksum !== 'string' || input.sourceChecksum.length < 1 || input.sourceChecksum.length > 64) {
     return { ok: false, error: 'INVALID_GENERATION_PROVENANCE' };
   }
+  if (typeof input.sourceTruncated !== 'boolean') return { ok: false, error: 'INVALID_GENERATION_SOURCE_TRUNCATION' };
   if (typeof input.intent !== 'string' || !INTENT_SET.has(input.intent)) return { ok: false, error: 'INVALID_GENERATION_INTENT' };
   if (!uniqueBoundedStrings(input.targets, ENGINE_GENERATION_LIMITS.maxTargets) ||
       input.targets.length < 1 || !input.targets.every((target) => TARGET_SET.has(target))) {
@@ -110,6 +113,12 @@ export function validateEngineGenerationRequest(input: unknown): EngineGeneratio
   if (!uniqueBoundedStrings(input.modules, ENGINE_GENERATION_LIMITS.maxModules) ||
       !input.modules.every((module) => MODULE_SET.has(module))) {
     return { ok: false, error: 'INVALID_GENERATION_MODULES' };
+  }
+  if (!isRecord(input.hints) || !hasExactKeys(input.hints, ['genres', 'mechanics', 'visualStyles']) ||
+      !uniqueBoundedStrings(input.hints.genres, ENGINE_GENERATION_LIMITS.maxListItems) ||
+      !uniqueBoundedStrings(input.hints.mechanics, ENGINE_GENERATION_LIMITS.maxListItems) ||
+      !uniqueBoundedStrings(input.hints.visualStyles, ENGINE_GENERATION_LIMITS.maxListItems)) {
+    return { ok: false, error: 'INVALID_GENERATION_HINTS' };
   }
   if (!isRecord(input.constraints) || !hasExactKeys(input.constraints, ['platforms', 'dimensions', 'offlineRequired', 'targetFps'])) {
     return { ok: false, error: 'INVALID_GENERATION_CONSTRAINTS' };
