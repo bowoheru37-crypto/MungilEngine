@@ -104,6 +104,8 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [previewError, setPreviewError] = useState('');
   const [triangleCount, setTriangleCount] = useState(0);
   const [animationCount, setAnimationCount] = useState(0);
+  const [meshStats, setMeshStats] = useState({ meshCount: 0, vertexCount: 0, materialCount: 0 });
+  const [modelDimensions, setModelDimensions] = useState<[number, number, number] | null>(null);
   const [objectUrl, setObjectUrl] = useState('');
   const viewportRef = useRef<HTMLDivElement | null>(null);
 
@@ -200,6 +202,8 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         setPreviewError('');
         setTriangleCount(0);
         setAnimationCount(0);
+        setMeshStats({ meshCount: 0, vertexCount: 0, materialCount: 0 });
+        setModelDimensions(null);
         model = await loadStandardizedGlbFromBytes(selectedModel.bytes, {
           targetHeight: 2,
           castShadow: false,
@@ -215,6 +219,20 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         box.getBoundingSphere(sphere);
         const radius = Math.max(0.25, sphere.radius);
         const center = sphere.center;
+        const dimensions = box.getSize(new THREE.Vector3());
+        setModelDimensions([dimensions.x, dimensions.y, dimensions.z]);
+        let meshCount = 0;
+        let vertexCount = 0;
+        const uniqueMaterials = new Set<THREE.Material>();
+        model.group.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          meshCount++;
+          vertexCount += mesh.geometry.getAttribute('position')?.count ?? 0;
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const material of materials) uniqueMaterials.add(material);
+        });
+        setMeshStats({ meshCount, vertexCount, materialCount: uniqueMaterials.size });
         camera.near = Math.max(0.005, radius / 1000);
         camera.far = Math.max(100, radius * 100);
         camera.position.copy(center).add(new THREE.Vector3(radius * 2.4, radius * 1.7, radius * 2.4));
@@ -455,8 +473,12 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
                   <div ref={viewportRef} className="h-[300px] min-h-[240px] w-full touch-pan-y sm:h-[360px]" />
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800 px-3 py-2 text-xs text-slate-400">
                     <span>{formatBytes(selectedModel.bytes.byteLength)}</span>
+                    <span>{meshStats.meshCount.toLocaleString('id-ID')} mesh</span>
+                    <span>{meshStats.vertexCount.toLocaleString('id-ID')} vertex</span>
                     <span>{triangleCount.toLocaleString('id-ID')} tris</span>
+                    <span>{meshStats.materialCount} material</span>
                     <span>{animationCount} animasi</span>
+                    {modelDimensions && <span>{modelDimensions.map((value) => value.toFixed(2)).join(' × ')} unit</span>}
                     <button type="button" className="ml-auto inline-flex items-center gap-1 text-slate-300 hover:text-white" onClick={() => setSelectedModelPath('')}>
                       <RotateCcw className="h-3.5 w-3.5" /> Tutup preview
                     </button>
