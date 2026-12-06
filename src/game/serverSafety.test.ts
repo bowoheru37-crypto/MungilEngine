@@ -17,6 +17,9 @@ import {
   trimOldestEntriesBeforeInsert,
   validateGenerationPrompt,
   sanitizeGenerationContext,
+  isImageForgeEditOperation,
+  isValidImageTintHex,
+  isValidImageEditAmount,
 } from '../engine/serverSafety';
 
 test('API body budgets are explicit and ordered by route cost', () => {
@@ -164,5 +167,30 @@ test('endpoint concurrency budgets remain explicit and bounded', () => {
     MAX_MCP_IN_FLIGHT,
   ]) {
     assert.ok(Number.isSafeInteger(limit) && limit > 0 && limit <= 8);
+  }
+});
+
+
+test('image edit API validators reject unknown operations and malformed colors', () => {
+  for (const op of ['__proto__', 'constructor', 'unknown', null, 1, {}]) {
+    assert.equal(isImageForgeEditOperation(op), false);
+  }
+  for (const op of ['palette_swap', 'recolor_tint', 'outline_boost', 'pixelate_crisp', 'brightness_contrast', 'flip_x', 'invert']) {
+    assert.equal(isImageForgeEditOperation(op), true);
+  }
+  for (const tint of ['#fff', 'fff', '#A1b2C3', 'a1B2c3']) {
+    assert.equal(isValidImageTintHex(tint), true);
+  }
+  for (const tint of ['', '#12', '#1234', '#ggg', 'red', '#12345678', null, 123]) {
+    assert.equal(isValidImageTintHex(tint), false);
+  }
+});
+
+test('image edit intensity must be finite and within the documented range', () => {
+  for (const amount of [0, 0.15, 0.34, 0.65, 1, 3]) {
+    assert.equal(isValidImageEditAmount(amount), true);
+  }
+  for (const amount of [-0.01, 3.01, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, '0.5', null]) {
+    assert.equal(isValidImageEditAmount(amount), false);
   }
 });
