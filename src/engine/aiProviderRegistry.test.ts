@@ -12,6 +12,7 @@ test('provider registry exposes configuration state without secret values', () =
   assert.equal(registry.find((item) => item.id === 'google-gemini')?.configured, true);
   assert.equal(registry.find((item) => item.id === 'groq')?.configured, true);
   assert.equal(registry.find((item) => item.id === 'cloudflare-workers-ai')?.configured, true);
+  assert.equal(getAiProviderRegistry({ CLOUDFLARE_API_TOKEN: 'token-only' }).find((item) => item.id === 'cloudflare-workers-ai')?.configured, false);
   assert.equal(JSON.stringify(registry).includes('example-secret'), false);
   assert.equal(JSON.stringify(registry).includes('groq-secret'), false);
 });
