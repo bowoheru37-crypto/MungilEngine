@@ -227,10 +227,10 @@ export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | nu
 
   const hasId = Object.prototype.hasOwnProperty.call(message, 'id');
   const rawId = message.id;
-  if (hasId && rawId !== null && !(typeof rawId === 'string' || (typeof rawId === 'number' && Number.isFinite(rawId)))) {
+  if (hasId && !(typeof rawId === 'string' || (typeof rawId === 'number' && Number.isFinite(rawId)))) {
     return jsonRpcError(null, -32600, 'Invalid Request');
   }
-  const id = hasId ? rawId as string | number | null : null;
+  const id = hasId ? rawId as string | number : null;
 
   if (message.jsonrpc !== '2.0' || typeof message.method !== 'string' || !message.method.trim()) {
     return jsonRpcError(id, -32600, 'Invalid Request');
