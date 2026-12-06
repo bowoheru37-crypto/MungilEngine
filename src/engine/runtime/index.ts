@@ -34,3 +34,4 @@ export * from '../controllerMap';
 export * from '../knowledgeBase';
 export * from '../powerScaler';
 export * from '../modules';
+export * from './navigation3d';
