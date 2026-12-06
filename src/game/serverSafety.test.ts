@@ -243,3 +243,20 @@ test('SlidingWindowRateLimiter rejects new keys when full without evicting activ
   assert.equal(limiter.check('client-0', 3000).allowed, false);
   assert.equal(limiter.check('client-new', 11_001).allowed, true);
 });
+
+
+test('blocked requests do not keep exhausted rate-limit keys pinned in memory', () => {
+  const limiter = new SlidingWindowRateLimiter({ windowMs: 10_000, maxRequests: 1, maxTrackedClients: 8 });
+  for (let i = 0; i < 8; i += 1) {
+    assert.equal(limiter.check(`client-${i}`, 1000).allowed, true);
+  }
+  for (let now = 2000; now <= 9000; now += 1000) {
+    for (let i = 0; i < 8; i += 1) {
+      assert.equal(limiter.check(`client-${i}`, now).allowed, false);
+    }
+  }
+  assert.equal(limiter.trackedClients, 8);
+  // Rejected retries do not refresh lastSeen; the original admitted window expires.
+  assert.equal(limiter.check('new-client', 11_001).allowed, true);
+  assert.ok(limiter.trackedClients <= 1);
+});
