@@ -56,7 +56,7 @@ const CHARACTER_TERMS: LexiconEntry[] = [
   { id: 'humanoid', label: 'Humanoid', terms: ['humanoid', 'manusia', 'human', 'robot', 'cyborg'] },
   { id: 'creature', label: 'Creature', terms: ['creature', 'makhluk', 'monster', 'beast', 'hewan', 'dragon', 'naga'] },
   { id: 'npc', label: 'NPC and companion', terms: ['npc', 'companion', 'pendamping', 'ally', 'teman', 'villager', 'penduduk'] },
-  { id: 'equipment', label: 'Equipment and costume', terms: ['armor', 'zirah', 'costume', 'kostum', 'outfit', 'pakaian', 'weapon', 'senjata', 'sword', 'pedang', 'jubah', 'kuncir', 'ponytail', 'cape', 'robe', 'helm', 'perisai', 'tombak', 'busur', 'tongkat', 'lentera', 'lantern'] },
+  { id: 'equipment', label: 'Equipment and costume', terms: ['armor', 'zirah', 'costume', 'kostum', 'outfit', 'pakaian', 'weapon', 'senjata', 'sword', 'pedang', 'jubah', 'berjubah', 'kuncir', 'ponytail', 'cape', 'robe', 'helm', 'perisai', 'tombak', 'busur', 'tongkat', 'lentera', 'lantern'] },
 ];
 
 const GENRE_TERMS: LexiconEntry[] = [
