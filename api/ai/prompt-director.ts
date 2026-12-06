@@ -1,12 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import {
-  MAX_PROMPT_DIRECTOR_PROMPT_CHARS,
-  PROMPT_DIRECTOR_JSON_SCHEMA,
-  PROMPT_DIRECTOR_MODEL,
-  PROMPT_DIRECTOR_SYSTEM_PROMPT,
-  extractMetaResponseText,
-  validatePromptDirectorPackage,
-} from '../../src/engine/promptDirector';
+import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from '../../src/engine/promptDirector';
+import { generateStructuredPrompt } from '../../src/engine/aiPromptRouter';
 import { stripUnsafeKeysDeep } from '../../src/engine/runtime/core';
 import {
   BoundedConcurrencyGuard,
@@ -101,12 +95,6 @@ export default async function handler(req: PromptRequest, res: ServerResponse): 
     return;
   }
 
-  const apiKey = getMetaApiKey();
-  if (!apiKey) {
-    sendJson(res, 503, { error: 'Meta Model API is not configured. Add a server-side Meta API secret.', code: 'META_MODEL_API_KEY_MISSING' });
-    return;
-  }
-
   const release = concurrency.tryAcquire();
   if (!release) {
     sendJson(res, 503, { error: 'AI prompt director queue is busy. Retry shortly.', code: 'AI_QUEUE_BUSY' }, { 'Retry-After': '3' });
@@ -173,77 +161,30 @@ export default async function handler(req: PromptRequest, res: ServerResponse): 
     outputIntent: 'Build a coherent production prompt package for gameplay, scenes, images, 3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. Keep all prompts copy-ready and internally consistent.',
   };
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const upstream = await fetch('https://api.meta.ai/v1/responses', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + apiKey,
-        'Content-Type': 'application/json',
+    const generated = await generateStructuredPrompt(
+      inputContext,
+      (text) => {
+        try { return validatePromptDirectorPackage(JSON.parse(text) as unknown); }
+        catch { return false; }
       },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: PROMPT_DIRECTOR_MODEL,
-        reasoning: { effort: 'high' },
-        max_output_tokens: 6500,
-        stream: false,
-        text: {
-          format: {
-            type: 'json_schema',
-            name: 'mungil_game_prompt_package',
-            strict: true,
-            schema: PROMPT_DIRECTOR_JSON_SCHEMA,
-          },
-        },
-        input: [
-          { role: 'developer', content: [{ type: 'input_text', text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
-          { role: 'user', content: [{ type: 'input_text', text: JSON.stringify(inputContext) }] },
-        ],
-      }),
-    });
-
-    if (!upstream.ok) {
-      sendJson(res, upstream.status === 429 ? 503 : 502, {
-        error: upstream.status === 429
-          ? 'Meta Model API rate limit reached. Retry after a short pause.'
-          : 'Meta Model API could not complete the prompt generation request.',
-        code: upstream.status === 429 ? 'META_RATE_LIMITED' : 'META_UPSTREAM_ERROR',
-      }, upstream.status === 429 ? { 'Retry-After': '5' } : {});
+    );
+    if (!generated) {
+      sendJson(res, 503, {
+        error: 'No configured AI text provider completed a valid prompt package. Configure at least one provider and check its quota/model access.',
+        code: 'AI_PROVIDERS_UNAVAILABLE',
+      }, { 'Retry-After': '10' });
       return;
     }
 
-    const payload = await upstream.json() as unknown;
-    const outputText = extractMetaResponseText(payload);
-    if (!outputText) {
-      sendJson(res, 502, { error: 'Meta Model API returned no structured text output.', code: 'META_EMPTY_OUTPUT' });
-      return;
-    }
-
-    let parsed: unknown;
-    try { parsed = JSON.parse(outputText); } catch {
-      sendJson(res, 502, { error: 'Meta Model API returned invalid JSON despite the structured-output contract.', code: 'META_INVALID_JSON' });
-      return;
-    }
-    if (!validatePromptDirectorPackage(parsed)) {
-      sendJson(res, 502, { error: 'Generated prompt package failed local schema validation.', code: 'PROMPT_PACKAGE_SCHEMA_FAILED' });
-      return;
-    }
-
+    const parsed = JSON.parse(generated.text) as unknown;
     sendJson(res, 200, {
-      provider: 'meta-model-api',
-      model: PROMPT_DIRECTOR_MODEL,
+      provider: generated.provider,
+      model: generated.model,
       result: parsed,
       localContext: { analysisProvided: true, knowledgeItemsUsed: localKnowledge.length },
     });
-  } catch (error) {
-    const timedOut = error instanceof Error && error.name === 'AbortError';
-    sendJson(res, timedOut ? 504 : 502, {
-      error: timedOut ? 'Meta Model API request timed out.' : 'Meta Model API request failed.',
-      code: timedOut ? 'META_TIMEOUT' : 'META_REQUEST_FAILED',
-    });
   } finally {
-    clearTimeout(timeout);
     release();
   }
 }
