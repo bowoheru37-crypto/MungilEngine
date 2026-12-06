@@ -18,6 +18,18 @@ For deployment, configure the same name as a server-side secret/environment vari
 
 Meta Model API requests are sent by the Express server to \`https://api.meta.ai/v1/responses\` using \`muse-wonder-1.0\`, \`stream: false\`, high reasoning effort and strict JSON Schema output. The API key never reaches the browser.
 
+## ChatGPT Plugin Creator / MCP connection
+
+Vercel's Vite deployment does not execute the Express `server.ts` routes automatically. The deployable Node Function entrypoints live under `api/`:
+
+- `GET /api/health` reports configuration presence only.
+- `POST /api/ai/prompt-director` serves the Generator Studio prompt director.
+- `POST /api/meta/mcp` exposes the `mungil.meta_prompt_director` MCP tool over stateless Streamable HTTP.
+
+For Plugin Creator, connect to `https://<MungilEngine-deployment>/api/meta/mcp` using Streamable HTTP and API-key authentication with the custom header `X-Meta-Api-Key`. Enter the Meta Model API key in the plugin's secure connection flow. The backend forwards it to Meta as a Bearer token; it is not written to the repository, browser bundle, or plugin manifest. The server applies a 10-request/minute per-client limit, a two-request concurrency cap, a 45-second provider timeout, bounded request/response sizes and local schema validation.
+
+The existing Studio REST endpoint continues to prefer server-side `MODEL_API_KEY` and supports the existing Vercel secret alias `mungil_production_meta`. Do not set either key as a `VITE_*` variable.
+
 ## Studio workflow
 
 1. Enter the original game concept and set any known GenerationContext values.
