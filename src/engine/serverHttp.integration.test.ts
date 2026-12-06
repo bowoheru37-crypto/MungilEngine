@@ -5,6 +5,7 @@ import { after, test } from 'node:test';
 
 process.env.VERCEL = '1';
 process.env.PUBLIC_APP_ORIGIN = 'https://studio.example.com';
+delete process.env.GEMINI_API_KEY;
 delete process.env.BACKEND_ALLOWED_ORIGINS;
 delete process.env.MCP_ALLOWED_ORIGINS;
 
