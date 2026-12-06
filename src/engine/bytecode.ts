@@ -494,6 +494,10 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
 
 export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerificationResult {
   const errors: string[] = [];
+  if (!(instructions instanceof Uint32Array)) {
+    errors.push('Instruction stream must be a Uint32Array');
+    return { valid: false, hasTerminalEnd: false, instructionCount: 0, errors };
+  }
   if (instructions.length === 0) errors.push('Empty instruction stream');
   if (instructions.length > ASM_MAX_PROGRAM_WORDS) {
     errors.push(`Program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction cap`);
@@ -513,22 +517,54 @@ export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerif
     }
     if (op === AsmOpcodes.HALT) hasHalt = true;
 
-    if (op === AsmOpcodes.LOADM || op === AsmOpcodes.STOREM) {
-      if (a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
-      if (c >= ASM_SANDBOX_MEM_WORDS) errors.push(`PC ${pc}: RAM slot M${c} out of sandbox bounds (0..63)`);
-    } else if (op === AsmOpcodes.JMP || op === AsmOpcodes.JNZ || op === AsmOpcodes.JZ) {
-      if (op !== AsmOpcodes.JMP && a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
-      if (imm16 >= instructions.length) errors.push(`PC ${pc}: branch target ${imm16} out of bounds`);
-    } else if (op === AsmOpcodes.ADD || op === AsmOpcodes.SUB || op === AsmOpcodes.MULQ || op === AsmOpcodes.SPAWN3D) {
-      if (a >= ASM_REGISTER_COUNT || b >= ASM_REGISTER_COUNT || c >= ASM_REGISTER_COUNT) {
-        errors.push(`PC ${pc}: register operand out of range`);
-      }
-    } else if (op === AsmOpcodes.MOV || op === AsmOpcodes.SINQ || op === AsmOpcodes.ROTY) {
-      if (a >= ASM_REGISTER_COUNT || b >= ASM_REGISTER_COUNT) {
-        errors.push(`PC ${pc}: register operand out of range`);
-      }
-    } else if (op !== AsmOpcodes.NOP && op !== AsmOpcodes.HALT) {
-      if (a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
+    switch (op) {
+      case AsmOpcodes.NOP:
+      case AsmOpcodes.HALT:
+        if (a !== 0 || b !== 0 || c !== 0) {
+          errors.push(`PC ${pc}: ${ASM_OP_NAMES[op]} reserved operand bits must be zero`);
+        }
+        break;
+      case AsmOpcodes.LOADI:
+        if (a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
+        break;
+      case AsmOpcodes.MOV:
+      case AsmOpcodes.SINQ:
+      case AsmOpcodes.ROTY:
+        if (a >= ASM_REGISTER_COUNT || b >= ASM_REGISTER_COUNT) {
+          errors.push(`PC ${pc}: register operand out of range`);
+        }
+        if (c !== 0) errors.push(`PC ${pc}: ${ASM_OP_NAMES[op]} reserved operand bits must be zero`);
+        break;
+      case AsmOpcodes.ADD:
+      case AsmOpcodes.SUB:
+      case AsmOpcodes.MULQ:
+      case AsmOpcodes.SPAWN3D:
+        if (a >= ASM_REGISTER_COUNT || b >= ASM_REGISTER_COUNT || c >= ASM_REGISTER_COUNT) {
+          errors.push(`PC ${pc}: register operand out of range`);
+        }
+        break;
+      case AsmOpcodes.LOADM:
+      case AsmOpcodes.STOREM:
+        if (a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
+        if (b !== 0) errors.push(`PC ${pc}: ${ASM_OP_NAMES[op]} reserved operand bits must be zero`);
+        if (c >= ASM_SANDBOX_MEM_WORDS) errors.push(`PC ${pc}: RAM slot M${c} out of sandbox bounds (0..63)`);
+        break;
+      case AsmOpcodes.JMP:
+        if (a !== 0) errors.push(`PC ${pc}: JMP reserved operand bits must be zero`);
+        if (imm16 >= instructions.length) errors.push(`PC ${pc}: branch target ${imm16} out of bounds`);
+        break;
+      case AsmOpcodes.JNZ:
+      case AsmOpcodes.JZ:
+        if (a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
+        if (imm16 >= instructions.length) errors.push(`PC ${pc}: branch target ${imm16} out of bounds`);
+        break;
+      case AsmOpcodes.EMIT:
+        if (a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
+        if (b !== 0 || c !== 0) errors.push('PC ' + pc + ': EMIT reserved operand bits must be zero');
+        break;
+      default:
+        errors.push(`PC ${pc}: unsupported opcode 0x${op.toString(16)}`);
+        break;
     }
   }
   if (!hasHalt) errors.push('Missing terminal HALT instruction');
@@ -541,7 +577,7 @@ export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerif
 }
 
 export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): RegisterVmResult {
-  const safeMaxSteps = Math.max(1, Math.min(4096, Math.floor(maxSteps)));
+  const safeInstructions = instructions instanceof Uint32Array ? instructions : new Uint32Array(0);\n  const safeMaxSteps = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
   const regs = new Int32Array(ASM_REGISTER_COUNT);
   const mem = new Int32Array(ASM_SANDBOX_MEM_WORDS);
   const verification = verifyAssemblyBytecode(instructions);
@@ -734,50 +770,63 @@ export function verifyBytecode(instructions: number[]): BytecodeVerificationResu
 
 export function compileBytecode(source: string): CompiledBytecode {
   if (typeof source !== 'string' || source.length > MAX_SOURCE_CHARS) {
-    return {
-      instructions: [],
-      errors: [`Bytecode source exceeds ${MAX_SOURCE_CHARS}-char safety limit`],
-    };
+    return { instructions: [], errors: [`Bytecode source exceeds ${MAX_SOURCE_CHARS}-char safety limit`] };
   }
   const lines = source
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !l.startsWith('#') && !l.startsWith('//'));
+    .split(/\\r?\\n/)
+    .map((line) => line.split(/;|\\/\\//)[0]?.trim() ?? '')
+    .filter((line) => line.length > 0);
   const words: number[] = [];
   const errors: string[] = [];
 
   if (lines.length > ASM_MAX_PROGRAM_WORDS) {
     errors.push(`Program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction sandbox cap (${lines.length})`);
+    return { instructions: [], errors };
   }
 
-  lines.slice(0, ASM_MAX_PROGRAM_WORDS).forEach((line, idx) => {
-    const parts = line.split(/\s+/);
+  lines.forEach((line, idx) => {
+    const parts = line.split(/\\s+/);
     const opName = (parts[0] ?? '').toUpperCase();
-    const arg = parts[1] !== undefined ? parseInt(parts[1], 10) : 0;
-    if (Number.isNaN(arg) || arg < 0 || arg > 0x0fff) {
-      errors.push(`Line ${idx + 1}: operand ${parts[1] ?? ''} out of 12-bit range (0..4095)`);
-      return;
-    }
     let opCode: number;
+    let operandCount: number;
     switch (opName) {
-      case 'NOP': opCode = BytecodeOpcodes.NOP; break;
-      case 'SET': opCode = BytecodeOpcodes.SET; break;
-      case 'ADD': opCode = BytecodeOpcodes.ADD; break;
-      case 'SUB': opCode = BytecodeOpcodes.SUB; break;
-      case 'SAY': opCode = BytecodeOpcodes.SAY; break;
-      case 'SPAWN': opCode = BytecodeOpcodes.SPAWN; break;
+      case 'NOP': opCode = BytecodeOpcodes.NOP; operandCount = 0; break;
+      case 'SET': opCode = BytecodeOpcodes.SET; operandCount = 1; break;
+      case 'ADD': opCode = BytecodeOpcodes.ADD; operandCount = 1; break;
+      case 'SUB': opCode = BytecodeOpcodes.SUB; operandCount = 1; break;
+      case 'SAY': opCode = BytecodeOpcodes.SAY; operandCount = 1; break;
+      case 'SPAWN': opCode = BytecodeOpcodes.SPAWN; operandCount = 1; break;
       case 'END':
       case 'HALT':
         opCode = BytecodeOpcodes.END;
+        operandCount = 0;
         break;
       default:
         errors.push(`Line ${idx + 1}: unknown opcode ${opName}`);
         return;
     }
+
+    if (parts.length !== operandCount + 1) {
+      errors.push(`Line ${idx + 1}: ${opName} expects exactly ${operandCount} operand(s)`);
+      return;
+    }
+    let arg = 0;
+    if (operandCount === 1) {
+      const token = parts[1] ?? '';
+      if (!/^\\d+$/.test(token)) {
+        errors.push(`Line ${idx + 1}: invalid 12-bit operand "${token}"`);
+        return;
+      }
+      arg = Number(token);
+      if (!Number.isSafeInteger(arg) || arg < 0 || arg > 0x0fff) {
+        errors.push(`Line ${idx + 1}: operand ${token} out of 12-bit range (0..4095)`);
+        return;
+      }
+    }
     words.push(((opCode & 0xf) << 12) | (arg & 0x0fff));
   });
 
-  return { instructions: words, errors };
+  return errors.length > 0 ? { instructions: [], errors } : { instructions: words, errors };
 }
 
 export function runBytecodeVm(instructions: number[], maxSteps = 256): BytecodeVmResult {
