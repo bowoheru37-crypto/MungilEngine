@@ -242,3 +242,15 @@ The current bytecode and assembly implementation inventory, reserved-bit validat
 - Active GitHub issues: #106 quality governance; #110 backend exposure, abuse controls and cleartext policy; #113 canonical engine contracts and deterministic subsystem integration; #114 typed Mungil language, AST, semantic checker and deterministic IR.
 - External Vercel daily-quota failures are tracked separately from source CI and do not prove deployment success.
 - Main branch protection/ruleset remains a P0 verification item until required reviews and named status checks are demonstrably enforced.
+
+
+## 11. Build-toolchain reliability — 6 December 2026
+
+- [x] Pin Android CI and Kotlin CodeQL analysis to the same stable Gradle release (9.9.3).
+- [x] Print the selected Gradle runtime version before Android build and CodeQL compilation.
+- [ ] Verify exact-head Android JVM tests, debug/release APK builds and API 36 instrumentation on Gradle 9.9.3.
+- [ ] Verify Kotlin CodeQL manual compilation with the same Gradle distribution.
+- [ ] Compare cold/warm build duration, cache hit behavior, peak memory and warning output against the previous 9.3.1 baseline.
+- [ ] Evaluate configuration cache only after plugin compatibility reports are clean.
+- [ ] Add the official Gradle Wrapper scripts and JAR in a dedicated verified change; current repository uses setup-gradle because no wrapper files are tracked.
+- [ ] Keep Gradle, AGP, Kotlin Gradle Plugin and JDK versions explicit and mutually compatible; avoid dynamic version selectors.

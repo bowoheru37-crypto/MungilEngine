@@ -51,7 +51,7 @@ See docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md, docs/DEVELOPMENT_ROADMAP.md a
     bash scripts/run-security-scan.sh
     bash scripts/run-static-analysis.sh
 
-Android and portable-core commands/toolchains are defined by the Gradle project, portable-core/CMakeLists.txt and CI workflows. Use the exact pinned CI versions when reproducing release builds.
+Android and portable-core commands/toolchains are defined by the Gradle project, portable-core/CMakeLists.txt and CI workflows. Android CI and Kotlin CodeQL analysis currently use Gradle 9.9.3 with JDK 17; the Android Gradle Plugin remains pinned at 9.1.1. Use the exact pinned CI versions when reproducing release builds. See [Gradle toolchain policy](docs/GRADLE_TOOLCHAIN.md).
 
 ## Quality policy
 

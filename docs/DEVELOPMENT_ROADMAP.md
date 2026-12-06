@@ -350,3 +350,14 @@ This section supersedes earlier dated snapshots where they conflict.
 4. Continue issue #113 with canonical schemas, deterministic fixed-step schedule, lifecycle/ownership contracts and cross-language conformance fixtures.
 5. Address issue #110 deployment threat model and issue #106 reliability governance.
 6. Keep all rendering, audio, AI, compression, I/O, gameplay and authoring work behind existing canonical contracts; add no parallel subsystem until inventory proves a gap.
+
+
+## 18. Gradle toolchain refresh — 6 December 2026
+
+- Current stable Gradle release verified from the official Gradle release page: **9.9.3** (27 November 2026). Do not use nightly/snapshot builds for production CI.
+- Android Gradle Plugin remains **9.1.1** and Kotlin Gradle Plugin remains **2.2.21** in this change. AGP 9.1.1 declares Gradle 9.3.1 as its minimum; Gradle 9.9.3 is selected as the latest stable release, subject to exact-head Android CI verification.
+- Android CI and Kotlin CodeQL build now install the same pinned Gradle version and print `gradle --version` before building.
+- The repository does not currently track `gradlew`, `gradlew.bat`, or `gradle/wrapper/gradle-wrapper.jar`; CI therefore uses `gradle/actions/setup-gradle@v6` with an explicit version. Do not claim the Gradle Wrapper is installed until its scripts and verified wrapper JAR are committed.
+- Gradle configuration cache is not enabled in this slice: first validate AGP/Kotlin plugin compatibility and configuration-cache diagnostics, then enable only with repeatable CI evidence.
+- Preserve JDK 17, SDK 36, minSdk 24, and the existing single Android module until compatibility and performance measurements justify changes.
+- Acceptance: Android JVM tests, debug/release APK builds, API 36 instrumentation, Kotlin CodeQL tracing, Web CI, security scans and Dependency Review pass on the exact PR head. Compare build duration and cache behavior against the prior baseline; do not claim faster builds without measurements.
