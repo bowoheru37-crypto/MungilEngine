@@ -83,10 +83,10 @@ The C99 fuzz coverage includes world-save deserialization and RLE. That is not e
 ## 4. Security boundaries
 
 - Set exact MCP browser origins using MCP_ALLOWED_ORIGINS; never use wildcard or trust Host/X-Forwarded-Host headers.
-- Configure MUNGIL_API_TOKEN for deployments exposed beyond localhost. The documented token guard is optional-by-configuration; production policy must ensure it is set or add an edge identity boundary. Origin checking is not authentication.
-- Keep provider secrets server-side. Never embed tokens, API keys, signing credentials or model secrets in APK, browser bundles, logs or exported projects.
-- Validate auth/origin/content type and input sizes before expensive parsing. Use request-specific byte caps, rate/concurrency limits, timeouts and retry budgets.
-- Process-local limits do not stop distributed floods. Production deployments still need gateway/WAF/DDoS protection, distributed limits, identity, spend controls and operational alerts.
+- Require a cryptographically random server-only MUNGIL_API_TOKEN of 32–512 UTF-8 bytes outside explicit development/test mode. Missing or weak production configuration fails closed. A trusted gateway must authenticate the caller before injecting the token; never expose it in browser bundles or APKs.
+- Rate-limit MCP, generation, guide and image requests before authentication/body parsing; the bounded in-process store limits key memory and counts failed token attempts. Keep provider secrets server-side and never log or export them.
+- Keep request-specific byte caps, compressed-body rejection, parser-error normalization, in-flight gates, upstream timeouts and bounded stores enabled. Origin checking is not authentication.
+- Process-local limits do not stop distributed floods. Public production still requires verified gateway identity, shared quotas, WAF/DDoS mitigation, provider spend caps, trusted proxy/TLS configuration and deployment smoke tests.
 - Validate URL scheme/origin, deny unsafe redirects, prevent SSRF/localhost abuse and use least-privilege network access.
 - Treat HTML/SVG, ZIPs, project formats, model output and generated code as hostile data. Sanitize or reject active content; do not execute imported scripts.
 - Android cleartext permissions are platform-level policy; provider URL checks are still mandatory. Prefer HTTPS and narrow debug loopback exceptions.
