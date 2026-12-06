@@ -123,6 +123,7 @@ export const ASM_SANDBOX_MEM_WORDS = 64;
 export const ASM_MAX_PROGRAM_WORDS = 512;
 const MAX_SOURCE_CHARS = 65536;
 const MAX_RLE_OUTPUT_BYTES = 2 * 1024 * 1024; // 2 MiB strict anti-zip-bomb limit
+const MAX_RLE_INPUT_BYTES = 2 * 1024 * 1024; // Bound encoder input before allocating UTF-8 and RLE buffers
 
 // Deterministic 64-entry Q8.8 sine lookup table (zero cross-CPU FPU trig drift)
 const SIN_Q8_LUT = new Int16Array(64);
@@ -843,7 +844,37 @@ export interface RlePackResult {
   bytes: Uint8Array;
 }
 
+function estimateUtf8BytesWithinLimit(value: string, limit: number): number {
+  let bytes = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
+      const next = value.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3; // TextEncoder replaces an unpaired surrogate with U+FFFD.
+      }
+    } else {
+      bytes += 3;
+    }
+    if (bytes > limit) return -1;
+  }
+  return bytes;
+}
+
 export function packRleBytes(input: string): RlePackResult {
+  if (typeof input !== 'string') {
+    throw new TypeError('MPAK7 input must be a string.');
+  }
+  if (estimateUtf8BytesWithinLimit(input, MAX_RLE_INPUT_BYTES) < 0) {
+    throw new RangeError('MPAK7 input exceeds the 2 MiB encoded-byte limit.');
+  }
   const raw = new TextEncoder().encode(input);
   const out: number[] = [0x4d, 0x50, 0x41, 0x4b, 0x37]; // 'MPAK7'
   let i = 0;
