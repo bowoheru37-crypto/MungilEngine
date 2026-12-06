@@ -4,6 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier';
+import {
+  MAX_PROMPT_DIRECTOR_PROMPT_CHARS,
+  PROMPT_DIRECTOR_JSON_SCHEMA,
+  PROMPT_DIRECTOR_MODEL,
+  PROMPT_DIRECTOR_SYSTEM_PROMPT,
+  extractMetaResponseText,
+  validatePromptDirectorPackage,
+} from './src/engine/promptDirector';
 import type { ForgedImageAsset } from './src/engine/imageForge';
 import {
   isMcpOriginAllowed,
@@ -158,6 +166,7 @@ async function startServer() {
 
   const generationLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 60 });
   const guideLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 60 });
+  const promptDirectorLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 12 });
   const imageLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 120 });
   const mcpLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 120 });
   const aiConcurrencyGuard = new BoundedConcurrencyGuard(MAX_AI_CONCURRENCY);
@@ -197,6 +206,7 @@ async function startServer() {
   app.use('/api/mcp', requireOptionalApiToken, createRateLimitMiddleware(mcpLimiter), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES }), sanitizeJsonBody);
   app.use('/v1/generations', noStoreMiddleware, requireOptionalApiToken, createRateLimitMiddleware(generationLimiter), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES }), sanitizeJsonBody);
   app.use('/api/ai/guide', noStoreMiddleware, requireOptionalApiToken, createRateLimitMiddleware(guideLimiter), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES }), sanitizeJsonBody);
+  app.use('/api/ai/prompt-director', noStoreMiddleware, requireOptionalApiToken, createRateLimitMiddleware(promptDirectorLimiter), express.json({ limit: '32kb' }), sanitizeJsonBody);
   app.use('/api/images', noStoreMiddleware, requireOptionalApiToken, createRateLimitMiddleware(imageLimiter), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb' }), sanitizeJsonBody);
@@ -206,6 +216,7 @@ async function startServer() {
       ok: true,
       engine: 'Mungil Engine V7',
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      metaModelApiConfigured: Boolean(process.env.MODEL_API_KEY?.trim()),
       timestamp: new Date().toISOString(),
     });
   });
@@ -363,6 +374,190 @@ async function startServer() {
       answer:
         'Mungil Engine runs a fixed-timestep Zero-GC loop (15Hz AI decimation, UniformSpatialGrid broadphase, MPAK7 280MB/300MB LRU cache) tuned for Itel A70 (30 FPS, <=35 draw calls). Use Forge AI to diversify sprites via GenerationContext, or open Inspector & Save to apply Bouncy/Heavy/Ghost/Slippery presets.',
     });
+  });
+
+  app.post('/api/ai/prompt-director', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const body = req.body;
+    const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    if (!rawPrompt || rawPrompt.length > MAX_PROMPT_DIRECTOR_PROMPT_CHARS) {
+      res.status(400).json({
+        error: 'Prompt is required and must be 1-4000 characters.',
+        code: 'INVALID_PROMPT',
+      });
+      return;
+    }
+
+    const apiKey = process.env.MODEL_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error: 'Meta Model API is not configured. Add MODEL_API_KEY to the server environment.',
+        code: 'META_MODEL_API_KEY_MISSING',
+      });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '3');
+      res.status(503).json({ error: 'AI prompt director queue is busy. Retry shortly.', code: 'AI_QUEUE_BUSY' });
+      return;
+    }
+
+    const contextSource = isPlainJsonObject(body.generationContext) ? body.generationContext : {};
+    const generationContext = {
+      DimensionMode: boundedString(contextSource.DimensionMode, '2.5D', 16),
+      CameraPerspective: boundedString(contextSource.CameraPerspective, 'side_scrolling', 64),
+      ArtStyle: boundedString(contextSource.ArtStyle, 'pixel_art', 64),
+      SkillMovement: boundedString(contextSource.SkillMovement, 'dash_slash', 64),
+      BehavioralStyle: boundedString(contextSource.BehavioralStyle, 'heroic_guardian', 64),
+      DressStyle: boundedString(contextSource.DressStyle, 'traveler_cloak', 120),
+      HairStyle: boundedString(contextSource.HairStyle, 'windswept_short', 120),
+      ColorMood: boundedString(contextSource.ColorMood, 'cinematic readable contrast', 120),
+    };
+
+    const analysisSource = isPlainJsonObject(body.localAnalysis) ? body.localAnalysis : {};
+    const localAnalysis = {
+      intent: boundedString(analysisSource.intent, 'unknown', 32),
+      qualityScore: clampFiniteNumber(analysisSource.qualityScore, 0, 100, 0),
+      missingInformation: Array.isArray(analysisSource.missingInformation)
+        ? analysisSource.missingInformation.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+      ambiguities: Array.isArray(analysisSource.ambiguities)
+        ? analysisSource.ambiguities.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+      conflicts: Array.isArray(analysisSource.conflicts)
+        ? analysisSource.conflicts.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+    };
+
+    const localKnowledge = Array.isArray(body.localKnowledge)
+      ? body.localKnowledge.slice(0, 6).flatMap((entry) => {
+          if (!isPlainJsonObject(entry)) return [];
+          const title = boundedString(entry.title, '', 120);
+          const content = boundedString(entry.content, '', 900);
+          if (!title || !content) return [];
+          return [{ title, content, tags: Array.isArray(entry.tags)
+            ? entry.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 8).map((tag) => boundedString(tag, '', 32)).filter(Boolean)
+            : [] }];
+        })
+      : [];
+
+    const inputContext = {
+      project: 'Mungil Engine game project',
+      userPrompt: rawPrompt,
+      generationContext,
+      localAnalysis,
+      relevantLocalKnowledge: localKnowledge,
+      targetProfile: {
+        platform: 'Android-first mobile, web preview and export',
+        targetDevice: 'Itel A70 class / entry-level Android',
+        frameRate: 30,
+        drawCallsMax: 35,
+        trianglesPerFrameMax: 44000,
+        assetCacheMbMax: 300,
+        textureAtlasEdgeMaxPx: 1024,
+        touchTargetMinPx: 44,
+      },
+      outputIntent: 'Build a coherent production prompt package for gameplay, scenes, images, 3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. Keep all prompts copy-ready and internally consistent.',
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45_000);
+    try {
+      const upstream = await fetch('https://api.meta.ai/v1/responses', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + apiKey,
+          'Content-Type': 'application/json',
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: PROMPT_DIRECTOR_MODEL,
+          reasoning: { effort: 'high' },
+          max_output_tokens: 6500,
+          stream: false,
+          text: {
+            format: {
+              type: 'json_schema',
+              name: 'mungil_game_prompt_package',
+              strict: true,
+              schema: PROMPT_DIRECTOR_JSON_SCHEMA,
+            },
+          },
+          input: [
+            {
+              role: 'developer',
+              content: [{ type: 'input_text', text: PROMPT_DIRECTOR_SYSTEM_PROMPT }],
+            },
+            {
+              role: 'user',
+              content: [{ type: 'input_text', text: JSON.stringify(inputContext) }],
+            },
+          ],
+        }),
+      });
+
+      if (!upstream.ok) {
+        // Do not relay provider response bodies, which may contain internal diagnostics.
+        res.status(upstream.status === 429 ? 503 : 502).json({
+          error: upstream.status === 429
+            ? 'Meta Model API rate limit reached. Retry after a short pause.'
+            : 'Meta Model API could not complete the prompt generation request.',
+          code: upstream.status === 429 ? 'META_RATE_LIMITED' : 'META_UPSTREAM_ERROR',
+        });
+        return;
+      }
+
+      const payload = await upstream.json() as unknown;
+      const outputText = extractMetaResponseText(payload);
+      if (!outputText) {
+        res.status(502).json({ error: 'Meta Model API returned no structured text output.', code: 'META_EMPTY_OUTPUT' });
+        return;
+      }
+
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(outputText);
+      } catch {
+        res.status(502).json({ error: 'Meta Model API returned invalid JSON despite the structured-output contract.', code: 'META_INVALID_JSON' });
+        return;
+      }
+      if (!validatePromptDirectorPackage(parsed)) {
+        res.status(502).json({ error: 'Generated prompt package failed local schema validation.', code: 'PROMPT_PACKAGE_SCHEMA_FAILED' });
+        return;
+      }
+
+      res.json({
+        provider: 'meta-model-api',
+        model: PROMPT_DIRECTOR_MODEL,
+        result: parsed,
+        localContext: {
+          analysisProvided: true,
+          knowledgeItemsUsed: localKnowledge.length,
+          localValidation: 'passed',
+        },
+        generation: {
+          endpoint: '/v1/responses',
+          structuredOutput: true,
+          reasoningEffort: 'high',
+        },
+      });
+    } catch (error) {
+      const aborted = error instanceof Error && error.name === 'AbortError';
+      res.status(aborted ? 504 : 502).json({
+        error: aborted
+          ? 'Meta Model API prompt generation timed out. Try a shorter brief or lower reasoning cost.'
+          : 'Meta Model API request failed before a valid prompt package was produced.',
+        code: aborted ? 'META_REQUEST_TIMEOUT' : 'META_REQUEST_FAILED',
+      });
+    } finally {
+      clearTimeout(timeout);
+      release();
+    }
   });
 
   // Fast, high-volume zero-paid-key Text-to-Image Create & Edit Forge endpoints
