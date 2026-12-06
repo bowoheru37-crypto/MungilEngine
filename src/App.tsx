@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, FolderOpen, Gamepad2, Home, Library, Moon, Play, Sliders, Sun, Wand2 } from 'lucide-react';
+import { Bot, FolderOpen, Gamepad2, Home, Moon, Play, Sliders, Sun, Wand2 } from 'lucide-react';
 import { AssetWorkshopPanel } from './components/AssetWorkshopPanel';
 import { GameViewport } from './components/GameViewport';
 import { GeneratorStudioPanel } from './components/GeneratorStudioPanel';
