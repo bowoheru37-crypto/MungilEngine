@@ -108,7 +108,7 @@ class GenerationContextTest {
         assertEquals(8, portraitSprite.palette.size)
         assertNotEquals(portraitSprite.grid, lanternSprite.grid)
         assertNotEquals(lanternSprite.grid, spaceshipSprite.grid)
-        assertTrue(portraitSprite.descriptivePrompt.contains("Anime"))
+        assertTrue(portraitSprite.descriptivePrompt.contains(ArtStyle.ANIME_CEL.promptFragment, ignoreCase = true))
         assertTrue(portraitSprite.styleSummary.contains("Portrait"))
     }
 
@@ -153,7 +153,7 @@ class GenerationContextTest {
         assertEquals("9007199254740993", payloadWithContext["seed"]!!.jsonPrimitive.content)
         assertTrue(promptSent.contains("Cyber Ninja"))
         assertTrue(promptSent.contains("Cyberpunk", ignoreCase = true))
-        assertTrue(promptSent.contains("dynamic", ignoreCase = true))
+        assertTrue(promptSent.contains(CameraPerspective.DYNAMIC_ACTION.promptFragment, ignoreCase = true))
         assertEquals("dynamic_action", ctxObj["camera_perspective"]!!.jsonPrimitive.content)
         assertEquals("cyberpunk_neon", ctxObj["art_style"]!!.jsonPrimitive.content)
         assertEquals("stealth_assassin", ctxObj["skill_movement"]!!.jsonPrimitive.content)
