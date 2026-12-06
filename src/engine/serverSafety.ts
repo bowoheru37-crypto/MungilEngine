@@ -225,14 +225,28 @@ export class SlidingWindowRateLimiter {
 
     let bucket = this.buckets.get(key);
     if (!bucket) {
-      // Prune expired buckets opportunistically before bounding
+      // Prune expired entries. Never evict an active client's window just to admit
+      // a new key: otherwise a unique-IP flood could continuously reset old budgets.
       if (this.buckets.size >= this.maxTrackedClients) {
         for (const [k, b] of this.buckets) {
           if (now - b.lastSeenMs >= this.windowMs) {
             this.buckets.delete(k);
           }
         }
-        trimOldestEntriesBeforeInsert(this.buckets, this.maxTrackedClients);
+        if (this.buckets.size >= this.maxTrackedClients) {
+          let earliestExpiryMs = now + this.windowMs;
+          for (const activeBucket of this.buckets.values()) {
+            earliestExpiryMs = Math.min(earliestExpiryMs, activeBucket.lastSeenMs + this.windowMs);
+          }
+          const retryAfterSec = Math.max(1, Math.ceil((earliestExpiryMs - now) / 1000));
+          return {
+            allowed: false,
+            limit: this.maxRequests,
+            remaining: 0,
+            resetAfterSec: retryAfterSec,
+            retryAfterSec,
+          };
+        }
       }
       bucket = { timestamps: [], lastSeenMs: now };
     } else {
