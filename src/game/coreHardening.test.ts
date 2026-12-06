@@ -565,7 +565,8 @@ test('Stage 1 hardening guards traversal, prototype keys, SVG/HTML obfuscation, 
   assert.equal(parseSvgDimsAndCheckSafe('<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="href" to="javascript:alert(1)"/></svg>').safe, false);
   assert.equal(parseSvgDimsAndCheckSafe('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="20"/></svg>').safe, true);
   const cleanHtml = sanitizeUntrustedHtml('<scr<script>ipt>alert(1)</script><p onclick="steal()">Safe</p>');
-  assert.equal(/<script|onclick/i.test(cleanHtml), false);
+  assert.equal(cleanHtml.includes('&lt;'), true);
+  assert.equal(/[<>]/.test(cleanHtml), false, 'all imported tags and attributes must remain inert text');
 
   // Oversized MPAK7 mesh vertex/triangle headers fail before buffer allocation
   const fakeMeshHeader = Mpak7BinaryAssetCache.encodePacket('blueprint', 65535, 65535, new Uint8Array(64));
