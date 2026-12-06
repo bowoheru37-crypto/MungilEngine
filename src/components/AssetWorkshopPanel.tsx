@@ -8,6 +8,7 @@ import {
 } from '../engine/glbRuntime';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import { analyzeGameProject, analyzeIso9660, extractIso9660Files, ISO9660_EXTRACTION_LIMITS, type Iso9660Report, type ProjectAnalysisReport } from '../engine/projectAnalyzer';
 
 type AssetCategory = '3D' | 'Image' | 'Audio' | 'Other';
 interface WorkshopAsset extends ZipAssetFile {
@@ -101,6 +102,12 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [projectReport, setProjectReport] = useState<ProjectAnalysisReport | null>(null);
+  const [isoReport, setIsoReport] = useState<Iso9660Report | null>(null);
+  const [isoFileName, setIsoFileName] = useState('');
+  const [isoSourceFile, setIsoSourceFile] = useState<File | null>(null);
+  const [isoSelectedPaths, setIsoSelectedPaths] = useState<Set<string>>(() => new Set());
+  const [isoOwnershipConfirmed, setIsoOwnershipConfirmed] = useState(false);
   const [previewError, setPreviewError] = useState('');
   const [triangleCount, setTriangleCount] = useState(0);
   const [animationCount, setAnimationCount] = useState(0);
@@ -123,6 +130,14 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     0
   );
   const displayLimits = getDeviceZipLimits();
+  const isoExtractionLimits = {
+    maxFiles: Math.min(ISO9660_EXTRACTION_LIMITS.maxFiles, displayLimits.maxEntries ?? ISO9660_EXTRACTION_LIMITS.maxFiles),
+    maxSingleFileBytes: Math.min(ISO9660_EXTRACTION_LIMITS.maxSingleFileBytes, displayLimits.maxSingleEntryBytes ?? ISO9660_EXTRACTION_LIMITS.maxSingleFileBytes),
+    maxTotalBytes: Math.min(ISO9660_EXTRACTION_LIMITS.maxTotalBytes, displayLimits.maxTotalBytes ?? ISO9660_EXTRACTION_LIMITS.maxTotalBytes),
+  };
+  const isoSelectedBytes = isoReport
+    ? isoReport.files.reduce((sum, entry) => isoSelectedPaths.has(entry.path) ? sum + entry.byteLength : sum, 0)
+    : 0;
 
   useEffect(() => {
     if (!active || !selectedMedia) {
@@ -307,6 +322,16 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const imported = await parseZipArchive(bytes, limits);
+      try {
+        setProjectReport(await analyzeGameProject(imported));
+      } catch {
+        setProjectReport(null);
+      }
+      setIsoReport(null);
+      setIsoFileName('');
+      setIsoSourceFile(null);
+      setIsoSelectedPaths(new Set());
+      setIsoOwnershipConfirmed(false);
       const accepted: WorkshopAsset[] = [];
       let blockedCount = 0;
       for (const asset of imported) {
@@ -340,6 +365,82 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const onIsoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    setError('');
+    setNotice('');
+    if (!file.name.toLowerCase().endsWith('.iso')) {
+      setError('Pilih file .iso. Format yang didukung saat ini adalah ISO-9660/ECMA-119 standar.');
+      return;
+    }
+    if (file.size < 17 * 2048 || file.size > 64 * 1024 * 1024 * 1024) {
+      setError('Ukuran ISO berada di luar rentang inspeksi yang didukung.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const report = await analyzeIso9660(file);
+      setIsoReport(report);
+      setIsoFileName(file.name);
+      setIsoSourceFile(file);
+      setIsoSelectedPaths(new Set());
+      setIsoOwnershipConfirmed(false);
+      setNotice('Struktur ISO berhasil dianalisis. Pilih file yang ingin diekstrak setelah mengonfirmasi hak penggunaan.');
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'ISO_ANALYSIS_FAILED';
+      setError('Analisis ISO dibatalkan: ' + message.slice(0, 180));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleIsoSelected = (path: string, checked: boolean) => {
+    if (!isoReport) return;
+    const next = new Set(isoSelectedPaths);
+    if (checked) {
+      const entry = isoReport.files.find((candidate) => candidate.path === path);
+      if (!entry || entry.isDirectory || entry.multiExtent || entry.byteLength > isoExtractionLimits.maxSingleFileBytes) return;
+      if (!next.has(path) && next.size >= isoExtractionLimits.maxFiles) {
+        setError('Batas pilihan ISO perangkat ini adalah ' + isoExtractionLimits.maxFiles + ' file.');
+        return;
+      }
+      const currentBytes = isoReport.files.reduce((sum, candidate) => next.has(candidate.path) ? sum + candidate.byteLength : sum, 0);
+      if (currentBytes + entry.byteLength > isoExtractionLimits.maxTotalBytes) {
+        setError('Batas total ekstraksi ISO perangkat ini adalah ' + formatBytes(isoExtractionLimits.maxTotalBytes) + '.');
+        return;
+      }
+      next.add(path);
+    } else {
+      next.delete(path);
+    }
+    setError('');
+    setIsoSelectedPaths(next);
+  };
+
+  const downloadIsoSelected = async () => {
+    if (!isoSourceFile || !isoReport || !isoOwnershipConfirmed) return;
+    setError('');
+    setBusy(true);
+    try {
+      const selected = await extractIso9660Files(isoSourceFile, isoReport, [...isoSelectedPaths], isoExtractionLimits);
+      const archive = createZipArchive(selected, isoExtractionLimits.maxTotalBytes);
+      triggerBlobDownload('mungil-iso-extracted-files.zip', archive.buffer as ArrayBuffer, 'application/zip');
+      setNotice(selected.length + ' file ISO diekspor secara lokal ke ZIP (' + formatBytes(archive.byteLength) + ').');
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'ISO9660_EXTRACTION_FAILED';
+      setError('Ekstraksi ISO dibatalkan: ' + message.slice(0, 180));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const downloadJsonReport = (filename: string, value: unknown) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(value, null, 2));
+    triggerBlobDownload(filename, bytes.buffer as ArrayBuffer, 'application/json');
   };
 
   const toggleSelected = (path: string, checked: boolean) => {
@@ -393,6 +494,11 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
             {busy ? 'Memeriksa ZIP…' : 'Upload ZIP'}
             <input className="sr-only" type="file" accept=".zip,application/zip" disabled={busy} onChange={onUpload} />
           </label>
+          <label className={secondaryButton + ' cursor-pointer'}>
+            <FileText className="h-4 w-4" />
+            Upload ISO (inspeksi)
+            <input className="sr-only" type="file" accept=".iso,application/x-iso9660-image,application/octet-stream" disabled={busy} onChange={onIsoUpload} />
+          </label>
         </header>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -409,6 +515,76 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
             <div className="mt-1 truncate text-sm font-semibold">{archiveName || 'Belum ada ZIP'}</div>
           </div>
         </div>
+
+        {projectReport && (
+          <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 sm:p-4" aria-label="Analisis project game">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-sm font-bold text-slate-100">Project analyzer · {projectReport.engine.toUpperCase()}</div>
+                <div className="mt-1 text-xs text-slate-400">{projectReport.projectName} · {projectReport.engineVersion || 'versi belum terdeteksi'} · confidence {projectReport.confidence}</div>
+              </div>
+              <button type="button" className={secondaryButton} onClick={() => downloadJsonReport('mungil-project-analysis.json', projectReport)}>
+                <Download className="h-4 w-4" /> Download report
+              </button>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">File</div><div className="text-lg font-semibold tabular-nums">{projectReport.fileCount}</div></div>
+              <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">Scene / level</div><div className="text-lg font-semibold tabular-nums">{projectReport.scenes.length}</div></div>
+              <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">Dependency</div><div className="text-lg font-semibold tabular-nums">{projectReport.dependencies.length}</div></div>
+              <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">Missing reference</div><div className="text-lg font-semibold tabular-nums">{projectReport.missingReferences.length}</div></div>
+            </div>
+            {projectReport.scenes.length > 0 && <div className="mt-3 text-xs text-slate-300"><span className="font-semibold text-slate-100">Scene:</span> {projectReport.scenes.slice(0, 8).join(' · ')}{projectReport.scenes.length > 8 ? ' …' : ''}</div>}
+            <details className="mt-3 rounded-lg bg-slate-950/70 p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-200">Dependency map, unsupported files and suggested asset targets</summary>
+              <div className="mt-2 space-y-2 text-xs text-slate-400">
+                {projectReport.dependencies.slice(0, 24).map((edge, index) => <div key={edge.sourcePath + ':' + edge.targetPath + ':' + index} className="break-all"><span className={edge.resolved ? 'text-emerald-300' : 'text-amber-300'}>{edge.resolved ? 'Resolved' : 'Missing'}</span> · {edge.sourcePath} → {edge.targetPath}</div>)}
+                {projectReport.missingReferences.length > 0 && <div className="text-amber-200">Missing: {projectReport.missingReferences.slice(0, 24).join(', ')}</div>}
+                {projectReport.unsupportedFiles.length > 0 && <div>Opaque / unsupported: {projectReport.unsupportedFiles.slice(0, 24).join(', ')}</div>}
+                <div className="border-t border-slate-800 pt-2 text-slate-300">Saran pemetaan (tidak diterapkan otomatis):</div>
+                {projectReport.assets.slice(0, 32).map((asset) => <div key={asset.path} className="break-all">{asset.path} → {asset.suggestedTarget} <span className="text-slate-600">· suggested-only</span></div>)}
+                {projectReport.warnings.map((warning) => <div key={warning} className="text-amber-300">{warning}</div>)}
+              </div>
+            </details>
+            <p className="mt-2 text-[11px] text-slate-500">Analisis hanya-baca. Scene, hierarki, transform, material, animation ID, input, metadata gameplay, dan prompt sumber tidak ditulis ulang. Mapping baru memerlukan review dan persetujuan user.</p>
+          </section>
+        )}
+
+        {isoReport && (
+          <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 sm:p-4" aria-label="Analisis ISO-9660">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-sm font-bold text-slate-100">ISO / optical media analyzer</div>
+                <div className="mt-1 text-xs text-slate-400">{isoFileName} · {isoReport.format} · volume {isoReport.volumeIdentifier || '(tanpa nama)'}</div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={secondaryButton} onClick={() => downloadJsonReport('mungil-iso9660-analysis.json', isoReport)}><Download className="h-4 w-4" /> Download report</button>
+                <button type="button" className={baseButton + ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200'} disabled={!isoOwnershipConfirmed || isoSelectedPaths.size === 0 || busy} onClick={() => void downloadIsoSelected()}><Download className="h-4 w-4" /> Extract selected ZIP ({isoSelectedPaths.size})</button>
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">Sector</div><div className="text-lg font-semibold">2,048 B</div></div>
+              <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">Volume sectors</div><div className="text-lg font-semibold tabular-nums">{isoReport.volumeSectors.toLocaleString('id-ID')}</div></div>
+              <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">Directory entries</div><div className="text-lg font-semibold tabular-nums">{isoReport.files.length}</div></div>
+            </div>
+            <details className="mt-3 rounded-lg bg-slate-950/70 p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-200">Pilih file untuk ekstraksi terbatas ({isoReport.files.filter((entry) => !entry.isDirectory && !entry.multiExtent).length})</summary>
+              <div className="mt-2 max-h-60 space-y-1 overflow-y-auto text-xs text-slate-400">
+                {isoReport.files.slice(0, 256).map((entry) => <label key={entry.path} className="flex items-start gap-2 break-all py-1">
+                  <input type="checkbox" className="mt-0.5 accent-emerald-400" checked={isoSelectedPaths.has(entry.path)} disabled={entry.isDirectory || entry.multiExtent || entry.byteLength > isoExtractionLimits.maxSingleFileBytes || busy} onChange={(event) => toggleIsoSelected(entry.path, event.currentTarget.checked)} />
+                  <span>{entry.isDirectory ? '[DIR] ' : ''}{entry.path} · {entry.byteLength.toLocaleString('id-ID')} B · offset {entry.byteOffset.toLocaleString('id-ID')}{entry.multiExtent ? ' · multi-extent unsupported' : ''}</span>
+                </label>)}
+                {isoReport.files.length > 256 && <div className="text-amber-300">UI menampilkan 256 entri pertama; laporan JSON memuat seluruh daftar yang terdeteksi.</div>}
+              </div>
+              <label className="mt-3 flex items-start gap-2 text-xs text-slate-300">
+                <input type="checkbox" className="mt-0.5 accent-emerald-400" checked={isoOwnershipConfirmed} onChange={(event) => setIsoOwnershipConfirmed(event.currentTarget.checked)} />
+                Saya memiliki image ini atau berwenang mengekstrak kontennya, dan memahami batas lisensi/ketentuan distribusinya.
+              </label>
+              <p className="mt-2 text-[11px] text-slate-500">Batas ekstraksi perangkat ini: {isoExtractionLimits.maxFiles} file, {formatBytes(isoExtractionLimits.maxSingleFileBytes)} per file, {formatBytes(isoExtractionLimits.maxTotalBytes)} total. Terpilih {formatBytes(isoSelectedBytes)}. File multi-extent tidak didukung.</p>
+            </details>
+            {isoReport.warnings.map((warning) => <div key={warning} className="mt-2 text-xs text-amber-300">{warning}</div>)}
+            <p className="mt-2 text-[11px] text-slate-500">Metadata dan ekstraksi file pilihan berjalan lokal. Tidak menjalankan emulator/binary, menangani key, melewati DRM/copy protection, atau merekonstruksi ROM komersial terproteksi.</p>
+          </section>
+        )}
 
         <div className="grid min-h-[380px] gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
           <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50">
