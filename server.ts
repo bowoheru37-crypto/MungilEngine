@@ -1,5 +1,7 @@
 import 'dotenv/config';
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
@@ -17,19 +19,24 @@ import {
   BoundedConcurrencyGuard,
   boundedString,
   buildApiSecurityHeaders,
+  createInFlightGate,
+  isProductionApiTokenConfigured,
   clampFiniteNumber,
   isPlainJsonObject,
   MAX_AI_CONCURRENCY,
   MAX_GENERATION_HTTP_BODY_BYTES,
+  MAX_GENERATION_IN_FLIGHT,
   MAX_GENERATION_PROMPT_CHARS,
   MAX_GENERATION_STORE_ENTRIES,
   MAX_GUIDE_HTTP_BODY_BYTES,
+  MAX_GUIDE_IN_FLIGHT,
   MAX_IMAGE_HTTP_BODY_BYTES,
+  MAX_IMAGE_IN_FLIGHT,
   MAX_IMAGE_SESSION_ENTRIES,
   MAX_MCP_HTTP_BODY_BYTES,
+  MAX_MCP_IN_FLIGHT,
   normalizeFiniteSeed,
   sanitizeHexColor,
-  SlidingWindowRateLimiter,
   trimOldestEntriesBeforeInsert,
   validateGenerationId,
   validateGenerationPrompt,
@@ -57,25 +64,24 @@ interface GenerationJobRecord {
 
 const generationStore = new Map<string, GenerationJobRecord>();
 
-function extractClientKey(req: Request): string {
-  const ip = typeof req.ip === 'string' && req.ip ? req.ip : req.socket?.remoteAddress || 'local';
-  return ip.slice(0, 96);
-}
-
-function createRateLimitMiddleware(limiter: SlidingWindowRateLimiter) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const result = limiter.check(extractClientKey(req));
-    res.setHeader('X-RateLimit-Limit', String(result.limit));
-    res.setHeader('X-RateLimit-Remaining', String(result.remaining));
-    res.setHeader('X-RateLimit-Reset', String(result.resetAfterSec));
-    if (!result.allowed) {
-      res.setHeader('Retry-After', String(result.retryAfterSec));
-      res.status(429).json({
-        error: 'Rate limit exceeded. Please wait before retrying.',
-        retryAfterSec: result.retryAfterSec,
-      });
+function createInFlightMiddleware(maxInFlight: number): RequestHandler {
+  const gate = createInFlightGate(maxInFlight);
+  return (_req, res, next) => {
+    const release = gate.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '1');
+      res.status(503).json({ error: 'Service is busy. Retry shortly.' });
       return;
     }
+
+    let released = false;
+    const releaseOnce = () => {
+      if (released) return;
+      released = true;
+      release();
+    };
+    res.once('finish', releaseOnce);
+    res.once('close', releaseOnce);
     next();
   };
 }
@@ -156,10 +162,12 @@ async function startServer() {
     next();
   });
 
-  const generationLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 60 });
-  const guideLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 60 });
-  const imageLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 120 });
-  const mcpLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 120 });
+  // Bounded local stores cap per-process key memory. They are not shared across replicas;
+  // production-wide quotas and volumetric mitigation remain edge/gateway responsibilities.
+  const generationRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
+  const guideRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
+  const imageRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
+  const mcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
   const aiConcurrencyGuard = new BoundedConcurrencyGuard(MAX_AI_CONCURRENCY);
 
   const noStoreMiddleware = (_req: Request, res: Response, next: NextFunction) => {
@@ -167,8 +175,13 @@ async function startServer() {
     next();
   };
 
-  const requireOptionalApiToken = (req: Request, res: Response, next: NextFunction) => {
-    if (!verifyApiBearerToken(req.get('authorization'), process.env.MUNGIL_API_TOKEN)) {
+  const requireApiToken = (req: Request, res: Response, next: NextFunction) => {
+    const expectedToken = process.env.MUNGIL_API_TOKEN;
+    if (!isProductionApiTokenConfigured(expectedToken, process.env.NODE_ENV)) {
+      res.status(503).json({ error: 'API authentication is not configured for this deployment.' });
+      return;
+    }
+    if (!verifyApiBearerToken(req.get('authorization'), expectedToken)) {
       res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-engine"');
       if (req.baseUrl === '/api/mcp' || req.path === '/api/mcp') {
         res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized: valid Bearer token required.' } });
@@ -194,18 +207,19 @@ async function startServer() {
     }
     next();
   });
-  app.use('/api/mcp', requireOptionalApiToken, createRateLimitMiddleware(mcpLimiter), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES }), sanitizeJsonBody);
-  app.use('/v1/generations', noStoreMiddleware, requireOptionalApiToken, createRateLimitMiddleware(generationLimiter), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES }), sanitizeJsonBody);
-  app.use('/api/ai/guide', noStoreMiddleware, requireOptionalApiToken, createRateLimitMiddleware(guideLimiter), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES }), sanitizeJsonBody);
-  app.use('/api/images', noStoreMiddleware, requireOptionalApiToken, createRateLimitMiddleware(imageLimiter), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES }), sanitizeJsonBody);
+  // Rate-limit every attempt before authentication and body parsing; failed token
+  // guesses and malformed-body floods must consume the same bounded IP budget.
+  app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
-  app.use(express.json({ limit: '128kb' }), sanitizeJsonBody);
+  app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       ok: true,
       engine: 'Mungil Engine V7',
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       timestamp: new Date().toISOString(),
     });
   });
@@ -535,22 +549,26 @@ async function startServer() {
     res.status(405).json({ error: 'Method Not Allowed: server-initiated SSE streams are disabled.' });
   });
 
-  // Malformed JSON / unexpected API error handler (never leak stack traces)
-  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
-    if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.parse.failed') {
-      res.status(400).json({ error: 'Malformed JSON request body.' });
+  // Normalize parser failures and avoid returning parser internals or stack traces.
+  const safeRequestErrorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+    const details = err && typeof err === 'object'
+      ? err as { type?: unknown; status?: unknown }
+      : {};
+    if (details.type === 'entity.too.large' || details.status === 413) {
+      res.status(413).json({ error: 'Request body is too large.' });
       return;
     }
-    if (err && typeof err === 'object' && 'status' in err && (err as { status?: number }).status === 413) {
-      res.status(413).json({ error: 'Request payload too large.' });
+    if (details.type === 'encoding.unsupported' || details.type === 'charset.unsupported' || details.status === 415) {
+      res.status(415).json({ error: 'Request content encoding or media type is not supported.' });
       return;
     }
-    if (req.path.startsWith('/api/') || req.path.startsWith('/v1/')) {
-      res.status(500).json({ error: 'Internal server error.' });
+    if (details.type === 'entity.parse.failed' || details.status === 400) {
+      res.status(400).json({ error: 'Request body is invalid.' });
       return;
     }
-    next(err);
-  });
+    res.status(500).json({ error: 'Internal server error.' });
+  };
+  app.use(safeRequestErrorHandler);
 
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
   if (isProd) {
