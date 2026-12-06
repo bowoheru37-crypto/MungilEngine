@@ -25,7 +25,7 @@ const TOOL_NAME = 'mungil.meta_prompt_director';
 
 const TOOL = {
   name: TOOL_NAME,
-  description: 'Use Meta Muse Wonder to turn a game concept into a validated Mungil Engine production package covering gameplay, scenes, 2D/3D assets, animation, VFX, music, ambience, voice direction and sound effects.',
+  description: 'Use Meta Muse Spark through Meta Model API to turn a game concept into a validated Mungil Engine production package covering gameplay, scenes, 2D/3D assets, animation, VFX, music, ambience, voice direction and sound effects.',
   inputSchema: {
     type: 'object',
     additionalProperties: false,
