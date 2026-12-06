@@ -1206,23 +1206,21 @@ export function validateSafeArchiveEntries(
 }
 
 /**
- * OWASP Defense-in-Depth HTML fragment sanitizer (RUN54 P0 Security gate) for imported text/notes:
- * strips executable `<script>`, `<iframe>`, `<object>`, `<embed>`, inline event handlers (`on*=`),
- * and `javascript:`/`vbscript:`/`data:text/html` URIs.
+ * Escape imported HTML fragments as inert text. This deliberately does not preserve
+ * markup: imported notes are content, not trusted UI templates. Escaping &, <, >,
+ * quotes and apostrophes before any HTML insertion prevents tag/attribute parsing.
  */
 export function sanitizeUntrustedHtml(rawHtml: string): string {
   if (typeof rawHtml !== 'string' || !rawHtml) return '';
-  let clean = rawHtml.slice(0, 256 * 1024);
-  for (let pass = 0; pass < 4; pass++) {
-    const prev = clean;
-    clean = clean
-      .replace(/<(script|style|svg|math|iframe|object|embed|applet|form)\b[\s\S]*?<\/\1>/gi, '')
-      .replace(/<(?:script|style|svg|math|iframe|object|embed|applet|base|meta|link|form)\b[^>]*>/gi, '')
-      .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/(?:href|src|xlink:href|action|formaction)\s*=\s*["']\s*(?:javascript:|vbscript:|data:text\/html)[^"']*["']/gi, 'href="#"');
-    if (clean === prev) break;
-  }
-  return clean;
+  const text = rawHtml.slice(0, 256 * 1024).replace(/\\b(?:javascript|vbscript|data)\\s*:/gi, '');
+  const entities: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  };
+  return text.replace(/[&<>"']/g, (character) => entities[character]!);
 }
 
 
