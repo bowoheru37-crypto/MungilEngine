@@ -197,6 +197,7 @@ class NpcAgent3D(
         val criticalHealth = perception.healthPercent <= 20
         val enemyNear = perception.enemyEntity >= 0 && perception.enemyDistance <= 12f
         val playerNear = perception.playerEntity >= 0 && perception.playerDistance <= 5f
+        val playerVisible = perception.playerEntity >= 0 && perception.playerDistance <= 48f
 
         if (criticalHealth) {
             val fleeScore = (65 + p.caution / 3 - p.bravery / 4 +
@@ -232,6 +233,11 @@ class NpcAgent3D(
             if (playerNear && perception.playerRequestedTalk) {
                 add(NpcAction3D.TALK, perception.playerEntity,
                     (35 + p.sociability / 2).coerceAtMost(95), "player-talk-request")
+            }
+            if (playerVisible && perception.playerDistance > 3f &&
+                !perception.isInCombat && p.loyalty >= 50) {
+                add(NpcAction3D.FOLLOW, perception.playerEntity,
+                    (45 + p.loyalty / 2).coerceAtMost(95), "loyal-follow")
             }
             if (perception.hasInterestingObject && perception.interestingObjectEntity >= 0) {
                 add(NpcAction3D.INVESTIGATE, perception.interestingObjectEntity,
