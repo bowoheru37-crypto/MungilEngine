@@ -29,21 +29,24 @@ function normalizeBackendBaseUrl(value: string): string {
   return parsed.toString().replace(/\/+$/, '');
 }
 
-const backendBaseUrl = normalizeBackendBaseUrl(configuredBaseUrl);
-
-/** Build a backend URL from a trusted application route, never from user input. */
-export function backendUrl(route: string): string {
+/** Resolve a backend route against an optional externally configured base URL. */
+export function resolveBackendUrl(route: string, baseUrl = configuredBaseUrl): string {
   if (
     !route.startsWith('/') ||
     route.startsWith('//') ||
-    route.includes('\\') ||
+    route.includes('\\\\') ||
     route.split('/').some((segment) => segment === '.' || segment === '..')
   ) {
     throw new TypeError('Backend route must be an absolute application path.');
   }
-  if (!backendBaseUrl) return route;
-  const base = new URL(backendBaseUrl);
-  return new URL(route.slice(1), base.toString().replace(/\/?$/, '/')).toString();
+  const normalizedBase = normalizeBackendBaseUrl(baseUrl);
+  if (!normalizedBase) return route;
+  const base = new URL(normalizedBase);
+  return new URL(route.slice(1), base.toString().replace(/\\/?$/, '/')).toString();
+}
+
+export function backendUrl(route: string): string {
+  return resolveBackendUrl(route);
 }
 
 /** Fetch wrapper used by every browser-facing backend integration. */
