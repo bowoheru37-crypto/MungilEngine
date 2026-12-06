@@ -199,7 +199,8 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
 
   const selected = chooseEngineDescriptor(files);
   const descriptor = selected.file;
-  const root = descriptor ? parentPath(descriptor.path) : '';
+  let root = descriptor ? parentPath(descriptor.path) : '';
+  if (selected.engine === 'unity' && root) root = parentPath(root);
   const scoped = files.filter((file) => !root || file.path.startsWith(root + '/'));
   const relative = (file: ZipAssetFile) => relativeToRoot(file.path, root);
   const warnings: string[] = [];
