@@ -49,7 +49,8 @@ export default function handler(req: ProviderRequest, res: ServerResponse): void
   }
 
   const providers = getAiProviderRegistry();
-  const configuredForTask = taskRaw ? getConfiguredProvidersForTask(taskRaw) : [];
+  const validTask = isAiTask(taskRaw) ? taskRaw : undefined;
+  const configuredForTask = validTask ? getConfiguredProvidersForTask(validTask) : [];
   sendJson(res, 200, {
     ok: true,
     registryVersion: 1,
