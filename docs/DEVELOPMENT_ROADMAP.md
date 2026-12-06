@@ -455,3 +455,22 @@ Implemented on isolated branch feat/asset-workshop-zip-3d-preview; PR #133 is op
 - Issue #123: bounded schema enforcement exists; exhaustive schema/catalog parity, fuzz/property tests and negative side-effect tests remain.
 
 Branch synchronization is required for the open PRs based on earlier main commits. Resolve changes in dependency order and avoid merging CI evidence from stale heads. Vercel quota and physical-device testing are external blockers, not source-code test passes.
+
+
+## Cross-engine project and optical media analysis — partial implementation
+
+Dependent branch: feat/cross-engine-project-iso-analyzer, based on Asset Workshop PR #133 (not based directly on main).
+
+- [x] Reuse existing parseZipArchive, createZipArchive, ZIP path canonicalization and asset bytes; no duplicate archive parser or asset registry.
+- [x] Add bounded project descriptor analysis for Godot, Unity and Unreal; enumerate scenes/assets and report available dependency/missing-reference edges.
+- [x] Preserve original source paths/bytes; suggested canonical target mapping is metadata only and explicitly requires user confirmation.
+- [x] Add ISO-9660/ECMA-119 primary-volume and bounded directory metadata analysis using Blob.slice, validated endian pairs, directory record lengths and extent bounds.
+- [x] Add user-confirmed selected-file export from ordinary ISO extents to the existing deterministic ZIP writer with file-count, per-file and total-size caps.
+- [x] Add unit fixtures for three engine descriptors, missing/available references, ISO directory listing, malformed descriptor/endian/range data and bounded selected extraction.
+- [ ] Exact-head Node 22/24 tests, TypeScript, production build, CodeQL/security analysis and Android CI on this branch.
+- [ ] Browser/WebView smoke for project upload, report navigation, ISO scan, selected export and cancellation/large-file behavior.
+- [ ] Golden project fixtures from real supported versions with redistribution licenses and expected dependency maps.
+- [ ] Extend project-specific scene extraction/mapping only after scene contract compatibility is established; keep scene hierarchy, transforms, material and texture links, animation identifiers, gameplay parameters and prompt provenance intact.
+- [ ] Add a verified round-trip ISO writer only for user-owned/open, non-protected data formats; no DRM bypass, decryption-key workflows, signature bypass or proprietary protected-ROM reconstruction.
+
+Current implementation does not parse Unity serialized binary assets, Unreal package binaries/Blueprints, Godot arbitrary resource serialization, Joliet/Rock Ridge/UDF, ISO multi-extent file reconstruction, console-specific protected formats or proprietary ROM internals. These remain opaque/manual-review items.
