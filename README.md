@@ -114,3 +114,19 @@ The command validates archive paths/size bounds, GLB 2.0 structure, embedded res
 - Renderer GLES acceptance: docs/RENDERER_GLES_ACCEPTANCE_AND_ENGINE_BENCHMARKS.md
 - Unified engine integration: docs/UNIFIED_ENGINE_INTEGRATION_CONTRACT.md
 - Android validation: docs/android-validation.md
+
+
+## Repository status correction — 6 December 2026
+
+The current GitHub main HEAD is 790362916304f409c8f5805d8c4cd4e29b73fcfc (Android import restoration and bounded KayKit GLB importer). This supersedes the older 95a4425... audit snapshot below. The Android import regression was subsequently fixed and PR #132 merged as this HEAD.
+
+Open pull requests at this audit: #126, #127, #128, #129, #130, #131 and #133. Open issues: #106, #110, #113, #114, #121, #123 and #134. Exact-head Web and Android workflow runs were completed successfully for all seven open PR heads at the time of this check. PR #130 additionally reported successful Dependency Review and CodeQL jobs (JavaScript/TypeScript, Actions, C++, Java/Kotlin); green CI is not a substitute for review of reported security findings or deployment verification.
+
+Integration cautions:
+- PR #133 is the Asset Workshop implementation: bounded local ZIP import, selected-asset ZIP export, image/audio preview and on-demand GLB 3D preview. Reuse its archive parser, path policy, GLB preflight/runtime and asset registry; do not create parallel implementations. Browser/device manual acceptance remains required.
+- PR #126, #127 and #131 were opened against older main baselines than current HEAD. Reconcile each branch with current main and resolve conflicts before merge; do not merge stale branches solely because their CI was green on their own head.
+- PR #130 provides production fail-closed token configuration; verify the security findings mentioned in the PR #133 audit text against current CodeQL alert details and deployment configuration before release.
+- PR #127 source CI does not establish a successful Vercel deployment. Verify deployment smoke endpoints and edge controls separately.
+- PR #128 and #129 remain independent focused hardening changes and must be checked against current main before integration.
+
+The main branch protection setting remains intentionally unchanged by user instruction. Physical Android thermal/FPS profiling, deployment security controls, and browser/WebView manual acceptance are not claimed complete.
