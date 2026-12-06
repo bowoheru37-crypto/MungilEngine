@@ -13,7 +13,7 @@ CHAR_PREFIX = "KayKit_Character_Animations_1.1/Mannequin Character/characters/"
 LICENSE_PATH = "KayKit_Character_Animations_1.1/License.txt"
 
 def safe_name(name: str) -> PurePosixPath:
-    if "\\\\" in name or "\\x00" in name:
+    if "\\" in name or "\x00" in name:
         raise ValueError(f"Unsafe archive path: {name!r}")
     p = PurePosixPath(name)
     if p.is_absolute() or any(x in ("", ".", "..") for x in p.parts):
