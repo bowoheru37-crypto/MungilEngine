@@ -55,7 +55,7 @@ export function App() {
 
   const [entities, setEntities] = useState<SceneEntityNode[]>(() => buildSceneNodesFromWorld(worldRef.current));
   const [selectedEntityId, setSelectedEntityId] = useState<string>('player_bowo');
-  const [activeProjectDoc, setActiveProjectDoc] = useState<MungilProjectDocument | null>(null);
+  const [, setActiveProjectDoc] = useState<MungilProjectDocument | null>(null);
   const [, setHudVersion] = useState(0);
 
   useEffect(() => {
