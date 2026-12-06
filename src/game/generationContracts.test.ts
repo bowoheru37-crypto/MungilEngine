@@ -5,6 +5,7 @@ import {
   buildEngineGenerationMessages,
   buildEngineSystemPrompt,
   validateEngineGenerationRequest,
+  validateEngineGenerationResponse,
   type EngineGenerationRequest,
 } from '../engine/generationContracts';
 
@@ -76,4 +77,55 @@ test('generation system policy explicitly bounds runtime and generated resources
   assert.match(prompt, /untrusted data/);
   assert.match(prompt, /128 bones/);
   assert.match(prompt, /simulation, render, HUD, and audio real-time loops/);
+});
+
+function validResponse(request: EngineGenerationRequest) {
+  return {
+    schemaVersion: ENGINE_GENERATION_SCHEMA_VERSION,
+    requestId: request.requestId,
+    status: 'completed' as const,
+    artifacts: request.targets.map((target, index) => ({
+      artifactId: `asset_${index}`,
+      target,
+      format: target === 'glb' || target === 'humanoid_model' ? 'glb' as const : 'json' as const,
+      byteLength: 128,
+      sha256: 'a'.repeat(64),
+      status: 'validated' as const,
+    })),
+    missingTargets: [],
+    warnings: [],
+  };
+}
+
+test('generation response binds validated artifacts to the originating request', () => {
+  const request = validRequest();
+  const result = validateEngineGenerationResponse(validResponse(request), request);
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.value.artifacts.length, request.targets.length);
+});
+
+test('generation response rejects mismatched request IDs and unrequested targets', () => {
+  const request = validRequest();
+  assert.equal(validateEngineGenerationResponse({ ...validResponse(request), requestId: 'other' }, request).ok, false);
+  const response = validResponse(request);
+  response.artifacts[0]!.target = 'image';
+  assert.equal(validateEngineGenerationResponse(response, request).ok, false);
+});
+
+test('generation response rejects duplicate artifact IDs and output budget overflow', () => {
+  const request = validRequest();
+  const duplicate = validResponse(request);
+  duplicate.artifacts[1]!.artifactId = duplicate.artifacts[0]!.artifactId;
+  assert.equal(validateEngineGenerationResponse(duplicate, request).ok, false);
+  const oversized = validResponse(request);
+  oversized.artifacts[0]!.byteLength = 200 * 1024;
+  oversized.artifacts[1]!.byteLength = 100 * 1024;
+  assert.equal(validateEngineGenerationResponse(oversized, request).ok, false);
+});
+
+test('generation response cannot claim completion while targets are missing or unvalidated', () => {
+  const request = validRequest();
+  const response = validResponse(request);
+  response.artifacts[0]!.status = 'pending';
+  assert.equal(validateEngineGenerationResponse(response, request).ok, false);
 });
