@@ -71,7 +71,7 @@ The prompt-director regression suite is \`src/game/promptDirector.test.ts\`. A s
 
 ## Multi-provider capability registry
 
-The server-side registry exposes provider configuration and task capabilities through `GET /api/ai/providers` (optional `?task=` filter). It reports only whether server-side environment variables are present; it never returns key values and does not claim that an upstream quota is available.
+The server-side registry exposes provider configuration and provider-advertised capabilities through `GET /api/ai/providers` (optional `?task=` filter), in both Vercel Functions and the Express development server. It reports only whether server-side environment variables are present; it never returns key values and does not claim that an upstream quota is available. The `implementedTasks` field is the authoritative list of tasks with a working Mungil adapter.
 
 Supported task categories currently registered:
 
@@ -84,6 +84,6 @@ Supported task categories currently registered:
 
 Configure server-side secrets only: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the existing Meta variables. Never use `VITE_*` for provider credentials.
 
-The Prompt Director REST function now routes structured text generation through configured providers in this order: Gemini, Groq, Cloudflare Workers AI, OpenRouter, then Meta. It validates each response against the existing prompt-package schema and falls through on upstream errors, invalid output, or exhausted provider access. Gemini authentication is sent in a request header, not in the URL. The registry endpoint remains metadata, not an upstream quota probe or a universal media execution adapter. Separate media execution adapters are still required for image generation, speech-to-text, text-to-speech and realtime audio; daily quota counters also require shared persistent storage. Do not infer a quota from a key being configured. Do not infer a quota from the presence of a key. Current free-tier limits and data handling must be checked against each provider's official account dashboard and terms before enabling production routing.
+The Prompt Director REST function and Express development route use the same structured text router. Routing order is Gemini, Groq, Cloudflare Workers AI, OpenRouter, then Meta. Each response is locally schema-validated; upstream errors, invalid output and exhausted provider access trigger fallback. Gemini authentication uses the `x-goog-api-key` header. Provider-advertised capabilities are kept separate from `implementedTasks`: at this revision, only text generation has a Mungil request adapter. Image generation, vision input, speech-to-text, text-to-speech, realtime audio and coding-agent execution are not yet routed through this hub. Daily quota counters also require shared persistent storage. A configured key does not prove model access or remaining quota. Check current free-tier limits and data handling in each provider's official dashboard and terms before production routing.
 
 Run `npm test`, `npm run lint`, and `npm run build` before merging.
