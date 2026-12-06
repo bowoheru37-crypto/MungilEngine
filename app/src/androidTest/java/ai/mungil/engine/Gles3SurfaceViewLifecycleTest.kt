@@ -81,7 +81,7 @@ class Gles3SurfaceViewLifecycleTest {
             scenario.onActivity { surface.onResume() }
             assertTrue("GLES3 context was not recreated after resume", secondContext.await(20, TimeUnit.SECONDS))
             assertTrue("Frame was not drawn after context recreation", secondFrame.await(20, TimeUnit.SECONDS))
-            assertTrue("Unexpected GLES3 surface failure after resume: ${failures.firstOrNull()}", failures.isEmpty())
+            assertTrue("Unexpected GLES3 surface failure after resume: ${failure.get()}", failure.get() == null)
             assertTrue("Context generation did not advance", driver.currentContextGeneration == 2)
 
             scenario.onActivity { surface.onPause() }
