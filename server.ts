@@ -5,6 +5,7 @@ import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimi
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
+import { callMetaMuse } from './src/engine/metaProvider';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier';
 import type { ForgedImageAsset } from './src/engine/imageForge';
 import {
@@ -52,7 +53,7 @@ const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
 interface GenerationJobRecord {
   id: string;
-  kind: 'sprite' | 'blueprint' | 'guide' | 'audio';
+  kind: 'sprite' | 'blueprint' | 'guide' | 'audio' | 'haiku' | 'creative';
   status: 'completed' | 'failed';
   prompt: string;
   descriptivePrompt: string;
@@ -248,18 +249,53 @@ async function startServer() {
     const rawPrompt = promptValidation.prompt;
 
     const kindRaw = typeof body.kind === 'string' ? body.kind : 'sprite';
-    const kind: GenerationJobRecord['kind'] =
-      kindRaw === 'blueprint' || kindRaw === 'guide' || kindRaw === 'audio' ? kindRaw : 'sprite';
+    const allowedKinds: GenerationJobRecord['kind'][] = ['sprite', 'blueprint', 'guide', 'audio', 'haiku', 'creative'];
+    if (!allowedKinds.includes(kindRaw as GenerationJobRecord['kind'])) {
+      res.status(400).json({ error: 'Unsupported generation kind.' });
+      return;
+    }
+    const kind = kindRaw as GenerationJobRecord['kind'];
+    const requestedProvider = body.provider === undefined ? 'auto' : body.provider;
+    if (requestedProvider !== 'auto' && requestedProvider !== 'local' && requestedProvider !== 'meta') {
+      res.status(400).json({ error: 'Unsupported generation provider. Use auto, local or meta.' });
+      return;
+    }
+    const useMetaMuse = requestedProvider === 'meta' || kind === 'haiku' || kind === 'creative';
 
     const { descriptivePrompt, variantSignature, creativeAngle } = buildBackendDescriptivePrompt(body, rawPrompt);
     const id = `gen_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
-    const ai = getGeminiClient();
+    const ai = useMetaMuse ? null : getGeminiClient();
     let aiNotes = '';
     let provider = 'local-deterministic-forge';
     let model = 'mungil-loomis-v7';
 
-    if (ai) {
+    if (useMetaMuse) {
+      const release = aiConcurrencyGuard.tryAcquire();
+      if (!release) {
+        res.setHeader('Retry-After', '2');
+        res.status(503).json({ error: 'AI generation queue saturated. Retry shortly.' });
+        return;
+      }
+      try {
+        const styleInstruction = kind === 'haiku'
+          ? 'Write one original haiku (three lines, concise and evocative).'
+          : 'Write concise creative game flavor text or narrative concept prose (maximum three short paragraphs).';
+        const metaResult = await callMetaMuse(
+          `You are Meta Muse for Mungil Engine. Return creative text only; do not output code, commands, JSON instructions or executable content. Keep it suitable for a family-friendly mobile game. ${styleInstruction}\nGame prompt: ${rawPrompt}\nBounded design context: ${descriptivePrompt}`,
+          { timeoutMs: 12_000, maxOutputChars: 1_200 },
+        );
+        if (metaResult) {
+          aiNotes = metaResult.text;
+          provider = metaResult.provider;
+          model = metaResult.model;
+        } else {
+          aiNotes = `Local fallback [${variantSignature}]: ${creativeAngle}`;
+        }
+      } finally {
+        release();
+      }
+    } else if (ai) {
       const release = aiConcurrencyGuard.tryAcquire();
       if (!release) {
         res.setHeader('Retry-After', '2');
