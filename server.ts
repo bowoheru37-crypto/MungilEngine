@@ -212,11 +212,57 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     next();
   };
 
+  const trustedDeploymentOrigins = [
+    ...(process.env.BACKEND_ALLOWED_ORIGINS ?? '').split(','),
+    ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
+    process.env.PUBLIC_APP_ORIGIN,
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ];
+  const backendAllowedOrigins = new Set(
+    buildDeploymentOriginAllowList(trustedDeploymentOrigins).split(',').filter(Boolean),
+  );
+  const isLoopbackOrigin = (origin: string): boolean => {
+    try {
+      const parsed = new URL(origin);
+      return parsed.origin === origin && parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]');
+    } catch {
+      return false;
+    }
+  };
+
+  // Exact-origin CORS policy for browser clients. No cookies/credentials are enabled.
+  // Local loopback origins are allowed only outside production.
+  app.use(['/api', '/v1'], (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.get('origin');
+    if (origin) {
+      const allowed = backendAllowedOrigins.has(origin) ||
+        (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin));
+      if (!allowed) {
+        res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
+        return;
+      }
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   const mcpAllowedOrigins = buildDeploymentOriginAllowList([
     ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
     process.env.PUBLIC_APP_ORIGIN,
     process.env.VERCEL_URL,
     process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
   ]);
 
   app.use('/api/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
