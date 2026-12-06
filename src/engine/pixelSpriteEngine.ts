@@ -5,6 +5,7 @@
 
 import { getStyleSpec } from './artStyles';
 import { computeChecksum } from './bytecode';
+import type { HarmonicTriad, SilhouetteCraftSpec } from './conceptDiversifier';
 import { parseHexRgba } from './runtime/core';
 import type { ArtStyleId, CharacterAnimState } from './types';
 
@@ -28,6 +29,9 @@ export interface RenderPixelSpriteOptions {
   lowFpsMode?: boolean;
   framePhase?: number;
   size?: number;
+  silhouette?: SilhouetteCraftSpec;
+  harmonicTriad?: HarmonicTriad;
+  lockedColorRgb?: [number, number, number, number] | null;
 }
 
 function clampByte(n: number): number {
@@ -38,9 +42,17 @@ function scaleRgba(c: [number, number, number, number], mul: number): [number, n
   return [clampByte(c[0] * mul), clampByte(c[1] * mul), clampByte(c[2] * mul), c[3]];
 }
 
+function extractPrimarySubjectClause(prompt: string): string {
+  return (
+    prompt
+      .split(/\s*·\s*(?:\[|Lens:|Mechanic:|Silhouette:|Biome:|Harmony:|Chemistry:|Boundaries:|Direction:)/i)[0]
+      ?.trim() || prompt
+  );
+}
+
 function inferPoseFromPrompt(prompt: string, override?: CharacterAnimState): CharacterAnimState {
   if (override) return override;
-  const lower = prompt.toLowerCase();
+  const lower = extractPrimarySubjectClause(prompt).toLowerCase();
   if (/attack|serang|slash|slam|fierce|marah/.test(lower)) return 'attack';
   if (/dash|stealth|roll|cepat/.test(lower)) return 'dash';
   if (/jump|lompat|aerial|leap/.test(lower)) return 'jump';
@@ -60,6 +72,7 @@ export function renderPixelSpriteFromPrompt(
   const opaqueMask = new Uint8Array(size * size);
   const spec = getStyleSpec(styleId);
   const pose = inferPoseFromPrompt(prompt, opts.poseOverride);
+  const subjectLower = extractPrimarySubjectClause(prompt).toLowerCase();
   const lower = prompt.toLowerCase();
 
   const hashHex = computeChecksum(`${seed}:${prompt}:${styleId}:${pose}:${opts.framePhase ?? 0}`);
@@ -68,24 +81,31 @@ export function renderPixelSpriteFromPrompt(
   const bobY = pose === 'jump' ? -2 : pose === 'dash' ? 1 : (phase % 2 === 1 ? -1 : 0);
   const leanX = pose === 'attack' ? 2 : pose === 'dash' ? 3 : 0;
 
-  // Pick harmonious style tones + prompt-aware accents
+  // Pick harmonious style tones + prompt-aware anchors (never override locked prompt colors)
   const outline: [number, number, number, number] = [10, 14, 24, 255];
   const baseBody = parseHexRgba(spec.palette[4 + (hashInt % 4)] ?? '#f59e0b');
-  const cloakTint: [number, number, number, number] = /merah|red|crimson|fire/.test(lower)
-    ? [220, 48, 62, 255]
-    : /cyan|neon|cyber|ice|arcane/.test(lower)
-      ? [34, 211, 238, 255]
-      : /emerald|forest|green|nature/.test(lower)
-        ? [16, 185, 129, 255]
-        : parseHexRgba(spec.palette[6] ?? '#fbbf24');
+  const cloakTint: [number, number, number, number] = opts.lockedColorRgb
+    ? opts.lockedColorRgb
+    : /merah|red|crimson|fire/.test(lower)
+      ? [220, 48, 62, 255]
+      : /cyan|neon|cyber|ice|arcane/.test(lower)
+        ? [34, 211, 238, 255]
+        : /emerald|forest|green|nature/.test(lower)
+          ? [16, 185, 129, 255]
+          : parseHexRgba(spec.palette[6] ?? '#fbbf24');
+  const trimAccent: [number, number, number, number] = opts.harmonicTriad
+    ? opts.harmonicTriad.trimRgb
+    : scaleRgba(baseBody, 1.25);
   const armorHighlight = scaleRgba(baseBody, 1.25);
   const armorShadow = scaleRgba(baseBody, 0.65);
-  const skinBase: [number, number, number, number] = /slime|shadow|ghost|corrupt/.test(lower)
+  const skinBase: [number, number, number, number] = /slime|shadow|ghost|corrupt/.test(subjectLower)
     ? parseHexRgba(spec.palette[7] ?? '#6366f1')
     : [242, 206, 178, 255];
-  const visorGlow = /evil|boss|corrupt|marah|fierce/.test(lower)
-    ? ([244, 63, 94, 255] as [number, number, number, number])
-    : parseHexRgba(spec.palette[8] ?? '#38bdf8');
+  const visorGlow: [number, number, number, number] = /evil|boss|corrupt|marah|fierce/.test(subjectLower)
+    ? [244, 63, 94, 255]
+    : opts.harmonicTriad
+      ? opts.harmonicTriad.glowRgb
+      : parseHexRgba(spec.palette[8] ?? '#38bdf8');
   const hairColor = parseHexRgba(spec.palette[2 + ((hashInt >> 3) % 3)] ?? '#334155');
   const weaponColor: [number, number, number, number] = [248, 250, 252, 255];
 
@@ -130,9 +150,13 @@ export function renderPixelSpriteFromPrompt(
 
   const cx = Math.floor(size * 0.5) + leanX * 0.5;
   const cy = Math.floor(size * 0.5) + bobY;
-  const hasShield = /shield|tank|paladin|sentinel|guardian|zirah|armor/.test(lower);
-  const hasHornOrHelm = /boss|colossus|knight|warrior|samurai|ronin|ksatria/.test(lower);
-  const isRoundCreature = /slime|orb|spirit|wisp/.test(lower);
+  const hasShield = /shield|tank|paladin|sentinel|guardian|zirah|armor/.test(subjectLower);
+  const hasHornOrHelm = /boss|colossus|knight|warrior|samurai|ronin|ksatria/.test(subjectLower);
+  const isHumanoidSubject =
+    /pendekar|gadis|ksatria|knight|warrior|hero|mage|samurai|ronin|prajurit|human|boy|girl|ponytail|kuncir|jubah|cloak|mantle|berjubah|hunter|guardian|paladin|ranger|archer/.test(
+      subjectLower
+    );
+  const isRoundCreature = !isHumanoidSubject && /slime|orb|spirit|wisp/.test(subjectLower);
 
   if (isRoundCreature) {
     fillEllipse(cx, cy + 2, 9, 7, baseBody);
@@ -142,9 +166,35 @@ export function renderPixelSpriteFromPrompt(
     put(cx - 3, cy + 1, visorGlow);
     put(cx + 2, cy + 1, visorGlow);
   } else {
-    // 1. Cloak / back silhouette
-    fillRect(cx - 6 - Math.max(0, leanX), cy - 2, 12, 11, cloakTint);
-    fillRect(cx - 7 - Math.max(0, leanX), cy + 5, 4, 4, armorShadow);
+    const mantleCut = opts.silhouette?.mantleCut ?? 'layered_cape';
+    const catalystForm = opts.silhouette?.catalystForm ?? 'crescent_blade';
+    const headAccent = opts.silhouette?.headAccent ?? 'twin_ribbon_clasp';
+
+    // 1. Diversified Cloak / Mantle silhouette
+    if (mantleCut === 'split_tail') {
+      fillRect(cx - 6 - Math.max(0, leanX), cy - 2, 12, 9, cloakTint);
+      fillRect(cx - 8 - Math.max(0, leanX), cy + 6, 4, 5, cloakTint);
+      fillRect(cx + 3 - Math.max(0, leanX), cy + 6, 4, 5, scaleRgba(cloakTint, 0.82));
+    } else if (mantleCut === 'asymmetric_shoulder') {
+      fillRect(cx - 7 - Math.max(0, leanX), cy - 3, 7, 12, cloakTint);
+      fillRect(cx - 8 - Math.max(0, leanX), cy - 3, 5, 4, trimAccent);
+      fillRect(cx, cy - 1, 5, 8, scaleRgba(cloakTint, 0.85));
+    } else if (mantleCut === 'high_collar_scarf') {
+      fillRect(cx - 6 - Math.max(0, leanX), cy - 4, 12, 4, cloakTint);
+      fillRect(cx - 9 - Math.max(0, leanX), cy - 1, 4, 6, trimAccent);
+      fillRect(cx - 5 - Math.max(0, leanX), cy, 10, 9, cloakTint);
+    } else if (mantleCut === 'sash_ribbon') {
+      fillRect(cx - 6 - Math.max(0, leanX), cy - 2, 12, 10, cloakTint);
+      fillRect(cx - 7, cy + 4, 14, 2, trimAccent);
+      fillRect(cx - 9, cy + 6, 3, 6, trimAccent);
+    } else if (mantleCut === 'plated_coat') {
+      fillRect(cx - 6 - Math.max(0, leanX), cy - 2, 12, 12, scaleRgba(cloakTint, 0.9));
+      fillRect(cx - 6, cy - 1, 2, 10, trimAccent);
+      fillRect(cx + 4, cy - 1, 2, 10, trimAccent);
+    } else {
+      fillRect(cx - 6 - Math.max(0, leanX), cy - 2, 12, 11, cloakTint);
+      fillRect(cx - 7 - Math.max(0, leanX), cy + 5, 4, 4, armorShadow);
+    }
 
     // 2. Legs / stride
     const stride = pose === 'walk' || pose === 'dash' ? 2 : 0;
@@ -155,10 +205,33 @@ export function renderPixelSpriteFromPrompt(
     fillRect(cx - 5, cy - 2, 10, 9, baseBody);
     fillRect(cx - 3, cy - 1, 6, 4, armorHighlight);
     fillRect(cx - 1, cy, 2, 3, visorGlow);
+    fillRect(cx - 4, cy + 5, 8, 1, trimAccent);
 
-    // 4. Head (Loomis cranium + hair/helm)
+    // 4. Head (Loomis cranium + hair/ponytail + diversified head accent)
     fillEllipse(cx, cy - 7, 4.5, 4.5, skinBase);
     fillRect(cx - 5, cy - 12, 10, 4, hairColor);
+    if (/ponytail|kuncir|gadis/.test(subjectLower)) {
+      fillRect(cx - 8, cy - 10, 3, 6, hairColor);
+      fillRect(cx - 7, cy - 10, 2, 2, trimAccent);
+    }
+    if (headAccent === 'twin_ribbon_clasp') {
+      fillRect(cx - 6, cy - 12, 2, 2, visorGlow);
+      fillRect(cx + 4, cy - 12, 2, 2, visorGlow);
+    } else if (headAccent === 'brass_hairpin') {
+      fillRect(cx + 2, cy - 13, 5, 1, trimAccent);
+      put(cx + 6, cy - 12, visorGlow);
+    } else if (headAccent === 'crescent_circlet') {
+      fillRect(cx - 3, cy - 13, 6, 1, trimAccent);
+      fillRect(cx - 1, cy - 14, 2, 1, visorGlow);
+    } else if (headAccent === 'shadow_hood') {
+      fillRect(cx - 6, cy - 13, 12, 3, cloakTint);
+    } else if (headAccent === 'ember_crest') {
+      fillRect(cx - 1, cy - 15, 2, 3, visorGlow);
+      put(cx, cy - 15, trimAccent);
+    } else if (headAccent === 'feather_plume') {
+      fillRect(cx - 6, cy - 14, 3, 3, trimAccent);
+      put(cx - 7, cy - 13, visorGlow);
+    }
     if (hasHornOrHelm) {
       fillRect(cx - 6, cy - 11, 2, 4, armorHighlight);
       fillRect(cx + 4, cy - 11, 2, 4, armorHighlight);
@@ -167,11 +240,34 @@ export function renderPixelSpriteFromPrompt(
     put(cx - 2, cy - 7, visorGlow);
     put(cx + 2, cy - 7, visorGlow);
 
-    // 5. Weapon / Lantern / Shield accessories driven by prompt & pose
+    // 5. Diversified Weapon / Lantern / Shield accessories driven by prompt, pose & silhouette
     const slashOffset = pose === 'attack' ? 4 : 1;
-    fillRect(cx + 5, cy - 4, 2, 7, weaponColor);
-    fillRect(cx + 6, cy - 7 + slashOffset, 3, 8, pose === 'attack' ? visorGlow : cloakTint);
-    if (hasShield) {
+    if (catalystForm === 'swing_lantern') {
+      fillRect(cx + 5, cy - 4, 2, 7, weaponColor);
+      fillRect(cx + 6, cy - 6 + slashOffset, 3, 7, cloakTint);
+      fillRect(cx - 8, cy + 1, 1, 3, trimAccent);
+      fillRect(cx - 9, cy + 4, 3, 4, visorGlow);
+    } else if (catalystForm === 'twin_orb_satellite') {
+      fillRect(cx + 5, cy - 3, 2, 6, weaponColor);
+      fillRect(cx - 9, cy - 6, 3, 3, visorGlow);
+      fillRect(cx + 7, cy - 9, 3, 3, trimAccent);
+    } else if (catalystForm === 'spear_halberd') {
+      fillRect(cx + 6, cy - 11, 2, 17, weaponColor);
+      fillRect(cx + 5, cy - 13, 4, 3, trimAccent);
+      put(cx + 8, cy - 10, visorGlow);
+    } else if (catalystForm === 'scroll_staff') {
+      fillRect(cx + 6, cy - 10, 2, 16, trimAccent);
+      fillRect(cx + 5, cy - 12, 4, 3, visorGlow);
+      fillRect(cx - 8, cy + 2, 3, 4, trimAccent);
+    } else if (catalystForm === 'hex_buckler') {
+      fillRect(cx + 5, cy - 3, 2, 6, weaponColor);
+      fillRect(cx - 9, cy - 2, 4, 6, trimAccent);
+      fillRect(cx - 8, cy, 2, 2, visorGlow);
+    } else {
+      fillRect(cx + 5, cy - 4, 2, 7, weaponColor);
+      fillRect(cx + 6, cy - 7 + slashOffset, 3, 8, pose === 'attack' ? visorGlow : cloakTint);
+    }
+    if (hasShield && catalystForm !== 'hex_buckler') {
       fillRect(cx - 8, cy - 2, 3, 7, armorHighlight);
       fillRect(cx - 7, cy, 1, 3, visorGlow);
     }

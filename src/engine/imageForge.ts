@@ -8,6 +8,7 @@
 import { getStyleSpec } from './artStyles';
 import { assetManager } from './assetManager';
 import { computeChecksum } from './bytecode';
+import { diversifyConceptPrompt } from './conceptDiversifier';
 import { DEFAULT_GENERATION_CONTEXT, mapArtStyleToEngineId, proceduralSpriteEngine } from './generators';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine';
 import { parseHexRgb } from './runtime/core';
@@ -36,6 +37,9 @@ export interface ForgedImageAsset {
   provider: 'local-fast-raster-forge' | 'gemini-4-hydrogen-assisted';
   editsApplied: ImageForgeEditOp[];
   paletteHex: string[];
+  variantSignature?: string;
+  creativeAngle?: string;
+  silhouetteLabel?: string;
 }
 
 function clampByte(v: number): number {
@@ -124,7 +128,16 @@ export function createForgedImageFromPrompt(input: {
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
   const effectiveSeed = (baseSeed ^ (salt * 2654435761)) >>> 0;
 
-  const loomis = proceduralSpriteEngine.generate(input.prompt, effectiveSeed, ctx);
+  const diversification = diversifyConceptPrompt({
+    prompt: input.prompt,
+    seed: baseSeed,
+    variationSalt: salt,
+    context: ctx,
+  });
+
+  const loomis = proceduralSpriteEngine.generate(input.prompt, effectiveSeed, ctx, {
+    diversification,
+  });
   const styleSpec = getStyleSpec(loomis.styleId);
   const sprite = loomis.sprite;
 
@@ -133,9 +146,9 @@ export function createForgedImageFromPrompt(input: {
   const srcW = sprite.width;
   const srcH = sprite.height;
 
-  // Render subtle stylized backdrop vignette + sprite blit into targetSize x targetSize RGBA
+  // Render subtle stylized backdrop vignette modulated by harmonic triad + sprite blit
   const bgRgb = parseHexRgb(styleSpec.palette[0] ?? '#0d1424');
-  const accentRgb = parseHexRgb(styleSpec.palette[5] ?? '#ff9e2c');
+  const accentRgb = parseHexRgb(diversification.harmonicTriad.glowHex || styleSpec.palette[5] || '#ff9e2c');
   for (let y = 0; y < targetSize; y++) {
     for (let x = 0; x < targetSize; x++) {
       const dstIdx = (y * targetSize + x) * 4;
@@ -163,7 +176,7 @@ export function createForgedImageFromPrompt(input: {
     }
   }
 
-  const mpak7Key = `forge/img_${computeChecksum(`${input.prompt}:${effectiveSeed}:${ctx.ArtStyle}`).slice(0, 10)}.mpak7`;
+  const mpak7Key = `forge/img_${computeChecksum(`${input.prompt}:${effectiveSeed}:${diversification.variantSignature}:${ctx.ArtStyle}`).slice(0, 10)}.mpak7`;
   assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer), targetSize, targetSize);
 
   return {
@@ -179,7 +192,14 @@ export function createForgedImageFromPrompt(input: {
     mpak7Key,
     provider: 'local-fast-raster-forge',
     editsApplied: [],
-    paletteHex: styleSpec.palette.slice(0, 6),
+    paletteHex: [
+      ...styleSpec.palette.slice(0, 4),
+      diversification.harmonicTriad.accentHex,
+      diversification.harmonicTriad.glowHex,
+    ],
+    variantSignature: diversification.variantSignature,
+    creativeAngle: diversification.creativeAngle,
+    silhouetteLabel: diversification.silhouette.label,
   };
 }
 

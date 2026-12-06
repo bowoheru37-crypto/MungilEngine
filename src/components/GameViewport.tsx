@@ -10,7 +10,8 @@ import {
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
 import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
-import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
+import { BatterySaverUtility, type PowerModeState } from '../engine/powerScaler';
+import { ResolutionScaler, type ResolutionScalerHandle } from './ResolutionScaler';
 import { FixedStepClock, FramePacingProbe } from '../engine/runtime/core';
 import type {
   ArenaCoachDirective,
@@ -54,6 +55,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   preferredDimension,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const resolutionScalerRef = useRef<ResolutionScalerHandle | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const touchDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const pendingActionRef = useRef<{ attack: boolean; dash: boolean; heal: boolean }>({
@@ -326,17 +328,10 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     if (playMode === 'arena3d') return;
     const clock = new FixedStepClock({ stepSec: eco30Fps ? 1 / 30 : 1 / 60, maxDeltaSec: 0.1 });
     const pacingProbe = new FramePacingProbe({ capacity: 90, targetFps: eco30Fps ? 30 : 60, longFrameMs: 42 });
-    const scaler = new DynamicResolutionScaler({
-      targetFps: eco30Fps ? 30 : 60,
-      minScale: 0.58,
-      maxScale: 1.0,
-      initialScale: eco30Fps ? 0.85 : 1.0,
-      sampleCount: 40,
-    });
     let rafId = 0;
     let lastTs = performance.now();
     let hudTimer = 0;
-    let appliedScale = -1;
+    let appliedScale = 0.85;
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
@@ -415,8 +410,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
 
       const workStart = performance.now();
       const powerSnap = powerGovRef.current.evaluate(now);
-      scaler.setMaxScaleCap(eco30Fps ? Math.min(0.9, powerSnap.recommendedMaxScale) : powerSnap.recommendedMaxScale);
-      const targetScale = scaler.renderScale;
+      const maxScaleCap = eco30Fps ? Math.min(0.9, powerSnap.recommendedMaxScale) : powerSnap.recommendedMaxScale;
 
       // Throttle Canvas2D redraw cleanly when user is idle, hidden, or unplugged battery <= 20%
       const shouldDraw = powerGovRef.current.shouldRenderFrame(now);
@@ -426,19 +420,15 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       const ctx = canvas?.getContext('2d');
       let drawCalls = 0;
       if (shouldDraw && canvas && ctx) {
-        if (Math.abs(targetScale - appliedScale) > 0.01) {
-          appliedScale = targetScale;
-          const sz = scaler.computeCanvasSize(WORLD_WIDTH, WORLD_HEIGHT, 1, true);
-          canvas.width = sz.width;
-          canvas.height = sz.height;
-        }
-
-        const styleSpec = getStyleSpec(worldRef.current.styleId);
-        const pal = styleSpec.palette;
+        const scaleX = Math.max(0.25, canvas.width / WORLD_WIDTH);
+        const scaleY = Math.max(0.25, canvas.height / WORLD_HEIGHT);
         const w = WORLD_WIDTH;
         const h = WORLD_HEIGHT;
 
-        ctx.setTransform(appliedScale, 0, 0, appliedScale, 0, 0);
+        const styleSpec = getStyleSpec(worldRef.current.styleId);
+        const pal = styleSpec.palette;
+
+        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
         // Clear backdrop (or render uploaded PNG/SVG/WEBP 2D Backdrop)
         const customBackdrop = liveAssetBridge.getLive2DImage('2d_backdrop');
@@ -713,7 +703,12 @@ export const GameViewport: React.FC<GameViewportProps> = ({
 
       const workMs = performance.now() - workStart;
       if (shouldDraw) {
-        scaler.recordFrame(workMs);
+        const avgFrameMs = pacingProbe.averageMs();
+        const obsFps = avgFrameMs > 0 ? 1000 / avgFrameMs : undefined;
+        const scaleState = resolutionScalerRef.current?.recordFrame(workMs, obsFps, maxScaleCap);
+        if (scaleState) {
+          appliedScale = scaleState.renderScale;
+        }
       }
 
       hudTimer += rawDtMs;
@@ -784,12 +779,21 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       className="relative w-full h-full flex items-center justify-center bg-[#080c14] overflow-hidden select-none"
       onPointerDown={() => powerGovRef.current.recordInteraction(performance.now())}
     >
-      {/* Main Responsive 16:9 Canvas Playfield */}
-      <canvas
-        ref={canvasRef}
-        width={WORLD_WIDTH}
-        height={WORLD_HEIGHT}
-        className="w-full h-full max-w-[1440px] max-h-full object-contain bg-[#0b1020] shadow-2xl"
+      {/* Main Responsive 16:9 Canvas Playfield managed by canonical ResolutionScaler */}
+      <ResolutionScaler
+        ref={resolutionScalerRef}
+        canvasRef={canvasRef}
+        logicalWidth={WORLD_WIDTH}
+        logicalHeight={WORLD_HEIGHT}
+        targetFps={eco30Fps ? 30 : 60}
+        minScale={0.58}
+        maxScale={1.0}
+        initialScale={eco30Fps ? 0.85 : 1.0}
+        maxDpr={1.5}
+        batterySaver={powerGovRef.current}
+        ariaLabel={`${gameTitle} interactive viewport`}
+        className="w-full h-full max-w-[1440px] max-h-full flex items-center justify-center"
+        canvasClassName="w-full h-full object-contain bg-[#0b1020] shadow-2xl"
       />
 
       {/* Unified Top HUD + Optional AI Coach Bar in one flow container (Zero overlap on 360px-1440px) */}

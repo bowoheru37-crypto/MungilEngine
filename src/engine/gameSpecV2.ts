@@ -4,6 +4,7 @@
  */
 
 import { computeChecksum } from './bytecode';
+import { diversifyConceptPrompt } from './conceptDiversifier';
 
 export type InnovationLevel = 'conventional' | 'fresh' | 'radical' | 'unprecedented';
 export type RiskAppetite = 'safe' | 'balanced' | 'bold' | 'chaotic';
@@ -303,12 +304,18 @@ export function parsePromptToGameSpecV2(
       : 'Bake pixel/PNG/WebP sprites into MPAK7 pre-pooled offscreen canvases for zero-GC rendering.',
   ];
 
+  const diversification = diversifyConceptPrompt({
+    prompt: originalPrompt,
+    seed,
+    variationSalt,
+  });
+
   const spec: GameSpecV2 = {
     $schema: 'https://mungil.engine/schemas/gamespec-v2.json',
     version: '2.0',
     meta: {
-      id: `gs2_${saltedSeed.toString(36)}_${protocol.stage5StructuredTranslation.checksum}`,
-      title: derivedTitle,
+      id: `gs2_${saltedSeed.toString(36)}_${protocol.stage5StructuredTranslation.checksum}_${diversification.variantSignature}`,
+      title: variationSalt === 0 ? derivedTitle : diversification.variantTitle,
       originalPrompt, // Stored strictly verbatim as source of truth
       interpretedIntent: protocol.stage2SoulExtraction.theBigIdea,
       creativeSoul: `${protocol.stage2SoulExtraction.emotionalCore} driven by "${protocol.stage2SoulExtraction.sacredElements[0] ?? originalPrompt}"`,
@@ -316,70 +323,76 @@ export function parsePromptToGameSpecV2(
       riskAppetite,
     },
     vision: {
-      coreFantasy: `Live inside the unaltered reality of: ${protocol.stage2SoulExtraction.theBigIdea}`,
+      coreFantasy: `Live inside the unaltered reality of: ${protocol.stage2SoulExtraction.theBigIdea} (${diversification.creativeLens.lensName})`,
       theBigIdea: protocol.stage2SoulExtraction.theBigIdea,
       emotionalCore: protocol.stage2SoulExtraction.emotionalCore,
       sacredRules: protocol.stage2SoulExtraction.sacredElements,
       whatMustNeverBeLost: protocol.stage4RadicalPreservation.preservedWeirdness,
-      toneAndAtmosphere,
+      toneAndAtmosphere: `${toneAndAtmosphere}; ${diversification.environmentTwist.lightingCue}`,
     },
     experienceDesign: {
-      playerFantasy: protocol.stage2SoulExtraction.theBigIdea,
+      playerFantasy: `${protocol.stage2SoulExtraction.theBigIdea} · ${diversification.creativeAngle}`,
       desiredFeelings,
       forbiddenFeelings,
       pacingPhilosophy: 'Pacing follows emotional tension and rule discoveries rather than arbitrary timer filler.',
-      difficultyAsExpression: 'Challenge emerges directly from mastering the prompt’s own strange world laws.',
+      difficultyAsExpression: `Challenge emerges from mastering the prompt’s world laws + ${diversification.mechanicTwist.name}.`,
     },
     worldLogic: {
-      realityType: weirdCount >= 2 ? 'rule-bending speculative reality' : 'focused stylized micro-world',
-      fundamentalLaws: protocol.stage2SoulExtraction.sacredElements.map(
-        (s) => `Law of "${s}" governs interaction physics and feedback`
-      ),
+      realityType:
+        variationSalt === 0 && weirdCount >= 2
+          ? 'rule-bending speculative reality'
+          : `${diversification.environmentTwist.biomeName} (${weirdCount >= 2 ? 'rule-bending speculative reality' : 'focused stylized micro-world'})`,
+      fundamentalLaws: [
+        ...protocol.stage2SoulExtraction.sacredElements.map(
+          (s) => `Law of "${s}" governs interaction physics and feedback`
+        ),
+        diversification.environmentTwist.worldLaw,
+      ],
       livingSystems: [
         {
           name: 'Reactive World State',
-          behavior: `Responds directly to ${protocol.stage1DeepListening.mechanicalHooks[0] ?? 'player intent'}`,
+          behavior: `${diversification.mechanicTwist.name}: ${diversification.mechanicTwist.riskRewardDynamic}`,
           relationshipToPlayer: 'Mirrors player choices without breaking the core fantasy',
         },
         {
-          name: 'Adaptive 15Hz Companion/Opposition',
-          behavior: 'Observes player rhythm at 15Hz using attack-token fairness',
-          relationshipToPlayer: 'Creates dramatic tension while respecting Itel A70 CPU limits',
+          name: `Adaptive 15Hz ${diversification.companionChemistry.companionTitle}`,
+          behavior: diversification.companionChemistry.tacticalRole,
+          relationshipToPlayer: `Balances tension against ${diversification.companionChemistry.enemyFoilTitle} within Itel A70 CPU limits`,
         },
       ],
     },
     player: {
       whoAreTheyReally: clauses[0] ?? 'The bearer of the prompt’s central anomaly',
-      powerFantasy: `Bending the core rule (${protocol.stage2SoulExtraction.sacredElements[0] ?? 'signature action'}) creatively`,
-      vulnerability: 'Exposed whenever the core emotional tension or world law turns against them',
+      powerFantasy: `Bending the core rule (${protocol.stage2SoulExtraction.sacredElements[0] ?? 'signature action'}) via ${diversification.mechanicTwist.name}`,
+      vulnerability: `Exposed to ${diversification.companionChemistry.bossTitle} pressure whenever momentum stalls`,
       agencyLevel: 'High expressive agency — outcomes react to player intent rather than scripted rails',
-      transformationArc: 'From bewildered outsider to fluent master of the world’s peculiar rules',
+      transformationArc: `From bewildered outsider to ${diversification.creativeLens.lensName} across ${diversification.environmentTwist.biomeName}`,
     },
     systems: {
       coreLoops: [
         {
           name: 'Soul Loop',
-          description: `Engage directly with ${protocol.stage2SoulExtraction.theBigIdea}`,
+          description: `Engage directly with ${protocol.stage2SoulExtraction.theBigIdea} inside ${diversification.environmentTwist.biomeName}`,
           whyItMattersEmotionally: `Delivers ${protocol.stage2SoulExtraction.emotionalCore} directly through play`,
           priority: 'soul',
         },
         {
-          name: 'Tactile Feedback Loop',
-          description: 'Sub-16ms input response, hitstop/audio cues, and legible visual state transitions',
-          whyItMattersEmotionally: 'Makes even experimental mechanics feel grounded and trustworthy',
+          name: diversification.mechanicTwist.name,
+          description: diversification.mechanicTwist.riskRewardDynamic,
+          whyItMattersEmotionally: 'Creates fresh tactical expression on every playthrough without breaking prompt identity',
           priority: 'critical',
         },
       ],
       emergentPossibilities: [
-        ...protocol.stage1DeepListening.mechanicalHooks.map((h) => `Recombining "${h}" with environment triggers`),
-        'Offline emergent interactions driven by event sheet + MPAK7 deterministic state',
+        ...protocol.stage1DeepListening.mechanicalHooks.map((h) => `Recombining "${h}" with ${diversification.environmentTwist.biomeName}`),
+        diversification.mechanicTwist.bossCounterRule,
       ],
     },
     aestheticsAsMeaning: {
-      visualLanguage: `${toneAndAtmosphere}; readable silhouette and deliberate color temperature shifts`,
+      visualLanguage: `${toneAndAtmosphere}; ${diversification.silhouette.label}; ${diversification.harmonicTriad.label}`,
       audioLanguage: 'Procedural WebAudio motif + reactive ducking synced to emotional state shifts',
       uiAsStorytelling: 'Minimalist HUD that reflects world condition without breaking immersion',
-      artDirectionStatement: `Every pixel, sprite outline, or 3D LOD exists to embody "${protocol.stage2SoulExtraction.emotionalCore}".`,
+      artDirectionStatement: `Every pixel, sprite outline, or 3D LOD embodies "${protocol.stage2SoulExtraction.emotionalCore}" with ${diversification.harmonicTriad.label}.`,
     },
     narrativeSpace: {
       exists: true,
@@ -399,6 +412,14 @@ export function parsePromptToGameSpecV2(
     customDimensions: {
       rawMotifAnchors: protocol.stage1DeepListening.unusualOrContradictoryTokens,
       paradoxAndSubversionRules: protocol.stage4RadicalPreservation.preservedWeirdness,
+      creativeVariation: {
+        variantSignature: diversification.variantSignature,
+        creativeLens: diversification.creativeLens.lensName,
+        silhouette: diversification.silhouette.label,
+        harmonicTriad: diversification.harmonicTriad.label,
+        biome: diversification.environmentTwist.biomeName,
+        preservedBoundaries: diversification.boundaries.summaryBadges,
+      },
       mobileExecutionNotes: {
         itelA70TargetFps: 30,
         maxDrawCalls: 35,
@@ -406,10 +427,13 @@ export function parsePromptToGameSpecV2(
       },
     },
     generationGuidance: {
-      protectAtAllCosts: protocol.stage2SoulExtraction.sacredElements,
+      protectAtAllCosts: [
+        ...protocol.stage2SoulExtraction.sacredElements,
+        ...diversification.boundaries.summaryBadges,
+      ],
       areasOpenToInterpretation: [
         'Secondary enemy patrol timing and spacing',
-        'Exact shader/dithering pass tuned for device tier',
+        'Harmonic secondary palette trim & silhouette motif craft',
       ],
       successCriteria: [
         'User immediately recognizes their original wild idea intact in play',

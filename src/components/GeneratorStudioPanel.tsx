@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { HumanoidGeneratorPanel } from './HumanoidGeneratorPanel';
-import { Cpu, Download, ImagePlus, Layers, Palette, Sparkles, Wand2 } from 'lucide-react';
+import { Cpu, Download, ImagePlus, Layers, Palette, RefreshCw, Sparkles, Wand2 } from 'lucide-react';
+import { diversifyConceptPrompt } from '../engine/conceptDiversifier';
 import {
   DEFAULT_GENERATION_CONTEXT,
   allocateVariationSalt,
@@ -85,7 +86,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
 }) => {
   const [prompt, setPrompt] = useState('Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail');
   const [seed, setSeed] = useState(2026);
-  const [variationSalt, setVariationSalt] = useState(() => nextForgeSalt());
+  const [initialSalt] = useState(() => nextForgeSalt());
+  const [variationSalt, setVariationSalt] = useState(initialSalt);
   const [context, setContext] = useState<GenerationContext>(DEFAULT_GENERATION_CONTEXT);
   const [forgeResult, setForgeResult] = useState<MultiAgentRunResult | null>(null);
   const [serverStatus, setServerStatus] = useState<string>('');
@@ -95,24 +97,36 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       prompt: 'Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail',
       context: DEFAULT_GENERATION_CONTEXT,
       seed: 2026,
-      salt: 1,
+      salt: initialSalt,
     })
   );
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const conceptAnalysis = useMemo(() => analyzeConceptPrompt(prompt), [prompt]);
+  const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
+  const diversification = useMemo(
+    () =>
+      diversifyConceptPrompt({
+        prompt,
+        seed,
+        variationSalt,
+        context,
+        analysis: conceptAnalysis,
+      }),
+    [prompt, seed, variationSalt, context, conceptAnalysis]
+  );
 
   const spriteAsset = useMemo(() => {
     return proceduralSpriteEngine.generate(prompt, seed + (variationSalt % 97), context, {
       lowFpsMode: false,
       framePhase: 0,
+      diversification,
     });
-  }, [prompt, seed, variationSalt, context]);
+  }, [prompt, seed, variationSalt, context, diversification]);
 
   const descriptivePrompt = useMemo(() => {
-    return buildDescriptivePromptFromContext(prompt, context);
-  }, [prompt, context]);
-
-  const conceptAnalysis = useMemo(() => analyzeConceptPrompt(prompt), [prompt]);
-  const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
+    return buildDescriptivePromptFromContext(prompt, context, diversification);
+  }, [prompt, context, diversification]);
 
   // Draw crisp pixel-art RGBA buffer onto preview canvas
   useEffect(() => {
@@ -127,6 +141,22 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     const imgData = new ImageData(new Uint8ClampedArray(rgba), width, height);
     ctx.putImageData(imgData, 0, 0);
   }, [spriteAsset]);
+
+  const handleRemixVariation = () => {
+    const nextSalt = allocateVariationSalt();
+    setVariationSalt(nextSalt);
+    const created = createForgedImageFromPrompt({
+      prompt,
+      context,
+      seed,
+      salt: nextSalt,
+      size: 64,
+    });
+    setForgedImage(created);
+    setServerStatus(
+      `Remixed ${created.variantSignature || 'variant'}: ${created.silhouetteLabel || 'fresh silhouette'}`
+    );
+  };
 
   const handleGenerateImage = async () => {
     const salt = nextForgeSalt();
@@ -143,7 +173,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       const resp = await fetch('/api/images/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, seed: created.seed, generationContext: context }),
+        body: JSON.stringify({ prompt, seed, salt, generationContext: context }),
       });
       if (resp.ok) {
         const data = (await resp.json()) as { mpak7Key?: string };
@@ -163,9 +193,17 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const handleRunForge = () => {
     const nextSalt = allocateVariationSalt();
     setVariationSalt(nextSalt);
+    const created = createForgedImageFromPrompt({
+      prompt,
+      context,
+      seed,
+      salt: nextSalt,
+      size: 64,
+    });
+    setForgedImage(created);
     const res = runMultiAgentGamePipeline({
       seed,
-      prompt: descriptivePrompt,
+      prompt: prompt.trim() || descriptivePrompt,
       buttonSize: 48,
       context,
       variationSalt: nextSalt,
@@ -190,6 +228,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         body: JSON.stringify({
           kind: 'sprite',
           prompt,
+          seed,
+          variationSalt,
           generationContext: context,
         }),
       });
@@ -227,17 +267,26 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={handleRemixVariation}
+            data-testid="remix-concept-btn"
+            className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-xs font-semibold text-cyan-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+            <span>Remix Variation</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSeed((s) => s + 17)}
-            className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-slate-200"
+            className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-slate-200 whitespace-nowrap cursor-pointer"
           >
             Randomize Seed ({seed})
           </button>
           <button
             type="button"
             onClick={handleRunForge}
-            className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2"
+            className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 whitespace-nowrap cursor-pointer"
           >
-            <Sparkles className="w-4 h-4" />
+            <Sparkles className="w-4 h-4 shrink-0" />
             <span>Forge &amp; Apply to Game</span>
           </button>
         </div>
@@ -409,11 +458,84 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <div className="text-[10px] font-mono text-slate-500">Deterministic offline analysis · {conceptAnalysis.checksum}</div>
           </div>
 
+          <div className="rounded-xl bg-[#080c14] border border-amber-500/25 p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-amber-200">
+                Creative Direction · {diversification.creativeLens.lensName}
+              </div>
+              <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                {diversification.variantSignature}
+              </div>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed" data-testid="creative-angle-summary">
+              {diversification.creativeAngle} · <span className="text-cyan-300">{diversification.mechanicTwist.name}:</span>{' '}
+              {diversification.mechanicTwist.riskRewardDynamic}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
+              <div>
+                <div className="text-[11px] text-slate-400">Silhouette &amp; Craft</div>
+                <div className="text-slate-200" data-testid="silhouette-craft-summary">{diversification.silhouette.label}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-400">Biome &amp; Harmony</div>
+                <div className="flex items-center gap-2 text-slate-200">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-3 h-3 rounded-sm border border-white/20 shrink-0"
+                    style={{ backgroundColor: diversification.harmonicTriad.accentHex }}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-3 h-3 rounded-sm border border-white/20 shrink-0"
+                    style={{ backgroundColor: diversification.harmonicTriad.glowHex }}
+                  />
+                  <span className="truncate">{diversification.environmentTwist.biomeName}</span>
+                </div>
+              </div>
+            </div>
+            {diversification.boundaries.summaryBadges.length > 0 && (
+              <div className="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">
+                Locked Prompt Boundaries:{' '}
+                <span className="text-slate-200">
+                  {diversification.boundaries.summaryBadges.join(' · ')}
+                </span>
+              </div>
+            )}
+            <div className="pt-1 space-y-1">
+              <div className="text-[11px] text-slate-400">Explore Prompt Spin-offs</div>
+              <div className="flex flex-col gap-1.5">
+                {diversification.suggestedPromptTwists.map((twist) => (
+                  <button
+                    key={twist}
+                    type="button"
+                    onClick={() => {
+                      setPrompt(twist);
+                      const nextSalt = allocateVariationSalt();
+                      setVariationSalt(nextSalt);
+                      setForgedImage(
+                        createForgedImageFromPrompt({
+                          prompt: twist,
+                          context,
+                          seed,
+                          salt: nextSalt,
+                          size: 64,
+                        })
+                      );
+                    }}
+                    className="min-h-[38px] text-left px-2.5 py-1.5 rounded-lg bg-[#0f1623] hover:bg-slate-800/80 border border-slate-800 text-[11px] text-slate-200 transition cursor-pointer"
+                  >
+                    {twist}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           <div className="rounded-xl bg-[#080c14] border border-slate-800 p-3">
-            <div className="text-[11px] uppercase tracking-wider text-slate-400 mb-1">
+            <div className="text-[11px] text-slate-400 mb-1">
               Synthesized GenerationContext Prompt
             </div>
-            <div className="font-mono text-xs text-cyan-300 break-words">{descriptivePrompt}</div>
+            <div className="font-mono text-xs text-cyan-300 break-words" data-testid="synthesized-context-prompt">{descriptivePrompt}</div>
           </div>
         </div>
 

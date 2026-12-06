@@ -5,9 +5,14 @@
 
 export {
   DynamicResolutionScaler,
+  computeDeviceResolutionBudget,
+  detectLowEndHardwareHeuristic,
+  type DeviceResolutionBudgetInput,
+  type DeviceResolutionBudgetResult,
   type DynamicResolutionOptions,
   type DynamicResolutionSnapshot,
   type EffectTier,
+  type HardwareProfileLike,
   type ScaledCanvasSize,
 } from '../powerScaler';
 export {

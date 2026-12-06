@@ -211,6 +211,7 @@ export interface GameBlueprint {
   gameSpecV2?: GameSpecV2;
   fusedEngines?: string[];
   generationContext?: GenerationContext;
+  conceptDiversification?: import('./conceptDiversifier').ConceptDiversificationPackage;
 }
 
 export interface MultiAgentRunResult {

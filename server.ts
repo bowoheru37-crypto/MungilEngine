@@ -3,6 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
+import { diversifyConceptPrompt } from './src/engine/conceptDiversifier';
 import type { ForgedImageAsset } from './src/engine/imageForge';
 import {
   isMcpOriginAllowed,
@@ -79,8 +80,12 @@ function createRateLimitMiddleware(limiter: SlidingWindowRateLimiter) {
   };
 }
 
-function buildBackendDescriptivePrompt(body: Record<string, unknown>): string {
-  const prompt = boundedString(body.prompt, 'Bowo Lantern Guardian', MAX_GENERATION_PROMPT_CHARS);
+function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptOverride?: string): {
+  descriptivePrompt: string;
+  variantSignature: string;
+  creativeAngle: string;
+} {
+  const prompt = rawPromptOverride ?? boundedString(body.prompt, 'Bowo Lantern Guardian', MAX_GENERATION_PROMPT_CHARS);
   const ctx = (body.generationContext && typeof body.generationContext === 'object' && !Array.isArray(body.generationContext)
     ? body.generationContext
     : {}) as Record<string, unknown>;
@@ -92,8 +97,18 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>): string {
   const dressStyle = boundedString(ctx.DressStyle, 'traveler_cloak', 128);
   const hairStyle = boundedString(ctx.HairStyle, 'windswept_short', 128);
   const dimensionMode = boundedString(ctx.DimensionMode, '2.5D', 128);
+  const seed = normalizeFiniteSeed(body.seed, 2026);
+  const salt = typeof body.variationSalt === 'number' && Number.isFinite(body.variationSalt)
+    ? (Math.floor(body.variationSalt) >>> 0)
+    : undefined;
 
-  return [
+  const diversification = diversifyConceptPrompt({
+    prompt,
+    seed,
+    variationSalt: salt ?? 0,
+  });
+
+  const descriptivePrompt = [
     `Subject: ${prompt}`,
     `Dimension: ${dimensionMode}`,
     `CameraPerspective: ${perspective}`,
@@ -102,8 +117,18 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>): string {
     `BehavioralStyle: ${behavioralStyle}`,
     `DressStyle: ${dressStyle}`,
     `HairStyle: ${hairStyle}`,
+    `CreativeLens: ${diversification.creativeLens.lensName}`,
+    `SilhouetteCraft: ${diversification.silhouette.label}`,
+    `HarmonicMood: ${diversification.harmonicTriad.label}`,
+    `BiomeTwist: ${diversification.environmentTwist.biomeName}`,
     'Target: Itel A70 Forward-Mobile (<=35 draw calls, 1024px ASTC atlas, 10-slot material ramp, crisp readable silhouette)',
   ].join(' | ');
+
+  return {
+    descriptivePrompt,
+    variantSignature: diversification.variantSignature,
+    creativeAngle: diversification.creativeAngle,
+  };
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -202,7 +227,7 @@ async function startServer() {
     const kind: GenerationJobRecord['kind'] =
       kindRaw === 'blueprint' || kindRaw === 'guide' || kindRaw === 'audio' ? kindRaw : 'sprite';
 
-    const descriptivePrompt = buildBackendDescriptivePrompt(body);
+    const { descriptivePrompt, variantSignature, creativeAngle } = buildBackendDescriptivePrompt(body, rawPrompt);
     const id = `gen_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
     const ai = getGeminiClient();
@@ -233,12 +258,12 @@ async function startServer() {
         provider = 'google-genai';
         model = 'gemini-4-hydrogen';
       } catch {
-        aiNotes = 'Fallback local synthesis (upstream AI temporarily unavailable).';
+        aiNotes = `Fallback local synthesis [${variantSignature}]: ${creativeAngle}`;
       } finally {
         release();
       }
     } else {
-      aiNotes = 'Synthesized locally via Mungil Loomis V6 + 12-Layer Engine Pipeline (no external key required).';
+      aiNotes = `Synthesized locally [${variantSignature}]: ${creativeAngle}`;
     }
 
     const record: GenerationJobRecord = {
@@ -252,6 +277,8 @@ async function startServer() {
       createdAt: new Date().toISOString(),
       result: {
         descriptivePrompt,
+        variantSignature,
+        creativeAngle,
         aiNotes,
         itelA70Budget: {
           maxDrawCalls: 35,
@@ -354,12 +381,14 @@ async function startServer() {
     const body = req.body;
     const prompt = boundedString(body.prompt, 'Guardian Spirit', 240);
     const seed = normalizeFiniteSeed(body.seed, 2026);
+    const salt = typeof body.salt === 'number' && Number.isFinite(body.salt) ? (Math.floor(body.salt) >>> 0) : undefined;
     const size = body.size === 128 ? 128 : 64;
     const context = isPlainJsonObject(body.generationContext) ? body.generationContext : undefined;
 
     const forged = createForgedImageFromPrompt({
       prompt,
       seed,
+      salt,
       size,
       context: context as never,
     });
@@ -380,6 +409,9 @@ async function startServer() {
       provider: forged.provider,
       editsApplied: forged.editsApplied,
       paletteHex: forged.paletteHex,
+      variantSignature: forged.variantSignature,
+      creativeAngle: forged.creativeAngle,
+      silhouetteLabel: forged.silhouetteLabel,
     });
   });
 

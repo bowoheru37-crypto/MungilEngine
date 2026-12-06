@@ -446,3 +446,110 @@ export class BatterySaverUtility {
     return false;
   }
 }
+
+export interface DeviceResolutionBudgetInput {
+  logicalWidth: number;
+  logicalHeight: number;
+  devicePixelRatio?: number;
+  maxDpr?: number;
+  renderScale: number;
+  maxScaleCap?: number;
+  minScale?: number;
+  lowEndHardware?: boolean;
+  isSoftwareGl?: boolean;
+  minBackingWidth?: number;
+  minBackingHeight?: number;
+}
+
+export interface DeviceResolutionBudgetResult {
+  backingWidth: number;
+  backingHeight: number;
+  cssWidth: number;
+  cssHeight: number;
+  clampedDpr: number;
+  effectivePixelRatio: number;
+  effectiveScale: number;
+  lowEndCapped: boolean;
+}
+
+export interface HardwareProfileLike {
+  deviceMemory?: number;
+  hardwareConcurrency?: number;
+  userAgent?: string;
+}
+
+/**
+ * Pure heuristic detecting entry-level mobile hardware (e.g., Itel A70 / <=3GB RAM / <=4 cores)
+ * so canvas backing buffers avoid unnecessary 2x/3x DPR fill-rate overhead.
+ */
+export function detectLowEndHardwareHeuristic(nav?: HardwareProfileLike | null): boolean {
+  if (!nav) return false;
+  if (typeof nav.deviceMemory === 'number' && Number.isFinite(nav.deviceMemory) && nav.deviceMemory <= 3) {
+    return true;
+  }
+  if (
+    typeof nav.hardwareConcurrency === 'number' &&
+    Number.isFinite(nav.hardwareConcurrency) &&
+    nav.hardwareConcurrency <= 4
+  ) {
+    return true;
+  }
+  if (typeof nav.userAgent === 'string' && /\bitel\b|\ba70\b|\bandroid\b.*\bgo\b/i.test(nav.userAgent)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Pure canonical backing-buffer dimension solver combining container logical dimensions,
+ * window.devicePixelRatio clamping, low-end hardware caps, and live DynamicResolutionScaler scale.
+ */
+export function computeDeviceResolutionBudget(
+  input: DeviceResolutionBudgetInput
+): DeviceResolutionBudgetResult {
+  const cssWidth = Math.max(160, Math.round(Number.isFinite(input.logicalWidth) ? input.logicalWidth : 800));
+  const cssHeight = Math.max(90, Math.round(Number.isFinite(input.logicalHeight) ? input.logicalHeight : 450));
+  const rawDpr =
+    typeof input.devicePixelRatio === 'number' && Number.isFinite(input.devicePixelRatio)
+      ? clamp(input.devicePixelRatio, 1, 4)
+      : 1;
+  const maxAllowedDpr = clamp(
+    typeof input.maxDpr === 'number' && Number.isFinite(input.maxDpr) ? input.maxDpr : 1.5,
+    1,
+    3
+  );
+  const lowEndCapped = Boolean(input.lowEndHardware);
+  const dprCap = input.isSoftwareGl ? 1.0 : lowEndCapped ? Math.min(maxAllowedDpr, 1.25) : maxAllowedDpr;
+  const clampedDpr = clamp(rawDpr, 1, dprCap);
+
+  const minS = clamp(
+    typeof input.minScale === 'number' && Number.isFinite(input.minScale) ? input.minScale : 0.5,
+    0.35,
+    0.95
+  );
+  const maxS = clamp(
+    typeof input.maxScaleCap === 'number' && Number.isFinite(input.maxScaleCap) ? input.maxScaleCap : 1.0,
+    minS,
+    1.0
+  );
+  const effectiveScale = clamp(
+    Number.isFinite(input.renderScale) ? input.renderScale : 0.85,
+    minS,
+    maxS
+  );
+  const effectivePixelRatio = Number((clampedDpr * effectiveScale).toFixed(3));
+  const minW = Math.max(64, Math.floor(input.minBackingWidth ?? 240));
+  const minH = Math.max(64, Math.floor(input.minBackingHeight ?? 135));
+
+  return {
+    backingWidth: Math.max(minW, Math.round(cssWidth * effectivePixelRatio)),
+    backingHeight: Math.max(minH, Math.round(cssHeight * effectivePixelRatio)),
+    cssWidth,
+    cssHeight,
+    clampedDpr: Number(clampedDpr.toFixed(3)),
+    effectivePixelRatio,
+    effectiveScale: Number(effectiveScale.toFixed(3)),
+    lowEndCapped,
+  };
+}
+

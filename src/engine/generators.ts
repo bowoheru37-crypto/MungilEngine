@@ -1,5 +1,6 @@
 import { getStyleSpec } from './artStyles';
 import { computeChecksum } from './bytecode';
+import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier';
 import { createPhysicsConfig } from './engineCore';
 import { selectFusedEngineStack } from './engineFusion';
 import { parsePromptToGameSpecV2 } from './gameSpecV2';
@@ -69,7 +70,8 @@ export function mapArtStyleToEngineId(style: ArtStyle): ArtStyleId {
 
 export function buildDescriptivePromptFromContext(
   basePrompt: string,
-  context: GenerationContext
+  context: GenerationContext,
+  diversification?: ConceptDiversificationPackage
 ): string {
   const cleanSubject = basePrompt.trim() || 'Bowo Lantern Guardian';
   const perspectiveLabel = PERSPECTIVE_TO_CAMERA_LABEL[context.CameraPerspective] ?? context.CameraPerspective;
@@ -104,6 +106,10 @@ export function buildDescriptivePromptFromContext(
     `Action: ${context.SkillMovement} (${poseHint})`,
     `Behavior: ${context.BehavioralStyle} (${behaviorTone})`,
     context.ColorMood ? `Mood: ${context.ColorMood}` : '',
+    diversification ? `Lens: ${diversification.creativeLens.lensName}` : '',
+    diversification ? `Silhouette: ${diversification.silhouette.label}` : '',
+    diversification ? `Harmony: ${diversification.harmonicTriad.label}` : '',
+    diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -118,39 +124,48 @@ export interface LoomisCharacterAsset {
   pose: CharacterAnimState;
   sprite: RenderedPixelSprite;
   pipelineStages: ['Gesture', 'Volume', 'Siluet', 'Loomis Wajah', 'Detail'];
+  variantSignature?: string;
 }
 
 /**
- * ProceduralSpriteDrawingEngine — 5-stage Loomis synthesis diversified by GenerationContext.
+ * ProceduralSpriteDrawingEngine — 5-stage Loomis synthesis diversified by GenerationContext & ConceptDiversifier.
  */
 export class ProceduralSpriteDrawingEngine {
   generate(
     basePrompt: string,
     seed: number,
     context: GenerationContext = DEFAULT_GENERATION_CONTEXT,
-    opts: { lowFpsMode?: boolean; framePhase?: number } = {}
+    opts: {
+      lowFpsMode?: boolean;
+      framePhase?: number;
+      diversification?: ConceptDiversificationPackage;
+    } = {}
   ): LoomisCharacterAsset {
     const styleId = mapArtStyleToEngineId(context.ArtStyle);
     const pose = SKILL_TO_POSE[context.SkillMovement] ?? 'idle';
-    const descriptivePrompt = buildDescriptivePromptFromContext(basePrompt, context);
+    const descriptivePrompt = buildDescriptivePromptFromContext(basePrompt, context, opts.diversification);
     const contextSeed = Number(
-      `0x${computeChecksum(`${seed}:${descriptivePrompt}:${context.DimensionMode}`).slice(0, 7)}`
+      `0x${computeChecksum(`${seed}:${descriptivePrompt}:${context.DimensionMode}:${opts.diversification?.variantSignature ?? ''}`).slice(0, 7)}`
     );
     const sprite = renderPixelSpriteFromPrompt(contextSeed, descriptivePrompt, styleId, {
       poseOverride: pose,
       lowFpsMode: opts.lowFpsMode,
       framePhase: opts.framePhase,
+      silhouette: opts.diversification?.silhouette,
+      harmonicTriad: opts.diversification?.harmonicTriad,
+      lockedColorRgb: opts.diversification?.boundaries.lockedColorRgb,
     });
 
     return {
       seed: contextSeed,
-      checksum: computeChecksum(`${contextSeed}:${styleId}:${pose}`),
+      checksum: computeChecksum(`${contextSeed}:${styleId}:${pose}:${opts.diversification?.variantSignature ?? ''}`),
       descriptivePrompt,
       context,
       styleId,
       pose,
       sprite,
       pipelineStages: ['Gesture', 'Volume', 'Siluet', 'Loomis Wajah', 'Detail'],
+      variantSignature: opts.diversification?.variantSignature,
     };
   }
 }
@@ -216,6 +231,12 @@ export function generateCompleteGameBlueprint(
     ...DEFAULT_GENERATION_CONTEXT,
     ...context,
   };
+  const diversification = diversifyConceptPrompt({
+    prompt,
+    seed,
+    variationSalt: salt,
+    context: mergedContext,
+  });
   const { spec: specV2, protocol } = parsePromptToGameSpecV2(prompt, seed, salt);
   const lower = prompt.toLowerCase();
   const inferredGenre = /rpg|quest|dungeon|petualang/.test(lower)
@@ -238,19 +259,23 @@ export function generateCompleteGameBlueprint(
           : 'pixel';
   const styleSpec = getStyleSpec(styleId);
   const fusion = selectFusedEngineStack(prompt, inferredGenre);
-  const twistName = SALTED_TWISTS[effectiveSeed % SALTED_TWISTS.length]!;
+  const twistName = diversification.mechanicTwist.name || SALTED_TWISTS[effectiveSeed % SALTED_TWISTS.length]!;
   const baseTitle = specV2.meta.title || 'Bowo: Penjaga Cahaya';
-  const resolvedTitle = salt === 0 ? baseTitle : `${baseTitle} [${twistName.split(' ')[0]} #${(effectiveSeed % 97) + 1}]`;
+  const resolvedTitle =
+    salt === 0
+      ? baseTitle
+      : `${baseTitle} [${diversification.creativeLens.titlePrefix} · ${diversification.variantSignature}]`;
   const coreHook = protocol.stage1DeepListening.mechanicalHooks[0] ?? twistName;
 
-  const xJitter = (effectiveSeed % 50) - 25;
+  const xJitter = (effectiveSeed % 72) - 36;
+  const yJitter = ((effectiveSeed >>> 5) % 28) - 14;
   const prefabs: SceneEntityNode[] = [
     {
       id: 'ent_player_bowo',
-      name: `${baseTitle.split(':')[0] || 'Bowo'} (Hero)`,
+      name: `${baseTitle.split(':')[0] || 'Bowo'} (${diversification.creativeLens.titlePrefix} Hero)`,
       kind: 'player',
       x: 120 + xJitter,
-      y: 220,
+      y: 220 + yJitter,
       scale: 1,
       rotationDeg: 0,
       visible: true,
@@ -259,10 +284,10 @@ export function generateCompleteGameBlueprint(
     },
     {
       id: 'ent_companion_qolbu',
-      name: 'Qolbu AI Companion',
+      name: diversification.companionChemistry.companionTitle,
       kind: 'light',
       x: 84 + xJitter,
-      y: 205,
+      y: 205 + yJitter,
       scale: 0.85,
       rotationDeg: 0,
       visible: true,
@@ -271,10 +296,10 @@ export function generateCompleteGameBlueprint(
     },
     {
       id: 'ent_slime_bouncy',
-      name: 'Lantern Slime',
+      name: diversification.companionChemistry.enemyFoilTitle,
       kind: 'enemy',
       x: 340 - xJitter,
-      y: 230,
+      y: 230 - yJitter,
       scale: 1,
       rotationDeg: 0,
       visible: true,
@@ -283,7 +308,7 @@ export function generateCompleteGameBlueprint(
     },
     {
       id: 'ent_golem_heavy',
-      name: 'Stone Sentinel',
+      name: diversification.companionChemistry.bossTitle,
       kind: 'enemy',
       x: 470 + Math.round(xJitter * 0.5),
       y: 215,
@@ -295,7 +320,7 @@ export function generateCompleteGameBlueprint(
     },
     {
       id: 'ent_ice_bridge',
-      name: 'Crystal Floor Pad',
+      name: `${diversification.environmentTwist.biomeName} Floor Pad`,
       kind: 'platform',
       x: 280 + xJitter,
       y: 290,
@@ -303,7 +328,7 @@ export function generateCompleteGameBlueprint(
       rotationDeg: 0,
       visible: true,
       physics: createPhysicsConfig('Slippery', 'aabb', { width: 120, height: 22 }),
-      tag: 'surface',
+      tag: diversification.environmentTwist.surfaceTag,
     },
   ];
 
@@ -312,21 +337,21 @@ export function generateCompleteGameBlueprint(
       id: 'rule_shard_pickup',
       event: 'OnPlayerOverlap(Shard)',
       condition: 'shard.active == true',
-      action: 'CollectShard(+50 Score) & PulseLantern(+8 Energy)',
+      action: `CollectShard(+50 Score) & Pulse(${diversification.harmonicTriad.accentHex})`,
       enabled: true,
     },
     {
       id: 'rule_dash_parry',
-      event: 'OnPlayerDashNearEnemy',
-      condition: 'enemy.telegraph > 0',
-      action: `TriggerHitstop(60ms) & ${twistName}`,
+      event: diversification.mechanicTwist.eventTrigger,
+      condition: diversification.mechanicTwist.eventCondition,
+      action: diversification.mechanicTwist.eventAction,
       enabled: true,
     },
     {
       id: 'rule_gate_unlock',
       event: 'OnShardsCollected',
       condition: 'collected >= levelTarget',
-      action: 'OpenSanctumGate & AdvanceChapter',
+      action: `OpenSanctumGate(${diversification.environmentTwist.biomeName}) & AdvanceChapter`,
       enabled: true,
     },
   ];
@@ -341,11 +366,7 @@ export function generateCompleteGameBlueprint(
     genreId: inferredGenre,
     styleId: styleSpec.id,
     cameraPreset: mergedContext.CameraPerspective,
-    levelQuests: [
-      `Chapter 1: Gather Light Shards in ${specV2.worldLogic.realityType} (${inferredGenre})`,
-      `Chapter 2: Outmaneuver ${mergedContext.BehavioralStyle} Sentinels with ${mergedContext.SkillMovement}`,
-      `Chapter 3: Clear Sanctum Boss via ${twistName}`,
-    ],
+    levelQuests: [...diversification.chapterQuests],
     rules,
     prefabs,
     budgetReport: {
@@ -355,11 +376,12 @@ export function generateCompleteGameBlueprint(
       passesA70: drawCallsEst <= 35 && trisEst <= 44000 && ramMbEst <= 300,
     },
     customVariation: {
-      variationIndex: (effectiveSeed % 9) + 1,
-      mechanicTwist: `${twistName} · ${coreHook} · ${preferredRepoId || fusion.activeEngines[0] || 'Mungil Core'}`,
+      variationIndex: (effectiveSeed % 997) + 1,
+      mechanicTwist: `${twistName} · ${diversification.creativeLens.lensName} · ${coreHook} · ${preferredRepoId || fusion.activeEngines[0] || 'Mungil Core'}`,
     },
     gameSpecV2: specV2,
     fusedEngines: fusion.activeEngines,
     generationContext: mergedContext,
+    conceptDiversification: diversification,
   };
 }

@@ -165,15 +165,22 @@ export function runMultiAgentGamePipeline(input: {
   }
   feedbackLoops.push({ stage: 'CreativeDirector_GDD', attempt: 1, passed: true, adjustments: gddAdjustments });
 
-  const twistTag = blueprint.customVariation ? `Var #${blueprint.customVariation.variationIndex} (${blueprint.customVariation.mechanicTwist})` : 'Standard';
+  const div = blueprint.conceptDiversification;
+  const twistTag = div
+    ? `${div.variantSignature} · ${div.creativeLens.lensName} · ${div.mechanicTwist.name}`
+    : blueprint.customVariation
+      ? `Var #${blueprint.customVariation.variationIndex} (${blueprint.customVariation.mechanicTwist})`
+      : 'Standard';
   const gdd = {
     title: blueprint.title,
     genre: blueprint.genreId,
-    premise: `High-efficiency mobile ${blueprint.genreId} [${twistTag}] adventure built via ${localRoute.recommendedAdapter.handle} + ${localRoute.recommendedProvider.name}: "${cleanPrompt}".`,
+    premise: div
+      ? `High-efficiency mobile ${blueprint.genreId} [${div.creativeLens.lensName} in ${div.environmentTwist.biomeName}] via ${localRoute.recommendedAdapter.handle}: "${cleanPrompt}" — ${div.mechanicTwist.riskRewardDynamic}`
+      : `High-efficiency mobile ${blueprint.genreId} [${twistTag}] adventure built via ${localRoute.recommendedAdapter.handle} + ${localRoute.recommendedProvider.name}: "${cleanPrompt}".`,
     coreLoop: [
-      'Explore chapter stage & gather Light Shards',
-      'Time Dash Parry & Skills against 15Hz Telegraph Enemies',
-      'Activate Switches to open Sanctum Gate & defeat Phase Boss',
+      `Explore ${div?.environmentTwist.biomeName ?? 'chapter stage'} with ${div?.companionChemistry.companionTitle ?? 'Qolbu AI'}`,
+      `Master ${div?.mechanicTwist.name ?? 'Dash Parry'} against 15Hz ${div?.companionChemistry.enemyFoilTitle ?? 'Telegraph Enemies'}`,
+      `Overcome ${div?.companionChemistry.bossTitle ?? 'Phase Boss'}: ${div?.companionChemistry.bossWeakness ?? 'clear Sanctum Gate'}`,
     ],
     winCondition: 'Complete all 3 chapter quests and clear the Sanctum Gate.',
     lossCondition: 'Hero HP reaches 0 across combat encounters.',
@@ -182,7 +189,7 @@ export function runMultiAgentGamePipeline(input: {
   agentLogs.push({
     role: 'Creative Director',
     topic: 'GDD & Quest Arc (L2/L7)',
-    summary: `Defined 3-chapter GDD "${gdd.title}" (${gdd.genre}, ${twistTag}) via GameSpec v2 (${blueprint.gameSpecV2?.meta.innovationLevel ?? 'fresh'}) + ${localRoute.recommendedAdapter.handle}.`,
+    summary: `Defined 3-chapter GDD "${gdd.title}" (${gdd.genre}, ${twistTag}) · Silhouette: ${div?.silhouette.label ?? 'Standard'} · Boundaries: ${div?.boundaries.summaryBadges.join(', ') || 'Freeform'}.`,
   });
   pushEnvelope('Creative Director', 'Art Lead', 2, 'GDD_DISPATCH', gdd.title);
   bus.emit('director:gdd_ready', { title: gdd.title, genre: gdd.genre });
