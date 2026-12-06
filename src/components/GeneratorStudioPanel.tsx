@@ -252,6 +252,66 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     }
   };
 
+  const handleMetaPoeticForge = async (kind: 'haiku' | 'creative' = 'creative') => {
+    setIsCallingServer(true);
+    setServerStatus('Requesting optional Meta Muse text; local multi-agent validation will run next...');
+    try {
+      const resp = await fetch('/v1/generations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind,
+          provider: 'meta',
+          prompt,
+          seed,
+          variationSalt,
+          generationContext: context,
+        }),
+      });
+      const json = (await resp.json()) as {
+        provider?: string;
+        model?: string;
+        result?: { aiNotes?: string };
+        error?: string;
+      };
+      if (!resp.ok) {
+        setServerStatus(`Meta Muse request failed: ${json.error || resp.statusText}`);
+        return;
+      }
+
+      const localResult = runMultiAgentGamePipeline({
+        seed,
+        prompt: prompt.trim() || descriptivePrompt,
+        buttonSize: 48,
+        context,
+        variationSalt,
+      });
+      const metaNotes = (json.result?.aiNotes || '').trim();
+      const combinedResult: MultiAgentRunResult = {
+        ...localResult,
+        gdd: {
+          ...localResult.gdd,
+          premise: metaNotes
+            ? `${localResult.gdd.premise}\\n\\nCreative proposal (${json.provider || 'local fallback'}): ${metaNotes}`
+            : localResult.gdd.premise,
+        },
+      };
+      const patchedBlueprint: GameBlueprint = {
+        ...combinedResult.blueprint,
+        styleId: spriteAsset.styleId,
+        cameraPreset: context.CameraPerspective,
+        generationContext: context,
+      };
+      setForgeResult({ ...combinedResult, blueprint: patchedBlueprint });
+      onApplyBlueprint(patchedBlueprint);
+      setServerStatus(`[${json.provider || 'local-deterministic-forge'} · ${json.model || 'local'}] Meta Muse text combined with local multi-agent pipeline and QA.`);
+    } catch (err) {
+      setServerStatus(err instanceof Error ? err.message : 'Network error calling Meta Muse');
+    } finally {
+      setIsCallingServer(false);
+    }
+  };
+
   return (
     <div className="h-full overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-6 max-w-6xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -630,6 +690,26 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           </div>
 
           <div className="space-y-2 border-t border-slate-800 pt-3">
+            <button
+              type="button"
+              disabled={isCallingServer || !prompt.trim()}
+              onClick={() => handleMetaPoeticForge('creative')}
+              className="w-full min-h-[44px] rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+              data-testid="meta-poetic-forge"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>{isCallingServer ? 'Forging...' : 'Meta Poetic Forge · Creative'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={isCallingServer || !prompt.trim()}
+              onClick={() => handleMetaPoeticForge('haiku')}
+              className="w-full min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+              data-testid="meta-haiku-forge"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Generate Haiku with Meta Muse</span>
+            </button>
             <button
               type="button"
               disabled={isCallingServer}
