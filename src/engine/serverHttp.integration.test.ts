@@ -75,6 +75,16 @@ test('trusted browser origin can use public app routes without exposing the serv
   assert.equal(nonBrowserRequest.status, 503);
 });
 
+test('same-origin browser GETs use the exact Referer origin when Origin is omitted', async () => {
+  const browserRead = await fetch(`${baseUrl}/v1/generations/not-a-valid-id`, {
+    headers: { Referer: 'https://studio.example.com/editor' },
+  });
+  assert.equal(browserRead.status, 400);
+
+  const machineRead = await fetch(`${baseUrl}/v1/generations/not-a-valid-id`);
+  assert.equal(machineRead.status, 503);
+});
+
 test('MCP remains server-token protected even from an allowed browser origin', async () => {
   const response = await fetch(`${baseUrl}/api/mcp`, {
     method: 'POST',
