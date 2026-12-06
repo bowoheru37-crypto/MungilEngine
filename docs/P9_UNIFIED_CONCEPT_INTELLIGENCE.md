@@ -34,7 +34,7 @@ A provider-neutral generation boundary now exists in `src/engine/generationContr
 
 - Carries the bounded source prompt, source checksum, truncation state, deterministic seed, intent, explicit output targets, explicit execution modules, and platform/dimension/offline/FPS constraints.
 - Enumerates game blueprint, character, sprite, image, GLB, humanoid model, HUD layout and audiovisual as request targets. Listing a target does not claim its backend is implemented or available.
-- Separates requested outputs from execution modules (AI, mechanics, logic and process). Prompt text cannot silently enable a module or target.
+- Separates requested outputs from execution modules (AI, mechanics, logic, process and algorithms). Prompt text cannot silently enable a module or target.
 - Rejects unknown fields, invalid schema versions, duplicate/unknown targets, unsupported modules, invalid seeds, excessive Unicode prompt length, malformed constraints and oversized serialized requests.
 - Produces a static system policy separately from a JSON user payload. User prompt text is not interpolated into the system policy and is explicitly treated as untrusted data.
 - Defines bounded output/entity/bone/animation/texture/audio budgets and validates response provenance, artifact IDs, target/format compatibility, SHA-256 shape, aggregate output size, and completed-vs-missing target consistency.
