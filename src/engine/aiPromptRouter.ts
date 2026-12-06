@@ -44,6 +44,37 @@ function geminiText(payload: unknown): string {
   return candidate.content.parts.flatMap((part) => isRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
 }
 
+async function readBoundedResponse(response: Response, maxBytes: number): Promise<string | null> {
+  if (!response.body) {
+    const text = await response.text();
+    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel('response size limit exceeded').catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
 function buildAttempts(input: unknown, env: Record<string, string | undefined>): ProviderAttempt[] {
   const serialized = JSON.stringify(input) ?? 'null';
   const attempts: ProviderAttempt[] = [];
@@ -175,7 +206,7 @@ export async function generateStructuredPrompt(
         Authorization: 'Bearer ' + attempt.apiKey,
         ...(attempt.headers ?? {}),
       };
-      // Gemini authenticates via the URL key parameter; do not send an unnecessary Bearer header.
+      // Gemini's native generateContent endpoint uses x-goog-api-key, not Bearer auth.
       if (attempt.provider === 'google-gemini') delete headers.Authorization;
       const response = await fetchImpl(attempt.url, {
         method: 'POST',
@@ -184,8 +215,8 @@ export async function generateStructuredPrompt(
         body: JSON.stringify(attempt.buildBody()),
       });
       if (!response.ok) continue;
-      const responseText = await response.text();
-      if (new TextEncoder().encode(responseText).byteLength > 256 * 1024) continue;
+      const responseText = await readBoundedResponse(response, 256 * 1024);
+      if (responseText === null) continue;
       let payload: unknown;
       try { payload = JSON.parse(responseText) as unknown; } catch { continue; }
       const text = attempt.readText(payload);
