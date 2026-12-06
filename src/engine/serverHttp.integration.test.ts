@@ -3,12 +3,13 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 
-process.env.NODE_ENV = 'test';
+process.env.NODE_ENV = 'production';
 process.env.VERCEL = '1';
 process.env.PUBLIC_APP_ORIGIN = 'https://studio.example.com';
 process.env.BACKEND_ALLOWED_ORIGINS = 'https://external.example';
 delete process.env.MCP_ALLOWED_ORIGINS;
 delete process.env.GEMINI_API_KEY;
+delete process.env.MUNGIL_API_TOKEN;
 
 const { createApp } = await import('../../server');
 const app = await createApp({ serveFrontend: false });
@@ -50,18 +51,27 @@ test('external backend CORS preflight is exact-origin and denies unknown origins
   assert.equal(untrusted.status, 403);
 });
 
-test('trusted deployment origin is accepted while an untrusted origin is rejected', async () => {
-  const trusted = await fetch(`${baseUrl}/api/mcp`, {
+test('trusted browser origin can use public app routes without exposing the server gateway token', async () => {
+  const browserRequest = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
     headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
-    body: '{"jsonrpc":',
+    body: JSON.stringify({ question: 'How do I start a small platformer?' }),
   });
-  assert.equal(trusted.status, 400);
+  assert.equal(browserRequest.status, 200);
 
-  const untrusted = await fetch(`${baseUrl}/api/mcp`, {
+  const nonBrowserRequest = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
-    headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'How do I start a small platformer?' }),
+  });
+  assert.equal(nonBrowserRequest.status, 503);
+});
+
+test('MCP remains server-token protected even from an allowed browser origin', async () => {
+  const response = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
     body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
   });
-  assert.equal(untrusted.status, 403);
+  assert.equal(response.status, 503);
 });
