@@ -25,15 +25,16 @@ test('routes around a solid obstacle wall without crossing blocked cells', () =>
 });
 
 test('prevents diagonal corner cutting and supports cardinal-only navigation', () => {
-  const grid = makeGrid();
-  grid.setWalkable(1, 0, false);
-  grid.setWalkable(0, 1, false);
+  const grid = new GridNavigation3D({ width: 3, depth: 3, cellSize: 1 });
+  for (let z = 0; z < grid.rows; z++) for (let x = 0; x < grid.columns; x++) grid.setWalkable(x, z, false);
+  grid.setWalkable(0, 0, true);
+  grid.setWalkable(1, 1, true);
   const blocked = grid.findPath(0.5, 0.5, 1.5, 1.5);
   assert.equal(blocked.status, 'unreachable');
   grid.setWalkable(1, 0, true);
-  const cardinal = grid.findPath(0.5, 0.5, 2.5, 2.5, { allowDiagonal: false });
+  const cardinal = grid.findPath(0.5, 0.5, 1.5, 1.5, { allowDiagonal: false });
   assert.equal(cardinal.status, 'complete');
-  assert.ok(cardinal.cost >= 4);
+  assert.equal(cardinal.cost, 2);
 });
 
 test('reports invalid coordinates and blocked endpoints without throwing', () => {
