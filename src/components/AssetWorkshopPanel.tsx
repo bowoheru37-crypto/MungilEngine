@@ -8,6 +8,7 @@ import {
 } from '../engine/glbRuntime';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import { listRegisteredAssets, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
 
 type AssetCategory = '3D' | 'Image' | 'Audio' | 'Other';
 interface WorkshopAsset extends ZipAssetFile {
@@ -95,6 +96,33 @@ const secondaryButton = baseButton + ' border-slate-700 bg-slate-900 text-slate-
 
 export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [assets, setAssets] = useState<WorkshopAsset[]>([]);
+  const [registryLoading, setRegistryLoading] = useState(false);
+  const [registryCount, setRegistryCount] = useState(0);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    setRegistryLoading(true);
+    void listRegisteredAssets().then((records) => {
+      if (cancelled) return;
+      setRegistryCount(records.length);
+      if (assets.length === 0 && records.length > 0) {
+        const restored = records.map((record) => ({
+          path: record.path,
+          bytes: record.bytes instanceof Uint8Array ? record.bytes : new Uint8Array(record.bytes),
+          category: record.category,
+          mime: record.mime,
+        })) as WorkshopAsset[];
+        setAssets(restored);
+      }
+    }).catch(() => {
+      if (!cancelled) setNotice('Penyimpanan permanen tidak tersedia. Aset hanya berada di sesi ini.');
+    }).finally(() => {
+      if (!cancelled) setRegistryLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [active]);
+
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [selectedModelPath, setSelectedModelPath] = useState('');
   const [archiveName, setArchiveName] = useState('');
@@ -321,6 +349,18 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         setError('Arsip valid, tetapi tidak berisi aset yang dapat ditambahkan ke Asset Workshop.');
         return;
       }
+      try {
+        const saved = await saveRegisteredAssets(accepted.map((asset) => ({
+          path: asset.path,
+          category: asset.category,
+          mime: asset.mime,
+          size: asset.bytes.byteLength,
+          bytes: asset.bytes,
+        })));
+        setRegistryCount((count) => Math.max(count, saved.saved));
+      } catch {
+        setNotice('Aset berhasil dimuat, tetapi penyimpanan permanen gagal atau kuota lokal tidak mencukupi.');
+      }
       setAssets(accepted);
       setArchiveName(file.name);
       setSelectedPaths(new Set(accepted.map((asset) => asset.path)));
@@ -398,6 +438,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <div className="text-xs text-slate-400">Aset dimuat</div>
+            <div className="mt-1 text-[10px] text-slate-500">{registryLoading ? 'Memuat registry…' : registryCount + ' tersimpan di perangkat'}</div>
             <div className="mt-1 text-xl font-bold tabular-nums">{assets.length}</div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
