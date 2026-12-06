@@ -42,7 +42,7 @@ export function resolveBackendUrl(route: string, baseUrl = configuredBaseUrl): s
   const normalizedBase = normalizeBackendBaseUrl(baseUrl);
   if (!normalizedBase) return route;
   const base = new URL(normalizedBase);
-  return new URL(route.slice(1), base.toString().replace(/\\/?$/, '/')).toString();
+  return new URL(route.slice(1), base.toString().replace(/\/?$/, '/')).toString();
 }
 
 export function backendUrl(route: string): string {
