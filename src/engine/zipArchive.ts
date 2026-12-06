@@ -1,7 +1,15 @@
 import { validateSafeArchiveEntries } from './storage';
 import { sanitizeAssetPath } from './runtime/core';
 
-export const ZIP_IMPORT_LIMITS = Object.freeze({
+export interface ResolvedZipImportLimits {
+  maxArchiveBytes: number;
+  maxEntries: number;
+  maxSingleEntryBytes: number;
+  maxTotalBytes: number;
+  maxCompressionRatio: number;
+}
+
+export const ZIP_IMPORT_LIMITS: Readonly<ResolvedZipImportLimits> = Object.freeze({
   maxArchiveBytes: 48 * 1024 * 1024,
   maxEntries: 256,
   maxSingleEntryBytes: 24 * 1024 * 1024,
@@ -9,13 +17,7 @@ export const ZIP_IMPORT_LIMITS = Object.freeze({
   maxCompressionRatio: 120,
 });
 
-export interface ZipImportLimits {
-  maxArchiveBytes?: number;
-  maxEntries?: number;
-  maxSingleEntryBytes?: number;
-  maxTotalBytes?: number;
-  maxCompressionRatio?: number;
-}
+export interface ZipImportLimits extends Partial<ResolvedZipImportLimits> {}
 export interface ZipAssetFile {
   path: string;
   bytes: Uint8Array;
@@ -146,7 +148,7 @@ function inspectCentralDirectory(
   bytes: Uint8Array,
   view: DataView,
   info: ReturnType<typeof readEocd>,
-  limits: typeof ZIP_IMPORT_LIMITS
+  limits: ResolvedZipImportLimits
 ): CentralEntry[] {
   if (info.count < 1 || info.count > limits.maxEntries) return fail('ZIP_ENTRY_COUNT_LIMIT');
   const entries: CentralEntry[] = [];
