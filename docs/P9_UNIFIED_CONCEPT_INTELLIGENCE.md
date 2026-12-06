@@ -37,9 +37,9 @@ A provider-neutral generation boundary now exists in `src/engine/generationContr
 - Separates requested outputs from execution modules (AI, mechanics, logic and process). Prompt text cannot silently enable a module or target.
 - Rejects unknown fields, invalid schema versions, duplicate/unknown targets, unsupported modules, invalid seeds, excessive Unicode prompt length, malformed constraints and oversized serialized requests.
 - Produces a static system policy separately from a JSON user payload. User prompt text is not interpolated into the system policy and is explicitly treated as untrusted data.
-- Defines bounded output/entity/bone/animation/texture/audio budgets for downstream adapters to enforce.
+- Defines bounded output/entity/bone/animation/texture/audio budgets and validates response provenance, artifact IDs, target/format compatibility, SHA-256 shape, aggregate output size, and completed-vs-missing target consistency.
 
-This is a tested contract/compiler foundation, not an end-to-end generator, model inference service, GLB/image/audio renderer, HUD builder or runtime orchestration implementation. Backend-specific adapters, structured response validation, cancellation, integration and conformance remain required.
+This is a tested contract/compiler foundation, not an end-to-end generator, model inference service, GLB/image/audio renderer, HUD builder or runtime orchestration implementation. Backend-specific adapters, cancellation, integration and cross-platform conformance remain required. Response validation checks descriptors and declared sizes; it does not fetch files, verify that hashes match bytes, or establish artifact authenticity.
 
 ## Next P9 slices
 
