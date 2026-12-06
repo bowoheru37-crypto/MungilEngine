@@ -8,6 +8,7 @@ import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins';
 import {
   boundedString,
   createInFlightGate,
+  releaseOnResponseLifecycle,
   MAX_GENERATION_IN_FLIGHT,
   MAX_GUIDE_IN_FLIGHT,
   MAX_IMAGE_IN_FLIGHT,
@@ -103,14 +104,7 @@ function createInFlightMiddleware(maxInFlight: number): RequestHandler {
       return;
     }
 
-    let released = false;
-    const releaseOnce = () => {
-      if (released) return;
-      released = true;
-      release();
-    };
-    res.once('finish', releaseOnce);
-    res.once('close', releaseOnce);
+    releaseOnResponseLifecycle(res, release);
     next();
   };
 }
