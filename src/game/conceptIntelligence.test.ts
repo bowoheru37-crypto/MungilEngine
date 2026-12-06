@@ -79,3 +79,9 @@ test('Nintendo Switch is explicit while the generic word switch is not a platfor
   assert.equal(ambiguous.constraints.platforms.includes('switch'), false);
   assert.deepEqual(explicit.constraints.platforms, ['switch']);
 });
+
+test('does not interpret frame-rate notation as a shooter genre', () => {
+  const result = analyzeConceptPrompt('Create a 3D anime humanoid for Android at 60 fps, offline');
+  assert.equal(result.constraints.targetFps, 60);
+  assert.equal(result.signals.genre.some((signal) => signal.id === 'shooter'), false);
+});
