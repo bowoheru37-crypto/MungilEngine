@@ -222,7 +222,7 @@ RUN79 resource contracts are implemented and merged; the current state and accep
 
 The staged implementation and acceptance criteria are maintained in [P9_UNIFIED_CONCEPT_INTELLIGENCE.md](P9_UNIFIED_CONCEPT_INTELLIGENCE.md). P9 is part of the official roadmap and must integrate with existing GameSpecV2, GenerationContext, humanoid generation and asset routing rather than duplicate them.
 
-Initial deterministic prompt analysis is implemented on branch `feat/unified-concept-intelligence-p9`; it is not yet a complete semantic/LLM compiler. Preserve the original prompt, report ambiguity and conflicts, and keep optional inference off the runtime critical path.
+P9.1 deterministic prompt analysis and P9.2 versioned generation adapters are merged. The Studio can explicitly apply compatible hints to GenerationContext and the Humanoid Generator; a draft can be attached to GameSpecV2 customDimensions and projected into asset-request hints without changing the backend API. Only explicit evidence is applied, conflicts preserve existing settings, and the original bounded prompt/checksum remain traceable. This is not a complete semantic/LLM compiler. P9.3 character identity/anatomy/rig/animation contracts, game-design contracts, conflict repair and optional provider-neutral enrichment remain staged.
 
 ## 12. Cross-platform single-source policy
 
