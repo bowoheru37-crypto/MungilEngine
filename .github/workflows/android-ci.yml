@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-      - "fix/**"
-      - "feature/**"
-      - "research/**"
   pull_request:
     branches:
       - main
