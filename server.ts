@@ -168,6 +168,16 @@ async function startServer() {
   const guideRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
   const imageRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
   const mcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
+  const staticAssetRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 1_200 });
+  const staticAssetRateLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 1_200,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    ipv6Subnet: 56,
+    store: staticAssetRateStore,
+    message: { error: 'Static request rate limit exceeded. Please wait before retrying.' },
+  });
   const aiConcurrencyGuard = new BoundedConcurrencyGuard(MAX_AI_CONCURRENCY);
 
   const noStoreMiddleware = (_req: Request, res: Response, next: NextFunction) => {
@@ -572,6 +582,9 @@ async function startServer() {
 
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
   if (isProd) {
+    // The SPA fallback serves the application shell and must not bypass the
+    // same process-local request budget applied to API endpoints.
+    app.use(staticAssetRateLimit);
     app.use(express.static(DIST_DIR));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(DIST_DIR, 'index.html'));
