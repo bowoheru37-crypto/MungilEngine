@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Archive, Download, FileAudio, FileImage, FileText, FolderOpen, Layers3, LoaderCircle, RotateCcw, ShieldCheck, TriangleAlert, Upload } from 'lucide-react';
+import { Archive, Download, FileAudio, FileImage, FileText, FolderOpen, Layers3, LoaderCircle, RotateCcw, ShieldCheck, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import {
   loadStandardizedGlbFromBytes,
   type StandardizedGlbModel,
 } from '../engine/glbRuntime';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
-import { listRegisteredAssets, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
+import { deleteRegisteredAssets, listRegisteredAssets, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
 
 type AssetCategory = '3D' | 'Image' | 'Audio' | 'Other';
 interface WorkshopAsset extends ZipAssetFile {
@@ -411,6 +411,37 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     }
   };
 
+  const removeSelected = async () => {
+    const selected = assets.filter((asset) => selectedPaths.has(asset.path));
+    if (selected.length === 0) {
+      setError('Pilih minimal satu aset untuk dihapus.');
+      return;
+    }
+    if (typeof window !== 'undefined' && !window.confirm('Hapus ' + selected.length + ' aset terpilih dari penyimpanan perangkat?')) return;
+
+    setError('');
+    setBusy(true);
+    try {
+      const removedPaths = new Set(selected.map((asset) => asset.path));
+      await deleteRegisteredAssets([...removedPaths]);
+      setAssets((current) => current.filter((asset) => !removedPaths.has(asset.path)));
+      setSelectedPaths((current) => new Set([...current].filter((path) => !removedPaths.has(path))));
+      if (removedPaths.has(selectedModelPath)) setSelectedModelPath('');
+
+      try {
+        setRegistryCount((await listRegisteredAssets()).length);
+      } catch {
+        setRegistryCount((count) => Math.max(0, count - selected.length));
+      }
+      setNotice(selected.length + ' aset dihapus dari penyimpanan perangkat.');
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'ASSET_DELETE_FAILED';
+      setError('Penghapusan gagal: ' + message.slice(0, 160));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const downloadOne = (asset: WorkshopAsset) => {
     const filename = asset.path.slice(asset.path.lastIndexOf('/') + 1).replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 100) || 'asset.bin';
     triggerBlobDownload(filename, asset.bytes.slice().buffer as ArrayBuffer, asset.mime);
@@ -457,7 +488,10 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
               <div className="flex items-center gap-2 text-sm font-bold"><FolderOpen className="h-4 w-4 text-amber-300" /> File aset</div>
               <div className="flex flex-wrap gap-2">
                 <button className={secondaryButton} type="button" disabled={!assets.length} onClick={() => setSelectedPaths(new Set(assets.map((asset) => asset.path)))}>Pilih semua</button>
-                <button className={secondaryButton} type="button" disabled={!assets.length} onClick={() => setSelectedPaths(new Set())}>Hapus pilihan</button>
+                <button className={secondaryButton} type="button" disabled={!assets.length || busy} onClick={() => setSelectedPaths(new Set())}>Hapus pilihan</button>
+                <button className={baseButton + ' border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'} type="button" disabled={selectedCount === 0 || busy} onClick={() => { void removeSelected(); }}>
+                  <Trash2 className="h-4 w-4" /> Hapus tersimpan
+                </button>
                 <button className={baseButton + ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'} type="button" disabled={selectedCount === 0 || busy} onClick={downloadSelected}>
                   <Download className="h-4 w-4" /> Download ZIP
                 </button>
