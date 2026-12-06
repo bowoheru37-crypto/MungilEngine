@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   boundedString,
+  createInFlightGate,
+  isProductionApiTokenConfigured,
+  MAX_GENERATION_IN_FLIGHT,
+  MAX_GUIDE_IN_FLIGHT,
+  MAX_IMAGE_IN_FLIGHT,
+  MAX_MCP_IN_FLIGHT,
   buildApiSecurityHeaders,
   clampFiniteNumber,
   MAX_GENERATION_PROMPT_CHARS,
@@ -157,3 +163,55 @@ test('route validators reject malformed IDs, unsupported image ops, control char
   assert.equal(headers['X-Frame-Options'], undefined);
 });
 
+
+
+test('production API authentication fails closed without a strong server-only token', () => {
+  assert.equal(isProductionApiTokenConfigured(undefined, 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('', 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('short-token', 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(31), 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(32), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(512), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(513), 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('😀'.repeat(8), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured(undefined, undefined), false);
+  assert.equal(isProductionApiTokenConfigured(undefined, 'development'), true);
+  assert.equal(isProductionApiTokenConfigured(undefined, 'test'), true);
+});
+
+test('in-flight gate rejects excess work and recovers after release', () => {
+  const gate = createInFlightGate(2);
+  const releaseA = gate.tryAcquire();
+  const releaseB = gate.tryAcquire();
+  assert.equal(gate.activeCount(), 2);
+  assert.equal(gate.tryAcquire(), null);
+  assert.ok(releaseA);
+  releaseA();
+  assert.equal(gate.activeCount(), 1);
+  const releaseC = gate.tryAcquire();
+  assert.ok(releaseC);
+  assert.equal(gate.activeCount(), 2);
+  releaseB?.();
+  releaseC?.();
+  assert.equal(gate.activeCount(), 0);
+});
+
+test('in-flight gate release is idempotent and cannot underflow', () => {
+  const gate = createInFlightGate(1);
+  const release = gate.tryAcquire();
+  assert.ok(release);
+  release();
+  release();
+  assert.equal(gate.activeCount(), 0);
+  assert.ok(gate.tryAcquire());
+});
+
+test('in-flight gate and endpoint budgets reject invalid or excessive capacities', () => {
+  assert.throws(() => createInFlightGate(0), RangeError);
+  assert.throws(() => createInFlightGate(Number.POSITIVE_INFINITY), RangeError);
+  assert.throws(() => createInFlightGate(1.2), RangeError);
+  assert.equal(MAX_GENERATION_IN_FLIGHT, 2);
+  assert.equal(MAX_GUIDE_IN_FLIGHT, 4);
+  assert.equal(MAX_IMAGE_IN_FLIGHT, 4);
+  assert.equal(MAX_MCP_IN_FLIGHT, 8);
+});
