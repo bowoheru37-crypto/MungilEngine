@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { backendFetch } from '../engine/backendConfig';
 import { HumanoidGeneratorPanel } from './HumanoidGeneratorPanel';
 import { Cpu, Download, ImagePlus, Layers, Palette, RefreshCw, Sparkles, Wand2 } from 'lucide-react';
 import { diversifyConceptPrompt } from '../engine/conceptDiversifier';
@@ -170,7 +171,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     });
     setForgedImage(created);
     try {
-      const resp = await fetch('/api/images/generate', {
+      const resp = await backendFetch('/api/images/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, seed, salt, generationContext: context }),
@@ -222,7 +223,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     setIsCallingServer(true);
     setServerStatus('Contacting /v1/generations...');
     try {
-      const resp = await fetch('/v1/generations', {
+      const resp = await backendFetch('/v1/generations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
