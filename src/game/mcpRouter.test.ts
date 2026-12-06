@@ -76,6 +76,21 @@ test('tool schemas validate nested scene entities before physics and collision o
   }), /capsule overlap is not supported/);
 });
 
+test('nested accessors are rejected before serialization without executing getters', () => {
+  let getterCalls = 0;
+  const unsafe = entity('unsafe', 0);
+  Object.defineProperty(unsafe.physics, 'mass', {
+    enumerable: true,
+    get() { getterCalls += 1; return 1; },
+  });
+  const response = handleMcpJsonRpc({
+    jsonrpc: '2.0', id: 18, method: 'tools/call',
+    params: { name: 'mungil.physics_preset', arguments: { entity: unsafe, preset: 'Default' } },
+  });
+  assert.equal((response as { result: { isError: boolean } }).result.isError, true);
+  assert.equal(getterCalls, 0);
+});
+
 test('group_entities is bounded, rejects coercion and produces deterministic IDs', () => {
   const entities = [entity('a', 0), entity('b', 10)];
   const args = { entities, selectedIds: ['a', 'b'] };
