@@ -405,3 +405,15 @@ test('WebGL2PbrMeshRenderer supports software Canvas2D fallback and clean dispos
   assert.equal(strokes, 1);
   renderer.dispose();
 });
+
+
+test('MPAK7 encoder enforces the UTF-8 input budget before allocating buffers', () => {
+  assert.throws(() => packRleBytes('A'.repeat(2 * 1024 * 1024 + 1)), RangeError);
+  assert.throws(() => packRleBytes('é'.repeat(1024 * 1024 + 1)), RangeError);
+  assert.throws(() => packRleBytes(null as unknown as string), TypeError);
+
+  const boundary = 'A'.repeat(2 * 1024 * 1024);
+  const packed = packRleBytes(boundary);
+  assert.equal(packed.originalBytes, 2 * 1024 * 1024);
+  assert.equal(unpackRleBytes(packed.bytes), boundary);
+});
