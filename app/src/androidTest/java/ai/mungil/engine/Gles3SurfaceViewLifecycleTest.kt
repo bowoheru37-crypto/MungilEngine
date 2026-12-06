@@ -23,7 +23,6 @@ class Gles3SurfaceViewLifecycleTest {
         val firstContextLost = CountDownLatch(1)
         val secondContextLost = CountDownLatch(1)
         val createdCount = AtomicInteger()
-        val drawnCount = AtomicInteger()
         val lostCount = AtomicInteger()
         val failure = AtomicReference<Throwable?>(null)
 
@@ -38,9 +37,9 @@ class Gles3SurfaceViewLifecycleTest {
             override fun onSurfaceResized(width: Int, height: Int) = Unit
 
             override fun onDrawFrame() {
-                when (drawnCount.incrementAndGet()) {
-                    1 -> firstFrame.countDown()
-                    2 -> secondFrame.countDown()
+                when {
+                    createdCount.get() == 1 -> firstFrame.countDown()
+                    createdCount.get() >= 2 -> secondFrame.countDown()
                 }
             }
 
