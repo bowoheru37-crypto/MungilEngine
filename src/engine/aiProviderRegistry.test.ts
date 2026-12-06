@@ -24,13 +24,12 @@ test('task routing returns only configured providers that support the requested 
     OPENROUTER_API_KEY: 'router-secret',
   };
   assert.deepEqual(
-    getConfiguredProvidersForTask('speech-to-text', env).map((item) => item.id),
-    ['google-gemini', 'groq'],
+    getConfiguredProvidersForTask('text', env).map((item) => item.id),
+    ['google-gemini', 'groq', 'openrouter'],
   );
-  assert.deepEqual(
-    getConfiguredProvidersForTask('image-generation', env).map((item) => item.id),
-    [],
-  );
+  assert.deepEqual(getConfiguredProvidersForTask('coding', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('speech-to-text', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', env), []);
 });
 
 test('provider task validation rejects arbitrary values', () => {
