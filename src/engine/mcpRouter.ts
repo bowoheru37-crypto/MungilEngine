@@ -63,7 +63,7 @@ export const MCP_TOOL_CATALOG: readonly McpToolSpec[] = [
   { name: 'mungil.optimize_asset', description: 'Compute a bounded mobile optimization plan for a 2D or 3D asset.',
     inputSchema: OBJECT_SCHEMA({
       sourceClass: { type: 'string', enum: SOURCE_CLASSES },
-      rawTriangles: { type: 'number', minimum: 0, maximum: 10000000 },
+      rawTriangles: { type: 'integer', minimum: 0, maximum: 10000000 },
       width: { type: 'number', minimum: 1, maximum: 16384 }, height: { type: 'number', minimum: 1, maximum: 16384 },
       instanceCount: { type: 'integer', minimum: 1, maximum: 100000 },
       archetype: { type: 'string', enum: ['character', 'prop', 'citadel', 'vehicle', 'crystal'] },
@@ -81,7 +81,7 @@ export const MCP_TOOL_CATALOG: readonly McpToolSpec[] = [
     }, ['x', 'y', 'z']) },
   { name: 'mungil.gameplay_ai_action', description: 'Return a deterministic tactical move on a 7x7 arena grid.',
     inputSchema: OBJECT_SCHEMA({
-      board: { type: 'array', minItems: 7, maxItems: 7, items: { type: 'array', minItems: 7, maxItems: 7, items: {} } },
+      board: { type: 'array', minItems: 7, maxItems: 7, items: { type: 'array', minItems: 7, maxItems: 7, items: { anyOf: [{ type: 'null' }, { type: 'string', maxLength: 16 }, { type: 'integer' }] } } },
       player: { type: 'string', maxLength: 32 },
     }, ['board']) },
 ];
@@ -103,7 +103,14 @@ function hasOnlyDataProperties(value: Record<string, unknown>): boolean {
 }
 function validateAgainstSchema(value: unknown, schema: Record<string, unknown>, path: string, depth = 0): string | null {
   if (depth > MAX_SCHEMA_DEPTH) return path + ': maximum nesting depth exceeded';
+  if (Array.isArray(schema.anyOf)) {
+    for (const candidate of schema.anyOf) {
+      if (isPlainRecord(candidate) && validateAgainstSchema(value, candidate, path, depth + 1) === null) return null;
+    }
+    return path + ': no allowed schema matched';
+  }
   const type = schema.type;
+  if (type === 'null') return value === null ? null : path + ': expected null';
   if (type === 'object') {
     if (!isPlainRecord(value) || !hasOnlyDataProperties(value)) return path + ': expected object';
     const properties = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
@@ -157,6 +164,15 @@ function validateToolArguments(name: string, args: Record<string, unknown>): str
   if (typeof encoded !== 'string' || new TextEncoder().encode(encoded).byteLength > MAX_TOOL_ARGUMENT_BYTES) return 'Arguments exceed the 64 KiB limit';
   const error = validateAgainstSchema(args, tool.inputSchema, 'arguments');
   if (error) return error;
+  if (name === 'mungil.group_entities') {
+    const ids = args.selectedIds as string[];
+    if (new Set(ids).size !== ids.length) return 'arguments.selectedIds: duplicate IDs are not allowed';
+  }
+  if (name === 'mungil.check_collision_overlap') {
+    const a = args.a as { physics: { shape: string } };
+    const b = args.b as { physics: { shape: string } };
+    if (a.physics.shape === 'capsule' || b.physics.shape === 'capsule') return 'arguments: capsule overlap is not supported by this operation';
+  }
   if (name === 'mungil.gameplay_ai_action') {
     const board = args.board as unknown[][];
     for (let y = 0; y < 7; y += 1) for (let x = 0; x < 7; x += 1) {
