@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   boundedString,
+  createInFlightGate,
+  isProductionApiTokenConfigured,
+  MAX_GENERATION_IN_FLIGHT,
+  MAX_GUIDE_IN_FLIGHT,
+  MAX_IMAGE_IN_FLIGHT,
+  MAX_MCP_IN_FLIGHT,
   buildApiSecurityHeaders,
   clampFiniteNumber,
   MAX_GENERATION_PROMPT_CHARS,
@@ -157,3 +163,100 @@ test('route validators reject malformed IDs, unsupported image ops, control char
   assert.equal(headers['X-Frame-Options'], undefined);
 });
 
+
+
+test('production API authentication fails closed without a strong server-only token', () => {
+  assert.equal(isProductionApiTokenConfigured(undefined, 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('', 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('short-token', 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(31), 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(32), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(512), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(513), 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('😀'.repeat(8), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured(undefined, undefined), false);
+  assert.equal(isProductionApiTokenConfigured(undefined, 'development'), true);
+  assert.equal(isProductionApiTokenConfigured(undefined, 'test'), true);
+});
+
+test('in-flight gate rejects excess work and recovers after release', () => {
+  const gate = createInFlightGate(2);
+  const releaseA = gate.tryAcquire();
+  const releaseB = gate.tryAcquire();
+  assert.equal(gate.activeCount(), 2);
+  assert.equal(gate.tryAcquire(), null);
+  assert.ok(releaseA);
+  releaseA();
+  assert.equal(gate.activeCount(), 1);
+  const releaseC = gate.tryAcquire();
+  assert.ok(releaseC);
+  assert.equal(gate.activeCount(), 2);
+  releaseB?.();
+  releaseC?.();
+  assert.equal(gate.activeCount(), 0);
+});
+
+test('in-flight gate release is idempotent and cannot underflow', () => {
+  const gate = createInFlightGate(1);
+  const release = gate.tryAcquire();
+  assert.ok(release);
+  release();
+  release();
+  assert.equal(gate.activeCount(), 0);
+  assert.ok(gate.tryAcquire());
+});
+
+test('in-flight gate and endpoint budgets reject invalid or excessive capacities', () => {
+  assert.throws(() => createInFlightGate(0), RangeError);
+  assert.throws(() => createInFlightGate(Number.POSITIVE_INFINITY), RangeError);
+  assert.throws(() => createInFlightGate(1.2), RangeError);
+  assert.equal(MAX_GENERATION_IN_FLIGHT, 2);
+  assert.equal(MAX_GUIDE_IN_FLIGHT, 4);
+  assert.equal(MAX_IMAGE_IN_FLIGHT, 4);
+  assert.equal(MAX_MCP_IN_FLIGHT, 8);
+});
+
+
+test('SlidingWindowRateLimiter supports per-key decrement and reset for Store adapters', () => {
+  const limiter = new SlidingWindowRateLimiter({ windowMs: 10_000, maxRequests: 2, maxTrackedClients: 8 });
+  assert.equal(limiter.check('client-a', 1000).remaining, 1);
+  assert.equal(limiter.check('client-a', 2000).remaining, 0);
+  assert.equal(limiter.check('client-a', 3000).allowed, false);
+  limiter.decrement('client-a');
+  assert.equal(limiter.check('client-a', 4000).allowed, true);
+  limiter.resetKey('client-a');
+  assert.equal(limiter.check('client-a', 5000).remaining, 1);
+  assert.ok(limiter.trackedClients <= 1);
+});
+
+
+test('SlidingWindowRateLimiter rejects new keys when full without evicting active budgets', () => {
+  const limiter = new SlidingWindowRateLimiter({ windowMs: 10_000, maxRequests: 1, maxTrackedClients: 8 });
+  for (let i = 0; i < 8; i += 1) {
+    assert.equal(limiter.check(`client-${i}`, 1000).allowed, true);
+  }
+  const rejectedNew = limiter.check('client-new', 2000);
+  assert.equal(rejectedNew.allowed, false);
+  assert.ok(rejectedNew.retryAfterSec >= 1);
+  assert.equal(limiter.trackedClients, 8);
+  // The original active client's budget remains exhausted; adding unique keys did not evict it.
+  assert.equal(limiter.check('client-0', 3000).allowed, false);
+  assert.equal(limiter.check('client-new', 11_001).allowed, true);
+});
+
+
+test('blocked requests do not keep exhausted rate-limit keys pinned in memory', () => {
+  const limiter = new SlidingWindowRateLimiter({ windowMs: 10_000, maxRequests: 1, maxTrackedClients: 8 });
+  for (let i = 0; i < 8; i += 1) {
+    assert.equal(limiter.check(`client-${i}`, 1000).allowed, true);
+  }
+  for (let now = 2000; now <= 9000; now += 1000) {
+    for (let i = 0; i < 8; i += 1) {
+      assert.equal(limiter.check(`client-${i}`, now).allowed, false);
+    }
+  }
+  assert.equal(limiter.trackedClients, 8);
+  // Rejected retries do not refresh lastSeen; the original admitted window expires.
+  assert.equal(limiter.check('new-client', 11_001).allowed, true);
+  assert.ok(limiter.trackedClients <= 1);
+});
