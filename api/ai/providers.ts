@@ -1,8 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getAiProviderRegistry, isAiTask, getConfiguredProvidersForTask } from '../../src/engine/aiProviderRegistry';
-import { isProductionApiTokenConfigured, verifyApiBearerToken } from '../../src/engine/serverSafety';
+import { isProductionApiTokenConfigured, SlidingWindowRateLimiter, verifyApiBearerToken } from '../../src/engine/serverSafety';
 
 type ProviderRequest = IncomingMessage & { method?: string; query?: Record<string, unknown> };
+
+const limiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 60 });
 
 function sendJson(res: ServerResponse, status: number, value: unknown): void {
   res.statusCode = status;
@@ -26,6 +28,17 @@ export default function handler(req: ProviderRequest, res: ServerResponse): void
   }
   if (!verifyApiBearerToken(req.headers.authorization, process.env.MUNGIL_API_TOKEN)) {
     sendJson(res, 401, { error: 'Unauthorized: valid Bearer token required.' });
+    return;
+  }
+
+  // Use the socket peer only; do not trust caller-supplied forwarding headers here.
+  const rate = limiter.check(req.socket?.remoteAddress || 'unknown');
+  res.setHeader('X-RateLimit-Limit', String(rate.limit));
+  res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
+  res.setHeader('X-RateLimit-Reset', String(rate.resetAfterSec));
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfterSec));
+    sendJson(res, 429, { error: 'Rate limit exceeded. Please wait before retrying.', retryAfterSec: rate.retryAfterSec });
     return;
   }
 
