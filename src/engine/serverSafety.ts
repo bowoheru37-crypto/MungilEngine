@@ -12,6 +12,38 @@ export const MAX_RATE_LIMIT_CLIENTS = 2_048;
 export const MAX_AI_CONCURRENCY = 8;
 export const AI_REQUEST_TIMEOUT_MS = 12_000;
 
+export const MAX_GENERATION_IN_FLIGHT = 2;
+export const MAX_GUIDE_IN_FLIGHT = 4;
+export const MAX_IMAGE_IN_FLIGHT = 4;
+export const MAX_MCP_IN_FLIGHT = 8;
+
+/**
+ * Process-local concurrency gate. Every successful acquire must be released.
+ * Release is idempotent so response finish/close races cannot underflow the count.
+ */
+export function createInFlightGate(maxInFlight: number): {
+  tryAcquire: () => (() => void) | null;
+  activeCount: () => number;
+} {
+  if (!Number.isSafeInteger(maxInFlight) || maxInFlight < 1) {
+    throw new RangeError('maxInFlight must be a positive safe integer.');
+  }
+  let active = 0;
+  return {
+    tryAcquire: () => {
+      if (active >= maxInFlight) return null;
+      active += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        active -= 1;
+      };
+    },
+    activeCount: () => active,
+  };
+}
+
 export const ALLOWED_IMAGE_EDIT_OPS = [
   'palette_swap',
   'recolor_tint',
@@ -193,19 +225,30 @@ export class SlidingWindowRateLimiter {
 
     let bucket = this.buckets.get(key);
     if (!bucket) {
-      // Prune expired buckets opportunistically before bounding
+      // Prune expired entries. Never evict an active client's window just to admit
+      // a new key: otherwise a unique-IP flood could continuously reset old budgets.
       if (this.buckets.size >= this.maxTrackedClients) {
         for (const [k, b] of this.buckets) {
           if (now - b.lastSeenMs >= this.windowMs) {
             this.buckets.delete(k);
           }
         }
-        trimOldestEntriesBeforeInsert(this.buckets, this.maxTrackedClients);
+        if (this.buckets.size >= this.maxTrackedClients) {
+          let earliestExpiryMs = now + this.windowMs;
+          for (const activeBucket of this.buckets.values()) {
+            earliestExpiryMs = Math.min(earliestExpiryMs, activeBucket.lastSeenMs + this.windowMs);
+          }
+          const retryAfterSec = Math.max(1, Math.ceil((earliestExpiryMs - now) / 1000));
+          return {
+            allowed: false,
+            limit: this.maxRequests,
+            remaining: 0,
+            resetAfterSec: retryAfterSec,
+            retryAfterSec,
+          };
+        }
       }
       bucket = { timestamps: [], lastSeenMs: now };
-    } else {
-      // Refresh insertion order for LRU behavior
-      this.buckets.delete(key);
     }
 
     // Evict timestamps outside sliding window
@@ -216,9 +259,6 @@ export class SlidingWindowRateLimiter {
     if (firstValidIdx > 0) {
       bucket.timestamps.splice(0, firstValidIdx);
     }
-
-    bucket.lastSeenMs = now;
-    this.buckets.set(key, bucket);
 
     if (bucket.timestamps.length >= this.maxRequests) {
       const oldestTs = bucket.timestamps[0] ?? now;
@@ -234,6 +274,10 @@ export class SlidingWindowRateLimiter {
     }
 
     bucket.timestamps.push(now);
+    bucket.lastSeenMs = now;
+    // Refresh insertion order only after a request is admitted.
+    if (this.buckets.has(key)) this.buckets.delete(key);
+    this.buckets.set(key, bucket);
     const remaining = Math.max(0, this.maxRequests - bucket.timestamps.length);
     const oldestTs = bucket.timestamps[0] ?? now;
     const resetAfterSec = Math.max(1, Math.ceil((this.windowMs - (now - oldestTs)) / 1000));
@@ -244,6 +288,19 @@ export class SlidingWindowRateLimiter {
       resetAfterSec,
       retryAfterSec: 0,
     };
+  }
+
+  decrement(rawKey: string): void {
+    const key = (typeof rawKey === 'string' && rawKey.trim() ? rawKey.trim() : 'unknown').slice(0, 128);
+    const bucket = this.buckets.get(key);
+    if (!bucket || bucket.timestamps.length === 0) return;
+    bucket.timestamps.pop();
+    if (bucket.timestamps.length === 0) this.buckets.delete(key);
+  }
+
+  resetKey(rawKey: string): void {
+    const key = (typeof rawKey === 'string' && rawKey.trim() ? rawKey.trim() : 'unknown').slice(0, 128);
+    this.buckets.delete(key);
   }
 
   clear(): void {
@@ -257,7 +314,7 @@ export function extractBearerToken(authorizationHeader: unknown): string | null 
   const match = /^Bearer\s+([^\s]+)$/i.exec(trimmed);
   if (!match) return null;
   const token = match[1]!;
-  if (token.length === 0 || token.length > 512) return null;
+  if (token.length === 0 || Buffer.byteLength(token, 'utf8') > 512) return null;
   return token;
 }
 
@@ -266,8 +323,21 @@ function sha256Digest(value: string): Buffer {
 }
 
 /**
- * Constant-time verification of optional `MUNGIL_API_TOKEN` gateway bearer secret.
- * When `expectedToken` is unset/empty, returns `true` so single-user local Studio remains zero-config.
+ * Production API routes must fail closed unless a strong server-only gateway token is configured.
+ * Only explicit local development/test environments may use zero-config access.
+ */
+export function isProductionApiTokenConfigured(expectedToken: string | undefined, nodeEnv: string | undefined): boolean {
+  if (nodeEnv === 'development' || nodeEnv === 'test') return true;
+  if (typeof expectedToken !== 'string') return false;
+  const token = expectedToken.trim();
+  const tokenBytes = Buffer.byteLength(token, 'utf8');
+  return tokenBytes >= 32 && tokenBytes <= 512;
+}
+
+/**
+ * Constant-time verification of the configured `MUNGIL_API_TOKEN` gateway bearer secret.
+ * When unset/empty this helper preserves zero-config behavior for local development only;
+ * production routes must call isProductionApiTokenConfigured before verification.
  */
 export function verifyApiBearerToken(authorizationHeader: unknown, expectedToken: string | undefined): boolean {
   const normalizedExpected = typeof expectedToken === 'string' ? expectedToken.trim() : '';
