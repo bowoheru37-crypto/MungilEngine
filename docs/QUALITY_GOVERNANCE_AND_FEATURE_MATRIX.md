@@ -34,7 +34,7 @@ Acceptance wording is “no known unresolved issue in the tested scope” when s
 - PR #109 merged: 4,000-code-point prompt boundary, bounded generation context, capped generation/session maps and regression tests.
 - PR #107 documentation PR was still open during this follow-up and its content is being carried into this consolidated documentation branch.
 - GitHub API reported main.protected=false. Required status checks and reviews were not enforced: P0 governance gap.
-- Open tracking issues at the follow-up audit: #106 quality governance, #108 generation input/memory bounds (implemented by merged PR #109; close after final verification), and #110 backend exposure/abuse controls. PR #107 documentation consolidation remains open until superseded or merged.
+- Open tracking issues at the follow-up audit: #106 quality governance and #110 backend exposure/abuse controls. Issue #108 was closed after its fixes merged in PR #109. PR #107 documentation consolidation is superseded by PR #111 and should be closed after the consolidated documentation is merged.
 - Android GLES3 is a partial primitive renderer. Texture-backed materials, supported interleaved mesh layouts, WebGL2 parity, full scene parity and physical-device performance/thermal evidence remain open.
 - P9 is deterministic heuristic analysis plus explicit adapters, not a complete semantic/LLM compiler. Confidence-calibrated multilingual extraction, character/game design contracts, explainable repair, optional provider enrichment and backend request integration remain staged.
 
