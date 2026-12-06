@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ZipAssetFile } from '../engine/zipArchive';
-import { analyzeGameProject, analyzeIso9660 } from '../engine/projectAnalyzer';
+import { analyzeGameProject, analyzeIso9660, extractIso9660Files } from '../engine/projectAnalyzer';
 
 function asset(path: string, content: string | Uint8Array): ZipAssetFile {
   return { path, bytes: typeof content === 'string' ? new TextEncoder().encode(content) : content, crc32: 0 };
@@ -140,4 +140,25 @@ test('ISO-9660 analyzer rejects endian mismatch and out-of-range directory exten
   const pvd = new DataView(malformedRoot.buffer, 16 * 2048, 2048);
   writeBoth32(pvd, 156 + 2, 1000);
   await assert.rejects(analyzeIso9660(new Blob([malformedRoot])), /ISO9660_DIRECTORY_OUT_OF_RANGE/);
+});
+
+
+test('ISO extraction returns only selected in-range files with deterministic export paths', async () => {
+  const blob = makeIso();
+  const report = await analyzeIso9660(blob);
+  const extracted = await extractIso9660Files(blob, report, ['README.TXT']);
+  assert.equal(extracted.length, 1);
+  assert.equal(extracted[0]!.path, 'iso/README.TXT');
+  assert.deepEqual(extracted[0]!.bytes, new TextEncoder().encode('DATA'));
+});
+
+test('ISO extraction rejects unselected, excessive, duplicate and unsupported extents', async () => {
+  const blob = makeIso();
+  const report = await analyzeIso9660(blob);
+  await assert.rejects(extractIso9660Files(blob, report, ['NOT_IN_IMAGE.TXT']), /ISO9660_EXTRACTION_UNSUPPORTED_ENTRY/);
+  await assert.rejects(extractIso9660Files(blob, report, ['README.TXT', 'README.TXT']), /ISO9660_EXTRACTION_DUPLICATE_SELECTION/);
+  await assert.rejects(extractIso9660Files(blob, report, ['README.TXT'], { maxTotalBytes: 2 }), /ISO9660_EXTRACTION_TOTAL_SIZE_LIMIT/);
+  const cancelled = new AbortController();
+  cancelled.abort();
+  await assert.rejects(extractIso9660Files(blob, report, ['README.TXT'], {}, cancelled.signal), /ISO9660_EXTRACTION_CANCELLED/);
 });
