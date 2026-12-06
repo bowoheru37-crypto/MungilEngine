@@ -69,6 +69,11 @@ test('tool schemas validate nested scene entities before physics and collision o
     params: { name: 'mungil.check_collision_overlap', arguments: { a: entity('a', 0), b: entity('b', 10) } },
   });
   assert.equal((valid as { result: { isError: boolean } }).result.isError, false);
+  const capsule = entity('capsule', 5);
+  capsule.physics.shape = 'capsule';
+  assert.throws(() => dispatchMcpToolCall('mungil.check_collision_overlap', {
+    a: capsule, b: entity('b', 10),
+  }), /capsule overlap is not supported/);
 });
 
 test('group_entities is bounded, rejects coercion and produces deterministic IDs', () => {
@@ -80,6 +85,9 @@ test('group_entities is bounded, rejects coercion and produces deterministic IDs
   assert.throws(() => dispatchMcpToolCall('mungil.group_entities', {
     entities, selectedIds: [1, 'b'],
   }), /expected string/);
+  assert.throws(() => dispatchMcpToolCall('mungil.group_entities', {
+    entities, selectedIds: ['a', 'a'],
+  }), /duplicate IDs/);
   assert.throws(() => dispatchMcpToolCall('mungil.group_entities', {
     entities, selectedIds: ['a', 'b'], containerId: '../escape',
   }), /invalid format/);
