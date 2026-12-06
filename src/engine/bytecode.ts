@@ -486,8 +486,8 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
     );
   }
 
-  const instructions = new Uint32Array(words);
-  // Never publish a runnable binary for a source program that failed compilation.
+  // Do not expose even a partial instruction stream when compilation fails.
+  const instructions = errors.length === 0 ? new Uint32Array(words) : new Uint32Array(0);
   const binaryBytes = errors.length === 0 ? encodeBinaryProgramMBIN2(instructions) : new Uint8Array(0);
   return { instructions, binaryBytes, disassembly, labels, errors };
 }
