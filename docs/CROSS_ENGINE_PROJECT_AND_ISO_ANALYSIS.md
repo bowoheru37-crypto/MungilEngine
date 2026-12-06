@@ -47,3 +47,6 @@ Automated tests cover minimal Godot, Unity and Unreal project layouts; source-pr
 - Unity project directories and package manifest: https://docs.unity.com/en-us/engine/7000.0/manual/get-started/project-configuration/default-directories
 - Unreal project descriptor and Content organization: https://dev.epicgames.com/documentation/en-us/unreal-engine/working-with-projects-and-templates-in-unreal-engine
 - OWASP archive extraction and path traversal: https://cheatsheetseries.owasp.org/cheatsheets/Path_Traversal_Prevention_Cheat_Sheet.html
+
+
+Operational note: the current ISO file picker accepts a single local .iso file. Raw BIN/CUE pairs, multisession layouts, optical audio tracks and console-specific disc containers are intentionally not inferred or combined.
