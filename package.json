@@ -8,7 +8,7 @@
     "build": "vite build",
     "start": "node server.ts",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/game/engine.test.ts src/game/sandbox.test.ts src/game/scalerPower.test.ts src/game/referencesAndImporters.test.ts src/game/researchOptimizations.test.ts src/game/coreHardening.test.ts src/game/universalMovementSystem.test.ts src/game/gameplayMovementBridge.test.ts src/game/enemyAiSystem.test.ts src/game/enemyAiGameplay.test.ts src/game/objToGlb.test.ts src/game/humanoidGenerator.test.ts src/game/navigation3d.test.ts src/game/crowdAvoidance3d.test.ts src/game/conceptIntelligence.test.ts src/game/conceptAdapters.test.ts src/game/serverSafety.test.ts src/game/mcpRouter.test.ts src/game/mcpHttpSecurity.test.ts",
+    "test": "tsx --test src/game/engine.test.ts src/game/sandbox.test.ts src/game/scalerPower.test.ts src/game/referencesAndImporters.test.ts src/game/researchOptimizations.test.ts src/game/coreHardening.test.ts src/game/universalMovementSystem.test.ts src/game/gameplayMovementBridge.test.ts src/game/enemyAiSystem.test.ts src/game/enemyAiGameplay.test.ts src/game/objToGlb.test.ts src/game/humanoidGenerator.test.ts src/game/navigation3d.test.ts src/game/crowdAvoidance3d.test.ts src/game/conceptIntelligence.test.ts src/game/conceptAdapters.test.ts src/game/serverSafety.test.ts src/game/mcpRouter.test.ts src/game/mcpHttpSecurity.test.ts src/engine/backendConfig.test.ts",
     "assets:optimize": "node scripts/asset-pipeline.mjs --verify --out public/assets/optimized"
   },
   "dependencies": {
