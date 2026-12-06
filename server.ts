@@ -214,9 +214,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
         aiNotes = (response.text || '').trim();
         provider = 'google-genai';
         model = 'gemini-4-hydrogen';
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Gemini request failed';
-        aiNotes = `Fallback local synthesis (${message})`;
+      } catch {
+        console.warn('[Mungil Engine] Gemini generation failed; using local fallback.');
+        aiNotes = 'Fallback local synthesis (upstream provider unavailable).';
       }
     } else {
       aiNotes = 'Synthesized locally via Mungil Loomis V6 + 12-Layer Engine Pipeline (no external key required).';
