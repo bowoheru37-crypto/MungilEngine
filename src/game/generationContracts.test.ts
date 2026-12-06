@@ -122,8 +122,9 @@ test('generation response rejects duplicate artifact IDs and output budget overf
   duplicate.artifacts[1]!.artifactId = duplicate.artifacts[0]!.artifactId;
   assert.equal(validateEngineGenerationResponse(duplicate, request).ok, false);
   const oversized = validResponse(request);
-  oversized.artifacts[0]!.byteLength = 200 * 1024;
-  oversized.artifacts[1]!.byteLength = 100 * 1024;
+  oversized.artifacts[0]!.byteLength = 32 * 1024 * 1024;
+  oversized.artifacts[1]!.byteLength = 32 * 1024 * 1024;
+  oversized.artifacts[2]!.byteLength = 1;
   assert.equal(validateEngineGenerationResponse(oversized, request).ok, false);
 });
 
