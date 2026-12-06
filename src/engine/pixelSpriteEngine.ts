@@ -42,11 +42,14 @@ function scaleRgba(c: [number, number, number, number], mul: number): [number, n
   return [clampByte(c[0] * mul), clampByte(c[1] * mul), clampByte(c[2] * mul), c[3]];
 }
 
+const MAX_PIXEL_SPRITE_PROMPT_CHARS = 16_384;
+
 function extractPrimarySubjectClause(prompt: string): string {
+  const boundedPrompt = (typeof prompt === 'string' ? prompt : '').slice(0, MAX_PIXEL_SPRITE_PROMPT_CHARS);
   return (
-    prompt
+    boundedPrompt
       .split(/\s*·\s*(?:\[|Lens:|Mechanic:|Silhouette:|Biome:|Harmony:|Chemistry:|Boundaries:|Direction:)/i)[0]
-      ?.trim() || prompt
+      ?.trim() || boundedPrompt
   );
 }
 
@@ -67,6 +70,7 @@ export function renderPixelSpriteFromPrompt(
   styleId: ArtStyleId,
   opts: RenderPixelSpriteOptions = {}
 ): RenderedPixelSprite {
+  prompt = (typeof prompt === 'string' ? prompt : '').slice(0, MAX_PIXEL_SPRITE_PROMPT_CHARS);
   const size = Math.max(24, Math.min(64, Math.floor(opts.size ?? 32)));
   const rgba = new Uint8ClampedArray(size * size * 4);
   const opaqueMask = new Uint8Array(size * size);

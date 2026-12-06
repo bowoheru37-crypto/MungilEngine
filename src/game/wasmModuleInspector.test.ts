@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inspectWasmSections } from '../engine/wasm/moduleInspector';
+import { inspectWasmImportsExports, inspectWasmSections } from '../engine/wasm/moduleInspector';
 
 const HEADER = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 
@@ -39,4 +39,31 @@ test('WASM section inspector bounds lengths, LEB128 values and section identifie
 test('WASM custom section names must be bounded UTF-8 strings inside the section', () => {
   assert.throws(() => inspectWasmSections(moduleBytes(0x00, 0x02, 0x03, 0x61, 0x62)), /WASM_CUSTOM_SECTION_NAME_INVALID/);
   assert.throws(() => inspectWasmSections(moduleBytes(0x00, 0x02, 0x01, 0xff)), /WASM_CUSTOM_SECTION_NAME_INVALID/);
+});
+
+
+test('WASM metadata inspector reads bounded import and export names without module instantiation', () => {
+  const bytes = moduleBytes(
+    0x01, 0x07, 0x01, 0x60, 0x02, 0x7f, 0x7f, 0x01, 0x7f,
+    0x02, 0x0b, 0x01, 0x03, 0x65, 0x6e, 0x76, 0x03, 0x61, 0x64, 0x64, 0x00, 0x00,
+    0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00, 0x00
+  );
+  const ownedBytes = new Uint8Array(bytes.byteLength);
+  ownedBytes.set(bytes);
+  assert.equal(WebAssembly.validate(ownedBytes.buffer), true);
+  assert.deepEqual(inspectWasmImportsExports(bytes), {
+    imports: ['env.add (function)'],
+    exports: ['run (function)'],
+  });
+});
+
+test('WASM metadata inspector bounds vectors and rejects malformed UTF-8 names', () => {
+  assert.throws(
+    () => inspectWasmImportsExports(moduleBytes(0x02, 0x02, 0x81, 0x10)),
+    /WASM_IMPORT_COUNT_LIMIT/
+  );
+  assert.throws(
+    () => inspectWasmImportsExports(moduleBytes(0x02, 0x07, 0x01, 0x01, 0xff, 0x01, 0x61, 0x00, 0x00)),
+    /WASM_METADATA_NAME_INVALID_UTF8/
+  );
 });

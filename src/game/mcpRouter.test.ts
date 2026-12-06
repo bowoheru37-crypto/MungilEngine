@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dispatchMcpToolCall, handleMcpJsonRpc, MCP_TOOL_CATALOG } from '../engine/mcpRouter';
+import {
+  dispatchMcpToolCall,
+  handleMcpJsonRpc,
+  MCP_MAX_TOOL_OUTPUT_BYTES,
+  MCP_TOOL_CATALOG,
+  serializeBoundedMcpToolOutput,
+} from '../engine/mcpRouter';
 
 const physics = {
   preset: 'Default', shape: 'aabb', width: 32, height: 32, radius: 16, mass: 1,
@@ -142,4 +148,87 @@ test('valid tool calls preserve structured success and tool execution errors', (
     params: { name: 'unknown/tool', arguments: {} },
   });
   assert.equal((unknown as { result: { isError: boolean } }).result.isError, true);
+});
+
+function validToolFixtures(): Record<string, () => Record<string, unknown>> {
+  const fullBoard = () => Array.from({ length: 7 }, () => Array(7).fill(null));
+  return {
+    'mungil.explain_engine': () => ({ topic: 'physics' }),
+    'mungil.physics_preset': () => ({ entity: entity('physics', 0), preset: 'Default' }),
+    'mungil.group_entities': () => ({ entities: [entity('a', 0), entity('b', 10)], selectedIds: ['a', 'b'] }),
+    'mungil.check_collision_overlap': () => ({ a: entity('a', 0), b: entity('b', 10) }),
+    'mungil.optimize_asset': () => ({ sourceClass: 'pixel_sprite' }),
+    'mungil.forge_game_blueprint': () => ({ prompt: 'A small offline puzzle platformer', seed: 7 }),
+    'mungil.world_rebase': () => ({ x: 1, y: 2, z: 3 }),
+    'mungil.gameplay_ai_action': () => ({ board: fullBoard() }),
+  };
+}
+
+function invalidValueForSchema(schema: Record<string, unknown>): unknown {
+  switch (schema.type) {
+    case 'object': return [];
+    case 'array': return {};
+    case 'string': return 42;
+    case 'number': return Number.POSITIVE_INFINITY;
+    case 'integer': return 1.5;
+    case 'boolean': return 'true';
+    default: return Symbol('invalid');
+  }
+}
+
+test('MCP catalog and executable fixtures stay in exact parity', () => {
+  const fixtures = validToolFixtures();
+  assert.deepEqual(
+    [...Object.keys(fixtures)].sort(),
+    MCP_TOOL_CATALOG.map((tool) => tool.name).sort(),
+  );
+  for (const tool of MCP_TOOL_CATALOG) {
+    const output = dispatchMcpToolCall(tool.name, fixtures[tool.name]!());
+    assert.doesNotThrow(() => serializeBoundedMcpToolOutput(output), tool.name);
+  }
+});
+
+test('every declared MCP tool property rejects a type-confused hostile value', () => {
+  const fixtures = validToolFixtures();
+  for (const tool of MCP_TOOL_CATALOG) {
+    const properties = tool.inputSchema.properties as Record<string, Record<string, unknown>>;
+    for (const [property, schema] of Object.entries(properties)) {
+      const args = fixtures[tool.name]!();
+      args[property] = invalidValueForSchema(schema);
+      assert.throws(
+        () => dispatchMcpToolCall(tool.name, args),
+        TypeError,
+        tool.name + '.' + property,
+      );
+    }
+  }
+});
+
+test('nested physics numeric bounds reject non-finite, unsafe and out-of-domain values without mutating input', () => {
+  const numericFields = ['width', 'height', 'radius', 'mass', 'restitution', 'friction', 'gravityScale', 'linearDamping'] as const;
+  const hostileValues = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, -1];
+  for (const field of numericFields) {
+    for (const value of hostileValues) {
+      const candidate = entity('nested', 0);
+      const before = structuredClone(candidate);
+      (candidate.physics as unknown as Record<string, unknown>)[field] = value;
+      const invalidSnapshot = structuredClone(candidate);
+      assert.throws(() => dispatchMcpToolCall('mungil.physics_preset', { entity: candidate, preset: 'Default' }), TypeError);
+      assert.deepEqual(candidate, invalidSnapshot);
+      assert.notDeepEqual(candidate, before);
+    }
+  }
+});
+
+test('MCP tool output serializer accepts the exact byte limit and rejects overflow', () => {
+  const exact = 'x'.repeat(MCP_MAX_TOOL_OUTPUT_BYTES - 2);
+  const encoded = serializeBoundedMcpToolOutput(exact);
+  assert.equal(new TextEncoder().encode(encoded).byteLength, MCP_MAX_TOOL_OUTPUT_BYTES);
+  assert.throws(
+    () => serializeBoundedMcpToolOutput('x'.repeat(MCP_MAX_TOOL_OUTPUT_BYTES - 1)),
+    /256 KiB limit/,
+  );
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  assert.throws(() => serializeBoundedMcpToolOutput(cyclic), TypeError);
 });

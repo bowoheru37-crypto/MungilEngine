@@ -18,6 +18,7 @@ import {
   computeBytesChecksumUint32,
   computeChecksum,
   computeChecksumUint32,
+  MAX_CHECKSUM_INPUT_CHARS,
   decodeBinaryProgramMBIN2,
   disassembleAssemblyBytecode,
   encodeBinaryProgramMBIN2,
@@ -565,7 +566,8 @@ test('Stage 1 hardening guards traversal, prototype keys, SVG/HTML obfuscation, 
   assert.equal(parseSvgDimsAndCheckSafe('<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="href" to="javascript:alert(1)"/></svg>').safe, false);
   assert.equal(parseSvgDimsAndCheckSafe('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="20"/></svg>').safe, true);
   const cleanHtml = sanitizeUntrustedHtml('<scr<script>ipt>alert(1)</script><p onclick="steal()">Safe</p>');
-  assert.equal(/<script|onclick/i.test(cleanHtml), false);
+  assert.equal(cleanHtml.includes('&lt;'), true);
+  assert.equal(/[<>]/.test(cleanHtml), false, 'all imported tags and attributes must remain inert text');
 
   // Oversized MPAK7 mesh vertex/triangle headers fail before buffer allocation
   const fakeMeshHeader = Mpak7BinaryAssetCache.encodePacket('blueprint', 65535, 65535, new Uint8Array(64));
@@ -641,6 +643,11 @@ test('Stage 3 unified hex color helpers, FNV-1a helper, and heap-free crowd stee
   assert.ok(Math.abs(normOut[0]! - 0.22) < 1e-6);
 
   assert.equal(computeChecksumUint32('mungil_v7'), parseInt(computeChecksum('mungil_v7'), 16) >>> 0);
+  assert.equal(MAX_CHECKSUM_INPUT_CHARS, 8 * 1024 * 1024);
+  assert.throws(
+    () => computeChecksum('x'.repeat(MAX_CHECKSUM_INPUT_CHARS + 1)),
+    /8 MiB character limit/
+  );
 
   const ego = { id: 'ego', x: 0, z: 0, radius: 0.5, desiredX: 1, desiredZ: 0 };
   const swarm = [

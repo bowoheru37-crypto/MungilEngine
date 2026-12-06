@@ -1,6 +1,6 @@
 import { MAX_WASM_MODULE_BYTES, type WasmSectionSummary } from './moduleInspector';
 
-export interface WasmWorkerCompilationResult {
+export interface WasmWorkerValidationResult {
   imports: string[];
   exports: string[];
   sections: WasmSectionSummary[];
@@ -8,17 +8,17 @@ export interface WasmWorkerCompilationResult {
 
 interface WasmWorkerMessage {
   ok: boolean;
-  result?: WasmWorkerCompilationResult;
+  result?: WasmWorkerValidationResult;
   error?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 5000;
 const MAX_TIMEOUT_MS = 8000;
 
-export function compileWasmInWorker(
+export function validateWasmInWorker(
   bytes: Uint8Array,
   requestedTimeoutMs = DEFAULT_TIMEOUT_MS
-): Promise<WasmWorkerCompilationResult> {
+): Promise<WasmWorkerValidationResult> {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
     return Promise.reject(new Error('WASM_INPUT_INVALID'));
   }
@@ -38,7 +38,7 @@ export function compileWasmInWorker(
     let worker: Worker;
     let timeout: ReturnType<typeof setTimeout>;
 
-    const finish = (error?: Error, result?: WasmWorkerCompilationResult) => {
+    const finish = (error?: Error, result?: WasmWorkerValidationResult) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
@@ -49,7 +49,7 @@ export function compileWasmInWorker(
     };
 
     try {
-      worker = new Worker(new URL('../../workers/wasmCompile.worker.ts', import.meta.url), {
+      worker = new Worker(new URL('../../workers/wasmValidate.worker.ts', import.meta.url), {
         type: 'module',
         name: 'mungil-wasm-validator',
       });
