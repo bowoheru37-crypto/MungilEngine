@@ -12,11 +12,15 @@ import os
 def severity_from(rule: dict[str, Any], result: dict[str, Any]) -> str:
     props = rule.get("properties") or {}
     result_props = result.get("properties") or {}
-    raw = props.get("security-severity", result_props.get("security-severity"))
+    default_config = rule.get("defaultConfiguration") or {}
+    raw = props.get(
+        "security-severity",
+        result_props.get("security-severity", default_config.get("security-severity")),
+    )
     try:
         score = float(raw)
     except (TypeError, ValueError):
-        level = str(result.get("level", "")).lower()
+        level = str(result.get("level") or default_config.get("level") or "").lower()
         return {"error": "high", "warning": "medium", "note": "low"}.get(level, "unknown")
     if score >= 9.0:
         return "critical"
@@ -49,12 +53,21 @@ def main() -> int:
         report_count = 0
         for run in data.get("runs", []):
             rules = (run.get("tool", {}).get("driver", {}).get("rules", []))
+            rules_by_id = {
+                rule.get("id"): rule
+                for rule in rules
+                if isinstance(rule, dict) and isinstance(rule.get("id"), str)
+            }
             for item in run.get("results", []):
                 report_count += 1
                 total += 1
                 rule_id = item.get("ruleId") or "unknown"
                 rule_index = item.get("ruleIndex")
-                rule = rules[rule_index] if isinstance(rule_index, int) and 0 <= rule_index < len(rules) else {}
+                rule = rules_by_id.get(rule_id)
+                if rule is None and isinstance(rule_index, int) and 0 <= rule_index < len(rules):
+                    rule = rules[rule_index]
+                if not isinstance(rule, dict):
+                    rule = {}
                 short = rule.get("shortDescription") or {}
                 rule_name = short.get("text") or rule.get("name") or rule_id
                 locations = []
