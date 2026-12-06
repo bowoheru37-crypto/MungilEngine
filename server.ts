@@ -101,7 +101,9 @@ function createInFlightMiddleware(maxInFlight: number): RequestHandler {
   };
 }
 
-async function startServer() {
+export interface CreateAppOptions { serveFrontend?: boolean; }
+
+export async function createApp(options: CreateAppOptions = {}): Promise<express.Express> {
   const app = express();
   app.use('/api/mcp', (req: Request, res: Response, next) => {
     if (!isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
@@ -339,19 +341,21 @@ async function startServer() {
     res.json(reply);
   });
 
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
-  if (isProd) {
-    app.use(express.static(DIST_DIR));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(DIST_DIR, 'index.html'));
-    });
-  } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+  if (options.serveFrontend !== false) {
+    const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
+    if (isProd) {
+      app.use(express.static(DIST_DIR));
+      app.get('*', (_req: Request, res: Response) => {
+        res.sendFile(path.join(DIST_DIR, 'index.html'));
+      });
+    } else {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
   }
 
   const safeRequestErrorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -375,13 +379,20 @@ async function startServer() {
   };
   app.use(safeRequestErrorHandler);
 
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = await createApp();
   const host = process.env.HOST?.trim() || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   app.listen(PORT, host, () => {
     console.log(`[Mungil Engine] Server listening on http://${host}:${PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('[Mungil Engine] Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('[Mungil Engine] Failed to start server:', err);
+    process.exit(1);
+  });
+}
