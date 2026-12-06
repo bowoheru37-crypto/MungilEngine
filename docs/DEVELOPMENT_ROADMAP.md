@@ -329,3 +329,24 @@ The detailed implementation contract is in [MUNGIL_LANGUAGE_BYTECODE_SPEC.md](MU
 - Publish compatibility guarantees and supported/unsupported language features.
 
 Do not claim P11–P15 complete until code, tests, CI and documented compatibility evidence exist.
+
+
+## 17. Live repository baseline — 6 December 2026, follow-up
+
+This section supersedes earlier dated snapshots where they conflict.
+
+- Main includes PR #112 at `8155f18334bfbc58ca2c59c9f7d7e4c59d75aa9f`.
+- PR #112 passed Web Node 22/24 tests, type-check, production build, repository security scan, cross-platform static analysis, Android JVM tests, debug/release APK assembly, API 36 GLES3 instrumentation, CodeQL JS/TS, Java/Kotlin, C++ and Actions, and Dependency Review before merge.
+- PR #115 was closed as superseded after its base moved; the same MPAK7 encoder-bound fix and tests were reapplied on current main in PR #116.
+- PR #116 is open on branch `fix/compression-input-bound-after-vm-hardening`; Web and Android CI were queued at the time of this update. Do not merge until exact-head CI and review gates pass.
+- Vercel checks may fail due to external daily deployment quota. Track that separately; do not classify it as source CI success or failure.
+- Issues #106, #110, #113 and #114 remain active work items. GitHub Issues and PRs remain the authoritative defect and delivery tracker.
+
+### Immediate next execution order
+
+1. Complete PR #116 validation and merge only after exact-head source/security checks pass.
+2. Refresh main protection/ruleset and require reviews plus named CI/security checks; verify enforcement rather than assuming it.
+3. Continue issue #114 in small stages: frozen legacy/MBIN2 golden fixtures, lexer/parser limits, AST/diagnostics, symbol resolution, type checking, deterministic typed IR, then backend.
+4. Continue issue #113 with canonical schemas, deterministic fixed-step schedule, lifecycle/ownership contracts and cross-language conformance fixtures.
+5. Address issue #110 deployment threat model and issue #106 reliability governance.
+6. Keep all rendering, audio, AI, compression, I/O, gameplay and authoring work behind existing canonical contracts; add no parallel subsystem until inventory proves a gap.
