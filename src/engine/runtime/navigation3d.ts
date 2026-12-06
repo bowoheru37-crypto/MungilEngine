@@ -118,7 +118,8 @@ export class GridNavigation3D {
       throw new RangeError('Navigation dimensions and cellSize must be finite and positive');
     }
     const originX = config.originX ?? 0, originZ = config.originZ ?? 0;
-    if (!Number.isFinite(originX) || !Number.isFinite(originZ)) {
+    if (!Number.isFinite(originX) || !Number.isFinite(originZ) ||
+      !Number.isFinite(originX + config.width) || !Number.isFinite(originZ + config.depth)) {
       throw new RangeError('Navigation origin must be finite');
     }
     const columns = Math.ceil(config.width / config.cellSize);
@@ -172,7 +173,11 @@ export class GridNavigation3D {
     }
 
     const total = this.walkable.length;
-    const maxExpanded = Math.max(1, Math.min(total, Math.floor(options.maxExpandedNodes ?? total)));
+    const requestedBudget = options.maxExpandedNodes ?? total;
+    if (!Number.isFinite(requestedBudget) || !Number.isInteger(requestedBudget) || requestedBudget <= 0) {
+      return { status: 'invalid', path: [], expandedNodes: 0, cost: 0 };
+    }
+    const maxExpanded = Math.min(total, requestedBudget);
     const diagonal = options.allowDiagonal !== false;
     const gScore = new Float64Array(total); gScore.fill(Number.POSITIVE_INFINITY);
     const fScore = new Float64Array(total); fScore.fill(Number.POSITIVE_INFINITY);
