@@ -16,6 +16,7 @@ import {
   MAX_IMAGE_HTTP_BODY_BYTES,
   trimOldestEntriesBeforeInsert,
   validateGenerationPrompt,
+  sanitizeGenerationContext,
 } from '../engine/serverSafety';
 
 test('API body budgets are explicit and ordered by route cost', () => {
@@ -70,6 +71,29 @@ test('boundedString handles non-strings, whitespace and Unicode code points', ()
   assert.equal(boundedString('A😀BC', 'fallback', 2), 'A😀');
   assert.equal(boundedString('hello', 'fallback', 0), '');
   assert.throws(() => boundedString('hello', 'fallback', -1), RangeError);
+});
+
+
+test('generation context accepts only known enum values and bounds free-text fields', () => {
+  const sanitized = sanitizeGenerationContext({
+    CameraPerspective: 'side_scrolling',
+    ArtStyle: 'invalid-style',
+    SkillMovement: 'dash_slash',
+    BehavioralStyle: { unexpected: true },
+    DimensionMode: '4D',
+    DressStyle: 'D'.repeat(200),
+    HairStyle: 123,
+    ColorMood: 'warm',
+    __proto__: { polluted: true },
+  });
+  assert.deepEqual(sanitized, {
+    CameraPerspective: 'side_scrolling',
+    SkillMovement: 'dash_slash',
+    DressStyle: 'D'.repeat(128),
+    ColorMood: 'warm',
+  });
+  assert.equal(sanitizeGenerationContext(null), undefined);
+  assert.equal(sanitizeGenerationContext([]), undefined);
 });
 
 test('generation prompt validator rejects missing and whitespace-only values', () => {
