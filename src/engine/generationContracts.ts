@@ -57,6 +57,10 @@ export type EngineGenerationValidation =
   | { ok: true; value: EngineGenerationRequest }
   | { ok: false; error: string };
 
+export type EngineGenerationMessagesValidation =
+  | { ok: true; messages: EngineGenerationMessages }
+  | { ok: false; error: string };
+
 const TARGET_SET = new Set<string>(ENGINE_GENERATION_TARGETS);
 const MODULE_SET = new Set<string>(ENGINE_GENERATION_MODULES);
 const INTENT_SET = new Set<string>(['game', 'character', 'hybrid', 'unknown']);
@@ -173,7 +177,7 @@ export function buildEngineSystemPrompt(): string {
 }
 
 /** Produce a validated, deterministic transport payload for any provider adapter. */
-export function buildEngineGenerationMessages(input: unknown): EngineGenerationValidation | { ok: true; messages: EngineGenerationMessages } {
+export function buildEngineGenerationMessages(input: unknown): EngineGenerationMessagesValidation {
   const validation = validateEngineGenerationRequest(input);
   if (!validation.ok) return validation;
   return {
