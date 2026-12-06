@@ -348,3 +348,58 @@ The live issue tracker remains authoritative: #106 quality governance, #110 back
 - The app-package resolver now checks specific twin-tail phrases before the broad ponytail cue, matching the canonical engine resolver. Prompt tests now assert the style/camera prompt fragments directly.
 - The palette adapter preserves the app-package return type and converts to the canonical palette enum only at the palette-provider boundary.
 - Latest PR #132 head rerun is pending; the fixes are not marked verified until the complete JVM suite, API 36 GLES3 instrumentation and CodeQL checks pass.
+
+
+## Current repository audit addendum — 6 December 2026
+
+Verified main HEAD: 790362916304f409c8f5805d8c4cd4e29b73fcfc. The earlier 95a4425... mainline audit and pending Android import regression below are historical; PR #132 has since merged the Kotlin import correction and KayKit GLB importer.
+
+### Live pull requests and exact-head CI
+
+Open PRs at this audit: #126, #127, #128, #129, #130, #131 and #133. GitHub reports completed successful Web and Android workflow runs for each exact PR head queried. PR #130's workflow additionally includes successful Dependency Review and CodeQL jobs for JavaScript/TypeScript, Actions, C++, and Java/Kotlin. These results establish CI completion only; they do not prove runtime behavior, deployment controls, absence of security alerts, or physical-device performance.
+
+| PR | Current scope | Integration status |
+|---|---|---|
+| #126 | Process-local request concurrency gates and parser ordering | PARTIAL — stale base; distributed protection absent |
+| #127 | Vercel adapter and configurable backend | PARTIAL — stale base; deployment smoke and state persistence unverified |
+| #128 | Audio bytecode parser bounds | PARTIAL — hardware audio behavior unverified |
+| #129 | Unicode prompt boundary fix | NEEDS VERIFICATION against current main |
+| #130 | Production fail-closed API token | PARTIAL — verify reported high-severity CodeQL findings and trusted gateway setup |
+| #131 | Canonical generation request/response descriptors | PARTIAL — stale base; no claim of provider execution or byte/hash verification |
+| #133 | Asset Workshop ZIP import/export and media/GLB preview | CI PASS — manual browser/WebView and physical low-memory acceptance outstanding |
+
+### Open issues
+
+- #106 quality governance and feature maturity.
+- #110 backend exposure, authentication, abuse controls and cleartext policy.
+- #113 canonical engine contracts and deterministic integration.
+- #114 typed Mungil source, AST, semantic checking and deterministic IR.
+- #121 MCP modern protocol compatibility.
+- #123 MCP schema, numeric bounds and deterministic dispatch.
+- #134 read-only cross-engine project and ISO/optical-media analysis adapters.
+
+### Living checklist
+
+| Workstream | Status | Evidence / remaining gate |
+|---|---|---|
+| Mainline Android import regression | DONE | PR #132 merged in current main HEAD |
+| Asset Workshop implementation | DONE (source) | PR #133 code and tests exist; manual browser/WebView acceptance remains |
+| Asset Workshop manual lifecycle and low-memory testing | NEEDS VERIFICATION | ZIP round-trip, GLB context loss, GPU disposal, repeated preview and physical Android profiling |
+| Production token fail-closed source change | PARTIAL | PR #130 CI green; gateway injection and production smoke remain |
+| Distributed backend abuse protection | PARTIAL | Process-local limits are not edge/global quotas; issue #110 remains open |
+| Vercel production deployment | NEEDS VERIFICATION | Source CI does not prove deployed endpoints or durable shared state |
+| Canonical generation boundary | PARTIAL | PR #131 descriptor/compiler foundation only |
+| Typed language, IR, MBIN2 and VM foundations | DONE (existing scope) | Already documented in mainline; continue by extending existing owners, not duplicating |
+| Cross-engine project/ISO analyzer | IN PROGRESS (tracked) | Issue #134 created; implementation not yet present |
+| Branch protection | UNCHANGED BY INSTRUCTION | Do not modify main protection settings |
+
+### Dependency-safe next actions
+
+1. Reconcile stale PRs #126, #127 and #131 against current main; resolve conflicts and rerun exact-head CI.
+2. Verify CodeQL alert details for #130 and deployment token injection before production readiness claims.
+3. Complete PR #133 manual acceptance and merge only after all release gates are satisfied.
+4. Integrate independent #128/#129 changes after current-main compatibility checks.
+5. Continue issue #113/#114 using existing canonical contracts, .mg compiler, Typed IR, MBIN2 assembler and VM; add differential and cross-platform tests.
+6. Implement issue #134 as read-only bounded adapters on top of Asset Workshop; preserve provenance and user-authored scene/gameplay intent.
+
+No source-code changes or test execution are claimed by this documentation addendum. The main branch protection setting is intentionally untouched.
