@@ -14,7 +14,7 @@ import { liveAssetBridge } from '../engine/liveAssetBridge';
 import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
 import { FixedStepClock } from '../engine/runtime/core';
 import { createMovementAttackHitbox, movementHitboxIntersectsEnemy } from '../engine/gameplayMovementBridge';
-import { createEnemyAiAgent, damageEnemyAi, stepEnemyAi, type EnemyAiAgent, type EnemyAiRole } from '../engine/enemyAiSystem';
+import { createArenaEnemyRoster, createEnemyAiAgent, damageEnemyAi, stepEnemyAi, type EnemyAiAgent, type EnemyAiArenaRole } from '../engine/enemyAiSystem';
 import { MovementModule } from '../engine/modules';
 import type { EntityRuntimeController, UniversalStateName } from '../engine/modules/movement';
 import type { ArtStyleId } from '../engine/types';
@@ -32,7 +32,7 @@ type SimStatus = 'title' | 'playing' | 'paused' | 'victory' | 'gameover';
 
 interface Enemy3D {
   id: number;
-  kind: 'swarmer' | 'charger' | 'keeper';
+  kind: EnemyAiArenaRole;
   group: THREE.Group;
   hp: number;
   maxHp: number;
@@ -201,9 +201,9 @@ function buildHeroGroup(
   return { group, proceduralRoot, customMount, bladeGroup, lanternMat };
 }
 
-function buildEnemyGroup(kind: Enemy3D['kind'], shadowTex: THREE.CanvasTexture): THREE.Group {
+function buildEnemyGroup(kind: EnemyAiArenaRole, shadowTex: THREE.CanvasTexture): THREE.Group {
   const group = new THREE.Group();
-  const radius = kind === 'keeper' ? 1.35 : kind === 'charger' ? 0.9 : 0.72;
+  const radius = kind === 'keeper' ? 1.35 : kind === 'charger' ? 0.9 : kind === 'guard' ? 0.82 : 0.72;
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(radius * 2.2, radius * 2.2),
     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
@@ -242,6 +242,33 @@ function buildEnemyGroup(kind: Enemy3D['kind'], shadowTex: THREE.CanvasTexture):
     const visor = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), core);
     visor.position.set(0, 1.05, 0.4);
     group.add(visor);
+  } else if (kind === 'guard') {
+    const armor = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.62, metalness: 0.48 });
+    const trim = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.38, metalness: 0.58 });
+    const cloth = new THREE.MeshStandardMaterial({ color: '#1e3a8a', roughness: 0.9 });
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.62, 4, 8), armor);
+    torso.position.y = 1.05;
+    group.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 8), armor);
+    head.position.y = 1.72;
+    group.add(head);
+    const helmet = new THREE.Mesh(new THREE.ConeGeometry(0.29, 0.34, 6), trim);
+    helmet.position.y = 1.98;
+    group.add(helmet);
+    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.58, 7), armor);
+    leftArm.position.set(-0.43, 1.08, 0);
+    leftArm.rotation.z = -0.22;
+    group.add(leftArm);
+    const rightArm = leftArm.clone();
+    rightArm.position.x = 0.43;
+    rightArm.rotation.z = 0.22;
+    group.add(rightArm);
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.12), trim);
+    shield.position.set(-0.62, 0.9, 0.28);
+    group.add(shield);
+    const tabard = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.16), cloth);
+    tabard.position.set(0, 0.68, 0.18);
+    group.add(tabard);
   } else {
     const shell = new THREE.MeshStandardMaterial({ color: '#a855f7', roughness: 0.35, metalness: 0.4 });
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), shell);
@@ -821,19 +848,14 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       s.enemies = [];
       s.shards = [];
 
-      const configs: Array<{ kind: Enemy3D['kind']; x: number; z: number; hp: number; radius: number }> = [
-        { kind: 'swarmer', x: -7, z: -5, hp: 35, radius: 0.72 },
-        { kind: 'swarmer', x: 7, z: -6, hp: 35, radius: 0.72 },
-        { kind: 'charger', x: -5, z: -10, hp: 65, radius: 0.9 },
-        { kind: 'keeper', x: 0, z: -11, hp: 140 + (s.wave - 1) * 45, radius: 1.35 },
-      ];
+      const configs = createArenaEnemyRoster(s.wave);
       configs.forEach((cfg, idx) => {
-        const g = buildEnemyGroup(cfg.kind, shadowTex);
+        const g = buildEnemyGroup(cfg.role, shadowTex);
         g.position.set(cfg.x, 0, cfg.z);
         dynamicGroup.add(g);
         s.enemies.push({
           id: idx + 1,
-          kind: cfg.kind,
+          kind: cfg.role,
           group: g,
           hp: cfg.hp,
           maxHp: cfg.hp,
@@ -841,7 +863,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           z: cfg.z,
           radius: cfg.radius,
           hitFlash: 0,
-          ai: createEnemyAiAgent(`enemy-${s.wave}-${idx + 1}`, cfg.kind as EnemyAiRole, cfg.hp, cfg.hp, 0.55 + idx * 0.2),
+          ai: createEnemyAiAgent(`enemy-${s.wave}-${idx + 1}`, cfg.role, cfg.hp, cfg.hp, 0.55 + idx * 0.2),
           controller: MovementModule.createEntityRuntimeController(`enemy-${s.wave}-${idx + 1}`, 'action_rpg', {
             position: [cfg.x, 0, cfg.z],
             yawRad: Math.atan2(-cfg.x, s.playerZ - cfg.z),
