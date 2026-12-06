@@ -169,7 +169,7 @@ export function buildEngineSystemPrompt(): string {
     'Respect bounded resource budgets: output 256 KiB, 128 entities, 128 bones, 64 animation clips, 4096px texture dimension, and 180 seconds of generated audio.',
     'Do not claim a target is generated or supported unless its backend reports a validated artifact.',
     'Return structured JSON conforming to the generation response contract; no executable scripts or arbitrary HTML.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** Produce a validated, deterministic transport payload for any provider adapter. */
