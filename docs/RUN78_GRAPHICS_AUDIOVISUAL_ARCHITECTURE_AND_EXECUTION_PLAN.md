@@ -177,3 +177,13 @@ This first branch adds this plan to the active roadmap and implements only CPU-s
 - MDN WebGL best practices: https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices
 
 Check current vendor specifications when implementing each backend; pin toolchain/API versions and record verification dates. Do not introduce a dependency merely because it appears in this reference list.
+
+
+## 13. Audio bytecode input bounds — 6 December 2026
+
+- [x] Bound MIDI parser input to 1 MiB and decoded note events to 4,096.
+- [x] Normalize audio sample rates to 8–96 kHz, with a deterministic 22.05 kHz fallback for invalid values.
+- [x] Make ADPCM decoding fail closed when the packet container is malformed.
+- [x] Add focused regression tests for hostile sizes, invalid sample rates, malformed packets and MIDI note limits.
+- [ ] Validate the changes on the exact branch head with Node 22/24 CI and the complete project test suite.
+- [ ] Measure audio latency, memory and playback behavior on representative Android hardware; parser unit tests are not device-audio evidence.
