@@ -12,6 +12,38 @@ export const MAX_RATE_LIMIT_CLIENTS = 2_048;
 export const MAX_AI_CONCURRENCY = 8;
 export const AI_REQUEST_TIMEOUT_MS = 12_000;
 
+export const MAX_GENERATION_IN_FLIGHT = 2;
+export const MAX_GUIDE_IN_FLIGHT = 4;
+export const MAX_IMAGE_IN_FLIGHT = 4;
+export const MAX_MCP_IN_FLIGHT = 8;
+
+/**
+ * Process-local concurrency gate. Every successful acquire must be released.
+ * Release is idempotent so response finish/close races cannot underflow the count.
+ */
+export function createInFlightGate(maxInFlight: number): {
+  tryAcquire: () => (() => void) | null;
+  activeCount: () => number;
+} {
+  if (!Number.isSafeInteger(maxInFlight) || maxInFlight < 1) {
+    throw new RangeError('maxInFlight must be a positive safe integer.');
+  }
+  let active = 0;
+  return {
+    tryAcquire: () => {
+      if (active >= maxInFlight) return null;
+      active += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        active -= 1;
+      };
+    },
+    activeCount: () => active,
+  };
+}
+
 export const ALLOWED_IMAGE_EDIT_OPS = [
   'palette_swap',
   'recolor_tint',
@@ -257,7 +289,7 @@ export function extractBearerToken(authorizationHeader: unknown): string | null 
   const match = /^Bearer\s+([^\s]+)$/i.exec(trimmed);
   if (!match) return null;
   const token = match[1]!;
-  if (token.length === 0 || token.length > 512) return null;
+  if (token.length === 0 || Buffer.byteLength(token, 'utf8') > 512) return null;
   return token;
 }
 
@@ -266,8 +298,21 @@ function sha256Digest(value: string): Buffer {
 }
 
 /**
- * Constant-time verification of optional `MUNGIL_API_TOKEN` gateway bearer secret.
- * When `expectedToken` is unset/empty, returns `true` so single-user local Studio remains zero-config.
+ * Production API routes must fail closed unless a strong server-only gateway token is configured.
+ * Only explicit local development/test environments may use zero-config access.
+ */
+export function isProductionApiTokenConfigured(expectedToken: string | undefined, nodeEnv: string | undefined): boolean {
+  if (nodeEnv === 'development' || nodeEnv === 'test') return true;
+  if (typeof expectedToken !== 'string') return false;
+  const token = expectedToken.trim();
+  const tokenBytes = Buffer.byteLength(token, 'utf8');
+  return tokenBytes >= 32 && tokenBytes <= 512;
+}
+
+/**
+ * Constant-time verification of the configured `MUNGIL_API_TOKEN` gateway bearer secret.
+ * When unset/empty this helper preserves zero-config behavior for local development only;
+ * production routes must call isProductionApiTokenConfigured before verification.
  */
 export function verifyApiBearerToken(authorizationHeader: unknown, expectedToken: string | undefined): boolean {
   const normalizedExpected = typeof expectedToken === 'string' ? expectedToken.trim() : '';
