@@ -45,6 +45,7 @@ import {
   validateGenerationPrompt,
   validateGuideQuestion,
   validateImageEditOp,
+  isProductionApiTokenConfigured,
   verifyApiBearerToken,
   withTimeout,
 } from './src/engine/serverSafety';
@@ -185,6 +186,10 @@ async function startServer() {
   };
 
   const requireOptionalApiToken = (req: Request, res: Response, next: NextFunction) => {
+    if (!isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV)) {
+      res.status(503).json({ error: 'API authentication is not configured.' });
+      return;
+    }
     if (!verifyApiBearerToken(req.get('authorization'), process.env.MUNGIL_API_TOKEN)) {
       res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-engine"');
       if (req.baseUrl === '/api/mcp' || req.path === '/api/mcp') {
