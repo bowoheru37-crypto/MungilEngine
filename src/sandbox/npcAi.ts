@@ -1,5 +1,5 @@
-import type {
 import { backendFetch } from '../engine/backendConfig';
+import type {
   NpcBehaviorState,
   NpcMemoryState,
   NpcState,
