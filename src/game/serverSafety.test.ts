@@ -215,3 +215,16 @@ test('in-flight gate and endpoint budgets reject invalid or excessive capacities
   assert.equal(MAX_IMAGE_IN_FLIGHT, 4);
   assert.equal(MAX_MCP_IN_FLIGHT, 8);
 });
+
+
+test('SlidingWindowRateLimiter supports per-key decrement and reset for Store adapters', () => {
+  const limiter = new SlidingWindowRateLimiter({ windowMs: 10_000, maxRequests: 2, maxTrackedClients: 8 });
+  assert.equal(limiter.check('client-a', 1000).remaining, 1);
+  assert.equal(limiter.check('client-a', 2000).remaining, 0);
+  assert.equal(limiter.check('client-a', 3000).allowed, false);
+  limiter.decrement('client-a');
+  assert.equal(limiter.check('client-a', 4000).allowed, true);
+  limiter.resetKey('client-a');
+  assert.equal(limiter.check('client-a', 5000).remaining, 1);
+  assert.ok(limiter.trackedClients <= 1);
+});
