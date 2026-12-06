@@ -15,9 +15,11 @@ function validRequest(overrides: Partial<EngineGenerationRequest> = {}): EngineG
     seed: 42,
     sourcePrompt: 'A 3D fantasy guardian with a lantern',
     sourceChecksum: 'abcd1234',
+    sourceTruncated: false,
     intent: 'hybrid',
     targets: ['game_blueprint', 'humanoid_model', 'glb', 'hud_layout', 'audiovisual'],
     modules: ['ai', 'mechanics', 'logic', 'process'],
+    hints: { genres: ['Action RPG'], mechanics: ['Dash'], visualStyles: ['Anime'] },
     constraints: {
       platforms: ['android', 'web'],
       dimensions: ['3D'],
