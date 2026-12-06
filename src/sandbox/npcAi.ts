@@ -1,4 +1,5 @@
 import type {
+import { backendFetch } from '../engine/backendConfig';
   NpcBehaviorState,
   NpcMemoryState,
   NpcState,
@@ -215,7 +216,7 @@ export const defaultOfflineNpcAdapter: LocalNpcAiAdapter = {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 2200);
-      const res = await fetch('/api/ai/guide', {
+      const res = await backendFetch('/api/ai/guide', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
