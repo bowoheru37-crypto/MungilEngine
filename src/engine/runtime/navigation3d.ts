@@ -154,10 +154,14 @@ export class GridNavigation3D {
 
   cellToWorld(cellX: number, cellZ: number): NavigationWaypoint3D | null {
     if (!this.isCellInBounds(cellX, cellZ)) return null;
+    const localX = cellX * this.cellSize;
+    const localZ = cellZ * this.cellSize;
+    const cellWidth = Math.min(this.cellSize, this.width - localX);
+    const cellDepth = Math.min(this.cellSize, this.depth - localZ);
     return {
       cellX, cellZ,
-      x: this.originX + Math.min(this.width, (cellX + 0.5) * this.cellSize),
-      z: this.originZ + Math.min(this.depth, (cellZ + 0.5) * this.cellSize),
+      x: this.originX + localX + cellWidth * 0.5,
+      z: this.originZ + localZ + cellDepth * 0.5,
     };
   }
 
