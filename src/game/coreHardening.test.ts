@@ -215,8 +215,12 @@ test('32-bit Register Assembly VM, MBIN2 container checksums, MPAK7 RLE, and Mun
   // Out-of-bounds RAM slot M99 caught by static verifier
   const oobSrc = ASM_PRESET_PROGRAMS.find((p) => p.id === 'oob_trap')!.source;
   const oobProg = compileAssembly(oobSrc);
-  assert.equal(verifyAssemblyBytecode(oobProg.instructions).valid, false);
-  const oobRun = runRegisterVm(oobProg.instructions, 64);
+  assert.ok(oobProg.errors.some((error) => error.includes('M0..M63')));
+  assert.equal(oobProg.binaryBytes.length, 0);
+  // Independently verify malformed untrusted machine words at the VM boundary.
+  const invalidRamProgram = new Uint32Array([0x08000063, 0x0f000000]);
+  assert.equal(verifyAssemblyBytecode(invalidRamProgram).valid, false);
+  const oobRun = runRegisterVm(invalidRamProgram, 64);
   assert.equal(oobRun.trap, 'VERIFIER_BLOCKED');
 
   // Legacy 16-bit bytecode compat
@@ -238,19 +242,19 @@ test('32-bit Register Assembly VM, MBIN2 container checksums, MPAK7 RLE, and Mun
 
 
 test('assembler rejects malformed operands, out-of-range RAM, and partial executable output', () => {
-  const extra = compileAssembly('LOADI R0, #1, R2\\nHALT');
+  const extra = compileAssembly('LOADI R0, #1, R2\nHALT');
   assert.ok(extra.errors.some((error) => error.includes('exactly 2 operand')));
   assert.equal(extra.binaryBytes.length, 0);
 
-  const missing = compileAssembly('ADD R0, R1\\nHALT');
+  const missing = compileAssembly('ADD R0, R1\nHALT');
   assert.ok(missing.errors.some((error) => error.includes('exactly 3 operand')));
   assert.equal(missing.binaryBytes.length, 0);
 
-  const outOfRange = compileAssembly('LOADI R0, #7\\nSTOREM R0, M64\\nHALT');
+  const outOfRange = compileAssembly('LOADI R0, #7\nSTOREM R0, M64\nHALT');
   assert.ok(outOfRange.errors.some((error) => error.includes('M0..M63')));
   assert.equal(outOfRange.binaryBytes.length, 0);
 
-  const tooLong = compileAssembly(Array.from({ length: 513 }, () => 'NOP').join('\\n'));
+  const tooLong = compileAssembly(Array.from({ length: 513 }, () => 'NOP').join('\n'));
   assert.ok(tooLong.errors.some((error) => error.includes('instruction cap')));
   assert.equal(tooLong.binaryBytes.length, 0);
 });
