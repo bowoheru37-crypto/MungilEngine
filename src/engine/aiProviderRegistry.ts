@@ -9,7 +9,10 @@ export interface AiProviderDefinition {
   id: string;
   label: string;
   envKeys: readonly string[];
+  /** Capabilities advertised by the upstream provider/model family; not necessarily integrated here. */
   capabilities: readonly AiTask[];
+  /** Tasks with a working Mungil Engine request adapter. */
+  implementedTasks: readonly AiTask[];
   routingPriority: number;
   freeTier: 'recurring' | 'conditional' | 'unknown' | 'not-free';
   quotaUnit: 'requests-and-tokens' | 'neurons' | 'provider-defined' | 'none';
@@ -83,6 +86,7 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
       label: provider.label,
       configured,
       capabilities: [...provider.capabilities],
+      implementedTasks: ['text'],
       routingPriority: provider.routingPriority,
       freeTier: provider.freeTier,
       quotaUnit: provider.quotaUnit,
@@ -96,7 +100,7 @@ export function getConfiguredProvidersForTask(
   env: Record<string, string | undefined> = process.env,
 ) {
   return getAiProviderRegistry(env)
-    .filter((provider) => provider.configured && provider.capabilities.includes(task))
+    .filter((provider) => provider.configured && provider.implementedTasks.includes(task))
     .sort((a, b) => a.routingPriority - b.routingPriority);
 }
 
