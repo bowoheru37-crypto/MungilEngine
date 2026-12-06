@@ -456,3 +456,15 @@ test('legacy bytecode compiler rejects invalid arity and never returns partial p
   assert.deepEqual(valid.errors, []);
   assert.equal(runBytecodeVm(valid.instructions).halted, true);
 });
+
+
+test('MPAK7 encoder enforces the UTF-8 input budget before allocating buffers', () => {
+  assert.throws(() => packRleBytes('A'.repeat(2 * 1024 * 1024 + 1)), RangeError);
+  assert.throws(() => packRleBytes('é'.repeat(1024 * 1024 + 1)), RangeError);
+  assert.throws(() => packRleBytes(null as unknown as string), TypeError);
+
+  const boundary = 'A'.repeat(2 * 1024 * 1024);
+  const packed = packRleBytes(boundary);
+  assert.equal(packed.originalBytes, 2 * 1024 * 1024);
+  assert.equal(unpackRleBytes(packed.bytes), boundary);
+});
