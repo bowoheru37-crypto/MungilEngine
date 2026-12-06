@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createEnemyAiAgent, stepEnemyAi, damageEnemyAi } from '../engine/enemyAiSystem';
+import { createArenaEnemyRoster, createEnemyAiAgent, stepEnemyAi, damageEnemyAi } from '../engine/enemyAiSystem';
 import { UniversalMovementEngine, createEntityRuntimeController } from '../engine/universalMovementSystem';
 
 function simulate(role: 'swarmer' | 'charger' | 'keeper' | 'guard' | 'companion', frames: number) {
@@ -76,4 +76,18 @@ test('simulation is deterministic for identical inputs', () => {
     { x: a.x, z: a.z, totalDamage: a.totalDamage, attacks: a.attacks, telegraphs: a.telegraphs, state: a.ai.state },
     { x: b.x, z: b.z, totalDamage: b.totalDamage, attacks: b.attacks, telegraphs: b.telegraphs, state: b.ai.state },
   );
+});
+
+
+test('arena wave roster includes a bounded hostile Guard and scales boss health deterministically', () => {
+  const first = createArenaEnemyRoster(1);
+  const later = createArenaEnemyRoster(4);
+  assert.deepEqual(first.map((entry) => entry.role), ['swarmer', 'swarmer', 'charger', 'guard', 'keeper']);
+  assert.equal(first[3]!.hp, 55);
+  assert.equal(later[3]!.hp, 64);
+  assert.equal(first[4]!.hp, 140);
+  assert.equal(later[4]!.hp, 275);
+  assert.ok(first.every((entry) => Number.isFinite(entry.x) && Number.isFinite(entry.z) && entry.hp > 0 && entry.radius > 0));
+  assert.throws(() => createArenaEnemyRoster(0), RangeError);
+  assert.throws(() => createArenaEnemyRoster(1.5), RangeError);
 });

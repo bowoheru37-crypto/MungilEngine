@@ -35,7 +35,7 @@ The decision function returns normalized steering, role movement speed, state-tr
 | Swarmer | Fast close-range pressure | Short tell, quick recovery, lower damage |
 | Charger | Deliberate lunge | Longer tell, faster committed strike, longer recovery |
 | Keeper | Heavy boss pressure | Largest aggro/leash and attack reach, slow tell, high damage |
-| Guard | General-purpose humanoid NPC | Balanced speed and timing |
+| Guard | Hostile general-purpose humanoid NPC | Balanced speed and timing; spawned in each browser arena wave |
 | Companion | Allied combat profile; caller supplies the hostile target | Lower damage; follow/heal behavior is not part of this combat FSM |
 
 Tuning is centralized in `ENEMY_AI_TUNING`; role-specific behavior is not scattered through the viewport.
@@ -91,7 +91,7 @@ The Android `GameSimulation` now creates a bounded `NpcAgent3D` for each native 
 
 ## Explicit remaining boundaries
 
-- The web arena currently spawns swarmer, charger and keeper roles. Guard and companion profiles are available in the shared AI contract for future world registrations; they are not automatically spawned as new gameplay entities.
+- The web arena now spawns swarmer, charger, guard and keeper roles from a deterministic, wave-scaled roster. The companion profile remains a contract-only ally profile: it is not spawned as a hostile enemy because follow/heal behavior requires a separate ally-target and support-action contract.
 - The uploaded NPC GLB slot is currently attached to the keeper. Additional NPC instances need their own asset-instance/animation ownership before they can share that slot safely.
 - Direct steering is appropriate for the current circular arena; obstacle-aware pathfinding and crowd separation are not claimed.
-- The browser arena and Android `GameSimulation` use separate language-native decision implementations; they share fixed-step and authority boundaries, not a cross-runtime object instance. The Android civilian/social NPC schedule and browser sandbox civilian NPC remain specialized schedule/quest systems rather than combatants. Additional guard/companion arena spawns, browser-to-Android state replication, navmesh/pathfinding, and obstacle/crowd avoidance remain outside this change.
+- The browser arena and Android `GameSimulation` use separate language-native decision implementations; they share fixed-step and authority boundaries, not a cross-runtime object instance. The Android civilian/social NPC schedule and browser sandbox civilian NPC remain specialized schedule/quest systems rather than combatants. Companion follow/heal behavior, browser-to-Android state replication, navmesh/pathfinding, and obstacle/crowd avoidance remain outside this change.

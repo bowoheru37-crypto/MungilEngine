@@ -238,3 +238,28 @@ export function stepEnemyAi(
     distance,
   };
 }
+
+
+export type EnemyAiArenaRole = Exclude<EnemyAiRole, 'companion'>;
+
+export interface EnemyAiSpawnConfig {
+  role: EnemyAiArenaRole;
+  x: number;
+  z: number;
+  hp: number;
+  radius: number;
+}
+
+/** Deterministic hostile arena roster. Companion allies use a separate target/follow contract. */
+export function createArenaEnemyRoster(wave: number): EnemyAiSpawnConfig[] {
+  if (!Number.isInteger(wave) || wave < 1 || wave > 10_000) {
+    throw new RangeError('Arena wave must be an integer between 1 and 10000');
+  }
+  return [
+    { role: 'swarmer', x: -7, z: -5, hp: 35, radius: 0.72 },
+    { role: 'swarmer', x: 7, z: -6, hp: 35, radius: 0.72 },
+    { role: 'charger', x: -5, z: -10, hp: 65, radius: 0.9 },
+    { role: 'guard', x: 9, z: -8, hp: 55 + Math.floor((wave - 1) * 3), radius: 0.82 },
+    { role: 'keeper', x: 0, z: -11, hp: 140 + (wave - 1) * 45, radius: 1.35 },
+  ];
+}
