@@ -1,0 +1,215 @@
+# MungilEngine — Quality Governance, Feature Matrix & Defect Tracker
+
+Audit date: 6 December 2026 (Asia/Jakarta)  
+Repository: https://github.com/bowoheru37-crypto/MungilEngine  
+Verified main baseline after PR #105: 22eab5a9b498536e1a3354df9e1e9e5c76ed830f
+
+This is the operational quality register. It distinguishes implementation evidence from plans. A green build is not proof of zero defects, zero leaks, physical-device stability or production security.
+
+## 1. Quality objectives
+
+| Objective | Required controls | Evidence |
+|---|---|---|
+| No NPE/null dereference | Validate nullable inputs at boundaries; explicit result types; Kotlin null safety; TS runtime validation; C pointer/length contracts | Static analysis and boundary/malformed-input tests |
+| No crash/force close | Lifecycle-safe ownership, deterministic cleanup, exception boundaries and recovery | JVM/unit, Android instrumentation, browser smoke and soak tests |
+| No OOM | Hard byte/count/depth limits, streaming, bounded caches/queues | Adversarial size tests and peak/steady memory profiles |
+| No leaks | Single resource owner, idempotent close, cancellation and context-loss cleanup | Repeated lifecycle tests and heap/native/GPU/audio soak |
+| No lag/stutter | Fixed-step simulation, bounded catch-up, no blocking I/O/inference on hot paths | Frame-time p50/p95/p99, input latency, CPU/GPU and thermal traces |
+| No redundancy | Single source of truth, duplicate API/file/asset checks, dependency inventory | Static inventory, hashes and architecture review |
+| No conflicts | Versioned contracts, adapters and migration fixtures | Cross-target conformance and compatibility tests |
+| No exploit/vulnerability | Threat modelling, least privilege, untrusted-input validation, supply-chain scanning | CodeQL, dependency review, secret scan, fuzz and manual review |
+| No errors/warnings | Treat compiler/linter/test warnings as actionable; justified waivers have expiry | CI logs and tracked waiver register |
+| No typo/docs drift | Spell/style/link checks and code-to-doc traceability | Documentation CI and reviewed feature matrix |
+
+Acceptance wording is “no known unresolved issue in the tested scope” when supported by evidence. Absolute zero-defect claims are not allowed.
+
+## 2. Verified baseline
+
+- PR #103 merged: API 36 emulator instrumentation for GLES3 EGL/indexed-draw smoke and GLSurfaceView lifecycle/context recreation.
+- PR #104 merged: P9.1 deterministic prompt analysis and provenance.
+- PR #105 merged: P9.2 versioned adapters to GenerationContext, Humanoid Generator, GameSpec custom dimensions and asset-request hints.
+- PR #105 head 002de84463b08a13a3123859d5af62a9a8b1811d had 11/11 GitHub Actions checks green: Web Node 22/24, Android, API 36 instrumentation, CodeQL for Actions/JS-TS/Java-Kotlin/C++, Dependency Review and Gradle dependency submission.
+- Three Vercel statuses failed only because the account exceeded its daily deployment quota. They are not successful deployments and not source/test failures.
+- Main HEAD after squash merge: 22eab5a9b498536e1a3354df9e1e9e5c76ed830f.
+- GitHub API reported main.protected=false. Required status checks and reviews were not enforced: P0 governance gap.
+- No open GitHub issues were returned during this audit. Do not manufacture defect counts.
+- Android GLES3 is a partial primitive renderer. Texture-backed materials, supported interleaved mesh layouts, WebGL2 parity, full scene parity and physical-device performance/thermal evidence remain open.
+- P9 is deterministic heuristic analysis plus explicit adapters, not a complete semantic/LLM compiler. Confidence-calibrated multilingual extraction, character/game design contracts, explainable repair, optional provider enrichment and backend request integration remain staged.
+
+## 3. Master release checklist
+
+### P0 — Repository integrity and governance
+- [ ] Enable branch protection/ruleset for main.
+- [ ] Require pull requests; block direct pushes and force pushes.
+- [ ] Require Web, Android JVM/build, Android instrumentation, C99 GCC/Clang sanitizer tests, CodeQL, Dependency Review, secret scanning and docs checks.
+- [ ] Require independent review where ownership permits.
+- [ ] Reconcile branches/PRs as merged, stale, duplicate or unique.
+- [ ] Inventory source, generated files, archives, assets, licenses and provenance.
+- [ ] Verify no credentials, tokens, signing keys or private data are committed.
+- [ ] Establish reproducible test, APK/bundle, memory, startup and frame-pacing baselines.
+
+### P1 — API, schema and null safety
+- [ ] Audit public APIs for nullability, defaults, numeric overflow, invalid enum values and untrusted object shapes.
+- [ ] Validate TypeScript runtime boundaries; types alone do not validate external data.
+- [ ] Validate Kotlin platform/service results and lifecycle state.
+- [ ] Validate C pointer, length, alignment, integer conversion and ownership contracts.
+- [ ] Version GameSpec, scene/project and save schemas with migration fixtures.
+- [ ] Ensure parse/import failures do not partially mutate live state.
+
+### P2 — Memory, lifecycle and concurrency
+- [ ] Map owners for renderer/GPU handles, textures, buffers, audio tracks, listeners, coroutines, workers, timers and caches.
+- [ ] Make start/stop/close idempotent; test repeated transitions.
+- [ ] Bound queues, pools, caches, entity counts, asset dimensions, archive expansion and concurrent jobs.
+- [ ] Propagate cancellation and timeouts through generator/provider workflows.
+- [ ] Test background/foreground, activity recreation, EGL/WebGL context loss and route changes.
+- [ ] Run soak tests and compare retained heap/native/GPU/audio resources.
+
+### P3 — Runtime, logic, math, physics and gameplay
+- [ ] Deterministic fixed-step simulation and bounded catch-up.
+- [ ] Stable coordinate spaces, transforms, precision and overflow handling.
+- [ ] Collision boundary/property tests and broadphase/reference parity.
+- [ ] Deterministic seeded replay and save/load continuation.
+- [ ] AI state transitions, bounded perception, pathfinding, obstacle/crowd avoidance and NPC lifecycle.
+- [ ] Combat hitboxes, invulnerability frames, cooldowns, resource costs and animation synchronization.
+- [ ] Scene hierarchy, camera transforms, culling and visibility tests.
+
+### P4 — Rendering, 2D/3D and animation
+- [ ] Backend-neutral render contract and capability probing.
+- [ ] GLES3/WebGL2 conformance scene, context recovery and software fallback.
+- [ ] Texture-backed materials, supported mesh formats, shader validation and GPU budgets.
+- [ ] Sprite batching, atlas limits, alpha/blend correctness and pixel-art scaling.
+- [ ] Parallax/isometric coordinate and depth-order tests.
+- [ ] 3D camera, frustum, LOD, skinning, retargeting, animation blending and asset restoration.
+- [ ] Visual regression captures on browsers and physical Android devices.
+- [ ] No Vulkan/WebGPU/console claims without executable adapter and conformance evidence.
+
+### P5 — Audiovisual, assets and compression
+- [ ] Audio ownership, sample format, channels, sample-rate conversion and underrun handling.
+- [ ] BGM/SFX/VFX/particle scheduling and voice budgets.
+- [ ] Compression format, decompressed-size ceilings, checksum and corruption handling.
+- [ ] Streaming/incremental decode for large assets; avoid unbounded copies.
+- [ ] GLB/glTF, image, sprite, mesh, audio and archive import/export validation.
+- [ ] Verify asset licensing, attribution, provenance and deterministic manifests.
+
+### P6 — AI and prompt/generator intelligence
+- [x] P9.1 deterministic prompt analysis merged (#104).
+- [x] P9.2 versioned explicit generation adapters merged (#105).
+- [ ] P9.3 character identity, anatomy, rig, skinning and animation specification.
+- [ ] P9.4 game design/worldbuilding contracts: core loop, genre, progression, levels, quests, economy and narrative.
+- [ ] P9.5 dependency graph, ambiguity resolution and explainable prompt repair.
+- [ ] P9.6 provider-neutral optional LLM enrichment with offline fallback, timeout, cancellation and schema validation.
+- [ ] P9.7 backend asset-request integration after API compatibility tests.
+- [ ] P9.8 golden prompt corpus, regression benchmark, quality calibration and provenance.
+- [ ] Guard prompt injection, unsafe generated code, untrusted URLs, path traversal and provider output abuse.
+
+### P7 — I/O, persistence, packaging and distribution
+- [ ] Validate paths, MIME/magic bytes, size, archive depth, compression ratio and decompressed-byte limits.
+- [ ] Atomic save writes, checksums, corruption recovery and backward-compatible migrations.
+- [ ] Bounded async I/O, cancellation, retry/backoff and clear error states.
+- [ ] Deterministic package manifests and SHA-256 checksums.
+- [ ] Android signing and release artifact provenance.
+- [ ] Web/PWA offline cache update/rollback and storage quota handling.
+- [ ] Desktop packaging only after an actual desktop host exists.
+- [ ] Console packaging only with authorized vendor SDK/devkit and certification path.
+
+### P8 — Performance and UX
+- [ ] Benchmark cold/warm start, input latency and frame-time p50/p95/p99.
+- [ ] Profile heap/native/GPU/audio memory, CPU/GPU, battery and thermal behavior on device tiers.
+- [ ] Measure compression ratio and decode time together.
+- [ ] Reduce hot-loop allocations only after profiling and preserve parity tests.
+- [ ] Verify HUD readability, responsive screens, touch accessibility, focus, contrast and localization.
+- [ ] Run low-end Android and browser throttling/offline scenarios.
+
+### P9 — Documentation and production readiness
+- [ ] Feature matrix matches code and test evidence.
+- [ ] README setup commands reproduce current CI.
+- [ ] Architecture diagrams and API/schema versions are current.
+- [ ] Known limitations and unsupported targets are explicit.
+- [ ] Release notes, changelog, license notices and provenance are complete.
+- [ ] Critical/high security findings are closed or release-blocking.
+- [ ] Final mainline CI and target-device/browser smoke tests pass.
+
+## 4. Feature inventory and maturity
+
+Legend: Implemented = code and test/CI evidence for stated scope; Partial = bounded slice with important acceptance gaps; Foundation = contracts/primitives; Planned = no evidence of complete implementation.
+
+| Domain | Repository evidence | Maturity | Next acceptance gap |
+|---|---|---|---|
+| Prompt intelligence | src/engine/conceptIntelligence.ts, conceptAdapters.ts | Implemented, deterministic scope | Confidence calibration, multilingual corpus, repair, backend integration |
+| Game/character generator | Studio panels, multi-agent pipeline, GameSpec | Partial | End-to-end generated-project acceptance |
+| Humanoid 3D | humanoidGenerator.ts, GLB tooling | Partial | Anatomy, production rig/skin, retarget corpus, physical render QA |
+| Enemy/NPC AI | enemy AI/gameplay and unified AI docs | Partial | Unified perception/behavior/combat/navigation lifecycle tests |
+| Movement/gameplay | universalMovementSystem.ts, gameplay bridge | Implemented for covered states | Cross-target conformance, replay and soak |
+| Navigation/crowd | navigation3d, crowdAvoidance3d | Partial | Large-world benchmarks and dynamic obstacle stress |
+| Math/physics/collision | runtime math, AABB/capsule/swept tests | Foundation/partial | Cross-language parity, numeric fuzz and physics integration |
+| Scene/world state | bounded scene hierarchy and contracts | Partial | Persistence, streaming, large-scene stress and replay |
+| 2D/sprite/parallax/isometric | Web/Three.js and game modules | Partial | Dedicated conformance and low-end profiling |
+| 3D renderer/camera | Android GLES3 primitive backend, render contracts | Partial | Materials, mesh layouts, WebGL2 parity, device visuals/perf |
+| Animation/movies | humanoid clips and retargeting foundations | Partial | Blend graph, facial/IK coverage, cinematic timeline |
+| Audio/BGM/SFX | AudioTrack PCM and asset decoder foundations | Partial | Unified mixer, spatial audio, voice budgets and device matrix |
+| VFX/particles | effect/game systems and renderer foundations | Partial | GPU/CPU budgets, replay and lifecycle tests |
+| Compression/assets | MPAK7 optimized asset runtime | Implemented for supported formats | Fuzzed limits, streaming and format parity |
+| Storage/save | MNG1 v2, CRC32, v1 compatibility | Implemented for documented format | Atomic-write, migration corpus and fuzzing |
+| Import/I/O | Universal importer and archive guards | Partial | Format-specific fuzzing, streaming and rollback |
+| Web/PWA | React/Vite/PWA configuration | Implemented Web target | Browser matrix, offline update/rollback and performance |
+| Android | Kotlin/Compose, API 36 CI, minSdk 24 | Implemented Android app | Physical low-end device, API 24+ matrix and soak |
+| Desktop | Portable core and shared contract direction | Planned/partial | Concrete host, packaging and input/audio/render smoke |
+| Console | Architecture/adapters policy | Planned | Licensed SDK/devkit, vendor adapter and certification |
+| Quest/inventory/story/HUD/menus | Some game-specific UI/state concepts may exist | Unverified as complete systems | Inventory code paths and playable acceptance scenarios |
+| Project/editor/workflow/admin/distribution | Studio and project workflow foundations | Partial | Versioned project lifecycle, roles, audit and release management |
+
+A filename or class name alone does not prove a complete feature.
+
+## 5. Bug and vulnerability tracker protocol
+
+GitHub Issues is the source of truth; do not maintain a stale parallel list. No open issues were returned during the 6 December audit. Create one issue per independently actionable defect and link it to a roadmap gate.
+
+Required issue fields: ID and affected commit/version; severity S0 Critical/S1 High/S2 Medium/S3 Low/S4 Informational; category; affected platform/device/browser; reproducibility; minimal reproduction; expected/actual behavior; sanitized logs; root cause; impact/exploitability; fix PR; regression test; verification evidence; backport requirement.
+
+Triage:
+1. S0/S1 blocks release and merge to protected release branches.
+2. S2 needs an owner and milestone.
+3. S3/S4 are scheduled by impact and maintenance cost.
+4. Do not publicly disclose exploit details before remediation; use private vulnerability reporting where available.
+5. Close only with a regression test or repeatable verification.
+6. Link duplicates and preserve provenance.
+
+## 6. Security checklist
+
+- [ ] Threat-model prompts, generated code, imports, archives, saves, network, local server, MCP and provider output.
+- [ ] Path traversal, symlink escape, archive/decompression bombs, parser depth and oversized input.
+- [ ] XSS/HTML injection, unsafe URL schemes, DOM sinks and CSP.
+- [ ] SSRF, localhost access, redirect validation, DNS rebinding and egress controls.
+- [ ] Auth/session, authorization, CSRF, CORS, rate limits and secret handling.
+- [ ] Bytecode/VM validation, bounds checks, integer overflow and untrusted scripts.
+- [ ] Dependency provenance, lockfile integrity, license compliance and vulnerable transitive packages.
+- [ ] Android exported components, permissions, cleartext, WebView, storage and backup rules.
+- [ ] C/C++ undefined behavior, use-after-free, out-of-bounds, integer overflow, races and fuzz coverage.
+- [ ] GPU/audio handles, stale generations, context loss, double free and resource exhaustion.
+- [ ] CI token permissions, pinned third-party Actions, artifact integrity and release signing.
+
+## 7. Performance/reliability scorecard
+
+Record actual before/after values per commit, device and scenario; never insert guessed numbers.
+
+| Metric | Required reporting |
+|---|---|
+| Startup | Cold/warm ms, device class, p50/p95 |
+| Frame pacing | p50/p95/p99 frame ms, dropped frames, refresh rate |
+| Input latency | p50/p95 ms, device and route |
+| Memory | Managed heap, native, GPU, audio; peak and steady |
+| CPU/GPU | Average and p95 utilization, thermal state |
+| Asset pipeline | Source/compressed bytes, peak decode bytes, decode ms |
+| Reliability | Crash/ANR count, test duration, lifecycle cycles |
+| Network/provider | Timeout, cancellation, retry and offline behavior |
+| Package | APK/AAB/Web bundle sizes and checksums |
+
+## 8. Merge and release gates
+
+- Never merge with a failing required source, test or security check.
+- External deployment quota failures are separate, but never call them successful deployments.
+- Require review and branch protection; record exceptions if unavailable.
+- Run targeted tests for changed subsystems plus full relevant suites.
+- Verify mainline after merge, not only PR head.
+- Publish accepted limitations and residual risks.
+- Do not claim zero warnings unless CI logs were inspected and warnings are zero or tracked with waivers.
