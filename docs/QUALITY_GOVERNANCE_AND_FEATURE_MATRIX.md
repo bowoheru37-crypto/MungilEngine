@@ -339,3 +339,12 @@ The following items from the execution order above are now implemented and verif
 - **UNCHANGED BY USER INSTRUCTION:** main branch protection remains disabled; no repository protection setting was modified.
 
 The live issue tracker remains authoritative: #106 quality governance, #110 backend exposure/security, #113 canonical contracts, #114 typed language/IR, #121 MCP transport compatibility and #123 MCP tool schema enforcement.
+
+
+### PR #132 Android test evidence update
+
+- The first completed JVM test run reached 281 tests and found three behavioral failures in `GenerationContextTest`.
+- Root causes: broad Indonesian `kuncir` matching shadowed the specific `kuncir dua` twin-tail phrase; two prompt assertions compared display strings instead of the actual canonical prompt fragments.
+- The app-package resolver now checks specific twin-tail phrases before the broad ponytail cue, matching the canonical engine resolver. Prompt tests now assert the style/camera prompt fragments directly.
+- The palette adapter preserves the app-package return type and converts to the canonical palette enum only at the palette-provider boundary.
+- Latest PR #132 head rerun is pending; the fixes are not marked verified until the complete JVM suite, API 36 GLES3 instrumentation and CodeQL checks pass.
