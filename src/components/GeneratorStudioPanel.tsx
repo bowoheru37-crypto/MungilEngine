@@ -17,6 +17,12 @@ import {
 } from '../engine/imageForge';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio';
 import { analyzeConceptPrompt } from '../engine/conceptIntelligence';
+import { createSeededAgentKnowledgeBase } from '../engine/knowledgeBase';
+import {
+  buildPromptDirectorBrief,
+  type PromptDirectorPackage,
+  validatePromptDirectorPackage,
+} from '../engine/promptDirector';
 import { applyConceptDraftToGenerationContext, buildConceptGenerationDraft } from '../engine/conceptAdapters';
 import type {
   ArtStyle,
@@ -92,6 +98,22 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [forgeResult, setForgeResult] = useState<MultiAgentRunResult | null>(null);
   const [serverStatus, setServerStatus] = useState<string>('');
   const [isCallingServer, setIsCallingServer] = useState(false);
+  const [directorResult, setDirectorResult] = useState<PromptDirectorPackage | null>(null);
+  const [isCallingDirector, setIsCallingDirector] = useState(false);
+  const [directorStatus, setDirectorStatus] = useState('');
+  const [learningStatus, setLearningStatus] = useState('');
+  const localKnowledgeBase = useMemo(() => {
+    const knowledge = createSeededAgentKnowledgeBase();
+    if (typeof window !== 'undefined') {
+      try {
+        const snapshot = window.localStorage.getItem('mungil.agent-knowledge.v1');
+        if (snapshot) knowledge.importSnapshot(snapshot);
+      } catch {
+        // Keep the bundled local knowledge when browser storage is unavailable or invalid.
+      }
+    }
+    return knowledge;
+  }, []);
   const [forgedImage, setForgedImage] = useState<ForgedImageAsset>(() =>
     createForgedImageFromPrompt({
       prompt: 'Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail',
@@ -252,6 +274,105 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     }
   };
 
+  const handleGenerateDirectorPlan = async () => {
+    if (!prompt.trim()) {
+      setDirectorStatus('Enter a game concept before generating the production prompt pack.');
+      return;
+    }
+    setIsCallingDirector(true);
+    setDirectorStatus('Muse Wonder is preparing the game, visual, animation, VFX and audio prompt package...');
+    try {
+      const relevantKnowledge = localKnowledgeBase.search(prompt, ['mobile', 'budget', 'audio', '3d', 'sprites'], 6);
+      const response = await fetch('/api/ai/prompt-director', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: prompt.trim(),
+          generationContext: context,
+          localAnalysis: {
+            intent: conceptAnalysis.intent,
+            qualityScore: conceptAnalysis.qualityScore,
+            missingInformation: conceptAnalysis.missingInformation,
+            ambiguities: conceptAnalysis.ambiguities,
+            conflicts: conceptAnalysis.conflicts,
+          },
+          localKnowledge: relevantKnowledge.map((entry) => ({
+            title: entry.title,
+            content: entry.content,
+            tags: entry.tags,
+          })),
+        }),
+      });
+      const payload = await response.json() as {
+        provider?: string;
+        model?: string;
+        result?: unknown;
+        error?: string;
+        code?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error || 'Prompt director request failed (' + response.status + ').');
+      }
+      if (!validatePromptDirectorPackage(payload.result)) {
+        throw new Error('The returned prompt package did not pass local validation.');
+      }
+      setDirectorResult(payload.result);
+      setDirectorStatus((payload.provider || 'Meta Model API') + ' · ' + (payload.model || 'Muse Wonder') + ' · structured package validated locally.');
+    } catch (error) {
+      setDirectorStatus(error instanceof Error ? error.message : 'Unable to generate the prompt package.');
+    } finally {
+      setIsCallingDirector(false);
+    }
+  };
+
+  const handleApplyDirectorPlan = () => {
+    if (!directorResult) return;
+    setPrompt(buildPromptDirectorBrief(directorResult));
+    setContext((current) => ({
+      ...current,
+      DimensionMode: directorResult.recommendedSettings.dimensionMode,
+      CameraPerspective: directorResult.recommendedSettings.cameraPerspective,
+      ArtStyle: directorResult.recommendedSettings.artStyle,
+      SkillMovement: directorResult.recommendedSettings.skillMovement,
+      BehavioralStyle: directorResult.recommendedSettings.behavioralStyle,
+      DressStyle: directorResult.recommendedSettings.dressStyle,
+      HairStyle: directorResult.recommendedSettings.hairStyle,
+      ColorMood: directorResult.recommendedSettings.colorMood,
+    }));
+    setDirectorStatus('Production brief and recommended GenerationContext applied. Review the settings, then use Forge & Apply to build the local game blueprint.');
+  };
+
+  const handleSaveDirectorLearning = () => {
+    if (!directorResult) return;
+    const now = Date.now();
+    const learning = localKnowledgeBase.add({
+      id: 'meta-prompt-' + now.toString(36),
+      kind: 'pattern',
+      title: 'Accepted prompt pattern: ' + directorResult.title.slice(0, 120),
+      content: [
+        'Concept: ' + directorResult.conceptSummary,
+        'Visual direction: ' + directorResult.visual.artDirection,
+        'Audio direction: ' + directorResult.audio.musicPrompt.slice(0, 700),
+        'Production constraints: ' + directorResult.technicalOptimization.slice(0, 4).join('; '),
+      ].join('\n'),
+      tags: ['meta-ai', 'prompt-director', 'visual', 'audio', directorResult.recommendedSettings.artStyle],
+      confidence: 0.82,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (!learning.ok) {
+      setLearningStatus('Local memory could not save this pattern: ' + learning.error);
+      return;
+    }
+    localKnowledgeBase.recordSkillOutcome('prompt-director', true, now);
+    try {
+      window.localStorage.setItem('mungil.agent-knowledge.v1', localKnowledgeBase.exportSnapshot());
+      setLearningStatus('Saved to local AI retrieval memory (' + localKnowledgeBase.size + ' patterns). Future prompt plans can retrieve this approved pattern.');
+    } catch {
+      setLearningStatus('Pattern learned for this session, but browser storage is unavailable for persistence.');
+    }
+  };
+
   return (
     <div className="h-full overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-6 max-w-6xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -309,6 +430,123 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               placeholder="Describe hero, genre, mood, outfit..."
             />
           </div>
+
+          <section className="rounded-xl bg-[#080c14] border border-violet-500/30 p-3 space-y-3" data-testid="meta-prompt-director">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-violet-200">Muse Wonder · Production Prompt Director</div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Game design, scene direction, image/3D assets, animation, VFX, music, ambience, voice and SFX prompts.
+                </p>
+              </div>
+              <span className="text-[10px] font-mono text-slate-500 whitespace-nowrap">
+                Local memory · {localKnowledgeBase.size}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={handleGenerateDirectorPlan}
+                disabled={isCallingDirector || !prompt.trim()}
+                className="min-h-[42px] rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-100 font-bold text-xs disabled:opacity-50"
+              >
+                {isCallingDirector ? 'Generating prompt pack...' : 'Generate production prompt pack'}
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyDirectorPlan}
+                disabled={!directorResult}
+                className="min-h-[42px] rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-100 font-semibold text-xs disabled:opacity-40"
+              >
+                Apply to project
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveDirectorLearning}
+                disabled={!directorResult}
+                className="min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs disabled:opacity-40"
+              >
+                Save learning locally
+              </button>
+            </div>
+            {directorStatus && <p role="status" className="text-[11px] text-slate-300 break-words">{directorStatus}</p>}
+            {learningStatus && <p role="status" className="text-[11px] text-emerald-300 break-words">{learningStatus}</p>}
+            {directorResult && (
+              <div className="space-y-3 border-t border-slate-800 pt-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white">{directorResult.title}</h3>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">{directorResult.conceptSummary}</p>
+                  <p className="text-[11px] text-violet-200 mt-2">
+                    {directorResult.gameplay.genre} · {directorResult.recommendedSettings.dimensionMode} · {directorResult.recommendedSettings.artStyle}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-900/80 p-2.5">
+                  <div className="text-[11px] font-semibold text-slate-200 mb-1">Gameplay core loop</div>
+                  <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-300">
+                    {directorResult.gameplay.coreLoop.map((item, index) => <li key={index}>{item}</li>)}
+                  </ol>
+                </div>
+                <details open className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Visual assets · {directorResult.visual.assetPrompts.length} prompts</summary>
+                  <p className="text-[11px] text-slate-300 mt-2">{directorResult.visual.artDirection}</p>
+                  <p className="text-[11px] text-slate-400 mt-1">Palette: {directorResult.visual.palette.join(' · ')}</p>
+                  <div className="space-y-2 mt-2">
+                    {directorResult.visual.assetPrompts.map((asset) => (
+                      <article key={asset.name} className="border-t border-slate-800 pt-2">
+                        <div className="text-[11px] font-semibold text-white">{asset.name} <span className="font-normal text-slate-500">· {asset.assetType}</span></div>
+                        <p className="text-[11px] text-slate-300 mt-1">{asset.positivePrompt}</p>
+                        <p className="text-[10px] text-slate-500 mt-1">Avoid: {asset.negativePrompt} · Export: {asset.exportTarget}</p>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="mt-2 text-[11px] text-slate-300"><strong>Animation:</strong> {directorResult.visual.animationPrompts.join(' · ')}</div>
+                  <div className="mt-2 text-[11px] text-slate-300"><strong>VFX:</strong> {directorResult.visual.vfxPrompts.join(' · ')}</div>
+                  <div className="mt-2 text-[10px] text-slate-500"><strong>Negative direction:</strong> {directorResult.visual.negativePrompt}</div>
+                </details>
+                <details className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-emerald-200">Audio direction · music, ambience, voice and SFX</summary>
+                  <div className="space-y-2 mt-2 text-[11px] text-slate-300">
+                    <p><strong>Music:</strong> {directorResult.audio.musicPrompt}</p>
+                    <p><strong>Ambience:</strong> {directorResult.audio.ambiencePrompt}</p>
+                    <p><strong>Voice:</strong> {directorResult.audio.voiceDirection}</p>
+                    <p><strong>Mix:</strong> {directorResult.audio.mixDirection}</p>
+                    {directorResult.audio.soundEffects.map((effect) => (
+                      <p key={effect.event}><strong>{effect.event}:</strong> {effect.prompt} <span className="text-slate-500">· {effect.priority}</span></p>
+                    ))}
+                  </div>
+                </details>
+                <details className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-amber-200">Scene plan · {directorResult.scenes.length} scenes</summary>
+                  <div className="space-y-2 mt-2">
+                    {directorResult.scenes.map((scene) => (
+                      <article key={scene.name} className="border-t border-slate-800 pt-2">
+                        <div className="text-[11px] font-semibold text-white">{scene.name}</div>
+                        <p className="text-[11px] text-slate-300 mt-1">{scene.narrativePurpose}</p>
+                        <p className="text-[11px] text-slate-400 mt-1">{scene.visualPrompt}</p>
+                        <p className="text-[10px] text-slate-500 mt-1">Audio cues: {scene.audioCues.join(' · ')}</p>
+                      </article>
+                    ))}
+                  </div>
+                </details>
+                <details className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-slate-200">Technical optimization and production QA</summary>
+                  <ul className="list-disc pl-4 mt-2 space-y-1 text-[11px] text-slate-300">
+                    {directorResult.technicalOptimization.map((item, index) => <li key={index}>{item}</li>)}
+                    {directorResult.productionChecklist.map((item, index) => <li key={'qa-' + index}>{item}</li>)}
+                  </ul>
+                </details>
+                {(directorResult.assumptions.length > 0 || directorResult.openQuestions.length > 0) && (
+                  <div className="text-[11px] text-amber-200">
+                    {directorResult.assumptions.length > 0 && <p>Assumptions: {directorResult.assumptions.join(' · ')}</p>}
+                    {directorResult.openQuestions.length > 0 && <p className="mt-1">To confirm: {directorResult.openQuestions.join(' · ')}</p>}
+                  </div>
+                )}
+                <p className="text-[10px] text-slate-500">
+                  Muse Wonder creates the production brief. Local Mungil analyzers and QA still validate assets and device budgets; no generated media is claimed until a media generator produces it.
+                </p>
+              </div>
+            )}
+          </section>
 
           {/* Dimension Mode */}
           <div>
