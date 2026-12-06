@@ -1167,10 +1167,12 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
             const previousEnemyX = en.controller.position[0];
             const previousEnemyZ = en.controller.position[2];
-            const crowdSteering = computeCrowdSteering3D({
-              id: String(en.id), x: en.x, z: en.z, radius: en.radius,
-              desiredX: aiStep.moveX, desiredZ: aiStep.moveZ,
-            }, crowdPopulation);
+            const crowdSteering = Math.hypot(aiStep.moveX, aiStep.moveZ) > 1e-8
+              ? computeCrowdSteering3D({
+                  id: String(en.id), x: en.x, z: en.z, radius: en.radius,
+                  desiredX: aiStep.moveX, desiredZ: aiStep.moveZ,
+                }, crowdPopulation)
+              : { moveX: 0, moveZ: 0, neighborCount: 0, overlapCount: 0 };
             const movementMagnitude = aiStep.moveSpeed / (4.2 * 1.85);
             movementEngine.step(en.controller, dt, {
               moveX: crowdSteering.moveX * movementMagnitude,
