@@ -5,9 +5,15 @@ import {
   MAX_GENERATION_PROMPT_CHARS,
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
+  MAX_MCP_HTTP_BODY_BYTES,
   trimOldestEntriesBeforeInsert,
   validateGenerationPrompt,
 } from '../engine/serverSafety';
+
+test('MCP HTTP body cap is explicit and bounded below the global JSON parser limit', () => {
+  assert.equal(MAX_MCP_HTTP_BODY_BYTES, 96 * 1024);
+  assert.ok(MAX_MCP_HTTP_BODY_BYTES < 1024 * 1024);
+});
 
 test('generation prompt cap is explicit and stable', () => {
   assert.equal(MAX_GENERATION_PROMPT_CHARS, 4_000);
