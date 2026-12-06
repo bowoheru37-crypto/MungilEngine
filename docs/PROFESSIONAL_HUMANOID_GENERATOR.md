@@ -71,7 +71,7 @@ Godot's SkeletonProfileHumanoid retargeting expects a neutral T-pose, +Z forward
 | Skeleton | Exactly 29 unique bones with expected hierarchy and stable names |
 | Skin | JOINTS_0/WEIGHTS_0, four influences max, finite weights, normalized sums |
 | Bind pose | T-pose, Y-up, +Z forward, centered origin |
-| Animation | All the required named gameplay clip set export |
+| Animation | All the required named gameplay clip set export; every clip is sampled at five normalized times and skinned vertices are checked for finite values and conservative bounds |
 | GLB | glTF 2.0 binary; self-contained buffers; skin and inverse bind matrices |
 | Runtime | GLTFLoader loads the export, finds 29 skin joints and discovers all clips |
 | Retarget | Common Mixamo-style bone aliases resolve; retargeted clips validate and survive GLB export |
