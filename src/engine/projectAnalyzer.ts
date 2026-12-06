@@ -575,7 +575,7 @@ export async function analyzeIso9660(blob: Blob): Promise<Iso9660Report> {
         }
       }
     }
-    if (files.length >= ISO9660_ANALYSIS_LIMITS.maxEntries && queue.length > 0) warnings.push('ISO9660_ENTRY_COUNT_LIMIT');
+    if (files.length >= ISO9660_ANALYSIS_LIMITS.maxEntries && (cursor < directoryBytes.byteLength || queue.length > 0)) warnings.push('ISO9660_ENTRY_COUNT_LIMIT');
   }
   return {
     schemaVersion: 'mungil.iso9660-analysis.v1',
