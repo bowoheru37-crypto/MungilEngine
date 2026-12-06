@@ -477,3 +477,37 @@ Dependent branch: feat/cross-engine-project-iso-analyzer, based on Asset Worksho
 - [ ] Add a verified round-trip ISO writer only for user-owned/open, non-protected data formats; no DRM bypass, decryption-key workflows, signature bypass or proprietary protected-ROM reconstruction.
 
 Current implementation does not parse Unity serialized binary assets, Unreal package binaries/Blueprints, Godot arbitrary resource serialization, Joliet/Rock Ridge/UDF, ISO multi-extent file reconstruction, console-specific protected formats or proprietary ROM internals. These remain opaque/manual-review items.
+
+
+## Current repository dependency audit — 6 December 2026
+
+Current `main` baseline: `790362916304f409c8f5805d8c4cd4e29b73fcfc`. PR #132 is merged; its Android import regression is no longer an open mainline defect.
+
+### Open PRs and integration state
+
+- #126 — process-local pre-parse concurrency gates. PARTIAL: defense-in-depth only; not distributed quotas/WAF/DDoS controls. Stale base.
+- #127 — Vercel adapter/provider switching. PARTIAL: source CI green; deployment smoke, durable state behavior and edge rate limits remain unverified. Stale base.
+- #128 — bounded audio bytecode parser. PARTIAL: old base; hardware audio behavior still needs testing.
+- #129 — Unicode prompt boundary fix. NEEDS VERIFICATION against current main.
+- #130 — production fail-closed API token. BLOCKED: five high-severity CodeQL alerts reported in the PR remain untriaged; verify trusted gateway injection and deployment smoke before merge.
+- #131 — provider-neutral generation contract. PARTIAL: descriptor boundary, not completed provider execution. Stale base.
+- #133 — Asset Workshop ZIP import/export and GLB/image/audio preview. SOURCE CI PASS; manual browser/WebView and physical low-memory device acceptance remain.
+- #135 — documentation-only audit update. Superseded by this consolidated audit; close after integration.
+- #137 — cross-engine project and ISO analyzer. SOURCE CI PASS on implementation commit `87cf6527c0de498d3be2fc22d6532069f66acf7d`; stacked on #133. Manual browser/WebView and physical-device acceptance remain.
+
+PR #136 was closed as an older duplicate of #137.
+
+### Open issues
+
+#106 quality governance; #110 backend exposure, auth and abuse controls; #113 canonical engine contracts; #114 typed Mungil language/AST/IR; #121 MCP transport compatibility; #123 MCP schema and deterministic dispatch; #134 cross-engine project/ISO adapters.
+
+### Priority order
+
+1. Triage/fix the #130 CodeQL alerts and complete backend threat controls in #110; validate production token injection without exposing secrets to browser bundles.
+2. Merge #133 only after browser/WebView/physical low-memory acceptance; then integrate dependent #137.
+3. Synchronize stale PRs #126/#127/#128/#129/#131 to current main and rerun exact-head checks. Do not treat old-base green CI as current-base verification.
+4. Continue #121/#123 MCP protocol/schema enforcement.
+5. Continue #113/#114 by extending existing canonical contracts, .mg compiler, Typed IR, MBIN2 assembler, verifier and VM; do not duplicate them.
+6. Continue Android/browser/rendering/physics/AI/audio/memory work with reproducible profiling and regression suites.
+
+The current #137 exact-head source validation passed: Node 22/24 each 197/197 tests, type-check, production build, security policy scan and cross-platform static analysis; Dependency Review; four CodeQL jobs; Android JVM/debug/release APK; and GLES3 API 36 instrumentation. Manual acceptance and deployment are separate gates. Main branch protection remains untouched by explicit instruction.
