@@ -164,7 +164,6 @@ export function inspectWasmImportsExports(bytes: Uint8Array): WasmModuleMetadata
   const imports: string[] = [];
   const exports: string[] = [];
 
-  let cursor = 8;
   for (const section of sections) {
     const id = bytes[section.offset]!;
     const length = readU32Leb(bytes, section.offset + 1, bytes.byteLength);
@@ -202,8 +201,6 @@ export function inspectWasmImportsExports(bytes: Uint8Array): WasmModuleMetadata
       }
       if (entry !== payloadEnd) throw new Error('WASM_EXPORT_SECTION_LENGTH_MISMATCH');
     }
-    cursor = payloadEnd;
   }
-  void cursor;
   return { imports, exports };
 }
