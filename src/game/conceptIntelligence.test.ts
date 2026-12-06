@@ -63,7 +63,7 @@ test('recognizes Indonesian character concepts used by the Generator Studio defa
   assert.equal(result.intent, 'character');
   assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('pendekar')));
   assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('gadis')));
-  assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('jubah')));
+  assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('berjubah')));
   assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('kuncir')));
 });
 
