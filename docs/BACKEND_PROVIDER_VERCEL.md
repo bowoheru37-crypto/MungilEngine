@@ -18,6 +18,7 @@ The Express application is the single route implementation for local and hosted 
 | `MUNGIL_API_TOKEN` | Server only | Required in production; use a random 32–512-byte token. Never expose it to browser code. |
 | `PUBLIC_APP_ORIGIN` | Server only | Canonical frontend origin, scheme + host only. |
 | `MCP_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact additional browser origins allowed to call MCP. |
+| `BACKEND_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact browser origins allowed to call `/api/*` and `/v1/*` from a separately hosted frontend. |
 | `MODEL_API_KEY`, `GEMINI_API_KEY`, etc. | Server only | Provider credentials. Keep all provider keys out of `VITE_*`. |
 | `VITE_BACKEND_URL` | Public build-time config | Optional backend base URL. Empty means same-origin API paths. |
 
@@ -34,7 +35,7 @@ The shared URL resolver is `src/engine/backendConfig.ts`.
 
 The resolver rejects URL credentials, query/fragment in the base URL, unsafe schemes, path traversal, encoded separators and remote HTTP. The adapter is currently used by Generator Studio's image/generation requests and the Guide panel; new browser backend calls should use `backendFetch` rather than hard-coded `fetch('/api/...')`.
 
-An external backend must implement the same route contracts and configure its own exact CORS/Origin allow-list and production authentication. Public frontend configuration is not a place for secrets.
+An external backend must implement the same route contracts, set `BACKEND_ALLOWED_ORIGINS` to exact frontend origins, and configure production authentication. CORS preflights are handled without cookies/credentials; unknown browser origins are rejected. Public frontend configuration is not a place for secrets.
 
 ## Production controls and limitations
 
