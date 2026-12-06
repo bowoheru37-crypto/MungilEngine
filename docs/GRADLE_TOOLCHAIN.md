@@ -41,7 +41,7 @@ The Web/TypeScript test matrix remains Node.js 22 and 24. External deployment qu
 
 ## Wrapper status
 
-The default branch did not contain `gradlew`, `gradlew.bat`, or `gradle/wrapper/gradle-wrapper.jar) at the time of this update. CI therefore provisions a pinned Gradle distribution through setup-gradle instead of claiming to use a wrapper.
+The default branch did not contain `gradlew`, `gradlew.bat`, or `gradle/wrapper/gradle-wrapper.jar at the time of this update. CI therefore provisions a pinned Gradle distribution through setup-gradle instead of claiming to use a wrapper.
 
 A future wrapper adoption must commit the official wrapper scripts and JAR, verify the JAR provenance/checksum, set `distributionSha256Sum`, and test both Unix and Windows invocation. Do not add an incomplete wrapper or a fabricated binary.
 
