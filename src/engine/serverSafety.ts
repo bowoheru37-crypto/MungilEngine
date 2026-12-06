@@ -278,6 +278,19 @@ export class SlidingWindowRateLimiter {
     };
   }
 
+  decrement(rawKey: string): void {
+    const key = (typeof rawKey === 'string' && rawKey.trim() ? rawKey.trim() : 'unknown').slice(0, 128);
+    const bucket = this.buckets.get(key);
+    if (!bucket || bucket.timestamps.length === 0) return;
+    bucket.timestamps.pop();
+    if (bucket.timestamps.length === 0) this.buckets.delete(key);
+  }
+
+  resetKey(rawKey: string): void {
+    const key = (typeof rawKey === 'string' && rawKey.trim() ? rawKey.trim() : 'unknown').slice(0, 128);
+    this.buckets.delete(key);
+  }
+
   clear(): void {
     this.buckets.clear();
   }
