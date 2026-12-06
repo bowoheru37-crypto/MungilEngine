@@ -16,6 +16,7 @@ import {
   computeBytesChecksumUint32,
   computeChecksum,
   decodeBinaryProgramMBIN2,
+  disassembleAssemblyBytecode,
   encodeBinaryProgramMBIN2,
   packRleBytes,
   runBytecodeVm,
@@ -467,4 +468,53 @@ test('MPAK7 encoder enforces the UTF-8 input budget before allocating buffers', 
   const packed = packRleBytes(boundary);
   assert.equal(packed.originalBytes, 2 * 1024 * 1024);
   assert.equal(unpackRleBytes(packed.bytes), boundary);
+});
+
+
+test('legacy 16-bit bytecode golden fixture remains stable and executable', () => {
+  const compiled = compileBytecode('SET 10\\nADD 5\\nSAY 1\\nEND');
+  assert.deepEqual(compiled.errors, []);
+  assert.deepEqual(compiled.instructions, [0x100a, 0x2005, 0x4001, 0xf000]);
+  const result = runBytecodeVm(compiled.instructions);
+  assert.equal(result.halted, true);
+  assert.equal(result.verified, true);
+  assert.equal(result.steps, 4);
+  assert.equal(result.registers[0], 15);
+  assert.equal(result.registers[1], 1);
+  assert.deepEqual(result.log, ['SAY #1 (R0=15)']);
+});
+
+test('MBIN2 v2 golden bytes decode and disassemble/reassemble without drift', () => {
+  const source = 'LOADI R0, #7\\nADD R1, R0, R0\\nEMIT R1\\nHALT';
+  const compiled = compileAssembly(source);
+  assert.deepEqual(compiled.errors, []);
+  assert.deepEqual(Array.from(compiled.instructions), [0x01000007, 0x03010000, 0x0e010000, 0x0f000000]);
+
+  const expected = Uint8Array.from([
+    0x4d, 0x42, 0x49, 0x4e, 0x32, 0x00, 0x04,
+    0x07, 0x00, 0x00, 0x01,
+    0x00, 0x00, 0x01, 0x03,
+    0x00, 0x00, 0x01, 0x0e,
+    0x00, 0x00, 0x00, 0x0f,
+    0x17, 0x26, 0x34, 0xa4,
+  ]);
+  assert.deepEqual(compiled.binaryBytes, expected);
+
+  const decoded = decodeBinaryProgramMBIN2(expected);
+  assert.equal(decoded.ok, true);
+  assert.deepEqual(Array.from(decoded.instructions), Array.from(compiled.instructions));
+
+  const disassembled = disassembleAssemblyBytecode(decoded.instructions);
+  assert.deepEqual(disassembled.errors, []);
+  const recompiled = compileAssembly(disassembled.source);
+  assert.deepEqual(recompiled.errors, []);
+  assert.deepEqual(recompiled.instructions, decoded.instructions);
+  assert.deepEqual(recompiled.binaryBytes, expected);
+});
+
+test('disassembler fails closed for malformed register bytecode', () => {
+  const malformed = new Uint32Array([0x02010001, 0x0f000000]);
+  const result = disassembleAssemblyBytecode(malformed);
+  assert.equal(result.source, '');
+  assert.ok(result.errors.some((error) => error.includes('reserved operand bits')));
 });
