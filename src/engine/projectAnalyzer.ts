@@ -216,7 +216,7 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
       byteLength: file.bytes.byteLength,
       category: classified.category,
       suggestedTarget: classified.target,
-      mappingStatus: 'suggested-only',
+      mappingStatus: 'suggested-only' as const,
       sourceExtension: extension(file.path),
     };
   }).slice(0, PROJECT_ANALYSIS_LIMITS.maxFiles);
