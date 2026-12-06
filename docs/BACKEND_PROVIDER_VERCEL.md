@@ -9,13 +9,13 @@ The Express application is the single route implementation for local and hosted 
 - `/api/*` is handled by the Vercel catch-all function.
 - `/v1/*` is rewritten to `/api/v1/*` and normalized back to the existing Express `/v1/*` route.
 - Vercel Functions are pinned to Singapore (`sin1`) and capped at 30 seconds in `vercel.json`.
-- The API keeps the same server-side Bearer-token enforcement, bounded body parsing, per-instance rate limits, concurrency gates and MCP request validation as local hosting.
+- The API keeps bounded body parsing, per-instance rate limits, concurrency gates and MCP request validation. Browser-facing app routes accept requests only from exact configured origins and remain rate-limited; MCP and non-browser machine clients require the server-only Bearer token.
 
 ## Environment configuration
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `MUNGIL_API_TOKEN` | Server only | Required in production; use a random 32–512-byte token. Never expose it to browser code. |
+| `MUNGIL_API_TOKEN` | Server only | Required for non-browser machine clients and MCP in production; use a random 32–512-byte token. Never expose it to browser code. |
 | `PUBLIC_APP_ORIGIN` | Server only | Canonical frontend origin, scheme + host only. |
 | `MCP_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact additional browser origins allowed to call MCP. |
 | `BACKEND_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact browser origins allowed to call `/api/*` and `/v1/*` from a separately hosted frontend. |
@@ -35,7 +35,7 @@ The shared URL resolver is `src/engine/backendConfig.ts`.
 
 The resolver rejects URL credentials, query/fragment in the base URL, unsafe schemes, path traversal, encoded separators and remote HTTP. The adapter is currently used by Generator Studio's image/generation requests and the Guide panel; new browser backend calls should use `backendFetch` rather than hard-coded `fetch('/api/...')`.
 
-An external backend must implement the same route contracts, set `BACKEND_ALLOWED_ORIGINS` to exact frontend origins, and configure production authentication. CORS preflights are handled without cookies/credentials; unknown browser origins are rejected. Public frontend configuration is not a place for secrets.
+An external backend must implement the same route contracts, set `BACKEND_ALLOWED_ORIGINS` to exact frontend origins, and configure production machine-client authentication. CORS preflights are handled without cookies/credentials; unknown browser origins are rejected. Origin checks are not user authentication: non-browser clients can forge Origin headers, so keep per-IP limits, edge/WAF controls and provider quotas enabled. Public frontend configuration is not a place for secrets.
 
 ## Production controls and limitations
 
