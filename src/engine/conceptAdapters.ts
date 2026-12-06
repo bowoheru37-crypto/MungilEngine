@@ -29,6 +29,7 @@ export interface ConceptGenerationDraft {
 export interface ConceptAssetRequestHints {
   sourceChecksum: string;
   sourcePrompt: string;
+  sourceTruncated: boolean;
   intent: ConceptIntent;
   platforms: string[];
   dimensions: string[];
@@ -261,6 +262,7 @@ export function toConceptAssetRequestHints(draft: ConceptGenerationDraft): Conce
   return {
     sourceChecksum: draft.sourceChecksum,
     sourcePrompt: draft.sourcePrompt,
+    sourceTruncated: draft.sourceTruncated,
     intent: draft.intent,
     platforms: [...draft.gameSpecHints.platforms],
     dimensions: [...draft.gameSpecHints.dimensions],
