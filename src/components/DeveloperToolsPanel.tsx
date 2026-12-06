@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { compileWasmInWorker } from '../engine/wasm/compileInWorker';
+import { validateWasmInWorker } from '../engine/wasm/validateInWorker';
 import { compileWatInWorker } from '../engine/wasm/compileWatInWorker';
 import type { WasmSectionSummary } from '../engine/wasm/moduleInspector';
 import {
@@ -117,7 +117,7 @@ export function DeveloperToolsPanel() {
           return;
         }
         try {
-          const result = await compileWasmInWorker(next);
+          const result = await validateWasmInWorker(next);
           setWasmImports(result.imports);
           setWasmExports(result.exports);
           setWasmSections(result.sections);
