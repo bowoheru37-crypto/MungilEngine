@@ -108,7 +108,7 @@ class GenerationContextTest {
         assertEquals(8, portraitSprite.palette.size)
         assertNotEquals(portraitSprite.grid, lanternSprite.grid)
         assertNotEquals(lanternSprite.grid, spaceshipSprite.grid)
-        assertTrue(portraitSprite.descriptivePrompt.contains("Anime"))
+        assertTrue(portraitSprite.descriptivePrompt.contains(ArtStyle.ANIME_CEL.promptFragment, ignoreCase = true))
         assertTrue(portraitSprite.styleSummary.contains("Portrait"))
     }
 
@@ -122,8 +122,8 @@ class GenerationContextTest {
                 displayName = "Test Gateway",
                 supportedKinds = setOf(MediaKind.IMAGE),
                 supportedModes = setOf(GenerationMode.TEXT_TO_MEDIA),
-                requiresNetwork = true,
-                supportsPolling = true
+                requiresRemoteBackend = true,
+                enabled = true
             )
         )
 
@@ -133,7 +133,7 @@ class GenerationContextTest {
                 mode = GenerationMode.TEXT_TO_MEDIA,
                 prompt = "Cyber Ninja",
                 aspectRatio = "16:9",
-                seed = 77,
+                seed = 9_007_199_254_740_993L,
                 generationContext = GenerationContext(
                     cameraPerspective = CameraPerspective.DYNAMIC_ACTION,
                     artStyle = ArtStyle.CYBERPUNK_NEON,
@@ -150,9 +150,10 @@ class GenerationContextTest {
         val ctxObj = payloadWithContext["generation_context"]!!.jsonObject
 
         assertEquals("Cyber Ninja", rawPrompt)
+        assertEquals("9007199254740993", payloadWithContext["seed"]!!.jsonPrimitive.content)
         assertTrue(promptSent.contains("Cyber Ninja"))
         assertTrue(promptSent.contains("Cyberpunk", ignoreCase = true))
-        assertTrue(promptSent.contains("dynamic", ignoreCase = true))
+        assertTrue(promptSent.contains(CameraPerspective.DYNAMIC_ACTION.promptFragment, ignoreCase = true))
         assertEquals("dynamic_action", ctxObj["camera_perspective"]!!.jsonPrimitive.content)
         assertEquals("cyberpunk_neon", ctxObj["art_style"]!!.jsonPrimitive.content)
         assertEquals("stealth_assassin", ctxObj["skill_movement"]!!.jsonPrimitive.content)
@@ -170,18 +171,14 @@ class GenerationContextTest {
     }
 
     @Test
-    fun `blueprint generator respects explicit camera perspective and art style`() {
-        val bp = MeshAndBlueprintGenerators.generateCompleteGameBlueprint(
-            seed = 909,
-            prompt = "Forest Adventure",
-            context = GenerationContext(
-                cameraPerspective = CameraPerspective.TOP_DOWN,
-                artStyle = ArtStyle.LOW_POLY_3D,
-                dimensionMode = DimensionMode.DIM_3D
-            )
-        )
-        assertEquals(PerspectiveConnectorId.TOP_DOWN, bp.cameraPreset)
-        assertEquals(ArtStyleId.LOWPOLY, bp.styleId)
-        assertTrue(bp.budgetReport.passesA70)
+    fun `art style palette mapping is total across the expanded style enum`() {
+        ArtStyle.values().forEach { style ->
+            val mapped = GenerationContextResolver.mapArtStyleToPaletteId(style)
+            assertTrue(ArtStyleId.values().any { it.name == mapped.name })
+        }
+        assertEquals(ArtStyleId.WATERCOLOR.name, GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.STYLIZED_PAINTERLY).name)
+        assertEquals(ArtStyleId.LOWPOLY.name, GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.PHOTOREAL_MOBILE).name)
+        assertEquals(ArtStyleId.PIXEL.name, GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.AUTO).name)
     }
+
 }

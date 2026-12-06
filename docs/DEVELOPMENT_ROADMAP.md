@@ -380,3 +380,25 @@ Supersedes earlier pending lists for locally verifiable Web, backend, C99 header
 - Enabling GitHub `main` branch protection rulesets (requires repository admin credentials/API).
 - Physical low-end Android (Itel A70) thermal/FPS soak benchmarking.
 
+
+
+## Latest audit addendum — 6 December 2026
+
+Current GitHub baseline: `main` HEAD `95a44251b8776a93cd785d41fcedaf2a798b90a9`.
+
+### Immediate execution order
+
+1. **P0 Android CI regression:** fix unresolved `BytecodeVm` and `ArtStyles` imports from `ai.mungil.engine.legacy`. PR #132 contains the focused correction; require exact-head Android JVM, APK, API 36 instrumentation and CodeQL Java/Kotlin checks before merge.
+2. **P0 backend security:** PR #130 contains production fail-closed `MUNGIL_API_TOKEN` configuration. Keep the backend non-production-ready until a trusted gateway identity model, distributed abuse controls, provider quotas and deployed smoke tests are evidenced. PR #126 process-local concurrency limits are defense-in-depth only.
+3. **P0 deployment:** PR #127 Vercel adapter remains open. Distinguish source CI from deployment checks; Vercel reported the account daily deployment quota, so deployment verification is externally blocked until quota availability.
+4. **P1 canonical generation:** PR #131 establishes only a bounded request/response boundary and static system-policy compiler foundation. Continue with per-target adapters, cancellation, byte/hash verification and platform conformance without duplicating domain owners.
+5. **P1 humanoid asset integration:** PR #132 adds a bounded importer for 14 KayKit animation GLBs and two mannequin GLBs, license preservation, clip/hash manifest and tests. Import binary assets from the original CC0 archive in the repository checkout; then add retarget fixtures and Android/Web playback tests before enabling them as defaults.
+
+### Latest CI evidence
+
+- Main Web Node 22/24 and JavaScript/TypeScript, C++ and Actions CodeQL checks passed on the latest main push.
+- Main Android JVM tests, Android instrumentation and Java/Kotlin CodeQL failed because Kotlin compilation stopped on the missing imports listed above.
+- Portable Core CI passed on the preceding commit; do not attribute that run to the latest main HEAD.
+- Main branch protection remains unchanged by instruction and is still disabled; do not mark the release-governance gate complete.
+
+Do not mark any of these workstreams complete from PR creation or local importer tests alone. Require exact-head CI, integration evidence and platform-specific validation.

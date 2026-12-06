@@ -1,6 +1,8 @@
 package com.example.engine
 
 import java.text.Normalizer
+import ai.mungil.engine.ArtStyles
+import ai.mungil.engine.legacy.BytecodeVm
 import java.util.Locale
 import kotlin.math.abs
 
@@ -51,11 +53,15 @@ object GenerationContextResolver {
         "monk", "paladin", "healer", "cleric", "brawler", "summoner", "hunter", "pirate", "idol"
     )
 
-    fun mapArtStyleToPaletteId(artStyle: ArtStyle, fallback: ArtStyleId = ArtStyleId.PIXEL): ArtStyleId =
+    fun mapArtStyleToPaletteId(
+        artStyle: ArtStyle,
+        fallback: ArtStyleId = ArtStyleId.PIXEL
+    ): ArtStyleId =
         artStyle.mappedStyleId ?: when (artStyle) {
             ArtStyle.STYLIZED_PAINTERLY -> ArtStyleId.WATERCOLOR
             ArtStyle.PHOTOREAL_MOBILE -> ArtStyleId.LOWPOLY
             ArtStyle.AUTO -> fallback
+            else -> fallback
         }
 
     fun resolve(
@@ -329,8 +335,9 @@ object GenerationContextResolver {
     }
 
     private fun inferHairStyle(lower: String, dress: DressStyle, rng: () -> Float): HairStyle = when {
-        lower.hasAny("ponytail", "kuncir") -> HairStyle.PONYTAIL
+        // Specific two-tail phrases must precede the broader "kuncir" ponytail cue.
         lower.hasAny("twin tail", "twintail", "twin-tail", "kuncir dua") -> HairStyle.TWIN_TAILS
+        lower.hasAny("ponytail", "kuncir") -> HairStyle.PONYTAIL
         lower.hasAny("braid", "kepang") -> HairStyle.BRAIDED
         lower.hasAny("bob", "sebahu") -> HairStyle.BOB_CUT
         lower.hasAny("spiky", "landak", "punk") -> HairStyle.SPIKY
@@ -450,7 +457,7 @@ object GenerationContextResolver {
         behavior: BehavioralStyle,
         rng: () -> Float
     ): PaletteBundle {
-        val styleSpec = ArtStyles.getStyleSpec(mapArtStyleToPaletteId(artStyle))
+        val styleSpec = ArtStyles.getStyleSpec(ai.mungil.engine.ArtStyleId.valueOf(mapArtStyleToPaletteId(artStyle).name))
         val skinOptions = listOf("#f8d5b8", "#f1c29b", "#dfaa80", "#c48860")
         val skin = when {
             lower.hasAny("pale", "fair", "cerah", "snow") -> "#fae0cc"

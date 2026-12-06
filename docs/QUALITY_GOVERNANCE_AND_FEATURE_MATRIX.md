@@ -324,3 +324,27 @@ The following items from the execution order above are now implemented and verif
 - Android Network Security Configuration: https://developer.android.com/privacy-and-security/security-config
 - GitHub Actions secure use: https://docs.github.com/en/actions/reference/security/secure-use
 - SLSA v1.2: https://slsa.dev/spec/v1.2/
+
+
+## 13. Current mainline audit — 6 December 2026
+
+- Main HEAD: `95a44251b8776a93cd785d41fcedaf2a798b90a9`.
+- **IN PROGRESS / P0:** Android compile regression due to unresolved `BytecodeVm` and `ArtStyles` in `GenerationContextResolver.kt` and `Generators.kt`. PR #132 restores explicit imports from `ai.mungil.engine.legacy`; exact-head CI is required.
+- **PARTIAL / P0:** PR #130 production API authentication fails closed if a strong server-only `MUNGIL_API_TOKEN` is absent. Gateway identity, distributed limits, WAF/DDoS, spend quotas and production verification remain open.
+- **PARTIAL / P0:** PR #126 bounds concurrent work per process before parsing; it is not distributed rate limiting or volumetric DDoS mitigation. PR #127 adds a Vercel adapter but does not prove deployment configuration.
+- **PARTIAL / P1:** PR #131 introduces canonical generation request/response descriptors and a static system-policy compiler foundation; provider execution, actual artifact hash verification, cancellation and cross-platform conformance are not complete.
+- **PARTIAL / P1:** KayKit 1.1 importer handles 14 animation-set GLBs and two skinned mannequin GLBs, validates CC0/ZIP/GLB metadata, and emits SHA-256/clip inventory. Runtime retargeting, playback, binary materialization in the repo and device/browser performance checks remain open.
+- **NEEDS VERIFICATION:** latest main Android JVM, APK, GLES3 instrumentation and Java/Kotlin CodeQL jobs failed; PR #132 exact-head reruns are the gate.
+- **BLOCKED:** Vercel preview deployment is subject to the external daily deployment quota. This is not a source-CI failure.
+- **UNCHANGED BY USER INSTRUCTION:** main branch protection remains disabled; no repository protection setting was modified.
+
+The live issue tracker remains authoritative: #106 quality governance, #110 backend exposure/security, #113 canonical contracts, #114 typed language/IR, #121 MCP transport compatibility and #123 MCP tool schema enforcement.
+
+
+### PR #132 Android test evidence update
+
+- The first completed JVM test run reached 281 tests and found three behavioral failures in `GenerationContextTest`.
+- Root causes: broad Indonesian `kuncir` matching shadowed the specific `kuncir dua` twin-tail phrase; two prompt assertions compared display strings instead of the actual canonical prompt fragments.
+- The app-package resolver now checks specific twin-tail phrases before the broad ponytail cue, matching the canonical engine resolver. Prompt tests now assert the style/camera prompt fragments directly.
+- The palette adapter preserves the app-package return type and converts to the canonical palette enum only at the palette-provider boundary.
+- Latest PR #132 head rerun is pending; the fixes are not marked verified until the complete JVM suite, API 36 GLES3 instrumentation and CodeQL checks pass.

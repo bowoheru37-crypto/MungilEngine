@@ -12,8 +12,8 @@ class CrossPlatformConformanceTest {
     @Test
     fun fixedStepLoopAndHardwareBudgetsMatchCanonicalContract() {
         // 30 Hz step nanos match C99 `mungil_fixed_loop_init(&loop, 30u, 3u)`
-        val clock = FixedStepClock(fixedStepNanos = 1_000_000_000L / 30L, maxSubsteps = 3)
-        assertEquals(33_333_333L, clock.fixedStepNanos)
+        val clock = FixedStepClock(stepNanos = 1_000_000_000L / 30L, maxSteps = 3)
+        assertEquals(33_333_333L, clock.stepNanos)
         assertEquals(0, clock.advance(1_000_000_000L))
         assertEquals(3, clock.advance(1_200_000_000L))
 

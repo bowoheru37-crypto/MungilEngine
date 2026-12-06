@@ -18,6 +18,28 @@ The built-in procedural generator is a stylized production base, not a replaceme
 - A LOD-set builder emits matched LOD0 (Cinematic), LOD1 (Hero) and LOD2 (Mobile) variants with identical bone names and clip contracts. They are exported as separate GLB files for an engine-side LOD selector.
 - Export gate checks Khronos-compatible GLB structure, skin joint count, inverse bind matrices and animation clip inventory before the file is accepted.
 
+## KayKit Character Animations 1.1 import
+
+The repository includes a bounded importer for the supplied KayKit Character Animations 1.1 CC0 archive. It imports only the 14 glTF 2.0 animation-set GLBs and two skinned mannequin GLBs; FBX files are intentionally excluded from the runtime bundle because GLB is the engine's standard interchange/runtime path.
+
+Run from the repository root:
+
+```bash
+npm run assets:import-kaykit -- /path/to/KayKit_Character_Animations_1.1.zip
+```
+
+The importer validates the CC0 license file, archive/member count and expanded-size budgets, ZIP path safety, GLB 2.0 headers/chunks, embedded buffers/images, animation inventory and skin presence. It writes assets under `public/assets/characters/kaykit-animations-1.1/`, preserves the license, and emits a manifest with per-file SHA-256 hashes and clip names. It refuses to overwrite a non-empty destination unless `--force` is explicitly supplied.
+
+The importer does not silently register these files as active gameplay defaults or guarantee cross-rig retargeting. Runtime loading continues through the existing GLB preflight/loader and humanoid retargeting APIs. Validate each selected clip against the target skeleton, inspect its rest pose and root motion, then bind it through the existing Live Asset Bridge only after runtime validation.
+
+### Format and license references
+
+- Khronos glTF 2.0 / GLB container specification: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+- Khronos glTF registry and current specification entry: https://registry.khronos.org/glTF/
+- Creative Commons CC0 1.0 legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+The importer follows the GLB 2.0 header/chunk structure and requires the JSON chunk first with 4-byte chunk alignment. It deliberately accepts a stricter self-contained asset subset than the full glTF specification: external buffer/image URIs are rejected so a materialized character pack cannot silently depend on undeclared network resources. The original CC0 license file is retained beside the imported assets.
+
 ## Geometry and rigging workflow
 
 1. Resolve a bounded prompt and stable seed; choose body proportions, style family and geometry tier.
