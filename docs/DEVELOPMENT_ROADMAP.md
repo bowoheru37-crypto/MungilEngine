@@ -467,8 +467,11 @@ Dependent branch: feat/cross-engine-project-iso-analyzer, based on Asset Worksho
 - [x] Add ISO-9660/ECMA-119 primary-volume and bounded directory metadata analysis using Blob.slice, validated endian pairs, directory record lengths and extent bounds.
 - [x] Add user-confirmed selected-file export from ordinary ISO extents to the existing deterministic ZIP writer with file-count, per-file and total-size caps.
 - [x] Add unit fixtures for three engine descriptors, missing/available references, ISO directory listing, malformed descriptor/endian/range data and bounded selected extraction.
-- [ ] Exact-head Node 22/24 tests, TypeScript, production build, CodeQL/security analysis and Android CI on this branch.
-- [ ] Browser/WebView smoke for project upload, report navigation, ISO scan, selected export and cancellation/large-file behavior.
+- [x] Exact-head Node 22 and Node 24: each passed 197/197 unit tests, TypeScript type-check, Vite production build, repository security policy scan and cross-platform static analysis.
+- [x] Exact-head Dependency Review and CodeQL Actions, C++, JavaScript/TypeScript and Java/Kotlin completed successfully.
+- [x] Exact-head Android JVM tests, debug APK, optimized release APK and GLES3 API 36 instrumentation completed successfully.
+- [ ] Manual browser/WebView, real project fixtures and physical low-memory Android acceptance remain open.
+- [ ] Manual browser/WebView smoke for project upload, report navigation, ISO scan, selected export and cancellation/large-file behavior.
 - [ ] Golden project fixtures from real supported versions with redistribution licenses and expected dependency maps.
 - [ ] Extend project-specific scene extraction/mapping only after scene contract compatibility is established; keep scene hierarchy, transforms, material and texture links, animation identifiers, gameplay parameters and prompt provenance intact.
 - [ ] Add a verified round-trip ISO writer only for user-owned/open, non-protected data formats; no DRM bypass, decryption-key workflows, signature bypass or proprietary protected-ROM reconstruction.
