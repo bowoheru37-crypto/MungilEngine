@@ -1,6 +1,7 @@
 package com.example.engine
 
 import ai.mungil.engine.GameSimulationData
+import ai.mungil.engine.legacy.BytecodeVm
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.jsonObject
