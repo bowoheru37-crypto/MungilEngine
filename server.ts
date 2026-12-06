@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
+import { isMcpOriginAllowed } from './src/engine/mcpHttpSecurity';
 import {
   boundedString,
   MAX_GENERATION_PROMPT_CHARS,
@@ -277,6 +278,13 @@ async function startServer() {
   });
 
   app.post('/api/mcp', (req: Request, res: Response) => {
+    if (!isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
+      res.status(403).json({
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'Forbidden: Origin is not allowed.' },
+      });
+      return;
+    }
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     const reply = handleMcpJsonRpc(body as Parameters<typeof handleMcpJsonRpc>[0]);
     if (!reply) {
@@ -301,8 +309,9 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Mungil Engine] Server listening on http://0.0.0.0:${PORT}`);
+  const host = process.env.HOST?.trim() || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+  app.listen(PORT, host, () => {
+    console.log(`[Mungil Engine] Server listening on http://${host}:${PORT}`);
   });
 }
 
