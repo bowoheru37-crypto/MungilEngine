@@ -40,7 +40,8 @@ Default intake budgets: 48 MiB compressed archive, 256 entries, 24 MiB per entry
 
 - GLB 2.0 models reuse the existing `preflightGltf` and `loadStandardizedGlbFromBytes` path. The byte-loading path now rejects non-embedded buffer/image URIs so an imported model cannot cause unexpected external network fetches.
 - PNG/JPEG/WebP/AVIF images and WAV/OGG/MP3/M4A audio receive signature checks before browser preview. Other asset files remain downloadable as bytes; script/executable-like extensions are excluded.
-- The viewport renders on demand (selection, orbit/pan/zoom input and resize), caps pixel ratio, disables antialiasing/shadows and disposes model/GPU resources when the view is released.
+- The viewport renders on demand (selection, orbit/pan/zoom input and resize), caps pixel ratio, disables antialiasing/shadows and disposes model/GPU resources when the view is released. It reports mesh/vertex/triangle/material/animation counts and bounding dimensions.
+- Humanoid auto-rig and retarget GLB inputs now use strict embedded-resource preflight before parsing, and their imported scene cleanup uses the shared texture/ImageBitmap-aware disposal path.
 - Exported ZIPs are deterministic STORE archives containing only selected assets. Import/export is local in the browser; the ZIP is not uploaded to the backend.
 
 The current scope intentionally does not execute scripts or load external `.gltf` sidecar files, ZIP64/multi-disk archives, encrypted ZIPs, or uncommon compression methods. Full animation playback, mesh conversion, shader/VFX editing and Android-native asset-pack parity remain separate roadmap work.

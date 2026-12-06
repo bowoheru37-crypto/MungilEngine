@@ -357,7 +357,7 @@ The live issue tracker remains authoritative: #106 quality governance, #110 back
 | Status | Workstream | Evidence / remaining gate |
 |---|---|---|
 | DONE | Android compile regression + KayKit GLB importer | PR #132 merged; 13 exact-head checks passed. Post-merge main workflow still requires confirmation. |
-| IN PROGRESS | Asset Workshop ZIP/3D/media preview/export | Implementation is on feat/asset-workshop-zip-3d-preview; exact-head lint/test/build/security CI has not run yet. |
+| IN PROGRESS | Asset Workshop ZIP/3D/media preview/export | Implementation is on feat/asset-workshop-zip-3d-preview; intermediate head passed 186/186 tests, final head CI remains required after recent type/model-import changes. |
 | IN PROGRESS | ZIP/glTF upload hardening | Path, central/local, CRC, size, ratio, compression, symlink/encryption and embedded-resource policy implemented; adversarial CI and browser smoke required. |
 | PARTIAL | Backend authentication and abuse protection | PR #130 is blocked by five high-severity CodeQL alerts; PR #126 is process-local only; gateway and distributed controls remain open. |
 | PARTIAL | Deployment adapter | PR #127 source adapter exists, but deployed Vercel verification is externally quota-limited. |

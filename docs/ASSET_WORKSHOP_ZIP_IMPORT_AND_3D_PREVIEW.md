@@ -27,7 +27,7 @@ The parser intentionally does not extract to a server filesystem. Entries are ke
 
 ## 3D and media preview
 
-GLB preview goes through loadStandardizedGlbFromBytes, including the existing structural preflight and the stricter requireEmbeddedResources mode. Buffer and image resources must be embedded; HTTP(S), file, relative-path, active-content and non-allow-listed data URIs are rejected for this byte-based loader. PNG/JPEG/WebP/AVIF images and WAV/OGG/MP3/M4A audio are shown only when their file signatures match the extension. SVG and executable content are not executed or rendered inline.
+GLB preview and the humanoid generator's auto-rig/retarget import go through strict embedded-resource preflight before GLTFLoader parses bytes. The byte-loading path reuses the existing structural checks and the stricter requireEmbeddedResources mode. Imported humanoid scenes are released through the shared disposeThreeTree helper so texture and ImageBitmap memory is reclaimed as well as geometry/material memory. Buffer and image resources must be embedded; HTTP(S), file, relative-path, active-content and non-allow-listed data URIs are rejected for this byte-based loader. PNG/JPEG/WebP/AVIF images and WAV/OGG/MP3/M4A audio are shown only when their file signatures match the extension. SVG and executable content are not executed or rendered inline.
 
 Renderer budget: low-power WebGL, antialiasing off, no shadows/post-processing/environment maps, device pixel ratio capped at 1.35, no continuous animation loop. Rendering occurs on model load, camera controls and resize. OrbitControls has damping disabled to avoid a persistent animation loop. Cleanup disposes controls, the model subtree, materials, textures, ImageBitmap objects and the WebGL renderer.
 

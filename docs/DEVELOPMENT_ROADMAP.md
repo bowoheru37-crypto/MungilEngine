@@ -397,8 +397,8 @@ Current GitHub baseline: `main` HEAD `95a44251b8776a93cd785d41fcedaf2a798b90a9`.
 ### Latest CI evidence
 
 - Main Web Node 22/24 and JavaScript/TypeScript, C++ and Actions CodeQL checks passed on the latest main push.
-- Main Android JVM tests, Android instrumentation and Java/Kotlin CodeQL failed because Kotlin compilation stopped on the missing imports listed above.
-- Portable Core CI passed on the preceding commit; do not attribute that run to the latest main HEAD.
+- PR #132 corrected the Kotlin imports. Its exact-head Android JVM/build/instrumentation and Java/Kotlin CodeQL checks passed before merge; the post-merge main workflow also completed successfully for Android, Web Node 22/24, CodeQL and Dependency Review.
+- Do not attribute pre-merge failures to the current main HEAD.
 - Main branch protection remains unchanged by instruction and is still disabled; do not mark the release-governance gate complete.
 
 Do not mark any of these workstreams complete from PR creation or local importer tests alone. Require exact-head CI, integration evidence and platform-specific validation.
@@ -421,6 +421,8 @@ Implemented on the isolated branch feat/asset-workshop-zip-3d-preview; pending e
 - Studio tab for asset inventory, selection, GLB preview, raster image/audio preview, individual downloads and deterministic selected-asset ZIP export.
 - Existing GLB preflight/loader reused. Byte-based glTF loading now has strict embedded-resource policy so imported models cannot request arbitrary external buffer/image URIs.
 - ImageBitmap-aware texture disposal added to reduce GPU/image memory retention.
+- Asset Workshop exposes mesh, vertex, triangle, material, animation and bounding-box dimension metadata for each inspected GLB.
+- Humanoid auto-rig and retarget imports now run the same strict embedded-resource preflight before GLTFLoader parsing and use shared `disposeThreeTree` cleanup for geometry, materials, textures and ImageBitmap objects.
 
 ### Asset Workshop acceptance checklist
 
@@ -429,8 +431,8 @@ Implemented on the isolated branch feat/asset-workshop-zip-3d-preview; pending e
 - [x] Reject traversal, duplicate case-folded paths, symlinks/special files, encrypted/unsupported features and ZIP64.
 - [x] Check central/local metadata and CRC-32 before accepting extracted bytes.
 - [x] Keep import atomic in the UI; export only explicitly selected asset bytes.
-- [ ] Exact-head Web lint, unit tests and production build.
-- [ ] GitHub PR CI and security scanning.
+- [ ] Exact-head Web lint, unit tests and production build on the final PR head.
+- [ ] Final GitHub PR CodeQL and Dependency Review on the final PR head.
 - [ ] Browser/WebView smoke test for GLB, image/audio preview, context loss and archive round-trip.
 - [ ] Physical low-memory Android thermal/FPS and allocation profiling.
 - [ ] Native Android asset-pack intake and runtime parity.
