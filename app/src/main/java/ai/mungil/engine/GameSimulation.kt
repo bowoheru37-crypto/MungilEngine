@@ -69,6 +69,18 @@ class GameWorld(
             homeAnchor = index, factionId = 2, dialogueStyle = "combat"
         ))
     }
+    val companionAiAgent = NpcAgent3D(NpcProfile3D(
+        id = "game-$level-luma-companion",
+        displayName = "Luma",
+        role = "companion",
+        personality = NpcPersonality3D(
+            bravery = 70, curiosity = 65, sociability = 75, aggression = 0,
+            loyalty = 100, caution = 75, greed = 0, humor = 45
+        ),
+        traits = setOf(NpcTrait3D.MEDIC, NpcTrait3D.LOYAL, NpcTrait3D.PACIFIST),
+        goals = setOf(NpcGoal3D.PROTECT, NpcGoal3D.SERVE),
+        homeAnchor = -1, factionId = 1, dialogueStyle = "supportive"
+    ))
     val enemyAiScheduler = NpcDecisionScheduler3D(enemyAiAgents)
     val enemyCommandDispatcher = NpcWorldCommandDispatcher3D()
     var simulationTick = 0L
@@ -171,30 +183,76 @@ object GameSimulation {
         if (world.companion.thinkTimer < 1f / 15f) return null
         world.companion.thinkTimer = 0f
 
-        val tx = world.player.x - world.player.facing * 26f
-        val ty = world.player.y - 22f
-        world.companion.x += (tx - world.companion.x) * 0.35f
-        world.companion.y += (ty - world.companion.y) * 0.35f
+        val playerCenterX = world.player.x + world.player.w * 0.5f
+        val playerCenterY = world.player.y + world.player.h * 0.5f
+        val companionDistance = hypot(playerCenterX - world.companion.x, playerCenterY - world.companion.y)
+        var nearestEnemy: SimEnemy? = null
+        var nearestEnemyDistance = Float.POSITIVE_INFINITY
+        for (enemy in world.enemies) {
+            if (enemy.dead) continue
+            val distance = hypot(enemy.x - world.companion.x, enemy.y - world.companion.y)
+            if (distance < nearestEnemyDistance) {
+                nearestEnemy = enemy
+                nearestEnemyDistance = distance
+            }
+        }
+        val playerHealthPercent = (world.player.hp.toFloat() * 100f /
+            world.player.maxHp.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+        val companionIntent = world.companionAiAgent.decide(
+            NpcPerception3D(
+                selfEntity = 10_000,
+                playerEntity = 0,
+                playerDistance = companionDistance / 16f,
+                allyEntity = 0,
+                allyHealthPercent = playerHealthPercent,
+                enemyEntity = nearestEnemy?.id?.plus(1) ?: -1,
+                enemyDistance = nearestEnemyDistance / 16f,
+                enemyThreat = if (nearestEnemyDistance <= 192f) 70 else 0,
+                healthPercent = 100,
+                staminaPercent = 100,
+                isInCombat = nearestEnemyDistance <= 192f
+            ),
+            world.simulationTick
+        )
+
+        val wantsFollow = companionIntent?.action == NpcAction3D.FOLLOW ||
+            companionIntent?.action == NpcAction3D.HELP
+        if (wantsFollow) {
+            val targetX = world.player.x - world.player.facing * 26f
+            val targetY = world.player.y - 22f
+            world.companion.x += (targetX - world.companion.x) * 0.35f
+            world.companion.y += (targetY - world.companion.y) * 0.35f
+        }
 
         if (mode == AiPlayMode.COOP) {
-            if (world.player.hp <= 40 && world.companion.healCooldown <= 0f) {
+            if (companionIntent?.action == NpcAction3D.HELP &&
+                world.player.hp < world.player.maxHp && world.companion.healCooldown <= 0f) {
                 world.player.hp = min(world.player.maxHp, world.player.hp + 15)
                 world.companion.healCooldown = 6f
                 world.companion.lastActionText = "Luma Auto-Heal (+15 HP)"
             } else {
-                val threat = world.projectiles.firstOrNull { !it.fromPlayer && hypot(it.x - world.player.x, it.y - world.player.y) < 88f }
+                val threat = world.projectiles.firstOrNull {
+                    !it.fromPlayer && hypot(it.x - world.player.x, it.y - world.player.y) < 88f
+                }
                 if (threat != null) {
                     threat.fromPlayer = true
                     threat.vx = -threat.vx * 1.3f
                     world.companion.lastActionText = "Luma Reflected Bolt"
                 } else {
-                    world.companion.lastActionText = "Luma Escorting Bowo"
+                    world.companion.lastActionText = when (companionIntent?.action) {
+                        NpcAction3D.FOLLOW -> "Luma Escorting Bowo"
+                        NpcAction3D.HELP -> "Luma Supporting Bowo"
+                        NpcAction3D.DEFEND -> "Luma Guarding Bowo"
+                        else -> "Luma Standing By"
+                    }
                 }
             }
             return null
         }
 
-        val incoming = world.projectiles.any { !it.fromPlayer && hypot(it.x - world.player.x, it.y - world.player.y) < 60f }
+        val incoming = world.projectiles.any {
+            !it.fromPlayer && hypot(it.x - world.player.x, it.y - world.player.y) < 60f
+        }
         val targetShard = world.shards.firstOrNull { !it.collected }
         val targetSwitch = world.switches.firstOrNull { !it.active }
         val targetEnemy = world.enemies.firstOrNull { !it.dead }
