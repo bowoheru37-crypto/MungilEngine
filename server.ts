@@ -1,11 +1,16 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type ErrorRequestHandler, type Request, type RequestHandler, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import { isMcpOriginAllowed } from './src/engine/mcpHttpSecurity';
 import {
   boundedString,
+  createInFlightGate,
+  MAX_GENERATION_IN_FLIGHT,
+  MAX_GUIDE_IN_FLIGHT,
+  MAX_IMAGE_IN_FLIGHT,
+  MAX_MCP_IN_FLIGHT,
   MAX_GENERATION_PROMPT_CHARS,
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
@@ -74,6 +79,28 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
+function createInFlightMiddleware(maxInFlight: number): RequestHandler {
+  const gate = createInFlightGate(maxInFlight);
+  return (_req, res, next) => {
+    const release = gate.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '1');
+      res.status(503).json({ error: 'Service is busy. Retry shortly.' });
+      return;
+    }
+
+    let released = false;
+    const releaseOnce = () => {
+      if (released) return;
+      released = true;
+      release();
+    };
+    res.once('finish', releaseOnce);
+    res.once('close', releaseOnce);
+    next();
+  };
+}
+
 async function startServer() {
   const app = express();
   app.use('/api/mcp', (req: Request, res: Response, next) => {
@@ -83,10 +110,16 @@ async function startServer() {
     }
     next();
   });
-  app.use('/api/mcp', express.json({ limit: MAX_MCP_HTTP_BODY_BYTES }));
-  app.use('/v1/generations', express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES }));
-  app.use('/api/ai/guide', express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES }));
-  app.use('/api/images', express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES }));
+  // Reject excess work before JSON parsing so queued requests do not allocate parser buffers.
+  app.use('/api/mcp', createInFlightMiddleware(MAX_MCP_IN_FLIGHT));
+  app.use('/v1/generations', createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT));
+  app.use('/api/ai/guide', createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT));
+  app.use('/api/images', createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT));
+
+  app.use('/api/mcp', express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }));
+  app.use('/v1/generations', express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }));
+  app.use('/api/ai/guide', express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }));
+  app.use('/api/images', express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }));
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -320,6 +353,27 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   }
+
+  const safeRequestErrorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+    const details = err && typeof err === 'object'
+      ? err as { type?: unknown; status?: unknown }
+      : {};
+    if (details.type === 'entity.too.large' || details.status === 413) {
+      res.status(413).json({ error: 'Request body is too large.' });
+      return;
+    }
+    if (details.type === 'entity.parse.failed' || details.status === 400) {
+      res.status(400).json({ error: 'Request body is invalid.' });
+      return;
+    }
+    if (details.type === 'encoding.unsupported' || details.status === 415) {
+      res.status(415).json({ error: 'Request content encoding or media type is not supported.' });
+      return;
+    }
+    console.error('[Mungil Engine] Request failed.');
+    res.status(500).json({ error: 'Internal server error.' });
+  };
+  app.use(safeRequestErrorHandler);
 
   const host = process.env.HOST?.trim() || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   app.listen(PORT, host, () => {
