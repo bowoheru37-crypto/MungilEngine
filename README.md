@@ -43,8 +43,9 @@ See docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md, docs/DEVELOPMENT_ROADMAP.md a
 
 ## MCP and backend network configuration
 
-- Set `MCP_ALLOWED_ORIGINS` to a comma-separated allow-list of exact browser origins permitted to call `/api/mcp`; include scheme and non-default port where applicable, with no path or trailing slash.
-- Browser requests carrying an `Origin` header are denied when no exact origin is configured. Do not use wildcard origins or derive trust from `Host`/`X-Forwarded-Host`.
+- Set `PUBLIC_APP_ORIGIN` to the exact canonical browser origin for a custom frontend domain; Vercel deployment and production origins are also read from trusted Vercel system environment variables.
+- Set `MCP_ALLOWED_ORIGINS` to a comma-separated allow-list of additional exact browser origins permitted to call `/api/mcp`; include scheme and non-default port where applicable, with no path or trailing slash.
+- Set `BACKEND_ALLOWED_ORIGINS` for exact browser origins calling a separately hosted backend. Requests carrying an `Origin` header are denied unless the origin matches trusted deployment configuration or the relevant allow-list. Do not use wildcard origins or derive trust from `Host`/`X-Forwarded-Host`.
 - Requests without an `Origin` header are treated as server-to-server traffic; this check is not authentication. Public deployments still require gateway/application authentication, rate limits, request quotas, TLS and outbound-network controls.
 - `HOST` overrides the bind address. The development default is `127.0.0.1`; production defaults to `0.0.0.0` for container hosting. Set the production host deliberately for the target platform.
 - The current `/api/mcp` endpoint remains a legacy JSON-RPC POST route. Origin validation does not make it a complete modern Streamable HTTP transport; see issue #121.
