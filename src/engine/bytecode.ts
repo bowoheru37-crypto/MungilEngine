@@ -577,7 +577,7 @@ export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerif
 }
 
 export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): RegisterVmResult {
-  const safeInstructions = safeInstructions instanceof Uint32Array ? safeInstructions : new Uint32Array(0);
+  const safeInstructions = instructions instanceof Uint32Array ? instructions : new Uint32Array(0);
   const safeMaxSteps = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
   const regs = new Int32Array(ASM_REGISTER_COUNT);
   const mem = new Int32Array(ASM_SANDBOX_MEM_WORDS);
@@ -771,7 +771,7 @@ export function verifyBytecode(instructions: number[]): BytecodeVerificationResu
 
 export function compileBytecode(source: string): CompiledBytecode {
   if (typeof source !== 'string' || source.length > MAX_SOURCE_CHARS) {
-    return { instructions: [], errors: [\`Bytecode source exceeds \${MAX_SOURCE_CHARS}-char safety limit\`] };
+    return { instructions: [], errors: ['Bytecode source exceeds ' + MAX_SOURCE_CHARS + '-char safety limit'] };
   }
   const lines = source
     .split(/\r?\n/)
@@ -781,7 +781,7 @@ export function compileBytecode(source: string): CompiledBytecode {
   const errors: string[] = [];
 
   if (lines.length > ASM_MAX_PROGRAM_WORDS) {
-    errors.push(\`Program exceeds \${ASM_MAX_PROGRAM_WORDS}-instruction sandbox cap (\${lines.length})\`);
+    errors.push('Program exceeds ' + ASM_MAX_PROGRAM_WORDS + '-instruction sandbox cap (' + lines.length + ')');
     return { instructions: [], errors };
   }
 
@@ -803,24 +803,24 @@ export function compileBytecode(source: string): CompiledBytecode {
         operandCount = 0;
         break;
       default:
-        errors.push(\`Line \${idx + 1}: unknown opcode \${opName}\`);
+        errors.push('Line ' + (idx + 1) + ': unknown opcode ' + opName);
         return;
     }
 
     if (parts.length !== operandCount + 1) {
-      errors.push(\`Line \${idx + 1}: \${opName} expects exactly \${operandCount} operand(s)\`);
+      errors.push('Line ' + (idx + 1) + ': ' + opName + ' expects exactly ' + operandCount + ' operand(s)');
       return;
     }
     let arg = 0;
     if (operandCount === 1) {
       const token = parts[1] ?? '';
       if (!/^\d+$/.test(token)) {
-        errors.push(\`Line \${idx + 1}: invalid 12-bit operand "\${token}"\`);
+        errors.push('Line ' + (idx + 1) + ': invalid 12-bit operand "' + token + '"');
         return;
       }
       arg = Number(token);
       if (!Number.isSafeInteger(arg) || arg < 0 || arg > 0x0fff) {
-        errors.push(\`Line \${idx + 1}: operand \${token} out of 12-bit range (0..4095)\`);
+        errors.push('Line ' + (idx + 1) + ': operand ' + token + ' out of 12-bit range (0..4095)');
         return;
       }
     }
