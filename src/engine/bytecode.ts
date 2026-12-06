@@ -560,7 +560,7 @@ export function disassembleAssemblyBytecode(instructions: Uint32Array): Disassem
         return { source: '', errors: [`PC ${pc}: unsupported opcode 0x${op.toString(16)}`] };
     }
   }
-  return { source: lines.join('\\n'), errors: [] };
+  return { source: lines.join('\n'), errors: [] };
 }
 
 export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerificationResult {
