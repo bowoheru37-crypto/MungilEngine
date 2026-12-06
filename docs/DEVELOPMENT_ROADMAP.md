@@ -233,3 +233,51 @@ P9.1 deterministic prompt analysis and P9.2 versioned generation adapters are me
 - Evaluate Kotlin Multiplatform/Compose for incremental shared application logic/UI only after Web stability, bundle size, startup and Android integration are measured. Do not replace the current stack by assumption.
 - SDL3 may be evaluated as a native platform adapter; console support requires vendor SDK/devkit access and cannot be inferred from generic SDL platform listings.
 - Every shared contract must have TypeScript/Kotlin/C99/WASM conformance tests where that target is implemented. A target is not marked supported until build, automated tests and hardware/browser smoke tests pass.
+
+
+---
+
+## 13. Live repository baseline — 6 December 2026
+
+The earlier sections are historical planning snapshots. Use this dated baseline for current status:
+
+- Main HEAD after PR #105: 22eab5a9b498536e1a3354df9e1e9e5c76ed830f.
+- PR #103 merged: Android API 36 GLES3 emulator instrumentation and GLSurfaceView lifecycle/context recreation coverage.
+- PR #104 merged: P9.1 deterministic Game/Character Concept Intelligence.
+- PR #105 merged: P9.2 explicit versioned adapters to GenerationContext, Humanoid Generator, GameSpec custom dimensions and asset-request hints.
+- PR #105 had 11/11 GitHub Actions checks green, including Web Node 22/24, Android build/tests, API 36 instrumentation, CodeQL (Actions/JS-TS/Java-Kotlin/C++) and Dependency Review.
+- Vercel deployment contexts were rate-limited by the connected account's daily quota. This is an external deployment blocker, not a successful deployment and not a source CI failure.
+- GitHub API reported main was not protected. Enabling required PR reviews and required status checks is a P0 governance task.
+- The P9 compiler remains deterministic and heuristic; it is not an LLM and does not claim unrestricted semantic understanding.
+- Android GLES3 is a partial primitive renderer. Texture-backed materials, supported interleaved mesh formats, WebGL2 parity, full scene parity and physical-device performance/thermal evidence remain open.
+
+Current feature maturity, quality gates, security checklist and defect-tracker protocol are in QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md. The ten-project reference comparison is in ENGINE_BENCHMARK_COMPARISON_TOP10.md.
+
+## 14. Extended domain workstream
+
+These are roadmap areas, not assertions that each subsystem is complete. Split work into testable vertical slices and reuse existing contracts rather than creating parallel systems.
+
+- **Authoring and prompt:** intent, semantic entities, constraints, schema compiler, prompt repair, game/character specification, provenance and deterministic replay.
+- **Engine foundation:** API contracts, entity lifecycle, scene graph, project graph, resource registry, plugin/capability model and deterministic scheduler.
+- **Simulation:** math, transforms, physics, collision, navigation, crowd, AI perception, behavior trees/FSM, combat, interaction and world simulation.
+- **Visual runtime:** 2D sprites/atlases, parallax, isometric projection, camera, 3D mesh/material/shader, animation/rig/skin, particles, VFX and render backends.
+- **Audiovisual:** BGM/SFX mixer, voice lifecycle, spatial audio, timeline/cinematics, subtitles and asset transcoding.
+- **Data and I/O:** project schema, save/load, compression, streaming, importer/exporter, cache, atomic writes, checksums and migration.
+- **Gameplay/content:** game screen, HUD, menus, quest, inventory, dialogue, story, progression, economy, multiplayer/session and accessibility.
+- **Delivery/operations:** packaging, signing, distribution, update/rollback, telemetry/privacy, admin/roles, editorial/content workflows, CI/CD and release governance.
+
+Every workstream needs an owner, source-of-truth path, public contract, bounded resource policy, tests, benchmark, compatibility notes and documented unsupported cases.
+
+## 15. Definition of done
+
+A task is complete only when:
+1. Scope and acceptance criteria are explicit.
+2. Existing implementation/dependencies are audited before adding a subsystem.
+3. Code, tests and documentation are updated together.
+4. Relevant unit, integration, fuzz/static/security and platform tests pass.
+5. Memory, CPU/GPU, queue, input and asset bounds are tested where relevant.
+6. No known critical/high security issue or data-integrity regression remains.
+7. CI evidence is linked to the exact commit.
+8. Remaining limitations and follow-up issues are recorded.
+9. PR review and required checks pass before merge.
+10. Mainline CI is rechecked after merge.
