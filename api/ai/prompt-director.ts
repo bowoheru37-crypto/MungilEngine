@@ -8,6 +8,7 @@ import {
   clampFiniteNumber,
   isPlainJsonObject,
   MAX_AI_CONCURRENCY,
+  isProductionApiTokenConfigured,
   SlidingWindowRateLimiter,
   verifyApiBearerToken,
 } from '../../src/engine/serverSafety';
@@ -48,6 +49,10 @@ export default async function handler(req: PromptRequest, res: ServerResponse): 
     return;
   }
 
+  if (!isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV)) {
+    sendJson(res, 503, { error: 'API authentication is not configured.' });
+    return;
+  }
   if (!verifyApiBearerToken(req.headers.authorization, process.env.MUNGIL_API_TOKEN)) {
     sendJson(res, 401, { error: 'Unauthorized: valid Bearer token required.' }, { 'WWW-Authenticate': 'Bearer realm="mungil-engine"' });
     return;
