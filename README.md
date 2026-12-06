@@ -137,3 +137,21 @@ The command validates archive paths/size bounds, GLB 2.0 structure, embedded res
 The Asset Workshop extension on feat/cross-engine-project-iso-analyzer builds on PR #133 and reuses its ZIP parser and selected-asset ZIP export. It adds bounded, read-only descriptors and dependency analysis for Godot, Unity and Unreal projects; suggested MungilEngine asset targets; ISO-9660 volume/directory inspection; and consent-gated export of selected ordinary ISO files into a bounded ZIP. It does not execute imported content, overwrite source projects, bypass copy protection, or reconstruct protected commercial ROMs.
 
 See [Cross-engine project and ISO analysis](docs/CROSS_ENGINE_PROJECT_AND_ISO_ANALYSIS.md). Exact-head source CI is now green: Node 22/24 each passed 197/197 unit tests, type-check, production build, repository security/static analysis, Dependency Review, all four CodeQL jobs, Android JVM/build/release APK and GLES3 API 36 instrumentation. The dependent PR is #137, stacked on Asset Workshop PR #133. Manual browser/WebView and physical-device acceptance remain required before release.
+
+
+## Repository audit correction — 6 December 2026
+
+Current GitHub `main` HEAD: `790362916304f409c8f5805d8c4cd4e29b73fcfc`. PR #132's Android Kotlin import correction and bounded KayKit GLB importer are already merged in this baseline.
+
+Current open PR set: #126, #127, #128, #129, #130, #131, #133, #135 and #137. PR #136 was closed as the older duplicate of #137. PR #137 is stacked on #133 and must not be merged before its dependency.
+
+Open tracked issues: #106 quality/release governance, #110 backend exposure and abuse controls, #113 canonical engine contracts, #114 typed language/IR, #121 MCP transport compatibility, #123 MCP tool-schema enforcement, and #134 cross-engine project/optical-media analysis.
+
+Security and integration cautions:
+- #130's source CI is green, but its PR body reports five high-severity CodeQL alerts not yet triaged. Do not treat a successful CodeQL workflow as proof that those alerts are resolved.
+- #126's process-local concurrency guard is not distributed quotas, WAF or DDoS protection. #127 still requires deployment/state-persistence smoke tests. #126, #127, #128, #129, #130 and #131 were opened against older main baselines and need current-main integration review.
+- #133's source CI is green; manual browser/WebView and physical low-memory acceptance remain required.
+- #137 source CI for implementation head `87cf6527c0de498d3be2fc22d6532069f66acf7d` passed Node 22/24 (197/197 tests each), TypeScript, production build, repository security/static analysis, Dependency Review, CodeQL Actions/C++/JavaScript-TypeScript/Java-Kotlin, Android JVM/debug/release APK and GLES3 API 36 instrumentation. Later commits on the branch update documentation only.
+- Vercel preview deployments reported the free daily deployment quota (>100 deployments/day). This blocks preview deployment evidence, not GitHub source CI.
+
+The main branch protection setting remains unchanged by explicit instruction. No deployment, physical-device soak, browser/WebView manual test, or production threat-model closure is implied by these source checks.
