@@ -8,7 +8,7 @@ export const ENGINE_GENERATION_LIMITS = Object.freeze({
   maxTargets: 8,
   maxArtifacts: 64,
   maxWarnings: 32,
-  maxModules: 4,
+  maxModules: 5,
   maxPlatforms: 8,
   maxListItems: 32,
   maxSerializedBytes: 64 * 1024,
@@ -25,7 +25,7 @@ export const ENGINE_GENERATION_LIMITS = Object.freeze({
 export const ENGINE_GENERATION_TARGETS = [
   'game_blueprint', 'character', 'sprite', 'image', 'glb', 'humanoid_model', 'hud_layout', 'audiovisual',
 ] as const;
-export const ENGINE_GENERATION_MODULES = ['ai', 'mechanics', 'logic', 'process'] as const;
+export const ENGINE_GENERATION_MODULES = ['ai', 'mechanics', 'logic', 'process', 'algorithms'] as const;
 
 export type EngineGenerationTarget = typeof ENGINE_GENERATION_TARGETS[number];
 export type EngineGenerationModule = typeof ENGINE_GENERATION_MODULES[number];
