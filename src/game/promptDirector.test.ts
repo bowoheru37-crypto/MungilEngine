@@ -10,7 +10,7 @@ import {
   type PromptDirectorPackage,
 } from '../engine/promptDirector';
 
-const validPackage = {
+const validPackage: PromptDirectorPackage = {
   title: 'Lantern Guardian',
   conceptSummary: 'A compact action adventure about restoring a chain of mountain shrines.',
   designPillars: ['Readable combat', 'Quiet exploration', 'Responsive controls'],
@@ -112,7 +112,7 @@ const validPackage = {
   ],
   assumptions: ['The first release targets Android phones and browser preview.'],
   openQuestions: ['Should dialogue use Indonesian only or support localization?'],
-} as const satisfies PromptDirectorPackage;
+};
 
 test('Muse Wonder prompt director contract exposes the requested model and strict JSON schema', () => {
   assert.equal(PROMPT_DIRECTOR_MODEL, 'muse-wonder-1.0');
