@@ -227,7 +227,7 @@ export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | nu
 
   const hasId = Object.prototype.hasOwnProperty.call(message, 'id');
   const rawId = message.id;
-  if (hasId && !(typeof rawId === 'string' || (typeof rawId === 'number' && Number.isFinite(rawId)))) {
+  if (hasId && !(typeof rawId === 'string' || (typeof rawId === 'number' && Number.isSafeInteger(rawId)))) {
     return jsonRpcError(null, -32600, 'Invalid Request');
   }
   const id = hasId ? rawId as string | number : null;
