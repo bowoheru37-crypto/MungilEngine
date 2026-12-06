@@ -16,6 +16,8 @@ test('joins an external HTTPS backend origin and preserves an optional base path
 test('allows explicit local HTTP backends but requires HTTPS for remote hosts', () => {
   assert.equal(resolveBackendUrl('/api/health', 'http://192.168.1.20:3000'), 'http://192.168.1.20:3000/api/health');
   assert.throws(() => resolveBackendUrl('/api/health', 'http://api.example.com'));
+  assert.throws(() => resolveBackendUrl('/api/health', 'http://169.254.169.254'));
+  assert.throws(() => resolveBackendUrl('/api/health', 'http://[fe80::1]'));
 });
 
 test('rejects non-HTTP protocols, credentials, query and fragment in the base URL', () => {
