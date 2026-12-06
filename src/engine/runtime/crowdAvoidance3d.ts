@@ -72,7 +72,7 @@ export function computeCrowdSteering3D(
   const candidates = population.filter((other) => {
     if (!finiteAgent(other)) throw new TypeError('Crowd population contains an invalid agent');
     return other.id !== agent.id;
-  }).sort((a, b) => a.id.localeCompare(b.id)).slice(0, maxNeighbors);
+  }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).slice(0, maxNeighbors);
 
   let separationX = 0;
   let separationZ = 0;
