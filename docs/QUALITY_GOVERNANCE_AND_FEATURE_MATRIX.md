@@ -34,7 +34,7 @@ Acceptance wording is “no known unresolved issue in the tested scope” when s
 - PR #109 merged: 4,000-code-point prompt boundary, bounded generation context, capped generation/session maps and regression tests.
 - PR #107 documentation PR was still open during this follow-up and its content is being carried into this consolidated documentation branch.
 - GitHub API reported main.protected=false. Required status checks and reviews were not enforced: P0 governance gap.
-- No open GitHub issues were returned during this audit. Do not manufacture defect counts.
+- Open tracking issues at the follow-up audit: #106 quality governance, #108 generation input/memory bounds (implemented by merged PR #109; close after final verification), and #110 backend exposure/abuse controls. PR #107 documentation consolidation remains open until superseded or merged.
 - Android GLES3 is a partial primitive renderer. Texture-backed materials, supported interleaved mesh layouts, WebGL2 parity, full scene parity and physical-device performance/thermal evidence remain open.
 - P9 is deterministic heuristic analysis plus explicit adapters, not a complete semantic/LLM compiler. Confidence-calibrated multilingual extraction, character/game design contracts, explainable repair, optional provider enrichment and backend request integration remain staged.
 
@@ -137,6 +137,7 @@ Legend: Implemented = code and test/CI evidence for stated scope; Partial = boun
 
 | Domain | Repository evidence | Maturity | Next acceptance gap |
 |---|---|---|---|
+| Bytecode/assembly | src/engine/bytecode.ts | Partial: legacy 16-bit VM, 32-bit register VM, MBIN2 v2, verifier and gas bounds | Typed source language, IR, native code generation and cross-backend conformance remain planned |
 | Prompt intelligence | src/engine/conceptIntelligence.ts, conceptAdapters.ts | Implemented, deterministic scope | Confidence calibration, multilingual corpus, repair, backend integration |
 | Game/character generator | Studio panels, multi-agent pipeline, GameSpec | Partial | End-to-end generated-project acceptance |
 | Humanoid 3D | humanoidGenerator.ts, GLB tooling | Partial | Anatomy, production rig/skin, retarget corpus, physical render QA |
