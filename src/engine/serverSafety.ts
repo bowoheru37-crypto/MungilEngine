@@ -135,3 +135,31 @@ export function createInFlightGate(maxInFlight: number): {
     activeCount: () => active,
   };
 }
+
+
+export const IMAGE_FORGE_EDIT_OPS = [
+  'palette_swap',
+  'recolor_tint',
+  'outline_boost',
+  'pixelate_crisp',
+  'brightness_contrast',
+  'flip_x',
+  'invert',
+] as const;
+
+export type ImageForgeEditOperation = (typeof IMAGE_FORGE_EDIT_OPS)[number];
+
+/** Validate untrusted image edit operations before they reach the pixel-processing engine. */
+export function isImageForgeEditOperation(value: unknown): value is ImageForgeEditOperation {
+  return typeof value === 'string' && (IMAGE_FORGE_EDIT_OPS as readonly string[]).includes(value);
+}
+
+/** Accept only short RGB/RRGGBB hex colors; reject malformed values instead of coercing them. */
+export function isValidImageTintHex(value: unknown): value is string {
+  return typeof value === 'string' && /^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value);
+}
+
+/** Shared finite range for image edit intensity; the engine applies operation-specific clamping. */
+export function isValidImageEditAmount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 3;
+}
