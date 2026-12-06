@@ -103,7 +103,7 @@ Intentionally unchanged by user instruction: GitHub `main` branch protection. St
 
 ## Latest repository audit — 6 December 2026
 
-Current `main` HEAD is `790362916304f409c8f5805d8c4cd4e29b73fcfc`. The Android Kotlin import regression was corrected by PR #132 and merged. Its exact PR-head checks (13 check runs) completed successfully, including Android JVM/build/instrumentation, Web Node 22/24, CodeQL language scans and Dependency Review. Post-merge `main` workflow completion remains a separate verification gate.
+Current `main` HEAD is `790362916304f409c8f5805d8c4cd4e29b73fcfc`. The Android Kotlin import regression was corrected by PR #132 and merged. Its exact PR-head checks (13 check runs) completed successfully, including Android JVM/build/instrumentation, Web Node 22/24, CodeQL language scans and Dependency Review. Post-merge `main` Web/Android workflows, CodeQL and Dependency Review were also verified successful.
 
 Open integration work: PR #130 production fail-closed API authentication (currently blocked by five new high-severity CodeQL alerts); PR #126 process-local pre-parse concurrency gates; PR #127 Vercel adapter; PR #128 bytecode parser bounds; PR #129 Unicode prompt bounds; PR #131 partial provider-neutral generation contracts. Rebase/synchronize and verify each exact head before considering merge. Vercel deployment checks are also subject to an external daily deployment quota; source CI and deployment verification are tracked separately.
 

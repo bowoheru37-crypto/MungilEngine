@@ -414,7 +414,7 @@ Do not mark any of these workstreams complete from PR creation or local importer
 
 ### Asset Workshop delivery slice
 
-Implemented on the isolated branch feat/asset-workshop-zip-3d-preview; pending exact-head CI and review before merge:
+Implemented on isolated branch feat/asset-workshop-zip-3d-preview; PR #133 is open and mergeable. Exact-head CI on 5f6bc110ea1f0fb2a4c337554b524c2e02ed8ba2 completed successfully:
 
 - Bounded ZIP parser for single-disk ZIP STORE/DEFLATE, central/local header consistency, optional data descriptors, CRC-32, UTF-8 names, path/collision/symlink/encryption/special-file checks and streamed bounded raw-DEFLATE expansion.
 - Device-aware archive budgets, no new ZIP runtime dependency, no filesystem extraction and no backend upload.
@@ -431,8 +431,10 @@ Implemented on the isolated branch feat/asset-workshop-zip-3d-preview; pending e
 - [x] Reject traversal, duplicate case-folded paths, symlinks/special files, encrypted/unsupported features and ZIP64.
 - [x] Check central/local metadata and CRC-32 before accepting extracted bytes.
 - [x] Keep import atomic in the UI; export only explicitly selected asset bytes.
-- [ ] Exact-head Web lint, unit tests and production build on the final PR head.
-- [ ] Final GitHub PR CodeQL and Dependency Review on the final PR head.
+- [x] Exact-head Web Node 22 and Node 24: each ran 186/186 unit tests, TypeScript type-check, Vite production build, repository security policy scan and cross-platform static analysis (0 errors, 0 warnings).
+- [x] Exact-head GitHub CodeQL: JavaScript/TypeScript, C++, Java/Kotlin and Actions all successful; aggregate CodeQL successful with zero annotations.
+- [x] Exact-head Android optimized APK build and GLES3 API 36 instrumentation successful.
+- [x] Exact-head Dependency Review successful.
 - [ ] Browser/WebView smoke test for GLB, image/audio preview, context loss and archive round-trip.
 - [ ] Physical low-memory Android thermal/FPS and allocation profiling.
 - [ ] Native Android asset-pack intake and runtime parity.
