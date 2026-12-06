@@ -1,0 +1,51 @@
+# Vercel backend deployment and provider switching
+
+## Architecture
+
+The Express application is the single route implementation for local and hosted modes.
+
+- Local development starts the Express/Vite server through `server.ts`.
+- Vercel imports the exported `createApp({ serveFrontend: false })` factory through `api/[...path].ts`; importing the module does not start a second listener.
+- `/api/*` is handled by the Vercel catch-all function.
+- `/v1/*` is rewritten to `/api/v1/*` and normalized back to the existing Express `/v1/*` route.
+- Vercel Functions are pinned to Singapore (`sin1`) and capped at 30 seconds in `vercel.json`.
+- The API keeps the same server-side Bearer-token enforcement, bounded body parsing, per-instance rate limits, concurrency gates and MCP request validation as local hosting.
+
+## Environment configuration
+
+| Variable | Scope | Purpose |
+| --- | --- | --- |
+| `MUNGIL_API_TOKEN` | Server only | Required in production; use a random 32–512-byte token. Never expose it to browser code. |
+| `PUBLIC_APP_ORIGIN` | Server only | Canonical frontend origin, scheme + host only. |
+| `MCP_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact additional browser origins allowed to call MCP. |
+| `MODEL_API_KEY`, `GEMINI_API_KEY`, etc. | Server only | Provider credentials. Keep all provider keys out of `VITE_*`. |
+| `VITE_BACKEND_URL` | Public build-time config | Optional backend base URL. Empty means same-origin API paths. |
+
+Vercel's trusted deployment URL variables are added to the MCP origin allow-list. The server does not infer trust from incoming `Host` or forwarded-host headers. Use exact origins, not wildcard origins.
+
+## Backend switching
+
+The shared URL resolver is `src/engine/backendConfig.ts`.
+
+- **Default Vercel mode:** leave `VITE_BACKEND_URL` empty; calls use same-origin relative paths.
+- **External backend:** set `VITE_BACKEND_URL` to an absolute HTTPS base URL, for example `https://api.example.com/mungil`.
+- **Local development:** HTTP is accepted only for loopback/private-network hosts.
+- **Return to same-origin:** clear `VITE_BACKEND_URL` and rebuild/redeploy.
+
+The resolver rejects URL credentials, query/fragment in the base URL, unsafe schemes, path traversal, encoded separators and remote HTTP. The adapter is currently used by Generator Studio's image/generation requests and the Guide panel; new browser backend calls should use `backendFetch` rather than hard-coded `fetch('/api/...')`.
+
+An external backend must implement the same route contracts and configure its own exact CORS/Origin allow-list and production authentication. Public frontend configuration is not a place for secrets.
+
+## Production controls and limitations
+
+Repository configuration is not proof that a deployment is production-ready. Configure and verify the following in the hosting project:
+
+- Enable edge/WAF rules and distributed rate limiting for `/api/*` and `/v1/*`.
+- Keep Preview credentials separate from Production credentials and enable Preview Deployment Protection.
+- Set provider quotas/spend alerts and monitor 429/503/504, latency, memory and function duration.
+- Run authenticated smoke tests against the deployed preview and production origins after environment changes.
+- Verify custom-domain TLS and exact allowed origins.
+
+The in-process rate-limit stores and concurrency guards are per serverless instance. They do not provide distributed quotas or volumetric DDoS protection. Some generation/image/session state is process-local and may not survive a cold start or be shared across instances; durable shared storage is required before relying on cross-instance read-after-write behavior.
+
+Do not claim deployment success from source CI alone. A real deployment smoke test requires available Vercel build quota, correct server-side environment variables and verified project settings.
