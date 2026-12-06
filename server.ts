@@ -176,7 +176,6 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     res.json({
       ok: true,
       engine: 'Mungil Engine V7',
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       timestamp: new Date().toISOString(),
     });
   });
