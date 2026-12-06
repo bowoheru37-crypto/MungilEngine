@@ -1,0 +1,45 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { getAiProviderRegistry, isAiTask, getConfiguredProvidersForTask } from '../../src/engine/aiProviderRegistry';
+import { verifyApiBearerToken } from '../../src/engine/serverSafety';
+
+type ProviderRequest = IncomingMessage & { method?: string; query?: Record<string, unknown> };
+
+function sendJson(res: ServerResponse, status: number, value: unknown): void {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.end(JSON.stringify(value));
+}
+
+/** Reports configured provider metadata only. Never returns credentials or guessed live quota. */
+export default function handler(req: ProviderRequest, res: ServerResponse): void {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    sendJson(res, 405, { error: 'Method Not Allowed' });
+    return;
+  }
+  if (!verifyApiBearerToken(req.headers.authorization, process.env.MUNGIL_API_TOKEN)) {
+    sendJson(res, 401, { error: 'Unauthorized: valid Bearer token required.' });
+    return;
+  }
+
+  const taskRaw = typeof req.query?.task === 'string' ? req.query.task : '';
+  if (taskRaw && !isAiTask(taskRaw)) {
+    sendJson(res, 400, { error: 'Unsupported task. Use text, coding, vision, image-generation, speech-to-text, text-to-speech or realtime-audio.' });
+    return;
+  }
+
+  const providers = getAiProviderRegistry();
+  const configuredForTask = taskRaw ? getConfiguredProvidersForTask(taskRaw) : [];
+  sendJson(res, 200, {
+    ok: true,
+    registryVersion: 1,
+    task: taskRaw || null,
+    providers,
+    configuredForTask: configuredForTask.map((provider) => provider.id),
+    quotaStatus: 'not-probed',
+    note: 'Configured means a server-side credential is present. Live quota and model availability must be checked with the upstream provider.',
+  });
+}
