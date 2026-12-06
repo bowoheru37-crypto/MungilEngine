@@ -41,6 +41,9 @@ test('reports invalid coordinates and blocked endpoints without throwing', () =>
   const grid = makeGrid();
   assert.equal(grid.findPath(Number.NaN, 0, 2, 2).status, 'invalid');
   assert.equal(grid.findPath(-1, 2, 2, 2).status, 'invalid');
+  assert.equal(grid.findPath(0.5, 0.5, 2.5, 2.5, { maxExpandedNodes: 0 }).status, 'invalid');
+  assert.equal(grid.findPath(0.5, 0.5, 2.5, 2.5, { maxExpandedNodes: Number.NaN }).status, 'invalid');
+  assert.equal(grid.worldToCell(20.5, 2), null);
   grid.setWalkable(2, 2, false);
   assert.equal(grid.findPath(0.5, 0.5, 2.5, 2.5).status, 'unreachable');
 });
