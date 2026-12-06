@@ -201,4 +201,38 @@ class NpcLocalAi3DTest {
             NpcMemory3D(0)
         }
     }
+
+    @Test fun loyalCompanionFollowsPlayerOutsideItsComfortRadius() {
+        val companion = NpcAgent3D(NpcProfile3D(
+            id = "luma", displayName = "Luma", role = "companion",
+            personality = NpcPersonality3D(loyalty = 100, aggression = 0),
+            traits = setOf(NpcTrait3D.MEDIC, NpcTrait3D.LOYAL, NpcTrait3D.PACIFIST),
+            goals = setOf(NpcGoal3D.PROTECT, NpcGoal3D.SERVE)
+        ))
+        val intent = companion.decide(
+            NpcPerception3D(selfEntity = 10, playerEntity = 0, playerDistance = 8f),
+            0, true
+        )
+        assertEquals(NpcAction3D.FOLLOW, intent?.action)
+        assertEquals(0, intent?.targetEntity)
+    }
+
+    @Test fun medicCompanionPrioritizesLowHealthAllyOverCombat() {
+        val companion = NpcAgent3D(NpcProfile3D(
+            id = "luma", displayName = "Luma", role = "companion",
+            personality = NpcPersonality3D(loyalty = 100, aggression = 0),
+            traits = setOf(NpcTrait3D.MEDIC, NpcTrait3D.LOYAL, NpcTrait3D.PACIFIST),
+            goals = setOf(NpcGoal3D.PROTECT, NpcGoal3D.SERVE)
+        ))
+        val intent = companion.decide(
+            NpcPerception3D(
+                selfEntity = 10, playerEntity = 0, playerDistance = 2f,
+                allyEntity = 0, allyHealthPercent = 25,
+                enemyEntity = 7, enemyDistance = 2f, enemyThreat = 90,
+                isInCombat = true
+            ), 0, true
+        )
+        assertEquals(NpcAction3D.HELP, intent?.action)
+        assertEquals(0, intent?.targetEntity)
+    }
 }
