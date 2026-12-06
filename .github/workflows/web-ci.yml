@@ -25,7 +25,6 @@ on:
       - "app/**"
       - "portable-core/**"
       - "gradle/**"
-      - "scripts/**"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.json"
