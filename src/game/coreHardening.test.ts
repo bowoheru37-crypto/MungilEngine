@@ -472,7 +472,7 @@ test('MPAK7 encoder enforces the UTF-8 input budget before allocating buffers', 
 
 
 test('legacy 16-bit bytecode golden fixture remains stable and executable', () => {
-  const compiled = compileBytecode('SET 10\\nADD 5\\nSAY 1\\nEND');
+  const compiled = compileBytecode('SET 10\nADD 5\nSAY 1\nEND');
   assert.deepEqual(compiled.errors, []);
   assert.deepEqual(compiled.instructions, [0x100a, 0x2005, 0x4001, 0xf000]);
   const result = runBytecodeVm(compiled.instructions);
@@ -485,7 +485,7 @@ test('legacy 16-bit bytecode golden fixture remains stable and executable', () =
 });
 
 test('MBIN2 v2 golden bytes decode and disassemble/reassemble without drift', () => {
-  const source = 'LOADI R0, #7\\nADD R1, R0, R0\\nEMIT R1\\nHALT';
+  const source = 'LOADI R0, #7\nADD R1, R0, R0\nEMIT R1\nHALT';
   const compiled = compileAssembly(source);
   assert.deepEqual(compiled.errors, []);
   assert.deepEqual(Array.from(compiled.instructions), [0x01000007, 0x03010000, 0x0e010000, 0x0f000000]);
