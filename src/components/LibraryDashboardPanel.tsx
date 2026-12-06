@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AudioLines, Box, CheckCircle2, Clock3, Folder, FolderPlus, Gamepad2, Image,
-  Layers3, Music2, Package, Plus, Search, Sparkles, Wand2, Zap,
+  AudioLines, Box, CheckCircle2, Clock3, Folder, Gamepad2, Image,
+  Layers3, Music2, Package, Plus, Search, Sparkles, Wand2,
 } from 'lucide-react';
 import {
   createProjectDocument,
