@@ -162,3 +162,18 @@ test('ISO extraction rejects unselected, excessive, duplicate and unsupported ex
   cancelled.abort();
   await assert.rejects(extractIso9660Files(blob, report, ['README.TXT'], {}, cancelled.signal), /ISO9660_EXTRACTION_CANCELLED/);
 });
+
+
+test('project analyzer validates malformed file records before sorting or decoding', async () => {
+  await assert.rejects(
+    analyzeGameProject([{ path: undefined, bytes: new Uint8Array([1]), crc32: 0 } as unknown as ZipAssetFile]),
+    /PROJECT_INPUT_INVALID/
+  );
+});
+
+test('ISO directory and file extents cannot point into volume descriptor sectors', async () => {
+  const malformed = new Uint8Array(await makeIso().arrayBuffer());
+  const pvd = new DataView(malformed.buffer, 16 * 2048, 2048);
+  writeBoth32(pvd, 156 + 2, 17);
+  await assert.rejects(analyzeIso9660(new Blob([malformed])), /ISO9660_DIRECTORY_OVERLAPS_VOLUME_DESCRIPTORS/);
+});
