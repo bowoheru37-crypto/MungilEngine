@@ -44,3 +44,21 @@ test('router skips malformed provider output and tries the next provider', async
   );
   assert.equal(result?.provider, 'openrouter');
 });
+
+test('router uses Cloudflare only when both account ID and token are configured', async () => {
+  let calledUrl = '';
+  const fetchMock: typeof fetch = async (input) => {
+    calledUrl = String(input);
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '{"cloudflare":true}' } }],
+    }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'test' },
+    (text) => text.includes('"cloudflare":true'),
+    { CLOUDFLARE_API_TOKEN: 'cf-token', CLOUDFLARE_ACCOUNT_ID: 'cf-account' },
+    fetchMock,
+  );
+  assert.equal(result?.provider, 'cloudflare-workers-ai');
+  assert.match(calledUrl, /accounts\/cf-account\/ai\/v1\/chat\/completions/);
+});
