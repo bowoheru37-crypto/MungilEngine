@@ -45,7 +45,7 @@ function geminiText(payload: unknown): string {
 }
 
 function buildAttempts(input: unknown, env: Record<string, string | undefined>): ProviderAttempt[] {
-  const serialized = JSON.stringify(input);
+  const serialized = JSON.stringify(input) ?? 'null';
   const attempts: ProviderAttempt[] = [];
   const metaKey = env.MODEL_API_KEY?.trim() || env.mungil_production_meta?.trim();
   if (metaKey) {
@@ -108,6 +108,29 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
     });
   }
 
+  const cloudflareToken = env.CLOUDFLARE_API_TOKEN?.trim();
+  const cloudflareAccount = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  if (cloudflareToken && cloudflareAccount) {
+    const model = env.CLOUDFLARE_TEXT_MODEL?.trim() || '@cf/meta/llama-3.1-8b-instruct';
+    attempts.push({
+      provider: 'cloudflare-workers-ai',
+      model,
+      url: 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(cloudflareAccount) + '/ai/v1/chat/completions',
+      apiKey: cloudflareToken,
+      buildBody: () => ({
+        model,
+        temperature: 0.6,
+        max_tokens: 6500,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+          { role: 'user', content: serialized },
+        ],
+      }),
+      readText: openAiText,
+    });
+  }
+
   const openRouterKey = env.OPENROUTER_API_KEY?.trim();
   if (openRouterKey) {
     const model = env.OPENROUTER_FREE_MODEL?.trim() || 'openrouter/free';
@@ -129,7 +152,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
       readText: openAiText,
     });
   }
-  const priority: Record<string, number> = { 'google-gemini': 10, groq: 20, openrouter: 40, 'meta-model-api': 50 };
+  const priority: Record<string, number> = { 'google-gemini': 10, groq: 20, 'cloudflare-workers-ai': 30, openrouter: 40, 'meta-model-api': 50 };
   return attempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
 }
 
