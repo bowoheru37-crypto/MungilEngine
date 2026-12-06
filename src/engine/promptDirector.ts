@@ -1,10 +1,10 @@
 /**
  * Structured Meta Model API game-prompt director contract.
  *
- * Muse Spark creates a production brief; Mungil's local analyzers, asset
+ * Muse Wonder creates a production brief; Mungil's local analyzers, asset
  * pipeline and QA remain authoritative for engine compatibility and budgets.
  */
-export const PROMPT_DIRECTOR_MODEL = 'muse-spark-1.3';
+export const PROMPT_DIRECTOR_MODEL = 'muse-wonder-1.0';
 export const MAX_PROMPT_DIRECTOR_PROMPT_CHARS = 4_000;
 export const MAX_PROMPT_DIRECTOR_BRIEF_CHARS = 3_800;
 
