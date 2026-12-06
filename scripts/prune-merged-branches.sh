@@ -61,6 +61,21 @@ printf 'merged branch candidates: %s\n' "$COUNT"
 while IFS= read -r branch; do
   [[ -z "$branch" ]] && continue
   if [[ "$DELETE" -eq 1 ]]; then
+    # Refresh both refs and the open-PR guard immediately before deletion.
+    if ! git fetch --quiet "$REMOTE" "+refs/heads/main:$MAIN_REF" \
+      "+refs/heads/$branch:$branch_ref"; then
+      echo "Could not refresh $branch; skipping." >&2
+      continue
+    fi
+    OPEN_PR_REFS="$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .head.ref, .base.ref' | sort -u)"
+    if grep -Fxq -- "$branch" <<<"$OPEN_PR_REFS"; then
+      echo "Open PR now references $branch; skipping." >&2
+      continue
+    fi
+    if ! git merge-base --is-ancestor "$branch_ref" "$MAIN_REF"; then
+      echo "$branch is no longer an ancestor of main; skipping." >&2
+      continue
+    fi
     printf 'DELETE %s\n' "$branch"
     if ! git push "$REMOTE" --delete "$branch"; then
       echo "Could not delete $branch; continuing." >&2
