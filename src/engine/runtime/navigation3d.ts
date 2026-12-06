@@ -210,8 +210,13 @@ export class GridNavigation3D {
         if (tentative + 1e-9 >= gScore[next]!) continue;
         parent[next] = current;
         gScore[next] = tentative;
-        fScore[next] = tentative + heuristic(next);
+        const nextH = heuristic(next);
+        fScore[next] = tentative + nextH;
         open.pushOrDecrease(next);
+        if (nextH < bestH || (nextH === bestH && tentative < gScore[best]!)) {
+          best = next;
+          bestH = nextH;
+        }
       }
     }
 
