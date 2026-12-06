@@ -369,3 +369,40 @@ The live issue tracker remains authoritative: #106 quality governance, #110 back
 4. Continue issue #123 MCP schema fuzz/catalog parity and #121 protocol conformance.
 5. Continue issue #113 contracts and #114 typed-language semantics without introducing new canonical implementations.
 6. Validate the Asset Workshop PR with exact-head CI, then browser/WebView and physical low-memory Android profiling.
+
+
+## 15. Cross-engine / ISO delivery checklist — dependent branch
+
+| Status | Workstream | Evidence / remaining gate |
+|---|---|---|
+| DONE (implementation + CI) | Godot/Unity/Unreal project descriptor and dependency analyzer | New projectAnalyzer.ts; bounded descriptor/text reads, project inventory, scene candidates, references and missing-reference report. Exact-head Node 22/24 each passed 197/197 tests, type-check, production build and repository security/static analysis. |
+| DONE (implementation + CI) | ISO-9660 metadata analyzer | Reads ECMA-119 PVD/descriptors and bounded directory records/extent metadata; checks descriptor termination, dual-endian values, block size, duplicate paths and range boundaries. Exact-head test/type-check/build/security CI passed. |
+| DONE (implementation + CI) | Consent-gated ISO selected-file export | Extracts only selected ordinary file extents to a bounded ZIP using existing createZipArchive; ownership/authorization confirmation, path validation and device-aware limits in UI; no protected-media reconstruction. Exact-head CI passed. |
+| PARTIAL | Reversible game-project import mapping | Asset category/target suggestions and dependency reports are exposed; no destination project writes or full scene serialization/import adapter yet. |
+| PARTIAL | Console optical media / ROM compatibility | ISO-9660 metadata and normal extents only. Joliet/Rock Ridge/UDF, multi-extent and console-specific/protected formats remain unsupported/opaque. |
+| DONE | Feature branch source CI | Exact-head Node 22/24 each passed 197/197 tests, type-check, production build, security policy scan and cross-platform static analysis; Dependency Review and all four CodeQL language/workflow jobs passed; Android JVM, debug/release APK and GLES3 API 36 instrumentation passed. |
+| BLOCKED BY DEPENDENCY | Merge to main | Depends on Asset Workshop PR #133 and its required manual acceptance; PR #137 is the dependent feature PR based on #133. |
+
+Creator-authorship invariant: analysis and mappings are read-only proposals; never replace prompts, scene/level/map design, hierarchy, transforms, material assignments, animation IDs, inputs, physics, lighting, audio or gameplay rules without an explicit review/confirmation step. Imported executable/script/plugin content is not executed.
+
+
+## 16. Current repository audit and dependency gates — 6 December 2026
+
+Verified main HEAD: `790362916304f409c8f5805d8c4cd4e29b73fcfc`. PR #132 is merged. PR #136 is closed as a duplicate. PR #137 is the dependent cross-engine/ISO feature PR stacked on #133.
+
+| PR | Scope | Current status |
+|---|---|---|
+| #126 | Process-local pre-parse concurrency | PARTIAL — not cluster-wide protection; stale base |
+| #127 | Vercel adapter/provider switching | PARTIAL — deployment smoke/state persistence/edge controls unverified; stale base |
+| #128 | Audio bytecode input bounds | PARTIAL — hardware audio validation and base sync pending |
+| #129 | Unicode prompt boundary | NEEDS VERIFICATION — synchronize and rerun against current main |
+| #130 | Production fail-closed API token | BLOCKED — five high-severity CodeQL alerts from PR report have not been triaged |
+| #131 | Provider-neutral generation descriptors | PARTIAL — contract boundary only; stale base |
+| #133 | ZIP import/export, GLB 3D preview, image/audio preview | SOURCE CI PASS — browser/WebView and physical low-memory acceptance remain |
+| #137 | Godot/Unity/Unreal and ISO-9660 analyzer | SOURCE CI PASS — stacked on #133; manual acceptance remains |
+
+For PR #137 implementation commit `87cf6527c0de498d3be2fc22d6532069f66acf7d`, Node 22/24 each passed 197/197 tests, TypeScript, production build, repository security/static analysis, Dependency Review, CodeQL Actions/C++, CodeQL JavaScript/TypeScript, CodeQL Java/Kotlin, Android JVM/debug/release APK and GLES3 API 36 instrumentation. Documentation-only commits were added after that validated implementation commit.
+
+Open issues: #106 quality governance; #110 backend protection; #113 canonical contracts; #114 typed language/IR; #121 MCP transport; #123 MCP tool schema/dispatch; #134 cross-engine project and optical-media analysis.
+
+Release gates still open: triage #130 alerts; current-main rebase/checks for stale PRs; PR #133 manual browser/WebView/physical-device acceptance; PR #137 scene/project import compatibility, golden fixtures, ISO format coverage and device memory profiling. Vercel preview deployment quota failures are separate from source CI. Main branch protection has not been changed.
