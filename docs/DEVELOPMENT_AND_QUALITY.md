@@ -1,0 +1,121 @@
+# Development, Verification and Quality
+
+## 1. Toolchains
+
+### Web / TypeScript
+
+Use the lockfile-selected Node toolchain and install dependencies reproducibly.
+
+    npm ci
+    npm test
+    npm run lint
+    npm run build
+
+Asset optimization and source/security checks:
+
+    npm run assets:optimize
+    bash scripts/run-security-scan.sh
+    bash scripts/run-static-analysis.sh
+
+### Android
+
+Current documented toolchain:
+
+| Component | Version |
+|---|---:|
+| Gradle | 9.9.3 (pinned in CI) |
+| Android Gradle Plugin | 9.1.1 |
+| Kotlin Gradle Plugin | 2.2.21 |
+| JDK | 17 |
+| Android compile/target SDK | 36 |
+| Android minimum SDK | 24 |
+
+The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle distribution. Required tasks:
+
+    gradle :app:testDebugUnitTest --no-daemon
+    gradle :app:assembleDebug --no-daemon
+    gradle :app:assembleRelease --no-daemon
+    gradle :app:connectedDebugAndroidTest --no-daemon
+
+API 36 emulator instrumentation verifies the documented GLES3 EGL/indexed-draw and lifecycle slice. A green emulator job does not replace a physical low-memory Android run.
+
+### Portable C99
+
+Portable Core CI builds with GCC and Clang, warnings enabled, plus AddressSanitizer/UndefinedBehaviorSanitizer and native tests. A local native build uses CMake:
+
+    cmake -S portable-core -B portable-core/build -DCMAKE_BUILD_TYPE=Debug
+    cmake --build portable-core/build --parallel
+    ctest --test-dir portable-core/build --output-on-failure
+
+### WebAssembly
+
+Activate an Emscripten SDK and use the portable-core CMake target:
+
+    emcmake cmake -S portable-core -B portable-core/build-wasm -DMUNGIL_BUILD_TESTS=OFF -DMUNGIL_BUILD_WASM=ON -DCMAKE_BUILD_TYPE=Release
+    cmake --build portable-core/build-wasm --parallel
+
+The output is the narrow portable-core module and JavaScript facade described in the WASM component README. This does not compile the entire Android or TypeScript engine to WASM.
+
+## 2. Continuous integration
+
+The maintained workflows are:
+
+- .github/workflows/web-ci.yml
+- .github/workflows/android-ci.yml
+- .github/workflows/portable-core-ci.yml
+
+CI is evidence for the tasks it actually executes. It does not prove all browser/WebView behaviors, physical-device stability, production deployment or feature parity. A PR head and the post-merge main commit require separate verification.
+
+## 3. Required test classes
+
+| Layer | Required evidence |
+|---|---|
+| Contracts and schemas | Type checking, runtime schema tests, unknown-field and wrong-type rejection |
+| Binary formats | Golden fixtures, exact length/checksum, migration, corruption and atomic-failure tests |
+| Algorithms | Boundary/property tests, deterministic replay and differential oracle checks |
+| Untrusted input | Fuzzing, path/size/depth limits, malformed archives and parser-negative tests |
+| Lifecycle | Repeated start/stop, cancellation, pause/resume, process restart, context loss and idempotent release |
+| Platform | Android JVM + emulator instrumentation, browser automation, native GCC/Clang |
+| Release | Reproducible build, dependency/license review, artifact checksums, rollback notes and signed provenance |
+
+The C99 fuzz coverage includes world-save deserialization and RLE. That is not exhaustive coverage of project JSON, ZIPs, GLB, Android SAF, scripts or all importers; add dedicated targets when those parsers change.
+
+## 4. Security boundaries
+
+- Set exact MCP browser origins using MCP_ALLOWED_ORIGINS; never use wildcard or trust Host/X-Forwarded-Host headers.
+- Configure MUNGIL_API_TOKEN for deployments exposed beyond localhost. The documented token guard is optional-by-configuration; production policy must ensure it is set or add an edge identity boundary. Origin checking is not authentication.
+- Keep provider secrets server-side. Never embed tokens, API keys, signing credentials or model secrets in APK, browser bundles, logs or exported projects.
+- Validate auth/origin/content type and input sizes before expensive parsing. Use request-specific byte caps, rate/concurrency limits, timeouts and retry budgets.
+- Process-local limits do not stop distributed floods. Production deployments still need gateway/WAF/DDoS protection, distributed limits, identity, spend controls and operational alerts.
+- Validate URL scheme/origin, deny unsafe redirects, prevent SSRF/localhost abuse and use least-privilege network access.
+- Treat HTML/SVG, ZIPs, project formats, model output and generated code as hostile data. Sanitize or reject active content; do not execute imported scripts.
+- Android cleartext permissions are platform-level policy; provider URL checks are still mandatory. Prefer HTTPS and narrow debug loopback exceptions.
+- Keep actions pinned and least-privilege; review dependency provenance, CodeQL alerts, lockfiles and licenses.
+
+## 5. Performance and reliability evidence
+
+Record before/after under the same workload, build and device. At minimum record:
+
+- cold/warm startup;
+- frame-time p50/p95/p99 and dropped-frame ratio;
+- input-to-frame latency;
+- Java, native, GPU/texture and audio memory, peak and steady;
+- CPU/GPU utilization and thermal state;
+- asset compressed/decompressed bytes, peak decode memory and decode duration;
+- audio underruns, start/stop timing and resource-release correctness;
+- crash/ANR counts, soak duration and lifecycle cycles;
+- APK/AAB/Web bundle size and checksums;
+- inference latency, context/output caps, cancellation and provider request cost.
+
+No estimated target may be reported as a measured result. Do not claim “zero NPE/OOM/ANR/leak/lag/vulnerability”; state tested scope and known residual risk.
+
+## 6. Release acceptance
+
+1. Required exact-head source, test, build, security and dependency checks pass.
+2. Review is complete; no unresolved critical/high finding remains without a documented security decision.
+3. Import, save and schema compatibility tests pass; malformed input leaves live data unchanged.
+4. Lifecycle and cleanup tests pass for all newly owned resources.
+5. Target browser/Android/device matrix is run and unsupported features are disclosed.
+6. Physical low-memory device soak covers FPS/frame pacing, memory, audio, thermal state, ANR and recovery.
+7. Release artifacts have checksums, provenance, license/dependency inventory and rollback path.
+8. Post-merge mainline CI passes. External Vercel quota errors are deployment blockers, not proof of success or source-code failure.
