@@ -249,9 +249,6 @@ export class SlidingWindowRateLimiter {
         }
       }
       bucket = { timestamps: [], lastSeenMs: now };
-    } else {
-      // Refresh insertion order for LRU behavior
-      this.buckets.delete(key);
     }
 
     // Evict timestamps outside sliding window
@@ -262,9 +259,6 @@ export class SlidingWindowRateLimiter {
     if (firstValidIdx > 0) {
       bucket.timestamps.splice(0, firstValidIdx);
     }
-
-    bucket.lastSeenMs = now;
-    this.buckets.set(key, bucket);
 
     if (bucket.timestamps.length >= this.maxRequests) {
       const oldestTs = bucket.timestamps[0] ?? now;
@@ -280,6 +274,10 @@ export class SlidingWindowRateLimiter {
     }
 
     bucket.timestamps.push(now);
+    bucket.lastSeenMs = now;
+    // Refresh insertion order only after a request is admitted.
+    if (this.buckets.has(key)) this.buckets.delete(key);
+    this.buckets.set(key, bucket);
     const remaining = Math.max(0, this.maxRequests - bucket.timestamps.length);
     const oldestTs = bucket.timestamps[0] ?? now;
     const resetAfterSec = Math.max(1, Math.ceil((this.windowMs - (now - oldestTs)) / 1000));
