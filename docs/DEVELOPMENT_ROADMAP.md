@@ -402,3 +402,31 @@ Current GitHub baseline: `main` HEAD `95a44251b8776a93cd785d41fcedaf2a798b90a9`.
 - Main branch protection remains unchanged by instruction and is still disabled; do not mark the release-governance gate complete.
 
 Do not mark any of these workstreams complete from PR creation or local importer tests alone. Require exact-head CI, integration evidence and platform-specific validation.
+
+
+## Repository audit correction — 6 December 2026
+
+Current GitHub main HEAD: 790362916304f409c8f5805d8c4cd4e29b73fcfc. This supersedes the earlier 95a4425... status snapshot above. PR #132's Android Kotlin import fixes and bounded KayKit GLB importer are merged in this HEAD; the former missing-import CI regression is no longer an open mainline defect.
+
+### Current open integration set
+
+- PR #126: process-local pre-parse concurrency gates. Defense-in-depth only; not distributed quotas, WAF or DDoS protection. Branch base predates current main and needs synchronization.
+- PR #127: Vercel serverless adapter/provider switching. Source CI is green; deployment, persistent state behavior, edge rate limiting and production smoke remain unverified. Branch base predates current main.
+- PR #128: bounded audio bytecode parser inputs and sample-rate validation. Android/device audio behavior remains unverified.
+- PR #129: Unicode code-point prompt boundary handling.
+- PR #130: production fail-closed server token requirement. CI/CodeQL/Dependency Review jobs reported green; review and verify the five high-severity findings mentioned by the Asset Workshop PR audit text before release. Do not expose the token through VITE_*.
+- PR #131: partial provider-neutral generation contract. It is a descriptor boundary, not a completed provider execution pipeline. Branch base predates current main.
+- PR #133: Asset Workshop ZIP import/export and GLB/image/audio preview. Exact-head Web/Android workflow and reported CodeQL/Dependency Review checks are green; manual browser/WebView and low-memory device acceptance remain open.
+
+Open issues: #106 quality governance, #110 backend threat model, #113 canonical contracts, #114 typed language/IR, #121 MCP transport compatibility, #123 MCP schema/dispatch and #134 cross-engine project/optical-media analysis.
+
+### Dependency-safe next actions
+
+1. Rebase/retarget stale PRs #126, #127 and #131 to current main; resolve conflicts and rerun all exact-head CI.
+2. Verify CodeQL alert details for #130 and deployment token injection before production readiness claims.
+3. Complete PR #133 manual acceptance before merge.
+4. Integrate independent #128/#129 changes after current-main compatibility checks.
+5. Continue issue #113/#114 using existing canonical contracts, .mg compiler, Typed IR, MBIN2 assembler and VM; do not duplicate those systems.
+6. Implement issue #134 as read-only bounded format adapters over Asset Workshop; preserve provenance and user-authored scene/gameplay intent.
+
+No merge or release completion is implied by green CI alone. Main branch protection remains unchanged by instruction.
