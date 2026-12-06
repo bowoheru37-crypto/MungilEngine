@@ -96,12 +96,12 @@ Acceptance wording is “no known unresolved issue in the tested scope” when s
 ### P6 — AI and prompt/generator intelligence
 - [x] P9.1 deterministic prompt analysis merged (#104).
 - [x] P9.2 versioned explicit generation adapters merged (#105).
-- [ ] P9.3 character identity, anatomy, rig, skinning and animation specification.
+- [x] P9.3.0 provider-neutral generation request contract, explicit target/module selection, bounded validation and static system-prompt compiler foundation (partial; no backend completion claim).\n- [ ] P9.3 character identity, anatomy, rig, skinning and animation specification.
 - [ ] P9.4 game design/worldbuilding contracts: core loop, genre, progression, levels, quests, economy and narrative.
 - [ ] P9.5 dependency graph, ambiguity resolution and explainable prompt repair.
 - [ ] P9.6 provider-neutral optional LLM enrichment with offline fallback, timeout, cancellation and schema validation.
 - [ ] P9.7 backend asset-request integration after API compatibility tests.
-- [ ] P9.8 golden prompt corpus, regression benchmark, quality calibration and provenance.
+- [ ] P9.8 golden prompt corpus, regression benchmark, quality calibration and provenance.\n\nP9.3.0 implementation: `src/engine/generationContracts.ts`, `src/engine/conceptAdapters.ts`, and `src/game/generationContracts.test.ts`. The contract carries prompt checksum/truncation, deterministic seed, explicit outputs (game blueprint, character, sprite, image, GLB, humanoid, HUD and audiovisual), explicit modules (AI/mechanics/logic/process), and bounded constraints. Its static system policy keeps user prompt content in a separate JSON payload. Backend response validation, provider execution, cancellation and per-target integration remain open.
 - [ ] Guard prompt injection, unsafe generated code, untrusted URLs, path traversal and provider output abuse.
 
 ### P7 — I/O, persistence, packaging and distribution
