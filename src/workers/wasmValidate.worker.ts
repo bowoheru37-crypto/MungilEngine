@@ -4,7 +4,7 @@ import {
   MAX_WASM_MODULE_BYTES,
 } from '../engine/wasm/moduleInspector';
 
-interface CompileRequest {
+interface ValidationRequest {
   buffer: ArrayBuffer;
 }
 
@@ -13,7 +13,7 @@ function safeErrorMessage(error: unknown): string {
   return 'WASM_VALIDATION_FAILED';
 }
 
-self.addEventListener('message', (event: MessageEvent<CompileRequest>) => {
+self.addEventListener('message', (event: MessageEvent<ValidationRequest>) => {
   try {
     if (!event.data || !(event.data.buffer instanceof ArrayBuffer)) {
       self.postMessage({ ok: false, error: 'WASM_WORKER_INPUT_INVALID' });
