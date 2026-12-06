@@ -89,8 +89,18 @@ export const MCP_TOOL_CATALOG: readonly McpToolSpec[] = [
 ];
 
 const MAX_TOOL_ARGUMENT_BYTES = 64 * 1024;
-const MAX_TOOL_OUTPUT_BYTES = 256 * 1024;
+export const MCP_MAX_TOOL_OUTPUT_BYTES = 256 * 1024;
 const MAX_SCHEMA_DEPTH = 12;
+
+/** Serialize a tool result only when it stays within the protocol response budget. */
+export function serializeBoundedMcpToolOutput(value: unknown): string {
+  const encoded = JSON.stringify(value);
+  if (typeof encoded !== 'string') throw new TypeError('Tool output is not JSON-serializable');
+  if (new TextEncoder().encode(encoded).byteLength > MCP_MAX_TOOL_OUTPUT_BYTES) {
+    throw new RangeError('Tool output exceeds the 256 KiB limit');
+  }
+  return encoded;
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -323,8 +333,7 @@ export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | nu
       return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'Arguments must be a plain JSON object' }) }], isError: true } });
     }
     try {
-      const output = JSON.stringify(dispatchMcpToolCall(params.name, args));
-      if (typeof output !== 'string' || new TextEncoder().encode(output).byteLength > MAX_TOOL_OUTPUT_BYTES) throw new Error('Tool output exceeds the 256 KiB limit');
+      const output = serializeBoundedMcpToolOutput(dispatchMcpToolCall(params.name, args));
       return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: output }], isError: false } });
     } catch (err) {
       const safeMessage = err instanceof Error ? err.message.slice(0, 256) : 'Tool error';
