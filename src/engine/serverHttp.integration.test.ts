@@ -43,6 +43,7 @@ test('external backend CORS preflight is exact-origin and denies unknown origins
   });
   assert.equal(trusted.status, 204);
   assert.equal(trusted.headers.get('access-control-allow-origin'), 'https://external.example');
+  assert.match(trusted.headers.get('access-control-allow-methods') ?? '', /DELETE/);
 
   const untrusted = await fetch(`${baseUrl}/api/health`, {
     method: 'OPTIONS',
