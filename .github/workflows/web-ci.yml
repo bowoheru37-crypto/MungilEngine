@@ -148,6 +148,10 @@ jobs:
         with:
           category: "/language:${{ matrix.language }}"
 
+      - name: Summarize CodeQL SARIF finding metadata
+        if: always()
+        run: python3 scripts/summarize-codeql-sarif.py
+
   dependency-review:
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000')
     name: Dependency Review
