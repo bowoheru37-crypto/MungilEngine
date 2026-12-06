@@ -66,6 +66,32 @@ test('untrusted Origin is rejected even when the request Host matches it', async
   assert.equal(statusCode, 403);
 });
 
+
+test('malformed JSON receives a stable 400 response', async () => {
+  const response = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{"jsonrpc":',
+  });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: 'Request body is invalid.' });
+});
+
+test('compressed JSON is rejected with 415 on bounded API routes', async () => {
+  const response = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Encoding': 'gzip',
+    },
+    body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
+  });
+  assert.equal(response.status, 415);
+  assert.deepEqual(await response.json(), {
+    error: 'Request content encoding or media type is not supported.',
+  });
+});
+
 test('oversized MCP JSON bodies fail with 413 before route execution', async () => {
   const response = await fetch(`${baseUrl}/api/mcp`, {
     method: 'POST',
