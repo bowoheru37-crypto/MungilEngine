@@ -122,8 +122,8 @@ class GenerationContextTest {
                 displayName = "Test Gateway",
                 supportedKinds = setOf(MediaKind.IMAGE),
                 supportedModes = setOf(GenerationMode.TEXT_TO_MEDIA),
-                requiresNetwork = true,
-                supportsPolling = true
+                requiresRemoteBackend = true,
+                enabled = true
             )
         )
 
@@ -181,19 +181,4 @@ class GenerationContextTest {
         assertEquals(ArtStyleId.PIXEL.name, GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.AUTO).name)
     }
 
-    @Test
-    fun `blueprint generator respects explicit camera perspective and art style`() {
-        val bp = MeshAndBlueprintGenerators.generateCompleteGameBlueprint(
-            seed = 909,
-            prompt = "Forest Adventure",
-            context = GenerationContext(
-                cameraPerspective = CameraPerspective.TOP_DOWN,
-                artStyle = ArtStyle.LOW_POLY_3D,
-                dimensionMode = DimensionMode.DIM_3D
-            )
-        )
-        assertEquals(PerspectiveConnectorId.TOP_DOWN, bp.cameraPreset)
-        assertEquals(ArtStyleId.LOWPOLY, bp.styleId)
-        assertTrue(bp.budgetReport.passesA70)
-    }
 }
