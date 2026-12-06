@@ -13,6 +13,7 @@ This document describes the current legacy JSON-RPC endpoint. It does **not** cl
 
 | Boundary | Limit / rule |
 |---|---|
+| HTTP request body | 96 KiB UTF-8, enforced before the global JSON parser |
 | Serialized tool arguments | 64 KiB UTF-8 |
 | Serialized tool output | 256 KiB UTF-8 |
 | Schema nesting | 12 levels |
@@ -58,7 +59,7 @@ The required acceptance gate is the exact-head GitHub Actions run for Web/TypeSc
 
 - The current endpoint remains a legacy JSON-RPC POST implementation.
 - This validation layer does not replace authentication, authorization, rate limiting, request timeouts, transport body limits, network egress restrictions or deployment gateway controls.
-- The argument budget is enforced at the dispatcher. The HTTP server must independently enforce a request-body limit before JSON parsing.
+- The HTTP route checks the Origin allow-list before parsing, applies a 96 KiB route-specific JSON body limit before the global 1 MiB parser, and rejects non-JSON content types. The dispatcher independently enforces the 64 KiB serialized-argument budget.
 - The 256 KiB tool output limit bounds serialized response content, but expensive operations still require server-level concurrency and execution-time budgets.
 - FNV-1a identifiers are deterministic convenience IDs, not cryptographic identifiers; collisions are checked against the supplied entity set.
 - Schema support is a deliberately small runtime subset. Keep the supported schema keywords and runtime validator tests in parity when extending tool contracts.
