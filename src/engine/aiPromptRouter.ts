@@ -1,0 +1,172 @@
+import {
+  PROMPT_DIRECTOR_JSON_SCHEMA,
+  PROMPT_DIRECTOR_MODEL,
+  PROMPT_DIRECTOR_SYSTEM_PROMPT,
+  extractMetaResponseText,
+} from './promptDirector';
+
+export interface StructuredPromptResult {
+  provider: string;
+  model: string;
+  text: string;
+}
+
+type ProviderAttempt = {
+  provider: string;
+  model: string;
+  url: string;
+  apiKey: string;
+  buildBody: () => unknown;
+  readText: (payload: unknown) => string;
+  headers?: Record<string, string>;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function openAiText(payload: unknown): string {
+  if (!isRecord(payload) || !Array.isArray(payload.choices)) return '';
+  const first = payload.choices[0];
+  if (!isRecord(first) || !isRecord(first.message)) return '';
+  const content = first.message.content;
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content.flatMap((part) => isRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
+  }
+  return '';
+}
+
+function geminiText(payload: unknown): string {
+  if (!isRecord(payload) || !Array.isArray(payload.candidates)) return '';
+  const candidate = payload.candidates[0];
+  if (!isRecord(candidate) || !isRecord(candidate.content) || !Array.isArray(candidate.content.parts)) return '';
+  return candidate.content.parts.flatMap((part) => isRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
+}
+
+function buildAttempts(input: unknown, env: Record<string, string | undefined>): ProviderAttempt[] {
+  const serialized = JSON.stringify(input);
+  const attempts: ProviderAttempt[] = [];
+  const metaKey = env.MODEL_API_KEY?.trim() || env.mungil_production_meta?.trim();
+  if (metaKey) {
+    attempts.push({
+      provider: 'meta-model-api',
+      model: PROMPT_DIRECTOR_MODEL,
+      url: 'https://api.meta.ai/v1/responses',
+      apiKey: metaKey,
+      headers: {},
+      buildBody: () => ({
+        model: PROMPT_DIRECTOR_MODEL,
+        reasoning: { effort: 'high' },
+        max_output_tokens: 6500,
+        stream: false,
+        text: { format: { type: 'json_schema', name: 'mungil_game_prompt_package', strict: true, schema: PROMPT_DIRECTOR_JSON_SCHEMA } },
+        input: [
+          { role: 'developer', content: [{ type: 'input_text', text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
+          { role: 'user', content: [{ type: 'input_text', text: serialized }] },
+        ],
+      }),
+      readText: extractMetaResponseText,
+    });
+  }
+
+  const geminiKey = env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    attempts.push({
+      provider: 'google-gemini',
+      model: 'gemini-3.8-flash',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=' + encodeURIComponent(geminiKey),
+      apiKey: geminiKey,
+      buildBody: () => ({
+        systemInstruction: { parts: [{ text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
+        contents: [{ role: 'user', parts: [{ text: serialized }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 6500 },
+      }),
+      readText: geminiText,
+    });
+  }
+
+  const groqKey = env.GROQ_API_KEY?.trim();
+  if (groqKey) {
+    attempts.push({
+      provider: 'groq',
+      model: 'openai/gpt-oss-120b',
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      apiKey: groqKey,
+      buildBody: () => ({
+        model: 'openai/gpt-oss-120b',
+        temperature: 0.6,
+        max_tokens: 6500,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+          { role: 'user', content: serialized },
+        ],
+      }),
+      readText: openAiText,
+    });
+  }
+
+  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
+  if (openRouterKey) {
+    const model = env.OPENROUTER_FREE_MODEL?.trim() || 'openrouter/free';
+    attempts.push({
+      provider: 'openrouter',
+      model,
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      apiKey: openRouterKey,
+      buildBody: () => ({
+        model,
+        temperature: 0.6,
+        max_tokens: 6500,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+          { role: 'user', content: serialized },
+        ],
+      }),
+      readText: openAiText,
+    });
+  }
+  return attempts;
+}
+
+/**
+ * Routes one structured prompt request through configured text providers in priority order.
+ * Invalid outputs and upstream failures fall through to the next provider. No secret is returned.
+ */
+export async function generateStructuredPrompt(
+  input: unknown,
+  validateText: (text: string) => boolean,
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
+): Promise<StructuredPromptResult | null> {
+  for (const attempt of buildAttempts(input, env)) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45_000);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + attempt.apiKey,
+        ...(attempt.headers ?? {}),
+      };
+      // Gemini authenticates via the URL key parameter; do not send an unnecessary Bearer header.
+      if (attempt.provider === 'google-gemini') delete headers.Authorization;
+      const response = await fetchImpl(attempt.url, {
+        method: 'POST',
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify(attempt.buildBody()),
+      });
+      if (!response.ok) continue;
+      const payload = await response.json() as unknown;
+      const text = attempt.readText(payload);
+      if (text && validateText(text)) return { provider: attempt.provider, model: attempt.model, text };
+    } catch {
+      // Provider timeouts, network errors and malformed payloads fall through safely.
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  return null;
+}
