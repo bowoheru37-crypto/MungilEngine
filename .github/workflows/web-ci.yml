@@ -1,7 +1,7 @@
 name: Mungil Web & TypeScript CI
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
     paths:
       - "src/**"
       - "app/**"
@@ -66,8 +66,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Install dependencies
-        run: npm install --no-package-lock --no-audit --no-fund
+          cache: npm
+          cache-dependency-path: package.json
+      - name: Install dependencies from cached npm data
+        run: npm install --prefer-offline --no-package-lock --no-audit --no-fund
       - name: Run unit tests
         run: npm test
       - name: Type-check
