@@ -2,8 +2,8 @@
 
 **Last verified:** 7 December 2026 (Asia/Jakarta)  
 **Repository:** bowoheru37-crypto/MungilEngine  
-**main HEAD:** 2e743d4c406f7cc70c915020241e2b37e676d8a1  
-**Latest main commit:** repository documentation consolidation and guarded branch-cleanup tooling, following PR #133.
+**Code baseline:** PR #133 merged at 153aab3083065f9a1efc208ec95855999e0a2dfa  
+**Repository hygiene:** seven category documents consolidated; 85 fully merged branch refs retired; 128 branch refs remain.
 
 This document supersedes historical status snapshots. Use GitHub's live PR, issue, branch and workflow pages for any later state change.
 
@@ -14,6 +14,7 @@ This document supersedes historical status snapshots. Use GitHub's live PR, issu
 - The PR's documented exact-head evidence includes Web Node 22/24 (186/186 tests each), type-check, production build, security/static scans, CodeQL language scans, Android optimized build, GLES3 API 36 instrumentation and Dependency Review.
 - Browser/WebView smoke testing, physical low-memory Android profiling, backend storage and Android-native ZIP intake remain separate validation items.
 - Main branch protection is reported as disabled (protected=false). No protection setting has been modified in this cleanup.
+- Repository cleanup retired 38 ancestor-merged branches and 47 exact squash-merged PR head branches. All seven open PR head refs and the PR #137 base ref were retained. Remaining diverged/uncertain branches were not force-deleted.
 - The repository has independent Web, Android and Portable Core workflows. The portable C99 core is not yet wired into the Android application runtime.
 
 ## 2. Open pull requests
