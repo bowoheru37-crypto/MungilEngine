@@ -30,7 +30,7 @@ else
     echo "  ✅ Zero hardcoded Google API keys detected."
 fi
 
-PRIVATE_KEYS=$(grep -rnE "-----BEGIN (RSA|EC|DSA|OPENSSH) PRIVATE KEY-----" "$APP_SRC" "$WEB_SRC" "$ROOT_DIR/server.ts" "$ROOT_DIR/portable-core" 2>/dev/null || true)
+PRIVATE_KEYS=$(grep -rnE -- "-----BEGIN (RSA|EC|DSA|OPENSSH) PRIVATE KEY-----" "$APP_SRC" "$WEB_SRC" "$ROOT_DIR/server.ts" "$ROOT_DIR/portable-core" 2>/dev/null || true)
 if [ -n "$PRIVATE_KEYS" ]; then
     echo "  ❌ [ERROR] Raw private key found in source directories:"
     echo "$PRIVATE_KEYS"
@@ -56,7 +56,7 @@ if [ -f "$MANIFEST_FILE" ]; then
         echo "  ❌ [ERROR] Prohibited broad storage permissions detected in AndroidManifest.xml!"
         SEC_ERRORS=$((SEC_ERRORS + 1))
     else
-        echo "  ✅ Zero broad storage permissions requested. Play Store compliant."
+        echo "  ✅ No broad storage permissions detected."
     fi
 
     EXPORTED_ACTIVITIES=$(grep -nE "<activity[^>]*android:exported=\"true\"" "$MANIFEST_FILE" || true)
@@ -90,8 +90,8 @@ echo ""
 echo "▶ [4/4] Verifying Save Data Integrity & Import Guards..."
 
 if [ -f "$MANIFEST_FILE" ]; then
-    if [ -f "$APP_SRC/com/example/engine/SaveImportGuard.kt" ]; then
-        echo "  ✅ Android SaveImportGuard.kt active (bounded 64KB JSON & depth inspection)."
+    if [ -f "$APP_SRC/ai/mungil/engine/SaveImportGuard.kt" ]; then
+        echo "  ✅ Canonical Android SaveImportGuard.kt active (bounded 64KB JSON & depth inspection)."
     else
         echo "  ⚠️ [WARN] SaveImportGuard.kt missing in Android source."
         SEC_WARNINGS=$((SEC_WARNINGS + 1))
