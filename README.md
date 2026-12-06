@@ -74,8 +74,9 @@ The project does not promise literal zero bugs, zero crashes or zero vulnerabili
 - PR #111 — MBIN2/assembler bounds and fail-closed compilation hardening — merged.
 - PR #112 — register VM reserved-bit verification, runtime input validation, finite gas budgets and atomic legacy bytecode compilation — merged as `8155f18334bfbc58ca2c59c9f7d7e4c59d75aa9f` after Web Node 22/24, Android JVM/APK/API 36 instrumentation, CodeQL (JS/TS, Java/Kotlin, C++, Actions) and Dependency Review passed.
 - PR #120 — MCP JSON-RPC envelope, identifier and tool-argument validation — merged as `24373d339b68ba9bb86b685f9a4004b5195083a8`; exact-head GitHub Actions checks passed. The MCP modern transport migration remains tracked separately in issue #121.
-- PR #115 was superseded because its base moved after PR #112. Its MPAK7 UTF-8 pre-allocation bound and regression tests were reapplied on the current mainline in PR #116; PR #116 is open and CI is queued as of 6 December 2026.
-- Vercel deployment checks were rate-limited by the external account quota and remain separate from source CI; this is not evidence of a successful deployment.
+- PR #116 — MPAK7 UTF-8 pre-allocation bound and regression tests — merged; Vercel deployment was separately rate-limited by the external account quota and is not evidence of a successful deployment.
+- PR #122 — exact browser-Origin allow-listing for MCP and configurable bind host — merged as `9c0d575043049a1c98d17326ece0887d7b4cc72b`; its Web and Android PR-head CI checks passed.
+- Issue #121 tracks modern MCP protocol and Streamable HTTP compatibility; Issue #123 tracks server-side tool-schema enforcement, bounded arguments/outputs and deterministic dispatch.
 
 The main branch was reported unprotected during the 6 December 2026 audit. Enabling required reviews and required status checks is a P0 repository-administration action.
 
