@@ -95,6 +95,9 @@ function normalizePortableZipPath(rawName: string): string {
   }
   const first = sanitizeAssetPath(rawName);
   if (!first.valid) return fail('ZIP_PATH_UNSAFE');
+  if (first.normalized.split('/').some((segment) => /[ .]$/.test(segment))) {
+    return fail('ZIP_PATH_NONPORTABLE_SEGMENT');
+  }
   const canonical = sanitizeAssetPath(first.normalized.normalize('NFC'));
   if (!canonical.valid || canonical.normalized.length > 240) return fail('ZIP_PATH_TOO_LONG');
   for (const segment of canonical.normalized.split('/')) {
