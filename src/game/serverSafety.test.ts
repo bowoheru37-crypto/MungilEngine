@@ -3,6 +3,10 @@ import test from 'node:test';
 import {
   boundedString,
   createInFlightGate,
+  MAX_GENERATION_IN_FLIGHT,
+  MAX_GUIDE_IN_FLIGHT,
+  MAX_IMAGE_IN_FLIGHT,
+  MAX_MCP_IN_FLIGHT,
   MAX_GENERATION_PROMPT_CHARS,
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
@@ -122,4 +126,19 @@ test('in-flight gate rejects invalid capacities', () => {
   assert.throws(() => createInFlightGate(0), RangeError);
   assert.throws(() => createInFlightGate(Number.POSITIVE_INFINITY), RangeError);
   assert.throws(() => createInFlightGate(1.2), RangeError);
+});
+
+test('endpoint concurrency budgets remain explicit and bounded', () => {
+  assert.equal(MAX_GENERATION_IN_FLIGHT, 2);
+  assert.equal(MAX_GUIDE_IN_FLIGHT, 4);
+  assert.equal(MAX_IMAGE_IN_FLIGHT, 4);
+  assert.equal(MAX_MCP_IN_FLIGHT, 8);
+  for (const limit of [
+    MAX_GENERATION_IN_FLIGHT,
+    MAX_GUIDE_IN_FLIGHT,
+    MAX_IMAGE_IN_FLIGHT,
+    MAX_MCP_IN_FLIGHT,
+  ]) {
+    assert.ok(Number.isSafeInteger(limit) && limit > 0 && limit <= 8);
+  }
 });
