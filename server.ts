@@ -273,9 +273,17 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   // Origin is a browser boundary, not user authentication.
   const requireBrowserOrApiToken = (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
-    if (origin && (
-      backendAllowedOrigins.has(origin) ||
-      (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin))
+    let refererOrigin: string | undefined;
+    if (!origin) {
+      const referer = req.get('referer');
+      if (referer) {
+        try { refererOrigin = new URL(referer).origin; } catch { /* malformed referrer is not trusted */ }
+      }
+    }
+    const browserOrigin = origin ?? refererOrigin;
+    if (browserOrigin && (
+      backendAllowedOrigins.has(browserOrigin) ||
+      (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(browserOrigin))
     )) {
       next();
       return;
