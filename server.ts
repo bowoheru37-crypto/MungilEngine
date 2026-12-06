@@ -214,7 +214,6 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
   const trustedDeploymentOrigins = [
     ...(process.env.BACKEND_ALLOWED_ORIGINS ?? '').split(','),
-    ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
     process.env.PUBLIC_APP_ORIGIN,
     process.env.VERCEL_URL,
     process.env.VERCEL_BRANCH_URL,
@@ -223,6 +222,15 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const backendAllowedOrigins = new Set(
     buildDeploymentOriginAllowList(trustedDeploymentOrigins).split(',').filter(Boolean),
   );
+  const mcpAllowedOrigins = buildDeploymentOriginAllowList([
+    ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
+    process.env.PUBLIC_APP_ORIGIN,
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]);
+  const mcpAllowedOriginSet = new Set(mcpAllowedOrigins.split(',').filter(Boolean));
+
   const isLoopbackOrigin = (origin: string): boolean => {
     try {
       const parsed = new URL(origin);
@@ -233,12 +241,15 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
   };
 
-  // Exact-origin CORS policy for browser clients. No cookies/credentials are enabled.
-  // Local loopback origins are allowed only outside production.
+  // Exact-origin CORS policy for browser clients. MCP origins are scoped to MCP only.
+  // Local loopback origins are allowed only outside production; cookies/credentials are never enabled.
   app.use(['/api', '/v1'], (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
     if (origin) {
+      const requestPath = req.originalUrl.split('?')[0] ?? '';
+      const isMcpRoute = requestPath === '/api/mcp' || requestPath.startsWith('/api/mcp/');
       const allowed = backendAllowedOrigins.has(origin) ||
+        (isMcpRoute && mcpAllowedOriginSet.has(origin)) ||
         (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin));
       if (!allowed) {
         res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
@@ -257,13 +268,20 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     next();
   });
 
-  const mcpAllowedOrigins = buildDeploymentOriginAllowList([
-    ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
-    process.env.PUBLIC_APP_ORIGIN,
-    process.env.VERCEL_URL,
-    process.env.VERCEL_BRANCH_URL,
-    process.env.VERCEL_PROJECT_PRODUCTION_URL,
-  ]);
+  // Browser routes rely on exact Origin/CORS policy plus bounded rate/concurrency controls.
+  // Machine clients without an allowed browser Origin must use the server-only gateway token.
+  // Origin is a browser boundary, not user authentication.
+  const requireBrowserOrApiToken = (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.get('origin');
+    if (origin && (
+      backendAllowedOrigins.has(origin) ||
+      (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin))
+    )) {
+      next();
+      return;
+    }
+    requireApiToken(req, res, next);
+  };
 
   app.use('/api/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
     if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
@@ -275,9 +293,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   // Rate-limit every attempt before authentication and body parsing; failed token
   // guesses and malformed-body floods must consume the same bounded IP budget.
   app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
 
