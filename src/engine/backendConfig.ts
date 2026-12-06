@@ -34,7 +34,7 @@ export function resolveBackendUrl(route: string, baseUrl = configuredBaseUrl): s
   if (
     !route.startsWith('/') ||
     route.startsWith('//') ||
-    route.includes('\\\\') ||
+    route.includes('\\') ||
     route.split('/').some((segment) => segment === '.' || segment === '..')
   ) {
     throw new TypeError('Backend route must be an absolute application path.');
@@ -55,5 +55,5 @@ export function backendFetch(route: string, init?: RequestInit): Promise<Respons
 }
 
 export function getBackendConfiguration(): { mode: 'same-origin' | 'external'; baseUrl: string } {
-  return { mode: backendBaseUrl ? 'external' : 'same-origin', baseUrl: backendBaseUrl };
+  const baseUrl = normalizeBackendBaseUrl(configuredBaseUrl);\n  return { mode: baseUrl ? 'external' : 'same-origin', baseUrl };
 }
