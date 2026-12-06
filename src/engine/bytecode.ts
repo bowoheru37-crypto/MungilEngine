@@ -112,6 +112,11 @@ const ASM_OP_NAMES: Record<number, string> = {
 };
 
 const VALID_ASM_OPCODES = new Set<number>(Object.values(AsmOpcodes));
+const ASM_OPERAND_COUNTS: Readonly<Record<string, number>> = Object.freeze({
+  NOP: 0, HALT: 0, END: 0, LOADI: 2, MOV: 2, SINQ: 2, ROTY: 2,
+  ADD: 3, SUB: 3, MULQ: 3, LOADM: 2, STOREM: 2, JMP: 1, JNZ: 2, JZ: 2,
+  SPAWN3D: 3, EMIT: 1,
+});
 const VALID_OPCODE_SET = new Set<number>(Object.values(BytecodeOpcodes));
 export const ASM_REGISTER_COUNT = 16;
 export const ASM_SANDBOX_MEM_WORDS = 64;
@@ -250,7 +255,13 @@ function parseImmToken(tok: string | undefined): number | null {
 }
 
 export function encodeBinaryProgramMBIN2(instructions: Uint32Array): Uint8Array {
-  const count = Math.min(ASM_MAX_PROGRAM_WORDS, instructions.length);
+  if (!(instructions instanceof Uint32Array)) {
+    throw new TypeError('MBIN2 instructions must be a Uint32Array.');
+  }
+  if (instructions.length > ASM_MAX_PROGRAM_WORDS) {
+    throw new RangeError(`MBIN2 program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction limit.`);
+  }
+  const count = instructions.length;
   const headerLen = 7;
   const payloadLen = count * 4;
   const buf = new Uint8Array(headerLen + payloadLen + 4);
@@ -304,7 +315,7 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
     const empty = new Uint32Array(0);
     return {
       instructions: empty,
-      binaryBytes: encodeBinaryProgramMBIN2(empty),
+      binaryBytes: new Uint8Array(0),
       disassembly: [],
       labels: {},
       errors: [`Source exceeds ${MAX_SOURCE_CHARS}-char safety limit`],
@@ -312,7 +323,7 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
   }
   const rawLines = source.split(/\r?\n/);
   const errors: string[] = [];
-  const labels: Record<string, number> = {};
+  const labels = Object.create(null) as Record<string, number>;
   const stripped: { lineNo: number; text: string }[] = [];
 
   rawLines.forEach((raw, idx) => {
@@ -348,6 +359,11 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
     const { lineNo, text } = stripped[pc]!;
     const tokens = text.split(/[\s,]+/).filter(Boolean);
     const opStr = (tokens[0] ?? '').toUpperCase();
+    const expectedOperands = ASM_OPERAND_COUNTS[opStr];
+    if (expectedOperands !== undefined && tokens.length !== expectedOperands + 1) {
+      errors.push(`Line ${lineNo}: ${opStr} expects exactly ${expectedOperands} operand(s), received ${tokens.length - 1}`);
+      continue;
+    }
     let word = 0;
 
     switch (opStr) {
@@ -403,7 +419,7 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
         const op = opStr === 'LOADM' ? AsmOpcodes.LOADM : AsmOpcodes.STOREM;
         const r = parseRegToken(tokens[1]);
         const slot = parseMemSlotToken(tokens[2]);
-        if (r < 0 || slot < 0 || slot > 255) {
+        if (r < 0 || slot < 0 || slot >= ASM_SANDBOX_MEM_WORDS) {
           errors.push(`Line ${lineNo}: ${opStr} expects R0..R15, M0..M63`);
           word = 0;
           break;
@@ -471,7 +487,8 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
   }
 
   const instructions = new Uint32Array(words);
-  const binaryBytes = encodeBinaryProgramMBIN2(instructions);
+  // Never publish a runnable binary for a source program that failed compilation.
+  const binaryBytes = errors.length === 0 ? encodeBinaryProgramMBIN2(instructions) : new Uint8Array(0);
   return { instructions, binaryBytes, disassembly, labels, errors };
 }
 
