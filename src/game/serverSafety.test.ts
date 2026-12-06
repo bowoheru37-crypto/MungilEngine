@@ -12,6 +12,7 @@ import {
   MAX_GENERATION_HTTP_BODY_BYTES,
   MAX_GUIDE_HTTP_BODY_BYTES,
   MAX_IMAGE_HTTP_BODY_BYTES,
+  isProductionApiTokenConfigured,
   normalizeFiniteSeed,
   sanitizeHexColor,
   SlidingWindowRateLimiter,
@@ -157,3 +158,15 @@ test('route validators reject malformed IDs, unsupported image ops, control char
   assert.equal(headers['X-Frame-Options'], undefined);
 });
 
+
+test('production API authentication fails closed unless a strong token is configured', () => {
+  assert.equal(isProductionApiTokenConfigured(undefined, 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('', 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('short-token', 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(31), 'production'), false);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(32), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(512), 'production'), true);
+  assert.equal(isProductionApiTokenConfigured('x'.repeat(513), 'production'), false);
+  assert.equal(isProductionApiTokenConfigured(undefined, 'development'), true);
+  assert.equal(isProductionApiTokenConfigured(undefined, 'test'), true);
+});
