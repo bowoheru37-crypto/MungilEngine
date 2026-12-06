@@ -74,3 +74,28 @@ testCase('Meta MCP forwards a valid prompt and returns a locally validated resul
   assert.equal(content.provider, 'meta-model-api');
   assert.equal(content.result.title, 'Test Game');
 });
+
+testCase('Meta MCP enforces the advertised strict tool schema before provider access', async () => {
+  const invalidArguments: Record<string, unknown>[] = [
+    { prompt: 'A valid prompt', unexpected: true },
+    { prompt: 'A valid prompt', generationContext: { ArtStyle: 42 } },
+    { prompt: 'A valid prompt', generationContext: { ArtStyle: 'pixel_art', unknownField: 'ignored?' } },
+    { prompt: 'A valid prompt', generationContext: [] },
+    { prompt: '   ' },
+    { prompt: 'x'.repeat(4001) },
+  ];
+  let providerCalls = 0;
+  const fakeFetch = (async () => {
+    providerCalls += 1;
+    throw new Error('provider must not be called for invalid arguments');
+  }) as typeof fetch;
+  for (const args of invalidArguments) {
+    const result = await handleMetaMcpMessage({
+      jsonrpc: '2.0', id: 20, method: 'tools/call',
+      params: { name: 'mungil.meta_prompt_director', arguments: args },
+    }, 'test-key', fakeFetch);
+    assert.equal((result as any)?.result?.isError, true);
+  }
+  assert.equal(providerCalls, 0);
+});
+
