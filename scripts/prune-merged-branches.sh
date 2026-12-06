@@ -54,7 +54,8 @@ while IFS= read -r branch; do
   if git merge-base --is-ancestor "$branch_ref" "$MAIN_REF" ||
     grep -Fxq -- "$(printf '%s\t%s' "$branch" "$branch_sha")" <<<"$MERGED_MAIN_PR_HEADS"; then
     printf '%s\n' "$branch" >> "$TMP_FILE"
-  fidone < <(git for-each-ref --format='%(refname:strip=3)' "refs/remotes/$REMOTE")
+  fi
+done < <(git for-each-ref --format='%(refname:strip=3)' "refs/remotes/$REMOTE")
 
 COUNT="$(wc -l < "$TMP_FILE" | tr -d ' ')"
 printf 'main: %s\n' "$(git rev-parse "$MAIN_REF")"
