@@ -254,3 +254,54 @@ The current bytecode and assembly implementation inventory, reserved-bit validat
 - [ ] Evaluate configuration cache only after plugin compatibility reports are clean.
 - [ ] Add the official Gradle Wrapper scripts and JAR in a dedicated verified change; current repository uses setup-gradle because no wrapper files are tracked.
 - [ ] Keep Gradle, AGP, Kotlin Gradle Plugin and JDK versions explicit and mutually compatible; avoid dynamic version selectors.
+
+
+
+## 12. Live security and integration baseline — 6 December 2026
+
+This section is the latest verified status snapshot and supersedes earlier tracker snapshots where they conflict.
+
+### Merged and verified
+
+- PR #124 merged to `main` as `b44f81d91b73d342a146c1b19c1f72822421f7c0`.
+- PR #124 exact-head CI: 20/20 GitHub Actions checks passed across Web Node 22/24, Android, API 36 instrumentation, CodeQL (JS/TS, Java/Kotlin, C++, Actions) and Dependency Review.
+- PR #124 implements MCP server-side tool schema validation, bounded arguments/outputs, strict nested input checks and deterministic group identifiers.
+- PR #116 MPAK7 encoder pre-allocation bound and PR #118 Gradle 9.9.3 CI toolchain are merged.
+- Vercel deployment statuses on PR #124 failed due to the external daily build quota. They are not source CI failures and do not establish deployment success.
+
+### In progress
+
+- PR #125, branch `fix/backend-api-body-budgets`: endpoint-specific JSON body limits before the global Express parser. Proposed caps: MCP 96 KiB, generation 16 KiB, guide 8 KiB, image generate/edit 8 KiB. The PR is open; exact-head Web, Android and security checks must pass before merge.
+- Issue #110 remains a production security blocker pending deployment-boundary verification, authentication/authorization, rate limiting, concurrency/timeouts, provider spend limits and Android cleartext policy.
+- Issue #121 remains open for modern MCP protocol and Streamable HTTP compatibility. PR #124 does not claim modern transport conformance.
+- Issue #113 remains open for canonical contracts and deterministic cross-subsystem integration.
+- Issue #114 remains open for typed Mungil source, AST, semantic checking and deterministic IR.
+
+### Verified security findings and limitations
+
+- `server.ts` exposes generation, guide, image and MCP handlers without visible application-level authentication or shared rate limiting. The actual hosting gateway/reverse-proxy controls are not established by source review; production exposure must not be inferred until deployment configuration is inspected.
+- MCP Origin allow-listing is a browser-origin/CSRF-related boundary, not authentication. Requests without an Origin header are permitted and must be protected by server-to-server authentication and network policy.
+- The Android network security configuration currently uses `base-config cleartextTrafficPermitted="true"`. This is app-wide platform permission, not a host allow-list. Provider-level URL checks do not narrow the platform manifest policy.
+- Request-size limits reduce parsing/allocation exposure but do not prevent network floods, high request rates, expensive concurrent provider calls, slow clients or infrastructure exhaustion.
+- Main branch metadata reports `protected=false`; required status-check enforcement is off. Repository administration access is required to enable and verify protection. This remains P0.
+- No absolute zero-crash, zero-OOM, zero-leak, zero-lag or zero-vulnerability claim is made. Release confidence must be based on tested scope, measured device/browser evidence and recorded residual risk.
+
+### Next execution order
+
+1. Finish PR #125 exact-head validation; fix any regressions and merge only after relevant source/security checks pass.
+2. Obtain deployment topology evidence; implement shared authentication, rate limits, concurrency quotas, request deadlines/cancellation and provider spend controls at the correct enforcement layer.
+3. Replace broad Android cleartext permission with a tested HTTPS-first/private-LAN migration and narrowly scoped development exception.
+4. Enable main branch protection/ruleset with required reviews and named CI/security checks; verify enforcement through repository administration.
+5. Continue Issue #121 with official versioned MCP fixtures and explicit legacy/modern compatibility, then separately implement and test Streamable HTTP.
+6. Continue Issue #113 with versioned canonical schemas, deterministic fixed-step phases, generation-safe resource ownership and TypeScript/Kotlin/C99/WASM conformance fixtures.
+7. Continue Issue #114 in dependency order: frozen binary fixtures, bounded lexer/parser, AST/diagnostics, symbol resolution, type checker and deterministic typed IR.
+
+### Reference baseline
+
+- OWASP ASVS 5.0.0: https://asvs.owasp.org/
+- NIST SSDF SP 800-218: https://csrc.nist.gov/pubs/sp/800/218/final
+- OWASP API4:2023 — Unrestricted Resource Consumption: https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/
+- Express JSON body parser limits: https://expressjs.com/en/resources/middleware/body-parser/
+- Android Network Security Configuration: https://developer.android.com/privacy-and-security/security-config
+- GitHub Actions secure use: https://docs.github.com/en/actions/reference/security/secure-use
+- SLSA v1.2: https://slsa.dev/spec/v1.2/

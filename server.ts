@@ -10,6 +10,9 @@ import {
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
   MAX_MCP_HTTP_BODY_BYTES,
+  MAX_GENERATION_HTTP_BODY_BYTES,
+  MAX_GUIDE_HTTP_BODY_BYTES,
+  MAX_IMAGE_HTTP_BODY_BYTES,
   trimOldestEntriesBeforeInsert,
   validateGenerationPrompt,
 } from './src/engine/serverSafety';
@@ -81,6 +84,9 @@ async function startServer() {
     next();
   });
   app.use('/api/mcp', express.json({ limit: MAX_MCP_HTTP_BODY_BYTES }));
+  app.use('/v1/generations', express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES }));
+  app.use('/api/ai/guide', express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES }));
+  app.use('/api/images', express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES }));
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {

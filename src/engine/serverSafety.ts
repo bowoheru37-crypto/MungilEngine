@@ -2,6 +2,9 @@ export const MAX_GENERATION_PROMPT_CHARS = 4_000;
 export const MAX_GENERATION_STORE_ENTRIES = 100;
 export const MAX_IMAGE_SESSION_ENTRIES = 64;
 export const MAX_MCP_HTTP_BODY_BYTES = 96 * 1024;
+export const MAX_GENERATION_HTTP_BODY_BYTES = 16 * 1024;
+export const MAX_GUIDE_HTTP_BODY_BYTES = 8 * 1024;
+export const MAX_IMAGE_HTTP_BODY_BYTES = 8 * 1024;
 
 /** Trim the oldest insertion-ordered entries before the caller inserts a new value. */
 export function trimOldestEntriesBeforeInsert<K, V>(store: Map<K, V>, maxEntries: number): void {

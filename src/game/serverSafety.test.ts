@@ -6,13 +6,22 @@ import {
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
   MAX_MCP_HTTP_BODY_BYTES,
+  MAX_GENERATION_HTTP_BODY_BYTES,
+  MAX_GUIDE_HTTP_BODY_BYTES,
+  MAX_IMAGE_HTTP_BODY_BYTES,
   trimOldestEntriesBeforeInsert,
   validateGenerationPrompt,
 } from '../engine/serverSafety';
 
-test('MCP HTTP body cap is explicit and bounded below the global JSON parser limit', () => {
+test('API body budgets are explicit and ordered by route cost', () => {
   assert.equal(MAX_MCP_HTTP_BODY_BYTES, 96 * 1024);
+  assert.equal(MAX_GENERATION_HTTP_BODY_BYTES, 16 * 1024);
+  assert.equal(MAX_GUIDE_HTTP_BODY_BYTES, 8 * 1024);
+  assert.equal(MAX_IMAGE_HTTP_BODY_BYTES, 8 * 1024);
   assert.ok(MAX_MCP_HTTP_BODY_BYTES < 1024 * 1024);
+  assert.ok(MAX_GENERATION_HTTP_BODY_BYTES < MAX_MCP_HTTP_BODY_BYTES);
+  assert.ok(MAX_GUIDE_HTTP_BODY_BYTES <= MAX_GENERATION_HTTP_BODY_BYTES);
+  assert.ok(MAX_IMAGE_HTTP_BODY_BYTES <= MAX_GENERATION_HTTP_BODY_BYTES);
 });
 
 test('generation prompt cap is explicit and stable', () => {
