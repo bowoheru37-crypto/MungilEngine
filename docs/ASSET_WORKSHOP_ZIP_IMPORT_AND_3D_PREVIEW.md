@@ -8,7 +8,7 @@ The Studio tab is a local browser workflow for importing a game-asset ZIP, inspe
 
 Accepted: single-disk ZIP with standard EOCD/central-directory records, UTF-8 entry names, STORE (method 0) or raw DEFLATE (method 8), with or without the standard data descriptor. ZIP64, multi-disk, encryption, other methods, malformed extra fields, overlapping local records and unsupported flags are rejected. ZIP64 extra fields are rejected even when legacy size fields are present.
 
-Default browser budgets:
+Caller-supplied profiles may only lower these hard defaults; the parser rejects unknown limits and any override that attempts to increase a cap. Raw DEFLATE reads directly from the original archive view and writes sequentially into a pre-sized bounded output buffer to avoid a second compressed-member copy.\n\nDefault browser budgets:
 
 | Limit | Value |
 |---|---:|

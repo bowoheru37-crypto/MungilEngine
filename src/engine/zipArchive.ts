@@ -283,8 +283,14 @@ async function inflateRawBounded(compressed: Uint8Array, expectedBytes: number, 
   } catch {
     return fail('ZIP_DEFLATE_UNAVAILABLE');
   }
-  const inputBuffer = compressed.slice().buffer as ArrayBuffer;
-  const source = new Blob([inputBuffer]).stream().pipeThrough(stream);
+  // Enqueue a view of the existing archive buffer instead of cloning the compressed member.
+  // The decompressor only reads it; the bounded output buffer is the sole expanded allocation.
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(compressed);
+      controller.close();
+    },
+  }).pipeThrough(stream);
   const reader = source.getReader();
   const output = new Uint8Array(expectedBytes);
   let offset = 0;
@@ -314,11 +320,20 @@ async function inflateRawBounded(compressed: Uint8Array, expectedBytes: number, 
 
 /** Parses a single-disk, non-ZIP64 archive with bounded STORE/DEFLATE entries and CRC verification. */
 export async function parseZipArchive(input: Uint8Array, overrides: ZipImportLimits = {}): Promise<ZipAssetFile[]> {
-  const limits = { ...ZIP_IMPORT_LIMITS, ...overrides };
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return fail('ZIP_LIMITS_INVALID');
+  const limitKeys = new Set<keyof ResolvedZipImportLimits>([
+    'maxArchiveBytes', 'maxEntries', 'maxSingleEntryBytes', 'maxTotalBytes', 'maxCompressionRatio',
+  ]);
+  for (const [rawKey, value] of Object.entries(overrides)) {
+    if (!limitKeys.has(rawKey as keyof ResolvedZipImportLimits) ||
+        !Number.isSafeInteger(value) || (value as number) <= 0) return fail('ZIP_LIMITS_INVALID');
+    const key = rawKey as keyof ResolvedZipImportLimits;
+    if ((value as number) > ZIP_IMPORT_LIMITS[key]) return fail('ZIP_LIMIT_OVERRIDE_CANNOT_INCREASE');
+  }
+  const limits: ResolvedZipImportLimits = { ...ZIP_IMPORT_LIMITS, ...overrides };
   if (!(input instanceof Uint8Array) || input.byteLength < 22 || input.byteLength > limits.maxArchiveBytes) {
     return fail('ZIP_ARCHIVE_SIZE_LIMIT');
   }
-  if (Object.values(limits).some((value) => !Number.isSafeInteger(value) || value <= 0)) return fail('ZIP_LIMITS_INVALID');
   const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
   const info = readEocd(input, view);
   const entries = inspectCentralDirectory(input, view, info, limits);

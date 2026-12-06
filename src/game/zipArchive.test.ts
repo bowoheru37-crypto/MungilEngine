@@ -173,3 +173,10 @@ test('ZIP canonical Unicode normalization prevents cross-platform duplicate path
     { path: decomposed, bytes: new Uint8Array([2]) },
   ]), /ZIP_EXPORT_DUPLICATE_PATH/);
 });
+
+test('ZIP import budgets can only be tightened below hard defaults', async () => {
+  const archive = createZipArchive([{ path: 'asset.bin', bytes: new Uint8Array([1]) }]);
+  await assert.rejects(parseZipArchive(archive, { maxEntries: 257 }), /ZIP_LIMIT_OVERRIDE_CANNOT_INCREASE/);
+  await assert.rejects(parseZipArchive(archive, { maxCompressionRatio: 121 }), /ZIP_LIMIT_OVERRIDE_CANNOT_INCREASE/);
+  assert.equal((await parseZipArchive(archive, { maxEntries: 1, maxArchiveBytes: 1024 })).length, 1);
+});
