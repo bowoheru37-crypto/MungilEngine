@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import { isMcpOriginAllowed } from './src/engine/mcpHttpSecurity';
+import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins';
 import {
   boundedString,
   createInFlightGate,
@@ -105,17 +106,12 @@ function createInFlightMiddleware(maxInFlight: number): RequestHandler {
 
 export interface CreateAppOptions { serveFrontend?: boolean; }
 
-function isSameOriginHost(originHeader: string | undefined, hostHeader: string | undefined): boolean {
-  if (!originHeader || !hostHeader) return false;
-  try {
-    const origin = new URL(originHeader);
-    return (origin.protocol === 'http:' || origin.protocol === 'https:') &&
-      origin.username === '' && origin.password === '' &&
-      origin.origin === originHeader && origin.host.toLowerCase() === hostHeader.toLowerCase();
-  } catch {
-    return false;
-  }
-}
+// Trust only deployment configuration, never the request Host/X-Forwarded-Host headers.
+const PLATFORM_ALLOWED_ORIGINS = buildDeploymentOriginAllowList([
+  process.env.PUBLIC_APP_ORIGIN,
+  process.env.VERCEL_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+]);
 
 export async function createApp(options: CreateAppOptions = {}): Promise<express.Express> {
   const app = express();
@@ -126,8 +122,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       next();
       return;
     }
-    const allowed = isSameOriginHost(origin, req.get('host')) ||
-      isMcpOriginAllowed(origin, process.env.BACKEND_ALLOWED_ORIGINS);
+    const allowedOrigins = [PLATFORM_ALLOWED_ORIGINS, process.env.BACKEND_ALLOWED_ORIGINS]
+      .filter(Boolean)
+      .join(',');
+    const allowed = isMcpOriginAllowed(origin, allowedOrigins);
     if (!allowed) {
       res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
       return;
@@ -144,8 +142,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   });
 
   app.use('/api/mcp', (req: Request, res: Response, next) => {
-    if (!isSameOriginHost(req.get('origin'), req.get('host')) &&
-      !isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
+    const mcpAllowedOrigins = [PLATFORM_ALLOWED_ORIGINS, process.env.MCP_ALLOWED_ORIGINS]
+      .filter(Boolean)
+      .join(',');
+    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
       res.status(403).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
       return;
     }
