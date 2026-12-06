@@ -21,6 +21,7 @@ import {
   MAX_IMAGE_HTTP_BODY_BYTES,
   trimOldestEntriesBeforeInsert,
   validateGenerationPrompt,
+  sanitizeGenerationContext,
 } from './src/engine/serverSafety';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -46,9 +47,7 @@ const generationStore = new Map<string, GenerationJobRecord>();
 
 function buildBackendDescriptivePrompt(body: Record<string, unknown>): string {
   const prompt = boundedString(body.prompt, 'Bowo Lantern Guardian', MAX_GENERATION_PROMPT_CHARS);
-  const ctx = (body.generationContext && typeof body.generationContext === 'object'
-    ? body.generationContext
-    : {}) as Record<string, unknown>;
+  const ctx = sanitizeGenerationContext(body.generationContext) ?? {};
 
   const perspective = boundedString(ctx.CameraPerspective, 'side_scrolling_2_5d', 128);
   const artStyle = boundedString(ctx.ArtStyle, 'pixel_art', 128);
@@ -312,15 +311,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     const prompt = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.trim().slice(0, 240) : 'Guardian Spirit';
     const seed = typeof body.seed === 'number' && Number.isFinite(body.seed) ? body.seed : 2026;
     const size = body.size === 128 ? 128 : 64;
-    const context = (body.generationContext && typeof body.generationContext === 'object'
-      ? body.generationContext
-      : undefined) as Record<string, unknown> | undefined;
+    const context = sanitizeGenerationContext(body.generationContext);
 
     const forged = createForgedImageFromPrompt({
       prompt,
       seed,
       size,
-      context: context as never,
+      context,
     });
 
     trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
