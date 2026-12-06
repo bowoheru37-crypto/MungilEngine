@@ -7,6 +7,7 @@ import {
   validateEngineGenerationRequest,
   validateEngineGenerationResponse,
   type EngineGenerationRequest,
+  type EngineGenerationResponse,
 } from '../engine/generationContracts';
 
 function validRequest(overrides: Partial<EngineGenerationRequest> = {}): EngineGenerationRequest {
@@ -79,7 +80,7 @@ test('generation system policy explicitly bounds runtime and generated resources
   assert.match(prompt, /simulation, render, HUD, and audio real-time loops/);
 });
 
-function validResponse(request: EngineGenerationRequest) {
+function validResponse(request: EngineGenerationRequest): EngineGenerationResponse {
   return {
     schemaVersion: ENGINE_GENERATION_SCHEMA_VERSION,
     requestId: request.requestId,
