@@ -493,6 +493,76 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
   return { instructions, binaryBytes, disassembly, labels, errors };
 }
 
+export interface DisassembledAssemblyProgram {
+  source: string;
+  errors: string[];
+}
+
+/**
+ * Convert a verified MBIN2 register instruction stream back to canonical assembly.
+ * Branches are emitted as absolute program counters so output is independent of
+ * source labels and can be reassembled without changing instruction words.
+ */
+export function disassembleAssemblyBytecode(instructions: Uint32Array): DisassembledAssemblyProgram {
+  const verification = verifyAssemblyBytecode(instructions);
+  if (!verification.valid) {
+    return { source: '', errors: [...verification.errors] };
+  }
+
+  const lines: string[] = [];
+  for (let pc = 0; pc < instructions.length; pc += 1) {
+    const word = (instructions[pc] ?? 0) >>> 0;
+    const op = (word >>> 24) & 0xff;
+    const a = (word >>> 16) & 0xff;
+    const b = (word >>> 8) & 0xff;
+    const c = word & 0xff;
+    const imm16 = (word & 0xffff);
+    const signedImm16 = (imm16 << 16) >> 16;
+
+    switch (op) {
+      case AsmOpcodes.NOP:
+        lines.push('NOP');
+        break;
+      case AsmOpcodes.LOADI:
+        lines.push(`LOADI R${a}, #${signedImm16}`);
+        break;
+      case AsmOpcodes.MOV:
+      case AsmOpcodes.SINQ:
+      case AsmOpcodes.ROTY:
+        lines.push(`${ASM_OP_NAMES[op]} R${a}, R${b}`);
+        break;
+      case AsmOpcodes.ADD:
+      case AsmOpcodes.SUB:
+      case AsmOpcodes.MULQ:
+        lines.push(`${ASM_OP_NAMES[op]} R${a}, R${b}, R${c}`);
+        break;
+      case AsmOpcodes.LOADM:
+      case AsmOpcodes.STOREM:
+        lines.push(`${ASM_OP_NAMES[op]} R${a}, M${c}`);
+        break;
+      case AsmOpcodes.JMP:
+        lines.push(`JMP ${imm16}`);
+        break;
+      case AsmOpcodes.JNZ:
+      case AsmOpcodes.JZ:
+        lines.push(`${ASM_OP_NAMES[op]} R${a}, ${imm16}`);
+        break;
+      case AsmOpcodes.SPAWN3D:
+        lines.push(`SPAWN3D R${a}, R${b}, R${c}`);
+        break;
+      case AsmOpcodes.EMIT:
+        lines.push(`EMIT R${a}`);
+        break;
+      case AsmOpcodes.HALT:
+        lines.push('HALT');
+        break;
+      default:
+        return { source: '', errors: [`PC ${pc}: unsupported opcode 0x${op.toString(16)}`] };
+    }
+  }
+  return { source: lines.join('\n'), errors: [] };
+}
+
 export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerificationResult {
   const errors: string[] = [];
   if (!(instructions instanceof Uint32Array)) {
