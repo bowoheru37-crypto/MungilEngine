@@ -6,7 +6,7 @@ import {
   loadStandardizedGlbFromBytes,
   type StandardizedGlbModel,
 } from '../engine/glbRuntime';
-import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile } from '../engine/zipArchive';
+import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 
 type AssetCategory = '3D' | 'Image' | 'Audio' | 'Other';
@@ -75,7 +75,7 @@ function formatBytes(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
 }
 
-function getDeviceZipLimits(): Partial<typeof ZIP_IMPORT_LIMITS> {
+function getDeviceZipLimits(): ZipImportLimits {
   if (typeof navigator === 'undefined') return {};
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   if (typeof memory === 'number' && memory <= 2) {

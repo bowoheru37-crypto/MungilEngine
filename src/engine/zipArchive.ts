@@ -9,7 +9,13 @@ export const ZIP_IMPORT_LIMITS = Object.freeze({
   maxCompressionRatio: 120,
 });
 
-export type ZipImportLimits = Partial<typeof ZIP_IMPORT_LIMITS>;
+export interface ZipImportLimits {
+  maxArchiveBytes?: number;
+  maxEntries?: number;
+  maxSingleEntryBytes?: number;
+  maxTotalBytes?: number;
+  maxCompressionRatio?: number;
+}
 export interface ZipAssetFile {
   path: string;
   bytes: Uint8Array;
