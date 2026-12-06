@@ -1,11 +1,11 @@
 # P9 — Unified Game & Character Concept Intelligence
 
-**Status:** Initial deterministic compiler slice; follow-up semantic enrichment and generator integration remain staged.
+**Status:** P9.1 deterministic analysis and P9.2 explicit generation adapters are implemented; semantic enrichment, character rig contracts and backend request integration remain staged.
 **Source of truth:** `src/engine/conceptIntelligence.ts`
 
 ## Goals
 
-Turn the Game / Character Concept Prompt from a free-text field into a versioned, inspectable, deterministic concept-analysis contract. Preserve the user's original prompt exactly, normalize a separate working copy, classify intent, extract only explicit signals, record constraints, and report ambiguity/conflicts/missing information rather than silently guessing.
+Turn the Game / Character Concept Prompt from a free-text field into a versioned, inspectable, deterministic concept-analysis contract. Preserve the bounded raw prompt verbatim and mark truncation, normalize a separate working copy, classify intent, extract only explicit signals, record constraints, and report ambiguity/conflicts/missing information rather than silently guessing.
 
 ## Implemented in this slice
 
@@ -17,18 +17,26 @@ Turn the Game / Character Concept Prompt from a free-text field into a versioned
 - Completeness/quality indicators and explicit ambiguity/conflict/missing-information lists.
 - Unit tests for positive, negative, conflicting, empty and boundary inputs.
 
-This is a deterministic offline heuristic, **not** an LLM and not a claim of semantic understanding beyond its tested lexicon. The original `GameSpecV2` remains authoritative for its existing generation path until an explicit migration and compatibility tests are completed.
+This is a deterministic offline heuristic, **not** an LLM and not a claim of semantic understanding beyond its tested lexicon. The versioned adapter can attach a concept draft to `GameSpecV2.customDimensions` without rewriting canonical fields; the existing GameSpecV2 generation path remains authoritative until compatibility tests are completed.
+
+## P9.2 — Versioned generation adapters (2026-12-06)
+
+- Added `ConceptGenerationDraft` as a versioned adapter output containing the bounded source prompt, source checksum, intent, game-spec hints, explicit `GenerationContext` hints, humanoid options, conflicts, ambiguities, missing information and warnings.
+- `applyConceptDraftToGenerationContext` merges only explicitly supported values. Conflicting dimensions, multiple movement skills, multiple behaviors or ambiguous body/style/quality hints do not overwrite existing settings.
+- `toHumanoidGenerationOptions` preserves the prompt and seed while applying only explicit art-style, body-type and quality-tier hints. `HumanoidGeneratorPanel` now offers an explicit **Apply Studio concept** action; it never changes the generator silently.
+- `GeneratorStudioPanel` offers an explicit action to apply compatible context hints. `attachConceptDraftToGameSpec` stores provenance under `customDimensions.mungilConceptDraft` while preserving the original prompt and existing custom dimensions.
+- `toConceptAssetRequestHints` prepares a provenance-preserving asset-request projection. It is not yet sent to the server; the backend request schema is unchanged until compatibility tests are added.
+- Adapter tests cover positive mapping, no-inference behavior, conflict preservation, GameSpec metadata preservation, humanoid request mapping and asset-request hints. The concept analyzer also avoids treating `60 fps` frame-rate notation as a shooter genre.
 
 ## Next P9 slices
 
 1. Expand multilingual lexicons and add confidence-calibrated entity extraction.
-2. Define schema migration and adapters to `GameSpecV2`, `GenerationContext`, humanoid and asset requests.
-3. Add explicit character identity/anatomy/rig/animation contracts.
-4. Add game design contracts for core loop, progression, world, encounter and platform budgets.
-5. Add constraint dependency graph, conflict resolution policies and explainable repair suggestions.
-6. Add provider-neutral optional LLM enrichment with offline deterministic fallback, timeouts, cancellation and output validation.
-7. Integrate into Studio preview and backend generation request only after compatibility tests.
-8. Add golden prompt corpus, regression benchmark, provenance and documentation.
+2. Add explicit character identity/anatomy/rig/animation contracts.
+3. Add game design contracts for core loop, progression, world, encounter and platform budgets.
+4. Add a constraint dependency graph, conflict resolution policies and explainable repair suggestions.
+5. Add provider-neutral optional LLM enrichment with offline deterministic fallback, timeouts, cancellation and output validation.
+6. Integrate concept provenance into backend asset requests only after request-schema compatibility tests.
+7. Add a golden prompt corpus, regression benchmark, provenance and documentation.
 
 ## Cross-platform architecture decision record
 
