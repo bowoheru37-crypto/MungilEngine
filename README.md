@@ -130,3 +130,10 @@ The command validates archive paths/size bounds, GLB 2.0 structure, embedded res
 - Renderer GLES acceptance: docs/RENDERER_GLES_ACCEPTANCE_AND_ENGINE_BENCHMARKS.md
 - Unified engine integration: docs/UNIFIED_ENGINE_INTEGRATION_CONTRACT.md
 - Android validation: docs/android-validation.md
+
+
+### Cross-engine project and ISO Workshop (in progress)
+
+The Asset Workshop extension on feat/cross-engine-project-iso-analyzer builds on PR #133 and reuses its ZIP parser and selected-asset ZIP export. It adds bounded, read-only descriptors and dependency analysis for Godot, Unity and Unreal projects; suggested MungilEngine asset targets; ISO-9660 volume/directory inspection; and consent-gated export of selected ordinary ISO files into a bounded ZIP. It does not execute imported content, overwrite source projects, bypass copy protection, or reconstruct protected commercial ROMs.
+
+See [Cross-engine project and ISO analysis](docs/CROSS_ENGINE_PROJECT_AND_ISO_ANALYSIS.md). This work remains a dependent feature branch until Asset Workshop PR #133 is merged and exact-head CI plus manual browser/WebView acceptance pass.
