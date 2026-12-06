@@ -30,7 +30,7 @@ test('health endpoint responds without exposing provider secrets', async () => {
   assert.equal(response.status, 200);
   const body = await response.json() as Record<string, unknown>;
   assert.equal(body.ok, true);
-  assert.equal(body.geminiConfigured, Boolean(process.env.GEMINI_API_KEY?.trim()));
+  assert.equal('geminiConfigured' in body, false);
   assert.equal('apiKey' in body, false);
 });
 
