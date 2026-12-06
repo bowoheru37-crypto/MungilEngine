@@ -232,3 +232,13 @@ Record actual before/after values per commit, device and scenario; never insert 
 - [ ] No native code/JIT execution without a dedicated threat model and W^X/code-signing review.
 
 The current bytecode and assembly implementation inventory, reserved-bit validation rules, legacy compiler hardening and proposed source-language design are documented in `MUNGIL_LANGUAGE_BYTECODE_SPEC.md`.
+
+
+## 10. Live tracker update — 6 December 2026
+
+- PR #112 is merged at `8155f18334bfbc58ca2c59c9f7d7e4c59d75aa9f`. Its exact-head Web Node 22/24, Android JVM/APK/API 36 instrumentation, CodeQL (Java/Kotlin, JavaScript/TypeScript, C++, Actions) and Dependency Review jobs passed.
+- PR #115 was closed as superseded after PR #112 advanced main. The same MPAK7 encoder input-bound implementation and tests are carried by PR #116 on current main; its Web and Android workflows are running. Do not count it complete until those exact-head workflows pass.
+- PR #117 refreshes README and the development roadmap; this section keeps the quality register aligned with the live repository state.
+- Active GitHub issues: #106 quality governance; #110 backend exposure, abuse controls and cleartext policy; #113 canonical engine contracts and deterministic subsystem integration; #114 typed Mungil language, AST, semantic checker and deterministic IR.
+- External Vercel daily-quota failures are tracked separately from source CI and do not prove deployment success.
+- Main branch protection/ruleset remains a P0 verification item until required reviews and named status checks are demonstrably enforced.
