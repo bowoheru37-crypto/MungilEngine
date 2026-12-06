@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
@@ -35,7 +37,6 @@ import {
   MAX_MCP_IN_FLIGHT,
   normalizeFiniteSeed,
   sanitizeHexColor,
-  SlidingWindowRateLimiter,
   trimOldestEntriesBeforeInsert,
   validateGenerationId,
   validateGenerationPrompt,
@@ -62,29 +63,6 @@ interface GenerationJobRecord {
 }
 
 const generationStore = new Map<string, GenerationJobRecord>();
-
-function extractClientKey(req: Request): string {
-  const ip = typeof req.ip === 'string' && req.ip ? req.ip : req.socket?.remoteAddress || 'local';
-  return ip.slice(0, 96);
-}
-
-function createRateLimitMiddleware(limiter: SlidingWindowRateLimiter) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const result = limiter.check(extractClientKey(req));
-    res.setHeader('X-RateLimit-Limit', String(result.limit));
-    res.setHeader('X-RateLimit-Remaining', String(result.remaining));
-    res.setHeader('X-RateLimit-Reset', String(result.resetAfterSec));
-    if (!result.allowed) {
-      res.setHeader('Retry-After', String(result.retryAfterSec));
-      res.status(429).json({
-        error: 'Rate limit exceeded. Please wait before retrying.',
-        retryAfterSec: result.retryAfterSec,
-      });
-      return;
-    }
-    next();
-  };
-}
 
 function createInFlightMiddleware(maxInFlight: number): RequestHandler {
   const gate = createInFlightGate(maxInFlight);
@@ -184,10 +162,12 @@ async function startServer() {
     next();
   });
 
-  const generationLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 60 });
-  const guideLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 60 });
-  const imageLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 120 });
-  const mcpLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 120 });
+  // Bounded local stores cap per-process key memory. They are not shared across replicas;
+  // production-wide quotas and volumetric mitigation remain edge/gateway responsibilities.
+  const generationRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
+  const guideRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
+  const imageRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
+  const mcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
   const aiConcurrencyGuard = new BoundedConcurrencyGuard(MAX_AI_CONCURRENCY);
 
   const noStoreMiddleware = (_req: Request, res: Response, next: NextFunction) => {
@@ -227,11 +207,12 @@ async function startServer() {
     }
     next();
   });
-  // Admit bounded work before parsing so saturated clients cannot allocate parser buffers.
-  app.use('/api/mcp', requireApiToken, createRateLimitMiddleware(mcpLimiter), createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/v1/generations', noStoreMiddleware, requireApiToken, createRateLimitMiddleware(generationLimiter), createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/api/ai/guide', noStoreMiddleware, requireApiToken, createRateLimitMiddleware(guideLimiter), createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/api/images', noStoreMiddleware, requireApiToken, createRateLimitMiddleware(imageLimiter), createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  // Rate-limit every attempt before authentication and body parsing; failed token
+  // guesses and malformed-body floods must consume the same bounded IP budget.
+  app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
 
