@@ -405,3 +405,52 @@ test('WebGL2PbrMeshRenderer supports software Canvas2D fallback and clean dispos
   assert.equal(strokes, 1);
   renderer.dispose();
 });
+
+
+test('register VM rejects reserved operand bits and normalizes non-finite gas budgets', () => {
+  const malformedWords = [
+    0x00000001, // NOP with non-zero reserved bits
+    0x02010001, // MOV with a non-zero reserved low byte
+    0x07010101, // LOADM with a non-zero reserved middle byte
+    0x09010001, // JMP with a non-zero reserved register byte
+    0x0e010001, // EMIT with non-zero reserved operand bits
+    0x0f000001, // HALT with non-zero reserved bits
+  ];
+  for (const word of malformedWords) {
+    assert.equal(verifyAssemblyBytecode(new Uint32Array([word, 0x0f000000])).valid, false);
+  }
+
+  const valid = compileAssembly('LOADI R0, #7\\nHALT');
+  assert.deepEqual(valid.errors, []);
+  const nanBudget = runRegisterVm(valid.instructions, Number.NaN);
+  assert.equal(nanBudget.halted, true);
+  assert.equal(nanBudget.trap, 'OK');
+  assert.ok(Number.isFinite(nanBudget.gasRemaining));
+
+  const invalidInput = runRegisterVm(null as unknown as Uint32Array, Number.NaN);
+  assert.equal(invalidInput.verified, false);
+  assert.equal(invalidInput.trap, 'VERIFIER_BLOCKED');
+  assert.ok(Number.isFinite(invalidInput.gasRemaining));
+});
+
+test('legacy bytecode compiler rejects invalid arity and never returns partial programs', () => {
+  const extraOperand = compileBytecode('SET 1 extra\\nEND');
+  assert.ok(extraOperand.errors.some((error) => error.includes('exactly 1 operand')));
+  assert.deepEqual(extraOperand.instructions, []);
+
+  const missingOperand = compileBytecode('SET\\nEND');
+  assert.ok(missingOperand.errors.some((error) => error.includes('exactly 1 operand')));
+  assert.deepEqual(missingOperand.instructions, []);
+
+  const malformedNumber = compileBytecode('SET 12junk\\nEND');
+  assert.ok(malformedNumber.errors.some((error) => error.includes('invalid 12-bit operand')));
+  assert.deepEqual(malformedNumber.instructions, []);
+
+  const unknownOpcode = compileBytecode('SET 1\\nUNKNOWN 2\\nEND');
+  assert.ok(unknownOpcode.errors.some((error) => error.includes('unknown opcode')));
+  assert.deepEqual(unknownOpcode.instructions, []);
+
+  const valid = compileBytecode('SET 10\\nADD 5\\nSAY 1\\nEND');
+  assert.deepEqual(valid.errors, []);
+  assert.equal(runBytecodeVm(valid.instructions).halted, true);
+});
