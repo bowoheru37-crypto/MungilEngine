@@ -167,8 +167,11 @@ function splitClauses(prompt: string): string[] {
 /**
  * Executes the mandatory 5-stage Run32 Thinking Protocol before constructing GameSpec v2.
  */
+export const MAX_THINKING_PROMPT_CHARS = 16_384;
+
 export function runThinkingProtocolV2(rawPrompt: string): ThinkingProtocolResult {
-  const safePrompt = rawPrompt.length > 0 ? rawPrompt : 'Guardian of Dawn Light';
+  const prompt = typeof rawPrompt === 'string' ? rawPrompt : '';
+  const safePrompt = (prompt.length > 0 ? prompt : 'Guardian of Dawn Light').slice(0, MAX_THINKING_PROMPT_CHARS);
   const clauses = splitClauses(safePrompt);
   const lower = safePrompt.toLowerCase();
 
