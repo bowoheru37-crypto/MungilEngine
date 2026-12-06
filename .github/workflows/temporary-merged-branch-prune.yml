@@ -19,7 +19,7 @@ jobs:
           fetch-depth: 0
       - name: Validate cleanup helper
         run: bash -n scripts/prune-merged-branches.sh
-      - name: Delete ancestry-merged and exact squash-merged PR branches
+      - name: Re-run validated cleanup for ancestry and squash-merged PR branches
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/prune-merged-branches.sh --delete --include-backups
