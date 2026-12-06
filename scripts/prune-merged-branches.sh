@@ -33,6 +33,7 @@ git show-ref --verify --quiet "$MAIN_REF" || { echo "Missing $MAIN_REF" >&2; exi
 # Protect both open PR heads and bases. A merged feature branch may still be
 # the base of a dependent PR, for example PR #137.
 OPEN_PR_REFS="$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | .head.ref, .base.ref' | sort -u)"
+MERGED_MAIN_PR_HEADS="$(gh api --paginate "repos/$REPO/pulls?state=closed&per_page=100" --jq '.[] | select(.merged_at != null and .base.ref == "main" and .head.repo.full_name == "bowoheru37-crypto/MungilEngine") | "\(.head.ref)\t\(.head.sha)"' | sort -u)"
 
 TMP_FILE="$(mktemp)"
 trap 'rm -f "$TMP_FILE"' EXIT
@@ -49,10 +50,11 @@ while IFS= read -r branch; do
   fi
 
   branch_ref="refs/remotes/$REMOTE/$branch"
-  if git merge-base --is-ancestor "$branch_ref" "$MAIN_REF"; then
+  branch_sha="$(git rev-parse "$branch_ref")"
+  if git merge-base --is-ancestor "$branch_ref" "$MAIN_REF" ||
+    grep -Fxq -- "$(printf '%s\t%s' "$branch" "$branch_sha")" <<<"$MERGED_MAIN_PR_HEADS"; then
     printf '%s\n' "$branch" >> "$TMP_FILE"
-  fi
-done < <(git for-each-ref --format='%(refname:strip=3)' "refs/remotes/$REMOTE")
+  fidone < <(git for-each-ref --format='%(refname:strip=3)' "refs/remotes/$REMOTE")
 
 COUNT="$(wc -l < "$TMP_FILE" | tr -d ' ')"
 printf 'main: %s\n' "$(git rev-parse "$MAIN_REF")"
@@ -72,8 +74,11 @@ while IFS= read -r branch; do
       echo "Open PR now references $branch; skipping." >&2
       continue
     fi
-    if ! git merge-base --is-ancestor "$branch_ref" "$MAIN_REF"; then
-      echo "$branch is no longer an ancestor of main; skipping." >&2
+    MERGED_MAIN_PR_HEADS="$(gh api --paginate "repos/$REPO/pulls?state=closed&per_page=100" --jq '.[] | select(.merged_at != null and .base.ref == "main" and .head.repo.full_name == "bowoheru37-crypto/MungilEngine") | "\(.head.ref)\t\(.head.sha)"' | sort -u)"
+    branch_sha="$(git rev-parse "$branch_ref")"
+    if ! git merge-base --is-ancestor "$branch_ref" "$MAIN_REF" &&
+      ! grep -Fxq -- "$(printf '%s\t%s' "$branch" "$branch_sha")" <<<"$MERGED_MAIN_PR_HEADS"; then
+      echo "$branch is not an ancestor of main and has no exact merged-PR head match; skipping." >&2
       continue
     fi
     printf 'DELETE %s\n' "$branch"
