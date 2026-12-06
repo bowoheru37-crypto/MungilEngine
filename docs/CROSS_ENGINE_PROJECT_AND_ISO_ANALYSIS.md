@@ -20,7 +20,7 @@ The report records file paths, sizes, detected engine/version confidence, scenes
 
 The ISO inspector reads ECMA-119 volume descriptors and walks a bounded directory tree using Blob.slice; it does not load the whole disc image into RAM. It validates CD001, descriptor-set termination, both-endian numeric fields, 2,048-byte logical blocks, directory record lengths and every extent against the declared volume and image size. Directory depth/count and total directory bytes are capped.
 
-This initial implementation reports volume metadata and file extents only. It does not extract file payloads, create a reconstructed ISO, run an emulator, execute binaries, resolve encryption keys, bypass DRM/copy protection, extract firmware, or rebuild proprietary protected console ROMs. Joliet/Rock Ridge extensions, UDF, multi-extent file assembly, console-specific containers and protected formats are not decoded. Unsupported content stays opaque and is identified as such.
+By default this implementation reports volume metadata and file extents only. After explicit ownership/authorization confirmation, the user may select ordinary single-extent files for local ZIP export (maximum 256 files, 24 MiB/file and 64 MiB total). This is file-level extraction only; it does not create a reconstructed ISO, run an emulator, execute binaries, resolve encryption keys, bypass DRM/copy protection, extract firmware, or rebuild proprietary protected console ROMs. Joliet/Rock Ridge extensions, UDF, multi-extent file assembly, console-specific containers and protected formats are not decoded. Unsupported content stays opaque and is identified as such.
 
 ## User-controlled mapping and export
 
