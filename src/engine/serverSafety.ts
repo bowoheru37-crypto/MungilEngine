@@ -48,3 +48,36 @@ export function validateGenerationPrompt(value: unknown): GenerationPromptValida
   }
   return { ok: true, prompt };
 }
+
+
+export const MAX_GENERATION_IN_FLIGHT = 2;
+export const MAX_GUIDE_IN_FLIGHT = 4;
+export const MAX_IMAGE_IN_FLIGHT = 4;
+export const MAX_MCP_IN_FLIGHT = 8;
+
+/**
+ * Process-local concurrency gate. Every successful acquire must be released.
+ * Release is idempotent so response finish/close races cannot underflow the count.
+ */
+export function createInFlightGate(maxInFlight: number): {
+  tryAcquire: () => (() => void) | null;
+  activeCount: () => number;
+} {
+  if (!Number.isSafeInteger(maxInFlight) || maxInFlight < 1) {
+    throw new RangeError('maxInFlight must be a positive safe integer.');
+  }
+  let active = 0;
+  return {
+    tryAcquire: () => {
+      if (active >= maxInFlight) return null;
+      active += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        active = Math.max(0, active - 1);
+      };
+    },
+    activeCount: () => active,
+  };
+}
