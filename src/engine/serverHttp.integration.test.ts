@@ -59,6 +59,13 @@ test('trusted browser origin can use public app routes without exposing the serv
   });
   assert.equal(browserRequest.status, 200);
 
+  const generationBrowserRequest = await fetch(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(generationBrowserRequest.status, 400);
+
   const nonBrowserRequest = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
