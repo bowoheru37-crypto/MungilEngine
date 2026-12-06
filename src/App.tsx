@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, FolderOpen, Gamepad2, Home, Moon, Play, Sliders, Sun, Wand2 } from 'lucide-react';
+import { Bot, Code2, FolderOpen, Gamepad2, Home, Moon, Play, Sliders, Sun, Wand2 } from 'lucide-react';
 import { AssetWorkshopPanel } from './components/AssetWorkshopPanel';
 import { GameViewport } from './components/GameViewport';
 import { GeneratorStudioPanel } from './components/GeneratorStudioPanel';
+import { DeveloperToolsPanel } from './components/DeveloperToolsPanel';
 import { GuideMcpPanel } from './components/GuideMcpPanel';
 import { InspectorSavePanel } from './components/InspectorSavePanel';
 import { LibraryDashboardPanel } from './components/LibraryDashboardPanel';
@@ -25,7 +26,7 @@ import {
   type BowoWorldState,
 } from './game/bowoSim';
 
-type WorkspaceTab = StudioTab | 'home' | 'projects';
+type WorkspaceTab = StudioTab | 'home' | 'projects' | 'developer';
 
 export function App() {
   const autoStart =
@@ -230,6 +231,7 @@ export function App() {
     { id: 'forge', label: 'AI Generator', icon: <Wand2 className="h-4 w-4" />, group: 'studio' },
     { id: 'inspector', label: 'Scene Editor', icon: <Sliders className="h-4 w-4" />, group: 'studio' },
     { id: 'library', label: 'Guide & MCP', icon: <Bot className="h-4 w-4" />, group: 'studio' },
+    { id: 'developer', label: 'Binary & WASM', icon: <Code2 className="h-4 w-4" />, group: 'studio' },
   ];
 
   const renderWorkspaceNavigation = (mobile = false) => (
@@ -331,6 +333,7 @@ export function App() {
               onLoadSnapshot={handleLoadSnapshot} onImportEngineProject={handleImportEngineProject} />
           )}
           {activeTab === 'library' && <GuideMcpPanel />}
+          {activeTab === 'developer' && <DeveloperToolsPanel />}
           <AssetWorkshopPanel active={activeTab === 'assets'} />
         </main>
       </div>
