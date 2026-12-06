@@ -3,6 +3,14 @@ import express, { type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
+import {
+  boundedString,
+  MAX_GENERATION_PROMPT_CHARS,
+  MAX_GENERATION_STORE_ENTRIES,
+  MAX_IMAGE_SESSION_ENTRIES,
+  trimOldestEntriesBeforeInsert,
+  validateGenerationPrompt,
+} from './src/engine/serverSafety';
 
 const PORT = Number(process.env.PORT || 3000);
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -22,18 +30,18 @@ interface GenerationJobRecord {
 const generationStore = new Map<string, GenerationJobRecord>();
 
 function buildBackendDescriptivePrompt(body: Record<string, unknown>): string {
-  const prompt = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.trim() : 'Bowo Lantern Guardian';
+  const prompt = boundedString(body.prompt, 'Bowo Lantern Guardian', MAX_GENERATION_PROMPT_CHARS);
   const ctx = (body.generationContext && typeof body.generationContext === 'object'
     ? body.generationContext
     : {}) as Record<string, unknown>;
 
-  const perspective = typeof ctx.CameraPerspective === 'string' ? ctx.CameraPerspective : 'side_scrolling_2_5d';
-  const artStyle = typeof ctx.ArtStyle === 'string' ? ctx.ArtStyle : 'pixel_art';
-  const skillMovement = typeof ctx.SkillMovement === 'string' ? ctx.SkillMovement : 'dash_slash';
-  const behavioralStyle = typeof ctx.BehavioralStyle === 'string' ? ctx.BehavioralStyle : 'heroic_guardian';
-  const dressStyle = typeof ctx.DressStyle === 'string' ? ctx.DressStyle : 'traveler_cloak';
-  const hairStyle = typeof ctx.HairStyle === 'string' ? ctx.HairStyle : 'windswept_short';
-  const dimensionMode = typeof ctx.DimensionMode === 'string' ? ctx.DimensionMode : '2.5D';
+  const perspective = boundedString(ctx.CameraPerspective, 'side_scrolling_2_5d', 128);
+  const artStyle = boundedString(ctx.ArtStyle, 'pixel_art', 128);
+  const skillMovement = boundedString(ctx.SkillMovement, 'dash_slash', 128);
+  const behavioralStyle = boundedString(ctx.BehavioralStyle, 'heroic_guardian', 128);
+  const dressStyle = boundedString(ctx.DressStyle, 'traveler_cloak', 128);
+  const hairStyle = boundedString(ctx.HairStyle, 'windswept_short', 128);
+  const dimensionMode = boundedString(ctx.DimensionMode, '2.5D', 128);
 
   return [
     `Subject: ${prompt}`,
@@ -76,11 +84,12 @@ async function startServer() {
 
   app.post('/v1/generations', async (req: Request, res: Response) => {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
-    const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-    if (!rawPrompt) {
-      res.status(400).json({ error: 'Prompt is required.' });
+    const promptValidation = validateGenerationPrompt(body.prompt);
+    if (!promptValidation.ok) {
+      res.status(promptValidation.status).json({ error: promptValidation.error });
       return;
     }
+    const rawPrompt = promptValidation.prompt;
 
     const kindRaw = typeof body.kind === 'string' ? body.kind : 'sprite';
     const kind: GenerationJobRecord['kind'] =
@@ -135,10 +144,7 @@ async function startServer() {
       },
     };
 
-    if (generationStore.size > 100) {
-      const oldestKey = generationStore.keys().next().value;
-      if (oldestKey) generationStore.delete(oldestKey);
-    }
+    trimOldestEntriesBeforeInsert(generationStore, MAX_GENERATION_STORE_ENTRIES);
     generationStore.set(id, record);
     res.status(201).json(record);
   });
@@ -217,10 +223,7 @@ async function startServer() {
       context: context as never,
     });
 
-    if (imageSessions.size > 64) {
-      const oldest = imageSessions.keys().next().value;
-      if (oldest) imageSessions.delete(oldest);
-    }
+    trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
     imageSessions.set(forged.id, forged);
 
     res.status(201).json({
