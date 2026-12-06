@@ -1,4 +1,8 @@
-import { inspectWasmSections, MAX_WASM_MODULE_BYTES } from '../engine/wasm/moduleInspector';
+import {
+  inspectWasmImportsExports,
+  inspectWasmSections,
+  MAX_WASM_MODULE_BYTES,
+} from '../engine/wasm/moduleInspector';
 
 interface CompileRequest {
   buffer: ArrayBuffer;
@@ -22,17 +26,19 @@ self.addEventListener('message', (event: MessageEvent<CompileRequest>) => {
 
     const bytes = new Uint8Array(event.data.buffer);
     const sections = inspectWasmSections(bytes);
-    void WebAssembly.compile(bytes).then((module) => {
-      self.postMessage({
-        ok: true,
-        result: {
-          sections,
-          imports: WebAssembly.Module.imports(module).map((item) => item.module + '.' + item.name + ' (' + item.kind + ')'),
-          exports: WebAssembly.Module.exports(module).map((item) => item.name + ' (' + item.kind + ')'),
-        },
-      });
-    }).catch((error: unknown) => {
-      self.postMessage({ ok: false, error: safeErrorMessage(error) });
+    if (!WebAssembly.validate(bytes)) {
+      self.postMessage({ ok: false, error: 'WASM_BINARY_INVALID' });
+      return;
+    }
+
+    const metadata = inspectWasmImportsExports(bytes);
+    self.postMessage({
+      ok: true,
+      result: {
+        sections,
+        imports: metadata.imports,
+        exports: metadata.exports,
+      },
     });
   } catch (error) {
     self.postMessage({ ok: false, error: safeErrorMessage(error) });
