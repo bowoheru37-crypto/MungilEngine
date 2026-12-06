@@ -12,7 +12,7 @@ import {
   generateCompleteGameBlueprint,
   proceduralSpriteEngine,
 } from '../engine/generators';
-import { parsePromptToGameSpecV2 } from '../engine/gameSpecV2';
+import { parsePromptToGameSpecV2, runThinkingProtocolV2, MAX_THINKING_PROMPT_CHARS } from '../engine/gameSpecV2';
 import { createForgedImageFromPrompt } from '../engine/imageForge';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
 import {
@@ -189,3 +189,18 @@ test('pixelSpriteEngine: humanoid cloak and ponytail stay intact even when lens/
   assert.ok(crimsonPixels >= 15, `Expected crimson cloak pixels, got ${crimsonPixels}`);
 });
 
+
+
+test('prompt-analysis and sprite generation cap untrusted prompt lengths deterministically', () => {
+  const overlongPrompt = 'guardian '.repeat(MAX_THINKING_PROMPT_CHARS);
+  const boundedPrompt = overlongPrompt.slice(0, MAX_THINKING_PROMPT_CHARS);
+  const thinkingFromLong = runThinkingProtocolV2(overlongPrompt);
+  const thinkingFromBounded = runThinkingProtocolV2(boundedPrompt);
+  assert.equal(thinkingFromLong.stage1DeepListening.rawPrompt.length, MAX_THINKING_PROMPT_CHARS);
+  assert.deepEqual(thinkingFromLong, thinkingFromBounded);
+
+  const longSprite = renderPixelSpriteFromPrompt(91, overlongPrompt, 'pixel', { size: 24 });
+  const boundedSprite = renderPixelSpriteFromPrompt(91, boundedPrompt, 'pixel', { size: 24 });
+  assert.equal(longSprite.pose, boundedSprite.pose);
+  assert.deepEqual(longSprite.rgba, boundedSprite.rgba);
+});
