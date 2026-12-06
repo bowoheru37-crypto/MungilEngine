@@ -22,6 +22,9 @@ import {
   trimOldestEntriesBeforeInsert,
   validateGenerationPrompt,
   sanitizeGenerationContext,
+  isImageForgeEditOperation,
+  isValidImageTintHex,
+  isValidImageEditAmount,
 } from './src/engine/serverSafety';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -342,7 +345,20 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   app.post('/api/images/edit', async (req: Request, res: Response) => {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     const id = typeof body.id === 'string' ? body.id : '';
-    const op = String(body.op || 'outline_boost');
+    const opValue = body.op ?? 'outline_boost';
+    if (!isImageForgeEditOperation(opValue)) {
+      res.status(400).json({ error: 'Unsupported image edit operation.' });
+      return;
+    }
+    if (body.tintHex !== undefined && !isValidImageTintHex(body.tintHex)) {
+      res.status(400).json({ error: 'Tint color must be a 3- or 6-digit hexadecimal RGB value.' });
+      return;
+    }
+    if (body.amount !== undefined && !isValidImageEditAmount(body.amount)) {
+      res.status(400).json({ error: 'Image edit amount must be a finite number between 0 and 3.' });
+      return;
+    }
+    const op = opValue;
     const existing = imageSessions.get(id) as Parameters<typeof editForgedImage>[0] | undefined;
     const source =
       existing ||
