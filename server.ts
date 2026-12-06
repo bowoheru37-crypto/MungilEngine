@@ -348,6 +348,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       tintHex: typeof body.tintHex === 'string' ? body.tintHex : undefined,
       amount: typeof body.amount === 'number' ? body.amount : undefined,
     });
+    // Unknown IDs create a new session; bound that path too to prevent unbounded Map growth/OOM.
+    if (!existing) {
+      trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
+    }
     imageSessions.set(updated.id, updated);
 
     res.json({
