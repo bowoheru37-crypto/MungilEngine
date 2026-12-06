@@ -366,6 +366,10 @@ async function startServer() {
       res.status(400).json({ error: 'Request body is invalid.' });
       return;
     }
+    if (details.type === 'encoding.unsupported' || details.status === 415) {
+      res.status(415).json({ error: 'Request content encoding or media type is not supported.' });
+      return;
+    }
     console.error('[Mungil Engine] Request failed.');
     res.status(500).json({ error: 'Internal server error.' });
   };
