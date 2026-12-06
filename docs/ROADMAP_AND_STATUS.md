@@ -2,14 +2,14 @@
 
 **Last verified:** 7 December 2026 (Asia/Jakarta)  
 **Repository:** bowoheru37-crypto/MungilEngine  
-**main HEAD:** 153aab3083065f9a1efc208ec95855999e0a2dfa  
-**Latest main commit:** merge of PR #133, Asset Workshop ZIP intake and 3D preview.
+**main HEAD:** 2e743d4c406f7cc70c915020241e2b37e676d8a1  
+**Latest main commit:** repository documentation consolidation and guarded branch-cleanup tooling, following PR #133.
 
 This document supersedes historical status snapshots. Use GitHub's live PR, issue, branch and workflow pages for any later state change.
 
 ## 1. Verified current baseline
 
-- PR #133 is merged into main at 153aab3083065f9a1efc208ec95855999e0a2dfa.
+- PR #133 is merged into main at 153aab3083065f9a1efc208ec95855999e0a2dfa. Subsequent maintenance commits consolidate documentation and add guarded branch-pruning tooling.
 - Merged scope: bounded ZIP asset intake, selection and previews, GLB inspection/preview, media previews, individual asset download and deterministic selected-asset ZIP export.
 - The PR's documented exact-head evidence includes Web Node 22/24 (186/186 tests each), type-check, production build, security/static scans, CodeQL language scans, Android optimized build, GLES3 API 36 instrumentation and Dependency Review.
 - Browser/WebView smoke testing, physical low-memory Android profiling, backend storage and Android-native ZIP intake remain separate validation items.
@@ -18,7 +18,7 @@ This document supersedes historical status snapshots. Use GitHub's live PR, issu
 
 ## 2. Open pull requests
 
-The live GitHub API showed seven open PRs at this baseline:
+The live GitHub API showed seven open PRs at this baseline (refresh before any merge/deletion):
 
 | PR | Head branch | Scope | Current handling |
 |---:|---|---|---|
