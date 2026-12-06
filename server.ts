@@ -395,11 +395,12 @@ async function startServer() {
       res.status(400).json({ error: 'Unsupported AI task.' });
       return;
     }
+    const validTask = isAiTask(task) ? task : undefined;
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       providers: getAiProviderRegistry(),
-      configuredForTask: task ? getConfiguredProvidersForTask(task).map((provider) => provider.id) : [],
+      configuredForTask: validTask ? getConfiguredProvidersForTask(validTask).map((provider) => provider.id) : [],
       task: task || null,
       quotaStatus: 'not-probed',
     });
