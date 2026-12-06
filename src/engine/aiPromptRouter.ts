@@ -197,9 +197,12 @@ export async function generateStructuredPrompt(
   env: Record<string, string | undefined> = process.env,
   fetchImpl: typeof fetch = fetch,
 ): Promise<StructuredPromptResult | null> {
+  const deadline = Date.now() + 45_000;
   for (const attempt of buildAttempts(input, env)) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45_000);
+    const timeout = setTimeout(() => controller.abort(), Math.min(15_000, remainingMs));
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -214,7 +217,10 @@ export async function generateStructuredPrompt(
         signal: controller.signal,
         body: JSON.stringify(attempt.buildBody()),
       });
-      if (!response.ok) continue;
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        continue;
+      }
       const responseText = await readBoundedResponse(response, 256 * 1024);
       if (responseText === null) continue;
       let payload: unknown;
