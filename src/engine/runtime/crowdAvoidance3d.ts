@@ -49,8 +49,9 @@ function stableCoincidentDirection(a: string, b: string): readonly [number, numb
 
 /**
  * Combines desired movement with deterministic short-range separation.
- * Input order does not affect the result; coincident agents receive a stable
- * pair-specific separation axis rather than NaN or a shared random impulse.
+ * Input order does not affect the result; the nearest neighbors are selected
+ * before the bounded steering pass, with stable ID tie-breaking. Coincident
+ * agents receive a pair-specific separation axis rather than NaN or randomness.
  */
 export function computeCrowdSteering3D(
   agent: CrowdAgentSnapshot3D,
@@ -69,10 +70,18 @@ export function computeCrowdSteering3D(
     throw new RangeError('Crowd avoidance options are outside their supported bounds');
   }
 
-  const candidates = population.filter((other) => {
+  const seenIds = new Set<string>();
+  const candidates = population.map((other) => {
     if (!finiteAgent(other)) throw new TypeError('Crowd population contains an invalid agent');
-    return other.id !== agent.id;
-  }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).slice(0, maxNeighbors);
+    if (seenIds.has(other.id)) throw new TypeError('Crowd population contains duplicate agent ids');
+    seenIds.add(other.id);
+    return other;
+  }).filter((other) => other.id !== agent.id)
+    .map((other) => ({ other, distance: Math.hypot(agent.x - other.x, agent.z - other.z) }))
+    .sort((a, b) => a.distance - b.distance ||
+      (a.other.id < b.other.id ? -1 : a.other.id > b.other.id ? 1 : 0))
+    .slice(0, maxNeighbors)
+    .map(({ other }) => other);
 
   let separationX = 0;
   let separationZ = 0;
