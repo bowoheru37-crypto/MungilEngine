@@ -52,11 +52,11 @@ const GAME_TERMS: LexiconEntry[] = [
 ];
 
 const CHARACTER_TERMS: LexiconEntry[] = [
-  { id: 'character', label: 'Character', terms: ['character', 'karakter', 'tokoh', 'hero', 'pahlawan', 'protagonis', 'antagonis'] },
+  { id: 'character', label: 'Character', terms: ['character', 'karakter', 'tokoh', 'hero', 'pahlawan', 'protagonis', 'antagonis', 'pendekar', 'gadis', 'ksatria', 'kesatria', 'prajurit', 'petualang', 'penyihir', 'penjaga', 'raja', 'ratu', 'putri', 'pangeran', 'warrior', 'guardian', 'fighter', 'mage', 'wizard', 'adventurer'] },
   { id: 'humanoid', label: 'Humanoid', terms: ['humanoid', 'manusia', 'human', 'robot', 'cyborg'] },
   { id: 'creature', label: 'Creature', terms: ['creature', 'makhluk', 'monster', 'beast', 'hewan', 'dragon', 'naga'] },
   { id: 'npc', label: 'NPC and companion', terms: ['npc', 'companion', 'pendamping', 'ally', 'teman', 'villager', 'penduduk'] },
-  { id: 'equipment', label: 'Equipment and costume', terms: ['armor', 'zirah', 'costume', 'kostum', 'outfit', 'pakaian', 'weapon', 'senjata', 'sword', 'pedang'] },
+  { id: 'equipment', label: 'Equipment and costume', terms: ['armor', 'zirah', 'costume', 'kostum', 'outfit', 'pakaian', 'weapon', 'senjata', 'sword', 'pedang', 'jubah', 'kuncir', 'ponytail', 'cape', 'robe', 'helm', 'perisai', 'tombak', 'busur', 'tongkat', 'lentera', 'lantern'] },
 ];
 
 const GENRE_TERMS: LexiconEntry[] = [
@@ -66,6 +66,11 @@ const GENRE_TERMS: LexiconEntry[] = [
   { id: 'strategy', label: 'Strategy', terms: ['strategy', 'strategi', 'tactical', 'taktik'] },
   { id: 'simulation', label: 'Simulation', terms: ['simulation', 'simulasi', 'sandbox', 'management'] },
   { id: 'horror', label: 'Horror', terms: ['horror', 'horor', 'survival horror'] },
+  { id: 'metroidvania', label: 'Metroidvania', terms: ['metroidvania'] },
+  { id: 'roguelike', label: 'Roguelike / roguelite', terms: ['roguelike', 'roguelite', 'rogue-like', 'rogue-lite'] },
+  { id: 'adventure', label: 'Adventure', terms: ['adventure', 'petualangan'] },
+  { id: 'rhythm', label: 'Rhythm', terms: ['rhythm', 'ritme', 'music game', 'game musik'] },
+  { id: 'tower_defense', label: 'Tower defense', terms: ['tower defense', 'tower defence'] },
 ];
 
 const STYLE_TERMS: LexiconEntry[] = [
@@ -75,6 +80,7 @@ const STYLE_TERMS: LexiconEntry[] = [
   { id: 'realistic', label: 'Realistic', terms: ['realistic', 'realistis', 'photorealistic', 'pbr'] },
   { id: 'watercolor', label: 'Watercolor', terms: ['watercolor', 'cat air'] },
   { id: 'cyberpunk', label: 'Cyberpunk', terms: ['cyberpunk', 'neon'] },
+  { id: 'stylized', label: 'Stylized', terms: ['stylized', 'stylised', 'semi-realistic', 'semi realistic', 'kartun', 'cartoon', 'hand-painted', 'hand painted', 'gaya anime'] },
 ];
 
 const MECHANIC_TERMS: LexiconEntry[] = [
@@ -83,6 +89,9 @@ const MECHANIC_TERMS: LexiconEntry[] = [
   { id: 'ai', label: 'AI behavior', terms: ['ai', 'artificial intelligence', 'behavior tree', 'fsm', 'perilaku', 'pathfinding'] },
   { id: 'interaction', label: 'Interaction', terms: ['interaction', 'interaksi', 'dialogue', 'dialog', 'interact'] },
   { id: 'cooperative', label: 'Multiplayer/co-op', terms: ['multiplayer', 'co-op', 'coop', 'online', 'local co-op'] },
+  { id: 'exploration', label: 'Exploration', terms: ['exploration', 'explore', 'eksplorasi', 'menjelajah'] },
+  { id: 'stealth', label: 'Stealth', terms: ['stealth', 'menyelinap', 'sneak'] },
+  { id: 'inventory', label: 'Inventory and crafting', terms: ['inventory', 'inventori', 'crafting', 'kerajinan'] },
 ];
 
 const PLATFORM_TERMS: Array<{ term: string; platform: string }> = [
@@ -93,12 +102,13 @@ const PLATFORM_TERMS: Array<{ term: string; platform: string }> = [
   { term: 'windows', platform: 'windows' },
   { term: 'linux', platform: 'linux' },
   { term: 'macos', platform: 'macos' },
+  { term: 'mac os', platform: 'macos' },
   { term: 'ios', platform: 'ios' },
   { term: 'iphone', platform: 'ios' },
   { term: 'console', platform: 'console' },
   { term: 'playstation', platform: 'playstation' },
   { term: 'xbox', platform: 'xbox' },
-  { term: 'switch', platform: 'switch' },
+  { term: 'nintendo switch', platform: 'switch' },
 ];
 
 function matchSignals(prompt: string, entries: LexiconEntry[]): ConceptSignal[] {
@@ -128,13 +138,14 @@ function scoreCompleteness(input: {
   const checks = [
     input.prompt.trim().length >= 12,
     input.intent !== 'unknown',
-    input.gameSignals.length > 0,
-    input.characterSignals.length > 0,
-    input.genreSignals.length > 0,
-    input.styleSignals.length > 0,
-    input.mechanicSignals.length > 0,
     input.platforms.length > 0,
   ];
+  if (input.intent === 'game' || input.intent === 'hybrid') {
+    checks.push(input.gameSignals.length > 0, input.genreSignals.length > 0, input.mechanicSignals.length > 0);
+  }
+  if (input.intent === 'character' || input.intent === 'hybrid') {
+    checks.push(input.characterSignals.length > 0, input.styleSignals.length > 0);
+  }
   return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 }
 
@@ -154,7 +165,7 @@ export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
   const mechanics = matchSignals(boundedPrompt, MECHANIC_TERMS);
 
   const characterScore = character.length;
-  const gameScore = game.length + genre.length + (characterScore === 0 ? mechanics.length : 0);
+  const gameScore = game.length + (characterScore === 0 ? genre.length + mechanics.length : 0);
   const intent: ConceptIntent =
     gameScore > 0 && characterScore > 0 ? 'hybrid' :
       gameScore > 0 ? 'game' :
@@ -166,17 +177,17 @@ export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
   if (/\b2[.,]5d\b/i.test(boundedPrompt)) dimensions.push('2.5D');
   if (/\b3d\b/i.test(boundedPrompt)) dimensions.push('3D');
 
-  const fpsMatch = boundedPrompt.match(/\b(30|60|90|120)\s*fps\b/i);
+  const fpsMatch = boundedPrompt.match(/\b(24|30|60|90|120|144|165|240)\s*fps\b/i);
   const offlineRequired = /\boffline\b|tanpa internet|tanpa koneksi/i.test(boundedPrompt)
     ? true
-    : /\bonline only\b|wajib online/i.test(boundedPrompt) ? false : null;
+    : /\bonline only\b|wajib online|always online/i.test(boundedPrompt) ? false : null;
 
   const ambiguities: string[] = [];
   const conflicts: string[] = [];
   const missingInformation: string[] = [];
   if (intent === 'unknown') ambiguities.push('Prompt belum cukup jelas untuk mengidentifikasi apakah yang diminta game atau karakter.');
   if (dimensions.length > 1) conflicts.push(`Beberapa dimensi disebut bersamaan: ${dimensions.join(', ')}. Tentukan apakah ini target multi-output atau konflik.`);
-  if (/\b(offline|tanpa internet)\b/i.test(boundedPrompt) && /\b(online only|wajib online)\b/i.test(boundedPrompt)) {
+  if (/\b(offline|tanpa internet)\b/i.test(boundedPrompt) && /\b(online only|wajib online|always online)\b/i.test(boundedPrompt)) {
     conflicts.push('Persyaratan offline dan online-only saling bertentangan.');
   }
   if (intent === 'game' || intent === 'hybrid') {
@@ -194,10 +205,24 @@ export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
     genreSignals: genre, styleSignals: visualStyle, mechanicSignals: mechanics, platforms,
   });
   const qualityScore = Math.max(0, Math.min(100, completenessScore - conflicts.length * 20 - ambiguities.length * 8));
-  const checksum = computeChecksum([
-    CONCEPT_SCHEMA_VERSION, boundedPrompt, intent, platforms.join(','),
-    dimensions.join(','), String(offlineRequired), String(fpsMatch?.[1] ?? ''),
-  ].join('|'));
+  const checksum = computeChecksum(JSON.stringify({
+    schemaVersion: CONCEPT_SCHEMA_VERSION,
+    normalizedPrompt: boundedPrompt,
+    sourceTruncated,
+    intent,
+    signals: { game, character, genre, visualStyle, mechanics },
+    constraints: {
+      platforms,
+      dimensions,
+      offlineRequired,
+      targetFps: fpsMatch ? Number(fpsMatch[1]) : null,
+    },
+    ambiguities,
+    conflicts,
+    missingInformation,
+    completenessScore,
+    qualityScore,
+  }));
 
   return {
     schemaVersion: CONCEPT_SCHEMA_VERSION,
