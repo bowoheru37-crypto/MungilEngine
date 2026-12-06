@@ -297,7 +297,7 @@ export function extractMetaResponseText(payload: unknown): string {
   for (const item of payload.output) {
     if (!isRecord(item) || !Array.isArray(item.content)) continue;
     for (const part of item.content) {
-      if (isRecord(part) && (part.type === 'output_text' || typeof part.text === 'string') &&
+      if (isRecord(part) && part.type === 'output_text' &&
           typeof part.text === 'string' && part.text.trim()) chunks.push(part.text.trim());
     }
   }
