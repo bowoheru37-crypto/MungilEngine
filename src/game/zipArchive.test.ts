@@ -152,7 +152,7 @@ test('ZIP export rejects duplicate and unsafe paths before producing output', ()
 });
 
 test('ZIP rejects Windows device names, trailing dot/space segments and reparse-point attributes', async () => {
-  for (const name of ['models/NUL.txt', 'models/CON.glb', 'models/trailing.', 'models/trailing ']) {
+  for (const name of ['models/NUL.txt', 'models/CON.glb', 'models/trailing.', 'models/trailing ', 'models/trailing%20']) {
     await assert.rejects(parseZipArchive(makeArchive([{ name, bytes: new Uint8Array([1]) }])));
     assert.throws(() => createZipArchive([{ path: name, bytes: new Uint8Array([1]) }]));
   }

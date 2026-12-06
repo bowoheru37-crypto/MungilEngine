@@ -89,6 +89,10 @@ function normalizePortableZipPath(rawName: string): string {
   if (!rawName || rawName.length > 260 || rawName.includes(':') || rawName.includes('\u0000')) {
     return fail('ZIP_PATH_INVALID');
   }
+  // The shared sanitizer trims the whole path; reject non-portable segment spaces before it can hide them.
+  if (rawName.split('/').some((segment) => segment !== segment.trim() || segment.endsWith('.'))) {
+    return fail('ZIP_PATH_NONPORTABLE_SEGMENT');
+  }
   const first = sanitizeAssetPath(rawName);
   if (!first.valid) return fail('ZIP_PATH_UNSAFE');
   const canonical = sanitizeAssetPath(first.normalized.normalize('NFC'));
