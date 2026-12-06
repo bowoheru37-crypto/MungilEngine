@@ -115,7 +115,7 @@ const PLATFORM_ALLOWED_ORIGINS = buildDeploymentOriginAllowList([
 
 export async function createApp(options: CreateAppOptions = {}): Promise<express.Express> {
   const app = express();
-  // Cross-origin backend switching is opt-in. Same-origin Vercel calls work without CORS configuration.
+  // Cross-origin backend switching is opt-in; first-party origins come from trusted deployment configuration.
   app.use((req: Request, res: Response, next) => {
     const origin = req.get('origin');
     if (!origin) {
