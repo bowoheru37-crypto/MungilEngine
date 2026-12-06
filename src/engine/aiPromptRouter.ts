@@ -74,8 +74,8 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
   if (geminiKey) {
     attempts.push({
       provider: 'google-gemini',
-      model: 'gemini-3.8-flash',
-      url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',
+      model: env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash') + ':generateContent',
       apiKey: geminiKey,
       headers: { 'x-goog-api-key': geminiKey },
       buildBody: () => ({
@@ -91,11 +91,11 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
   if (groqKey) {
     attempts.push({
       provider: 'groq',
-      model: 'openai/gpt-oss-120b',
+      model: env.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
       url: 'https://api.groq.com/openai/v1/chat/completions',
       apiKey: groqKey,
       buildBody: () => ({
-        model: 'openai/gpt-oss-120b',
+        model: env.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
         temperature: 0.6,
         max_tokens: 6500,
         response_format: { type: 'json_object' },
@@ -184,7 +184,10 @@ export async function generateStructuredPrompt(
         body: JSON.stringify(attempt.buildBody()),
       });
       if (!response.ok) continue;
-      const payload = await response.json() as unknown;
+      const responseText = await response.text();
+      if (new TextEncoder().encode(responseText).byteLength > 256 * 1024) continue;
+      let payload: unknown;
+      try { payload = JSON.parse(responseText) as unknown; } catch { continue; }
       const text = attempt.readText(payload);
       if (text && validateText(text)) return { provider: attempt.provider, model: attempt.model, text };
     } catch {
