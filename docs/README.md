@@ -17,6 +17,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 ## Component-specific references
 
 - [AI evaluation fixtures](ai/eval/README.md) describes the JSONL prompt corpus and its use in regression tests.
+- [Muse Wonder Prompt Director](ai/META_PROMPT_DIRECTOR.md) documents the server-side Meta API integration, structured game/audio-visual prompts, local retrieval memory and verification workflow.
 - [Portable-core WASM adapter](../portable-core/README-WASM.md) describes the CMake/Emscripten build and narrow browser ABI.
 
 ## Source of truth
