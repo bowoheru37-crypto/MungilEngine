@@ -75,7 +75,9 @@ function hasEnvValue(env: Record<string, string | undefined>, key: string): bool
 
 export function getAiProviderRegistry(env: Record<string, string | undefined> = process.env) {
   return DEFINITIONS.map((provider) => {
-    const configured = provider.envKeys.some((key) => hasEnvValue(env, key));
+    const configured = provider.id === 'cloudflare-workers-ai'
+      ? provider.envKeys.every((key) => hasEnvValue(env, key))
+      : provider.envKeys.some((key) => hasEnvValue(env, key));
     return {
       id: provider.id,
       label: provider.label,
