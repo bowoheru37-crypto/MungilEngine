@@ -56,7 +56,7 @@ export async function listRegisteredAssets(): Promise<AssetRegistryRecord[]> {
 }
 
 export async function saveRegisteredAssets(
-  records: Array<Omit<AssetRegistryRecord, 'id' | 'createdAt' | 'updatedAt'>>
+  records: Array<Omit<AssetRegistryRecord, 'id' | 'name' | 'createdAt' | 'updatedAt'>>
 ): Promise<{ saved: number; totalBytes: number }> {
   const db = await openDatabase();
   try {
