@@ -1,0 +1,240 @@
+# Mungil Language, Bytecode & Assembly Specification
+
+**Status:** current implementation inventory + staged design specification. Proposed features are explicitly marked; this document does not claim a complete high-level language or native compiler exists.
+
+**Repository baseline:** `29bbce7b004c024a8c3011e94943a27a79563522` plus the bytecode-hardening changes in the associated implementation PR.
+
+## 1. Architectural decision
+
+MungilEngine already contains two TypeScript execution paths:
+- A legacy 16-bit instruction bytecode compiler/verifier/interpreter.
+- A 32-bit register-oriented assembly DSL, MBIN2 binary container, static verifier and gas-limited register VM.
+
+These are distinct generations and must remain explicitly versioned. Do not silently reinterpret legacy opcodes or merge both formats into one ambiguous decoder.
+
+The C99 portable core and its WebAssembly bridge are separate simulation/runtime components. The current WASM build is not the MBIN2 VM and does not imply a general-purpose Mungil source compiler exists.
+
+## 2. Current verified implementation inventory
+
+| Capability | Source | Current boundary |
+|---|---|---|
+| Legacy bytecode | `src/engine/bytecode.ts` | 16-bit words, 4-bit opcode, 12-bit operand; NOP/SET/ADD/SUB/SAY/SPAWN/END |
+| Register assembly DSL | same | R0–R15; 32-bit instruction words |
+| Sandbox RAM | same | 64 words, M0–M63 |
+| Instruction budget | same | Max 512 program words; runtime gas/step cap |
+| Arithmetic | same | ADD/SUB/MULQ and Q8.8 fixed-point operations |
+| Deterministic trig | same | 64-entry Q8.8 sine lookup table |
+| Control flow | same | JMP/JNZ/JZ with labels/PC targets |
+| Engine operations | same | SPAWN3D, ROTY, EMIT |
+| Binary container | same | MBIN2 magic, instruction count, little-endian 32-bit words, FNV-1a integrity checksum |
+| Verification | same | opcode, register, memory and jump-bound checks |
+| Execution | same | deterministic register VM with trap result and bounded steps |
+| Compression | same and storage modules | MPAK7 RLE is a separate asset codec, not an instruction encoding |
+| Portable C99 | `portable-core/` | Native simulation, 3D math/scene primitives, bounded save and RLE APIs |
+| WASM bridge | `portable-core/src/wasm_bridge.c` | Narrow C99 API bridge; not a bytecode VM |
+
+### Important distinctions
+
+- Assembly DSL means a textual instruction notation for the custom Mungil register VM. It is not x86-64/ARM64 assembler.
+- MBIN2 is the current custom VM instruction container, not a general asset bundle and not WebAssembly.
+- MPAK7 is an asset compression format, not executable code.
+- MNG1 is the portable save format, not bytecode.
+- CRC32/FNV-1a detect accidental corruption; they do not authenticate an untrusted publisher. Use signatures or authenticated hashes where provenance/authenticity is required.
+- Native machine-code generation, JIT, a complete typed source language, a compiler IR and cross-backend differential conformance are not verified as implemented.
+
+## 3. Current MBIN2 v2 wire layout
+
+All offsets are byte offsets. No C/TypeScript struct layout is serialized.
+
+| Offset | Width | Field | Encoding |
+|---:|---:|---|---|
+| 0 | 5 | Magic | ASCII `MBIN2` |
+| 5 | 2 | Instruction count | unsigned 16-bit, big-endian |
+| 7 | count × 4 | Instructions | unsigned 32-bit words, little-endian |
+| 7 + count × 4 | 4 | Checksum | FNV-1a 32-bit, little-endian |
+
+Current limits:
+- Maximum instruction count: 512.
+- Maximum assembly source: 65,536 UTF-16 code units (source parser bound).
+- Register count: 16.
+- Sandbox memory: 64 words.
+- Every decoded byte length must equal `7 + count * 4 + 4`.
+- Decoder rejects wrong magic, invalid length and checksum mismatch.
+
+MBIN2 is an existing format. Any incompatible future change must use a new magic/version or an explicit versioned header; never silently change the meaning of MBIN2.
+
+## 4. Register instruction encoding
+
+The 32-bit word is laid out as:
+
+```text
+31..24 opcode | 23..16 operand A | 15..8 operand B | 7..0 operand C
+```
+
+Immediate and branch forms reuse low-order fields as specified by the opcode. Signed LOADI immediates are 16-bit two's-complement values.
+
+| Mnemonic | Opcode | Operands | Purpose |
+|---|---:|---|---|
+| NOP | 0x00 | none | No operation |
+| LOADI | 0x01 | Rd, imm16 | Load signed immediate |
+| MOV | 0x02 | Rd, Rs | Register copy |
+| ADD | 0x03 | Rd, Rs1, Rs2 | Integer addition |
+| SUB | 0x04 | Rd, Rs1, Rs2 | Integer subtraction |
+| MULQ | 0x05 | Rd, Rs1, Rs2 | Q-format multiplication |
+| SINQ | 0x06 | Rd, Rs | Q8.8 sine LUT |
+| LOADM | 0x07 | Rd, Mslot | Read bounded sandbox RAM |
+| STOREM | 0x08 | Rs, Mslot | Write bounded sandbox RAM |
+| JMP | 0x09 | absolute PC | Unconditional jump |
+| JNZ | 0x0A | Rs, absolute PC | Jump when nonzero |
+| JZ | 0x0B | Rs, absolute PC | Jump when zero |
+| SPAWN3D | 0x0C | Rx, Ry, Rz | Emit a bounded 3D spawn record |
+| ROTY | 0x0D | Rd, Rs | Convert/apply supported yaw operation |
+| EMIT | 0x0E | Rs | Emit value to result log |
+| HALT/END | 0x0F | none | Terminate execution |
+
+This table documents the current VM contract. Any semantic correction needs regression fixtures and explicit compatibility review.
+
+## 5. Compiler and verifier invariants
+
+The assembler must:
+1. Reject non-string and oversized source.
+2. Strip comments without changing operand meaning.
+3. Validate labels, duplicate labels and forward references.
+4. Enforce exact operand arity for each mnemonic.
+5. Reject unknown mnemonics and malformed registers/immediates.
+6. Reject RAM slots outside M0–M63 during compilation, not only during VM verification.
+7. Reject programs over 512 instructions without truncating.
+8. Never produce a runnable binary when compilation has errors.
+9. Validate jump targets against the final instruction stream.
+10. Preserve deterministic output for identical source and compiler version.
+
+The static verifier must reject:
+- Empty/oversized instruction streams.
+- Illegal opcodes.
+- Register indexes outside R0–R15.
+- RAM indexes outside M0–M63.
+- Branch targets outside the instruction stream.
+- Unsupported instruction encodings/reserved bits.
+- Programs without an accepted terminal instruction.
+
+The VM must:
+- Verify before executing untrusted bytes.
+- Enforce a finite fuel/gas budget per invocation.
+- Return structured traps; never allow an instruction to access host pointers.
+- Bound logs, spawn outputs and all result collections.
+- Avoid unbounded allocation in the execution loop.
+- Define overflow and integer semantics identically on all supported backends.
+
+## 6. Proposed high-level Mungil language (not yet implemented)
+
+The eventual source language should be typed, deterministic and deliberately small. Initial syntax proposal:
+
+```text
+module game.player
+
+const MAX_HP: i32 = 100
+
+fn apply_damage(current_hp: i32, damage: i32) -> i32 {
+    return max(0, current_hp - damage)
+}
+
+system PlayerMovement {
+    fn fixed_update(entity: EntityId, input: InputState, dt: Fixed) {
+        let velocity: Vec2 = input.move_axis * Fixed.from_ratio(5, 1)
+        physics.set_velocity(entity, velocity)
+    }
+}
+```
+
+The example is illustrative syntax only; it is not accepted by the current compiler.
+
+### Language design requirements
+
+- Explicit types and bounded integer/fixed-point types for deterministic simulation.
+- Explicit floating-point domains for presentation/rendering; reject NaN/Infinity at public data boundaries.
+- Modules, functions, constants, structs/enums and versioned imports.
+- No implicit filesystem, network, process, reflection or arbitrary native access.
+- No hidden dynamic allocation in deterministic fixed-step systems.
+- Deterministic seeded RNG and defined overflow/rounding semantics.
+- Structured diagnostics with source span, code, severity and actionable message.
+- Capability-mediated host APIs.
+- Stable serialization independent of compiler struct layout.
+
+## 7. Future compiler pipeline
+
+```text
+.mg source
+  -> lexer
+  -> parser
+  -> AST
+  -> name resolution
+  -> type/semantic checker
+  -> control-flow validation
+  -> typed Mungil IR
+  -> deterministic optimization
+  -> bytecode / WASM / native backend
+  -> verifier
+  -> sandbox runtime + capability-limited host ABI
+```
+
+Do not add every compiler stage in one PR. Each stage requires golden fixtures, negative tests, fuzzing and a versioned contract before the next stage depends on it.
+
+## 8. Backend policy
+
+| Backend | Role | Policy |
+|---|---|---|
+| Existing register VM | Small deterministic scripts | Keep bounded, verifier-first, no host pointers |
+| WebAssembly | Standardized portable sandbox | Preferred portable target where toolchain/runtime tests exist |
+| Native C99 | Core runtime | Existing portable-core implementation; stable C ABI |
+| Native compiler output | Performance-sensitive native code | Evaluate LLVM/Clang or platform toolchains; benchmark and audit before enabling |
+| ARM64/x86-64 assembly | Architecture-specific output | Generated backend artifact only; never canonical source |
+| Shader IR (SPIR-V etc.) | GPU shader programs | Separate compiler/toolchain and trust boundary; not gameplay bytecode |
+
+No JIT is authorized by this design. JIT requires a separate executable-memory, W^X, sandbox escape, code signing and platform policy review.
+
+## 9. Host ABI and capabilities
+
+Host functions must be versioned, typed and capability-gated. Initial capability groups may include:
+- Entity/scene read and bounded mutation commands.
+- Deterministic math and seeded random.
+- Physics query/command interface.
+- Animation state requests.
+- Audio/VFX event emission.
+- Read-only project/asset metadata access.
+
+Not exposed directly:
+- Raw process pointers or arbitrary memory offsets.
+- Arbitrary file paths, shell/process launch or OS syscalls.
+- Arbitrary network URLs, sockets or credentials.
+- Unbounded allocation, threads or recursion.
+
+Every call validates handle generation, argument shape, resource budget, permissions, cancellation and deadline.
+
+## 10. Validation plan
+
+| Area | Required tests |
+|---|---|
+| Lexer/parser | malformed tokens, nesting/depth caps, Unicode identifiers policy, fuzz corpus |
+| Assembler | exact arity, labels, duplicate/prototype-like labels, invalid registers, immediates and RAM |
+| Binary decoder | truncated/extended headers, invalid count, endian fixtures, checksum tamper, overflow |
+| Verifier | illegal opcode, reserved bits, bad jumps, no HALT, unreachable/invalid blocks |
+| VM | gas exhaustion, loops, overflow, result caps, repeated create/destroy |
+| Determinism | golden binary, golden execution trace, replay across Node/browser/native |
+| Safety | libFuzzer/AFL where supported, ASan/UBSan, malformed input and OOM caps |
+| Compatibility | legacy 16-bit fixtures and MBIN2 v2 golden files remain readable |
+| Performance | compile time, VM steps/sec, allocation count, peak memory, binary size |
+| Security | capability denial, no pointer escape, no arbitrary I/O, no untrusted native execution |
+
+## 11. Delivery sequence
+
+- **L0 — Hardening:** strict assembler arity, RAM bounds, no truncation, no executable artifact on errors.
+- **L1 — Specification:** freeze current legacy/MBIN2 contracts and add golden fixtures.
+- **L2 — Verifier:** control-flow, reserved-bit, terminal and resource validation.
+- **L3 — Tooling:** disassembler, CLI, diagnostics, source maps and reproducible outputs.
+- **L4 — Typed IR:** source grammar, AST, semantic/type checks and deterministic IR.
+- **L5 — WASM backend:** standardized portable compilation and host ABI.
+- **L6 — Native backend evaluation:** compare direct C99, VM and compiler-generated native code.
+- **L7 — Integration:** gameplay/AI/physics/animation/audio APIs through capability handles.
+- **L8 — Production:** fuzzing, differential tests, benchmarks, package signing and compatibility policy.
+
+No stage is complete based only on code presence. Require tests and CI evidence on the exact commit.
