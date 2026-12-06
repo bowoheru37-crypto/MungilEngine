@@ -172,5 +172,7 @@ test('production API authentication fails closed without a strong server-only to
 
 test('local development keeps zero-config API token behavior', () => {
   assert.equal(isProductionApiTokenConfigured(undefined, 'development'), true);
+  assert.equal(isProductionApiTokenConfigured(undefined, undefined), false);
+  assert.equal(isProductionApiTokenConfigured(undefined, 'staging'), false);
   assert.equal(isProductionApiTokenConfigured('', 'test'), true);
 });
