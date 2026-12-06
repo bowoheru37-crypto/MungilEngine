@@ -16,6 +16,7 @@ import {
 } from '../engine/imageForge';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio';
 import { analyzeConceptPrompt } from '../engine/conceptIntelligence';
+import { applyConceptDraftToGenerationContext, buildConceptGenerationDraft } from '../engine/conceptAdapters';
 import type {
   ArtStyle,
   ArtStyleId,
@@ -111,6 +112,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   }, [prompt, context]);
 
   const conceptAnalysis = useMemo(() => analyzeConceptPrompt(prompt), [prompt]);
+  const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
 
   // Draw crisp pixel-art RGBA buffer onto preview canvas
   useEffect(() => {
@@ -393,6 +395,17 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             {conceptAnalysis.missingInformation.length > 0 && (
               <div className="text-xs text-slate-400">Belum ditentukan: {conceptAnalysis.missingInformation.join(' · ')}</div>
             )}
+            <button
+              type="button"
+              disabled={Object.keys(conceptDraft.generationContext).length === 0}
+              onClick={() => setContext((current) => applyConceptDraftToGenerationContext(current, conceptDraft))}
+              className="min-h-[36px] rounded-lg border border-cyan-700 px-3 text-xs font-semibold text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Apply explicit settings to Generator Studio
+            </button>
+            {conceptDraft.warnings.length > 0 && (
+              <ul className="list-disc pl-4 text-[11px] text-amber-300">{conceptDraft.warnings.map((item) => <li key={item}>{item}</li>)}</ul>
+            )}
             <div className="text-[10px] font-mono text-slate-500">Deterministic offline analysis · {conceptAnalysis.checksum}</div>
           </div>
 
@@ -537,7 +550,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           </div>
         </div>
       )}
-      <HumanoidGeneratorPanel />
+      <HumanoidGeneratorPanel conceptDraft={conceptDraft} />
     </div>
   );
 };
