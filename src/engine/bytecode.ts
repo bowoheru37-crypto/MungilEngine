@@ -7,9 +7,16 @@
  * - Legacy 16-bit bytecode compatibility + deterministic gas/bounds traps
  */
 
+export const MAX_CHECKSUM_INPUT_CHARS = 8 * 1024 * 1024;
+
 export function computeChecksumUint32(input: string): number {
+  if (typeof input !== 'string') throw new TypeError('Checksum input must be a string.');
+  const inputLength = input.length;
+  if (!Number.isSafeInteger(inputLength) || inputLength > MAX_CHECKSUM_INPUT_CHARS) {
+    throw new RangeError('Checksum input exceeds the 8 MiB character limit.');
+  }
   let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
+  for (let i = 0; i < inputLength; i++) {
     hash ^= input.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
