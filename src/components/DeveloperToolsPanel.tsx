@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { compileWasmInWorker } from '../engine/wasm/compileInWorker';
+import type { WasmSectionSummary } from '../engine/wasm/moduleInspector';
 import {
   AlertTriangle, Binary, CheckCircle2, Code2, Copy, Cpu, Download,
   FileCode2, FileUp, Search, ShieldCheck,
@@ -61,6 +63,7 @@ export function DeveloperToolsPanel() {
   const [wasmStatus, setWasmStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
   const [wasmImports, setWasmImports] = useState<string[]>([]);
   const [wasmExports, setWasmExports] = useState<string[]>([]);
+  const [wasmSections, setWasmSections] = useState<WasmSectionSummary[]>([]);
   const [language, setLanguage] = useState<'wat' | 'c' | 'rust'>('wat');
   const [source, setSource] = useState(DEFAULT_WAT);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -80,6 +83,7 @@ export function DeveloperToolsPanel() {
     setWasmStatus('idle');
     setWasmImports([]);
     setWasmExports([]);
+    setWasmSections([]);
     if (file.size === 0 || file.size > MAX_FILE_BYTES) {
       setError('Ukuran file harus antara 1 B dan ' + formatBytes(MAX_FILE_BYTES) + '.');
       return;
@@ -97,11 +101,12 @@ export function DeveloperToolsPanel() {
           return;
         }
         try {
-          const module = await WebAssembly.compile(next);
-          setWasmImports(WebAssembly.Module.imports(module).map((item) => item.module + '.' + item.name + ' (' + item.kind + ')'));
-          setWasmExports(WebAssembly.Module.exports(module).map((item) => item.name + ' (' + item.kind + ')'));
+          const result = await compileWasmInWorker(next);
+          setWasmImports(result.imports);
+          setWasmExports(result.exports);
+          setWasmSections(result.sections);
           setWasmStatus('valid');
-          setNotice('Modul berhasil divalidasi dan dikompilasi oleh WebAssembly API. Modul tidak dijalankan.');
+          setNotice('Modul berhasil divalidasi di Web Worker. Modul tidak di-instantiate atau dijalankan.');
         } catch (caught) {
           setWasmStatus('invalid');
           setError('Validasi modul gagal: ' + (caught instanceof Error ? caught.message.slice(0, 180) : 'WASM_COMPILE_FAILED'));
@@ -260,11 +265,11 @@ export function DeveloperToolsPanel() {
             <aside className="flex flex-col gap-3">
               <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
                 <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Module validation</h2>{wasmStatus === 'valid' ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <Cpu className="h-4 w-4 text-slate-400" />}</div>
-                <p className="mt-1 text-xs text-slate-500">Load a compiled .wasm module to validate its structure and inspect imports/exports.</p>
+                <p className="mt-1 text-xs text-slate-500">Validate a compiled module in a dedicated worker with a bounded timeout; inspect its sections, imports and exports.</p>
                 <button type="button" onClick={() => fileInputRef.current?.click()} className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white"><FileUp className="h-4 w-4" /> Load .wasm module</button>
                 <input ref={fileInputRef} className="sr-only" type="file" accept=".wasm,application/wasm" onChange={(event) => { void handleFile(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
                 {fileName && <div className="mt-2 truncate text-[11px] text-slate-400">{fileName}</div>}
-                {wasmStatus === 'valid' && <div className="mt-2 text-xs text-emerald-300">Valid module · compiled, not executed</div>}
+                {wasmStatus === 'valid' && <div className="mt-2 text-xs text-emerald-300">Valid module · worker validation only</div>}
                 {wasmStatus === 'invalid' && <div className="mt-2 text-xs text-rose-300">Module validation failed</div>}
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
@@ -275,9 +280,20 @@ export function DeveloperToolsPanel() {
                 <h2 className="text-sm font-semibold">Imports</h2>
                 <ul className="mt-2 space-y-1 text-xs text-slate-300">{wasmImports.length ? wasmImports.map((item) => <li key={item} className="rounded bg-slate-950 px-2 py-1 font-mono break-all">{item}</li>) : <li className="text-slate-500">No imports required or module not loaded</li>}</ul>
               </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <h2 className="text-sm font-semibold">Sections ({wasmSections.length})</h2>
+                <ul className="mt-2 max-h-52 space-y-1 overflow-y-auto text-xs text-slate-300">
+                  {wasmSections.length ? wasmSections.map((section) => (
+                    <li key={section.offset} className="flex items-center justify-between gap-2 rounded bg-slate-950 px-2 py-1.5">
+                      <span className="min-w-0 truncate font-mono">{section.customName || section.name}</span>
+                      <span className="shrink-0 text-[10px] text-slate-500">0x{section.offset.toString(16).toUpperCase()} · {formatBytes(section.size)}</span>
+                    </li>
+                  )) : <li className="text-slate-500">No sections inspected</li>}
+                </ul>
+              </div>
               <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
                 <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><AlertTriangle className="h-4 w-4" /> Build boundary</div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-400">The editor saves source files. WAT/C/Rust compilation requires a configured compiler toolchain; this browser panel does not pretend to compile source without one. Binary validation uses the browser WebAssembly API and never instantiates or runs the module.</p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-400">The editor saves source files. WAT/C/Rust source compilation still requires a configured compiler toolchain. Uploaded modules are checked in a short-lived Web Worker; the worker is terminated on completion or timeout. The module is compiled for validation only and is never instantiated or run.</p>
               </div>
             </aside>
           </div>
