@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import {
   boundedString,
   createInFlightGate,
+  releaseOnResponseLifecycle,
   MAX_GENERATION_IN_FLIGHT,
   MAX_GUIDE_IN_FLIGHT,
   MAX_IMAGE_IN_FLIGHT,
@@ -193,4 +195,46 @@ test('image edit intensity must be finite and within the documented range', () =
   for (const amount of [-0.01, 3.01, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, '0.5', null]) {
     assert.equal(isValidImageEditAmount(amount), false);
   }
+});
+
+
+test('response finish releases an in-flight slot exactly once', () => {
+  const gate = createInFlightGate(1);
+  const release = gate.tryAcquire();
+  assert.ok(release);
+  const response = new EventEmitter();
+  releaseOnResponseLifecycle(response, release);
+  assert.equal(gate.activeCount(), 1);
+  response.emit('finish');
+  assert.equal(gate.activeCount(), 0);
+  response.emit('close');
+  assert.equal(gate.activeCount(), 0);
+  assert.ok(gate.tryAcquire());
+});
+
+test('premature response close releases an in-flight slot', () => {
+  const gate = createInFlightGate(1);
+  const release = gate.tryAcquire();
+  assert.ok(release);
+  const response = new EventEmitter();
+  releaseOnResponseLifecycle(response, release);
+  response.emit('close');
+  assert.equal(gate.activeCount(), 0);
+  assert.ok(gate.tryAcquire());
+});
+
+test('response lifecycle release remains safe when finish and close race', () => {
+  const gate = createInFlightGate(1);
+  const release = gate.tryAcquire();
+  assert.ok(release);
+  const response = new EventEmitter();
+  releaseOnResponseLifecycle(response, release);
+  response.emit('close');
+  response.emit('finish');
+  response.emit('close');
+  assert.equal(gate.activeCount(), 0);
+  const nextRelease = gate.tryAcquire();
+  assert.ok(nextRelease);
+  nextRelease();
+  assert.equal(gate.activeCount(), 0);
 });
