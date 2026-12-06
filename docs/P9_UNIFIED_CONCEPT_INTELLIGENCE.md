@@ -28,6 +28,19 @@ This is a deterministic offline heuristic, **not** an LLM and not a claim of sem
 - `toConceptAssetRequestHints` prepares a provenance-preserving asset-request projection. It is not yet sent to the server; the backend request schema is unchanged until compatibility tests are added.
 - Adapter tests cover positive mapping, no-inference behavior, conflict preservation, GameSpec metadata preservation, humanoid request mapping and asset-request hints. The concept analyzer also avoids treating `60 fps` frame-rate notation as a shooter genre.
 
+## P9.3 — Canonical generation boundary foundation (6 December 2026)
+
+A provider-neutral generation boundary now exists in `src/engine/generationContracts.ts` and is connected to the existing P9 draft through `toEngineGenerationRequest` in `conceptAdapters.ts`.
+
+- Carries the bounded source prompt, source checksum, truncation state, deterministic seed, intent, explicit output targets, explicit execution modules, and platform/dimension/offline/FPS constraints.
+- Enumerates game blueprint, character, sprite, image, GLB, humanoid model, HUD layout and audiovisual as request targets. Listing a target does not claim its backend is implemented or available.
+- Separates requested outputs from execution modules (AI, mechanics, logic, process and algorithms). Prompt text cannot silently enable a module or target.
+- Rejects unknown fields, invalid schema versions, duplicate/unknown targets, unsupported modules, invalid seeds, excessive Unicode prompt length, malformed constraints and oversized serialized requests.
+- Produces a static system policy separately from a JSON user payload. User prompt text is not interpolated into the system policy and is explicitly treated as untrusted data.
+- Defines bounded output/entity/bone/animation/texture/audio budgets and validates response provenance, artifact IDs, target/format compatibility, SHA-256 shape, aggregate output size, and completed-vs-missing target consistency.
+
+This is a tested contract/compiler foundation, not an end-to-end generator, model inference service, GLB/image/audio renderer, HUD builder or runtime orchestration implementation. Backend-specific adapters, cancellation, integration and cross-platform conformance remain required. Response validation checks descriptors and declared sizes; it does not fetch files, verify that hashes match bytes, or establish artifact authenticity.
+
 ## Next P9 slices
 
 1. Expand multilingual lexicons and add confidence-calibrated entity extraction.

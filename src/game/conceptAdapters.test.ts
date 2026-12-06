@@ -6,6 +6,7 @@ import {
   attachConceptDraftToGameSpec,
   buildConceptGenerationDraft,
   toConceptAssetRequestHints,
+  toEngineGenerationRequest,
   toHumanoidGenerationOptions,
 } from '../engine/conceptAdapters';
 import type { GameSpecV2 } from '../engine/gameSpecV2';
@@ -117,4 +118,21 @@ test('creates a humanoid request while retaining the user seed', () => {
   assert.equal(options.artStyle, 'anime');
   assert.equal(options.bodyType, 'chibi');
   assert.equal(options.qualityTier, 'cinematic');
+});
+
+test('projects P9 analysis into explicit canonical generation targets and modules', () => {
+  const draft = buildConceptGenerationDraft(
+    analyzeConceptPrompt('Create a 3D anime humanoid action RPG for Android, offline, 60 fps')
+  );
+  const result = toEngineGenerationRequest(draft, 2026, ['game_blueprint', 'humanoid_model', 'glb', 'hud_layout', 'audiovisual'], ['ai', 'mechanics', 'logic', 'process', 'algorithms']);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.value.seed, 2026);
+    assert.equal(result.value.sourceChecksum, draft.sourceChecksum);
+    assert.equal(result.value.sourcePrompt, draft.sourcePrompt);
+    assert.deepEqual(result.value.targets, ['game_blueprint', 'humanoid_model', 'glb', 'hud_layout', 'audiovisual']);
+    assert.deepEqual(result.value.modules, ['ai', 'mechanics', 'logic', 'process', 'algorithms']);
+    assert.deepEqual(result.value.constraints.platforms, ['android']);
+    assert.equal(result.value.constraints.targetFps, 60);
+  }
 });
