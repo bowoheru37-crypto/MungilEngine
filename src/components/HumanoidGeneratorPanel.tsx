@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, validateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
+import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
   { value: 'mobile', label: 'Mobile · efficient topology' },
@@ -36,7 +37,11 @@ function safeFilename(prompt: string): string {
   return (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'humanoid-character');
 }
 
-export const HumanoidGeneratorPanel: React.FC = () => {
+interface HumanoidGeneratorPanelProps {
+  conceptDraft?: ConceptGenerationDraft;
+}
+
+export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ conceptDraft }) => {
   const [prompt, setPrompt] = useState('Fantasy guardian with layered armor, practical boots and a flowing cloak');
   const [seed, setSeed] = useState(2026);
   const [qualityTier, setQualityTier] = useState<HumanoidQualityTier>('hero');
@@ -302,8 +307,29 @@ export const HumanoidGeneratorPanel: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="space-y-3">
           <label className="block text-xs text-slate-300">Character design prompt
-            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={3} maxLength={500} className="mt-1 w-full rounded-xl border border-slate-700 bg-[#080d16] p-3 text-sm text-white outline-none focus:border-cyan-400" />
+            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={3} maxLength={4000} className="mt-1 w-full rounded-xl border border-slate-700 bg-[#080d16] p-3 text-sm text-white outline-none focus:border-cyan-400" />
           </label>
+          {conceptDraft && (conceptDraft.intent === 'character' || conceptDraft.intent === 'hybrid') && (
+            <div className="rounded-lg border border-cyan-900/70 bg-cyan-950/20 p-3 space-y-2">
+              <div className="text-[11px] text-cyan-200">Studio concept · {conceptDraft.sourceChecksum.slice(0, 12)}</div>
+              <button
+                type="button"
+                onClick={() => {
+                  const options = toHumanoidGenerationOptions(conceptDraft, seed);
+                  setPrompt(options.prompt);
+                  if (options.artStyle) setArtStyle(options.artStyle);
+                  if (options.bodyType) setBodyType(options.bodyType);
+                  if (options.qualityTier) setQualityTier(options.qualityTier);
+                  setStatus('Applied the Studio prompt and explicit humanoid hints. Unspecified settings were left unchanged.');
+                }}
+                className="min-h-[36px] rounded-lg bg-cyan-500 px-3 text-xs font-bold text-slate-950"
+              >
+                Apply Studio concept
+              </button>
+              {conceptDraft.sourceTruncated && <div className="text-[11px] text-amber-300">The analyzed prompt was truncated; verify the source before generation.</div>}
+              {conceptDraft.warnings.length > 0 && <ul className="list-disc pl-4 text-[11px] text-amber-300">{conceptDraft.warnings.map((item) => <li key={item}>{item}</li>)}</ul>}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <label className="text-xs text-slate-300">Quality tier
               <select value={qualityTier} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
