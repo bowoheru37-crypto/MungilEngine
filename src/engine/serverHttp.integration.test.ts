@@ -6,6 +6,7 @@ import { after, test } from 'node:test';
 process.env.NODE_ENV = 'test';
 process.env.VERCEL = '1';
 process.env.PUBLIC_APP_ORIGIN = 'https://studio.example.com';
+process.env.BACKEND_ALLOWED_ORIGINS = 'https://external.example';
 delete process.env.MCP_ALLOWED_ORIGINS;
 delete process.env.GEMINI_API_KEY;
 
@@ -32,6 +33,21 @@ test('serverless app factory serves health without exposing provider configurati
   assert.equal(body.ok, true);
   assert.equal('geminiConfigured' in body, false);
   assert.equal('apiKey' in body, false);
+});
+
+test('external backend CORS preflight is exact-origin and denies unknown origins', async () => {
+  const trusted = await fetch(`${baseUrl}/api/health`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://external.example', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(trusted.status, 204);
+  assert.equal(trusted.headers.get('access-control-allow-origin'), 'https://external.example');
+
+  const untrusted = await fetch(`${baseUrl}/api/health`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://attacker.example', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(untrusted.status, 403);
 });
 
 test('trusted deployment origin is accepted while an untrusted origin is rejected', async () => {
