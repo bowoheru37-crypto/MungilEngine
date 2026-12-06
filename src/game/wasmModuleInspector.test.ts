@@ -48,7 +48,9 @@ test('WASM metadata inspector reads bounded import and export names without modu
     0x02, 0x0b, 0x01, 0x03, 0x65, 0x6e, 0x76, 0x03, 0x61, 0x64, 0x64, 0x00, 0x00,
     0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00, 0x00
   );
-  assert.equal(WebAssembly.validate(bytes), true);
+  const ownedBytes = new Uint8Array(bytes.byteLength);
+  ownedBytes.set(bytes);
+  assert.equal(WebAssembly.validate(ownedBytes.buffer), true);
   assert.deepEqual(inspectWasmImportsExports(bytes), {
     imports: ['env.add (function)'],
     exports: ['run (function)'],
