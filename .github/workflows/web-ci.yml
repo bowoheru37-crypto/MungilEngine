@@ -129,7 +129,7 @@ jobs:
 
       - name: Build Android sources for CodeQL tracing
         if: matrix.language == 'java-kotlin'
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        run: gradle --no-daemon --no-build-cache --rerun-tasks --stacktrace clean :app:assembleDebug
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
