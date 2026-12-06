@@ -139,6 +139,12 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   };
 }
 
+function getMetaModelApiKey(): string | null {
+  // Prefer the documented variable; retain the existing Vercel secret name as a server-only alias.
+  const key = process.env.MODEL_API_KEY?.trim() || process.env.mungil_production_meta?.trim();
+  return key || null;
+}
+
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
@@ -216,7 +222,7 @@ async function startServer() {
       ok: true,
       engine: 'Mungil Engine V7',
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
-      metaModelApiConfigured: Boolean(process.env.MODEL_API_KEY?.trim()),
+      metaModelApiConfigured: Boolean(getMetaModelApiKey()),
       timestamp: new Date().toISOString(),
     });
   });
@@ -391,7 +397,7 @@ async function startServer() {
       return;
     }
 
-    const apiKey = process.env.MODEL_API_KEY?.trim();
+    const apiKey = getMetaModelApiKey();
     if (!apiKey) {
       res.status(503).json({
         error: 'Meta Model API is not configured. Add MODEL_API_KEY to the server environment.',
