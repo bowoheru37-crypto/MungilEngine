@@ -165,6 +165,7 @@ test('ISO extraction rejects unselected, excessive, duplicate and unsupported ex
 
 
 test('project analyzer validates malformed file records before sorting or decoding', async () => {
+  await assert.rejects(analyzeGameProject(null as unknown as readonly ZipAssetFile[]), /PROJECT_INPUT_INVALID/);
   await assert.rejects(
     analyzeGameProject([{ path: undefined, bytes: new Uint8Array([1]), crc32: 0 } as unknown as ZipAssetFile]),
     /PROJECT_INPUT_INVALID/
