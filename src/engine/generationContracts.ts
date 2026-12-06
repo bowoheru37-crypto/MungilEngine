@@ -12,7 +12,7 @@ export const ENGINE_GENERATION_LIMITS = Object.freeze({
   maxPlatforms: 8,
   maxListItems: 32,
   maxSerializedBytes: 64 * 1024,
-  maxOutputBytes: 256 * 1024,
+  maxResponseBytes: 256 * 1024,\n  maxArtifactBytes: 32 * 1024 * 1024,\n  maxTotalArtifactBytes: 64 * 1024 * 1024,
   maxEntities: 128,
   maxBones: 128,
   maxAnimations: 64,
@@ -237,7 +237,7 @@ export function validateEngineGenerationResponse(
       return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_FORMAT' };
     }
     if (typeof artifact.byteLength !== 'number' || !Number.isSafeInteger(artifact.byteLength) ||
-        artifact.byteLength < 1 || artifact.byteLength > ENGINE_GENERATION_LIMITS.maxOutputBytes) {
+        artifact.byteLength < 1 || artifact.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
       return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_SIZE' };
     }
     if (typeof artifact.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(artifact.sha256)) {
@@ -249,7 +249,7 @@ export function validateEngineGenerationResponse(
     ids.add(artifact.artifactId);
     if (artifact.status === 'validated') completedTargets.add(artifact.target);
     totalBytes += artifact.byteLength;
-    if (totalBytes > ENGINE_GENERATION_LIMITS.maxOutputBytes) return { ok: false, error: 'GENERATION_OUTPUT_BUDGET_EXCEEDED' };
+    if (totalBytes > ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes) return { ok: false, error: 'GENERATION_OUTPUT_BUDGET_EXCEEDED' };
   }
   const missingTargets = input.missingTargets;
   if (!uniqueBoundedStrings(missingTargets, ENGINE_GENERATION_LIMITS.maxTargets) ||
@@ -268,7 +268,7 @@ export function validateEngineGenerationResponse(
   }
   let serialized: string;
   try { serialized = JSON.stringify(input); } catch { return { ok: false, error: 'GENERATION_RESPONSE_NOT_SERIALIZABLE' }; }
-  if (new TextEncoder().encode(serialized).byteLength > ENGINE_GENERATION_LIMITS.maxOutputBytes) {
+  if (new TextEncoder().encode(serialized).byteLength > ENGINE_GENERATION_LIMITS.maxResponseBytes) {
     return { ok: false, error: 'GENERATION_RESPONSE_TOO_LARGE' };
   }
   return { ok: true, value: input as unknown as EngineGenerationResponse };
@@ -287,7 +287,7 @@ export function buildEngineSystemPrompt(): string {
     'Do not invent missing requirements. Return ambiguities, conflicts, assumptions, and missing information explicitly.',
     'Preserve requestId, seed, sourceChecksum, schemaVersion, and all explicit constraints.',
     'Keep AI inference, network access, asset decoding, and generation outside simulation, render, HUD, and audio real-time loops.',
-    'Respect bounded resource budgets: output 256 KiB, 128 entities, 128 bones, 64 animation clips, 4096px texture dimension, and 180 seconds of generated audio.',
+    'Respect bounded resource budgets: structured response 256 KiB, one artifact 32 MiB, total streamed artifacts 64 MiB, 128 entities, 128 bones, 64 animation clips, 4096px texture dimension, and 180 seconds of generated audio.',
     'Do not claim a target is generated or supported unless its backend reports a validated artifact.',
     'Return structured JSON conforming to the generation response contract; no executable scripts or arbitrary HTML.',
   ].join('\n');
