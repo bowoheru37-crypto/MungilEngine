@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, test } from 'node:test';
+
+process.env.NODE_ENV = 'test';
+process.env.VERCEL = '1';
+process.env.PUBLIC_APP_ORIGIN = 'https://studio.example.com';
+delete process.env.MCP_ALLOWED_ORIGINS;
+delete process.env.GEMINI_API_KEY;
+
+const { createApp } = await import('../../server');
+const app = await createApp({ serveFrontend: false });
+const server = app.listen(0, '127.0.0.1');
+await new Promise<void>((resolve, reject) => {
+  server.once('listening', resolve);
+  server.once('error', reject);
+});
+const address = server.address() as AddressInfo;
+const baseUrl = `http://127.0.0.1:${address.port}`;
+
+after(async () => {
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  });
+});
+
+test('serverless app factory serves health without exposing provider configuration', async () => {
+  const response = await fetch(`${baseUrl}/api/health`);
+  assert.equal(response.status, 200);
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(body.ok, true);
+  assert.equal('geminiConfigured' in body, false);
+  assert.equal('apiKey' in body, false);
+});
+
+test('trusted deployment origin is accepted while an untrusted origin is rejected', async () => {
+  const trusted = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: '{"jsonrpc":',
+  });
+  assert.equal(trusted.status, 400);
+
+  const untrusted = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+    body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
+  });
+  assert.equal(untrusted.status, 403);
+});
