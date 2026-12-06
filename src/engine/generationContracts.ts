@@ -6,6 +6,8 @@ export const ENGINE_GENERATION_SCHEMA_VERSION = '1.0.0' as const;
 export const ENGINE_GENERATION_LIMITS = Object.freeze({
   maxPromptCodePoints: 4000,
   maxTargets: 8,
+  maxArtifacts: 64,
+  maxWarnings: 32,
   maxModules: 4,
   maxPlatforms: 8,
   maxListItems: 32,
@@ -26,6 +28,9 @@ export const ENGINE_GENERATION_MODULES = ['ai', 'mechanics', 'logic', 'process']
 export type EngineGenerationTarget = typeof ENGINE_GENERATION_TARGETS[number];
 export type EngineGenerationModule = typeof ENGINE_GENERATION_MODULES[number];
 export type EngineGenerationIntent = 'game' | 'character' | 'hybrid' | 'unknown';
+export type EngineGenerationStatus = 'completed' | 'partial' | 'rejected' | 'failed';
+export type EngineArtifactFormat = 'json' | 'png' | 'webp' | 'svg' | 'glb' | 'wav' | 'ogg' | 'mpak7' | 'mg';
+export type EngineArtifactStatus = 'validated' | 'pending' | 'rejected';
 
 export interface EngineGenerationConstraints {
   platforms: string[];
@@ -47,6 +52,28 @@ export interface EngineGenerationRequest {
   hints: { genres: string[]; mechanics: string[]; visualStyles: string[] };
   constraints: EngineGenerationConstraints;
 }
+
+export interface EngineGenerationArtifact {
+  artifactId: string;
+  target: EngineGenerationTarget;
+  format: EngineArtifactFormat;
+  byteLength: number;
+  sha256: string;
+  status: EngineArtifactStatus;
+}
+
+export interface EngineGenerationResponse {
+  schemaVersion: typeof ENGINE_GENERATION_SCHEMA_VERSION;
+  requestId: string;
+  status: EngineGenerationStatus;
+  artifacts: EngineGenerationArtifact[];
+  missingTargets: EngineGenerationTarget[];
+  warnings: string[];
+}
+
+export type EngineGenerationResponseValidation =
+  | { ok: true; value: EngineGenerationResponse }
+  | { ok: false; error: string };
 
 export interface EngineGenerationMessages {
   systemPrompt: string;
