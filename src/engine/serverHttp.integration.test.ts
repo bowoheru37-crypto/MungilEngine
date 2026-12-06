@@ -76,6 +76,42 @@ test('oversized MCP JSON bodies fail with 413 before route execution', async () 
   assert.deepEqual(await response.json(), { error: 'Request body is too large.' });
 });
 
+
+test('image edit route rejects unknown operations, malformed tint and unsafe intensity', async () => {
+  const generated = await fetch(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Bounded image edit integration test', seed: 42, size: 64 }),
+  });
+  assert.equal(generated.status, 201);
+  const image = await generated.json() as { id: string };
+
+  const invalidCases = [
+    { id: image.id, op: 'constructor' },
+    { id: image.id, op: 'recolor_tint', tintHex: '#xyz' },
+    { id: image.id, op: 'brightness_contrast', amount: 99 },
+    { id: image.id, op: 'brightness_contrast', amount: -1 },
+  ];
+  for (const payload of invalidCases) {
+    const response = await fetch(`${baseUrl}/api/images/edit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(response.status, 400);
+  }
+
+  const valid = await fetch(`${baseUrl}/api/images/edit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: image.id, op: 'flip_x' }),
+  });
+  assert.equal(valid.status, 200);
+  const edited = await valid.json() as { id: string; editsApplied: string[] };
+  assert.equal(edited.id, image.id);
+  assert.ok(edited.editsApplied.includes('flip_x'));
+});
+
 test('generation create and read routes share the same Express app contract', async () => {
   const created = await fetch(`${baseUrl}/v1/generations`, {
     method: 'POST',
