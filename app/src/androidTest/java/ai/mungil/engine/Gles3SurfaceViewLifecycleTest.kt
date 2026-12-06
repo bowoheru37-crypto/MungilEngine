@@ -7,10 +7,10 @@ import com.example.MainActivity
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class Gles3SurfaceViewLifecycleTest {
@@ -25,7 +25,7 @@ class Gles3SurfaceViewLifecycleTest {
         val createdCount = AtomicInteger()
         val drawnCount = AtomicInteger()
         val lostCount = AtomicInteger()
-        val failures = Collections.synchronizedList(mutableListOf<Throwable>())
+        val failure = AtomicReference<Throwable?>(null)
 
         val scene = object : Gles3SceneFrameRenderer {
             override fun onContextCreated(backend: Gles3RenderBackend, textures: Gles3TextureStore) {
@@ -59,7 +59,7 @@ class Gles3SurfaceViewLifecycleTest {
             scenario.onActivity { activity ->
                 val root = FrameLayout(activity)
                 activity.setContentView(root)
-                surface = Gles3SurfaceView(activity, driver) { failures.add(it) }
+                surface = Gles3SurfaceView(activity, driver) { failure.compareAndSet(null, it) }
                 root.addView(
                     surface,
                     FrameLayout.LayoutParams(
@@ -72,7 +72,7 @@ class Gles3SurfaceViewLifecycleTest {
 
             assertTrue("Initial GLES3 context was not created", firstContext.await(20, TimeUnit.SECONDS))
             assertTrue("Initial GLES3 frame was not drawn", firstFrame.await(20, TimeUnit.SECONDS))
-            assertTrue("Unexpected GLES3 surface failure: ${failures.firstOrNull()}", failures.isEmpty())
+            assertTrue("Unexpected GLES3 surface failure: ${failure.get()}", failure.get() == null)
             assertTrue("Initial context generation is incorrect", driver.currentContextGeneration == 1)
 
             scenario.onActivity { surface.onPause() }
