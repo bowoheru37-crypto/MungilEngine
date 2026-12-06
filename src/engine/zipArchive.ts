@@ -285,9 +285,14 @@ async function inflateRawBounded(compressed: Uint8Array, expectedBytes: number, 
   }
   // Enqueue a view of the existing archive buffer instead of cloning the compressed member.
   // The decompressor only reads it; the bounded output buffer is the sole expanded allocation.
-  const source = new ReadableStream<Uint8Array>({
+  const compressedView = new Uint8Array(
+    compressed.buffer as ArrayBuffer,
+    compressed.byteOffset,
+    compressed.byteLength
+  );
+  const source = new ReadableStream<BufferSource>({
     start(controller) {
-      controller.enqueue(compressed);
+      controller.enqueue(compressedView);
       controller.close();
     },
   }).pipeThrough(stream);
