@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 
 export const MAX_GENERATION_PROMPT_CHARS = 4_000;
 export const MAX_GUIDE_QUESTION_CHARS = 1_500;
@@ -270,20 +270,23 @@ export function isProductionApiTokenConfigured(expectedToken: string | undefined
   return tokenBytes >= 32 && tokenBytes <= 512;
 }
 
-function sha256Digest(value: string): Buffer {
-  return createHash('sha256').update(value, 'utf8').digest();
-}
-
-/**
- * Constant-time verification of optional `MUNGIL_API_TOKEN` gateway bearer secret.
- * When `expectedToken` is unset/empty, returns `true` so single-user local Studio remains zero-config.
- */
 export function verifyApiBearerToken(authorizationHeader: unknown, expectedToken: string | undefined): boolean {
   const normalizedExpected = typeof expectedToken === 'string' ? expectedToken.trim() : '';
   if (!normalizedExpected) return true;
   const provided = extractBearerToken(authorizationHeader);
   if (!provided) return false;
-  return timingSafeEqual(sha256Digest(provided), sha256Digest(normalizedExpected));
+  const expectedBytes = Buffer.from(normalizedExpected, 'utf8');
+  const providedBytes = Buffer.from(provided, 'utf8');
+  if (expectedBytes.length > 512 || providedBytes.length > 512) return false;
+
+  // Compare fixed-width buffers and then check exact lengths to avoid early-exit
+  // string comparisons while keeping the maximum secret size strictly bounded.
+  const expectedFixed = Buffer.alloc(512);
+  const providedFixed = Buffer.alloc(512);
+  expectedBytes.copy(expectedFixed);
+  providedBytes.copy(providedFixed);
+  const equalBytes = timingSafeEqual(expectedFixed, providedFixed);
+  return expectedBytes.length === providedBytes.length && equalBytes;
 }
 
 /** Bounded in-flight concurrency guard preventing upstream AI resource exhaustion. */
