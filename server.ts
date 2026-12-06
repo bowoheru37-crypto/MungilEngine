@@ -103,10 +103,47 @@ function createInFlightMiddleware(maxInFlight: number): RequestHandler {
 
 export interface CreateAppOptions { serveFrontend?: boolean; }
 
+function isSameOriginHost(originHeader: string | undefined, hostHeader: string | undefined): boolean {
+  if (!originHeader || !hostHeader) return false;
+  try {
+    const origin = new URL(originHeader);
+    return (origin.protocol === 'http:' || origin.protocol === 'https:') &&
+      origin.username === '' && origin.password === '' &&
+      origin.origin === originHeader && origin.host.toLowerCase() === hostHeader.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 export async function createApp(options: CreateAppOptions = {}): Promise<express.Express> {
   const app = express();
+  // Cross-origin backend switching is opt-in. Same-origin Vercel calls work without CORS configuration.
+  app.use((req: Request, res: Response, next) => {
+    const origin = req.get('origin');
+    if (!origin) {
+      next();
+      return;
+    }
+    const allowed = isSameOriginHost(origin, req.get('host')) ||
+      isMcpOriginAllowed(origin, process.env.BACKEND_ALLOWED_ORIGINS);
+    if (!allowed) {
+      res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
+      return;
+    }
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.use('/api/mcp', (req: Request, res: Response, next) => {
-    if (!isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
+    if (!isSameOriginHost(req.get('origin'), req.get('host')) &&
+      !isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
       res.status(403).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
       return;
     }
