@@ -249,7 +249,7 @@ export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | nu
   }
   const id = hasId ? rawId as string | number : null;
   if (message.jsonrpc !== '2.0' || typeof message.method !== 'string' || !message.method.trim()) return jsonRpcError(id, -32600, 'Invalid Request');
-  if (message.params !== undefined && !isPlainRecord(message.params)) return hasId ? jsonRpcError(id, -32602, 'Invalid params') : null;
+  if (message.params !== undefined && (!isPlainRecord(message.params) || !hasOnlyDataProperties(message.params))) return hasId ? jsonRpcError(id, -32602, 'Invalid params') : null;
   const params = (message.params ?? {}) as Record<string, unknown>;
   const respond = (response: Record<string, unknown> | null): Record<string, unknown> | null => hasId ? response : null;
   if (message.method === 'notifications/initialized') return null;
