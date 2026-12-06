@@ -153,11 +153,16 @@ function scoreCompleteness(input: {
  * Deterministic, offline-first prompt analysis. This is a transparent heuristic compiler,
  * not an LLM: it never invents missing facts and reports uncertainty explicitly.
  */
+function truncateCodePoints(value: string, maxCodePoints: number): string {
+  return Array.from(value).slice(0, maxCodePoints).join('');
+}
+
 export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
-  const sourceTruncated = typeof rawPrompt === 'string' && rawPrompt.length > MAX_CONCEPT_PROMPT_LENGTH;
-  const sourcePrompt = typeof rawPrompt === 'string' ? rawPrompt.slice(0, MAX_CONCEPT_PROMPT_LENGTH) : '';
+  const input = typeof rawPrompt === 'string' ? rawPrompt : '';
+  const sourceTruncated = Array.from(input).length > MAX_CONCEPT_PROMPT_LENGTH;
+  const sourcePrompt = truncateCodePoints(input, MAX_CONCEPT_PROMPT_LENGTH);
   const normalizedPrompt = sourcePrompt.normalize('NFKC').trim().replace(/\s+/g, ' ');
-  const boundedPrompt = normalizedPrompt.slice(0, MAX_CONCEPT_PROMPT_LENGTH);
+  const boundedPrompt = truncateCodePoints(normalizedPrompt, MAX_CONCEPT_PROMPT_LENGTH);
   const game = matchSignals(boundedPrompt, GAME_TERMS);
   const character = matchSignals(boundedPrompt, CHARACTER_TERMS);
   const genre = matchSignals(boundedPrompt, GENRE_TERMS);
