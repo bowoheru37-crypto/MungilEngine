@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AudioLines, Box, CheckCircle2, Clock3, Folder, Gamepad2, Image,
-  Layers3, Music2, Package, Plus, Search, Sparkles, Wand2,
+  Layers3, Music2, Package, Plus, Search, Sparkles, Trash2, Wand2,
 } from 'lucide-react';
 import {
   createProjectDocument,
@@ -76,6 +76,10 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
   }, [projects, query]);
 
   const createProject = () => {
+    if (projects.length >= MAX_PROJECTS) {
+      setNotice('Game Library mencapai batas 32 proyek. Hapus proyek lama sebelum membuat yang baru.');
+      return;
+    }
     const id = 'proj_' + Date.now().toString(36);
     const doc = createProjectDocument({ projectId: id, title: 'Untitled Game' });
     const savedDoc = safeJsonStorageWrite('mungil_project_' + id, doc);
@@ -93,12 +97,35 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
     const next = [entry, ...projects.filter((item) => item.projectId !== id)].slice(0, MAX_PROJECTS);
     const savedIndex = safeJsonStorageWrite(PROJECT_INDEX_KEY, next);
     if (!savedIndex.ok) {
-      setNotice('Project was created, but the library index could not be updated.');
+      try { window.localStorage.removeItem('mungil_project_' + id); } catch { /* Keep the storage error visible below. */ }
+      setNotice('Project could not be added to the library index. The incomplete project was cleaned up when possible.');
       return;
     }
     setProjects(next);
     setNotice('');
     onOpenProject(doc);
+  };
+
+  const deleteProject = (entry: ProjectEntry) => {
+    if (typeof window !== 'undefined' && !window.confirm('Delete "' + entry.title + '" from this device?')) return;
+
+    const next = projects.filter((item) => item.projectId !== entry.projectId);
+    const savedIndex = safeJsonStorageWrite(PROJECT_INDEX_KEY, next);
+    if (!savedIndex.ok) {
+      setNotice('Project could not be removed from the library index. No project data was deleted.');
+      return;
+    }
+
+    let documentRemoved = true;
+    try {
+      if (typeof window !== 'undefined') window.localStorage.removeItem('mungil_project_' + entry.projectId);
+    } catch {
+      documentRemoved = false;
+    }
+    setProjects(next);
+    setNotice(documentRemoved
+      ? 'Project "' + entry.title + '" was removed from this device.'
+      : 'Project was removed from the library index, but local document cleanup failed.');
   };
 
   const openProject = (entry: ProjectEntry) => {
@@ -164,16 +191,21 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {projects.slice(0, 6).map((entry) => (
-                    <button key={entry.projectId} type="button" onClick={() => openProject(entry)}
-                      className="group flex min-h-28 items-center gap-3 rounded-2xl border border-slate-700/70 bg-[#111a2b] p-4 text-left transition hover:border-blue-500/70 hover:bg-[#152139]">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-300"><Gamepad2 className="h-6 w-6" /></span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-white">{entry.title}</span>
-                        <span className="mt-1 block text-xs text-slate-400">{entry.renderMode} · {entry.genreId}</span>
-                        <span className="mt-1 flex items-center gap-1 text-[11px] text-slate-500"><Clock3 className="h-3 w-3" />{formatDate(entry.updatedAt)}</span>
-                      </span>
-                      <span className="text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-blue-300">›</span>
-                    </button>
+                    <div key={entry.projectId} className="group flex min-h-28 items-center gap-2 rounded-2xl border border-slate-700/70 bg-[#111a2b] p-3 transition hover:border-blue-500/70 hover:bg-[#152139]">
+                      <button type="button" onClick={() => openProject(entry)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-300"><Gamepad2 className="h-6 w-6" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-white">{entry.title}</span>
+                          <span className="mt-1 block text-xs text-slate-400">{entry.renderMode} · {entry.genreId}</span>
+                          <span className="mt-1 flex items-center gap-1 text-[11px] text-slate-500"><Clock3 className="h-3 w-3" />{formatDate(entry.updatedAt)}</span>
+                        </span>
+                        <span className="text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-blue-300">›</span>
+                      </button>
+                      <button type="button" onClick={() => deleteProject(entry)} aria-label={'Delete ' + entry.title} title="Delete project"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -195,15 +227,20 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {filteredProjects.map((entry) => (
-                  <button key={entry.projectId} type="button" onClick={() => openProject(entry)}
-                    className="flex min-h-28 items-center gap-3 rounded-2xl border border-slate-700/70 bg-[#111a2b] p-4 text-left transition hover:border-blue-500/70 hover:bg-[#152139]">
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-300"><Gamepad2 className="h-6 w-6" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-white">{entry.title}</span>
-                      <span className="mt-1 block text-xs text-slate-400">{entry.renderMode} · {entry.genreId}</span>
-                      <span className="mt-1 block text-[11px] text-slate-500">{formatDate(entry.updatedAt)}</span>
-                    </span>
-                  </button>
+                  <div key={entry.projectId} className="flex min-h-28 items-center gap-2 rounded-2xl border border-slate-700/70 bg-[#111a2b] p-3 transition hover:border-blue-500/70 hover:bg-[#152139]">
+                    <button type="button" onClick={() => openProject(entry)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-300"><Gamepad2 className="h-6 w-6" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-white">{entry.title}</span>
+                        <span className="mt-1 block text-xs text-slate-400">{entry.renderMode} · {entry.genreId}</span>
+                        <span className="mt-1 block text-[11px] text-slate-500">{formatDate(entry.updatedAt)}</span>
+                      </span>
+                    </button>
+                    <button type="button" onClick={() => deleteProject(entry)} aria-label={'Delete ' + entry.title} title="Delete project"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 ))}
               </div>
             )}

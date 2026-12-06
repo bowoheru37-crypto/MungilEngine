@@ -96,11 +96,15 @@ export async function saveRegisteredAssets(
   }
 }
 
-export async function deleteRegisteredAsset(id: string): Promise<void> {
+export async function deleteRegisteredAssets(ids: readonly string[]): Promise<void> {
+  const uniqueIds = [...new Set(ids.filter((id) => typeof id === 'string' && id.length > 0))];
+  if (uniqueIds.length === 0) return;
+
   const db = await openDatabase();
   try {
     const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).delete(id);
+    const store = tx.objectStore(STORE_NAME);
+    for (const id of uniqueIds) store.delete(id);
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('ASSET_REGISTRY_DELETE_FAILED'));
@@ -109,4 +113,8 @@ export async function deleteRegisteredAsset(id: string): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+export async function deleteRegisteredAsset(id: string): Promise<void> {
+  return deleteRegisteredAssets([id]);
 }

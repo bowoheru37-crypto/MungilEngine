@@ -139,12 +139,16 @@ test('Same prompt produces distinct forged sprites, blueprints, and GameSpecV2 v
   assert.notEqual(img1.dataUrl, img2.dataUrl);
   assert.notEqual(img1.mpak7Key, img2.mpak7Key);
 
-  const bp1 = generateCompleteGameBlueprint(404, prompt);
-  const bp2 = generateCompleteGameBlueprint(404, prompt);
-  assert.notEqual(bp1.title, bp2.title);
-  assert.notEqual(bp1.levelQuests.join('|'), bp2.levelQuests.join('|'));
-  assert.equal(bp1.gameSpecV2?.meta.originalPrompt, prompt);
-  assert.equal(bp2.gameSpecV2?.meta.originalPrompt, prompt);
+  // Use explicit salts so this regression test is deterministic across runtimes.
+  // A single pair of randomly allocated salts can legitimately choose the same quest trio.
+  const blueprints = [1, 2, 3, 4, 5, 6].map((salt) =>
+    generateCompleteGameBlueprint(404, prompt, undefined, undefined, salt)
+  );
+  assert.ok(new Set(blueprints.map((blueprint) => blueprint.title)).size > 1);
+  assert.ok(new Set(blueprints.map((blueprint) => blueprint.levelQuests.join('|'))).size > 1);
+  for (const blueprint of blueprints) {
+    assert.equal(blueprint.gameSpecV2?.meta.originalPrompt, prompt);
+  }
 
   // Pinned variationSalt = 0 reproduces identical GameSpecV2 bit-for-bit
   const specA = parsePromptToGameSpecV2(prompt, 404, 0).spec;
