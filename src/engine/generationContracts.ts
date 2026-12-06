@@ -184,6 +184,96 @@ export function validateEngineGenerationRequest(input: unknown): EngineGeneratio
   return { ok: true, value };
 }
 
+function isCompatibleArtifactFormat(target: EngineGenerationTarget, format: EngineArtifactFormat): boolean {
+  switch (target) {
+    case 'game_blueprint': return format === 'json' || format === 'mg';
+    case 'character': return format === 'json';
+    case 'sprite':
+    case 'image': return format === 'png' || format === 'webp' || format === 'svg';
+    case 'glb':
+    case 'humanoid_model': return format === 'glb';
+    case 'hud_layout': return format === 'json' || format === 'png' || format === 'svg';
+    case 'audiovisual': return format === 'wav' || format === 'ogg';
+  }
+}
+
+/** Validate provider output and bind every artifact to the originating request. */
+export function validateEngineGenerationResponse(
+  input: unknown,
+  requestInput: unknown
+): EngineGenerationResponseValidation {
+  const requestResult = validateEngineGenerationRequest(requestInput);
+  if (!requestResult.ok) return { ok: false, error: 'INVALID_ORIGINATING_GENERATION_REQUEST' };
+  const request = requestResult.value;
+  if (!isRecord(input) || !hasExactKeys(input, ['schemaVersion', 'requestId', 'status', 'artifacts', 'missingTargets', 'warnings'])) {
+    return { ok: false, error: 'INVALID_GENERATION_RESPONSE_SHAPE' };
+  }
+  if (input.schemaVersion !== ENGINE_GENERATION_SCHEMA_VERSION || input.requestId !== request.requestId) {
+    return { ok: false, error: 'GENERATION_RESPONSE_REQUEST_MISMATCH' };
+  }
+  const statuses = new Set<string>(['completed', 'partial', 'rejected', 'failed']);
+  if (typeof input.status !== 'string' || !statuses.has(input.status)) return { ok: false, error: 'INVALID_GENERATION_RESPONSE_STATUS' };
+  const artifacts = input.artifacts;
+  if (!Array.isArray(artifacts) || artifacts.length > ENGINE_GENERATION_LIMITS.maxArtifacts) {
+    return { ok: false, error: 'INVALID_GENERATION_ARTIFACTS' };
+  }
+  const formats = new Set<string>(['json', 'png', 'webp', 'svg', 'glb', 'wav', 'ogg', 'mpak7', 'mg']);
+  const artifactStatuses = new Set<string>(['validated', 'pending', 'rejected']);
+  const ids = new Set<string>();
+  const completedTargets = new Set<string>();
+  let totalBytes = 0;
+  for (const artifact of artifacts) {
+    if (!isRecord(artifact) || !hasExactKeys(artifact, ['artifactId', 'target', 'format', 'byteLength', 'sha256', 'status'])) {
+      return { ok: false, error: 'INVALID_GENERATION_ARTIFACT' };
+    }
+    if (typeof artifact.artifactId !== 'string' || !REQUEST_ID_PATTERN.test(artifact.artifactId) || ids.has(artifact.artifactId)) {
+      return { ok: false, error: 'INVALID_OR_DUPLICATE_ARTIFACT_ID' };
+    }
+    if (typeof artifact.target !== 'string' || !request.targets.includes(artifact.target as EngineGenerationTarget)) {
+      return { ok: false, error: 'UNREQUESTED_GENERATION_TARGET' };
+    }
+    if (typeof artifact.format !== 'string' || !formats.has(artifact.format) ||
+        !isCompatibleArtifactFormat(artifact.target as EngineGenerationTarget, artifact.format as EngineArtifactFormat)) {
+      return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_FORMAT' };
+    }
+    if (typeof artifact.byteLength !== 'number' || !Number.isSafeInteger(artifact.byteLength) ||
+        artifact.byteLength < 1 || artifact.byteLength > ENGINE_GENERATION_LIMITS.maxOutputBytes) {
+      return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_SIZE' };
+    }
+    if (typeof artifact.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(artifact.sha256)) {
+      return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_HASH' };
+    }
+    if (typeof artifact.status !== 'string' || !artifactStatuses.has(artifact.status)) {
+      return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_STATUS' };
+    }
+    ids.add(artifact.artifactId);
+    if (artifact.status === 'validated') completedTargets.add(artifact.target);
+    totalBytes += artifact.byteLength;
+    if (totalBytes > ENGINE_GENERATION_LIMITS.maxOutputBytes) return { ok: false, error: 'GENERATION_OUTPUT_BUDGET_EXCEEDED' };
+  }
+  const missingTargets = input.missingTargets;
+  if (!uniqueBoundedStrings(missingTargets, ENGINE_GENERATION_LIMITS.maxTargets) ||
+      !missingTargets.every((target) => TARGET_SET.has(target) && request.targets.includes(target as EngineGenerationTarget))) {
+    return { ok: false, error: 'INVALID_GENERATION_MISSING_TARGETS' };
+  }
+  if (missingTargets.some((target) => completedTargets.has(target))) return { ok: false, error: 'CONFLICTING_GENERATION_TARGET_STATUS' };
+  const warnings = input.warnings;
+  if (!Array.isArray(warnings) || warnings.length > ENGINE_GENERATION_LIMITS.maxWarnings ||
+      !warnings.every((warning) => typeof warning === 'string' && warning.length <= 256)) {
+    return { ok: false, error: 'INVALID_GENERATION_WARNINGS' };
+  }
+  if (input.status === 'completed' &&
+      (missingTargets.length > 0 || !request.targets.every((target) => completedTargets.has(target)))) {
+    return { ok: false, error: 'INCOMPLETE_GENERATION_MARKED_COMPLETED' };
+  }
+  let serialized: string;
+  try { serialized = JSON.stringify(input); } catch { return { ok: false, error: 'GENERATION_RESPONSE_NOT_SERIALIZABLE' }; }
+  if (new TextEncoder().encode(serialized).byteLength > ENGINE_GENERATION_LIMITS.maxOutputBytes) {
+    return { ok: false, error: 'GENERATION_RESPONSE_TOO_LARGE' };
+  }
+  return { ok: true, value: input as unknown as EngineGenerationResponse };
+}
+
 /**
  * Stable policy prompt. User-authored text is deliberately not interpolated here;
  * it is carried separately as JSON data so prompt content cannot rewrite policy.
