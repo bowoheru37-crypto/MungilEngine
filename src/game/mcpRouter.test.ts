@@ -41,6 +41,7 @@ test('runtime schemas reject missing, unknown, oversized and wrongly typed argum
     { name: 'mungil.optimize_asset', arguments: { sourceClass: 'pixel_sprite', width: 0 } },
     { name: 'mungil.physics_preset', arguments: { entity: entity('a', 0), preset: 'unknown' } },
     { name: 'mungil.explain_engine', arguments: { topic: 'x'.repeat(257) } },
+    { name: 'mungil.explain_engine', arguments: { topic: '   ' } },
     { name: 'mungil.forge_game_blueprint', arguments: { prompt: '  ' } },
     { name: 'mungil.forge_game_blueprint', arguments: { prompt: 'x', seed: 1.5 } },
   ];
