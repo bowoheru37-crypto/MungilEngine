@@ -150,3 +150,26 @@ test('ZIP export rejects duplicate and unsafe paths before producing output', ()
     { path: 'assets/A.bin', bytes: new Uint8Array([2]) },
   ]), /ZIP_EXPORT_DUPLICATE_PATH/);
 });
+
+test('ZIP rejects Windows device names, trailing dot/space segments and reparse-point attributes', async () => {
+  for (const name of ['models/NUL.txt', 'models/CON.glb', 'models/trailing.', 'models/trailing ']) {
+    await assert.rejects(parseZipArchive(makeArchive([{ name, bytes: new Uint8Array([1]) }])));
+    assert.throws(() => createZipArchive([{ path: name, bytes: new Uint8Array([1]) }]));
+  }
+  await assert.rejects(parseZipArchive(makeArchive([
+    { name: 'assets/reparse.bin', bytes: new Uint8Array([1]), externalAttributes: 0x0400 },
+  ])), /ZIP_REPARSE_OR_DEVICE_ATTRIBUTE_REJECTED/);
+});
+
+test('ZIP canonical Unicode normalization prevents cross-platform duplicate path aliases', async () => {
+  const composed = 'models/caf\u00e9.glb';
+  const decomposed = 'models/cafe\u0301.glb';
+  await assert.rejects(parseZipArchive(makeArchive([
+    { name: composed, bytes: new Uint8Array([1]) },
+    { name: decomposed, bytes: new Uint8Array([2]) },
+  ])), /ZIP_DUPLICATE_PATH|DUPLICATE_OR_CASE_COLLIDING_PATH/);
+  assert.throws(() => createZipArchive([
+    { path: composed, bytes: new Uint8Array([1]) },
+    { path: decomposed, bytes: new Uint8Array([2]) },
+  ]), /ZIP_EXPORT_DUPLICATE_PATH/);
+});

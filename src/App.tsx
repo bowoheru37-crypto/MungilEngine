@@ -197,7 +197,7 @@ export function App() {
     { id: 'play', label: 'Play & Arena', shortLabel: 'Play', icon: <Gamepad2 className="w-4 h-4 shrink-0" /> },
     { id: 'forge', label: 'Forge AI', shortLabel: 'Forge', icon: <Wand2 className="w-4 h-4 shrink-0" /> },
     { id: 'inspector', label: 'Inspector & Save', shortLabel: 'Save', icon: <Sliders className="w-4 h-4 shrink-0" /> },
-    { id: 'assets', label: 'Asset Workshop', shortLabel: 'Assets', icon: <FolderOpen className="w-4 h-4 shrink-0" /> },
+    { id: 'assets', label: 'Asset Workshop', shortLabel: 'Ast', icon: <FolderOpen className="w-4 h-4 shrink-0" /> },
     { id: 'library', label: 'Guide & MCP', shortLabel: 'Guide', icon: <Bot className="w-4 h-4 shrink-0" /> },
   ];
 
@@ -247,7 +247,7 @@ export function App() {
                   if (item.id === 'inspector') syncWorldToInspector();
                   setActiveTab(item.id);
                 }}
-                className={`min-h-[44px] px-2 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1 sm:gap-1.5 whitespace-nowrap transition cursor-pointer ${
+                className={`min-h-[44px] px-1 sm:px-3 rounded-lg text-xs font-semibold flex items-center gap-1 sm:gap-1.5 whitespace-nowrap transition cursor-pointer ${
                   active
                     ? 'bg-amber-500 text-slate-950 font-bold'
                     : 'text-slate-200 hover:bg-slate-800 hover:text-white'

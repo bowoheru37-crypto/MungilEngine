@@ -85,16 +85,31 @@ function decodeName(bytes: Uint8Array, start: number, length: number): string {
   }
 }
 
+function normalizePortableZipPath(rawName: string): string {
+  if (!rawName || rawName.length > 260 || rawName.includes(':') || rawName.includes('\u0000')) {
+    return fail('ZIP_PATH_INVALID');
+  }
+  const first = sanitizeAssetPath(rawName);
+  if (!first.valid) return fail('ZIP_PATH_UNSAFE');
+  const canonical = sanitizeAssetPath(first.normalized.normalize('NFC'));
+  if (!canonical.valid || canonical.normalized.length > 240) return fail('ZIP_PATH_TOO_LONG');
+  for (const segment of canonical.normalized.split('/')) {
+    if (/[ .]$/.test(segment)) return fail('ZIP_PATH_NONPORTABLE_SEGMENT');
+    const deviceStem = segment.split('.')[0]!.toLowerCase();
+    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem)) {
+      return fail('ZIP_WINDOWS_DEVICE_NAME_REJECTED');
+    }
+  }
+  return canonical.normalized;
+}
+
 function normalizedEntryPath(rawName: string): { path: string; isDirectory: boolean } {
   if (!rawName || rawName.length > 260 || rawName.includes(':') || rawName.includes('\u0000')) {
     return fail('ZIP_PATH_INVALID');
   }
   const isDirectory = rawName.endsWith('/');
   const candidate = isDirectory ? rawName.slice(0, -1) : rawName;
-  const check = sanitizeAssetPath(candidate);
-  if (!check.valid) return fail('ZIP_PATH_UNSAFE');
-  if (check.normalized.length > 240) return fail('ZIP_PATH_TOO_LONG');
-  return { path: check.normalized, isDirectory };
+  return { path: normalizePortableZipPath(candidate), isDirectory };
 }
 
 function readEocd(bytes: Uint8Array, view: DataView): { offset: number; count: number; centralOffset: number; centralSize: number } {
@@ -166,6 +181,7 @@ function inspectCentralDirectory(
     const fileType = unixMode & 0xf000;
     const isSymlink = unixHost && fileType === 0xa000;
     const isUnixDirectory = unixHost && fileType === 0x4000;
+    if ((externalAttributes & 0x0440) !== 0) return fail('ZIP_REPARSE_OR_DEVICE_ATTRIBUTE_REJECTED');
     if (unixHost && fileType !== 0 && fileType !== 0x8000 && fileType !== 0x4000) {
       return fail('ZIP_SPECIAL_FILE_REJECTED');
     }
@@ -329,9 +345,12 @@ export function createZipArchive(files: ReadonlyArray<{ path: string; bytes: Uin
 
   for (const file of sorted) {
     if (!(file.bytes instanceof Uint8Array) || typeof file.path !== 'string') return fail('ZIP_EXPORT_DATA_INVALID');
-    const check = sanitizeAssetPath(file.path);
-    if (!check.valid || check.normalized.includes(':')) return fail('ZIP_EXPORT_PATH_UNSAFE');
-    const path = check.normalized;
+    let path: string;
+    try {
+      path = normalizePortableZipPath(file.path);
+    } catch {
+      return fail('ZIP_EXPORT_PATH_UNSAFE');
+    }
     const key = path.toLowerCase();
     if (seen.has(key)) return fail('ZIP_EXPORT_DUPLICATE_PATH');
     seen.add(key);
