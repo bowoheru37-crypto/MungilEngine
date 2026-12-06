@@ -1,39 +1,75 @@
-# Mungil Engine V7.1 — Unified Web, PWA & Android Mobile Game Engine
+# MungilEngine — Lightweight AI-Assisted 2D / 2.5D / 3D Game Studio
 
-**Mungil Engine** adalah mesin gim 2D / 2.5D / 3D ringan dan **AI-Powered Game Generator & Sandbox** yang dirancang khusus agar berjalan stabil pada perangkat Android kelas pemula (*entry-level*, seperti **Itel A70 / Android 5+ / ≤280 MB RAM / ≤35 Draw Calls**) sekaligus mendukung pengembangan lengkap di browser modern dan Android Studio (`:app`).
+MungilEngine combines a Web/PWA Studio, Android host, TypeScript game systems, a portable C99 core and an evolving WebAssembly path. Priorities are bounded resource use, deterministic behavior, offline-capable workflows, compatibility and verifiable quality.
 
-> 📖 **Dokumentasi Lengkap:** Lihat [`docs/MUNGIL_ENGINE_MASTER_DOCUMENTATION.md`](docs/MUNGIL_ENGINE_MASTER_DOCUMENTATION.md) untuk riwayat pengembangan lengkap (RUN1–V7.1), pemetaan riset RUN47–RUN54, rincian optimasi algoritma, dan rekomendasi tahapan pengembangan berikutnya.
+> A platform is supported only when its adapter, build, automated tests and target-device/browser smoke checks are documented. Shared source does not imply one binary or identical hardware/SDK support.
 
-## Arsitektur Utama
+## Architecture
 
-- **Web & 3D Studio (`src/`)**: React 19 + TypeScript + Vite + Three.js WebGL2, dilengkapi:
-  - **Game Generator Studio & Fast Image Forge** (multi-agent blueprint & sintesis aset SVG/GLB/WAV).
-  - **Professional Humanoid Generator** (`src/engine/humanoidGenerator.ts`): continuous skinned humanoid isosurface, 29-joint rig, 19 gameplay clips, static-GLB auto-rig, Mixamo-style animation retargeting, three LOD exports and Khronos GLB validation; see [`docs/PROFESSIONAL_HUMANOID_GENERATOR.md`](docs/PROFESSIONAL_HUMANOID_GENERATOR.md).
-  - **Mungil Sandbox & Bowo Action RPG** dengan `DynamicResolutionScaler` (`0.55x–1.0x`), `BatterySaverUtility`, dan *Idle Power Governor*.
-  - **Portable Runtime Core (`src/engine/runtime/`)**:
-    - **RUN52 Collision Primitives**: `validateAabb`, `aabbOverlapsStrict`, `aabbContainsPoint`, `aabbTranslateClamped`, `capsuleVsAabb`, `sweptAabbToi`.
-    - **RUN54 Broadphase**: `SweepAndPruneBroadphase` (Zero-GC `Float64Array`/`Int32Array`) + `UniformSpatialGrid` parity oracle.
-  - **Universal Movement Runtime** (`src/engine/universalMovementSystem.ts`): 37 typed movement/combat/AI/vehicle states, bounded fixed-step kinematics, combo/hitbox/i-frame timing, resource costs, and GLB clip crossfades via `MovementModule`.
-    - **RUN53 & RUN47 Storage Security (`src/engine/storage.ts`)**: Format biner `MNG1` v2 dengan IEEE CRC32 + kompatibilitas v1, guard *archive/zip-bomb*, magic-byte inspector, dan OWASP HTML sanitizer.
-  - **Compiled Asset Runtime (`public/assets/optimized/` & `src/engine/optimizedAssetRuntime.ts`)**: 57 aset mentah terkompilasi menjadi **2.76 MB (`-88.6%` memori)** dengan decoder runtime `.mesh.mpak7 → GLB 2.0` dan `.adpcm.mpak7` / `.midi.mpak7 → RIFF WAV` langsung ke gameplay.
-  - **Universal Engine Importer (`src/engine/projectImporters.ts`)**: Impor proyek/scene dari 11 engine populer (Godot, Unity, Unreal, RPG Maker, GDevelop, Construct 3, Tiled, Ren'Py, LÖVE2D, Phaser, Mungil).
-- **Portable C99 Core (`portable-core/`)**: Implementasi C99 independen dengan CI GCC/Clang ASan/UBSan, LibFuzzer, dan adaptor WASM.
-- **Android Native App (`app/`)**: Kotlin + Jetpack Compose (`compileSdk = 36`, `minSdk = 24`) dengan `AudioTrack` PCM zero-KB, controller adaptif, dan R8 optimization.
+| Layer | Current implementation | Scope |
+|---|---|---|
+| Web & Studio | React 19, TypeScript, Vite, Three.js | Authoring UI, generator workflows, Web runtime and PWA |
+| Game systems | src/game/, src/engine/ | Gameplay, movement, AI, importers, humanoid and concept tooling |
+| Portable core | portable-core/ (C99) | Independently tested native core; WASM adapter is a target, not proof of full runtime parity |
+| Android host | Kotlin, Jetpack Compose, Gradle | Native lifecycle, input/audio/render integration; minSdk 24 |
+| 3D rendering | Backend-neutral contracts and bounded Android GLES3 slice | Partial primitive renderer; full material/asset parity and physical-device profiling remain open |
+| Assets | public/assets/ and scripts/ | Asset validation, optimization and runtime decoding |
 
-## Perintah Pengembangan & Verifikasi
+## Implemented capability areas
 
-```bash
-# Jalankan unit test mesin, collision, broadphase, save v2 & decoder aset terkompresi
-npm test
+- **Game Studio and generation:** multi-agent game blueprint workflow, project/spec types, generator panels and asset-routing foundations.
+- **Prompt intelligence:** deterministic Indonesian/English intent classification, signal/constraint extraction, ambiguity/conflict reporting, bounded input and checksum provenance; versioned opt-in adapters to Generator Studio and humanoid options.
+- **Humanoid generation:** procedural skinned humanoid generation, rig/clip foundations, GLB import/export/validation and LOD tooling. See docs/PROFESSIONAL_HUMANOID_GENERATOR.md.
+- **Gameplay and AI:** universal movement/combat state model, enemy/NPC AI foundations, gameplay bridge, navigation and crowd-avoidance components.
+- **Math and collision:** portable 3D math, AABB/capsule/swept collision primitives, scene hierarchy and geometry query work, broadphase structures.
+- **Rendering:** backend-neutral render/resource contracts, CPU culling and Android GLES3 indexed primitive slice with EGL/lifecycle instrumentation. Not full renderer parity.
+- **Audio and audiovisual assets:** AudioTrack PCM integration, audio asset decoding and mixer foundations; advanced mixer/spatial audio remains staged.
+- **Storage and import security:** versioned MNG1 save format, checksum validation, bounded archive handling, importer validation and HTML sanitization foundations.
+- **Asset pipeline:** optimized mesh/audio packages, GLB validation and import/export utilities.
+- **Cross-platform foundations:** TypeScript/React Web Studio, Kotlin Android host, C99 portable core and WASM-facing adapter contracts.
 
-# Verifikasi bundel aset mobile di public/assets/optimized/
-npm run assets:optimize
+See docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md, docs/DEVELOPMENT_ROADMAP.md and docs/ENGINE_BENCHMARK_COMPARISON_TOP10.md for maturity and remaining acceptance gaps.
 
-# Type-check & build produksi Web/PWA
-npm run lint
-npm run build
+## One source of truth
 
-# Jalankan audit keamanan & analisis statis lintas Web/Android/C99
-bash scripts/run-security-scan.sh
-bash scripts/run-static-analysis.sh
-```
+- Keep canonical domain schemas and shared conformance fixtures for project, scene, input, simulation, assets and saves.
+- Reuse portable subsystem implementations; do not duplicate gameplay rules across Web/Android/native hosts.
+- Isolate lifecycle, rendering, audio, input, storage, networking, permissions and packaging behind platform adapters.
+- Keep deterministic simulation and local fallback independent of network/model inference.
+- Treat console targets as vendor-SDK-specific work; generic platform lists do not prove console support.
+- Require compatibility tests before schema, save-format or public API migrations.
+
+## Development and verification
+
+    npm ci
+    npm test
+    npm run lint
+    npm run build
+    npm run assets:optimize
+    bash scripts/run-security-scan.sh
+    bash scripts/run-static-analysis.sh
+
+Android and portable-core commands/toolchains are defined by the Gradle project, portable-core/CMakeLists.txt and CI workflows. Use the exact pinned CI versions when reproducing release builds.
+
+## Quality policy
+
+The project does not promise literal zero bugs, zero crashes or zero vulnerabilities. Release gates require green relevant CI, no known unresolved critical/high security findings, regression and malformed-input tests, bounded memory/queues/concurrency, lifecycle cleanup tests, target-device/browser smoke tests and published limitations. See the quality governance document.
+
+## Recent verified integration
+
+- PR #103 — Android GLES3 emulator lifecycle instrumentation — merged.
+- PR #104 — deterministic Game/Character Concept Intelligence P9.1 — merged.
+- PR #105 — explicit concept-to-generation adapters P9.2 — merged after all 11 GitHub Actions checks passed. Vercel deployment checks were rate-limited by the external account quota and are tracked separately from source CI.
+
+The main branch was reported unprotected during the 6 December 2026 audit. Enabling required reviews and required status checks is a P0 repository-administration action.
+
+## Documentation
+
+- Master documentation: docs/MUNGIL_ENGINE_MASTER_DOCUMENTATION.md
+- Development roadmap: docs/DEVELOPMENT_ROADMAP.md
+- Quality governance, feature matrix and bug tracker: docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md
+- Top-10 engine comparison: docs/ENGINE_BENCHMARK_COMPARISON_TOP10.md
+- P9 concept intelligence: docs/P9_UNIFIED_CONCEPT_INTELLIGENCE.md
+- Renderer GLES acceptance: docs/RENDERER_GLES_ACCEPTANCE_AND_ENGINE_BENCHMARKS.md
+- Unified engine integration: docs/UNIFIED_ENGINE_INTEGRATION_CONTRACT.md
+- Android validation: docs/android-validation.md
