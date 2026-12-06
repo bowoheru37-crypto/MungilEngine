@@ -8,7 +8,7 @@ import {
 } from '../engine/glbRuntime';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
-import { analyzeGameProject, analyzeIso9660, type Iso9660Report, type ProjectAnalysisReport } from '../engine/projectAnalyzer';
+import { analyzeGameProject, analyzeIso9660, extractIso9660Files, ISO9660_EXTRACTION_LIMITS, type Iso9660Report, type ProjectAnalysisReport } from '../engine/projectAnalyzer';
 
 type AssetCategory = '3D' | 'Image' | 'Audio' | 'Other';
 interface WorkshopAsset extends ZipAssetFile {
@@ -105,6 +105,9 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [projectReport, setProjectReport] = useState<ProjectAnalysisReport | null>(null);
   const [isoReport, setIsoReport] = useState<Iso9660Report | null>(null);
   const [isoFileName, setIsoFileName] = useState('');
+  const [isoSourceFile, setIsoSourceFile] = useState<File | null>(null);
+  const [isoSelectedPaths, setIsoSelectedPaths] = useState<Set<string>>(() => new Set());
+  const [isoOwnershipConfirmed, setIsoOwnershipConfirmed] = useState(false);
   const [previewError, setPreviewError] = useState('');
   const [triangleCount, setTriangleCount] = useState(0);
   const [animationCount, setAnimationCount] = useState(0);
@@ -318,6 +321,9 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       }
       setIsoReport(null);
       setIsoFileName('');
+      setIsoSourceFile(null);
+      setIsoSelectedPaths(new Set());
+      setIsoOwnershipConfirmed(false);
       const accepted: WorkshopAsset[] = [];
       let blockedCount = 0;
       for (const asset of imported) {
@@ -372,10 +378,39 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       const report = await analyzeIso9660(file);
       setIsoReport(report);
       setIsoFileName(file.name);
-      setNotice('Struktur ISO berhasil dianalisis secara read-only. Konten disc tidak dieksekusi atau diekstrak.');
+      setIsoSourceFile(file);
+      setIsoSelectedPaths(new Set());
+      setIsoOwnershipConfirmed(false);
+      setNotice('Struktur ISO berhasil dianalisis. Pilih file yang ingin diekstrak setelah mengonfirmasi hak penggunaan.');
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'ISO_ANALYSIS_FAILED';
       setError('Analisis ISO dibatalkan: ' + message.slice(0, 180));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleIsoSelected = (path: string, checked: boolean) => {
+    setIsoSelectedPaths((current) => {
+      const next = new Set(current);
+      if (checked) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  };
+
+  const downloadIsoSelected = async () => {
+    if (!isoSourceFile || !isoReport || !isoOwnershipConfirmed) return;
+    setError('');
+    setBusy(true);
+    try {
+      const selected = await extractIso9660Files(isoSourceFile, isoReport, [...isoSelectedPaths]);
+      const archive = createZipArchive(selected, ISO9660_EXTRACTION_LIMITS.maxTotalBytes);
+      triggerBlobDownload('mungil-iso-extracted-files.zip', archive.buffer as ArrayBuffer, 'application/zip');
+      setNotice(selected.length + ' file ISO diekspor secara lokal ke ZIP (' + formatBytes(archive.byteLength) + ').');
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'ISO9660_EXTRACTION_FAILED';
+      setError('Ekstraksi ISO dibatalkan: ' + message.slice(0, 180));
     } finally {
       setBusy(false);
     }
@@ -499,7 +534,10 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
                 <div className="text-sm font-bold text-slate-100">ISO / optical media analyzer</div>
                 <div className="mt-1 text-xs text-slate-400">{isoFileName} · {isoReport.format} · volume {isoReport.volumeIdentifier || '(tanpa nama)'}</div>
               </div>
-              <button type="button" className={secondaryButton} onClick={() => downloadJsonReport('mungil-iso9660-analysis.json', isoReport)}><Download className="h-4 w-4" /> Download report</button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={secondaryButton} onClick={() => downloadJsonReport('mungil-iso9660-analysis.json', isoReport)}><Download className="h-4 w-4" /> Download report</button>
+                <button type="button" className={baseButton + ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200'} disabled={!isoOwnershipConfirmed || isoSelectedPaths.size === 0 || busy} onClick={() => void downloadIsoSelected()}><Download className="h-4 w-4" /> Extract selected ZIP ({isoSelectedPaths.size})</button>
+              </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
               <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">Sector</div><div className="text-lg font-semibold">2,048 B</div></div>
@@ -507,13 +545,22 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
               <div className="rounded-lg bg-slate-950/70 p-2"><div className="text-[11px] text-slate-500">Directory entries</div><div className="text-lg font-semibold tabular-nums">{isoReport.files.length}</div></div>
             </div>
             <details className="mt-3 rounded-lg bg-slate-950/70 p-3">
-              <summary className="cursor-pointer text-xs font-semibold text-slate-200">Daftar file dan offset image</summary>
-              <div className="mt-2 max-h-52 space-y-1 overflow-y-auto text-xs text-slate-400">
-                {isoReport.files.slice(0, 256).map((entry) => <div key={entry.path} className="break-all">{entry.isDirectory ? '[DIR] ' : ''}{entry.path} · {entry.byteLength.toLocaleString('id-ID')} B · offset {entry.byteOffset.toLocaleString('id-ID')}</div>)}
+              <summary className="cursor-pointer text-xs font-semibold text-slate-200">Pilih file untuk ekstraksi terbatas ({isoReport.files.filter((entry) => !entry.isDirectory && !entry.multiExtent).length})</summary>
+              <div className="mt-2 max-h-60 space-y-1 overflow-y-auto text-xs text-slate-400">
+                {isoReport.files.slice(0, 256).map((entry) => <label key={entry.path} className="flex items-start gap-2 break-all py-1">
+                  <input type="checkbox" className="mt-0.5 accent-emerald-400" checked={isoSelectedPaths.has(entry.path)} disabled={entry.isDirectory || entry.multiExtent || entry.byteLength > ISO9660_EXTRACTION_LIMITS.maxSingleFileBytes || busy} onChange={(event) => toggleIsoSelected(entry.path, event.currentTarget.checked)} />
+                  <span>{entry.isDirectory ? '[DIR] ' : ''}{entry.path} · {entry.byteLength.toLocaleString('id-ID')} B · offset {entry.byteOffset.toLocaleString('id-ID')}{entry.multiExtent ? ' · multi-extent unsupported' : ''}</span>
+                </label>)}
+                {isoReport.files.length > 256 && <div className="text-amber-300">UI menampilkan 256 entri pertama; laporan JSON memuat seluruh daftar yang terdeteksi.</div>}
               </div>
+              <label className="mt-3 flex items-start gap-2 text-xs text-slate-300">
+                <input type="checkbox" className="mt-0.5 accent-emerald-400" checked={isoOwnershipConfirmed} onChange={(event) => setIsoOwnershipConfirmed(event.currentTarget.checked)} />
+                Saya memiliki image ini atau berwenang mengekstrak kontennya, dan memahami batas lisensi/ketentuan distribusinya.
+              </label>
+              <p className="mt-2 text-[11px] text-slate-500">Batas ekstraksi: {ISO9660_EXTRACTION_LIMITS.maxFiles} file, {formatBytes(ISO9660_EXTRACTION_LIMITS.maxSingleFileBytes)} per file, {formatBytes(ISO9660_EXTRACTION_LIMITS.maxTotalBytes)} total. File multi-extent tidak didukung.</p>
             </details>
             {isoReport.warnings.map((warning) => <div key={warning} className="mt-2 text-xs text-amber-300">{warning}</div>)}
-            <p className="mt-2 text-[11px] text-slate-500">Read-only metadata. Payload disc tidak diekstrak, emulator tidak dijalankan, dan proteksi DRM/copy protection tidak dilewati.</p>
+            <p className="mt-2 text-[11px] text-slate-500">Metadata dan ekstraksi file pilihan berjalan lokal. Tidak menjalankan emulator/binary, menangani key, melewati DRM/copy protection, atau merekonstruksi ROM komersial terproteksi.</p>
           </section>
         )}
 
