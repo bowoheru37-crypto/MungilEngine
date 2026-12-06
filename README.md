@@ -2,7 +2,7 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-**Engine baseline:** PR #133 merged to main at 153aab3083065f9a1efc208ec95855999e0a2dfa (7 December 2026, Asia/Jakarta). Subsequent maintenance commits consolidate documentation and remove fully merged branch refs.
+**Current mainline hardening baseline:** `3581f5dd6c8bbd7e5bf1aa6c8d4e452cd3c2386b` (PR #141, 7 December 2026, Asia/Jakarta). PR #139 adds the Game/Assets Library and Web Binary/WASM inspection UI, PR #140 hardens bounded binary search, PR #141 hardens backend request boundaries and validation-only WASM inspection, and PR #142 adds local project/asset deletion. See [live repository status](docs/ROADMAP_AND_STATUS.md) for active PRs, blockers and verification state.
 
 ## Platform architecture
 
