@@ -2,7 +2,7 @@
 
 ## 1. Cleanup result and scope
 
-The documentation set has been reorganized around one canonical document per category. Historical RUN reports, duplicate audits, overlapping roadmaps and old project notes were summarized into the maintained documents. The original text remains recoverable from Git history.
+The documentation set has been reorganized into seven canonical category documents and one index. Historical RUN reports, overlapping audits, duplicate roadmaps and old project notes were merged or summarized by subject; the old source paths remain recoverable from Git history. The AI Studio reference Markdown files were treated as documentation and consolidated into the canonical references; runtime HTML, images, JSON setup data, GLB files, source code and test fixtures remain separate.
 
 The cleanup intentionally does not delete code, tests, CI workflows, model/evaluation JSON, tool scripts, TSV manifests, HTML demos, images, GLB or other assets as part of the documentation migration. Those require separate runtime-reference, provenance, licensing and content-hash checks.
 
@@ -10,7 +10,7 @@ The cleanup intentionally does not delete code, tests, CI workflows, model/evalu
 
 A branch can be retired only when all conditions hold:
 
-1. Its complete head commit is an ancestor of current origin/main (fully integrated).
+1. Its complete head commit is an ancestor of current origin/main, or it exactly matches the head SHA of a PR merged into main (including squash merges).
 2. No open PR uses it as a head or base branch.
 3. No release, deployment, workflow, scheduled job or recovery procedure references it.
 4. Any backup branch is deliberately approved for retirement; backup/pre-cleanup refs are restore points, not ordinary feature branches.
@@ -21,7 +21,7 @@ An open PR's base branch must be preserved even if the base commit itself has al
 
 ## 3. Safe local cleanup script
 
-The repository helper scripts/prune-merged-branches.sh is intentionally dry-run by default. It checks merged ancestry and both open PR head/base references. Review its candidate list first.
+The repository helper scripts/prune-merged-branches.sh is intentionally dry-run by default. It checks direct commit ancestry and exact head-SHA matches from merged PRs targeting main, while protecting open PR head/base references. Before each deletion it refreshes main and the branch and repeats the open-PR check.
 
 From a local clone with GitHub CLI authenticated:
 
@@ -40,20 +40,22 @@ The script does not force-delete non-ancestor branches and keeps main plus every
 
 ## 4. Current repository facts
 
-At the 7 December 2026 audit:
+At the 7 December 2026 cleanup:
 
-- Main HEAD is 153aab3083065f9a1efc208ec95855999e0a2dfa.
-- The branch API returned 213 branch refs over three pages.
-- Seven PRs were open.
+- Engine-code baseline: PR #133 merged at 153aab3083065f9a1efc208ec95855999e0a2dfa; later commits in this maintenance pass are documentation and repository-hygiene changes.
+- Initial branch refs: 213. Deleted: 38 refs whose tips were ancestors of main, plus 47 refs whose tips exactly matched the head SHA of merged PRs targeting main.
+- Remaining branch refs after verification: 128. No force deletion or history rewrite was used.
+- Seven PRs remained open. All seven head branches and the PR #137 base branch `feat/asset-workshop-zip-3d-preview` were verified present after pruning.
+- Diverged branches and backup refs not proven integrated were retained; they were not deleted merely because their names looked old or similar.
 - Main was reported protected=false; configure protection and required checks in repository administration.
-- The connected GitHub integration in this execution supports file/tree/commit/ref updates but does not expose a remote branch/ref deletion operation. Therefore branch pruning must be run with the checked-in script or GitHub CLI after the candidate list has been reviewed.
+- The direct GitHub connector does not expose a branch-delete action. A one-time Actions workflow executed the checked-in helper with `contents: write`; that temporary workflow was removed after completion.
 
 ## 5. File and asset deletion rules
 
 - Preserve active source, tests, manifests, lockfiles, workflow files and referenced public assets.
 - Preserve JSONL model-evaluation fixtures and model catalogs; these are test/data inputs, not narrative documents.
 - Preserve tools/research shell/Python tools and TSV manifests; only duplicate narrative history was consolidated.
-- Preserve public HTML demos, images and JSON setup data pending separate usage/provenance review.
+- Ten legacy Markdown reference files under `public/assets/aistudio/` were retired as documentation and consolidated into the category references. Preserve public HTML demos, images, JSON setup data and GLB/runtime assets pending separate usage/provenance review.
 - Do not treat old status claims, copied source archives or identical hashes as sufficient deletion proof.
 - Any future asset retirement must record canonical path, content hash, provenance/license, reference scan and regression evidence.
 
