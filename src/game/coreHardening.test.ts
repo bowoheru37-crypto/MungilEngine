@@ -215,8 +215,12 @@ test('32-bit Register Assembly VM, MBIN2 container checksums, MPAK7 RLE, and Mun
   // Out-of-bounds RAM slot M99 caught by static verifier
   const oobSrc = ASM_PRESET_PROGRAMS.find((p) => p.id === 'oob_trap')!.source;
   const oobProg = compileAssembly(oobSrc);
-  assert.equal(verifyAssemblyBytecode(oobProg.instructions).valid, false);
-  const oobRun = runRegisterVm(oobProg.instructions, 64);
+  assert.ok(oobProg.errors.some((error) => error.includes('M0..M63')));
+  assert.equal(oobProg.binaryBytes.length, 0);
+  // Independently verify malformed untrusted machine words at the VM boundary.
+  const invalidRamProgram = new Uint32Array([0x08000063, 0x0f000000]);
+  assert.equal(verifyAssemblyBytecode(invalidRamProgram).valid, false);
+  const oobRun = runRegisterVm(invalidRamProgram, 64);
   assert.equal(oobRun.trap, 'VERIFIER_BLOCKED');
 
   // Legacy 16-bit bytecode compat
@@ -234,6 +238,40 @@ test('32-bit Register Assembly VM, MBIN2 container checksums, MPAK7 RLE, and Mun
 
   assert.equal(computeChecksum('abc'), computeChecksum('abc'));
   assert.ok(computeBytesChecksumUint32(encodeBinaryProgramMBIN2(orbitCompiled.instructions)) > 0);
+});
+
+
+test('assembler rejects malformed operands, out-of-range RAM, and partial executable output', () => {
+  const extra = compileAssembly('LOADI R0, #1, R2\nHALT');
+  assert.ok(extra.errors.some((error) => error.includes('exactly 2 operand')));
+  assert.equal(extra.binaryBytes.length, 0);
+  assert.equal(extra.instructions.length, 0);
+
+  const missing = compileAssembly('ADD R0, R1\nHALT');
+  assert.ok(missing.errors.some((error) => error.includes('exactly 3 operand')));
+  assert.equal(missing.binaryBytes.length, 0);
+  assert.equal(missing.instructions.length, 0);
+
+  const outOfRange = compileAssembly('LOADI R0, #7\nSTOREM R0, M64\nHALT');
+  assert.ok(outOfRange.errors.some((error) => error.includes('M0..M63')));
+  assert.equal(outOfRange.binaryBytes.length, 0);
+  assert.equal(outOfRange.instructions.length, 0);
+
+  const tooLong = compileAssembly(Array.from({ length: 513 }, () => 'NOP').join('\n'));
+  assert.ok(tooLong.errors.some((error) => error.includes('instruction cap')));
+  assert.equal(tooLong.binaryBytes.length, 0);
+  assert.equal(tooLong.instructions.length, 0);
+});
+
+test('MBIN2 encoder rejects oversized programs instead of silently truncating', () => {
+  assert.throws(
+    () => encodeBinaryProgramMBIN2(new Uint32Array(513)),
+    RangeError
+  );
+  const valid = encodeBinaryProgramMBIN2(new Uint32Array([0x0f000000]));
+  const decoded = decodeBinaryProgramMBIN2(valid);
+  assert.equal(decoded.ok, true);
+  assert.deepEqual(Array.from(decoded.instructions), [0x0f000000]);
 });
 
 test('RUN79 ResourceLifecycleRegistry, BoundedRenderCommandQueue, BoundedMessageBus, and Tier capabilities', () => {
