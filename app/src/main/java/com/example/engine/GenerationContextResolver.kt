@@ -337,8 +337,9 @@ object GenerationContextResolver {
     }
 
     private fun inferHairStyle(lower: String, dress: DressStyle, rng: () -> Float): HairStyle = when {
-        lower.hasAny("ponytail", "kuncir") -> HairStyle.PONYTAIL
+        // Specific two-tail phrases must precede the broader "kuncir" ponytail cue.
         lower.hasAny("twin tail", "twintail", "twin-tail", "kuncir dua") -> HairStyle.TWIN_TAILS
+        lower.hasAny("ponytail", "kuncir") -> HairStyle.PONYTAIL
         lower.hasAny("braid", "kepang") -> HairStyle.BRAIDED
         lower.hasAny("bob", "sebahu") -> HairStyle.BOB_CUT
         lower.hasAny("spiky", "landak", "punk") -> HairStyle.SPIKY
