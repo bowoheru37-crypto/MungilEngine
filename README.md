@@ -72,6 +72,7 @@ The main branch was reported unprotected during the 6 December 2026 audit. Enabl
 - Development roadmap: docs/DEVELOPMENT_ROADMAP.md
 - Quality governance, feature matrix and bug tracker: docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md
 - Top-10 engine comparison: docs/ENGINE_BENCHMARK_COMPARISON_TOP10.md
+- Mungil language, bytecode and assembly specification: docs/MUNGIL_LANGUAGE_BYTECODE_SPEC.md
 - P9 concept intelligence: docs/P9_UNIFIED_CONCEPT_INTELLIGENCE.md
 - Renderer GLES acceptance: docs/RENDERER_GLES_ACCEPTANCE_AND_ENGINE_BENCHMARKS.md
 - Unified engine integration: docs/UNIFIED_ENGINE_INTEGRATION_CONTRACT.md
