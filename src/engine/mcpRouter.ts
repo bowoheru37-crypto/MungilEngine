@@ -192,6 +192,8 @@ function validateToolArguments(name: string, args: Record<string, unknown>): str
   if (!isBoundedJsonData(args)) return 'Arguments must contain only bounded, finite JSON data';
   const error = validateAgainstSchema(args, tool.inputSchema, 'arguments');
   if (error) return error;
+  if (name === 'mungil.explain_engine' && !(args.topic as string).trim()) return 'arguments.topic: must not be empty';
+  if (name === 'mungil.forge_game_blueprint' && !(args.prompt as string).trim()) return 'arguments.prompt: must not be empty';
   let encoded: string;
   try { encoded = JSON.stringify(args); } catch { return 'Arguments must be JSON-serializable'; }
   if (typeof encoded !== 'string' || new TextEncoder().encode(encoded).byteLength > MAX_TOOL_ARGUMENT_BYTES) return 'Arguments exceed the 64 KiB limit';
