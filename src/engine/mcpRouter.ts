@@ -1,8 +1,7 @@
 /**
- * Unified JSON-RPC 2.0 MCP Server & In-App Tool Router (Mungil Engine V7)
- * Unifies archived mungil-editor-sidecar MCP capabilities with canonical Mungil Engine operations.
+ * Unified JSON-RPC 2.0 MCP Server & In-App Tool Router (Mungil Engine V7).
+ * Runtime validation is enforced here; advertised JSON Schemas are never trusted client-side.
  */
-
 import { optimizeAssetForMobileHardware } from './engineFusion';
 import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore';
 import { generateCompleteGameBlueprint } from './generators';
@@ -10,282 +9,268 @@ import { createSeededAgentKnowledgeBase } from './knowledgeBase';
 import { translateWorldPoint, worldPointFromMeters } from './worldScale';
 import type { PhysicsPresetId, SceneEntityNode } from './types';
 
-export interface McpToolSpec {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-}
+export interface McpToolSpec { name: string; description: string; inputSchema: Record<string, unknown> }
 
 const kb = createSeededAgentKnowledgeBase();
+const PHYSICS_PRESETS = ['Default', 'Bouncy', 'Heavy', 'Ghost', 'Slippery'] as const;
+const COLLISION_SHAPES = ['aabb', 'circle', 'capsule'] as const;
+const SOURCE_CLASSES = ['pixel_sprite', 'image_png_webp', 'unreal_3d_model'] as const;
+const OBJECT_SCHEMA = (properties: Record<string, unknown>, required: string[]): Record<string, unknown> =>
+  ({ type: 'object', additionalProperties: false, maxProperties: 16, properties, required });
+
+const PHYSICS_SCHEMA: Record<string, unknown> = {
+  type: 'object', additionalProperties: false,
+  required: ['preset', 'shape', 'width', 'height', 'radius', 'mass', 'restitution', 'friction', 'gravityScale', 'isTrigger', 'linearDamping'],
+  properties: {
+    preset: { type: 'string', enum: PHYSICS_PRESETS }, shape: { type: 'string', enum: COLLISION_SHAPES },
+    width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 },
+    radius: { type: 'number', minimum: 0, maximum: 100000 }, mass: { type: 'number', minimum: 0, maximum: 1000000 },
+    restitution: { type: 'number', minimum: 0, maximum: 1 }, friction: { type: 'number', minimum: 0, maximum: 1 },
+    gravityScale: { type: 'number', minimum: 0, maximum: 100 }, isTrigger: { type: 'boolean' },
+    linearDamping: { type: 'number', minimum: 0, maximum: 100 },
+  },
+};
+const ENTITY_SCHEMA: Record<string, unknown> = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'name', 'kind', 'x', 'y', 'scale', 'rotationDeg', 'visible', 'physics'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 96, pattern: '^[a-zA-Z0-9_-]+$' },
+    name: { type: 'string', minLength: 1, maxLength: 120 },
+    kind: { type: 'string', enum: ['player', 'enemy', 'prop', 'trigger', 'light', 'platform'] },
+    x: { type: 'number', minimum: -10000000, maximum: 10000000 },
+    y: { type: 'number', minimum: -10000000, maximum: 10000000 },
+    z: { type: 'number', minimum: -10000000, maximum: 10000000 },
+    scale: { type: 'number', minimum: 0.01, maximum: 100 },
+    rotationDeg: { type: 'number', minimum: -360000, maximum: 360000 },
+    visible: { type: 'boolean' }, physics: PHYSICS_SCHEMA, tag: { type: 'string', maxLength: 64 },
+  },
+};
 
 export const MCP_TOOL_CATALOG: readonly McpToolSpec[] = [
-  {
-    name: 'mungil.explain_engine',
-    description: 'Search the consolidated 18-archive Mungil Engine knowledge base for architectural guidance.',
-    inputSchema: { type: 'object', properties: { topic: { type: 'string' } }, required: ['topic'] },
-  },
-  {
-    name: 'mungil.physics_preset',
-    description: 'Apply a validated physics preset (Default, Bouncy, Heavy, Ghost, Slippery) to an entity.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        entity: { type: 'object' },
-        preset: { type: 'string', enum: ['Default', 'Bouncy', 'Heavy', 'Ghost', 'Slippery'] },
-      },
-      required: ['entity', 'preset'],
-    },
-  },
-  {
-    name: 'mungil.group_entities',
-    description: 'Group selected scene entity nodes into a parent Container.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        entities: { type: 'array' },
-        selectedIds: { type: 'array', items: { type: 'string' } },
-        containerName: { type: 'string' },
-      },
-      required: ['entities', 'selectedIds'],
-    },
-  },
-  {
-    name: 'mungil.check_collision_overlap',
-    description: 'Check AABB/Circle overlap between two scene entity nodes.',
-    inputSchema: {
-      type: 'object',
-      properties: { a: { type: 'object' }, b: { type: 'object' } },
-      required: ['a', 'b'],
-    },
-  },
-  {
-    name: 'mungil.optimize_asset',
-    description: 'Compute an Itel A70 mobile optimization plan (LOD, atlas size, draw calls) for 2D or 3D assets.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        sourceClass: { type: 'string', enum: ['pixel_sprite', 'image_png_webp', 'unreal_3d_model'] },
-        rawTriangles: { type: 'number' },
-        width: { type: 'number' },
-        height: { type: 'number' },
-      },
-      required: ['sourceClass'],
-    },
-  },
-  {
-    name: 'mungil.forge_game_blueprint',
-    description: 'Generate a salted, non-repeating GameBlueprint from a natural language prompt.',
-    inputSchema: {
-      type: 'object',
-      properties: { prompt: { type: 'string' }, seed: { type: 'number' } },
-      required: ['prompt'],
-    },
-  },
-  {
-    name: 'mungil.world_rebase',
-    description: 'Compute double-precision-safe cell coordinates translated in 1km chunks.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        x: { type: 'number' },
-        y: { type: 'number' },
-        z: { type: 'number' },
-        dx: { type: 'number' },
-        dy: { type: 'number' },
-        dz: { type: 'number' },
-      },
-      required: ['x', 'y', 'z'],
-    },
-  },
-  {
-    name: 'mungil.gameplay_ai_action',
-    description: 'Return a safe deterministic tactical move on a 7x7 arena grid.',
-    inputSchema: {
-      type: 'object',
-      properties: { board: { type: 'array' }, player: { type: 'string' } },
-      required: ['board'],
-    },
-  },
+  { name: 'mungil.explain_engine', description: 'Search the consolidated Mungil Engine knowledge base.',
+    inputSchema: OBJECT_SCHEMA({ topic: { type: 'string', minLength: 1, maxLength: 256 } }, ['topic']) },
+  { name: 'mungil.physics_preset', description: 'Apply a validated physics preset to a complete scene entity.',
+    inputSchema: OBJECT_SCHEMA({ entity: ENTITY_SCHEMA, preset: { type: 'string', enum: PHYSICS_PRESETS } }, ['entity', 'preset']) },
+  { name: 'mungil.group_entities', description: 'Group selected scene entities. Omitted containerId is generated deterministically.',
+    inputSchema: OBJECT_SCHEMA({
+      entities: { type: 'array', minItems: 2, maxItems: 256, items: ENTITY_SCHEMA },
+      selectedIds: { type: 'array', minItems: 2, maxItems: 256, items: { type: 'string', minLength: 1, maxLength: 96, pattern: '^[a-zA-Z0-9_-]+$' } },
+      containerName: { type: 'string', minLength: 1, maxLength: 80 },
+      containerId: { type: 'string', minLength: 1, maxLength: 96, pattern: '^[a-zA-Z0-9_-]+$' },
+    }, ['entities', 'selectedIds']) },
+  { name: 'mungil.check_collision_overlap', description: 'Check overlap between two complete scene entities.',
+    inputSchema: OBJECT_SCHEMA({ a: ENTITY_SCHEMA, b: ENTITY_SCHEMA }, ['a', 'b']) },
+  { name: 'mungil.optimize_asset', description: 'Compute a bounded mobile optimization plan for a 2D or 3D asset.',
+    inputSchema: OBJECT_SCHEMA({
+      sourceClass: { type: 'string', enum: SOURCE_CLASSES },
+      rawTriangles: { type: 'number', minimum: 0, maximum: 10000000 },
+      width: { type: 'number', minimum: 1, maximum: 16384 }, height: { type: 'number', minimum: 1, maximum: 16384 },
+      instanceCount: { type: 'integer', minimum: 1, maximum: 100000 },
+      archetype: { type: 'string', enum: ['character', 'prop', 'citadel', 'vehicle', 'crystal'] },
+    }, ['sourceClass']) },
+  { name: 'mungil.forge_game_blueprint', description: 'Generate a bounded GameBlueprint with an optional deterministic seed.',
+    inputSchema: OBJECT_SCHEMA({ prompt: { type: 'string', minLength: 1, maxLength: 4000 }, seed: { type: 'integer', minimum: 0, maximum: 4294967295 } }, ['prompt']) },
+  { name: 'mungil.world_rebase', description: 'Compute bounded world coordinates translated in 1km chunks.',
+    inputSchema: OBJECT_SCHEMA({
+      x: { type: 'number', minimum: -1000000000000, maximum: 1000000000000 },
+      y: { type: 'number', minimum: -1000000000000, maximum: 1000000000000 },
+      z: { type: 'number', minimum: -1000000000000, maximum: 1000000000000 },
+      dx: { type: 'number', minimum: -1000000000, maximum: 1000000000 },
+      dy: { type: 'number', minimum: -1000000000, maximum: 1000000000 },
+      dz: { type: 'number', minimum: -1000000000, maximum: 1000000000 },
+    }, ['x', 'y', 'z']) },
+  { name: 'mungil.gameplay_ai_action', description: 'Return a deterministic tactical move on a 7x7 arena grid.',
+    inputSchema: OBJECT_SCHEMA({
+      board: { type: 'array', minItems: 7, maxItems: 7, items: { type: 'array', minItems: 7, maxItems: 7, items: {} } },
+      player: { type: 'string', maxLength: 32 },
+    }, ['board']) },
 ];
 
-function chooseBoardAction(board: unknown): { type: 'MOVE' | 'WAIT'; x: number; y: number } {
-  if (!Array.isArray(board) || board.length !== 7 || board.some((r) => !Array.isArray(r) || r.length !== 7)) {
-    throw new Error('Board must be a 7x7 matrix');
-  }
-  const moves: Array<{ type: 'MOVE'; x: number; y: number }> = [];
-  for (let y = 0; y < 7; y++) {
-    for (let x = 0; x < 7; x++) {
-      const cell = (board[y] as unknown[])[x];
-      if (cell === null || cell === 0 || cell === '') {
-        moves.push({ type: 'MOVE', x, y });
-      }
-    }
-  }
-  if (moves.length === 0) return { type: 'WAIT', x: 0, y: 0 };
-  moves.sort(
-    (a, b) =>
-      Math.abs(a.x - 3) + Math.abs(a.y - 3) - (Math.abs(b.x - 3) + Math.abs(b.y - 3)) ||
-      a.y - b.y ||
-      a.x - b.x
-  );
-  return moves[0]!;
-}
-
-export function dispatchMcpToolCall(name: string, args: Record<string, unknown> = {}): unknown {
-  switch (name) {
-    case 'mungil.explain_engine': {
-      const topic = String(args.topic ?? '').trim() || 'itel-a70 budget';
-      const matches = kb.search(topic, [], 5);
-      return {
-        topic,
-        entries: matches.map((m) => ({ id: m.id, kind: m.kind, title: m.title, content: m.content })),
-      };
-    }
-    case 'mungil.physics_preset': {
-      const entity = args.entity as SceneEntityNode;
-      if (!entity || typeof entity !== 'object' || !entity.physics) {
-        throw new Error('Entity with physics config is required');
-      }
-      const rawPreset = String(args.preset ?? 'Default');
-      const normalized = (rawPreset.charAt(0).toUpperCase() + rawPreset.slice(1).toLowerCase()) as PhysicsPresetId;
-      return {
-        ...entity,
-        physics: applyPhysicsPreset(entity.physics, normalized),
-      };
-    }
-    case 'mungil.group_entities': {
-      const entities = Array.isArray(args.entities) ? [...(args.entities as SceneEntityNode[])] : [];
-      const selectedIds = Array.isArray(args.selectedIds) ? args.selectedIds.map(String) : [];
-      const containerName = typeof args.containerName === 'string' && args.containerName.trim() ? args.containerName.trim() : 'Group';
-      const containerId = `grp_${Date.now().toString(36)}`;
-      const grouped = groupHierarchyEntities(
-        entities,
-        selectedIds,
-        containerId,
-        (cx, cy, _children, id): SceneEntityNode => ({
-          id,
-          name: containerName,
-          kind: 'prop',
-          x: cx,
-          y: cy,
-          rotationDeg: 0,
-          scale: 1,
-          visible: true,
-          physics: createPhysicsConfig('Ghost', 'aabb'),
-        })
-      );
-      return { ...grouped, entities };
-    }
-    case 'mungil.check_collision_overlap': {
-      const a = args.a as SceneEntityNode;
-      const b = args.b as SceneEntityNode;
-      if (!a?.physics || !b?.physics) throw new Error('Both entities require physics configs');
-      return { overlapping: checkEntityOverlap(a, b) };
-    }
-    case 'mungil.optimize_asset': {
-      return optimizeAssetForMobileHardware({
-        sourceClass: (args.sourceClass as 'pixel_sprite' | 'image_png_webp' | 'unreal_3d_model') ?? 'pixel_sprite',
-        rawTriangles: typeof args.rawTriangles === 'number' ? args.rawTriangles : undefined,
-        width: typeof args.width === 'number' ? args.width : undefined,
-        height: typeof args.height === 'number' ? args.height : undefined,
-      });
-    }
-    case 'mungil.forge_game_blueprint': {
-      const prompt = String(args.prompt ?? 'Lantern Guardian');
-      const seed = typeof args.seed === 'number' && Number.isFinite(args.seed) ? args.seed : 7001;
-      return generateCompleteGameBlueprint(seed, prompt);
-    }
-    case 'mungil.world_rebase': {
-      const pt = worldPointFromMeters(Number(args.x ?? 0), Number(args.y ?? 0), Number(args.z ?? 0));
-      return translateWorldPoint(pt, Number(args.dx ?? 0), Number(args.dy ?? 0), Number(args.dz ?? 0));
-    }
-    case 'mungil.gameplay_ai_action':
-      return chooseBoardAction(args.board);
-    default:
-      throw new Error(`Unknown MCP tool: ${name}`);
-  }
-}
+const MAX_TOOL_ARGUMENT_BYTES = 64 * 1024;
+const MAX_TOOL_OUTPUT_BYTES = 256 * 1024;
+const MAX_SCHEMA_DEPTH = 12;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
+function hasOnlyDataProperties(value: Record<string, unknown>): boolean {
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  return Reflect.ownKeys(value).every((key) =>
+    typeof key === 'string' && Object.prototype.hasOwnProperty.call(descriptors, key) && 'value' in descriptors[key]!
+  );
+}
+function validateAgainstSchema(value: unknown, schema: Record<string, unknown>, path: string, depth = 0): string | null {
+  if (depth > MAX_SCHEMA_DEPTH) return path + ': maximum nesting depth exceeded';
+  const type = schema.type;
+  if (type === 'object') {
+    if (!isPlainRecord(value) || !hasOnlyDataProperties(value)) return path + ': expected object';
+    const properties = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
+    const keys = Object.keys(value);
+    if (typeof schema.maxProperties === 'number' && keys.length > schema.maxProperties) return path + ': too many properties';
+    const required = Array.isArray(schema.required) ? schema.required as string[] : [];
+    for (const key of required) if (!Object.prototype.hasOwnProperty.call(value, key)) return path + '.' + key + ': required';
+    if (schema.additionalProperties === false) {
+      for (const key of keys) if (!Object.prototype.hasOwnProperty.call(properties, key)) return path + '.' + key + ': unknown property';
+    }
+    for (const key of keys) {
+      const child = properties[key];
+      if (child) {
+        const error = validateAgainstSchema(value[key], child, path + '.' + key, depth + 1);
+        if (error) return error;
+      }
+    }
+    return null;
+  }
+  if (type === 'array') {
+    if (!Array.isArray(value)) return path + ': expected array';
+    if (typeof schema.minItems === 'number' && value.length < schema.minItems) return path + ': too few items';
+    if (typeof schema.maxItems === 'number' && value.length > schema.maxItems) return path + ': too many items';
+    if (schema.items && isPlainRecord(schema.items)) {
+      for (let i = 0; i < value.length; i += 1) {
+        const error = validateAgainstSchema(value[i], schema.items, path + '[' + i + ']', depth + 1);
+        if (error) return error;
+      }
+    }
+    return null;
+  }
+  if (type === 'string') {
+    if (typeof value !== 'string') return path + ': expected string';
+    if (typeof schema.minLength === 'number' && value.length < schema.minLength) return path + ': string too short';
+    if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) return path + ': string too long';
+    if (typeof schema.pattern === 'string' && !new RegExp(schema.pattern).test(value)) return path + ': invalid format';
+  } else if (type === 'number' || type === 'integer') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return path + ': expected finite number';
+    if (type === 'integer' && !Number.isSafeInteger(value)) return path + ': expected safe integer';
+    if (typeof schema.minimum === 'number' && value < schema.minimum) return path + ': below minimum';
+    if (typeof schema.maximum === 'number' && value > schema.maximum) return path + ': above maximum';
+  } else if (type === 'boolean' && typeof value !== 'boolean') return path + ': expected boolean';
+  if (Array.isArray(schema.enum) && !schema.enum.some((entry) => entry === value)) return path + ': unsupported value';
+  return null;
+}
+function validateToolArguments(name: string, args: Record<string, unknown>): string | null {
+  const tool = MCP_TOOL_CATALOG.find((entry) => entry.name === name);
+  if (!tool) return 'Unknown tool';
+  let encoded: string;
+  try { encoded = JSON.stringify(args); } catch { return 'Arguments must be JSON-serializable'; }
+  if (typeof encoded !== 'string' || new TextEncoder().encode(encoded).byteLength > MAX_TOOL_ARGUMENT_BYTES) return 'Arguments exceed the 64 KiB limit';
+  const error = validateAgainstSchema(args, tool.inputSchema, 'arguments');
+  if (error) return error;
+  if (name === 'mungil.gameplay_ai_action') {
+    const board = args.board as unknown[][];
+    for (let y = 0; y < 7; y += 1) for (let x = 0; x < 7; x += 1) {
+      const cell = board[y]![x];
+      if (!(cell === null || (typeof cell === 'string' && cell.length <= 16) ||
+        (typeof cell === 'number' && Number.isSafeInteger(cell)))) return 'arguments.board: invalid cell';
+    }
+  }
+  return null;
+}
+
+function chooseBoardAction(board: unknown): { type: 'MOVE' | 'WAIT'; x: number; y: number } {
+  if (!Array.isArray(board) || board.length !== 7 || board.some((row) => !Array.isArray(row) || row.length !== 7)) {
+    throw new Error('Board must be a 7x7 matrix');
+  }
+  const moves: Array<{ type: 'MOVE'; x: number; y: number }> = [];
+  for (let y = 0; y < 7; y += 1) for (let x = 0; x < 7; x += 1) {
+    const cell = (board[y] as unknown[])[x];
+    if (cell === null || cell === 0 || cell === '') moves.push({ type: 'MOVE', x, y });
+  }
+  if (moves.length === 0) return { type: 'WAIT', x: 0, y: 0 };
+  moves.sort((a, b) =>
+    Math.abs(a.x - 3) + Math.abs(a.y - 3) - Math.abs(b.x - 3) - Math.abs(b.y - 3) || a.y - b.y || a.x - b.x
+  );
+  return moves[0]!;
+}
+function deterministicGroupId(ids: readonly string[]): string {
+  let hash = 0x811c9dc5;
+  const canonical = [...ids].sort().join('\u001f');
+  for (let i = 0; i < canonical.length; i += 1) { hash ^= canonical.charCodeAt(i); hash = Math.imul(hash, 0x01000193); }
+  return 'grp_' + (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function dispatchMcpToolCall(name: string, args: Record<string, unknown> = {}): unknown {
+  if (!isPlainRecord(args) || !hasOnlyDataProperties(args)) throw new TypeError('Arguments must be a plain JSON object');
+  const validationError = validateToolArguments(name, args);
+  if (validationError) throw new TypeError(validationError);
+  switch (name) {
+    case 'mungil.explain_engine': {
+      const topic = (args.topic as string).trim();
+      const matches = kb.search(topic, [], 5);
+      return { topic, entries: matches.map((m) => ({ id: m.id, kind: m.kind, title: m.title, content: m.content })) };
+    }
+    case 'mungil.physics_preset': {
+      const entity = args.entity as SceneEntityNode;
+      return { ...entity, physics: applyPhysicsPreset(entity.physics, args.preset as PhysicsPresetId) };
+    }
+    case 'mungil.group_entities': {
+      const entities = (args.entities as SceneEntityNode[]).map((entity) => ({ ...entity, physics: { ...entity.physics } }));
+      const ids = args.selectedIds as string[];
+      const nameValue = typeof args.containerName === 'string' ? args.containerName.trim() : 'Group';
+      const id = typeof args.containerId === 'string' ? args.containerId : deterministicGroupId(ids);
+      if (entities.some((entity) => entity.id === id)) throw new Error('GROUP_ID_COLLISION');
+      const grouped = groupHierarchyEntities(entities, ids, id, (cx, cy, _children, containerId): SceneEntityNode => ({
+        id: containerId, name: nameValue || 'Group', kind: 'prop', x: cx, y: cy, rotationDeg: 0, scale: 1,
+        visible: true, physics: createPhysicsConfig('Ghost', 'aabb'),
+      }));
+      return { ...grouped, entities };
+    }
+    case 'mungil.check_collision_overlap': {
+      return { overlapping: checkEntityOverlap(args.a as SceneEntityNode, args.b as SceneEntityNode) };
+    }
+    case 'mungil.optimize_asset':
+      return optimizeAssetForMobileHardware({
+        sourceClass: args.sourceClass as typeof SOURCE_CLASSES[number],
+        rawTriangles: args.rawTriangles as number | undefined, width: args.width as number | undefined,
+        height: args.height as number | undefined, instanceCount: args.instanceCount as number | undefined,
+        archetype: args.archetype as 'character' | 'prop' | 'citadel' | 'vehicle' | 'crystal' | undefined,
+      });
+    case 'mungil.forge_game_blueprint':
+      return generateCompleteGameBlueprint((args.seed as number | undefined) ?? 7001, (args.prompt as string).trim());
+    case 'mungil.world_rebase': {
+      const point = worldPointFromMeters(args.x as number, args.y as number, args.z as number);
+      return translateWorldPoint(point, (args.dx as number | undefined) ?? 0, (args.dy as number | undefined) ?? 0, (args.dz as number | undefined) ?? 0);
+    }
+    case 'mungil.gameplay_ai_action': return chooseBoardAction(args.board);
+    default: throw new Error('Unknown tool');
+  }
+}
 
 function jsonRpcError(id: string | number | null, code: number, message: string): Record<string, unknown> {
   return { jsonrpc: '2.0', id, error: { code, message } };
 }
-
-/**
- * Validate an untrusted JSON-RPC boundary before dispatching tools.
- * Notifications are executed without emitting a response, as required by JSON-RPC 2.0.
- */
 export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | null {
-  if (!isPlainRecord(message)) {
-    return jsonRpcError(null, -32600, 'Invalid Request');
-  }
-
+  if (!isPlainRecord(message) || !hasOnlyDataProperties(message)) return jsonRpcError(null, -32600, 'Invalid Request');
   const hasId = Object.prototype.hasOwnProperty.call(message, 'id');
   const rawId = message.id;
   if (hasId && !(typeof rawId === 'string' || (typeof rawId === 'number' && Number.isSafeInteger(rawId)))) {
     return jsonRpcError(null, -32600, 'Invalid Request');
   }
   const id = hasId ? rawId as string | number : null;
-
-  if (message.jsonrpc !== '2.0' || typeof message.method !== 'string' || !message.method.trim()) {
-    return jsonRpcError(id, -32600, 'Invalid Request');
-  }
-  if (message.params !== undefined && !isPlainRecord(message.params)) {
-    return hasId ? jsonRpcError(id, -32602, 'Invalid params') : null;
-  }
-
+  if (message.jsonrpc !== '2.0' || typeof message.method !== 'string' || !message.method.trim()) return jsonRpcError(id, -32600, 'Invalid Request');
+  if (message.params !== undefined && !isPlainRecord(message.params)) return hasId ? jsonRpcError(id, -32602, 'Invalid params') : null;
   const params = (message.params ?? {}) as Record<string, unknown>;
-  const respond = (response: Record<string, unknown> | null): Record<string, unknown> | null =>
-    hasId ? response : null;
-
+  const respond = (response: Record<string, unknown> | null): Record<string, unknown> | null => hasId ? response : null;
   if (message.method === 'notifications/initialized') return null;
-  if (message.method === 'initialize') {
-    return respond({
-      jsonrpc: '2.0',
-      id,
-      result: {
-        protocolVersion: '2024-11-05',
-        capabilities: { tools: {} },
-        serverInfo: { name: 'mungil-engine-mcp', version: '7.1.0' },
-      },
-    });
-  }
+  if (message.method === 'initialize') return respond({
+    jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mungil-engine-mcp', version: '7.1.0' } },
+  });
   if (message.method === 'ping') return respond({ jsonrpc: '2.0', id, result: {} });
-  if (message.method === 'tools/list') {
-    return respond({ jsonrpc: '2.0', id, result: { tools: MCP_TOOL_CATALOG } });
-  }
+  if (message.method === 'tools/list') return respond({ jsonrpc: '2.0', id, result: { tools: MCP_TOOL_CATALOG } });
   if (message.method === 'tools/call') {
-    if (typeof params.name !== 'string' || !params.name.trim()) {
-      return respond(jsonRpcError(id, -32602, 'Invalid params'));
-    }
+    if (typeof params.name !== 'string' || !params.name.trim()) return respond(jsonRpcError(id, -32602, 'Invalid params'));
     const args = params.arguments === undefined ? {} : params.arguments;
-    if (!isPlainRecord(args)) {
-      return respond(jsonRpcError(id, -32602, 'Invalid params'));
+    if (!isPlainRecord(args) || !hasOnlyDataProperties(args)) {
+      return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'Arguments must be a plain JSON object' }) }], isError: true } });
     }
     try {
-      const out = dispatchMcpToolCall(params.name, args);
-      return respond({
-        jsonrpc: '2.0',
-        id,
-        result: {
-          content: [{ type: 'text', text: JSON.stringify(out) }],
-          isError: false,
-        },
-      });
+      const output = JSON.stringify(dispatchMcpToolCall(params.name, args));
+      if (typeof output !== 'string' || new TextEncoder().encode(output).byteLength > MAX_TOOL_OUTPUT_BYTES) throw new Error('Tool output exceeds the 256 KiB limit');
+      return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: output }], isError: false } });
     } catch (err) {
-      return respond({
-        jsonrpc: '2.0',
-        id,
-        result: {
-          content: [{ type: 'text', text: JSON.stringify({ error: err instanceof Error ? err.message : 'Tool error' }) }],
-          isError: true,
-        },
-      });
+      const safeMessage = err instanceof Error ? err.message.slice(0, 256) : 'Tool error';
+      return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: safeMessage }) }], isError: true } });
     }
   }
   return respond(jsonRpcError(id, -32601, 'Method not found'));
