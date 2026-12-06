@@ -51,7 +51,44 @@ const TOOL = {
 } as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  return Reflect.ownKeys(value).every((key) => {
+    if (typeof key !== 'string') return false;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return Boolean(descriptor && descriptor.enumerable && 'value' in descriptor);
+  });
+}
+
+function validateMetaPromptArguments(args: Record<string, unknown>): string | null {
+  for (const key of Object.keys(args)) {
+    if (key !== 'prompt' && key !== 'generationContext') return 'arguments.' + key + ': unknown property';
+  }
+  if (typeof args.prompt !== 'string') return 'arguments.prompt: expected string';
+  const promptLength = Array.from(args.prompt.trim()).length;
+  if (promptLength < 1 || promptLength > 4000) return 'arguments.prompt: must contain 1-4000 characters';
+
+  if (args.generationContext !== undefined) {
+    if (!isRecord(args.generationContext)) return 'arguments.generationContext: expected object';
+    const limits: Record<string, number> = {
+      DimensionMode: 16,
+      CameraPerspective: 64,
+      ArtStyle: 64,
+      SkillMovement: 64,
+      BehavioralStyle: 64,
+      DressStyle: 120,
+      HairStyle: 120,
+      ColorMood: 120,
+    };
+    for (const [key, value] of Object.entries(args.generationContext)) {
+      const limit = limits[key];
+      if (limit === undefined) return 'arguments.generationContext.' + key + ': unknown property';
+      if (typeof value !== 'string') return 'arguments.generationContext.' + key + ': expected string';
+      if (Array.from(value).length > limit) return 'arguments.generationContext.' + key + ': string too long';
+    }
+  }
+  return null;
 }
 
 function rpcError(id: unknown, code: number, message: string): Record<string, unknown> {
@@ -98,10 +135,11 @@ export async function handleMetaMcpMessage(
   if (params.name !== TOOL_NAME || !isRecord(params.arguments)) return respond(rpcError(id, -32602, 'Invalid tool name or arguments'));
 
   const args = params.arguments;
-  const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
-  if (!prompt || prompt.length > 4000) {
-    return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'prompt must be 1-4000 characters' }) }], isError: true } });
+  const argumentError = validateMetaPromptArguments(args);
+  if (argumentError) {
+    return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: argumentError }) }], isError: true } });
   }
+  const prompt = (args.prompt as string).trim();
   if (!apiKey || apiKey.length > 512) {
     return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'Connect a valid Meta Model API key in the plugin settings.' }) }], isError: true } });
   }
