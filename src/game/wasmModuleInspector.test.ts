@@ -57,7 +57,7 @@ test('WASM metadata inspector reads bounded import and export names without modu
 
 test('WASM metadata inspector bounds vectors and rejects malformed UTF-8 names', () => {
   assert.throws(
-    () => inspectWasmImportsExports(moduleBytes(0x02, 0x03, 0x81, 0x10)),
+    () => inspectWasmImportsExports(moduleBytes(0x02, 0x02, 0x81, 0x10)),
     /WASM_IMPORT_COUNT_LIMIT/
   );
   assert.throws(
