@@ -251,3 +251,14 @@ Every call validates handle generation, argument shape, resource budget, permiss
 - **L8 — Production:** fuzzing, differential tests, benchmarks, package signing and compatibility policy.
 
 No stage is complete based only on code presence. Require tests and CI evidence on the exact commit.
+
+
+## 12. Frozen compatibility fixtures — L1
+
+The L1 compatibility baseline is executable regression evidence, not a proposed format change.
+
+- Legacy 16-bit fixture: `SET 10 / ADD 5 / SAY 1 / END` encodes to `[0x100a, 0x2005, 0x4001, 0xf000]`; execution halts in four steps with R0=15 and R1=1.
+- MBIN2 v2 fixture: `LOADI R0, #7 / ADD R1, R0, R0 / EMIT R1 / HALT` encodes to the exact 27-byte sequence asserted in `src/game/coreHardening.test.ts`.
+- MBIN2 disassembly emits canonical absolute-PC branch operands. Reassembling valid disassembly must reproduce identical instruction words and MBIN2 bytes.
+- Invalid or verifier-rejected instruction streams produce no disassembly source.
+- These fixtures preserve the existing 16-bit legacy ISA and MBIN2 v2 wire layout. They do not imply a typed source compiler, IR, WASM backend or native code generation exists.
