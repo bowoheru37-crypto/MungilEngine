@@ -1,4 +1,4 @@
-# Muse Wonder Prompt Director
+# Meta Model API — Muse Spark Prompt Director
 
 ## Purpose
 
@@ -16,7 +16,7 @@ MODEL_API_KEY=your_meta_model_api_key
 
 For deployment, configure the same name as a server-side secret/environment variable in the hosting platform. Restart/redeploy the server after changing it. \`GET /api/health\` reports only whether the key is configured; it never returns the key.
 
-Meta Model API requests are sent by the Express server to \`https://api.meta.ai/v1/responses\` using \`muse-wonder-1.0\`, \`stream: false\`, high reasoning effort and strict JSON Schema output. The API key never reaches the browser.
+Meta Model API requests are sent by the MCP and Express servers to \`https://api.meta.ai/v1/responses\` using \`muse-wonder-1.0\`, \`stream: false\`, high reasoning effort and strict JSON Schema output. The API key never reaches the browser.
 
 ## ChatGPT Plugin Creator / MCP connection
 
@@ -35,7 +35,7 @@ The existing Studio REST endpoint continues to prefer server-side `MODEL_API_KEY
 1. Enter the original game concept and set any known GenerationContext values.
 2. The existing deterministic local Concept Intelligence analyzes intent, ambiguity, conflicts and missing details.
 3. The local Agent Knowledge Base retrieves relevant engine constraints and approved patterns. A bounded selection is sent with the prompt and current settings.
-4. Muse Wonder returns the production package. The server parses it and validates the complete structure against the local schema before returning it to the UI.
+4. Muse Spark returns the production package. The server parses it and validates the complete structure against the local schema before returning it to the UI.
 5. Review the game pillars, mechanics, scene plan, asset prompts, animation/VFX prompts, audio direction, technical constraints and open questions.
 6. Apply the approved package to the current Generator Studio. Only enumerated GenerationContext values are mapped into the project settings.
 7. Use the existing local Forge and multi-agent pipeline to create the deterministic game blueprint and run local pre-build checks.
@@ -54,7 +54,7 @@ The local analyzers and deterministic engine checks remain authoritative for eng
 - Provider response bodies are not echoed to clients on upstream errors.
 - The output is parsed as JSON and locally schema-validated before it is exposed to the UI.
 - Keep \`MUNGIL_API_TOKEN\` configured when the service is exposed beyond a private single-user development environment.
-- Muse Wonder availability, rate limits and preview behavior remain subject to the provider account and current API terms.
+- Muse Spark availability, rate limits and account access remain subject to the provider account and current API terms.
 
 ## Verification
 
@@ -87,3 +87,14 @@ Configure server-side secrets only: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTE
 The Prompt Director REST function and Express development route use the same structured text router. Routing order is Gemini, Groq, Cloudflare Workers AI, OpenRouter, then Meta. Each response is locally schema-validated; upstream errors, invalid output and exhausted provider access trigger fallback. Gemini authentication uses the `x-goog-api-key` header. Provider-advertised capabilities are kept separate from `implementedTasks`: at this revision, only text generation has a Mungil request adapter. Image generation, vision input, speech-to-text, text-to-speech, realtime audio and coding-agent execution are not yet routed through this hub. Daily quota counters also require shared persistent storage. A configured key does not prove model access or remaining quota. Check current free-tier limits and data handling in each provider's official dashboard and terms before production routing.
 
 Run `npm test`, `npm run lint`, and `npm run build` before merging.
+
+
+## Meta Model API connection checklist
+
+1. In the Meta Model API dashboard, create an API key and store it as the Vercel server-side environment variable `MODEL_API_KEY` for the required Preview and/or Production environments.
+2. Keep `MODEL_API_KEY` out of browser variables (`VITE_*`), Git commits, client settings and logs. The MCP endpoint also accepts a secure `X-Meta-Api-Key` header for clients that explicitly manage the key; prefer the server-side Vercel secret for a fixed deployment integration.
+3. Configure the MCP client with the deployed URL `https://<deployment-host>/api/meta/mcp`, transport Streamable HTTP, and JSON request/response support. The MCP endpoint authenticates to Meta with the bearer token on the server.
+4. Verify `initialize`, then `tools/list`, then call `mungil.meta_prompt_director` with a short non-sensitive prompt. A successful response must include a locally validated package and `provider: meta-model-api`.
+5. Confirm the deployment is READY before testing. A successful health response only proves that the secret is present; only a successful MCP tool call proves Meta accepted the key and model request.
+
+The default model is `muse-spark-1.3`. The model identifier is centralized in `src/engine/promptDirector.ts`; change it only to a model enabled for the Meta team account. The endpoint is `https://api.meta.ai/v1/responses` and authentication is `Authorization: Bearer <MODEL_API_KEY>`.
