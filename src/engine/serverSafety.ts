@@ -254,11 +254,20 @@ export class SlidingWindowRateLimiter {
 export function extractBearerToken(authorizationHeader: unknown): string | null {
   if (typeof authorizationHeader !== 'string') return null;
   const trimmed = authorizationHeader.trim();
-  const match = /^Bearer\s+([^\s]+)$/i.exec(trimmed);
+  const match = /^Bearer\\s+([^\\s]+)$/i.exec(trimmed);
   if (!match) return null;
   const token = match[1]!;
-  if (token.length === 0 || token.length > 512) return null;
+  if (token.length === 0 || Buffer.byteLength(token, 'utf8') > 512) return null;
   return token;
+}
+
+/** Production API routes fail closed unless a strong server-only gateway token is configured. */
+export function isProductionApiTokenConfigured(expectedToken: string | undefined, nodeEnv: string | undefined): boolean {
+  if (nodeEnv === 'development' || nodeEnv === 'test') return true;
+  if (typeof expectedToken !== 'string') return false;
+  const token = expectedToken.trim();
+  const tokenBytes = Buffer.byteLength(token, 'utf8');
+  return tokenBytes >= 32 && tokenBytes <= 512;
 }
 
 function sha256Digest(value: string): Buffer {
