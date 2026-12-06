@@ -75,8 +75,9 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
     attempts.push({
       provider: 'google-gemini',
       model: 'gemini-3.8-flash',
-      url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=' + encodeURIComponent(geminiKey),
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',
       apiKey: geminiKey,
+      headers: { 'x-goog-api-key': geminiKey },
       buildBody: () => ({
         systemInstruction: { parts: [{ text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
         contents: [{ role: 'user', parts: [{ text: serialized }] }],
@@ -128,7 +129,8 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
       readText: openAiText,
     });
   }
-  return attempts;
+  const priority: Record<string, number> = { 'google-gemini': 10, groq: 20, openrouter: 40, 'meta-model-api': 50 };
+  return attempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
 }
 
 /**
