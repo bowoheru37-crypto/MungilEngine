@@ -75,7 +75,7 @@ jobs:
         run: bash scripts/run-static-analysis.sh
 
   codeql:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/ci/')
     name: CodeQL ${{ matrix.language }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
