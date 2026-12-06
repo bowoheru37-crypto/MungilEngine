@@ -136,7 +136,10 @@ test('ZIP rejects invalid CRC, truncated archives, local/central name mismatch a
   mismatch[30] = 'x'.charCodeAt(0);
   await assert.rejects(parseZipArchive(mismatch), /ZIP_LOCAL_FILENAME_MISMATCH/);
   const zip64 = makeArchive([{ name: 'asset.bin', bytes: new Uint8Array([1]) }]);
-  new DataView(zip64.buffer).setUint16(zip64.byteLength - 12, 0xffff, true);
+  const zip64View = new DataView(zip64.buffer);
+  const eocdOffset = zip64.byteLength - 22;
+  zip64View.setUint16(eocdOffset + 8, 0xffff, true);
+  zip64View.setUint16(eocdOffset + 10, 0xffff, true);
   await assert.rejects(parseZipArchive(zip64), /ZIP64_UNSUPPORTED/);
 });
 
