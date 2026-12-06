@@ -163,3 +163,22 @@ export function isValidImageTintHex(value: unknown): value is string {
 export function isValidImageEditAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 3;
 }
+
+
+/**
+ * Release a concurrency slot exactly once when an HTTP response completes or
+ * its connection closes early. Both events can occur for one response.
+ */
+export function releaseOnResponseLifecycle(
+  response: { once: (event: 'finish' | 'close', listener: () => void) => unknown },
+  release: () => void,
+): void {
+  let released = false;
+  const releaseOnce = () => {
+    if (released) return;
+    released = true;
+    release();
+  };
+  response.once('finish', releaseOnce);
+  response.once('close', releaseOnce);
+}
