@@ -4,19 +4,39 @@ on:
     branches: ["**"]
     paths:
       - "src/**"
+      - "app/**"
+      - "portable-core/**"
+      - "gradle/**"
+      - "scripts/**"
       - "package.json"
+      - "package-lock.json"
       - "tsconfig.json"
       - "vite.config.ts"
-      - "scripts/**"
-      - ".github/workflows/web-ci.yml"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - "CMakeLists.txt"
+      - ".github/workflows/**"
   pull_request:
     branches: [main]
     paths:
+      - "scripts/**"
       - "src/**"
+      - "app/**"
+      - "portable-core/**"
+      - "gradle/**"
       - "package.json"
+      - "package-lock.json"
       - "tsconfig.json"
       - "vite.config.ts"
-      - ".github/workflows/web-ci.yml"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - "CMakeLists.txt"
+      - ".github/workflows/**"
+  schedule:
+    - cron: "23 4 * * 2"
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -24,6 +44,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   web:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -51,3 +72,82 @@ jobs:
 
       - name: Run cross-platform static analysis
         run: bash scripts/run-static-analysis.sh
+
+  codeql:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/heads/ci/') || startsWith(github.ref, 'refs/heads/fix/'))
+    name: CodeQL ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: cpp
+            build-mode: autobuild
+          - language: java-kotlin
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17 for Android analysis
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK for Kotlin analysis
+        if: matrix.language == 'java-kotlin'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages for Kotlin analysis
+        if: matrix.language == 'java-kotlin'
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle for Kotlin analysis
+        if: matrix.language == 'java-kotlin'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Build Android sources for CodeQL tracing
+        if: matrix.language == 'java-kotlin'
+        # Force actual Kotlin/Java compilation; cached outputs are invisible to the CodeQL tracer.
+        run: gradle --no-daemon --no-build-cache --rerun-tasks --stacktrace clean :app:assembleDebug
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  dependency-review:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000')
+    name: Dependency Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          base-ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          head-ref: ${{ github.event.pull_request.head.sha || github.sha }}
