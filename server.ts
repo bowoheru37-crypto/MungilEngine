@@ -33,6 +33,7 @@ import {
   validateGenerationPrompt,
   validateGuideQuestion,
   validateImageEditOp,
+  isProductionApiTokenConfigured,
   verifyApiBearerToken,
   withTimeout,
 } from './src/engine/serverSafety';
@@ -142,7 +143,12 @@ async function startServer() {
   };
 
   const requireOptionalApiToken = (req: Request, res: Response, next: NextFunction) => {
-    if (!verifyApiBearerToken(req.get('authorization'), process.env.MUNGIL_API_TOKEN)) {
+    const expectedToken = process.env.MUNGIL_API_TOKEN;
+    if (!isProductionApiTokenConfigured(expectedToken, process.env.NODE_ENV)) {
+      res.status(503).json({ error: 'API authentication is not configured for production.' });
+      return;
+    }
+    if (!verifyApiBearerToken(req.get('authorization'), expectedToken)) {
       res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-engine"');
       if (req.baseUrl === '/api/mcp' || req.path === '/api/mcp') {
         res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized: valid Bearer token required.' } });
@@ -179,7 +185,6 @@ async function startServer() {
     res.json({
       ok: true,
       engine: 'Mungil Engine V7',
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       timestamp: new Date().toISOString(),
     });
   });

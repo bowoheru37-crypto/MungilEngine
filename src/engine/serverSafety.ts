@@ -258,6 +258,18 @@ function sha256Digest(value: string): Buffer {
 }
 
 /**
+ * Production API routes fail closed unless a strong gateway token is configured.
+ * Local development remains zero-config; never expose this server token in browser bundles.
+ */
+export function isProductionApiTokenConfigured(expectedToken: string | undefined, nodeEnv: string | undefined): boolean {
+  if (nodeEnv === 'development' || nodeEnv === 'test') return true;
+  if (typeof expectedToken !== 'string') return false;
+  const token = expectedToken.trim();
+  const tokenBytes = Buffer.byteLength(token, 'utf8');
+  return tokenBytes >= 32 && tokenBytes <= 512;
+}
+
+/**
  * Constant-time verification of optional `MUNGIL_API_TOKEN` gateway bearer secret.
  * When `expectedToken` is unset/empty, returns `true` so single-user local Studio remains zero-config.
  */
