@@ -1212,7 +1212,7 @@ export function validateSafeArchiveEntries(
  */
 export function sanitizeUntrustedHtml(rawHtml: string): string {
   if (typeof rawHtml !== 'string' || !rawHtml) return '';
-  const text = rawHtml.slice(0, 256 * 1024).replace(/\\b(?:javascript|vbscript|data)\\s*:/gi, '');
+  const text = rawHtml.slice(0, 256 * 1024).replace(/(?:javascript|vbscript|data)[\x00-\x20]*:/gi, '');
   const entities: Record<string, string> = {
     '&': '&amp;',
     '<': '&lt;',
