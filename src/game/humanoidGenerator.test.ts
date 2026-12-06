@@ -199,3 +199,56 @@ test('infers common Mixamo humanoid bone names without changing target conventio
   assert.equal(mapping.LeftUpperLeg, 'mixamorig:LeftUpLeg');
   assert.equal(mapping.RightUpperLeg, 'mixamorig:RightUpLeg');
 });
+
+
+test('all gameplay clips keep sampled skinned vertices finite and inside conservative deformation bounds', () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Deformation QA humanoid',
+    seed: 314159,
+    qualityTier: 'mobile',
+    bodyType: 'athletic',
+  });
+  const position = asset.mesh.geometry.getAttribute('position');
+  const mixer = new THREE.AnimationMixer(asset.root);
+  const sampleCount = Math.min(128, position.count);
+  const stride = Math.max(1, Math.floor(position.count / sampleCount));
+  const sampleIndices = Array.from({ length: sampleCount }, (_, i) => Math.min(position.count - 1, i * stride));
+  const vertex = new THREE.Vector3();
+
+  try {
+    for (const clip of asset.animations) {
+      mixer.stopAllAction();
+      mixer.clipAction(clip).reset().play();
+      const sampleTimes = [0, clip.duration * 0.25, clip.duration * 0.5, clip.duration * 0.75, clip.duration];
+      for (const time of sampleTimes) {
+        mixer.setTime(time);
+        asset.root.updateMatrixWorld(true);
+        asset.mesh.updateMatrixWorld(true);
+        asset.skeleton.update();
+
+        let minY = Number.POSITIVE_INFINITY;
+        let maxY = Number.NEGATIVE_INFINITY;
+        let maxAbsX = 0;
+        let maxAbsZ = 0;
+        for (const index of sampleIndices) {
+          vertex.fromBufferAttribute(position, index);
+          asset.mesh.applyBoneTransform(index, vertex);
+          assert.ok(Number.isFinite(vertex.x) && Number.isFinite(vertex.y) && Number.isFinite(vertex.z),
+            clip.name + ' produced a non-finite skinned vertex at t=' + time);
+          minY = Math.min(minY, vertex.y);
+          maxY = Math.max(maxY, vertex.y);
+          maxAbsX = Math.max(maxAbsX, Math.abs(vertex.x));
+          maxAbsZ = Math.max(maxAbsZ, Math.abs(vertex.z));
+        }
+        assert.ok(minY > -1.25, clip.name + ' moved sampled geometry below the conservative floor bound');
+        assert.ok(maxY < 4.25, clip.name + ' moved sampled geometry above the conservative height bound');
+        assert.ok(maxAbsX < 3.25 && maxAbsZ < 3.25,
+          clip.name + ' moved sampled geometry outside the conservative lateral bound');
+      }
+    }
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(asset.root);
+    asset.dispose();
+  }
+});
