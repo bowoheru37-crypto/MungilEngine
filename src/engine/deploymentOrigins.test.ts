@@ -20,6 +20,17 @@ test('preserves explicitly configured local HTTP origins and ports', () => {
   );
 });
 
+test('allows private-network HTTP origins for local development but rejects remote and link-local HTTP', () => {
+  assert.equal(
+    buildDeploymentOriginAllowList([
+      'http://192.168.1.20:3000',
+      'http://api.example.com',
+      'http://169.254.169.254',
+    ]),
+    'http://192.168.1.20:3000'
+  );
+});
+
 test('deduplicates equivalent origins and rejects paths, credentials and unsafe schemes', () => {
   assert.equal(
     buildDeploymentOriginAllowList([
