@@ -52,6 +52,21 @@ test('external backend CORS preflight is exact-origin and denies unknown origins
   assert.equal(untrusted.status, 403);
 });
 
+test('MCP CORS exposes negotiated session headers and permits DELETE preflight', async () => {
+  const response = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Access-Control-Request-Method': 'DELETE',
+      'Access-Control-Request-Headers': 'mcp-session-id,mcp-protocol-version',
+    },
+  });
+  assert.equal(response.status, 204);
+  assert.match(response.headers.get('access-control-allow-methods') ?? '', /DELETE/);
+  assert.match(response.headers.get('access-control-allow-headers') ?? '', /Mcp-Session-Id/);
+  assert.match(response.headers.get('access-control-expose-headers') ?? '', /MCP-Protocol-Version/);
+});
+
 test('trusted browser origin can use public app routes without exposing the server gateway token', async () => {
   const browserRequest = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
