@@ -5,6 +5,8 @@ import { Download, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, validateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import { preflightGltf } from '../engine/gltfPreflight';
+import { disposeThreeTree } from '../engine/glbRuntime';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -32,6 +34,14 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   return buffer;
+}
+
+function assertSafeEmbeddedGlb(bytes: Uint8Array, code: string): void {
+  const report = preflightGltf(bytes, { requireEmbeddedResources: true });
+  if (!report.ok) {
+    throw new Error(code + ':' + (report.issues.find((issue) => issue.severity === 'error')?.code ?? 'INVALID'));
+  }
+  if (report.format !== 'glb') throw new Error('HUMANOID_SOURCE_GLB_REQUIRED');
 }
 
 function safeFilename(prompt: string): string {
@@ -179,6 +189,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     try {
       if (file.size < 20 || file.size > 32 * 1024 * 1024) throw new Error('HUMANOID_SOURCE_SIZE_OUT_OF_RANGE');
       const bytes = new Uint8Array(await file.arrayBuffer());
+      assertSafeEmbeddedGlb(bytes, 'HUMANOID_SOURCE_GLTF_INVALID');
       const loader = new GLTFLoader();
       const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
       importedScene = parsed.scene;
@@ -202,14 +213,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         setStatus(error instanceof Error ? error.message : 'HUMANOID_AUTO_RIG_FAILED');
       }
     } finally {
-      if (importedScene) {
-        importedScene.traverse((object) => {
-          const mesh = object as THREE.Mesh;
-          mesh.geometry?.dispose();
-          const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-          mats.forEach((material) => material.dispose());
-        });
-      }
+      if (importedScene) disposeThreeTree(importedScene);
       if (mountedRef.current) setBusy(false);
     }
   };
@@ -224,6 +228,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     try {
       if (file.size < 20 || file.size > 32 * 1024 * 1024) throw new Error('HUMANOID_RETARGET_SOURCE_SIZE_OUT_OF_RANGE');
       const bytes = new Uint8Array(await file.arrayBuffer());
+      assertSafeEmbeddedGlb(bytes, 'HUMANOID_RETARGET_GLTF_INVALID');
       const loader = new GLTFLoader();
       const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
       importedScene = parsed.scene;
@@ -251,14 +256,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         setStatus(error instanceof Error ? error.message : 'HUMANOID_RETARGET_FAILED');
       }
     } finally {
-      if (importedScene) {
-        importedScene.traverse((object) => {
-          const mesh = object as THREE.Mesh;
-          mesh.geometry?.dispose();
-          const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-          mats.forEach((material) => material.dispose());
-        });
-      }
+      if (importedScene) disposeThreeTree(importedScene);
       if (mountedRef.current) setBusy(false);
     }
   };

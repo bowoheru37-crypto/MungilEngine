@@ -397,8 +397,61 @@ Current GitHub baseline: `main` HEAD `95a44251b8776a93cd785d41fcedaf2a798b90a9`.
 ### Latest CI evidence
 
 - Main Web Node 22/24 and JavaScript/TypeScript, C++ and Actions CodeQL checks passed on the latest main push.
-- Main Android JVM tests, Android instrumentation and Java/Kotlin CodeQL failed because Kotlin compilation stopped on the missing imports listed above.
-- Portable Core CI passed on the preceding commit; do not attribute that run to the latest main HEAD.
+- PR #132 corrected the Kotlin imports. Its exact-head Android JVM/build/instrumentation and Java/Kotlin CodeQL checks passed before merge; the post-merge main workflow also completed successfully for Android, Web Node 22/24, CodeQL and Dependency Review.
+- Do not attribute pre-merge failures to the current main HEAD.
 - Main branch protection remains unchanged by instruction and is still disabled; do not mark the release-governance gate complete.
 
 Do not mark any of these workstreams complete from PR creation or local importer tests alone. Require exact-head CI, integration evidence and platform-specific validation.
+
+
+## 20. Asset Workshop and current integration status — 6 December 2026
+
+### Baseline and completed integration
+
+- Current main baseline after Android/KayKit integration: 790362916304f409c8f5805d8c4cd4e29b73fcfc.
+- PR #132 is merged. Its 13 exact-head checks completed successfully, covering Web Node 22/24, Android JVM/build/instrumentation, CodeQL language scans, Actions analysis and Dependency Review.
+- No branch protection setting on main was modified.
+
+### Asset Workshop delivery slice
+
+Implemented on isolated branch feat/asset-workshop-zip-3d-preview; PR #133 is open and mergeable. Exact-head CI on 5f6bc110ea1f0fb2a4c337554b524c2e02ed8ba2 completed successfully:
+
+- Bounded ZIP parser for single-disk ZIP STORE/DEFLATE, central/local header consistency, optional data descriptors, CRC-32, UTF-8 names, path/collision/symlink/encryption/special-file checks and streamed bounded raw-DEFLATE expansion.
+- Device-aware archive budgets, no new ZIP runtime dependency, no filesystem extraction and no backend upload.
+- Studio tab for asset inventory, selection, GLB preview, raster image/audio preview, individual downloads and deterministic selected-asset ZIP export.
+- Existing GLB preflight/loader reused. Byte-based glTF loading now has strict embedded-resource policy so imported models cannot request arbitrary external buffer/image URIs.
+- ImageBitmap-aware texture disposal added to reduce GPU/image memory retention.
+- Asset Workshop exposes mesh, vertex, triangle, material, animation and bounding-box dimension metadata for each inspected GLB.
+- Humanoid auto-rig and retarget imports now run the same strict embedded-resource preflight before GLTFLoader parsing and use shared `disposeThreeTree` cleanup for geometry, materials, textures and ImageBitmap objects.
+
+### Asset Workshop acceptance checklist
+
+- [x] Reuse existing storage path guard and GLTFLoader/runtime rather than add parallel asset systems.
+- [x] Bound archive bytes, member count, individual and aggregate expanded sizes, and compression ratio.
+- [x] Reject traversal, duplicate case-folded paths, symlinks/special files, encrypted/unsupported features and ZIP64.
+- [x] Check central/local metadata and CRC-32 before accepting extracted bytes.
+- [x] Keep import atomic in the UI; export only explicitly selected asset bytes.
+- [x] Exact-head Web Node 22 and Node 24: each ran 186/186 unit tests, TypeScript type-check, Vite production build, repository security policy scan and cross-platform static analysis (0 errors, 0 warnings).
+- [x] Exact-head GitHub CodeQL: JavaScript/TypeScript, C++, Java/Kotlin and Actions all successful; aggregate CodeQL successful with zero annotations.
+- [x] Exact-head Android optimized APK build and GLES3 API 36 instrumentation successful.
+- [x] Exact-head Dependency Review successful.
+- [ ] Browser/WebView smoke test for GLB, image/audio preview, context loss and archive round-trip.
+- [ ] Physical low-memory Android thermal/FPS and allocation profiling.
+- [ ] Native Android asset-pack intake and runtime parity.
+
+### Open pull requests and active issues
+
+- PR #130: production fail-closed API auth is BLOCKED pending triage of five high-severity CodeQL alerts; do not merge until the security findings are resolved and exact-head checks pass.
+- PR #126: per-process pre-parse concurrency gate is PARTIAL defense-in-depth; it does not provide distributed rate limiting or volumetric DDoS mitigation.
+- PR #127: Vercel adapter source is PARTIAL; deployed verification remains constrained by external daily deployment quota.
+- PR #128: bytecode parser input bounds; tests passed on the inspected PR head, but branch synchronization and exact-head regression validation remain.
+- PR #129: Unicode prompt boundary fix; tests passed on inspected PR head, but branch synchronization and exact-head validation remain.
+- PR #131: provider-neutral generation contract is PARTIAL and draft; it is not a completed cross-platform generator/runtime integration.
+- Issue #106: quality governance and measured reliability/performance remain active.
+- Issue #110: backend security requires gateway identity, distributed abuse control, provider/spend quotas and deployment smoke evidence in addition to application token checks.
+- Issue #113: canonical contracts need further lifecycle/ownership and cross-language conformance work.
+- Issue #114: typed language/IR/MBIN2 foundation exists; symbol/import resolution, stronger semantics, fuzz/property coverage and runtime verification remain.
+- Issue #121: MCP transport compatibility and protocol conformance remain active.
+- Issue #123: bounded schema enforcement exists; exhaustive schema/catalog parity, fuzz/property tests and negative side-effect tests remain.
+
+Branch synchronization is required for the open PRs based on earlier main commits. Resolve changes in dependency order and avoid merging CI evidence from stale heads. Vercel quota and physical-device testing are external blockers, not source-code test passes.

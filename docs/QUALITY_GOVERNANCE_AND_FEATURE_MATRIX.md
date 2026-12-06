@@ -326,25 +326,46 @@ The following items from the execution order above are now implemented and verif
 - SLSA v1.2: https://slsa.dev/spec/v1.2/
 
 
-## 13. Current mainline audit — 6 December 2026
+## 13. Current mainline and PR audit — 6 December 2026
 
-- Main HEAD: `95a44251b8776a93cd785d41fcedaf2a798b90a9`.
-- **IN PROGRESS / P0:** Android compile regression due to unresolved `BytecodeVm` and `ArtStyles` in `GenerationContextResolver.kt` and `Generators.kt`. PR #132 restores explicit imports from `ai.mungil.engine.legacy`; exact-head CI is required.
-- **PARTIAL / P0:** PR #130 production API authentication fails closed if a strong server-only `MUNGIL_API_TOKEN` is absent. Gateway identity, distributed limits, WAF/DDoS, spend quotas and production verification remain open.
-- **PARTIAL / P0:** PR #126 bounds concurrent work per process before parsing; it is not distributed rate limiting or volumetric DDoS mitigation. PR #127 adds a Vercel adapter but does not prove deployment configuration.
-- **PARTIAL / P1:** PR #131 introduces canonical generation request/response descriptors and a static system-policy compiler foundation; provider execution, actual artifact hash verification, cancellation and cross-platform conformance are not complete.
-- **PARTIAL / P1:** KayKit 1.1 importer handles 14 animation-set GLBs and two skinned mannequin GLBs, validates CC0/ZIP/GLB metadata, and emits SHA-256/clip inventory. Runtime retargeting, playback, binary materialization in the repo and device/browser performance checks remain open.
-- **NEEDS VERIFICATION:** latest main Android JVM, APK, GLES3 instrumentation and Java/Kotlin CodeQL jobs failed; PR #132 exact-head reruns are the gate.
-- **BLOCKED:** Vercel preview deployment is subject to the external daily deployment quota. This is not a source-CI failure.
-- **UNCHANGED BY USER INSTRUCTION:** main branch protection remains disabled; no repository protection setting was modified.
+- Main HEAD: `790362916304f409c8f5805d8c4cd4e29b73fcfc`.
+- **DONE:** PR #132 corrected the Android Kotlin imports and added the bounded KayKit GLB importer. Its exact-head checks and post-merge main Web/Android workflows, CodeQL and Dependency Review all passed.
+- **IN PROGRESS:** PR #133 Asset Workshop is open and mergeable at exact head `5f6bc110ea1f0fb2a4c337554b524c2e02ed8ba2`. Web Node 22/24 (186/186 tests each), TypeScript, Vite production build, repository security policy scan, static analysis, CodeQL JS/TS/C++/Java-Kotlin/Actions, Android APK, GLES3 API 36 instrumentation and Dependency Review all passed. Browser/WebView smoke and physical low-memory Android profiling remain.
+- **BLOCKED / P0:** PR #130 production API authentication has five new high-severity CodeQL alerts on its inspected PR head. Keep merge blocked until every alert is reviewed, remediated or demonstrably false-positive, and current-head security checks pass.
+- **PARTIAL / P0:** PR #126 bounds concurrent work per process before parsing; it is not distributed rate limiting or volumetric DDoS mitigation. PR #127 adds a Vercel adapter but does not prove deployment configuration; verification is affected by the external daily deployment quota.
+- **PARTIAL / P1:** PR #128 bytecode parser bounds and PR #129 Unicode prompt boundary changes have prior PR-head test evidence but need synchronization with current main and exact-head regression/security CI.
+- **PARTIAL / P1:** PR #131 introduces provider-neutral generation descriptors and static system-policy compiler foundations; provider execution, artifact digest verification, cancellation and cross-platform conformance are not complete.
+- **PARTIAL / P1:** KayKit 1.1 importer validates CC0/ZIP/GLB metadata and emits SHA-256/clip inventory; gameplay rig retargeting/playback and physical device/browser validation remain separate.
+- **UNCHANGED BY USER INSTRUCTION:** main branch protection was not modified. Repository protection state is an administrative setting and remains outside this execution.
 
 The live issue tracker remains authoritative: #106 quality governance, #110 backend exposure/security, #113 canonical contracts, #114 typed language/IR, #121 MCP transport compatibility and #123 MCP tool schema enforcement.
 
+## 14. Current delivery checklist — 6 December 2026
 
-### PR #132 Android test evidence update
+**Baseline:** main is at 790362916304f409c8f5805d8c4cd4e29b73fcfc after PR #132.
 
-- The first completed JVM test run reached 281 tests and found three behavioral failures in `GenerationContextTest`.
-- Root causes: broad Indonesian `kuncir` matching shadowed the specific `kuncir dua` twin-tail phrase; two prompt assertions compared display strings instead of the actual canonical prompt fragments.
-- The app-package resolver now checks specific twin-tail phrases before the broad ponytail cue, matching the canonical engine resolver. Prompt tests now assert the style/camera prompt fragments directly.
-- The palette adapter preserves the app-package return type and converts to the canonical palette enum only at the palette-provider boundary.
-- Latest PR #132 head rerun is pending; the fixes are not marked verified until the complete JVM suite, API 36 GLES3 instrumentation and CodeQL checks pass.
+| Status | Workstream | Evidence / remaining gate |
+|---|---|---|
+| DONE | Android compile regression + KayKit GLB importer | PR #132 merged; 13 exact-head checks and post-merge main Web/Android, CodeQL and Dependency Review workflows passed. |
+| IN PROGRESS | Asset Workshop ZIP/3D/media preview/export | PR #133 head 5f6bc11 passed Web Node 22/24 (186/186 each), TypeScript, production build, security/static scans, all CodeQL languages, Android APK/GLES3 API 36 instrumentation and Dependency Review; browser/WebView and device acceptance remain. |
+| DONE | ZIP/glTF import hardening CI slice | Traversal/Unicode/Windows portable-path, central/local, CRC, size/ratio, symlink/encryption/special-file and strict embedded-resource checks implemented; exact-head adversarial unit suite and CI passed. Browser/WebView smoke remains NEEDS VERIFICATION. |
+| PARTIAL | Backend authentication and abuse protection | PR #130 is blocked by five high-severity CodeQL alerts; PR #126 is process-local only; gateway and distributed controls remain open. |
+| PARTIAL | Deployment adapter | PR #127 source adapter exists, but deployed Vercel verification is externally quota-limited. |
+| PARTIAL | Canonical generator contracts | PR #131 remains draft/partial; provider execution, cancellation, artifact digest verification and platform conformance remain. |
+| PARTIAL | Typed language/compiler/IR | Existing lexer/parser/type checker/IR/MBIN2 foundation is present; advanced symbols/imports, deterministic semantics and fuzz coverage remain. |
+| PARTIAL | Canonical cross-platform contracts | Existing TS/C99/Kotlin contracts and fixtures are present; lifecycle/ownership and wider parity need completion. |
+| PARTIAL | MCP transport/tool schema | Main has MCP transport and bounded validator; protocol negotiation conformance, schema/catalog parity and fuzz/negative mutation tests remain. |
+| BLOCKED | PR #130 security merge | Five high-severity CodeQL alerts require remediation before merge. |
+| BLOCKED | Production Vercel deployment verification | External account daily deployment quota; source CI is separate. |
+| NEEDS VERIFICATION | Asset Workshop runtime acceptance | Browser/WebView GLB/image/audio interaction, WebGL context-loss, real ZIP file round-trip and physical low-memory Android thermal/FPS/allocation soak not yet run. |
+| NEEDS VERIFICATION | Physical Android performance | Low-memory device image decode, GLB render, audio playback, thermal, ANR and sustained-memory profiles not performed. |
+| UNCHANGED | main branch protection | Deliberately not touched, per user instruction. |
+
+### Active tracker ordering
+
+1. Remediate PR #130 CodeQL high alerts; keep production security gate closed until this passes.
+2. Rebase and verify PR #126 before #127 deployment integration; separate process-local throttling from distributed/edge controls.
+3. Synchronize and validate PR #128 and #129 against latest main, then PR #131 contract work.
+4. Continue issue #123 MCP schema fuzz/catalog parity and #121 protocol conformance.
+5. Continue issue #113 contracts and #114 typed-language semantics without introducing new canonical implementations.
+6. Validate the Asset Workshop PR with exact-head CI, then browser/WebView and physical low-memory Android profiling.

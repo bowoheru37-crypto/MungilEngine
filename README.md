@@ -27,10 +27,24 @@ MungilEngine combines a Web/PWA Studio, Android host, TypeScript game systems, a
 - **Rendering:** backend-neutral render/resource contracts, CPU culling and Android GLES3 indexed primitive slice with EGL/lifecycle instrumentation. Not full renderer parity.
 - **Audio and audiovisual assets:** AudioTrack PCM integration, audio asset decoding and mixer foundations; advanced mixer/spatial audio remains staged.
 - **Storage and import security:** versioned MNG1 save format, checksum validation, bounded archive handling, importer validation and HTML sanitization foundations.
-- **Asset pipeline:** optimized mesh/audio packages, GLB validation and import/export utilities.
+- **Asset pipeline:** optimized mesh/audio packages, GLB validation and import/export utilities; the Asset Workshop adds local ZIP intake, model/media preview and selected-file ZIP export.
 - **Cross-platform foundations:** TypeScript/React Web Studio, Kotlin Android host, C99 portable core and WASM-facing adapter contracts.
 
 See docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md, docs/DEVELOPMENT_ROADMAP.md and docs/ENGINE_BENCHMARK_COMPARISON_TOP10.md for maturity and remaining acceptance gaps.
+
+## Asset Workshop: ZIP import, preview and export
+
+The Studio exposes an **Asset Workshop** tab for local game-asset packs. It accepts standard single-disk ZIP archives using STORE or DEFLATE compression, validates every central/local entry pair, checks CRC-32, and rejects traversal, duplicate case-folded paths, symlinks/special files, encrypted entries, ZIP64, unsupported methods, malformed descriptors and excessive expansion.
+
+Default intake budgets: 48 MiB compressed archive, 256 entries, 24 MiB per entry, 64 MiB total expanded data and a 120:1 maximum compression ratio. Devices reporting 2 GiB or less memory use tighter limits (24 MiB archive, 128 entries, 16 MiB per entry, 32 MiB expanded). These are browser-side budgets, not server upload quotas.
+
+- GLB 2.0 models reuse the existing `preflightGltf` and `loadStandardizedGlbFromBytes` path. The byte-loading path now rejects non-embedded buffer/image URIs so an imported model cannot cause unexpected external network fetches.
+- PNG/JPEG/WebP/AVIF images and WAV/OGG/MP3/M4A audio receive signature checks before browser preview. Other asset files remain downloadable as bytes; script/executable-like extensions are excluded.
+- The viewport renders on demand (selection, orbit/pan/zoom input and resize), caps pixel ratio, disables antialiasing/shadows and disposes model/GPU resources when the view is released. It reports mesh/vertex/triangle/material/animation counts and bounding dimensions.
+- Humanoid auto-rig and retarget GLB inputs now use strict embedded-resource preflight before parsing, and their imported scene cleanup uses the shared texture/ImageBitmap-aware disposal path.
+- Exported ZIPs are deterministic STORE archives containing only selected assets. Import/export is local in the browser; the ZIP is not uploaded to the backend.
+
+The current scope intentionally does not execute scripts or load external `.gltf` sidecar files, ZIP64/multi-disk archives, encrypted ZIPs, or uncommon compression methods. Full animation playback, mesh conversion, shader/VFX editing and Android-native asset-pack parity remain separate roadmap work.
 
 ## One source of truth
 
@@ -76,6 +90,7 @@ The project does not promise literal zero bugs, zero crashes or zero vulnerabili
 - PR #120 — MCP JSON-RPC envelope, identifier and tool-argument validation — merged as `24373d339b68ba9bb86b685f9a4004b5195083a8`; exact-head GitHub Actions checks passed. The MCP modern transport migration remains tracked separately in issue #121.
 - PR #116 — MPAK7 UTF-8 pre-allocation bound and regression tests — merged; Vercel deployment was separately rate-limited by the external account quota and is not evidence of a successful deployment.
 - PR #122 — exact browser-Origin allow-listing for MCP and configurable bind host — merged as `9c0d575043049a1c98d17326ece0887d7b4cc72b`; its Web and Android PR-head CI checks passed.
+- PR #132 — Android legacy import fixes and bounded KayKit CC0 GLB importer — merged as `790362916304f409c8f5805d8c4cd4e29b73fcfc` after all 13 available PR-head checks passed.
 - Issue #121 & #123 (MCP Streamable HTTP & CLI parity) — `/api/mcp` updated with `2024-11-05..2026-07-28` negotiation, bounded `McpSessionStore`, `DELETE /api/mcp`, and shared `mcpRouter.ts` parity in `tools/mcp-server.mjs`.
 - Issue #110 & PR #125 (security & backend hardening) — endpoint-specific JSON body budgets, bounded LRU rate limiters, optional `MUNGIL_API_TOKEN` bearer auth, bounded AI concurrency & timeouts, Android `allowBackup="false"` and HTTPS-first `network_security_config.xml`, plus `portable-core/include/mungil/mungil.h` restoration.
 - Issue #113 (canonical contracts & cross-platform conformance) — `src/engine/canonicalContracts.ts`, `portable-core/tests/conformance_v1.json`, `portable-core/tests/test_mungil.c`, and `app/src/test/java/ai/mungil/engine/CrossPlatformConformanceTest.kt` align fixed-step 30 Hz constants, 128-node scene bounds, `math3d`, RLE, and byte-exact 6,164-byte `MNG1` v2 save interop (CRC32 `0xd69fbb2e`) across TS, C99 ASan/UBSan, WASM ABI bridge, and Kotlin sources.
@@ -84,17 +99,17 @@ The project does not promise literal zero bugs, zero crashes or zero vulnerabili
 - Adaptive hardware scaling & creative concept diversification (`src/components/ResolutionScaler.tsx`, `src/engine/powerScaler.ts`, `src/engine/conceptDiversifier.ts`, `src/engine/pixelSpriteEngine.ts`, `src/engine/gameSpecV2.ts`) — live `devicePixelRatio`/`ResizeObserver` `ResolutionScaler` enforcing low-end mobile budgets (Itel A70 class DPR/backing caps) inside `GameViewport.tsx`, plus combinatorial creative diversification from the same prompt while enforcing prompt boundary locks and pinned `variationSalt = 0` deterministic replay (`npm test`: `175/175` passing, `npm run lint`, `npm run build`, C99 `-fsanitize=address,undefined`, security/static scans, and headless Chromium desktop `1440x900` & mobile `390x844` checks with `0` console errors).
 
 Needs verification outside this workspace: Kotlin `CrossPlatformConformanceTest` / Android Gradle APK / instrumentation and Emscripten WASM binary compilation (`gradle`, `java`, `cmake`, `emcc` are not installed in this container).
-Blocked outside this workspace: GitHub repository `main` branch protection administration (no `.git`/GitHub API access here) and physical Itel A70 thermal/FPS soak profiling.
+Intentionally unchanged by user instruction: GitHub `main` branch protection. Still needs external verification: physical Itel A70 thermal/FPS soak profiling.
 
 ## Latest repository audit — 6 December 2026
 
-Current `main` HEAD is `95a44251b8776a93cd785d41fcedaf2a798b90a9`. The latest mainline Android JVM tests, Android instrumentation and Java/Kotlin CodeQL build are failing at Kotlin compilation because two callers do not import `BytecodeVm` and `ArtStyles` from their migrated `ai.mungil.engine.legacy` package. PR #132 carries the import correction and a KayKit GLB importer; its exact-head CI must pass before the regression is considered fixed.
+Current `main` HEAD is `790362916304f409c8f5805d8c4cd4e29b73fcfc`. The Android Kotlin import regression was corrected by PR #132 and merged. Its exact PR-head checks (13 check runs) completed successfully, including Android JVM/build/instrumentation, Web Node 22/24, CodeQL language scans and Dependency Review. Post-merge `main` Web/Android workflows, CodeQL and Dependency Review were also verified successful.
 
-Open integration work: PR #130 production fail-closed API authentication; PR #126 process-local pre-parse concurrency gates; PR #127 Vercel adapter; PR #131 partial provider-neutral generation contracts. These remain separate, incomplete scopes. Vercel deployment checks are also subject to an external daily deployment quota; source CI and deployment verification are tracked separately.
+Open integration work: PR #130 production fail-closed API authentication (currently blocked by five new high-severity CodeQL alerts); PR #126 process-local pre-parse concurrency gates; PR #127 Vercel adapter; PR #128 bytecode parser bounds; PR #129 Unicode prompt bounds; PR #131 partial provider-neutral generation contracts. Rebase/synchronize and verify each exact head before considering merge. Vercel deployment checks are also subject to an external daily deployment quota; source CI and deployment verification are tracked separately.
 
 ### KayKit Character Animations 1.1
 
-The supplied archive was verified as CC0-1.0 and contains 14 animation-set GLBs plus two skinned mannequin GLBs (12,532,244 bytes total). The importer is included in PR #132. After that PR is integrated, materialize the assets in a repository checkout with:
+The supplied archive was verified as CC0-1.0 and contains 14 animation-set GLBs plus two skinned mannequin GLBs (12,532,244 bytes total). The importer is merged in `main`. Materialize the assets in a repository checkout with:
 
 ```bash
 npm run assets:import-kaykit -- /path/to/KayKit_Character_Animations_1.1.zip
@@ -108,6 +123,7 @@ The command validates archive paths/size bounds, GLB 2.0 structure, embedded res
 - Master documentation: docs/MUNGIL_ENGINE_MASTER_DOCUMENTATION.md
 - Development roadmap: docs/DEVELOPMENT_ROADMAP.md
 - Quality governance, feature matrix and bug tracker: docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md
+- Asset Workshop ZIP import and 3D preview: docs/ASSET_WORKSHOP_ZIP_IMPORT_AND_3D_PREVIEW.md
 - Top-10 engine comparison: docs/ENGINE_BENCHMARK_COMPARISON_TOP10.md
 - Mungil language, bytecode and assembly specification: docs/MUNGIL_LANGUAGE_BYTECODE_SPEC.md
 - P9 concept intelligence: docs/P9_UNIFIED_CONCEPT_INTELLIGENCE.md
