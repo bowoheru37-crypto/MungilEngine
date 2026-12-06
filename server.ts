@@ -71,19 +71,24 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>): string {
   ].join(' | ');
 }
 
+let geminiClient: GoogleGenAI | null | undefined;
+
 function getGeminiClient(): GoogleGenAI | null {
+  if (geminiClient !== undefined) return geminiClient;
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return null;
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      timeout: GEMINI_HTTP_TIMEOUT_MS,
-      retryOptions: { attempts: 1 },
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  geminiClient = apiKey
+    ? new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          timeout: GEMINI_HTTP_TIMEOUT_MS,
+          retryOptions: { attempts: 1 },
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      })
+    : null;
+  return geminiClient;
 }
 
 function createInFlightMiddleware(maxInFlight: number): RequestHandler {
