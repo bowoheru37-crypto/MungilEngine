@@ -84,6 +84,7 @@ The main branch was reported unprotected during the 6 December 2026 audit. Enabl
 ## Documentation
 
 - MCP runtime validation and resource budgets: docs/MCP_RUNTIME_VALIDATION.md
+- Vercel backend provider, deployment, CORS and security checklist: docs/BACKEND_PROVIDER_VERCEL.md
 - Master documentation: docs/MUNGIL_ENGINE_MASTER_DOCUMENTATION.md
 - Development roadmap: docs/DEVELOPMENT_ROADMAP.md
 - Quality governance, feature matrix and bug tracker: docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md
