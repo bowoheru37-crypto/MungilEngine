@@ -61,7 +61,7 @@ test('WASM metadata inspector bounds vectors and rejects malformed UTF-8 names',
     /WASM_IMPORT_COUNT_LIMIT/
   );
   assert.throws(
-    () => inspectWasmImportsExports(moduleBytes(0x02, 0x0b, 0x01, 0x01, 0xff, 0x01, 0x61, 0x00, 0x00)),
+    () => inspectWasmImportsExports(moduleBytes(0x02, 0x07, 0x01, 0x01, 0xff, 0x01, 0x61, 0x00, 0x00)),
     /WASM_METADATA_NAME_INVALID_UTF8/
   );
 });
