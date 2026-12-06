@@ -7,13 +7,17 @@
  * - Legacy 16-bit bytecode compatibility + deterministic gas/bounds traps
  */
 
-export function computeChecksum(input: string): string {
+export function computeChecksumUint32(input: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {
     hash ^= input.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0).toString(16).padStart(8, '0');
+  return hash >>> 0;
+}
+
+export function computeChecksum(input: string): string {
+  return computeChecksumUint32(input).toString(16).padStart(8, '0');
 }
 
 export function computeBytesChecksumUint32(bytes: Uint8Array, length = bytes.length): number {

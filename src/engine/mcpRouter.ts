@@ -2,10 +2,12 @@
  * Unified JSON-RPC 2.0 MCP Server & In-App Tool Router (Mungil Engine V7).
  * Runtime validation is enforced here; advertised JSON Schemas are never trusted client-side.
  */
+import { computeChecksum } from './bytecode';
 import { optimizeAssetForMobileHardware } from './engineFusion';
 import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore';
 import { generateCompleteGameBlueprint } from './generators';
 import { createSeededAgentKnowledgeBase } from './knowledgeBase';
+import { negotiateMcpProtocolVersion } from './mcpHttpSecurity';
 import { translateWorldPoint, worldPointFromMeters } from './worldScale';
 import type { PhysicsPresetId, SceneEntityNode } from './types';
 
@@ -233,10 +235,7 @@ function chooseBoardAction(board: unknown): { type: 'MOVE' | 'WAIT'; x: number; 
   return moves[0]!;
 }
 function deterministicGroupId(ids: readonly string[]): string {
-  let hash = 0x811c9dc5;
-  const canonical = [...ids].sort().join('\u001f');
-  for (let i = 0; i < canonical.length; i += 1) { hash ^= canonical.charCodeAt(i); hash = Math.imul(hash, 0x01000193); }
-  return 'grp_' + (hash >>> 0).toString(16).padStart(8, '0');
+  return 'grp_' + computeChecksum([...ids].sort().join('\u001f'));
 }
 
 export function dispatchMcpToolCall(name: string, args: Record<string, unknown> = {}): unknown {
@@ -302,9 +301,19 @@ export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | nu
   const params = (message.params ?? {}) as Record<string, unknown>;
   const respond = (response: Record<string, unknown> | null): Record<string, unknown> | null => hasId ? response : null;
   if (message.method === 'notifications/initialized') return null;
-  if (message.method === 'initialize') return respond({
-    jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'mungil-engine-mcp', version: '7.1.0' } },
-  });
+  if (message.method === 'initialize') {
+    const negotiated = negotiateMcpProtocolVersion(params.protocolVersion);
+    if (!negotiated.ok) return respond(jsonRpcError(id, -32602, negotiated.reason));
+    return respond({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        protocolVersion: negotiated.version,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'mungil-engine-mcp', version: '7.1.0' },
+      },
+    });
+  }
   if (message.method === 'ping') return respond({ jsonrpc: '2.0', id, result: {} });
   if (message.method === 'tools/list') return respond({ jsonrpc: '2.0', id, result: { tools: MCP_TOOL_CATALOG } });
   if (message.method === 'tools/call') {

@@ -1,14 +1,19 @@
-import { validateMoveBounds } from './engineCore';
+/**
+ * AI Arena Simulation (Solo / Co-Play Companion / VS)
+ * Logical coordinate space: 360 x 240 with bounded movement, 15Hz AI steering, and tactile combat feedback.
+ */
+
 import type {
   ArenaCoachDirective,
   ArenaCompanionOrder,
-  ArenaDifficulty,
   ArenaMode,
-  WizardGameSpec,
+  ArtStyleId,
 } from './types';
 
-export interface ArenaFighter {
-  name: string;
+export const ARENA_WIDTH = 360;
+export const ARENA_HEIGHT = 240;
+
+export interface ArenaPlayer {
   x: number;
   y: number;
   vx: number;
@@ -19,139 +24,121 @@ export interface ArenaFighter {
   attackCd: number;
   dashCd: number;
   healCd: number;
-  invuln: number;
-  fsm: 'idle' | 'move' | 'attack' | 'dash' | 'heal' | 'ko';
+  invulnSec: number;
+}
+
+export interface ArenaCompanion {
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  actionCd: number;
 }
 
 export interface ArenaEnemy {
   id: number;
-  name: string;
-  isBoss: boolean;
-  phase: 1 | 2 | 3;
   x: number;
   y: number;
   vx: number;
   vy: number;
   hp: number;
   maxHp: number;
-  attackCd: number;
-  telegraph: number;
-  hurtFlash: number;
+  isBoss: boolean;
   dead: boolean;
+  hurtFlash: number;
+  attackCd: number;
 }
 
 export interface ArenaItem {
   id: number;
-  kind: 'shard' | 'potion';
   x: number;
   y: number;
+  kind: 'potion' | 'shard';
   collected: boolean;
 }
 
 export interface ArenaWorld {
   mode: ArenaMode;
-  mapName: string;
-  characterName: string;
-  difficulty: ArenaDifficulty;
-  autoDifficulty: boolean;
+  title: string;
+  styleId: ArtStyleId;
+  status: 'playing' | 'victory' | 'gameover';
+  score: number;
   tickCount: number;
   elapsedSec: number;
-  score: number;
-  status: 'playing' | 'victory' | 'gameover';
-  player: ArenaFighter;
-  companion: ArenaFighter;
-  companionReviveLeft: number;
+  aiThinkText: string;
+  logText: string;
+  aiPath: Array<{ x: number; y: number }>;
+  player: ArenaPlayer;
+  companion: ArenaCompanion;
   enemies: ArenaEnemy[];
   items: ArenaItem[];
-  lastPlayerMoves: string[];
-  adaptiveRule: string;
-  aiThinkText: string;
-  aiPath: Array<{ x: number; y: number }>;
-  hitFlashTimer: number;
-  logText: string;
 }
 
-export interface ArenaInput {
-  moveX: number;
-  moveY: number;
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
 }
 
-export interface ArenaStepOptions {
-  coachDirective: ArenaCoachDirective;
-  companionOrder: ArenaCompanionOrder;
-  speedMul?: 1 | 2;
-}
-
-export function createArenaWorld(mode: ArenaMode, spec?: WizardGameSpec | null): ArenaWorld {
-  const diff: ArenaDifficulty = spec?.difficulty ?? 'Normal';
-  const hpScale = diff === 'Hard' ? 1.35 : diff === 'Easy' ? 0.8 : 1;
-  const enemyCount = Math.max(1, Math.min(6, spec?.enemies ?? (mode === 'vs' ? 1 : 3)));
-  const itemCount = Math.max(2, Math.min(6, spec?.items ?? 3));
+export function createArenaWorld(
+  mode: ArenaMode,
+  opts: {
+    title?: string;
+    styleId?: ArtStyleId;
+    enemies?: number;
+    items?: number;
+  } = {}
+): ArenaWorld {
+  const enemyCount = Math.max(1, Math.min(8, opts.enemies ?? (mode === 'vs' ? 3 : 3)));
+  const itemCount = Math.max(1, Math.min(10, opts.items ?? 4));
 
   const enemies: ArenaEnemy[] = [];
-  if (mode === 'vs') {
+  for (let i = 0; i < enemyCount; i++) {
+    const isBoss = i === enemyCount - 1 && (enemyCount >= 2 || mode === 'vs');
     enemies.push({
-      id: 1,
-      name: 'Boss Kala (Adaptive)',
-      isBoss: true,
-      phase: 1,
-      x: 280,
-      y: 120,
+      id: i + 1,
+      x: 245 + (i % 3) * 32,
+      y: 62 + i * Math.floor(110 / Math.max(1, enemyCount - 1 || 1)),
       vx: 0,
       vy: 0,
-      hp: Math.round(240 * hpScale),
-      maxHp: Math.round(240 * hpScale),
-      attackCd: 1.0,
-      telegraph: 0,
-      hurtFlash: 0,
+      hp: isBoss ? 120 : 55,
+      maxHp: isBoss ? 120 : 55,
+      isBoss,
       dead: false,
+      hurtFlash: 0,
+      attackCd: 0.9 + i * 0.25,
     });
-  } else {
-    for (let i = 0; i < enemyCount; i++) {
-      enemies.push({
-        id: i + 1,
-        name: i === enemyCount - 1 && enemyCount >= 3 ? 'Sentinel Mini' : `Bayang ${i + 1}`,
-        isBoss: false,
-        phase: 1,
-        x: 245 + (i % 2) * 58,
-        y: 55 + ((i * 52) % 135),
-        vx: 0,
-        vy: 0,
-        hp: Math.round((65 + i * 15) * hpScale),
-        maxHp: Math.round((65 + i * 15) * hpScale),
-        attackCd: 0.7 + i * 0.25,
-        telegraph: 0,
-        hurtFlash: 0,
-        dead: false,
-      });
-    }
   }
 
   const items: ArenaItem[] = [];
   for (let i = 0; i < itemCount; i++) {
     items.push({
       id: i + 1,
-      kind: i % 2 === 0 ? 'shard' : 'potion',
-      x: 90 + ((i * 75) % 210),
-      y: 44 + ((i * 68) % 150),
+      x: 95 + ((i * 67) % 190),
+      y: 48 + ((i * 53) % 145),
+      kind: i === 0 ? 'potion' : 'shard',
       collected: false,
     });
   }
 
+  const modeLabel =
+    mode === 'coplay' ? 'AI Co-Play' : mode === 'vs' ? 'AI VS Duel' : 'Solo Survival';
+
   return {
     mode,
-    mapName: spec?.map ?? 'Arena Qolbu',
-    characterName: spec?.characterName ?? 'Bowo',
-    difficulty: diff,
-    autoDifficulty: true,
+    title: opts.title ?? 'Mungil AI Arena',
+    styleId: opts.styleId ?? 'pixel',
+    status: 'playing',
+    score: 0,
     tickCount: 0,
     elapsedSec: 0,
-    score: 0,
-    status: 'playing',
+    aiThinkText: `${modeLabel} ready · Qolbu Bot scanning targets`,
+    logText: `Entered ${modeLabel} arena (${enemyCount} foes, ${itemCount} pickups).`,
+    aiPath: [
+      { x: 68, y: 120 },
+      { x: enemies[0]?.x ?? 250, y: enemies[0]?.y ?? 120 },
+    ],
     player: {
-      name: spec?.characterName ?? 'Bowo',
       x: 68,
-      y: 120,
+      y: ARENA_HEIGHT * 0.5,
       vx: 0,
       vy: 0,
       hp: 100,
@@ -160,105 +147,71 @@ export function createArenaWorld(mode: ArenaMode, spec?: WizardGameSpec | null):
       attackCd: 0,
       dashCd: 0,
       healCd: 0,
-      invuln: 0,
-      fsm: 'idle',
+      invulnSec: 0,
     },
     companion: {
-      name: 'Qolbu AI',
-      x: 52,
-      y: 158,
-      vx: 0,
-      vy: 0,
-      hp: 100,
-      maxHp: 100,
-      facing: 1,
-      attackCd: 0,
-      dashCd: 0,
-      healCd: 0,
-      invuln: 0,
-      fsm: 'idle',
+      x: 48,
+      y: ARENA_HEIGHT * 0.5 + 24,
+      hp: 90,
+      maxHp: 90,
+      actionCd: 0,
     },
-    companionReviveLeft: 1,
     enemies,
     items,
-    lastPlayerMoves: [],
-    adaptiveRule: 'Merekam pola gerak pemain (0/10)',
-    aiThinkText:
-      mode === 'solo'
-        ? 'Utility AI aktif pada 15Hz'
-        : mode === 'coplay'
-          ? 'Qolbu siap menemani & auto-heal'
-          : 'Boss Kala memantau 10 aksi terakhir',
-    aiPath: [{ x: 68, y: 120 }],
-    hitFlashTimer: 0,
-    logText: `Mode ${mode.toUpperCase()} dimulai di ${spec?.map ?? 'Arena Qolbu'}.`,
   };
 }
 
-function clampArenaPos(fromX: number, fromY: number, toX: number, toY: number, dt: number, maxSpeed: number) {
-  return validateMoveBounds(fromX, fromY, toX, toY, dt, maxSpeed, {
-    minX: 20,
-    maxX: 340,
-    minY: 22,
-    maxY: 218,
-  });
-}
-
-function recordPlayerMove(arena: ArenaWorld, moveCode: string): void {
-  arena.lastPlayerMoves.push(moveCode);
-  if (arena.lastPlayerMoves.length > 10) {
-    arena.lastPlayerMoves.shift();
-  }
-}
-
-export function triggerArenaPlayerAction(arena: ArenaWorld, action: 'attack' | 'dash' | 'heal'): boolean {
+export function triggerArenaPlayerAction(
+  arena: ArenaWorld,
+  action: 'attack' | 'dash' | 'heal'
+): boolean {
   if (arena.status !== 'playing') return false;
   const p = arena.player;
 
-  if (action === 'attack' && p.attackCd <= 0) {
-    p.attackCd = 0.35;
-    p.fsm = 'attack';
-    recordPlayerMove(arena, 'ATK');
+  if (action === 'attack') {
+    if (p.attackCd > 0) return false;
+    p.attackCd = 0.28;
     let hits = 0;
-    for (const e of arena.enemies) {
-      if (e.dead) continue;
-      if (Math.hypot(e.x - p.x, e.y - p.y) <= 56) {
-        e.hp = Math.max(0, e.hp - 24);
-        e.hurtFlash = 0.2;
-        hits++;
+    for (const enemy of arena.enemies) {
+      if (enemy.dead) continue;
+      const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
+      if (dist <= 64) {
+        const dmg = 26;
+        enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.hurtFlash = 0.22;
+        const d = dist || 1;
+        enemy.vx += ((enemy.x - p.x) / d) * 85;
+        enemy.vy += ((enemy.y - p.y) / d) * 85;
+        hits += 1;
         arena.score += 35;
-        if (e.hp <= 0) {
-          e.dead = true;
-          arena.score += e.isBoss ? 500 : 120;
+        if (enemy.hp <= 0) {
+          enemy.dead = true;
+          arena.score += enemy.isBoss ? 220 : 100;
         }
       }
     }
-    if (hits > 0) {
-      arena.hitFlashTimer = 0.12;
-      arena.logText = `${p.name} menyerang ${hits} target!`;
+    arena.logText = hits > 0 ? `Arena Slash hit ${hits} target${hits > 1 ? 's' : ''}!` : 'Arena Slash swung!';
+    if (arena.enemies.every((e) => e.dead)) {
+      arena.status = 'victory';
+      arena.logText = `Arena Cleared! Score ${arena.score}`;
     }
     return true;
   }
 
-  if (action === 'dash' && p.dashCd <= 0) {
-    p.dashCd = 0.9;
-    p.invuln = 0.35;
-    p.fsm = 'dash';
-    const nextX = p.x + p.facing * 42;
-    const bounded = clampArenaPos(p.x, p.y, nextX, p.y, 0.05, 950);
-    p.x = bounded.x;
-    p.y = bounded.y;
-    recordPlayerMove(arena, p.facing >= 0 ? 'DASH_R' : 'DASH_L');
-    arena.logText = `${p.name} Dash (${p.facing >= 0 ? 'Kanan' : 'Kiri'})!`;
+  if (action === 'dash') {
+    if (p.dashCd > 0) return false;
+    p.dashCd = 0.75;
+    p.invulnSec = Math.max(p.invulnSec, 0.28);
+    p.vx = p.facing * 260;
+    arena.logText = 'Arena Dash burst!';
     return true;
   }
 
-  if (action === 'heal' && p.healCd <= 0 && p.hp < p.maxHp) {
-    p.healCd = 3.5;
-    p.fsm = 'heal';
-    p.hp = Math.min(p.maxHp, p.hp + 28);
-    recordPlayerMove(arena, 'HEAL');
-    arena.logText = `${p.name} memulihkan +28 HP.`;
+  if (action === 'heal') {
+    if (p.healCd > 0 || p.hp >= p.maxHp) return false;
+    p.healCd = 3.2;
+    p.hp = Math.min(p.maxHp, p.hp + 25);
+    arena.logText = 'Recovered +25 HP!';
     return true;
   }
 
@@ -267,266 +220,150 @@ export function triggerArenaPlayerAction(arena: ArenaWorld, action: 'attack' | '
 
 export function stepArenaWorld(
   arena: ArenaWorld,
-  rawDt: number,
-  input: ArenaInput,
-  options: ArenaStepOptions
+  dtSec: number,
+  input: { moveX: number; moveY: number },
+  opts: {
+    coachDirective: ArenaCoachDirective;
+    companionOrder: ArenaCompanionOrder;
+    speedMul: number;
+  }
 ): void {
   if (arena.status !== 'playing') return;
 
-  const mult = options.speedMul === 2 ? 2 : 1;
-  const dt = Math.min(0.05, Math.max(0.008, rawDt)) * mult;
+  const dt = Math.min(0.05, Math.max(0.005, dtSec)) * Math.max(0.25, Math.min(2.5, opts.speedMul || 1));
   arena.tickCount += 1;
   arena.elapsedSec += dt;
-  arena.hitFlashTimer = Math.max(0, arena.hitFlashTimer - dt);
 
   const p = arena.player;
-  const c = arena.companion;
-
   p.attackCd = Math.max(0, p.attackCd - dt);
   p.dashCd = Math.max(0, p.dashCd - dt);
   p.healCd = Math.max(0, p.healCd - dt);
-  p.invuln = Math.max(0, p.invuln - dt);
+  p.invulnSec = Math.max(0, p.invulnSec - dt);
 
-  c.attackCd = Math.max(0, c.attackCd - dt);
-  c.dashCd = Math.max(0, c.dashCd - dt);
-  c.healCd = Math.max(0, c.healCd - dt);
-  c.invuln = Math.max(0, c.invuln - dt);
+  const mag = Math.hypot(input.moveX, input.moveY);
+  const nx = mag > 1 ? input.moveX / mag : input.moveX;
+  const ny = mag > 1 ? input.moveY / mag : input.moveY;
+  const speed = 118;
+  p.vx += (nx * speed - p.vx) * Math.min(1, dt * 10);
+  p.vy += (ny * speed - p.vy) * Math.min(1, dt * 10);
+  if (Math.abs(nx) > 0.1) p.facing = nx >= 0 ? 1 : -1;
 
-  const aiTick15Hz = arena.tickCount % 2 === 0;
-  const livingEnemies = arena.enemies.filter((e) => !e.dead);
-  const nearestEnemy = livingEnemies.reduce<ArenaEnemy | null>((best, cur) => {
-    if (!best) return cur;
-    return Math.hypot(cur.x - p.x, cur.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? cur : best;
-  }, null);
-  const nearestItem = arena.items.find((it) => !it.collected) ?? null;
+  p.x = clamp(p.x + p.vx * dt, 16, ARENA_WIDTH - 16);
+  p.y = clamp(p.y + p.vy * dt, 18, ARENA_HEIGHT - 18);
 
-  if (arena.mode === 'solo') {
-    if (aiTick15Hz) {
-      let tx = p.x;
-      let ty = p.y;
-      const directive = options.coachDirective;
-
-      if ((p.hp < 45 || directive === 'Bertahan') && nearestEnemy && Math.hypot(nearestEnemy.x - p.x, nearestEnemy.y - p.y) < 90) {
-        const potion = arena.items.find((it) => !it.collected && it.kind === 'potion');
-        if (potion) {
-          tx = potion.x;
-          ty = potion.y;
-          arena.aiThinkText = 'Sense HP rendah -> Think ke Potion -> Act Ambil Heal';
-        } else {
-          tx = p.x - Math.sign(nearestEnemy.x - p.x || 1) * 70;
-          ty = p.y + (p.y < 120 ? 40 : -40);
-          arena.aiThinkText = `Coach ${directive} -> Think Jaga Jarak -> Act Kite`;
-        }
-        if (p.hp < 40) triggerArenaPlayerAction(arena, 'heal');
-      } else if (directive === 'Farming' && nearestItem) {
-        tx = nearestItem.x;
-        ty = nearestItem.y;
-        arena.aiThinkText = `Coach Farming -> Think ke ${nearestItem.kind} -> Act Loot`;
-      } else if (nearestEnemy) {
-        tx = nearestEnemy.x - Math.sign(nearestEnemy.x - p.x || 1) * 28;
-        ty = nearestEnemy.y;
-        const dist = Math.hypot(nearestEnemy.x - p.x, nearestEnemy.y - p.y);
-        arena.aiThinkText = `Coach ${directive} -> Think Serang ${nearestEnemy.name} (${Math.round(dist)}px)`;
-        if (dist <= 50) {
-          triggerArenaPlayerAction(arena, 'attack');
-        } else if (directive === 'Agresif' && dist > 95 && p.dashCd <= 0) {
-          p.facing = nearestEnemy.x >= p.x ? 1 : -1;
-          triggerArenaPlayerAction(arena, 'dash');
-        }
-      }
-
-      const dx = tx - p.x;
-      const dy = ty - p.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const speed = directive === 'Agresif' ? 145 : directive === 'Bertahan' ? 115 : 130;
-      p.vx = Math.abs(dx) > 4 ? (dx / len) * speed : 0;
-      p.vy = Math.abs(dy) > 4 ? (dy / len) * speed : 0;
-      p.facing = p.vx >= 0 ? 1 : -1;
-      arena.aiPath = [
-        { x: p.x, y: p.y },
-        { x: Math.max(20, Math.min(340, tx)), y: Math.max(22, Math.min(218, ty)) },
-      ];
-    }
-  } else {
-    const speed = 155;
-    p.vx = input.moveX * speed;
-    p.vy = input.moveY * speed;
-    if (Math.abs(input.moveX) > 0.1) {
-      p.facing = input.moveX > 0 ? 1 : -1;
-      if (aiTick15Hz) {
-        recordPlayerMove(arena, input.moveX > 0 ? 'MOVE_R' : 'MOVE_L');
-      }
-    }
-  }
-
-  const nextPlayerPos = clampArenaPos(p.x, p.y, p.x + p.vx * dt, p.y + p.vy * dt, dt, 260);
-  p.x = nextPlayerPos.x;
-  p.y = nextPlayerPos.y;
-  if (p.attackCd <= 0.1 && p.dashCd <= 0.5) {
-    p.fsm = Math.hypot(p.vx, p.vy) > 12 ? 'move' : 'idle';
-  }
-
-  if (arena.mode === 'coplay') {
-    if (aiTick15Hz) {
-      let cx = p.x - p.facing * 32;
-      let cy = p.y + 18;
-      const order = options.companionOrder;
-
-      if ((p.hp < 40 || order === 'Heal') && c.healCd <= 0 && p.hp < p.maxHp) {
-        c.healCd = 4.0;
-        c.fsm = 'heal';
-        p.hp = Math.min(p.maxHp, p.hp + 25);
-        arena.aiThinkText = 'Co-Play Qolbu: HP Player <40% -> Auto-Heal +25 HP!';
-        arena.logText = 'Qolbu AI memulihkan Bowo (+25 HP).';
-      } else if (order === 'Ambil Item' && nearestItem) {
-        cx = nearestItem.x;
-        cy = nearestItem.y;
-        arena.aiThinkText = `Co-Play Order [${order}] -> Mengambil ${nearestItem.kind}`;
-      } else if (order === 'Bertahan') {
-        cx = p.x + p.facing * 24;
-        cy = p.y;
-        arena.aiThinkText = 'Co-Play Order [Bertahan] -> Menjaga sisi depan Bowo';
-      } else if (order === 'Serang' && nearestEnemy) {
-        cx = nearestEnemy.x - 24;
-        cy = nearestEnemy.y;
-        const d = Math.hypot(nearestEnemy.x - c.x, nearestEnemy.y - c.y);
-        arena.aiThinkText = `Co-Play Order [Serang] -> Fokus ke ${nearestEnemy.name}`;
-        if (d <= 48 && c.attackCd <= 0) {
-          c.attackCd = 0.55;
-          c.fsm = 'attack';
-          nearestEnemy.hp = Math.max(0, nearestEnemy.hp - 18);
-          nearestEnemy.hurtFlash = 0.15;
-          arena.score += 25;
-          if (nearestEnemy.hp <= 0) {
-            nearestEnemy.dead = true;
-            arena.score += 100;
-          }
-        }
-      } else {
-        arena.aiThinkText = 'Co-Play Order [Ikut] -> Mendampingi Bowo & bantu pukul terdekat';
-        if (nearestEnemy && Math.hypot(nearestEnemy.x - c.x, nearestEnemy.y - c.y) <= 50 && c.attackCd <= 0) {
-          c.attackCd = 0.65;
-          c.fsm = 'attack';
-          nearestEnemy.hp = Math.max(0, nearestEnemy.hp - 14);
-          nearestEnemy.hurtFlash = 0.12;
-          if (nearestEnemy.hp <= 0) nearestEnemy.dead = true;
-        }
-      }
-
-      const dx = cx - c.x;
-      const dy = cy - c.y;
-      const len = Math.hypot(dx, dy) || 1;
-      c.vx = Math.abs(dx) > 5 ? (dx / len) * 135 : 0;
-      c.vy = Math.abs(dy) > 5 ? (dy / len) * 135 : 0;
-      arena.aiPath = [
-        { x: c.x, y: c.y },
-        { x: Math.max(20, Math.min(340, cx)), y: Math.max(22, Math.min(218, cy)) },
-      ];
-    }
-    const nextComp = clampArenaPos(c.x, c.y, c.x + c.vx * dt, c.y + c.vy * dt, dt, 240);
-    c.x = nextComp.x;
-    c.y = nextComp.y;
-  }
-
+  // Pickups
   for (const item of arena.items) {
     if (item.collected) continue;
-    const pickedByPlayer = Math.hypot(item.x - p.x, item.y - p.y) < 22;
-    const pickedByComp = arena.mode === 'coplay' && Math.hypot(item.x - c.x, item.y - c.y) < 22;
-    if (pickedByPlayer || pickedByComp) {
+    if (Math.hypot(item.x - p.x, item.y - p.y) <= 18) {
       item.collected = true;
       if (item.kind === 'potion') {
         p.hp = Math.min(p.maxHp, p.hp + 20);
-        arena.score += 40;
+        arena.score += 30;
+        arena.logText = 'Picked up Sun Potion (+20 HP)';
       } else {
-        arena.score += 75;
+        arena.score += 60;
+        arena.logText = 'Collected Arena Shard (+60)';
       }
     }
   }
 
-  const rightDashCount = arena.lastPlayerMoves.filter((m) => m === 'DASH_R' || m === 'MOVE_R').length;
-  const leftDashCount = arena.lastPlayerMoves.filter((m) => m === 'DASH_L' || m === 'MOVE_L').length;
-  const predictedFlankX = rightDashCount >= 3 ? p.x - 42 : leftDashCount >= 3 ? p.x + 42 : p.x;
+  // Companion steering in coplay mode (15Hz-like low overhead steering)
+  const activeEnemies = arena.enemies.filter((e) => !e.dead);
+  const activeItems = arena.items.filter((i) => !i.collected);
+  const comp = arena.companion;
+  comp.actionCd = Math.max(0, comp.actionCd - dt);
 
-  if (arena.mode === 'vs') {
-    if (rightDashCount >= 3) {
-      arena.adaptiveRule = `Pola kanan (${rightDashCount}/10) terdeteksi -> Boss potong flank KIRI`;
-    } else if (leftDashCount >= 3) {
-      arena.adaptiveRule = `Pola kiri (${leftDashCount}/10) terdeteksi -> Boss potong flank KANAN`;
-    } else {
-      arena.adaptiveRule = `Merekam pola (${arena.lastPlayerMoves.length}/10 aksi)`;
+  if (arena.mode === 'coplay') {
+    let targetX = p.x - p.facing * 26;
+    let targetY = p.y + 18;
+    let think = `Coach:${opts.coachDirective} · Order:${opts.companionOrder}`;
+
+    if (opts.companionOrder === 'Heal' && p.hp < p.maxHp && comp.actionCd <= 0) {
+      p.hp = Math.min(p.maxHp, p.hp + 12);
+      comp.actionCd = 3.5;
+      think = 'Companion cast Lantern Heal (+12 HP)';
+      arena.logText = think;
+    } else if (opts.companionOrder === 'Ambil Item' && activeItems.length > 0) {
+      const nearestItem = activeItems[0]!;
+      targetX = nearestItem.x;
+      targetY = nearestItem.y;
+      think = `Companion fetching ${nearestItem.kind}`;
+      if (Math.hypot(nearestItem.x - comp.x, nearestItem.y - comp.y) <= 14) {
+        nearestItem.collected = true;
+        arena.score += nearestItem.kind === 'potion' ? 30 : 60;
+      }
+    } else if (
+      (opts.companionOrder === 'Serang' || opts.coachDirective === 'Agresif') &&
+      activeEnemies.length > 0
+    ) {
+      const target = activeEnemies[0]!;
+      targetX = target.x;
+      targetY = target.y;
+      think = `Companion engaging ${target.isBoss ? 'Boss' : 'Foe'}`;
+      if (Math.hypot(target.x - comp.x, target.y - comp.y) <= 28 && comp.actionCd <= 0) {
+        comp.actionCd = 0.85;
+        target.hp = Math.max(0, target.hp - 14);
+        target.hurtFlash = 0.16;
+        if (target.hp <= 0) {
+          target.dead = true;
+          arena.score += target.isBoss ? 200 : 85;
+        }
+      }
     }
+
+    const dx = targetX - comp.x;
+    const dy = targetY - comp.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 2) {
+      const cSpeed = 95;
+      comp.x = clamp(comp.x + (dx / d) * Math.min(d, cSpeed * dt), 16, ARENA_WIDTH - 16);
+      comp.y = clamp(comp.y + (dy / d) * Math.min(d, cSpeed * dt), 18, ARENA_HEIGHT - 18);
+    }
+    arena.aiThinkText = think;
+    arena.aiPath = [
+      { x: comp.x, y: comp.y },
+      { x: targetX, y: targetY },
+    ];
+  } else if (activeEnemies.length > 0) {
+    arena.aiThinkText = `${arena.mode === 'vs' ? 'Rival AI' : 'Wave AI'} · ${activeEnemies.length} foes active`;
+    arena.aiPath = [
+      { x: p.x, y: p.y },
+      { x: activeEnemies[0]!.x, y: activeEnemies[0]!.y },
+    ];
+  } else {
+    arena.aiPath = [];
   }
 
+  // Enemy updates
   for (const enemy of arena.enemies) {
     if (enemy.dead) continue;
     enemy.hurtFlash = Math.max(0, enemy.hurtFlash - dt);
     enemy.attackCd = Math.max(0, enemy.attackCd - dt);
-    enemy.telegraph = Math.max(0, enemy.telegraph - dt);
 
-    if (enemy.isBoss) {
-      const ratio = enemy.hp / enemy.maxHp;
-      enemy.phase = ratio <= 0.34 ? 3 : ratio <= 0.67 ? 2 : 1;
-    }
+    const dx = p.x - enemy.x;
+    const dy = p.y - enemy.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const eSpeed = enemy.isBoss ? 44 : 58;
 
-    if (aiTick15Hz) {
-      const targetX = enemy.isBoss ? predictedFlankX : p.x;
-      const targetY = p.y;
-      const dx = targetX - enemy.x;
-      const dy = targetY - enemy.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const spdBase = enemy.isBoss ? 72 + enemy.phase * 18 : 66;
-      const diffMul = arena.difficulty === 'Hard' ? 1.25 : arena.difficulty === 'Easy' ? 0.78 : 1;
-      enemy.vx = dist > 20 ? (dx / dist) * spdBase * diffMul : 0;
-      enemy.vy = dist > 20 ? (dy / dist) * spdBase * diffMul : 0;
+    enemy.vx += ((dx / dist) * eSpeed - enemy.vx) * Math.min(1, dt * 4);
+    enemy.vy += ((dy / dist) * eSpeed - enemy.vy) * Math.min(1, dt * 4);
+    enemy.x = clamp(enemy.x + enemy.vx * dt, 18, ARENA_WIDTH - 18);
+    enemy.y = clamp(enemy.y + enemy.vy * dt, 18, ARENA_HEIGHT - 18);
 
-      if (enemy.isBoss) {
-        arena.aiThinkText = `Boss Kala F${enemy.phase} · ${arena.adaptiveRule}`;
-        arena.aiPath = [
-          { x: enemy.x, y: enemy.y },
-          { x: Math.max(20, Math.min(340, targetX)), y: Math.max(22, Math.min(218, targetY)) },
-        ];
-      }
-
-      if (Math.hypot(p.x - enemy.x, p.y - enemy.y) < 34 && enemy.attackCd <= 0 && p.invuln <= 0) {
-        const dmg = enemy.isBoss ? 10 + enemy.phase * 4 : 9;
-        p.hp = Math.max(0, p.hp - dmg);
-        p.invuln = 0.65;
-        enemy.attackCd = enemy.isBoss ? 1.15 - enemy.phase * 0.15 : 1.3;
-        enemy.telegraph = 0.25;
-        arena.hitFlashTimer = 0.14;
-        arena.logText = `${enemy.name} mengenai ${p.name} (-${dmg} HP)!`;
-      }
-    }
-
-    const nextE = clampArenaPos(enemy.x, enemy.y, enemy.x + enemy.vx * dt, enemy.y + enemy.vy * dt, dt, 220);
-    enemy.x = nextE.x;
-    enemy.y = nextE.y;
-  }
-
-  if (arena.mode === 'vs' && arena.autoDifficulty && aiTick15Hz) {
-    if (arena.elapsedSec > 18 && p.hp > 80 && arena.difficulty === 'Normal') {
-      arena.difficulty = 'Hard';
-    } else if (p.hp < 25 && arena.difficulty === 'Hard') {
-      arena.difficulty = 'Normal';
+    if (dist <= 20 && enemy.attackCd <= 0 && p.invulnSec <= 0) {
+      enemy.attackCd = enemy.isBoss ? 1.15 : 1.35;
+      const dmg = enemy.isBoss ? 12 : 8;
+      p.hp = Math.max(0, p.hp - dmg);
+      p.invulnSec = 0.45;
+      arena.logText = `${enemy.isBoss ? 'Boss' : 'Sentinel'} dealt -${dmg} HP!`;
     }
   }
 
   if (p.hp <= 0) {
-    if (arena.mode === 'coplay' && arena.companionReviveLeft > 0) {
-      arena.companionReviveLeft -= 1;
-      p.hp = 55;
-      p.invuln = 1.5;
-      arena.logText = 'Qolbu AI mengaktifkan 1x Revive (+55 HP)!';
-    } else {
-      p.fsm = 'ko';
-      arena.status = 'gameover';
-      arena.logText = `${p.name} tumbang di ${arena.mapName}. Tekan Reset Arena untuk ulang.`;
-      return;
-    }
-  }
-
-  if (arena.enemies.every((e) => e.dead)) {
+    arena.status = 'gameover';
+    arena.logText = 'Defeated in Arena! Press Start to retry.';
+  } else if (arena.enemies.every((e) => e.dead)) {
     arena.status = 'victory';
-    arena.logText = `Menang! Semua lawan di ${arena.mapName} dikalahkan (Skor ${arena.score}).`;
+    arena.logText = `Arena Victory! Score ${arena.score}`;
   }
 }

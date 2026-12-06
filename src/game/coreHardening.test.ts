@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {
   BoundedAudioVoicePool,
   MAX_AUDIO_VOICES,
+  MAX_CUSTOM_AUDIO_BYTES,
   createMungilAudioBus,
   normalizeDuration,
   normalizeFreq,
   normalizeGain,
 } from '../engine/audio';
+import { BoundedLiveAssetBridge } from '../engine/liveAssetBridge';
 import {
   ASM_PRESET_PROGRAMS,
   MungilEngineApi,
@@ -15,6 +17,7 @@ import {
   compileBytecode,
   computeBytesChecksumUint32,
   computeChecksum,
+  computeChecksumUint32,
   decodeBinaryProgramMBIN2,
   disassembleAssemblyBytecode,
   encodeBinaryProgramMBIN2,
@@ -50,6 +53,20 @@ import {
   writeMat4Perspective,
 } from '../engine/runtime/math3d';
 import { WebGL2PbrMeshRenderer } from '../engine/webgl2Backend';
+import {
+  parseHexRgb,
+  parseHexRgba,
+  sanitizeAssetPath,
+  stripUnsafeKeysDeep,
+  writeHexRgbNorm,
+} from '../engine/runtime/core';
+import { computeCrowdSteering3D } from '../engine/runtime/crowdAvoidance3d';
+import {
+  Mpak7BinaryAssetCache,
+  parseSvgDimsAndCheckSafe,
+  sanitizeUntrustedHtml,
+} from '../engine/storage';
+import { convertMeshMpak7ToGlb, decodeMidiMpak7ToWav } from '../engine/optimizedAssetRuntime';
 
 test('math3d overflow-safe vectors/quats, matrices, Ray3/Frustum3 queries, and Mesh3D validation', () => {
   // Extreme magnitudes must not overflow hypot to Infinity -> NaN
@@ -512,9 +529,131 @@ test('MBIN2 v2 golden bytes decode and disassemble/reassemble without drift', ()
   assert.deepEqual(recompiled.binaryBytes, expected);
 });
 
+
 test('disassembler fails closed for malformed register bytecode', () => {
   const malformed = new Uint32Array([0x02010001, 0x0f000000]);
   const result = disassembleAssemblyBytecode(malformed);
   assert.equal(result.source, '');
   assert.ok(result.errors.some((error) => error.includes('reserved operand bits')));
 });
+
+test('Stage 1 hardening guards traversal, prototype keys, SVG/HTML obfuscation, and mesh OOM counts', () => {
+  // Double-encoded path traversal must be rejected
+  assert.equal(sanitizeAssetPath('%252e%252e/secret.txt').valid, false);
+  assert.equal(sanitizeAssetPath('sprites/hero%2f..%2f..%2fkey.png').valid, false);
+  assert.equal(sanitizeAssetPath('sprites/hero_idle.png').valid, true);
+
+  // Recursive prototype-pollution key stripper
+  const tainted = JSON.parse('{"ok":1,"__proto__":{"polluted":true},"nested":{"constructor":{"x":1},"val":2}}');
+  const clean = stripUnsafeKeysDeep(tainted) as Record<string, unknown>;
+  assert.equal(clean.ok, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(clean, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(clean.nested as object, 'constructor'), false);
+  assert.equal(({} as { polluted?: boolean }).polluted, undefined);
+
+  // MPAK7 cache normalizes keys identically on put/get/has/delete
+  const cache = new Mpak7BinaryAssetCache(2 * 1024 * 1024, 1024 * 1024);
+  cache.put('/ui/btn.mpak7', 'ui_button', new Uint8Array([1, 2, 3, 4]));
+  assert.equal(cache.has('/ui/btn.mpak7'), true);
+  assert.equal(cache.has('ui/btn.mpak7'), true);
+  assert.ok(cache.get('ui/btn.mpak7'));
+  assert.equal(cache.delete('/ui/btn.mpak7'), true);
+  assert.equal(cache.has('ui/btn.mpak7'), false);
+
+  // SVG & HTML entity/nested bypass guards
+  assert.equal(parseSvgDimsAndCheckSafe('<svg xmlns="http://www.w3.org/2000/svg"><use href="https://evil.test/x.svg#a"/></svg>').safe, false);
+  assert.equal(parseSvgDimsAndCheckSafe('<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="href" to="javascript:alert(1)"/></svg>').safe, false);
+  assert.equal(parseSvgDimsAndCheckSafe('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="20"/></svg>').safe, true);
+  const cleanHtml = sanitizeUntrustedHtml('<scr<script>ipt>alert(1)</script><p onclick="steal()">Safe</p>');
+  assert.equal(/<script|onclick/i.test(cleanHtml), false);
+
+  // Oversized MPAK7 mesh vertex/triangle headers fail before buffer allocation
+  const fakeMeshHeader = Mpak7BinaryAssetCache.encodePacket('blueprint', 65535, 65535, new Uint8Array(64));
+  assert.equal(convertMeshMpak7ToGlb(fakeMeshHeader), null);
+  const fakeMidiEmpty = Mpak7BinaryAssetCache.encodePacket('audio_pcm', 480, 1, new Uint8Array([0, 0, 60, 64]));
+  const midiWav = decodeMidiMpak7ToWav(fakeMidiEmpty, 120);
+  assert.ok(midiWav && midiWav.wavBytes.byteLength > 44);
+});
+
+test('Stage 2 BoundedLiveAssetBridge enforces LRU count and byte caps and clearMemoryCache', () => {
+  const bridge = new BoundedLiveAssetBridge(3, 16, 2);
+  bridge.cacheBytes('a', new Uint8Array(6));
+  bridge.cacheBytes('b', new Uint8Array(6));
+  bridge.cacheBytes('c', new Uint8Array(6));
+  // 3 items * 6 = 18 > 16 -> 'a' evicted so b + c = 12 bytes
+  assert.equal(bridge.getCacheStats().bytesEntries, 2);
+  assert.equal(bridge.getCacheStats().bytesTotal, 12);
+
+  // Adding a 3rd entry inside byte cap fills 3 entries (15 bytes)
+  bridge.cacheBytes('d', new Uint8Array(3));
+  assert.equal(bridge.getCacheStats().bytesEntries, 3);
+  assert.equal(bridge.getCacheStats().bytesTotal, 15);
+
+  // Adding a 4th 1-byte entry triggers count eviction (max 3 entries)
+  bridge.cacheBytes('e', new Uint8Array(1));
+  assert.equal(bridge.getCacheStats().bytesEntries, 3);
+  assert.equal(bridge.getCacheStats().bytesTotal, 10);
+
+  // Oversized buffer > maxBytesTotal is skipped without thrashing existing entries
+  bridge.cacheBytes('too_big', new Uint8Array(32));
+  assert.equal(bridge.getCacheStats().bytesEntries, 3);
+  assert.equal(bridge.getCacheStats().bytesTotal, 10);
+
+  bridge.clearMemoryCache();
+  assert.deepEqual(bridge.getCacheStats(), { bytesEntries: 0, bytesTotal: 0, imageEntries: 0 });
+});
+
+test('Stage 2 MungilAudioBus guards post-dispose calls, oversized audio payloads, and StrictMode remounts', async () => {
+  const bus1 = createMungilAudioBus();
+  assert.equal(bus1.toggleMuted(), true);
+  bus1.dispose();
+  bus1.dispose(); // idempotent double-dispose
+
+  assert.equal(bus1.playCustomSfx(), false);
+  const bgmAfterDispose = await bus1.setCustomBgmFromBytes(new Uint8Array([1, 2, 3, 4]), 'audio/ogg');
+  assert.equal(bgmAfterDispose.ok, false);
+  assert.equal(bgmAfterDispose.reason, 'AUDIO_DISPOSED');
+
+  const sfxAfterDispose = await bus1.setCustomSfxFromBytes(new Uint8Array([1, 2, 3, 4]), 'audio/ogg');
+  assert.equal(sfxAfterDispose.ok, false);
+  assert.equal(sfxAfterDispose.reason, 'AUDIO_DISPOSED');
+
+  // Fresh instance (StrictMode remount pattern) works independently & enforces payload size cap
+  const bus2 = createMungilAudioBus();
+  assert.equal(bus2.isMuted(), false);
+  const oversized = new Uint8Array(MAX_CUSTOM_AUDIO_BYTES + 1);
+  const oversizedRes = await bus2.setCustomBgmFromBytes(oversized, 'audio/ogg');
+  assert.equal(oversizedRes.ok, false);
+  assert.equal(oversizedRes.reason, 'AUDIO_TOO_LARGE');
+  bus2.dispose();
+});
+
+test('Stage 3 unified hex color helpers, FNV-1a helper, and heap-free crowd steering permutation invariance', () => {
+  assert.deepEqual(parseHexRgb('#38bdf8'), [56, 189, 248]);
+  assert.deepEqual(parseHexRgb('#fa2'), [255, 170, 34]);
+  assert.deepEqual(parseHexRgba('#0f0', 180), [0, 255, 0, 180]);
+  assert.deepEqual(parseHexRgb('not-hex'), [255, 167, 38]);
+
+  const normOut = new Float32Array(3);
+  writeHexRgbNorm('#ffffff', normOut);
+  assert.deepEqual(Array.from(normOut), [1, 1, 1]);
+  writeHexRgbNorm('#invalid', normOut);
+  assert.ok(Math.abs(normOut[0]! - 0.22) < 1e-6);
+
+  assert.equal(computeChecksumUint32('mungil_v7'), parseInt(computeChecksum('mungil_v7'), 16) >>> 0);
+
+  const ego = { id: 'ego', x: 0, z: 0, radius: 0.5, desiredX: 1, desiredZ: 0 };
+  const swarm = [
+    { id: 'n3', x: 1.5, z: 0.3, radius: 0.5, desiredX: 0, desiredZ: 0 },
+    { id: 'n1', x: 0.9, z: 0.0, radius: 0.5, desiredX: 0, desiredZ: 0 },
+    { id: 'n4', x: 1.5, z: -0.3, radius: 0.5, desiredX: 0, desiredZ: 0 },
+    { id: 'n2', x: 0.9, z: 0.0, radius: 0.5, desiredX: 0, desiredZ: 0 },
+  ];
+  const rForward = computeCrowdSteering3D(ego, swarm, { maxNeighbors: 2 });
+  const rReverse = computeCrowdSteering3D(ego, [...swarm].reverse(), { maxNeighbors: 2 });
+  assert.deepEqual(rForward, rReverse);
+  assert.equal(rForward.neighborCount, 2);
+});
+
+
+

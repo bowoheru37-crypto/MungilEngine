@@ -1,7 +1,6 @@
 /**
- * Mungil Engine V7 — Zero-GC Typed-Array Uniform Grid Broadphase.
- * Replaces heap-allocating Map<number, number[]> buckets with Int32Array head/next linked lists
- * and stamp deduplication so mobile devices (Itel A70) execute broadphase queries with 0 allocations.
+ * Zero-GC Uniform Spatial Grid for O(1) broadphase collision & proximity queries.
+ * Backed entirely by pre-allocated Int32Arrays (no per-frame heap allocations).
  */
 
 export interface UniformGridConfig {
@@ -13,127 +12,146 @@ export interface UniformGridConfig {
 }
 
 export class UniformSpatialGrid {
+  readonly width: number;
+  readonly height: number;
+  readonly cellSize: number;
   readonly cols: number;
   readonly rows: number;
-  readonly cellSize: number;
   readonly maxEntities: number;
   readonly maxNodeLinks: number;
 
-  private readonly cellHeads: Int32Array;
+  private readonly cellHead: Int32Array;
   private readonly nodeEntity: Int32Array;
   private readonly nodeNext: Int32Array;
-  private readonly seenStamp: Int32Array;
-  private nodeCount = 0;
-  private queryStamp = 1;
+  private readonly queryStamps: Int32Array;
+  private readonly internalScratch: number[] = [];
+  private linkCount = 0;
+  private queryEpoch = 1;
 
   constructor(config: UniformGridConfig) {
-    if (!Number.isFinite(config.cellSize) || config.cellSize < 8) {
-      throw new RangeError('cellSize must be >= 8');
-    }
-    if (!Number.isInteger(config.maxEntities) || config.maxEntities <= 0 || config.maxEntities > 8192) {
-      throw new RangeError('maxEntities must be between 1 and 8192');
-    }
-    this.cellSize = config.cellSize;
-    this.cols = Math.max(1, Math.min(256, Math.ceil(Math.max(1, config.width) / this.cellSize)));
-    this.rows = Math.max(1, Math.min(256, Math.ceil(Math.max(1, config.height) / this.cellSize)));
-    this.maxEntities = config.maxEntities;
-    this.maxNodeLinks = Math.max(this.maxEntities, config.maxNodeLinks ?? this.maxEntities * 4);
+    this.width = Number.isFinite(config.width) && config.width > 0 ? config.width : 960;
+    this.height = Number.isFinite(config.height) && config.height > 0 ? config.height : 540;
+    this.cellSize = Number.isFinite(config.cellSize) && config.cellSize >= 8 ? config.cellSize : 64;
+    this.cols = Math.max(1, Math.ceil(this.width / this.cellSize));
+    this.rows = Math.max(1, Math.ceil(this.height / this.cellSize));
+    this.maxEntities = Math.max(1, Math.floor(config.maxEntities));
+    this.maxNodeLinks = Math.max(
+      this.maxEntities * 4,
+      Math.floor(config.maxNodeLinks ?? this.maxEntities * 16)
+    );
 
-    this.cellHeads = new Int32Array(this.cols * this.rows);
+    this.cellHead = new Int32Array(this.cols * this.rows);
+    this.cellHead.fill(-1);
     this.nodeEntity = new Int32Array(this.maxNodeLinks);
     this.nodeNext = new Int32Array(this.maxNodeLinks);
-    this.seenStamp = new Int32Array(this.maxEntities);
-    this.clear();
+    this.queryStamps = new Int32Array(this.maxEntities);
   }
 
   clear(): void {
-    this.cellHeads.fill(-1);
-    this.nodeCount = 0;
+    this.cellHead.fill(-1);
+    this.linkCount = 0;
+  }
+
+  private clampCol(x: number): number {
+    const col = Math.floor(x / this.cellSize);
+    return col < 0 ? 0 : col >= this.cols ? this.cols - 1 : col;
+  }
+
+  private clampRow(y: number): number {
+    const row = Math.floor(y / this.cellSize);
+    return row < 0 ? 0 : row >= this.rows ? this.rows - 1 : row;
   }
 
   insertAabb(entityId: number, minX: number, minY: number, maxX: number, maxY: number): boolean {
-    if (!Number.isInteger(entityId) || entityId < 0 || entityId >= this.maxEntities) return false;
-    if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+    if (
+      !Number.isInteger(entityId) ||
+      entityId < 0 ||
+      entityId >= this.maxEntities ||
+      !Number.isFinite(minX) ||
+      !Number.isFinite(minY) ||
+      !Number.isFinite(maxX) ||
+      !Number.isFinite(maxY)
+    ) {
       return false;
     }
-    const loX = Math.min(minX, maxX);
-    const hiX = Math.max(minX, maxX);
-    const loY = Math.min(minY, maxY);
-    const hiY = Math.max(minY, maxY);
 
-    const c0 = Math.max(0, Math.min(this.cols - 1, Math.floor(loX / this.cellSize)));
-    const c1 = Math.max(0, Math.min(this.cols - 1, Math.floor(hiX / this.cellSize)));
-    const r0 = Math.max(0, Math.min(this.rows - 1, Math.floor(loY / this.cellSize)));
-    const r1 = Math.max(0, Math.min(this.rows - 1, Math.floor(hiY / this.cellSize)));
+    const loX = minX <= maxX ? minX : maxX;
+    const hiX = minX <= maxX ? maxX : minX;
+    const loY = minY <= maxY ? minY : maxY;
+    const hiY = minY <= maxY ? maxY : minY;
 
-    let inserted = false;
+    const c0 = this.clampCol(loX);
+    const c1 = this.clampCol(hiX);
+    const r0 = this.clampRow(loY);
+    const r1 = this.clampRow(hiY);
+
+    const needed = (c1 - c0 + 1) * (r1 - r0 + 1);
+    if (this.linkCount + needed > this.maxNodeLinks) {
+      return false;
+    }
+
     for (let r = r0; r <= r1; r++) {
       const rowOffset = r * this.cols;
       for (let c = c0; c <= c1; c++) {
-        if (this.nodeCount >= this.maxNodeLinks) {
-          return inserted;
-        }
         const cellIdx = rowOffset + c;
-        const linkIdx = this.nodeCount;
-        this.nodeCount += 1;
+        const linkIdx = this.linkCount++;
         this.nodeEntity[linkIdx] = entityId;
-        this.nodeNext[linkIdx] = this.cellHeads[cellIdx];
-        this.cellHeads[cellIdx] = linkIdx;
-        inserted = true;
+        this.nodeNext[linkIdx] = this.cellHead[cellIdx]!;
+        this.cellHead[cellIdx] = linkIdx;
       }
     }
-    return inserted;
+
+    return true;
   }
 
-  /**
-   * Populates caller-provided `out` array (cleared via `out.length = 0`) with unique entity IDs
-   * overlapping the queried AABB cells. Zero allocations per query.
-   */
-  queryAabb(minX: number, minY: number, maxX: number, maxY: number, out: number[]): number {
-    out.length = 0;
-    if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+  queryAabb(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+    outScratch: number[] = this.internalScratch
+  ): number {
+    if (
+      !Number.isFinite(minX) ||
+      !Number.isFinite(minY) ||
+      !Number.isFinite(maxX) ||
+      !Number.isFinite(maxY)
+    ) {
       return 0;
     }
-    const loX = Math.min(minX, maxX);
-    const hiX = Math.max(minX, maxX);
-    const loY = Math.min(minY, maxY);
-    const hiY = Math.max(minY, maxY);
 
-    const c0 = Math.max(0, Math.min(this.cols - 1, Math.floor(loX / this.cellSize)));
-    const c1 = Math.max(0, Math.min(this.cols - 1, Math.floor(hiX / this.cellSize)));
-    const r0 = Math.max(0, Math.min(this.rows - 1, Math.floor(loY / this.cellSize)));
-    const r1 = Math.max(0, Math.min(this.rows - 1, Math.floor(hiY / this.cellSize)));
+    const loX = minX <= maxX ? minX : maxX;
+    const hiX = minX <= maxX ? maxX : minX;
+    const loY = minY <= maxY ? minY : maxY;
+    const hiY = minY <= maxY ? maxY : minY;
 
-    this.queryStamp += 1;
-    if (this.queryStamp >= 0x7fffffff) {
-      this.seenStamp.fill(0);
-      this.queryStamp = 1;
+    this.queryEpoch += 1;
+    if (this.queryEpoch >= 0x7ffffff0) {
+      this.queryStamps.fill(0);
+      this.queryEpoch = 1;
     }
-    const stamp = this.queryStamp;
+    const epoch = this.queryEpoch;
 
+    const c0 = this.clampCol(loX);
+    const c1 = this.clampCol(hiX);
+    const r0 = this.clampRow(loY);
+    const r1 = this.clampRow(hiY);
+
+    let count = 0;
     for (let r = r0; r <= r1; r++) {
       const rowOffset = r * this.cols;
       for (let c = c0; c <= c1; c++) {
-        let link = this.cellHeads[rowOffset + c];
-        while (link !== -1) {
-          const id = this.nodeEntity[link];
-          if (this.seenStamp[id] !== stamp) {
-            this.seenStamp[id] = stamp;
-            out.push(id);
+        let linkIdx = this.cellHead[rowOffset + c]!;
+        while (linkIdx !== -1) {
+          const eid = this.nodeEntity[linkIdx]!;
+          if (this.queryStamps[eid] !== epoch) {
+            this.queryStamps[eid] = epoch;
+            outScratch[count++] = eid;
           }
-          link = this.nodeNext[link];
+          linkIdx = this.nodeNext[linkIdx]!;
         }
       }
     }
-    return out.length;
-  }
-
-  getStats(): { cols: number; rows: number; usedLinks: number; maxNodeLinks: number } {
-    return {
-      cols: this.cols,
-      rows: this.rows,
-      usedLinks: this.nodeCount,
-      maxNodeLinks: this.maxNodeLinks,
-    };
+    return count;
   }
 }

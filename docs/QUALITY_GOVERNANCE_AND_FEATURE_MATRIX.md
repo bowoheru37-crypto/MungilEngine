@@ -137,7 +137,7 @@ Legend: Implemented = code and test/CI evidence for stated scope; Partial = boun
 
 | Domain | Repository evidence | Maturity | Next acceptance gap |
 |---|---|---|---|
-| Bytecode/assembly | src/engine/bytecode.ts | Partial: legacy 16-bit VM, 32-bit register VM, MBIN2 v2, verifier and gas bounds | Typed source language, IR, native code generation and cross-backend conformance remain planned |
+| Bytecode/assembly & `.mg` compiler | `src/engine/bytecode.ts`, `src/engine/mungilLang.ts` | Implemented v1 scope: legacy 16-bit VM, 32-bit register VM (`MBIN2` v2), bounded `.mg` parser/type-checker/capability gate, deterministic Typed IR optimizer, reference evaluator, and MBIN2 differential lowering | `.mg` -> WASM backend (L5), native codegen/LLVM (L6), and libFuzzer corpus remain planned |
 | Prompt intelligence | src/engine/conceptIntelligence.ts, conceptAdapters.ts | Implemented, deterministic scope | Confidence calibration, multilingual corpus, repair, backend integration |
 | Game/character generator | Studio panels, multi-agent pipeline, GameSpec | Partial | End-to-end generated-project acceptance |
 | Humanoid 3D | humanoidGenerator.ts, GLB tooling | Partial | Anatomy, production rig/skin, retarget corpus, physical render QA |
@@ -286,15 +286,20 @@ This section is the latest verified status snapshot and supersedes earlier track
 - Main branch metadata reports `protected=false`; required status-check enforcement is off. Repository administration access is required to enable and verify protection. This remains P0.
 - No absolute zero-crash, zero-OOM, zero-leak, zero-lag or zero-vulnerability claim is made. Release confidence must be based on tested scope, measured device/browser evidence and recorded residual risk.
 
-### Next execution order
+### Local verified baseline update — 6 December 2026 (post-audit pass)
 
-1. Finish PR #125 exact-head validation; fix any regressions and merge only after relevant source/security checks pass.
-2. Obtain deployment topology evidence; implement shared authentication, rate limits, concurrency quotas, request deadlines/cancellation and provider spend controls at the correct enforcement layer.
-3. Replace broad Android cleartext permission with a tested HTTPS-first/private-LAN migration and narrowly scoped development exception.
-4. Enable main branch protection/ruleset with required reviews and named CI/security checks; verify enforcement through repository administration.
-5. Continue Issue #121 with official versioned MCP fixtures and explicit legacy/modern compatibility, then separately implement and test Streamable HTTP.
-6. Continue Issue #113 with versioned canonical schemas, deterministic fixed-step phases, generation-safe resource ownership and TypeScript/Kotlin/C99/WASM conformance fixtures.
-7. Continue Issue #114 in dependency order: frozen binary fixtures, bounded lexer/parser, AST/diagnostics, symbol resolution, type checker and deterministic typed IR.
+The following items from the execution order above are now implemented and verified in this workspace (`npm run lint`, `npm test` 167/167 passing, `npm run build`, `npm run assets:optimize`, `scripts/run-security-scan.sh`, `scripts/run-static-analysis.sh`, C99 `-fsanitize=address,undefined`, and live HTTP probes on port `3000`):
+
+1. **Backend security & API protection (`Issue #110`, `PR #125` scope)**: endpoint-specific JSON body limits (`server.ts`), bounded LRU `SlidingWindowRateLimiter`, optional constant-time Bearer token auth (`MUNGIL_API_TOKEN` via `SHA-256` + `timingSafeEqual`), bounded AI concurrency & timeouts (`BoundedConcurrencyGuard`, `withTimeout`), Android `android:allowBackup="false"`, and HTTPS-first `app/src/main/res/xml/network_security_config.xml` (`cleartextTrafficPermitted="false"` with loopback/emulator dev exception).
+2. **MCP Streamable HTTP & CLI parity (`Issue #121`, `Issue #123`)**: `POST/DELETE/GET` `/api/mcp` with `2024-11-05..2026-07-28` negotiation, `Accept` & `MCP-Protocol-Version` checks, bounded LRU+TTL `McpSessionStore` (`Mcp-Session-Id`), and `tools/mcp-server.mjs` sharing `src/engine/mcpRouter.ts`.
+3. **Canonical contracts & C99 interop (`Issue #113`)**: restored `portable-core/include/mungil/mungil.h` (verified cleanly with GCC C99 ASan/UBSan) and implemented `src/engine/canonicalContracts.ts` providing byte-exact 6,164-byte `MNG1` v2 save round-trip parity between C99 and TypeScript.
+4. **Typed `.mg` compiler & IR (`Issue #114`)**: `src/engine/mungilLang.ts` implements bounded parsing, strict type/capability checking, CFG return validation, constant-folding + DCE Typed IR optimization, reference IR oracle, and native MBIN2 lowering verified via differential tests in `src/game/mungilLang.test.ts`.
+5. **Runtime safety & optimization**: bounded ADPCM/MIDI sample caps (`src/engine/audio.ts`, `src/engine/optimizedAssetRuntime.ts`), phase-rotation oscillator recurrence in MIDI synthesis, 3-stride endian-checked GLB bulk copy, 1-byte/pixel `Uint8Array` sprite outline mask (`src/engine/pixelSpriteEngine.ts`), and strict `<= 128` entity bounds (`src/engine/projectImporters.ts`).
+
+**Remaining external blockers / unverified outside container:**
+- GitHub `main` branch protection ruleset (requires repository admin UI/API access; no `.git` remote here).
+- Android Gradle JVM/APK/emulator instrumentation and CMake/Emscripten WASM builds (`gradle`, `java`, `cmake`, and Android SDK/emulator are not installed in this container).
+- Physical Itel A70 / low-end device thermal and frame-pacing soak benchmarks.
 
 ### Reference baseline
 

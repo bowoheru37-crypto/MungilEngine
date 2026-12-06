@@ -1,10 +1,37 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
 export const MAX_GENERATION_PROMPT_CHARS = 4_000;
+export const MAX_GUIDE_QUESTION_CHARS = 1_500;
 export const MAX_GENERATION_STORE_ENTRIES = 100;
 export const MAX_IMAGE_SESSION_ENTRIES = 64;
 export const MAX_MCP_HTTP_BODY_BYTES = 96 * 1024;
 export const MAX_GENERATION_HTTP_BODY_BYTES = 16 * 1024;
 export const MAX_GUIDE_HTTP_BODY_BYTES = 8 * 1024;
 export const MAX_IMAGE_HTTP_BODY_BYTES = 8 * 1024;
+export const MAX_RATE_LIMIT_CLIENTS = 2_048;
+export const MAX_AI_CONCURRENCY = 8;
+export const AI_REQUEST_TIMEOUT_MS = 12_000;
+
+export const ALLOWED_IMAGE_EDIT_OPS = [
+  'palette_swap',
+  'recolor_tint',
+  'outline_boost',
+  'pixelate_crisp',
+  'brightness_contrast',
+  'flip_x',
+  'invert',
+] as const;
+
+export type AllowedImageEditOp = (typeof ALLOWED_IMAGE_EDIT_OPS)[number];
+const ALLOWED_IMAGE_EDIT_OP_SET = new Set<string>(ALLOWED_IMAGE_EDIT_OPS);
+
+/** Strip ASCII C0/DEL control characters except newline/tab where permitted. */
+export function stripControlChars(value: string, preserveNewlines = false): string {
+  if (preserveNewlines) {
+    return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
+  }
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ');
+}
 
 /** Trim the oldest insertion-ordered entries before the caller inserts a new value. */
 export function trimOldestEntriesBeforeInsert<K, V>(store: Map<K, V>, maxEntries: number): void {
@@ -24,7 +51,7 @@ export function boundedString(value: unknown, fallback: string, maxCodePoints: n
     throw new RangeError('maxCodePoints must be a non-negative safe integer.');
   }
   if (typeof value !== 'string') return fallback;
-  const normalized = value.trim();
+  const normalized = stripControlChars(value).trim();
   if (!normalized) return fallback;
   return Array.from(normalized).slice(0, maxCodePoints).join('');
 }
@@ -38,7 +65,10 @@ export function validateGenerationPrompt(value: unknown): GenerationPromptValida
   if (typeof value !== 'string' || !value.trim()) {
     return { ok: false, status: 400, error: 'Prompt is required.' };
   }
-  const prompt = value.trim();
+  const prompt = stripControlChars(value, true).trim();
+  if (!prompt) {
+    return { ok: false, status: 400, error: 'Prompt is required.' };
+  }
   if (Array.from(prompt).length > MAX_GENERATION_PROMPT_CHARS) {
     return {
       ok: false,
@@ -47,4 +77,251 @@ export function validateGenerationPrompt(value: unknown): GenerationPromptValida
     };
   }
   return { ok: true, prompt };
+}
+
+export type GuideQuestionValidation =
+  | { ok: true; question: string }
+  | { ok: false; status: 400 | 413; error: string };
+
+export function validateGuideQuestion(value: unknown): GuideQuestionValidation {
+  if (typeof value !== 'string' || !value.trim()) {
+    return { ok: false, status: 400, error: 'Question is required.' };
+  }
+  const question = stripControlChars(value).trim();
+  if (!question) {
+    return { ok: false, status: 400, error: 'Question is required.' };
+  }
+  if (Array.from(question).length > MAX_GUIDE_QUESTION_CHARS) {
+    return {
+      ok: false,
+      status: 413,
+      error: `Question exceeds the ${MAX_GUIDE_QUESTION_CHARS}-character limit.`,
+    };
+  }
+  return { ok: true, question };
+}
+
+export function validateGenerationId(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return /^gen_[a-z0-9_]{4,48}$/.test(trimmed) ? trimmed : null;
+}
+
+export function validateImageEditOp(value: unknown): AllowedImageEditOp | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim();
+  return ALLOWED_IMAGE_EDIT_OP_SET.has(normalized) ? (normalized as AllowedImageEditOp) : null;
+}
+
+export function sanitizeHexColor(value: unknown, fallback = '#38bdf8'): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`.toLowerCase();
+  }
+  return fallback;
+}
+
+export function normalizeFiniteSeed(value: unknown, fallback = 2026): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return (Math.floor(value) >>> 0);
+}
+
+export function clampFiniteNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
+export interface RateLimitCheckResult {
+  allowed: boolean;
+  limit: number;
+  remaining: number;
+  resetAfterSec: number;
+  retryAfterSec: number;
+}
+
+interface RateLimitBucket {
+  timestamps: number[];
+  lastSeenMs: number;
+}
+
+/**
+ * Bounded per-client sliding-window rate limiter.
+ * Prevents network flood DoS while bounding client map cardinality against IP-spoof memory bloat.
+ */
+export class SlidingWindowRateLimiter {
+  readonly windowMs: number;
+  readonly maxRequests: number;
+  readonly maxTrackedClients: number;
+  private readonly buckets = new Map<string, RateLimitBucket>();
+
+  constructor(options: { windowMs: number; maxRequests: number; maxTrackedClients?: number }) {
+    if (!Number.isFinite(options.windowMs) || options.windowMs < 100) {
+      throw new RangeError('windowMs must be >= 100ms.');
+    }
+    if (!Number.isSafeInteger(options.maxRequests) || options.maxRequests < 1) {
+      throw new RangeError('maxRequests must be a positive safe integer.');
+    }
+    const cap = options.maxTrackedClients ?? MAX_RATE_LIMIT_CLIENTS;
+    if (!Number.isSafeInteger(cap) || cap < 8) {
+      throw new RangeError('maxTrackedClients must be >= 8.');
+    }
+    this.windowMs = Math.floor(options.windowMs);
+    this.maxRequests = options.maxRequests;
+    this.maxTrackedClients = cap;
+  }
+
+  get trackedClients(): number {
+    return this.buckets.size;
+  }
+
+  check(rawKey: string, nowMs = Date.now()): RateLimitCheckResult {
+    const key = (typeof rawKey === 'string' && rawKey.trim() ? rawKey.trim() : 'unknown').slice(0, 128);
+    const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const cutoff = now - this.windowMs;
+
+    let bucket = this.buckets.get(key);
+    if (!bucket) {
+      // Prune expired buckets opportunistically before bounding
+      if (this.buckets.size >= this.maxTrackedClients) {
+        for (const [k, b] of this.buckets) {
+          if (now - b.lastSeenMs >= this.windowMs) {
+            this.buckets.delete(k);
+          }
+        }
+        trimOldestEntriesBeforeInsert(this.buckets, this.maxTrackedClients);
+      }
+      bucket = { timestamps: [], lastSeenMs: now };
+    } else {
+      // Refresh insertion order for LRU behavior
+      this.buckets.delete(key);
+    }
+
+    // Evict timestamps outside sliding window
+    let firstValidIdx = 0;
+    while (firstValidIdx < bucket.timestamps.length && bucket.timestamps[firstValidIdx]! <= cutoff) {
+      firstValidIdx += 1;
+    }
+    if (firstValidIdx > 0) {
+      bucket.timestamps.splice(0, firstValidIdx);
+    }
+
+    bucket.lastSeenMs = now;
+    this.buckets.set(key, bucket);
+
+    if (bucket.timestamps.length >= this.maxRequests) {
+      const oldestTs = bucket.timestamps[0] ?? now;
+      const waitMs = Math.max(1000, this.windowMs - (now - oldestTs));
+      const retryAfterSec = Math.ceil(waitMs / 1000);
+      return {
+        allowed: false,
+        limit: this.maxRequests,
+        remaining: 0,
+        resetAfterSec: retryAfterSec,
+        retryAfterSec,
+      };
+    }
+
+    bucket.timestamps.push(now);
+    const remaining = Math.max(0, this.maxRequests - bucket.timestamps.length);
+    const oldestTs = bucket.timestamps[0] ?? now;
+    const resetAfterSec = Math.max(1, Math.ceil((this.windowMs - (now - oldestTs)) / 1000));
+    return {
+      allowed: true,
+      limit: this.maxRequests,
+      remaining,
+      resetAfterSec,
+      retryAfterSec: 0,
+    };
+  }
+
+  clear(): void {
+    this.buckets.clear();
+  }
+}
+
+export function extractBearerToken(authorizationHeader: unknown): string | null {
+  if (typeof authorizationHeader !== 'string') return null;
+  const trimmed = authorizationHeader.trim();
+  const match = /^Bearer\s+([^\s]+)$/i.exec(trimmed);
+  if (!match) return null;
+  const token = match[1]!;
+  if (token.length === 0 || token.length > 512) return null;
+  return token;
+}
+
+function sha256Digest(value: string): Buffer {
+  return createHash('sha256').update(value, 'utf8').digest();
+}
+
+/**
+ * Constant-time verification of optional `MUNGIL_API_TOKEN` gateway bearer secret.
+ * When `expectedToken` is unset/empty, returns `true` so single-user local Studio remains zero-config.
+ */
+export function verifyApiBearerToken(authorizationHeader: unknown, expectedToken: string | undefined): boolean {
+  const normalizedExpected = typeof expectedToken === 'string' ? expectedToken.trim() : '';
+  if (!normalizedExpected) return true;
+  const provided = extractBearerToken(authorizationHeader);
+  if (!provided) return false;
+  return timingSafeEqual(sha256Digest(provided), sha256Digest(normalizedExpected));
+}
+
+/** Bounded in-flight concurrency guard preventing upstream AI resource exhaustion. */
+export class BoundedConcurrencyGuard {
+  readonly maxConcurrent: number;
+  private active = 0;
+
+  constructor(maxConcurrent = MAX_AI_CONCURRENCY) {
+    if (!Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1) {
+      throw new RangeError('maxConcurrent must be a positive safe integer.');
+    }
+    this.maxConcurrent = maxConcurrent;
+  }
+
+  get inFlight(): number {
+    return this.active;
+  }
+
+  tryAcquire(): (() => void) | null {
+    if (this.active >= this.maxConcurrent) return null;
+    this.active += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (this.active > 0) this.active -= 1;
+    };
+  }
+}
+
+export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label = 'operation'): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1) {
+    throw new RangeError('timeoutMs must be a positive finite number.');
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`${label} timed out after ${Math.floor(timeoutMs)}ms`));
+        }, Math.floor(timeoutMs));
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+export function buildApiSecurityHeaders(): Record<string, string> {
+  // Keep framing compatible with embedded workspace iframe; harden MIME sniffing, referrer, and sensor permissions.
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  };
 }

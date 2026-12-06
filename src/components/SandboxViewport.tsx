@@ -21,7 +21,7 @@ import {
   loadTextureFromImageBytes,
   type StandardizedGlbModel,
 } from '../engine/glbRuntime';
-import { liveAssetBridge } from '../engine/liveAssetBridge';
+import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
 import { BatterySaverUtility, DynamicResolutionScaler } from '../engine/powerScaler';
 import { FixedStepClock } from '../engine/runtime/core';
 import {
@@ -644,9 +644,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     })
   );
   const audioRef = useRef<MungilAudioBus | null>(null);
-  if (!audioRef.current) {
-    audioRef.current = createMungilAudioBus();
-  }
 
   const [hud, setHud] = useState({
     status: worldRef.current.status as SandboxStatus,
@@ -726,33 +723,12 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     });
   };
 
-  // Audio lifecycle + live uploaded BGM/SFX sync
+  // Audio lifecycle (StrictMode-safe) + live uploaded BGM/SFX sync
   useEffect(() => {
-    const bus = audioRef.current;
-    let active = true;
-    let lastBgmChk = '';
-    let lastSfxChk = '';
-
-    const syncLiveAudio = async () => {
-      if (!bus || !active) return;
-      const bgmData = await liveAssetBridge.getSlotBytes('audio_bgm');
-      if (!active) return;
-      const bChk = bgmData?.binding.checksum ?? '';
-      if (bChk !== lastBgmChk) {
-        lastBgmChk = bChk;
-        await bus.setCustomBgmFromBytes(bgmData ? bgmData.bytes : null, bgmData?.binding.mime);
-      }
-      const sfxData = await liveAssetBridge.getSlotBytes('audio_sfx');
-      if (!active) return;
-      const sChk = sfxData?.binding.checksum ?? '';
-      if (sChk !== lastSfxChk) {
-        lastSfxChk = sChk;
-        await bus.setCustomSfxFromBytes(sfxData ? sfxData.bytes : null, sfxData?.binding.mime);
-      }
-    };
+    const bus = createMungilAudioBus();
+    audioRef.current = bus;
 
     const onVis = () => {
-      if (!bus) return;
       if (document.hidden) bus.suspend();
       else bus.resume();
     };
@@ -761,17 +737,16 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       document
     );
     document.addEventListener('visibilitychange', onVis);
-    void syncLiveAudio();
-    const unsubAudio = liveAssetBridge.subscribe(() => {
-      void syncLiveAudio();
-    });
+    const detachAudioSlots = attachLiveAudioSlots(bus);
 
     return () => {
-      active = false;
-      unsubAudio();
+      detachAudioSlots();
       detachBattery();
       document.removeEventListener('visibilitychange', onVis);
-      bus?.dispose();
+      bus.dispose();
+      if (audioRef.current === bus) {
+        audioRef.current = null;
+      }
     };
   }, []);
 
@@ -1617,26 +1592,24 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           resourcePool.shadowMesh.setMatrixAt(shadowIdx++, _dummy.matrix);
         }
 
-        const instUpdates: Array<[THREE.InstancedMesh, number]> = [
-          [resourcePool.shadowMesh, shadowIdx],
-          [resourcePool.woodTrunk, woodHIdx],
-          [resourcePool.woodCanopyHigh, woodHIdx],
-          [resourcePool.woodLow, woodLIdx],
-          [resourcePool.stoneHigh, stoneHIdx],
-          [resourcePool.stoneLow, stoneLIdx],
-          [resourcePool.oreBase, oreHIdx],
-          [resourcePool.oreCrystal, oreHIdx],
-          [resourcePool.oreLow, oreLIdx],
-          [resourcePool.berryBushHigh, berryHIdx],
-          [resourcePool.berryFruit, berryHIdx],
-          [resourcePool.berryLow, berryLIdx],
-        ];
-        for (const [inst, count] of instUpdates) {
+        const applyInstCount = (inst: THREE.InstancedMesh, count: number) => {
           inst.count = count;
           if (count > 0) {
             inst.instanceMatrix.needsUpdate = true;
           }
-        }
+        };
+        applyInstCount(resourcePool.shadowMesh, shadowIdx);
+        applyInstCount(resourcePool.woodTrunk, woodHIdx);
+        applyInstCount(resourcePool.woodCanopyHigh, woodHIdx);
+        applyInstCount(resourcePool.woodLow, woodLIdx);
+        applyInstCount(resourcePool.stoneHigh, stoneHIdx);
+        applyInstCount(resourcePool.stoneLow, stoneLIdx);
+        applyInstCount(resourcePool.oreBase, oreHIdx);
+        applyInstCount(resourcePool.oreCrystal, oreHIdx);
+        applyInstCount(resourcePool.oreLow, oreLIdx);
+        applyInstCount(resourcePool.berryBushHigh, berryHIdx);
+        applyInstCount(resourcePool.berryFruit, berryHIdx);
+        applyInstCount(resourcePool.berryLow, berryLIdx);
       }
 
       let visibleChunks = 0;
@@ -1913,6 +1886,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerUp}
+        onPointerCancel={handleCanvasPointerUp}
       />
 
       {/* Playing / Victory Perimeter HUD (<= 3 corner clusters, >85% viewport clear) */}

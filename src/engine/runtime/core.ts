@@ -236,6 +236,25 @@ export class FixedObjectPool<T extends object> {
 export const MAX_STORAGE_KEY_LEN = 128;
 export const MAX_STORAGE_PAYLOAD_BYTES = 1024 * 1024; // 1 MiB cap
 
+const UNSAFE_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_JSON_SANITIZE_DEPTH = 16;
+
+export function stripUnsafeKeysDeep<T>(value: T, depth = 0): T {
+  if (depth > MAX_JSON_SANITIZE_DEPTH || value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUnsafeKeysDeep(item, depth + 1)) as unknown as T;
+  }
+  const src = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(src)) {
+    if (UNSAFE_JSON_KEYS.has(key)) continue;
+    out[key] = stripUnsafeKeysDeep(src[key], depth + 1);
+  }
+  return out as T;
+}
+
 export function sanitizeAssetPath(rawPath: string): { valid: boolean; normalized: string; reason?: string } {
   if (typeof rawPath !== 'string') {
     return { valid: false, normalized: '', reason: 'Path must be a string' };
@@ -244,24 +263,32 @@ export function sanitizeAssetPath(rawPath: string): { valid: boolean; normalized
   if (!trimmed || trimmed.length > 260) {
     return { valid: false, normalized: '', reason: 'Empty or oversized path' };
   }
-  // Reject control characters, backslashes, Windows drive prefixes, URI schemes, leading slashes, and encoded traversal
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
-    return { valid: false, normalized: '', reason: 'Control characters rejected' };
-  }
-  if (trimmed.includes('\\') || /^[a-zA-Z]:/.test(trimmed) || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
-    return { valid: false, normalized: '', reason: 'Drive prefix, backslash, or URI scheme rejected' };
-  }
-  if (trimmed.startsWith('/')) {
-    return { valid: false, normalized: '', reason: 'Absolute leading slash rejected' };
-  }
+  // Iterative decode catches double/triple percent-encoded traversal (%252e%252e)
   let decoded = trimmed;
-  try {
-    decoded = decodeURIComponent(trimmed);
-  } catch {
-    return { valid: false, normalized: '', reason: 'Malformed percent-encoding' };
+  for (let pass = 0; pass < 3; pass++) {
+    if (/[\u0000-\u001f\u007f]/.test(decoded)) {
+      return { valid: false, normalized: '', reason: 'Control characters rejected' };
+    }
+    if (decoded.includes('\\') || /^[a-zA-Z]:/.test(decoded) || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(decoded)) {
+      return { valid: false, normalized: '', reason: 'Drive prefix, backslash, or URI scheme rejected' };
+    }
+    if (decoded.startsWith('/')) {
+      return { valid: false, normalized: '', reason: 'Absolute leading slash rejected' };
+    }
+    if (decoded.includes('..')) {
+      return { valid: false, normalized: '', reason: 'Directory traversal rejected' };
+    }
+    let next: string;
+    try {
+      next = decodeURIComponent(decoded);
+    } catch {
+      return { valid: false, normalized: '', reason: 'Malformed percent-encoding' };
+    }
+    if (next === decoded) break;
+    decoded = next;
   }
-  if (decoded.includes('\\') || decoded.includes('..')) {
-    return { valid: false, normalized: '', reason: 'Directory traversal rejected' };
+  if (/[\u0000-\u001f\u007f]/.test(decoded) || decoded.includes('\\') || decoded.includes('..') || decoded.startsWith('/')) {
+    return { valid: false, normalized: '', reason: 'Directory traversal or unsafe character rejected' };
   }
   const segments = decoded.split('/');
   for (const seg of segments) {
@@ -273,12 +300,12 @@ export function sanitizeAssetPath(rawPath: string): { valid: boolean; normalized
 }
 
 export function safeJsonStorageWrite(key: string, value: unknown): { ok: boolean; bytes: number; reason?: string } {
-  if (typeof key !== 'string' || !key || key.length > MAX_STORAGE_KEY_LEN) {
-    return { ok: false, bytes: 0, reason: 'Invalid storage key length' };
+  if (typeof key !== 'string' || !key || key.length > MAX_STORAGE_KEY_LEN || /[\u0000-\u001f\u007f\\/]|\.\./.test(key)) {
+    return { ok: false, bytes: 0, reason: 'Invalid storage key' };
   }
   let serialized = '';
   try {
-    serialized = JSON.stringify(value);
+    serialized = JSON.stringify(stripUnsafeKeysDeep(value));
   } catch {
     return { ok: false, bytes: 0, reason: 'Serialization failed' };
   }
@@ -297,14 +324,14 @@ export function safeJsonStorageWrite(key: string, value: unknown): { ok: boolean
 }
 
 export function safeJsonStorageRead<T>(key: string): T | null {
-  if (typeof key !== 'string' || !key || key.length > MAX_STORAGE_KEY_LEN) {
+  if (typeof key !== 'string' || !key || key.length > MAX_STORAGE_KEY_LEN || /[\u0000-\u001f\u007f\\/]|\.\./.test(key)) {
     return null;
   }
   try {
     if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(key);
     if (!raw || raw.length > MAX_STORAGE_PAYLOAD_BYTES) return null;
-    return JSON.parse(raw) as T;
+    return stripUnsafeKeysDeep(JSON.parse(raw) as T);
   } catch {
     return null;
   }
@@ -596,5 +623,83 @@ export class IdlePowerGovernor {
     return false;
   }
 }
+
+function parseHexPair(hex: string, offset: number): number {
+  const hi = hex.charCodeAt(offset);
+  const lo = hex.charCodeAt(offset + 1);
+  const dHi = hi >= 48 && hi <= 57 ? hi - 48 : hi >= 65 && hi <= 70 ? hi - 55 : hi >= 97 && hi <= 102 ? hi - 87 : -1;
+  const dLo = lo >= 48 && lo <= 57 ? lo - 48 : lo >= 65 && lo <= 70 ? lo - 55 : lo >= 97 && lo <= 102 ? lo - 87 : -1;
+  return dHi >= 0 && dLo >= 0 ? (dHi << 4) | dLo : -1;
+}
+
+function parseHexNibble(code: number): number {
+  const n = code >= 48 && code <= 57 ? code - 48 : code >= 65 && code <= 70 ? code - 55 : code >= 97 && code <= 102 ? code - 87 : -1;
+  return n >= 0 ? (n << 4) | n : -1;
+}
+
+export function parseHexRgb(
+  hex: string,
+  fallback: readonly [number, number, number] = [255, 167, 38]
+): [number, number, number] {
+  const trimmed = hex.trim();
+  const start = trimmed.startsWith('#') ? 1 : 0;
+  const len = trimmed.length - start;
+  if (len === 3) {
+    const r = parseHexNibble(trimmed.charCodeAt(start));
+    const g = parseHexNibble(trimmed.charCodeAt(start + 1));
+    const b = parseHexNibble(trimmed.charCodeAt(start + 2));
+    if (r >= 0 && g >= 0 && b >= 0) return [r, g, b];
+  } else if (len >= 6) {
+    const r = parseHexPair(trimmed, start);
+    const g = parseHexPair(trimmed, start + 2);
+    const b = parseHexPair(trimmed, start + 4);
+    if (r >= 0 && g >= 0 && b >= 0) return [r, g, b];
+  }
+  return [fallback[0], fallback[1], fallback[2]];
+}
+
+export function parseHexRgba(
+  hex: string,
+  alpha = 255,
+  fallback: readonly [number, number, number] = [255, 170, 34]
+): [number, number, number, number] {
+  const rgb = parseHexRgb(hex, fallback);
+  return [rgb[0], rgb[1], rgb[2], alpha];
+}
+
+export function writeHexRgbNorm(
+  hex: string,
+  out: Float32Array,
+  fallback: readonly [number, number, number] = [0.22, 0.74, 0.97]
+): void {
+  const trimmed = hex.trim();
+  const start = trimmed.startsWith('#') ? 1 : 0;
+  const len = trimmed.length - start;
+  if (len === 3) {
+    const r = parseHexNibble(trimmed.charCodeAt(start));
+    const g = parseHexNibble(trimmed.charCodeAt(start + 1));
+    const b = parseHexNibble(trimmed.charCodeAt(start + 2));
+    if (r >= 0 && g >= 0 && b >= 0) {
+      out[0] = r / 255;
+      out[1] = g / 255;
+      out[2] = b / 255;
+      return;
+    }
+  } else if (len >= 6) {
+    const r = parseHexPair(trimmed, start);
+    const g = parseHexPair(trimmed, start + 2);
+    const b = parseHexPair(trimmed, start + 4);
+    if (r >= 0 && g >= 0 && b >= 0) {
+      out[0] = r / 255;
+      out[1] = g / 255;
+      out[2] = b / 255;
+      return;
+    }
+  }
+  out[0] = fallback[0];
+  out[1] = fallback[1];
+  out[2] = fallback[2];
+}
+
 
 

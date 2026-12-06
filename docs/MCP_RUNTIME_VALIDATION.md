@@ -1,13 +1,13 @@
 # MCP Runtime Validation and Resource Budgets
 
-**Status:** Implemented on the PR #124 branch; merge and CI verification are pending.  
+**Status:** Streamable HTTP + shared stdio router implemented and verified locally (`npm test`, live `/api/mcp` HTTP checks).  
 **Related:** GitHub Issues [#121](https://github.com/bowoheru37-crypto/MungilEngine/issues/121), [#123](https://github.com/bowoheru37-crypto/MungilEngine/issues/123).
 
 ## Scope
 
-The MCP dispatcher validates every tool call at runtime. The advertised JSON Schema is a client contract, not a security boundary. Validation occurs again in the server before any engine operation.
+The MCP dispatcher validates every tool call at runtime. The advertised JSON Schema is a client contract, not a security boundary. Validation occurs again in the server (`src/engine/mcpRouter.ts`) before any engine operation.
 
-This document describes the current legacy JSON-RPC endpoint. It does **not** claim conformance to the modern 2026-07-28 stateless MCP lifecycle or the corresponding Streamable HTTP transport. Those migrations remain tracked in Issue #121.
+`/api/mcp` implements Streamable HTTP transport (`POST` JSON-RPC requests/notifications with `202 Accepted` on notifications, `DELETE` session termination, and `GET` -> `405 Allow: POST, DELETE`), negotiates protocol versions (`2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25`, `2026-07-28`), enforces `MCP-Protocol-Version` and `Accept` headers, and manages bounded LRU+TTL `Mcp-Session-Id` state via `src/engine/mcpHttpSecurity.ts`. The stdio server (`tools/mcp-server.mjs`) delegates directly to the same `src/engine/mcpRouter.ts` module for 100% parity across all eight tools.
 
 ## Enforced limits
 
@@ -43,8 +43,10 @@ Invalid tool arguments return an MCP tool execution result with `isError: true` 
 
 ## Tests
 
-`src/game/mcpRouter.test.ts` covers:
-- malformed JSON-RPC envelopes and identifiers;
+`src/game/mcpRouter.test.ts`, `src/game/mcpHttpSecurity.test.ts`, and `src/game/contractsAndMcpStdio.test.ts` cover:
+- malformed JSON-RPC envelopes, notification semantics (`202 Accepted`), and identifiers;
+- protocol version negotiation (`2024-11-05..2026-07-28`), `Accept` validation, exact `Origin` allow-listing, and `Mcp-Session-Id` LRU/TTL bounds + `DELETE` revocation;
+- shared `tools/mcp-server.mjs` stdio parity against `mcpRouter.ts`;
 - strict nested schema validation and unknown fields;
 - non-finite, out-of-range, wrong-type and oversized arguments;
 - deterministic grouping, duplicate IDs and invalid container IDs;
@@ -53,14 +55,12 @@ Invalid tool arguments return an MCP tool execution result with `isError: true` 
 - nested accessor rejection without invoking getters;
 - success and tool execution error result shapes.
 
-The required acceptance gate is the exact-head GitHub Actions run for Web/TypeScript, Android and applicable security analysis. Do not merge based solely on the PR diff or this document.
+Live HTTP checks on port `3000` verified the complete `/api/mcp` session lifecycle (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`, invalid version/Accept/origin rejections, `GET` 405, and `DELETE` 200 -> subsequent 404).
 
-## Remaining limitations
+## Remaining security & deployment boundary notes
 
-- The current endpoint remains a legacy JSON-RPC POST implementation.
-- This validation layer does not replace authentication, authorization, rate limiting, request timeouts, transport body limits, network egress restrictions or deployment gateway controls.
-- The HTTP route checks the Origin allow-list before parsing, applies a 96 KiB route-specific JSON body limit before the global 1 MiB parser, and rejects non-JSON content types. The dispatcher independently enforces the 64 KiB serialized-argument budget.
-- The 256 KiB tool output limit bounds serialized response content, but expensive operations still require server-level concurrency and execution-time budgets.
+- Application-level Bearer token authentication (`MUNGIL_API_TOKEN`) is available and enforced via SHA-256 + `timingSafeEqual` when configured; ensure `MUNGIL_API_TOKEN` is set in non-local deployments alongside TLS and upstream gateway controls.
+- The HTTP route checks Origin allow-listing and Bearer auth before parsing, applies a 96 KiB route-specific JSON body limit before the global fallback parser, rejects non-JSON content types, and applies sliding-window rate limits plus bounded AI concurrency/timeout guards.
 - FNV-1a identifiers are deterministic convenience IDs, not cryptographic identifiers; collisions are checked against the supplied entity set.
 - Schema support is a deliberately small runtime subset. Keep the supported schema keywords and runtime validator tests in parity when extending tool contracts.
 

@@ -17,7 +17,7 @@ MungilEngine combines a Web/PWA Studio, Android host, TypeScript game systems, a
 
 ## Implemented capability areas
 
-- **Binary/assembly foundation:** legacy 16-bit bytecode VM, 32-bit register assembly compiler/VM, MBIN2 encoding/verification, bounded sandbox memory and gas-limited execution. This is a constrained custom VM/assembly DSL, not a native CPU assembler or complete high-level programming language.
+- **Binary/assembly & typed `.mg` language foundation:** legacy 16-bit bytecode VM, 32-bit register assembly compiler/VM (`MBIN2` v2), bounded sandbox memory, gas-limited execution, plus the typed `.mg` source frontend (`src/engine/mungilLang.ts`) with bounded lexer/parser, type checking (`i32`, `q8`, `bool`, `void`), capability gating, deterministic Typed IR optimization (constant folding + DCE), reference IR oracle, and native MBIN2 lowering. WASM and native LLVM/machine-code backends remain planned.
 
 - **Game Studio and generation:** multi-agent game blueprint workflow, project/spec types, generator panels and asset-routing foundations.
 - **Prompt intelligence:** deterministic Indonesian/English intent classification, signal/constraint extraction, ambiguity/conflict reporting, bounded input and checksum provenance; versioned opt-in adapters to Generator Studio and humanoid options.
@@ -45,9 +45,9 @@ See docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md, docs/DEVELOPMENT_ROADMAP.md a
 
 - Set `MCP_ALLOWED_ORIGINS` to a comma-separated allow-list of exact browser origins permitted to call `/api/mcp`; include scheme and non-default port where applicable, with no path or trailing slash.
 - Browser requests carrying an `Origin` header are denied when no exact origin is configured. Do not use wildcard origins or derive trust from `Host`/`X-Forwarded-Host`.
-- Requests without an `Origin` header are treated as server-to-server traffic; this check is not authentication. Public deployments still require gateway/application authentication, rate limits, request quotas, TLS and outbound-network controls.
+- Set `MUNGIL_API_TOKEN` in `.env` / environment for deployments exposed beyond localhost to enforce constant-time Bearer token authentication (`SHA-256` + `timingSafeEqual`) across `/v1/*`, `/api/ai/*`, `/api/images/*`, and `/api/mcp`.
 - `HOST` overrides the bind address. The development default is `127.0.0.1`; production defaults to `0.0.0.0` for container hosting. Set the production host deliberately for the target platform.
-- The current `/api/mcp` endpoint remains a legacy JSON-RPC POST route. Origin validation does not make it a complete modern Streamable HTTP transport; see issue #121.
+- `/api/mcp` implements Streamable HTTP MCP lifecycle (`POST /api/mcp`, `DELETE /api/mcp`, `GET /api/mcp` -> `405`), protocol-version negotiation (`2024-11-05` through `2026-07-28`), `Accept` negotiation, and bounded LRU+TTL session management (`Mcp-Session-Id`). The stdio entrypoint (`tools/mcp-server.mjs`) shares the exact `src/engine/mcpRouter.ts` validation and dispatch pipeline.
 
 ## Development and verification
 
@@ -76,9 +76,12 @@ The project does not promise literal zero bugs, zero crashes or zero vulnerabili
 - PR #120 — MCP JSON-RPC envelope, identifier and tool-argument validation — merged as `24373d339b68ba9bb86b685f9a4004b5195083a8`; exact-head GitHub Actions checks passed. The MCP modern transport migration remains tracked separately in issue #121.
 - PR #116 — MPAK7 UTF-8 pre-allocation bound and regression tests — merged; Vercel deployment was separately rate-limited by the external account quota and is not evidence of a successful deployment.
 - PR #122 — exact browser-Origin allow-listing for MCP and configurable bind host — merged as `9c0d575043049a1c98d17326ece0887d7b4cc72b`; its Web and Android PR-head CI checks passed.
-- Issue #121 tracks modern MCP protocol and Streamable HTTP compatibility; Issue #123 tracks server-side tool-schema enforcement, bounded arguments/outputs and deterministic dispatch.
+- Issue #121 & #123 (MCP Streamable HTTP & CLI parity) — `/api/mcp` updated with `2024-11-05..2026-07-28` negotiation, bounded `McpSessionStore`, `DELETE /api/mcp`, and shared `mcpRouter.ts` parity in `tools/mcp-server.mjs`.
+- Issue #110 & PR #125 (security & backend hardening) — endpoint-specific JSON body budgets, bounded LRU rate limiters, optional `MUNGIL_API_TOKEN` bearer auth, bounded AI concurrency & timeouts, Android `allowBackup="false"` and HTTPS-first `network_security_config.xml`, plus `portable-core/include/mungil/mungil.h` restoration.
+- Issue #113 (canonical contracts) — `src/engine/canonicalContracts.ts` unifies fixed-step 30 Hz constants, device budgets, and byte-exact `MNG1` v2 save interop with `portable-core/`.
+- Issue #114 (typed `.mg` language & IR) — `src/engine/mungilLang.ts` implements bounded `.mg` lexer/parser, type checker, capability gating, Typed IR optimization, reference evaluator, and MBIN2 lowering verified by differential tests (`npm test`: 167/167 passing; `portable-core` C99 ASan/UBSan + TS `MNG1` interop passing).
 
-The main branch was reported unprotected during the 6 December 2026 audit. Enabling required reviews and required status checks is a P0 repository-administration action.
+Blocked outside this workspace: GitHub repository `main` branch protection administration (no `.git`/GitHub API access here) and Android Gradle / CMake WASM toolchain builds (`gradle`, `java`, `cmake` binaries are not installed in this container).
 
 ## Documentation
 

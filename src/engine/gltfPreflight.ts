@@ -44,6 +44,9 @@ export interface KhronosGltfValidatorAdapter {
 const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_JSON_DEPTH = 64;
 const MAX_ELEMENTS = 100_000;
+export const MAX_OBJ_TEXT_CHARS = 16 * 1024 * 1024;
+export const MAX_OBJ_VERTICES = 250_000;
+export const MAX_OBJ_TRIANGLES = 500_000;
 
 function u32(data: Uint8Array, offset: number): number {
   return (
@@ -470,6 +473,9 @@ export interface ParsedObjMesh {
 }
 
 export function parseObjMesh(objText: string): ParsedObjMesh {
+  if (typeof objText !== 'string' || objText.length > MAX_OBJ_TEXT_CHARS) {
+    throw new RangeError(`OBJ payload exceeds ${MAX_OBJ_TEXT_CHARS} character safety ceiling.`);
+  }
   const verts: number[] = [];
   const tris: number[] = [];
   let minX = Infinity;
@@ -479,11 +485,22 @@ export function parseObjMesh(objText: string): ParsedObjMesh {
   let maxY = -Infinity;
   let maxZ = -Infinity;
 
-  const lines = objText.split(/\r?\n/);
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
+  const maxVertCoords = MAX_OBJ_VERTICES * 3;
+  const maxTriIndices = MAX_OBJ_TRIANGLES * 3;
+  let lineStart = 0;
+  const len = objText.length;
+
+  while (lineStart < len) {
+    let lineEnd = objText.indexOf('\n', lineStart);
+    if (lineEnd === -1) lineEnd = len;
+    const line = objText.slice(lineStart, lineEnd).trim();
+    lineStart = lineEnd + 1;
     if (!line || line.startsWith('#')) continue;
+
     if (line.startsWith('v ')) {
+      if (verts.length >= maxVertCoords) {
+        throw new RangeError(`OBJ vertex count exceeds safety ceiling (${MAX_OBJ_VERTICES}).`);
+      }
       const parts = line.split(/\s+/);
       const x = Number(parts[1] ?? 0);
       const y = Number(parts[2] ?? 0);
@@ -508,6 +525,9 @@ export function parseObjMesh(objText: string): ParsedObjMesh {
         if (resolved >= 0 && resolved < vTotal) indices.push(resolved);
       }
       for (let i = 1; i + 1 < indices.length; i++) {
+        if (tris.length >= maxTriIndices) {
+          throw new RangeError(`OBJ triangle count exceeds safety ceiling (${MAX_OBJ_TRIANGLES}).`);
+        }
         tris.push(indices[0]!, indices[i]!, indices[i + 1]!);
       }
     }
@@ -652,10 +672,10 @@ function decimateToCap(mesh: ParsedObjMesh, targetTris: number): DecimatedMeshLo
       high = mid - 1;
     }
   }
-  // Hard cap slice if grid coarsest still exceeded targetTris
+  // Hard cap slice if grid coarsest still exceeded targetTris (slice releases oversized backing buffer)
   let finalTris = best.triangles;
   if (finalTris.length / 3 > targetTris) {
-    finalTris = finalTris.subarray(0, targetTris * 3);
+    finalTris = finalTris.slice(0, targetTris * 3);
   }
   return {
     lodLevel: 0,

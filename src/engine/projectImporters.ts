@@ -16,6 +16,7 @@
  */
 
 import { createPhysicsConfig } from './engineCore';
+import { stripUnsafeKeysDeep } from './runtime/core';
 import {
   createProjectDocument,
   validateAndMigrateProjectDocument,
@@ -93,6 +94,8 @@ export const SUPPORTED_ENGINE_FORMATS: ReadonlyArray<{
 ];
 
 export const MAX_PROJECT_IMPORT_BYTES = 8 * 1024 * 1024;
+export const MAX_IMPORT_ENTITIES = 128;
+export const MAX_IMPORT_SCAN_LINES = 50_000;
 const LOGICAL_W = 960;
 const LOGICAL_H = 540;
 
@@ -189,9 +192,10 @@ function makeNode(
 }
 
 function finalizeEntityList(nodes: SceneEntityNode[], fallbackTitle: string): SceneEntityNode[] {
-  const bounded = nodes.slice(0, 128);
+  const bounded = nodes.slice(0, MAX_IMPORT_ENTITIES);
   const hasPlayer = bounded.some((n) => n.kind === 'player');
   if (!hasPlayer) {
+    if (bounded.length >= MAX_IMPORT_ENTITIES) bounded.pop();
     bounded.unshift(
       makeNode('player_bowo', `${fallbackTitle.slice(0, 18)} Hero`, 'player', 120, 270, {
         tag: 'player',
@@ -311,10 +315,11 @@ function parseGodotTscn(text: string, filename: string): EngineImportResult {
     current = null;
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
+  for (let lineIdx = 0; lineIdx < lines.length && lineIdx < MAX_IMPORT_SCAN_LINES && entities.length < MAX_IMPORT_ENTITIES; lineIdx++) {
+    const line = lines[lineIdx]!.trim();
     if (line.startsWith('[node ')) {
       flush();
+      if (entities.length >= MAX_IMPORT_ENTITIES) break;
       const nameM = line.match(/name="([^"]+)"/);
       const typeM = line.match(/type="([^"]+)"/);
       const parentM = line.match(/parent="([^"]*)"/);
@@ -406,15 +411,18 @@ function parseUnityYaml(text: string, filename: string): EngineImportResult {
   const gameObjects = new Map<string, { name: string }>();
   const transforms: Array<{ goId: string; x: number; y: number; z: number }> = [];
 
-  for (const doc of docs) {
+  for (let docIdx = 0; docIdx < docs.length && docIdx < MAX_IMPORT_SCAN_LINES; docIdx++) {
+    const doc = docs[docIdx]!;
     const goMatch = doc.match(/^!u!1\s+&(\d+)/);
     if (goMatch) {
-      const mName = doc.match(/m_Name:\s*([^\r\n]+)/)?.[1]?.trim() || 'GameObject';
-      gameObjects.set(goMatch[1]!, { name: mName });
+      if (gameObjects.size < MAX_IMPORT_ENTITIES * 4) {
+        const mName = doc.match(/m_Name:\s*([^\r\n]+)/)?.[1]?.trim() || 'GameObject';
+        gameObjects.set(goMatch[1]!, { name: mName });
+      }
       continue;
     }
     const trMatch = doc.match(/^!u!(?:4|224)\s+&\d+/);
-    if (trMatch) {
+    if (trMatch && transforms.length < MAX_IMPORT_ENTITIES * 4) {
       const goRef = doc.match(/m_GameObject:\s*\{fileID:\s*(\d+)/)?.[1];
       const posM = doc.match(/m_LocalPosition:\s*\{x:\s*([-0-9.eE]+),\s*y:\s*([-0-9.eE]+),\s*z:\s*([-0-9.eE]+)\}/);
       if (goRef && posM) {
@@ -431,6 +439,7 @@ function parseUnityYaml(text: string, filename: string): EngineImportResult {
   const entities: SceneEntityNode[] = [];
   const usedGo = new Set<string>();
   for (const tr of transforms) {
+    if (entities.length >= MAX_IMPORT_ENTITIES) break;
     const go = gameObjects.get(tr.goId);
     if (!go) continue;
     if (/main camera|directional light|eventSystem|canvas/i.test(go.name)) continue;
@@ -442,6 +451,7 @@ function parseUnityYaml(text: string, filename: string): EngineImportResult {
   }
 
   for (const [id, go] of gameObjects) {
+    if (entities.length >= MAX_IMPORT_ENTITIES) break;
     if (usedGo.has(id) || /main camera|directional light|eventSystem|canvas/i.test(go.name)) continue;
     const idx = entities.length;
     entities.push(
@@ -464,7 +474,7 @@ function parseUnityYaml(text: string, filename: string): EngineImportResult {
 function parseUnrealT3d(text: string, filename: string): EngineImportResult {
   const entities: SceneEntityNode[] = [];
   const actorBlocks = text.split(/Begin Actor\s+/i).slice(1);
-  for (let i = 0; i < actorBlocks.length; i++) {
+  for (let i = 0; i < actorBlocks.length && entities.length < MAX_IMPORT_ENTITIES; i++) {
     const blk = actorBlocks[i]!;
     const cls = blk.match(/Class=([^\s]+)/)?.[1] || 'Actor';
     const name = blk.match(/Name=([^\s]+)/)?.[1] || cls;
@@ -498,6 +508,7 @@ function parseTiledTmx(xml: string, filename: string): EngineImportResult {
   const objMatches = xml.matchAll(/<object\b([^>]*)\/?>/gi);
   let idx = 0;
   for (const m of objMatches) {
+    if (entities.length >= MAX_IMPORT_ENTITIES) break;
     const attrs = m[1] || '';
     const name = attrs.match(/\bname="([^"]+)"/i)?.[1] || `Object_${idx + 1}`;
     const type = attrs.match(/\b(?:type|class)="([^"]+)"/i)?.[1] || '';
@@ -536,6 +547,7 @@ function parseRenpyScript(text: string, filename: string): EngineImportResult {
   const chars = text.matchAll(/define\s+([a-zA-Z0-9_]+)\s*=\s*Character\(\s*["']([^"']+)["']/g);
   let idx = 0;
   for (const m of chars) {
+    if (entities.length >= MAX_IMPORT_ENTITIES) break;
     const kind: SceneEntityNode['kind'] = idx === 0 ? 'player' : 'prop';
     entities.push(makeNode(`renpy_${m[1]}`, m[2]!, kind, 140 + idx * 180, 260, { tag: 'dialogue_actor' }));
     idx++;
@@ -843,8 +855,12 @@ export function importExternalEngineProjectBytes(
       return { ok: false, error: 'INVALID_MPAK7_RLE_STREAM' };
     }
     try {
-      const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawJsonBytes)) as Record<string, unknown>;
-      const nodes = Array.isArray(parsed.entities) ? (parsed.entities as SceneEntityNode[]) : [];
+      const parsedRaw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawJsonBytes)) as unknown;
+      if (!parsedRaw || typeof parsedRaw !== 'object' || Array.isArray(parsedRaw)) {
+        return { ok: false, error: 'CORRUPT_MPAK7_BLUEPRINT_JSON' };
+      }
+      const parsed = stripUnsafeKeysDeep(parsedRaw as Record<string, unknown>);
+      const nodes = Array.isArray(parsed.entities) ? (parsed.entities as SceneEntityNode[]).slice(0, MAX_IMPORT_ENTITIES) : [];
       return buildSuccessResult({
         engineId: 'mungil',
         engineLabel: 'Mungil Engine',
@@ -895,11 +911,12 @@ export function importExternalEngineProjectBytes(
 
   // JSON-backed formats (Mungil, Unreal .uproject, RPG Maker, GDevelop, Construct 3, Tiled .tmj, Phaser)
   try {
-    const parsed = JSON.parse(text) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const parsedRaw = JSON.parse(text) as unknown;
+    if (!parsedRaw || typeof parsedRaw !== 'object' || Array.isArray(parsedRaw)) {
       return { ok: false, error: 'INVALID_JSON_PROJECT_ROOT' };
     }
-    return parseJsonProject(parsed as Record<string, unknown>, filename);
+    const sanitized = stripUnsafeKeysDeep(parsedRaw as Record<string, unknown>);
+    return parseJsonProject(sanitized, filename);
   } catch {
     return { ok: false, error: 'UNSUPPORTED_OR_MALFORMED_ENGINE_PROJECT' };
   }

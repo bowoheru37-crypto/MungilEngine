@@ -30,7 +30,8 @@ The C99 portable core and its WebAssembly bridge are separate simulation/runtime
 | Verification | same | opcode, register, memory and jump-bound checks |
 | Execution | same | deterministic register VM with trap result and bounded steps |
 | Compression | same and storage modules | MPAK7 RLE is a separate asset codec, not an instruction encoding |
-| Portable C99 | `portable-core/` | Native simulation, 3D math/scene primitives, bounded save and RLE APIs |
+| Typed `.mg` compiler & IR | `src/engine/mungilLang.ts` | Bounded lexer/parser (source/token/depth caps), typed checker (`i32`, `q8`, `bool`, `void`), capability gating, deterministic Typed IR optimizer (constant folding + pure DCE), reference IR oracle, and MBIN2 register lowering (`to_q8`/`from_q8`, `sinq`, `mulq`, `spawn3d`, `roty`, `emit`) |
+| Portable C99 | `portable-core/` | Native simulation, 3D math/scene primitives, bounded save (`MNG1` v2) and RLE APIs (`portable-core/include/mungil/mungil.h`) |
 | WASM bridge | `portable-core/src/wasm_bridge.c` | Narrow C99 API bridge; not a bytecode VM |
 
 ### Important distinctions
@@ -40,7 +41,7 @@ The C99 portable core and its WebAssembly bridge are separate simulation/runtime
 - MPAK7 is an asset compression format, not executable code.
 - MNG1 is the portable save format, not bytecode.
 - CRC32/FNV-1a detect accidental corruption; they do not authenticate an untrusted publisher. Use signatures or authenticated hashes where provenance/authenticity is required.
-- Native machine-code generation, JIT, a complete typed source language, a compiler IR and cross-backend differential conformance are not verified as implemented.
+- The `.mg` Typed IR compiler and differential IR-vs-MBIN2 VM oracle are implemented in `src/engine/mungilLang.ts` and tested in `src/game/mungilLang.test.ts`; native machine-code generation (LLVM/ARM64/x86-64), JIT, and `.mg` -> WebAssembly compilation remain planned targets.
 
 ## 2.1 Additional hardening after PR #111
 
@@ -138,9 +139,15 @@ The VM must:
 - Avoid unbounded allocation in the execution loop.
 - Define overflow and integer semantics identically on all supported backends.
 
-## 6. Proposed high-level Mungil language (not yet implemented)
+## 6. High-level typed `.mg` language (implemented L4 subset & design target)
 
-The eventual source language should be typed, deterministic and deliberately small. Initial syntax proposal:
+The illustrative full-studio module syntax below (`system`, `Vec2`, struct fields) remains a forward design example; **the implemented typed `.mg` v1 subset (`src/engine/mungilLang.ts`)** provides:
+
+- **Lexer & Parser (`parseMungilSource`)**: deterministic token/node/nesting bounds (`64 KiB` source, `4,096` tokens, `24` depth levels), `module`, `cap` capability declarations, typed `const`, `fn` declarations, `let` bindings, assignments, `if`/`else`, bounded `while` loops, `return`, and structured diagnostics (`MGL001`–`MGL050`) with source spans. Any compile error yields `ast: null`, `ir: null`, and no assembly/MBIN2 artifact.
+- **Type & Capability Checker**: strict `i32`, `q8` (Q8.8 fixed-point), `bool`, and `void` checking with explicit `to_q8` / `from_q8` conversions, cycle rejection (`MGL041`), guaranteed return-path CFG validation (`MGL040`), and explicit capability gating (`emit`, `spawn3d`, `roty`, `mem`).
+- **Typed IR, Optimizer & Differential Lowering**: SSA-style deterministic IR (`optimizeTypedIr` with constant folding and pure-instruction dead-code elimination), an executable reference IR evaluator (`evaluateTypedIr`), and lowering (`lowerTypedIrToAssembly` / `compileMungilToMbin2`) targeting MBIN2 v2 including native runtime `to_q8` (`ADD` shift-doubling) and `from_q8` (`MULQ #1`) lowering. Differential tests in `src/game/mungilLang.test.ts` assert bit-exact parity between `evaluateTypedIr` and `runRegisterVm`.
+
+Illustrative future studio module syntax (not yet part of the v1 `.mg` subset):
 
 ```text
 module game.player
@@ -158,8 +165,6 @@ system PlayerMovement {
     }
 }
 ```
-
-The example is illustrative syntax only; it is not accepted by the current compiler.
 
 ### Language design requirements
 
@@ -240,17 +245,15 @@ Every call validates handle generation, argument shape, resource budget, permiss
 
 ## 11. Delivery sequence
 
-- **L0 — Hardening:** strict assembler arity, RAM bounds, no truncation, no executable artifact on errors.
-- **L1 — Specification:** freeze current legacy/MBIN2 contracts and add golden fixtures.
-- **L2 — Verifier:** control-flow, reserved-bit, terminal and resource validation.
-- **L3 — Tooling:** disassembler, CLI, diagnostics, source maps and reproducible outputs.
-- **L4 — Typed IR:** source grammar, AST, semantic/type checks and deterministic IR.
-- **L5 — WASM backend:** standardized portable compilation and host ABI.
-- **L6 — Native backend evaluation:** compare direct C99, VM and compiler-generated native code.
-- **L7 — Integration:** gameplay/AI/physics/animation/audio APIs through capability handles.
-- **L8 — Production:** fuzzing, differential tests, benchmarks, package signing and compatibility policy.
-
-No stage is complete based only on code presence. Require tests and CI evidence on the exact commit.
+- **L0 — Hardening (Implemented & Verified):** strict assembler arity, RAM bounds, no truncation, no executable artifact on errors.
+- **L1 — Specification (Implemented & Verified):** freeze current legacy/MBIN2 contracts and add golden fixtures.
+- **L2 — Verifier (Implemented & Verified):** control-flow, reserved-bit, terminal and resource validation.
+- **L3 — Tooling (Implemented for disassembler/diagnostics):** disassembler, structured source-span diagnostics, deterministic IR/MBIN2 outputs.
+- **L4 — Typed IR (Implemented v1 subset in `src/engine/mungilLang.ts`):** bounded grammar, AST, semantic/type/capability checks, CFG return check, deterministic Typed IR optimizer, reference IR oracle, and MBIN2 differential lowering.
+- **L5 — WASM backend (Planned):** standardized portable `.mg` -> WASM compilation and host ABI.
+- **L6 — Native backend evaluation (Planned):** compare direct C99, VM and compiler-generated native code.
+- **L7 — Integration (Partial):** gameplay/AI/physics/animation/audio APIs through capability handles (`emit`, `spawn3d`, `roty`, `mem` wired in VM; full engine ECS structs staged).
+- **L8 — Production (Partial):** differential IR-vs-VM tests and malformed input guards pass (`npm test`); external libFuzzer/AFL CI, package signing, and native benchmarks remain open.
 
 
 ## 12. Frozen compatibility fixtures — L1

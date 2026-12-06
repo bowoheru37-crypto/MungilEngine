@@ -10,7 +10,7 @@ import {
   loadTextureFromImageBytes,
   type StandardizedGlbModel,
 } from '../engine/glbRuntime';
-import { liveAssetBridge } from '../engine/liveAssetBridge';
+import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
 import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
 import { FixedStepClock } from '../engine/runtime/core';
 import { createMovementAttackHitbox, movementHitboxIntersectsEnemy } from '../engine/gameplayMovementBridge';
@@ -312,9 +312,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     })
   );
   const audioRef = useRef<MungilAudioBus | null>(null);
-  if (!audioRef.current) {
-    audioRef.current = createMungilAudioBus();
-  }
+  const mutedRef = useRef(false);
   const movementEngineRef = useRef<InstanceType<typeof MovementModule.UniversalMovementEngine> | null>(null);
   if (!movementEngineRef.current) movementEngineRef.current = new MovementModule.UniversalMovementEngine();
   const movementControllerRef = useRef<EntityRuntimeController | null>(null);
@@ -375,11 +373,13 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     document.body.dataset.state = hud.status === 'victory' ? 'gameover' : hud.status;
   }, [hud.status]);
 
-  // Battery status monitor + interaction wakeup + Audio visibility suspend
+  // Battery status monitor + Audio visibility suspend + StrictMode-safe live audio sync
   useEffect(() => {
-    const bus = audioRef.current;
+    const bus = createMungilAudioBus();
+    audioRef.current = bus;
+    if (mutedRef.current) bus.setMuted(true);
+
     const onVis = () => {
-      if (!bus) return;
       if (document.hidden) bus.suspend();
       else bus.resume();
     };
@@ -388,46 +388,16 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       navigator as unknown as Parameters<BatterySaverUtility['attachBatteryMonitor']>[0],
       document
     );
+    const detachAudioSlots = attachLiveAudioSlots(bus);
 
     return () => {
+      detachAudioSlots();
       detachBattery();
       document.removeEventListener('visibilitychange', onVis);
-      bus?.dispose();
-    };
-  }, []);
-
-  // Subscribe to live uploaded audio slots (BGM / SFX)
-  useEffect(() => {
-    let active = true;
-    let lastBgmChk = '';
-    let lastSfxChk = '';
-
-    const syncAudio = async () => {
-      const bus = audioRef.current;
-      if (!bus || !active) return;
-      const bgmData = await liveAssetBridge.getSlotBytes('audio_bgm');
-      if (!active) return;
-      const bChk = bgmData?.binding.checksum ?? '';
-      if (bChk !== lastBgmChk) {
-        lastBgmChk = bChk;
-        await bus.setCustomBgmFromBytes(bgmData ? bgmData.bytes : null, bgmData?.binding.mime);
+      bus.dispose();
+      if (audioRef.current === bus) {
+        audioRef.current = null;
       }
-      const sfxData = await liveAssetBridge.getSlotBytes('audio_sfx');
-      if (!active) return;
-      const sChk = sfxData?.binding.checksum ?? '';
-      if (sChk !== lastSfxChk) {
-        lastSfxChk = sChk;
-        await bus.setCustomSfxFromBytes(sfxData ? sfxData.bytes : null, sfxData?.binding.mime);
-      }
-    };
-
-    void syncAudio();
-    const unsub = liveAssetBridge.subscribe(() => {
-      void syncAudio();
-    });
-    return () => {
-      active = false;
-      unsub();
     };
   }, []);
 
@@ -979,6 +949,17 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       }
     };
 
+    const crowdSnapshotSlots: CrowdAgentSnapshot3D[] = [];
+    const crowdPopulation: CrowdAgentSnapshot3D[] = [];
+    const crowdAgentScratch: CrowdAgentSnapshot3D = {
+      id: '',
+      x: 0,
+      z: 0,
+      radius: 0.5,
+      desiredX: 0,
+      desiredZ: 0,
+    };
+
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
       if (!sceneAlive || contextLost) return;
@@ -1125,10 +1106,26 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             }
           }
 
-          // Snapshot all living agents once per fixed tick so pairwise separation is deterministic.
-          const crowdPopulation: CrowdAgentSnapshot3D[] = s.enemies
-            .filter((enemy) => enemy.ai.state !== 'dead' && enemy.hp > 0)
-            .map((enemy) => ({ id: String(enemy.id), x: enemy.x, z: enemy.z, radius: enemy.radius, desiredX: 0, desiredZ: 0 }));
+          // Snapshot all living agents once per fixed tick using reusable pooled structs (zero per-tick heap churn).
+          crowdPopulation.length = 0;
+          let slotCursor = 0;
+          for (let i = 0; i < s.enemies.length; i++) {
+            const enemy = s.enemies[i]!;
+            if (enemy.ai.state === 'dead' || enemy.hp <= 0) continue;
+            let snap = crowdSnapshotSlots[slotCursor];
+            if (!snap) {
+              snap = { id: '', x: 0, z: 0, radius: 0.5, desiredX: 0, desiredZ: 0 };
+              crowdSnapshotSlots.push(snap);
+            }
+            snap.id = String(enemy.id);
+            snap.x = enemy.x;
+            snap.z = enemy.z;
+            snap.radius = enemy.radius;
+            snap.desiredX = 0;
+            snap.desiredZ = 0;
+            crowdPopulation.push(snap);
+            slotCursor++;
+          }
 
           // Shared deterministic enemy/NPC AI -> crowd steering -> UniversalMovementEngine.
           let aliveEnemies = 0;
@@ -1167,20 +1164,27 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
             const previousEnemyX = en.controller.position[0];
             const previousEnemyZ = en.controller.position[2];
-            const crowdSteering = Math.hypot(aiStep.moveX, aiStep.moveZ) > 1e-8
-              ? computeCrowdSteering3D({
-                  id: String(en.id), x: en.x, z: en.z, radius: en.radius,
-                  desiredX: aiStep.moveX, desiredZ: aiStep.moveZ,
-                }, crowdPopulation)
-              : { moveX: 0, moveZ: 0, neighborCount: 0, overlapCount: 0 };
+            let steerX = 0;
+            let steerZ = 0;
+            if (Math.hypot(aiStep.moveX, aiStep.moveZ) > 1e-8) {
+              crowdAgentScratch.id = String(en.id);
+              crowdAgentScratch.x = en.x;
+              crowdAgentScratch.z = en.z;
+              crowdAgentScratch.radius = en.radius;
+              crowdAgentScratch.desiredX = aiStep.moveX;
+              crowdAgentScratch.desiredZ = aiStep.moveZ;
+              const crowdSteering = computeCrowdSteering3D(crowdAgentScratch, crowdPopulation);
+              steerX = crowdSteering.moveX;
+              steerZ = crowdSteering.moveZ;
+            }
             const movementMagnitude = aiStep.moveSpeed / (4.2 * 1.85);
             movementEngine.step(en.controller, dt, {
-              moveX: crowdSteering.moveX * movementMagnitude,
-              moveZ: crowdSteering.moveZ * movementMagnitude,
+              moveX: steerX * movementMagnitude,
+              moveZ: steerZ * movementMagnitude,
             });
             // MovementEngine owns the state/heading; rescale its step displacement to the
             // role-specific AI speed without changing the shared locomotion state machine.
-            const requestedDirection = Math.hypot(crowdSteering.moveX, crowdSteering.moveZ);
+            const requestedDirection = Math.hypot(steerX, steerZ);
             const actualDx = en.controller.position[0] - previousEnemyX;
             const actualDz = en.controller.position[2] - previousEnemyZ;
             const actualDistance = Math.hypot(actualDx, actualDz);
@@ -1404,6 +1408,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onClick={() => {
                 wakeAndTouch();
                 const next = audioRef.current?.toggleMuted() ?? false;
+                mutedRef.current = next;
                 setIsMuted(next);
               }}
               aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
@@ -1438,6 +1443,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onPointerDown={() => setTouchPad(0, -1)}
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
+              onPointerCancel={() => setTouchPad(0, 0)}
               className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
             >
               ▲
@@ -1449,6 +1455,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onPointerDown={() => setTouchPad(-1, 0)}
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
+              onPointerCancel={() => setTouchPad(0, 0)}
               className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
             >
               ◀
@@ -1459,6 +1466,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onPointerDown={() => setTouchPad(0, 1)}
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
+              onPointerCancel={() => setTouchPad(0, 0)}
               className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
             >
               ▼
@@ -1469,6 +1477,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onPointerDown={() => setTouchPad(1, 0)}
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
+              onPointerCancel={() => setTouchPad(0, 0)}
               className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
             >
               ▶

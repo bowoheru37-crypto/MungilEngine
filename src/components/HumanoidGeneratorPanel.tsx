@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, validateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
+import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -54,6 +55,14 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [previewError, setPreviewError] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const generate = () => {
     try {
@@ -105,6 +114,24 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     if (idle) mixer.clipAction(idle).play();
     const clock = new THREE.Clock();
     let active = true;
+    let rafId = 0;
+    let contextLost = false;
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      contextLost = true;
+      if (mountedRef.current) {
+        setPreviewError('WebGL context lost — waiting for GPU recovery.');
+      }
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      if (mountedRef.current) {
+        setPreviewError('');
+      }
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
+
     const resize = () => {
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
@@ -117,22 +144,27 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     resize();
     const frame = () => {
       if (!active) return;
-      const delta = Math.min(clock.getDelta(), 0.05);
-      mixer.update(delta);
-      previewRoot.rotation.y += delta * 0.12;
-      renderer.render(scene, camera);
-      requestAnimationFrame(frame);
+      if (!contextLost) {
+        const delta = Math.min(clock.getDelta(), 0.05);
+        mixer.update(delta);
+        previewRoot.rotation.y += delta * 0.12;
+        renderer.render(scene, camera);
+      }
+      rafId = requestAnimationFrame(frame);
     };
-    const request = requestAnimationFrame(frame);
+    rafId = requestAnimationFrame(frame);
     return () => {
       active = false;
-      cancelAnimationFrame(request);
+      cancelAnimationFrame(rafId);
       observer?.disconnect();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       mixer.stopAllAction();
       if (mixerRef.current === mixer) mixerRef.current = null;
       scene.remove(previewRoot);
       floor.geometry.dispose();
       (floor.material as THREE.Material).dispose();
+      renderer.renderLists.dispose();
       renderer.dispose();
     };
   }, [asset]);
@@ -158,11 +190,17 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       });
       if (!sourceMesh) throw new Error('HUMANOID_SOURCE_STATIC_MESH_NOT_FOUND');
       const rigged = autoRigHumanoidMesh(sourceMesh, file.name);
+      if (!mountedRef.current) {
+        rigged.dispose();
+        return;
+      }
       setAsset(rigged);
       setStatus(`Auto-rig complete · ${rigged.report.vertexCount.toLocaleString()} vertices · ${rigged.report.boneCount} bones · 4-weight skinning · 7 clips. Review deformation before production use.`);
       setPreviewError('');
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'HUMANOID_AUTO_RIG_FAILED');
+      if (mountedRef.current) {
+        setStatus(error instanceof Error ? error.message : 'HUMANOID_AUTO_RIG_FAILED');
+      }
     } finally {
       if (importedScene) {
         importedScene.traverse((object) => {
@@ -172,7 +210,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           mats.forEach((material) => material.dispose());
         });
       }
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -198,7 +236,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const clips = parsed.animations.map((clip) =>
         retargetHumanoidClip(asset, importedScene!, sourceMesh!.skeleton, clip)
       );
-      setStatus(`Retargeted ${clips.length} clip(s) · ${asset.report.boneCount} target bones · ${asset.animations.length} total actions`);
+      if (mountedRef.current) {
+        setStatus(`Retargeted ${clips.length} clip(s) · ${asset.report.boneCount} target bones · ${asset.animations.length} total actions`);
+      }
     } catch (error) {
       asset.animations.splice(0, asset.animations.length, ...previousAnimations);
       asset.report = previousReport;
@@ -207,7 +247,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const previousRetargetedNames = previousAnimations.filter((clip) => clip.name.startsWith('Retargeted_')).map((clip) => clip.name);
       asset.root.userData.retargetedClipNames = previousRetargetedNames;
       asset.mesh.userData.retargetedClipNames = previousRetargetedNames;
-      setStatus(error instanceof Error ? error.message : 'HUMANOID_RETARGET_FAILED');
+      if (mountedRef.current) {
+        setStatus(error instanceof Error ? error.message : 'HUMANOID_RETARGET_FAILED');
+      }
     } finally {
       if (importedScene) {
         importedScene.traverse((object) => {
@@ -217,7 +259,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           mats.forEach((material) => material.dispose());
         });
       }
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -240,25 +282,24 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const preferredLevel = qualityTier === 'cinematic' ? 0 : qualityTier === 'hero' ? 1 : 2;
       for (const entry of exported) {
         const filename = `${safeFilename(prompt)}_LOD${entry.level}.glb`;
-        const file = new File([toArrayBuffer(entry.bytes)], filename, { type: 'model/gltf-binary' });
+        const bytesBuffer = toArrayBuffer(entry.bytes);
+        const file = new File([bytesBuffer], filename, { type: 'model/gltf-binary' });
         const result = await liveAssetBridge.importAndBindFile(file, entry.level === preferredLevel ? slot : 'none');
         if (!result.ok) throw new Error(result.error);
-        const blob = new Blob([toArrayBuffer(entry.bytes)], { type: 'model/gltf-binary' });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = filename;
-        anchor.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        triggerBlobDownload(filename, bytesBuffer, 'model/gltf-binary', 1500);
       }
-      setStatus(`LOD set exported and validated · ${exported.map((entry) => `LOD${entry.level}: ${entry.asset.report.triangleCount.toLocaleString()} tris`).join(' · ')} · LOD${preferredLevel} bound to ${slot}`);
+      if (mountedRef.current) {
+        setStatus(`LOD set exported and validated · ${exported.map((entry) => `LOD${entry.level}: ${entry.asset.report.triangleCount.toLocaleString()} tris`).join(' · ')} · LOD${preferredLevel} bound to ${slot}`);
+      }
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'HUMANOID_LOD_EXPORT_FAILED');
+      if (mountedRef.current) {
+        setStatus(error instanceof Error ? error.message : 'HUMANOID_LOD_EXPORT_FAILED');
+      }
     } finally {
       variants?.lod0.dispose();
       variants?.lod1.dispose();
       variants?.lod2.dispose();
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -270,26 +311,25 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     try {
       const bytes = await exportHumanoidGlb(asset);
       const filename = `${safeFilename(prompt)}.glb`;
-      const file = new File([toArrayBuffer(bytes)], filename, { type: 'model/gltf-binary' });
+      const bytesBuffer = toArrayBuffer(bytes);
+      const file = new File([bytesBuffer], filename, { type: 'model/gltf-binary' });
       const bound = await liveAssetBridge.importAndBindFile(file, slot);
       if (!bound.ok) throw new Error(bound.error);
-      const blob = new Blob([toArrayBuffer(bytes)], { type: 'model/gltf-binary' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = filename;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setStatus(`GLB validated · ${bound.triangleCount?.toLocaleString() ?? asset.report.triangleCount.toLocaleString()} triangles · saved to vault and bound to ${slot}`);
+      triggerBlobDownload(filename, bytesBuffer, 'model/gltf-binary', 1000);
+      if (mountedRef.current) {
+        setStatus(`GLB validated · ${bound.triangleCount?.toLocaleString() ?? asset.report.triangleCount.toLocaleString()} triangles · saved to vault and bound to ${slot}`);
+      }
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'HUMANOID_EXPORT_FAILED');
+      if (mountedRef.current) {
+        setStatus(error instanceof Error ? error.message : 'HUMANOID_EXPORT_FAILED');
+      }
     } finally {
-      if (asset) {
+      if (mountedRef.current && asset) {
         resetHumanoidRestPose(asset);
         const idle = asset.animations.find((clip) => clip.name === 'Idle');
         if (idle) mixerRef.current?.clipAction(idle).reset().play();
       }
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 

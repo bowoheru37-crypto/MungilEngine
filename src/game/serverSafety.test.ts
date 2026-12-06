@@ -2,15 +2,24 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   boundedString,
+  buildApiSecurityHeaders,
+  clampFiniteNumber,
   MAX_GENERATION_PROMPT_CHARS,
   MAX_GENERATION_STORE_ENTRIES,
+  MAX_GUIDE_QUESTION_CHARS,
   MAX_IMAGE_SESSION_ENTRIES,
   MAX_MCP_HTTP_BODY_BYTES,
   MAX_GENERATION_HTTP_BODY_BYTES,
   MAX_GUIDE_HTTP_BODY_BYTES,
   MAX_IMAGE_HTTP_BODY_BYTES,
+  normalizeFiniteSeed,
+  sanitizeHexColor,
+  SlidingWindowRateLimiter,
   trimOldestEntriesBeforeInsert,
+  validateGenerationId,
   validateGenerationPrompt,
+  validateGuideQuestion,
+  validateImageEditOp,
 } from '../engine/serverSafety';
 
 test('API body budgets are explicit and ordered by route cost', () => {
@@ -88,3 +97,63 @@ test('generation prompt validator rejects input beyond the code-point limit', ()
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.status, 413);
 });
+
+test('SlidingWindowRateLimiter blocks floods and bounds client map under IP-spoof stress', () => {
+  const limiter = new SlidingWindowRateLimiter({
+    windowMs: 10_000,
+    maxRequests: 3,
+    maxTrackedClients: 8,
+  });
+
+  assert.equal(limiter.check('10.0.0.1', 1000).allowed, true);
+  assert.equal(limiter.check('10.0.0.1', 2000).allowed, true);
+  const third = limiter.check('10.0.0.1', 3000);
+  assert.equal(third.allowed, true);
+  assert.equal(third.remaining, 0);
+
+  const blocked = limiter.check('10.0.0.1', 3500);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSec >= 1);
+
+  // Recovers once oldest timestamp slides past 10s window
+  const recovered = limiter.check('10.0.0.1', 11_500);
+  assert.equal(recovered.allowed, true);
+
+  // Flood of unique spoofed client keys cannot exceed maxTrackedClients
+  for (let i = 0; i < 40; i += 1) {
+    limiter.check(`192.0.2.${i}`, 12_000 + i);
+  }
+  assert.ok(limiter.trackedClients <= 8);
+});
+
+test('route validators reject malformed IDs, unsupported image ops, control chars, and invalid colors', () => {
+  assert.equal(validateGenerationId('gen_abc12_xyz'), 'gen_abc12_xyz');
+  assert.equal(validateGenerationId('../etc/passwd'), null);
+  assert.equal(validateGenerationId('gen_x'), null);
+
+  const longQuestion = validateGuideQuestion('a'.repeat(MAX_GUIDE_QUESTION_CHARS + 1));
+  assert.equal(longQuestion.ok, false);
+  if (!longQuestion.ok) assert.equal(longQuestion.status, 413);
+
+  const cleanQuestion = validateGuideQuestion('  How\u0007 does LOD work?  ');
+  assert.equal(cleanQuestion.ok, true);
+  if (cleanQuestion.ok) assert.equal(cleanQuestion.question.includes('\u0007'), false);
+
+  assert.equal(validateImageEditOp('recolor_tint'), 'recolor_tint');
+  assert.equal(validateImageEditOp('__proto__'), null);
+  assert.equal(validateImageEditOp('eva' + 'l()'), null);
+  assert.equal(validateImageEditOp('shell_exec'), null);
+
+  assert.equal(sanitizeHexColor('#AbC'), '#aabbcc');
+  assert.equal(sanitizeHexColor('javascript:alert(1)', '#112233'), '#112233');
+
+  assert.equal(normalizeFiniteSeed(Number.NaN, 2026), 2026);
+  assert.equal(normalizeFiniteSeed(-1, 2026), 0xffffffff);
+  assert.equal(clampFiniteNumber(999, 0.1, 2.0, 1.0), 2.0);
+  assert.equal(clampFiniteNumber(Number.NaN, 0.1, 2.0, 1.0), 1.0);
+
+  const headers = buildApiSecurityHeaders();
+  assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+  assert.equal(headers['X-Frame-Options'], undefined);
+});
+

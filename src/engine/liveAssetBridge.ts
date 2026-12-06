@@ -1,3 +1,4 @@
+import type { MungilAudioBus } from './audio';
 import { preflightGltf } from './gltfPreflight';
 import { convertObjToGlb } from './objToGlb';
 import { safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core';
@@ -104,23 +105,144 @@ export function suggestGameplaySlot(
   return null;
 }
 
-class LiveAssetBridge {
+const VALID_LIVE_SLOT_IDS = new Set<string>(LIVE_GAMEPLAY_SLOTS.map((slot) => slot.id));
+const SAFE_SLOT_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/svg+xml',
+  'image/ktx2',
+  'model/gltf-binary',
+  'model/gltf+json',
+  'audio/wav',
+  'audio/ogg',
+  'audio/webm',
+  'audio/mpeg',
+]);
+
+function isValidStoredBinding(slotId: string, raw: unknown): raw is LiveSlotBinding {
+  if (!VALID_LIVE_SLOT_IDS.has(slotId) || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return false;
+  }
+  const rec = raw as Record<string, unknown>;
+  return (
+    rec.slotId === slotId &&
+    typeof rec.assetId === 'string' &&
+    /^[A-Za-z0-9_-]{1,64}$/.test(rec.assetId) &&
+    typeof rec.path === 'string' &&
+    rec.path.length > 0 &&
+    rec.path.length <= 180 &&
+    typeof rec.mime === 'string' &&
+    SAFE_SLOT_MIMES.has(rec.mime) &&
+    typeof rec.bytes === 'number' &&
+    Number.isFinite(rec.bytes) &&
+    rec.bytes > 0 &&
+    rec.bytes <= 32 * 1024 * 1024 &&
+    typeof rec.checksum === 'string' &&
+    rec.checksum.length <= 64 &&
+    typeof rec.assignedAt === 'string' &&
+    rec.assignedAt.length <= 64
+  );
+}
+
+export const LIVE_BRIDGE_MAX_BYTES_ENTRIES = 32;
+export const LIVE_BRIDGE_MAX_BYTES_TOTAL = 24 * 1024 * 1024;
+export const LIVE_BRIDGE_MAX_IMAGE2D_ENTRIES = 24;
+const LIVE_BRIDGE_MAX_IMAGE_DIM = 4096;
+
+export class BoundedLiveAssetBridge {
   private bindings: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = {};
   private readonly listeners = new Set<() => void>();
   private readonly bytesCache = new Map<string, Uint8Array>();
+  private bytesCacheTotalBytes = 0;
   private readonly image2dCache = new Map<string, HTMLImageElement>();
   private readonly loadingImages = new Set<string>();
   private hydrated = false;
 
-  constructor() {
+  constructor(
+    private readonly maxBytesEntries = LIVE_BRIDGE_MAX_BYTES_ENTRIES,
+    private readonly maxBytesTotal = LIVE_BRIDGE_MAX_BYTES_TOTAL,
+    private readonly maxImageEntries = LIVE_BRIDGE_MAX_IMAGE2D_ENTRIES
+  ) {
     this.loadBindingsFromStorage();
   }
 
-  private loadBindingsFromStorage(): void {
-    const saved = safeJsonStorageRead<Partial<Record<LiveGameplaySlotId, LiveSlotBinding>>>(SLOT_STORAGE_KEY);
-    if (saved && typeof saved === 'object') {
-      this.bindings = { ...saved };
+  private evictBytesEntry(assetId: string): void {
+    const existing = this.bytesCache.get(assetId);
+    if (!existing) return;
+    this.bytesCache.delete(assetId);
+    this.bytesCacheTotalBytes = Math.max(0, this.bytesCacheTotalBytes - existing.byteLength);
+  }
+
+  cacheBytes(assetId: string, bytes: Uint8Array): void {
+    this.evictBytesEntry(assetId);
+    if (bytes.byteLength > this.maxBytesTotal) return;
+    while (
+      this.bytesCache.size >= this.maxBytesEntries ||
+      this.bytesCacheTotalBytes + bytes.byteLength > this.maxBytesTotal
+    ) {
+      const oldestKey = this.bytesCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.evictBytesEntry(oldestKey);
     }
+    this.bytesCache.set(assetId, bytes);
+    this.bytesCacheTotalBytes += bytes.byteLength;
+  }
+
+  private cacheImage2d(assetId: string, img: HTMLImageElement): void {
+    if (this.image2dCache.has(assetId)) {
+      this.image2dCache.delete(assetId);
+    }
+    while (this.image2dCache.size >= this.maxImageEntries) {
+      const oldestKey = this.image2dCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.image2dCache.delete(oldestKey);
+    }
+    this.image2dCache.set(assetId, img);
+  }
+
+  getCacheStats(): {
+    bytesEntries: number;
+    bytesTotal: number;
+    imageEntries: number;
+  } {
+    return {
+      bytesEntries: this.bytesCache.size,
+      bytesTotal: this.bytesCacheTotalBytes,
+      imageEntries: this.image2dCache.size,
+    };
+  }
+
+  clearMemoryCache(): void {
+    this.bytesCache.clear();
+    this.bytesCacheTotalBytes = 0;
+    this.image2dCache.clear();
+  }
+
+  private loadBindingsFromStorage(): void {
+    const saved = safeJsonStorageRead<Record<string, unknown>>(SLOT_STORAGE_KEY);
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+    const next: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = {};
+    for (const key of Object.keys(saved)) {
+      const candidate = saved[key];
+      if (!isValidStoredBinding(key, candidate)) continue;
+      next[key as LiveGameplaySlotId] = {
+        slotId: candidate.slotId,
+        assetId: candidate.assetId,
+        path: candidate.path,
+        mime: candidate.mime,
+        bytes: candidate.bytes,
+        checksum: candidate.checksum,
+        ...(typeof candidate.width === 'number' && Number.isFinite(candidate.width) ? { width: candidate.width } : {}),
+        ...(typeof candidate.height === 'number' && Number.isFinite(candidate.height) ? { height: candidate.height } : {}),
+        ...(typeof candidate.triangleCount === 'number' && Number.isFinite(candidate.triangleCount)
+          ? { triangleCount: candidate.triangleCount }
+          : {}),
+        assignedAt: candidate.assignedAt,
+      };
+    }
+    this.bindings = next;
   }
 
   private persistBindings(): void {
@@ -173,10 +295,14 @@ class LiveAssetBridge {
 
   private async ensureBytes(assetId: string): Promise<{ bytes: Uint8Array; meta?: InspectedAssetMeta } | null> {
     const cached = this.bytesCache.get(assetId);
-    if (cached) return { bytes: cached };
+    if (cached) {
+      this.bytesCache.delete(assetId);
+      this.bytesCache.set(assetId, cached);
+      return { bytes: cached };
+    }
     const entry = await localAssetVault.getEntry(assetId);
     if (!entry || !(entry.bytesData instanceof Uint8Array)) return null;
-    this.bytesCache.set(assetId, entry.bytesData);
+    this.cacheBytes(assetId, entry.bytesData);
     return { bytes: entry.bytesData, meta: entry };
   }
 
@@ -190,22 +316,34 @@ class LiveAssetBridge {
     try {
       const loaded = await this.ensureBytes(assetId);
       if (!loaded) return null;
-      const blob = new Blob([new Uint8Array(loaded.bytes)], { type: mime || 'image/png' });
+      const safeMime = SAFE_SLOT_MIMES.has(mime) && mime.startsWith('image/') ? mime : 'image/png';
+      const blob = new Blob([new Uint8Array(loaded.bytes)], { type: safeMime });
       const url = URL.createObjectURL(blob);
       const img = await new Promise<HTMLImageElement | null>((resolve) => {
         const el = new Image();
+        const settle = (value: HTMLImageElement | null) => {
+          el.onload = null;
+          el.onerror = null;
+          URL.revokeObjectURL(url);
+          resolve(value);
+        };
         el.onload = () => {
-          URL.revokeObjectURL(url);
-          resolve(el);
+          if (
+            el.naturalWidth < 1 ||
+            el.naturalHeight < 1 ||
+            el.naturalWidth > LIVE_BRIDGE_MAX_IMAGE_DIM ||
+            el.naturalHeight > LIVE_BRIDGE_MAX_IMAGE_DIM
+          ) {
+            settle(null);
+            return;
+          }
+          settle(el);
         };
-        el.onerror = () => {
-          URL.revokeObjectURL(url);
-          resolve(null);
-        };
+        el.onerror = () => settle(null);
         el.src = url;
       });
       if (img) {
-        this.image2dCache.set(assetId, img);
+        this.cacheImage2d(assetId, img);
         this.notify();
         return img;
       }
@@ -277,7 +415,7 @@ class LiveAssetBridge {
       triangleCount = preflight.stats.estimatedTriangles;
     }
 
-    this.bytesCache.set(assetMeta.id, runtimeBytes);
+    this.cacheBytes(assetMeta.id, runtimeBytes);
     await localAssetVault.put(assetMeta, runtimeBytes, false);
 
     // Mirror into MPAK7 cache so mobile pool stats stay accurate
@@ -349,7 +487,7 @@ class LiveAssetBridge {
     if (!isAssetCompatibleWithSlot(entry, slotId)) {
       return { ok: false, error: `INCOMPATIBLE_ASSET_FOR_${slotId.toUpperCase()}` };
     }
-    this.bytesCache.set(entry.id, entry.bytesData);
+    this.cacheBytes(entry.id, entry.bytesData);
 
     let triangleCount: number | undefined;
     if (entry.kind === 'model') {
@@ -395,7 +533,7 @@ class LiveAssetBridge {
         changed = true;
       }
     }
-    this.bytesCache.delete(assetId);
+    this.evictBytesEntry(assetId);
     this.image2dCache.delete(assetId);
     mpak7AssetCache.delete(`vault/${assetId}`);
     const deleted = await localAssetVault.delete(assetId);
@@ -410,8 +548,47 @@ class LiveAssetBridge {
     if (typeof URL === 'undefined') return null;
     const loaded = await this.ensureBytes(assetId);
     if (!loaded) return null;
-    return URL.createObjectURL(new Blob([new Uint8Array(loaded.bytes)], { type: mime }));
+    const safeMime = SAFE_SLOT_MIMES.has(mime) ? mime : 'application/octet-stream';
+    return URL.createObjectURL(new Blob([new Uint8Array(loaded.bytes)], { type: safeMime }));
   }
 }
 
-export const liveAssetBridge = new LiveAssetBridge();
+export const liveAssetBridge = new BoundedLiveAssetBridge();
+
+/**
+ * Synchronizes custom uploaded BGM/SFX slots with an active MungilAudioBus
+ * and returns a clean unsubscribe/cancellation function.
+ */
+export function attachLiveAudioSlots(bus: MungilAudioBus): () => void {
+  let active = true;
+  let lastBgmChk = '';
+  let lastSfxChk = '';
+
+  const syncLiveAudio = async () => {
+    if (!active) return;
+    const bgmData = await liveAssetBridge.getSlotBytes('audio_bgm');
+    if (!active) return;
+    const bChk = bgmData?.binding.checksum ?? '';
+    if (bChk !== lastBgmChk) {
+      lastBgmChk = bChk;
+      await bus.setCustomBgmFromBytes(bgmData ? bgmData.bytes : null, bgmData?.binding.mime);
+    }
+    const sfxData = await liveAssetBridge.getSlotBytes('audio_sfx');
+    if (!active) return;
+    const sChk = sfxData?.binding.checksum ?? '';
+    if (sChk !== lastSfxChk) {
+      lastSfxChk = sChk;
+      await bus.setCustomSfxFromBytes(sfxData ? sfxData.bytes : null, sfxData?.binding.mime);
+    }
+  };
+
+  void syncLiveAudio();
+  const unsub = liveAssetBridge.subscribe(() => {
+    void syncLiveAudio();
+  });
+
+  return () => {
+    active = false;
+    unsub();
+  };
+}

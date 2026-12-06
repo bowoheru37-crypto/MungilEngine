@@ -11,6 +11,7 @@ import {
   type RendererBackendId,
   type ResourceHandle,
 } from './runtime/lifecycle';
+import { writeHexRgbNorm } from './runtime/core';
 import { writeMat4Perspective, type GeneratedMeshSpec3D } from './runtime/math3d';
 
 export interface MaterialPbrProps {
@@ -117,22 +118,6 @@ void main() {
   vec3 finalCol = mix(clamp(ecoCol, 0.0, 1.0), pbrTone, usePbr);
   outColor = vec4(finalCol, 1.0);
 }`;
-
-function writeHexRgbNorm(hex: string, out: Float32Array): void {
-  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
-  if (clean.length !== 6) {
-    out[0] = 0.22;
-    out[1] = 0.74;
-    out[2] = 0.97;
-    return;
-  }
-  const r = parseInt(clean.slice(0, 2), 16) / 255;
-  const g = parseInt(clean.slice(2, 4), 16) / 255;
-  const b = parseInt(clean.slice(4, 6), 16) / 255;
-  out[0] = Number.isFinite(r) ? r : 0.22;
-  out[1] = Number.isFinite(g) ? g : 0.74;
-  out[2] = Number.isFinite(b) ? b : 0.97;
-}
 
 function writeModelRotMat4(out: Float32Array, yawRad: number, pitchRad: number): void {
   const cy = Math.cos(yawRad);

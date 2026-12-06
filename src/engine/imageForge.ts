@@ -10,6 +10,7 @@ import { assetManager } from './assetManager';
 import { computeChecksum } from './bytecode';
 import { DEFAULT_GENERATION_CONTEXT, mapArtStyleToEngineId, proceduralSpriteEngine } from './generators';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine';
+import { parseHexRgb } from './runtime/core';
 import type { ArtStyleId, GenerationContext } from './types';
 
 export type ImageForgeEditOp =
@@ -39,22 +40,6 @@ export interface ForgedImageAsset {
 
 function clampByte(v: number): number {
   return v < 0 ? 0 : v > 255 ? 255 : v | 0;
-}
-
-function parseHexRgb(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  if (clean.length === 3) {
-    return [
-      parseInt(clean[0]! + clean[0]!, 16),
-      parseInt(clean[1]! + clean[1]!, 16),
-      parseInt(clean[2]! + clean[2]!, 16),
-    ];
-  }
-  return [
-    parseInt(clean.slice(0, 2) || 'ff', 16) || 0,
-    parseInt(clean.slice(2, 4) || 'a7', 16) || 0,
-    parseInt(clean.slice(4, 6) || '26', 16) || 0,
-  ];
 }
 
 function rgbToHex(r: number, g: number, b: number): string {

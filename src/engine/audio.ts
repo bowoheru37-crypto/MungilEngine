@@ -7,6 +7,22 @@
  */
 
 export const MAX_AUDIO_VOICES = 16;
+export const MAX_CUSTOM_AUDIO_BYTES = 16 * 1024 * 1024;
+
+const SAFE_AUDIO_MIMES = new Set([
+  'audio/ogg',
+  'audio/webm',
+  'audio/wav',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/aac',
+  'audio/flac',
+]);
+
+function sanitizeAudioMime(mime?: string): string {
+  const normalized = (mime ?? 'audio/ogg').split(';')[0]?.trim().toLowerCase() ?? 'audio/ogg';
+  return SAFE_AUDIO_MIMES.has(normalized) ? normalized : 'audio/ogg';
+}
 
 export interface AudioPoolStats {
   activeVoices: number;
@@ -114,6 +130,9 @@ export function createMungilAudioBus(): MungilAudioBus {
   let musicGain: GainNode | null = null;
   let sfxGain: GainNode | null = null;
   const voicePool = new BoundedAudioVoicePool(MAX_AUDIO_VOICES);
+  let disposed = false;
+  let bgmLoadSeq = 0;
+  let sfxLoadSeq = 0;
   let muted = false;
   let chapter = 1;
   let stepIdx = 0;
@@ -129,6 +148,7 @@ export function createMungilAudioBus(): MungilAudioBus {
   let customSfxBlobUrl: string | null = null;
 
   function ensureContext(): AudioContext | null {
+    if (disposed) return null;
     if (ctx) return ctx;
     if (typeof window === 'undefined') return null;
     const AudioCtor =
@@ -174,7 +194,7 @@ export function createMungilAudioBus(): MungilAudioBus {
     endFreq?: number,
     pan = 0
   ): void {
-    if (!ctx || muted || !appActive) return;
+    if (disposed || !ctx || muted || !appActive) return;
     const bus = target === 'music' ? musicGain : sfxGain;
     if (!bus) return;
     if (!voicePool.tryAcquire()) return;
@@ -264,7 +284,7 @@ export function createMungilAudioBus(): MungilAudioBus {
   }
 
   function startCustomBgmPlayback(): void {
-    if (muted || !appActive) return;
+    if (disposed || muted || !appActive) return;
     if (customBgmBuffer && ctx && musicGain && ctx.state === 'running') {
       if (customBgmSource) return;
       try {
@@ -287,7 +307,7 @@ export function createMungilAudioBus(): MungilAudioBus {
   }
 
   function startSequencer(): void {
-    if (typeof window === 'undefined' || muted || !appActive) return;
+    if (disposed || typeof window === 'undefined' || muted || !appActive) return;
     if (customBgmBuffer || customBgmElement) {
       startCustomBgmPlayback();
       return;
@@ -313,15 +333,19 @@ export function createMungilAudioBus(): MungilAudioBus {
 
   return {
     unlock() {
+      if (disposed) return;
       const ac = ensureContext();
       if (!ac) return;
       if (appActive && ac.state === 'suspended') {
-        void ac.resume().then(startSequencer).catch(() => undefined);
+        void ac.resume().then(() => {
+          if (!disposed && appActive) startSequencer();
+        }).catch(() => undefined);
       } else {
         startSequencer();
       }
     },
     suspend() {
+      if (disposed) return;
       appActive = false;
       stopSequencer();
       if (ctx && ctx.state === 'running') {
@@ -329,16 +353,20 @@ export function createMungilAudioBus(): MungilAudioBus {
       }
     },
     resume() {
+      if (disposed) return;
       appActive = true;
       if (!ctx) return;
       if (ctx.state === 'suspended' && !muted) {
-        void ctx.resume().then(startSequencer).catch(() => undefined);
+        void ctx.resume().then(() => {
+          if (!disposed && appActive && !muted) startSequencer();
+        }).catch(() => undefined);
       } else {
         startSequencer();
       }
     },
     setMuted(nextMuted: boolean) {
       muted = nextMuted;
+      if (disposed) return;
       if (master && ctx) {
         master.gain.setTargetAtTime(muted ? 0 : 0.85, ctx.currentTime, 0.025);
       }
@@ -351,7 +379,9 @@ export function createMungilAudioBus(): MungilAudioBus {
         }
       } else if (ctx && appActive) {
         if (ctx.state === 'suspended') {
-          void ctx.resume().then(startSequencer).catch(() => undefined);
+          void ctx.resume().then(() => {
+            if (!disposed && appActive && !muted) startSequencer();
+          }).catch(() => undefined);
         } else {
           startSequencer();
         }
@@ -451,6 +481,11 @@ export function createMungilAudioBus(): MungilAudioBus {
       };
     },
     async setCustomBgmFromBytes(bytes: Uint8Array | null, mime = 'audio/ogg') {
+      const reqId = ++bgmLoadSeq;
+      if (disposed) return { ok: false, reason: 'AUDIO_DISPOSED' };
+      if (bytes && bytes.byteLength > MAX_CUSTOM_AUDIO_BYTES) {
+        return { ok: false, reason: 'AUDIO_TOO_LARGE' };
+      }
       stopCustomBgmPlayback();
       customBgmBuffer = null;
       if (customBgmElement) {
@@ -462,31 +497,46 @@ export function createMungilAudioBus(): MungilAudioBus {
         customBgmBlobUrl = null;
       }
       if (!bytes) {
-        if (!muted && appActive && ctx) startSequencer();
+        if (!disposed && !muted && appActive && ctx) startSequencer();
         return { ok: true };
       }
       if (typeof window === 'undefined') {
         return { ok: false, reason: 'NO_BROWSER_AUDIO' };
       }
+      const safeMime = sanitizeAudioMime(mime);
       stopSequencer();
       const ac = ensureContext();
       const copyBuf = new Uint8Array(bytes).buffer;
       if (ac) {
         try {
           const decoded = await ac.decodeAudioData(copyBuf);
+          if (disposed || reqId !== bgmLoadSeq) {
+            return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+          }
           customBgmBuffer = decoded;
           if (!muted && appActive && ac.state === 'running') {
             startCustomBgmPlayback();
           }
           return { ok: true, durationSec: Number(decoded.duration.toFixed(2)) };
         } catch {
+          if (disposed || reqId !== bgmLoadSeq) {
+            return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+          }
           // Fall back to <audio> element below
         }
       }
+      if (disposed || reqId !== bgmLoadSeq) {
+        return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+      }
       try {
-        const blob = new Blob([new Uint8Array(bytes)], { type: mime });
-        customBgmBlobUrl = URL.createObjectURL(blob);
-        const el = new Audio(customBgmBlobUrl);
+        const blob = new Blob([new Uint8Array(bytes)], { type: safeMime });
+        const blobUrl = URL.createObjectURL(blob);
+        if (disposed || reqId !== bgmLoadSeq) {
+          URL.revokeObjectURL(blobUrl);
+          return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+        }
+        customBgmBlobUrl = blobUrl;
+        const el = new Audio(blobUrl);
         el.loop = true;
         customBgmElement = el;
         if (!muted && appActive) {
@@ -498,6 +548,11 @@ export function createMungilAudioBus(): MungilAudioBus {
       }
     },
     async setCustomSfxFromBytes(bytes: Uint8Array | null, mime = 'audio/ogg') {
+      const reqId = ++sfxLoadSeq;
+      if (disposed) return { ok: false, reason: 'AUDIO_DISPOSED' };
+      if (bytes && bytes.byteLength > MAX_CUSTOM_AUDIO_BYTES) {
+        return { ok: false, reason: 'AUDIO_TOO_LARGE' };
+      }
       customSfxBuffer = null;
       if (customSfxElement) {
         customSfxElement.src = '';
@@ -509,27 +564,42 @@ export function createMungilAudioBus(): MungilAudioBus {
       }
       if (!bytes) return { ok: true };
       if (typeof window === 'undefined') return { ok: false, reason: 'NO_BROWSER_AUDIO' };
+      const safeMime = sanitizeAudioMime(mime);
       const ac = ensureContext();
       if (ac) {
         try {
           const decoded = await ac.decodeAudioData(new Uint8Array(bytes).buffer);
+          if (disposed || reqId !== sfxLoadSeq) {
+            return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+          }
           customSfxBuffer = decoded;
           return { ok: true, durationSec: Number(decoded.duration.toFixed(2)) };
         } catch {
+          if (disposed || reqId !== sfxLoadSeq) {
+            return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+          }
           // Fall back to <audio> element
         }
       }
+      if (disposed || reqId !== sfxLoadSeq) {
+        return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+      }
       try {
-        const blob = new Blob([new Uint8Array(bytes)], { type: mime });
-        customSfxBlobUrl = URL.createObjectURL(blob);
-        customSfxElement = new Audio(customSfxBlobUrl);
+        const blob = new Blob([new Uint8Array(bytes)], { type: safeMime });
+        const blobUrl = URL.createObjectURL(blob);
+        if (disposed || reqId !== sfxLoadSeq) {
+          URL.revokeObjectURL(blobUrl);
+          return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+        }
+        customSfxBlobUrl = blobUrl;
+        customSfxElement = new Audio(blobUrl);
         return { ok: true };
       } catch {
         return { ok: false, reason: 'AUDIO_DECODE_FAILED' };
       }
     },
     playCustomSfx() {
-      if (muted || !appActive) return false;
+      if (disposed || muted || !appActive) return false;
       if (!canTriggerSfx(45)) return false;
       if (customSfxBuffer && ctx && sfxGain && ctx.state === 'running') {
         if (!voicePool.tryAcquire()) return false;
@@ -545,7 +615,11 @@ export function createMungilAudioBus(): MungilAudioBus {
           src.connect(sfxGain);
           src.onended = () => {
             releaseVoice();
-            src.disconnect();
+            try {
+              src.disconnect();
+            } catch {
+              // ignore cleanup errors
+            }
           };
           src.start(0);
           return true;
@@ -569,6 +643,11 @@ export function createMungilAudioBus(): MungilAudioBus {
     hasCustomBgm: () => Boolean(customBgmBuffer || customBgmElement),
     hasCustomSfx: () => Boolean(customSfxBuffer || customSfxElement),
     dispose() {
+      if (disposed) return;
+      disposed = true;
+      bgmLoadSeq += 1;
+      sfxLoadSeq += 1;
+      appActive = false;
       stopSequencer();
       voicePool.reset();
       customBgmBuffer = null;
@@ -589,7 +668,6 @@ export function createMungilAudioBus(): MungilAudioBus {
         URL.revokeObjectURL(customSfxBlobUrl);
         customSfxBlobUrl = null;
       }
-      appActive = false;
       try {
         if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
       } catch {
@@ -636,6 +714,8 @@ const IMA_STEP_TABLE = new Int16Array([
   15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
 ]);
 
+export const MAX_ADPCM_SAMPLES = 8_000_000;
+
 export interface AdpcmAudioPacket {
   sampleRate: number;
   sampleCount: number;
@@ -647,7 +727,7 @@ export interface AdpcmAudioPacket {
  * Compresses signed 16-bit mono PCM samples into 4-bit IMA-ADPCM (~4:1 footprint reduction).
  */
 export function encodeAdpcmBytecode(pcm: Int16Array, sampleRate = 22050): AdpcmAudioPacket {
-  const count = pcm.length;
+  const count = Math.min(pcm.length, MAX_ADPCM_SAMPLES);
   const packed = new Uint8Array(Math.ceil(count / 2));
   let predictor = 0;
   let stepIndex = 0;
@@ -702,10 +782,13 @@ export function encodeAdpcmBytecode(pcm: Int16Array, sampleRate = 22050): AdpcmA
 }
 
 export function decodeAdpcmBytecode(packet: AdpcmAudioPacket): Int16Array {
-  const out = new Int16Array(packet.sampleCount);
+  const safeCount = Number.isFinite(packet.sampleCount)
+    ? Math.max(0, Math.min(MAX_ADPCM_SAMPLES, packet.packedNibbles.byteLength * 2, Math.floor(packet.sampleCount)))
+    : 0;
+  const out = new Int16Array(safeCount);
   let predictor = 0;
   let stepIndex = 0;
-  for (let i = 0; i < packet.sampleCount; i++) {
+  for (let i = 0; i < safeCount; i++) {
     const byteVal = packet.packedNibbles[i >> 1] ?? 0;
     const nibble = (i & 1) === 0 ? byteVal & 0x0f : (byteVal >> 4) & 0x0f;
     const step = IMA_STEP_TABLE[stepIndex]!;
@@ -744,14 +827,14 @@ export function parseWavPcm(bytes: Uint8Array): { sampleRate: number; samples: I
       const end = Math.min(bytes.byteLength, offset + chunkSize);
       const byteLen = Math.max(0, end - offset);
       if (bitsPerSample === 8) {
-        const frameCount = Math.floor(byteLen / channels);
+        const frameCount = Math.min(MAX_ADPCM_SAMPLES, Math.floor(byteLen / channels));
         const samples = new Int16Array(frameCount);
         for (let i = 0; i < frameCount; i++) {
           samples[i] = ((bytes[offset + i * channels]! - 128) << 8);
         }
         return { sampleRate, samples };
       }
-      const frameCount = Math.floor(byteLen / (2 * channels));
+      const frameCount = Math.min(MAX_ADPCM_SAMPLES, Math.floor(byteLen / (2 * channels)));
       const samples = new Int16Array(frameCount);
       for (let i = 0; i < frameCount; i++) {
         samples[i] = view.getInt16(offset + i * 2 * channels, true);
@@ -788,7 +871,7 @@ export function parseMidiToBytecode(bytes: Uint8Array, maxNotes = 512): MidiByte
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const format = view.getUint16(8, false);
-  const trackCount = view.getUint16(10, false);
+  const trackCount = Math.min(512, view.getUint16(10, false));
   const division = view.getUint16(12, false) || 480;
   let offset = 14;
   const notes: MidiNoteEventIR[] = [];

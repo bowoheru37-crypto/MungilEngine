@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Android's Network Security Configuration cannot express arbitrary private
-  IPv4 CIDR ranges. The app therefore needs the platform cleartext capability
-  for explicitly opted-in private LM Studio endpoints.
-
-  IMPORTANT: this is a platform-wide permission, not a host allowlist.
-  Active provider code must continue validating HTTP origins before opening
-  connections. Remote providers must remain HTTPS-only; redirects must not
-  be followed for credential-bearing requests.
-  Trust anchors remain at the platform default (system CAs only).
+  HTTPS-first baseline network security policy:
+  - Cleartext HTTP is disabled globally in base-config.
+  - Cleartext is permitted only for local loopback / emulator development hosts.
+  - Remote gateways and remote LLM endpoints must use HTTPS with system CAs.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
 </network-security-config>

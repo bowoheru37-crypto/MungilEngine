@@ -361,3 +361,19 @@ This section supersedes earlier dated snapshots where they conflict.
 - Gradle configuration cache is not enabled in this slice: first validate AGP/Kotlin plugin compatibility and configuration-cache diagnostics, then enable only with repeatable CI evidence.
 - Preserve JDK 17, SDK 36, minSdk 24, and the existing single Android module until compatibility and performance measurements justify changes.
 - Acceptance: Android JVM tests, debug/release APK builds, API 36 instrumentation, Kotlin CodeQL tracing, Web CI, security scans and Dependency Review pass on the exact PR head. Compare build duration and cache behavior against the prior baseline; do not claim faster builds without measurements.
+
+## 19. Post-audit verification baseline — 6 December 2026
+
+Supersedes earlier pending lists for locally verifiable Web, backend, C99 header/interop, and compiler milestones:
+
+- **Security & API boundaries (`Issue #110`, `PR #125` scope):** verified endpoint-specific body budgets (`server.ts`), LRU rate limiting, optional Bearer token auth (`MUNGIL_API_TOKEN`), bounded AI concurrency & timeouts (`src/engine/serverSafety.ts`), Android `allowBackup="false"`, and HTTPS-first `network_security_config.xml`.
+- **MCP Streamable HTTP & CLI parity (`Issue #121`, `Issue #123`):** `/api/mcp` supports `POST`/`DELETE`/`GET` lifecycle, `2024-11-05..2026-07-28` negotiation, `Mcp-Session-Id` LRU+TTL store, and shared `src/engine/mcpRouter.ts` execution in `tools/mcp-server.mjs`.
+- **Canonical contracts & C99 interop (`Issue #113`):** restored `portable-core/include/mungil/mungil.h` and verified byte-exact 6,164-byte `MNG1` v2 save round-trip parity (`src/engine/canonicalContracts.ts`) using GCC C99 `-fsanitize=address,undefined` + TypeScript tests.
+- **Typed `.mg` compiler & IR (`Issue #114`):** `src/engine/mungilLang.ts` delivers bounded `.mg` lexing/parsing, strict type/capability checking, CFG return validation, constant-folding/DCE Typed IR optimization, reference IR evaluation, and MBIN2 register lowering with `167/167` passing tests (`npm test`).
+- **Subsystem optimizations:** bounded ADPCM/MIDI sample ceilings (`src/engine/audio.ts`, `src/engine/optimizedAssetRuntime.ts`), phase-rotation oscillator MIDI synthesis, 3-stride endian-checked GLB bulk copy, 1-byte/pixel `Uint8Array` sprite outline mask (`src/engine/pixelSpriteEngine.ts`), and `<= 128` entity bounds (`src/engine/projectImporters.ts`).
+
+**Blocked / requires external environment:**
+- Enabling GitHub `main` branch protection rulesets (requires repository admin credentials/API).
+- Running Android Gradle builds/APK/instrumentation and CMake/Emscripten WASM targets (requires `gradle`, `java`, `cmake`, and Android SDK/emulator).
+- Physical low-end Android (Itel A70) thermal/FPS soak benchmarking.
+

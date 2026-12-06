@@ -8,7 +8,7 @@ import {
   type ArenaWorld,
 } from '../engine/aiArena';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
-import { liveAssetBridge } from '../engine/liveAssetBridge';
+import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
 import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
 import { FixedStepClock, FramePacingProbe } from '../engine/runtime/core';
@@ -62,15 +62,17 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     heal: false,
   });
   const audioRef = useRef<MungilAudioBus | null>(null);
-  if (!audioRef.current) {
-    audioRef.current = createMungilAudioBus();
-  }
+  const mutedRef = useRef(false);
 
   const [playMode, setPlayMode] = useState<PlayExperienceMode>(
     preferredDimension === '3D' ? 'arena3d' : 'story'
   );
   const [coachDirective, setCoachDirective] = useState<ArenaCoachDirective>('Agresif');
   const [companionOrder, setCompanionOrder] = useState<ArenaCompanionOrder>('Ikut');
+  const coachDirectiveRef = useRef<ArenaCoachDirective>(coachDirective);
+  const companionOrderRef = useRef<ArenaCompanionOrder>(companionOrder);
+  coachDirectiveRef.current = coachDirective;
+  companionOrderRef.current = companionOrder;
   const [isMuted, setIsMuted] = useState(false);
   const [powerMode, setPowerMode] = useState<PowerModeState>('active');
   const arenaRef = useRef<ArenaWorld>(createArenaWorld('coplay', { title: gameTitle, styleId }));
@@ -105,11 +107,13 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     }
   }, [preferredDimension]);
 
-  // Audio lifecycle + battery monitor + visibility suspend/resume
+  // Audio lifecycle (StrictMode-safe) + battery monitor + visibility suspend/resume + live asset audio sync
   useEffect(() => {
-    const bus = audioRef.current;
+    const bus = createMungilAudioBus();
+    audioRef.current = bus;
+    if (mutedRef.current) bus.setMuted(true);
+
     const onVis = () => {
-      if (!bus) return;
       if (document.hidden) bus.suspend();
       else bus.resume();
     };
@@ -119,11 +123,16 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       navigator as unknown as Parameters<BatterySaverUtility['attachBatteryMonitor']>[0],
       document
     );
+    const detachAudioSlots = attachLiveAudioSlots(bus);
 
     return () => {
+      detachAudioSlots();
       detachBattery();
       document.removeEventListener('visibilitychange', onVis);
-      bus?.dispose();
+      bus.dispose();
+      if (audioRef.current === bus) {
+        audioRef.current = null;
+      }
     };
   }, []);
 
@@ -132,43 +141,6 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     powerGovRef.current.setProfile(eco30Fps ? 'battery_saver' : 'auto');
     powerGovRef.current.setActiveFps(eco30Fps ? 30 : 60);
   }, [eco30Fps]);
-
-  // Subscribe to live uploaded audio assets (BGM / SFX in OGG/WEBM/WAV/MP3)
-  useEffect(() => {
-    let active = true;
-    let lastBgmChecksum = '';
-    let lastSfxChecksum = '';
-
-    const syncLiveAudio = async () => {
-      const bus = audioRef.current;
-      if (!bus || !active) return;
-
-      const bgmData = await liveAssetBridge.getSlotBytes('audio_bgm');
-      if (!active) return;
-      const nextBgmChk = bgmData?.binding.checksum ?? '';
-      if (nextBgmChk !== lastBgmChecksum) {
-        lastBgmChecksum = nextBgmChk;
-        await bus.setCustomBgmFromBytes(bgmData ? bgmData.bytes : null, bgmData?.binding.mime);
-      }
-
-      const sfxData = await liveAssetBridge.getSlotBytes('audio_sfx');
-      if (!active) return;
-      const nextSfxChk = sfxData?.binding.checksum ?? '';
-      if (nextSfxChk !== lastSfxChecksum) {
-        lastSfxChecksum = nextSfxChk;
-        await bus.setCustomSfxFromBytes(sfxData ? sfxData.bytes : null, sfxData?.binding.mime);
-      }
-    };
-
-    void syncLiveAudio();
-    const unsub = liveAssetBridge.subscribe(() => {
-      void syncLiveAudio();
-    });
-    return () => {
-      active = false;
-      unsub();
-    };
-  }, []);
 
   // Sync body state attribute for automated verification & clean HUD boundaries
   useEffect(() => {
@@ -188,6 +160,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     if (!bus) return;
     bus.unlock();
     const nextMuted = bus.toggleMuted();
+    mutedRef.current = nextMuted;
     setIsMuted(nextMuted);
     if (!nextMuted) bus.playUi();
   };
@@ -427,8 +400,8 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               audioRef.current?.playHeal();
             }
             stepArenaWorld(arenaRef.current, dtSec, { moveX: input.moveX, moveY: input.moveY }, {
-              coachDirective,
-              companionOrder,
+              coachDirective: coachDirectiveRef.current,
+              companionOrder: companionOrderRef.current,
               speedMul: 1,
             });
           }
@@ -553,7 +526,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           const customHeroImg = liveAssetBridge.getLive2DImage('2d_hero');
           for (const e of sim.enemies) {
             if (e.dead) continue;
-            const customSprite = customEnemyImg && e.kind !== 'sentinel' ? customEnemyImg : customEnemyImg && e.kind === 'sentinel' ? customEnemyImg : null;
+            const customSprite = customEnemyImg;
             const sprite = customSprite ?? (e.kind === 'sentinel' ? bank?.boss : bank?.enemy);
             const size = e.kind === 'sentinel' ? 54 : 42;
             ctx.fillStyle = 'rgba(0,0,0,0.42)';
@@ -563,8 +536,15 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             if (sprite) {
               ctx.save();
               ctx.imageSmoothingEnabled = Boolean(customSprite && customSprite.naturalWidth > 64);
-              if (e.hurtFlash > 0) ctx.filter = 'brightness(2.2)';
+              if (e.hurtFlash > 0 && !eco30Fps) {
+                ctx.filter = 'brightness(2.2)';
+              }
               ctx.drawImage(sprite, e.x - size / 2, e.y - size / 2, size, size);
+              if (e.hurtFlash > 0 && eco30Fps) {
+                ctx.globalAlpha = 0.45;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(e.x - size / 2, e.y - size / 2, size, size);
+              }
               ctx.restore();
             } else {
               ctx.fillStyle = e.hurtFlash > 0 ? '#ffffff' : e.kind === 'sentinel' ? pal[7] : pal[6];
@@ -772,7 +752,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [coachDirective, companionOrder, eco30Fps, playMode, worldRef]);
+  }, [eco30Fps, playMode, worldRef]);
 
   const setTouchPad = (dx: number, dy: number) => {
     powerGovRef.current.recordInteraction(performance.now());
@@ -938,6 +918,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               onPointerDown={() => setTouchPad(0, -1)}
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
+              onPointerCancel={() => setTouchPad(0, 0)}
               className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
             >
               ▲
@@ -949,6 +930,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               onPointerDown={() => setTouchPad(-1, 0)}
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
+              onPointerCancel={() => setTouchPad(0, 0)}
               className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
             >
               ◀
@@ -959,6 +941,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               onPointerDown={() => setTouchPad(0, 1)}
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
+              onPointerCancel={() => setTouchPad(0, 0)}
               className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
             >
               ▼
@@ -969,6 +952,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               onPointerDown={() => setTouchPad(1, 0)}
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
+              onPointerCancel={() => setTouchPad(0, 0)}
               className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
             >
               ▶

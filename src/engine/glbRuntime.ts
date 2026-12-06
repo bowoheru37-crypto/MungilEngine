@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { preflightGltf, type GltfPreflightReport } from './gltfPreflight';
+import { parseSvgDimsAndCheckSafe } from './storage';
 
 export interface StandardizedGlbModel {
   group: THREE.Group;
@@ -165,12 +166,35 @@ export function loadTextureFromImageBytes(
       reject(new Error('NO_DOM_TEXTURE_LOADER'));
       return;
     }
-    const blob = new Blob([new Uint8Array(bytes)], { type: mime || 'image/png' });
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > 16 * 1024 * 1024) {
+      reject(new Error('IMAGE_TEXTURE_SIZE_INVALID'));
+      return;
+    }
+    const cleanMime = (mime || 'image/png').toLowerCase().split(';')[0]!.trim();
+    if (cleanMime === 'image/svg+xml') {
+      let svgText = '';
+      try {
+        svgText = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        reject(new Error('INVALID_SVG_ENCODING'));
+        return;
+      }
+      const check = parseSvgDimsAndCheckSafe(svgText);
+      if (!check.safe) {
+        reject(new Error(check.reason || 'SVG_UNSAFE_CONTENT'));
+        return;
+      }
+    }
+    const blob = new Blob([new Uint8Array(bytes)], { type: cleanMime || 'image/png' });
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       URL.revokeObjectURL(url);
+      if (img.naturalWidth <= 0 || img.naturalHeight <= 0 || img.naturalWidth > 4096 || img.naturalHeight > 4096) {
+        reject(new Error('IMAGE_TEXTURE_DIMENSIONS_OUT_OF_RANGE'));
+        return;
+      }
       const tex = new THREE.Texture(img);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping;

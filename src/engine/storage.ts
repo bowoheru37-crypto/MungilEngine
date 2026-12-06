@@ -119,14 +119,18 @@ export class Mpak7BinaryAssetCache {
     };
   }
 
+  private static normalizeKey(rawKey: string): string {
+    const pathCheck = sanitizeAssetPath(rawKey.replace(/^\/+/, ''));
+    return pathCheck.valid ? pathCheck.normalized : `asset_${computeChecksum(rawKey)}`;
+  }
+
   put(
     rawKey: string,
     kind: Mpak7AssetKind,
     payload: Uint8Array,
     opts: { width?: number; height?: number; pinned?: boolean; declaredSizeBytes?: number } = {}
   ): Mpak7BinaryEntry {
-    const pathCheck = sanitizeAssetPath(rawKey.replace(/^\/+/, ''));
-    const key = pathCheck.valid ? pathCheck.normalized : `asset_${computeChecksum(rawKey)}`;
+    const key = Mpak7BinaryAssetCache.normalizeKey(rawKey);
     const packet = Mpak7BinaryAssetCache.encodePacket(kind, opts.width ?? 64, opts.height ?? 64, payload);
     const sizeBytes = Math.max(packet.byteLength, opts.declaredSizeBytes ?? packet.byteLength);
 
@@ -157,21 +161,23 @@ export class Mpak7BinaryAssetCache {
   }
 
   get(rawKey: string): Mpak7BinaryEntry | null {
-    const entry = this.entries.get(rawKey);
+    const key = Mpak7BinaryAssetCache.normalizeKey(rawKey);
+    const entry = this.entries.get(key);
     if (!entry) return null;
     // Refresh LRU order in Map
-    this.entries.delete(rawKey);
+    this.entries.delete(key);
     this.accessTick += 1;
     entry.lastAccessTick = this.accessTick;
-    this.entries.set(rawKey, entry);
+    this.entries.set(key, entry);
     return entry;
   }
 
-  has(key: string): boolean {
-    return this.entries.has(key);
+  has(rawKey: string): boolean {
+    return this.entries.has(Mpak7BinaryAssetCache.normalizeKey(rawKey));
   }
 
-  delete(key: string): boolean {
+  delete(rawKey: string): boolean {
+    const key = Mpak7BinaryAssetCache.normalizeKey(rawKey);
     const existing = this.entries.get(key);
     if (!existing) return false;
     this.entries.delete(key);
@@ -387,19 +393,38 @@ function readU32Be(bytes: Uint8Array, offset: number): number {
   );
 }
 
-function parseSvgDimsAndCheckSafe(svgText: string): {
+function decodeBasicNumericEntities(text: string): string {
+  return text
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => {
+      const cp = parseInt(hex, 16);
+      return Number.isSafeInteger(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#([0-9]+);?/g, (_, dec: string) => {
+      const cp = parseInt(dec, 10);
+      return Number.isSafeInteger(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    });
+}
+
+export function parseSvgDimsAndCheckSafe(svgText: string): {
   safe: boolean;
   reason?: string;
   width?: number;
   height?: number;
 } {
+  if (typeof svgText !== 'string' || svgText.length > 2 * 1024 * 1024) {
+    return { safe: false, reason: 'SVG_SIZE_OR_TYPE_INVALID' };
+  }
+  const normalizedProbe = decodeBasicNumericEntities(svgText).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
   if (
-    /<script[\s>]/i.test(svgText) ||
-    /<foreignObject[\s>]/i.test(svgText) ||
-    /<(?:iframe|object|embed|applet)[\s>]/i.test(svgText) ||
-    /\bon[a-z]+\s*=/i.test(svgText) ||
-    /(?:javascript|vbscript):/i.test(svgText) ||
-    /data:text\/html/i.test(svgText)
+    /<!(?:DOCTYPE|ENTITY)/i.test(svgText) ||
+    /<script\b/i.test(normalizedProbe) ||
+    /<foreignObject\b/i.test(normalizedProbe) ||
+    /<(?:iframe|object|embed|applet|base|meta|link|form|audio|video)\b/i.test(normalizedProbe) ||
+    /<(?:animate|set)\b[^>]*\battributeName\s*=\s*["']?\s*(?:href|xlink:href|on[a-z]+)/i.test(normalizedProbe) ||
+    /(?:\s|\/)on[a-z]+\s*=/i.test(normalizedProbe) ||
+    /(?:javascript|vbscript|data\s*:\s*text\/html|data\s*:\s*application)/i.test(normalizedProbe) ||
+    /expression\s*\(|@import\b|url\s*\(\s*["']?\s*(?:https?:|\/\/|javascript:|data:text\/html)/i.test(normalizedProbe) ||
+    /<(?:use|image)\b[^>]*(?:href|xlink:href)\s*=\s*["']\s*(?:https?:|\/\/)/i.test(normalizedProbe)
   ) {
     return { safe: false, reason: 'SVG_UNSAFE_CONTENT' };
   }
@@ -1187,11 +1212,17 @@ export function validateSafeArchiveEntries(
  */
 export function sanitizeUntrustedHtml(rawHtml: string): string {
   if (typeof rawHtml !== 'string' || !rawHtml) return '';
-  return rawHtml
-    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
-    .replace(/<(?:iframe|object|embed|applet|base|meta)\b[^>]*?(?:>[\s\S]*?<\/(?:iframe|object|embed|applet|base|meta)>|\/>|>)/gi, '')
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(?:href|src|xlink:href)\s*=\s*["']\s*(?:javascript:|vbscript:|data:text\/html)[^"']*["']/gi, 'href="#"');
+  let clean = rawHtml.slice(0, 256 * 1024);
+  for (let pass = 0; pass < 4; pass++) {
+    const prev = clean;
+    clean = clean
+      .replace(/<(script|style|svg|math|iframe|object|embed|applet|form)\b[\s\S]*?<\/\1>/gi, '')
+      .replace(/<(?:script|style|svg|math|iframe|object|embed|applet|base|meta|link|form)\b[^>]*>/gi, '')
+      .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(?:href|src|xlink:href|action|formaction)\s*=\s*["']\s*(?:javascript:|vbscript:|data:text\/html)[^"']*["']/gi, 'href="#"');
+    if (clean === prev) break;
+  }
+  return clean;
 }
 
 

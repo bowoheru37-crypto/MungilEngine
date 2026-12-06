@@ -49,6 +49,7 @@ import {
   type EngineImportResult,
 } from '../engine/projectImporters';
 import { createProjectDocument } from '../engine/runtime/projectDocument';
+import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import {
   Mpak7BinaryAssetCache,
   buildPlayableHtml5Export,
@@ -98,18 +99,6 @@ const SHAPE_LIST: Array<{ id: CollisionShapeKind; label: string }> = [
   { id: 'circle', label: 'Circle' },
   { id: 'capsule', label: 'Capsule' },
 ];
-
-function triggerBlobDownload(filename: string, data: BlobPart, mime: string) {
-  const blob = new Blob([data], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   entities,

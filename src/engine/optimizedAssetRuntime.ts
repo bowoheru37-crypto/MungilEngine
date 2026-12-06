@@ -4,9 +4,11 @@
  * directly into playable RIFF WAV audio, glTF 2.0 GLB 3D meshes, and live gameplay slots.
  */
 
-import { decodeAdpcmBytecode, type MidiNoteEventIR } from './audio';
+import { decodeAdpcmBytecode, MAX_ADPCM_SAMPLES, type MidiNoteEventIR } from './audio';
 import { liveAssetBridge, type LiveGameplaySlotId } from './liveAssetBridge';
 import { Mpak7BinaryAssetCache, rleDecode, type InspectedAssetMeta } from './storage';
+
+const HOST_LITTLE_ENDIAN = new Uint16Array(new Uint8Array([1, 0]).buffer)[0] === 1;
 
 export interface OptimizedArchivePackItem {
   id: string;
@@ -159,7 +161,8 @@ export function decodeAdpcmMpak7ToWav(packetBytes: Uint8Array): {
   }
 
   const maxSamplesByHeader = approxMinSamples > 0 ? approxMinSamples + 255 : nibbles.byteLength * 2;
-  const sampleCount = Math.min(nibbles.byteLength * 2, maxSamplesByHeader);
+  const sampleCount = Math.min(nibbles.byteLength * 2, maxSamplesByHeader, MAX_ADPCM_SAMPLES);
+  if (sampleCount <= 0) return null;
   const pcm = decodeAdpcmBytecode({
     sampleRate,
     sampleCount,
@@ -186,8 +189,13 @@ export function decodeMidiMpak7ToWav(packetBytes: Uint8Array, maxDurationSec = 6
   const decoded = Mpak7BinaryAssetCache.decodePacket(packetBytes);
   if (!decoded.valid || decoded.payload.byteLength < 4) return null;
 
+  const safeDurationSec = Number.isFinite(maxDurationSec) ? Math.max(0.25, Math.min(30, maxDurationSec)) : 6.4;
   const division = decoded.width > 0 ? decoded.width : 480;
-  const count = Math.min(decoded.height || Math.floor(decoded.payload.byteLength / 4), Math.floor(decoded.payload.byteLength / 4));
+  const count = Math.min(
+    2048,
+    decoded.height || Math.floor(decoded.payload.byteLength / 4),
+    Math.floor(decoded.payload.byteLength / 4)
+  );
   const notes: MidiNoteEventIR[] = [];
   for (let i = 0; i < count; i++) {
     const off = i * 4;
@@ -200,26 +208,52 @@ export function decodeMidiMpak7ToWav(packetBytes: Uint8Array, maxDurationSec = 6
   }
 
   const sampleRate = 11025;
-  const totalSamples = Math.floor(sampleRate * maxDurationSec);
+  const totalSamples = Math.floor(sampleRate * safeDurationSec);
   const mix = new Float32Array(totalSamples);
   const secPerTick = 0.5 / Math.max(24, division); // ~120 BPM baseline
+  const decayStep = Math.exp(-9.5 / sampleRate);
+  const attackInc = 40 / sampleRate;
+  const noteLen = Math.floor(0.28 * sampleRate);
   let curSec = 0;
 
   for (const n of notes) {
     curSec += Math.min(0.45, n.deltaTicks * secPerTick);
-    if (curSec >= maxDurationSec - 0.1) break;
+    if (curSec >= safeDurationSec - 0.1) break;
     const startIdx = Math.floor(curSec * sampleRate);
-    const noteLen = Math.floor(0.28 * sampleRate);
+    const maxK = Math.min(noteLen, totalSamples - startIdx);
+    if (maxK <= 0) continue;
     const freq = 440 * Math.pow(2, (n.note - 69) / 12);
     const amp = (n.velocity / 127) * 0.24;
-    const twoPiF = 2 * Math.PI * freq;
+    const stepAngle = (2 * Math.PI * freq) / sampleRate;
+    const cos1 = Math.cos(stepAngle);
+    const sin1 = Math.sin(stepAngle);
+    const cos2 = Math.cos(stepAngle * 2);
+    const sin2 = Math.sin(stepAngle * 2);
 
-    for (let k = 0; k < noteLen && startIdx + k < totalSamples; k++) {
-      const t = k / sampleRate;
-      const env = Math.exp(-t * 9.5) * Math.min(1, t * 40);
-      // Warm harmonic bell/plucked tone
-      const wave = Math.sin(twoPiF * t) * 0.72 + Math.sin(twoPiF * 2 * t) * 0.22;
+    // Phase-rotation oscillator recurrence avoids 2*noteLen trig calls per note.
+    let s1 = 0;
+    let c1 = 1;
+    let s2 = 0;
+    let c2 = 1;
+    let expEnv = 1;
+    let attackEnv = 0;
+
+    for (let k = 0; k < maxK; k++) {
+      const ramp = attackEnv < 1 ? attackEnv : 1;
+      const env = expEnv * ramp;
+      const wave = s1 * 0.72 + s2 * 0.22;
       mix[startIdx + k] = (mix[startIdx + k] ?? 0) + wave * amp * env;
+
+      const nextS1 = s1 * cos1 + c1 * sin1;
+      c1 = c1 * cos1 - s1 * sin1;
+      s1 = nextS1;
+
+      const nextS2 = s2 * cos2 + c2 * sin2;
+      c2 = c2 * cos2 - s2 * sin2;
+      s2 = nextS2;
+
+      expEnv *= decayStep;
+      attackEnv += attackInc;
     }
   }
 
@@ -255,9 +289,19 @@ export function convertMeshMpak7ToGlb(
 
   const vertexCount = decoded.width;
   const triangleCount = decoded.height;
+  if (
+    !Number.isInteger(vertexCount) ||
+    !Number.isInteger(triangleCount) ||
+    vertexCount < 3 ||
+    triangleCount < 1 ||
+    vertexCount > 200_000 ||
+    triangleCount > 400_000
+  ) {
+    return null;
+  }
   const posByteLen = vertexCount * 3 * 4;
   const idxByteLen = triangleCount * 3 * 4;
-  if (vertexCount < 3 || triangleCount < 1 || posByteLen + idxByteLen > decoded.payload.byteLength) {
+  if (posByteLen + idxByteLen > decoded.payload.byteLength) {
     return null;
   }
 
@@ -270,21 +314,24 @@ export function convertMeshMpak7ToGlb(
   const positions = new Float32Array(vertexCount * 3);
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-  for (let i = 0; i < vertexCount * 3; i++) {
-    const val = payloadView.getFloat32(i * 4, true);
-    const safe = Number.isFinite(val) ? val : 0;
-    positions[i] = safe;
-    const axis = i % 3;
-    if (axis === 0) {
-      if (safe < minX) minX = safe;
-      if (safe > maxX) maxX = safe;
-    } else if (axis === 1) {
-      if (safe < minY) minY = safe;
-      if (safe > maxY) maxY = safe;
-    } else {
-      if (safe < minZ) minZ = safe;
-      if (safe > maxZ) maxZ = safe;
-    }
+  for (let v = 0; v < vertexCount; v++) {
+    const base = v * 3;
+    const byteOff = base * 4;
+    const rawX = payloadView.getFloat32(byteOff, true);
+    const rawY = payloadView.getFloat32(byteOff + 4, true);
+    const rawZ = payloadView.getFloat32(byteOff + 8, true);
+    const sx = Number.isFinite(rawX) ? rawX : 0;
+    const sy = Number.isFinite(rawY) ? rawY : 0;
+    const sz = Number.isFinite(rawZ) ? rawZ : 0;
+    positions[base] = sx;
+    positions[base + 1] = sy;
+    positions[base + 2] = sz;
+    if (sx < minX) minX = sx;
+    if (sx > maxX) maxX = sx;
+    if (sy < minY) minY = sy;
+    if (sy > maxY) maxY = sy;
+    if (sz < minZ) minZ = sz;
+    if (sz > maxZ) maxZ = sz;
   }
 
   const indices = new Uint32Array(triangleCount * 3);
@@ -407,9 +454,15 @@ export function convertMeshMpak7ToGlb(
   view.setUint32(binHdrOff + 4, 0x004e4942, true);
   const binOff = binHdrOff + 8;
 
-  for (let i = 0; i < vertexCount * 3; i++) view.setFloat32(binOff + i * 4, positions[i]!, true);
-  for (let i = 0; i < vertexCount * 3; i++) view.setFloat32(binOff + posByteLen + i * 4, normals[i]!, true);
-  for (let i = 0; i < triangleCount * 3; i++) view.setUint32(binOff + posByteLen + normByteLen + i * 4, indices[i]!, true);
+  if (HOST_LITTLE_ENDIAN) {
+    out.set(new Uint8Array(positions.buffer, positions.byteOffset, positions.byteLength), binOff);
+    out.set(new Uint8Array(normals.buffer, normals.byteOffset, normals.byteLength), binOff + posByteLen);
+    out.set(new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength), binOff + posByteLen + normByteLen);
+  } else {
+    for (let i = 0; i < vertexCount * 3; i++) view.setFloat32(binOff + i * 4, positions[i]!, true);
+    for (let i = 0; i < vertexCount * 3; i++) view.setFloat32(binOff + posByteLen + i * 4, normals[i]!, true);
+    for (let i = 0; i < triangleCount * 3; i++) view.setUint32(binOff + posByteLen + normByteLen + i * 4, indices[i]!, true);
+  }
 
   return { glbBytes: out, vertexCount, triangleCount };
 }
