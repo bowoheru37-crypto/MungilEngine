@@ -1198,7 +1198,7 @@ export function parseMidiToBytecode(bytes: Uint8Array, maxNotes = 512): MidiByte
 
     let pos = offset;
     let runningStatus = 0;
-    while (pos < trackEnd && notes.length < maxNotes) {
+    while (pos < trackEnd && notes.length < noteLimit) {
       let delta = 0;
       for (let k = 0; k < 4 && pos < trackEnd; k++) {
         const b = bytes[pos++]!;
