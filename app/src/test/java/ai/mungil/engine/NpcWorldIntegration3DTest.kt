@@ -16,11 +16,12 @@ class NpcWorldIntegration3DTest {
         assertEquals(NpcWorldCommandKind3D.FLEE, NpcIntentWorldBridge3D.translate(intent(NpcAction3D.FLEE))?.kind)
         assertEquals(NpcWorldCommandKind3D.ATTACK, NpcIntentWorldBridge3D.translate(intent(NpcAction3D.ATTACK, 9))?.kind)
         assertEquals(NpcWorldCommandKind3D.DEFEND, NpcIntentWorldBridge3D.translate(intent(NpcAction3D.DEFEND))?.kind)
+        assertEquals(NpcWorldCommandKind3D.FOLLOW, NpcIntentWorldBridge3D.translate(intent(NpcAction3D.FOLLOW, 0))?.kind)
     }
 
     @Test fun rejectsTargetRequiredActionsWithoutTarget() {
         listOf(
-            NpcAction3D.ATTACK, NpcAction3D.HELP, NpcAction3D.TALK,
+            NpcAction3D.ATTACK, NpcAction3D.HELP, NpcAction3D.FOLLOW, NpcAction3D.TALK,
             NpcAction3D.TRADE, NpcAction3D.INTERACT, NpcAction3D.SCAVENGE,
             NpcAction3D.TRACK, NpcAction3D.STEALTH_APPROACH
         ).forEach { action ->
