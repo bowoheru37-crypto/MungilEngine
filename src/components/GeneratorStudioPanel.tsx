@@ -342,6 +342,12 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     setDirectorStatus('Production brief and recommended GenerationContext applied. Review the settings, then use Forge & Apply to build the local game blueprint.');
   };
 
+  const loadPromptIntoGenerator = (nextPrompt: string, label: string) => {
+    const bounded = nextPrompt.trim().slice(0, 4_000);
+    setPrompt(bounded);
+    setDirectorStatus(label + ' prompt loaded into the Generator Studio prompt editor.');
+  };
+
   const handleSaveDirectorLearning = () => {
     if (!directorResult) return;
     const now = Date.now();
@@ -421,13 +427,18 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <label htmlFor="forge-prompt" className="block text-xs font-semibold text-slate-300 mb-1.5">
               Game / Character Concept Prompt
             </label>
-            <input
+            <textarea
               id="forge-prompt"
-              type="text"
+              rows={5}
+              maxLength={4_000}
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-sm text-white focus:outline-none focus:border-amber-400"
-              placeholder="Describe hero, genre, mood, outfit..."
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                setDirectorResult(null);
+                setDirectorStatus('');
+              }}
+              className="w-full min-h-[112px] resize-y rounded-xl bg-[#080c14] border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+              placeholder="Describe the game, genre, player fantasy, gameplay, visual direction and audio mood..."
             />
           </div>
 
@@ -496,22 +507,53 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                         <div className="text-[11px] font-semibold text-white">{asset.name} <span className="font-normal text-slate-500">· {asset.assetType}</span></div>
                         <p className="text-[11px] text-slate-300 mt-1">{asset.positivePrompt}</p>
                         <p className="text-[10px] text-slate-500 mt-1">Avoid: {asset.negativePrompt} · Export: {asset.exportTarget}</p>
+                        <button
+                          type="button"
+                          onClick={() => loadPromptIntoGenerator(asset.positivePrompt, asset.name)}
+                          className="mt-2 min-h-[32px] px-2.5 rounded-lg border border-cyan-800 text-[10px] font-semibold text-cyan-200"
+                        >
+                          Use prompt in Image Forge
+                        </button>
                       </article>
                     ))}
                   </div>
-                  <div className="mt-2 text-[11px] text-slate-300"><strong>Animation:</strong> {directorResult.visual.animationPrompts.join(' · ')}</div>
-                  <div className="mt-2 text-[11px] text-slate-300"><strong>VFX:</strong> {directorResult.visual.vfxPrompts.join(' · ')}</div>
+                  <div className="mt-3 space-y-2">
+                    <div className="text-[11px] font-semibold text-slate-200">Animation prompts</div>
+                    {directorResult.visual.animationPrompts.map((item, index) => (
+                      <div key={index} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                        <span className="min-w-0 flex-1">{item}</span>
+                        <button type="button" onClick={() => loadPromptIntoGenerator(item, 'Animation')} className="min-h-[30px] px-2 rounded border border-slate-700 text-[10px] text-cyan-200">Load</button>
+                      </div>
+                    ))}
+                    <div className="text-[11px] font-semibold text-slate-200 pt-1">VFX prompts</div>
+                    {directorResult.visual.vfxPrompts.map((item, index) => (
+                      <div key={index} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                        <span className="min-w-0 flex-1">{item}</span>
+                        <button type="button" onClick={() => loadPromptIntoGenerator(item, 'VFX')} className="min-h-[30px] px-2 rounded border border-slate-700 text-[10px] text-cyan-200">Load</button>
+                      </div>
+                    ))}
+                  </div>
                   <div className="mt-2 text-[10px] text-slate-500"><strong>Negative direction:</strong> {directorResult.visual.negativePrompt}</div>
                 </details>
                 <details className="rounded-lg bg-slate-900/70 p-2.5">
                   <summary className="cursor-pointer text-xs font-semibold text-emerald-200">Audio direction · music, ambience, voice and SFX</summary>
                   <div className="space-y-2 mt-2 text-[11px] text-slate-300">
-                    <p><strong>Music:</strong> {directorResult.audio.musicPrompt}</p>
-                    <p><strong>Ambience:</strong> {directorResult.audio.ambiencePrompt}</p>
-                    <p><strong>Voice:</strong> {directorResult.audio.voiceDirection}</p>
-                    <p><strong>Mix:</strong> {directorResult.audio.mixDirection}</p>
+                    {([
+                      { label: 'Music', value: directorResult.audio.musicPrompt },
+                      { label: 'Ambience', value: directorResult.audio.ambiencePrompt },
+                      { label: 'Voice direction', value: directorResult.audio.voiceDirection },
+                      { label: 'Mix direction', value: directorResult.audio.mixDirection },
+                    ]).map((item) => (
+                      <div key={item.label} className="space-y-1">
+                        <p><strong>{item.label}:</strong> {item.value}</p>
+                        <button type="button" onClick={() => loadPromptIntoGenerator(item.value, item.label)} className="min-h-[30px] px-2 rounded border border-slate-700 text-[10px] text-emerald-200">Load prompt</button>
+                      </div>
+                    ))}
                     {directorResult.audio.soundEffects.map((effect) => (
-                      <p key={effect.event}><strong>{effect.event}:</strong> {effect.prompt} <span className="text-slate-500">· {effect.priority}</span></p>
+                      <div key={effect.event} className="space-y-1">
+                        <p><strong>{effect.event}:</strong> {effect.prompt} <span className="text-slate-500">· {effect.priority}</span></p>
+                        <button type="button" onClick={() => loadPromptIntoGenerator(effect.prompt, effect.event + ' SFX')} className="min-h-[30px] px-2 rounded border border-slate-700 text-[10px] text-emerald-200">Load SFX prompt</button>
+                      </div>
                     ))}
                   </div>
                 </details>
