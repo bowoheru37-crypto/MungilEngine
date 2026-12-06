@@ -206,15 +206,46 @@ export function dispatchMcpToolCall(name: string, args: Record<string, unknown> 
   }
 }
 
-export function handleMcpJsonRpc(message: {
-  jsonrpc?: string;
-  id?: string | number | null;
-  method?: string;
-  params?: Record<string, unknown>;
-}): Record<string, unknown> | null {
-  const id = message.id ?? null;
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function jsonRpcError(id: string | number | null, code: number, message: string): Record<string, unknown> {
+  return { jsonrpc: '2.0', id, error: { code, message } };
+}
+
+/**
+ * Validate an untrusted JSON-RPC boundary before dispatching tools.
+ * Notifications are executed without emitting a response, as required by JSON-RPC 2.0.
+ */
+export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | null {
+  if (!isPlainRecord(message)) {
+    return jsonRpcError(null, -32600, 'Invalid Request');
+  }
+
+  const hasId = Object.prototype.hasOwnProperty.call(message, 'id');
+  const rawId = message.id;
+  if (hasId && !(typeof rawId === 'string' || (typeof rawId === 'number' && Number.isSafeInteger(rawId)))) {
+    return jsonRpcError(null, -32600, 'Invalid Request');
+  }
+  const id = hasId ? rawId as string | number : null;
+
+  if (message.jsonrpc !== '2.0' || typeof message.method !== 'string' || !message.method.trim()) {
+    return jsonRpcError(id, -32600, 'Invalid Request');
+  }
+  if (message.params !== undefined && !isPlainRecord(message.params)) {
+    return hasId ? jsonRpcError(id, -32602, 'Invalid params') : null;
+  }
+
+  const params = (message.params ?? {}) as Record<string, unknown>;
+  const respond = (response: Record<string, unknown> | null): Record<string, unknown> | null =>
+    hasId ? response : null;
+
+  if (message.method === 'notifications/initialized') return null;
   if (message.method === 'initialize') {
-    return {
+    return respond({
       jsonrpc: '2.0',
       id,
       result: {
@@ -222,35 +253,40 @@ export function handleMcpJsonRpc(message: {
         capabilities: { tools: {} },
         serverInfo: { name: 'mungil-engine-mcp', version: '7.1.0' },
       },
-    };
+    });
   }
-  if (message.method === 'notifications/initialized') return null;
-  if (message.method === 'ping') return { jsonrpc: '2.0', id, result: {} };
+  if (message.method === 'ping') return respond({ jsonrpc: '2.0', id, result: {} });
   if (message.method === 'tools/list') {
-    return { jsonrpc: '2.0', id, result: { tools: MCP_TOOL_CATALOG } };
+    return respond({ jsonrpc: '2.0', id, result: { tools: MCP_TOOL_CATALOG } });
   }
   if (message.method === 'tools/call') {
+    if (typeof params.name !== 'string' || !params.name.trim()) {
+      return respond(jsonRpcError(id, -32602, 'Invalid params'));
+    }
+    const args = params.arguments === undefined ? {} : params.arguments;
+    if (!isPlainRecord(args)) {
+      return respond(jsonRpcError(id, -32602, 'Invalid params'));
+    }
     try {
-      const params = message.params ?? {};
-      const out = dispatchMcpToolCall(String(params.name ?? ''), (params.arguments as Record<string, unknown>) ?? {});
-      return {
+      const out = dispatchMcpToolCall(params.name, args);
+      return respond({
         jsonrpc: '2.0',
         id,
         result: {
           content: [{ type: 'text', text: JSON.stringify(out) }],
           isError: false,
         },
-      };
+      });
     } catch (err) {
-      return {
+      return respond({
         jsonrpc: '2.0',
         id,
         result: {
           content: [{ type: 'text', text: JSON.stringify({ error: err instanceof Error ? err.message : 'Tool error' }) }],
           isError: true,
         },
-      };
+      });
     }
   }
-  return { jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } };
+  return respond(jsonRpcError(id, -32601, 'Method not found'));
 }
