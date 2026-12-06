@@ -129,6 +129,7 @@ jobs:
 
       - name: Build Android sources for CodeQL tracing
         if: matrix.language == 'java-kotlin'
+        # Force actual Kotlin/Java compilation; cached outputs are invisible to the CodeQL tracer.
         run: gradle --no-daemon --no-build-cache --rerun-tasks --stacktrace clean :app:assembleDebug
 
       - name: Perform CodeQL Analysis
