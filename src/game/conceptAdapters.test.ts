@@ -124,14 +124,14 @@ test('projects P9 analysis into explicit canonical generation targets and module
   const draft = buildConceptGenerationDraft(
     analyzeConceptPrompt('Create a 3D anime humanoid action RPG for Android, offline, 60 fps')
   );
-  const result = toEngineGenerationRequest(draft, 2026, ['game_blueprint', 'humanoid_model', 'glb', 'hud_layout', 'audiovisual'], ['ai', 'mechanics', 'logic', 'process']);
+  const result = toEngineGenerationRequest(draft, 2026, ['game_blueprint', 'humanoid_model', 'glb', 'hud_layout', 'audiovisual'], ['ai', 'mechanics', 'logic', 'process', 'algorithms']);
   assert.equal(result.ok, true);
   if (result.ok) {
     assert.equal(result.value.seed, 2026);
     assert.equal(result.value.sourceChecksum, draft.sourceChecksum);
     assert.equal(result.value.sourcePrompt, draft.sourcePrompt);
     assert.deepEqual(result.value.targets, ['game_blueprint', 'humanoid_model', 'glb', 'hud_layout', 'audiovisual']);
-    assert.deepEqual(result.value.modules, ['ai', 'mechanics', 'logic', 'process']);
+    assert.deepEqual(result.value.modules, ['ai', 'mechanics', 'logic', 'process', 'algorithms']);
     assert.deepEqual(result.value.constraints.platforms, ['android']);
     assert.equal(result.value.constraints.targetFps, 60);
   }
