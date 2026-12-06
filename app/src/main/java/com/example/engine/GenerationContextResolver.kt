@@ -56,15 +56,13 @@ object GenerationContextResolver {
     fun mapArtStyleToPaletteId(
         artStyle: ArtStyle,
         fallback: ArtStyleId = ArtStyleId.PIXEL
-    ): ai.mungil.engine.ArtStyleId {
-        val mapped = artStyle.mappedStyleId ?: when (artStyle) {
+    ): ArtStyleId =
+        artStyle.mappedStyleId ?: when (artStyle) {
             ArtStyle.STYLIZED_PAINTERLY -> ArtStyleId.WATERCOLOR
             ArtStyle.PHOTOREAL_MOBILE -> ArtStyleId.LOWPOLY
             ArtStyle.AUTO -> fallback
             else -> fallback
         }
-        return ai.mungil.engine.ArtStyleId.valueOf(mapped.name)
-    }
 
     fun resolve(
         prompt: String,
@@ -459,7 +457,7 @@ object GenerationContextResolver {
         behavior: BehavioralStyle,
         rng: () -> Float
     ): PaletteBundle {
-        val styleSpec = ArtStyles.getStyleSpec(mapArtStyleToPaletteId(artStyle))
+        val styleSpec = ArtStyles.getStyleSpec(ai.mungil.engine.ArtStyleId.valueOf(mapArtStyleToPaletteId(artStyle).name))
         val skinOptions = listOf("#f8d5b8", "#f1c29b", "#dfaa80", "#c48860")
         val skin = when {
             lower.hasAny("pale", "fair", "cerah", "snow") -> "#fae0cc"
