@@ -196,7 +196,7 @@ test('RUN47 Archive intake guard blocks traversal/zip bombs and OWASP HTML sanit
   assert.ok(clean.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(!/[<>]/.test(clean), 'imported markup must be escaped as inert text');
   assert.ok(!clean.includes('javascript:'));
-  assert.ok(clean.includes('onerror=') === false, 'the active HTML attribute cannot be parsed from escaped text');
+  assert.ok(clean.includes('onerror='), 'attribute text is retained but cannot be parsed as HTML');
 });
 
 test('Compiled public/assets/optimized .mpak7 bundles decode cleanly into valid GLB 2.0 & RIFF WAV PCM', () => {
