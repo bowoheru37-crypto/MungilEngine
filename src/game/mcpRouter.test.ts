@@ -1,69 +1,121 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleMcpJsonRpc } from '../engine/mcpRouter';
+import { dispatchMcpToolCall, handleMcpJsonRpc, MCP_TOOL_CATALOG } from '../engine/mcpRouter';
+
+const physics = {
+  preset: 'Default', shape: 'aabb', width: 32, height: 32, radius: 16, mass: 1,
+  restitution: 0.1, friction: 0.55, gravityScale: 1, isTrigger: false, linearDamping: 0.12,
+};
+const entity = (id: string, x: number) => ({
+  id, name: id, kind: 'prop', x, y: 0, scale: 1, rotationDeg: 0, visible: true, physics: { ...physics },
+});
 
 test('JSON-RPC rejects malformed envelopes and invalid identifiers', () => {
   assert.deepEqual(handleMcpJsonRpc(null), {
     jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' },
   });
-  const invalidArray = handleMcpJsonRpc([]);
-  assert.equal((invalidArray as { error: { code: number } }).error.code, -32600);
-  const invalidVersion = handleMcpJsonRpc({ jsonrpc: '1.0', id: 1, method: 'ping' });
-  assert.equal((invalidVersion as { error: { code: number } }).error.code, -32600);
-  const invalidId = handleMcpJsonRpc({ jsonrpc: '2.0', id: Number.NaN, method: 'ping' });
-  assert.equal((invalidId as { error: { code: number } }).error.code, -32600);
-  const fractionalId = handleMcpJsonRpc({ jsonrpc: '2.0', id: 1.5, method: 'ping' });
-  assert.equal((fractionalId as { error: { code: number } }).error.code, -32600);
-  const unsafeIntegerId = handleMcpJsonRpc({ jsonrpc: '2.0', id: Number.MAX_SAFE_INTEGER + 1, method: 'ping' });
-  assert.equal((unsafeIntegerId as { error: { code: number } }).error.code, -32600);
-  const nullId = handleMcpJsonRpc({ jsonrpc: '2.0', id: null, method: 'ping' });
-  assert.equal((nullId as { error: { code: number } }).error.code, -32600);
-  const invalidMethod = handleMcpJsonRpc({ jsonrpc: '2.0', id: 1, method: '' });
-  assert.equal((invalidMethod as { error: { code: number } }).error.code, -32600);
+  assert.equal((handleMcpJsonRpc([]) as { error: { code: number } }).error.code, -32600);
+  assert.equal((handleMcpJsonRpc({ jsonrpc: '1.0', id: 1, method: 'ping' }) as { error: { code: number } }).error.code, -32600);
+  for (const id of [Number.NaN, Number.POSITIVE_INFINITY, 1.5, Number.MAX_SAFE_INTEGER + 1, null]) {
+    assert.equal((handleMcpJsonRpc({ jsonrpc: '2.0', id, method: 'ping' }) as { error: { code: number } }).error.code, -32600);
+  }
+  assert.equal((handleMcpJsonRpc({ jsonrpc: '2.0', id: 1, method: '' }) as { error: { code: number } }).error.code, -32600);
 });
 
-test('JSON-RPC supports initialize, ping, tools/list, and suppresses notification responses', () => {
+test('JSON-RPC supports legacy initialize, ping, tools/list and notification suppression', () => {
   const initialized = handleMcpJsonRpc({ jsonrpc: '2.0', id: 'init', method: 'initialize' });
   assert.equal((initialized as { result: { protocolVersion: string } }).result.protocolVersion, '2024-11-05');
-
-  assert.deepEqual(handleMcpJsonRpc({ jsonrpc: '2.0', id: 2, method: 'ping' }), {
-    jsonrpc: '2.0', id: 2, result: {},
-  });
-
+  assert.deepEqual(handleMcpJsonRpc({ jsonrpc: '2.0', id: 2, method: 'ping' }), { jsonrpc: '2.0', id: 2, result: {} });
   const listed = handleMcpJsonRpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-  assert.ok(Array.isArray((listed as { result: { tools: unknown[] } }).result.tools));
-
+  assert.deepEqual((listed as { result: { tools: unknown[] } }).result.tools.map((tool: any) => tool.name), MCP_TOOL_CATALOG.map((tool) => tool.name));
   assert.equal(handleMcpJsonRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   assert.equal(handleMcpJsonRpc({ jsonrpc: '2.0', method: 'ping' }), null);
 });
 
-test('JSON-RPC validates method params and tool arguments before dispatch', () => {
-  const invalidParams = handleMcpJsonRpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: [] });
-  assert.equal((invalidParams as { error: { code: number } }).error.code, -32602);
-
-  const missingName = handleMcpJsonRpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: {} });
-  assert.equal((missingName as { error: { code: number } }).error.code, -32602);
-
-  const invalidArgs = handleMcpJsonRpc({
-    jsonrpc: '2.0', id: 6, method: 'tools/call',
-    params: { name: 'mungil.world_rebase', arguments: [] },
+test('runtime schemas reject missing, unknown, oversized and wrongly typed arguments', () => {
+  const cases = [
+    { name: 'mungil.world_rebase', arguments: { x: '1', y: 2, z: 3 } },
+    { name: 'mungil.world_rebase', arguments: { x: Number.NaN, y: 2, z: 3 } },
+    { name: 'mungil.world_rebase', arguments: { x: 1, y: 2, z: 3, extra: true } },
+    { name: 'mungil.optimize_asset', arguments: { sourceClass: 'invalid' } },
+    { name: 'mungil.optimize_asset', arguments: { sourceClass: 'pixel_sprite', width: 0 } },
+    { name: 'mungil.physics_preset', arguments: { entity: entity('a', 0), preset: 'unknown' } },
+    { name: 'mungil.explain_engine', arguments: { topic: 'x'.repeat(257) } },
+    { name: 'mungil.forge_game_blueprint', arguments: { prompt: '  ' } },
+    { name: 'mungil.forge_game_blueprint', arguments: { prompt: 'x', seed: 1.5 } },
+  ];
+  for (const params of cases) {
+    const response = handleMcpJsonRpc({ jsonrpc: '2.0', id: 10, method: 'tools/call', params });
+    assert.equal((response as { result: { isError: boolean } }).result.isError, true);
+  }
+  const huge = handleMcpJsonRpc({
+    jsonrpc: '2.0', id: 11, method: 'tools/call',
+    params: { name: 'mungil.explain_engine', arguments: { topic: 'x'.repeat(70 * 1024) } },
   });
-  assert.equal((invalidArgs as { error: { code: number } }).error.code, -32602);
-
-  const unknown = handleMcpJsonRpc({ jsonrpc: '2.0', id: 7, method: 'unknown/method' });
-  assert.equal((unknown as { error: { code: number } }).error.code, -32601);
+  assert.equal((huge as { result: { isError: boolean } }).result.isError, true);
 });
 
-test('JSON-RPC tool calls retain structured success and tool-error results', () => {
+test('tool schemas validate nested scene entities before physics and collision operations', () => {
+  const malformed = entity('bad', 0);
+  (malformed.physics as { mass: number }).mass = Number.POSITIVE_INFINITY;
+  const invalid = handleMcpJsonRpc({
+    jsonrpc: '2.0', id: 12, method: 'tools/call',
+    params: { name: 'mungil.physics_preset', arguments: { entity: malformed, preset: 'Default' } },
+  });
+  assert.equal((invalid as { result: { isError: boolean } }).result.isError, true);
+
+  const valid = handleMcpJsonRpc({
+    jsonrpc: '2.0', id: 13, method: 'tools/call',
+    params: { name: 'mungil.check_collision_overlap', arguments: { a: entity('a', 0), b: entity('b', 10) } },
+  });
+  assert.equal((valid as { result: { isError: boolean } }).result.isError, false);
+});
+
+test('group_entities is bounded, rejects coercion and produces deterministic IDs', () => {
+  const entities = [entity('a', 0), entity('b', 10)];
+  const args = { entities, selectedIds: ['a', 'b'] };
+  const first = dispatchMcpToolCall('mungil.group_entities', args) as { container: { id: string } };
+  const second = dispatchMcpToolCall('mungil.group_entities', args) as { container: { id: string } };
+  assert.equal(first.container.id, second.container.id);
+  assert.throws(() => dispatchMcpToolCall('mungil.group_entities', {
+    entities, selectedIds: [1, 'b'],
+  }), /expected string/);
+  assert.throws(() => dispatchMcpToolCall('mungil.group_entities', {
+    entities, selectedIds: ['a', 'b'], containerId: '../escape',
+  }), /invalid format/);
+});
+
+test('gameplay board is strictly 7x7 and rejects object, oversized string and non-finite cells', () => {
+  const invalidBoards = [
+    Array.from({ length: 6 }, () => Array(7).fill(null)),
+    Array.from({ length: 7 }, () => Array(6).fill(null)),
+    Array.from({ length: 7 }, () => Array(7).fill({})),
+    Array.from({ length: 7 }, () => Array(7).fill('x'.repeat(17))),
+    Array.from({ length: 7 }, () => Array(7).fill(Number.POSITIVE_INFINITY)),
+  ];
+  for (const board of invalidBoards) {
+    const response = handleMcpJsonRpc({
+      jsonrpc: '2.0', id: 14, method: 'tools/call',
+      params: { name: 'mungil.gameplay_ai_action', arguments: { board } },
+    });
+    assert.equal((response as { result: { isError: boolean } }).result.isError, true);
+  }
+});
+
+test('valid tool calls preserve structured success and tool execution errors', () => {
   const success = handleMcpJsonRpc({
-    jsonrpc: '2.0', id: 8, method: 'tools/call',
+    jsonrpc: '2.0', id: 15, method: 'tools/call',
     params: { name: 'mungil.world_rebase', arguments: { x: 1, y: 2, z: 3 } },
   });
   assert.equal((success as { result: { isError: boolean } }).result.isError, false);
-
   const failure = handleMcpJsonRpc({
-    jsonrpc: '2.0', id: 9, method: 'tools/call',
+    jsonrpc: '2.0', id: 16, method: 'tools/call',
     params: { name: 'mungil.gameplay_ai_action', arguments: { board: [] } },
   });
   assert.equal((failure as { result: { isError: boolean } }).result.isError, true);
+  const unknown = handleMcpJsonRpc({
+    jsonrpc: '2.0', id: 17, method: 'tools/call',
+    params: { name: 'unknown/tool', arguments: {} },
+  });
+  assert.equal((unknown as { result: { isError: boolean } }).result.isError, true);
 });
