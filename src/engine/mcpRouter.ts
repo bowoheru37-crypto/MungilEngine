@@ -156,9 +156,40 @@ function validateAgainstSchema(value: unknown, schema: Record<string, unknown>, 
   if (Array.isArray(schema.enum) && !schema.enum.some((entry) => entry === value)) return path + ': unsupported value';
   return null;
 }
+function isBoundedJsonData(value: unknown, depth = 0, ancestors = new Set<object>(), budget = { nodes: 0 }): boolean {
+  budget.nodes += 1;
+  if (budget.nodes > 20000 || depth > MAX_SCHEMA_DEPTH) return false;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value !== 'object') return false;
+  if (ancestors.has(value)) return false;
+  ancestors.add(value);
+  let valid = true;
+  if (Array.isArray(value)) {
+    if (value.length > 10000) valid = false;
+    const keys = Reflect.ownKeys(value);
+    if (keys.some((key) => key !== 'length' && (typeof key !== 'string' || !/^(0|[1-9][0-9]*)$/.test(key)))) valid = false;
+    for (let i = 0; valid && i < value.length; i += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(i));
+      if (!descriptor || !('value' in descriptor) || !isBoundedJsonData(descriptor.value, depth + 1, ancestors, budget)) valid = false;
+    }
+  } else if (isPlainRecord(value) && hasOnlyDataProperties(value)) {
+    const keys = Object.keys(value);
+    if (keys.length > 256) valid = false;
+    for (const key of keys) {
+      if (!isBoundedJsonData(value[key], depth + 1, ancestors, budget)) { valid = false; break; }
+    }
+  } else {
+    valid = false;
+  }
+  ancestors.delete(value);
+  return valid;
+}
+
 function validateToolArguments(name: string, args: Record<string, unknown>): string | null {
   const tool = MCP_TOOL_CATALOG.find((entry) => entry.name === name);
   if (!tool) return 'Unknown tool';
+  if (!isBoundedJsonData(args)) return 'Arguments must contain only bounded, finite JSON data';
   let encoded: string;
   try { encoded = JSON.stringify(args); } catch { return 'Arguments must be JSON-serializable'; }
   if (typeof encoded !== 'string' || new TextEncoder().encode(encoded).byteLength > MAX_TOOL_ARGUMENT_BYTES) return 'Arguments exceed the 64 KiB limit';
