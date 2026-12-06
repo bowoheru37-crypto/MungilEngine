@@ -23,7 +23,7 @@ data class NpcWorldCommand3D(
 ) {
     private fun requiresTarget(): Boolean = when (kind) {
         NpcWorldCommandKind3D.ATTACK, NpcWorldCommandKind3D.HELP,
-        NpcWorldCommandKind3D.TALK, NpcWorldCommandKind3D.TRADE,
+        NpcWorldCommandKind3D.FOLLOW, NpcWorldCommandKind3D.TALK, NpcWorldCommandKind3D.TRADE,
         NpcWorldCommandKind3D.INTERACT, NpcWorldCommandKind3D.SCAVENGE,
         NpcWorldCommandKind3D.TRACK, NpcWorldCommandKind3D.STEALTH_APPROACH -> true
         else -> false
