@@ -165,7 +165,7 @@ A filename or class name alone does not prove a complete feature.
 
 ## 5. Bug and vulnerability tracker protocol
 
-GitHub Issues is the source of truth; do not maintain a stale parallel list. No open issues were returned during the 6 December audit. Create one issue per independently actionable defect and link it to a roadmap gate.
+GitHub Issues is the source of truth; do not maintain a stale parallel list. At the 6 December follow-up, issue #106 tracks quality governance and issue #110 tracks backend exposure, abuse controls and Android cleartext policy. PR #111 has merged; PR #112 carries the next VM/compiler hardening slice. Keep GitHub Issues as the live source of truth and create one issue per independently actionable defect.
 
 Required issue fields: ID and affected commit/version; severity S0 Critical/S1 High/S2 Medium/S3 Low/S4 Informational; category; affected platform/device/browser; reproducibility; minimal reproduction; expected/actual behavior; sanitized logs; root cause; impact/exploitability; fix PR; regression test; verification evidence; backport requirement.
 
@@ -231,4 +231,4 @@ Record actual before/after values per commit, device and scenario; never insert 
 - [ ] Keep shader IR, asset containers, save formats, WASM modules and gameplay bytecode distinct.
 - [ ] No native code/JIT execution without a dedicated threat model and W^X/code-signing review.
 
-The current bytecode and assembly implementation inventory and proposed source-language design are documented in `MUNGIL_LANGUAGE_BYTECODE_SPEC.md`.
+The current bytecode and assembly implementation inventory, reserved-bit validation rules, legacy compiler hardening and proposed source-language design are documented in `MUNGIL_LANGUAGE_BYTECODE_SPEC.md`.

@@ -2,7 +2,7 @@
 
 **Status:** current implementation inventory + staged design specification. Proposed features are explicitly marked; this document does not claim a complete high-level language or native compiler exists.
 
-**Repository baseline:** `29bbce7b004c024a8c3011e94943a27a79563522` plus the bytecode-hardening changes in the associated implementation PR.
+**Repository baseline:** `72cab9f70d66b066fbf00ffc46623e8f1c25554e` (PR #111 merged); follow-up hardening is tracked in PR #112.
 
 ## 1. Architectural decision
 
@@ -41,6 +41,19 @@ The C99 portable core and its WebAssembly bridge are separate simulation/runtime
 - MNG1 is the portable save format, not bytecode.
 - CRC32/FNV-1a detect accidental corruption; they do not authenticate an untrusted publisher. Use signatures or authenticated hashes where provenance/authenticity is required.
 - Native machine-code generation, JIT, a complete typed source language, a compiler IR and cross-backend differential conformance are not verified as implemented.
+
+## 2.1 Additional hardening after PR #111
+
+The follow-up hardening slice adds the following safeguards while preserving valid legacy instruction encodings:
+
+- The register VM verifier rejects non-zero reserved operand bits for NOP, HALT, MOV, SINQ, ROTY, LOADM, STOREM, JMP and EMIT.
+- The register VM normalizes non-finite step budgets to a finite default and caps finite budgets at 4,096 steps.
+- The register VM safely blocks non-Uint32Array runtime inputs rather than dereferencing untrusted values.
+- The legacy 16-bit compiler enforces exact operand arity, strict decimal 12-bit operands and zero-operand NOP/END/HALT forms.
+- The legacy compiler returns no instruction stream if any source line is invalid; it no longer exposes a partial program after a compile error.
+- Regression tests cover malformed reserved bits, non-finite gas budgets, invalid runtime input, malformed legacy operands and valid legacy compatibility.
+
+These checks are a hardening increment, not a complete typed language, CFG proof, native compiler or JIT.
 
 ## 3. Current MBIN2 v2 wire layout
 
