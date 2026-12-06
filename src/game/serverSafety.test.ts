@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   boundedString,
+  extractBearerToken,
   buildApiSecurityHeaders,
   clampFiniteNumber,
   MAX_GENERATION_PROMPT_CHARS,
@@ -21,6 +22,7 @@ import {
   validateGenerationPrompt,
   validateGuideQuestion,
   validateImageEditOp,
+  verifyApiBearerToken,
 } from '../engine/serverSafety';
 
 test('API body budgets are explicit and ordered by route cost', () => {
@@ -169,4 +171,15 @@ test('production API authentication fails closed unless a strong token is config
   assert.equal(isProductionApiTokenConfigured('x'.repeat(513), 'production'), false);
   assert.equal(isProductionApiTokenConfigured(undefined, 'development'), true);
   assert.equal(isProductionApiTokenConfigured(undefined, 'test'), true);
+});
+
+test('Bearer token parsing is byte-bounded and verification uses exact token bytes', () => {
+  const token = 'a'.repeat(32);
+  assert.equal(extractBearerToken('Bearer ' + token), token);
+  assert.equal(extractBearerToken('Basic ' + token), null);
+  assert.equal(extractBearerToken('Bearer ' + '😀'.repeat(129)), null);
+  assert.equal(verifyApiBearerToken('Bearer ' + token, token), true);
+  assert.equal(verifyApiBearerToken('Bearer ' + token, token + 'x'), false);
+  assert.equal(verifyApiBearerToken('Bearer wrong', token), false);
+  assert.equal(verifyApiBearerToken(undefined, undefined), true);
 });
