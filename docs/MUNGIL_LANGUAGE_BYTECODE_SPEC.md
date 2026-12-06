@@ -104,7 +104,7 @@ The assembler must:
 5. Reject unknown mnemonics and malformed registers/immediates.
 6. Reject RAM slots outside M0–M63 during compilation, not only during VM verification.
 7. Reject programs over 512 instructions without truncating.
-8. Never produce a runnable binary when compilation has errors.
+8. Never expose a partial instruction stream or runnable binary when compilation has errors.
 9. Validate jump targets against the final instruction stream.
 10. Preserve deterministic output for identical source and compiler version.
 
