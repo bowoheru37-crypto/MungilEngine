@@ -85,3 +85,14 @@ test('does not interpret frame-rate notation as a shooter genre', () => {
   assert.equal(result.constraints.targetFps, 60);
   assert.equal(result.signals.genre.some((signal) => signal.id === 'shooter'), false);
 });
+
+
+test('prompt limits count Unicode code points without splitting surrogate pairs', () => {
+  const raw = '😀'.repeat(MAX_CONCEPT_PROMPT_LENGTH + 1);
+  const result = analyzeConceptPrompt(raw);
+  assert.equal(result.sourceTruncated, true);
+  assert.equal(Array.from(result.sourcePrompt).length, MAX_CONCEPT_PROMPT_LENGTH);
+  assert.equal(Array.from(result.normalizedPrompt).length, MAX_CONCEPT_PROMPT_LENGTH);
+  assert.equal(result.sourcePrompt.includes('\uFFFD'), false);
+  assert.equal(result.normalizedPrompt.includes('\uFFFD'), false);
+});
