@@ -88,6 +88,10 @@ export function compileWatInWorker(
       finish(new Error('WAT_WORKER_RUNTIME_ERROR'));
     };
     worker.onmessageerror = () => finish(new Error('WAT_WORKER_MESSAGE_ERROR'));
-    worker.postMessage({ source });
+    try {
+      worker.postMessage({ source });
+    } catch {
+      finish(new Error('WAT_WORKER_POST_MESSAGE_FAILED'));
+    }
   });
 }

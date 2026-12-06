@@ -39,7 +39,12 @@ test('WABT compiles WAT to a valid WebAssembly module without instantiating it',
   }
 });
 
-test('WABT reports malformed WebAssembly text instead of returning a binary', async () => {
+test('WABT semantic validation rejects a type-invalid module', async () => {
   const wabt = await wabtFactory();
-  assert.throws(() => wabt.parseWat('broken.wat', '(module (func (i32.add)))'));
+  const parsed = wabt.parseWat('invalid-type.wat', '(module (func (result i32) f32.const 1))');
+  try {
+    assert.throws(() => parsed.validate());
+  } finally {
+    parsed.destroy();
+  }
 });

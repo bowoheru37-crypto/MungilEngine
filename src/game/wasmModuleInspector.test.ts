@@ -25,7 +25,7 @@ test('WASM section inspector reports standard and custom section boundaries', ()
 
 test('WASM section inspector rejects invalid headers and unsupported versions', () => {
   assert.throws(() => inspectWasmSections(new Uint8Array([0, 1, 2])), /WASM_HEADER_TRUNCATED/);
-  assert.throws(() => inspectWasmSections(moduleBytes(0x00, 0x00, 0x00, 0x00)), /WASM_MAGIC_INVALID/);
+  assert.throws(() => inspectWasmSections(new Uint8Array([0xff, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])), /WASM_MAGIC_INVALID/);
   assert.throws(() => inspectWasmSections(new Uint8Array([...HEADER.slice(0, 4), 2, 0, 0, 0])), /WASM_VERSION_UNSUPPORTED/);
 });
 

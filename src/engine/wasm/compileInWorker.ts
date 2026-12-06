@@ -73,6 +73,10 @@ export function compileWasmInWorker(
     worker.onmessageerror = () => finish(new Error('WASM_WORKER_MESSAGE_ERROR'));
 
     const copy = bytes.slice();
-    worker.postMessage({ buffer: copy.buffer }, [copy.buffer]);
+    try {
+      worker.postMessage({ buffer: copy.buffer }, [copy.buffer]);
+    } catch {
+      finish(new Error('WASM_WORKER_POST_MESSAGE_FAILED'));
+    }
   });
 }
