@@ -110,7 +110,7 @@ export interface CreateAppOptions { serveFrontend?: boolean; }
 const PLATFORM_ALLOWED_ORIGINS = buildDeploymentOriginAllowList([
   process.env.PUBLIC_APP_ORIGIN,
   process.env.VERCEL_URL,
-  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : undefined,
 ]);
 
 export async function createApp(options: CreateAppOptions = {}): Promise<express.Express> {
