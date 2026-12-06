@@ -89,3 +89,47 @@ Do not delete an open PR head or base branch, even if a related commit has reach
 | P9 and PR #133 | Explicit prompt-to-generation adapters; safe ZIP Asset Workshop and on-demand 3D preview merged |
 
 Historical run numbers are retained as provenance, not as separate current roadmaps.
+
+
+## 6. Repository audit addendum — 7 December 2026 (Asia/Jakarta)
+
+**Verified main HEAD:** `3581f5dd6c8bbd7e5bf1aa6c8d4e452cd3c2386b` (merge of PR #141).  
+**Latest exact-main CI observed:** Mungil Web & TypeScript CI — success; MUNGIL Android CI — success.
+
+### Merged since the older baseline
+
+- PR #139: Game/Assets Library dashboard and Web Binary/WASM inspection UI.
+- PR #140: bounded Web Binary pattern search using strict hex parsing and linear-time KMP.
+- PR #141: fail-closed backend token policy, bounded request/rate/concurrency controls, inert imported HTML handling, bounded analysis inputs and WebAssembly validation-only inspection.
+- PR #142: local project deletion and transactional selected-asset deletion.
+
+These implementations are part of main and must be extended rather than recreated.
+
+### Live open pull-request inventory
+
+| PR | Scope | Audit disposition |
+|---:|---|---|
+| #143 | Meta/Muse Wonder prompt director and provider routing | Open; verify latest exact-head CI, backend route coverage and provider execution claims before merge |
+| #138 | Backend security hardening | Open; overlaps security work merged in #141; contains reported CodeQL high-severity findings on its own head. Do not merge without alert-by-alert review and comparison against main |
+| #137 | Cross-engine project and ISO analyzer | Draft; stacked on the Asset Workshop branch. Retarget/rebase only after preserving dependency history |
+| #131 | Canonical prompt-to-generation contracts | Draft; partial contract foundation, not end-to-end generation |
+| #130 | Fail-closed API authentication | Open; security scope overlaps newer merged mainline hardening; reconcile before closing or merging |
+| #129 | Unicode prompt bounds | Open; inspect whether the fix is already present in main before deciding disposition |
+| #128 | Audio/bytecode parser bounds | Open; inspect current main for equivalent fixes and require exact-head CI |
+| #127 | Vercel backend/provider configuration | Open; verify route/configuration overlap with #143 before merge |
+| #126 | Pre-parse concurrency guards | Open; compare against controls merged in #141; process-local controls do not establish distributed quotas |
+
+### Verified implementation boundaries
+
+- `src/engine/mcpRouter.ts` on main already validates tool arguments against the advertised schemas, rejects non-finite numeric values, checks bounded JSON data and enforces output limits. Issue #123 therefore requires a remaining-gap audit and status reconciliation, not a duplicate schema validator.
+- `src/engine/mungilLang.ts` already contains a bounded lexer/parser, typed AST foundation, capability checks, deterministic Typed IR, constant folding/DCE, a reference evaluator and MBIN2 lowering. The language remains partial; module imports/name resolution, broader types, stronger control-flow/resource proofs, fuzzing and a WebAssembly backend remain follow-up work.
+- `src/engine/serverSafety.ts` and `server.ts` contain server-side token validation, bounded body sizes, concurrency gates, rate-limit stores and timeout/resource controls. Their process-local scope is not distributed abuse protection.
+- `src/engine/generationContracts.ts` was not found at the expected path on main during this audit; PR #131 must be inspected by its branch path and compared with the current source tree before it is treated as merged or canonical.
+
+### Remaining blockers and verification
+
+- No change was made to main branch protection.
+- Main Web/TypeScript and Android CI passed on the exact main HEAD above. This does not establish physical Android performance, browser/WebView acceptance, distributed quota enforcement or live Meta provider inference.
+- PR #143 has a Vercel deployment-quota failure recorded in its discussion; a later Vercel bot update reported preview deployments ready, but that is not proof of all API routes or live provider inference.
+- Security alert annotations for PR #138 were not independently available in this audit. Keep the alert-level review as a release gate.
+- Do not merge, close, or delete branches solely because their scope appears similar. Compare exact diffs and dependency ancestry first.
