@@ -8,7 +8,7 @@
     "build": "vite build",
     "start": "node server.ts",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/game/zipArchive.test.ts src/game/engine.test.ts src/game/sandbox.test.ts src/game/scalerPower.test.ts src/game/referencesAndImporters.test.ts src/game/researchOptimizations.test.ts src/game/coreHardening.test.ts src/game/universalMovementSystem.test.ts src/game/gameplayMovementBridge.test.ts src/game/enemyAiSystem.test.ts src/game/enemyAiGameplay.test.ts src/game/objToGlb.test.ts src/game/humanoidGenerator.test.ts src/game/navigation3d.test.ts src/game/crowdAvoidance3d.test.ts src/game/conceptIntelligence.test.ts src/game/conceptAdapters.test.ts src/game/serverSafety.test.ts src/game/mcpRouter.test.ts src/game/mcpHttpSecurity.test.ts src/game/mungilLang.test.ts src/game/contractsAndMcpStdio.test.ts src/game/generatorQaAndConformance.test.ts src/game/conceptDiversificationAndScaler.test.ts src/game/wasmModuleInspector.test.ts src/game/wasmWatCompiler.test.ts src/game/boundedRateLimitStore.test.ts",
+    "test": "tsx --test src/game/binarySearch.test.ts src/game/zipArchive.test.ts src/game/engine.test.ts src/game/sandbox.test.ts src/game/scalerPower.test.ts src/game/referencesAndImporters.test.ts src/game/researchOptimizations.test.ts src/game/coreHardening.test.ts src/game/universalMovementSystem.test.ts src/game/gameplayMovementBridge.test.ts src/game/enemyAiSystem.test.ts src/game/enemyAiGameplay.test.ts src/game/objToGlb.test.ts src/game/humanoidGenerator.test.ts src/game/navigation3d.test.ts src/game/crowdAvoidance3d.test.ts src/game/conceptIntelligence.test.ts src/game/conceptAdapters.test.ts src/game/serverSafety.test.ts src/game/mcpRouter.test.ts src/game/mcpHttpSecurity.test.ts src/game/mungilLang.test.ts src/game/contractsAndMcpStdio.test.ts src/game/generatorQaAndConformance.test.ts src/game/conceptDiversificationAndScaler.test.ts src/game/wasmModuleInspector.test.ts src/game/wasmWatCompiler.test.ts src/game/boundedRateLimitStore.test.ts",
     "assets:optimize": "node scripts/asset-pipeline.mjs --verify --out public/assets/optimized",
     "assets:import-kaykit": "python3 scripts/import_kaykit_animations.py"
   },
@@ -19,14 +19,14 @@
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
-    "express-rate-limit": "8.7.5",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "three": "^0.187.0",
     "vite": "^8.3.0",
-    "wabt": "1.0.39"
+    "wabt": "1.0.39",
+    "express-rate-limit": "8.7.5"
   },
   "devDependencies": {
     "gltf-validator": "2.0.0-dev.3.10",
