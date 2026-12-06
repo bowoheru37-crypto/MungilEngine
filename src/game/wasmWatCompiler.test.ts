@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import wabtFactory from 'wabt';
 import { MAX_WAT_SOURCE_CHARS, validateWatSource } from '../engine/wasm/compilerLimits';
+import { inspectWasmImportsExports } from '../engine/wasm/moduleInspector';
 
 const VALID_WAT = `(module
   (func $add (param $a i32) (param $b i32) (result i32)
@@ -36,8 +37,7 @@ test('WABT compiles WAT to a valid WebAssembly module without instantiating it',
     const wasmBytes = new Uint8Array(output.buffer.byteLength);
     wasmBytes.set(output.buffer);
     assert.equal(WebAssembly.validate(wasmBytes.buffer), true);
-    const module = await WebAssembly.compile(wasmBytes.buffer);
-    assert.deepEqual(WebAssembly.Module.exports(module).map((item) => item.name), ['add']);
+    assert.deepEqual(inspectWasmImportsExports(wasmBytes).exports, ['add (function)']);
   } finally {
     parsed.destroy();
   }
