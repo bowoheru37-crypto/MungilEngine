@@ -6,6 +6,7 @@ import {
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
   trimOldestEntriesBeforeInsert,
+  validateGenerationPrompt,
 } from '../engine/serverSafety';
 
 test('generation prompt cap is explicit and stable', () => {
@@ -49,4 +50,26 @@ test('boundedString handles non-strings, whitespace and Unicode code points', ()
   assert.equal(boundedString('A😀BC', 'fallback', 2), 'A😀');
   assert.equal(boundedString('hello', 'fallback', 0), '');
   assert.throws(() => boundedString('hello', 'fallback', -1), RangeError);
+});
+
+test('generation prompt validator rejects missing and whitespace-only values', () => {
+  assert.deepEqual(validateGenerationPrompt(undefined), {
+    ok: false,
+    status: 400,
+    error: 'Prompt is required.',
+  });
+  assert.equal(validateGenerationPrompt('   ').ok, false);
+});
+
+test('generation prompt validator accepts the exact code-point limit without truncation', () => {
+  const prompt = '😀'.repeat(MAX_GENERATION_PROMPT_CHARS);
+  const result = validateGenerationPrompt(prompt);
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.prompt, prompt);
+});
+
+test('generation prompt validator rejects input beyond the code-point limit', () => {
+  const result = validateGenerationPrompt('x'.repeat(MAX_GENERATION_PROMPT_CHARS + 1));
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.status, 413);
 });
