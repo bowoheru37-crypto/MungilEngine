@@ -67,3 +67,23 @@ npm run build
 \`\`\`
 
 The prompt-director regression suite is \`src/game/promptDirector.test.ts\`. A successful local schema test does not verify live API credentials or provider availability. A live integration check requires a valid server-side \`MODEL_API_KEY\`.
+
+
+## Multi-provider capability registry
+
+The server-side registry exposes provider configuration and task capabilities through `GET /api/ai/providers` (optional `?task=` filter). It reports only whether server-side environment variables are present; it never returns key values and does not claim that an upstream quota is available.
+
+Supported task categories currently registered:
+
+- Text and coding: Gemini, Groq, OpenRouter, Meta; Cloudflare Workers AI where a compatible model is enabled.
+- Vision: Gemini, Cloudflare Workers AI, and compatible OpenRouter models.
+- Image generation: Cloudflare Workers AI.
+- Speech-to-text: Gemini, Groq and Cloudflare Workers AI.
+- Text-to-speech: Gemini, Groq and Cloudflare Workers AI.
+- Realtime audio: Gemini.
+
+Configure server-side secrets only: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the existing Meta variables. Never use `VITE_*` for provider credentials.
+
+The registry is metadata, not an upstream quota probe or a universal media execution adapter. The next integration layer must implement per-provider request adapters for each media modality, parse provider rate-limit headers, persist daily usage counters in shared storage, and fall back only to a provider that supports the same task. Do not infer a quota from the presence of a key. Current free-tier limits and data handling must be checked against each provider's official account dashboard and terms before enabling production routing.
+
+Run `npm test`, `npm run lint`, and `npm run build` before merging.
