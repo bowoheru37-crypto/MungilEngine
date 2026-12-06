@@ -1,6 +1,8 @@
 package com.example.engine
 
 import java.text.Normalizer
+import ai.mungil.engine.legacy.ArtStyles
+import ai.mungil.engine.legacy.BytecodeVm
 import java.util.Locale
 import kotlin.math.abs
 
