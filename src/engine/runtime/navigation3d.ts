@@ -144,7 +144,8 @@ export class GridNavigation3D {
   }
 
   worldToCell(x: number, z: number): { cellX: number; cellZ: number } | null {
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || x < this.originX || z < this.originZ ||
+      x >= this.originX + this.width || z >= this.originZ + this.depth) return null;
     const cellX = Math.floor((x - this.originX) / this.cellSize);
     const cellZ = Math.floor((z - this.originZ) / this.cellSize);
     return this.isCellInBounds(cellX, cellZ) ? { cellX, cellZ } : null;
