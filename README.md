@@ -41,6 +41,14 @@ See docs/QUALITY_GOVERNANCE_AND_FEATURE_MATRIX.md, docs/DEVELOPMENT_ROADMAP.md a
 - Treat console targets as vendor-SDK-specific work; generic platform lists do not prove console support.
 - Require compatibility tests before schema, save-format or public API migrations.
 
+## MCP and backend network configuration
+
+- Set `MCP_ALLOWED_ORIGINS` to a comma-separated allow-list of exact browser origins permitted to call `/api/mcp`; include scheme and non-default port where applicable, with no path or trailing slash.
+- Browser requests carrying an `Origin` header are denied when no exact origin is configured. Do not use wildcard origins or derive trust from `Host`/`X-Forwarded-Host`.
+- Requests without an `Origin` header are treated as server-to-server traffic; this check is not authentication. Public deployments still require gateway/application authentication, rate limits, request quotas, TLS and outbound-network controls.
+- `HOST` overrides the bind address. The development default is `127.0.0.1`; production defaults to `0.0.0.0` for container hosting. Set the production host deliberately for the target platform.
+- The current `/api/mcp` endpoint remains a legacy JSON-RPC POST route. Origin validation does not make it a complete modern Streamable HTTP transport; see issue #121.
+
 ## Development and verification
 
     npm ci
@@ -65,6 +73,7 @@ The project does not promise literal zero bugs, zero crashes or zero vulnerabili
 - PR #109 — bounded generation prompt validation and in-memory store eviction — merged after Web, Android, CodeQL and Dependency Review checks passed.
 - PR #111 — MBIN2/assembler bounds and fail-closed compilation hardening — merged.
 - PR #112 — register VM reserved-bit verification, runtime input validation, finite gas budgets and atomic legacy bytecode compilation — merged as `8155f18334bfbc58ca2c59c9f7d7e4c59d75aa9f` after Web Node 22/24, Android JVM/APK/API 36 instrumentation, CodeQL (JS/TS, Java/Kotlin, C++, Actions) and Dependency Review passed.
+- PR #120 — MCP JSON-RPC envelope, identifier and tool-argument validation — merged as `24373d339b68ba9bb86b685f9a4004b5195083a8`; exact-head GitHub Actions checks passed. The MCP modern transport migration remains tracked separately in issue #121.
 - PR #115 was superseded because its base moved after PR #112. Its MPAK7 UTF-8 pre-allocation bound and regression tests were reapplied on the current mainline in PR #116; PR #116 is open and CI is queued as of 6 December 2026.
 - Vercel deployment checks were rate-limited by the external account quota and remain separate from source CI; this is not evidence of a successful deployment.
 
