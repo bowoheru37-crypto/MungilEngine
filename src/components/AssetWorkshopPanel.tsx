@@ -130,6 +130,14 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     0
   );
   const displayLimits = getDeviceZipLimits();
+  const isoExtractionLimits = {
+    maxFiles: Math.min(ISO9660_EXTRACTION_LIMITS.maxFiles, displayLimits.maxEntries ?? ISO9660_EXTRACTION_LIMITS.maxFiles),
+    maxSingleFileBytes: Math.min(ISO9660_EXTRACTION_LIMITS.maxSingleFileBytes, displayLimits.maxSingleEntryBytes ?? ISO9660_EXTRACTION_LIMITS.maxSingleFileBytes),
+    maxTotalBytes: Math.min(ISO9660_EXTRACTION_LIMITS.maxTotalBytes, displayLimits.maxTotalBytes ?? ISO9660_EXTRACTION_LIMITS.maxTotalBytes),
+  };
+  const isoSelectedBytes = isoReport
+    ? isoReport.files.reduce((sum, entry) => isoSelectedPaths.has(entry.path) ? sum + entry.byteLength : sum, 0)
+    : 0;
 
   useEffect(() => {
     if (!active || !selectedMedia) {
@@ -391,12 +399,26 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   };
 
   const toggleIsoSelected = (path: string, checked: boolean) => {
-    setIsoSelectedPaths((current) => {
-      const next = new Set(current);
-      if (checked) next.add(path);
-      else next.delete(path);
-      return next;
-    });
+    if (!isoReport) return;
+    const next = new Set(isoSelectedPaths);
+    if (checked) {
+      const entry = isoReport.files.find((candidate) => candidate.path === path);
+      if (!entry || entry.isDirectory || entry.multiExtent || entry.byteLength > isoExtractionLimits.maxSingleFileBytes) return;
+      if (!next.has(path) && next.size >= isoExtractionLimits.maxFiles) {
+        setError('Batas pilihan ISO perangkat ini adalah ' + isoExtractionLimits.maxFiles + ' file.');
+        return;
+      }
+      const currentBytes = isoReport.files.reduce((sum, candidate) => next.has(candidate.path) ? sum + candidate.byteLength : sum, 0);
+      if (currentBytes + entry.byteLength > isoExtractionLimits.maxTotalBytes) {
+        setError('Batas total ekstraksi ISO perangkat ini adalah ' + formatBytes(isoExtractionLimits.maxTotalBytes) + '.');
+        return;
+      }
+      next.add(path);
+    } else {
+      next.delete(path);
+    }
+    setError('');
+    setIsoSelectedPaths(next);
   };
 
   const downloadIsoSelected = async () => {
@@ -404,8 +426,8 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     setError('');
     setBusy(true);
     try {
-      const selected = await extractIso9660Files(isoSourceFile, isoReport, [...isoSelectedPaths]);
-      const archive = createZipArchive(selected, ISO9660_EXTRACTION_LIMITS.maxTotalBytes);
+      const selected = await extractIso9660Files(isoSourceFile, isoReport, [...isoSelectedPaths], isoExtractionLimits);
+      const archive = createZipArchive(selected, isoExtractionLimits.maxTotalBytes);
       triggerBlobDownload('mungil-iso-extracted-files.zip', archive.buffer as ArrayBuffer, 'application/zip');
       setNotice(selected.length + ' file ISO diekspor secara lokal ke ZIP (' + formatBytes(archive.byteLength) + ').');
     } catch (caught) {
@@ -548,7 +570,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
               <summary className="cursor-pointer text-xs font-semibold text-slate-200">Pilih file untuk ekstraksi terbatas ({isoReport.files.filter((entry) => !entry.isDirectory && !entry.multiExtent).length})</summary>
               <div className="mt-2 max-h-60 space-y-1 overflow-y-auto text-xs text-slate-400">
                 {isoReport.files.slice(0, 256).map((entry) => <label key={entry.path} className="flex items-start gap-2 break-all py-1">
-                  <input type="checkbox" className="mt-0.5 accent-emerald-400" checked={isoSelectedPaths.has(entry.path)} disabled={entry.isDirectory || entry.multiExtent || entry.byteLength > ISO9660_EXTRACTION_LIMITS.maxSingleFileBytes || busy} onChange={(event) => toggleIsoSelected(entry.path, event.currentTarget.checked)} />
+                  <input type="checkbox" className="mt-0.5 accent-emerald-400" checked={isoSelectedPaths.has(entry.path)} disabled={entry.isDirectory || entry.multiExtent || entry.byteLength > isoExtractionLimits.maxSingleFileBytes || busy} onChange={(event) => toggleIsoSelected(entry.path, event.currentTarget.checked)} />
                   <span>{entry.isDirectory ? '[DIR] ' : ''}{entry.path} · {entry.byteLength.toLocaleString('id-ID')} B · offset {entry.byteOffset.toLocaleString('id-ID')}{entry.multiExtent ? ' · multi-extent unsupported' : ''}</span>
                 </label>)}
                 {isoReport.files.length > 256 && <div className="text-amber-300">UI menampilkan 256 entri pertama; laporan JSON memuat seluruh daftar yang terdeteksi.</div>}
@@ -557,7 +579,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
                 <input type="checkbox" className="mt-0.5 accent-emerald-400" checked={isoOwnershipConfirmed} onChange={(event) => setIsoOwnershipConfirmed(event.currentTarget.checked)} />
                 Saya memiliki image ini atau berwenang mengekstrak kontennya, dan memahami batas lisensi/ketentuan distribusinya.
               </label>
-              <p className="mt-2 text-[11px] text-slate-500">Batas ekstraksi: {ISO9660_EXTRACTION_LIMITS.maxFiles} file, {formatBytes(ISO9660_EXTRACTION_LIMITS.maxSingleFileBytes)} per file, {formatBytes(ISO9660_EXTRACTION_LIMITS.maxTotalBytes)} total. File multi-extent tidak didukung.</p>
+              <p className="mt-2 text-[11px] text-slate-500">Batas ekstraksi perangkat ini: {isoExtractionLimits.maxFiles} file, {formatBytes(isoExtractionLimits.maxSingleFileBytes)} per file, {formatBytes(isoExtractionLimits.maxTotalBytes)} total. Terpilih {formatBytes(isoSelectedBytes)}. File multi-extent tidak didukung.</p>
             </details>
             {isoReport.warnings.map((warning) => <div key={warning} className="mt-2 text-xs text-amber-300">{warning}</div>)}
             <p className="mt-2 text-[11px] text-slate-500">Metadata dan ekstraksi file pilihan berjalan lokal. Tidak menjalankan emulator/binary, menangani key, melewati DRM/copy protection, atau merekonstruksi ROM komersial terproteksi.</p>
