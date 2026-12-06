@@ -233,3 +233,112 @@ export function verifyCanonicalContractInvariants(): {
     budgets: CANONICAL_MOBILE_BUDGETS,
   };
 }
+
+export type UnifiedAssetClass =
+  | 'image'
+  | 'sprite'
+  | 'glb'
+  | 'humanoid'
+  | 'hud'
+  | 'audio'
+  | 'vfx';
+
+export const UNIFIED_ASSET_CLASSES: readonly UnifiedAssetClass[] = [
+  'image',
+  'sprite',
+  'glb',
+  'humanoid',
+  'hud',
+  'audio',
+  'vfx',
+] as const;
+
+export const UNIFIED_ASSET_BYTE_CEILINGS: Readonly<Record<UnifiedAssetClass, number>> = Object.freeze({
+  image: 4 * 1024 * 1024,
+  sprite: 512 * 1024,
+  glb: 8 * 1024 * 1024,
+  humanoid: 8 * 1024 * 1024,
+  hud: 256 * 1024,
+  audio: 8 * 1024 * 1024,
+  vfx: 256 * 1024,
+});
+
+export interface UnifiedAssetContract {
+  contractVersion: typeof CANONICAL_CONTRACT_VERSION;
+  assetClass: UnifiedAssetClass;
+  assetId: string;
+  slotId: string;
+  mime: string;
+  bytes: number;
+  checksum: string;
+  width?: number;
+  height?: number;
+  triangleCount?: number;
+  boneCount?: number;
+  maxParticles?: number;
+  accentHex?: string;
+  passesMobileBudget: boolean;
+}
+
+const SAFE_UNIFIED_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const SAFE_UNIFIED_HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function validateUnifiedAssetContract(
+  contract: UnifiedAssetContract
+): { ok: true } | { ok: false; reason: string } {
+  if (!contract || contract.contractVersion !== CANONICAL_CONTRACT_VERSION) {
+    return { ok: false, reason: 'CONTRACT_VERSION_MISMATCH' };
+  }
+  if (!UNIFIED_ASSET_CLASSES.includes(contract.assetClass)) {
+    return { ok: false, reason: 'UNSUPPORTED_ASSET_CLASS' };
+  }
+  if (!SAFE_UNIFIED_ID_RE.test(contract.assetId) || !SAFE_UNIFIED_ID_RE.test(contract.slotId)) {
+    return { ok: false, reason: 'INVALID_ASSET_IDENTIFIER' };
+  }
+  if (typeof contract.mime !== 'string' || contract.mime.length < 3 || contract.mime.length > 64) {
+    return { ok: false, reason: 'INVALID_ASSET_MIME' };
+  }
+  if (!Number.isFinite(contract.bytes) || contract.bytes < 1) {
+    return { ok: false, reason: 'INVALID_ASSET_BYTE_COUNT' };
+  }
+  const ceiling = UNIFIED_ASSET_BYTE_CEILINGS[contract.assetClass];
+  if (contract.bytes > ceiling) {
+    return { ok: false, reason: 'ASSET_EXCEEDS_MOBILE_BYTE_CEILING' };
+  }
+  if (typeof contract.checksum !== 'string' || contract.checksum.length < 1 || contract.checksum.length > 64) {
+    return { ok: false, reason: 'MISSING_ASSET_CHECKSUM' };
+  }
+  if (
+    (contract.assetClass === 'glb' || contract.assetClass === 'humanoid') &&
+    typeof contract.triangleCount === 'number' &&
+    contract.triangleCount > CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame
+  ) {
+    return { ok: false, reason: 'MESH_EXCEEDS_FRAME_TRIANGLE_BUDGET' };
+  }
+  if (
+    contract.assetClass === 'vfx' &&
+    typeof contract.maxParticles === 'number' &&
+    (contract.maxParticles < 1 || contract.maxParticles > 64)
+  ) {
+    return { ok: false, reason: 'VFX_PARTICLE_CAP_OUT_OF_RANGE' };
+  }
+  if (contract.accentHex !== undefined && !SAFE_UNIFIED_HEX_RE.test(contract.accentHex)) {
+    return { ok: false, reason: 'INVALID_ACCENT_HEX' };
+  }
+  return { ok: true };
+}
+
+export function buildUnifiedAssetContract(
+  input: Omit<UnifiedAssetContract, 'contractVersion' | 'passesMobileBudget'>
+): UnifiedAssetContract {
+  const draft: UnifiedAssetContract = {
+    contractVersion: CANONICAL_CONTRACT_VERSION,
+    ...input,
+    bytes: Number.isFinite(input.bytes) ? Math.max(0, Math.floor(input.bytes)) : 0,
+    passesMobileBudget: false,
+  };
+  const check = validateUnifiedAssetContract(draft);
+  draft.passesMobileBudget = check.ok;
+  return draft;
+}
+

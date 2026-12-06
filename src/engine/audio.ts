@@ -6,6 +6,8 @@
  * - 3-Chapter pentatonic chiptune sequencer + custom OGG/WebM asset playback + visibility lifecycle
  */
 
+import type { ArtStyleId } from './types';
+
 export const MAX_AUDIO_VOICES = 16;
 export const MAX_CUSTOM_AUDIO_BYTES = 16 * 1024 * 1024;
 
@@ -68,6 +70,289 @@ export class BoundedAudioVoicePool {
   }
 }
 
+export interface ProceduralMusicTheme {
+  styleId: ArtStyleId;
+  label: string;
+  tempoMs: number;
+  leadWave: OscillatorType;
+  bassWave: OscillatorType;
+  arpWave: OscillatorType;
+  scaleHz: readonly [number, number, number, number, number, number, number, number];
+  bassMultiplier: number;
+  arpRatio: number;
+  leadGain: number;
+  bassGain: number;
+  arpGain: number;
+  noteDurationSec: number;
+  stereoSpread: number;
+}
+
+export interface ProceduralMusicStepNotes {
+  styleId: ArtStyleId;
+  chapter: number;
+  tempoMs: number;
+  leadHz: number;
+  bassHz: number;
+  arpHz: number | null;
+  leadWave: OscillatorType;
+  bassWave: OscillatorType;
+  arpWave: OscillatorType;
+  leadGain: number;
+  bassGain: number;
+  arpGain: number;
+  noteDurationSec: number;
+  pan: number;
+}
+
+export const STYLE_MUSIC_THEMES: Readonly<Record<ArtStyleId, ProceduralMusicTheme>> = {
+  pixel: {
+    styleId: 'pixel',
+    label: 'Chiptune Sanctuary Pulse',
+    tempoMs: 360,
+    leadWave: 'square',
+    bassWave: 'triangle',
+    arpWave: 'square',
+    scaleHz: [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.1,
+    bassGain: 0.15,
+    arpGain: 0.06,
+    noteDurationSec: 0.22,
+    stereoSpread: 0.22,
+  },
+  retro: {
+    styleId: 'retro',
+    label: '8-Bit Arcade Overdrive',
+    tempoMs: 280,
+    leadWave: 'square',
+    bassWave: 'square',
+    arpWave: 'triangle',
+    scaleHz: [293.66, 349.23, 392.0, 440.0, 523.25, 440.0, 392.0, 349.23],
+    bassMultiplier: 0.5,
+    arpRatio: 2.0,
+    leadGain: 0.095,
+    bassGain: 0.12,
+    arpGain: 0.065,
+    noteDurationSec: 0.18,
+    stereoSpread: 0.28,
+  },
+  anime: {
+    styleId: 'anime',
+    label: 'Cel-Shaded Sky Anthem',
+    tempoMs: 320,
+    leadWave: 'triangle',
+    bassWave: 'sine',
+    arpWave: 'sine',
+    scaleHz: [329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0, 392.0],
+    bassMultiplier: 0.5,
+    arpRatio: 1.25,
+    leadGain: 0.12,
+    bassGain: 0.16,
+    arpGain: 0.075,
+    noteDurationSec: 0.24,
+    stereoSpread: 0.3,
+  },
+  clay: {
+    styleId: 'clay',
+    label: 'Pastel Marimba Meadow',
+    tempoMs: 410,
+    leadWave: 'sine',
+    bassWave: 'sine',
+    arpWave: 'triangle',
+    scaleHz: [261.63, 329.63, 392.0, 440.0, 523.25, 440.0, 392.0, 329.63],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.13,
+    bassGain: 0.15,
+    arpGain: 0.06,
+    noteDurationSec: 0.28,
+    stereoSpread: 0.18,
+  },
+  cyberpunk: {
+    styleId: 'cyberpunk',
+    label: 'Neon Synthwave Bassline',
+    tempoMs: 250,
+    leadWave: 'sawtooth',
+    bassWave: 'sawtooth',
+    arpWave: 'square',
+    scaleHz: [220.0, 233.08, 293.66, 329.63, 392.0, 329.63, 293.66, 261.63],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.095,
+    bassGain: 0.14,
+    arpGain: 0.07,
+    noteDurationSec: 0.19,
+    stereoSpread: 0.38,
+  },
+  dark: {
+    styleId: 'dark',
+    label: 'Gothic Torch Lament',
+    tempoMs: 420,
+    leadWave: 'sawtooth',
+    bassWave: 'triangle',
+    arpWave: 'sine',
+    scaleHz: [196.0, 207.65, 246.94, 293.66, 311.13, 293.66, 246.94, 207.65],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.09,
+    bassGain: 0.16,
+    arpGain: 0.06,
+    noteDurationSec: 0.31,
+    stereoSpread: 0.25,
+  },
+  flat: {
+    styleId: 'flat',
+    label: 'Minimalist Geometric Calm',
+    tempoMs: 440,
+    leadWave: 'sine',
+    bassWave: 'sine',
+    arpWave: 'sine',
+    scaleHz: [261.63, 293.66, 329.63, 392.0, 493.88, 392.0, 329.63, 293.66],
+    bassMultiplier: 0.5,
+    arpRatio: 2.0,
+    leadGain: 0.11,
+    bassGain: 0.13,
+    arpGain: 0.055,
+    noteDurationSec: 0.3,
+    stereoSpread: 0.12,
+  },
+  vector: {
+    styleId: 'vector',
+    label: 'Vector Cutout Pluck',
+    tempoMs: 340,
+    leadWave: 'triangle',
+    bassWave: 'triangle',
+    arpWave: 'sine',
+    scaleHz: [293.66, 329.63, 440.0, 493.88, 587.33, 493.88, 440.0, 329.63],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.115,
+    bassGain: 0.14,
+    arpGain: 0.065,
+    noteDurationSec: 0.22,
+    stereoSpread: 0.24,
+  },
+  watercolor: {
+    styleId: 'watercolor',
+    label: 'Lydian Paper Wash',
+    tempoMs: 450,
+    leadWave: 'sine',
+    bassWave: 'triangle',
+    arpWave: 'sine',
+    scaleHz: [261.63, 293.66, 369.99, 392.0, 493.88, 440.0, 369.99, 329.63],
+    bassMultiplier: 0.5,
+    arpRatio: 1.25,
+    leadGain: 0.12,
+    bassGain: 0.14,
+    arpGain: 0.065,
+    noteDurationSec: 0.34,
+    stereoSpread: 0.32,
+  },
+  isometric: {
+    styleId: 'isometric',
+    label: 'Isometric Tactics Clockwork',
+    tempoMs: 350,
+    leadWave: 'triangle',
+    bassWave: 'sine',
+    arpWave: 'triangle',
+    scaleHz: [246.94, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.115,
+    bassGain: 0.15,
+    arpGain: 0.07,
+    noteDurationSec: 0.24,
+    stereoSpread: 0.26,
+  },
+  raycast: {
+    styleId: 'raycast',
+    label: 'Dungeon Corridor Pulse',
+    tempoMs: 295,
+    leadWave: 'sawtooth',
+    bassWave: 'square',
+    arpWave: 'triangle',
+    scaleHz: [207.65, 233.08, 261.63, 311.13, 349.23, 311.13, 261.63, 233.08],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.09,
+    bassGain: 0.13,
+    arpGain: 0.06,
+    noteDurationSec: 0.2,
+    stereoSpread: 0.28,
+  },
+  realistis: {
+    styleId: 'realistis',
+    label: 'Frontier Sanctum Brass',
+    tempoMs: 375,
+    leadWave: 'triangle',
+    bassWave: 'sine',
+    arpWave: 'sine',
+    scaleHz: [220.0, 261.63, 329.63, 392.0, 440.0, 392.0, 329.63, 261.63],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.125,
+    bassGain: 0.17,
+    arpGain: 0.07,
+    noteDurationSec: 0.27,
+    stereoSpread: 0.2,
+  },
+};
+
+export function normalizeMusicStyleId(styleId: ArtStyleId | string | undefined): ArtStyleId {
+  if (typeof styleId === 'string' && styleId in STYLE_MUSIC_THEMES) {
+    return styleId as ArtStyleId;
+  }
+  return 'pixel';
+}
+
+export function getProceduralMusicTheme(
+  styleId: ArtStyleId | string,
+  chapter = 1
+): ProceduralMusicTheme & { effectiveTempoMs: number; pitchFactor: number } {
+  const normalizedId = normalizeMusicStyleId(styleId);
+  const base = STYLE_MUSIC_THEMES[normalizedId];
+  const ch = chapter === 2 ? 2 : chapter === 3 ? 3 : 1;
+  const tempoScale = ch === 3 ? 0.86 : ch === 2 ? 0.93 : 1.0;
+  const pitchFactor = ch === 3 ? 0.8909 : ch === 2 ? 0.94387 : 1.0;
+  return {
+    ...base,
+    effectiveTempoMs: Math.max(180, Math.min(520, Math.round(base.tempoMs * tempoScale))),
+    pitchFactor,
+  };
+}
+
+export function computeThemeStepNotes(
+  styleId: ArtStyleId | string,
+  chapter: number,
+  stepIdx: number
+): ProceduralMusicStepNotes {
+  const theme = getProceduralMusicTheme(styleId, chapter);
+  const safeStep = Number.isFinite(stepIdx) ? Math.abs(Math.floor(stepIdx)) : 0;
+  const baseFreq = theme.scaleHz[safeStep % theme.scaleHz.length]!;
+  const leadHz = normalizeFreq(baseFreq * theme.pitchFactor);
+  const bassHz = normalizeFreq(leadHz * theme.bassMultiplier);
+  const hasArp = safeStep % 4 === 1 || safeStep % 4 === 3;
+  const arpHz = hasArp ? normalizeFreq(leadHz * theme.arpRatio) : null;
+  const panDir = safeStep % 2 === 0 ? 1 : -1;
+  return {
+    styleId: theme.styleId,
+    chapter: chapter === 2 ? 2 : chapter === 3 ? 3 : 1,
+    tempoMs: theme.effectiveTempoMs,
+    leadHz,
+    bassHz,
+    arpHz,
+    leadWave: theme.leadWave,
+    bassWave: theme.bassWave,
+    arpWave: theme.arpWave,
+    leadGain: theme.leadGain,
+    bassGain: theme.bassGain,
+    arpGain: theme.arpGain,
+    noteDurationSec: theme.noteDurationSec,
+    pan: Number((panDir * theme.stereoSpread).toFixed(3)),
+  };
+}
+
 export interface MungilAudioBus {
   unlock: () => void;
   suspend: () => void;
@@ -76,6 +361,8 @@ export interface MungilAudioBus {
   toggleMuted: () => boolean;
   isMuted: () => boolean;
   setChapter: (chapter: number) => void;
+  setStyleTheme: (styleId: ArtStyleId | string) => void;
+  getStyleTheme: () => ArtStyleId;
   playSlash: () => void;
   playHit: (heavy?: boolean) => void;
   playDash: () => void;
@@ -101,12 +388,6 @@ export interface MungilAudioBus {
   hasCustomSfx: () => boolean;
   dispose: () => void;
 }
-
-const CHAPTER_SCALES: Readonly<Record<number, readonly number[]>> = {
-  1: [261.63, 293.66, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66],
-  2: [220.0, 261.63, 293.66, 329.63, 392.0, 329.63, 293.66, 246.94],
-  3: [196.0, 233.08, 261.63, 293.66, 349.23, 293.66, 261.63, 220.0],
-};
 
 export function normalizeGain(raw: number): number {
   if (!Number.isFinite(raw)) return 0;
@@ -135,6 +416,7 @@ export function createMungilAudioBus(): MungilAudioBus {
   let sfxLoadSeq = 0;
   let muted = false;
   let chapter = 1;
+  let currentStyleId: ArtStyleId = 'pixel';
   let stepIdx = 0;
   let seqTimer = 0;
   let appActive = true;
@@ -253,14 +535,15 @@ export function createMungilAudioBus(): MungilAudioBus {
 
   function tickMusicStep(): void {
     if (!ctx || muted || !appActive || ctx.state !== 'running') return;
-    const notes = CHAPTER_SCALES[chapter] ?? CHAPTER_SCALES[1]!;
-    const lead = notes[stepIdx % notes.length]!;
-    const bass = lead * 0.5;
-    scheduleTone('music', lead, 0.24, chapter === 3 ? 'sawtooth' : 'triangle', 0.12);
+    const step = computeThemeStepNotes(currentStyleId, chapter, stepIdx);
+    scheduleTone('music', step.leadHz, step.noteDurationSec, step.leadWave, step.leadGain, undefined, step.pan);
     if (stepIdx % 2 === 0) {
-      scheduleTone('music', bass, 0.36, 'sine', 0.16);
+      scheduleTone('music', step.bassHz, Math.min(0.45, step.noteDurationSec * 1.45), step.bassWave, step.bassGain, undefined, 0);
     }
-    stepIdx = (stepIdx + 1) % notes.length;
+    if (step.arpHz !== null) {
+      scheduleTone('music', step.arpHz, Math.max(0.08, step.noteDurationSec * 0.68), step.arpWave, step.arpGain, undefined, -step.pan);
+    }
+    stepIdx = (stepIdx + 1) % 8;
   }
 
   function stopCustomBgmPlayback(): void {
@@ -313,7 +596,8 @@ export function createMungilAudioBus(): MungilAudioBus {
       return;
     }
     if (seqTimer !== 0) return;
-    seqTimer = window.setInterval(tickMusicStep, chapter === 3 ? 320 : 380);
+    const theme = getProceduralMusicTheme(currentStyleId, chapter);
+    seqTimer = window.setInterval(tickMusicStep, theme.effectiveTempoMs);
   }
 
   function stopSequencer(): void {
@@ -403,6 +687,18 @@ export function createMungilAudioBus(): MungilAudioBus {
         }
       }
     },
+    setStyleTheme(nextStyleId: ArtStyleId | string) {
+      const normalized = normalizeMusicStyleId(nextStyleId);
+      if (normalized !== currentStyleId) {
+        currentStyleId = normalized;
+        stepIdx = 0;
+        if (seqTimer !== 0) {
+          stopSequencer();
+          startSequencer();
+        }
+      }
+    },
+    getStyleTheme: () => currentStyleId,
     playSlash() {
       if (!canTriggerSfx(55)) return;
       scheduleTone('sfx', 420, 0.09, 'triangle', 0.14, 190);

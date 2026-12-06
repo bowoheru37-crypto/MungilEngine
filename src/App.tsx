@@ -265,6 +265,7 @@ export function App() {
         {activeTab === 'play' && playExperience === 'sandbox' && (
           <SandboxViewport
             autoStart={autoStart}
+            styleId={styleId}
             onSwitchToClassicModes={() => setPlayExperience('classic')}
           />
         )}

@@ -445,8 +445,9 @@ static void scene3d_bounded_max_depth_and_capacity(void) {
 static void geometry_ray_aabb_contracts(void);
 static void geometry_ray_triangle_contracts(void);
 static void geometry_frustum_contracts(void);
+static void cross_platform_conformance(void);
 
-int main(void){geometry_frustum_contracts();geometry_ray_triangle_contracts();geometry_ray_aabb_contracts();scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+int main(void){cross_platform_conformance();geometry_frustum_contracts();geometry_ray_triangle_contracts();geometry_ray_aabb_contracts();scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
 
 
 static void geometry_ray_aabb_contracts(void) {
@@ -519,3 +520,62 @@ static void geometry_frustum_contracts(void) {
     assert(mungil_frustum3_intersects_aabb(&frustum,&inside,&visible)==MUNGIL_ERR_RANGE);
     assert(visible==66u);
 }
+
+static void cross_platform_conformance(void) {
+    MungilFixedLoop loop;
+    MungilWorld world;
+    uint8_t buf[MUNGIL_SAVE_HEADER_SIZE + MUNGIL_MAX_ENTITIES * MUNGIL_SAVE_RECORD_SIZE];
+    size_t out_n = 0u;
+    uint32_t i;
+    uint32_t crc;
+    MungilVec3 vn;
+    const MungilVec3 vin = {3.0f, 4.0f, 0.0f};
+    const MungilQuat qa = {0.0f, 0.70710677f, 0.0f, 0.70710677f};
+    const MungilQuat qb = {0.0f, 0.70710677f, 0.0f, 0.70710677f};
+    MungilQuat qout;
+    const uint8_t rle_src[4] = {3u, 170u, 2u, 85u};
+    uint8_t rle_dst[5];
+    size_t rle_written = 0u;
+
+    assert(MUNGIL_SAVE_VERSION == 2u);
+    assert(MUNGIL_SAVE_HEADER_SIZE == 20u);
+    assert(MUNGIL_SAVE_RECORD_SIZE == 24u);
+    assert(MUNGIL_MAX_ENTITIES == 256u);
+    assert(MUNGIL_SCENE3D_MAX_NODES == 128u);
+    assert(mungil_save_max_size() == 6164u);
+    assert(mungil_fixed_loop_init(&loop, 30u, 3u) == MUNGIL_OK);
+    assert(loop.step_ns == 33333333ull);
+
+    /* Match conformance_v1.json MNG1 v2 layout + CRC32 (0xd69fbb2e == 3600792366) */
+    mungil_world_init(&world);
+    world.tick = 42u;
+    world.active_count = 2u;
+    world.entities[0].active = 1u;
+    world.entities[0].generation = 2u;
+    world.entities[0].x = 1024;
+    world.entities[0].y = -512;
+    world.entities[0].vx = 12;
+    world.entities[0].vy = -8;
+    world.entities[17].active = 1u;
+    world.entities[17].generation = 1u;
+    world.entities[17].x = 0;
+    world.entities[17].y = 256;
+    world.entities[17].vx = 0;
+    world.entities[17].vy = 64;
+    for (i = 0u; i < MUNGIL_MAX_ENTITIES; ++i) {
+        if (world.entities[i].generation == 0u) world.entities[i].generation = 1u;
+    }
+    assert(mungil_world_serialize(&world, buf, sizeof(buf), &out_n) == MUNGIL_OK);
+    assert(out_n == 6164u);
+    crc = (uint32_t)buf[16] | ((uint32_t)buf[17] << 8) | ((uint32_t)buf[18] << 16) | ((uint32_t)buf[19] << 24);
+    assert(crc == 3600792366u);
+
+    /* Conformance Math3D & RLE parity */
+    assert(mungil_vec3_normalize(&vin, &vn) == MUNGIL_OK);
+    assert(fabsf(vn.x - 0.6f) < 1e-6f && fabsf(vn.y - 0.8f) < 1e-6f && fabsf(vn.z) < 1e-6f);
+    assert(mungil_quat_multiply(&qa, &qb, &qout) == MUNGIL_OK);
+    assert(fabsf(qout.y - 1.0f) < 1e-5f && fabsf(qout.w) < 1e-5f);
+    assert(mungil_rle_decode(rle_src, sizeof(rle_src), rle_dst, 0u, sizeof(rle_dst), &rle_written) == MUNGIL_OK);
+    assert(rle_written == 5u && rle_dst[0] == 170u && rle_dst[3] == 85u && rle_dst[4] == 85u);
+}
+

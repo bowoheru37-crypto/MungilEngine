@@ -401,6 +401,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    audioRef.current?.setStyleTheme(styleId);
+  }, [styleId]);
+
   const wakeAndTouch = () => {
     powerGovRef.current.recordInteraction(performance.now());
   };
@@ -440,6 +444,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     s.needsReset = true;
     s.banner = 'WASD Move · Space/J Slash · K Dash · L Heal';
     audioRef.current?.unlock();
+    audioRef.current?.setStyleTheme(styleId);
     audioRef.current?.setChapter(2);
     audioRef.current?.playUi();
     setHud((prev) => ({
@@ -671,7 +676,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
     const syncCustom3DAssets = async () => {
       if (!sceneAlive) return;
-      const heroSlot = await liveAssetBridge.getSlotBytes('3d_hero');
+      const heroSlot =
+        (await liveAssetBridge.getSlotBytes('3d_hero')) ??
+        (await liveAssetBridge.getSlotBytes('3d_humanoid'));
       if (!sceneAlive) return;
       const hChk = heroSlot?.binding.checksum ?? '';
       if (hChk !== lastHeroChk) {

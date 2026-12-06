@@ -72,8 +72,11 @@ import {
   VictoryOverlay,
 } from './SandboxModals';
 
+import type { ArtStyleId } from '../engine/types';
+
 export interface SandboxViewportProps {
   autoStart?: boolean;
+  styleId?: ArtStyleId;
   onSwitchToClassicModes: () => void;
 }
 
@@ -592,6 +595,7 @@ function buildStructureMesh(blk: StructureBlock): THREE.Group {
 
 export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   autoStart = false,
+  styleId = 'pixel',
   onSwitchToClassicModes,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -750,6 +754,10 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    audioRef.current?.setStyleTheme(styleId ?? 'pixel');
+  }, [styleId]);
+
   // Keep body[data-state] strictly synced for E2E & Accessibility state checks
   useEffect(() => {
     document.body.dataset.state =
@@ -767,6 +775,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     sceneRebuildRef.current();
     qualityApplyRef.current(qualityState);
     audioRef.current?.unlock();
+    audioRef.current?.setStyleTheme(styleId ?? 'pixel');
     audioRef.current?.setChapter(1);
     audioRef.current?.playUi();
     syncHudFromWorld();

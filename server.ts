@@ -17,6 +17,7 @@ import {
   boundedString,
   buildApiSecurityHeaders,
   clampFiniteNumber,
+  isPlainJsonObject,
   MAX_AI_CONCURRENCY,
   MAX_GENERATION_HTTP_BODY_BYTES,
   MAX_GENERATION_PROMPT_CHARS,
@@ -185,7 +186,11 @@ async function startServer() {
   });
 
   app.post('/v1/generations', async (req: Request, res: Response) => {
-    const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}) as Record<string, unknown>;
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.' });
+      return;
+    }
+    const body = req.body;
     const promptValidation = validateGenerationPrompt(body.prompt);
     if (!promptValidation.ok) {
       res.status(promptValidation.status).json({ error: promptValidation.error });
@@ -277,7 +282,11 @@ async function startServer() {
   });
 
   app.post('/api/ai/guide', async (req: Request, res: Response) => {
-    const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}) as Record<string, unknown>;
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.' });
+      return;
+    }
+    const body = req.body;
     const validation = validateGuideQuestion(body.question);
     if (!validation.ok) {
       res.status(validation.status).json({ error: validation.error });
@@ -338,13 +347,15 @@ async function startServer() {
   const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter');
 
   app.post('/api/images/generate', async (req: Request, res: Response) => {
-    const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}) as Record<string, unknown>;
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.' });
+      return;
+    }
+    const body = req.body;
     const prompt = boundedString(body.prompt, 'Guardian Spirit', 240);
     const seed = normalizeFiniteSeed(body.seed, 2026);
     const size = body.size === 128 ? 128 : 64;
-    const context = (body.generationContext && typeof body.generationContext === 'object' && !Array.isArray(body.generationContext)
-      ? body.generationContext
-      : undefined) as Record<string, unknown> | undefined;
+    const context = isPlainJsonObject(body.generationContext) ? body.generationContext : undefined;
 
     const forged = createForgedImageFromPrompt({
       prompt,
@@ -373,7 +384,11 @@ async function startServer() {
   });
 
   app.post('/api/images/edit', async (req: Request, res: Response) => {
-    const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}) as Record<string, unknown>;
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.' });
+      return;
+    }
+    const body = req.body;
     const id = boundedString(body.id, '', 64);
     const op = validateImageEditOp(body.op ?? 'outline_boost');
     if (!op) {
@@ -430,7 +445,11 @@ async function startServer() {
       return;
     }
 
-    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request: JSON object required.' } });
+      return;
+    }
+    const body = req.body;
     const isInitialize = body.method === 'initialize';
     const incomingSessionId = req.get('mcp-session-id');
     if (incomingSessionId !== undefined && !isInitialize) {

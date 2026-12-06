@@ -369,11 +369,13 @@ Supersedes earlier pending lists for locally verifiable Web, backend, C99 header
 - **Security & API boundaries (`Issue #110`, `PR #125` scope):** verified endpoint-specific body budgets (`server.ts`), LRU rate limiting, optional Bearer token auth (`MUNGIL_API_TOKEN`), bounded AI concurrency & timeouts (`src/engine/serverSafety.ts`), Android `allowBackup="false"`, and HTTPS-first `network_security_config.xml`.
 - **MCP Streamable HTTP & CLI parity (`Issue #121`, `Issue #123`):** `/api/mcp` supports `POST`/`DELETE`/`GET` lifecycle, `2024-11-05..2026-07-28` negotiation, `Mcp-Session-Id` LRU+TTL store, and shared `src/engine/mcpRouter.ts` execution in `tools/mcp-server.mjs`.
 - **Canonical contracts & C99 interop (`Issue #113`):** restored `portable-core/include/mungil/mungil.h` and verified byte-exact 6,164-byte `MNG1` v2 save round-trip parity (`src/engine/canonicalContracts.ts`) using GCC C99 `-fsanitize=address,undefined` + TypeScript tests.
-- **Typed `.mg` compiler & IR (`Issue #114`):** `src/engine/mungilLang.ts` delivers bounded `.mg` lexing/parsing, strict type/capability checking, CFG return validation, constant-folding/DCE Typed IR optimization, reference IR evaluation, and MBIN2 register lowering with `167/167` passing tests (`npm test`).
-- **Subsystem optimizations:** bounded ADPCM/MIDI sample ceilings (`src/engine/audio.ts`, `src/engine/optimizedAssetRuntime.ts`), phase-rotation oscillator MIDI synthesis, 3-stride endian-checked GLB bulk copy, 1-byte/pixel `Uint8Array` sprite outline mask (`src/engine/pixelSpriteEngine.ts`), and `<= 128` entity bounds (`src/engine/projectImporters.ts`).
+- **Typed `.mg` compiler & IR (`Issue #114`):** `src/engine/mungilLang.ts` delivers bounded `.mg` lexing/parsing, strict type/capability checking, CFG return validation, constant-folding/DCE Typed IR optimization, reference IR evaluation, and MBIN2 register lowering.
+- **Procedural audio, P9.7 Unified Asset Contracts, P9.8 Generator QA & Conformance:** `src/engine/audio.ts` maps all 12 `ArtStyleId` themes to procedural BGM profiles across 2D/3D/Sandbox viewports; `src/engine/canonicalContracts.ts` + `src/engine/liveAssetBridge.ts` govern `image`, `sprite`, `glb`, `humanoid`, `hud`, `audio`, and `vfx`; `src/engine/generatorQa.ts` validates 10 multilingual golden prompts end-to-end (`npm test`: `171/171`, GCC C99 ASan/UBSan passing, `tsc --noEmit` & Vite build clean, Playwright Chromium desktop `1440x900` & mobile `390x844` verified with `0` console errors after migrating `mcpHttpSecurity.ts` from `node:crypto` to Web Crypto).
+
+**Needs verification outside container:**
+- Running Android Gradle JVM (`CrossPlatformConformanceTest.kt`), debug/release APK builds, emulator instrumentation, and CMake/Emscripten `.wasm` compilation (`gradle`, `java`, `cmake`, `emcc` not installed here).
 
 **Blocked / requires external environment:**
 - Enabling GitHub `main` branch protection rulesets (requires repository admin credentials/API).
-- Running Android Gradle builds/APK/instrumentation and CMake/Emscripten WASM targets (requires `gradle`, `java`, `cmake`, and Android SDK/emulator).
 - Physical low-end Android (Itel A70) thermal/FPS soak benchmarking.
 

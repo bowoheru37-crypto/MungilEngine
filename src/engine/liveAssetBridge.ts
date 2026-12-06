@@ -1,4 +1,9 @@
 import type { MungilAudioBus } from './audio';
+import {
+  buildUnifiedAssetContract,
+  type UnifiedAssetClass,
+  type UnifiedAssetContract,
+} from './canonicalContracts';
 import { preflightGltf } from './gltfPreflight';
 import { convertObjToGlb } from './objToGlb';
 import { safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core';
@@ -16,9 +21,12 @@ export type LiveGameplaySlotId =
   | '2d_companion'
   | '2d_backdrop'
   | '3d_hero'
+  | '3d_humanoid'
   | '3d_npc'
   | '3d_prop'
   | '3d_texture'
+  | 'ui_hud'
+  | 'vfx_effect'
   | 'audio_bgm'
   | 'audio_sfx';
 
@@ -26,22 +34,42 @@ export interface LiveSlotDescriptor {
   id: LiveGameplaySlotId;
   label: string;
   category: '2d' | '3d' | 'audio';
+  assetClass: UnifiedAssetClass;
   accepts: string;
   hint: string;
 }
 
 export const LIVE_GAMEPLAY_SLOTS: readonly LiveSlotDescriptor[] = [
-  { id: '2d_hero', label: '2D Hero Sprite', category: '2d', accepts: 'PNG / SVG / WEBP', hint: 'Replaces player character in 2D Story & Arena' },
-  { id: '2d_enemy', label: '2D Enemy Sprite', category: '2d', accepts: 'PNG / SVG / WEBP', hint: 'Replaces enemies in 2D Story & Arena' },
-  { id: '2d_companion', label: '2D Companion Sprite', category: '2d', accepts: 'PNG / SVG / WEBP', hint: 'Replaces AI Companion Qolbu in Co-Play' },
-  { id: '2d_backdrop', label: '2D Arena Backdrop', category: '2d', accepts: 'PNG / SVG / WEBP', hint: 'Replaces floor/arena background layer in 2D' },
-  { id: '3d_hero', label: '3D Hero Model', category: '3d', accepts: 'GLB / GLTF 2.0', hint: 'Replaces player 3D rig in Sandbox & 3D Sanctum' },
-  { id: '3d_npc', label: '3D NPC / Boss Model', category: '3d', accepts: 'GLB / GLTF 2.0', hint: 'Replaces Villager Kael (Sandbox) & Keeper (3D Arena)' },
-  { id: '3d_prop', label: '3D World Prop', category: '3d', accepts: 'GLB / GLTF 2.0', hint: 'Spawns standardized 3D landmark/prop near plaza' },
-  { id: '3d_texture', label: '3D Surface Texture', category: '3d', accepts: 'PNG / SVG / WEBP', hint: 'Applies repeating terrain/plaza surface texture' },
-  { id: 'audio_bgm', label: 'Music Track (BGM)', category: 'audio', accepts: 'OGG / WEBM / WAV / MP3', hint: 'Replaces looping BGM across 2D, 3D & Sandbox' },
-  { id: 'audio_sfx', label: 'Action SFX', category: 'audio', accepts: 'OGG / WEBM / WAV / MP3', hint: 'Plays on attack, harvest, & interaction events' },
+  { id: '2d_hero', label: '2D Hero Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / SVG / WEBP', hint: 'Replaces player character in 2D Story & Arena' },
+  { id: '2d_enemy', label: '2D Enemy Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / SVG / WEBP', hint: 'Replaces enemies in 2D Story & Arena' },
+  { id: '2d_companion', label: '2D Companion Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / SVG / WEBP', hint: 'Replaces AI Companion Qolbu in Co-Play' },
+  { id: '2d_backdrop', label: '2D Arena Backdrop', category: '2d', assetClass: 'image', accepts: 'PNG / SVG / WEBP', hint: 'Replaces floor/arena background layer in 2D' },
+  { id: '3d_hero', label: '3D Hero Model', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Replaces player 3D rig in Sandbox & 3D Sanctum' },
+  { id: '3d_humanoid', label: '3D Humanoid Rig', category: '3d', assetClass: 'humanoid', accepts: 'GLB / GLTF 2.0 / JSON', hint: 'Skinned humanoid character & rig animations' },
+  { id: '3d_npc', label: '3D NPC / Boss Model', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Replaces Villager Kael (Sandbox) & Keeper (3D Arena)' },
+  { id: '3d_prop', label: '3D World Prop', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Spawns standardized 3D landmark/prop near plaza' },
+  { id: '3d_texture', label: '3D Surface Texture', category: '3d', assetClass: 'image', accepts: 'PNG / SVG / WEBP', hint: 'Applies repeating terrain/plaza surface texture' },
+  { id: 'ui_hud', label: 'HUD Theme / Overlay', category: '2d', assetClass: 'hud', accepts: 'JSON / PNG / SVG', hint: 'Customizes HUD accent & overlay styling' },
+  { id: 'vfx_effect', label: 'VFX Particle Spec', category: '3d', assetClass: 'vfx', accepts: 'JSON / PNG / WEBP', hint: 'Customizes particle burst palette & density (<=64)' },
+  { id: 'audio_bgm', label: 'Music Track (BGM)', category: 'audio', assetClass: 'audio', accepts: 'OGG / WEBM / WAV / MP3', hint: 'Replaces looping BGM across 2D, 3D & Sandbox' },
+  { id: 'audio_sfx', label: 'Action SFX', category: 'audio', assetClass: 'audio', accepts: 'OGG / WEBM / WAV / MP3', hint: 'Plays on attack, harvest, & interaction events' },
 ];
+
+export const SLOT_TO_UNIFIED_CLASS: Readonly<Record<LiveGameplaySlotId, UnifiedAssetClass>> = {
+  '2d_hero': 'sprite',
+  '2d_enemy': 'sprite',
+  '2d_companion': 'sprite',
+  '2d_backdrop': 'image',
+  '3d_hero': 'glb',
+  '3d_humanoid': 'humanoid',
+  '3d_npc': 'glb',
+  '3d_prop': 'glb',
+  '3d_texture': 'image',
+  ui_hud: 'hud',
+  vfx_effect: 'vfx',
+  audio_bgm: 'audio',
+  audio_sfx: 'audio',
+};
 
 export interface LiveSlotBinding {
   slotId: LiveGameplaySlotId;
@@ -68,6 +96,12 @@ export function isAssetCompatibleWithSlot(
   if (slotId === '3d_hero' || slotId === '3d_npc' || slotId === '3d_prop') {
     return asset.kind === 'model';
   }
+  if (slotId === '3d_humanoid') {
+    return asset.kind === 'model' || asset.kind === 'data';
+  }
+  if (slotId === 'ui_hud' || slotId === 'vfx_effect') {
+    return asset.kind === 'image' || asset.kind === 'data';
+  }
   if (slotId === '3d_texture') {
     return asset.kind === 'image' || asset.kind === 'texture';
   }
@@ -88,6 +122,8 @@ export function suggestGameplaySlot(
     return 'audio_bgm';
   }
   if (asset.kind === 'model') {
+    if (/(hero|player)/i.test(name)) return '3d_hero';
+    if (/(humanoid|avatar|rig|skel|biped)/i.test(name)) return '3d_humanoid';
     if (/(npc|kael|keeper|boss|villager|guard|enemy)/i.test(name)) return '3d_npc';
     if (/(prop|rock|tree|crate|chest|table|house|pillar|barrel|lamp|statue)/i.test(name)) return '3d_prop';
     return '3d_hero';
@@ -95,7 +131,14 @@ export function suggestGameplaySlot(
   if (asset.kind === 'texture') {
     return '3d_texture';
   }
+  if (asset.kind === 'data') {
+    if (/(vfx|particle|spark|trail)/i.test(name)) return 'vfx_effect';
+    if (/(humanoid|rig|skel)/i.test(name)) return '3d_humanoid';
+    return 'ui_hud';
+  }
   if (asset.kind === 'image') {
+    if (/(hud|ui_theme|overlay)/i.test(name)) return 'ui_hud';
+    if (/(vfx|particle|spark|flare)/i.test(name)) return 'vfx_effect';
     if (/(backdrop|background|\bbg\b|sky|arena_bg|scene_bg)/i.test(name)) return '2d_backdrop';
     if (/(tex|tile|floor|terrain|grass|stone|brick|sand|uv)/i.test(name)) return '3d_texture';
     if (/(enemy|boss|monster|slime|sentinel|goblin)/i.test(name)) return '2d_enemy';
@@ -115,6 +158,7 @@ const SAFE_SLOT_MIMES = new Set([
   'image/ktx2',
   'model/gltf-binary',
   'model/gltf+json',
+  'application/json',
   'audio/wav',
   'audio/ogg',
   'audio/webm',
@@ -158,6 +202,7 @@ export class BoundedLiveAssetBridge {
   private bytesCacheTotalBytes = 0;
   private readonly image2dCache = new Map<string, HTMLImageElement>();
   private readonly loadingImages = new Set<string>();
+  private readonly unifiedRegistry = new Map<string, UnifiedAssetContract>();
   private hydrated = false;
 
   constructor(
@@ -214,10 +259,106 @@ export class BoundedLiveAssetBridge {
     };
   }
 
+  registerProceduralContract(
+    input: Omit<UnifiedAssetContract, 'contractVersion' | 'passesMobileBudget'>
+  ): UnifiedAssetContract {
+    const contract = buildUnifiedAssetContract(input);
+    const key = `${contract.slotId}:${contract.assetId}`;
+    if (this.unifiedRegistry.has(key)) {
+      this.unifiedRegistry.delete(key);
+    }
+    while (this.unifiedRegistry.size >= 32) {
+      const oldest = this.unifiedRegistry.keys().next().value;
+      if (oldest === undefined) break;
+      this.unifiedRegistry.delete(oldest);
+    }
+    this.unifiedRegistry.set(key, contract);
+    return contract;
+  }
+
+  getUnifiedContracts(): UnifiedAssetContract[] {
+    const list: UnifiedAssetContract[] = [];
+    for (const slotId of Object.keys(this.bindings) as LiveGameplaySlotId[]) {
+      const b = this.bindings[slotId];
+      if (!b) continue;
+      list.push(
+        buildUnifiedAssetContract({
+          assetClass: SLOT_TO_UNIFIED_CLASS[slotId],
+          assetId: b.assetId,
+          slotId,
+          mime: b.mime,
+          bytes: b.bytes,
+          checksum: b.checksum,
+          width: b.width,
+          height: b.height,
+          triangleCount: b.triangleCount,
+        })
+      );
+    }
+    return list;
+  }
+
+  getUnifiedRegistry(): UnifiedAssetContract[] {
+    const merged = new Map<string, UnifiedAssetContract>();
+    for (const item of this.unifiedRegistry.values()) {
+      merged.set(`${item.slotId}:${item.assetId}`, item);
+    }
+    for (const bound of this.getUnifiedContracts()) {
+      merged.set(`${bound.slotId}:${bound.assetId}`, bound);
+    }
+    return [...merged.values()];
+  }
+
+  getLiveHudAccent(): string | null {
+    const binding = this.bindings.ui_hud;
+    if (!binding) return null;
+    const raw = this.bytesCache.get(binding.assetId);
+    if (!raw || binding.mime !== 'application/json') return null;
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(raw)) as { accentHex?: unknown };
+      if (typeof parsed.accentHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.accentHex)) {
+        return parsed.accentHex.toLowerCase();
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  getLiveVfxConfig(): { primaryHex: string; secondaryHex: string; maxParticles: number } | null {
+    const binding = this.bindings.vfx_effect;
+    if (!binding) return null;
+    const raw = this.bytesCache.get(binding.assetId);
+    if (!raw || binding.mime !== 'application/json') return null;
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(raw)) as {
+        primaryHex?: unknown;
+        secondaryHex?: unknown;
+        maxParticles?: unknown;
+      };
+      const primaryHex =
+        typeof parsed.primaryHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.primaryHex)
+          ? parsed.primaryHex.toLowerCase()
+          : '#f59e0b';
+      const secondaryHex =
+        typeof parsed.secondaryHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.secondaryHex)
+          ? parsed.secondaryHex.toLowerCase()
+          : '#22d3ee';
+      const maxParticles =
+        typeof parsed.maxParticles === 'number' && Number.isFinite(parsed.maxParticles)
+          ? Math.max(1, Math.min(64, Math.floor(parsed.maxParticles)))
+          : 24;
+      return { primaryHex, secondaryHex, maxParticles };
+    } catch {
+      return null;
+    }
+  }
+
   clearMemoryCache(): void {
     this.bytesCache.clear();
     this.bytesCacheTotalBytes = 0;
     this.image2dCache.clear();
+    this.unifiedRegistry.clear();
   }
 
   private loadBindingsFromStorage(): void {
@@ -415,6 +556,39 @@ export class BoundedLiveAssetBridge {
       triangleCount = preflight.stats.estimatedTriangles;
     }
 
+    let resolvedSlot: LiveGameplaySlotId | null = null;
+    if (targetSlot === 'auto') {
+      resolvedSlot = suggestGameplaySlot(assetMeta);
+    } else if (targetSlot !== 'none') {
+      if (!isAssetCompatibleWithSlot(assetMeta, targetSlot)) {
+        return { ok: false, error: `INCOMPATIBLE_SLOT_${targetSlot.toUpperCase()}` };
+      }
+      resolvedSlot = targetSlot;
+    }
+
+    if (assetMeta.kind === 'data') {
+      try {
+        const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(runtimeBytes));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return { ok: false, error: 'INVALID_JSON_OBJECT_SPEC' };
+        }
+        const rec = parsed as Record<string, unknown>;
+        if (resolvedSlot === 'vfx_effect' && typeof rec.maxParticles === 'number') {
+          if (!Number.isFinite(rec.maxParticles) || rec.maxParticles < 1 || rec.maxParticles > 64) {
+            return { ok: false, error: 'VFX_PARTICLE_CAP_EXCEEDED' };
+          }
+        }
+        if (resolvedSlot === '3d_humanoid' && typeof rec.triangleCount === 'number') {
+          if (!Number.isFinite(rec.triangleCount) || rec.triangleCount < 1 || rec.triangleCount > 44_000) {
+            return { ok: false, error: 'HUMANOID_TRIANGLE_BUDGET_EXCEEDED' };
+          }
+          triangleCount = Math.floor(rec.triangleCount);
+        }
+      } catch {
+        return { ok: false, error: 'INVALID_JSON_ASSET_ENCODING' };
+      }
+    }
+
     this.cacheBytes(assetMeta.id, runtimeBytes);
     await localAssetVault.put(assetMeta, runtimeBytes, false);
 
@@ -439,17 +613,21 @@ export class BoundedLiveAssetBridge {
       );
     }
 
-    let resolvedSlot: LiveGameplaySlotId | null = null;
-    if (targetSlot === 'auto') {
-      resolvedSlot = suggestGameplaySlot(assetMeta);
-    } else if (targetSlot !== 'none') {
-      if (!isAssetCompatibleWithSlot(assetMeta, targetSlot)) {
-        return { ok: false, error: `INCOMPATIBLE_SLOT_${targetSlot.toUpperCase()}` };
-      }
-      resolvedSlot = targetSlot;
-    }
-
     if (resolvedSlot) {
+      const unified = buildUnifiedAssetContract({
+        assetClass: SLOT_TO_UNIFIED_CLASS[resolvedSlot],
+        assetId: assetMeta.id,
+        slotId: resolvedSlot,
+        mime: assetMeta.mime,
+        bytes: assetMeta.bytes,
+        checksum: assetMeta.checksum,
+        width: assetMeta.width,
+        height: assetMeta.height,
+        triangleCount,
+      });
+      if (!unified.passesMobileBudget) {
+        return { ok: false, error: 'UNIFIED_MOBILE_BUDGET_EXCEEDED' };
+      }
       this.bindings[resolvedSlot] = {
         slotId: resolvedSlot,
         assetId: assetMeta.id,

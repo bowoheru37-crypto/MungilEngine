@@ -297,9 +297,21 @@ The following items from the execution order above are now implemented and verif
 5. **Runtime safety & optimization**: bounded ADPCM/MIDI sample caps (`src/engine/audio.ts`, `src/engine/optimizedAssetRuntime.ts`), phase-rotation oscillator recurrence in MIDI synthesis, 3-stride endian-checked GLB bulk copy, 1-byte/pixel `Uint8Array` sprite outline mask (`src/engine/pixelSpriteEngine.ts`), and strict `<= 128` entity bounds (`src/engine/projectImporters.ts`).
 
 **Remaining external blockers / unverified outside container:**
-- GitHub `main` branch protection ruleset (requires repository admin UI/API access; no `.git` remote here).
-- Android Gradle JVM/APK/emulator instrumentation and CMake/Emscripten WASM builds (`gradle`, `java`, `cmake`, and Android SDK/emulator are not installed in this container).
-- Physical Itel A70 / low-end device thermal and frame-pacing soak benchmarks.
+- **BLOCKED:** GitHub `main` branch protection ruleset (requires repository admin UI/API access; no `.git` remote here) and physical Itel A70 / low-end device thermal and frame-pacing soak benchmarks.
+- **NEEDS VERIFICATION:** Android Gradle JVM/APK/emulator instrumentation (`CrossPlatformConformanceTest.kt`) and Emscripten WASM binary build (`gradle`, `java`, `cmake`, `emcc` not installed here).
+
+### Living implementation checklist — latest verification pass
+
+| Workstream | Status | Verified evidence / scope |
+|---|---|---|
+| Style-adaptive Web Audio procedural music (`src/engine/audio.ts`) | **DONE** | All 12 `ArtStyleId` themes tested (`STYLE_MUSIC_THEMES`) and wired into `GameViewport`, `Bowo3DViewport`, and `SandboxViewport`. |
+| P9.7 unified asset contract & live bridge (`canonicalContracts.ts`, `liveAssetBridge.ts`) | **DONE** | Covers all 7 classes (`image`, `sprite`, `glb`, `humanoid`, `hud`, `audio`, `vfx`) across 13 slots with byte/triangle/particle budgets + unit tests. |
+| P9.8 Generator QA harness (`src/engine/generatorQa.ts`) | **DONE** | 10-case multilingual golden prompt corpus, `variationSalt=0` deterministic replay, 30 Hz sim, `.mg`/MBIN2 differential check passing (`10/10`). |
+| Cross-platform conformance (TS <-> C99 <-> WASM ABI) | **DONE** | `conformance_v1.json` verified in TS (`npm test`: `171/171`) and GCC C99 `-fsanitize=address,undefined`; `MungilWasmRuntime` ABI mock verified. |
+| Web Studio & Browser Runtime (`mcpHttpSecurity.ts`, viewports) | **DONE** | Replaced `node:crypto` browser leak with Web Crypto CSPRNG; `npm run lint`, `npm run build`, and Playwright Chromium checks (`1440x900` & `390x844`, `0` console errors, `0px` horizontal overflow) pass. |
+| Backend JSON root & security boundary (`serverSafety.ts`, `server.ts`) | **DONE** | `isPlainJsonObject` enforced on AI/image/MCP POST routes; `scripts/run-security-scan.sh` & `scripts/run-static-analysis.sh` report `0` errors / `0` warnings. |
+| Kotlin Android conformance & Emscripten WASM binary | **NEEDS VERIFICATION** | `CrossPlatformConformanceTest.kt` authored and aligned to `conformance_v1.json`; `gradle`, `java`, `emcc` missing in sandbox. |
+| GitHub `main` branch protection & physical Itel A70 soak test | **BLOCKED** | No `.git`/GitHub admin API or physical Android device attached in container. |
 
 ### Reference baseline
 

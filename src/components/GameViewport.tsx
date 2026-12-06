@@ -153,6 +153,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   useEffect(() => {
     worldRef.current.title = gameTitle;
     worldRef.current.styleId = styleId;
+    audioRef.current?.setStyleTheme(styleId);
   }, [gameTitle, styleId, worldRef]);
 
   const toggleMute = () => {
@@ -179,6 +180,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       worldRef.current.status = 'playing';
     }
     audioRef.current?.unlock();
+    audioRef.current?.setStyleTheme(styleId);
     audioRef.current?.setChapter(1);
     audioRef.current?.playUi();
     syncSnapshot();
@@ -601,11 +603,13 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           drawCalls += 2;
 
           // Pooled particles
-          for (let i = 0; i < sim.particles.length; i++) {
+          const vfxConfig = liveAssetBridge.getLiveVfxConfig();
+          const maxVisibleParticles = vfxConfig ? Math.min(vfxConfig.maxParticles, sim.particles.length) : sim.particles.length;
+          for (let i = 0; i < maxVisibleParticles; i++) {
             const pt = sim.particles[i];
             if (!pt.active) continue;
             ctx.globalAlpha = Math.max(0.1, pt.life / pt.maxLife);
-            ctx.fillStyle = pt.color;
+            ctx.fillStyle = vfxConfig ? (i % 2 === 0 ? vfxConfig.primaryHex : vfxConfig.secondaryHex) : pt.color;
             ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
             drawCalls++;
           }
@@ -793,7 +797,14 @@ export const GameViewport: React.FC<GameViewportProps> = ({
         <div className="pointer-events-none absolute top-2 inset-x-2 sm:top-3 sm:inset-x-3 flex flex-col gap-1.5 z-10">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="pointer-events-auto bg-[#0f1623]/94 border border-slate-700/60 rounded-xl px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center gap-2 sm:gap-3 shadow-lg">
+              <div
+                className="pointer-events-auto bg-[#0f1623]/94 border border-slate-700/60 rounded-xl px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center gap-2 sm:gap-3 shadow-lg"
+                style={
+                  liveAssetBridge.getLiveHudAccent()
+                    ? { borderColor: liveAssetBridge.getLiveHudAccent() ?? undefined }
+                    : undefined
+                }
+              >
                 <div className="flex flex-col min-w-[68px] sm:min-w-[96px]">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 gap-1">
                     <span>HP</span>

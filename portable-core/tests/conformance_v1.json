@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0.0",
+  "engineContractVersion": "7.1.0",
+  "mobileBudget": {
+    "targetDevice": "Itel A70 (3GB RAM / Forward-Mobile)",
+    "fixedStepHz": 30,
+    "stepNs30Hz": 33333333,
+    "maxSubsteps": 3,
+    "maxDrawCalls": 35,
+    "maxTrianglesPerFrame": 44000,
+    "maxManagedHeapMb": 300,
+    "maxPortableEntities": 256,
+    "maxScene3dNodes": 128
+  },
+  "portableSaveMng1V2": {
+    "magicAscii": "MNG1",
+    "version": 2,
+    "headerBytes": 20,
+    "recordBytes": 24,
+    "totalBytes": 6164,
+    "tick": 42,
+    "activeEntities": [
+      { "slot": 0, "generation": 2, "x": 1024, "y": -512, "vx": 12, "vy": -8 },
+      { "slot": 17, "generation": 1, "x": 0, "y": 256, "vx": 0, "vy": 64 }
+    ],
+    "expectedPayloadCrc32": 3600792366,
+    "expectedPayloadCrc32Hex": "d69fbb2e"
+  },
+  "math3dVectors": {
+    "vec3NormalizeInput": { "x": 3.0, "y": 4.0, "z": 0.0 },
+    "vec3NormalizeExpected": { "x": 0.6, "y": 0.8, "z": 0.0 },
+    "quatA": { "x": 0.0, "y": 0.70710677, "z": 0.0, "w": 0.70710677 },
+    "quatB": { "x": 0.0, "y": 0.70710677, "z": 0.0, "w": 0.70710677 },
+    "quatMultiplyExpected": { "x": 0.0, "y": 1.0, "z": 0.0, "w": 0.0 },
+    "rayAabbHitCase": {
+      "origin": { "x": -2.0, "y": 0.0, "z": 0.0 },
+      "direction": { "x": 2.0, "y": 0.0, "z": 0.0 },
+      "boxMin": { "x": -1.0, "y": -1.0, "z": -1.0 },
+      "boxMax": { "x": 1.0, "y": 1.0, "z": 1.0 },
+      "expectedHit": true,
+      "expectedDistance": 0.5
+    },
+    "rleCase": {
+      "encodedBytes": [3, 170, 2, 85],
+      "expectedDecodedBytes": [170, 170, 170, 85, 85]
+    }
+  }
+}
