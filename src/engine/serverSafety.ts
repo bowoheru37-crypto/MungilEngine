@@ -1,3 +1,5 @@
+import type { GenerationContext } from './types';
+
 export const MAX_GENERATION_PROMPT_CHARS = 4_000;
 export const MAX_GENERATION_STORE_ENTRIES = 100;
 export const MAX_IMAGE_SESSION_ENTRIES = 64;
@@ -49,6 +51,58 @@ export function validateGenerationPrompt(value: unknown): GenerationPromptValida
   return { ok: true, prompt };
 }
 
+
+
+const CAMERA_PERSPECTIVES = new Set<GenerationContext['CameraPerspective']>([
+  'side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person',
+  'portrait_bust', 'orthographic_2_5d',
+]);
+const ART_STYLES = new Set<GenerationContext['ArtStyle']>([
+  'pixel_art', 'retro_8bit', 'anime_cel', 'clay_pastel', 'cyberpunk_neon',
+  'dark_gothic', 'flat_vector', 'watercolor_hand', 'isometric_tactical',
+  'lowpoly_3d', 'semi_realistic_pbr', 'retro_raycast',
+]);
+const SKILL_MOVEMENTS = new Set<GenerationContext['SkillMovement']>([
+  'idle_guard', 'dash_slash', 'aerial_leap', 'arcane_cast',
+  'stealth_roll', 'heavy_slam', 'ranged_volley',
+]);
+const BEHAVIORAL_STYLES = new Set<GenerationContext['BehavioralStyle']>([
+  'heroic_guardian', 'agile_trickster', 'stoic_tank',
+  'tactical_support', 'feral_hunter', 'mystic_sage',
+]);
+const DIMENSION_MODES = new Set<GenerationContext['DimensionMode']>(['2D', '2.5D', '3D']);
+
+/** Validate untrusted generation context without allowing arbitrary values into engine systems. */
+export function sanitizeGenerationContext(value: unknown): Partial<GenerationContext> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const input = value as Record<string, unknown>;
+  const output: Partial<GenerationContext> = {};
+
+  if (typeof input.CameraPerspective === 'string' && CAMERA_PERSPECTIVES.has(input.CameraPerspective as GenerationContext['CameraPerspective'])) {
+    output.CameraPerspective = input.CameraPerspective as GenerationContext['CameraPerspective'];
+  }
+  if (typeof input.ArtStyle === 'string' && ART_STYLES.has(input.ArtStyle as GenerationContext['ArtStyle'])) {
+    output.ArtStyle = input.ArtStyle as GenerationContext['ArtStyle'];
+  }
+  if (typeof input.SkillMovement === 'string' && SKILL_MOVEMENTS.has(input.SkillMovement as GenerationContext['SkillMovement'])) {
+    output.SkillMovement = input.SkillMovement as GenerationContext['SkillMovement'];
+  }
+  if (typeof input.BehavioralStyle === 'string' && BEHAVIORAL_STYLES.has(input.BehavioralStyle as GenerationContext['BehavioralStyle'])) {
+    output.BehavioralStyle = input.BehavioralStyle as GenerationContext['BehavioralStyle'];
+  }
+  if (typeof input.DimensionMode === 'string' && DIMENSION_MODES.has(input.DimensionMode as GenerationContext['DimensionMode'])) {
+    output.DimensionMode = input.DimensionMode as GenerationContext['DimensionMode'];
+  }
+
+  const dressStyle = boundedString(input.DressStyle, '', 128);
+  const hairStyle = boundedString(input.HairStyle, '', 128);
+  const colorMood = boundedString(input.ColorMood, '', 128);
+  if (dressStyle) output.DressStyle = dressStyle;
+  if (hairStyle) output.HairStyle = hairStyle;
+  if (colorMood) output.ColorMood = colorMood;
+
+  return output;
+}
 
 export const MAX_GENERATION_IN_FLIGHT = 2;
 export const MAX_GUIDE_IN_FLIGHT = 4;
