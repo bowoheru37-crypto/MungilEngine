@@ -31,8 +31,12 @@ test('WABT compiles WAT to a valid WebAssembly module without instantiating it',
       write_debug_names: true,
     });
     assert.ok(output.buffer.byteLength >= 8);
-    assert.equal(WebAssembly.validate(output.buffer), true);
-    const module = await WebAssembly.compile(output.buffer);
+    // Materialize an owned ArrayBuffer so TypeScript's BufferSource contract
+    // does not inherit the broader ArrayBufferLike type from WABT's view.
+    const wasmBytes = new Uint8Array(output.buffer.byteLength);
+    wasmBytes.set(output.buffer);
+    assert.equal(WebAssembly.validate(wasmBytes.buffer), true);
+    const module = await WebAssembly.compile(wasmBytes.buffer);
     assert.deepEqual(WebAssembly.Module.exports(module).map((item) => item.name), ['add']);
   } finally {
     parsed.destroy();
