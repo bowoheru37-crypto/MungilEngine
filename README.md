@@ -62,7 +62,11 @@ The project does not promise literal zero bugs, zero crashes or zero vulnerabili
 - PR #103 — Android GLES3 emulator lifecycle instrumentation — merged.
 - PR #104 — deterministic Game/Character Concept Intelligence P9.1 — merged.
 - PR #105 — explicit concept-to-generation adapters P9.2 — merged after all 11 GitHub Actions checks passed.
-- PR #109 — bounded generation prompt validation and in-memory store eviction — merged after Web, Android, CodeQL and Dependency Review checks passed. Vercel deployment checks were rate-limited by the external account quota and are tracked separately from source CI.
+- PR #109 — bounded generation prompt validation and in-memory store eviction — merged after Web, Android, CodeQL and Dependency Review checks passed.
+- PR #111 — MBIN2/assembler bounds and fail-closed compilation hardening — merged.
+- PR #112 — register VM reserved-bit verification, runtime input validation, finite gas budgets and atomic legacy bytecode compilation — merged as `8155f18334bfbc58ca2c59c9f7d7e4c59d75aa9f` after Web Node 22/24, Android JVM/APK/API 36 instrumentation, CodeQL (JS/TS, Java/Kotlin, C++, Actions) and Dependency Review passed.
+- PR #115 was superseded because its base moved after PR #112. Its MPAK7 UTF-8 pre-allocation bound and regression tests were reapplied on the current mainline in PR #116; PR #116 is open and CI is queued as of 6 December 2026.
+- Vercel deployment checks were rate-limited by the external account quota and remain separate from source CI; this is not evidence of a successful deployment.
 
 The main branch was reported unprotected during the 6 December 2026 audit. Enabling required reviews and required status checks is a P0 repository-administration action.
 
