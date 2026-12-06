@@ -10,7 +10,8 @@ export function buildDeploymentOriginAllowList(candidates: readonly (string | un
     const value = candidate?.trim();
     if (!value) continue;
 
-    const absolute = /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+    const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(value);
+    const absolute = hasScheme ? value : `https://${value}`;
     try {
       const parsed = new URL(absolute);
       if (
