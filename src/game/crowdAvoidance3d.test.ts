@@ -41,3 +41,24 @@ test('crowd options and population sizes are strictly bounded', () => {
   assert.throws(() => computeCrowdSteering3D(agent('a', 0, 0), Array.from({ length: 129 }, (_, i) => agent(String(i), i, 0))), RangeError);
   assert.throws(() => computeCrowdSteering3D(agent('a', 0, 0), [agent('bad', NaN, 0)]), TypeError);
 });
+
+test('selects the nearest neighbors before applying the bounded neighbor budget', () => {
+  const result = computeCrowdSteering3D(
+    agent('center', 0, 0),
+    [agent('aaa-far', 8, 0), agent('zzz-near', 0.5, 0)],
+    { maxNeighbors: 1 },
+  );
+  assert.equal(result.neighborCount, 1);
+  assert.equal(result.overlapCount, 1);
+  assert.ok(result.moveX < 0);
+});
+
+test('rejects duplicate population identities to preserve deterministic ordering', () => {
+  assert.throws(
+    () => computeCrowdSteering3D(agent('center', 0, 0), [
+      agent('duplicate', 0.5, 0),
+      agent('duplicate', -0.5, 0),
+    ]),
+    /duplicate agent ids/,
+  );
+});
