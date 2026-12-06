@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { compileWasmInWorker } from '../engine/wasm/compileInWorker';
+import { compileWatInWorker } from '../engine/wasm/compileWatInWorker';
 import type { WasmSectionSummary } from '../engine/wasm/moduleInspector';
 import {
   AlertTriangle, Binary, CheckCircle2, Code2, Copy, Cpu, Download,
@@ -18,6 +19,15 @@ function formatBytes(value: number): string {
 
 function downloadText(name: string, content: string, type = 'text/plain'): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function downloadBytes(name: string, bytes: Uint8Array): void {
+  const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/wasm' }));
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = name;
@@ -64,6 +74,7 @@ export function DeveloperToolsPanel() {
   const [wasmImports, setWasmImports] = useState<string[]>([]);
   const [wasmExports, setWasmExports] = useState<string[]>([]);
   const [wasmSections, setWasmSections] = useState<WasmSectionSummary[]>([]);
+  const [isCompilingWat, setIsCompilingWat] = useState(false);
   const [language, setLanguage] = useState<'wat' | 'c' | 'rust'>('wat');
   const [source, setSource] = useState(DEFAULT_WAT);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -149,6 +160,32 @@ export function DeveloperToolsPanel() {
       setNotice('Source disalin ke clipboard.');
     } catch {
       setError('Clipboard tidak tersedia. Pilih dan salin source secara manual.');
+    }
+  };
+
+  const compileWat = async () => {
+    if (language !== 'wat') {
+      setError('Compiler saat ini hanya tersedia untuk WAT. Source C dan Rust tetap dapat disunting dan disimpan.');
+      return;
+    }
+    setError('');
+    setNotice('');
+    setIsCompilingWat(true);
+    try {
+      const result = await compileWatInWorker(source);
+      setBytes(result.bytes);
+      setFileName('module.wasm');
+      setOffset(0);
+      setWasmImports(result.imports);
+      setWasmExports(result.exports);
+      setWasmSections(result.sections);
+      setWasmStatus('valid');
+      downloadBytes('module.wasm', result.bytes);
+      setNotice('WAT berhasil dikompilasi menjadi module.wasm (' + formatBytes(result.bytes.byteLength) + '). File disimpan lokal dan tidak dijalankan.');
+    } catch (caught) {
+      setError('WAT compile failed: ' + (caught instanceof Error ? caught.message.slice(0, 220) : 'WAT_COMPILE_FAILED'));
+    } finally {
+      setIsCompilingWat(false);
     }
   };
 
@@ -256,7 +293,8 @@ export function DeveloperToolsPanel() {
               <textarea aria-label="WebAssembly source editor" spellCheck={false} value={source} onChange={(event) => setSource(event.target.value)} className="min-h-[360px] flex-1 resize-y bg-[#070b12] p-4 font-mono text-xs leading-6 text-slate-200 outline-none focus:ring-1 focus:ring-inset focus:ring-blue-500" />
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 p-3">
                 <span className="text-[11px] text-slate-500">{source.length.toLocaleString('id-ID')} characters · local draft</span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={language !== 'wat' || isCompilingWat} onClick={() => { void compileWat(); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"><Cpu className="h-4 w-4" /> {isCompilingWat ? 'Compiling…' : 'Compile WAT'}</button>
                   <button type="button" onClick={() => { void copySource(); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs"><Copy className="h-4 w-4" /> Copy</button>
                   <button type="button" onClick={() => downloadText(language === 'wat' ? 'module.wat' : language === 'c' ? 'module.c' : 'module.rs', source, 'text/plain')} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white"><Download className="h-4 w-4" /> Save source</button>
                 </div>
@@ -293,14 +331,14 @@ export function DeveloperToolsPanel() {
               </div>
               <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
                 <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><AlertTriangle className="h-4 w-4" /> Build boundary</div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-400">The editor saves source files. WAT/C/Rust source compilation still requires a configured compiler toolchain. Uploaded modules are checked in a short-lived Web Worker; the worker is terminated on completion or timeout. The module is compiled for validation only and is never instantiated or run.</p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-400">WAT compilation uses the local WABT toolchain in a short-lived Web Worker with a source-size cap and timeout. The generated module is validated and saved locally, never instantiated or run. C/Rust remain editable source drafts until their native toolchains can be isolated separately.</p>
               </div>
             </aside>
           </div>
         )}
 
         {(error || notice) && <div role={error ? 'alert' : 'status'} className={'rounded-lg border p-3 text-xs ' + (error ? 'border-rose-500/30 bg-rose-950/30 text-rose-200' : 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200')}>{error || notice}</div>}
-        <p className="text-[11px] text-slate-600">Local-first tooling · bounded file reads · no binary execution · no automatic ROM modification · no remote upload.</p>
+        <p className="text-[11px] text-slate-600">Local-first tooling · bounded source and binary inputs · worker timeouts · no module execution · no automatic ROM modification · no remote upload.</p>
       </div>
     </section>
   );
