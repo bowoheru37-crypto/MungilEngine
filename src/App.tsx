@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Gamepad2, Sliders, Sun, Wand2 } from 'lucide-react';
+import { Bot, FolderOpen, Gamepad2, Sliders, Sun, Wand2 } from 'lucide-react';
+import { AssetWorkshopPanel } from './components/AssetWorkshopPanel';
 import { GameViewport } from './components/GameViewport';
 import { GeneratorStudioPanel } from './components/GeneratorStudioPanel';
 import { GuideMcpPanel } from './components/GuideMcpPanel';
@@ -196,6 +197,7 @@ export function App() {
     { id: 'play', label: 'Play & Arena', shortLabel: 'Play', icon: <Gamepad2 className="w-4 h-4 shrink-0" /> },
     { id: 'forge', label: 'Forge AI', shortLabel: 'Forge', icon: <Wand2 className="w-4 h-4 shrink-0" /> },
     { id: 'inspector', label: 'Inspector & Save', shortLabel: 'Save', icon: <Sliders className="w-4 h-4 shrink-0" /> },
+    { id: 'assets', label: 'Asset Workshop', shortLabel: 'Assets', icon: <FolderOpen className="w-4 h-4 shrink-0" /> },
     { id: 'library', label: 'Guide & MCP', shortLabel: 'Guide', icon: <Bot className="w-4 h-4 shrink-0" /> },
   ];
 
@@ -314,6 +316,7 @@ export function App() {
           />
         )}
         {activeTab === 'library' && <GuideMcpPanel />}
+        <AssetWorkshopPanel active={activeTab === 'assets'} />
       </main>
     </div>
   );

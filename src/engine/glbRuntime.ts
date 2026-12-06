@@ -21,6 +21,22 @@ const MATERIAL_TEXTURE_KEYS = [
   'alphaMap',
   'bumpMap',
   'specularMap',
+  'lightMap',
+  'envMap',
+  'displacementMap',
+  'gradientMap',
+  'clearcoatMap',
+  'clearcoatRoughnessMap',
+  'clearcoatNormalMap',
+  'iridescenceMap',
+  'iridescenceThicknessMap',
+  'sheenColorMap',
+  'sheenRoughnessMap',
+  'transmissionMap',
+  'thicknessMap',
+  'specularIntensityMap',
+  'specularColorMap',
+  'anisotropyMap',
 ] as const;
 
 /**
@@ -31,6 +47,13 @@ export function disposeThreeTree(root: THREE.Object3D | null | undefined): void 
   const disposedGeos = new Set<THREE.BufferGeometry>();
   const disposedMats = new Set<THREE.Material>();
   const disposedTex = new Set<THREE.Texture>();
+  const closedBitmaps = new Set<ImageBitmap>();
+
+  const closeBitmap = (image: unknown) => {
+    if (typeof ImageBitmap === 'undefined' || !(image instanceof ImageBitmap) || closedBitmaps.has(image)) return;
+    closedBitmaps.add(image);
+    image.close();
+  };
 
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
@@ -51,6 +74,12 @@ export function disposeThreeTree(root: THREE.Object3D | null | undefined): void 
         const tex = matRecord[key];
         if (tex instanceof THREE.Texture && !disposedTex.has(tex)) {
           disposedTex.add(tex);
+          const image = tex.image;
+          if (Array.isArray(image)) {
+            for (const item of image) closeBitmap(item);
+          } else {
+            closeBitmap(image);
+          }
           tex.dispose();
         }
       }
@@ -85,7 +114,7 @@ export async function loadStandardizedGlbFromBytes(
   bytes: Uint8Array,
   opts: { targetHeight?: number; scaleByMaxAxis?: boolean; castShadow?: boolean } = {}
 ): Promise<StandardizedGlbModel> {
-  const preflight = preflightGltf(bytes);
+  const preflight = preflightGltf(bytes, { requireEmbeddedResources: true });
   if (!preflight.ok) {
     const topIssue = preflight.issues[0];
     throw new Error(topIssue ? `${topIssue.code}: ${topIssue.message}` : 'GLTF_PREFLIGHT_FAILED');

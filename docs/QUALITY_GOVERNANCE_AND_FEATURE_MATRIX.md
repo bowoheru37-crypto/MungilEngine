@@ -348,3 +348,34 @@ The live issue tracker remains authoritative: #106 quality governance, #110 back
 - The app-package resolver now checks specific twin-tail phrases before the broad ponytail cue, matching the canonical engine resolver. Prompt tests now assert the style/camera prompt fragments directly.
 - The palette adapter preserves the app-package return type and converts to the canonical palette enum only at the palette-provider boundary.
 - Latest PR #132 head rerun is pending; the fixes are not marked verified until the complete JVM suite, API 36 GLES3 instrumentation and CodeQL checks pass.
+
+
+## 14. Current delivery checklist — 6 December 2026
+
+**Baseline:** main is at 790362916304f409c8f5805d8c4cd4e29b73fcfc after PR #132.
+
+| Status | Workstream | Evidence / remaining gate |
+|---|---|---|
+| DONE | Android compile regression + KayKit GLB importer | PR #132 merged; 13 exact-head checks passed. Post-merge main workflow still requires confirmation. |
+| IN PROGRESS | Asset Workshop ZIP/3D/media preview/export | Implementation is on feat/asset-workshop-zip-3d-preview; exact-head lint/test/build/security CI has not run yet. |
+| IN PROGRESS | ZIP/glTF upload hardening | Path, central/local, CRC, size, ratio, compression, symlink/encryption and embedded-resource policy implemented; adversarial CI and browser smoke required. |
+| PARTIAL | Backend authentication and abuse protection | PR #130 is blocked by five high-severity CodeQL alerts; PR #126 is process-local only; gateway and distributed controls remain open. |
+| PARTIAL | Deployment adapter | PR #127 source adapter exists, but deployed Vercel verification is externally quota-limited. |
+| PARTIAL | Canonical generator contracts | PR #131 remains draft/partial; provider execution, cancellation, artifact digest verification and platform conformance remain. |
+| PARTIAL | Typed language/compiler/IR | Existing lexer/parser/type checker/IR/MBIN2 foundation is present; advanced symbols/imports, deterministic semantics and fuzz coverage remain. |
+| PARTIAL | Canonical cross-platform contracts | Existing TS/C99/Kotlin contracts and fixtures are present; lifecycle/ownership and wider parity need completion. |
+| PARTIAL | MCP transport/tool schema | Main has MCP transport and bounded validator; protocol negotiation conformance, schema/catalog parity and fuzz/negative mutation tests remain. |
+| BLOCKED | PR #130 security merge | Five high-severity CodeQL alerts require remediation before merge. |
+| BLOCKED | Production Vercel deployment verification | External account daily deployment quota; source CI is separate. |
+| NEEDS VERIFICATION | Asset Workshop acceptance | PR-head Web Node 22/24, TypeScript lint, Vite build, adversarial ZIP tests and browser/WebView smoke still pending. |
+| NEEDS VERIFICATION | Physical Android performance | Low-memory device, image decode, GLB render, audio playback, thermal, ANR and sustained-memory profiles not performed. |
+| UNCHANGED | main branch protection | Deliberately not touched, per user instruction. |
+
+### Active tracker ordering
+
+1. Remediate PR #130 CodeQL high alerts; keep production security gate closed until this passes.
+2. Rebase and verify PR #126 before #127 deployment integration; separate process-local throttling from distributed/edge controls.
+3. Synchronize and validate PR #128 and #129 against latest main, then PR #131 contract work.
+4. Continue issue #123 MCP schema fuzz/catalog parity and #121 protocol conformance.
+5. Continue issue #113 contracts and #114 typed-language semantics without introducing new canonical implementations.
+6. Validate the Asset Workshop PR with exact-head CI, then browser/WebView and physical low-memory Android profiling.

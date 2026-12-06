@@ -402,3 +402,52 @@ Current GitHub baseline: `main` HEAD `95a44251b8776a93cd785d41fcedaf2a798b90a9`.
 - Main branch protection remains unchanged by instruction and is still disabled; do not mark the release-governance gate complete.
 
 Do not mark any of these workstreams complete from PR creation or local importer tests alone. Require exact-head CI, integration evidence and platform-specific validation.
+
+
+## 20. Asset Workshop and current integration status — 6 December 2026
+
+### Baseline and completed integration
+
+- Current main baseline after Android/KayKit integration: 790362916304f409c8f5805d8c4cd4e29b73fcfc.
+- PR #132 is merged. Its 13 exact-head checks completed successfully, covering Web Node 22/24, Android JVM/build/instrumentation, CodeQL language scans, Actions analysis and Dependency Review.
+- No branch protection setting on main was modified.
+
+### Asset Workshop delivery slice
+
+Implemented on the isolated branch feat/asset-workshop-zip-3d-preview; pending exact-head CI and review before merge:
+
+- Bounded ZIP parser for single-disk ZIP STORE/DEFLATE, central/local header consistency, optional data descriptors, CRC-32, UTF-8 names, path/collision/symlink/encryption/special-file checks and streamed bounded raw-DEFLATE expansion.
+- Device-aware archive budgets, no new ZIP runtime dependency, no filesystem extraction and no backend upload.
+- Studio tab for asset inventory, selection, GLB preview, raster image/audio preview, individual downloads and deterministic selected-asset ZIP export.
+- Existing GLB preflight/loader reused. Byte-based glTF loading now has strict embedded-resource policy so imported models cannot request arbitrary external buffer/image URIs.
+- ImageBitmap-aware texture disposal added to reduce GPU/image memory retention.
+
+### Asset Workshop acceptance checklist
+
+- [x] Reuse existing storage path guard and GLTFLoader/runtime rather than add parallel asset systems.
+- [x] Bound archive bytes, member count, individual and aggregate expanded sizes, and compression ratio.
+- [x] Reject traversal, duplicate case-folded paths, symlinks/special files, encrypted/unsupported features and ZIP64.
+- [x] Check central/local metadata and CRC-32 before accepting extracted bytes.
+- [x] Keep import atomic in the UI; export only explicitly selected asset bytes.
+- [ ] Exact-head Web lint, unit tests and production build.
+- [ ] GitHub PR CI and security scanning.
+- [ ] Browser/WebView smoke test for GLB, image/audio preview, context loss and archive round-trip.
+- [ ] Physical low-memory Android thermal/FPS and allocation profiling.
+- [ ] Native Android asset-pack intake and runtime parity.
+
+### Open pull requests and active issues
+
+- PR #130: production fail-closed API auth is BLOCKED pending triage of five high-severity CodeQL alerts; do not merge until the security findings are resolved and exact-head checks pass.
+- PR #126: per-process pre-parse concurrency gate is PARTIAL defense-in-depth; it does not provide distributed rate limiting or volumetric DDoS mitigation.
+- PR #127: Vercel adapter source is PARTIAL; deployed verification remains constrained by external daily deployment quota.
+- PR #128: bytecode parser input bounds; tests passed on the inspected PR head, but branch synchronization and exact-head regression validation remain.
+- PR #129: Unicode prompt boundary fix; tests passed on inspected PR head, but branch synchronization and exact-head validation remain.
+- PR #131: provider-neutral generation contract is PARTIAL and draft; it is not a completed cross-platform generator/runtime integration.
+- Issue #106: quality governance and measured reliability/performance remain active.
+- Issue #110: backend security requires gateway identity, distributed abuse control, provider/spend quotas and deployment smoke evidence in addition to application token checks.
+- Issue #113: canonical contracts need further lifecycle/ownership and cross-language conformance work.
+- Issue #114: typed language/IR/MBIN2 foundation exists; symbol/import resolution, stronger semantics, fuzz/property coverage and runtime verification remain.
+- Issue #121: MCP transport compatibility and protocol conformance remain active.
+- Issue #123: bounded schema enforcement exists; exhaustive schema/catalog parity, fuzz/property tests and negative side-effect tests remain.
+
+Branch synchronization is required for the open PRs based on earlier main commits. Resolve changes in dependency order and avoid merging CI evidence from stale heads. Vercel quota and physical-device testing are external blockers, not source-code test passes.

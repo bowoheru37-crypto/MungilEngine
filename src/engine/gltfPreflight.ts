@@ -73,6 +73,25 @@ function plainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
+const SAFE_GLTF_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/ktx2']);
+
+function isSafeEmbeddedDataUri(uri: string, allowedMime: ReadonlySet<string>): boolean {
+  if (uri.length > MAX_BYTES * 2) return false;
+  const comma = uri.indexOf(',');
+  if (comma < 0) return false;
+  const header = uri.slice(0, comma).toLowerCase();
+  if (!header.startsWith('data:') || !header.endsWith(';base64')) return false;
+  const mime = header.slice(5, -7);
+  if (!allowedMime.has(mime)) return false;
+  const payload = uri.slice(comma + 1);
+  return payload.length > 0 &&
+    payload.length % 4 !== 1 &&
+    /^[A-Za-z0-9+/]*={0,2}$/.test(payload) &&
+    !/=.+[^=]/.test(payload);
+}
+
+const SAFE_GLTF_BUFFER_MIME = new Set(['application/octet-stream', 'application/gltf-buffer']);
+
 function checkDepth(value: unknown, depth = 0, seen = new Set<object>()): boolean {
   if (depth > MAX_JSON_DEPTH) return false;
   if (!value || typeof value !== 'object') return true;
@@ -161,7 +180,10 @@ function parseContainer(bytes: Uint8Array): {
   }
 }
 
-export function preflightGltf(bytes: Uint8Array): GltfPreflightReport {
+export function preflightGltf(
+  bytes: Uint8Array,
+  options: { requireEmbeddedResources?: boolean } = {}
+): GltfPreflightReport {
   const issues: GltfIssue[] = [];
   const emptyStats = Object.freeze({
     nodes: 0,
@@ -229,6 +251,7 @@ export function preflightGltf(bytes: Uint8Array): GltfPreflightReport {
   const nodes = list('nodes');
   const meshes = list('meshes');
   const materials = list('materials');
+  const images = list('images');
 
   const bufferLengths: number[] = [];
   for (let i = 0; i < buffers.length; i++) {
@@ -240,13 +263,61 @@ export function preflightGltf(bytes: Uint8Array): GltfPreflightReport {
     }
     bufferLengths.push(Number(buffer.byteLength));
     if (typeof buffer.uri === 'string') {
-      if (/^(?:https?:|file:|javascript:|data:)/i.test(buffer.uri)) {
-        issue(issues, 'warning', 'GLTF_EXTERNAL_OR_EMBEDDED_URI', `/buffers/${i}/uri`, 'External/embedded buffer URI.');
-      } else if (container.format === 'glb') {
-        issue(issues, 'warning', 'GLB_BUFFER_URI_PRESENT', `/buffers/${i}/uri`, 'Unusual GLB buffer URI.');
+      const embedded = isSafeEmbeddedDataUri(buffer.uri, SAFE_GLTF_BUFFER_MIME);
+      if (!embedded) {
+        issue(
+          issues,
+          options.requireEmbeddedResources ? 'error' : 'warning',
+          'GLTF_EXTERNAL_RESOURCE_REJECTED',
+          `/buffers/${i}/uri`,
+          'Byte-based loading only accepts base64-embedded buffer data.'
+        );
       }
     } else if (container.format === 'gltf-json') {
-      issue(issues, 'warning', 'GLTF_BUFFER_RESOURCE_MISSING', `/buffers/${i}/uri`, 'JSON glTF buffer has no URI.');
+      issue(
+        issues,
+        options.requireEmbeddedResources ? 'error' : 'warning',
+        'GLTF_BUFFER_RESOURCE_MISSING',
+        `/buffers/${i}/uri`,
+        'JSON glTF buffer has no URI.'
+      );
+    }
+  }
+
+  for (let i = 0; i < images.length; i++) {
+    const image = images[i];
+    if (!plainObject(image)) {
+      issue(issues, 'error', 'GLTF_IMAGE_INVALID', `/images/${i}`, 'Image must be a plain object.');
+      continue;
+    }
+    const hasUri = typeof image.uri === 'string';
+    const hasBufferView = image.bufferView !== undefined;
+    if (hasUri && hasBufferView) {
+      issue(issues, 'error', 'GLTF_IMAGE_SOURCE_AMBIGUOUS', `/images/${i}`, 'Image cannot specify both URI and bufferView.');
+      continue;
+    }
+    if (hasUri) {
+      const uri = String(image.uri);
+      const mimeMatch = /^data:([^;,]+);base64,/i.exec(uri);
+      const mime = mimeMatch?.[1]?.toLowerCase();
+      const embedded = isSafeEmbeddedDataUri(uri, SAFE_GLTF_IMAGE_MIME);
+      if (!embedded || (image.mimeType !== undefined && String(image.mimeType).toLowerCase() !== mime)) {
+        issue(
+          issues,
+          options.requireEmbeddedResources ? 'error' : 'warning',
+          'GLTF_IMAGE_URI_UNSAFE',
+          `/images/${i}/uri`,
+          'Only base64 data URIs with allow-listed raster image MIME types are accepted by the byte loader.'
+        );
+      }
+    } else if (hasBufferView) {
+      const viewIndex = Number(image.bufferView);
+      if (!Number.isInteger(viewIndex) || viewIndex < 0 || viewIndex >= views.length ||
+          typeof image.mimeType !== 'string' || !SAFE_GLTF_IMAGE_MIME.has(image.mimeType.toLowerCase())) {
+        issue(issues, 'error', 'GLTF_IMAGE_BUFFER_VIEW_INVALID', `/images/${i}`, 'Image bufferView or MIME type is invalid.');
+      }
+    } else {
+      issue(issues, 'error', 'GLTF_IMAGE_RESOURCE_MISSING', `/images/${i}`, 'Image must use a data URI or bufferView.');
     }
   }
 

@@ -16,7 +16,7 @@ export type ArtStyleId =
 
 export type CharacterAnimState = 'idle' | 'walk' | 'attack' | 'dash' | 'jump' | 'hurt' | 'heal' | 'ko';
 
-export type StudioTab = 'play' | 'forge' | 'inspector' | 'library';
+export type StudioTab = 'play' | 'forge' | 'inspector' | 'assets' | 'library';
 
 export type RenderMode = '2D' | '2.5D' | 'Isometric' | 'Pseudo3D' | '3D';
 

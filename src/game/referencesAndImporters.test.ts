@@ -7,6 +7,7 @@ import {
   searchAssetReferences,
   synthesizeReferenceAssetBytes,
 } from '../engine/assetReferences';
+import { preflightGltf } from '../engine/gltfPreflight';
 import {
   SUPPORTED_ENGINE_FORMATS,
   importExternalEngineProjectBytes,
@@ -226,4 +227,31 @@ End Map`;
   // 10. Reject malformed / binary garbage safely
   const badRes = importExternalEngineProjectBytes(new Uint8Array([0xff, 0x00, 0xfe, 0x01]), 'broken.bin');
   assert.equal(badRes.ok, false);
+});
+
+
+test('GLTF byte preflight blocks remote resources and active image data URIs for safe previews', () => {
+  const encodeDocument = (document: unknown) => encoder.encode(JSON.stringify(document));
+  const external = encodeDocument({
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: 4, uri: 'https://attacker.invalid/payload.bin' }],
+    images: [{ uri: 'https://attacker.invalid/pixel.png', mimeType: 'image/png' }],
+  });
+  assert.equal(preflightGltf(external).ok, true, 'non-strict audit mode retains warning-only compatibility');
+  const strict = preflightGltf(external, { requireEmbeddedResources: true });
+  assert.equal(strict.ok, false);
+  assert.ok(strict.issues.some((entry) => entry.code === 'GLTF_EXTERNAL_RESOURCE_REJECTED'));
+  assert.ok(strict.issues.some((entry) => entry.code === 'GLTF_IMAGE_URI_UNSAFE'));
+
+  const embeddedRaster = encodeDocument({
+    asset: { version: '2.0' },
+    images: [{ uri: 'data:image/png;base64,iVBORw0KGgo=', mimeType: 'image/png' }],
+  });
+  assert.equal(preflightGltf(embeddedRaster, { requireEmbeddedResources: true }).ok, true);
+
+  const activeContent = encodeDocument({
+    asset: { version: '2.0' },
+    images: [{ uri: 'data:image/svg+xml;base64,PHN2Zz4=', mimeType: 'image/svg+xml' }],
+  });
+  assert.equal(preflightGltf(activeContent, { requireEmbeddedResources: true }).ok, false);
 });
