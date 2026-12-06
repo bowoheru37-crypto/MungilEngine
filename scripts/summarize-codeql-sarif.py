@@ -52,7 +52,9 @@ def main() -> int:
 
         report_count = 0
         for run in data.get("runs", []):
-            rules = (run.get("tool", {}).get("driver", {}).get("rules", []))
+            tool = run.get("tool") or {}
+            driver = tool.get("driver") or {}
+            rules = driver.get("rules", [])
             rules_by_id = {
                 rule.get("id"): rule
                 for rule in rules
@@ -66,8 +68,22 @@ def main() -> int:
                 rule = rules_by_id.get(rule_id)
                 if rule is None and isinstance(rule_index, int) and 0 <= rule_index < len(rules):
                     rule = rules[rule_index]
-                if not isinstance(rule, dict):
+                rule_found = isinstance(rule, dict) and bool(rule)
+                if not rule_found:
                     rule = {}
+                    if "unresolved_rule_metadata" not in locals():
+                        unresolved_rule_metadata = {
+                            "driverName": driver.get("name"),
+                            "driverKeys": sorted(driver.keys()),
+                            "runToolKeys": sorted(tool.keys()),
+                            "ruleCount": len(rules) if isinstance(rules, list) else None,
+                            "firstRuleKeys": sorted(rules[0].keys()) if isinstance(rules, list) and rules and isinstance(rules[0], dict) else [],
+                            "firstRuleId": rules[0].get("id") if isinstance(rules, list) and rules and isinstance(rules[0], dict) else None,
+                            "resultKeys": sorted(item.keys()),
+                            "resultRuleIndex": rule_index,
+                            "resultLevel": item.get("level"),
+                            "resultPropertyKeys": sorted((item.get("properties") or {}).keys()),
+                        }
                 short = rule.get("shortDescription") or {}
                 rule_name = short.get("text") or rule.get("name") or rule_id
                 locations = []
@@ -92,6 +108,8 @@ def main() -> int:
                 print("CODEQL_FINDING " + json.dumps(summary, ensure_ascii=True, sort_keys=True), flush=True)
         print(f"CODEQL_SARIF_SUMMARY: {report.name}: {report_count} result(s)", flush=True)
 
+    if "unresolved_rule_metadata" in locals():
+        print("CODEQL_SARIF_DIAGNOSTIC: " + json.dumps(unresolved_rule_metadata, ensure_ascii=True, sort_keys=True), flush=True)
     print("CODEQL_SARIF_SEVERITY_TOTALS: " + json.dumps(severity_totals, sort_keys=True), flush=True)
     print(f"CODEQL_SARIF_SUMMARY: reports={len(reports)} total={total}", flush=True)
     return 0
