@@ -3,6 +3,11 @@ import { compileWasmInWorker } from '../engine/wasm/compileInWorker';
 import { compileWatInWorker } from '../engine/wasm/compileWatInWorker';
 import type { WasmSectionSummary } from '../engine/wasm/moduleInspector';
 import {
+  findBytePattern,
+  MAX_BINARY_SEARCH_INPUT_CHARS,
+  parseHexBytePattern,
+} from '../engine/binarySearch';
+import {
   AlertTriangle, Binary, CheckCircle2, Code2, Copy, Cpu, Download,
   FileCode2, FileUp, Search, ShieldCheck,
 } from 'lucide-react';
@@ -132,13 +137,12 @@ export function DeveloperToolsPanel() {
 
   const searchBytes = () => {
     if (!bytes || !searchTerm.trim()) return;
-    const needle = searchTerm.trim().replace(/\s+/g, '').match(/[\da-fA-F]{2}/g);
-    if (!needle || needle.length === 0) {
-      setError('Masukkan pola hexadecimal, misalnya DE AD BE EF.');
+    const pattern = parseHexBytePattern(searchTerm);
+    if (!pattern) {
+      setError('Format hexadecimal tidak valid. Gunakan byte berpasangan, misalnya DE AD BE EF (maksimal 256 byte).');
       return;
     }
-    const pattern = needle.map((part) => parseInt(part, 16));
-    const found = bytes.findIndex((_, index) => pattern.every((value, position) => bytes[index + position] === value));
+    const found = findBytePattern(bytes, pattern);
     if (found < 0) {
       setError('Pola tidak ditemukan.');
       return;
@@ -261,7 +265,7 @@ export function DeveloperToolsPanel() {
                 <h2 className="text-sm font-semibold">Binary search</h2>
                 <p className="mt-1 text-xs text-slate-500">Find a byte sequence using hexadecimal notation.</p>
                 <div className="mt-3 flex gap-2">
-                  <input aria-label="Hexadecimal search pattern" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="DE AD BE EF" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs outline-none focus:border-blue-500" />
+                  <input aria-label="Hexadecimal search pattern" value={searchTerm} maxLength={MAX_BINARY_SEARCH_INPUT_CHARS} onChange={(event) => setSearchTerm(event.target.value)} placeholder="DE AD BE EF" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs outline-none focus:border-blue-500" />
                   <button type="button" disabled={!bytes} onClick={searchBytes} aria-label="Search bytes" className="min-h-10 rounded-lg bg-slate-800 px-3 text-slate-200 disabled:opacity-40"><Search className="h-4 w-4" /></button>
                 </div>
                 <button type="button" disabled={!bytes} onClick={() => bytes && downloadText(fileName || 'binary-dump.txt', Array.from(bytes).map((value) => value.toString(16).padStart(2, '0')).join(' '))} className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-700 text-xs disabled:opacity-40"><Download className="h-4 w-4" /> Export hex dump</button>
