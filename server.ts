@@ -24,6 +24,8 @@ import {
 
 const PORT = Number(process.env.PORT || 3000);
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
+// Resolve the build directory once at process initialization, not while registering request routes.
+const HAS_PRODUCTION_BUILD = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
 
 interface GenerationJobRecord {
   id: string;
@@ -379,8 +381,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   });
 
   if (options.serveFrontend !== false) {
-    const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
-    if (isProd) {
+    if (HAS_PRODUCTION_BUILD) {
       app.use(express.static(DIST_DIR));
       app.get('*', (_req: Request, res: Response) => {
         res.sendFile(path.join(DIST_DIR, 'index.html'));
