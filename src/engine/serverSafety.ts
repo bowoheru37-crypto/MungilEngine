@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 
 export const MAX_GENERATION_PROMPT_CHARS = 4_000;
 export const MAX_GUIDE_QUESTION_CHARS = 1_500;
@@ -318,10 +318,6 @@ export function extractBearerToken(authorizationHeader: unknown): string | null 
   return token;
 }
 
-function sha256Digest(value: string): Buffer {
-  return createHash('sha256').update(value, 'utf8').digest();
-}
-
 /**
  * Production API routes must fail closed unless a strong server-only gateway token is configured.
  * Only explicit local development/test environments may use zero-config access.
@@ -344,7 +340,18 @@ export function verifyApiBearerToken(authorizationHeader: unknown, expectedToken
   if (!normalizedExpected) return true;
   const provided = extractBearerToken(authorizationHeader);
   if (!provided) return false;
-  return timingSafeEqual(sha256Digest(provided), sha256Digest(normalizedExpected));
+  const expectedBytes = Buffer.from(normalizedExpected, 'utf8');
+  const providedBytes = Buffer.from(provided, 'utf8');
+  if (expectedBytes.length > 512 || providedBytes.length > 512) return false;
+
+  // Compare fixed-width buffers. These values are random gateway bearer tokens,
+  // not user passwords; do not hash them as password material.
+  const expectedFixed = Buffer.alloc(512);
+  const providedFixed = Buffer.alloc(512);
+  expectedBytes.copy(expectedFixed);
+  providedBytes.copy(providedFixed);
+  const equalBytes = timingSafeEqual(expectedFixed, providedFixed);
+  return expectedBytes.length === providedBytes.length && equalBytes;
 }
 
 /** Bounded in-flight concurrency guard preventing upstream AI resource exhaustion. */
