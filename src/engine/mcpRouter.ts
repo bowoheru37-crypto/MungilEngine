@@ -190,11 +190,11 @@ function validateToolArguments(name: string, args: Record<string, unknown>): str
   const tool = MCP_TOOL_CATALOG.find((entry) => entry.name === name);
   if (!tool) return 'Unknown tool';
   if (!isBoundedJsonData(args)) return 'Arguments must contain only bounded, finite JSON data';
+  const error = validateAgainstSchema(args, tool.inputSchema, 'arguments');
+  if (error) return error;
   let encoded: string;
   try { encoded = JSON.stringify(args); } catch { return 'Arguments must be JSON-serializable'; }
   if (typeof encoded !== 'string' || new TextEncoder().encode(encoded).byteLength > MAX_TOOL_ARGUMENT_BYTES) return 'Arguments exceed the 64 KiB limit';
-  const error = validateAgainstSchema(args, tool.inputSchema, 'arguments');
-  if (error) return error;
   if (name === 'mungil.group_entities') {
     const ids = args.selectedIds as string[];
     if (new Set(ids).size !== ids.length) return 'arguments.selectedIds: duplicate IDs are not allowed';
