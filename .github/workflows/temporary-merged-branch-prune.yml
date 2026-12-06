@@ -1,0 +1,25 @@
+name: Temporary merged-branch cleanup
+
+on:
+  push:
+    paths:
+      - ".github/workflows/temporary-merged-branch-prune.yml"
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  prune-merged-branches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate cleanup helper
+        run: bash -n scripts/prune-merged-branches.sh
+      - name: Delete only fully merged, unreferenced branches
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: bash scripts/prune-merged-branches.sh --delete --include-backups
