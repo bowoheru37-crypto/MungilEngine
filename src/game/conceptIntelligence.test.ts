@@ -57,3 +57,25 @@ test('empty and unclassified prompts remain explicit instead of receiving fabric
   assert.ok(result.ambiguities.length > 0);
   assert.ok(result.qualityScore < 100);
 });
+
+test('recognizes Indonesian character concepts used by the Generator Studio default prompt', () => {
+  const result = analyzeConceptPrompt('Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail');
+  assert.equal(result.intent, 'character');
+  assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('pendekar')));
+  assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('gadis')));
+  assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('jubah')));
+  assert.ok(result.signals.character.some((signal) => signal.matchedTerms.includes('kuncir')));
+});
+
+test('character genre descriptors do not incorrectly imply a game request', () => {
+  const result = analyzeConceptPrompt('Create a horror humanoid guardian character in anime style for Android');
+  assert.equal(result.intent, 'character');
+  assert.ok(result.completenessScore >= 80);
+});
+
+test('Nintendo Switch is explicit while the generic word switch is not a platform signal', () => {
+  const ambiguous = analyzeConceptPrompt('Create a platformer and switch to 3D');
+  const explicit = analyzeConceptPrompt('Create a platformer for Nintendo Switch');
+  assert.equal(ambiguous.constraints.platforms.includes('switch'), false);
+  assert.deepEqual(explicit.constraints.platforms, ['switch']);
+});
