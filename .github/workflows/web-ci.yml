@@ -4,19 +4,39 @@ on:
     branches: ["**"]
     paths:
       - "src/**"
+      - "app/**"
+      - "portable-core/**"
+      - "gradle/**"
+      - "scripts/**"
       - "package.json"
+      - "package-lock.json"
       - "tsconfig.json"
       - "vite.config.ts"
-      - "scripts/**"
-      - ".github/workflows/web-ci.yml"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - "CMakeLists.txt"
+      - ".github/workflows/**"
   pull_request:
     branches: [main]
     paths:
       - "src/**"
+      - "app/**"
+      - "portable-core/**"
+      - "gradle/**"
+      - "scripts/**"
       - "package.json"
+      - "package-lock.json"
       - "tsconfig.json"
       - "vite.config.ts"
-      - ".github/workflows/web-ci.yml"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - "CMakeLists.txt"
+      - ".github/workflows/**"
+  schedule:
+    - cron: "23 4 * * 2"
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
