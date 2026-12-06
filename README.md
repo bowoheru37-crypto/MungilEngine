@@ -86,6 +86,22 @@ The project does not promise literal zero bugs, zero crashes or zero vulnerabili
 Needs verification outside this workspace: Kotlin `CrossPlatformConformanceTest` / Android Gradle APK / instrumentation and Emscripten WASM binary compilation (`gradle`, `java`, `cmake`, `emcc` are not installed in this container).
 Blocked outside this workspace: GitHub repository `main` branch protection administration (no `.git`/GitHub API access here) and physical Itel A70 thermal/FPS soak profiling.
 
+## Latest repository audit — 6 December 2026
+
+Current `main` HEAD is `95a44251b8776a93cd785d41fcedaf2a798b90a9`. The latest mainline Android JVM tests, Android instrumentation and Java/Kotlin CodeQL build are failing at Kotlin compilation because two callers do not import `BytecodeVm` and `ArtStyles` from their migrated `ai.mungil.engine.legacy` package. PR #132 carries the import correction and a KayKit GLB importer; its exact-head CI must pass before the regression is considered fixed.
+
+Open integration work: PR #130 production fail-closed API authentication; PR #126 process-local pre-parse concurrency gates; PR #127 Vercel adapter; PR #131 partial provider-neutral generation contracts. These remain separate, incomplete scopes. Vercel deployment checks are also subject to an external daily deployment quota; source CI and deployment verification are tracked separately.
+
+### KayKit Character Animations 1.1
+
+The supplied archive was verified as CC0-1.0 and contains 14 animation-set GLBs plus two skinned mannequin GLBs (12,532,244 bytes total). The importer is included in PR #132. After that PR is integrated, materialize the assets in a repository checkout with:
+
+```bash
+npm run assets:import-kaykit -- /path/to/KayKit_Character_Animations_1.1.zip
+```
+
+The command validates archive paths/size bounds, GLB 2.0 structure, embedded resources, skins and animation inventories, then writes a SHA-256 manifest and preserves the license. Imported clips still require target-rig retargeting and runtime validation before gameplay binding; the binary asset set is not embedded in PR #132.
+
 ## Documentation
 
 - MCP runtime validation and resource budgets: docs/MCP_RUNTIME_VALIDATION.md
