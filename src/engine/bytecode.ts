@@ -577,12 +577,13 @@ export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerif
 }
 
 export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): RegisterVmResult {
-  const safeInstructions = instructions instanceof Uint32Array ? instructions : new Uint32Array(0);\n  const safeMaxSteps = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
+  const safeInstructions = safeInstructions instanceof Uint32Array ? safeInstructions : new Uint32Array(0);
+  const safeMaxSteps = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
   const regs = new Int32Array(ASM_REGISTER_COUNT);
   const mem = new Int32Array(ASM_SANDBOX_MEM_WORDS);
-  const verification = verifyAssemblyBytecode(instructions);
+  const verification = verifyAssemblyBytecode(safeInstructions);
   const binaryChecksum = computeChecksum(
-    Array.from(instructions, (w) => w.toString(16).padStart(8, '0')).join(':')
+    Array.from(safeInstructions, (w) => w.toString(16).padStart(8, '0')).join(':')
   );
 
   if (!verification.valid && verification.errors.some((e) => !e.includes('Missing terminal HALT'))) {
@@ -609,8 +610,8 @@ export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): Regist
   const spawned3d: { x: number; y: number; z: number }[] = [];
   const log: string[] = [];
 
-  while (pc < instructions.length && steps < safeMaxSteps) {
-    const word = (instructions[pc] ?? 0) >>> 0;
+  while (pc < safeInstructions.length && steps < safeMaxSteps) {
+    const word = (safeInstructions[pc] ?? 0) >>> 0;
     const op = (word >>> 24) & 0xff;
     const a = (word >>> 16) & 0xff;
     const b = (word >>> 8) & 0xff;
@@ -644,7 +645,7 @@ export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): Regist
       case AsmOpcodes.LOADM:
         if (c >= ASM_SANDBOX_MEM_WORDS) {
           trap = 'TRAP_MEM_OOB';
-          pc = instructions.length;
+          pc = safeInstructions.length;
         } else {
           regs[a] = mem[c] ?? 0;
         }
@@ -652,24 +653,24 @@ export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): Regist
       case AsmOpcodes.STOREM:
         if (c >= ASM_SANDBOX_MEM_WORDS) {
           trap = 'TRAP_MEM_OOB';
-          pc = instructions.length;
+          pc = safeInstructions.length;
         } else {
           mem[c] = regs[a] ?? 0;
         }
         break;
       case AsmOpcodes.JMP:
-        if (target >= instructions.length) {
+        if (target >= safeInstructions.length) {
           trap = 'TRAP_BAD_JUMP';
-          pc = instructions.length;
+          pc = safeInstructions.length;
         } else {
           pc = target;
         }
         break;
       case AsmOpcodes.JNZ:
         if ((regs[a] ?? 0) !== 0) {
-          if (target >= instructions.length) {
+          if (target >= safeInstructions.length) {
             trap = 'TRAP_BAD_JUMP';
-            pc = instructions.length;
+            pc = safeInstructions.length;
           } else {
             pc = target;
           }
@@ -677,9 +678,9 @@ export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): Regist
         break;
       case AsmOpcodes.JZ:
         if ((regs[a] ?? 0) === 0) {
-          if (target >= instructions.length) {
+          if (target >= safeInstructions.length) {
             trap = 'TRAP_BAD_JUMP';
-            pc = instructions.length;
+            pc = safeInstructions.length;
           } else {
             pc = target;
           }
@@ -701,11 +702,11 @@ export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): Regist
         break;
       case AsmOpcodes.HALT:
         halted = true;
-        pc = instructions.length;
+        pc = safeInstructions.length;
         break;
       default:
         trap = 'TRAP_ILLEGAL_OP';
-        pc = instructions.length;
+        pc = safeInstructions.length;
         break;
     }
   }
@@ -770,22 +771,22 @@ export function verifyBytecode(instructions: number[]): BytecodeVerificationResu
 
 export function compileBytecode(source: string): CompiledBytecode {
   if (typeof source !== 'string' || source.length > MAX_SOURCE_CHARS) {
-    return { instructions: [], errors: [`Bytecode source exceeds ${MAX_SOURCE_CHARS}-char safety limit`] };
+    return { instructions: [], errors: [\`Bytecode source exceeds \${MAX_SOURCE_CHARS}-char safety limit\`] };
   }
   const lines = source
-    .split(/\\r?\\n/)
-    .map((line) => line.split(/;|\\/\\//)[0]?.trim() ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.split(/;|\/\//)[0]?.trim() ?? '')
     .filter((line) => line.length > 0);
   const words: number[] = [];
   const errors: string[] = [];
 
   if (lines.length > ASM_MAX_PROGRAM_WORDS) {
-    errors.push(`Program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction sandbox cap (${lines.length})`);
+    errors.push(\`Program exceeds \${ASM_MAX_PROGRAM_WORDS}-instruction sandbox cap (\${lines.length})\`);
     return { instructions: [], errors };
   }
 
   lines.forEach((line, idx) => {
-    const parts = line.split(/\\s+/);
+    const parts = line.split(/\s+/);
     const opName = (parts[0] ?? '').toUpperCase();
     let opCode: number;
     let operandCount: number;
@@ -802,24 +803,24 @@ export function compileBytecode(source: string): CompiledBytecode {
         operandCount = 0;
         break;
       default:
-        errors.push(`Line ${idx + 1}: unknown opcode ${opName}`);
+        errors.push(\`Line \${idx + 1}: unknown opcode \${opName}\`);
         return;
     }
 
     if (parts.length !== operandCount + 1) {
-      errors.push(`Line ${idx + 1}: ${opName} expects exactly ${operandCount} operand(s)`);
+      errors.push(\`Line \${idx + 1}: \${opName} expects exactly \${operandCount} operand(s)\`);
       return;
     }
     let arg = 0;
     if (operandCount === 1) {
       const token = parts[1] ?? '';
-      if (!/^\\d+$/.test(token)) {
-        errors.push(`Line ${idx + 1}: invalid 12-bit operand "${token}"`);
+      if (!/^\d+$/.test(token)) {
+        errors.push(\`Line \${idx + 1}: invalid 12-bit operand "\${token}"\`);
         return;
       }
       arg = Number(token);
       if (!Number.isSafeInteger(arg) || arg < 0 || arg > 0x0fff) {
-        errors.push(`Line ${idx + 1}: operand ${token} out of 12-bit range (0..4095)`);
+        errors.push(\`Line \${idx + 1}: operand \${token} out of 12-bit range (0..4095)\`);
         return;
       }
     }
