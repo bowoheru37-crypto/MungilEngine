@@ -9,6 +9,7 @@ import {
   MAX_GENERATION_PROMPT_CHARS,
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
+  MAX_MCP_HTTP_BODY_BYTES,
   trimOldestEntriesBeforeInsert,
   validateGenerationPrompt,
 } from './src/engine/serverSafety';
@@ -72,6 +73,14 @@ function getGeminiClient(): GoogleGenAI | null {
 
 async function startServer() {
   const app = express();
+  app.use('/api/mcp', (req: Request, res: Response, next) => {
+    if (!isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
+      res.status(403).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
+      return;
+    }
+    next();
+  });
+  app.use('/api/mcp', express.json({ limit: MAX_MCP_HTTP_BODY_BYTES }));
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -278,11 +287,8 @@ async function startServer() {
   });
 
   app.post('/api/mcp', (req: Request, res: Response) => {
-    if (!isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
-      res.status(403).json({
-        jsonrpc: '2.0',
-        error: { code: -32000, message: 'Forbidden: Origin is not allowed.' },
-      });
+    if (!req.is('application/json')) {
+      res.status(415).json({ error: 'Content-Type must be application/json.' });
       return;
     }
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
