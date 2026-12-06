@@ -32,6 +32,14 @@ The importer validates the CC0 license file, archive/member count and expanded-s
 
 The importer does not silently register these files as active gameplay defaults or guarantee cross-rig retargeting. Runtime loading continues through the existing GLB preflight/loader and humanoid retargeting APIs. Validate each selected clip against the target skeleton, inspect its rest pose and root motion, then bind it through the existing Live Asset Bridge only after runtime validation.
 
+### Format and license references
+
+- Khronos glTF 2.0 / GLB container specification: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+- Khronos glTF registry and current specification entry: https://registry.khronos.org/glTF/
+- Creative Commons CC0 1.0 legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+The importer follows the GLB 2.0 header/chunk structure and requires the JSON chunk first with 4-byte chunk alignment. It deliberately accepts a stricter self-contained asset subset than the full glTF specification: external buffer/image URIs are rejected so a materialized character pack cannot silently depend on undeclared network resources. The original CC0 license file is retained beside the imported assets.
+
 ## Geometry and rigging workflow
 
 1. Resolve a bounded prompt and stable seed; choose body proportions, style family and geometry tier.
