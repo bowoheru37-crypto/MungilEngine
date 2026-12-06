@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { backendFetch } from '../engine/backendConfig';
 import { BookOpen, Bot, Compass, Send } from 'lucide-react';
 import { ENGINE_FUSION_MATRIX } from '../engine/engineFusion';
 import { routeWithLocalKnowledgeAi } from '../engine/mungilPluginBridge';
@@ -19,7 +20,7 @@ export const GuideMcpPanel: React.FC = () => {
     setMcpRoute(routeWithLocalKnowledgeAi(clean));
     setLoading(true);
     try {
-      const resp = await fetch('/api/ai/guide', {
+      const resp = await backendFetch('/api/ai/guide', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: clean }),
