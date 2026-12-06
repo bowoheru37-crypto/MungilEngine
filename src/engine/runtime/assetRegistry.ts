@@ -64,10 +64,13 @@ export async function saveRegisteredAssets(
     const store = tx.objectStore(STORE_NAME);
     const existing = await requestResult(store.getAll()) as AssetRegistryRecord[];
     const existingBytes = existing.reduce((sum, item) => sum + item.size, 0);
-    const incomingBytes = records.reduce((sum, item) => sum + item.size, 0);
-    const existingIds = new Set(existing.map((item) => item.id));
-    const newRecords = records.filter((item) => !existingIds.has(item.path));
-    if (existing.length + newRecords.length > MAX_ASSET_COUNT || existingBytes + incomingBytes > MAX_TOTAL_BYTES) {
+    const existingById = new Map(existing.map((item) => [item.id, item]));
+    const newRecords = records.filter((item) => !existingById.has(item.path));
+    const projectedBytes = existingBytes + records.reduce(
+      (sum, item) => sum + item.size - (existingById.get(item.path)?.size ?? 0),
+      0
+    );
+    if (existing.length + newRecords.length > MAX_ASSET_COUNT || projectedBytes > MAX_TOTAL_BYTES) {
       tx.abort();
       throw new Error('ASSET_REGISTRY_QUOTA_LIMIT');
     }
@@ -87,7 +90,7 @@ export async function saveRegisteredAssets(
       tx.onerror = () => reject(tx.error ?? new Error('ASSET_REGISTRY_WRITE_FAILED'));
       tx.onabort = () => reject(tx.error ?? new Error('ASSET_REGISTRY_WRITE_ABORTED'));
     });
-    return { saved: records.length, totalBytes: existingBytes + incomingBytes };
+    return { saved: records.length, totalBytes: projectedBytes };
   } finally {
     db.close();
   }
