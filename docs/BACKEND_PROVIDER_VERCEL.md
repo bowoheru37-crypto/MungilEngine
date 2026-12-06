@@ -21,7 +21,8 @@ Leave `VITE_BACKEND_URL` empty for same-origin Vercel hosting. No client-side se
 3. Set the project root to the repository root.
 4. Configure these Environment Variables for Production and Preview as needed:
    - `GEMINI_API_KEY`: server-only provider key. Never prefix it with `VITE_`.
-   - `MCP_ALLOWED_ORIGINS`: optional comma-separated exact UI origins allowed to call MCP. Same-origin requests are accepted automatically.
+   - `PUBLIC_APP_ORIGIN`: canonical frontend origin for a custom domain or local deployment (scheme + host, no path). Vercel deployment and production origins are also read from trusted Vercel system environment variables; enable automatic exposure of System Environment Variables in Project Settings.
+   - `MCP_ALLOWED_ORIGINS`: optional comma-separated exact additional UI origins allowed to call MCP.
    - `BACKEND_ALLOWED_ORIGINS`: optional comma-separated exact UI origins for a separately hosted backend.
    - `VITE_BACKEND_URL`: leave blank for Vercel same-origin mode; otherwise set an absolute HTTPS backend base URL, for example `https://api.example.com/mungil`.
 5. Redeploy after changing environment variables. Vite's `VITE_*` values are compiled into the public browser bundle and are not secrets.
@@ -37,7 +38,7 @@ The browser uses one adapter: `src/engine/backendConfig.ts`.
 | External backend | `VITE_BACKEND_URL=https://api.example.com/base` | All adapter-managed API calls use that backend |
 | Return to Vercel | Clear `VITE_BACKEND_URL` and redeploy | Same-origin routing restored |
 
-An external backend must implement the same HTTP contracts and routes. Configure its CORS allow-list with the exact frontend origins in `BACKEND_ALLOWED_ORIGINS`. If browser clients call MCP, also configure `MCP_ALLOWED_ORIGINS`. Do not use wildcard origins with credentials. Use HTTPS only in production.
+An external backend must implement the same HTTP contracts and routes. Configure its CORS allow-list with the exact frontend origins in `BACKEND_ALLOWED_ORIGINS`. If browser clients call MCP, also configure `MCP_ALLOWED_ORIGINS`. The server never trusts the incoming `Host` or forwarded-host headers to infer a same-origin allow-list; it uses `PUBLIC_APP_ORIGIN` and Vercel's deployment/production URL environment variables. Do not use wildcard origins with credentials. Use HTTPS only in production.
 
 Only public API base URLs belong in `VITE_*`. Keep API keys, database credentials, signing secrets, and provider tokens in server-side environment variables.
 
