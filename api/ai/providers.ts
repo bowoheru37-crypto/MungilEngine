@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getAiProviderRegistry, isAiTask, getConfiguredProvidersForTask } from '../../src/engine/aiProviderRegistry';
-import { verifyApiBearerToken } from '../../src/engine/serverSafety';
+import { isProductionApiTokenConfigured, verifyApiBearerToken } from '../../src/engine/serverSafety';
 
 type ProviderRequest = IncomingMessage & { method?: string; query?: Record<string, unknown> };
 
@@ -18,6 +18,10 @@ export default function handler(req: ProviderRequest, res: ServerResponse): void
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     sendJson(res, 405, { error: 'Method Not Allowed' });
+    return;
+  }
+  if (!isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV)) {
+    sendJson(res, 503, { error: 'API authentication is not configured.' });
     return;
   }
   if (!verifyApiBearerToken(req.headers.authorization, process.env.MUNGIL_API_TOKEN)) {
