@@ -15,6 +15,7 @@ import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } fro
 import { FixedStepClock } from '../engine/runtime/core';
 import { createMovementAttackHitbox, movementHitboxIntersectsEnemy } from '../engine/gameplayMovementBridge';
 import { createArenaEnemyRoster, createEnemyAiAgent, damageEnemyAi, stepEnemyAi, type EnemyAiAgent, type EnemyAiArenaRole } from '../engine/enemyAiSystem';
+import { computeCrowdSteering3D, type CrowdAgentSnapshot3D } from '../engine/runtime/crowdAvoidance3d';
 import { MovementModule } from '../engine/modules';
 import type { EntityRuntimeController, UniversalStateName } from '../engine/modules/movement';
 import type { ArtStyleId } from '../engine/types';
@@ -1124,7 +1125,12 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             }
           }
 
-          // Shared deterministic enemy/NPC AI -> UniversalMovementEngine locomotion/combat.
+          // Snapshot all living agents once per fixed tick so pairwise separation is deterministic.
+          const crowdPopulation: CrowdAgentSnapshot3D[] = s.enemies
+            .filter((enemy) => enemy.ai.state !== 'dead' && enemy.hp > 0)
+            .map((enemy) => ({ id: String(enemy.id), x: enemy.x, z: enemy.z, radius: enemy.radius, desiredX: 0, desiredZ: 0 }));
+
+          // Shared deterministic enemy/NPC AI -> crowd steering -> UniversalMovementEngine.
           let aliveEnemies = 0;
           for (const en of s.enemies) {
             if (en.ai.state === 'dead' || en.hp <= 0) {
@@ -1161,14 +1167,20 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
             const previousEnemyX = en.controller.position[0];
             const previousEnemyZ = en.controller.position[2];
+            const crowdSteering = Math.hypot(aiStep.moveX, aiStep.moveZ) > 1e-8
+              ? computeCrowdSteering3D({
+                  id: String(en.id), x: en.x, z: en.z, radius: en.radius,
+                  desiredX: aiStep.moveX, desiredZ: aiStep.moveZ,
+                }, crowdPopulation)
+              : { moveX: 0, moveZ: 0, neighborCount: 0, overlapCount: 0 };
             const movementMagnitude = aiStep.moveSpeed / (4.2 * 1.85);
             movementEngine.step(en.controller, dt, {
-              moveX: aiStep.moveX * movementMagnitude,
-              moveZ: aiStep.moveZ * movementMagnitude,
+              moveX: crowdSteering.moveX * movementMagnitude,
+              moveZ: crowdSteering.moveZ * movementMagnitude,
             });
             // MovementEngine owns the state/heading; rescale its step displacement to the
             // role-specific AI speed without changing the shared locomotion state machine.
-            const requestedDirection = Math.hypot(aiStep.moveX, aiStep.moveZ);
+            const requestedDirection = Math.hypot(crowdSteering.moveX, crowdSteering.moveZ);
             const actualDx = en.controller.position[0] - previousEnemyX;
             const actualDz = en.controller.position[2] - previousEnemyZ;
             const actualDistance = Math.hypot(actualDx, actualDz);

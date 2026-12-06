@@ -35,3 +35,5 @@ export * from '../knowledgeBase';
 export * from '../powerScaler';
 export * from '../modules';
 export * from './navigation3d';
+
+export * from './crowdAvoidance3d';

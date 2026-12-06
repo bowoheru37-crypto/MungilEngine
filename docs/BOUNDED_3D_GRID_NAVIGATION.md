@@ -26,5 +26,6 @@
 
 - This is a grid navigation implementation, not polygon navmesh generation or navmesh baking.
 - The host must rasterize static/dynamic obstacles into walkability; no collider adapter is included yet.
-- Local avoidance, crowd separation, multi-agent reservations, hierarchical pathfinding and asynchronous path scheduling are not included.
+- The deterministic local crowd-separation primitive is implemented separately in `src/engine/runtime/crowdAvoidance3d.ts` and is applied to browser arena enemy steering. It is not a reciprocal-velocity-obstacle solver.
+- Multi-agent reservations, hierarchical pathfinding, collider-to-grid rasterization, Android path following and asynchronous path scheduling are not included.
 - Browser/Android integration and stress testing with many simultaneous agents are separate acceptance gates.
