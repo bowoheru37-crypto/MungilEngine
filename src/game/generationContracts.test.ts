@@ -20,7 +20,7 @@ function validRequest(overrides: Partial<EngineGenerationRequest> = {}): EngineG
     sourceTruncated: false,
     intent: 'hybrid',
     targets: ['game_blueprint', 'humanoid_model', 'glb', 'hud_layout', 'audiovisual'],
-    modules: ['ai', 'mechanics', 'logic', 'process'],
+    modules: ['ai', 'mechanics', 'logic', 'process', 'algorithms'],
     hints: { genres: ['Action RPG'], mechanics: ['Dash'], visualStyles: ['Anime'] },
     constraints: {
       platforms: ['android', 'web'],
