@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   boundedString,
+  createInFlightGate,
   MAX_GENERATION_PROMPT_CHARS,
   MAX_GENERATION_STORE_ENTRIES,
   MAX_IMAGE_SESSION_ENTRIES,
@@ -87,4 +88,38 @@ test('generation prompt validator rejects input beyond the code-point limit', ()
   const result = validateGenerationPrompt('x'.repeat(MAX_GENERATION_PROMPT_CHARS + 1));
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.status, 413);
+});
+
+
+test('in-flight gate rejects excess work and recovers after release', async () => {
+  const gate = createInFlightGate(2);
+  const releaseA = gate.tryAcquire();
+  const releaseB = gate.tryAcquire();
+  assert.equal(gate.activeCount(), 2);
+  assert.equal(gate.tryAcquire(), null);
+  assert.ok(releaseA);
+  releaseA();
+  assert.equal(gate.activeCount(), 1);
+  const releaseC = gate.tryAcquire();
+  assert.ok(releaseC);
+  assert.equal(gate.activeCount(), 2);
+  releaseB?.();
+  releaseC?.();
+  assert.equal(gate.activeCount(), 0);
+});
+
+test('in-flight gate release is idempotent and cannot underflow', () => {
+  const gate = createInFlightGate(1);
+  const release = gate.tryAcquire();
+  assert.ok(release);
+  release();
+  release();
+  assert.equal(gate.activeCount(), 0);
+  assert.ok(gate.tryAcquire());
+});
+
+test('in-flight gate rejects invalid capacities', () => {
+  assert.throws(() => createInFlightGate(0), RangeError);
+  assert.throws(() => createInFlightGate(Number.POSITIVE_INFINITY), RangeError);
+  assert.throws(() => createInFlightGate(1.2), RangeError);
 });
