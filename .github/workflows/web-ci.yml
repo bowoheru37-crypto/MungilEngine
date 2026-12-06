@@ -133,7 +133,7 @@ jobs:
           category: "/language:${{ matrix.language }}"
 
   dependency-review:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000')
     name: Dependency Review
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -144,3 +144,5 @@ jobs:
         uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
+          base-ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          head-ref: ${{ github.event.pull_request.head.sha || github.sha }}
