@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { type Request, type RequestHandler, type Response } from 'express';
+import express, { type ErrorRequestHandler, type Request, type RequestHandler, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
@@ -116,10 +116,10 @@ async function startServer() {
   app.use('/api/ai/guide', createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT));
   app.use('/api/images', createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT));
 
-  app.use('/api/mcp', express.json({ limit: MAX_MCP_HTTP_BODY_BYTES }));
-  app.use('/v1/generations', express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES }));
-  app.use('/api/ai/guide', express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES }));
-  app.use('/api/images', express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES }));
+  app.use('/api/mcp', express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }));
+  app.use('/v1/generations', express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }));
+  app.use('/api/ai/guide', express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }));
+  app.use('/api/images', express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }));
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -353,6 +353,23 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   }
+
+  const safeRequestErrorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+    const details = err && typeof err === 'object'
+      ? err as { type?: unknown; status?: unknown }
+      : {};
+    if (details.type === 'entity.too.large' || details.status === 413) {
+      res.status(413).json({ error: 'Request body is too large.' });
+      return;
+    }
+    if (details.type === 'entity.parse.failed' || details.status === 400) {
+      res.status(400).json({ error: 'Request body is invalid.' });
+      return;
+    }
+    console.error('[Mungil Engine] Request failed.');
+    res.status(500).json({ error: 'Internal server error.' });
+  };
+  app.use(safeRequestErrorHandler);
 
   const host = process.env.HOST?.trim() || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   app.listen(PORT, host, () => {
