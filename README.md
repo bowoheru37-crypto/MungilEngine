@@ -2,7 +2,7 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-**Repository baseline:** main at 153aab3083065f9a1efc208ec95855999e0a2dfa (7 December 2026, Asia/Jakarta).
+**Repository baseline:** main at 2e743d4c406f7cc70c915020241e2b37e676d8a1 (7 December 2026, Asia/Jakarta).
 
 ## Platform architecture
 
