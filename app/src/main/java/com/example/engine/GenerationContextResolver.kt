@@ -1,7 +1,7 @@
 package com.example.engine
 
 import java.text.Normalizer
-import ai.mungil.engine.legacy.ArtStyles
+import ai.mungil.engine.ArtStyles
 import ai.mungil.engine.legacy.BytecodeVm
 import java.util.Locale
 import kotlin.math.abs
@@ -53,12 +53,18 @@ object GenerationContextResolver {
         "monk", "paladin", "healer", "cleric", "brawler", "summoner", "hunter", "pirate", "idol"
     )
 
-    fun mapArtStyleToPaletteId(artStyle: ArtStyle, fallback: ArtStyleId = ArtStyleId.PIXEL): ArtStyleId =
-        artStyle.mappedStyleId ?: when (artStyle) {
+    fun mapArtStyleToPaletteId(
+        artStyle: ArtStyle,
+        fallback: ArtStyleId = ArtStyleId.PIXEL
+    ): ai.mungil.engine.ArtStyleId {
+        val mapped = artStyle.mappedStyleId ?: when (artStyle) {
             ArtStyle.STYLIZED_PAINTERLY -> ArtStyleId.WATERCOLOR
             ArtStyle.PHOTOREAL_MOBILE -> ArtStyleId.LOWPOLY
             ArtStyle.AUTO -> fallback
+            else -> fallback
         }
+        return ai.mungil.engine.ArtStyleId.valueOf(mapped.name)
+    }
 
     fun resolve(
         prompt: String,
