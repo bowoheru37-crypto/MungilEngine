@@ -58,10 +58,6 @@ function rpcError(id: unknown, code: number, message: string): Record<string, un
   return { jsonrpc: '2.0', id: typeof id === 'string' || typeof id === 'number' ? id : null, error: { code, message } };
 }
 
-function toolError(message: string): Record<string, unknown> {
-  return { jsonrpc: '2.0', id: null, result: { content: [{ type: 'text', text: JSON.stringify({ error: message }) }], isError: true } };
-}
-
 /** Async MCP JSON-RPC dispatcher, exported for deterministic protocol tests. */
 export async function handleMetaMcpMessage(
   message: unknown,
@@ -205,7 +201,7 @@ export default async function handler(req: MetaMcpRequest, res: ServerResponse):
     sendJson(res, 405, { error: 'Method Not Allowed' });
     return;
   }
-  if (!req.is?.('application/json') && !String(req.headers['content-type'] || '').toLowerCase().includes('application/json')) {
+  if (!String(req.headers['content-type'] || '').toLowerCase().includes('application/json')) {
     sendJson(res, 415, { error: 'Content-Type must be application/json.' });
     return;
   }
