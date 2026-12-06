@@ -207,7 +207,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
           contents: [
             `You are the Mungil Engine AI Director for low-end mobile (Itel A70, 3GB RAM, <=35 draw calls).`,
             `Refine and summarize a compact 3-bullet game design & asset spec for: ${descriptivePrompt}`,
-          ].join('\\n'),
+          ].join('\n'),
           config: { maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS, automaticContinuation: false },
         });
         aiNotes = (response.text || '').trim();
@@ -273,7 +273,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
           contents: [
             'You are Qolbu AI Guide inside Mungil Engine (Zero-GC SoA ECS, MPAK7 300MB LRU, 15Hz AI, Itel A70 <=35 draw calls, Physics Presets Bouncy/Heavy/Ghost/Slippery, GenerationContext 2D/2.5D/3D). Answer concisely in 2-4 practical sentences.',
             `User question: ${question.slice(0, 400)}`,
-          ].join('\\n'),
+          ].join('\n'),
           config: { maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS, automaticContinuation: false },
         });
         const text = (response.text || '').trim();
