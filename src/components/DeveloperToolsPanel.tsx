@@ -20,7 +20,7 @@ function downloadText(name: string, content: string, type = 'text/plain'): void 
   anchor.href = url;
   anchor.download = name;
   anchor.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function describeWasm(bytes: Uint8Array): string | null {
