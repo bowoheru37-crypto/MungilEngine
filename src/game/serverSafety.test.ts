@@ -4,6 +4,7 @@ import {
   boundedString,
   createInFlightGate,
   isProductionApiTokenConfigured,
+  verifyApiBearerToken,
   MAX_GENERATION_IN_FLIGHT,
   MAX_GUIDE_IN_FLIGHT,
   MAX_IMAGE_IN_FLIGHT,
@@ -259,4 +260,16 @@ test('blocked requests do not keep exhausted rate-limit keys pinned in memory', 
   // Rejected retries do not refresh lastSeen; the original admitted window expires.
   assert.equal(limiter.check('new-client', 11_001).allowed, true);
   assert.ok(limiter.trackedClients <= 1);
+});
+
+
+test('bearer token verification compares a fixed-width token buffer and rejects wrong lengths', () => {
+  const expected = '0123456789abcdef0123456789abcdef';
+  assert.equal(verifyApiBearerToken('Bearer ' + expected, expected), true);
+  assert.equal(verifyApiBearerToken('Bearer ' + expected.toUpperCase(), expected), false);
+  assert.equal(verifyApiBearerToken('Bearer ' + expected.slice(0, -1), expected), false);
+  assert.equal(verifyApiBearerToken('Bearer ' + expected + 'x', expected), false);
+  assert.equal(verifyApiBearerToken('Bearer ' + 'x'.repeat(513), expected), false);
+  assert.equal(verifyApiBearerToken('Basic ' + expected, expected), false);
+  assert.equal(verifyApiBearerToken(null, expected), false);
 });
