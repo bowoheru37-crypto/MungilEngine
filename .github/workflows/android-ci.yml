@@ -123,10 +123,13 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Set up Gradle 9.3.1 (AGP 9.1.x requirement)
+      - name: Set up Gradle 9.9.3 (AGP 9.1.x compatible)
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.3.1'
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Verify selected Gradle version
+        run: gradle --version
 
       - name: Run GLES3 instrumentation suite on API 36
         uses: reactivecircus/android-emulator-runner@v2
