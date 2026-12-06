@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  boundedString,
+  MAX_GENERATION_PROMPT_CHARS,
+  MAX_GENERATION_STORE_ENTRIES,
+  MAX_IMAGE_SESSION_ENTRIES,
+  trimOldestEntriesBeforeInsert,
+} from '../engine/serverSafety';
+
+test('generation prompt cap is explicit and stable', () => {
+  assert.equal(MAX_GENERATION_PROMPT_CHARS, 4_000);
+});
+
+test('evicts the oldest item before insertion at capacity', () => {
+  const store = new Map([[1, 'first'], [2, 'second'], [3, 'third']]);
+  trimOldestEntriesBeforeInsert(store, 3);
+  store.set(4, 'fourth');
+  assert.deepEqual([...store.keys()], [2, 3, 4]);
+  assert.equal(store.size, 3);
+});
+
+test('keeps generation and image session capacities within configured bounds', () => {
+  assert.equal(MAX_GENERATION_STORE_ENTRIES, 100);
+  assert.equal(MAX_IMAGE_SESSION_ENTRIES, 64);
+  const generations = new Map<number, number>();
+  for (let i = 0; i < 150; i += 1) {
+    trimOldestEntriesBeforeInsert(generations, MAX_GENERATION_STORE_ENTRIES);
+    generations.set(i, i);
+    assert.ok(generations.size <= MAX_GENERATION_STORE_ENTRIES);
+  }
+  const images = new Map<number, number>();
+  for (let i = 0; i < 100; i += 1) {
+    trimOldestEntriesBeforeInsert(images, MAX_IMAGE_SESSION_ENTRIES);
+    images.set(i, i);
+    assert.ok(images.size <= MAX_IMAGE_SESSION_ENTRIES);
+  }
+});
+
+test('rejects invalid capacities rather than silently disabling the bound', () => {
+  assert.throws(() => trimOldestEntriesBeforeInsert(new Map(), 0), RangeError);
+  assert.throws(() => trimOldestEntriesBeforeInsert(new Map(), 1.5), RangeError);
+});
+
+test('boundedString handles non-strings, whitespace and Unicode code points', () => {
+  assert.equal(boundedString(null, 'fallback', 3), 'fallback');
+  assert.equal(boundedString('   ', 'fallback', 3), 'fallback');
+  assert.equal(boundedString('  abcdef  ', 'fallback', 3), 'abc');
+  assert.equal(boundedString('A😀BC', 'fallback', 2), 'A😀');
+  assert.equal(boundedString('hello', 'fallback', 0), '');
+  assert.throws(() => boundedString('hello', 'fallback', -1), RangeError);
+});
