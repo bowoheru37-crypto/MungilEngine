@@ -24,6 +24,8 @@ import {
 } from './src/engine/serverSafety';
 
 const PORT = Number(process.env.PORT || 3000);
+const GEMINI_HTTP_TIMEOUT_MS = 20_000;
+const GEMINI_MAX_OUTPUT_TOKENS = 256;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 // Resolve the build directory once at process initialization, not while registering request routes.
 const HAS_PRODUCTION_BUILD = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
@@ -75,6 +77,8 @@ function getGeminiClient(): GoogleGenAI | null {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: GEMINI_HTTP_TIMEOUT_MS,
+      retryOptions: { attempts: 1 },
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -200,7 +204,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
           contents: [
             `You are the Mungil Engine AI Director for low-end mobile (Itel A70, 3GB RAM, <=35 draw calls).`,
             `Refine and summarize a compact 3-bullet game design & asset spec for: ${descriptivePrompt}`,
-          ].join('\n'),
+          ].join('\\n'),
+          config: { maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS, automaticContinuation: false },
         });
         aiNotes = (response.text || '').trim();
         provider = 'google-genai';
@@ -265,7 +270,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
           contents: [
             'You are Qolbu AI Guide inside Mungil Engine (Zero-GC SoA ECS, MPAK7 300MB LRU, 15Hz AI, Itel A70 <=35 draw calls, Physics Presets Bouncy/Heavy/Ghost/Slippery, GenerationContext 2D/2.5D/3D). Answer concisely in 2-4 practical sentences.',
             `User question: ${question.slice(0, 400)}`,
-          ].join('\n'),
+          ].join('\\n'),
+          config: { maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS, automaticContinuation: false },
         });
         const text = (response.text || '').trim();
         if (text) {
