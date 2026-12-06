@@ -12,7 +12,7 @@
 - Bounded 256 x 256 grid / 65,536 cells and a per-query expansion budget.
 - Complete, partial, unreachable and invalid result states.
 - Optional line-of-sight waypoint smoothing against the current walkability grid.
-- No rendering, I/O, heap allocations proportional to world size per query, or frame-loop ownership.
+- No rendering, I/O or frame-loop ownership. Each query uses temporary typed-array search buffers bounded by the 65,536-cell grid ceiling.
 
 ## Integration sequence
 
