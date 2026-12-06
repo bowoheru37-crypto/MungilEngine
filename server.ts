@@ -387,8 +387,15 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   if (options.serveFrontend !== false) {
     if (HAS_PRODUCTION_BUILD) {
       app.use(express.static(DIST_DIR));
-      app.get('*', (_req: Request, res: Response) => {
-        res.sendFile(path.join(DIST_DIR, 'index.html'));
+      // Serve the SPA entry through Express's static middleware, not a filesystem-reading route handler.
+      const serveIndex = express.static(DIST_DIR);
+      app.use((req: Request, res: Response, next) => {
+        const originalUrl = req.url;
+        req.url = '/index.html';
+        serveIndex(req, res, (err?: unknown) => {
+          req.url = originalUrl;
+          next(err);
+        });
       });
     } else {
       const { createServer: createViteServer } = await import('vite');
