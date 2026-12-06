@@ -66,3 +66,18 @@ test('rejects excessive grid allocations before constructing backing arrays', ()
   assert.throws(() => new GridNavigation3D({ width: 1000, depth: 1000, cellSize: 1 }), RangeError);
   assert.throws(() => new GridNavigation3D({ width: 10, depth: 10, cellSize: 0 }), RangeError);
 });
+
+test('keeps waypoints centered inside fractional edge cells', () => {
+  const grid = new GridNavigation3D({ width: 1.5, depth: 1.5, cellSize: 1 });
+  const edge = grid.cellToWorld(1, 1);
+  assert.ok(edge);
+  assert.ok(edge.x < 1.5 && edge.z < 1.5);
+  assert.deepEqual(grid.worldToCell(edge.x, edge.z), { cellX: 1, cellZ: 1 });
+
+  const path = grid.findPath(0.5, 0.5, 1.25, 1.25);
+  assert.equal(path.status, 'complete');
+  assert.ok(path.path.every((point) =>
+    grid.worldToCell(point.x, point.z)?.cellX === point.cellX &&
+    grid.worldToCell(point.x, point.z)?.cellZ === point.cellZ
+  ));
+});
