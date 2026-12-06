@@ -133,7 +133,7 @@ class GenerationContextTest {
                 mode = GenerationMode.TEXT_TO_MEDIA,
                 prompt = "Cyber Ninja",
                 aspectRatio = "16:9",
-                seed = 77,
+                seed = 9_007_199_254_740_993L,
                 generationContext = GenerationContext(
                     cameraPerspective = CameraPerspective.DYNAMIC_ACTION,
                     artStyle = ArtStyle.CYBERPUNK_NEON,
@@ -150,6 +150,7 @@ class GenerationContextTest {
         val ctxObj = payloadWithContext["generation_context"]!!.jsonObject
 
         assertEquals("Cyber Ninja", rawPrompt)
+        assertEquals("9007199254740993", payloadWithContext["seed"]!!.jsonPrimitive.content)
         assertTrue(promptSent.contains("Cyber Ninja"))
         assertTrue(promptSent.contains("Cyberpunk", ignoreCase = true))
         assertTrue(promptSent.contains("dynamic", ignoreCase = true))
@@ -167,6 +168,17 @@ class GenerationContextTest {
         )
         assertEquals("Simple Potion", plainPayload["prompt"]!!.jsonPrimitive.content)
         assertFalse("generation_context" in plainPayload)
+    }
+
+    @Test
+    fun `art style palette mapping is total across the expanded style enum`() {
+        ArtStyle.values().forEach { style ->
+            val mapped = GenerationContextResolver.mapArtStyleToPaletteId(style)
+            assertTrue(ArtStyleId.values().any { it.name == mapped.name })
+        }
+        assertEquals(ArtStyleId.WATERCOLOR.name, GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.STYLIZED_PAINTERLY).name)
+        assertEquals(ArtStyleId.LOWPOLY.name, GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.PHOTOREAL_MOBILE).name)
+        assertEquals(ArtStyleId.PIXEL.name, GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.AUTO).name)
     }
 
     @Test
