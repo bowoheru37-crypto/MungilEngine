@@ -104,7 +104,7 @@ Acceptance wording is “no known unresolved issue in the tested scope” when s
 - [ ] P9.7 backend asset-request integration after API compatibility tests.
 - [ ] P9.8 golden prompt corpus, regression benchmark, quality calibration and provenance.
 
-P9.3.0 implementation: `src/engine/generationContracts.ts`, `src/engine/conceptAdapters.ts`, and `src/game/generationContracts.test.ts`. The contract carries prompt checksum/truncation, deterministic seed, explicit outputs (game blueprint, character, sprite, image, GLB, humanoid, HUD and audiovisual), explicit modules (AI/mechanics/logic/process), and bounded constraints. Its static system policy keeps user prompt content in a separate JSON payload. Artifact descriptor validation is implemented, but provider execution, actual byte/hash verification, cancellation, per-target integration and cross-platform conformance remain open.
+P9.3.0 implementation: `src/engine/generationContracts.ts`, `src/engine/conceptAdapters.ts`, and `src/game/generationContracts.test.ts`. The contract carries prompt checksum/truncation, deterministic seed, explicit outputs (game blueprint, character, sprite, image, GLB, humanoid, HUD and audiovisual), explicit modules (AI/mechanics/logic/process/algorithms), and bounded constraints. Its static system policy keeps user prompt content in a separate JSON payload. Artifact descriptor validation is implemented, but provider execution, actual byte/hash verification, cancellation, per-target integration and cross-platform conformance remain open.
 - [ ] Guard prompt injection, unsafe generated code, untrusted URLs, path traversal and provider output abuse.
 
 ### P7 — I/O, persistence, packaging and distribution
