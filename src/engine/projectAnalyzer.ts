@@ -182,10 +182,10 @@ function chooseEngineDescriptor(files: ZipAssetFile[]): { engine: DetectedGameEn
 }
 
 export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promise<ProjectAnalysisReport> {
+  if (!Array.isArray(input)) fail('PROJECT_INPUT_INVALID');
   if (input.length < 1 || input.length > PROJECT_ANALYSIS_LIMITS.maxFiles) fail('PROJECT_FILE_COUNT_LIMIT');
   let totalBytes = 0;
   const seen = new Set<string>();
-  if (!Array.isArray(input)) fail('PROJECT_INPUT_INVALID');
   for (const file of input) {
     if (!file || typeof file.path !== 'string' || !(file.bytes instanceof Uint8Array)) fail('PROJECT_INPUT_INVALID');
   }
