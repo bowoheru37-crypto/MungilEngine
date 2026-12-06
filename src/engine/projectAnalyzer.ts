@@ -1,4 +1,4 @@
-import type { ZipAssetFile } from './zipArchive';
+import { crc32, type ZipAssetFile } from './zipArchive';
 import { sanitizeAssetPath } from './runtime/core';
 
 export const PROJECT_ANALYSIS_LIMITS = Object.freeze({
@@ -185,6 +185,10 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
   if (input.length < 1 || input.length > PROJECT_ANALYSIS_LIMITS.maxFiles) fail('PROJECT_FILE_COUNT_LIMIT');
   let totalBytes = 0;
   const seen = new Set<string>();
+  if (!Array.isArray(input)) fail('PROJECT_INPUT_INVALID');
+  for (const file of input) {
+    if (!file || typeof file.path !== 'string' || !(file.bytes instanceof Uint8Array)) fail('PROJECT_INPUT_INVALID');
+  }
   const files = [...input].sort((a, b) => a.path.localeCompare(b.path));
   for (const file of files) {
     if (!file || !(file.bytes instanceof Uint8Array) || typeof file.path !== 'string') fail('PROJECT_INPUT_INVALID');
@@ -500,6 +504,7 @@ export async function analyzeIso9660(blob: Blob): Promise<Iso9660Report> {
   const files: Iso9660FileEntry[] = [];
   const warnings: string[] = [];
   let totalDirectoryBytes = 0;
+  const seenFilePaths = new Set<string>();
   while (queue.length > 0) {
     const task = queue.shift()!;
     const directoryKey = task.extentLba + ':' + task.byteLength;
@@ -521,6 +526,7 @@ export async function analyzeIso9660(blob: Blob): Promise<Iso9660Report> {
       warnings.push('ISO9660_TOTAL_DIRECTORY_BYTES_LIMIT');
       break;
     }
+    if (task.extentLba < 16 + descriptorCount) fail('ISO9660_DIRECTORY_OVERLAPS_VOLUME_DESCRIPTORS');
     const start = sectorOffset(task.extentLba + task.extendedAttributeSectors);
     const end = start + task.byteLength;
     if (!Number.isSafeInteger(end) || end > volumeBytes || end > blob.size) fail('ISO9660_DIRECTORY_OUT_OF_RANGE');
@@ -549,6 +555,7 @@ export async function analyzeIso9660(blob: Blob): Promise<Iso9660Report> {
       const extentLba = readBothEndian32(view, 2, 'ISO9660_FILE_EXTENT_MISMATCH');
       const byteLength = readBothEndian32(view, 10, 'ISO9660_FILE_LENGTH_MISMATCH');
       const extendedAttributeSectors = view.getUint8(1);
+      if (extentLba < 16 + descriptorCount) fail('ISO9660_FILE_OVERLAPS_VOLUME_DESCRIPTORS');
       const byteOffset = sectorOffset(extentLba + extendedAttributeSectors);
       const fileEnd = byteOffset + byteLength;
       if (!Number.isSafeInteger(fileEnd) || byteOffset > volumeBytes || fileEnd > volumeBytes || fileEnd > blob.size) {
@@ -556,6 +563,9 @@ export async function analyzeIso9660(blob: Blob): Promise<Iso9660Report> {
       }
       if (multiExtent) warnings.push('ISO9660_MULTI_EXTENT_ENTRY_NOT_ASSEMBLED:' + name);
       const path = task.path ? task.path + '/' + name : name;
+      const normalizedPathKey = path.toLowerCase();
+      if (seenFilePaths.has(normalizedPathKey)) fail('ISO9660_DUPLICATE_PATH');
+      seenFilePaths.add(normalizedPathKey);
       files.push({ path, isDirectory, byteOffset, byteLength, extentLba, multiExtent });
       if (isDirectory && !multiExtent) {
         if (task.depth >= ISO9660_ANALYSIS_LIMITS.maxDepth) {
@@ -581,4 +591,60 @@ export async function analyzeIso9660(blob: Blob): Promise<Iso9660Report> {
     extractionPolicy: 'metadata-only-user-review-required',
     drmBypass: false,
   };
+}
+
+
+export interface Iso9660ExtractionLimits {
+  maxFiles?: number;
+  maxSingleFileBytes?: number;
+  maxTotalBytes?: number;
+}
+
+export const ISO9660_EXTRACTION_LIMITS: Readonly<Required<Iso9660ExtractionLimits>> = Object.freeze({
+  maxFiles: 256,
+  maxSingleFileBytes: 24 * 1024 * 1024,
+  maxTotalBytes: 64 * 1024 * 1024,
+});
+
+/** Extract only user-selected ordinary extents from a locally supplied ISO image. */
+export async function extractIso9660Files(
+  blob: Blob,
+  report: Iso9660Report,
+  selectedPaths: readonly string[],
+  limits: Iso9660ExtractionLimits = {},
+  signal?: AbortSignal
+): Promise<ZipAssetFile[]> {
+  if (!blob || !report || report.schemaVersion !== 'mungil.iso9660-analysis.v1') fail('ISO9660_EXTRACTION_INPUT_INVALID');
+  const effective = { ...ISO9660_EXTRACTION_LIMITS, ...limits };
+  for (const key of Object.keys(effective) as Array<keyof typeof effective>) {
+    const value = effective[key];
+    if (!Number.isSafeInteger(value) || value < 1 || value > ISO9660_EXTRACTION_LIMITS[key]) {
+      fail('ISO9660_EXTRACTION_LIMIT_OVERRIDE_INVALID');
+    }
+  }
+  if (!Array.isArray(selectedPaths) || selectedPaths.length < 1 || selectedPaths.length > effective.maxFiles) {
+    fail('ISO9660_EXTRACTION_FILE_COUNT_LIMIT');
+  }
+  const selected = new Set(selectedPaths);
+  if (selected.size !== selectedPaths.length) fail('ISO9660_EXTRACTION_DUPLICATE_SELECTION');
+  const entries = new Map(report.files.map((entry) => [entry.path, entry]));
+  const output: ZipAssetFile[] = [];
+  let totalBytes = 0;
+  for (const path of selectedPaths) {
+    if (signal?.aborted) fail('ISO9660_EXTRACTION_CANCELLED');
+    const entry = entries.get(path);
+    if (!entry || entry.isDirectory || entry.multiExtent) fail('ISO9660_EXTRACTION_UNSUPPORTED_ENTRY');
+    if (!Number.isSafeInteger(entry.byteOffset) || !Number.isSafeInteger(entry.byteLength) ||
+        entry.byteOffset < 0 || entry.byteLength < 0 || entry.byteOffset + entry.byteLength > blob.size) {
+      fail('ISO9660_EXTRACTION_RANGE_INVALID');
+    }
+    if (entry.byteLength > effective.maxSingleFileBytes) fail('ISO9660_EXTRACTION_SINGLE_FILE_LIMIT');
+    totalBytes += entry.byteLength;
+    if (!Number.isSafeInteger(totalBytes) || totalBytes > effective.maxTotalBytes) fail('ISO9660_EXTRACTION_TOTAL_SIZE_LIMIT');
+    const bytes = new Uint8Array(await blob.slice(entry.byteOffset, entry.byteOffset + entry.byteLength).arrayBuffer());
+    if (signal?.aborted) fail('ISO9660_EXTRACTION_CANCELLED');
+    if (bytes.byteLength !== entry.byteLength) fail('ISO9660_EXTRACTION_READ_TRUNCATED');
+    output.push({ path: 'iso/' + path, bytes, crc32: crc32(bytes) });
+  }
+  return output;
 }
