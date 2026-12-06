@@ -18,6 +18,7 @@ import {
   computeBytesChecksumUint32,
   computeChecksum,
   computeChecksumUint32,
+  MAX_CHECKSUM_INPUT_CHARS,
   decodeBinaryProgramMBIN2,
   disassembleAssemblyBytecode,
   encodeBinaryProgramMBIN2,
@@ -642,6 +643,11 @@ test('Stage 3 unified hex color helpers, FNV-1a helper, and heap-free crowd stee
   assert.ok(Math.abs(normOut[0]! - 0.22) < 1e-6);
 
   assert.equal(computeChecksumUint32('mungil_v7'), parseInt(computeChecksum('mungil_v7'), 16) >>> 0);
+  assert.equal(MAX_CHECKSUM_INPUT_CHARS, 8 * 1024 * 1024);
+  assert.throws(
+    () => computeChecksum('x'.repeat(MAX_CHECKSUM_INPUT_CHARS + 1)),
+    /8 MiB character limit/
+  );
 
   const ego = { id: 'ego', x: 0, z: 0, radius: 0.5, desiredX: 1, desiredZ: 0 };
   const swarm = [
