@@ -12,17 +12,11 @@ const configuredBaseUrl = (
 function normalizeBackendBaseUrl(value: string): string {
   if (!value) return '';
   let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error('VITE_BACKEND_URL must be an absolute HTTP(S) URL.');
-  }
+  try { parsed = new URL(value); }
+  catch { throw new Error('VITE_BACKEND_URL must be an absolute HTTP(S) URL.'); }
   if (
     (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
-    parsed.username !== '' ||
-    parsed.password !== '' ||
-    parsed.search !== '' ||
-    parsed.hash !== ''
+    parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== ''
   ) {
     throw new Error('VITE_BACKEND_URL must use HTTP(S) and must not contain credentials, query, or fragment.');
   }
@@ -32,9 +26,7 @@ function normalizeBackendBaseUrl(value: string): string {
 /** Resolve a backend route against an optional externally configured base URL. */
 export function resolveBackendUrl(route: string, baseUrl = configuredBaseUrl): string {
   if (
-    !route.startsWith('/') ||
-    route.startsWith('//') ||
-    route.includes('\\') ||
+    !route.startsWith('/') || route.startsWith('//') || route.includes('\\') ||
     route.split('/').some((segment) => segment === '.' || segment === '..')
   ) {
     throw new TypeError('Backend route must be an absolute application path.');
@@ -55,5 +47,6 @@ export function backendFetch(route: string, init?: RequestInit): Promise<Respons
 }
 
 export function getBackendConfiguration(): { mode: 'same-origin' | 'external'; baseUrl: string } {
-  const baseUrl = normalizeBackendBaseUrl(configuredBaseUrl);\n  return { mode: baseUrl ? 'external' : 'same-origin', baseUrl };
+  const baseUrl = normalizeBackendBaseUrl(configuredBaseUrl);
+  return { mode: baseUrl ? 'external' : 'same-origin', baseUrl };
 }
