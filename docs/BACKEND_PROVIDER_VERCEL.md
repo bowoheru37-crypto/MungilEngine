@@ -9,7 +9,7 @@ Vercel is the default hosted backend. The existing Express routes are exported t
 - `/api/*` is served by the Vercel Node.js Function.
 - `/v1/*` is rewritten to the same Function and normalized back to the existing Express route.
 - Vercel Functions are pinned to Singapore (`sin1`) to reduce round-trip latency for Indonesia.
-- The Function max duration is capped at 30 seconds. Long-running generation should move to a queue/job architecture rather than holding an HTTP invocation open.
+- The Function max duration is capped at 30 seconds. Gemini SDK calls use a 20-second request timeout, one attempt (no automatic retries), a 256-token output ceiling, and a per-instance client. Long-running generation should move to a queue/job architecture rather than holding an HTTP invocation open.
 - API responses are marked `no-store`; static frontend assets remain CDN-managed.
 
 Leave `VITE_BACKEND_URL` empty for same-origin Vercel hosting. No client-side secret is required.
