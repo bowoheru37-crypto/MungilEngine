@@ -48,6 +48,9 @@ test('reports invalid coordinates and blocked endpoints without throwing', () =>
 test('supports dynamic obstacle changes and returns bounded partial paths', () => {
   const grid = makeGrid();
   for (let x = 1; x < 19; x++) grid.setWalkable(x, 10, false);
+  const oneStep = grid.findPath(1.5, 1.5, 18.5, 18.5, { maxExpandedNodes: 1 });
+  assert.equal(oneStep.status, 'partial');
+  assert.ok(oneStep.path.length > 1);
   const partial = grid.findPath(1.5, 1.5, 18.5, 18.5, { maxExpandedNodes: 3 });
   assert.equal(partial.status, 'partial');
   assert.ok(partial.expandedNodes <= 3);
