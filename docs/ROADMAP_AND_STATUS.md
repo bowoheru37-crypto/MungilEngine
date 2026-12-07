@@ -3,7 +3,7 @@
 **Audit date:** 7 December 2026, 16:56 WIB (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Verified source merge:** `784ea5842a57e72cf7c67da99113b501a88d8004`  
-**Open PRs:** 1 (#164, draft)  
+**Open PRs at baseline:** 1 implementation PR (#164, draft); continuation PR #171 was opened 7 December 2026  
 **Open issues:** 7  
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
@@ -26,6 +26,8 @@ Other established mainline capabilities include ZIP import validation, static GL
 PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The original implementation work was ported onto current main before merge; no blanket branch deletion was performed.
 
 ## 2. Pull-request status
+
+- PR #171 is an open draft continuation PR. It adds a Vercel-specific one-hop Express proxy trust setting, bounded override, per-IP rate-limit regression test and documentation. At the recorded head, Web Node 22/24 and Dependency Review passed; CodeQL and Android validation were still in progress. It is not merged and is not evidence of distributed rate limiting or authentication.
 
 - PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162, #163, #168 and #169 are merged. PR #168 merged at `92124521d9e2aaca399c07344c685fe706119747`; PR #169 merged at `784ea5842a57e72cf7c67da99113b501a88d8004` after exact-head Web Node 22/24 (315 tests each), type-check, production build, custom security/static scans, Android JVM/debug/release, R8 mapping, GLES3 API 36 instrumentation, Dependency Review and four zero-result CodeQL SARIF summaries.
 - PR #164 is the only open implementation PR: a draft Base44 server-to-server gateway. Its head predates later mainline changes and must be synchronized and revalidated. It has not been live-tested with an official Base44 credential, and the PAT/authentication contract plus per-user/project authorization remain unverified. Do not merge it as production-ready.
