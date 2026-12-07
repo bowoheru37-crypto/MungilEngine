@@ -219,3 +219,23 @@ test('interactive concept synthesis keeps recent variant identities distinct and
   assert.equal(new Set(prompts).size, variants.length);
   resetConceptDiversifierHistory();
 });
+
+
+test('synthesized GenerationContext prompt carries every context parameter and the selected variation', () => {
+  const context = {
+    ...DEFAULT_GENERATION_CONTEXT,
+    CameraPerspective: 'portrait_bust' as const,
+    ArtStyle: 'watercolor_hand' as const,
+    SkillMovement: 'arcane_cast' as const,
+    BehavioralStyle: 'mystic_sage' as const,
+    DressStyle: 'Moonlit layered robe',
+    HairStyle: 'Silver braided crown',
+    DimensionMode: '3D' as const,
+    ColorMood: 'Teal moonlight and copper sparks',
+  };
+  const variant = diversifyConceptPrompt({ prompt: 'A moonlit archive keeper', seed: 17, variationSalt: 29 });
+  const synthesized = buildDescriptivePromptFromContext('A moonlit archive keeper', context, variant);
+  for (const expected of [context.CameraPerspective, context.ArtStyle, context.SkillMovement, context.BehavioralStyle, context.DressStyle, context.HairStyle, context.DimensionMode, context.ColorMood!, variant.variantSignature, String(variant.variationSalt)]) {
+    assert.ok(synthesized.includes(expected), `Expected synthesized prompt to include ${expected}`);
+  }
+});
