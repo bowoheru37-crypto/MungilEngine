@@ -2,7 +2,7 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-**Mainline baseline:** `3581f5dd6c8bbd7e5bf1aa6c8d4e452cd3c2386b` (PR #141, 7 December 2026). PRs #139–#142 deliver the Game/Assets Library, Web Binary/WASM inspection, bounded binary search, backend request hardening and transactional local deletion. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
+**Verified mainline snapshot:** `0bb5aec80b004760805cd4a8c9687368eb4777fe` (7 December 2026, after PRs #158, #159 and #161). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path and the procedural humanoid animation library. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
 
 ## Qolbu AI Academy
 
@@ -24,11 +24,12 @@ A shared product architecture does not imply one binary or identical platform ca
 
 - **Game creation:** structured game-spec and scene-planning foundations, deterministic prompt analysis, generation panels and explicit adapters.
 - **Gameplay:** fixed-step systems, movement/combat states, enemy AI foundations, deterministic navigation and 2D/3D game views.
-- **3D assets:** procedural humanoid generation, GLB validation, LOD foundations and bounded mesh import.
-- **Asset Workshop:** local ZIP import, safe asset inventory, GLB preview, media preview, individual downloads and deterministic selected-asset ZIP export.
+- **3D assets:** canonical 29-bone humanoid rig, GLB validation, LOD foundations, bounded mesh import and 43 procedural animation profiles with retargeting/playback and GLB export.
+- **Asset Workshop:** local ZIP import, safe asset inventory, static GLB preview, media preview, individual downloads and deterministic selected-asset ZIP export.
 - **Game/Assets Library:** project and asset management with local deletion and transactional selected-asset deletion.
 - **Web Binary/WASM:** bounded binary inspection/search and WebAssembly validation-only inspection; not a general-purpose native-code execution environment.
 - **Portable core:** C99 3D math, bounded scene hierarchy and geometry-query foundations, save and compression primitives.
+- **Image generation:** local Stable Diffusion/Forge and ComfyUI, hosted Cloudflare FLUX.2 and Stability AI, plus an explicitly procedural local-fast-raster fallback. Provider credentials stay server-side; the fallback is not diffusion.
 - **Rendering/audio:** Android GLES3 primitive slice, Canvas fallback, bounded audio resources and procedural audio foundations.
 
 A feature marked partial or planned must not be described as production-complete. See [Features and assets](docs/FEATURES_AND_ASSETS.md).
@@ -36,7 +37,7 @@ A feature marked partial or planned must not be described as production-complete
 ## Development quick start
 
 ```sh
-npm ci
+npm install --prefer-offline --no-package-lock --no-audit --no-fund
 npm test
 npm run lint
 npm run build
@@ -74,6 +75,11 @@ Android and portable-core build instructions are in [Development and quality](do
 - Android minimum SDK is API 24; the portable C99 core remains independently built and is not wired into the Android app runtime.
 - Android GLES3 is a bounded primitive-renderer slice, not full renderer parity. WebGL2 parity, material/shader depth, full GLB runtime integration and physical-device performance evidence remain separate gates.
 - Asset Workshop processing is local browser-side. It does not provide backend storage, malware scanning, Android-native ZIP intake or support for every archive codec.
-- Production security still requires verified gateway identity, distributed quotas and deployment-edge controls; process-local limits are defense-in-depth only.
+- The current browser Origin/Referer allow-list is not authentication: direct clients can forge these headers and bypass the API-token path. Expensive public provider routes remain a P1 security blocker until real identity/session authentication or a deliberate public-abuse-control design is implemented.
+- Process-local rate/concurrency limits are not distributed quotas or provider spend ceilings.
+- Current Vercel status contexts fail with `build-rate-limit`; no production smoke test is claimed.
+- Asset Workshop's IndexedDB registry currently loads all stored binary assets into memory when listing; metadata-only listing and on-demand blob retrieval remain a memory-hardening task.
+- MCP 2026-07-28 stateless discovery is not implemented; only the legacy initialize/session route is supported.
+- GitHub currently reports `main.protected=false`. Branch protection was intentionally not changed.
 - Main branch protection has not been modified. Current merge prerequisites are tracked in the live status document.
 - Absolute zero-crash, zero-OOM or zero-vulnerability claims are not made.
