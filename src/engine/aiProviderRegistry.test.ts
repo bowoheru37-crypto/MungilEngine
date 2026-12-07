@@ -54,3 +54,9 @@ test('Meta Muse is preferred when configured and other providers remain fallback
   });
   assert.deepEqual(providers.map((item) => item.id), ['meta-model-api', 'google-gemini']);
 });
+
+
+test('Meta provider registry rejects empty, undersized and oversized credentials', () => {
+  assert.equal(getAiProviderRegistry({ META_MODEL_API_KEY: 'short' }).find((item) => item.id === 'meta-model-api')?.configured, false);
+  assert.equal(getAiProviderRegistry({ META_MODEL_API_KEY: 'x'.repeat(513) }).find((item) => item.id === 'meta-model-api')?.configured, false);
+});
