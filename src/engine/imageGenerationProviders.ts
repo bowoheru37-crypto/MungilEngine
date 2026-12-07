@@ -270,9 +270,9 @@ export async function generateImageWithProvider(
   const attempts: Array<{ id: Exclude<ImageProviderId, 'auto' | 'local-fast-raster'>; run: () => Promise<ImageGenerationResult> }> = [];
   if (requested === 'auto' || requested === 'stable-diffusion-webui') attempts.push({ id: 'stable-diffusion-webui', run: () => runStableDiffusionWebUi(input, env, fetchImpl) });
   if (requested === 'auto' || requested === 'comfyui') {
-    // ComfyUI requires a workflow graph and explicit node map. Refuse rather than
-    // guessing node IDs or submitting a workflow with silently ignored controls.
-    if (requested === 'comfyui') throw new Error(env.COMFYUI_BASE_URL && env.COMFYUI_WORKFLOW_JSON && env.COMFYUI_NODE_MAP_JSON ? 'COMFYUI_WORKFLOW_ADAPTER_PENDING_CONFIGURATION' : 'COMFYUI_WORKFLOW_NOT_CONFIGURED');
+    if (requested === 'comfyui' || (env.COMFYUI_BASE_URL && env.COMFYUI_WORKFLOW_JSON && env.COMFYUI_NODE_MAP_JSON)) {
+      attempts.push({ id: 'comfyui', run: () => runComfyUi(input, env, fetchImpl) });
+    }
   }
   if (requested === 'auto' || requested === 'cloudflare-workers-ai') attempts.push({ id: 'cloudflare-workers-ai', run: () => runCloudflare(input, env, fetchImpl) });
   if (requested === 'auto' || requested === 'stability-ai') attempts.push({ id: 'stability-ai', run: () => runStability(input, env, fetchImpl) });
