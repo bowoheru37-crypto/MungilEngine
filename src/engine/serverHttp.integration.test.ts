@@ -72,6 +72,7 @@ test('MCP CORS exposes negotiated session headers and permits DELETE preflight',
   assert.equal(response.status, 204);
   assert.match(response.headers.get('access-control-allow-methods') ?? '', /DELETE/);
   assert.match(response.headers.get('access-control-allow-headers') ?? '', /Mcp-Session-Id/);
+  assert.match(response.headers.get('access-control-allow-headers') ?? '', /X-Meta-Api-Key/);
   assert.match(response.headers.get('access-control-expose-headers') ?? '', /MCP-Protocol-Version/);
 });
 
