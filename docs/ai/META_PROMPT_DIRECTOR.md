@@ -39,7 +39,7 @@ Origin checks are a browser/CSRF boundary, not user authentication; non-browser 
 - Prompt body: 32 KiB maximum.
 - Prompt: 1–4,000 Unicode code points.
 - Local knowledge: up to six entries, each with bounded title/content/tags.
-- Prompt Director provider routing: 24-second overall budget, at most 12 seconds per provider attempt.
+- Prompt Director provider routing: 24-second overall budget, at most 20 seconds for the first provider attempt.
 - Meta MCP upstream timeout: 20 seconds.
 - Meta MCP output: 256 KiB maximum.
 - Prompt Director: 12 requests/minute per instance, two concurrent requests.
