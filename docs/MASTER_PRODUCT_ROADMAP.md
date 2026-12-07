@@ -1,6 +1,6 @@
 # MungilEngine Master Product & Engineering Roadmap
 
-**Baseline:** `main` at `4b80ca686a91abc3d32d7b566f3331ea8719b50b`  
+**Baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175`  
 **Audit date:** 8 December 2026 (Asia/Jakarta)  
 **Purpose:** one dependency-ordered execution plan for security, engine/runtime, compiler, platform performance, AI creation and publishing.
 
@@ -23,7 +23,7 @@ Competitive references are capability benchmarks, not implementation mandates: U
 
 - Repository: `bowoheru37-crypto/MungilEngine`; default branch `main`.
 - Current main SHA: `6b62e1017c98c137aaec250b00299d47ae33532e`.
-- Open implementation PRs: #164 (draft Base44 gateway), #175 (adaptive workspace), #178 (constructive drawing pipeline), #184 (procedural nature scene), and #189 (shared Redis quotas). PR #185, #187 and #188 have merged. PR #186 and #179 were superseded and closed; PR #177 is the stale prior roadmap PR and is superseded by the current refresh.
+- Open implementation PRs: #164 (draft Base44 gateway), #175 (adaptive workspace), #178 (constructive drawing pipeline), #184 (procedural nature scene), and #190 (this roadmap refresh). PR #185, #187, #188 and #189 have merged. PR #186, #179 and #177 were superseded and closed.
 - Active engineering issues: #106, #110, #113, #114, #121, #123, #134 and #183.
 - Main protection currently reports `protected=false`; intentionally unchanged.
 - Existing foundations include TS contracts v7.1.0, MNG1 v2, MBIN2 v2 verifier/bounded VM, typed `.mg` frontend/Typed IR/reference evaluator, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives, AI provider routing, AssetRegistry metadata cursor/on-demand reads and Android Runtime Diagnostics.
