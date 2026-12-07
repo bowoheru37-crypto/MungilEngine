@@ -511,7 +511,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       confidence: entry.confidence,
     }));
     const evidenceContext = evidence.length
-      ? evidence.map((entry) => `[${entry.id}] ${entry.title}: ${entry.content} Source: ${entry.sourceUrl ?? 'repository knowledge'}`).join('\\n')
+      ? evidence.map((entry) => `[${entry.id}] ${entry.title}: ${entry.content} Source: ${entry.sourceUrl ?? 'repository knowledge'}`).join('\n')
       : 'No matching curated repository knowledge was found. State uncertainty and do not invent implementation details.';
 
     const ai = getGeminiClient();
@@ -528,7 +528,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
             model: 'gemini-4-hydrogen',
             contents: [
               'You are Qolbu AI Guide, a technical mentor for MungilEngine. Teach clearly and distinguish implemented behavior, tested behavior, design targets, and missing work. Never present a target as a benchmark result. Prefer the supplied repository evidence; if evidence is missing, say so. Explain trade-offs and give a practical next step.',
-              `Curated repository evidence:\\n${evidenceContext}`,
+              `Curated repository evidence:\n${evidenceContext}`,
               `User question: ${question.slice(0, 400)}`,
             ].join('\n'),
           }),
