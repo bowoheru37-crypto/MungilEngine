@@ -129,7 +129,6 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [textAiAccountId, setTextAiAccountId] = useState('');
   const [textAiModel, setTextAiModel] = useState('');
   const [showTextAiApiKey, setShowTextAiApiKey] = useState(false);
-  const [configuredTextProviders, setConfiguredTextProviders] = useState<string[]>([]);
   const [textProviderRegistryStatus, setTextProviderRegistryStatus] = useState('Checking text AI providers...');
   const [learningStatus, setLearningStatus] = useState('');
   const localKnowledgeBase = useMemo(() => {
@@ -206,7 +205,6 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         const payload = await response.json() as { configuredForTask?: string[] };
         if (!response.ok || !Array.isArray(payload.configuredForTask)) throw new Error('Text AI provider registry unavailable.');
         if (!active) return;
-        setConfiguredTextProviders(payload.configuredForTask);
         setTextProviderRegistryStatus(payload.configuredForTask.length
           ? 'Server-configured: ' + payload.configuredForTask.join(' · ')
           : 'No server-side text provider configured. Enter a provider API key below to test it for this session.');
