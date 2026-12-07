@@ -125,6 +125,7 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   variantSignature: string;
   creativeAngle: string;
   context: GenerationContext;
+  variationSalt: number;
 } {
   const prompt = rawPromptOverride ?? boundedString(body.prompt, 'Bowo Lantern Guardian', MAX_GENERATION_PROMPT_CHARS);
   const context = sanitizeGenerationContext(body.generationContext);
@@ -132,6 +133,7 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   const rawSalt = typeof body.variationSalt === 'number' ? body.variationSalt : body.salt;
   const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt) ? Math.floor(rawSalt) >>> 0 : allocateVariationSalt();
   const diversification = diversifyConceptPrompt({ prompt, seed, variationSalt: salt, context, avoidRecentRepeat: true });
+  const effectiveSalt = diversification.variationSalt;
   const descriptivePrompt = [
     `Subject: ${prompt}`,
     `Dimension: ${context.DimensionMode}`,
@@ -148,7 +150,7 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
     `BiomeTwist: ${diversification.environmentTwist.biomeName}`,
     'Target: entry-level Android device (<=35 draw calls, 1024px ASTC atlas, crisp readable silhouette)',
   ].join(' | ');
-  return { descriptivePrompt, variantSignature: diversification.variantSignature, creativeAngle: diversification.creativeAngle, context };
+  return { descriptivePrompt, variantSignature: diversification.variantSignature, creativeAngle: diversification.creativeAngle, context, variationSalt: effectiveSalt };
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -641,7 +643,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       project: 'Mungil Engine game project',
       userPrompt: prompt,
       variation: {
-        salt: variationSalt,
+        salt: creativeVariation.variationSalt,
         signature: creativeVariation.variantSignature,
         creativeAngle: creativeVariation.creativeAngle,
         creativeLens: creativeVariation.creativeLens.lensName,
@@ -814,7 +816,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           prompt: imagePrompt,
           negativePrompt: boundedString(body.negativePrompt, '', 8_192),
           seed,
-          variationSalt: salt,
+          variationSalt: synthesized.variationSalt,
           model: boundedString(body.model, '', 160) || undefined,
           width: clampFiniteNumber(body.width, 256, 2048, size * 8),
           height: clampFiniteNumber(body.height, 256, 2048, size * 8),
@@ -836,7 +838,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
             provider: generated.provider,
             model: generated.model,
             seed: generated.seed,
-            variationSalt: salt,
+            variationSalt: synthesized.variationSalt,
             width: generated.width,
             height: generated.height,
           });
@@ -844,15 +846,15 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           cacheWarning = cacheError instanceof Error ? cacheError.message.slice(0, 300) : 'MPAK7_CACHE_FAILED';
         }
         res.status(201).json({
-          id: `img_${generated.seed.toString(36)}_${salt.toString(36)}`,
+          id: `img_${generated.seed.toString(36)}_${synthesized.variationSalt.toString(36)}`,
           prompt,
           descriptivePrompt: imagePrompt,
           width: generated.width,
           height: generated.height,
           seed: generated.seed,
           baseSeed: seed,
-          salt,
-          variationSalt: salt,
+          salt: synthesized.variationSalt,
+          variationSalt: synthesized.variationSalt,
           dataUrl: generated.dataUrl,
           mpak7Key,
           cacheWarning,
@@ -879,7 +881,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
 
-    const forged = createForgedImageFromPrompt({ prompt: imagePrompt, seed, salt, size, context: synthesized.context });
+    const forged = createForgedImageFromPrompt({ prompt: imagePrompt, seed, salt: synthesized.variationSalt, size, context: synthesized.context });
     trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
     imageSessions.set(forged.id, forged);
     res.status(201).json({
