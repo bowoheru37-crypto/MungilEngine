@@ -5,9 +5,9 @@ import { generateStructuredPrompt } from './aiPromptRouter';
 test('structured prompt router falls back after a provider rate limit', async () => {
   const calls: string[] = [];
   const fetchMock: typeof fetch = async (input) => {
-    const url = String(input);
-    calls.push(url);
-    if (url.includes('api.groq.com')) return new Response('{}', { status: 429 });
+    const url = new URL(String(input));
+    calls.push(url.href);
+    if (url.hostname === 'api.groq.com') return new Response('{}', { status: 429 });
     return new Response(JSON.stringify({
       choices: [{ message: { content: '{"valid":true}' } }],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -72,9 +72,9 @@ test('router rejects oversized streaming responses and falls back', async () => 
     },
   });
   const fetchMock: typeof fetch = async (input) => {
-    const url = String(input);
-    calls.push(url);
-    if (url.includes('api.groq.com')) return new Response(oversized, { status: 200 });
+    const url = new URL(String(input));
+    calls.push(url.href);
+    if (url.hostname === 'api.groq.com') return new Response(oversized, { status: 200 });
     return new Response(JSON.stringify({
       choices: [{ message: { content: '{"fallback":true}' } }],
     }), { status: 200 });
