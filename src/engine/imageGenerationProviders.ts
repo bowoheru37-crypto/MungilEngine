@@ -194,6 +194,22 @@ async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>
   return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: input.width, height: input.height, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset'] };
 }
 
+function normalizeComfySampler(value: string): string {
+  const key = value.trim().toLowerCase();
+  const known: Record<string, string> = {
+    'dpm++ 2m': 'dpmpp_2m',
+    'dpm++ 2m sde': 'dpmpp_2m_sde',
+    'dpm++ sde': 'dpmpp_sde',
+    'dpm++ 3m sde': 'dpmpp_3m_sde',
+    'euler a': 'euler_ancestral',
+    'euler ancestral': 'euler_ancestral',
+    'heun': 'heun',
+    'euler': 'euler',
+    'lms': 'lms',
+  };
+  return known[key] || key.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
 async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
   const root = safeBaseUrl(env.COMFYUI_BASE_URL, 'COMFYUI');
   if (!env.COMFYUI_WORKFLOW_JSON || env.COMFYUI_WORKFLOW_JSON.length > 1_000_000 || !env.COMFYUI_NODE_MAP_JSON || env.COMFYUI_NODE_MAP_JSON.length > 16_384) {
@@ -220,7 +236,7 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
   if (map.sampler) {
     const sampler = getNode('sampler');
     sampler.seed = input.seed; sampler.steps = input.steps; sampler.cfg = input.cfgScale;
-    sampler.sampler_name = input.sampler; sampler.scheduler = input.scheduler; sampler.denoise = input.denoise;
+    sampler.sampler_name = normalizeComfySampler(input.sampler); sampler.scheduler = input.scheduler; sampler.denoise = input.denoise;
   }
   if (map.checkpoint && input.model) getNode('checkpoint').ckpt_name = input.model;
   if (map.latent) {
