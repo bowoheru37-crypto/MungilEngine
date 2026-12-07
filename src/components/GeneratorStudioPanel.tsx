@@ -344,7 +344,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   };
 
   const loadPromptIntoGenerator = (nextPrompt: string, label: string) => {
-    const bounded = nextPrompt.trim().slice(0, 4_000);
+    const bounded = Array.from(nextPrompt.trim()).slice(0, 4_000).join('');
     setPrompt(bounded);
     setDirectorStatus(label + ' prompt loaded into the Generator Studio prompt editor.');
   };
