@@ -146,7 +146,7 @@ async function readImageResponse(response: Response, provider: ImageGenerationRe
     throw new Error(provider.toUpperCase().replace(/-/g, '_') + '_HTTP_' + response.status + ':' + message);
   }
   const mime = (response.headers.get('content-type') || 'image/png').split(';')[0]!.trim().toLowerCase();
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES);
   return { provider, model, seed, variationSalt: salt, width, height, mimeType: mime, dataUrl: boundedDataUrl(bytes, mime), appliedParameters, ignoredParameters };
 }
 function buildNormalized(input: ImageGenerationOptions) {
