@@ -388,6 +388,7 @@ export function App() {
           {activeTab === 'library' && <GuideMcpPanel />}
           {activeTab === 'developer' && <DeveloperToolsPanel />}
           {assetsMounted && <AssetWorkshopPanel active={activeTab === 'assets'} />}
+          </Suspense>
         </main>
       </div>
 
