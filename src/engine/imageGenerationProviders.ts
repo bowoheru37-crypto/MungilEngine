@@ -268,6 +268,11 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
     return node.inputs as Record<string, unknown>;
   };
   if (!map.positivePrompt || !map.sampler || !map.latent) throw new Error('COMFYUI_NODE_MAP_INCOMPLETE');
+  if (!(workflow[map.positivePrompt] as Record<string, unknown>).class_type?.toString().includes('CLIPTextEncode')) throw new Error('COMFYUI_POSITIVE_PROMPT_NODE_INVALID');
+  if ((workflow[map.sampler] as Record<string, unknown>).class_type !== 'KSampler') throw new Error('COMFYUI_SAMPLER_NODE_INVALID');
+  if (!(workflow[map.latent] as Record<string, unknown>).class_type?.toString().includes('LatentImage')) throw new Error('COMFYUI_LATENT_NODE_INVALID');
+  if (map.negativePrompt && !(workflow[map.negativePrompt] as Record<string, unknown>).class_type?.toString().includes('CLIPTextEncode')) throw new Error('COMFYUI_NEGATIVE_PROMPT_NODE_INVALID');
+  if (map.checkpoint && (workflow[map.checkpoint] as Record<string, unknown>).class_type !== 'CheckpointLoaderSimple') throw new Error('COMFYUI_CHECKPOINT_NODE_INVALID');
   getNode('positivePrompt').text = input.prompt;
   if (map.negativePrompt) getNode('negativePrompt').text = input.negativePrompt;
   if (map.sampler) {
