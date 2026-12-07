@@ -261,7 +261,7 @@ class HttpMultimediaGeneratorProvider(
         private const val MAX_RESPONSE_BYTES = 256 * 1_024
         private const val MAX_IMAGE_RESPONSE_BYTES = 18 * 1_024 * 1_024
         private const val MAX_IMAGE_DATA_URL_CHARS = 17 * 1_024 * 1_024
-        private val SUPPORTED_IMAGE_MIME_TYPES = setOf("image/png", "image/jpeg", "image/webp")
+        private val SUPPORTED_IMAGE_MIME_TYPES = setOf("image/png", "image/jpeg", "image/webp", "image/svg+xml")
         private const val MAX_TOKEN_CHARS = 4_096
         private val API_PATHS = setOf("/v1/generations", "/api/images/generate")
         private val LOCAL_HTTP_HOSTS = setOf("127.0.0.1", "localhost", "::1", "10.0.2.2")
