@@ -139,8 +139,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         genre: GenreTemplate? = null,
         aiOverride: AiPlayMode? = null
     ) {
-        RuntimeDiagnostics.recordEvent(RuntimeEventCode.GAMEPLAY_LEVEL_STARTED, value = level.coerceIn(1, 3).toLong())
-
         RuntimeDiagnostics.measure(RuntimeOperation.LEVEL_START) {
         val lvl = level.coerceIn(1, 3)
         val cur = _state.value
@@ -176,14 +174,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 hud = GameSimulation.toHudSnapshot(activeWorld, it.deviceProfile.targetFps, it.deviceProfile.dynamicScale, nextAi)
             )
         }
+        RuntimeDiagnostics.recordEvent(RuntimeEventCode.GAMEPLAY_LEVEL_STARTED, value = lvl.toLong())
         SoundEngine.startTracker(lvl)
     
         }
     }
 
     fun launchBlueprint(bp: GeneratedGameBlueprintSpec) {
-        RuntimeDiagnostics.recordEvent(RuntimeEventCode.GAMEPLAY_BLUEPRINT_STARTED, value = 1L)
-
         RuntimeDiagnostics.measure(RuntimeOperation.BLUEPRINT_LAUNCH) {
         assetManager.loadLevelBundle(1)
         activeWorld = GameSimulation.createLevelWorld(1, _state.value.customCharacter, bp.genreId)
@@ -207,24 +204,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 hud = GameSimulation.toHudSnapshot(activeWorld, it.deviceProfile.targetFps, it.deviceProfile.dynamicScale, bp.aiMode)
             )
         }
+        RuntimeDiagnostics.recordEvent(RuntimeEventCode.GAMEPLAY_BLUEPRINT_STARTED, value = 1L)
         SoundEngine.startTracker(1)
     
         }
     }
 
     fun pauseGame() {
-        RuntimeDiagnostics.recordEvent(RuntimeEventCode.GAMEPLAY_PAUSED, value = _state.value.activeLevel.toLong())
-
         if (_state.value.shellState == GameShellState.PLAYING) {
+            RuntimeDiagnostics.recordEvent(RuntimeEventCode.GAMEPLAY_PAUSED, value = _state.value.activeLevel.toLong())
             SoundEngine.stopTracker()
             _state.update { it.copy(shellState = GameShellState.PAUSED) }
         }
     }
 
     fun resumeGame() {
-        RuntimeDiagnostics.recordEvent(RuntimeEventCode.GAMEPLAY_RESUMED, value = _state.value.activeLevel.toLong())
-
         if (_state.value.shellState == GameShellState.PAUSED) {
+            RuntimeDiagnostics.recordEvent(RuntimeEventCode.GAMEPLAY_RESUMED, value = _state.value.activeLevel.toLong())
             _state.update { it.copy(shellState = GameShellState.PLAYING) }
             SoundEngine.startTracker(_state.value.activeLevel)
         }
