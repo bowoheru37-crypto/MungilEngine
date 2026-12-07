@@ -43,6 +43,12 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
+function getStoredAssetByteLength(record: Partial<AssetRegistryRecord>): number {
+  const rawBytes: unknown = record.bytes;
+  if (rawBytes instanceof Uint8Array || rawBytes instanceof ArrayBuffer) return rawBytes.byteLength;
+  return Number.isSafeInteger(record.size) && (record.size ?? -1) >= 0 ? record.size ?? 0 : 0;
+}
+
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -109,7 +115,7 @@ export async function listRegisteredAssets(): Promise<AssetRegistryRecord[]> {
   try {
     const tx = db.transaction(STORE_NAME, 'readonly');
     const rows = await requestResult(tx.objectStore(STORE_NAME).getAll()) as AssetRegistryRecord[];
-    return rows.map((row) => ({ ...row, size: row.bytes?.byteLength ?? row.size }))
+    return rows.map((row) => ({ ...row, size: getStoredAssetByteLength(row) }))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   } finally {
     db.close();
@@ -132,7 +138,7 @@ export async function listRegisteredAssetMetadata(): Promise<AssetRegistryMetada
         }
         const record = cursor.value as AssetRegistryRecord;
         const { bytes, ...metadata } = record;
-        rows.push({ ...metadata, size: bytes?.byteLength ?? metadata.size });
+        rows.push({ ...metadata, size: getStoredAssetByteLength({ ...metadata, bytes }) });
         cursor.continue();
       };
       request.onerror = () => reject(request.error ?? new Error('ASSET_REGISTRY_LIST_FAILED'));
@@ -181,7 +187,7 @@ export async function saveRegisteredAssets(
         const cursor = cursorRequest.result;
         if (cursor) {
           const row = cursor.value as AssetRegistryRecord;
-          const storedSize = row.bytes?.byteLength ?? row.size;
+          const storedSize = getStoredAssetByteLength(row);
           existing.set(row.id, { size: storedSize, createdAt: row.createdAt });
           existingBytes += storedSize;
           existingCount++;
