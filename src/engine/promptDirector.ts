@@ -45,7 +45,7 @@ export const PROMPT_DIRECTOR_JSON_SCHEMA = {
     gameplay: {
       type: 'object',
       additionalProperties: false,
-      required: ['genre', 'playerFantasy', 'playerGoal', 'winLoseConditions', 'coreLoop', 'mechanics', 'controls', 'difficultyCurve', 'feedbackAndGameFeel', 'progression', 'replayability'],
+      required: ['genre', 'playerFantasy', 'playerGoal', 'winLoseConditions', 'coreLoop', 'mechanics', 'controls', 'difficultyCurve', 'feedbackAndGameFeel', 'progression', 'replayability', 'accessibility', 'acceptanceCriteria'],
       properties: {
         genre: { type: 'string' },
         playerFantasy: { type: 'string' },
@@ -57,7 +57,9 @@ export const PROMPT_DIRECTOR_JSON_SCHEMA = {
         difficultyCurve: { type: 'string' },
         feedbackAndGameFeel: { type: 'string' },
         progression: { type: 'string' },
-        replayability: { type: 'string' }
+        replayability: { type: 'string' },
+        accessibility: { type: 'string' },
+        acceptanceCriteria: { ...strings, minItems: 5, maxItems: 10 }
       }
     },
     recommendedSettings: {
@@ -199,6 +201,8 @@ export interface PromptDirectorPackage {
     feedbackAndGameFeel: string;
     progression: string;
     replayability: string;
+    accessibility: string;
+    acceptanceCriteria: string[];
   };
   recommendedSettings: {
     dimensionMode: '2D' | '2.5D' | '3D';
@@ -271,6 +275,7 @@ export function validatePromptDirectorPackage(value: unknown): value is PromptDi
       !isStringList(gameplay.coreLoop, 3, 5) || !isStringList(gameplay.mechanics, 3, 10) ||
       !isStringList(gameplay.controls, 2, 8, 500) || !isText(gameplay.difficultyCurve) ||
       !isText(gameplay.feedbackAndGameFeel) || !isText(gameplay.progression) || !isText(gameplay.replayability) ||
+      !isText(gameplay.accessibility) || !isStringList(gameplay.acceptanceCriteria, 5, 10, 500) ||
       !DIMENSIONS.has(String(settings.dimensionMode)) || !CAMERAS.has(String(settings.cameraPerspective)) ||
       !ART_STYLES.has(String(settings.artStyle)) || !SKILLS.has(String(settings.skillMovement)) ||
       !BEHAVIORS.has(String(settings.behavioralStyle)) || !isText(settings.dressStyle, 180) ||
@@ -346,6 +351,8 @@ export function buildPromptDirectorBrief(result: PromptDirectorPackage): string 
     'GAME FEEL & FEEDBACK: ' + result.gameplay.feedbackAndGameFeel,
     'PROGRESSION: ' + result.gameplay.progression,
     'REPLAYABILITY: ' + result.gameplay.replayability,
+    'ACCESSIBILITY: ' + result.gameplay.accessibility,
+    'GAMEPLAY ACCEPTANCE CRITERIA: ' + result.gameplay.acceptanceCriteria.join('; '),
     'ART DIRECTION: ' + result.visual.artDirection,
     'PALETTE: ' + result.visual.palette.join(', '),
     'LIGHTING: ' + result.visual.lighting,
