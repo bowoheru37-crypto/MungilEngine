@@ -81,4 +81,9 @@ test('image-generation routing includes only adapters with their complete server
     getConfiguredProvidersForTask('image-generation', { CLOUDFLARE_API_TOKEN: 'token-only' }).map((item) => item.id),
     ['local-fast-raster'],
   );
+  assert.equal(getAiProviderRegistry({
+    COMFYUI_BASE_URL: 'http://127.0.0.1:8188',
+    COMFYUI_WORKFLOW_JSON: '{}',
+    COMFYUI_NODE_MAP_JSON: '{}',
+  }).find((item) => item.id === 'comfyui')?.configured, false);
 });
