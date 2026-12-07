@@ -94,7 +94,7 @@ async function readBoundedBytes(response: Response, limit: number): Promise<Uint
   const declared = Number(response.headers.get('content-length') || 0);
   if (declared > limit) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
   if (!response.body) {
-    const bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES);
+    const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.byteLength > limit) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
     return bytes;
   }
