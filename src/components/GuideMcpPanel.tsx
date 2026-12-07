@@ -3,7 +3,7 @@ import { backendFetch } from '../engine/backendConfig';
 import { BookOpen, Bot, Compass, Send } from 'lucide-react';
 import { ENGINE_FUSION_MATRIX } from '../engine/engineFusion';
 import { routeWithLocalKnowledgeAi } from '../engine/mungilPluginBridge';
-import { LAYER_ARCHITECTURE_12 } from '../engine/qolbuCore';
+import { LAYER_ARCHITECTURE_12, QOLBU_LEARNING_LEVELS } from '../engine/qolbuCore';
 
 type GuideEvidence = { id: string; kind: string; title: string; content: string; sourceUrl?: string; confidence: number };
 
@@ -87,7 +87,7 @@ export const GuideMcpPanel: React.FC = () => {
                 <div className="text-sm font-semibold text-white">{item.title}</div>
                 <p className="mt-1 text-xs leading-relaxed text-slate-300">{item.content}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-                  <span>{item.kind} · confidence {Math.round(item.confidence * 100)}%</span>
+                  <span>{item.kind} · editorial weight {Math.round(item.confidence * 100)}/100</span>
                   {item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="text-cyan-400 underline">Open source</a>}
                 </div>
               </article>
@@ -97,10 +97,11 @@ export const GuideMcpPanel: React.FC = () => {
         <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 text-xs text-slate-300 flex flex-wrap items-center gap-2">
           <Compass className="w-4 h-4 text-amber-400 shrink-0" />
           <span>
-            MCP Connector Route: <strong className="text-amber-300">{mcpRoute.recommendedAdapter.freeReplacement}</strong> (
+            Adapter suggestion: <strong className="text-amber-300">{mcpRoute.recommendedAdapter.freeReplacement}</strong> (
             {mcpRoute.recommendedAdapter.handle}) · Provider:{' '}
             <strong className="text-cyan-300">{mcpRoute.recommendedProvider.name}</strong>
           </span>
+          <span className="w-full text-[11px] text-slate-500">Knowledge retrieval reuses the existing server-side MCP tool dispatcher: mungil.explain_engine.</span>
         </div>
       </div>
 
@@ -137,6 +138,23 @@ export const GuideMcpPanel: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <section className="bg-[#0f1623] border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          <BookOpen className="w-4 h-4 text-cyan-400" />
+          <span>Structured Learning Path</span>
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {QOLBU_LEARNING_LEVELS.map((level) => (
+            <article key={level.level} className="rounded-xl bg-[#080c14] border border-slate-800 p-3">
+              <div className="text-xs font-mono font-bold text-amber-300">LEVEL {level.level}</div>
+              <div className="mt-1 text-sm font-semibold text-white">{level.title}</div>
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">{level.objective}</p>
+            </article>
+          ))}
+        </div>
+        <p className="text-[11px] text-slate-500">Complete lesson content, source references and research standards: docs/QOLBU_AI_ACADEMY.md</p>
+      </section>
     </div>
   );
 };
