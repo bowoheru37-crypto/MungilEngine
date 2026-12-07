@@ -338,6 +338,7 @@ export function createUniversalAnimationLibrary(
       generator: 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY',
       profile: profile.family,
       loop: profile.loop,
+      previewLoop: profile.loop && !(rootMotion && Boolean(profile.rootDelta)),
       fps,
       rootMotion: rootMotion && Boolean(profile.rootDelta),
       rootDelta: rootMotion ? profile.rootDelta ?? [0, 0, 0] : [0, 0, 0],

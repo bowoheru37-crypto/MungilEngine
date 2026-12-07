@@ -202,7 +202,8 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       if (fallback) setSelectedAnimation(fallback.name);
       return;
     }
-    if (typeof clip?.userData.loop === 'boolean') setAnimationLoop(clip.userData.loop);
+    const previewLoop = clip?.userData.previewLoop ?? clip?.userData.loop;
+    if (typeof previewLoop === 'boolean') setAnimationLoop(previewLoop);
   }, [asset, selectedAnimation]);
 
   useEffect(() => () => asset?.dispose(), [asset]);

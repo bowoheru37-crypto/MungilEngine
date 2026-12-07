@@ -269,6 +269,8 @@ test('adds a deterministic 43-clip universal library with opt-in root motion tra
   assert.equal(walkInPlace.userData.rootMotion, false);
   assert.equal(walkInPlace.tracks.some((track) => track.name === 'Root.position'), false);
   assert.equal(walkRootMotion.userData.rootMotion, true);
+  assert.equal(walkRootMotion.userData.previewLoop, false);
+  assert.equal(walkInPlace.userData.previewLoop, true);
   const rootTrack = walkRootMotion.tracks.find((track) => track.name === 'Root.position');
   assert.ok(rootTrack);
   assert.ok(rootTrack!.values[rootTrack!.values.length - 1]! > 1.3);
