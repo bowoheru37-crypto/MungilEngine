@@ -773,6 +773,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           model: generated.model,
           appliedParameters: generated.appliedParameters,
           ignoredParameters: generated.ignoredParameters,
+          finishReason: generated.finishReason,
           variantSignature: synthesized.variantSignature,
           creativeAngle: synthesized.creativeAngle,
           editsApplied: [],
