@@ -40,7 +40,7 @@ Generator Studio can select one text provider and optionally accept a per-sessio
 
 The **Test API & generate prompt pack** action is a real provider call. The Studio reports live verification only after an upstream response is extracted, parsed as JSON and accepted by the complete local `validatePromptDirectorPackage` validator. This checks current key validity, model access, quota at request time, transport and output compatibility together. It is not a guarantee of future quota or uptime.
 
-Supported explicit text providers are Meta Model API, Google Gemini, Groq, Cloudflare Workers AI and OpenRouter. Cloudflare requires an account ID. The optional model field overrides the provider default and must be a valid model ID for that provider. Auto mode uses server-configured credentials and the fallback chain; per-session key input is disabled in Auto mode.
+Supported explicit text providers are Meta Model API, Google Gemini, Groq, Cloudflare Workers AI and OpenRouter. Cloudflare requires an account ID. The optional model field overrides the provider default. With server-side credentials, model overrides are restricted to the configured/default model and the provider's safe allow-list; a custom model ID is accepted only with a per-session user-supplied key. Auto mode uses server-configured credentials and the fallback chain; per-session key input is disabled in Auto mode.
 
 The backend does not persist per-session keys. Avoid reverse-proxy request-header logging and rotate any key that may have been exposed. A user's browser developer tools can naturally inspect requests initiated by that browser, so the input is a convenience for trusted users, not a substitute for a managed secret vault in shared-device deployments.
 
@@ -49,7 +49,7 @@ The backend does not persist per-session keys. Avoid reverse-proxy request-heade
 - Prompt body: 32 KiB maximum.
 - Prompt: 1–4,000 Unicode code points.
 - Local knowledge: up to six entries, each with bounded title/content/tags.
-- Prompt Director provider routing: 24-second overall budget, at most 20 seconds for the first provider attempt.
+- Prompt Director provider routing: 24-second overall budget; the remaining time is shared across configured providers, with a 20-second cap when only one provider is configured.
 - Meta MCP upstream timeout: 20 seconds.
 - Meta MCP output: 256 KiB maximum.
 - Prompt Director: 12 requests/minute per instance, two concurrent requests.
@@ -85,13 +85,16 @@ Relevant regression tests include:
 - `src/engine/aiProviderRegistry.test.ts`
 - `src/engine/aiPromptRouter.test.ts` (including request-scoped key isolation and model override tests)
 - `src/game/promptDirector.test.ts` (including playable game rules, goals and controls)
-- `src/game/promptDirector.test.ts`
 - `src/game/metaMcp.test.ts`
 - `src/engine/serverHttp.integration.test.ts`
 
 A successful local schema test does not verify live credentials or provider availability. A live test requires a valid server-side Meta key and an account with access to `muse-wonder-1.0`.
 
-## Game prompt-generation playbook\n\nSee [GAME_PROMPT_GENERATION_PLAYBOOK.md](./GAME_PROMPT_GENERATION_PLAYBOOK.md) for the research-derived game-design contract, staged generation methodology, provider references and acceptance checklist.\n\n## Official Meta references
+## Game prompt-generation playbook
+
+See [GAME_PROMPT_GENERATION_PLAYBOOK.md](./GAME_PROMPT_GENERATION_PLAYBOOK.md) for the research-derived game-design contract, staged generation methodology, provider references and acceptance checklist.
+
+## Official Meta references
 
 - [Meta Model API overview](https://dev.meta.ai/docs/overview) — base URL, Bearer authentication, available models and Muse Wonder quickstart.
 - [Meta Model API reference](https://dev.meta.ai/docs/api-reference) — request/response resources, authentication and error formats.
