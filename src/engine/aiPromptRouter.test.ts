@@ -88,3 +88,30 @@ test('router rejects oversized streaming responses and falls back', async () => 
   assert.equal(result?.provider, 'openrouter');
   assert.equal(calls.length, 2);
 });
+
+
+test('router sends Muse Wonder requests through Meta Responses API with the dedicated key', async () => {
+  let calledUrl = '';
+  let authorization = '';
+  let model = '';
+  const fetchMock: typeof fetch = async (input, init) => {
+    calledUrl = String(input);
+    authorization = (init?.headers as Record<string, string>).Authorization;
+    const body = JSON.parse(String(init?.body)) as { model?: string };
+    model = body.model ?? '';
+    return new Response(JSON.stringify({ output_text: '{"valid":true}' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Build a small game.' },
+    (text) => text.includes('"valid":true'),
+    { META_MODEL_API_KEY: 'primary-meta-key', MODEL_API_KEY: 'legacy-meta-key' },
+    fetchMock,
+  );
+  assert.equal(calledUrl, 'https://api.meta.ai/v1/responses');
+  assert.equal(authorization, 'Bearer primary-meta-key');
+  assert.equal(model, 'muse-wonder-1.0');
+  assert.equal(result?.provider, 'meta-model-api');
+});
