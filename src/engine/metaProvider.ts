@@ -67,8 +67,8 @@ export async function callMetaMuse(
   const apiKey = getMetaApiKey();
   if (!apiKey) return null;
 
-  const timeoutMs = options.timeoutMs ?? 12_000;
-  const maxOutputChars = options.maxOutputChars ?? 1200;
+  const timeoutMs = Math.min(20_000, Math.max(1_000, Math.floor(options.timeoutMs ?? 12_000)));
+  const maxOutputChars = Math.min(4_000, Math.max(1, Math.floor(options.maxOutputChars ?? 1_200)));
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
