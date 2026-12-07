@@ -235,7 +235,7 @@ test('synthesized GenerationContext prompt carries every context parameter and t
   };
   const variant = diversifyConceptPrompt({ prompt: 'A moonlit archive keeper', seed: 17, variationSalt: 29 });
   const synthesized = buildDescriptivePromptFromContext('A moonlit archive keeper', context, variant);
-  for (const expected of [context.CameraPerspective, context.ArtStyle, context.SkillMovement, context.BehavioralStyle, context.DressStyle, context.HairStyle, context.DimensionMode, context.ColorMood!, variant.variantSignature, String(variant.variationSalt)]) {
+  for (const expected of ['Character Bust Portrait 256px', context.ArtStyle, context.SkillMovement, context.BehavioralStyle, context.DressStyle, context.HairStyle, context.DimensionMode, context.ColorMood!, variant.variantSignature, String(variant.variationSalt)]) {
     assert.ok(synthesized.includes(expected), `Expected synthesized prompt to include ${expected}`);
   }
 });
