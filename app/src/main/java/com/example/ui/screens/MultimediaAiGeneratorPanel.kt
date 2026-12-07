@@ -149,7 +149,7 @@ fun MultimediaAiGeneratorPanel(
             Slider(value = duration.toFloat(), onValueChange = { duration = it.toInt() }, valueRange = 3f..30f, steps = 8)
         }
         Button(
-            enabled = !busy && prompt.isNotBlank() && (endpoint.startsWith("https://") || endpoint.startsWith("http://10.0.2.2") || endpoint.startsWith("http://127.0.0.1")),
+            enabled = !busy && prompt.isNotBlank() && (endpoint.startsWith("https://") || endpoint.startsWith("http://")),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 scope.launch {
