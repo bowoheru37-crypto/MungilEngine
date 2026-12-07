@@ -41,7 +41,6 @@ import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
   BoundedUpstreamAiBudget,
-  consumeServerManagedAiBudget,
   boundedString,
   buildApiSecurityHeaders,
   createInFlightGate,
