@@ -33,7 +33,10 @@ if count >= limit then
 end
 redis.call('ZADD', KEYS[1], now, member)
 redis.call('PEXPIRE', KEYS[1], windowMs)
-return { count + 1, now + windowMs }
+local oldestAfterInsert = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+local resetAt = now + windowMs
+if oldestAfterInsert[2] then resetAt = tonumber(oldestAfterInsert[2]) + windowMs end
+return { count + 1, resetAt }
 `;
 
 function validateRestUrl(raw: string): string {
