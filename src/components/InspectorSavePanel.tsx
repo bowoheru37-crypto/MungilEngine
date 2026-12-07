@@ -73,12 +73,12 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-interface InspectorSimpanPanelProps {
+interface InspectorSavePanelProps {
   entities: SceneEntityNode[];
   selectedEntityId: string;
   onSelectEntity: (id: string) => void;
   onUpdateEntity: (updated: SceneEntityNode) => void;
-  onTerapkanPreset: (entityId: string, preset: PhysicsPresetId) => void;
+  onApplyPreset: (entityId: string, preset: PhysicsPresetId) => void;
   currentSnapshot: {
     title: string;
     level: number;
@@ -89,7 +89,7 @@ interface InspectorSimpanPanelProps {
     styleId: string;
     payload: Record<string, unknown>;
   };
-  onBukaSnapshot: (payload: Record<string, unknown>) => void;
+  onLoadSnapshot: (payload: Record<string, unknown>) => void;
   onImportEngineProject?: (result: Extract<EngineImportResult, { ok: true }>, switchToPlay?: boolean) => void;
 }
 
@@ -100,14 +100,14 @@ const SHAPE_LIST: Array<{ id: CollisionShapeKind; label: string }> = [
   { id: 'capsule', label: 'Capsule' },
 ];
 
-export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
+export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   entities,
   selectedEntityId,
   onSelectEntity,
   onUpdateEntity,
-  onTerapkanPreset,
+  onApplyPreset,
   currentSnapshot,
-  onBukaSnapshot,
+  onLoadSnapshot,
   onImportEngineProject,
 }) => {
   const [slotRefresh, setSlotRefresh] = useState(0);
@@ -174,7 +174,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
     return listGameSlots(['slot_1', 'slot_2', 'slot_3']);
   }, [slotRefresh]);
 
-  const handleSimpanSlot = (slotId: string) => {
+  const handleSaveSlot = (slotId: string) => {
     const res = saveGameSlot(slotId, currentSnapshot);
     if (res.ok && res.record) {
       setStatusMsg(`Simpand to ${slotId} (FNV-1a ${res.record.checksum})`);
@@ -184,17 +184,17 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
     }
   };
 
-  const handleBukaSlot = (slotId: string) => {
+  const handleLoadSlot = (slotId: string) => {
     const rec = loadGameSlot(slotId);
     if (!rec) {
       setStatusMsg(`Slot ${slotId} is empty or corrupted.`);
       return;
     }
-    onBukaSnapshot(rec.payload);
+    onLoadSnapshot(rec.payload);
     setStatusMsg(`Bukaed ${slotId} (${rec.title} · Ch.${rec.level})`);
   };
 
-  const handleHapusSlot = (slotId: string) => {
+  const handleDeleteSlot = (slotId: string) => {
     deleteGameSlot(slotId);
     setSlotRefresh((v) => v + 1);
     setStatusMsg(`Cleared ${slotId}.`);
@@ -256,7 +256,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
     [refQuery, refCategory]
   );
 
-  const handleTerapkanReference = async (refId: string) => {
+  const handleApplyReference = async (refId: string) => {
     setTerapkaningRefId(refId);
     const res = await synthesizeAndTerapkanReferenceAsset(refId);
     setTerapkaningRefId(null);
@@ -275,7 +275,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
     );
   };
 
-  const handleTerapkanOptimizedPack = async (packId: string) => {
+  const handleApplyOptimizedPack = async (packId: string) => {
     setTerapkaningRefId(packId);
     const res = await fetchAndTerapkanOptimizedArchiveItem(packId);
     setTerapkaningRefId(null);
@@ -357,7 +357,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
         try {
           const parsed = JSON.parse(new TextDecoder().decode(inspected.bytes)) as Record<string, unknown>;
           if (typeof parsed.level === 'number' || typeof parsed.score === 'number') {
-            onBukaSnapshot(parsed);
+            onLoadSnapshot(parsed);
             setStatusMsg(`Imported snapshot ${inspected.asset.id} (#${inspected.asset.checksum})`);
             return;
           }
@@ -405,7 +405,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
     setPreviewInfo({ id: va.id, mime: va.mime, url });
   };
 
-  const handleHapusVaultAsset = async (assetId: string) => {
+  const handleDeleteVaultAsset = async (assetId: string) => {
     await liveAssetBridge.deleteAsset(assetId);
     const updatedList = await localAssetVault.listMeta();
     setVaultAssets(updatedList);
@@ -521,7 +521,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
                         key={preset}
                         type="button"
                         onClick={() => {
-                          onTerapkanPreset(selectedEntity.id, preset);
+                          onApplyPreset(selectedEntity.id, preset);
                           onUpdateEntity({
                             ...selectedEntity,
                             physics: applyPhysicsPreset(selectedEntity.physics, preset),
@@ -764,7 +764,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleSimpanSlot(slotId)}
+                      onClick={() => handleSaveSlot(slotId)}
                       className="min-h-[40px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1"
                     >
                       <Simpan className="w-3.5 h-3.5" />
@@ -774,7 +774,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
                       <>
                         <button
                           type="button"
-                          onClick={() => handleBukaSlot(slotId)}
+                          onClick={() => handleLoadSlot(slotId)}
                           className="min-h-[40px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-xs flex items-center gap-1"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
@@ -783,7 +783,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
                         <button
                           type="button"
                           aria-label={`Hapus ${slotId}`}
-                          onClick={() => handleHapusSlot(slotId)}
+                          onClick={() => handleDeleteSlot(slotId)}
                           className="min-w-[40px] min-h-[40px] rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-700/50 text-red-200 flex items-center justify-center"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1046,7 +1046,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
                     <button
                       type="button"
                       aria-label={`Hapus ${va.id}`}
-                      onClick={() => void handleHapusVaultAsset(va.id)}
+                      onClick={() => void handleDeleteVaultAsset(va.id)}
                       className="min-w-[38px] min-h-[38px] rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-700/50 text-red-200 flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1145,7 +1145,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
                     type="button"
                     data-testid={`apply-ref-${item.id}`}
                     disabled={applyingRefId === item.id}
-                    onClick={() => void handleTerapkanReference(item.id)}
+                    onClick={() => void handleApplyReference(item.id)}
                     className={`min-h-[38px] px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer ${
                       isBound
                         ? 'bg-emerald-600 text-white'
@@ -1199,7 +1199,7 @@ export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
                     type="button"
                     data-testid={`apply-opt-${pack.id}`}
                     disabled={applyingRefId === pack.id}
-                    onClick={() => void handleTerapkanOptimizedPack(pack.id)}
+                    onClick={() => void handleApplyOptimizedPack(pack.id)}
                     className={`min-h-[36px] px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                       isBound ? 'bg-emerald-600 text-white' : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
                     }`}
