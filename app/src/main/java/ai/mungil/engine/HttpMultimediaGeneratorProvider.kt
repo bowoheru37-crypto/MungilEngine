@@ -213,7 +213,7 @@ class HttpMultimediaGeneratorProvider(
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase()
         require(uri.userInfo == null && !host.isNullOrBlank() &&
-            (scheme == "https" || (scheme == "http" && host in LOCAL_HTTP_HOSTS))) {
+            (scheme == "https" || (scheme == "http" && host != null && isApprovedLocalHost(host)))) {
             "Gateway output must use HTTPS, or an approved local development host."
         }
     }
@@ -232,6 +232,16 @@ class HttpMultimediaGeneratorProvider(
             "Use HTTPS for remote gateways; HTTP is restricted to approved local development hosts."
         }
         return uri
+    }
+
+    private fun isApprovedLocalHost(host: String): Boolean {
+        val normalized = host.removePrefix("[").removeSuffix("]").lowercase()
+        if (normalized in LOCAL_HTTP_HOSTS) return true
+        val octets = normalized.split(".").mapNotNull { it.toIntOrNull() }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+        return octets[0] == 10 ||
+            (octets[0] == 172 && octets[1] in 16..31) ||
+            (octets[0] == 192 && octets[1] == 168)
     }
 
     private fun requireValidJobId(jobId: String) {
