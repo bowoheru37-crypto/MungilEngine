@@ -278,6 +278,10 @@ test('adds a deterministic 43-clip universal library with opt-in root motion tra
   const chibiHipsTrack = chibiIdle?.tracks.find((track) => track.name === 'Hips.position');
   assert.ok(chibiHipsTrack);
   const chibiRestY = chibi.bones.get('Hips')!.position.y;
+  const chibiJump = chibi.animations.find((clip) => clip.name === 'Jump');
+  const chibiJumpHips = chibiJump?.tracks.find((track) => track.name === 'Hips.position');
+  assert.ok(chibiJumpHips);
+  assert.ok(Math.abs(chibiJumpHips!.values[1]! - chibiRestY) < 1e-5);
   for (let index = 1; index < chibiHipsTrack!.values.length; index += 3) {
     assert.ok(Math.abs(chibiHipsTrack!.values[index]! - chibiRestY) < 0.013);
   }

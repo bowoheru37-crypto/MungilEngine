@@ -66,7 +66,7 @@ The generator retains the existing 19 gameplay clips and adds these 43 library c
 - Joint rotations are emitted as normalized quaternions; position tracks are emitted only for joints that require translation.
 - The sample rate is bounded to 12–60 FPS, clip duration is bounded by the catalogue, and generated tracks use strictly increasing timestamps.
 - A stable hash of the requested seed and clip name supplies small deterministic phase/amplitude variation.
-- Root motion is opt-in. When enabled, supported locomotion profiles add a `Root.position` translation track and metadata; the default remains in-place.
+- Root motion is opt-in. When enabled, supported locomotion profiles add a `Root.position` translation track and metadata; the default remains in-place. A runtime consumer must extract/accumulate the exported root delta and apply it to the owning gameplay transform; the generator does not silently move gameplay entities.
 - Every clip records generator, family, loop, FPS, seed and root-motion metadata in clip user data.
 
 ### Import, retarget and interoperability
@@ -76,7 +76,7 @@ The existing animated-GLB import action remains the external animation ingestion
 ### Acceptance and known boundaries
 
 - Generated output contains 29 bones, four normalized influences per vertex, 19 existing gameplay clips plus 43 procedural library clips, and a valid GLB 2.0 skin.
-- Root-motion and in-place output are independently testable; in-place is the default.
+- Root-motion and in-place output are independently testable; in-place is the default. Exporting a root-motion track is not equivalent to runtime root-motion application.
 - The animation curves are procedural starter motions, not motion-capture quality. Fine finger articulation, contact-aware foot locking, terrain adaptation, motion matching, full-body IK, cloth/weapon contact and photoreal deformation remain future quality stages.
 - The source package is CC0 1.0 according to its included License.txt. MungilEngine does not redistribute its model or source keyframes as part of this procedural generator.
 

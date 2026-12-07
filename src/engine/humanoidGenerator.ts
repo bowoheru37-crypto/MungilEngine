@@ -220,7 +220,7 @@ function vectorTrack(
   return new THREE.VectorKeyframeTrack(`${boneName}.position`, times, values.flat());
 }
 
-function createAnimationClips(): THREE.AnimationClip[] {
+function createAnimationClips(hipsBaseY = 0.91): THREE.AnimationClip[] {
   const loopTimes = [0, 0.5, 1];
   const loop = (name: string, tracks: THREE.KeyframeTrack[], duration = 1) =>
     new THREE.AnimationClip(name, duration, tracks);
@@ -241,7 +241,7 @@ function createAnimationClips(): THREE.AnimationClip[] {
       quaternionTrack('RightUpperArm', [0, 0.35, 0.8], [[0, 0, 0], [-1.0, 0, -0.15], [0, 0, 0]]),
       quaternionTrack('LeftUpperLeg', [0, 0.35, 0.8], [[0, 0, 0], [0.55, 0, 0], [0, 0, 0]]),
       quaternionTrack('RightUpperLeg', [0, 0.35, 0.8], [[0, 0, 0], [0.55, 0, 0], [0, 0, 0]]),
-      vectorTrack('Hips', [0, 0.35, 0.8], [[0, 0.91, 0], [0, 1.12, 0], [0, 0.91, 0]]),
+      vectorTrack('Hips', [0, 0.35, 0.8], [[0, hipsBaseY, 0], [0, hipsBaseY + 0.21, 0], [0, hipsBaseY, 0]]),
     ]),
     new THREE.AnimationClip('Attack', 0.72, [
       quaternionTrack('Chest', [0, 0.22, 0.72], [[0, 0, 0], [0.08, -0.18, 0], [0, 0, 0]]),
@@ -672,7 +672,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   mesh.userData.skinningInfluences = 4;
 
   const animations = [
-    ...createAnimationClips(),
+    ...createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91),
     ...createUniversalAnimationLibrary(rig.map, { seed, rootMotion: options.rootMotion }),
   ];
   const bones = new Map(rig.map);
@@ -866,7 +866,7 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   mesh.normalizeSkinWeights();
 
   const animations = [
-    ...createAnimationClips(),
+    ...createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91),
     ...createUniversalAnimationLibrary(rig.map, { seed: hashSeed(prompt, 0) }),
   ];
   const bones = new Map(rig.map);

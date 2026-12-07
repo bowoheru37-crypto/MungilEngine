@@ -115,7 +115,6 @@ function sampleProfile(profile: ProceduralAnimationProfile, t: number, phase: nu
   if (profile.name === 'A_TPose') return { rotations: new Map([['Root', [0, 0, 0]]]), hipsY: hipsBaseY, root: [0, 0, 0] };
   const p = profile.side ?? 1;
   const wave = Math.sin(TAU * t + phase);
-  const halfWave = Math.max(0, Math.sin(TAU * t + phase));
   const envelope = Math.sin(Math.PI * t);
   const strike = pulse(0.18, 0.34, 0.52, 0.76, t);
   const rotations = new Map<string, [number, number, number]>();
@@ -309,7 +308,8 @@ export function createUniversalAnimationLibrary(
   bones: ReadonlyMap<string, THREE.Bone>,
   options: ProceduralAnimationOptions = {}
 ): THREE.AnimationClip[] {
-  const fps = clamp(Math.floor(options.fps ?? 30), 12, 60);
+  const requestedFps = options.fps ?? 30;
+  const fps = Number.isFinite(requestedFps) ? clamp(Math.floor(requestedFps), 12, 60) : 30;
   const seed = Number.isFinite(options.seed) ? Math.trunc(options.seed!) : 0;
   const rootMotion = options.rootMotion === true;
   return UNIVERSAL_ANIMATION_PROFILES.map((profile) => {
