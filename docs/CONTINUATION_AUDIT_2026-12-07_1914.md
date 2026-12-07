@@ -15,7 +15,7 @@
 
 ## Current repository work inventory
 
-- Open draft PRs: **#164** Base44 gateway (diverged from current main: 13 commits ahead / 12 behind) and **#171** proxy-rate-limit hardening (16 commits ahead / 0 behind at this checkpoint).
+- Open draft PR: **#164** Base44 gateway (diverged from current main; synchronize and revalidate before review). PR **#171** proxy-rate-limit hardening was merged into `main` at `7517892c8d4e6d471925da848b70e34923ed0dfc`.
 - Open issues: **#106, #110, #113, #114, #121, #123, #134**.
 - Existing mainline foundations to preserve: typed `.mg` frontend, Typed IR/reference evaluator, MBIN2 v2 lowering, bounded VM, metadata-first AssetRegistry, MCP schema validation, Android Runtime Diagnostics.
 - Android diagnostics exact-head evidence previously recorded for `bba855da1fe17562f6ef80ebdb62828e63a9abc0`; emulator/API 36 CI is not physical-device profiling.
@@ -99,4 +99,4 @@
 
 ## Exit criteria
 
-The scoped Vercel proxy-IP fix, unit/HTTP regressions, documentation, full Web Node 22/24 suite, Android JVM/release/GLES3 instrumentation, all four CodeQL analyzers and Dependency Review passed on source candidate SHA `f5761de72c3a609ba0fcaa9981bb93c8cc99c4b4`. A documentation-only update advanced the PR head to `9d0ae97f385105e17955af008015bd43b1fe5fc7`; on that latest head, Node 22/24, Android JVM/build, Dependency Review and CodeQL C++/Actions/JavaScript-TypeScript have passed again, while Android GLES3 instrumentation and CodeQL Java/Kotlin remain in progress at the last check. The Vercel preview checks still report deployment quota limits, and no live/production project or active WAF configuration was verified. Browser user authentication, shared distributed quota/spend caps, Base44 live authorization, reproducible dependency lockfile, production smoke test and physical-device performance remain open. Release remains **HOLD**.
+The scoped Vercel proxy-IP fix, unit/HTTP regressions and documentation were merged at `7517892c8d4e6d471925da848b70e34923ed0dfc`. The full source-candidate CI on `f5761de72c3a609ba0fcaa9981bb93c8cc99c4b4` passed Web Node 22/24, Android JVM/debug/release/R8/GLES3 API 36, all four CodeQL analyzers (0 SARIF results each) and Dependency Review. The post-merge `main` CI has passed Node 22/24, Android JVM/build, Dependency Review and CodeQL C++/Actions/JavaScript-TypeScript; API 36 GLES3 instrumentation and CodeQL Java/Kotlin were still running at the time of this update. A branch preview deployment on `mungil-engine` reached READY, but it is not production; the connected mirror projects had no deployment for that branch commit. No live/production WAF configuration was verified. Browser user authentication, shared distributed quota/spend caps, Base44 live authorization, reproducible dependency lockfile, production smoke test and physical-device performance remain open. Release remains **HOLD**.
