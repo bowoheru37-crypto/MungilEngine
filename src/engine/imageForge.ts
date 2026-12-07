@@ -226,7 +226,7 @@ export function cacheExternalGeneratedImage(input: {
   }
   const width = Math.max(1, Math.min(4096, Math.floor(input.width)));
   const height = Math.max(1, Math.min(4096, Math.floor(input.height)));
-  const key = `forge/ai_${computeChecksum([input.provider, input.model, input.prompt, input.seed, input.variationSalt, bytes.byteLength].join(':')).slice(0, 16)}.mpak7`;
+  const key = `forge/ai_${computeChecksum([input.provider, input.model, input.seed, input.variationSalt, input.dataUrl].join(':')).slice(0, 16)}.mpak7`;
   assetManager.putBinaryAsset(key, 'texture', new Uint8Array(bytes), width, height);
   return key;
 }
