@@ -312,7 +312,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     id: 'qolbu-l1-mpak7',
     kind: 'fact',
     title: 'MPAK7 binary asset pipeline',
-    content: 'The current MPAK7 packet encoder uses a 16-byte header with magic, kind, format version, width, height and payload length. The cache defaults to a 280 MiB eviction threshold and 300 MiB hard limit. The current entry checksum covers key, declared size and kind metadata, not payload bytes; do not describe it as payload integrity verification.',
+    content: 'The current MPAK7 encoder is a packet-framing layer, not a compressor: it copies opaque payload bytes after a 16-byte header containing magic, kind, format version, width, height and payload length. The cache defaults to a 280 MiB eviction threshold and 300 MiB hard limit, and rejects entries that exceed its configured hard budget. The current entry checksum covers key, declared size and kind metadata, not payload bytes; do not describe it as payload integrity verification.',
     tags: ['mpak7', 'binary', 'asset', 'cache', 'lru', 'checksum'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/storage.ts',
   },
