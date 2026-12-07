@@ -64,7 +64,7 @@ test('private opt-in still permits RFC1918 and ULA addresses', () => {
 });
 
 
-test('official LM Studio SDK runtime entrypoint loads with the patched Zod override', async () => {
+test('official LM Studio SDK runtime entrypoint loads with its declared Zod dependency', async () => {
   const sdk = await import('@lmstudio/sdk');
   assert.equal(typeof sdk.LMStudioClient, 'function');
   assert.equal(typeof sdk.rawFunctionTool, 'function');
