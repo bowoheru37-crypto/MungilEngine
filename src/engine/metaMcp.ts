@@ -5,12 +5,16 @@ import {
   extractMetaResponseText,
   validatePromptDirectorPackage,
 } from './promptDirector.js';
+import { BoundedConcurrencyGuard, MAX_AI_CONCURRENCY } from './serverSafety.js';
 import {
-  boundedString,
-  isPlainJsonObject,
-  BoundedConcurrencyGuard,
-  MAX_AI_CONCURRENCY,
-} from './serverSafety.js';
+  ART_STYLES,
+  BEHAVIORAL_STYLES,
+  CAMERA_PERSPECTIVES,
+  DIMENSION_MODES,
+  SKILL_MOVEMENTS,
+  sanitizeGenerationContext,
+  validateGenerationContextInput,
+} from './generationContext.js';
 import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.js';
 
 const concurrency = new BoundedConcurrencyGuard(Math.min(2, MAX_AI_CONCURRENCY));
@@ -30,11 +34,11 @@ const TOOL = {
         type: 'object',
         additionalProperties: false,
         properties: {
-          DimensionMode: { type: 'string', maxLength: 16 },
-          CameraPerspective: { type: 'string', maxLength: 64 },
-          ArtStyle: { type: 'string', maxLength: 64 },
-          SkillMovement: { type: 'string', maxLength: 64 },
-          BehavioralStyle: { type: 'string', maxLength: 64 },
+          DimensionMode: { type: 'string', enum: [...DIMENSION_MODES], maxLength: 16 },
+          CameraPerspective: { type: 'string', enum: [...CAMERA_PERSPECTIVES], maxLength: 64 },
+          ArtStyle: { type: 'string', enum: [...ART_STYLES], maxLength: 64 },
+          SkillMovement: { type: 'string', enum: [...SKILL_MOVEMENTS], maxLength: 64 },
+          BehavioralStyle: { type: 'string', enum: [...BEHAVIORAL_STYLES], maxLength: 64 },
           DressStyle: { type: 'string', maxLength: 120 },
           HairStyle: { type: 'string', maxLength: 120 },
           ColorMood: { type: 'string', maxLength: 120 },
@@ -96,22 +100,8 @@ function validateMetaPromptArguments(args: Record<string, unknown>): string | nu
 
   if (args.generationContext !== undefined) {
     if (!isRecord(args.generationContext)) return 'arguments.generationContext: expected object';
-    const limits: Record<string, number> = {
-      DimensionMode: 16,
-      CameraPerspective: 64,
-      ArtStyle: 64,
-      SkillMovement: 64,
-      BehavioralStyle: 64,
-      DressStyle: 120,
-      HairStyle: 120,
-      ColorMood: 120,
-    };
-    for (const [key, value] of Object.entries(args.generationContext)) {
-      const limit = limits[key];
-      if (limit === undefined) return 'arguments.generationContext.' + key + ': unknown property';
-      if (typeof value !== 'string') return 'arguments.generationContext.' + key + ': expected string';
-      if (Array.from(value).length > limit) return 'arguments.generationContext.' + key + ': string too long';
-    }
+    const contextError = validateGenerationContextInput(args.generationContext);
+    if (contextError) return 'arguments.generationContext: ' + contextError;
   }
   return null;
 }
@@ -169,17 +159,7 @@ export async function handleMetaMcpMessage(
     return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'Connect a valid Meta Model API key in the plugin settings.' }) }], isError: true } });
   }
 
-  const contextSource = isPlainJsonObject(args.generationContext) ? args.generationContext : {};
-  const generationContext = {
-    DimensionMode: boundedString(contextSource.DimensionMode, '2.5D', 16),
-    CameraPerspective: boundedString(contextSource.CameraPerspective, 'side_scrolling', 64),
-    ArtStyle: boundedString(contextSource.ArtStyle, 'pixel_art', 64),
-    SkillMovement: boundedString(contextSource.SkillMovement, 'dash_slash', 64),
-    BehavioralStyle: boundedString(contextSource.BehavioralStyle, 'heroic_guardian', 64),
-    DressStyle: boundedString(contextSource.DressStyle, 'traveler_cloak', 120),
-    HairStyle: boundedString(contextSource.HairStyle, 'windswept_short', 120),
-    ColorMood: boundedString(contextSource.ColorMood, 'cinematic readable contrast', 120),
-  };
+  const generationContext = sanitizeGenerationContext(args.generationContext);
   const inputContext = {
     project: 'Mungil Engine game project',
     userPrompt: prompt,
@@ -208,7 +188,7 @@ export async function handleMetaMcpMessage(
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        model: PROMPT_DIRECTOR_MODEL,
+        model: process.env.META_TEXT_MODEL?.trim() || process.env.MUSE_WONDER_MODEL?.trim() || PROMPT_DIRECTOR_MODEL,
         reasoning: { effort: 'high' },
         max_output_tokens: 6500,
         stream: false,
