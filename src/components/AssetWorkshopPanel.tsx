@@ -407,8 +407,12 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         setPersistedPaths(new Set(records.map((record) => record.path)));
         setEphemeralAssets(new Map());
       } catch {
+        const acceptedPaths = new Set(accepted.map((asset) => asset.path));
         if (persistedSaveCompleted) {
-          setPersistedPaths((current) => new Set([...current, ...accepted.map((asset) => asset.path)]));
+          setPersistedPaths((current) => new Set([...current, ...acceptedPaths]));
+          setEphemeralAssets((current) => new Map([...current].filter(([path]) => !acceptedPaths.has(path))));
+        } else {
+          setEphemeralAssets((current) => new Map([...current, ...accepted.map((asset) => [asset.path, asset.bytes] as const)]));
         }
         const now = new Date().toISOString();
         const metadata = accepted.map((asset) => toWorkshopMetadata(asset, now));
@@ -417,8 +421,9 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
           for (const asset of metadata) byPath.set(asset.path, asset);
           return [...byPath.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         });
-        setEphemeralAssets((current) => new Map([...current, ...accepted.map((asset) => [asset.path, asset.bytes] as const)]));
-        setNotice('Aset berhasil dimuat, tetapi penyimpanan permanen gagal atau kuota lokal tidak mencukupi. Aset hanya berada di sesi ini.');
+        setNotice(persistedSaveCompleted
+          ? 'Aset tersimpan, tetapi daftar metadata gagal dimuat. Buka ulang panel untuk menyegarkan daftar.'
+          : 'Aset berhasil dimuat, tetapi penyimpanan permanen gagal atau kuota lokal tidak mencukupi. Aset hanya berada di sesi ini.');
       }
       setArchiveName(file.name);
       setSelectedPaths(new Set(accepted.map((asset) => asset.path)));
