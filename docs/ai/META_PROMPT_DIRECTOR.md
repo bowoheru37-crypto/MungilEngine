@@ -79,3 +79,10 @@ Relevant regression tests include:
 - `src/engine/serverHttp.integration.test.ts`
 
 A successful local schema test does not verify live credentials or provider availability. A live test requires a valid server-side Meta key and an account with access to `muse-wonder-1.0`.
+
+## Official Meta references
+
+- [Meta Model API overview](https://dev.meta.ai/docs/overview) — base URL, Bearer authentication, available models and Muse Wonder quickstart.
+- [Meta Model API reference](https://dev.meta.ai/docs/api-reference) — request/response resources, authentication and error formats.
+- [Responses API protocol](https://dev.meta.ai/docs/protocols/responses) — typed input, structured output, streaming and response lifecycle.
+- [Muse Wonder model card](https://dev.meta.ai/docs/muse-wonder) — model ID, supported modalities and reasoning options.
