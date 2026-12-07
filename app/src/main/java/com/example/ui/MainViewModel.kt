@@ -6,11 +6,27 @@ import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ai.mungil.engine.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class LmStudioUiState(
+    val endpointUrl: String = "http://127.0.0.1:1234",
+    val modelId: String = "qwen2.5-7b-instruct",
+    val allowPrivateNetwork: Boolean = true,
+    val probing: Boolean = false,
+    val generating: Boolean = false,
+    val reachable: Boolean = false,
+    val discoveredModels: List<String> = emptyList(),
+    val statusMessage: String = "Offline Tier 0 ready. Optionally probe LM Studio server to attach model review.",
+    val lastHybridResult: HybridGamePlanResult? = null
+)
 
 data class AppUiState(
     val shellState: GameShellState = GameShellState.LANDING,
@@ -58,7 +74,8 @@ data class AppUiState(
     val latestSave: SaveSlotSummary? = null,
     val hud: HudSnapshot = HudSnapshot(),
     val statusBanner: String? = null,
-    val mcpLogs: List<String> = listOf("[MCP] ${AiMcpAgent.mcpStatusSummary()}")
+    val mcpLogs: List<String> = listOf("[MCP] ${AiMcpAgent.mcpStatusSummary()}"),
+    val lmStudio: LmStudioUiState = LmStudioUiState()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -68,6 +85,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsUpdateLock = Any()
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
+    private var lmStudioJob: Job? = null
 
     var activeWorld: GameWorld = GameSimulation.createLevelWorld(1)
         private set
@@ -471,7 +489,181 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateLmStudioDraft(
+        endpointUrl: String? = null,
+        modelId: String? = null,
+        allowPrivateNetwork: Boolean? = null
+    ) {
+        _state.update { current ->
+            current.copy(
+                lmStudio = current.lmStudio.copy(
+                    endpointUrl = endpointUrl?.take(512) ?: current.lmStudio.endpointUrl,
+                    modelId = modelId?.take(256) ?: current.lmStudio.modelId,
+                    allowPrivateNetwork = allowPrivateNetwork ?: current.lmStudio.allowPrivateNetwork
+                )
+            )
+        }
+    }
+
+    fun probeLmStudio(
+        endpointUrl: String,
+        modelId: String,
+        allowPrivateNetwork: Boolean,
+        ephemeralToken: String? = null
+    ) {
+        lmStudioJob?.cancel()
+        val targetEndpoint = endpointUrl.trim()
+        val targetModel = modelId.trim().ifBlank { "qwen2.5-7b-instruct" }
+        _state.update {
+            it.copy(
+                lmStudio = it.lmStudio.copy(
+                    endpointUrl = targetEndpoint,
+                    modelId = targetModel,
+                    allowPrivateNetwork = allowPrivateNetwork,
+                    probing = true,
+                    statusMessage = "Probing LM Studio on background I/O thread..."
+                )
+            )
+        }
+        lmStudioJob = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val config = LmStudioConfig(
+                        baseUrl = targetEndpoint,
+                        model = targetModel,
+                        apiToken = ephemeralToken?.trim()?.takeIf { it.isNotEmpty() },
+                        allowInsecurePrivateNetwork = allowPrivateNetwork
+                    )
+                    LmStudioProvider(config).probe()
+                }
+                _state.update { current ->
+                    val resolvedModel = if (result.models.isNotEmpty() && current.lmStudio.modelId !in result.models) {
+                        result.models.first()
+                    } else current.lmStudio.modelId
+                    current.copy(
+                        lmStudio = current.lmStudio.copy(
+                            probing = false,
+                            reachable = result.reachable,
+                            modelId = resolvedModel,
+                            discoveredModels = result.models,
+                            statusMessage = if (result.reachable) {
+                                "LM Studio READY (${result.models.size} model(s) discovered)."
+                            } else {
+                                "LM Studio offline (${result.error ?: "unreachable"}). Offline Tier 0 remains active."
+                            }
+                        )
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(probing = false)) }
+                throw cancelled
+            } catch (err: Exception) {
+                _state.update {
+                    it.copy(
+                        lmStudio = it.lmStudio.copy(
+                            probing = false,
+                            reachable = false,
+                            discoveredModels = emptyList(),
+                            statusMessage = "LM Studio config/probe error: ${err.message?.take(120) ?: "invalid configuration"}"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun runHybridLmStudioPlan(
+        prompt: String,
+        endpointUrl: String,
+        modelId: String,
+        allowPrivateNetwork: Boolean,
+        ephemeralToken: String? = null,
+        enableEnhancement: Boolean = true
+    ) {
+        val cleanPrompt = prompt.trim().take(2_048)
+        if (cleanPrompt.isBlank()) {
+            _state.update {
+                it.copy(lmStudio = it.lmStudio.copy(statusMessage = "Enter a game concept before running Hybrid Planner."))
+            }
+            return
+        }
+        lmStudioJob?.cancel()
+        val targetEndpoint = endpointUrl.trim()
+        val targetModel = modelId.trim().ifBlank { "qwen2.5-7b-instruct" }
+        _state.update {
+            it.copy(
+                lmStudio = it.lmStudio.copy(
+                    endpointUrl = targetEndpoint,
+                    modelId = targetModel,
+                    allowPrivateNetwork = allowPrivateNetwork,
+                    generating = true,
+                    statusMessage = "Building Tier 0 offline plan" + if (enableEnhancement) " + optional LM Studio review..." else "..."
+                )
+            )
+        }
+        lmStudioJob = viewModelScope.launch {
+            try {
+                val planner = HybridGamePlanner(LocalAiCore())
+                val provider: StructuredAiProvider? = if (enableEnhancement) {
+                    try {
+                        LmStudioProvider(
+                            LmStudioConfig(
+                                baseUrl = targetEndpoint,
+                                model = targetModel,
+                                apiToken = ephemeralToken?.trim()?.takeIf { it.isNotEmpty() },
+                                allowInsecurePrivateNetwork = allowPrivateNetwork
+                            )
+                        )
+                    } catch (_: IllegalArgumentException) {
+                        null
+                    }
+                } else null
+
+                val result = withContext(Dispatchers.IO) {
+                    planner.createPlan(
+                        prompt = cleanPrompt,
+                        provider = provider,
+                        enableModelEnhancement = enableEnhancement && provider != null
+                    )
+                }
+                val summaryStatus = when {
+                    result.source == HybridPlanSource.OFFLINE_TIER_0_LM_STUDIO ->
+                        "Hybrid plan verified (${result.spec.genre} · LM Studio enhancement attached)."
+                    enableEnhancement && provider == null ->
+                        "Invalid LM Studio endpoint; produced authoritative offline Tier 0 plan (${result.spec.genre})."
+                    result.warning != null ->
+                        "LM Studio fallback (${result.warning}); authoritative offline Tier 0 plan ready (${result.spec.genre})."
+                    else ->
+                        "Offline Tier 0 plan ready (${result.spec.genre}, ${result.tasks.size} tasks)."
+                }
+                _state.update {
+                    it.copy(
+                        lmStudio = it.lmStudio.copy(
+                            generating = false,
+                            reachable = result.source == HybridPlanSource.OFFLINE_TIER_0_LM_STUDIO || it.lmStudio.reachable,
+                            statusMessage = summaryStatus,
+                            lastHybridResult = result
+                        )
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(generating = false)) }
+                throw cancelled
+            } catch (err: Exception) {
+                _state.update {
+                    it.copy(
+                        lmStudio = it.lmStudio.copy(
+                            generating = false,
+                            statusMessage = "Hybrid planner failed: ${err.message?.take(120) ?: "unknown error"}"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
+        lmStudioJob?.cancel()
         SoundEngine.stopTracker()
         SoundEngine.shutdownTts()
         super.onCleared()

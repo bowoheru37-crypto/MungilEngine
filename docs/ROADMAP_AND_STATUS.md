@@ -135,6 +135,8 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - [ ] **BLOCKED** — Base44 admin/service-role access cannot be assumed from an external MungilEngine server. The draft PAT Bearer flow is not verified and no credential was supplied.
 - [ ] **NEEDS VERIFICATION** — Production deployment, provider connectivity and production smoke tests; preview contexts are not production evidence.
 - [ ] **BLOCKED** — Upstream Workbox dependency-range issue: supported glob/minimatch fix, regenerated lockfile and audit-enabled CI required before dependency security can be declared clean.
+- [x] **DONE** — LM Studio TypeScript SDK (`@lmstudio/sdk`) adapter, HTTP/OpenAI fallback, Express routes (`/api/ai/lm-studio/*`), prompt router support, Generator Studio Web UI, unit/HTTP integration tests (338 passing Node assertions against fake SDK & ephemeral local HTTP mocks), and headless browser UI verification completed.
+- [ ] **NEEDS VERIFICATION** — Live desktop LM Studio daemon WebSocket RPC test (`LM_STUDIO_LIVE_TEST_URL` skipped in headless container) and Android Gradle JVM/Compose compilation for `LmStudioProvider.kt`, `MainViewModel.kt`, `StudioAgentTab.kt`, and `LmStudioProviderTest.kt` (no Android/Gradle toolchain installed in the Web Node container).
 - [ ] **NEEDS VERIFICATION** — PR #164 exact-head tests, Base44 authentication and live CRUD; current Portable Core workflow, physical-device benchmarks, long-session memory/audio/physics and production smoke tests.
 
 ## 9. Acceptance order

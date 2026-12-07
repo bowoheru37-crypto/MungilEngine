@@ -5,7 +5,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -72,7 +75,20 @@ data class LmStudioConfig(
                     "Plain HTTP is allowed only when explicitly enabled for a private or loopback host."
                 }
             }
+            require(!isBlockedSpecialHost(host!!)) {
+                "LM Studio host address is not permitted."
+            }
             return uri
+        }
+
+        private fun isBlockedSpecialHost(host: String): Boolean {
+            if (host == "0.0.0.0" || host == "::" || host == "::0") return true
+            if (host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("ff")) return true
+            val octets = host.split(".").map { it.toIntOrNull() }
+            if (octets.size != 4 || octets.any { it == null || it !in 0..255 }) return false
+            val a = octets[0]!!
+            val b = octets[1]!!
+            return a == 0 || (a == 169 && b == 254) || a >= 224
         }
 
         private fun isPrivateHost(host: String): Boolean {
@@ -84,8 +100,7 @@ data class LmStudioConfig(
             return a == 10 ||
                 (a == 172 && b in 16..31) ||
                 (a == 192 && b == 168) ||
-                a == 127 ||
-                (a == 169 && b == 254)
+                a == 127
         }
     }
 }
@@ -106,26 +121,92 @@ interface StructuredAiProvider {
     ): JsonElement
 }
 
+data class LmStudioProbeResult(
+    val reachable: Boolean,
+    val models: List<String>,
+    val descriptor: ProviderDescriptor,
+    val error: String? = null
+)
+
 class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvider {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** A provider descriptor is READY only after a successful probe. */
     fun descriptor(probedReady: Boolean = false): ProviderDescriptor = ProviderDescriptor(
         id = "lm-studio",
-        capabilities = setOf("chat", "structured-json", "model-list"),
+        capabilities = setOf("chat", "structured-json", "model-list", "embeddings"),
         state = if (probedReady) ProviderState.READY else ProviderState.AVAILABLE,
         isLocal = true,
         isMetered = false,
         maxInputBytes = MAX_REQUEST_BYTES
     )
 
+    /** Safe offline-tolerant server probe returning discovered models and readiness state. */
+    suspend fun probe(): LmStudioProbeResult {
+        return try {
+            val models = listModels()
+            LmStudioProbeResult(
+                reachable = true,
+                models = models,
+                descriptor = descriptor(probedReady = true)
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            LmStudioProbeResult(
+                reachable = false,
+                models = emptyList(),
+                descriptor = descriptor(probedReady = false),
+                error = error.message?.take(160) ?: "LM Studio server is unreachable."
+            )
+        }
+    }
+
     /** Lists models exposed by GET /v1/models. */
     suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
+        currentCoroutineContext().ensureActive()
         val response = request("/v1/models", "GET", null)
         val data = response.jsonObject["data"]?.jsonArray ?: JsonArray(emptyList())
         data.mapNotNull { item ->
             item.jsonObject["id"]?.jsonPrimitive?.contentOrNull
         }.filter { it.isNotBlank() }.take(MAX_MODELS)
+    }
+
+    /** Generates bounded dense embeddings via POST /v1/embeddings. */
+    suspend fun embed(inputs: List<String>, embedModel: String? = null): List<List<Double>> {
+        require(inputs.isNotEmpty() && inputs.size <= MAX_EMBED_INPUTS) {
+            "Embedding input count is outside the allowed range."
+        }
+        val cleanInputs = inputs.map { item ->
+            require(item.isNotBlank() && item.length <= MAX_EMBED_CHARS) {
+                "Each embedding input must be 1..$MAX_EMBED_CHARS characters."
+            }
+            item
+        }
+        val targetModel = (embedModel?.trim()?.takeIf { it.isNotEmpty() } ?: config.model).also {
+            require(it.length <= 256) { "Embedding model id is invalid." }
+        }
+        val body = buildJsonObject {
+            put("model", targetModel)
+            put("input", buildJsonArray {
+                cleanInputs.forEach { add(JsonPrimitive(it)) }
+            })
+        }
+        val encoded = json.encodeToString(JsonObject.serializer(), body)
+        require(encoded.toByteArray(StandardCharsets.UTF_8).size <= MAX_REQUEST_BYTES) {
+            "LM Studio embedding request exceeds the configured size limit."
+        }
+        val response = withContext(Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
+            request("/v1/embeddings", "POST", encoded)
+        }
+        val data = response.jsonObject["data"]?.jsonArray
+            ?: throw IOException("LM Studio embeddings response missing data array.")
+        return data.take(MAX_EMBED_INPUTS).map { entry ->
+            val vec = entry.jsonObject["embedding"]?.jsonArray
+                ?: throw IOException("LM Studio embedding entry missing vector.")
+            vec.mapNotNull { el -> el.jsonPrimitive.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() } }
+        }
     }
 
     /** Non-streaming chat completion. Use bounded calls from a worker, not a frame loop. */
@@ -251,6 +332,9 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
         val buffer = ByteArray(8_192)
         var total = 0
         while (true) {
+            if (Thread.currentThread().isInterrupted) {
+                throw IOException("LM Studio request cancelled.")
+            }
             val count = input.read(buffer)
             if (count < 0) break
             total += count
@@ -266,5 +350,7 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
         const val MAX_OUTPUT_TOKENS = 2_048
         const val MAX_MESSAGES = 64
         const val MAX_MODELS = 64
+        const val MAX_EMBED_INPUTS = 16
+        const val MAX_EMBED_CHARS = 8_192
     }
 }

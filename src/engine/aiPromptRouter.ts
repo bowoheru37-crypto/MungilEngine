@@ -4,6 +4,12 @@ import {
   PROMPT_DIRECTOR_SYSTEM_PROMPT,
   extractMetaResponseText,
 } from './promptDirector.js';
+import {
+  completeLmStudioChat,
+  LM_STUDIO_DEFAULT_ENDPOINT,
+  type LmStudioClientFactory,
+  validateLmStudioEndpoint,
+} from './lmStudioAdapter.js';
 
 export interface StructuredPromptResult {
   provider: string;
@@ -11,13 +17,22 @@ export interface StructuredPromptResult {
   text: string;
 }
 
-export type TextAiProviderId = 'meta-model-api' | 'google-gemini' | 'groq' | 'cloudflare-workers-ai' | 'openrouter';
+export type TextAiProviderId =
+  | 'meta-model-api'
+  | 'google-gemini'
+  | 'groq'
+  | 'cloudflare-workers-ai'
+  | 'openrouter'
+  | 'lm-studio';
 
 export interface TextAiProviderOverride {
   provider: TextAiProviderId;
   apiKey?: string;
   accountId?: string;
   model?: string;
+  endpointUrl?: string;
+  allowPrivateNetwork?: boolean;
+  lmStudioClientFactory?: LmStudioClientFactory;
 }
 
 const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
@@ -26,6 +41,7 @@ const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
   groq: 'openai/gpt-oss-120b',
   'cloudflare-workers-ai': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   openrouter: 'openrouter/free',
+  'lm-studio': 'lm-studio-loaded',
 };
 
 const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> = {
@@ -34,17 +50,30 @@ const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> =
   groq: ['openai/gpt-oss-120b'],
   'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
   openrouter: ['openrouter/free'],
+  'lm-studio': ['lm-studio-loaded'],
 };
 
-type ProviderAttempt = {
-  provider: string;
-  model: string;
-  url: string;
-  apiKey: string;
-  buildBody: () => unknown;
-  readText: (payload: unknown) => string;
-  headers?: Record<string, string>;
-};
+type ProviderAttempt =
+  | {
+      kind: 'http';
+      provider: string;
+      model: string;
+      url: string;
+      apiKey: string;
+      buildBody: () => unknown;
+      readText: (payload: unknown) => string;
+      headers?: Record<string, string>;
+    }
+  | {
+      kind: 'lm-studio';
+      provider: 'lm-studio';
+      model: string;
+      endpointUrl: string;
+      apiKey?: string;
+      allowPrivateNetwork?: boolean;
+      serializedInput: string;
+      clientFactory?: LmStudioClientFactory;
+    };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -101,12 +130,13 @@ async function readBoundedResponse(response: Response, maxBytes: number): Promis
 }
 
 function buildAttempts(input: unknown, env: Record<string, string | undefined>, override?: TextAiProviderOverride): ProviderAttempt[] {
+  let effectiveEnv = env;
   if (override) {
     const scopedEnv: Record<string, string | undefined> = { ...env };
     for (const key of [
       'META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY', 'GEMINI_API_KEY',
       'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
-      'OPENROUTER_API_KEY',
+      'OPENROUTER_API_KEY', 'LM_STUDIO_WS_URL', 'LM_STUDIO_BASE_URL', 'LM_STUDIO_API_TOKEN',
     ]) scopedEnv[key] = undefined;
     const keyMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_MODEL_API_KEY',
@@ -114,6 +144,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       groq: 'GROQ_API_KEY',
       'cloudflare-workers-ai': 'CLOUDFLARE_API_TOKEN',
       openrouter: 'OPENROUTER_API_KEY',
+      'lm-studio': 'LM_STUDIO_API_TOKEN',
     };
     const modelMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_TEXT_MODEL',
@@ -121,6 +152,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       groq: 'GROQ_TEXT_MODEL',
       'cloudflare-workers-ai': 'CLOUDFLARE_TEXT_MODEL',
       openrouter: 'OPENROUTER_FREE_MODEL',
+      'lm-studio': 'LM_STUDIO_MODEL',
     };
     const sessionKey = override.apiKey?.trim();
     const serverKey = override.provider === 'meta-model-api'
@@ -139,16 +171,25 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     if (override.provider === 'cloudflare-workers-ai') {
       scopedEnv.CLOUDFLARE_ACCOUNT_ID = override.accountId?.trim() || env.CLOUDFLARE_ACCOUNT_ID;
     }
+    if (override.provider === 'lm-studio') {
+      const candidateEndpoint = override.endpointUrl?.trim()
+        || env.LM_STUDIO_WS_URL?.trim()
+        || env.LM_STUDIO_BASE_URL?.trim()
+        || LM_STUDIO_DEFAULT_ENDPOINT;
+      scopedEnv.LM_STUDIO_BASE_URL = candidateEndpoint;
+    }
     if (override.model?.trim()) scopedEnv[modelMap[override.provider]] = override.model.trim();
-    env = scopedEnv;
+    effectiveEnv = scopedEnv;
   }
+
   const serialized = JSON.stringify(input) ?? 'null';
   const attempts: ProviderAttempt[] = [];
-  const metaKeyCandidate = env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim();
+  const metaKeyCandidate = effectiveEnv.META_MODEL_API_KEY?.trim() || effectiveEnv.META_API_KEY?.trim() || effectiveEnv.MODEL_API_KEY?.trim();
   const metaKey = metaKeyCandidate && metaKeyCandidate.length > 8 && metaKeyCandidate.length <= 512 ? metaKeyCandidate : undefined;
   if (metaKey) {
-    const metaModel = env.META_TEXT_MODEL?.trim() || env.MUSE_WONDER_MODEL?.trim() || DEFAULT_MODEL_IDS['meta-model-api'];
+    const metaModel = effectiveEnv.META_TEXT_MODEL?.trim() || effectiveEnv.MUSE_WONDER_MODEL?.trim() || DEFAULT_MODEL_IDS['meta-model-api'];
     attempts.push({
+      kind: 'http',
       provider: 'meta-model-api',
       model: metaModel,
       url: 'https://api.meta.ai/v1/responses',
@@ -169,12 +210,36 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     });
   }
 
-  const geminiKey = env.GEMINI_API_KEY?.trim();
+  const lmEndpointCandidate = effectiveEnv.LM_STUDIO_WS_URL?.trim() || effectiveEnv.LM_STUDIO_BASE_URL?.trim();
+  if (lmEndpointCandidate) {
+    try {
+      validateLmStudioEndpoint(lmEndpointCandidate, {
+        allowPrivateNetwork: override?.allowPrivateNetwork,
+        env: effectiveEnv,
+      });
+      const lmModel = effectiveEnv.LM_STUDIO_MODEL?.trim() || DEFAULT_MODEL_IDS['lm-studio'];
+      attempts.push({
+        kind: 'lm-studio',
+        provider: 'lm-studio',
+        model: lmModel,
+        endpointUrl: lmEndpointCandidate,
+        apiKey: effectiveEnv.LM_STUDIO_API_TOKEN?.trim() || undefined,
+        allowPrivateNetwork: override?.allowPrivateNetwork,
+        serializedInput: serialized,
+        clientFactory: override?.lmStudioClientFactory,
+      });
+    } catch {
+      // Invalid or disallowed LM Studio endpoint is skipped cleanly.
+    }
+  }
+
+  const geminiKey = effectiveEnv.GEMINI_API_KEY?.trim();
   if (geminiKey) {
     attempts.push({
+      kind: 'http',
       provider: 'google-gemini',
-      model: env.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini'],
-      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash') + ':generateContent',
+      model: effectiveEnv.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini'],
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(effectiveEnv.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash') + ':generateContent',
       apiKey: geminiKey,
       headers: { 'x-goog-api-key': geminiKey },
       buildBody: () => ({
@@ -186,15 +251,16 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     });
   }
 
-  const groqKey = env.GROQ_API_KEY?.trim();
+  const groqKey = effectiveEnv.GROQ_API_KEY?.trim();
   if (groqKey) {
     attempts.push({
+      kind: 'http',
       provider: 'groq',
-      model: env.GROQ_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.groq,
+      model: effectiveEnv.GROQ_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.groq,
       url: 'https://api.groq.com/openai/v1/chat/completions',
       apiKey: groqKey,
       buildBody: () => ({
-        model: env.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
+        model: effectiveEnv.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
         temperature: 0.6,
         max_tokens: 6500,
         response_format: { type: 'json_object' },
@@ -207,11 +273,12 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     });
   }
 
-  const cloudflareToken = env.CLOUDFLARE_API_TOKEN?.trim();
-  const cloudflareAccount = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const cloudflareToken = effectiveEnv.CLOUDFLARE_API_TOKEN?.trim();
+  const cloudflareAccount = effectiveEnv.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (cloudflareToken && cloudflareAccount) {
-    const model = env.CLOUDFLARE_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['cloudflare-workers-ai'];
+    const model = effectiveEnv.CLOUDFLARE_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['cloudflare-workers-ai'];
     attempts.push({
+      kind: 'http',
       provider: 'cloudflare-workers-ai',
       model,
       url: 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(cloudflareAccount) + '/ai/v1/chat/completions',
@@ -230,10 +297,11 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     });
   }
 
-  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
+  const openRouterKey = effectiveEnv.OPENROUTER_API_KEY?.trim();
   if (openRouterKey) {
-    const model = env.OPENROUTER_FREE_MODEL?.trim() || DEFAULT_MODEL_IDS.openrouter;
+    const model = effectiveEnv.OPENROUTER_FREE_MODEL?.trim() || DEFAULT_MODEL_IDS.openrouter;
     attempts.push({
+      kind: 'http',
       provider: 'openrouter',
       model,
       url: 'https://openrouter.ai/api/v1/chat/completions',
@@ -251,7 +319,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       readText: openAiText,
     });
   }
-  const priority: Record<string, number> = { 'meta-model-api': 10, 'google-gemini': 20, groq: 30, 'cloudflare-workers-ai': 40, openrouter: 50 };
+  const priority: Record<string, number> = { 'meta-model-api': 10, 'lm-studio': 15, 'google-gemini': 20, groq: 30, 'cloudflare-workers-ai': 40, openrouter: 50 };
   return attempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
 }
 
@@ -277,6 +345,36 @@ export async function generateStructuredPrompt(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      if (attempt.kind === 'lm-studio') {
+        const result = await completeLmStudioChat({
+          endpointUrl: attempt.endpointUrl,
+          apiToken: attempt.apiKey,
+          model: attempt.model === DEFAULT_MODEL_IDS['lm-studio'] ? undefined : attempt.model,
+          allowPrivateNetwork: attempt.allowPrivateNetwork,
+          messages: [
+            { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+            { role: 'user', content: attempt.serializedInput },
+          ],
+          structuredSchema: PROMPT_DIRECTOR_JSON_SCHEMA as unknown as Record<string, unknown>,
+          schemaName: 'mungil_game_prompt_package',
+          maxTokens: 6_500,
+          temperature: 0.4,
+          timeoutMs,
+          signal: controller.signal,
+          env,
+          fetchImpl,
+          clientFactory: attempt.clientFactory,
+        });
+        if (result.text && validateText(result.text)) {
+          return {
+            provider: 'lm-studio',
+            model: result.model || attempt.model,
+            text: result.text,
+          };
+        }
+        continue;
+      }
+
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + attempt.apiKey,

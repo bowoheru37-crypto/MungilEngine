@@ -307,3 +307,273 @@ test('Vercel edge client IP separates process-local rate-limit buckets', async (
   const independentClient = await requestForIp('198.51.100.11');
   assert.equal(independentClient.status, 200, 'a second client IP must use an independent rate-limit bucket');
 });
+
+test('LM Studio routes expose CORS endpoint header and block loopback/metadata URLs in hosted mode', async () => {
+  const preflight = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'x-mungil-ai-provider,x-mungil-ai-endpoint,x-mungil-ai-model,x-mungil-ai-key',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('access-control-allow-headers') ?? '', /X-Mungil-AI-Endpoint/i);
+
+  const unexpectedEndpoint = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+      'X-Mungil-AI-Provider': 'google-gemini',
+      'X-Mungil-AI-Endpoint': 'https://lm.example.com',
+      'X-Mungil-AI-Key': 'gemini_dummy_key_1234',
+    },
+    body: JSON.stringify({ prompt: 'A crystal cave platformer.' }),
+  });
+  assert.equal(unexpectedEndpoint.status, 400);
+  const unexpectedBody = await unexpectedEndpoint.json() as { code?: string };
+  assert.equal(unexpectedBody.code, 'AI_ENDPOINT_UNEXPECTED');
+
+  const blockedLoopback = await fetch(`${baseUrl}/api/ai/lm-studio/probe`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ endpointUrl: 'http://127.0.0.1:1234' }),
+  });
+  assert.equal(blockedLoopback.status, 400);
+  const blockedBody = await blockedLoopback.json() as { code?: string };
+  assert.equal(blockedBody.code, 'AI_ENDPOINT_INVALID');
+
+  const blockedMetadata = await fetch(`${baseUrl}/api/ai/lm-studio/probe`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ endpointUrl: 'http://169.254.169.254' }),
+  });
+  assert.equal(blockedMetadata.status, 400);
+
+  const nonBrowserProbe = await fetch(`${baseUrl}/api/ai/lm-studio/probe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpointUrl: 'https://lm.example.com' }),
+  });
+  assert.equal(nonBrowserProbe.status, 503);
+});
+
+test('LM Studio HTTP routes proxy probe, completion, SSE streaming, and prompt-director in local dev mode', async () => {
+  const prevVercel = process.env.VERCEL;
+  const prevNodeEnv = process.env.NODE_ENV;
+  const validPromptDirectorJson = JSON.stringify({
+    title: 'LM Studio Lantern Fox',
+    conceptSummary: 'Explore glowing ruins and align mirror gates powered by LM Studio.',
+    designPillars: ['Readable puzzles', 'Quiet ruin atmosphere', 'Responsive controls'],
+    gameplay: {
+      genre: 'Adventure puzzle',
+      playerFantasy: 'Agile amber fox courier restoring ancient mirror beacons.',
+      playerGoal: 'Align three courtyard mirror gates and light the main hearth.',
+      winLoseConditions: 'Win when all three beacon gates align; fail if lantern charge reaches zero.',
+      coreLoop: ['Explore ruin wing', 'Rotate prism mirror', 'Illuminate beacon gate'],
+      mechanics: ['Mirror beam reflection', 'Step-locked puzzle tiles', 'Lantern charge relays'],
+      controls: ['Keyboard: WASD move, E rotate mirror', 'Touch: virtual pad and rotate button'],
+      difficultyCurve: 'Add split-beam prisms after the first courtyard gate.',
+      feedbackAndGameFeel: 'Crisp bell chimes and amber beam lock flashes.',
+      progression: 'Unlock one ruin wing per illuminated mirror.',
+      replayability: 'Optional minimum-move crystal seals.',
+      accessibility: 'High-contrast beam shapes and remappable keys.',
+      acceptanceCriteria: [
+        'Player can move on tile grid.',
+        'Player can rotate prism mirrors.',
+        'Beam reflection updates immediately.',
+        'Lighting all gates completes the level.',
+        'Depleting lantern charge triggers retry state.',
+      ],
+    },
+    recommendedSettings: {
+      dimensionMode: '2D',
+      cameraPerspective: 'top_down',
+      artStyle: 'pixel_art',
+      skillMovement: 'dash_slash',
+      behavioralStyle: 'heroic_guardian',
+      dressStyle: 'amber courier satchel',
+      hairStyle: 'fox ears and scarf',
+      colorMood: 'muted moss teal and warm brass',
+    },
+    visual: {
+      artDirection: 'Crisp pixel-art courtyard with restrained shadows.',
+      palette: ['moss teal', 'warm brass', 'slate indigo'],
+      lighting: 'Warm amber lantern focal glow against cool ruin slate.',
+      camera: 'Stable top-down grid follow camera.',
+      composition: 'Clear path readability around mirror plinths.',
+      negativePrompt: 'No text, no muddy contrast.',
+      assetPrompts: [
+        {
+          name: 'Lantern Fox',
+          assetType: 'character',
+          purpose: 'Player courier sprite.',
+          positivePrompt: 'Pixel-art amber fox courier holding a brass lantern, clear top-down view.',
+          negativePrompt: 'No extra limbs, no text.',
+          exportTarget: '64x64 RGBA sprite sheet.',
+        },
+        {
+          name: 'Mossy Courtyard',
+          assetType: 'environment',
+          purpose: 'Ruin ground tile kit.',
+          positivePrompt: 'Mossy stone courtyard tiles with brass inlays.',
+          negativePrompt: 'No UI, no text.',
+          exportTarget: '512px tile atlas.',
+        },
+        {
+          name: 'Brass Prism',
+          assetType: 'prop',
+          purpose: 'Rotatable mirror plinth.',
+          positivePrompt: 'Stylized brass mirror pedestal on carved stone base.',
+          negativePrompt: 'No text, no blur.',
+          exportTarget: '64x64 RGBA sprite.',
+        },
+      ],
+      animationPrompts: ['Four-frame walk cycle with lantern bob.', 'Mirror dial rotation spark anim.'],
+      vfxPrompts: ['Warm amber beam spark with low particle count.', 'Checkpoint shrine bloom pulse.'],
+    },
+    audio: {
+      musicPrompt: '84 BPM marimba and warm pad loop.',
+      ambiencePrompt: 'Soft ruin breeze and distant chimes.',
+      voiceDirection: 'Non-verbal fox chirp accents.',
+      mixDirection: 'Keep puzzle chimes clear above ambient bed.',
+      soundEffects: [
+        { event: 'rotate-mirror', prompt: 'Stone-on-brass click.', priority: 'high' },
+        { event: 'beam-lock', prompt: 'Warm resonant harmonic bell.', priority: 'critical' },
+        { event: 'step-stone', prompt: 'Soft fox paw pad on stone.', priority: 'normal' },
+      ],
+    },
+    scenes: [
+      {
+        name: 'Sunken Courtyard',
+        narrativePurpose: 'Introduce mirror rotation and beam pathing.',
+        gameplayBeats: ['Cross entry bridge', 'Align first prism'],
+        visualPrompt: 'Top-down mossy stone ruin with central brass basin.',
+        lighting: 'Cool twilight fill with warm lantern key.',
+        audioCues: ['Soft breeze', 'Marimba note'],
+      },
+      {
+        name: 'Bell Sanctum',
+        narrativePurpose: 'Combine split beams with timed lantern gates.',
+        gameplayBeats: ['Split central ray', 'Unlock sanctum hearth'],
+        visualPrompt: 'Ancient stepped terrace overlooking flooded aqueduct.',
+        lighting: 'Golden beam rays across deep slate stone.',
+        audioCues: ['Sanctum chime', 'Soft bell echo'],
+      },
+    ],
+    technicalOptimization: [
+      'Keep visible draw calls below 35 on low-end mobile devices.',
+      'Limit texture atlas size to 1024px.',
+      'Use fixed 60Hz deterministic puzzle updates.',
+      'Keep particle bursts under 20 active quads.',
+      'Stream short mono SFX buffers cleanly.',
+    ],
+    productionChecklist: [
+      'Confirm fox silhouette readability.',
+      'Verify top-down tile collision rules.',
+      'Validate mirror beam reflection angles.',
+      'Test phone touch button layout.',
+      'Verify offline runtime save/load determinism.',
+    ],
+    assumptions: ['Targets offline-first browser and Android mobile preview.'],
+    openQuestions: ['Should hint lanterns toggle automatically after 45 seconds?'],
+  });
+
+  const mockLmServer = http.createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/v1/models') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ id: 'qwen2.5-7b-instruct' }] }));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/v1/chat/completions') {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk.toString(); });
+      req.on('end', () => {
+        const parsed = JSON.parse(body || '{}') as { response_format?: unknown };
+        const content = parsed.response_format ? validPromptDirectorJson : 'LM Studio local check OK.';
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          model: 'qwen2.5-7b-instruct',
+          choices: [{ message: { content }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+        }));
+      });
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => mockLmServer.listen(0, '127.0.0.1', resolve));
+  const lmAddress = mockLmServer.address() as AddressInfo;
+  const lmEndpoint = `http://127.0.0.1:${lmAddress.port}`;
+
+  try {
+    delete process.env.VERCEL;
+    process.env.NODE_ENV = 'development';
+
+    const probeRes = await fetch(`${baseUrl}/api/ai/lm-studio/probe`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        'Content-Type': 'application/json',
+        'X-Mungil-AI-Endpoint': lmEndpoint,
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(probeRes.status, 200);
+    const probeJson = await probeRes.json() as { reachable?: boolean; transport?: string; loadedModels?: Array<{ identifier: string }> };
+    assert.equal(probeJson.reachable, true);
+    assert.equal(probeJson.transport, 'http-openai');
+    assert.equal(probeJson.loadedModels?.[0]?.identifier, 'qwen2.5-7b-instruct');
+
+    const streamRes = await fetch(`${baseUrl}/api/ai/lm-studio/complete`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        'Content-Type': 'application/json',
+        'X-Mungil-AI-Endpoint': lmEndpoint,
+      },
+      body: JSON.stringify({
+        prompt: 'Say hello to MungilEngine',
+        model: 'qwen2.5-7b-instruct',
+        stream: true,
+      }),
+    });
+    assert.equal(streamRes.status, 200);
+    assert.match(streamRes.headers.get('content-type') ?? '', /text\/event-stream/);
+    const sseText = await streamRes.text();
+    assert.match(sseText, /"type":"done"/);
+    assert.match(sseText, /LM Studio local check OK/);
+
+    const directorRes = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        'Content-Type': 'application/json',
+        'X-Mungil-AI-Provider': 'lm-studio',
+        'X-Mungil-AI-Endpoint': lmEndpoint,
+        'X-Mungil-AI-Model': 'qwen2.5-7b-instruct',
+      },
+      body: JSON.stringify({ prompt: 'A lantern fox puzzle game in mossy ruins.' }),
+    });
+    assert.equal(directorRes.status, 200);
+    const directorJson = await directorRes.json() as { provider?: string; result?: { title?: string } };
+    assert.equal(directorJson.provider, 'lm-studio');
+    assert.equal(directorJson.result?.title, 'LM Studio Lantern Fox');
+  } finally {
+    if (prevVercel !== undefined) process.env.VERCEL = prevVercel;
+    else delete process.env.VERCEL;
+    if (prevNodeEnv !== undefined) process.env.NODE_ENV = prevNodeEnv;
+    else delete process.env.NODE_ENV;
+    await new Promise<void>((resolve, reject) => mockLmServer.close((err) => (err ? reject(err) : resolve())));
+  }
+});
+

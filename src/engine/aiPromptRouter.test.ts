@@ -204,3 +204,47 @@ test('server-side provider credentials cannot be forced onto an unapproved model
   assert.equal(calls, 0);
   assert.equal(result, null);
 });
+
+test('router invokes LM Studio SDK override and validates structured prompt output', async () => {
+  let receivedModel: string | undefined;
+  let disposed = false;
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create a tactical dungeon platformer' },
+    (text) => text.includes('"lmStudioPrompt":true'),
+    {},
+    fetch,
+    {
+      provider: 'lm-studio',
+      endpointUrl: 'ws://127.0.0.1:1234',
+      model: 'qwen2.5-7b-instruct',
+      lmStudioClientFactory: () => ({
+        llm: {
+          listLoaded: async () => [],
+          model: async (id?: string) => {
+            receivedModel = id;
+            return {
+              modelKey: id,
+              respond: (() => {
+                const promise = Promise.resolve({ content: '{"lmStudioPrompt":true}' });
+                return Object.assign(promise, {
+                  async *[Symbol.asyncIterator]() {},
+                  result: async () => promise,
+                });
+              }) as never,
+            };
+          },
+          load: async () => ({}),
+          unload: async () => undefined,
+        },
+        embedding: { model: async () => ({ embed: async () => ({ embedding: [1] }) }) },
+        system: { listDownloadedModels: async () => [] },
+        files: { prepareImageBase64: async () => ({}) as never },
+        [Symbol.asyncDispose]: async () => { disposed = true; },
+      }),
+    },
+  );
+  assert.equal(receivedModel, 'qwen2.5-7b-instruct');
+  assert.equal(result?.provider, 'lm-studio');
+  assert.equal(result?.model, 'qwen2.5-7b-instruct');
+  assert.equal(disposed, true);
+});

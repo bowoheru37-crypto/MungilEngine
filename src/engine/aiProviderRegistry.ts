@@ -1,3 +1,5 @@
+import { validateLmStudioEndpoint } from './lmStudioAdapter.js';
+
 /**
  * Mungil AI Provider Hub registry.
  * This is a capability/configuration registry, not a claim that a provider quota
@@ -20,6 +22,17 @@ export interface AiProviderDefinition {
 }
 
 const DEFINITIONS: readonly AiProviderDefinition[] = [
+  {
+    id: 'lm-studio',
+    label: 'LM Studio (Local / SDK)',
+    envKeys: ['LM_STUDIO_WS_URL', 'LM_STUDIO_BASE_URL'],
+    capabilities: ['text', 'coding', 'vision'],
+    implementedTasks: ['text', 'coding', 'vision'],
+    routingPriority: 15,
+    freeTier: 'unknown',
+    quotaUnit: 'none',
+    privacyNote: 'Runs against your configured LM Studio server via @lmstudio/sdk; private endpoints are disabled in hosted cloud deployments.',
+  },
   {
     id: 'google-gemini',
     label: 'Google Gemini API',
@@ -121,6 +134,17 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
   },
 ] as const;
 
+function isLmStudioConfigured(env: Record<string, string | undefined>): boolean {
+  const endpoint = env.LM_STUDIO_WS_URL?.trim() || env.LM_STUDIO_BASE_URL?.trim();
+  if (!endpoint) return false;
+  try {
+    validateLmStudioEndpoint(endpoint, { env });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isPublicHttpsEndpoint(value: string | undefined): boolean {
   if (!value) return false;
   try {
@@ -177,6 +201,8 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
   return DEFINITIONS.map((provider) => {
     const configured = provider.id === 'local-fast-raster'
       ? true
+      : provider.id === 'lm-studio'
+        ? isLmStudioConfigured(env)
       : provider.id === 'cloudflare-workers-ai'
         ? hasEnvValue(env, 'CLOUDFLARE_API_TOKEN') && hasEnvValue(env, 'CLOUDFLARE_ACCOUNT_ID')
       : provider.id === 'comfyui'

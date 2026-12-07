@@ -113,3 +113,27 @@ test('Vercel provider availability excludes private LAN inference endpoints', ()
   });
   assert.deepEqual(publicHttps.map((item) => item.id), ['stable-diffusion-webui', 'local-fast-raster']);
 });
+
+test('LM Studio is registered with multi-task SDK support and enforces environment security rules', () => {
+  const localEnv = { LM_STUDIO_BASE_URL: 'http://127.0.0.1:1234', LM_STUDIO_API_TOKEN: 'lm-secret-token' };
+  const registry = getAiProviderRegistry(localEnv);
+  const lm = registry.find((item) => item.id === 'lm-studio');
+  assert.equal(lm?.configured, true);
+  assert.deepEqual(lm?.implementedTasks, ['text', 'coding', 'vision']);
+  assert.equal(JSON.stringify(lm).includes('lm-secret-token'), false);
+
+  assert.deepEqual(getConfiguredProvidersForTask('text', localEnv).map((item) => item.id), ['lm-studio']);
+  assert.deepEqual(getConfiguredProvidersForTask('coding', localEnv).map((item) => item.id), ['lm-studio']);
+
+  const vercelPrivate = getConfiguredProvidersForTask('text', {
+    VERCEL: '1',
+    LM_STUDIO_BASE_URL: 'http://127.0.0.1:1234',
+  });
+  assert.deepEqual(vercelPrivate, []);
+
+  const vercelPublicWss = getConfiguredProvidersForTask('text', {
+    VERCEL: '1',
+    LM_STUDIO_WS_URL: 'wss://lm.studio.example.test',
+  });
+  assert.deepEqual(vercelPublicWss.map((item) => item.id), ['lm-studio']);
+});

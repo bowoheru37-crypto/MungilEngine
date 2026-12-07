@@ -166,13 +166,17 @@ The JSON Schema is strict: unknown properties are rejected, required keys must b
 
 ### Text provider routing
 
-Supported provider IDs are `meta-model-api`, `google-gemini`, `groq`, `cloudflare-workers-ai`, and `openrouter`.
+Supported provider IDs are `meta-model-api`, `lm-studio`, `google-gemini`, `groq`, `cloudflare-workers-ai`, and `openrouter`.
 
 - `auto` uses only server-configured provider credentials and follows the bounded fallback order.
-- Explicit provider selection is request-scoped. A user-supplied key is held in the Generator Studio component's memory and sent in a request header; it is not written to localStorage, project records or API responses.
+- `lm-studio` uses the official `@lmstudio/sdk` (`v2.1.0`) client over `ws:` / `wss:` with clean OpenAI-compatible HTTP fallback (`GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/embeddings`) when connecting to `http:` / `https:` endpoints that do not expose LM Studio WebSocket RPC.
+- LM Studio endpoint origins (`LM_STUDIO_WS_URL`, `LM_STUDIO_BASE_URL`, or per-session `X-Mungil-AI-Endpoint`) reject embedded credentials, queries, paths, link-local metadata addresses (`169.254.0.0/16`), unspecified/multicast addresses, and plain HTTP/loopback/private-LAN targets on hosted deployments (`VERCEL=1` or production without explicit insecure-local opt-in). Private LAN access in local development requires explicit opt-in (`LM_STUDIO_ALLOW_PRIVATE_NETWORK=true` or request opt-in).
+- Additional bounded backend routes (`/api/ai/lm-studio/probe`, `/models/load`, `/models/unload`, `/complete` with SSE cancellation, `/tokenize`, `/embeddings`) share the Origin/token gate, rate limiter, concurrency guard, `256 KiB` response cap, and `8,192` token output ceiling.
+- Explicit provider selection is request-scoped. User-supplied keys and LM Studio session endpoints are held in the Generator Studio component's React memory only and sent in request headers; they are not written to localStorage, project records or API responses.
 - When a server-side key is used, browser model overrides are restricted to the configured/default model and safe provider allow-list. Custom model IDs require a per-session user-supplied key.
 - Provider responses are streamed under a 256 KiB response cap, parsed, and passed through the local schema validator. The 24-second provider budget is shared across configured attempts; a single-provider request is capped at 20 seconds.
-- Provider registry status means configured, not live-verified. A live test requires a valid credential and an actual upstream request.
+- On Android, `LmStudioProvider.kt` and `HybridGamePlanner.kt` remain optional and execute off the main thread (`Dispatchers.IO`); `LocalAiCore` Tier 0 remains authoritative offline.
+- Provider registry status means configured, not live-verified. A live test requires a valid credential (or reachable LM Studio daemon) and an actual upstream request.
 
 ### Image provider routing
 

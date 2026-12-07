@@ -130,6 +130,22 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [textAiModel, setTextAiModel] = useState('');
   const [showTextAiApiKey, setShowTextAiApiKey] = useState(false);
   const [textProviderRegistryStatus, setTextProviderRegistryStatus] = useState('Checking text AI providers...');
+  const [lmEndpointUrl, setLmEndpointUrl] = useState('http://127.0.0.1:1234');
+  const [lmAllowPrivateNetwork, setLmAllowPrivateNetwork] = useState(false);
+  const [lmProbeStatus, setLmProbeStatus] = useState('');
+  const [lmProbeData, setLmProbeData] = useState<{
+    reachable: boolean;
+    transport: string;
+    lmStudioVersion?: string;
+    loadedModels: Array<{ modelKey: string; identifier: string; displayName: string; type: string; loaded: boolean }>;
+    downloadedModels: Array<{ modelKey: string; identifier: string; displayName: string; type: string; loaded: boolean }>;
+  } | null>(null);
+  const [isProbingLm, setIsProbingLm] = useState(false);
+  const [isManagingLmModel, setIsManagingLmModel] = useState(false);
+  const [isStreamingLm, setIsStreamingLm] = useState(false);
+  const [lmStreamPreview, setLmStreamPreview] = useState('');
+  const [lmTokenCheckResult, setLmTokenCheckResult] = useState('');
+  const lmAbortRef = useRef<AbortController | null>(null);
   const [learningStatus, setLearningStatus] = useState('');
   const localKnowledgeBase = useMemo(() => {
     const knowledge = createSeededAgentKnowledgeBase();
@@ -213,6 +229,13 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         if (active) setTextProviderRegistryStatus(error instanceof Error ? error.message : 'Text AI provider registry unavailable.');
       });
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      lmAbortRef.current?.abort();
+      lmAbortRef.current = null;
+    };
   }, []);
 
   // Draw crisp pixel-art RGBA buffer onto preview canvas
@@ -387,6 +410,208 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     }
   };
 
+  const buildLmStudioHeaders = () => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (lmEndpointUrl.trim()) headers['X-Mungil-AI-Endpoint'] = lmEndpointUrl.trim();
+    if (textAiApiKey.trim()) headers['X-Mungil-AI-Key'] = textAiApiKey.trim();
+    if (textAiModel.trim()) headers['X-Mungil-AI-Model'] = textAiModel.trim();
+    return headers;
+  };
+
+  const handleProbeLmStudio = async () => {
+    lmAbortRef.current?.abort();
+    const controller = new AbortController();
+    lmAbortRef.current = controller;
+    setIsProbingLm(true);
+    setLmProbeStatus('Probing LM Studio server via @lmstudio/sdk / OpenAI endpoint...');
+    try {
+      const response = await backendFetch('/api/ai/lm-studio/probe', {
+        method: 'POST',
+        headers: buildLmStudioHeaders(),
+        signal: controller.signal,
+        body: JSON.stringify({
+          endpointUrl: lmEndpointUrl.trim() || undefined,
+          allowPrivateNetwork: lmAllowPrivateNetwork,
+        }),
+      });
+      const payload = await response.json() as {
+        ok?: boolean;
+        reachable?: boolean;
+        transport?: string;
+        lmStudioVersion?: string;
+        loadedModels?: Array<{ modelKey: string; identifier: string; displayName: string; type: string; loaded: boolean }>;
+        downloadedModels?: Array<{ modelKey: string; identifier: string; displayName: string; type: string; loaded: boolean }>;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error || 'LM Studio probe failed (' + response.status + ').');
+      }
+      const loadedModels = Array.isArray(payload.loadedModels) ? payload.loadedModels : [];
+      const downloadedModels = Array.isArray(payload.downloadedModels) ? payload.downloadedModels : [];
+      const reachable = Boolean(payload.reachable);
+      const transport = payload.transport || 'offline';
+      setLmProbeData({
+        reachable,
+        transport,
+        lmStudioVersion: payload.lmStudioVersion,
+        loadedModels,
+        downloadedModels,
+      });
+      if (!reachable) {
+        setLmProbeStatus('Offline: ' + (payload.error || 'LM Studio server unreachable.') + ' Local deterministic studio remains active.');
+        return;
+      }
+      const firstModel = loadedModels[0]?.identifier || downloadedModels[0]?.modelKey || '';
+      if (!textAiModel.trim() && firstModel) setTextAiModel(firstModel);
+      const versionLabel = payload.lmStudioVersion ? ' · v' + payload.lmStudioVersion : '';
+      setLmProbeStatus(
+        'Connected (' + (transport === 'sdk-ws' ? 'SDK WebSocket' : 'HTTP OpenAI-Compatible') + versionLabel + ') · ' +
+        loadedModels.length + ' loaded · ' + downloadedModels.length + ' available.'
+      );
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setLmProbeData(null);
+      setLmProbeStatus((error instanceof Error ? error.message : 'LM Studio probe failed.') + ' Local offline studio remains active.');
+    } finally {
+      setIsProbingLm(false);
+    }
+  };
+
+  const handleLoadLmStudioModel = async () => {
+    const modelKey = textAiModel.trim();
+    if (!modelKey) {
+      setLmProbeStatus('Select or enter a model ID to load.');
+      return;
+    }
+    setIsManagingLmModel(true);
+    setLmProbeStatus('Loading ' + modelKey + ' in LM Studio...');
+    try {
+      const response = await backendFetch('/api/ai/lm-studio/models/load', {
+        method: 'POST',
+        headers: buildLmStudioHeaders(),
+        body: JSON.stringify({
+          modelKey,
+          endpointUrl: lmEndpointUrl.trim() || undefined,
+          allowPrivateNetwork: lmAllowPrivateNetwork,
+        }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Failed to load model.');
+      setLmProbeStatus('Loaded model: ' + modelKey);
+      await handleProbeLmStudio();
+    } catch (error) {
+      setLmProbeStatus(error instanceof Error ? error.message : 'Model load failed.');
+    } finally {
+      setIsManagingLmModel(false);
+    }
+  };
+
+  const handleUnloadLmStudioModel = async () => {
+    const identifier = textAiModel.trim();
+    if (!identifier) {
+      setLmProbeStatus('Select a loaded model identifier to unload.');
+      return;
+    }
+    setIsManagingLmModel(true);
+    setLmProbeStatus('Unloading ' + identifier + ' from LM Studio...');
+    try {
+      const response = await backendFetch('/api/ai/lm-studio/models/unload', {
+        method: 'POST',
+        headers: buildLmStudioHeaders(),
+        body: JSON.stringify({
+          identifier,
+          endpointUrl: lmEndpointUrl.trim() || undefined,
+          allowPrivateNetwork: lmAllowPrivateNetwork,
+        }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Failed to unload model.');
+      setLmProbeStatus('Unloaded model: ' + identifier);
+      await handleProbeLmStudio();
+    } catch (error) {
+      setLmProbeStatus(error instanceof Error ? error.message : 'Model unload failed.');
+    } finally {
+      setIsManagingLmModel(false);
+    }
+  };
+
+  const handleTokenizeLmCheck = async () => {
+    if (!prompt.trim()) return;
+    setLmTokenCheckResult('Counting tokens...');
+    try {
+      const response = await backendFetch('/api/ai/lm-studio/tokenize', {
+        method: 'POST',
+        headers: buildLmStudioHeaders(),
+        body: JSON.stringify({
+          text: prompt.trim(),
+          model: textAiModel.trim() || undefined,
+          endpointUrl: lmEndpointUrl.trim() || undefined,
+          allowPrivateNetwork: lmAllowPrivateNetwork,
+        }),
+      });
+      const payload = await response.json() as { tokenCount?: number; model?: string; error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Tokenization unavailable.');
+      setLmTokenCheckResult((payload.tokenCount ?? 0) + ' tokens on ' + (payload.model || 'active LM Studio model'));
+    } catch (error) {
+      setLmTokenCheckResult(error instanceof Error ? error.message : 'Tokenization check failed.');
+    }
+  };
+
+  const handleStreamLmQuickPreview = async () => {
+    if (!prompt.trim()) return;
+    lmAbortRef.current?.abort();
+    const controller = new AbortController();
+    lmAbortRef.current = controller;
+    setIsStreamingLm(true);
+    setLmStreamPreview('');
+    try {
+      const response = await backendFetch('/api/ai/lm-studio/complete', {
+        method: 'POST',
+        headers: buildLmStudioHeaders(),
+        signal: controller.signal,
+        body: JSON.stringify({
+          prompt: 'Briefly summarize 3 key gameplay pillars and mobile optimization notes for this concept: ' + prompt.trim(),
+          model: textAiModel.trim() || undefined,
+          endpointUrl: lmEndpointUrl.trim() || undefined,
+          allowPrivateNetwork: lmAllowPrivateNetwork,
+          maxTokens: 512,
+          stream: true,
+        }),
+      });
+      if (!response.ok || !response.body) {
+        const errPayload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(errPayload.error || 'LM Studio streaming request failed (' + response.status + ').');
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() ?? '';
+        for (const evt of events) {
+          const line = evt.split('\n').find((l) => l.startsWith('data: '));
+          if (!line) continue;
+          const json = JSON.parse(line.slice(6)) as { type?: string; content?: string; error?: string; result?: { text?: string } };
+          if (json.type === 'delta' && json.content) {
+            setLmStreamPreview((prev) => prev + json.content);
+          } else if (json.type === 'done' && json.result?.text) {
+            setLmStreamPreview(json.result.text);
+          } else if (json.type === 'error') {
+            throw new Error(json.error || 'Streaming failed.');
+          }
+        }
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setLmStreamPreview('Stream error: ' + (error instanceof Error ? error.message : 'Unable to stream from LM Studio.'));
+    } finally {
+      setIsStreamingLm(false);
+    }
+  };
+
   const handleGenerateDirectorPlan = async () => {
     if (!prompt.trim()) {
       setDirectorStatus('Enter a game concept before generating the production prompt pack.');
@@ -403,6 +628,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         promptDirectorHeaders['X-Mungil-AI-Provider'] = textAiProvider;
         if (textAiApiKey.trim()) promptDirectorHeaders['X-Mungil-AI-Key'] = textAiApiKey.trim();
         if (textAiProvider === 'cloudflare-workers-ai' && textAiAccountId.trim()) promptDirectorHeaders['X-Mungil-AI-Account'] = textAiAccountId.trim();
+        if (textAiProvider === 'lm-studio' && lmEndpointUrl.trim()) promptDirectorHeaders['X-Mungil-AI-Endpoint'] = lmEndpointUrl.trim();
         if (textAiModel.trim()) promptDirectorHeaders['X-Mungil-AI-Model'] = textAiModel.trim();
       }
       const response = await backendFetch('/api/ai/prompt-director', {
@@ -411,6 +637,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         body: JSON.stringify({
           prompt: prompt.trim(),
           variationSalt: requestVariationSalt,
+          ...(textAiProvider === 'lm-studio' ? { allowPrivateNetwork: lmAllowPrivateNetwork } : {}),
           generationContext: context,
           localAnalysis: {
             intent: conceptAnalysis.intent,
@@ -585,9 +812,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label htmlFor="prompt-text-provider" className="block text-[11px] font-semibold text-slate-300 mb-1">Text AI provider</label>
-                <select id="prompt-text-provider" value={textAiProvider} onChange={(e) => { setTextAiProvider(e.target.value); setTextAiApiKey(''); setTextAiAccountId(''); setTextAiModel(''); }} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white">
+                <select
+                  id="prompt-text-provider"
+                  value={textAiProvider}
+                  onChange={(e) => {
+                    setTextAiProvider(e.target.value);
+                    setTextAiApiKey('');
+                    setTextAiAccountId('');
+                    setTextAiModel('');
+                    setLmProbeStatus('');
+                    setLmProbeData(null);
+                    setLmStreamPreview('');
+                    setLmTokenCheckResult('');
+                  }}
+                  className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white"
+                >
                   <option value="auto">Auto · server-configured fallback chain</option>
                   <option value="meta-model-api">Meta Model API · Muse Wonder</option>
+                  <option value="lm-studio">LM Studio · Local / SDK</option>
                   <option value="google-gemini">Google Gemini</option>
                   <option value="groq">Groq</option>
                   <option value="cloudflare-workers-ai">Cloudflare Workers AI</option>
@@ -596,12 +838,121 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </div>
               <div>
                 <label htmlFor="prompt-text-model" className="block text-[11px] font-semibold text-slate-300 mb-1">Model ID (optional)</label>
-                <input id="prompt-text-model" disabled={textAiProvider === 'auto'} value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder="Provider default" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                <input id="prompt-text-model" disabled={textAiProvider === 'auto'} value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder={textAiProvider === 'lm-studio' ? 'Active loaded model or key' : 'Provider default'} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
               </div>
+              {textAiProvider === 'lm-studio' && (
+                <div className="sm:col-span-2 rounded-lg bg-slate-900/70 border border-cyan-500/30 p-2.5 space-y-2" data-testid="lm-studio-panel">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                    <div className="sm:col-span-8">
+                      <label htmlFor="prompt-lm-endpoint" className="block text-[11px] font-semibold text-cyan-200 mb-1">LM Studio server origin (session only)</label>
+                      <input
+                        id="prompt-lm-endpoint"
+                        type="url"
+                        value={lmEndpointUrl}
+                        onChange={(e) => setLmEndpointUrl(e.target.value)}
+                        maxLength={512}
+                        placeholder="http://127.0.0.1:1234 or wss://lm.example.com"
+                        className="w-full min-h-[42px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-xs text-white"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <button
+                        type="button"
+                        onClick={handleProbeLmStudio}
+                        disabled={isProbingLm}
+                        className="w-full min-h-[42px] px-3 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {isProbingLm ? 'Probing...' : 'Probe & List Models'}
+                      </button>
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={lmAllowPrivateNetwork}
+                      onChange={(e) => setLmAllowPrivateNetwork(e.target.checked)}
+                      className="rounded border-slate-600 bg-slate-950"
+                    />
+                    <span>Allow private LAN HTTP/WS endpoint in local development mode</span>
+                  </label>
+                  {lmProbeData && (lmProbeData.loadedModels.length > 0 || lmProbeData.downloadedModels.length > 0) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                      <div className="sm:col-span-6">
+                        <label htmlFor="prompt-lm-model-select" className="block text-[11px] font-semibold text-slate-300 mb-1">Discovered LM Studio models</label>
+                        <select
+                          id="prompt-lm-model-select"
+                          value={textAiModel}
+                          onChange={(e) => setTextAiModel(e.target.value)}
+                          className="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-xs text-white"
+                        >
+                          <option value="">Use currently loaded default</option>
+                          {lmProbeData.loadedModels.map((m) => (
+                            <option key={'loaded-' + m.identifier} value={m.identifier}>
+                              [Loaded] {m.displayName} ({m.type})
+                            </option>
+                          ))}
+                          {lmProbeData.downloadedModels
+                            .filter((d) => !lmProbeData.loadedModels.some((l) => l.modelKey === d.modelKey))
+                            .map((d) => (
+                              <option key={'dl-' + d.modelKey} value={d.modelKey}>
+                                [Downloaded] {d.displayName} ({d.type})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                      <div className="sm:col-span-3">
+                        <button
+                          type="button"
+                          onClick={handleLoadLmStudioModel}
+                          disabled={isManagingLmModel || !textAiModel.trim()}
+                          className="w-full min-h-[40px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+                        >
+                          Load Model
+                        </button>
+                      </div>
+                      <div className="sm:col-span-3">
+                        <button
+                          type="button"
+                          onClick={handleUnloadLmStudioModel}
+                          disabled={isManagingLmModel || !textAiModel.trim()}
+                          className="w-full min-h-[40px] rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-100 text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+                        >
+                          Unload
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleStreamLmQuickPreview}
+                      disabled={isStreamingLm || !prompt.trim()}
+                      className="min-h-[38px] px-3 rounded-lg border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-100 text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+                    >
+                      {isStreamingLm ? 'Streaming response...' : 'Stream Live Brainstorm (SSE)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleTokenizeLmCheck}
+                      disabled={!prompt.trim()}
+                      className="min-h-[38px] px-3 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-slate-200 text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
+                    >
+                      Count Tokens (SDK)
+                    </button>
+                  </div>
+                  {lmProbeStatus && <p role="status" className="text-[11px] text-cyan-200 break-words">{lmProbeStatus}</p>}
+                  {lmTokenCheckResult && <p role="status" className="text-[11px] text-slate-300 break-words">{lmTokenCheckResult}</p>}
+                  {lmStreamPreview && (
+                    <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-slate-950 border border-slate-800 p-2 text-[11px] text-slate-200 font-sans">
+                      {lmStreamPreview}
+                    </pre>
+                  )}
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <label htmlFor="prompt-text-api-key" className="block text-[11px] font-semibold text-slate-300 mb-1">Provider API key · session only</label>
                 <div className="flex gap-2">
-                  <input id="prompt-text-api-key" disabled={textAiProvider === 'auto'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder="Paste API key for the selected provider (optional if server key is configured)" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                  <input id="prompt-text-api-key" disabled={textAiProvider === 'auto'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder={textAiProvider === 'lm-studio' ? 'Optional LM Studio bearer token (leave blank if local auth is disabled)' : 'Paste API key for the selected provider (optional if server key is configured)'} className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
                   <button type="button" onClick={() => setShowTextAiApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showTextAiApiKey ? 'Hide' : 'Show'}</button>
                   <button type="button" onClick={() => setTextAiApiKey('')} disabled={!textAiApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
                 </div>
@@ -614,7 +965,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               )}
             </div>
             <p className="text-[10px] text-slate-400 break-words">{textProviderRegistryStatus}</p>
-            <p className="text-[10px] text-slate-500">The API key stays only in this panel's in-memory state until cleared or the provider changes. It is sent in request headers over HTTPS to this Mungil backend and is never written to localStorage, project data, or API responses. A successful result means the selected upstream returned a complete package that passed Mungil's local schema validator.</p>
+            <p className="text-[10px] text-slate-500">Credentials and LM Studio session endpoints stay only in this panel&apos;s in-memory state until cleared or the provider changes. They are sent only in request headers to this Mungil backend and are never written to localStorage, project data, or API responses. A successful result means the selected upstream returned a complete package that passed Mungil&apos;s local schema validator.</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"

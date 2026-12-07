@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import ai.mungil.engine.*
 import com.example.ui.AppUiState
@@ -106,6 +108,152 @@ fun StudioAgentTab(
                                                 onClick = { viewModel.openStudioTab(target) },
                                                 modifier = Modifier.minimumInteractiveComponentSize()
                                             ) { Text("Open ${target.id.uppercase()} Tab") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    val lmState = state.lmStudio
+                    var lmPrompt by remember { mutableStateOf("Platformer 2.5D dengan pahlawan lentera untuk HP ringan") }
+                    var lmToken by remember { mutableStateOf("") } // Ephemeral in-memory only; never persisted
+                    var showToken by remember { mutableStateOf(false) }
+                    var enableEnhancement by remember { mutableStateOf(true) }
+
+                    Card(shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Optional LM Studio & Hybrid Planner", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Tier 0 LocalAiCore stays authoritative. Enable LM Studio over HTTPS or private LAN for optional design review.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = lmState.endpointUrl,
+                                onValueChange = { viewModel.updateLmStudioDraft(endpointUrl = it) },
+                                label = { Text("LM Studio Endpoint Origin") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("lm_studio_endpoint_input")
+                            )
+                            OutlinedTextField(
+                                value = lmState.modelId,
+                                onValueChange = { viewModel.updateLmStudioDraft(modelId = it) },
+                                label = { Text("Model ID") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("lm_studio_model_input")
+                            )
+                            OutlinedTextField(
+                                value = lmToken,
+                                onValueChange = { lmToken = it.take(512) },
+                                label = { Text("Bearer Token (optional, memory only)") },
+                                singleLine = true,
+                                visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    TextButton(onClick = { showToken = !showToken }) {
+                                        Text(if (showToken) "Hide" else "Show")
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("lm_studio_token_input")
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Allow HTTP Private LAN / Loopback", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = lmState.allowPrivateNetwork,
+                                    onCheckedChange = { viewModel.updateLmStudioDraft(allowPrivateNetwork = it) }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Attach Optional LM Studio Review", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = enableEnhancement,
+                                    onCheckedChange = { enableEnhancement = it }
+                                )
+                            }
+                            if (lmState.discoveredModels.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    lmState.discoveredModels.forEach { modelName ->
+                                        FilterChip(
+                                            selected = lmState.modelId == modelName,
+                                            onClick = { viewModel.updateLmStudioDraft(modelId = modelName) },
+                                            label = { Text(modelName) },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        )
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = lmPrompt,
+                                onValueChange = { lmPrompt = it },
+                                label = { Text("Game Concept Prompt") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("lm_studio_prompt_input")
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.probeLmStudio(
+                                            endpointUrl = lmState.endpointUrl,
+                                            modelId = lmState.modelId,
+                                            allowPrivateNetwork = lmState.allowPrivateNetwork,
+                                            ephemeralToken = lmToken
+                                        )
+                                    },
+                                    enabled = !lmState.probing && !lmState.generating,
+                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("lm_studio_probe_btn")
+                                ) { Text(if (lmState.probing) "Probing..." else "Probe Models") }
+                                Button(
+                                    onClick = {
+                                        viewModel.runHybridLmStudioPlan(
+                                            prompt = lmPrompt,
+                                            endpointUrl = lmState.endpointUrl,
+                                            modelId = lmState.modelId,
+                                            allowPrivateNetwork = lmState.allowPrivateNetwork,
+                                            ephemeralToken = lmToken,
+                                            enableEnhancement = enableEnhancement
+                                        )
+                                    },
+                                    enabled = !lmState.probing && !lmState.generating,
+                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("lm_studio_plan_btn")
+                                ) { Text(if (lmState.generating) "Planning..." else "Hybrid Plan") }
+                            }
+                            Text(
+                                lmState.statusMessage,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (lmState.reachable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            lmState.lastHybridResult?.let { plan ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            "${plan.spec.title} · ${plan.spec.genre} (${plan.source.name})",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            "Tasks: ${plan.tasks.size} · Perspective: ${plan.spec.perspective} · Style: ${plan.spec.visualStyle}",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        plan.enhancement?.let { enh ->
+                                            Text("LM Studio Review: ${enh.summary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                            enh.suggestions.forEach { tip ->
+                                                Text("• $tip", style = MaterialTheme.typography.labelSmall)
+                                            }
                                         }
                                     }
                                 }
