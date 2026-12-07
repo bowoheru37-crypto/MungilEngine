@@ -27,12 +27,12 @@ type LibraryDashboardPanelProps = {
 const PROJECT_INDEX_KEY = 'mungil_project_library_v1';
 const MAX_PROJECTS = 32;
 const assetGroups = [
-  { label: '3D Models', detail: 'GLB, GLTF and meshes', icon: Box },
-  { label: 'Images & Sprites', detail: 'Textures, sprites and UI', icon: Image },
-  { label: 'Audio', detail: 'BGM, SFX and voice', icon: Music2 },
-  { label: 'VFX & Particles', detail: 'Effects and shaders', icon: Sparkles },
-  { label: 'Animations', detail: 'Rigged and humanoid motion', icon: AudioLines },
-  { label: 'Prefabs & Packs', detail: 'Reusable game assets', icon: Package },
+  { label: 'Model 3D', detail: 'GLB, GLTF dan bentuk 3D', icon: Box },
+  { label: 'Gambar & Sprite', detail: 'Tekstur, sprite, dan tampilan', icon: Image },
+  { label: 'Suara', detail: 'Musik, efek suara, dan suara karakter', icon: Music2 },
+  { label: 'Efek visual', detail: 'Efek dan shader', icon: Sparkles },
+  { label: 'Animasi', detail: 'Gerakan karakter', icon: AudioLines },
+  { label: 'Paket aset', detail: 'Aset game yang bisa dipakai ulang', icon: Package },
 ];
 
 function readProjectIndex(): ProjectEntry[] {
@@ -85,7 +85,7 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
     const doc = createProjectDocument({ projectId: id, title: 'Untitled Game' });
     const savedDoc = safeJsonStorageWrite('mungil_project_' + id, doc);
     if (!savedDoc.ok) {
-      setNotice('Project could not be saved. Check available browser storage.');
+      setNotice('Proyek tidak dapat disimpan. Periksa ruang penyimpanan browser.');
       return;
     }
     const entry: ProjectEntry = {
@@ -99,7 +99,7 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
     const savedIndex = safeJsonStorageWrite(PROJECT_INDEX_KEY, next);
     if (!savedIndex.ok) {
       try { window.localStorage.removeItem('mungil_project_' + id); } catch { /* Keep the storage error visible below. */ }
-      setNotice('Project could not be added to the library index. The incomplete project was cleaned up when possible.');
+      setNotice('Proyek tidak dapat ditambahkan ke pustaka. Data yang belum lengkap dibersihkan jika memungkinkan.');
       return;
     }
     setProjects(next);
@@ -111,7 +111,7 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
     const next = projects.filter((item) => item.projectId !== entry.projectId);
     const savedIndex = safeJsonStorageWrite(PROJECT_INDEX_KEY, next);
     if (!savedIndex.ok) {
-      setNotice('Project could not be removed from the library index. No project data was deleted.');
+      setNotice('Proyek tidak dapat dihapus dari daftar. Data proyek tetap aman.');
       setConfirmDeleteId(null);
       return;
     }
@@ -132,7 +132,7 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
   const openProject = (entry: ProjectEntry) => {
     const doc = loadProject(entry);
     if (!doc) {
-      setNotice('Project data is unavailable or invalid. The library entry was kept unchanged.');
+      setNotice('Data proyek tidak tersedia atau tidak valid. Daftar proyek tidak diubah.');
       return;
     }
     onOpenProject(doc);
@@ -145,15 +145,15 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-400">MungilEngine Studio</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              {view === 'home' ? 'Workspace' : 'Game Library'}
+              {view === 'home' ? 'Ruang kerja' : 'Pustaka game'}
             </h1>
             <p className="mt-1 text-sm text-slate-400">
-              {view === 'home' ? 'Your projects and game assets, in one place.' : 'Create, find and continue your game projects.'}
+              {view === 'home' ? 'Proyek dan aset game dalam satu tempat.' : 'Buat, temukan, dan lanjutkan proyek game.'}
             </p>
           </div>
           <button type="button" onClick={createProject}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">
-            <Plus className="h-4 w-4" /> New Project
+            <Plus className="h-4 w-4" /> Proyek baru
           </button>
         </header>
 
@@ -163,31 +163,31 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
           <>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-2xl border border-slate-700/70 bg-[#111a2b] p-4">
-                <div className="flex items-center justify-between text-slate-400"><span className="text-sm">Projects</span><Folder className="h-4 w-4" /></div>
+                <div className="flex items-center justify-between text-slate-400"><span className="text-sm">Proyek</span><Folder className="h-4 w-4" /></div>
                 <p className="mt-3 text-2xl font-bold text-white tabular-nums">{projects.length}</p>
               </div>
               <div className="rounded-2xl border border-slate-700/70 bg-[#111a2b] p-4">
-                <div className="flex items-center justify-between text-slate-400"><span className="text-sm">Asset workspace</span><Layers3 className="h-4 w-4" /></div>
+                <div className="flex items-center justify-between text-slate-400"><span className="text-sm">Ruang aset</span><Layers3 className="h-4 w-4" /></div>
                 <p className="mt-3 text-sm font-semibold text-white">ZIP · 2D · 3D · Audio</p>
-                <p className="mt-1 text-xs text-slate-500">Import and preview supported files</p>
+                <p className="mt-1 text-xs text-slate-500">Impor dan lihat file yang didukung</p>
               </div>
               <div className="rounded-2xl border border-slate-700/70 bg-[#111a2b] p-4">
-                <div className="flex items-center justify-between text-slate-400"><span className="text-sm">Studio status</span><CheckCircle2 className="h-4 w-4 text-emerald-400" /></div>
-                <p className="mt-3 text-sm font-semibold text-white">Ready to create</p>
-                <p className="mt-1 text-xs text-slate-500">Local project workspace</p>
+                <div className="flex items-center justify-between text-slate-400"><span className="text-sm">Status studio</span><CheckCircle2 className="h-4 w-4 text-emerald-400" /></div>
+                <p className="mt-3 text-sm font-semibold text-white">Siap membuat game</p>
+                <p className="mt-1 text-xs text-slate-500">Proyek tersimpan di perangkat ini</p>
               </div>
             </div>
 
             <section className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-semibold text-white">Recent Projects</h2>
+                <h2 className="text-base font-semibold text-white">Proyek terbaru</h2>
                 <span className="text-xs text-slate-500">{projects.length} saved</span>
               </div>
               {projects.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-700 bg-[#101827] px-5 py-10 text-center">
                   <Gamepad2 className="mx-auto h-8 w-8 text-slate-500" />
-                  <p className="mt-3 font-semibold text-slate-200">No projects yet</p>
-                  <p className="mt-1 text-sm text-slate-500">Create a project to start building your game.</p>
+                  <p className="mt-3 font-semibold text-slate-200">Belum ada proyek</p>
+                  <p className="mt-1 text-sm text-slate-500">Buat proyek untuk mulai membuat game.</p>
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -205,13 +205,9 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
                       {confirmDeleteId === entry.projectId ? (
                         <div className="flex shrink-0 items-center gap-1">
                           <button type="button" onClick={() => deleteProject(entry)}
-                            className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
-                            Confirm
-                          </button>
+                            className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">Hapus</button>
                           <button type="button" onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-lg border border-slate-600 px-2 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800">
-                            Cancel
-                          </button>
+                            className="rounded-lg border border-slate-600 px-2 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800">Batal</button>
                         </div>
                       ) : (
                         <button type="button" onClick={() => setConfirmDeleteId(entry.projectId)} aria-label={'Delete ' + entry.title} title="Delete project"
@@ -231,12 +227,12 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
           <section className="flex flex-col gap-4">
             <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 bg-[#111a2b] px-3 text-slate-400 focus-within:border-blue-500">
               <Search className="h-4 w-4 shrink-0" />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects..."
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari proyek..."
                 className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-500" />
             </label>
             {filteredProjects.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-700 px-5 py-10 text-center text-sm text-slate-400">
-                {projects.length === 0 ? 'No saved projects. Create your first project.' : 'No projects match your search.'}
+                {projects.length === 0 ? 'Belum ada proyek tersimpan. Buat proyek pertama.' : 'Tidak ada proyek yang cocok.'}
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -253,13 +249,9 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
                     {confirmDeleteId === entry.projectId ? (
                       <div className="flex shrink-0 items-center gap-1">
                         <button type="button" onClick={() => deleteProject(entry)}
-                          className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
-                          Confirm
-                        </button>
+                          className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">Hapus</button>
                         <button type="button" onClick={() => setConfirmDeleteId(null)}
-                          className="rounded-lg border border-slate-600 px-2 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800">
-                          Cancel
-                        </button>
+                          className="rounded-lg border border-slate-600 px-2 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800">Batal</button>
                       </div>
                     ) : (
                       <button type="button" onClick={() => setConfirmDeleteId(entry.projectId)} aria-label={'Delete ' + entry.title} title="Delete project"
@@ -277,11 +269,11 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-white">Assets Library</h2>
-              <p className="mt-1 text-xs text-slate-500">Open the asset workspace to import, inspect and export files.</p>
+              <h2 className="text-base font-semibold text-white">Pustaka aset</h2>
+              <p className="mt-1 text-xs text-slate-500">Buka ruang aset untuk mengimpor, memeriksa, dan mengekspor file.</p>
             </div>
             <button type="button" onClick={onOpenAssets} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:border-blue-500 hover:text-white">
-              Open Library <Wand2 className="h-3.5 w-3.5" />
+              Buka pustaka <Wand2 className="h-3.5 w-3.5" />
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
