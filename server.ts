@@ -727,9 +727,10 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           variationSalt: salt,
           generationContext: context,
         }, prompt);
+        const imagePrompt = synthesized.descriptivePrompt.replace(/\\s+\\|\\s+Target: Itel A70 Forward-Mobile.*$/, '');
         const generated = await generateImageWithProvider({
           provider,
-          prompt: synthesized.descriptivePrompt,
+          prompt: imagePrompt,
           negativePrompt: boundedString(body.negativePrompt, '', 8_192),
           seed,
           variationSalt: salt,
@@ -758,7 +759,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         res.status(201).json({
           id: `img_${generated.seed.toString(36)}_${salt.toString(36)}`,
           prompt,
-          descriptivePrompt: synthesized.descriptivePrompt,
+          descriptivePrompt: imagePrompt,
           width: generated.width,
           height: generated.height,
           seed: generated.seed,
