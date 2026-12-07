@@ -17,7 +17,9 @@ const encoder = new TextEncoder();
 
 test('Asset Reference Library filters accurately by query and category', () => {
   assert.ok(ASSET_REFERENCE_CATALOG.length >= 16);
-  assert.ok(OPEN_CC0_REFERENCE_HUBS.length >= 4);
+  assert.ok(OPEN_CC0_REFERENCE_HUBS.length >= 6);
+  assert.ok(OPEN_CC0_REFERENCE_HUBS.some((hub) => hub.id === 'polyhaven' && hub.license === 'CC0 1.0'));
+  assert.ok(OPEN_CC0_REFERENCE_HUBS.some((hub) => hub.id === 'ambientcg' && hub.license === 'CC0 1.0 Universal'));
 
   const paladinHits = searchAssetReferences('paladin', 'all');
   assert.ok(paladinHits.some((item) => item.id === 'ref_2d_lantern_paladin'));
