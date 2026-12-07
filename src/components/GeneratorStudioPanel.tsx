@@ -26,14 +26,14 @@ import {
 } from '../engine/promptDirector';
 import { applyConceptDraftToGenerationContext, buildConceptGenerationDraft } from '../engine/conceptAdapters';
 import type {
-  ArtStyle,
+  Gaya gambar,
   ArtStyleId,
-  BehavioralStyle,
-  CameraPerspective,
+  Perilaku,
+  Sudut kamera,
   GameBlueprint,
   GenerationContext,
   MultiAgentRunResult,
-  SkillMovement,
+  Gerakan,
 } from '../engine/types';
 
 interface GeneratorStudioPanelProps {
@@ -100,8 +100,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [imageResolution, setImageResolution] = useState(1024);
   const [imageSteps, setImageSteps] = useState(28);
   const [imageCfgScale, setImageCfgScale] = useState(7);
-  const [imageGuidanceScale, setImageGuidanceScale] = useState(7);
-  const [imageDenoise, setImageDenoise] = useState(1);
+  const [imagePanduanScale, setImageGuidanceScale] = useState(7);
+  const [imagePenghalusan, setImageDenoise] = useState(1);
   const [imageSampler, setImageSampler] = useState('DPM++ 2M');
   const [imageScheduler, setImageScheduler] = useState('karras');
   const [imageAspectRatio, setImageAspectRatio] = useState('1:1');
@@ -203,7 +203,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     backendFetch('/api/ai/providers?task=text')
       .then(async (response) => {
         const payload = await response.json() as { configuredForTask?: string[] };
-        if (!response.ok || !Array.isArray(payload.configuredForTask)) throw new Error('Text AI provider registry unavailable.');
+        if (!response.ok || !Array.isArray(payload.configuredForTask)) throw new Error('Penyedia AI teks registry unavailable.');
         if (!active) return;
         setTextProviderRegistryStatus(payload.configuredForTask.length
           ? 'Server-configured: ' + payload.configuredForTask.join(' · ')
@@ -458,9 +458,9 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       ArtStyle: directorResult.recommendedSettings.artStyle,
       SkillMovement: directorResult.recommendedSettings.skillMovement,
       BehavioralStyle: directorResult.recommendedSettings.behavioralStyle,
-      DressStyle: directorResult.recommendedSettings.dressStyle,
-      HairStyle: directorResult.recommendedSettings.hairStyle,
-      ColorMood: directorResult.recommendedSettings.colorMood,
+      Pakaian: directorResult.recommendedSettings.dressStyle,
+      Gaya rambut: directorResult.recommendedSettings.hairStyle,
+      Suasana warna: directorResult.recommendedSettings.colorMood,
     }));
     setDirectorStatus('Production brief and recommended GenerationContext applied. Review the settings, then use Forge & Apply to build the local game blueprint.');
   };
@@ -509,10 +509,10 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         <div className="min-w-0">
           <h2 className="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
             <Wand2 className="w-5 h-5 text-amber-400 shrink-0" />
-            <span>AI Forge &amp; Diversified GenerationContext</span>
+            <span>Buat Game dengan AI</span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-400">
-            5-Stage Loomis Character Pipeline (Gesture, Volume, Siluet, Loomis Wajah, Detail) + 12-Layer Multi-Agent Forge
+            Tulis ide game, pilih tampilan, lalu buat. Pengaturan detail tersedia jika dibutuhkan.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -523,7 +523,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-xs font-semibold text-cyan-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-            <span>Remix Variation</span>
+            <span>Coba variasi</span>
           </button>
           <label className="min-h-[44px] px-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] text-slate-300 flex items-center gap-2">
             Seed
@@ -534,7 +534,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             onClick={() => setSeed((s) => s + 17)}
             className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-slate-200 whitespace-nowrap cursor-pointer"
           >
-            Randomize Seed ({seed})
+            Acak variasi
           </button>
           <button
             type="button"
@@ -542,7 +542,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-2 whitespace-nowrap cursor-pointer"
           >
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span>Forge &amp; Apply to Game</span>
+            <span>Buat game</span>
           </button>
         </div>
       </div>
@@ -553,7 +553,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         <div className="lg:col-span-7 min-w-0 bg-[#0f1623] border border-slate-800 rounded-2xl p-4 space-y-4">
           <div>
             <label htmlFor="forge-prompt" className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Game / Character Concept Prompt
+              Ide game kamu
             </label>
             <textarea
               id="forge-prompt"
@@ -566,14 +566,14 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 setDirectorStatus('');
               }}
               className="w-full min-h-[112px] resize-y rounded-xl bg-[#080c14] border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
-              placeholder="Describe the game, genre, player fantasy, gameplay, visual direction and audio mood..."
+              placeholder="Contoh: Buat game petualangan 2D tentang penjelajah kecil yang mencari harta karun..."
             />
           </div>
 
           <section className="rounded-xl bg-[#080c14] border border-violet-500/30 p-3 space-y-3" data-testid="meta-prompt-director">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-xs font-bold text-violet-200">Multi-Provider AI · Production Prompt Director</div>
+                <div className="text-xs font-bold text-violet-200">Bantuan AI untuk merancang game</div>
                 <p className="text-[11px] text-slate-400 mt-1">
                   Game design, scene direction, image/3D assets, animation, VFX, music, ambience, voice and SFX prompts.
                 </p>
@@ -582,6 +582,9 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 Local memory · {localKnowledgeBase.size}
               </span>
             </div>
+            <details className="rounded-lg border border-violet-500/20 bg-slate-950/40 p-2">
+              <summary className="min-h-10 cursor-pointer flex items-center text-xs font-semibold text-violet-200">Pengaturan penyedia AI (opsional)</summary>
+              <div className="mt-3 space-y-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label htmlFor="prompt-text-provider" className="block text-[11px] font-semibold text-slate-300 mb-1">Text AI provider</label>
@@ -595,11 +598,11 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 </select>
               </div>
               <div>
-                <label htmlFor="prompt-text-model" className="block text-[11px] font-semibold text-slate-300 mb-1">Model ID (optional)</label>
+                <label htmlFor="prompt-text-model" className="block text-[11px] font-semibold text-slate-300 mb-1">Model (opsional)</label>
                 <input id="prompt-text-model" disabled={textAiProvider === 'auto'} value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder="Provider default" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
               </div>
               <div className="sm:col-span-2">
-                <label htmlFor="prompt-text-api-key" className="block text-[11px] font-semibold text-slate-300 mb-1">Provider API key · session only</label>
+                <label htmlFor="prompt-text-api-key" className="block text-[11px] font-semibold text-slate-300 mb-1">Kunci API (hanya untuk sesi ini)</label>
                 <div className="flex gap-2">
                   <input id="prompt-text-api-key" disabled={textAiProvider === 'auto'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder="Paste API key for the selected provider (optional if server key is configured)" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
                   <button type="button" onClick={() => setShowTextAiApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showTextAiApiKey ? 'Hide' : 'Show'}</button>
@@ -615,6 +618,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             </div>
             <p className="text-[10px] text-slate-400 break-words">{textProviderRegistryStatus}</p>
             <p className="text-[10px] text-slate-500">The API key stays only in this panel's in-memory state until cleared or the provider changes. It is sent in request headers over HTTPS to this Mungil backend and is never written to localStorage, project data, or API responses. A successful result means the selected upstream returned a complete package that passed Mungil's local schema validator.</p>
+              </div>
+            </details>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
@@ -622,7 +627,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 disabled={isCallingDirector || !prompt.trim()}
                 className="min-h-[42px] rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-100 font-bold text-xs disabled:opacity-50"
               >
-                {isCallingDirector ? 'Testing provider + generating...' : 'Test API & generate prompt pack'}
+                {isCallingDirector ? 'Testing provider + generating...' : 'Tes AI & buat rancangan'}
               </button>
               <button
                 type="button"
@@ -630,7 +635,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 disabled={!directorResult}
                 className="min-h-[42px] rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-100 font-semibold text-xs disabled:opacity-40"
               >
-                Apply to project
+                Terapkan ke game
               </button>
               <button
                 type="button"
@@ -638,7 +643,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 disabled={!directorResult}
                 className="min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs disabled:opacity-40"
               >
-                Save learning locally
+                Simpan pembelajaran
               </button>
             </div>
             {directorStatus && <p role="status" className="text-[11px] text-slate-300 break-words">{directorStatus}</p>}
@@ -761,7 +766,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             )}
           </section>
 
-          {/* Dimension Mode */}
+          {/* Tampilan game */}
           <div>
             <div className="text-xs font-semibold text-slate-300 mb-1.5">Dimension Mode</div>
             <div className="flex gap-2">
@@ -782,6 +787,9 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             </div>
           </div>
 
+          <details className="rounded-xl border border-slate-700 bg-slate-900/50 p-3">
+            <summary className="min-h-11 cursor-pointer flex items-center justify-between gap-2 text-sm font-semibold text-slate-200">Pengaturan lanjutan <span className="text-[11px] font-normal text-slate-400">Penyedia, gaya, ukuran, dan detail gambar</span></summary>
+            <div className="mt-3 space-y-3">
           {/* Camera Perspective & Art Style */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -880,7 +888,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="image-provider" className="block text-xs font-semibold text-slate-300 mb-1">Image Generation Provider</label>
+              <label htmlFor="image-provider" className="block text-xs font-semibold text-slate-300 mb-1">Penyedia gambar AI</label>
               <select id="image-provider" value={imageProvider} onChange={(e) => { setImageProvider(e.target.value as typeof imageProvider); setImageApiKey(''); setImageAccountId(''); }} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
                 <option value="auto" disabled={!imageConfiguredProviders.some((id) => id !== "local-fast-raster")}>Auto · configured AI providers</option>
                 <option value="local-fast-raster">Local Fast Forge · offline</option>
@@ -892,7 +900,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <div className="mt-1 text-[10px] text-slate-400">{imageProviderStatus}</div>
             </div>
             <div>
-              <label htmlFor="image-resolution" className="block text-xs font-semibold text-slate-300 mb-1">AI Image Resolution</label>
+              <label htmlFor="image-resolution" className="block text-xs font-semibold text-slate-300 mb-1">Ukuran gambar AI</label>
               <select id="image-resolution" value={imageResolution} onChange={(e) => setImageResolution(Number(e.target.value))} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
                 {[512, 768, 1024, 1536].map((size) => <option key={size} value={size}>{size} × {size}</option>)}
               </select>
@@ -918,15 +926,15 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           )}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="image-steps" className="block text-xs font-semibold text-slate-300 mb-1">Sampling Steps</label>
+              <label htmlFor="image-steps" className="block text-xs font-semibold text-slate-300 mb-1">Tingkat detail</label>
               <input id="image-steps" type="number" min={1} max={100} value={imageSteps} onChange={(e) => setImageSteps(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
             <div>
-              <label htmlFor="image-cfg" className="block text-xs font-semibold text-slate-300 mb-1">CFG Scale</label>
+              <label htmlFor="image-cfg" className="block text-xs font-semibold text-slate-300 mb-1">Kekuatan arahan</label>
               <input id="image-cfg" type="number" min={0} max={30} step={0.5} value={imageCfgScale} onChange={(e) => setImageCfgScale(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Variation salt</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Variasi unik</label>
               <div className="min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 flex items-center text-xs font-mono text-cyan-200">{variationSalt}</div>
             </div>
           </div>
@@ -940,13 +948,13 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <input id="image-denoise" type="number" min={0} max={1} step={0.05} value={imageDenoise} onChange={(e) => setImageDenoise(Math.max(0, Math.min(1, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
             <div>
-              <label htmlFor="image-aspect" className="block text-xs font-semibold text-slate-300 mb-1">Aspect Ratio</label>
+              <label htmlFor="image-aspect" className="block text-xs font-semibold text-slate-300 mb-1">Bentuk gambar</label>
               <select id="image-aspect" value={imageAspectRatio} onChange={(e) => setImageAspectRatio(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-2 text-xs text-white">
                 {['1:1', '16:9', '9:16', '3:2', '2:3', '4:5', '5:4', '21:9'].map((ratio) => <option key={ratio} value={ratio}>{ratio}</option>)}
               </select>
             </div>
             <div>
-              <label htmlFor="image-style-preset" className="block text-xs font-semibold text-slate-300 mb-1">Style Preset</label>
+              <label htmlFor="image-style-preset" className="block text-xs font-semibold text-slate-300 mb-1">Gaya gambar</label>
               <select id="image-style-preset" value={imageStylePreset} onChange={(e) => setImageStylePreset(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-2 text-xs text-white">
                 <option value="">Model default</option>
                 {['3d-model', 'analog-film', 'anime', 'cinematic', 'comic-book', 'digital-art', 'enhance', 'fantasy-art', 'isometric', 'line-art', 'low-poly', 'modeling-compound', 'neon-punk', 'origami', 'photographic', 'pixel-art', 'tile-texture'].map((style) => <option key={style} value={style}>{style}</option>)}
@@ -968,7 +976,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             </div>
           </div>
           <div>
-            <label htmlFor="image-negative-prompt" className="block text-xs font-semibold text-slate-300 mb-1">Negative Prompt</label>
+            <label htmlFor="image-negative-prompt" className="block text-xs font-semibold text-slate-300 mb-1">Yang dihindari</label>
             <textarea id="image-negative-prompt" value={imageNegativePrompt} onChange={(e) => setImageNegativePrompt(e.target.value.slice(0, 8192))} maxLength={8192} rows={2} className="w-full rounded-xl bg-[#080c14] border border-slate-700 px-3 py-2 text-xs text-white" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -977,13 +985,16 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <input id="forge-color-mood" value={context.ColorMood ?? ''} onChange={(e) => setContext((current) => ({ ...current, ColorMood: e.target.value.slice(0, 128) }))} maxLength={128} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" placeholder="Warm Amber & Indigo" />
             </div>
             <div>
-              <label htmlFor="forge-image-size" className="block text-xs font-semibold text-slate-300 mb-1">Image Resolution</label>
+              <label htmlFor="forge-image-size" className="block text-xs font-semibold text-slate-300 mb-1">Resolusi gambar</label>
               <select id="forge-image-size" value={imageSize} onChange={(e) => setImageSize(e.target.value === '128' ? 128 : 64)} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
                 <option value={64}>64 × 64 · Fast</option>
                 <option value={128}>128 × 128 · Detailed</option>
               </select>
             </div>
           </div>
+
+            </div>
+          </details>
 
           <div className="rounded-xl bg-[#080c14] border border-cyan-900/60 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
