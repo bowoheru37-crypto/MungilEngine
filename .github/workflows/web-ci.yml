@@ -184,12 +184,12 @@ jobs:
 
       - name: Start production container
         run: |
-          docker run --detach --rm \\
-            --name mungil-engine-backup-test \\
-            --publish 8080:8080 \\
-            --env NODE_ENV=production \\
-            --env HOST=0.0.0.0 \\
-            --env PORT=8080 \\
+          docker run --detach --rm \
+            --name mungil-engine-backup-test \
+            --publish 8080:8080 \
+            --env NODE_ENV=production \
+            --env HOST=0.0.0.0 \
+            --env PORT=8080 \
             mungil-engine-backup:test
 
       - name: Verify health endpoint and frontend shell
