@@ -671,9 +671,12 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   mesh.userData.humanoid = true;
   mesh.userData.skinningInfluences = 4;
 
+  const baseAnimations = createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91);
+  const existingClipNames = new Set(baseAnimations.map((clip) => clip.name));
   const animations = [
-    ...createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91),
-    ...createUniversalAnimationLibrary(rig.map, { seed, rootMotion: options.rootMotion }),
+    ...baseAnimations,
+    ...createUniversalAnimationLibrary(rig.map, { seed, rootMotion: options.rootMotion })
+      .filter((clip) => !existingClipNames.has(clip.name)),
   ];
   const bones = new Map(rig.map);
   const partial = { mesh, skeleton, bones, animations };
@@ -865,9 +868,12 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   mesh.bind(skeleton, mesh.matrixWorld);
   mesh.normalizeSkinWeights();
 
+  const baseAnimations = createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91);
+  const existingClipNames = new Set(baseAnimations.map((clip) => clip.name));
   const animations = [
-    ...createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91),
-    ...createUniversalAnimationLibrary(rig.map, { seed: hashSeed(prompt, 0) }),
+    ...baseAnimations,
+    ...createUniversalAnimationLibrary(rig.map, { seed: hashSeed(prompt, 0) })
+      .filter((clip) => !existingClipNames.has(clip.name)),
   ];
   const bones = new Map(rig.map);
   const report = validateHumanoidAsset({ mesh, skeleton, bones, animations });

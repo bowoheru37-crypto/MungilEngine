@@ -337,7 +337,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-extrabold text-cyan-100 flex items-center gap-2"><Sparkles className="h-4 w-4" /> Professional Humanoid Generator</h3>
-          <p className="text-xs text-slate-400 mt-1">Deterministic procedural humanoid · 29-bone rig · 62 animation clips · optional root motion · GLB 2.0</p>
+          <p className="text-xs text-slate-400 mt-1">Deterministic procedural humanoid · 29-bone rig · 61 animation clips · optional root motion · GLB 2.0</p>
         </div>
         <button type="button" onClick={generate} className="min-h-[42px] rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 flex items-center gap-2">
           <RefreshCw className="h-4 w-4" /> Generate humanoid

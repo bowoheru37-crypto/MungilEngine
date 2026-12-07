@@ -57,7 +57,7 @@ The humanoid pipeline reuses the existing procedural mesh generator, canonical 2
 
 The 43 generated action names are: A_TPose, Crouch_Fwd_Loop, Crouch_Idle_Loop, Dance_Loop, Death01, Driving_Loop, Fixing_Kneeling, Hit_Chest, Hit_Head, Idle_Loop, Idle_Talking_Loop, Idle_Torch_Loop, Interact, Jog_Fwd_Loop, Jump_Land, Jump_Loop, Jump_Start, PickUp_Table, Pistol_Aim_Down, Pistol_Aim_Neutral, Pistol_Aim_Up, Pistol_Idle_Loop, Pistol_Reload, Pistol_Shoot, Punch_Cross, Punch_Jab, Push_Loop, Roll, Sitting_Enter, Sitting_Exit, Sitting_Idle_Loop, Sitting_Talking_Loop, Spell_Simple_Enter, Spell_Simple_Exit, Spell_Simple_Idle_Loop, Spell_Simple_Shoot, Sprint_Loop, Swim_Fwd_Loop, Swim_Idle_Loop, Sword_Attack, Sword_Idle, Walk_Formal_Loop and Walk_Loop. These are synthesized procedural motions, not captured or retargeted copies of the source pack's animation curves.
 
-The generator retains the existing 19 gameplay clips and adds these 43 library clips (62 total). Motion families include idle/breathing, gait cycles, crouch, jump, attack, hit reaction, death, gesture, swim, sit, kneel, dance, roll, spell, aim, interaction, pickup, driving and push.
+The generator retains the existing 19 gameplay clips and exposes all 43 library profiles. The profile named `Interact` is already represented by the existing gameplay clip, so name-collision filtering adds 42 new clips for 61 distinct clips total. Motion families include idle/breathing, gait cycles, crouch, jump, attack, hit reaction, death, gesture, swim, sit, kneel, dance, roll, spell, aim, interaction, pickup, driving and push.
 
 ### Procedural motion algorithm
 
@@ -75,7 +75,7 @@ The existing animated-GLB import action remains the external animation ingestion
 
 ### Acceptance and known boundaries
 
-- Generated output contains 29 bones, four normalized influences per vertex, 19 existing gameplay clips plus 43 procedural library clips, and a valid GLB 2.0 skin.
+- Generated output contains 29 bones, four normalized influences per vertex, 19 existing gameplay clips plus 42 additional procedural library clips (43 profiles, with Interact reusing the existing clip), and a valid GLB 2.0 skin.
 - Root-motion and in-place output are independently testable; in-place is the default. Exporting a root-motion track is not equivalent to runtime root-motion application.
 - The animation curves are procedural starter motions, not motion-capture quality. Fine finger articulation, contact-aware foot locking, terrain adaptation, motion matching, full-body IK, cloth/weapon contact and photoreal deformation remain future quality stages.
 - The source package is CC0 1.0 according to its included License.txt. MungilEngine does not redistribute its model or source keyframes as part of this procedural generator.

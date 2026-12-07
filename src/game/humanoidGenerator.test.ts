@@ -13,6 +13,7 @@ import { preflightGltf } from '../engine/gltfPreflight';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
+import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibrary';
 
 import { Buffer } from 'node:buffer';
 
@@ -73,8 +74,9 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   assert.equal(a.seed, b.seed);
   assert.equal(a.skeleton.bones.length, 29);
   assert.deepEqual(a.report.animationNames.slice(0, 19), ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Fall', 'Land', 'AttackCombo', 'Dodge', 'Block', 'Interact', 'EmoteWave']);
-  assert.equal(a.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').length, 43);
-  assert.equal(a.report.animationNames.length, 62);
+  assert.equal(UNIVERSAL_ANIMATION_PROFILES.length, 43);
+  assert.equal(a.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').length, 42);
+  assert.equal(a.report.animationNames.length, 61);
   assert.equal(validateHumanoidAsset(a).valid, true);
   assert.equal(a.report.normalizedWeightVertices, a.report.vertexCount);
   assert.ok(a.report.triangleCount > 1000);
@@ -157,7 +159,9 @@ test('GLB export round-trips through Three GLTFLoader with skin and all action c
   });
   assert.ok(skinnedMeshes.length > 0);
   assert.equal(skinnedMeshes[0]!.skeleton.bones.length, 29);
-  assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), ['Attack', 'AttackCombo', 'Block', 'Death', 'Dodge', 'EmoteWave', 'Fall', 'HitReact', 'Idle', 'Interact', 'Jump', 'Land', 'Run', 'Start', 'Stop', 'StrafeLeft', 'StrafeRight', 'Turn', 'Walk'].sort());
+  const coreNames = ['Attack', 'AttackCombo', 'Block', 'Death', 'Dodge', 'EmoteWave', 'Fall', 'HitReact', 'Idle', 'Interact', 'Jump', 'Land', 'Run', 'Start', 'Stop', 'StrafeLeft', 'StrafeRight', 'Turn', 'Walk'];
+  const additionalNames = UNIVERSAL_ANIMATION_PROFILES.map((profile) => profile.name).filter((name) => !coreNames.includes(name));
+  assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), [...coreNames, ...additionalNames].sort());
   asset.dispose();
 });
 
