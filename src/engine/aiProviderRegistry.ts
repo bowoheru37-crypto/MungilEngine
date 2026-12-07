@@ -65,7 +65,18 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     privacyNote: 'Free model availability, upstream limits and data policies vary by model/provider.',
   },
   {
-    id: 'stability-ai-image',
+    id: 'local-fast-raster',
+    label: 'Mungil Local Fast Raster Forge',
+    envKeys: [],
+    capabilities: ['image-generation'],
+    implementedTasks: ['image-generation'],
+    routingPriority: 100,
+    freeTier: 'unknown',
+    quotaUnit: 'none',
+    privacyNote: 'Runs locally in the Mungil Engine procedural renderer; it is not a diffusion model.',
+  },
+  {
+    id: 'stability-ai',
     label: 'Stability AI Image API',
     envKeys: ['STABILITY_API_KEY'],
     capabilities: ['image-generation'],
@@ -116,8 +127,10 @@ function hasEnvValue(env: Record<string, string | undefined>, key: string): bool
 
 export function getAiProviderRegistry(env: Record<string, string | undefined> = process.env) {
   return DEFINITIONS.map((provider) => {
-    const configured = provider.id === 'cloudflare-workers-ai' || provider.id === 'comfyui'
-      ? provider.envKeys.every((key) => hasEnvValue(env, key))
+    const configured = provider.id === 'local-fast-raster'
+      ? true
+      : provider.id === 'cloudflare-workers-ai' || provider.id === 'comfyui'
+        ? provider.envKeys.every((key) => hasEnvValue(env, key))
       : provider.id === 'meta-model-api'
         ? provider.envKeys.some((key) => {
             const value = env[key]?.trim() ?? '';
