@@ -113,7 +113,7 @@ The portable-core WASM facade exposes an opaque world pointer and a narrow ABI. 
 
 The current HTTP dispatcher implements the legacy initialize/session path. Its explicitly supported legacy revisions are `2024-11-05`, `2025-03-26` and `2025-11-25`. Unknown well-formed revisions negotiate to the latest implemented legacy revision (`2025-11-25`). The `2026-07-28` stateless protocol is not supported by this route and must not be advertised as a legacy initialize version.
 
-The modern 2026 protocol requires the distinct `server/discover` flow and per-request `_meta`; it is not equivalent to the existing `McpSessionStore`. Full Streamable HTTP GET/SSE/DELETE/cancellation semantics are not established by the current JSON-RPC POST path. Do not claim complete modern MCP or complete Streamable HTTP conformance until official fixtures and cross-client tests pass.
+The modern 2026 protocol removes the `initialize`/`initialized` exchange and `Mcp-Session-Id`; every request carries its own `_meta`. `server/discover` is an optional capability-discovery RPC, not a required handshake. It is not equivalent to the existing `McpSessionStore`. Full Streamable HTTP GET/SSE/DELETE/cancellation semantics are not established by the current JSON-RPC POST path. Do not claim complete modern MCP or complete Streamable HTTP conformance until official fixtures and cross-client tests pass.
 
 References:
 - https://blog.modelcontextprotocol.io/posts/2026-07-28/
