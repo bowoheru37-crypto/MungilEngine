@@ -21,7 +21,7 @@ Adopt only ideas that reduce maintenance or improve measured correctness/perform
 
 ## 2. Godot 4.8 RC archive review
 
-The supplied source archives were partial Godot 4.8.0 RC exports, predominantly C++ source rather than a complete reproducible checkout. The review retained provenance and recommended selective architectural adaptation only.
+The two accessible generic Library archives are not identical and should not be conflated. `Compressedfile.zip` is a partial source tree (1,868 entries; no root version marker), while `Compressedfile(1).zip` identifies itself as Godot 4.8.0-rc (7,036 entries). Both archives passed CRC and path/symlink/encryption/duplicate checks. They are predominantly source code, not production animation assets.
 
 - No wholesale Godot source was copied into the MungilEngine runtime as part of that audit.
 - Reconstruct a complete, pinned upstream checkout before attempting an upstream build.
@@ -40,6 +40,8 @@ Historical archive audits identified duplicated snapshots, unsafe legacy resourc
 5. Preserve original snapshots until reference, license and regression gates pass.
 6. Retire old implementations only after references, builds, tests, migrations and rollback paths are clear.
 
+Current comparison of the two accessible generic archives found 472 shared paths, all byte-identical by SHA-256; 1,396 paths unique to `Compressedfile.zip` and 6,564 paths unique to `Compressedfile(1).zip`. The larger archive contains four glTF test fixtures and three TSCN fixtures, but no identified production GLB/FBX/OBJ/Blend/USD/VRM animation library. Its `embedded_texture.gltf` fixture is a flat plane with 4 vertices, 2 triangles, a 2×2 embedded texture and zero animation clips. A self-contained GLB 2.0 copy and preview were generated and round-trip checked. The exact `Universal Animation Library[Standard].zip` archive was not accessible in the current conversation or Library search; no processing of that specific archive is claimed.
+
 Earlier RUN40/RUN41 audits recorded 25 extracted ZIP archives, 2,151 regular files, 980 unique content hashes and 325 duplicate-content groups (1,171 repeated path copies). Those are historical inventory numbers, not a claim about current main tree contents.
 
 ## 4. Historical design material consolidated
@@ -52,6 +54,8 @@ Earlier RUN40/RUN41 audits recorded 25 extracted ZIP archives, 2,151 regular fil
 ## 5. Technical reference catalogue
 
 ### Security and uploads
+- OWASP CORS Security Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/CORS_Security_Cheat_Sheet.html
+- OWASP CSRF Prevention Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 - OWASP File Upload Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
 - OWASP Path Traversal Prevention: https://cheatsheetseries.owasp.org/cheatsheets/Path_Traversal_Prevention_Cheat_Sheet.html
 - OWASP Web Security Testing Guide: https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/10-Business_Logic/09-Upload_of_Malicious_Files
@@ -59,6 +63,7 @@ Earlier RUN40/RUN41 audits recorded 25 extracted ZIP archives, 2,151 regular fil
 - NIST SSDF SP 800-218: https://csrc.nist.gov/pubs/sp/800/218/final
 
 ### Graphics and assets
+- Godot 4.8 importing 3D scenes: https://docs.godotengine.org/en/4.8/tutorials/assets_pipeline/importing_3d_scenes/index.html
 - Khronos glTF 2.0: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
 - Khronos KTX: https://www.khronos.org/ktx/
 - OpenGL ES 3.0 specification: https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf
@@ -72,6 +77,11 @@ Earlier RUN40/RUN41 audits recorded 25 extracted ZIP archives, 2,151 regular fil
 - Android Adaptive Performance: https://developer.android.com/games/optimize/adpf
 - AudioTrack: https://developer.android.com/reference/android/media/AudioTrack
 - Android native audio: https://developer.android.com/ndk/guides/audio
+
+### Protocol and interoperability
+- Model Context Protocol 2026-07-28 overview: https://blog.modelcontextprotocol.io/posts/2026-07-28/
+- MCP TypeScript SDK protocol versions: https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions
+- MCP 2026 migration guide: https://ts.sdk.modelcontextprotocol.io/v2/migration/support-2026-07-28
 
 ### Timing and runtime architecture
 - Fix Your Timestep: https://gafferongames.com/post/fix_your_timestep/

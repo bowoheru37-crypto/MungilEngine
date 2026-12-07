@@ -6,7 +6,7 @@
 
 Use the lockfile-selected Node toolchain and install dependencies reproducibly.
 
-    npm ci
+    npm install --prefer-offline --no-package-lock --no-audit --no-fund
     npm test
     npm run lint
     npm run build

@@ -1,105 +1,135 @@
 # Roadmap and Live Repository Status
 
-**Verified:** 7 December 2026, 04:35 Asia/Jakarta  
+**Audit date:** 7 December 2026  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Main HEAD:** `3581f5dd6c8bbd7e5bf1aa6c8d4e452cd3c2386b`  
-**Open PRs:** 10 (including one stacked draft)  
-**Open issues:** 7 (excluding PRs)
+**Verified main snapshot before this documentation/MCP correction:** `0bb5aec80b004760805cd4a8c9687368eb4777fe`  
+**Open issues:** 7  
+**Main branch protection:** `protected=false` (observed; intentionally not modified)
 
-This is the single current status record. Implementation truth is the code, tests, exact-head CI and live GitHub metadata. Historical RUN reports are provenance only; do not copy old status counts forward.
+This is the single live status record. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
 
-## 1. Mainline already delivered
+## 1. Mainline delivered
 
-- **#139:** Game/Assets Library and Web Binary/WebAssembly inspection UI.
-- **#140:** bounded binary pattern search with strict hex parsing and linear-time KMP.
-- **#141:** fail-closed production API-token configuration, bounded request/rate/concurrency controls, inert imported HTML handling, bounded analysis inputs and validation-only WebAssembly module inspection.
-- **#142:** local project deletion and transactional selected-asset deletion.
+| PR | Mainline result |
+|---:|---|
+| #158 | Unified image-generation provider routing: Stable Diffusion/Forge, ComfyUI, Cloudflare FLUX.2, Stability AI and local-fast-raster. |
+| #159 | Studio Lab moved to the existing bounded Android bytecode VM; editor input respects the VM source limit. |
+| #161 | 43 procedural humanoid animation profiles, retargeting, playback controls, opt-in root-motion tracks and GLB export. |
 
-Main commit `3581f5d` is the merge of #141. The repository has separate Web/TypeScript, Android and Portable Core CI workflows. The prior exact-main Web/TypeScript and Android checks were reported successful; the latest main commit workflow evidence must be checked by SHA before each release decision. PR #144 has Android CI success on its current head; a matching Web CI run was not returned by the current PR-event query.
+Other established mainline capabilities include ZIP import validation, static GLB preview, MPAK7 assets, MNG1 v2 save codec, MBIN2, typed .mg frontend, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives and MCP tool schema validation.
 
-## 2. Active pull requests and disposition
+PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The original implementation work was ported onto current main before merge; no blanket branch deletion was performed.
 
-| PR | Branch / purpose | Current disposition |
-|---:|---|---|
-| #144 | `docs/audit-baseline-2026-12-07` — documentation baseline | Documentation-only; Android run succeeded, Web exact-head run not confirmed. Keep until checks are complete. |
-| #143 | `feat/meta-prompt-director-audio-visual` — Meta/Muse Wonder prompt director | 66 commits, 22 files, dirty against main, no PR-event CI run found. Do not merge until rebased, exact-head checks, API contract/security review and real provider/deployment verification. |
-| #138 | `fix/security-p0-mainline-guards` — security controls | Overlaps #141. Its diff includes rate/concurrency additions and a suspicious escaped Bearer regex; do not merge wholesale. Compare each unique change and resolve security findings first. |
-| #137 | `fix/cross-engine-project-iso-analyzer` — project/ISO analysis | Draft stacked on `feat/asset-workshop-zip-3d-preview`; keep both refs until retarget/rebase and exact-head validation. |
-| #131 | `feat/unified-generation-contract-v1` — canonical generation contract | Draft, dirty against main. Preserve as a candidate contract implementation; reconcile with existing GameSpecV2/GenerationContext and issues #113/#114 before adoption. |
-| #130 | `fix/p0-production-api-auth-fail-closed` — API authentication | Overlaps #141 and #138. Do not merge duplicate auth changes; compare for unique fixes and close only after issue/PR evidence is reconciled. |
-| #129 | `fix/prompt-unicode-codepoint-bounds` — Unicode prompt bounds | Web and Android runs succeeded on its current head, but it is behind/dirty relative to main. Verify main has equivalent behavior before merge or closure. |
-| #128 | `fix/audio-bytecode-input-bounds` — audio parser bounds | Web and Android runs succeeded on its current head; rebase and verify current code/test coverage before merge. |
-| #127 | `feat/vercel-backend-provider` — Vercel backend/provider adapter | 63 commits, dirty against main; overlaps #143 backend routes/provider configuration. Resolve one canonical backend owner; verify Vercel deployment and persistence constraints. |
-| #126 | `fix/backend-inflight-resource-guards` — pre-parse concurrency guards | Web and Android runs succeeded on its current head; compare with #141's mainline controls before deciding whether any unique code remains. |
+## 2. Pull-request status
 
-Do not close or delete a branch based only on a similar title. PR #137's base branch is an active dependency. A successful workflow on an old head is not evidence for a changed/rebased head.
+- The previous documentation snapshot PR #155 is stale against current main and is being superseded by this refreshed documentation.
+- This branch corrects MCP legacy protocol-version negotiation and refreshes README, technical contracts, research provenance and this roadmap.
+- No other open implementation PR was found at the audit snapshot.
+
+Do not merge an old-head PR solely because its earlier CI was green. The exact current head must pass Web, Android, CodeQL and Dependency Review. Vercel preview availability is tracked separately from source CI.
 
 ## 3. Active issues
 
-| Issue | Scope | Next action |
-|---:|---|---|
-| #134 | Cross-engine project and optical-media adapters | Track PR #137; validate format-specific bounds and read-only behavior. |
-| #123 | MCP schema, finite-number bounds and deterministic dispatch | Audit current `mcpRouter.ts` against every advertised schema; add missing conformance tests only. |
-| #121 | MCP 2026-07-28 protocol compatibility | Verify current Streamable HTTP, negotiation, lifecycle and legacy compatibility against official protocol requirements. |
-| #114 | Typed Mungil source language, AST, semantic checker and deterministic IR | Continue typed semantics, symbol/import resolution, IR validation, compiler diagnostics and fuzz/property tests. |
-| #113 | Canonical engine contracts and deterministic subsystem integration | Define one versioned owner per domain; add Web/Android/C99/WASM conformance fixtures and migration tests. |
-| #110 | Public backend exposure and abuse controls | Verify trusted edge identity, distributed quotas, WAF/DDoS policy, spend caps, trusted proxy/TLS and deployment smoke tests. |
-| #106 | Quality governance and feature maturity | Keep the feature matrix evidence-based; record device/browser gaps separately from CI. |
+| Issue | Current disposition |
+|---:|---|
+| #110 | P1 security blocker: Origin/Referer allow-list is being used as an API-token bypass; distributed quotas, spend ceilings and deployment controls remain. |
+| #106 | Quality governance: mainline CI is broad, but runtime collision/lifecycle/asset registry/WebAudio coverage and physical-device performance evidence remain incomplete. |
+| #113 | Canonical contracts: partial TS/C99/Kotlin contracts exist; no single cross-domain schema and full cross-target conformance set. |
+| #114 | Typed language/compiler: frontend, Typed IR, MBIN2 and bounded VM foundations exist; richer language semantics, fuzzing and duplicate Kotlin VM consolidation remain. |
+| #121 | MCP protocol: this change stops the legacy initialize path from claiming 2026-07-28; modern stateless discovery and full transport conformance remain unimplemented. |
+| #123 | MCP schemas: bounded validator and adversarial tests exist; nested schema/fuzz/property coverage remains. |
+| #134 | Asset/import: ZIP and GLB paths exist; animated arbitrary-GLB preview, registry memory behavior and cross-engine/ISO adapters remain. The exact Universal Animation Library archive is unavailable. |
 
-## 4. Ordered execution plan
+## 4. Security and backend protection
 
-### P0 — security and repository governance
+### DONE
+- API bearer comparison uses constant-time comparison.
+- Production token configuration is checked fail-closed for token-protected requests.
+- Request bodies, image output sizes, request concurrency and in-process rate stores are bounded.
+- ZIP/GLB parsing has explicit size, path and structural validation.
+- Provider credentials are held server-side, not in the browser bundle.
 
-1. Treat #141 as the current security baseline; do not reintroduce older duplicate middleware.
-2. Review CodeQL alerts against the exact current main SHA and remediate actual findings; never infer current alert status from an old PR description.
-3. Verify public deployment token enforcement and gateway identity without reading or exposing secret values.
-4. Add/verify distributed rate limits, identity-aware quotas, provider spend controls, WAF/DDoS mitigation, observability and deployment smoke tests.
-5. Preserve main branch protection settings exactly as they are; no protection mutation is part of this work.
-6. Retire only branches proven fully merged and unreferenced by open PR heads/bases, workflows, releases or recovery processes. Preserve all open PR dependencies and backup refs until separately approved.
+### PARTIAL / P1 BLOCKER
+- `requireBrowserOrApiToken` treats an allow-listed Origin or Referer as a path that can bypass the API token. Non-browser clients can forge both headers. CORS is not authentication or server-side access control.
+- Choose and implement real browser session/JWT identity with CSRF protection, or explicitly operate these endpoints as public APIs with edge bot controls, anonymous quotas, provider spend caps and abuse monitoring.
+- Current rate-limit stores are process-local; they do not coordinate across Vercel instances.
+- Production WAF/DDoS, trusted-proxy behavior, identity, alerting and production smoke tests are not verified.
+- Vercel main/PR contexts currently report `upgradeToPro=build-rate-limit`. This is a provider build-rate/plan limit, not a source-test failure. No live production deployment is claimed.
 
-### P1 — canonical contracts, compiler and VM
+### Governance
+- GitHub reports `main.protected=false`. This was left unchanged as explicitly requested.
+- Do not claim zero vulnerabilities based only on green CodeQL workflow jobs; the connected interface did not provide a reliable open-alert inventory.
 
-1. Audit existing contracts before introducing a new shared layer; one canonical owner per request, artifact, scene, asset, runtime and persistence boundary.
-2. Reconcile #131 with Issues #113/#114 and existing GameSpecV2/GenerationContext; no parallel contract hierarchy.
-3. Continue typed language frontend, AST/type checking, deterministic IR, assembler/MBIN2 encoding, verifier, bounded VM execution, traps/gas and reference-evaluator parity.
-4. Add differential, golden, fuzz and property tests for compiler, assembler, bytecode decoder/verifier and runtime.
-5. Verify MCP tool catalog/schema parity and modern transport compatibility for #121/#123.
+## 5. Canonical contracts, compiler and runtime
 
-### P2 — runtime and platform
+### DONE
+- TypeScript canonical contract module version 7.1.0 and MNG1 v2 codec.
+- MBIN2 v2 register-VM container, verifier and bounded execution.
+- Typed .mg frontend with bounded lexer/parser, semantic checks, Typed IR, deterministic optimization and reference evaluator.
+- Studio Lab now uses the bounded Kotlin legacy VM; input length is capped.
 
-1. Android low-memory behavior: allocation/GC, asset decode, lifecycle, storage, thermal state, ANR and sustained frame pacing.
-2. Browser/WebView: import/export round trips, GLB/media preview, context loss, resource disposal and deterministic rendering.
-3. Rendering/physics: GLES3/WebGL2 parity where supported, bounded scene/geometry, fixed-step simulation, collision and deterministic replay.
-4. Audio: bounded parsing first, then streaming/ring-buffer mixer, sample clock, focus/route changes, cancellation, underrun and memory tests.
-5. AI: provider-neutral routing, server-side credentials, bounded inference/cancellation/cost, deterministic local fallback and artifact verification.
-6. Memory: bounded ownership, eviction, lifecycle cleanup and soak tests; distinguish application memory from model/provider state.
+### PARTIAL
+- Canonical TS/C99/Kotlin domain contracts are still distributed. Full Project/GameSpec/Scene/Entity/Transform/Simulation/Asset/Audio/AI/Save conformance fixtures remain.
+- .mg currently supports `i32`, `q8`, `bool`, `void`; imports, structs, enums, vector types, richer module semantics and a .mg-to-WASM backend are not complete.
+- A second Kotlin Bytecode VM implementation remains for compatibility; the Studio Lab UI no longer calls the unbounded implementation.
+- MCP tool schema parity is stronger, but modern 2026 stateless discovery and complete Streamable HTTP behavior are not implemented.
+- The portable C99 core is independently built; it is not the Android app runtime.
 
-### P3 — repository quality and release
+## 6. Assets, ZIP and memory
 
-1. Keep seven canonical documentation categories: architecture, features/assets, technical contracts, development/quality, roadmap/status, research/provenance and repository maintenance.
-2. Update those files in place; do not create another status snapshot or duplicate roadmap.
-3. Consolidate issue/bug tracking by linking work to the canonical PR/issue rather than copying descriptions into new documents.
-4. Run exact-head Web, Android and Portable Core tests, static/security scans, dependency review and production build.
-5. Run browser/WebView and physical-device acceptance separately; publish measurements, device/build details and residual risks.
+- ZIP importer limits: 48 MiB archive, 256 entries, 24 MiB per entry, 64 MiB expanded total and 120:1 compression ratio.
+- GLB preflight and static Three.js preview are implemented. Humanoid Generator adds 43 procedural action profiles, retargeting, playback and GLB export.
+- Root-motion tracks are opt-in; gameplay runtime root-delta consumption is not claimed.
+- `AssetRegistry.listRegisteredAssets()` currently uses IndexedDB `getAll()` and returns every binary payload. With a 256 MiB persistent quota this can exceed low-end browser/WebView memory budgets. Metadata-only listing, on-demand byte reads, batch validation and dedicated tests are required.
+- Two accessible generic Library archives were extracted and audited: `Compressedfile.zip` (1,868 entries) and `Compressedfile(1).zip` (7,036 entries; Godot 4.8.0-rc). Both passed CRC and path/symlink/encryption/duplicate checks. They are not the Universal Animation Library.
+- The available GLTF fixture preview is a flat 4-vertex, 2-triangle plane with a 2×2 texture and zero animation clips. It is not a humanoid or animation asset.
+- The exact `Universal Animation Library[Standard].zip` bytes were not available in the current attachments or Library search. No fresh extraction or clip inventory for that specific archive is claimed.
 
-## 5. Acceptance checklist
+## 7. Testing and performance
 
-- [x] **DONE** — PRs #139–#142 merged; corresponding Library, binary-inspection, backend-hardening and deletion functionality exists on main.
-- [x] **DONE** — documentation index and seven category documents exist.
-- [x] **DONE** — mainline fail-closed token policy and bounded request protections merged in #141.
-- [ ] **PARTIAL** — security: distributed quotas, edge identity, WAF/DDoS, provider spend controls and live deployment verification remain.
-- [ ] **IN PROGRESS** — PR reconciliation: 10 open PRs inspected; overlaps and stacked dependencies identified; no unsafe blanket merge/closure.
-- [ ] **IN PROGRESS** — canonical contracts, typed compiler/IR/VM and MCP parity: existing partial implementations identified; cross-platform conformance remains.
-- [ ] **NEEDS VERIFICATION** — exact-head CI for all current PR heads, current CodeQL/dependency alerts, browser/WebView and physical Android acceptance.
-- [ ] **BLOCKED** — direct branch deletion is not available through the connected GitHub actions in this session; do not claim branches were deleted. Use the repository's guarded pruning script through authenticated GitHub CLI/Actions after a fresh ancestry and open-PR reference check.
-- [ ] **BLOCKED** — live Meta/Vercel provider inference cannot be certified until a valid server-side key and a current deployable preview are available; never substitute a fabricated key.
+### Verified
+- PR #158 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
+- PR #159 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
+- PR #161 exact-head Web Node 22/24, TypeScript/build, Android JVM, debug/release APK, GLES3 API 36 instrumentation, CodeQL and Dependency Review passed before merge.
+- Mainline post-merge Web/Android CI completed successfully on the PR #159 merge commit.
 
-## 6. Non-claims / residual risks
+### NEEDS VERIFICATION
+- Portable Core workflow is path-filtered to `portable-core/**` and was not triggered by these PRs. The connected GitHub actions interface did not expose workflow dispatch.
+- Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `runtime/assetRegistry.ts`, `modules/physics.ts` and the main WebAudio runtime path.
+- Android emulator CI is not a physical low-end device benchmark.
+- WebGL2/GLES3 parity, context-loss soak, long-session memory, audio underrun, ANR/thermal behavior and p50/p95/p99 frame-time measurements remain.
+- Vercel deployment is blocked by build-rate limits; preview-based acceptance and production smoke testing remain.
 
-- Process-local rate limiting is not distributed abuse prevention.
-- A green emulator job is not a physical low-end Android performance result.
-- Android GLES3 primitive rendering is not full WebGL2/GLES parity or complete PBR/glTF support.
-- Portable C99/WASM is not yet the Android app's runtime.
-- Typed .mg/MBIN2 foundations do not imply native machine-code/JIT or full language completion.
-- A prompt package is not a generated playable game, image, animation or audio asset.
-- No absolute zero-crash, zero-OOM, zero-latency or zero-vulnerability guarantee is claimed.
+## 8. Stage checklist
+
+- [x] **DONE** — PR #158 image provider integration merged.
+- [x] **DONE** — PR #159 bounded Studio Lab VM path merged.
+- [x] **DONE** — PR #161 procedural humanoid animation library merged.
+- [x] **DONE** — Two accessible generic ZIP archives extracted, CRC/path checks and SHA-256 comparison completed; GLTF fixture converted to GLB and round-trip checked.
+- [x] **DONE** — Active issue tracker annotated with current source-level findings and dependencies.
+- [ ] **PARTIAL** — Backend security: real identity/public abuse-control decision, distributed quotas, provider budgets and deployment controls remain.
+- [ ] **PARTIAL** — Canonical contracts, typed language, MCP schema coverage and cross-target parity.
+- [ ] **IN PROGRESS** — MCP legacy version negotiation correction and documentation refresh in this branch.
+- [ ] **BLOCKED** — Exact Universal Animation Library archive is unavailable; re-upload the exact source before claiming it has been processed.
+- [ ] **BLOCKED** — Vercel build-rate limit prevents current preview/production verification.
+- [ ] **NEEDS VERIFICATION** — Current Portable Core workflow, physical-device benchmarks, long-session memory/audio/physics and production smoke tests.
+
+## 9. Acceptance order
+
+1. Resolve backend identity/public-abuse-control design before exposing paid image-generation routes publicly.
+2. Fix AssetRegistry metadata/blob separation and validate registry inputs at the storage boundary.
+3. Run Portable Core GCC/Clang sanitizers, fuzz targets and WASM build on a current main baseline.
+4. Finish MCP legacy/modern version separation; implement `server/discover` only as a distinct modern transport, with official fixtures.
+5. Unify canonical contracts through one schema owner and cross-target golden fixtures.
+6. Expand compiler/module semantics and property/fuzz testing without adding a second VM.
+7. Add collision/lifecycle/asset/audio memory tests and target-device performance evidence.
+8. Re-run deployment and security smoke tests after Vercel quota and backend identity blockers are resolved.
+
+## 10. Non-claims
+
+- Green CI is not proof of production deployment, zero vulnerabilities or physical-device performance.
+- CORS/Origin is not authentication.
+- A 256 MiB IndexedDB quota is not a safe in-memory budget.
+- Typed .mg/MBIN2 is not native machine-code/JIT or a full WASM compiler.
+- Procedural animation preview is not proof of root-motion consumption by gameplay runtime.
+- The generic Godot source archives are not the missing Universal Animation Library.
