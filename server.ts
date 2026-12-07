@@ -727,7 +727,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           variationSalt: salt,
           generationContext: context,
         }, prompt);
-        const imagePrompt = synthesized.descriptivePrompt.replace(/\\s+\\|\\s+Target: Itel A70 Forward-Mobile.*$/, '');
+        const imagePrompt = synthesized.descriptivePrompt.replace(/\s+\|\s+Target: Itel A70 Forward-Mobile.*$/, '');
         const generated = await generateImageWithProvider({
           provider,
           prompt: imagePrompt,
