@@ -18,6 +18,14 @@ delete process.env.META_API_KEY;
 delete process.env.MODEL_API_KEY;
 delete process.env.mungil_production_meta;
 delete process.env.MUNGIL_API_TOKEN;
+delete process.env.STABILITY_API_KEY;
+delete process.env.STABLE_DIFFUSION_WEBUI_URL;
+delete process.env.STABLE_DIFFUSION_WEBUI_USERNAME;
+delete process.env.STABLE_DIFFUSION_WEBUI_PASSWORD;
+delete process.env.COMFYUI_BASE_URL;
+delete process.env.COMFYUI_WORKFLOW_JSON;
+delete process.env.COMFYUI_NODE_MAP_JSON;
+delete process.env.CLOUDFLARE_IMAGE_MODEL;
 
 const { createApp } = await import('../../server');
 const app = await createApp({ serveFrontend: false });
@@ -200,4 +208,43 @@ test('MCP remains server-token protected even from an allowed browser origin', a
     body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
   });
   assert.equal(response.status, 503);
+});
+
+
+test('image generation API keeps the procedural renderer explicit and returns cached image provenance', async () => {
+  const response = await fetch(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: 'local-fast-raster',
+      prompt: 'A moonlit bronze fox guardian',
+      seed: 42,
+      variationSalt: 101,
+      size: 64,
+      generationContext: { ColorMood: 'Moonlit teal and bronze' },
+    }),
+  });
+  assert.equal(response.status, 201);
+  const body = await response.json() as {
+    provider?: string; dataUrl?: string; mpak7Key?: string;
+    variationSalt?: number; seed?: number; variantSignature?: string;
+  };
+  assert.equal(body.provider, 'local-fast-raster');
+  assert.match(body.dataUrl ?? '', /^data:image\\/(png|svg\\+xml);base64,/);
+  assert.match(body.mpak7Key ?? '', /^forge\\//);
+  assert.equal(body.variationSalt, 101);
+  assert.ok(body.seed !== undefined);
+  assert.ok(body.variantSignature);
+});
+
+test('auto image generation never fabricates an AI result when no image model is configured', async () => {
+  const response = await fetch(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: 'auto', prompt: 'A bronze fox guardian', seed: 42, variationSalt: 102 }),
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json() as { code?: string; requestedProvider?: string };
+  assert.equal(body.code, 'IMAGE_PROVIDER_FAILED');
+  assert.equal(body.requestedProvider, 'auto');
 });
