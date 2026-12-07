@@ -23,6 +23,7 @@ import {
   validateMcpProtocolHeader,
 } from '../engine/mcpHttpSecurity';
 import { MCP_TOOL_CATALOG } from '../engine/mcpRouter';
+import { SCENE3D_MAX_NODES } from '../engine/runtime/math3d';
 import { decodeMidiMpak7ToWav } from '../engine/optimizedAssetRuntime';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
 import { importExternalEngineProjectBytes } from '../engine/projectImporters';
@@ -73,13 +74,14 @@ test('shared conformance_v1.json remains the single fixture for TypeScript canon
 
   assert.equal(fixture.schemaVersion, '1.0.0');
   assert.equal(fixture.engineContractVersion, CANONICAL_CONTRACT_VERSION);
+  assert.equal(fixture.mobileBudget.targetDevice, CANONICAL_MOBILE_BUDGETS.targetDevice);
   assert.equal(fixture.mobileBudget.fixedStepHz, CANONICAL_FIXED_STEP_HZ);
   assert.equal(fixture.mobileBudget.maxSubsteps, CANONICAL_MAX_SUBSTEPS);
   assert.equal(fixture.mobileBudget.maxDrawCalls, CANONICAL_MOBILE_BUDGETS.maxDrawCalls);
   assert.equal(fixture.mobileBudget.maxTrianglesPerFrame, CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame);
   assert.equal(fixture.mobileBudget.maxManagedHeapMb, CANONICAL_MOBILE_BUDGETS.maxManagedHeapMb);
   assert.equal(fixture.mobileBudget.maxPortableEntities, CANONICAL_MOBILE_BUDGETS.maxPortableEntities);
-  assert.equal(fixture.mobileBudget.maxScene3dNodes, CANONICAL_MOBILE_BUDGETS.maxScene3dNodes);
+  assert.equal(fixture.mobileBudget.maxScene3dNodes, SCENE3D_MAX_NODES);
   assert.equal(fixture.portableSaveMng1V2.version, 2);
   assert.equal(fixture.portableSaveMng1V2.headerBytes, 20);
   assert.equal(fixture.portableSaveMng1V2.recordBytes, C99_SAVE_RECORD_BYTES);
