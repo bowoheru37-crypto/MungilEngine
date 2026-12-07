@@ -210,7 +210,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           : 'No server-side text provider configured. Enter a provider API key below to test it for this session.');
       })
       .catch((error: unknown) => {
-        if (active) setTextProviderRegistryStatus(error instanceof Error ? error.message : 'Text AI provider registry unavailable.');
+        if (active) setTextProviderRegistryStatus(error instanceof Error ? error.message : 'Penyedia AI teks registry unavailable.');
       });
     return () => { active = false; };
   }, []);
@@ -527,7 +527,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           </button>
           <label className="min-h-[44px] px-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] text-slate-300 flex items-center gap-2">
             Seed
-            <input aria-label="Generation seed" type="number" value={seed} onChange={(e) => setSeed(Number.isFinite(e.target.valueAsNumber) ? (e.target.valueAsNumber >>> 0) : 0)} className="w-24 bg-transparent text-white outline-none tabular-nums" />
+            <input aria-label="Angka variasi" type="number" value={seed} onChange={(e) => setSeed(Number.isFinite(e.target.valueAsNumber) ? (e.target.valueAsNumber >>> 0) : 0)} className="w-24 bg-transparent text-white outline-none tabular-nums" />
           </label>
           <button
             type="button"
@@ -747,7 +747,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                   </div>
                 </details>
                 <details className="rounded-lg bg-slate-900/70 p-2.5">
-                  <summary className="cursor-pointer text-xs font-semibold text-slate-200">Technical optimization and production QA</summary>
+                  <summary className="cursor-pointer text-xs font-semibold text-slate-200">Optimasi teknis dan pemeriksaan kualitas</summary>
                   <ul className="list-disc pl-4 mt-2 space-y-1 text-[11px] text-slate-300">
                     {directorResult.technicalOptimization.map((item, index) => <li key={index}>{item}</li>)}
                     {directorResult.productionChecklist.map((item, index) => <li key={'qa-' + index}>{item}</li>)}
@@ -768,7 +768,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
 
           {/* Tampilan game */}
           <div>
-            <div className="text-xs font-semibold text-slate-300 mb-1.5">Dimension Mode</div>
+            <div className="text-xs font-semibold text-slate-300 mb-1.5">Tampilan game</div>
             <div className="flex gap-2">
               {(['2D', '2.5D', '3D'] as const).map((dim) => (
                 <button
@@ -793,7 +793,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           {/* Camera Perspective & Art Style */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">CameraPerspective</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Sudut kamera</label>
               <select
                 value={context.CameraPerspective}
                 onChange={(e) => setContext((c) => ({ ...c, CameraPerspective: e.target.value as CameraPerspective }))}
@@ -807,7 +807,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">ArtStyle</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Gaya gambar</label>
               <select
                 value={context.ArtStyle}
                 onChange={(e) => setContext((c) => ({ ...c, ArtStyle: e.target.value as ArtStyle }))}
@@ -825,7 +825,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           {/* SkillMovement & BehavioralStyle */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">SkillMovement</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Gerakan</label>
               <select
                 value={context.SkillMovement}
                 onChange={(e) => setContext((c) => ({ ...c, SkillMovement: e.target.value as SkillMovement }))}
@@ -839,7 +839,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">BehavioralStyle</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Perilaku</label>
               <select
                 value={context.BehavioralStyle}
                 onChange={(e) => setContext((c) => ({ ...c, BehavioralStyle: e.target.value as BehavioralStyle }))}
@@ -857,7 +857,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           {/* DressStyle & HairStyle */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">DressStyle</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Pakaian</label>
               <select
                 value={context.DressStyle}
                 onChange={(e) => setContext((c) => ({ ...c, DressStyle: e.target.value }))}
@@ -871,7 +871,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">HairStyle</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Gaya rambut</label>
               <select
                 value={context.HairStyle}
                 onChange={(e) => setContext((c) => ({ ...c, HairStyle: e.target.value }))}
@@ -1019,7 +1019,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               onClick={() => setContext((current) => applyConceptDraftToGenerationContext(current, conceptDraft))}
               className="min-h-[36px] rounded-lg border border-cyan-700 px-3 text-xs font-semibold text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Apply explicit settings to Generator Studio
+              Terapkan pengaturan ke pembuat game
             </button>
             {conceptDraft.warnings.length > 0 && (
               <ul className="list-disc pl-4 text-[11px] text-amber-300">{conceptDraft.warnings.map((item) => <li key={item}>{item}</li>)}</ul>
