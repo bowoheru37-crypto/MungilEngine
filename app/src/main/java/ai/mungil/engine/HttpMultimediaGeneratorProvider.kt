@@ -228,7 +228,7 @@ class HttpMultimediaGeneratorProvider(
             (uri.path.isNullOrEmpty() || uri.path == "/")) {
             "Gateway URL must be an origin without credentials, path, query, or fragment."
         }
-        require(scheme == "https" || (scheme == "http" && host in LOCAL_HTTP_HOSTS)) {
+        require(scheme == "https" || (scheme == "http" && host != null && isApprovedLocalHost(host))) {
             "Use HTTPS for remote gateways; HTTP is restricted to approved local development hosts."
         }
         return uri
