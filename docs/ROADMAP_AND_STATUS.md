@@ -1,9 +1,9 @@
 # Roadmap and Live Repository Status
 
-**Audit date:** 7 December 2026, 19:34 WIB (Asia/Jakarta)  
+**Audit date:** 7 December 2026, post-merge update (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified source merge:** `784ea5842a57e72cf7c67da99113b501a88d8004`  
-**Open PRs:** 2 (#164 draft Base44 gateway; #171 draft proxy hardening)  
+**Verified source merge:** `7517892c8d4e6d471925da848b70e34923ed0dfc`  
+**Open PRs:** 1 (#164 draft Base44 gateway; PR #171 merged)  
 **Open issues:** 7  
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
@@ -20,6 +20,7 @@ This is the single live status record. Code, exact-head CI, repository metadata 
 | #163 | AssetRegistry metadata-only cursor listing, on-demand blob reads, cursor quota accounting, input validation, low-memory ZIP limits and focused IndexedDB tests. |
 | #168 | Session-scoped text/image AI provider integration, prompt-director schema/playbook improvements, variation propagation and provider-isolation tests. |
 | #169 | Retired six unreferenced Android duplicate files, moved unique palette-mapping regression coverage into the canonical package, fixed branch-pruning ref handling, excluded symbolic origin/HEAD and added a guarded manual cleanup workflow. |
+| #171 | Corrected Express client-IP resolution behind the verified Vercel edge hop, added bounded proxy-hop configuration and per-IP rate-limit regressions. Merged at `7517892c8d4e6d471925da848b70e34923ed0dfc`; does not add user authentication or global distributed quotas. |
 
 Other established mainline capabilities include ZIP import validation, static GLB preview, MPAK7 assets, MNG1 v2 save codec, MBIN2, typed .mg frontend, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives and MCP tool schema validation.
 
@@ -27,7 +28,7 @@ PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The orig
 
 ## 2. Pull-request status
 
-- PR #171 is an open draft hardening PR. It adds Vercel-specific one-hop Express proxy trust, a bounded override, per-IP rate-limit regressions and documentation. Candidate code SHA `f5761de72c3a609ba0fcaa9981bb93c8cc99c4b4` passed Web Node 22/24 (329 tests each), type-check, production build, security/static scans, Android JVM/debug/release/R8/GLES3 API 36, all four CodeQL analyzers and Dependency Review. It is not evidence of user authentication or globally shared rate limiting; preview deployment status is blocked by the Vercel daily build quota.
+- PR #171 is merged into `main` at `7517892c8d4e6d471925da848b70e34923ed0dfc`. It configures Express to trust exactly one Vercel edge hop by default, validates explicit proxy-hop overrides and includes per-IP rate-limit regressions. The complete PR source candidate test matrix passed; the post-merge `main` run has passed Node 22/24, Android JVM/build, Dependency Review and CodeQL C++/Actions/JavaScript-TypeScript, while API 36 GLES3 instrumentation and CodeQL Java/Kotlin remain in progress at this update. This is not user authentication or globally shared rate limiting.
 
 - PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162, #163, #168 and #169 are merged. PR #168 merged at `92124521d9e2aaca399c07344c685fe706119747`; PR #169 merged at `784ea5842a57e72cf7c67da99113b501a88d8004` after exact-head Web Node 22/24 (315 tests each), type-check, production build, custom security/static scans, Android JVM/debug/release, R8 mapping, GLES3 API 36 instrumentation, Dependency Review and four zero-result CodeQL SARIF summaries.
 - PR #164 is a draft Base44 server-to-server gateway. Its head predates later mainline changes and must be synchronized and revalidated. It has not been live-tested with an official Base44 credential, and the PAT/authentication contract plus per-user/project authorization remain unverified. Do not merge it as production-ready.
@@ -40,7 +41,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 
 | Issue | Current disposition |
 |---:|---|
-| #110 | P1 security blocker: Origin/Referer allow-list is still an API-token bypass. PR #164 adds a separate token-gated server-to-server Base44 route but does not fix browser-route auth; per-user identity, distributed quotas and spend ceilings remain. |
+| #110 | P1 security blocker: PR #171 now fixes Vercel client-IP derivation for per-process rate limiting, but the allow-listed browser Origin path is still not user authentication. PR #164 adds a separate token-gated Base44 gateway; per-user identity, distributed quotas, spend ceilings and production abuse controls remain. |
 | #106 | Quality governance: AssetRegistry metadata/on-demand tests and a new bounded Android Runtime Diagnostics layer are present on PR #170; runtime collision/lifecycle/physics/WebAudio coverage, telemetry overhead comparison and physical-device performance evidence remain incomplete. |
 | #113 | Canonical contracts: partial TS/C99/Kotlin contracts exist; no single cross-domain schema and full cross-target conformance set. |
 | #114 | Typed language/compiler: frontend, Typed IR, MBIN2 and bounded VM foundations exist; richer language semantics, fuzzing and duplicate Kotlin VM consolidation remain. |
