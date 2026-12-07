@@ -17,9 +17,15 @@ const validPackage: PromptDirectorPackage = {
   gameplay: {
     genre: 'Action platformer',
     playerFantasy: 'A nimble guardian who restores light to abandoned shrines.',
+    playerGoal: 'Restore three shrine flames and reach the mountain summit.',
+    winLoseConditions: 'Win by lighting the summit shrine; fail if health reaches zero or the escort lantern is extinguished.',
     coreLoop: ['Explore a shrine path', 'Read enemy tells', 'Use a precise dash strike'],
     mechanics: ['Dash with a short recovery window', 'Light-based checkpoints', 'Readable boss telegraphs'],
+    controls: ['Keyboard: WASD move, Space jump, J dash strike', 'Touch: left virtual stick move, right action button dash strike'],
+    difficultyCurve: 'Introduce one enemy behavior at a time; add mixed enemy pairs after the second shrine.',
+    feedbackAndGameFeel: 'Use anticipation, clear hit-stop, directional impact flash and distinct audio confirmation without obscuring the player silhouette.',
     progression: 'Unlock one movement upgrade and one shrine ability per chapter.',
+    replayability: 'Optional shrine trials award alternate relic modifiers and encourage faster, cleaner runs.'
   },
   recommendedSettings: {
     dimensionMode: '2.5D',
