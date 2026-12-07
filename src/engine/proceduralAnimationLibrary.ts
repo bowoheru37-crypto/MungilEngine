@@ -111,8 +111,8 @@ interface PoseSample {
   root: [number, number, number];
 }
 
-function sampleProfile(profile: ProceduralAnimationProfile, t: number, phase: number, amp: number, rootMotion: boolean): PoseSample {
-  if (profile.name === 'A_TPose') return { rotations: new Map(), hipsY: 0.91, root: [0, 0, 0] };
+function sampleProfile(profile: ProceduralAnimationProfile, t: number, phase: number, amp: number, rootMotion: boolean, hipsBaseY: number): PoseSample {
+  if (profile.name === 'A_TPose') return { rotations: new Map([['Root', [0, 0, 0]]]), hipsY: hipsBaseY, root: [0, 0, 0] };
   const p = profile.side ?? 1;
   const wave = Math.sin(TAU * t + phase);
   const halfWave = Math.max(0, Math.sin(TAU * t + phase));
@@ -120,7 +120,7 @@ function sampleProfile(profile: ProceduralAnimationProfile, t: number, phase: nu
   const strike = pulse(0.18, 0.34, 0.52, 0.76, t);
   const rotations = new Map<string, [number, number, number]>();
   const put = (bone: string, x = 0, y = 0, z = 0) => rotations.set(bone, [x * amp, y * amp, z * amp]);
-  let hipsY = 0.91;
+  let hipsY = hipsBaseY;
   let root: [number, number, number] = [0, 0, 0];
   const stride = (profile.stride ?? 0.4) * amp;
 
@@ -317,7 +317,8 @@ export function createUniversalAnimationLibrary(
     const times = Array.from({ length: frameCount + 1 }, (_, index) => profile.duration * index / frameCount);
     const phase = stableUnit(seed, profile.name) * 0.08;
     const amp = 0.985 + stableUnit(seed ^ 0x6d2b79f5, profile.name) * 0.03;
-    const samples = times.map((time) => sampleProfile(profile, time / profile.duration, phase, amp, rootMotion));
+    const hipsBaseY = bones.get('Hips')?.position.y ?? 0.91;
+    const samples = times.map((time) => sampleProfile(profile, time / profile.duration, phase, amp, rootMotion, hipsBaseY));
     const tracks: THREE.KeyframeTrack[] = [];
     const targetBones = new Set<string>();
     for (const sample of samples) for (const name of sample.rotations.keys()) targetBones.add(name);
@@ -326,7 +327,7 @@ export function createUniversalAnimationLibrary(
       const values = samples.map((sample) => sample.rotations.get(name) ?? [0, 0, 0] as [number, number, number]);
       tracks.push(makeRotationTrack(name, times, values));
     }
-    if (samples.some((sample) => Math.abs(sample.hipsY - 0.91) > 1e-6) && bones.has('Hips')) {
+    if (samples.some((sample) => Math.abs(sample.hipsY - hipsBaseY) > 1e-6) && bones.has('Hips')) {
       tracks.push(makePositionTrack('Hips', times, samples.map((sample) => [0, sample.hipsY, 0] as const)));
     }
     if (rootMotion && profile.rootDelta && bones.has('Root')) {

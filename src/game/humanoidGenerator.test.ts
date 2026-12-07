@@ -273,6 +273,15 @@ test('adds a deterministic 43-clip universal library with opt-in root motion tra
     withRootMotion.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').map((clip) => clip.name),
     inPlace.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').map((clip) => clip.name)
   );
+  const chibi = generateHumanoidAsset({ prompt: 'Chibi baseline test', seed: 42, qualityTier: 'mobile', bodyType: 'chibi' });
+  const chibiIdle = chibi.animations.find((clip) => clip.name === 'Idle_Loop');
+  const chibiHipsTrack = chibiIdle?.tracks.find((track) => track.name === 'Hips.position');
+  assert.ok(chibiHipsTrack);
+  const chibiRestY = chibi.bones.get('Hips')!.position.y;
+  for (let index = 1; index < chibiHipsTrack!.values.length; index += 3) {
+    assert.ok(Math.abs(chibiHipsTrack!.values[index]! - chibiRestY) < 0.013);
+  }
+  chibi.dispose();
   inPlace.dispose();
   withRootMotion.dispose();
 });
