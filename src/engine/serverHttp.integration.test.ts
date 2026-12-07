@@ -112,7 +112,7 @@ test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge 
     evidence?: Array<{ id: string; title: string; sourceUrl?: string }>;
   };
   assert.equal(body.provider, 'local-qolbu-knowledge');
-  assert.ok(body.answer?.length);
+  assert.match(body.answer ?? '', /MPAK7 binary asset pipeline|MPAK7 integrity and format limits/);
   assert.ok(body.evidence?.some((entry) => entry.id === 'qolbu-l1-mpak7' || entry.id === 'qolbu-mpak7-integrity'));
   assert.ok(body.evidence?.every((entry) => entry.sourceUrl?.startsWith('https://github.com/')));
 });
