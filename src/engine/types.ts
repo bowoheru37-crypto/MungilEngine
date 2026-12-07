@@ -1,4 +1,4 @@
-import type { GameSpecV2 } from './gameSpecV2';
+import type { GameSpecV2 } from './gameSpecV2.js';
 
 export type ArtStyleId =
   | 'pixel'
@@ -211,7 +211,7 @@ export interface GameBlueprint {
   gameSpecV2?: GameSpecV2;
   fusedEngines?: string[];
   generationContext?: GenerationContext;
-  conceptDiversification?: import('./conceptDiversifier').ConceptDiversificationPackage;
+  conceptDiversification?: import('./conceptDiversifier.js').ConceptDiversificationPackage;
 }
 
 export interface MultiAgentRunResult {
