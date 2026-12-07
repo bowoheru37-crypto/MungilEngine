@@ -780,7 +780,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         return;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'IMAGE_GENERATION_FAILED';
-        res.status(message.includes('NOT_CONFIGURED') || message.includes('NO_IMAGE_PROVIDER_SUCCEEDED') ? 503 : 502).json({
+        res.status(message.includes('NOT_CONFIGURED') || message.includes('NO_IMAGE_PROVIDER_SUCCEEDED') || message.includes('IMAGE_PROVIDER_UNSUPPORTED') ? 503 : 502).json({
           error: message.slice(0, 1_200),
           code: 'IMAGE_PROVIDER_FAILED',
           requestedProvider: provider,
