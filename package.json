@@ -27,8 +27,7 @@
     "vite": "^8.3.0",
     "wabt": "1.0.39",
     "express-rate-limit": "8.7.5",
-    "@lmstudio/sdk": "^2.1.0",
-    "zod": "^3.25.76"
+    "@lmstudio/sdk": "^2.1.0"
   },
   "devDependencies": {
     "gltf-validator": "2.0.0-dev.3.10",

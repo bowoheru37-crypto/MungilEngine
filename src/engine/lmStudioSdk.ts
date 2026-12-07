@@ -391,13 +391,13 @@ export async function runLmStudioReadOnlyAgent(
   prompt: string,
 ): Promise<unknown> {
   if (!prompt.trim() || prompt.length > 16_000) throw new Error('Agent prompt must be 1-16000 characters.');
-  const [{ tool }, { z }] = await Promise.all([import('@lmstudio/sdk'), import('zod')]);
+  const { rawFunctionTool } = await import('@lmstudio/sdk');
   const { analyzeConceptPrompt } = await import('./conceptIntelligence.js');
   const tools = [
-    tool({
+    rawFunctionTool({
       name: 'inspect_mungil_runtime_constraints',
       description: 'Read the documented entry-level Android target budgets and platform constraints for MungilEngine.',
-      parameters: {},
+      parametersJsonSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
       implementation: () => JSON.stringify({
         platform: 'Android-first with web preview',
         targetFrameRate: 30,
@@ -408,11 +408,20 @@ export async function runLmStudioReadOnlyAgent(
         note: 'These are design targets, not measured device benchmarks.',
       }),
     }),
-    tool({
+    rawFunctionTool({
       name: 'analyze_game_prompt',
       description: 'Run MungilEngine deterministic local concept analysis for a game prompt.',
-      parameters: { prompt: z.string().min(1).max(4000) },
-      implementation: ({ prompt: gamePrompt }) => {
+      parametersJsonSchema: {
+        type: 'object',
+        properties: { prompt: { type: 'string', minLength: 1, maxLength: 4000 } },
+        required: ['prompt'],
+        additionalProperties: false,
+      },
+      implementation: (params) => {
+        const gamePrompt = params.prompt;
+        if (typeof gamePrompt !== 'string' || gamePrompt.length < 1 || gamePrompt.length > 4000) {
+          return JSON.stringify({ error: 'prompt must be 1-4000 characters.' });
+        }
         const result = analyzeConceptPrompt(gamePrompt);
         return JSON.stringify({
           intent: result.intent,

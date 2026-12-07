@@ -33,7 +33,7 @@ The browser adapter in `src/engine/lmStudioSdk.ts` provides bounded wrappers for
 - Text embeddings with vector validation.
 - Unload loaded LLM models.
 - Image input for vision-capable models.
-- Read-only agent tool calling. The tools expose deterministic prompt analysis and published MungilEngine target constraints only; they cannot run shell commands, write files, export assets or mutate projects.
+- Read-only agent tool calling through the SDK's JSON-Schema raw tool interface. The tools expose deterministic prompt analysis and published MungilEngine target constraints only; they cannot run shell commands, write files, export assets or mutate projects.
 
 Model loading is on demand via the SDK model handle. Model capabilities depend on the selected downloaded model; a listed model is not proof that every modality or tool is supported.
 
@@ -69,3 +69,7 @@ Run `npm test`, `npm run lint`, and `npm run build`. The unit tests cover endpoi
 - [Agent tool calling](https://lmstudio.ai/docs/typescript/agent/act)
 - [LM Studio server settings](https://lmstudio.ai/docs/developer/core/server/settings)
 - [LM Studio server start / CORS](https://lmstudio.ai/docs/cli/serve/server-start)
+
+## Upstream dependency security note
+
+The current official `@lmstudio/sdk@2.1.0` manifest still declares a Zod 3 dependency (`^3.22.4`). GitHub advisory [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) marks Zod releases below 4.6.6 as affected and publishes 4.6.6 as the first patched release. MungilEngine does not add a separate direct Zod 3 dependency and uses the SDK raw JSON-Schema tool API instead of importing Zod directly. This does **not** remove the SDK's transitive dependency. Keep the production security/release gate closed until LM Studio publishes a compatible SDK with a patched dependency or a separately reviewed mitigation proves the transitive package is not reachable in this app's execution path. Do not suppress the advisory.

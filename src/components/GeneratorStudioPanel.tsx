@@ -432,7 +432,6 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       lmStudioClientRef.current = client;
       const probe = await sdk.probeLmStudioClient(client);
       const languageModels = probe.downloadedModels.filter((model) => model.type === 'llm');
-      lmStudioClientRef.current = client;
       setLmStudioModels(probe.downloadedModels);
       setLmStudioLoadedModels(probe.loadedLlmModels);
       setLmStudioModelId((current) => languageModels.some((model) => model.modelKey === current)
