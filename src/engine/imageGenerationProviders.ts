@@ -8,6 +8,11 @@
 import { createHash } from 'node:crypto';
 
 export type ImageProviderId = 'auto' | 'local-fast-raster' | 'stable-diffusion-webui' | 'comfyui' | 'cloudflare-workers-ai' | 'stability-ai';
+export interface ImageProviderRequestCredentials {
+  provider: 'cloudflare-workers-ai' | 'stability-ai';
+  apiKey: string;
+  accountId?: string;
+}
 export interface ImageGenerationOptions {
   provider?: ImageProviderId;
   prompt: string;
@@ -426,9 +431,28 @@ export async function generateImageWithProvider(
   options: ImageGenerationOptions,
   env: ImageProviderEnvironment = process.env,
   fetchImpl: typeof fetch = fetch,
+  requestCredentials?: ImageProviderRequestCredentials,
 ): Promise<ImageGenerationResult> {
   const input = buildNormalized(options);
   const requested = options.provider || 'auto';
+  if (requestCredentials) {
+    if (requestCredentials.provider !== requested) throw new Error('IMAGE_CREDENTIAL_PROVIDER_MISMATCH');
+    if (requestCredentials.apiKey.trim().length < 9 || requestCredentials.apiKey.length > 512 ||
+        requestCredentials.apiKey.includes(String.fromCharCode(13)) || requestCredentials.apiKey.includes(String.fromCharCode(10))) {
+      throw new Error('IMAGE_API_KEY_INVALID');
+    }
+    const scopedEnv: ImageProviderEnvironment = { ...env };
+    if (requestCredentials.provider === 'stability-ai') {
+      scopedEnv.STABILITY_API_KEY = requestCredentials.apiKey.trim();
+    } else {
+      if (!requestCredentials.accountId || !/^[A-Za-z0-9_-]{4,128}$/.test(requestCredentials.accountId.trim())) {
+        throw new Error('IMAGE_ACCOUNT_ID_REQUIRED');
+      }
+      scopedEnv.CLOUDFLARE_API_TOKEN = requestCredentials.apiKey.trim();
+      scopedEnv.CLOUDFLARE_ACCOUNT_ID = requestCredentials.accountId.trim();
+    }
+    env = scopedEnv;
+  }
   if (requested === 'local-fast-raster') throw new Error('LOCAL_FAST_RASTER_IS_HANDLED_BY_IMAGE_FORGE');
   const attempts: Array<{ id: Exclude<ImageProviderId, 'auto' | 'local-fast-raster'>; run: () => Promise<ImageGenerationResult> }> = [];
   if (requested === 'auto' || requested === 'stable-diffusion-webui') attempts.push({ id: 'stable-diffusion-webui', run: () => runStableDiffusionWebUi(input, env, fetchImpl) });
