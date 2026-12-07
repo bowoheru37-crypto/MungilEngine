@@ -396,18 +396,19 @@ async function runStability(input: ReturnType<typeof buildNormalized>, env: Imag
   if (!allowedRatios.has(input.aspectRatio)) throw new Error('STABILITY_ASPECT_RATIO_UNSUPPORTED');
   if (input.stylePreset && !allowedStyles.has(input.stylePreset)) throw new Error('STABILITY_STYLE_PRESET_UNSUPPORTED');
   if (!key) throw new Error('STABILITY_IMAGE_NOT_CONFIGURED');
+  const seed = Math.min(input.seed, 4_294_967_294);
   const form = new FormData();
   form.set('prompt', input.prompt);
   if (input.negativePrompt) form.set('negative_prompt', input.negativePrompt);
-  form.set('seed', String(input.seed));
+  form.set('seed', String(seed));
   form.set('aspect_ratio', input.aspectRatio);
   if (input.stylePreset) form.set('style_preset', input.stylePreset);
   form.set('output_format', 'png');
   const response = await fetchWithTimeout(fetchImpl, 'https://api.stability.ai/v2beta/stable-image/generate/core', {
     method: 'POST', headers: { Authorization: 'Bearer ' + key, Accept: 'image/*' }, body: form,
   });
-  return readImageResponse(response, 'stability-ai', 'stable-image-core', input.seed, input.salt, input.width, input.height,
-    { seed: input.seed, aspectRatio: input.aspectRatio, outputFormat: 'png', ...(input.stylePreset ? { stylePreset: input.stylePreset } : {}) },
+  return readImageResponse(response, 'stability-ai', 'stable-image-core', seed, input.salt, input.width, input.height,
+    { seed, aspectRatio: input.aspectRatio, outputFormat: 'png', ...(input.stylePreset ? { stylePreset: input.stylePreset } : {}) },
     ['width', 'height', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale', ...(input.model ? ['model'] : [])]);
 }
 
