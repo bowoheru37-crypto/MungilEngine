@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONSOLIDATED_ARCHIVE_KNOWLEDGE, createSeededAgentKnowledgeBase } from '../engine/knowledgeBase.js';
 import { QOLBU_LEARNING_LEVELS } from '../engine/qolbuCore.js';
+import { dispatchMcpToolCall } from '../engine/mcpRouter.js';
 
 test('Qolbu knowledge corpus covers all twelve declared architecture layers', () => {
   const ids = new Set(CONSOLIDATED_ARCHIVE_KNOWLEDGE.map((entry) => entry.id));
@@ -40,4 +41,14 @@ test('Qolbu learning path contains eight ordered levels with objectives', () => 
   assert.equal(QOLBU_LEARNING_LEVELS.length, 8);
   assert.deepEqual(QOLBU_LEARNING_LEVELS.map((level) => level.level), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.ok(QOLBU_LEARNING_LEVELS.every((level) => level.title.length > 0 && level.objective.length > 0));
+});
+
+test('existing MCP explain tool returns bounded source provenance for Qolbu topics', () => {
+  const result = dispatchMcpToolCall('mungil.explain_engine', { topic: 'MPAK7 payload checksum' }) as {
+    entries: Array<{ id: string; sourceUrl?: string }>;
+  };
+  assert.ok(result.entries.length > 0);
+  assert.ok(result.entries.some((entry) => entry.id === 'qolbu-l1-mpak7'));
+  assert.ok(result.entries.every((entry) => !entry.sourceUrl || entry.sourceUrl.startsWith('https://github.com/')));
+  assert.ok(result.entries.length <= 8);
 });
