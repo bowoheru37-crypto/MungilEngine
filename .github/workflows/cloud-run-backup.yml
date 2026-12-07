@@ -1,0 +1,244 @@
+name: Cloud Run Backup Deployment
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "src/**"
+      - "public/**"
+      - "server.ts"
+      - "index.html"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - ".github/workflows/cloud-run-backup.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "src/**"
+      - "public/**"
+      - "server.ts"
+      - "index.html"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - ".github/workflows/cloud-run-backup.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mungil-cloud-run-backup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  container-smoke:
+    name: Build and smoke-test Cloud Run image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build production container
+        run: docker build --pull --tag mungil-engine-backup:test .
+
+      - name: Start production container
+        run: |
+          docker run --detach --rm \
+            --name mungil-engine-backup-test \
+            --publish 8080:8080 \
+            --env NODE_ENV=production \
+            --env HOST=0.0.0.0 \
+            --env PORT=8080 \
+            mungil-engine-backup:test
+
+      - name: Verify HTTP health and frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/api/health > /tmp/mungil-health.json; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" -eq 1
+          grep -q '"ok":true' /tmp/mungil-health.json
+          curl --fail --silent http://127.0.0.1:8080/ | grep -qi '<html'
+
+      - name: Print container logs on failure
+        if: failure()
+        run: docker logs mungil-engine-backup-test || true
+
+      - name: Stop container
+        if: always()
+        run: docker stop mungil-engine-backup-test || true
+
+  deploy:
+    name: Deploy backup to Google Cloud Run
+    needs: container-smoke
+    if: >-
+      ${{ github.event_name != 'pull_request' &&
+          vars.GCP_PROJECT_ID != '' &&
+          vars.GCP_REGION != '' &&
+          vars.GCP_WIF_PROVIDER != '' &&
+          vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' &&
+          vars.GCP_RUNTIME_SERVICE_ACCOUNT != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
+    environment: cloud-run-backup
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'mungil-engine-backup' }}
+      AR_REPOSITORY: ${{ vars.GCP_ARTIFACT_REGISTRY_REPOSITORY || 'mungil-engine' }}
+      RUNTIME_SERVICE_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Authenticate to Google Cloud using Workload Identity Federation
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Validate required runtime secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud secrets describe mungil-api-token --project "$PROJECT_ID" >/dev/null
+          echo "Required Secret Manager secret mungil-api-token is available."
+
+      - name: Verify Artifact Registry repository and configure Docker
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud artifacts repositories describe "$AR_REPOSITORY" \
+            --location "$REGION" --project "$PROJECT_ID" >/dev/null
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+
+      - name: Build and push immutable image
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="$REGION-docker.pkg.dev/$PROJECT_ID/$AR_REPOSITORY/$SERVICE:$GITHUB_SHA"
+          docker build --pull --tag "$image" .
+          docker push "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy Cloud Run revision
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          set -euo pipefail
+          secrets="MUNGIL_API_TOKEN=mungil-api-token:latest"
+          # Optional provider credentials are mounted only when the corresponding
+          # Secret Manager secret exists. Grant the runtime service account
+          # Secret Manager Secret Accessor on every secret that is present.
+          while IFS='=' read -r env_name secret_name; do
+            if gcloud secrets describe "$secret_name" --project "$PROJECT_ID" >/dev/null 2>&1; then
+              secrets="$secrets,$env_name=$secret_name:latest"
+            fi
+          done <<'EOF'
+          GEMINI_API_KEY=gemini-api-key
+          GROQ_API_KEY=groq-api-key
+          OPENROUTER_API_KEY=openrouter-api-key
+          META_MODEL_API_KEY=meta-model-api-key
+          CLOUDFLARE_API_TOKEN=cloudflare-api-token
+          CLOUDFLARE_ACCOUNT_ID=cloudflare-account-id
+          STABILITY_API_KEY=stability-api-key
+          LM_STUDIO_API_TOKEN=lm-studio-api-token
+          EOF
+
+          gcloud run deploy "$SERVICE" \
+            --image "$IMAGE" \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --platform managed \
+            --allow-unauthenticated \
+            --port 8080 \
+            --cpu 1 \
+            --memory 1Gi \
+            --concurrency 40 \
+            --min 0 \
+            --max 5 \
+            --timeout 300 \
+            --service-account "$RUNTIME_SERVICE_ACCOUNT" \
+            --set-env-vars "NODE_ENV=production,HOST=0.0.0.0,PORT=8080,MUNGIL_TRUST_PROXY_HOPS=0" \
+            --set-secrets "$secrets" \
+            --quiet
+
+      - name: Bind exact Cloud Run origin and verify deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          service_url="$(gcloud run services describe "$SERVICE" \
+            --project "$PROJECT_ID" --region "$REGION" \
+            --format='value(status.url)')"
+          test -n "$service_url"
+          gcloud run services update "$SERVICE" \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --update-env-vars "BACKEND_ALLOWED_ORIGINS=$service_url,MCP_ALLOWED_ORIGINS=$service_url,PUBLIC_APP_ORIGIN=$service_url" \
+            --quiet
+
+          ready=0
+          for attempt in $(seq 1 24); do
+            if curl --fail --silent "$service_url/api/health" > /tmp/mungil-cloud-run-health.json; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          test "$ready" -eq 1
+          grep -q '"ok":true' /tmp/mungil-cloud-run-health.json
+          curl --fail --silent "$service_url/" | grep -qi '<html'
+          {
+            echo "### Cloud Run backup deployment"
+            echo "- Service: $SERVICE"
+            echo "- Region: $REGION"
+            echo "- Revision URL: $service_url"
+            echo "- Image: ${{ steps.image.outputs.image }}"
+            echo "- Health check: passed"
+            echo "- Frontend HTTP smoke test: passed"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deployment-not-configured:
+    name: Report missing Cloud Run configuration
+    if: >-
+      ${{ github.event_name != 'pull_request' &&
+          (vars.GCP_PROJECT_ID == '' ||
+           vars.GCP_REGION == '' ||
+           vars.GCP_WIF_PROVIDER == '' ||
+           vars.GCP_DEPLOY_SERVICE_ACCOUNT == '' ||
+           vars.GCP_RUNTIME_SERVICE_ACCOUNT == '') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain skipped deployment
+        run: |
+          {
+            echo "### Cloud Run deployment skipped"
+            echo "The container build/smoke test ran, but Google Cloud deployment variables are not configured."
+            echo "See docs/CLOUD_RUN_DISASTER_RECOVERY.md for the one-time Google Cloud and GitHub setup."
+            echo "This is not evidence that a live backup deployment exists."
+          } >> "$GITHUB_STEP_SUMMARY"
