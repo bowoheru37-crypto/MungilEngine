@@ -1,8 +1,9 @@
 # Roadmap and Live Repository Status
 
-**Audit date:** 7 December 2026, 16:40 WIB (Asia/Jakarta)  
+**Audit date:** 7 December 2026, 16:56 WIB (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified main snapshot:** `92124521d9e2aaca399c07344c685fe706119747`  
+**Verified source merge:** `784ea5842a57e72cf7c67da99113b501a88d8004`  
+**Open PRs:** 1 (#164, draft)  
 **Open issues:** 7  
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
@@ -18,6 +19,7 @@ This is the single live status record. Code, exact-head CI, repository metadata 
 | #162 | Corrected MCP legacy protocol negotiation to stop advertising 2026-07-28 on the initialize/session route; refreshed README, roadmap, technical contracts, research and development instructions. |
 | #163 | AssetRegistry metadata-only cursor listing, on-demand blob reads, cursor quota accounting, input validation, low-memory ZIP limits and focused IndexedDB tests. |
 | #168 | Session-scoped text/image AI provider integration, prompt-director schema/playbook improvements, variation propagation and provider-isolation tests. |
+| #169 | Retired six unreferenced Android duplicate files, moved unique palette-mapping regression coverage into the canonical package, fixed branch-pruning ref handling, excluded symbolic origin/HEAD and added a guarded manual cleanup workflow. |
 
 Other established mainline capabilities include ZIP import validation, static GLB preview, MPAK7 assets, MNG1 v2 save codec, MBIN2, typed .mg frontend, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives and MCP tool schema validation.
 
@@ -25,7 +27,7 @@ PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The orig
 
 ## 2. Pull-request status
 
-- PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162, #163 and #168 are merged. PR #168 merged at `92124521d9e2aaca399c07344c685fe706119747` after exact-head Web/TypeScript, Android, instrumentation, Dependency Review, four CodeQL analyses and Vercel preview checks passed.
+- PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162, #163, #168 and #169 are merged. PR #168 merged at `92124521d9e2aaca399c07344c685fe706119747`; PR #169 merged at `784ea5842a57e72cf7c67da99113b501a88d8004` after exact-head Web Node 22/24 (315 tests each), type-check, production build, custom security/static scans, Android JVM/debug/release, R8 mapping, GLES3 API 36 instrumentation, Dependency Review and four zero-result CodeQL SARIF summaries.
 - PR #164 is the only open implementation PR: a draft Base44 server-to-server gateway. Its head predates later mainline changes and must be synchronized and revalidated. It has not been live-tested with an official Base44 credential, and the PAT/authentication contract plus per-user/project authorization remain unverified. Do not merge it as production-ready.
 - PR #165 is the merged docs snapshot refresh.
 - PR #168 resolved the prompt-fixture/schema mismatch by satisfying the current PromptDirector acceptance-criteria bounds and adding the provider workflow tests. Keep the exact merged schema/fixture contract; do not reintroduce underspecified fixtures.
@@ -60,7 +62,8 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - Choose and implement real browser session/JWT identity with CSRF protection, or explicitly operate these endpoints as public APIs with edge bot controls, anonymous quotas, provider spend caps and abuse monitoring.
 - Current rate-limit stores are process-local; they do not coordinate across Vercel instances.
 - Production WAF/DDoS, trusted-proxy behavior, identity, alerting and production smoke tests are not verified.
-- PR #168 Vercel preview status contexts passed. Preview status is not an independent production smoke test; current production deployment health, provider connectivity and post-deploy smoke tests remain unverified.
+- PR #168 Vercel preview status contexts passed. Preview status is not an independent production smoke test; production deployment health, provider connectivity and post-deploy smoke tests remain unverified.
+- Dependency release blocker: CI observed `glob@11.1.0` via `vite-plugin-pwa@2.0.0` → `workbox-build@7.4.1`; the committed Bun lock also contains a pre-11.0.1 minimatch version. Upstream Workbox issue [#3599](https://github.com/GoogleChrome/workbox/issues/3599) documents the dependency-range incompatibility for the 2026 glob/minimatch advisories and calls for a supported dependency-range/lockfile fix and regression tests. The root `bun.lock` also does not currently match `package.json`, while Web CI uses lockless npm install with audit disabled. Treat deterministic lockfile regeneration and an audit-enabled dependency check as release blockers; do not mask this with an untested global override.
 
 ### Governance
 - GitHub reports `main.protected=false`. This was left unchanged as explicitly requested.
@@ -98,7 +101,9 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - PR #159 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
 - PR #161 exact-head Web Node 22/24, TypeScript/build, Android JVM, debug/release APK, GLES3 API 36 instrumentation, CodeQL and Dependency Review passed before merge. PR #162 exact-head Web Node 22/24 and relevant TypeScript checks passed; Android JVM/debug/release and CodeQL/Dependency Review passed, while its GLES3 instrumentation was still running when merged because the PR changed only TypeScript/MCP and documentation. PR #163 exact-head Web Node 22/24 (308 tests, type-check, production build, repository security scan, cross-platform static analysis), CodeQL C++/JS/Actions and Dependency Review passed; Android JVM/debug/release APK passed. CodeQL Java/Kotlin and GLES3 instrumentation were still running at the time of merge. No post-merge workflow run was exposed for the PR #163 merge commit.
 - PR #168 exact-head Web/TypeScript CI (Node 22 and 24), Android CI, GLES3 instrumentation, Dependency Review and CodeQL JavaScript/TypeScript, Java/Kotlin, C++ and Actions all passed. Each of the four CodeQL SARIF summaries reported zero results. Vercel preview status contexts also passed. No live provider keys were supplied; third-party account access and generation are not verified.
-- Mainline post-merge Web/Android CI completed successfully on the PR #159 merge commit; PR #168's checks were run on its exact head before squash merge.
+- PR #169 exact-head Web Node 22/24 each passed 315 tests (0 failures), type-check, production build, custom security scan (0 errors / 0 warnings), cross-platform static analysis, Android JVM tests, debug and optimized release APK builds, R8 mapping upload, GLES3 API 36 instrumentation, Dependency Review and all four CodeQL analyzers. The four SARIF reports each contained zero results.
+- These checks validate the tested code and workflows, not third-party dependency advisories, real provider account connectivity or production security posture.
+- Mainline post-merge Web/Android CI completed successfully on the PR #159 merge commit; PR #168 and #169 checks were run on their exact heads before squash merge.
 
 ### NEEDS VERIFICATION
 - Portable Core workflow is path-filtered to `portable-core/**` and was not triggered by these PRs. The connected GitHub actions interface did not expose workflow dispatch.
@@ -117,14 +122,16 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - [x] **DONE** — PR #162 MCP legacy-version negotiation correction and documentation refresh merged.
 - [x] **DONE** — PR #163 AssetRegistry metadata-only listing, on-demand blob retrieval, cursor quota accounting, low-memory ZIP bounds and focused IndexedDB tests merged.
 - [x] **DONE** — PR #168 AI text/image provider integration and prompt-director stabilization merged after exact-head CI, instrumentation, Dependency Review and zero-result SARIF summaries.
-- [ ] **IN PROGRESS** — Android package deduplication and release README/maintenance updates are staged on `chore/release-stabilization-2026-12-07`; exact-head Android/Web/CodeQL and post-merge checks are pending.
+- [x] **DONE** — PR #169 Android package deduplication and guarded branch-pruning maintenance merged after exact-head Web, Android, GLES3 instrumentation, Dependency Review and zero-result CodeQL checks.
+- [ ] **IN PROGRESS / RELEASE BLOCKER** — Regenerate the JavaScript lockfile from the current manifest, move CI to a frozen deterministic install, and resolve/audit the Workbox `glob`/`minimatch` dependency path using a supported upstream-compatible fix.
 - [ ] **IN PROGRESS** — PR #164 Base44 gateway review: mapped-payload validation, upstream response caps and bearer/Origin tests have been added; branch synchronization, official auth-contract verification, per-user/project authorization and live CRUD tests remain.
 - [ ] **PARTIAL** — Backend security: real identity/public abuse-control decision, distributed quotas, provider budgets and deployment controls remain.
 - [ ] **PARTIAL** — Canonical contracts, typed language, MCP schema coverage and cross-target parity.
 
 - [ ] **BLOCKED** — Exact Universal Animation Library archive is unavailable; re-upload the exact source before claiming it has been processed.
 - [ ] **BLOCKED** — Base44 admin/service-role access cannot be assumed from an external MungilEngine server. The draft PAT Bearer flow is not verified and no credential was supplied.
-- [ ] **BLOCKED** — Vercel build-rate limit prevents current preview/production verification.
+- [ ] **NEEDS VERIFICATION** — Production deployment, provider connectivity and production smoke tests; preview contexts are not production evidence.
+- [ ] **BLOCKED** — Upstream Workbox dependency-range issue: supported glob/minimatch fix, regenerated lockfile and audit-enabled CI required before dependency security can be declared clean.
 - [ ] **NEEDS VERIFICATION** — PR #164 exact-head tests, Base44 authentication and live CRUD; current Portable Core workflow, physical-device benchmarks, long-session memory/audio/physics and production smoke tests.
 
 ## 9. Acceptance order
