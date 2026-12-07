@@ -169,6 +169,13 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       setAssetBytesLoading(false);
       return;
     }
+    const previewLimit = displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
+    if (selectedAsset.size > previewLimit) {
+      setSelectedAssetPayload(null);
+      setAssetBytesLoading(false);
+      setPreviewError('Aset melebihi batas preview perangkat ini (' + formatBytes(previewLimit) + ').');
+      return;
+    }
     let cancelled = false;
     setSelectedAssetPayload(null);
     setAssetBytesLoading(true);
@@ -181,7 +188,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       if (!cancelled) setAssetBytesLoading(false);
     });
     return () => { cancelled = true; };
-  }, [active, selectedAsset?.path, selectedAsset?.id, selectedAsset?.category, selectedAsset?.updatedAt, ephemeralAssets]);
+  }, [active, selectedAsset?.path, selectedAsset?.id, selectedAsset?.category, selectedAsset?.updatedAt, selectedAsset?.size, ephemeralAssets, displayLimits.maxSingleEntryBytes]);
 
   useEffect(() => {
     if (!active || !selectedMedia || !selectedAssetBytes) {
@@ -501,6 +508,11 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   };
 
   const downloadOne = async (asset: WorkshopAsset) => {
+    const singleLimit = displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
+    if (asset.size > singleLimit) {
+      setError('File melebihi batas download langsung perangkat ini (' + formatBytes(singleLimit) + ').');
+      return;
+    }
     setBusy(true);
     try {
       const bytes = await loadWorkshopAssetBytes(asset, ephemeralAssets);
