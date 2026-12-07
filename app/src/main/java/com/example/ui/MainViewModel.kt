@@ -321,21 +321,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importSaveJson(rawJson: String): String {
-        return try {
-            val parsed = storage.parseAndMigrateSave(rawJson, "1")
-            if (!parsed.checksumValid) {
-                return "Import rejected: checksum mismatch. Existing saves were not changed."
+        return RuntimeDiagnostics.measure(
+            RuntimeOperation.IMPORT_SAVE,
+            { result -> result.startsWith("Imported to Slot") }
+        ) {
+            try {
+                val parsed = storage.parseAndMigrateSave(rawJson, "1")
+                if (!parsed.checksumValid) {
+                    "Import rejected: checksum mismatch. Existing saves were not changed."
+                } else {
+                    storage.saveSlotLocal("1", parsed.data)
+                    _state.update {
+                        it.copy(
+                            saveSummaries = storage.listSaveSummaries(),
+                            latestSave = storage.getLatestSaveSlot()
+                        )
+                    }
+                    "Imported to Slot 1 (Migrated=${parsed.migrated}, Checksum=${parsed.checksumValid})"
+                }
+            } catch (error: Exception) {
+                "Import failed: ${error.message}"
             }
-            storage.saveSlotLocal("1", parsed.data)
-            _state.update {
-                it.copy(
-                    saveSummaries = storage.listSaveSummaries(),
-                    latestSave = storage.getLatestSaveSlot()
-                )
-            }
-            "Imported to Slot 1 (Migrated=${parsed.migrated}, Checksum=${parsed.checksumValid})"
-        } catch (t: Exception) {
-            "Import failed: ${t.message}"
         }
     }
 
