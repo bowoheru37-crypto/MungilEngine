@@ -1,3 +1,5 @@
+import { extractMetaResponseText } from './promptDirector';
+
 /**
  * Optional Meta Muse (muse-wonder-1.0) provider adapter.
  * Server-side only. Credentials must never reach the client bundle.
@@ -18,7 +20,7 @@ export interface MetaGenerationResult {
 }
 
 export function getMetaApiKey(): string | null {
-  const key = process.env.META_API_KEY?.trim();
+  const key = process.env.META_MODEL_API_KEY?.trim() || process.env.META_API_KEY?.trim() || process.env.MODEL_API_KEY?.trim();
   return key && key.length > 8 ? key : null;
 }
 
@@ -64,15 +66,12 @@ export async function callMetaMuse(
 
     if (!resp.ok) return null;
 
-    const data = (await resp.json()) as Record<string, unknown>;
-
-    // Flexible extraction – response shape may vary across Meta endpoints
-    const rawText =
-      (typeof data.output_text === 'string' && data.output_text) ||
-      (typeof (data as any).text === 'string' && (data as any).text) ||
-      extractNestedText(data);
-
-    const cleaned = String(rawText ?? '').trim().slice(0, maxOutputChars);
+    const responseText = await resp.text();
+    if (new TextEncoder().encode(responseText).byteLength > 256 * 1024) return null;
+    let data: unknown;
+    try { data = JSON.parse(responseText) as unknown; } catch { return null; }
+    const rawText = extractMetaResponseText(data);
+    const cleaned = Array.from(rawText.trim()).slice(0, maxOutputChars).join('');
     if (!cleaned) return null;
 
     return {
@@ -87,18 +86,3 @@ export async function callMetaMuse(
   }
 }
 
-function extractNestedText(data: Record<string, unknown>): string {
-  // Best-effort walk for common response shapes
-  const choices = (data as any).choices;
-  if (Array.isArray(choices) && choices[0]?.message?.content) {
-    return String(choices[0].message.content);
-  }
-  const content = (data as any).content;
-  if (Array.isArray(content) && content[0]?.text) {
-    return String(content[0].text);
-  }
-  if (Array.isArray(content) && typeof content[0] === 'string') {
-    return content[0];
-  }
-  return '';
-}
