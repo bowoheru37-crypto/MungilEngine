@@ -215,6 +215,11 @@ let generatorSaltCounter = 1;
 
 export function allocateVariationSalt(): number {
   generatorSaltCounter = (generatorSaltCounter + 1) % 999983;
+  if (globalThis.crypto?.getRandomValues) {
+    const random = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(random);
+    return random[0]! >>> 0;
+  }
   const jitter = typeof performance !== 'undefined' ? Math.floor(performance.now() * 13) % 997 : Date.now() % 997;
   return (generatorSaltCounter * 41 + jitter + 17) >>> 0;
 }
