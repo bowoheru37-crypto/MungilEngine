@@ -40,3 +40,25 @@ test('bounds endpoint length and rejects missing endpoints', () => {
   assert.throws(() => normalizeLmStudioBaseUrl(''));
   assert.throws(() => normalizeLmStudioBaseUrl('wss://' + 'a'.repeat(520)));
 });
+
+test('private-network opt-in never permits special, link-local, metadata, or multicast targets', () => {
+  for (const endpoint of [
+    'ws://0.0.0.0:1234',
+    'ws://169.254.169.254:1234',
+    'ws://224.0.0.1:1234',
+    'ws://255.255.255.255:1234',
+    'ws://100.64.0.1:1234',
+    'ws://[fe80::1]:1234',
+    'ws://[ff02::1]:1234',
+    'ws://[::]:1234',
+    'wss://169.254.169.254:1234',
+  ]) {
+    assert.throws(() => normalizeLmStudioBaseUrl(endpoint, true), /cannot target unspecified, link-local, metadata, or multicast/);
+  }
+});
+
+test('private opt-in still permits RFC1918 and ULA addresses', () => {
+  assert.equal(normalizeLmStudioBaseUrl('ws://192.168.1.8:1234', true), 'ws://192.168.1.8:1234');
+  assert.equal(normalizeLmStudioBaseUrl('ws://10.0.0.2:1234', true), 'ws://10.0.0.2:1234');
+  assert.equal(normalizeLmStudioBaseUrl('ws://[fd12::1]:1234', true), 'ws://[fd12::1]:1234');
+});
