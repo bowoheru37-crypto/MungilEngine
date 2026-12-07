@@ -159,6 +159,9 @@ export class Mpak7BinaryAssetCache {
     }
     const width = opts.width ?? 64;
     const height = opts.height ?? 64;
+    if (!Number.isFinite(width) || !Number.isFinite(height)) {
+      throw new RangeError('MPAK7 dimensions must be finite numbers.');
+    }
     const normalizedWidth = Math.max(0, Math.min(65535, Math.trunc(width)));
     const normalizedHeight = Math.max(0, Math.min(65535, Math.trunc(height)));
     const packet = Mpak7BinaryAssetCache.encodePacket(kind, normalizedWidth, normalizedHeight, payload);
