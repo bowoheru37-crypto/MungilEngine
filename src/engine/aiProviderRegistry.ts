@@ -128,10 +128,15 @@ function isComfyUiConfigured(env: Record<string, string | undefined>): boolean {
     const nodeMap = JSON.parse(env.COMFYUI_NODE_MAP_JSON!) as Record<string, string>;
     const required = ['positivePrompt', 'sampler', 'latent'];
     if (!required.every((key) => typeof nodeMap[key] === 'string' && /^\\d{1,12}$/.test(nodeMap[key]!))) return false;
-    return required.every((key) => {
-      const node = workflow[nodeMap[key]!];
-      return Boolean(node && node.inputs && typeof node.inputs === 'object');
-    });
+    const positive = workflow[nodeMap.positivePrompt!];
+    const sampler = workflow[nodeMap.sampler!];
+    const latent = workflow[nodeMap.latent!];
+    return Boolean(
+      positive?.class_type?.includes('CLIPTextEncode') && positive.inputs && 'text' in positive.inputs &&
+      sampler?.class_type === 'KSampler' && sampler.inputs &&
+      latent?.class_type?.includes('LatentImage') && latent.inputs &&
+      'width' in latent.inputs && 'height' in latent.inputs
+    );
   } catch {
     return false;
   }
