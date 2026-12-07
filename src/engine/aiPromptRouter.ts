@@ -180,7 +180,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
   const cloudflareToken = env.CLOUDFLARE_API_TOKEN?.trim();
   const cloudflareAccount = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (cloudflareToken && cloudflareAccount) {
-    const model = env.CLOUDFLARE_TEXT_MODEL?.trim() || '@cf/meta/llama-3.1-8b-instruct';
+    const model = env.CLOUDFLARE_TEXT_MODEL?.trim() || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
     attempts.push({
       provider: 'cloudflare-workers-ai',
       model,
