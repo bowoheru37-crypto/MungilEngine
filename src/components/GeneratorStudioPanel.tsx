@@ -385,8 +385,10 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       setDirectorStatus('Enter a game concept before generating the production prompt pack.');
       return;
     }
+    const requestVariationSalt = allocateVariationSalt();
+    setVariationSalt(requestVariationSalt);
     setIsCallingDirector(true);
-    setDirectorStatus('Muse Wonder is preparing the game, visual, animation, VFX and audio prompt package...');
+    setDirectorStatus('Testing the selected text AI provider and generating a playable game-design prompt package...');
     try {
       const relevantKnowledge = localKnowledgeBase.search(prompt, ['mobile', 'budget', 'audio', '3d', 'sprites'], 6);
       const promptDirectorHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -401,6 +403,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         headers: promptDirectorHeaders,
         body: JSON.stringify({
           prompt: prompt.trim(),
+          variationSalt: requestVariationSalt,
           generationContext: context,
           localAnalysis: {
             intent: conceptAnalysis.intent,
@@ -641,11 +644,19 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                     {directorResult.gameplay.genre} · {directorResult.recommendedSettings.dimensionMode} · {directorResult.recommendedSettings.artStyle}
                   </p>
                 </div>
-                <div className="rounded-lg bg-slate-900/80 p-2.5">
-                  <div className="text-[11px] font-semibold text-slate-200 mb-1">Gameplay core loop</div>
+                <div className="rounded-lg bg-slate-900/80 p-2.5 space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-200">Playable game rules</div>
+                  <p className="text-[11px] text-slate-300"><strong>Goal:</strong> {directorResult.gameplay.playerGoal}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Win / loss:</strong> {directorResult.gameplay.winLoseConditions}</p>
+                  <div className="text-[11px] font-semibold text-slate-200 pt-1">Gameplay core loop</div>
                   <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-300">
                     {directorResult.gameplay.coreLoop.map((item, index) => <li key={index}>{item}</li>)}
                   </ol>
+                  <p className="text-[11px] text-slate-300"><strong>Controls:</strong> {directorResult.gameplay.controls.join(' · ')}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Difficulty:</strong> {directorResult.gameplay.difficultyCurve}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Game feel:</strong> {directorResult.gameplay.feedbackAndGameFeel}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Progression:</strong> {directorResult.gameplay.progression}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Replayability:</strong> {directorResult.gameplay.replayability}</p>
                 </div>
                 <details open className="rounded-lg bg-slate-900/70 p-2.5">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Visual assets · {directorResult.visual.assetPrompts.length} prompts</summary>
