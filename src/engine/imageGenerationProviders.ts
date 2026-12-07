@@ -282,7 +282,7 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
     map = JSON.parse(env.COMFYUI_NODE_MAP_JSON);
   } catch { throw new Error('COMFYUI_WORKFLOW_CONFIGURATION_INVALID'); }
   const nodes = Object.values(map);
-  if (nodes.some(id => !/^\\d{1,12}$/.test(id))) throw new Error('COMFYUI_NODE_MAP_INVALID');
+  if (nodes.some(id => !/^\d{1,12}$/.test(id))) throw new Error('COMFYUI_NODE_MAP_INVALID');
   const getNode = (key: string) => {
     const id = map[key];
     if (!id || !workflow[id] || typeof workflow[id] !== 'object') throw new Error('COMFYUI_NODE_MAP_MISSING_' + key.toUpperCase());
@@ -390,7 +390,7 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   const json = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as { result?: { image?: string }; image?: string };
   const encoded = json.result?.image || json.image;
   if (typeof encoded !== 'string') throw new Error('CLOUDFLARE_IMAGE_RESPONSE_INVALID');
-  const bytes = Buffer.from(encoded.replace(/^data:image\\/\\w+;base64,/, ''), 'base64');
+  const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
   const dimensions = inspectImageDimensions(bytes, 'image/png', input.width, input.height);
   return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, ...dimensions, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), appliedParameters: applied, ignoredParameters: ignored };
 }
