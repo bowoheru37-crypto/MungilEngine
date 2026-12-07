@@ -100,7 +100,7 @@ export function isModernMcpCandidate(message: unknown, protocolVersionHeader?: s
 }
 
 function invalid(
-  status: 400 | 406,
+  status: 400 | 404 | 406,
   id: string | number | null,
   code: number,
   message: string,
