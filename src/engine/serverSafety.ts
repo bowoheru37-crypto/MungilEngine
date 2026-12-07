@@ -474,8 +474,6 @@ export function sanitizeSafeErrorMessage(
   return Array.from(cleaned).slice(0, maxCodePoints).join('');
 }
 
-
-
 /**
  * Resolve the exact reverse-proxy hop count used for client-IP derivation.
  * Vercel overwrites X-Forwarded-For with the public client IP, and this app
