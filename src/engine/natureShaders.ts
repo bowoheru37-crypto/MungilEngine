@@ -57,6 +57,7 @@ vNatureWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
         `#include <common>
 uniform float uTime;
 uniform vec3 uSunDir;
+uniform float uIslandRadius;
 varying vec3 vNatureWorldPos;
 varying vec3 vNatureWorldNormal;
 
