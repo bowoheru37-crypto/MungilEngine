@@ -135,12 +135,13 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         variationSalt,
         context,
         analysis: conceptAnalysis,
+        avoidRecentRepeat: true,
       }),
     [prompt, seed, variationSalt, context, conceptAnalysis]
   );
 
   const spriteAsset = useMemo(() => {
-    return proceduralSpriteEngine.generate(prompt, seed + (variationSalt % 97), context, {
+    return proceduralSpriteEngine.generate(prompt, diversification.effectiveSeed, context, {
       lowFpsMode: false,
       framePhase: 0,
       diversification,
