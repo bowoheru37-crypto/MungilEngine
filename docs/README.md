@@ -19,6 +19,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 - [AI evaluation fixtures](ai/eval/README.md) describes the JSONL prompt corpus and its use in regression tests.
 - [Portable-core WASM adapter](../portable-core/README-WASM.md) describes the CMake/Emscripten build and narrow browser ABI.
 - [Vercel backend deployment](BACKEND_PROVIDER_VERCEL.md) describes the serverless Express adapter, public backend URL switching and production deployment controls.
+- [Meta Muse Prompt Director](ai/META_PROMPT_DIRECTOR.md) describes the optional Meta Model API provider, bounded prompt package, MCP route, server-only credentials and validation.
 
 ## Source of truth
 
