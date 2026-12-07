@@ -11,6 +11,7 @@ import { generateStructuredPrompt } from './src/engine/aiPromptRouter.js';
 import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.js';
 import { handleMetaMcpMessage } from './src/engine/metaMcp.js';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.js';
+import { allocateVariationSalt } from './src/engine/generators.js';
 import { dispatchMcpToolCall } from './src/engine/mcpRouter.js';
 import type { ForgedImageAsset } from './src/engine/imageForge.js';
 import {
@@ -114,12 +115,12 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   const rawSalt = typeof body.variationSalt === 'number' ? body.variationSalt : body.salt;
   const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt)
     ? (Math.floor(rawSalt) >>> 0)
-    : undefined;
+    : allocateVariationSalt();
 
   const diversification = diversifyConceptPrompt({
     prompt,
     seed,
-    variationSalt: salt ?? 0,
+    variationSalt: salt,
     context: ctx as never,
     avoidRecentRepeat: true,
   });
