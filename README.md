@@ -63,6 +63,7 @@ Android and portable-core build instructions are in [Development and quality](do
 - [Architecture and subsystem ownership](docs/ARCHITECTURE.md)
 - [Features, AI, gameplay and assets](docs/FEATURES_AND_ASSETS.md)
 - [Technical formats and runtime contracts](docs/ENGINE_TECHNICAL_CONTRACTS.md)
+- [Master product and engineering roadmap](docs/MASTER_PRODUCT_ROADMAP.md)
 - [Development, verification and quality gates](docs/DEVELOPMENT_AND_QUALITY.md)
 - [Android runtime diagnostics and low-end device profiling](docs/ANDROID_RUNTIME_DIAGNOSTICS.md)
 - [Roadmap and live repository status](docs/ROADMAP_AND_STATUS.md)
