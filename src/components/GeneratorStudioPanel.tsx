@@ -246,6 +246,10 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   };
 
   const handleEditImage = async (op: ImageForgeEditOp, tintHex?: string) => {
+    if (generatedImageDataUrl && imageProvider !== 'local-fast-raster') {
+      setServerStatus('These pixel-edit operations currently apply to local Fast Forge assets only; the external AI image remains unchanged.');
+      return;
+    }
     const edited = editForgedImage(forgedImage, op, { tintHex });
     setForgedImage(edited);
     setServerStatus(`Image edited (${op}) · Cached in MPAK7 (${edited.mpak7Key})`);
@@ -1015,6 +1019,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 <button
                   key={btn.op}
                   type="button"
+                  disabled={Boolean(generatedImageDataUrl && imageProvider !== 'local-fast-raster')}
                   onClick={() => handleEditImage(btn.op, 'tint' in btn ? btn.tint : undefined)}
                   className="min-h-[36px] px-2.5 rounded-lg bg-[#080c14] hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-200 flex items-center gap-1"
                 >
