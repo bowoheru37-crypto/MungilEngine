@@ -15,6 +15,7 @@ import {
   validateMcpProtocolHeader,
 } from './src/engine/mcpHttpSecurity';
 import { stripUnsafeKeysDeep } from './src/engine/runtime/core';
+import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins';
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
@@ -151,7 +152,7 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-async function startServer() {
+export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -211,8 +212,90 @@ async function startServer() {
     next();
   };
 
+  const trustedDeploymentOrigins = [
+    ...(process.env.BACKEND_ALLOWED_ORIGINS ?? '').split(','),
+    process.env.PUBLIC_APP_ORIGIN,
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ];
+  const backendAllowedOrigins = new Set(
+    buildDeploymentOriginAllowList(trustedDeploymentOrigins).split(',').filter(Boolean),
+  );
+  const mcpAllowedOrigins = buildDeploymentOriginAllowList([
+    ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
+    process.env.PUBLIC_APP_ORIGIN,
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]);
+  const mcpAllowedOriginSet = new Set(mcpAllowedOrigins.split(',').filter(Boolean));
+
+  const isLoopbackOrigin = (origin: string): boolean => {
+    try {
+      const parsed = new URL(origin);
+      return parsed.origin === origin && parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]');
+    } catch {
+      return false;
+    }
+  };
+
+  // Exact-origin CORS policy for browser clients. MCP origins are scoped to MCP only.
+  // Local loopback origins are allowed only outside production; cookies/credentials are never enabled.
+  app.use(['/api', '/v1'], (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.get('origin');
+    if (origin) {
+      const requestPath = req.originalUrl.split('?')[0] ?? '';
+      const isMcpRoute = requestPath === '/api/mcp' || requestPath.startsWith('/api/mcp/');
+      const allowed = backendAllowedOrigins.has(origin) ||
+        (isMcpRoute && mcpAllowedOriginSet.has(origin)) ||
+        (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin));
+      if (!allowed) {
+        res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
+        return;
+      }
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id');
+      if (isMcpRoute) {
+        res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
+      }
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  // Browser routes rely on exact Origin/CORS policy plus bounded rate/concurrency controls.
+  // Machine clients without an allowed browser Origin must use the server-only gateway token.
+  // Origin is a browser boundary, not user authentication.
+  const requireBrowserOrApiToken = (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.get('origin');
+    let refererOrigin: string | undefined;
+    if (!origin) {
+      const referer = req.get('referer');
+      if (referer) {
+        try { refererOrigin = new URL(referer).origin; } catch { /* malformed referrer is not trusted */ }
+      }
+    }
+    const browserOrigin = origin ?? refererOrigin;
+    if (browserOrigin && (
+      backendAllowedOrigins.has(browserOrigin) ||
+      (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(browserOrigin))
+    )) {
+      next();
+      return;
+    }
+    requireApiToken(req, res, next);
+  };
+
   app.use('/api/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
-    if (!isMcpOriginAllowed(req.get('origin'), process.env.MCP_ALLOWED_ORIGINS)) {
+    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
       res.status(403).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
       return;
     }
@@ -221,9 +304,9 @@ async function startServer() {
   // Rate-limit every attempt before authentication and body parsing; failed token
   // guesses and malformed-body floods must consume the same bounded IP budget.
   app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
 
@@ -616,8 +699,9 @@ async function startServer() {
   };
   app.use(safeRequestErrorHandler);
 
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
-  if (isProd) {
+  if (options.serveFrontend !== false) {
+    const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(DIST_DIR);
+    if (isProd) {
     // The SPA fallback serves the application shell and must not bypass the
     // same process-local request budget applied to API endpoints.
     app.use(staticAssetRateLimit);
@@ -625,22 +709,30 @@ async function startServer() {
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(DIST_DIR, 'index.html'));
     });
-  } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+    } else {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
   }
 
+  return app;
+}
+
+async function startServer(): Promise<void> {
+  const app = await createApp();
   const host = process.env.HOST?.trim() || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   app.listen(PORT, host, () => {
     console.log(`[Mungil Engine] Server listening on http://${host}:${PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('[Mungil Engine] Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('[Mungil Engine] Failed to start server:', err);
+    process.exit(1);
+  });
+}
