@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  ASSET_REGISTRY_DB_NAME,
+  deleteRegisteredAssets,
+  getRegisteredAssetBytes,
+  listRegisteredAssetMetadata,
+  saveRegisteredAssets,
+} from '../engine/runtime/assetRegistry';
+
+const hasIndexedDb = typeof indexedDB !== 'undefined';
+
+async function resetRegistry(): Promise<void> {
+  if (!hasIndexedDb) return;
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(ASSET_REGISTRY_DB_NAME);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error ?? new Error('ASSET_REGISTRY_TEST_RESET_FAILED'));
+    request.onblocked = () => reject(new Error('ASSET_REGISTRY_TEST_RESET_BLOCKED'));
+  });
+}
+
+function record(path: string, bytes: number[]): {
+  path: string;
+  category: '3D';
+  mime: string;
+  size: number;
+  bytes: Uint8Array;
+} {
+  const payload = new Uint8Array(bytes);
+  return { path, category: '3D', mime: 'model/gltf-binary', size: payload.byteLength, bytes: payload };
+}
+
+test('AssetRegistry lists metadata without retaining blobs and loads one blob on demand', { skip: !hasIndexedDb }, async () => {
+  await resetRegistry();
+  try {
+    const payload = record('models/hero.glb', [1, 2, 3, 4]);
+    await saveRegisteredAssets([payload]);
+
+    const metadata = await listRegisteredAssetMetadata();
+    assert.equal(metadata.length, 1);
+    assert.equal(metadata[0]?.path, 'models/hero.glb');
+    assert.equal(metadata[0]?.size, 4);
+    assert.equal('bytes' in (metadata[0] ?? {}), false);
+
+    const bytes = await getRegisteredAssetBytes('models/hero.glb');
+    assert.deepEqual(Array.from(bytes ?? []), [1, 2, 3, 4]);
+  } finally {
+    await resetRegistry();
+  }
+});
+
+test('AssetRegistry upserts a path once and preserves its original creation timestamp', { skip: !hasIndexedDb }, async () => {
+  await resetRegistry();
+  try {
+    const first = await saveRegisteredAssets([record('models/hero.glb', [1, 2, 3])]);
+    assert.equal(first.totalBytes, 3);
+    const before = (await listRegisteredAssetMetadata())[0];
+    assert.ok(before);
+
+    const second = await saveRegisteredAssets([record('models/hero.glb', [1, 2, 3, 4, 5])]);
+    assert.equal(second.saved, 1);
+    assert.equal(second.totalBytes, 5);
+
+    const after = await listRegisteredAssetMetadata();
+    assert.equal(after.length, 1);
+    assert.equal(after[0]?.size, 5);
+    assert.equal(after[0]?.createdAt, before.createdAt);
+  } finally {
+    await resetRegistry();
+  }
+});
+
+test('AssetRegistry rejects path traversal, duplicate paths and spoofed byte lengths', async () => {
+  await assert.rejects(
+    saveRegisteredAssets([record('../escape.glb', [1])]),
+    /ASSET_REGISTRY_INVALID_PATH/
+  );
+  await assert.rejects(
+    saveRegisteredAssets([record('models/a.glb', [1]), record('models/a.glb', [2])]),
+    /ASSET_REGISTRY_DUPLICATE_PATH/
+  );
+  await assert.rejects(
+    saveRegisteredAssets([{ ...record('models/a.glb', [1, 2]), size: 1 }]),
+    /ASSET_REGISTRY_INVALID_RECORD/
+  );
+});
+
+test('AssetRegistry deletes one requested asset without loading other blobs', { skip: !hasIndexedDb }, async () => {
+  await resetRegistry();
+  try {
+    await saveRegisteredAssets([
+      record('models/a.glb', [1, 2]),
+      record('models/b.glb', [3, 4, 5]),
+    ]);
+    await deleteRegisteredAssets(['models/a.glb']);
+    const metadata = await listRegisteredAssetMetadata();
+    assert.deepEqual(metadata.map((item) => item.path), ['models/b.glb']);
+    assert.equal(await getRegisteredAssetBytes('models/a.glb'), null);
+  } finally {
+    await resetRegistry();
+  }
+});
