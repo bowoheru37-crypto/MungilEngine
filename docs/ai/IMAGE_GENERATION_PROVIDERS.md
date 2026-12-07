@@ -9,7 +9,7 @@ This document describes the executable image-generation path used by Generator S
 - `comfyui`: local ComfyUI API workflow, using an exported API-format workflow and explicit node-ID mapping.
 - `cloudflare-workers-ai`: Cloudflare Workers AI image model adapter. Default model: `@cf/black-forest-labs/flux-2-dev`.
 - `stability-ai`: Stability AI Stable Image Core API.
-- `auto`: tries only configured executable image providers in registry priority order; it does not silently claim that a text-only model generated an image. Use `local-fast-raster` explicitly for the offline fallback.
+- `auto`: tries configured executable providers without silently claiming that a text-only model generated an image. On Vercel it selects one configured hosted provider within the function time budget; on self-hosted deployments it can route to local inference endpoints. Use `local-fast-raster` explicitly for the offline fallback.
 
 The provider registry's `implementedTasks` lists only adapters actually implemented here. `capabilities` may include upstream features not yet wired into Mungil.
 
@@ -24,7 +24,7 @@ Never put provider credentials in browser code, Android resources, or committed 
 | Stable Diffusion WebUI / Forge | `STABLE_DIFFUSION_WEBUI_URL`, optional `STABLE_DIFFUSION_WEBUI_USERNAME`, `STABLE_DIFFUSION_WEBUI_PASSWORD` |
 | ComfyUI | `COMFYUI_BASE_URL`, `COMFYUI_WORKFLOW_JSON`, `COMFYUI_NODE_MAP_JSON` |
 
-Local HTTP endpoints are accepted only for loopback, Android emulator host, and private IPv4 networks. Other remote endpoints must use HTTPS. URLs with credentials, query strings, fragments, or non-root paths are rejected. The endpoint is server configuration, never user input.
+Local HTTP endpoints are accepted only for loopback, Android emulator host, and private IPv4 networks. Other remote endpoints must use HTTPS. URLs with credentials, query strings, fragments, or non-root paths are rejected. The endpoint is server configuration, never user input. Vercel-hosted functions cannot reach private LAN inference services; run the gateway on the same LAN as local Stable Diffusion/ComfyUI, or choose a hosted provider.
 
 ### ComfyUI setup
 
