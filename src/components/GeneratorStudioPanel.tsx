@@ -95,6 +95,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [seed, setSeed] = useState(2026);
   const [initialSalt] = useState(() => nextForgeSalt());
   const [variationSalt, setVariationSalt] = useState(initialSalt);
+  const [imageSize, setImageSize] = useState<64 | 128>(64);
   const [context, setContext] = useState<GenerationContext>(DEFAULT_GENERATION_CONTEXT);
   const [forgeResult, setForgeResult] = useState<MultiAgentRunResult | null>(null);
   const [serverStatus, setServerStatus] = useState<string>('');
@@ -174,7 +175,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       context,
       seed,
       salt: nextSalt,
-      size: 64,
+      size: imageSize,
     });
     setForgedImage(created);
     setServerStatus(
@@ -190,14 +191,14 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       context,
       seed,
       salt,
-      size: 64,
+      size: imageSize,
     });
     setForgedImage(created);
     try {
       const resp = await backendFetch('/api/images/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, seed, salt, generationContext: context }),
+        body: JSON.stringify({ prompt, seed, salt, size: imageSize, generationContext: context }),
       });
       if (resp.ok) {
         const data = (await resp.json()) as { mpak7Key?: string };
@@ -222,7 +223,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       context,
       seed,
       salt: nextSalt,
-      size: 64,
+      size: imageSize,
     });
     setForgedImage(created);
     const res = runMultiAgentGamePipeline({
@@ -403,6 +404,10 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             <span>Remix Variation</span>
           </button>
+          <label className="min-h-[44px] px-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] text-slate-300 flex items-center gap-2">
+            Seed
+            <input aria-label="Generation seed" type="number" value={seed} onChange={(e) => setSeed(Number.isFinite(e.target.valueAsNumber) ? (e.target.valueAsNumber >>> 0) : 0)} className="w-24 bg-transparent text-white outline-none tabular-nums" />
+          </label>
           <button
             type="button"
             onClick={() => setSeed((s) => s + 17)}
@@ -709,6 +714,20 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="forge-color-mood" className="block text-xs font-semibold text-slate-300 mb-1">ColorMood</label>
+              <input id="forge-color-mood" value={context.ColorMood ?? ''} onChange={(e) => setContext((current) => ({ ...current, ColorMood: e.target.value.slice(0, 128) }))} maxLength={128} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" placeholder="Warm Amber & Indigo" />
+            </div>
+            <div>
+              <label htmlFor="forge-image-size" className="block text-xs font-semibold text-slate-300 mb-1">Image Resolution</label>
+              <select id="forge-image-size" value={imageSize} onChange={(e) => setImageSize(e.target.value === '128' ? 128 : 64)} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
+                <option value={64}>64 × 64 · Fast</option>
+                <option value={128}>128 × 128 · Detailed</option>
+              </select>
+            </div>
+          </div>
+
           <div className="rounded-xl bg-[#080c14] border border-cyan-900/60 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] uppercase tracking-wider text-cyan-300">Concept Intelligence · {conceptAnalysis.intent}</div>
@@ -800,7 +819,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                           context,
                           seed,
                           salt: nextSalt,
-                          size: 64,
+                          size: imageSize,
                         })
                       );
                     }}
@@ -880,6 +899,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                   { op: 'brightness_contrast', label: 'Brighten' },
                   { op: 'pixelate_crisp', label: 'Pixel Crisp' },
                   { op: 'flip_x', label: 'Flip X' },
+                  { op: 'invert', label: 'Invert' },
                 ] as const
               ).map((btn) => (
                 <button
