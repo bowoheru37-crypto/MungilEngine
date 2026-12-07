@@ -7,7 +7,7 @@ import { getStyleSpec } from './artStyles.js';
 import { computeChecksum } from './bytecode.js';
 import type { HarmonicTriad, SilhouetteCraftSpec } from './conceptDiversifier.js';
 import { parseHexRgba } from './runtime/core.js';
-import type { ArtStyleId, CharacterAnimState } from './types.js';
+import type { ArtStyleId, BrushTechniquePreset, CameraAnglePreset, CharacterAnimState, LightingBiasPreset } from './types.js';
 
 export interface RenderedPixelSprite {
   width: number;
@@ -32,6 +32,10 @@ export interface RenderPixelSpriteOptions {
   silhouette?: SilhouetteCraftSpec;
   harmonicTriad?: HarmonicTriad;
   lockedColorRgb?: [number, number, number, number] | null;
+  cameraAngle?: CameraAnglePreset;
+  lightingBias?: LightingBiasPreset;
+  brushTechnique?: BrushTechniquePreset;
+  stylisticSalt?: number;
 }
 
 function clampByte(n: number): number {
@@ -79,7 +83,8 @@ export function renderPixelSpriteFromPrompt(
   const subjectLower = extractPrimarySubjectClause(prompt).toLowerCase();
   const lower = prompt.toLowerCase();
 
-  const hashHex = computeChecksum(`${seed}:${prompt}:${styleId}:${pose}:${opts.framePhase ?? 0}`);
+  const stylisticSalt = Number.isSafeInteger(opts.stylisticSalt) ? (opts.stylisticSalt! >>> 0) : 0;
+  const hashHex = computeChecksum(`${seed}:${prompt}:${styleId}:${pose}:${opts.framePhase ?? 0}:${opts.cameraAngle ?? ''}:${opts.lightingBias ?? ''}:${opts.brushTechnique ?? ''}:${stylisticSalt}`);
   const hashInt = parseInt(hashHex, 16) >>> 0;
   const phase = (opts.framePhase ?? 0) & 3;
   const bobY = pose === 'jump' ? -2 : pose === 'dash' ? 1 : (phase % 2 === 1 ? -1 : 0);
