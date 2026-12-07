@@ -277,7 +277,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         method: 'POST',
         headers: imageRequestHeaders,
         body: JSON.stringify({
-          prompt, seed, variationSalt: salt, provider: imageProvider,
+          prompt: descriptivePrompt, seed, variationSalt: salt, provider: imageProvider,
           width, height,
           steps: imageSteps, cfgScale: imageCfgScale,
           guidanceScale: imageGuidanceScale, denoise: imageDenoise,
