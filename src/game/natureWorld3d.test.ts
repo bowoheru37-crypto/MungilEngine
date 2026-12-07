@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createNatureWorld3D } from '../engine/natureWorld3d';
+import { applyAnimatedWaterShader, applyPhotorealisticTerrainShader, createNatureShaderUniforms } from '../engine/natureShaders';
 
 test('nature world creates bounded instanced scenery and deterministic object counts', () => {
   const world = createNatureWorld3D({ seed: 42, arenaRadius: 16, quality: 1 });
@@ -34,4 +35,34 @@ test('nature world clamps unsafe quality-adjacent parameters and remains disposa
   world.step(10);
   assert.ok(world.uniforms.uTime.value <= 0.05);
   world.dispose();
+});
+
+test('nature terrain and water shaders inject valid viewport hooks and stable cache keys', () => {
+  const uniforms = createNatureShaderUniforms(19);
+  const makeShader = () => ({
+    uniforms: {} as Record<string, unknown>,
+    vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
+    fragmentShader: '#include <common>\nvoid main() {\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <emissivemap_fragment>\n}',
+  });
+
+  const terrain = new THREE.MeshStandardMaterial();
+  applyPhotorealisticTerrainShader(terrain, uniforms);
+  const terrainShader = makeShader();
+  terrain.onBeforeCompile(terrainShader as never, {} as never);
+  assert.equal(terrain.customProgramCacheKey(), 'mungil-nature-terrain-v1');
+  assert.match(terrainShader.vertexShader, /vNatureWorldPos/);
+  assert.match(terrainShader.fragmentShader, /cliffFactor/);
+  assert.match(terrainShader.fragmentShader, /shoreWetness/);
+
+  const water = new THREE.MeshStandardMaterial();
+  applyAnimatedWaterShader(water, uniforms);
+  const waterShader = makeShader();
+  water.onBeforeCompile(waterShader as never, {} as never);
+  assert.equal(water.customProgramCacheKey(), 'mungil-nature-water-v1');
+  assert.match(waterShader.vertexShader, /transformed\.z \+=/);
+  assert.match(waterShader.vertexShader, /vWaterWorldPos/);
+  assert.match(waterShader.fragmentShader, /foamCrest/);
+  assert.match(waterShader.fragmentShader, /fresnel/);
+  terrain.dispose();
+  water.dispose();
 });
