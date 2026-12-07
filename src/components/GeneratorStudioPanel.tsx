@@ -107,6 +107,9 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [imageAspectRatio, setImageAspectRatio] = useState('1:1');
   const [imageStylePreset, setImageStylePreset] = useState('');
   const [imageModel, setImageModel] = useState('');
+  const [imageApiKey, setImageApiKey] = useState('');
+  const [imageAccountId, setImageAccountId] = useState('');
+  const [showImageApiKey, setShowImageApiKey] = useState(false);
   const [imageNegativePrompt, setImageNegativePrompt] = useState('blurry, low quality, malformed anatomy, duplicate subject, unwanted text, watermark');
   const [generatedImageDataUrl, setGeneratedImageDataUrl] = useState<string | null>(null);
   const [generatedImageMimeType, setGeneratedImageMimeType] = useState('image/png');
@@ -121,6 +124,12 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [directorResult, setDirectorResult] = useState<PromptDirectorPackage | null>(null);
   const [isCallingDirector, setIsCallingDirector] = useState(false);
   const [directorStatus, setDirectorStatus] = useState('');
+  const [textAiProvider, setTextAiProvider] = useState('auto');
+  const [textAiApiKey, setTextAiApiKey] = useState('');
+  const [textAiAccountId, setTextAiAccountId] = useState('');
+  const [textAiModel, setTextAiModel] = useState('');
+  const [showTextAiApiKey, setShowTextAiApiKey] = useState(false);
+  const [textProviderRegistryStatus, setTextProviderRegistryStatus] = useState('Checking text AI providers...');
   const [learningStatus, setLearningStatus] = useState('');
   const localKnowledgeBase = useMemo(() => {
     const knowledge = createSeededAgentKnowledgeBase();
@@ -189,6 +198,23 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let active = true;
+    backendFetch('/api/ai/providers?task=text')
+      .then(async (response) => {
+        const payload = await response.json() as { configuredForTask?: string[] };
+        if (!response.ok || !Array.isArray(payload.configuredForTask)) throw new Error('Text AI provider registry unavailable.');
+        if (!active) return;
+        setTextProviderRegistryStatus(payload.configuredForTask.length
+          ? 'Server-configured: ' + payload.configuredForTask.join(' · ')
+          : 'No server-side text provider configured. Enter a provider API key below to test it for this session.');
+      })
+      .catch((error: unknown) => {
+        if (active) setTextProviderRegistryStatus(error instanceof Error ? error.message : 'Text AI provider registry unavailable.');
+      });
+    return () => { active = false; };
+  }, []);
+
   // Draw crisp pixel-art RGBA buffer onto preview canvas
   useEffect(() => {
     const canvas = previewCanvasRef.current;
@@ -241,9 +267,15 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       return;
     }
     try {
+      const imageRequestHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if ((imageProvider === 'stability-ai' || imageProvider === 'cloudflare-workers-ai') && imageApiKey.trim()) {
+        imageRequestHeaders['X-Mungil-Image-Provider'] = imageProvider;
+        imageRequestHeaders['X-Mungil-Image-Key'] = imageApiKey.trim();
+        if (imageProvider === 'cloudflare-workers-ai' && imageAccountId.trim()) imageRequestHeaders['X-Mungil-Image-Account'] = imageAccountId.trim();
+      }
       const resp = await backendFetch('/api/images/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: imageRequestHeaders,
         body: JSON.stringify({
           prompt, seed, variationSalt: salt, provider: imageProvider,
           width, height,
@@ -360,15 +392,25 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       setDirectorStatus('Enter a game concept before generating the production prompt pack.');
       return;
     }
+    const requestVariationSalt = allocateVariationSalt();
+    setVariationSalt(requestVariationSalt);
     setIsCallingDirector(true);
-    setDirectorStatus('Muse Wonder is preparing the game, visual, animation, VFX and audio prompt package...');
+    setDirectorStatus('Testing the selected text AI provider and generating a playable game-design prompt package...');
     try {
       const relevantKnowledge = localKnowledgeBase.search(prompt, ['mobile', 'budget', 'audio', '3d', 'sprites'], 6);
+      const promptDirectorHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (textAiProvider !== 'auto') {
+        promptDirectorHeaders['X-Mungil-AI-Provider'] = textAiProvider;
+        if (textAiApiKey.trim()) promptDirectorHeaders['X-Mungil-AI-Key'] = textAiApiKey.trim();
+        if (textAiProvider === 'cloudflare-workers-ai' && textAiAccountId.trim()) promptDirectorHeaders['X-Mungil-AI-Account'] = textAiAccountId.trim();
+        if (textAiModel.trim()) promptDirectorHeaders['X-Mungil-AI-Model'] = textAiModel.trim();
+      }
       const response = await backendFetch('/api/ai/prompt-director', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: promptDirectorHeaders,
         body: JSON.stringify({
           prompt: prompt.trim(),
+          variationSalt: requestVariationSalt,
           generationContext: context,
           localAnalysis: {
             intent: conceptAnalysis.intent,
@@ -398,7 +440,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         throw new Error('The returned prompt package did not pass local validation.');
       }
       setDirectorResult(payload.result);
-      setDirectorStatus((payload.provider || 'Meta Model API') + ' · ' + (payload.model || 'Muse Wonder') + ' · structured package validated locally.');
+      setDirectorStatus('LIVE VERIFIED · ' + (payload.provider || textAiProvider) + ' · ' + (payload.model || 'provider model') + ' · upstream responded and the complete game prompt package passed local schema validation.');
     } catch (error) {
       setDirectorStatus(error instanceof Error ? error.message : 'Unable to generate the prompt package.');
     } finally {
@@ -539,6 +581,39 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 Local memory · {localKnowledgeBase.size}
               </span>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="prompt-text-provider" className="block text-[11px] font-semibold text-slate-300 mb-1">Text AI provider</label>
+                <select id="prompt-text-provider" value={textAiProvider} onChange={(e) => { setTextAiProvider(e.target.value); setTextAiApiKey(''); setTextAiAccountId(''); setTextAiModel(''); }} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white">
+                  <option value="auto">Auto · server-configured fallback chain</option>
+                  <option value="meta-model-api">Meta Model API · Muse Wonder</option>
+                  <option value="google-gemini">Google Gemini</option>
+                  <option value="groq">Groq</option>
+                  <option value="cloudflare-workers-ai">Cloudflare Workers AI</option>
+                  <option value="openrouter">OpenRouter</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="prompt-text-model" className="block text-[11px] font-semibold text-slate-300 mb-1">Model ID (optional)</label>
+                <input id="prompt-text-model" disabled={textAiProvider === 'auto'} value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder="Provider default" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="prompt-text-api-key" className="block text-[11px] font-semibold text-slate-300 mb-1">Provider API key · session only</label>
+                <div className="flex gap-2">
+                  <input id="prompt-text-api-key" disabled={textAiProvider === 'auto'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder="Paste API key for the selected provider (optional if server key is configured)" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                  <button type="button" onClick={() => setShowTextAiApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showTextAiApiKey ? 'Hide' : 'Show'}</button>
+                  <button type="button" onClick={() => setTextAiApiKey('')} disabled={!textAiApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
+                </div>
+              </div>
+              {textAiProvider === 'cloudflare-workers-ai' && (
+                <div className="sm:col-span-2">
+                  <label htmlFor="prompt-text-account" className="block text-[11px] font-semibold text-slate-300 mb-1">Cloudflare account ID</label>
+                  <input id="prompt-text-account" value={textAiAccountId} onChange={(e) => setTextAiAccountId(e.target.value)} maxLength={128} placeholder="Required when using a per-session Cloudflare token" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                </div>
+              )}
+            </div>
+            <p className="text-[10px] text-slate-400 break-words">{textProviderRegistryStatus}</p>
+            <p className="text-[10px] text-slate-500">The API key is sent only in a request header to this Mungil backend (use HTTPS for deployed environments) and is used for this generation request. It is not written to localStorage, project data, or the API response. A successful result means the selected upstream returned a complete package that passed Mungil's local schema validator.</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
@@ -546,7 +621,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 disabled={isCallingDirector || !prompt.trim()}
                 className="min-h-[42px] rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-100 font-bold text-xs disabled:opacity-50"
               >
-                {isCallingDirector ? 'Generating prompt pack...' : 'Generate production prompt pack'}
+                {isCallingDirector ? 'Testing provider + generating...' : 'Test API & generate prompt pack'}
               </button>
               <button
                 type="button"
@@ -576,11 +651,19 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                     {directorResult.gameplay.genre} · {directorResult.recommendedSettings.dimensionMode} · {directorResult.recommendedSettings.artStyle}
                   </p>
                 </div>
-                <div className="rounded-lg bg-slate-900/80 p-2.5">
-                  <div className="text-[11px] font-semibold text-slate-200 mb-1">Gameplay core loop</div>
+                <div className="rounded-lg bg-slate-900/80 p-2.5 space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-200">Playable game rules</div>
+                  <p className="text-[11px] text-slate-300"><strong>Goal:</strong> {directorResult.gameplay.playerGoal}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Win / loss:</strong> {directorResult.gameplay.winLoseConditions}</p>
+                  <div className="text-[11px] font-semibold text-slate-200 pt-1">Gameplay core loop</div>
                   <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-300">
                     {directorResult.gameplay.coreLoop.map((item, index) => <li key={index}>{item}</li>)}
                   </ol>
+                  <p className="text-[11px] text-slate-300"><strong>Controls:</strong> {directorResult.gameplay.controls.join(' · ')}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Difficulty:</strong> {directorResult.gameplay.difficultyCurve}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Game feel:</strong> {directorResult.gameplay.feedbackAndGameFeel}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Progression:</strong> {directorResult.gameplay.progression}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Replayability:</strong> {directorResult.gameplay.replayability}</p>
                 </div>
                 <details open className="rounded-lg bg-slate-900/70 p-2.5">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Visual assets · {directorResult.visual.assetPrompts.length} prompts</summary>
@@ -795,13 +878,13 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="image-provider" className="block text-xs font-semibold text-slate-300 mb-1">Image Generation Provider</label>
-              <select id="image-provider" value={imageProvider} onChange={(e) => setImageProvider(e.target.value as typeof imageProvider)} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
+              <select id="image-provider" value={imageProvider} onChange={(e) => { setImageProvider(e.target.value as typeof imageProvider); setImageApiKey(''); setImageAccountId(''); }} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
                 <option value="auto" disabled={!imageConfiguredProviders.some((id) => id !== "local-fast-raster")}>Auto · configured AI providers</option>
                 <option value="local-fast-raster">Local Fast Forge · offline</option>
                 <option value="stable-diffusion-webui" disabled={!imageConfiguredProviders.includes("stable-diffusion-webui")}>Local Stable Diffusion / Forge</option>
                 <option value="comfyui" disabled={!imageConfiguredProviders.includes("comfyui")}>Local ComfyUI workflow</option>
-                <option value="cloudflare-workers-ai" disabled={!imageConfiguredProviders.includes("cloudflare-workers-ai")}>Cloudflare Workers AI</option>
-                <option value="stability-ai" disabled={!imageConfiguredProviders.includes("stability-ai")}>Stability AI</option>
+                <option value="cloudflare-workers-ai">Cloudflare Workers AI</option>
+                <option value="stability-ai">Stability AI</option>
               </select>
               <div className="mt-1 text-[10px] text-slate-400">{imageProviderStatus}</div>
             </div>
@@ -812,6 +895,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </select>
             </div>
           </div>
+          {(imageProvider === 'stability-ai' || imageProvider === 'cloudflare-workers-ai') && (
+            <div className="rounded-xl bg-[#080c14] border border-cyan-500/25 p-3 space-y-2">
+              <div className="text-[11px] font-semibold text-cyan-200">Hosted image provider credentials · session only</div>
+              <label htmlFor="image-api-key" className="block text-[11px] text-slate-300">API key</label>
+              <div className="flex gap-2">
+                <input id="image-api-key" type={showImageApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={imageApiKey} onChange={(e) => setImageApiKey(e.target.value)} maxLength={512} placeholder="Optional if server credentials are configured" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                <button type="button" onClick={() => setShowImageApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showImageApiKey ? 'Hide' : 'Show'}</button>
+                <button type="button" onClick={() => setImageApiKey('')} disabled={!imageApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
+              </div>
+              {imageProvider === 'cloudflare-workers-ai' && (
+                <div>
+                  <label htmlFor="image-account-id" className="block text-[11px] text-slate-300 mb-1">Cloudflare account ID</label>
+                  <input id="image-account-id" value={imageAccountId} onChange={(e) => setImageAccountId(e.target.value)} maxLength={128} placeholder="Required when using a per-session token" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                </div>
+              )}
+              <p className="text-[10px] text-slate-500">The key is sent in a request header for the selected image provider and is not stored in browser storage or project data. Click Generate AI Image to make a real upstream image request and verify the returned image bytes.</p>
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="image-steps" className="block text-xs font-semibold text-slate-300 mb-1">Sampling Steps</label>
