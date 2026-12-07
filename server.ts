@@ -691,7 +691,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         res.status(400).json({ error: 'Unsupported text AI provider.', code: 'AI_PROVIDER_UNSUPPORTED' });
         return;
       }
-      if (apiKeyHeader !== undefined && (apiKeyHeader.trim().length < 9 || apiKeyHeader.length > 512 || /[\\r\\n]/.test(apiKeyHeader))) {
+      if (apiKeyHeader !== undefined && (apiKeyHeader.trim().length < 9 || apiKeyHeader.length > 512 || apiKeyHeader.includes('\\r') || apiKeyHeader.includes('\\n'))) {
         res.status(400).json({ error: 'API key must contain 9-512 characters without line breaks.', code: 'AI_API_KEY_INVALID' });
         return;
       }
