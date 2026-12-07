@@ -61,6 +61,8 @@ The canonical request fields sent by Generator Studio are:
 
 Adapters report `appliedParameters` and `ignoredParameters`. A parameter is not silently advertised as active when the selected model API does not support it.
 
+Cloudflare FLUX.2 uses `multipart/form-data`, not JSON. FLUX.2 Dev accepts prompt, seed, width, height, guidance, and steps; FLUX.2 Klein 4B/9B accept prompt, seed, width, height, and guidance with a fixed four-step process. The adapter sends only the parameters supported by the selected model.
+
 | Parameter | Stable Diffusion WebUI / Forge | ComfyUI | Cloudflare FLUX.2 dev | Stability Core |
 |---|---:|---:|---:|---:|
 | Prompt | Yes | Yes | Yes | Yes |
@@ -69,10 +71,10 @@ Adapters report `appliedParameters` and `ignoredParameters`. A parameter is not 
 | Width / height | Yes | Yes | Yes | Via aspect ratio |
 | Steps | Yes | Yes | Yes | Not exposed by Core |
 | CFG scale | Yes | Yes | Guidance scale is used | Not exposed by Core |
-| Sampler / scheduler | Yes | Yes | Model-defined | Model-defined |
+| Sampler / scheduler | Yes | Yes | Model default | Model default |
 | Denoise | Not used for txt2img | Yes | Not exposed | Not exposed |
-| Style preset | Not exposed by this endpoint | Workflow-defined | Model-defined | Yes |
-| Reference image / img2img | Separate endpoint required | Workflow-defined | Model-dependent | Separate endpoint required |
+| Style preset | Not exposed by this endpoint | Not exposed by adapter | Not exposed by adapter | Yes |
+| Reference image / img2img | Not exposed by adapter | Workflow must be extended | Not exposed by adapter | Separate endpoint required |
 
 ## Variation and reproducibility
 
