@@ -200,7 +200,8 @@ async function readImageResponse(response: Response, provider: ImageGenerationRe
   const mime = (response.headers.get('content-type') || 'image/png').split(';')[0]!.trim().toLowerCase();
   const bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES);
   const dimensions = inspectImageDimensions(bytes, mime, width, height);
-  const responseSeed = Number(response.headers.get('seed'));
+  const seedHeader = response.headers.get('seed');
+  const responseSeed = seedHeader === null ? Number.NaN : Number(seedHeader);
   const actualSeed = Number.isInteger(responseSeed) && responseSeed >= 0 && responseSeed <= 4_294_967_294 ? responseSeed : seed;
   const finishReason = response.headers.get('finish-reason') || undefined;
   return { provider, model, seed: actualSeed, variationSalt: salt, ...dimensions, mimeType: mime, dataUrl: boundedDataUrl(bytes, mime), appliedParameters: { ...appliedParameters, seed: actualSeed }, ignoredParameters, ...(finishReason ? { finishReason } : {}) };
