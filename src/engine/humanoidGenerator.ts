@@ -3,6 +3,7 @@ import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { preflightGltf } from './gltfPreflight';
+import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
 export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
@@ -16,6 +17,8 @@ export interface HumanoidGenerationOptions {
   bodyType?: HumanoidBodyType;
   includeArmor?: boolean;
   includeCape?: boolean;
+  /** Adds explicit Root translation tracks to supported locomotion clips. Defaults to in-place. */
+  rootMotion?: boolean;
 }
 
 export interface HumanoidQualityReport {
@@ -217,7 +220,7 @@ function vectorTrack(
   return new THREE.VectorKeyframeTrack(`${boneName}.position`, times, values.flat());
 }
 
-function createAnimationClips(): THREE.AnimationClip[] {
+function createAnimationClips(hipsBaseY = 0.91): THREE.AnimationClip[] {
   const loopTimes = [0, 0.5, 1];
   const loop = (name: string, tracks: THREE.KeyframeTrack[], duration = 1) =>
     new THREE.AnimationClip(name, duration, tracks);
@@ -238,7 +241,7 @@ function createAnimationClips(): THREE.AnimationClip[] {
       quaternionTrack('RightUpperArm', [0, 0.35, 0.8], [[0, 0, 0], [-1.0, 0, -0.15], [0, 0, 0]]),
       quaternionTrack('LeftUpperLeg', [0, 0.35, 0.8], [[0, 0, 0], [0.55, 0, 0], [0, 0, 0]]),
       quaternionTrack('RightUpperLeg', [0, 0.35, 0.8], [[0, 0, 0], [0.55, 0, 0], [0, 0, 0]]),
-      vectorTrack('Hips', [0, 0.35, 0.8], [[0, 0.91, 0], [0, 1.12, 0], [0, 0.91, 0]]),
+      vectorTrack('Hips', [0, 0.35, 0.8], [[0, hipsBaseY, 0], [0, hipsBaseY + 0.21, 0], [0, hipsBaseY, 0]]),
     ]),
     new THREE.AnimationClip('Attack', 0.72, [
       quaternionTrack('Chest', [0, 0.22, 0.72], [[0, 0, 0], [0.08, -0.18, 0], [0, 0, 0]]),
@@ -668,7 +671,13 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   mesh.userData.humanoid = true;
   mesh.userData.skinningInfluences = 4;
 
-  const animations = createAnimationClips();
+  const baseAnimations = createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91);
+  const existingClipNames = new Set(baseAnimations.map((clip) => clip.name));
+  const animations = [
+    ...baseAnimations,
+    ...createUniversalAnimationLibrary(rig.map, { seed, rootMotion: options.rootMotion })
+      .filter((clip) => !existingClipNames.has(clip.name)),
+  ];
   const bones = new Map(rig.map);
   const partial = { mesh, skeleton, bones, animations };
   const report = validateHumanoidAsset(partial);
@@ -859,7 +868,13 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   mesh.bind(skeleton, mesh.matrixWorld);
   mesh.normalizeSkinWeights();
 
-  const animations = createAnimationClips();
+  const baseAnimations = createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91);
+  const existingClipNames = new Set(baseAnimations.map((clip) => clip.name));
+  const animations = [
+    ...baseAnimations,
+    ...createUniversalAnimationLibrary(rig.map, { seed: hashSeed(prompt, 0) })
+      .filter((clip) => !existingClipNames.has(clip.name)),
+  ];
   const bones = new Map(rig.map);
   const report = validateHumanoidAsset({ mesh, skeleton, bones, animations });
   if (!report.valid) {
@@ -891,34 +906,35 @@ export interface HumanoidRetargetOptions {
 }
 
 const RETARGET_BONE_ALIASES: Record<string, string[]> = {
-  Hips: ['Hips', 'Hip', 'Pelvis'],
-  Spine: ['Spine', 'Spine1', 'Spine01'],
-  Chest: ['Chest', 'Spine2', 'Spine02'],
-  UpperChest: ['UpperChest', 'Spine3', 'Spine03'],
-  Neck: ['Neck'],
+  Root: ['Root', 'root'],
+  Hips: ['Hips', 'Hip', 'Pelvis', 'pelvis'],
+  Spine: ['Spine', 'Spine1', 'Spine01', 'spine_01'],
+  Chest: ['Chest', 'Spine2', 'Spine02', 'spine_02'],
+  UpperChest: ['UpperChest', 'Spine3', 'Spine03', 'spine_03'],
+  Neck: ['Neck', 'Neck01', 'Neck_01', 'neck_01'],
   Head: ['Head'],
-  LeftShoulder: ['LeftShoulder', 'LeftClavicle'],
-  LeftUpperArm: ['LeftUpperArm', 'LeftArm'],
-  LeftLowerArm: ['LeftLowerArm', 'LeftForeArm'],
-  LeftHand: ['LeftHand'],
-  LeftThumbProximal: ['LeftThumbProximal', 'LeftHandThumb1', 'LeftThumb1'],
-  LeftIndexProximal: ['LeftIndexProximal', 'LeftHandIndex1', 'LeftIndex1'],
-  LeftMiddleProximal: ['LeftMiddleProximal', 'LeftHandMiddle1', 'LeftMiddle1'],
-  RightShoulder: ['RightShoulder', 'RightClavicle'],
-  RightUpperArm: ['RightUpperArm', 'RightArm'],
-  RightLowerArm: ['RightLowerArm', 'RightForeArm'],
-  RightHand: ['RightHand'],
-  RightThumbProximal: ['RightThumbProximal', 'RightHandThumb1', 'RightThumb1'],
-  RightIndexProximal: ['RightIndexProximal', 'RightHandIndex1', 'RightIndex1'],
-  RightMiddleProximal: ['RightMiddleProximal', 'RightHandMiddle1', 'RightMiddle1'],
-  LeftUpperLeg: ['LeftUpperLeg', 'LeftUpLeg'],
-  LeftLowerLeg: ['LeftLowerLeg', 'LeftLeg'],
-  LeftFoot: ['LeftFoot'],
-  LeftToes: ['LeftToes', 'LeftToeBase'],
-  RightUpperLeg: ['RightUpperLeg', 'RightUpLeg'],
-  RightLowerLeg: ['RightLowerLeg', 'RightLeg'],
-  RightFoot: ['RightFoot'],
-  RightToes: ['RightToes', 'RightToeBase'],
+  LeftShoulder: ['LeftShoulder', 'LeftClavicle', 'clavicle_l'],
+  LeftUpperArm: ['LeftUpperArm', 'LeftArm', 'upperarm_l'],
+  LeftLowerArm: ['LeftLowerArm', 'LeftForeArm', 'lowerarm_l'],
+  LeftHand: ['LeftHand', 'hand_l'],
+  LeftThumbProximal: ['LeftThumbProximal', 'LeftHandThumb1', 'LeftThumb1', 'thumb_01_l'],
+  LeftIndexProximal: ['LeftIndexProximal', 'LeftHandIndex1', 'LeftIndex1', 'index_01_l'],
+  LeftMiddleProximal: ['LeftMiddleProximal', 'LeftHandMiddle1', 'LeftMiddle1', 'middle_01_l'],
+  RightShoulder: ['RightShoulder', 'RightClavicle', 'clavicle_r'],
+  RightUpperArm: ['RightUpperArm', 'RightArm', 'upperarm_r'],
+  RightLowerArm: ['RightLowerArm', 'RightForeArm', 'lowerarm_r'],
+  RightHand: ['RightHand', 'hand_r'],
+  RightThumbProximal: ['RightThumbProximal', 'RightHandThumb1', 'RightThumb1', 'thumb_01_r'],
+  RightIndexProximal: ['RightIndexProximal', 'RightHandIndex1', 'RightIndex1', 'index_01_r'],
+  RightMiddleProximal: ['RightMiddleProximal', 'RightHandMiddle1', 'RightMiddle1', 'middle_01_r'],
+  LeftUpperLeg: ['LeftUpperLeg', 'LeftUpLeg', 'thigh_l'],
+  LeftLowerLeg: ['LeftLowerLeg', 'LeftLeg', 'calf_l'],
+  LeftFoot: ['LeftFoot', 'foot_l'],
+  LeftToes: ['LeftToes', 'LeftToeBase', 'ball_l', 'ball_leaf_l'],
+  RightUpperLeg: ['RightUpperLeg', 'RightUpLeg', 'thigh_r'],
+  RightLowerLeg: ['RightLowerLeg', 'RightLeg', 'calf_r'],
+  RightFoot: ['RightFoot', 'foot_r'],
+  RightToes: ['RightToes', 'RightToeBase', 'ball_r', 'ball_leaf_r'],
 };
 
 function normalizeBoneName(name: string): string {
