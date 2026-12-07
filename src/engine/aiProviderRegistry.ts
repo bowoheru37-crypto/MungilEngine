@@ -85,7 +85,12 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
   return DEFINITIONS.map((provider) => {
     const configured = provider.id === 'cloudflare-workers-ai'
       ? provider.envKeys.every((key) => hasEnvValue(env, key))
-      : provider.envKeys.some((key) => hasEnvValue(env, key));
+      : provider.id === 'meta-model-api'
+        ? provider.envKeys.some((key) => {
+            const value = env[key]?.trim() ?? '';
+            return value.length > 8 && value.length <= 512;
+          })
+        : provider.envKeys.some((key) => hasEnvValue(env, key));
     return {
       id: provider.id,
       label: provider.label,
