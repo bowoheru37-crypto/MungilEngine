@@ -157,6 +157,7 @@ fun GameShellScreen(
             }
 
             var steps = 0
+            val simulationBatchStartedNs = System.nanoTime()
             while (accum >= fixedDt && steps < QolbuConstants.MAX_CATCHUP_STEPS) {
                 val input = SimInput(
                     moveX = moveX.floatValue,
@@ -186,8 +187,21 @@ fun GameShellScreen(
                 accum -= fixedDt
                 steps++
             }
+            if (steps > 0) {
+                RuntimeDiagnostics.recordOperation(
+                    RuntimeOperation.GAMEPLAY_UPDATE_BATCH,
+                    System.nanoTime() - simulationBatchStartedNs,
+                    succeeded = true
+                )
+            }
             if (steps > 0 || allEvents.isNotEmpty()) {
+                val dispatchStartedNs = System.nanoTime()
                 viewModel.syncWorldEventsAndHud(allEvents, currentFps)
+                RuntimeDiagnostics.recordOperation(
+                    RuntimeOperation.WORLD_EVENT_DISPATCH,
+                    System.nanoTime() - dispatchStartedNs,
+                    succeeded = true
+                )
                 frameTick++
             }
             // syncWorldEventsAndHud consumes events synchronously; release references before next frame.
