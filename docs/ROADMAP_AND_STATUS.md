@@ -2,7 +2,7 @@
 
 **Audit date:** 7 December 2026  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified main snapshot after PR #163:** `fd5a7f83a6396e68cb3852f7e07be5c237b49c4a`  
+**Verified main snapshot:** `b8c699e377a4ee6c9412e8ecfb6d20e28ca30af4`  
 **Open issues:** 7  
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
@@ -34,7 +34,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 
 | Issue | Current disposition |
 |---:|---|
-| #110 | P1 security blocker: Origin/Referer allow-list is being used as an API-token bypass; distributed quotas, spend ceilings and deployment controls remain. |
+| #110 | P1 security blocker: Origin/Referer allow-list is still an API-token bypass. PR #164 adds a separate token-gated server-to-server Base44 route but does not fix browser-route auth; per-user identity, distributed quotas and spend ceilings remain. |
 | #106 | Quality governance: AssetRegistry metadata/on-demand tests are now added; runtime collision/lifecycle/physics/WebAudio coverage and physical-device performance evidence remain incomplete. |
 | #113 | Canonical contracts: partial TS/C99/Kotlin contracts exist; no single cross-domain schema and full cross-target conformance set. |
 | #114 | Typed language/compiler: frontend, Typed IR, MBIN2 and bounded VM foundations exist; richer language semantics, fuzzing and duplicate Kotlin VM consolidation remain. |
@@ -53,6 +53,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 
 ### PARTIAL / P1 BLOCKER
 - `requireBrowserOrApiToken` treats an allow-listed Origin or Referer as a path that can bypass the API token. Non-browser clients can forge both headers. CORS is not authentication or server-side access control.
+- Draft PR #164 adds a separate MUNGIL_API_TOKEN-gated server-to-server Base44 gateway. This is a distinct route and does not remove the existing Origin/Referer bypass on browser-facing provider routes.
 - Choose and implement real browser session/JWT identity with CSRF protection, or explicitly operate these endpoints as public APIs with edge bot controls, anonymous quotas, provider spend caps and abuse monitoring.
 - Current rate-limit stores are process-local; they do not coordinate across Vercel instances.
 - Production WAF/DDoS, trusted-proxy behavior, identity, alerting and production smoke tests are not verified.
@@ -111,13 +112,14 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - [x] **DONE** — Active issue tracker annotated with current source-level findings and dependencies.
 - [x] **DONE** — PR #162 MCP legacy-version negotiation correction and documentation refresh merged.
 - [x] **DONE** — PR #163 AssetRegistry metadata-only listing, on-demand blob retrieval, cursor quota accounting, low-memory ZIP bounds and focused IndexedDB tests merged.
-- [ ] **IN PROGRESS** — No implementation PR is currently open; next execution stage is gated by backend identity/public-abuse-control decisions and Portable Core runner access.
+- [ ] **IN PROGRESS** — PR #164 Base44 gateway review: mapped payload validation and upstream response caps have been added, but exact-head CI, branch update, official auth-contract verification and live CRUD tests remain.
 - [ ] **PARTIAL** — Backend security: real identity/public abuse-control decision, distributed quotas, provider budgets and deployment controls remain.
 - [ ] **PARTIAL** — Canonical contracts, typed language, MCP schema coverage and cross-target parity.
 
 - [ ] **BLOCKED** — Exact Universal Animation Library archive is unavailable; re-upload the exact source before claiming it has been processed.
+- [ ] **BLOCKED** — Base44 admin/service-role access cannot be assumed from an external MungilEngine server. Official Base44 SDK docs restrict elevated asServiceRole access to Base44-hosted backend functions; the draft PAT Bearer flow is not verified and no credential was supplied.
 - [ ] **BLOCKED** — Vercel build-rate limit prevents current preview/production verification.
-- [ ] **NEEDS VERIFICATION** — Current Portable Core workflow, physical-device benchmarks, long-session memory/audio/physics and production smoke tests.
+- [ ] **NEEDS VERIFICATION** — PR #164 exact-head tests, Base44 authentication and live CRUD; current Portable Core workflow, physical-device benchmarks, long-session memory/audio/physics and production smoke tests.
 
 ## 9. Acceptance order
 
