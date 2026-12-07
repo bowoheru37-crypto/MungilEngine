@@ -4,7 +4,7 @@
 
 The Prompt Director turns a game concept into a structured, reusable production brief for gameplay, scenes, 2D/3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. It is a planning and prompt-generation layer. It does not render media, build a game or certify engine budgets.
 
-The configured Meta model is `muse-wonder-1.0`. Meta is an optional text provider in the same bounded router as Gemini, Groq, Cloudflare Workers AI and OpenRouter. If Meta is the only configured provider, it is selected; otherwise the router follows its configured priority order and falls back after provider errors or invalid output.
+The configured Meta model is `muse-wonder-1.0`. Meta is an optional text provider in the same bounded router as Gemini, Groq, Cloudflare Workers AI and OpenRouter. When a Meta credential is configured, Muse Wonder is preferred for Prompt Director requests. Gemini, Groq, Cloudflare Workers AI and OpenRouter remain fallback providers after Meta errors, timeouts or invalid output.
 
 ## Server-side configuration
 
