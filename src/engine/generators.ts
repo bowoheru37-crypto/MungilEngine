@@ -1,4 +1,5 @@
 import { getStyleSpec } from './artStyles.ts';
+import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
@@ -357,6 +358,7 @@ export function buildDescriptivePromptFromContext(
     diversification ? `Harmony: ${diversification.harmonicTriad.label}` : '',
     diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
     diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',
+    `Construction: ${buildConstructiveDrawingPlan(cleanSubject, diversification?.effectiveSeed ?? 0).promptGuidance}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -372,6 +374,7 @@ export interface LoomisCharacterAsset {
   sprite: RenderedPixelSprite;
   pipelineStages: ['Gesture', 'Volume', 'Siluet', 'Loomis Wajah', 'Detail'];
   variantSignature?: string;
+  constructionPlan?: ConstructiveDrawingPlan;
 }
 
 /**
@@ -407,6 +410,7 @@ export class ProceduralSpriteDrawingEngine {
         `${seed}:${multiPass.descriptivePrompt}:${enrichedContext.DimensionMode}:${enrichedContext.CameraAngle}:${enrichedContext.LightingBias}:${enrichedContext.BrushTechnique}:${multiPass.variationSalt}:${multiPass.diversification.variantSignature}`
       ).slice(0, 7)}`
     );
+    const constructionPlan = buildConstructiveDrawingPlan(basePrompt, contextSeed);
     const sprite = renderPixelSpriteFromPrompt(contextSeed, multiPass.descriptivePrompt, styleId, {
       poseOverride: pose,
       lowFpsMode: opts.lowFpsMode,
@@ -418,6 +422,7 @@ export class ProceduralSpriteDrawingEngine {
       lightingBias: enrichedContext.LightingBias,
       brushTechnique: enrichedContext.BrushTechnique,
       stylisticSalt: multiPass.variationSalt,
+      constructionPlan,
     });
 
     return {
@@ -432,6 +437,7 @@ export class ProceduralSpriteDrawingEngine {
       sprite,
       pipelineStages: ['Gesture', 'Volume', 'Siluet', 'Loomis Wajah', 'Detail'],
       variantSignature: multiPass.diversification.variantSignature,
+      constructionPlan,
     };
   }
 }

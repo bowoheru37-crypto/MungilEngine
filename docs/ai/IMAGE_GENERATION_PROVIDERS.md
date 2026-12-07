@@ -2,6 +2,12 @@
 
 This document describes the executable image-generation path used by Generator Studio and `POST /api/images/generate`.
 
+## Constructive drawing system
+
+Generator Studio now creates a deterministic, category-aware construction plan before local raster or external provider rendering. The planner combines gesture-first construction, proportional masses and orientation, interlocking planes, dynamic anatomy, and observational silhouette / negative-space checks. It classifies humanoid, animal, creature, plant, building, furniture, vehicle and generic object prompts and includes category-specific structure, proportion, perspective and validation guidance.
+
+The local Fast Forge now has explicit category-specific low-resolution drawing passes for non-humanoid subjects. This remains a stylized pixel rasterizer: the planner enriches prompts and construction order, but does not claim production-grade anatomy, CAD geometry, photoreal synthesis, scanned detail or physically based 3D meshes. Category classification is deterministic and lexical; ambiguous prompts can fall back to the generic object plan. User constraints remain authoritative.
+
 ## Provider modes
 
 - `local-fast-raster`: Mungil's deterministic Loomis/procedural raster renderer. It is lightweight and offline-capable, but is not a diffusion model.
