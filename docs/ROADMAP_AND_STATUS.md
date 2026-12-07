@@ -173,3 +173,28 @@ PR #170 extends the previous documentation checkpoint with an Android-local obse
 - Unit tests cover frame aggregation, slow-work budgets, event caps, JSON parseability, operation failure categories and concurrent samples.
 
 The frame values are Android window render-work timings, not actual GPU execution or proof of presented FPS. The existing app minimum remains API 24; thermal detail is unavailable before API 29. Exact-head PR #170 commit `bba855da1fe17562f6ef80ebdb62828e63a9abc0` passed Android JVM tests, debug/release APK assembly, R8 mapping, GLES3 instrumentation API 36, Web Node 22/24, all four CodeQL language/action jobs and Dependency Review (Android run `47799675344`; Web run `47799675367`). Vercel preview contexts still fail because of the deployment build-rate limit; that is separate from source CI. No physical Itel A70 benchmark or telemetry-overhead result is claimed. Physical low-end device soak and profiling remain NEEDS VERIFICATION. See [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md).
+
+
+## 13. Master roadmap adoption — 7 December 2026
+
+The dependency-ordered product and engineering plan is now maintained in [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md). It defines P0 security/dependency gates, canonical contract ownership, compiler/IR/bytecode/VM sequence, platform runtime/performance gates, AI creation and publishing acceptance.
+
+Latest audit baseline is `main` `6b62e1017c98c137aaec250b00299d47ae33532e`. The current open PR set is #164 (draft Base44 gateway) and #175 (adaptive workspace); both are preserved and must be checked against current main before merge. Active engineering issues remain #106, #110, #113, #114, #121, #123 and #134. PR #175 already owns adaptive navigation/theme/lazy-loading work; do not duplicate those features in follow-up branches.
+
+Source review of `server.ts` and `src/engine/serverHttp.integration.test.ts` confirms the allow-listed Origin/Referer path intentionally permits browser requests without bearer authentication. That behavior is not authenticated identity and is a security design blocker for expensive provider endpoints. Existing process-local rate/concurrency controls and PR #171 proxy-aware IP derivation do not provide distributed quotas or spend ceilings.
+
+Source review of `package.json` and `bun.lock` confirms material manifest/lock drift: the lock references an older workspace name and older/missing dependency declarations; no `package-lock.json` exists. Frozen reproducible install and audit-enabled dependency resolution remain release blockers. Do not apply a blanket transitive override without an upstream-compatible fix and lockfile regression.
+
+### Current continuation checklist
+
+- [x] **DONE** — Latest main ref, PR list, issue list, README, live roadmap, package manifest, Bun lock, backend middleware and HTTP integration tests inspected.
+- [x] **DONE** — Master Product Roadmap created on a separate branch and linked from README and documentation index.
+- [ ] **PARTIAL** — Security controls exist, but browser identity/public-abuse model, shared quota, spend budget and production edge protections are unresolved.
+- [ ] **PARTIAL** — Typed .mg/Typed IR/MBIN2/VM foundations exist; full language semantics, one VM owner, fuzzing and cross-target conformance remain.
+- [ ] **PARTIAL** — TS/C99/Kotlin/WASM contracts exist in parts; canonical schema owner and common golden fixture corpus remain.
+- [ ] **IN PROGRESS** — Review PR #175 and draft #164 against the latest main and their explicit gates; no merge performed in this pass.
+- [ ] **BLOCKED** — Reproducible dependency install until manifest/lock reconciliation and supported Workbox glob/minimatch resolution are implemented and verified.
+- [ ] **BLOCKED** — Production security acceptance until a real trust model and distributed abuse/spend controls are deployed and tested.
+- [ ] **NEEDS VERIFICATION** — Exact-head CI completion for PR #175, production deployment/provider smoke, physical low-end device soak, portable-core sanitizer/fuzz, modern MCP protocol and cross-platform golden fixtures.
+
+This update is a documentation and planning change only. No code-level security fix, lockfile repair, issue closure, PR merge, deployment, or physical-device benchmark is claimed. Main branch protection remains unchanged.
