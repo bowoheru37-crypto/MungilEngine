@@ -123,6 +123,54 @@ test('MPAK7 Binary Asset Cache enforces 280MB/300MB LRU budget and static pre-po
   assert.ok(s.evictedCount >= 2);
 });
 
+test('MPAK7 hard limits reject oversized and invalid entries without replacing valid cache data', () => {
+  const cache = new Mpak7BinaryAssetCache(1024 * 1024, 512 * 1024);
+  cache.put('kept.mpak7', 'texture', new Uint8Array([1, 2, 3]));
+  const before = cache.getStats();
+
+  assert.throws(
+    () => cache.put('too-large-declared.mpak7', 'texture', new Uint8Array([1]), {
+      declaredSizeBytes: cache.hardLimitBytes + 1,
+    }),
+    /hard limit/
+  );
+  assert.throws(
+    () => cache.put('bad-declared.mpak7', 'texture', new Uint8Array([1]), {
+      declaredSizeBytes: Number.NaN,
+    }),
+    /declared size/
+  );
+  assert.throws(
+    () => cache.put('too-large-payload.mpak7', 'texture', new Uint8Array(cache.hardLimitBytes)),
+    /hard limit/
+  );
+  assert.throws(
+    () => cache.put('kept.mpak7', 'texture', new Uint8Array([9]), { width: Number.POSITIVE_INFINITY }),
+    /finite numbers/
+  );
+
+  assert.equal(cache.has('kept.mpak7'), true);
+  assert.equal(cache.getStats().usedBytes, before.usedBytes);
+  assert.ok(cache.getStats().usedBytes <= cache.hardLimitBytes);
+});
+
+test('MPAK7 packet decoder rejects unsupported versions, kinds and trailing bytes', () => {
+  const packet = Mpak7BinaryAssetCache.encodePacket('texture', 32, 16, new Uint8Array([1, 2, 3]));
+  assert.equal(Mpak7BinaryAssetCache.decodePacket(packet).valid, true);
+
+  const wrongVersion = packet.slice();
+  wrongVersion[7] = 2;
+  assert.equal(Mpak7BinaryAssetCache.decodePacket(wrongVersion).valid, false);
+
+  const wrongKind = packet.slice();
+  wrongKind[6] = 99;
+  assert.equal(Mpak7BinaryAssetCache.decodePacket(wrongKind).valid, false);
+
+  const trailingBytes = new Uint8Array(packet.byteLength + 1);
+  trailingBytes.set(packet);
+  assert.equal(Mpak7BinaryAssetCache.decodePacket(trailingBytes).valid, false);
+});
+
 test('Save/Load slot serialization validates FNV-1a checksum', () => {
   const mem = new Map<string, string>();
   (globalThis as unknown as { localStorage: Storage }).localStorage = {
