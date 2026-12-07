@@ -485,7 +485,8 @@ data class GenerationContext(
     val dimensionMode: DimensionMode = DimensionMode.AUTO,
     val moodExpression: String = "",
     val lightingCue: String = "",
-    val propOrWeapon: String = ""
+    val propOrWeapon: String = "",
+    val colorMood: String = ""
 )
 
 @Serializable

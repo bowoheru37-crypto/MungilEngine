@@ -136,7 +136,7 @@ object GenerationContextResolver {
             inferLighting(lower, artStyle, behavior)
         }
 
-        val palette = resolveDiversePalette(lower, seed, artStyle, dress, skill, behavior, rng)
+        val palette = resolveDiversePalette(lower, seed, artStyle, dress, skill, behavior, rng, explicitContext.colorMood)
 
         val resolvedContext = GenerationContext(
             cameraPerspective = camera,
@@ -149,7 +149,8 @@ object GenerationContextResolver {
             dimensionMode = dimension,
             moodExpression = mood,
             lightingCue = lighting,
-            propOrWeapon = weapon
+            propOrWeapon = weapon,
+            colorMood = explicitContext.colorMood.trim().take(128)
         )
 
         val descriptivePrompt = buildDescriptivePrompt(
@@ -202,6 +203,7 @@ object GenerationContextResolver {
         parts.add(cleanBase)
         parts.add("Dimension: ${context.dimensionMode.label} (${context.cameraPerspective.label}: ${context.cameraPerspective.promptFragment})")
         parts.add("Art direction: ${context.artStyle.label}: ${context.artStyle.promptFragment}")
+        if (context.colorMood.isNotBlank()) parts.add("Color mood: ${context.colorMood}")
 
         if (mediaKind == MediaKind.IMAGE) {
             if (isHuman) {
@@ -449,7 +451,8 @@ object GenerationContextResolver {
         dress: DressStyle,
         skill: SkillMovement,
         behavior: BehavioralStyle,
-        rng: () -> Float
+        rng: () -> Float,
+        colorMood: String = ""
     ): PaletteBundle {
         val styleSpec = ArtStyles.getStyleSpec(mapArtStyleToPaletteId(artStyle))
         val skinOptions = listOf("#f8d5b8", "#f1c29b", "#dfaa80", "#c48860")
@@ -484,7 +487,21 @@ object GenerationContextResolver {
             Triple("#06b6d4", "#164e63", "#f43f5e"),
             Triple("#64748b", "#1e293b", "#38bdf8")
         )
-        val explicitPrimary = when {
+        val moodColors = normalizeAscii(colorMood)
+        val moodPrimary = when {
+            moodColors.hasAny("merah", "red", "crimson", "fire", "api") -> Triple("#e11d48", "#881337", "#fde047")
+            moodColors.hasAny("teal", "turquoise", "aqua", "cyan") -> Triple("#0d9488", "#134e4a", "#67e8f9")
+            moodColors.hasAny("orange", "amber", "copper") -> Triple("#f97316", "#9a3412", "#fef3c7")
+            moodColors.hasAny("magenta", "rose", "pink") -> Triple("#ec4899", "#9d174d", "#fef08a")
+            moodColors.hasAny("indigo", "violet", "purple", "ungu") -> Triple("#7c3aed", "#3b0764", "#f472b6")
+            moodColors.hasAny("biru", "blue", "ice", "es", "sapphire") -> Triple("#2563eb", "#1e3a8a", "#67e8f9")
+            moodColors.hasAny("hijau", "green", "emerald", "forest", "hutan") -> Triple("#16a34a", "#14532d", "#fde047")
+            moodColors.hasAny("emas", "gold", "yellow", "kuning", "solar", "sun") -> Triple("#eab308", "#854d0e", "#fef9c3")
+            moodColors.hasAny("hitam", "black", "dark", "gelap", "obsidian") -> Triple("#334155", "#0f172a", "#f43f5e")
+            moodColors.hasAny("putih", "white", "ivory", "holy", "silver") -> Triple("#e2e8f0", "#475569", "#fbbf24")
+            else -> null
+        }
+        val promptPrimary = when {
             lower.hasAny("merah", "red", "crimson", "fire", "api") -> Triple("#e11d48", "#881337", "#fde047")
             lower.hasAny("biru", "blue", "ice", "es", "sapphire") -> Triple("#2563eb", "#1e3a8a", "#67e8f9")
             lower.hasAny("hijau", "green", "emerald", "forest", "hutan") -> Triple("#16a34a", "#14532d", "#fde047")
@@ -496,6 +513,7 @@ object GenerationContextResolver {
             lower.hasAny("neon", "cyan", "cyber") -> Triple("#00f5d4", "#3b0764", "#ff2a85")
             else -> null
         }
+        val explicitPrimary = moodPrimary ?: promptPrimary
 
         val chosen = explicitPrimary ?: run {
             val idx = ((rng() * outfitColorBank.size).toInt() + dress.ordinal + behavior.ordinal) % outfitColorBank.size

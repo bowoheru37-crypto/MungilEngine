@@ -1,7 +1,10 @@
 package ai.mungil.engine
 
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -113,7 +116,7 @@ class GenerationContextTest {
     }
 
     @Test
-    fun `http provider builds descriptive backend prompt and generation context json`() {
+    fun `http provider forwards image prompt and generation context json`() {
         val provider = HttpMultimediaGeneratorProvider(
             baseUrl = "https://example.invalid",
             bearerToken = "",
@@ -140,23 +143,23 @@ class GenerationContextTest {
                     skillMovement = SkillMovement.STEALTH_ASSASSIN,
                     behavioralStyle = BehavioralStyle.STEALTH_STALKER,
                     dressStyle = DressStyle.TACTICAL_CLOAK,
-                    hairStyle = HairStyle.HOODED
+                    hairStyle = HairStyle.HOODED,
+                    colorMood = "Crimson and teal"
                 )
             )
         )
 
         val promptSent = payloadWithContext["prompt"]!!.jsonPrimitive.content
-        val rawPrompt = payloadWithContext["raw_prompt"]!!.jsonPrimitive.content
-        val ctxObj = payloadWithContext["generation_context"]!!.jsonObject
+        val ctxObj = payloadWithContext["generationContext"]!!.jsonObject
 
-        assertEquals("Cyber Ninja", rawPrompt)
-        assertTrue(promptSent.contains("Cyber Ninja"))
-        assertTrue(promptSent.contains("Cyberpunk", ignoreCase = true))
-        assertTrue(promptSent.contains("dynamic", ignoreCase = true))
-        assertEquals("dynamic_action", ctxObj["camera_perspective"]!!.jsonPrimitive.content)
-        assertEquals("cyberpunk_neon", ctxObj["art_style"]!!.jsonPrimitive.content)
-        assertEquals("stealth_assassin", ctxObj["skill_movement"]!!.jsonPrimitive.content)
-        assertEquals("stealth_stalker", ctxObj["behavioral_style"]!!.jsonPrimitive.content)
+        assertEquals("Cyber Ninja", promptSent)
+        assertEquals("dynamic_action", ctxObj["CameraPerspective"]!!.jsonPrimitive.content)
+        assertEquals("cyberpunk_neon", ctxObj["ArtStyle"]!!.jsonPrimitive.content)
+        assertEquals("stealth_assassin", ctxObj["SkillMovement"]!!.jsonPrimitive.content)
+        assertEquals("stealth_stalker", ctxObj["BehavioralStyle"]!!.jsonPrimitive.content)
+        assertEquals("tactical_cloak", ctxObj["DressStyle"]!!.jsonPrimitive.content)
+        assertEquals("hooded", ctxObj["HairStyle"]!!.jsonPrimitive.content)
+        assertEquals("Crimson and teal", ctxObj["ColorMood"]!!.jsonPrimitive.content)
 
         val plainPayload = provider.buildRequestPayload(
             MediaGenerationRequest(
@@ -166,7 +169,7 @@ class GenerationContextTest {
             )
         )
         assertEquals("Simple Potion", plainPayload["prompt"]!!.jsonPrimitive.content)
-        assertFalse("generation_context" in plainPayload)
+        assertFalse("generationContext" in plainPayload)
     }
 
     @Test
@@ -187,5 +190,61 @@ class GenerationContextTest {
             ArtStyleId.LOWPOLY,
             GenerationContextResolver.mapArtStyleToPaletteId(resolved.context.artStyle)
         )
+    }
+
+    @Test
+    fun `color mood is preserved in the resolved context and visual prompt`() {
+        val resolved = GenerationContextResolver.resolve(
+            prompt = "A guardian character",
+            seed = 17,
+            explicitContext = GenerationContext(colorMood = "Crimson red and moonlit teal")
+        )
+        assertEquals("Crimson red and moonlit teal", resolved.context.colorMood)
+        assertTrue(resolved.descriptivePrompt.contains("Color mood: Crimson red and moonlit teal"))
+    }
+
+    @Test
+    fun `image gateway payload forwards provider seed salt context and sampler controls`() {
+        val provider = HttpMultimediaGeneratorProvider(
+            baseUrl = "https://example.invalid",
+            bearerToken = "",
+            descriptor = GeneratorProvider(
+                id = "test",
+                displayName = "Test Gateway",
+                supportedKinds = setOf(MediaKind.IMAGE),
+                supportedModes = setOf(GenerationMode.TEXT_TO_MEDIA),
+                enabled = true
+            )
+        )
+        val payload = provider.buildRequestPayload(
+            MediaGenerationRequest(
+                kind = MediaKind.IMAGE,
+                mode = GenerationMode.TEXT_TO_MEDIA,
+                prompt = "A moonlit bronze fox",
+                negativePrompt = "blurry",
+                aspectRatio = "16:9",
+                seed = 99,
+                providerId = "comfyui",
+                modelId = "checkpoint.safetensors",
+                generationContext = GenerationContext(colorMood = "Moonlit bronze and teal"),
+                variationSalt = 123,
+                steps = 32,
+                cfgScale = 6.5f,
+                guidanceScale = 5.5f,
+                sampler = "DPM++ 2M",
+                scheduler = "karras",
+                denoise = 0.8f
+            )
+        )
+        assertEquals("comfyui", payload["provider"]?.jsonPrimitive?.content)
+        assertEquals(99L, payload["seed"]?.jsonPrimitive?.long)
+        assertEquals(123L, payload["variationSalt"]?.jsonPrimitive?.long)
+        assertEquals(1024, payload["width"]?.jsonPrimitive?.int)
+        assertEquals(576, payload["height"]?.jsonPrimitive?.int)
+        assertEquals(32, payload["steps"]?.jsonPrimitive?.int)
+        assertEquals(6.5f, payload["cfgScale"]?.jsonPrimitive?.float ?: 0f, 0.001f)
+        assertEquals("DPM++ 2M", payload["sampler"]?.jsonPrimitive?.content)
+        assertEquals("Moonlit bronze and teal", payload["generationContext"]?.jsonObject?.get("ColorMood")?.jsonPrimitive?.content)
+        assertEquals("A moonlit bronze fox", payload["prompt"]?.jsonPrimitive?.content)
     }
 }

@@ -96,6 +96,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [initialSalt] = useState(() => nextForgeSalt());
   const [variationSalt, setVariationSalt] = useState(initialSalt);
   const [imageSize, setImageSize] = useState<64 | 128>(64);
+  const [imageProvider, setImageProvider] = useState<'auto' | 'local-fast-raster' | 'stable-diffusion-webui' | 'comfyui' | 'cloudflare-workers-ai' | 'stability-ai'>('auto');
+  const [imageResolution, setImageResolution] = useState(1024);
+  const [imageSteps, setImageSteps] = useState(28);
+  const [imageCfgScale, setImageCfgScale] = useState(7);
+  const [imageGuidanceScale, setImageGuidanceScale] = useState(7);
+  const [imageDenoise, setImageDenoise] = useState(1);
+  const [imageSampler, setImageSampler] = useState('DPM++ 2M');
+  const [imageScheduler, setImageScheduler] = useState('karras');
+  const [imageAspectRatio, setImageAspectRatio] = useState('1:1');
+  const [imageStylePreset, setImageStylePreset] = useState('');
+  const [imageModel, setImageModel] = useState('');
+  const [imageNegativePrompt, setImageNegativePrompt] = useState('blurry, low quality, malformed anatomy, duplicate subject, unwanted text, watermark');
+  const [generatedImageDataUrl, setGeneratedImageDataUrl] = useState<string | null>(null);
+  const [generatedImageMimeType, setGeneratedImageMimeType] = useState('image/png');
+  const [generatedImageIsExternal, setGeneratedImageIsExternal] = useState(false);
+  const [generatedImageLabel, setGeneratedImageLabel] = useState('No image generated yet');
+  const [imageConfiguredProviders, setImageConfiguredProviders] = useState<string[]>(['local-fast-raster']);
+  const [imageProviderStatus, setImageProviderStatus] = useState('Checking configured image providers...');
   const [context, setContext] = useState<GenerationContext>(DEFAULT_GENERATION_CONTEXT);
   const [forgeResult, setForgeResult] = useState<MultiAgentRunResult | null>(null);
   const [serverStatus, setServerStatus] = useState<string>('');
@@ -153,6 +171,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     return buildDescriptivePromptFromContext(prompt, context, diversification);
   }, [prompt, context, diversification]);
 
+  useEffect(() => {
+    let active = true;
+    backendFetch('/api/ai/providers?task=image-generation')
+      .then(async (response) => {
+        const payload = await response.json() as { configuredForTask?: string[] };
+        if (!response.ok || !Array.isArray(payload.configuredForTask)) throw new Error('Provider registry unavailable.');
+        if (!active) return;
+        const configured = payload.configuredForTask;
+        setImageConfiguredProviders(configured);
+        const remote = configured.filter((id) => id !== 'local-fast-raster');
+        setImageProviderStatus(remote.length ? 'Configured: ' + remote.join(' · ') : 'Only local procedural Fast Forge is configured.');
+        if (!remote.length) setImageProvider('local-fast-raster');
+      })
+      .catch((error: unknown) => {
+        if (active) setImageProviderStatus(error instanceof Error ? error.message : 'Provider registry unavailable.');
+      });
+    return () => { active = false; };
+  }, []);
   // Draw crisp pixel-art RGBA buffer onto preview canvas
   useEffect(() => {
     const canvas = previewCanvasRef.current;
@@ -178,40 +214,78 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       size: imageSize,
     });
     setForgedImage(created);
+    setGeneratedImageDataUrl(created.dataUrl);
+    setGeneratedImageMimeType(created.dataUrl.slice(5, created.dataUrl.indexOf(';')) || 'image/png');
+    setGeneratedImageIsExternal(false);
+    setGeneratedImageLabel('Local Fast Forge · Loomis V7');
     setServerStatus(
       `Remixed ${created.variantSignature || 'variant'}: ${created.silhouetteLabel || 'fresh silhouette'}`
     );
   };
 
   const handleGenerateImage = async () => {
-    const salt = nextForgeSalt();
+    const salt = allocateVariationSalt();
     setVariationSalt(salt);
-    const created = createForgedImageFromPrompt({
-      prompt,
-      context,
-      seed,
-      salt,
-      size: imageSize,
-    });
-    setForgedImage(created);
+    const [ratioW, ratioH] = imageAspectRatio.split(':').map(Number);
+    const width = ratioW >= ratioH ? imageResolution : Math.round(imageResolution * ratioW / ratioH);
+    const height = ratioH >= ratioW ? imageResolution : Math.round(imageResolution * ratioH / ratioW);
+    setServerStatus(`Generating ${imageProvider} image variant...`);
+    if (imageProvider === 'local-fast-raster') {
+      const created = createForgedImageFromPrompt({ prompt, context, seed, salt, size: imageSize });
+      setForgedImage(created);
+      setGeneratedImageDataUrl(created.dataUrl);
+      setGeneratedImageMimeType(created.dataUrl.slice(5, created.dataUrl.indexOf(';')) || 'image/png');
+      setGeneratedImageIsExternal(false);
+      setGeneratedImageLabel('Local Fast Forge · Loomis V7');
+      setServerStatus(`Local Fast Image Forge created (${created.mpak7Key})`);
+      return;
+    }
     try {
       const resp = await backendFetch('/api/images/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, seed, salt, size: imageSize, generationContext: context }),
+        body: JSON.stringify({
+          prompt, seed, variationSalt: salt, provider: imageProvider,
+          width, height,
+          steps: imageSteps, cfgScale: imageCfgScale,
+          guidanceScale: imageGuidanceScale, denoise: imageDenoise,
+          sampler: imageSampler, scheduler: imageScheduler,
+          aspectRatio: imageAspectRatio, stylePreset: imageStylePreset,
+          model: imageModel || undefined,
+          negativePrompt: imageNegativePrompt,
+          generationContext: context,
+        }),
       });
-      if (resp.ok) {
-        const data = (await resp.json()) as { mpak7Key?: string };
-        setServerStatus(`Fast Image Forge created (${data.mpak7Key || created.mpak7Key})`);
+      const data = await resp.json() as {
+        dataUrl?: string; provider?: string; model?: string; seed?: number;
+        variationSalt?: number; variantSignature?: string; appliedParameters?: Record<string, string | number | boolean>; ignoredParameters?: string[]; finishReason?: string; mpak7Key?: string | null; cacheWarning?: string; mimeType?: string;
+        error?: string; code?: string;
+      };
+      if (!resp.ok || !data.dataUrl) {
+        throw new Error(data.error || data.code || `Image generation failed (${resp.status}).`);
       }
-    } catch {
-      setServerStatus(`Local Fast Image Forge created (${created.mpak7Key})`);
+      setGeneratedImageDataUrl(data.dataUrl);
+      setGeneratedImageMimeType(data.mimeType || 'image/png');
+      setGeneratedImageIsExternal(true);
+      setGeneratedImageLabel(`${data.provider || imageProvider} · ${data.model || 'model'} · seed ${data.seed ?? 'n/a'}`);
+      const ignored = data.ignoredParameters?.length ? ` · Unsupported by provider: ${data.ignoredParameters.join(', ')}` : '';
+      setServerStatus(`Generated by ${data.provider} / ${data.model}; variation ${data.variationSalt ?? salt}; cached ${data.mpak7Key || 'not cached'}.${ignored}`);
+    } catch (err) {
+      setServerStatus(err instanceof Error ? err.message : 'Image generation request failed.');
     }
   };
 
   const handleEditImage = async (op: ImageForgeEditOp, tintHex?: string) => {
+    if (generatedImageIsExternal) {
+      setServerStatus('These pixel-edit operations currently apply to local Fast Forge assets only; the external AI image remains unchanged.');
+      return;
+    }
     const edited = editForgedImage(forgedImage, op, { tintHex });
     setForgedImage(edited);
+    setGeneratedImageDataUrl(edited.dataUrl);
+    setGeneratedImageMimeType(edited.dataUrl.slice(5, edited.dataUrl.indexOf(';')) || 'image/png');
+    setGeneratedImageIsExternal(false);
+    setGeneratedImageLabel('Local Fast Forge · edited');
     setServerStatus(`Image edited (${op}) · Cached in MPAK7 (${edited.mpak7Key})`);
   };
 
@@ -226,6 +300,10 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       size: imageSize,
     });
     setForgedImage(created);
+    setGeneratedImageDataUrl(created.dataUrl);
+    setGeneratedImageMimeType(created.dataUrl.slice(5, created.dataUrl.indexOf(';')) || 'image/png');
+    setGeneratedImageIsExternal(false);
+    setGeneratedImageLabel('Local Fast Forge · Loomis V7');
     const res = runMultiAgentGamePipeline({
       seed,
       prompt: prompt.trim() || descriptivePrompt,
@@ -716,6 +794,81 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
+              <label htmlFor="image-provider" className="block text-xs font-semibold text-slate-300 mb-1">Image Generation Provider</label>
+              <select id="image-provider" value={imageProvider} onChange={(e) => setImageProvider(e.target.value as typeof imageProvider)} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
+                <option value="auto" disabled={!imageConfiguredProviders.some((id) => id !== "local-fast-raster")}>Auto · configured AI providers</option>
+                <option value="local-fast-raster">Local Fast Forge · offline</option>
+                <option value="stable-diffusion-webui" disabled={!imageConfiguredProviders.includes("stable-diffusion-webui")}>Local Stable Diffusion / Forge</option>
+                <option value="comfyui" disabled={!imageConfiguredProviders.includes("comfyui")}>Local ComfyUI workflow</option>
+                <option value="cloudflare-workers-ai" disabled={!imageConfiguredProviders.includes("cloudflare-workers-ai")}>Cloudflare Workers AI</option>
+                <option value="stability-ai" disabled={!imageConfiguredProviders.includes("stability-ai")}>Stability AI</option>
+              </select>
+              <div className="mt-1 text-[10px] text-slate-400">{imageProviderStatus}</div>
+            </div>
+            <div>
+              <label htmlFor="image-resolution" className="block text-xs font-semibold text-slate-300 mb-1">AI Image Resolution</label>
+              <select id="image-resolution" value={imageResolution} onChange={(e) => setImageResolution(Number(e.target.value))} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
+                {[512, 768, 1024, 1536].map((size) => <option key={size} value={size}>{size} × {size}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="image-steps" className="block text-xs font-semibold text-slate-300 mb-1">Sampling Steps</label>
+              <input id="image-steps" type="number" min={1} max={100} value={imageSteps} onChange={(e) => setImageSteps(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-cfg" className="block text-xs font-semibold text-slate-300 mb-1">CFG Scale</label>
+              <input id="image-cfg" type="number" min={0} max={30} step={0.5} value={imageCfgScale} onChange={(e) => setImageCfgScale(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Variation salt</label>
+              <div className="min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 flex items-center text-xs font-mono text-cyan-200">{variationSalt}</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label htmlFor="image-guidance" className="block text-xs font-semibold text-slate-300 mb-1">Guidance</label>
+              <input id="image-guidance" type="number" min={0} max={30} step={0.5} value={imageGuidanceScale} onChange={(e) => setImageGuidanceScale(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-denoise" className="block text-xs font-semibold text-slate-300 mb-1">Denoise</label>
+              <input id="image-denoise" type="number" min={0} max={1} step={0.05} value={imageDenoise} onChange={(e) => setImageDenoise(Math.max(0, Math.min(1, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-aspect" className="block text-xs font-semibold text-slate-300 mb-1">Aspect Ratio</label>
+              <select id="image-aspect" value={imageAspectRatio} onChange={(e) => setImageAspectRatio(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-2 text-xs text-white">
+                {['1:1', '16:9', '9:16', '3:2', '2:3', '4:5', '5:4', '21:9'].map((ratio) => <option key={ratio} value={ratio}>{ratio}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="image-style-preset" className="block text-xs font-semibold text-slate-300 mb-1">Style Preset</label>
+              <select id="image-style-preset" value={imageStylePreset} onChange={(e) => setImageStylePreset(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-2 text-xs text-white">
+                <option value="">Model default</option>
+                {['3d-model', 'analog-film', 'anime', 'cinematic', 'comic-book', 'digital-art', 'enhance', 'fantasy-art', 'isometric', 'line-art', 'low-poly', 'modeling-compound', 'neon-punk', 'origami', 'photographic', 'pixel-art', 'tile-texture'].map((style) => <option key={style} value={style}>{style}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="image-sampler" className="block text-xs font-semibold text-slate-300 mb-1">Sampler</label>
+              <input id="image-sampler" value={imageSampler} onChange={(e) => setImageSampler(e.target.value.slice(0, 80))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-scheduler" className="block text-xs font-semibold text-slate-300 mb-1">Scheduler</label>
+              <input id="image-scheduler" value={imageScheduler} onChange={(e) => setImageScheduler(e.target.value.slice(0, 80))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-model" className="block text-xs font-semibold text-slate-300 mb-1">Model / Checkpoint (optional)</label>
+              <input id="image-model" value={imageModel} onChange={(e) => setImageModel(e.target.value.slice(0, 160))} maxLength={160} placeholder="provider default" className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="image-negative-prompt" className="block text-xs font-semibold text-slate-300 mb-1">Negative Prompt</label>
+            <textarea id="image-negative-prompt" value={imageNegativePrompt} onChange={(e) => setImageNegativePrompt(e.target.value.slice(0, 8192))} maxLength={8192} rows={2} className="w-full rounded-xl bg-[#080c14] border border-slate-700 px-3 py-2 text-xs text-white" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
               <label htmlFor="forge-color-mood" className="block text-xs font-semibold text-slate-300 mb-1">ColorMood</label>
               <input id="forge-color-mood" value={context.ColorMood ?? ''} onChange={(e) => setContext((current) => ({ ...current, ColorMood: e.target.value.slice(0, 128) }))} maxLength={128} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" placeholder="Warm Amber & Indigo" />
             </div>
@@ -860,12 +1013,12 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </div>
               <div className="aspect-square rounded-2xl bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:12px_12px] bg-[#080c14] border border-cyan-500/30 flex flex-col items-center justify-center p-2">
                 <img
-                  src={forgedImage.dataUrl}
+                  src={generatedImageDataUrl || forgedImage.dataUrl}
                   alt={forgedImage.prompt}
                   className="w-28 h-28 object-contain [image-rendering:pixelated]"
                 />
                 <span className="text-[10px] font-mono text-cyan-300 mt-1">
-                  Image Forge {forgedImage.editsApplied.length > 0 ? `(${forgedImage.editsApplied.length} edits)` : ''}
+                  {generatedImageLabel} {forgedImage.editsApplied.length > 0 ? `(${forgedImage.editsApplied.length} edits)` : ''}
                 </span>
               </div>
             </div>
@@ -881,8 +1034,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 <span>Create Image Variant</span>
               </button>
               <a
-                href={forgedImage.dataUrl}
-                download={`${forgedImage.id}.png`}
+                href={generatedImageDataUrl || forgedImage.dataUrl}
+                download={`${forgedImage.id}-generated.${generatedImageMimeType === 'image/jpeg' ? 'jpg' : generatedImageMimeType === 'image/webp' ? 'webp' : generatedImageMimeType === 'image/svg+xml' ? 'svg' : 'png'}`}
                 className="min-h-[44px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5"
               >
                 <Download className="w-4 h-4" />
@@ -905,6 +1058,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 <button
                   key={btn.op}
                   type="button"
+                  disabled={generatedImageIsExternal}
                   onClick={() => handleEditImage(btn.op, 'tint' in btn ? btn.tint : undefined)}
                   className="min-h-[36px] px-2.5 rounded-lg bg-[#080c14] hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-200 flex items-center gap-1"
                 >

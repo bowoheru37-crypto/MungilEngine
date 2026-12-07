@@ -13,6 +13,7 @@ test('provider registry exposes configuration state without secret values', () =
   assert.equal(registry.find((item) => item.id === 'groq')?.configured, true);
   assert.equal(registry.find((item) => item.id === 'cloudflare-workers-ai')?.configured, true);
   assert.equal(getAiProviderRegistry({ CLOUDFLARE_API_TOKEN: 'token-only' }).find((item) => item.id === 'cloudflare-workers-ai')?.configured, false);
+  assert.equal(getAiProviderRegistry({ CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: 'account', CLOUDFLARE_IMAGE_MODEL: '@cf/unknown/model' }).find((item) => item.id === 'cloudflare-workers-ai')?.configured, false);
   assert.equal(JSON.stringify(registry).includes('example-secret'), false);
   assert.equal(JSON.stringify(registry).includes('groq-secret'), false);
 });
@@ -29,7 +30,7 @@ test('task routing returns only configured providers that support the requested 
   );
   assert.deepEqual(getConfiguredProvidersForTask('coding', env), []);
   assert.deepEqual(getConfiguredProvidersForTask('speech-to-text', env), []);
-  assert.deepEqual(getConfiguredProvidersForTask('image-generation', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', env).map((item) => item.id), ['local-fast-raster']);
 });
 
 test('provider task validation rejects arbitrary values', () => {
@@ -59,4 +60,53 @@ test('Meta Muse is preferred when configured and other providers remain fallback
 test('Meta provider registry rejects empty, undersized and oversized credentials', () => {
   assert.equal(getAiProviderRegistry({ META_MODEL_API_KEY: 'short' }).find((item) => item.id === 'meta-model-api')?.configured, false);
   assert.equal(getAiProviderRegistry({ META_MODEL_API_KEY: 'x'.repeat(513) }).find((item) => item.id === 'meta-model-api')?.configured, false);
+});
+
+
+test('image-generation routing includes only adapters with their complete server-side configuration', () => {
+  const configured = getConfiguredProvidersForTask('image-generation', {
+    CLOUDFLARE_API_TOKEN: 'cf-token',
+    CLOUDFLARE_ACCOUNT_ID: 'cf-account',
+    STABILITY_API_KEY: 'stability-secret',
+    STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860',
+    COMFYUI_BASE_URL: 'http://127.0.0.1:8188',
+    COMFYUI_WORKFLOW_JSON: JSON.stringify({ '1': { class_type: 'CLIPTextEncode', inputs: { text: '' } }, '2': { class_type: 'KSampler', inputs: { seed: 1 } }, '3': { class_type: 'EmptyLatentImage', inputs: { width: 512, height: 512 } } }),
+    COMFYUI_NODE_MAP_JSON: JSON.stringify({ positivePrompt: '1', sampler: '2', latent: '3' }),
+  });
+  assert.deepEqual(configured.map((item) => item.id), [
+    'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai', 'local-fast-raster',
+  ]);
+  assert.equal(JSON.stringify(configured).includes('stability-secret'), false);
+  assert.deepEqual(
+    getConfiguredProvidersForTask('image-generation', { CLOUDFLARE_API_TOKEN: 'token-only' }).map((item) => item.id),
+    ['local-fast-raster'],
+  );
+  assert.equal(getAiProviderRegistry({
+    COMFYUI_BASE_URL: 'http://127.0.0.1:8188',
+    COMFYUI_WORKFLOW_JSON: '{}',
+    COMFYUI_NODE_MAP_JSON: '{}',
+  }).find((item) => item.id === 'comfyui')?.configured, false);
+});
+
+
+test('Vercel provider availability excludes private LAN inference endpoints', () => {
+  const workflow = JSON.stringify({
+    '1': { class_type: 'CLIPTextEncode', inputs: { text: '' } },
+    '2': { class_type: 'KSampler', inputs: { seed: 1 } },
+    '3': { class_type: 'EmptyLatentImage', inputs: { width: 512, height: 512 } },
+  });
+  const nodeMap = JSON.stringify({ positivePrompt: '1', sampler: '2', latent: '3' });
+  const localOnly = getConfiguredProvidersForTask('image-generation', {
+    VERCEL: '1',
+    STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860',
+    COMFYUI_BASE_URL: 'http://192.168.1.8:8188',
+    COMFYUI_WORKFLOW_JSON: workflow,
+    COMFYUI_NODE_MAP_JSON: nodeMap,
+  });
+  assert.deepEqual(localOnly.map((item) => item.id), ['local-fast-raster']);
+  const publicHttps = getConfiguredProvidersForTask('image-generation', {
+    VERCEL: '1',
+    STABLE_DIFFUSION_WEBUI_URL: 'https://sd.example.test',
+  });
+  assert.deepEqual(publicHttps.map((item) => item.id), ['stable-diffusion-webui', 'local-fast-raster']);
 });

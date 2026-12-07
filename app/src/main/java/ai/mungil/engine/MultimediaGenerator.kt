@@ -19,14 +19,24 @@ data class MediaGenerationRequest(
     val seed: Long? = null,
     val providerId: String? = null,
     val modelId: String? = null,
-    val generationContext: GenerationContext? = null
+    val generationContext: GenerationContext? = null,
+    val variationSalt: Long? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val steps: Int? = null,
+    val cfgScale: Float? = null,
+    val guidanceScale: Float? = null,
+    val sampler: String? = null,
+    val scheduler: String? = null,
+    val denoise: Float? = null,
+    val stylePreset: String? = null
 )
 
 sealed interface GenerationState {
     data object Idle : GenerationState
     data class Queued(val jobId: String) : GenerationState
     data class Running(val jobId: String, val progress: Int? = null) : GenerationState
-    data class Completed(val jobId: String, val outputUri: String, val mimeType: String) : GenerationState
+    data class Completed(val jobId: String, val outputUri: String, val mimeType: String, val diagnostics: String? = null) : GenerationState
     data class Failed(val jobId: String?, val message: String, val retryable: Boolean) : GenerationState
 }
 

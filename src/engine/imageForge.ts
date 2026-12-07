@@ -205,6 +205,36 @@ export function createForgedImageFromPrompt(input: {
 }
 
 /**
+ * Cache a provider-rendered PNG/JPEG/WebP as a binary MPAK7 texture asset.
+ * The source bytes are preserved; decoding/re-encoding is deliberately avoided.
+ */
+export function cacheExternalGeneratedImage(input: {
+  dataUrl: string;
+  prompt: string;
+  provider: string;
+  model: string;
+  seed: number;
+  variationSalt: number;
+  width: number;
+  height: number;
+}): string {
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(input.dataUrl);
+  if (!match) throw new Error('External image data URL is invalid.');
+  const bytes = Buffer.from(match[2]!, 'base64');
+  if (!bytes.byteLength || bytes.byteLength > 12 * 1024 * 1024) {
+    throw new Error('External image exceeds the MPAK7 image cache limit.');
+  }
+  const width = Math.floor(input.width);
+  const height = Math.floor(input.height);
+  if (width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 67_108_864) {
+    throw new Error('External image dimensions exceed the MPAK7 cache limit.');
+  }
+  const key = `forge/ai_${computeChecksum([input.provider, input.model, input.seed, input.variationSalt, input.dataUrl].join(':')).slice(0, 16)}.mpak7`;
+  assetManager.putBinaryAsset(key, 'texture', new Uint8Array(bytes), width, height);
+  return key;
+}
+
+/**
  * Applies fast pixel/palette edits to an existing ForgedImageAsset without heavy CPU overhead.
  */
 export function editForgedImage(
