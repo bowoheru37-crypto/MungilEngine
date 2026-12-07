@@ -69,8 +69,8 @@ test('image-generation routing includes only adapters with their complete server
     STABILITY_API_KEY: 'stability-secret',
     STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860',
     COMFYUI_BASE_URL: 'http://127.0.0.1:8188',
-    COMFYUI_WORKFLOW_JSON: '{}',
-    COMFYUI_NODE_MAP_JSON: '{}',
+    COMFYUI_WORKFLOW_JSON: JSON.stringify({ '1': { inputs: { text: '' } }, '2': { inputs: {} }, '3': { inputs: {} } }),
+    COMFYUI_NODE_MAP_JSON: JSON.stringify({ positivePrompt: '1', sampler: '2', latent: '3' }),
   });
   assert.deepEqual(configured.map((item) => item.id), [
     'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai', 'local-fast-raster',
