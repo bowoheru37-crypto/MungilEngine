@@ -75,8 +75,11 @@ test('canonical contracts satisfy Itel A70 budgets and round-trip C99 MNG1 v2 sn
 
 test('MCP HTTP protocol negotiation, headers, and bounded session store behave strictly', () => {
   assert.deepEqual(negotiateMcpProtocolVersion(undefined), { ok: true, version: '2024-11-05' });
-  assert.deepEqual(negotiateMcpProtocolVersion('2026-07-28'), { ok: true, version: '2026-07-28' });
-  assert.deepEqual(negotiateMcpProtocolVersion('2099-01-01'), { ok: true, version: '2026-07-28' });
+  assert.deepEqual(negotiateMcpProtocolVersion('2026-07-28'), {
+    ok: false,
+    reason: 'MCP 2026-07-28 uses server/discover and is not supported by the legacy initialize endpoint.',
+  });
+  assert.deepEqual(negotiateMcpProtocolVersion('2099-01-01'), { ok: true, version: '2025-11-25' });
   assert.equal(negotiateMcpProtocolVersion(123).ok, false);
 
   assert.deepEqual(validateMcpProtocolHeader(undefined), { ok: true, version: '2024-11-05' });
@@ -88,12 +91,12 @@ test('MCP HTTP protocol negotiation, headers, and bounded session store behave s
   assert.equal(validateMcpAcceptHeader('text/html'), false);
 
   const store = new McpSessionStore({ maxSessions: 2, ttlMs: 5_000 });
-  const s1 = store.create('2026-07-28', 1000);
+  const s1 = store.create('2025-11-25', 1000);
   const s2 = store.create('2025-11-25', 1100);
   assert.equal(store.size, 2);
   // Touch s1 so s2 becomes LRU oldest before s3 insertion
   assert.ok(store.validate(s1.id, 1200));
-  const s3 = store.create('2026-07-28', 1300);
+  const s3 = store.create('2025-11-25', 1300);
   assert.equal(store.size, 2);
   assert.equal(store.validate(s2.id, 1400), null);
   assert.ok(store.validate(s1.id, 1400));
@@ -106,7 +109,7 @@ test('MCP HTTP protocol negotiation, headers, and bounded session store behave s
 
 test('tools/mcp-server.mjs CLI maintains 100% parity with in-app mcpRouter over stdio', async () => {
   const requests = [
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2026-07-28' } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }),
     JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
     JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mungil.world_rebase', arguments: { x: 1500, y: 10, z: -2500, dx: 50 } } }),
     JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'mungil.world_rebase', arguments: { x: 'bad', y: 0, z: 0 } } }),
