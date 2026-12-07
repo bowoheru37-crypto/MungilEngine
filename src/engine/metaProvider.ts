@@ -79,7 +79,7 @@ export async function callMetaMuse(
       input: [
         {
           role: 'user',
-          content: [{ type: 'input_text', text: prompt.slice(0, 800) }],
+          content: [{ type: 'input_text', text: Array.from(prompt).slice(0, 800).join('') }],
         },
       ],
       stream: false,
