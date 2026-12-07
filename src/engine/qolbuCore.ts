@@ -16,7 +16,7 @@ export const LAYER_ARCHITECTURE_12: readonly EngineLayerSpec[] = [
   { layer: 8, name: 'Network & FNV-1a Persistence', purpose: 'Checksummed save/load slots & NaN guards' },
   { layer: 9, name: 'Scene & Physics Inspector', purpose: 'Entity transforms, colliders, preset switcher' },
   { layer: 10, name: 'Accessibility & Eco Scaling', purpose: '44px+ touch targets, 30 FPS cap, 0.85x render scale' },
-  { layer: 11, name: 'Ecosystem Fusion & MCP Bridge', purpose: '12-engine pattern fusion & Qolbu MCP assistant' },
+  { layer: 11, name: 'Ecosystem Fusion & MCP Bridge', purpose: '8-engine pattern fusion & Qolbu MCP assistant' },
 ];
 
 
