@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { deriveImageVariationSeed, generateImageWithProvider } from './imageGenerationProviders';
+
+const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const pngResponse = () => new Response(png, { status: 200, headers: { 'content-type': 'image/png' } });
+
+test('variation salt changes the actual sampler seed while exact replay remains deterministic', async () => {
+  const seeds: number[] = [];
+  const fetchMock: typeof fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as { seed: number };
+    seeds.push(body.seed);
+    return new Response(JSON.stringify({ images: [Buffer.from(png).toString('base64')] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  };
+  const env = { STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860' };
+  const base = { provider: 'stable-diffusion-webui' as const, prompt: 'A unique lantern guardian', seed: 42, width: 512, height: 512 };
+  const first = await generateImageWithProvider({ ...base, variationSalt: 1 }, env, fetchMock);
+  const replay = await generateImageWithProvider({ ...base, variationSalt: 1 }, env, fetchMock);
+  const remix = await generateImageWithProvider({ ...base, variationSalt: 2 }, env, fetchMock);
+  assert.equal(first.seed, replay.seed);
+  assert.notEqual(first.seed, remix.seed);
+  assert.equal(seeds[0], first.seed);
+  assert.equal(seeds[1], replay.seed);
+  assert.equal(seeds[2], remix.seed);
+  assert.equal(first.dataUrl, replay.dataUrl);
+  assert.notEqual(deriveImageVariationSeed(42, 1), deriveImageVariationSeed(42, 2));
+});
+
+test('Stable Diffusion WebUI receives real prompt, negative prompt, dimensions and sampler controls', async () => {
+  let payload: Record<string, unknown> | undefined;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    payload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return new Response(JSON.stringify({ images: [Buffer.from(png).toString('base64')] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  };
+  const result = await generateImageWithProvider({
+    provider: 'stable-diffusion-webui', prompt: 'A bronze fox knight', negativePrompt: 'blurry',
+    seed: 11, variationSalt: 3, width: 768, height: 512, steps: 35, cfgScale: 6.5,
+    sampler: 'DPM++ 2M', scheduler: 'karras',
+  }, { STABLE_DIFFUSION_WEBUI_URL: 'http://localhost:7860' }, fetchMock);
+  assert.equal(payload?.prompt, 'A bronze fox knight');
+  assert.equal(payload?.negative_prompt, 'blurry');
+  assert.equal(payload?.width, 768);
+  assert.equal(payload?.height, 512);
+  assert.equal(payload?.steps, 35);
+  assert.equal(payload?.cfg_scale, 6.5);
+  assert.equal(result.provider, 'stable-diffusion-webui');
+  assert.match(result.dataUrl, /^data:image\/png;base64,/);
+});
+
+test('Cloudflare Workers AI image adapter sends effective seed and supported dimensions', async () => {
+  let payload: Record<string, unknown> | undefined;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    payload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return pngResponse();
+  };
+  const result = await generateImageWithProvider({
+    provider: 'cloudflare-workers-ai', prompt: 'An isometric moon garden', seed: 9, variationSalt: 77,
+    width: 1024, height: 768, steps: 8, guidanceScale: 4,
+  }, { CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: 'test-account' }, fetchMock);
+  assert.equal(payload?.seed, result.seed);
+  assert.equal(payload?.width, 1024);
+  assert.equal(payload?.height, 768);
+  assert.equal(result.provider, 'cloudflare-workers-ai');
+  assert.ok(result.ignoredParameters.includes('negativePrompt'));
+});
+
+test('Stability AI adapter uses documented multipart fields and reports unsupported controls', async () => {
+  let form: FormData | undefined;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    form = init?.body as FormData;
+    return pngResponse();
+  };
+  const result = await generateImageWithProvider({
+    provider: 'stability-ai', prompt: 'A paper-cut mountain temple', seed: 4, variationSalt: 8,
+    aspectRatio: '3:2', stylePreset: 'fantasy-art', steps: 50,
+  }, { STABILITY_API_KEY: 'test-key' }, fetchMock);
+  assert.equal(form?.get('prompt'), 'A paper-cut mountain temple');
+  assert.equal(form?.get('seed'), String(result.seed));
+  assert.equal(form?.get('aspect_ratio'), '3:2');
+  assert.equal(form?.get('style_preset'), 'fantasy-art');
+  assert.ok(result.ignoredParameters.includes('steps'));
+});
+
+test('ComfyUI workflow mapping injects actual KSampler and latent parameters and retrieves output', async () => {
+  const calls: string[] = [];
+  const workflow = {
+    '1': { class_type: 'CLIPTextEncode', inputs: { text: 'old positive' } },
+    '2': { class_type: 'CLIPTextEncode', inputs: { text: 'old negative' } },
+    '3': { class_type: 'KSampler', inputs: { seed: 1, steps: 20, cfg: 7, sampler_name: 'euler', scheduler: 'normal', denoise: 1 } },
+    '4': { class_type: 'EmptyLatentImage', inputs: { width: 512, height: 512, batch_size: 1 } },
+  };
+  const fetchMock: typeof fetch = async (input, init) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith('/prompt')) {
+      const body = JSON.parse(String(init?.body)) as { prompt: typeof workflow };
+      assert.equal(body.prompt['1']?.inputs.text, 'New prompt');
+      assert.equal(body.prompt['2']?.inputs.text, 'no watermark');
+      assert.equal(body.prompt['3']?.inputs.seed, deriveImageVariationSeed(5, 6));
+      assert.equal(body.prompt['3']?.inputs.steps, 32);
+      assert.equal(body.prompt['4']?.inputs.width, 768);
+      return new Response(JSON.stringify({ prompt_id: '12345678-abcd' }), { status: 200 });
+    }
+    if (url.includes('/history/')) {
+      return new Response(JSON.stringify({
+        '12345678-abcd': { outputs: { '9': { images: [{ filename: 'output.png', subfolder: '', type: 'output' }] } } },
+      }), { status: 200 });
+    }
+    if (url.includes('/view?')) return pngResponse();
+    throw new Error('Unexpected ComfyUI URL: ' + url);
+  };
+  const result = await generateImageWithProvider({
+    provider: 'comfyui', prompt: 'New prompt', negativePrompt: 'no watermark',
+    seed: 5, variationSalt: 6, width: 768, height: 768, steps: 32,
+  }, {
+    COMFYUI_BASE_URL: 'http://127.0.0.1:8188',
+    COMFYUI_WORKFLOW_JSON: JSON.stringify(workflow),
+    COMFYUI_NODE_MAP_JSON: JSON.stringify({ positivePrompt: '1', negativePrompt: '2', sampler: '3', latent: '4' }),
+  }, fetchMock);
+  assert.equal(result.provider, 'comfyui');
+  assert.ok(calls.some(url => url.endsWith('/prompt')));
+  assert.ok(calls.some(url => url.includes('/history/')));
+  assert.ok(calls.some(url => url.includes('/view?')));
+});
+
+test('remote providers reject insecure non-local endpoints and unconfigured credentials', async () => {
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'stable-diffusion-webui', prompt: 'x' }, { STABLE_DIFFUSION_WEBUI_URL: 'http://example.com' }, fetch),
+    /STABLE_DIFFUSION_WEBUI_URL_UNSAFE/,
+  );
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'stability-ai', prompt: 'x' }, {}),
+    /STABILITY_IMAGE_NOT_CONFIGURED/,
+  );
+});
+
+test('auto provider selection falls through unavailable adapters and reports all provider failures', async () => {
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'auto', prompt: 'x' }, {}),
+    /NO_IMAGE_PROVIDER_SUCCEEDED/,
+  );
+});
