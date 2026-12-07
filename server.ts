@@ -6,6 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import { callMetaMuse } from './src/engine/metaProvider';
+import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry';
+import { generateStructuredPrompt } from './src/engine/aiPromptRouter';
+import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector';
+import { handleMetaMcpMessage } from './src/engine/metaMcp';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier';
 import type { ForgedImageAsset } from './src/engine/imageForge';
 import {
@@ -168,6 +172,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   // production-wide quotas and volumetric mitigation remain edge/gateway responsibilities.
   const generationRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
   const guideRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
+  const promptDirectorRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 12 });
+  const providerRegistryRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
+  const metaMcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 10 });
   const imageRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
   const mcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
   const staticAssetRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 1_200 });
@@ -247,7 +254,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     const origin = req.get('origin');
     if (origin) {
       const requestPath = req.originalUrl.split('?')[0] ?? '';
-      const isMcpRoute = requestPath === '/api/mcp' || requestPath.startsWith('/api/mcp/');
+      const isMcpRoute = requestPath === '/api/mcp' || requestPath.startsWith('/api/mcp/') || requestPath === '/api/meta/mcp' || requestPath.startsWith('/api/meta/mcp/');
       const allowed = backendAllowedOrigins.has(origin) ||
         (isMcpRoute && mcpAllowedOriginSet.has(origin)) ||
         (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin));
@@ -301,11 +308,21 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
     next();
   });
+  app.use('/api/meta/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
+    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
+      res.status(403).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
+      return;
+    }
+    next();
+  });
   // Rate-limit every attempt before authentication and body parsing; failed token
   // guesses and malformed-body floods must consume the same bounded IP budget.
   app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/prompt-director', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: promptDirectorRateStore, message: { error: 'Prompt director rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
+  app.use('/api/meta/mcp', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: metaMcpRateStore, message: { error: 'Meta MCP rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
