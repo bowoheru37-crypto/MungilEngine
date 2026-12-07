@@ -501,7 +501,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const question = validation.question;
-    const knowledgeResult = dispatchMcpToolCall('mungil.explain_engine', { topic: question }) as {
+    const knowledgeResult = dispatchMcpToolCall('mungil.explain_engine', { topic: Array.from(question).slice(0, 256).join('') }) as {
       entries?: Array<{ id: string; kind: string; title: string; content: string; sourceUrl?: string; confidence: number }>;
     };
     const evidence = Array.isArray(knowledgeResult.entries)
@@ -526,7 +526,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
             contents: [
               'You are Qolbu AI Guide, a technical mentor for MungilEngine. Teach clearly and distinguish implemented behavior, tested behavior, design targets, and missing work. Never present a target as a benchmark result. Prefer the supplied repository evidence; if evidence is missing, say so. Explain trade-offs and give a practical next step.',
               `Curated repository evidence:\n${evidenceContext}`,
-              `User question: ${question.slice(0, 400)}`,
+              `User question: ${Array.from(question).slice(0, 400).join('')}`,
             ].join('\n'),
           }),
           AI_REQUEST_TIMEOUT_MS,
