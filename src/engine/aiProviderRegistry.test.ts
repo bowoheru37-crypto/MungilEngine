@@ -29,7 +29,7 @@ test('task routing returns only configured providers that support the requested 
   );
   assert.deepEqual(getConfiguredProvidersForTask('coding', env), []);
   assert.deepEqual(getConfiguredProvidersForTask('speech-to-text', env), []);
-  assert.deepEqual(getConfiguredProvidersForTask('image-generation', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', env).map((item) => item.id), ['local-fast-raster']);
 });
 
 test('provider task validation rejects arbitrary values', () => {
@@ -77,7 +77,7 @@ test('image-generation routing includes only adapters with their complete server
   ]);
   assert.equal(JSON.stringify(configured).includes('stability-secret'), false);
   assert.deepEqual(
-    getConfiguredProvidersForTask('image-generation', { CLOUDFLARE_API_TOKEN: 'token-only' }),
-    [],
+    getConfiguredProvidersForTask('image-generation', { CLOUDFLARE_API_TOKEN: 'token-only' }).map((item) => item.id),
+    ['local-fast-raster'],
   );
 });
