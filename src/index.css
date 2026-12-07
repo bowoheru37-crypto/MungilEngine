@@ -97,3 +97,27 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Theme preference overrides for legacy utility-class surfaces. */
+:root[data-theme="light"] [class*="bg-slate-9"],
+:root[data-theme="light"] [class*="bg-slate-8"],
+:root[data-theme="light"] [class*="bg-gray-9"],
+:root[data-theme="light"] [class*="bg-[#0"],
+:root[data-theme="light"] [class*="bg-[#1"] {
+  background-color: #ffffff !important;
+}
+:root[data-theme="light"] [class~="text-slate-100"],
+:root[data-theme="light"] [class~="text-slate-200"],
+:root[data-theme="light"] [class~="text-slate-300"] {
+  color: #0f172a !important;
+}
+:root[data-theme="light"] [class~="text-slate-400"],
+:root[data-theme="light"] [class~="text-slate-500"] {
+  color: #475569 !important;
+}
+:root[data-theme="light"] [class*="border-slate-7"],
+:root[data-theme="light"] [class*="border-slate-8"],
+:root[data-theme="light"] [class*="border-slate-9"] {
+  border-color: #cbd5e1 !important;
+}
