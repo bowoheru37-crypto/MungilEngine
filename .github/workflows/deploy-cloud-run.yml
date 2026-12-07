@@ -1,0 +1,106 @@
+name: Deploy Cloud Run backup
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloud-run-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check deployment configuration
+        id: config
+        shell: bash
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+          WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+          DEPLOYER: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          missing=()
+          [[ -n "$PROJECT_ID" ]] || missing+=("Actions variable GCP_PROJECT_ID")
+          [[ -n "$REGION" ]] || missing+=("Actions variable GCP_REGION")
+          [[ -n "$SERVICE" ]] || missing+=("Actions variable CLOUD_RUN_SERVICE")
+          [[ -n "$WIF_PROVIDER" ]] || missing+=("Actions secret GCP_WIF_PROVIDER")
+          [[ -n "$DEPLOYER" ]] || missing+=("Actions secret GCP_DEPLOY_SERVICE_ACCOUNT")
+          if (( ${#missing[@]} )); then
+            {
+              echo "### Cloud Run deployment skipped"
+              echo "Configure the following GitHub Actions values to activate automatic deployment:"
+              printf -- '- %s\n' "${missing[@]}"
+              echo "See docs/CLOUD_RUN_DISASTER_RECOVERY.md."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout source
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud using Workload Identity Federation
+        if: steps.config.outputs.configured == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Set up gcloud
+        if: steps.config.outputs.configured == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy MungilEngine to Cloud Run
+        if: steps.config.outputs.configured == 'true'
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.CLOUD_RUN_SERVICE }}
+          region: ${{ vars.GCP_REGION }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          source: .
+          env_vars: |-
+            NODE_ENV=production
+            HOST=0.0.0.0
+            PORT=8080
+            MUNGIL_TRUST_PROXY_HOPS=0
+          secrets: ${{ vars.CLOUD_RUN_SECRET_MAPPINGS }}
+          flags: >-
+            --allow-unauthenticated
+            --port=8080
+            --timeout=300
+            --concurrency=40
+            --max=10
+            --min=0
+
+      - name: Verify deployed health endpoint
+        if: steps.config.outputs.configured == 'true'
+        shell: bash
+        env:
+          SERVICE_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          if [[ -z "$SERVICE_URL" ]]; then
+            echo "Cloud Run deploy action did not return a service URL." >&2
+            exit 1
+          fi
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --max-time 10 "$SERVICE_URL/api/health"; then
+              echo
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Cloud Run health endpoint did not become ready." >&2
+          exit 1
