@@ -100,6 +100,13 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [imageResolution, setImageResolution] = useState(1024);
   const [imageSteps, setImageSteps] = useState(28);
   const [imageCfgScale, setImageCfgScale] = useState(7);
+  const [imageGuidanceScale, setImageGuidanceScale] = useState(7);
+  const [imageDenoise, setImageDenoise] = useState(1);
+  const [imageSampler, setImageSampler] = useState('DPM++ 2M');
+  const [imageScheduler, setImageScheduler] = useState('karras');
+  const [imageAspectRatio, setImageAspectRatio] = useState('1:1');
+  const [imageStylePreset, setImageStylePreset] = useState('');
+  const [imageModel, setImageModel] = useState('');
   const [imageNegativePrompt, setImageNegativePrompt] = useState('blurry, low quality, malformed anatomy, duplicate subject, unwanted text, watermark');
   const [generatedImageDataUrl, setGeneratedImageDataUrl] = useState<string | null>(null);
   const [generatedImageLabel, setGeneratedImageLabel] = useState('No image generated yet');
@@ -210,6 +217,10 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           prompt, seed, variationSalt: salt, provider: imageProvider,
           width: imageResolution, height: imageResolution,
           steps: imageSteps, cfgScale: imageCfgScale,
+          guidanceScale: imageGuidanceScale, denoise: imageDenoise,
+          sampler: imageSampler, scheduler: imageScheduler,
+          aspectRatio: imageAspectRatio, stylePreset: imageStylePreset,
+          model: imageModel || undefined,
           negativePrompt: imageNegativePrompt,
           generationContext: context,
         }),
@@ -767,6 +778,43 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <div className="col-span-2 sm:col-span-1">
               <label className="block text-xs font-semibold text-slate-300 mb-1">Variation salt</label>
               <div className="min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 flex items-center text-xs font-mono text-cyan-200">{variationSalt}</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label htmlFor="image-guidance" className="block text-xs font-semibold text-slate-300 mb-1">Guidance</label>
+              <input id="image-guidance" type="number" min={0} max={30} step={0.5} value={imageGuidanceScale} onChange={(e) => setImageGuidanceScale(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-denoise" className="block text-xs font-semibold text-slate-300 mb-1">Denoise</label>
+              <input id="image-denoise" type="number" min={0} max={1} step={0.05} value={imageDenoise} onChange={(e) => setImageDenoise(Math.max(0, Math.min(1, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-aspect" className="block text-xs font-semibold text-slate-300 mb-1">Aspect Ratio</label>
+              <select id="image-aspect" value={imageAspectRatio} onChange={(e) => setImageAspectRatio(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-2 text-xs text-white">
+                {['1:1', '16:9', '9:16', '3:2', '2:3', '4:5', '5:4', '21:9'].map((ratio) => <option key={ratio} value={ratio}>{ratio}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="image-style-preset" className="block text-xs font-semibold text-slate-300 mb-1">Style Preset</label>
+              <select id="image-style-preset" value={imageStylePreset} onChange={(e) => setImageStylePreset(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-2 text-xs text-white">
+                <option value="">Model default</option>
+                {['cinematic', 'digital-art', 'fantasy-art', 'anime', 'photographic', 'comic-book', 'watercolor', 'pixel-art', 'isometric', 'low-poly'].map((style) => <option key={style} value={style}>{style}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="image-sampler" className="block text-xs font-semibold text-slate-300 mb-1">Sampler</label>
+              <input id="image-sampler" value={imageSampler} onChange={(e) => setImageSampler(e.target.value.slice(0, 80))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-scheduler" className="block text-xs font-semibold text-slate-300 mb-1">Scheduler</label>
+              <input id="image-scheduler" value={imageScheduler} onChange={(e) => setImageScheduler(e.target.value.slice(0, 80))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+            </div>
+            <div>
+              <label htmlFor="image-model" className="block text-xs font-semibold text-slate-300 mb-1">Model / Checkpoint (optional)</label>
+              <input id="image-model" value={imageModel} onChange={(e) => setImageModel(e.target.value.slice(0, 160))} maxLength={160} placeholder="provider default" className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
           </div>
           <div>
