@@ -9,7 +9,7 @@ The Express application is the single route implementation for local and hosted 
 - `/api/*` is handled by the Vercel catch-all function.
 - `/v1/*` is rewritten to `/api/v1/*` and normalized back to the existing Express `/v1/*` route.
 - Vercel Functions are pinned to Singapore (`sin1`) and capped at 30 seconds in `vercel.json`.
-- The API keeps bounded body parsing, per-instance rate limits, concurrency gates and MCP request validation. Browser-facing app routes accept requests only from exact configured origins and remain rate-limited; MCP and non-browser machine clients require the server-only Bearer token.
+- The API keeps bounded body parsing, shared Redis-backed rate limits when configured (with bounded per-instance fallback for local/non-production operation), concurrency gates and MCP request validation. Browser-facing app routes accept requests only from exact configured origins and remain rate-limited; MCP and non-browser machine clients require the server-only Bearer token.
 
 ## Environment configuration
 
