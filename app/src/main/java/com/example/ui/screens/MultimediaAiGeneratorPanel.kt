@@ -44,6 +44,7 @@ fun MultimediaAiGeneratorPanel(
     val genContext = remember(colorMood) { GenerationContext(colorMood = colorMood) }
     var status by remember { mutableStateOf<GenerationState>(GenerationState.Idle) }
     var output by remember { mutableStateOf("") }
+    var outputDiagnostics by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -228,6 +229,7 @@ fun MultimediaAiGeneratorPanel(
             else -> Text("Ready · no generation submitted")
         }
         if (errorText.isNotBlank()) Text(errorText, color = MaterialTheme.colorScheme.error)
+        if (outputDiagnostics.isNotBlank()) Text(outputDiagnostics, style = MaterialTheme.typography.bodySmall)
         if (output.isNotBlank()) {
             if (kind == MediaKind.IMAGE && output.startsWith("data:image/")) {
                 val mime = output.substringAfter("data:").substringBefore(';')
