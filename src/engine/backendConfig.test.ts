@@ -34,3 +34,38 @@ test('rejects protocol-relative, encoded traversal and backslash routes', () => 
   assert.throws(() => resolveBackendUrl('/api%2f..%2fadmin', ''));
   assert.throws(() => resolveBackendUrl('/api\\admin', ''));
 });
+
+test('server.ts transitive dependency graph uses .ts specifiers compatible with Node 22 native strip-types', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const visited = new Set<string>();
+  const nonTsImports: string[] = [];
+  const unsupportedSyntax: string[] = [];
+
+  const walk = (file: string) => {
+    if (visited.has(file)) return;
+    visited.add(file);
+    const src = fs.readFileSync(file, 'utf8');
+    if (/\benum\s+\w+/.test(src)) unsupportedSyntax.push(`${path.relative('.', file)} uses enum`);
+    if (/constructor\s*\([^)]*\b(?:public|private|protected|readonly)\s+/.test(src)) {
+      unsupportedSyntax.push(`${path.relative('.', file)} uses parameter properties`);
+    }
+    const re = /(?:from\s+|import\s*\()\s*['"](\.\.?\/[^"']+)['"]/g;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(src))) {
+      const spec = match[1]!;
+      const resolved = path.resolve(path.dirname(file), spec);
+      if (!spec.endsWith('.ts') || !fs.existsSync(resolved)) {
+        nonTsImports.push(`${path.relative('.', file)} -> ${spec}`);
+        continue;
+      }
+      walk(resolved);
+    }
+  };
+
+  walk(path.resolve('server.ts'));
+  assert.ok(visited.size >= 30, `expected full backend graph, got ${visited.size}`);
+  assert.deepEqual(nonTsImports, []);
+  assert.deepEqual(unsupportedSyntax, []);
+});
+

@@ -2,14 +2,14 @@
  * Unified JSON-RPC 2.0 MCP Server & In-App Tool Router (Mungil Engine V7).
  * Runtime validation is enforced here; advertised JSON Schemas are never trusted client-side.
  */
-import { computeChecksum } from './bytecode.js';
-import { optimizeAssetForMobileHardware } from './engineFusion.js';
-import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore.js';
-import { generateCompleteGameBlueprint } from './generators.js';
-import { createSeededAgentKnowledgeBase } from './knowledgeBase.js';
-import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.js';
-import { translateWorldPoint, worldPointFromMeters } from './worldScale.js';
-import type { PhysicsPresetId, SceneEntityNode } from './types.js';
+import { computeChecksum } from './bytecode.ts';
+import { optimizeAssetForMobileHardware } from './engineFusion.ts';
+import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore.ts';
+import { generateCompleteGameBlueprint } from './generators.ts';
+import { createSeededAgentKnowledgeBase } from './knowledgeBase.ts';
+import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.ts';
+import { translateWorldPoint, worldPointFromMeters } from './worldScale.ts';
+import type { PhysicsPresetId, SceneEntityNode } from './types.ts';
 
 export interface McpToolSpec { name: string; description: string; inputSchema: Record<string, unknown> }
 

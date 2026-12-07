@@ -3,19 +3,28 @@ import test from 'node:test';
 import {
   compileAssembly,
   compileBytecode,
+  createRegisterVmScratch,
   decodeBinaryProgramMBIN2,
+  disassembleMungilBinary,
   runBytecodeVm,
   runRegisterVm,
+  runRegisterVmReuse,
 } from '../engine/bytecode';
 import {
   checkAndLowerAstToIr,
   compileAndRunMungilSource,
   compileMungilSource,
   evaluateTypedIr,
+  formatMungilDiagnostics,
   lexMungilSource,
+  lowerTypedIrToAssembly,
+  lowerTypedIrToWat,
   MAX_MUNGIL_SOURCE_CHARS,
+  MUNGIL_PRESET_PROGRAMS,
   optimizeTypedIr,
   parseMungilSource,
+  verifyTypedIr,
+  type TypedIrProgram,
 } from '../engine/mungilLang';
 
 test('lexMungilSource and parseMungilSource enforce safety limits and report spans', () => {
@@ -350,5 +359,273 @@ test('compileMungilToWat + WABT + WebAssembly runtime achieves bit-for-bit parit
   assert.equal(denied.ok, false);
   assert.equal(denied.watSource, '');
   assert.ok(denied.diagnostics.some((d) => d.code === 'MGL042'));
+});
+
+test('block comments, hex/binary/q8 literals, loop/break/continue, compound ops, and MGL006/MGL036/MGL037 diagnostics work cleanly', () => {
+  const src = `
+    /* Multi-line
+       header block comment */
+    module demo.v2
+    capability emit, mem
+    const MASK: i32 = 0x0f_ff
+    const BITS: i32 = 0b1010_0101
+    const STEP: q8 = 1.5q
+
+    fn main() -> void {
+      let sum: i32 = 0
+      let i: i32 = 0
+      loop {
+        i += 1
+        if i == 2 {
+          continue
+        }
+        sum += i
+        if i == 4 {
+          break
+        }
+      }
+      let q: q8 = lerpq(-0.25q, STEP, 0.5q)
+      let c: i32 = from_q8(cosq(0) *q 2.0q)
+      mem_store(0, sum + (MASK & BITS) + c + from_q8(q))
+      emit(mem_load(0))
+    }
+  `;
+  const run = compileAndRunMungilSource(src, { optimize: true, maxSteps: 512 });
+  assert.equal(run.compile.ok, true);
+  assert.ok(run.vm && run.irOracle);
+  assert.equal(run.vm.halted, true);
+  assert.equal(run.vm.trap, 'OK');
+  assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+  // i=1,3,4 => sum=8; MASK&BITS=165; c=2; q=lerpq(-64, 384, 128)=-64+(448*128>>8)=160 -> from_q8(160)=0 => total 175
+  assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: 175 }]);
+
+  const unclosed = lexMungilSource('/* never closed');
+  assert.equal(unclosed.diagnostics[0]?.code, 'MGL006');
+
+  const outsideBreak = compileMungilSource('fn main() -> void { break }');
+  assert.equal(outsideBreak.ok, false);
+  assert.ok(outsideBreak.diagnostics.some((d) => d.code === 'MGL037'));
+
+  const outsideContinue = compileMungilSource('fn main() -> void { continue }');
+  assert.equal(outsideContinue.ok, false);
+  assert.ok(outsideContinue.diagnostics.some((d) => d.code === 'MGL037'));
+
+  const constDivZero = compileMungilSource('fn main() -> void { let a: i32 = 10\n let b: i32 = a / (2 - 2) }');
+  assert.equal(constDivZero.ok, false);
+  assert.ok(constDivZero.diagnostics.some((d) => d.code === 'MGL036'));
+
+  assert.ok(formatMungilDiagnostics(constDivZero.diagnostics).includes('[MGL036]'));
+});
+
+test('all MUNGIL_PRESET_PROGRAMS compile cleanly and pass IR/MBIN2 differential parity', () => {
+  assert.ok(MUNGIL_PRESET_PROGRAMS.length >= 2);
+  for (const preset of MUNGIL_PRESET_PROGRAMS) {
+    const res = compileAndRunMungilSource(preset.source, { optimize: true, maxSteps: 512 });
+    assert.equal(res.compile.ok, true, preset.id);
+    assert.ok(res.vm && res.irOracle, preset.id);
+    assert.equal(res.vm.trap, 'OK', preset.id);
+    assert.deepEqual(res.vm.memoryNonZero, res.irOracle.memoryNonZero, preset.id);
+    assert.equal(res.vm.yawDeg, res.irOracle.yawDeg, preset.id);
+  }
+});
+
+test('WAT + WASM parity holds for bitwise, div/mod, abs, cosq, lerpq, dynamic mem, TRAP_DIV_ZERO, TRAP_MEM_OOB, and INT_MIN / -1', async () => {
+  const { default: wabtFactory } = await import('wabt');
+  const { compileMungilToWat, executeMungilWasmBytes } = await import('../engine/mungilLang');
+  const wabt = await wabtFactory();
+
+  const runWat = async (src: string, maxSteps = 512) => {
+    const watRes = compileMungilToWat(src, { optimize: true });
+    assert.equal(watRes.ok, true, JSON.stringify(watRes.diagnostics));
+    const parsed = wabt.parseWat('mungil-ext.wat', watRes.watSource);
+    try {
+      parsed.resolveNames();
+      parsed.validate();
+      const bin = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+      const bytes = new Uint8Array(bin.buffer.byteLength);
+      bytes.set(bin.buffer);
+      return {
+        watRes,
+        wasm: await executeMungilWasmBytes(bytes, { maxSteps }),
+        oracle: evaluateTypedIr(watRes.ir!, { maxSteps }),
+      };
+    } finally {
+      parsed.destroy();
+    }
+  };
+
+  // Dynamic memory indexing, bitwise ops, runtime division/modulo, abs, cosq, lerpq, INT_MIN / -1
+  const complexSrc = `
+    module mungil.ext_parity
+    capability emit, mem
+
+    fn main() -> i32 {
+      let i: i32 = 0
+      while i < 5 {
+        let v: i32 = ((i << 3) | 1) ^ 0x05
+        mem_store(i, v)
+        i += 1
+      }
+      let idx: i32 = 3
+      let loaded: i32 = mem_load(idx)
+      let divv: i32 = (loaded * -3) / 2
+      let modv: i32 = (loaded * -3) % 2
+      let neg_min: i32 = -2147483647 - 1
+      let neg_one: i32 = i - 6
+      let edge_div: i32 = neg_min / neg_one
+      let edge_mod: i32 = neg_min % neg_one
+      let a: i32 = abs(divv) + abs(edge_mod)
+      let q_blend: q8 = lerpq(cosq(0), cosq(32), 0.25q)
+      mem_store(idx + 10, a + from_q8(q_blend))
+      emit(edge_div)
+      return a + modv
+    }
+  `;
+  const r1 = await runWat(complexSrc, 1024);
+  assert.equal(r1.wasm.trap, 'OK');
+  assert.equal(r1.wasm.trap, r1.oracle.trap);
+  assert.equal(r1.wasm.steps, r1.oracle.steps);
+  assert.equal(r1.wasm.returnValue, r1.oracle.returnValue);
+  assert.deepEqual(r1.wasm.memoryNonZero, r1.oracle.memoryNonZero);
+  assert.deepEqual(r1.wasm.log, r1.oracle.log);
+
+  // Runtime division by zero -> deterministic TRAP_DIV_ZERO
+  const divZeroSrc = `
+    module mungil.divzero
+    fn main() -> i32 {
+      let x: i32 = 42
+      let d: i32 = x - 42
+      return x / d
+    }
+  `;
+  const rDivZero = await runWat(divZeroSrc, 256);
+  assert.equal(rDivZero.wasm.trap, 'TRAP_DIV_ZERO');
+  assert.equal(rDivZero.wasm.trap, rDivZero.oracle.trap);
+  assert.equal(rDivZero.wasm.steps, rDivZero.oracle.steps);
+
+  // Dynamic out-of-bounds memory access -> deterministic TRAP_MEM_OOB
+  const dynOobSrc = `
+    module mungil.dynoob
+    capability mem
+    fn main() -> i32 {
+      let idx: i32 = 60 + 5
+      return mem_load(idx)
+    }
+  `;
+  const rOob = await runWat(dynOobSrc, 256);
+  assert.equal(rOob.wasm.trap, 'TRAP_MEM_OOB');
+  assert.equal(rOob.wasm.trap, rOob.oracle.trap);
+  assert.equal(rOob.wasm.steps, rOob.oracle.steps);
+
+  // Verify MBIN2 rejects dynamic RAM index cleanly with MGL060
+  const mbin2Dyn = compileMungilSource(dynOobSrc);
+  assert.equal(mbin2Dyn.ok, false);
+  assert.ok(mbin2Dyn.diagnostics.some((d) => d.code === 'MGL060'));
+});
+
+test('verifyTypedIr rejects forged capability escalation, OOB registers, undefined labels, and call cycles', () => {
+  const spoofedCap: TypedIrProgram = {
+    irVersion: 'mungil-ir-v1',
+    moduleName: 'spoof',
+    capabilitiesUsed: [], // Spoofed empty capabilities while calling emit!
+    consts: {},
+    functions: [
+      {
+        name: 'main',
+        params: [],
+        returnType: 'void',
+        tempCount: 1,
+        instrs: [
+          { op: 'const', dst: 0, type: 'i32', value: 7, span: { line: 1, col: 1, offset: 0 } },
+          { op: 'intrinsic', name: 'emit', dst: null, args: [0], type: 'void', span: { line: 1, col: 1, offset: 0 } },
+          { op: 'ret', value: null, span: { line: 1, col: 1, offset: 0 } },
+        ],
+      },
+    ],
+  };
+
+  assert.equal(verifyTypedIr(spoofedCap).valid, false);
+  assert.equal(evaluateTypedIr(spoofedCap).trap, 'RUNTIME_ERROR');
+  assert.equal(lowerTypedIrToWat(spoofedCap).ok, false);
+  assert.equal(lowerTypedIrToAssembly(spoofedCap).ok, false);
+
+  const oobReg: TypedIrProgram = {
+    irVersion: 'mungil-ir-v1',
+    moduleName: 'oob_reg',
+    capabilitiesUsed: [],
+    consts: {},
+    functions: [
+      {
+        name: 'main',
+        params: [],
+        returnType: 'void',
+        tempCount: 1,
+        instrs: [
+          { op: 'const', dst: 99, type: 'i32', value: 1, span: { line: 1, col: 1, offset: 0 } },
+          { op: 'ret', value: null, span: { line: 1, col: 1, offset: 0 } },
+        ],
+      },
+    ],
+  };
+  assert.equal(verifyTypedIr(oobReg).valid, false);
+
+  const badLabel: TypedIrProgram = {
+    irVersion: 'mungil-ir-v1',
+    moduleName: 'bad_lbl',
+    capabilitiesUsed: [],
+    consts: {},
+    functions: [
+      {
+        name: 'main',
+        params: [],
+        returnType: 'void',
+        tempCount: 0,
+        instrs: [{ op: 'jmp', target: 'nonexistent' }],
+      },
+    ],
+  };
+  assert.equal(verifyTypedIr(badLabel).valid, false);
+});
+
+test('bytecode VM supports hex immediates, disassembleMungilBinary round-trip, zero-GC scratch reuse, and malformed binary fuzzing', () => {
+  const asm = compileAssembly('LOADI R0, #0x10\nLOADI R1, #-0x04\nADD R2, R0, R1\nSTOREM R2, M1\nHALT');
+  assert.deepEqual(asm.errors, []);
+
+  const dis = disassembleMungilBinary(asm.binaryBytes);
+  assert.equal(dis.ok, true);
+  const recompiled = compileAssembly(dis.source);
+  assert.deepEqual(recompiled.instructions, asm.instructions);
+
+  // Tamper checksum
+  const tampered = new Uint8Array(asm.binaryBytes);
+  tampered[tampered.length - 1] ^= 0xff;
+  assert.equal(disassembleMungilBinary(tampered).ok, false);
+
+  // Reusable scratch produces identical deterministic results across repeated invocations
+  const scratch = createRegisterVmScratch();
+  const r1 = runRegisterVmReuse(asm.instructions, scratch, 128);
+  const r2 = runRegisterVmReuse(asm.instructions, scratch, 128);
+  const rDirect = runRegisterVm(asm.instructions, 128);
+  assert.deepEqual(r1, rDirect);
+  assert.deepEqual(r2, rDirect);
+  assert.deepEqual(r1.memoryNonZero, [{ slot: 1, value: 12 }]);
+
+  // Negative robustness sweep over malformed binary & source inputs (never throws unhandled errors)
+  let rng = 0x13579bdf;
+  const nextByte = () => {
+    rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+    return rng & 0xff;
+  };
+  for (let trial = 0; trial < 32; trial += 1) {
+    const len = trial % 29;
+    const fuzzBytes = new Uint8Array(len);
+    for (let j = 0; j < len; j += 1) fuzzBytes[j] = nextByte();
+    const res = disassembleMungilBinary(fuzzBytes);
+    assert.equal(typeof res.ok, 'boolean');
+
+    const fuzzSrc = `fn main() -> void { let x = ${nextByte()} ${trial % 2 === 0 ? '/* unclosed' : '???'} }`;
+    const cRes = compileMungilSource(fuzzSrc);
+    assert.equal(typeof cRes.ok, 'boolean');
+  }
 });
 

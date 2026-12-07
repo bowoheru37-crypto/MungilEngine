@@ -1,4 +1,4 @@
-import { extractMetaResponseText } from './promptDirector.js';
+import { extractMetaResponseText } from './promptDirector.ts';
 
 /**
  * Optional Meta Muse (muse-wonder-1.0) provider adapter.

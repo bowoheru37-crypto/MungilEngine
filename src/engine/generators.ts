@@ -1,10 +1,10 @@
-import { getStyleSpec } from './artStyles.js';
-import { computeChecksum } from './bytecode.js';
-import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.js';
-import { createPhysicsConfig } from './engineCore.js';
-import { selectFusedEngineStack } from './engineFusion.js';
-import { parsePromptToGameSpecV2 } from './gameSpecV2.js';
-import { renderPixelSpriteFromPrompt, type RenderedPixelSprite } from './pixelSpriteEngine.js';
+import { getStyleSpec } from './artStyles.ts';
+import { computeChecksum } from './bytecode.ts';
+import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
+import { createPhysicsConfig } from './engineCore.ts';
+import { selectFusedEngineStack } from './engineFusion.ts';
+import { parsePromptToGameSpecV2 } from './gameSpecV2.ts';
+import { renderPixelSpriteFromPrompt, type RenderedPixelSprite } from './pixelSpriteEngine.ts';
 import type {
   ArtStyle,
   ArtStyleId,
@@ -20,7 +20,7 @@ import type {
   MultiPassPromptStep,
   SceneEntityNode,
   SkillMovement,
-} from './types.js';
+} from './types.ts';
 
 export const CAMERA_ANGLE_OPTIONS: ReadonlyArray<{
   id: CameraAnglePreset;

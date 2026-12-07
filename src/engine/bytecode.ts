@@ -37,6 +37,22 @@ export function computeBytesChecksumUint32(bytes: Uint8Array, length = bytes.len
   return hash >>> 0;
 }
 
+export function computeWordsChecksumHex(instructions: Uint32Array): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < instructions.length; i += 1) {
+    const w = (instructions[i] ?? 0) >>> 0;
+    hash ^= w & 0xff;
+    hash = Math.imul(hash, 0x01000193);
+    hash ^= (w >>> 8) & 0xff;
+    hash = Math.imul(hash, 0x01000193);
+    hash ^= (w >>> 16) & 0xff;
+    hash = Math.imul(hash, 0x01000193);
+    hash ^= (w >>> 24) & 0xff;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 export type EngineEventHandler = (payload: unknown) => void;
 
 export class MungilEngineApi {
@@ -261,6 +277,13 @@ function parseMemSlotToken(tok: string | undefined): number {
 function parseImmToken(tok: string | undefined): number | null {
   if (!tok) return null;
   const clean = tok.replace(/,/g, '').replace(/^#/, '').trim();
+  if (/^-?0x[0-9a-fA-F]+$/.test(clean)) {
+    const neg = clean.startsWith('-');
+    const hex = neg ? clean.slice(3) : clean.slice(2);
+    const mag = Number.parseInt(hex, 16);
+    const val = neg ? -mag : mag;
+    return Number.isSafeInteger(val) ? val : null;
+  }
   if (!/^-?\d+$/.test(clean)) return null;
   const val = parseInt(clean, 10);
   return Number.isSafeInteger(val) ? val : null;
@@ -574,6 +597,23 @@ export function disassembleAssemblyBytecode(instructions: Uint32Array): Disassem
   return { source: lines.join('\n'), errors: [] };
 }
 
+export function disassembleMungilBinary(bytes: Uint8Array): {
+  ok: boolean;
+  source: string;
+  instructions: Uint32Array;
+  errors: string[];
+} {
+  const decoded = decodeBinaryProgramMBIN2(bytes);
+  if (!decoded.ok) {
+    return { ok: false, source: '', instructions: new Uint32Array(0), errors: [decoded.reason] };
+  }
+  const dis = disassembleAssemblyBytecode(decoded.instructions);
+  if (dis.errors.length > 0) {
+    return { ok: false, source: '', instructions: decoded.instructions, errors: dis.errors };
+  }
+  return { ok: true, source: dis.source, instructions: decoded.instructions, errors: [] };
+}
+
 export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerificationResult {
   const errors: string[] = [];
   if (!(instructions instanceof Uint32Array)) {
@@ -658,15 +698,41 @@ export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerif
   };
 }
 
-export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): RegisterVmResult {
+export interface RegisterVmScratchState {
+  regs: Int32Array;
+  mem: Int32Array;
+  log: string[];
+  spawned3d: { x: number; y: number; z: number }[];
+}
+
+export function createRegisterVmScratch(): RegisterVmScratchState {
+  return {
+    regs: new Int32Array(ASM_REGISTER_COUNT),
+    mem: new Int32Array(ASM_SANDBOX_MEM_WORDS),
+    log: [],
+    spawned3d: [],
+  };
+}
+
+export function runRegisterVmReuse(
+  instructions: Uint32Array,
+  scratch: RegisterVmScratchState,
+  maxSteps = 512,
+  options: { skipVerify?: boolean } = {}
+): RegisterVmResult {
   const safeInstructions = instructions instanceof Uint32Array ? instructions : new Uint32Array(0);
   const safeMaxSteps = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
-  const regs = new Int32Array(ASM_REGISTER_COUNT);
-  const mem = new Int32Array(ASM_SANDBOX_MEM_WORDS);
-  const verification = verifyAssemblyBytecode(safeInstructions);
-  const binaryChecksum = computeChecksum(
-    Array.from(safeInstructions, (w) => w.toString(16).padStart(8, '0')).join(':')
-  );
+  const regs = scratch.regs;
+  const mem = scratch.mem;
+  regs.fill(0);
+  mem.fill(0);
+  scratch.log.length = 0;
+  scratch.spawned3d.length = 0;
+
+  const verification = options.skipVerify
+    ? { valid: true, hasTerminalEnd: true, instructionCount: safeInstructions.length, errors: [] }
+    : verifyAssemblyBytecode(safeInstructions);
+  const binaryChecksum = computeWordsChecksumHex(safeInstructions);
 
   if (!verification.valid && verification.errors.some((e) => !e.includes('Missing terminal HALT'))) {
     return {
@@ -689,8 +755,8 @@ export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): Regist
   let halted = false;
   let trap: RegisterVmResult['trap'] = 'OK';
   let yawDeg = 0;
-  const spawned3d: { x: number; y: number; z: number }[] = [];
-  const log: string[] = [];
+  const spawned3d = scratch.spawned3d;
+  const log = scratch.log;
 
   while (pc < safeInstructions.length && steps < safeMaxSteps) {
     const word = (safeInstructions[pc] ?? 0) >>> 0;
@@ -775,7 +841,7 @@ export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): Regist
         log.push(`SPAWN3D (${regs[a]}, ${regs[b]}, ${regs[c]})`);
         break;
       case AsmOpcodes.ROTY:
-        yawDeg = (((regs[b] ?? 0) * 360) >> 6) % 360;
+        yawDeg = (Math.imul(regs[b] ?? 0, 360) >> 6) % 360;
         regs[a] = yawDeg;
         log.push(`ROTY yaw=${yawDeg}°`);
         break;
@@ -812,11 +878,15 @@ export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): Regist
     gasRemaining: Math.max(0, safeMaxSteps - steps),
     registers: Array.from(regs),
     memoryNonZero,
-    spawned3d,
+    spawned3d: spawned3d.slice(),
     yawDeg,
-    log,
+    log: log.slice(),
     binaryChecksum,
   };
+}
+
+export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): RegisterVmResult {
+  return runRegisterVmReuse(instructions, createRegisterVmScratch(), maxSteps);
 }
 
 export function verifyBytecode(instructions: number[]): BytecodeVerificationResult {

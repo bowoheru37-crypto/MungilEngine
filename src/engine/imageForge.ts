@@ -5,14 +5,14 @@
  * - Registers produced pixel buffers straight into MPAK7 Binary Asset Cache (<=300MB LRU)
  */
 
-import { getStyleSpec } from './artStyles.js';
-import { assetManager } from './assetManager.js';
-import { computeChecksum } from './bytecode.js';
-import { diversifyConceptPrompt } from './conceptDiversifier.js';
-import { DEFAULT_GENERATION_CONTEXT, mapArtStyleToEngineId, proceduralSpriteEngine } from './generators.js';
-import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.js';
-import { parseHexRgb } from './runtime/core.js';
-import type { ArtStyleId, GenerationContext } from './types.js';
+import { getStyleSpec } from './artStyles.ts';
+import { assetManager } from './assetManager.ts';
+import { computeChecksum } from './bytecode.ts';
+import { diversifyConceptPrompt } from './conceptDiversifier.ts';
+import { DEFAULT_GENERATION_CONTEXT, mapArtStyleToEngineId, proceduralSpriteEngine } from './generators.ts';
+import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
+import { parseHexRgb } from './runtime/core.ts';
+import type { ArtStyleId, GenerationContext } from './types.ts';
 
 export type ImageForgeEditOp =
   | 'palette_swap'

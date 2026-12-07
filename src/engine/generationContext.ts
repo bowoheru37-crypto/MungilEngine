@@ -4,7 +4,7 @@ import type {
   CameraPerspective,
   GenerationContext,
   SkillMovement,
-} from './types.js';
+} from './types.ts';
 
 export const CAMERA_PERSPECTIVES = [
   'side_scrolling',

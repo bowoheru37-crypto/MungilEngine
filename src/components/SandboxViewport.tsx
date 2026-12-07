@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   Axe,
@@ -22,7 +26,22 @@ import {
   type StandardizedGlbModel,
 } from '../engine/glbRuntime';
 import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
+import {
+  applyAnimatedWaterShader,
+  applyFoliageWindShader,
+  applyPhotorealisticTerrainShader,
+  createAtmosphericSkyDome,
+  createDriftingCloudDeck,
+  createNatureShaderUniforms,
+  type NatureShaderUniforms,
+} from '../engine/natureShaders';
 import { BatterySaverUtility, DynamicResolutionScaler } from '../engine/powerScaler';
+import {
+  buildInstancedMeadowTuftsSpec,
+  computeGroundAwareCameraPosition,
+  createGroundNaturePbrTextureSet,
+  type CameraTerrainGuardOutput,
+} from '../engine/proceduralPbrTextures';
 import { FixedStepClock } from '../engine/runtime/core';
 import {
   defaultOfflineNpcAdapter,
@@ -82,40 +101,12 @@ export interface SandboxViewportProps {
 
 const _camTarget = new THREE.Vector3();
 const _camDesired = new THREE.Vector3();
+const _camGuardOut: CameraTerrainGuardOutput = { x: 0, y: 0, z: 0, pulledIn: false };
 const _frustum = new THREE.Frustum();
 const _projScreenMat = new THREE.Matrix4();
 const _sphere = new THREE.Sphere();
 const _dummy = new THREE.Object3D();
-
-function createTerrainDetailTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#e5e7eb';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 160; i++) {
-      const x = (i * 73 + (i % 7) * 19) % 256;
-      const y = (i * 137 + (i % 5) * 23) % 256;
-      const r = 10 + (i % 16);
-      const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-      const light = i % 2 === 0;
-      grad.addColorStop(0, light ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.09)');
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(14, 14);
-  return tex;
-}
+const _instTint = new THREE.Color();
 
 function createContactShadowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -412,7 +403,10 @@ interface ResourceBatchPool {
 
 function createResourceBatchPool(
   nodes: SandboxWorldState['island']['nodes'],
-  shadowTex: THREE.CanvasTexture
+  shadowTex: THREE.CanvasTexture,
+  natureUniforms: NatureShaderUniforms,
+  seed: number,
+  foliageDensity: number
 ): ResourceBatchPool {
   const group = new THREE.Group();
   const totalCount = Math.max(1, nodes.length);
@@ -427,7 +421,8 @@ function createResourceBatchPool(
   const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
 
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.85, metalness: 0.04 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.72, metalness: 0.03 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#228b3b', roughness: 0.72, metalness: 0.03 });
+  applyFoliageWindShader(leafMat, natureUniforms, { baseHeight: 1.6, amplitude: 0.14, variant: 'canopy' });
   const rockMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.88, metalness: 0.08 });
   const oreBaseMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85, metalness: 0.15 });
   const gemMat = new THREE.MeshStandardMaterial({
@@ -438,7 +433,39 @@ function createResourceBatchPool(
     metalness: 0.45,
   });
   const bushMat = new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.78 });
+  applyFoliageWindShader(bushMat, natureUniforms, { baseHeight: 0.12, amplitude: 0.07, variant: 'bush' });
   const berryMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.35 });
+
+  // Single-draw-call meadow grass tufts grounded across meadow & forest hills
+  const bladeA = prepMergedPart(new THREE.ConeGeometry(0.11, 0.55, 3), 0, 0.275, 0);
+  const bladeB = prepMergedPart(new THREE.ConeGeometry(0.09, 0.45, 3), 0.14, 0.225, 0.08);
+  const bladeC = prepMergedPart(new THREE.ConeGeometry(0.09, 0.48, 3), -0.12, 0.24, -0.09);
+  const grassGeo = mergeNonIndexedParts([bladeA, bladeB, bladeC]);
+  const grassMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82, metalness: 0.02 });
+  applyFoliageWindShader(grassMat, natureUniforms, { baseHeight: 0.04, amplitude: 0.16, variant: 'grass' });
+  const tuftSpec = buildInstancedMeadowTuftsSpec(
+    seed,
+    foliageDensity,
+    (x, z) => groundHeightAt(seed, x, z),
+    ISLAND_RADIUS - 8
+  );
+  const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, Math.max(1, tuftSpec.count));
+  grassMesh.count = tuftSpec.count;
+  grassMesh.castShadow = false;
+  grassMesh.receiveShadow = true;
+  for (let i = 0; i < tuftSpec.count; i++) {
+    _dummy.position.set(tuftSpec.positionsX[i]!, tuftSpec.positionsY[i]!, tuftSpec.positionsZ[i]!);
+    _dummy.rotation.set(0, tuftSpec.rotationsY[i]!, 0);
+    _dummy.scale.setScalar(tuftSpec.scales[i]!);
+    _dummy.updateMatrix();
+    grassMesh.setMatrixAt(i, _dummy.matrix);
+    _instTint.setRGB(tuftSpec.tintsRgb[i * 3]!, tuftSpec.tintsRgb[i * 3 + 1]!, tuftSpec.tintsRgb[i * 3 + 2]!);
+    grassMesh.setColorAt(i, _instTint);
+  }
+  grassMesh.instanceMatrix.needsUpdate = true;
+  if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
+  grassMesh.computeBoundingSphere();
+  group.add(grassMesh);
 
   const woodTrunkGeo = prepMergedPart(new THREE.CylinderGeometry(0.22, 0.36, 2.2, 7), 0, 1.1, 0);
   const woodCanopyHighGeo = mergeNonIndexedParts([
@@ -532,8 +559,9 @@ function createResourceBatchPool(
       berryBushHighGeo,
       berryFruitGeo,
       berryLowGeo,
+      grassGeo,
     ],
-    materials: [shadowMat, trunkMat, leafMat, rockMat, oreBaseMat, gemMat, bushMat, berryMat],
+    materials: [shadowMat, trunkMat, leafMat, rockMat, oreBaseMat, gemMat, bushMat, berryMat, grassMat],
   };
 }
 
@@ -1009,7 +1037,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -1019,33 +1047,47 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
     const scene = new THREE.Scene();
     scene.environment = roomEnv;
+    scene.environmentIntensity = 0.42;
     scene.background = new THREE.Color('#bae6fd');
     scene.fog = new THREE.FogExp2('#bae6fd', 0.0055);
 
     const camera = new THREE.PerspectiveCamera(54, 16 / 9, 0.15, 220);
 
     // Outdoor three-point sunlit palette calibrated for low-entry mobile LCD visibility
-    const hemi = new THREE.HemisphereLight('#e0f2fe', '#365314', 0.94);
+    const hemi = new THREE.HemisphereLight('#dff2ff', '#2c4714', 0.66);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff5db', 1.82);
+    const sun = new THREE.DirectionalLight('#fff5db', 1.54);
     sun.position.set(28, 42, 22);
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 110;
-    sun.shadow.camera.left = -45;
-    sun.shadow.camera.right = 45;
-    sun.shadow.camera.top = 45;
-    sun.shadow.camera.bottom = -45;
+    sun.shadow.camera.far = 115;
+    sun.shadow.camera.left = -38;
+    sun.shadow.camera.right = 38;
+    sun.shadow.camera.top = 38;
+    sun.shadow.camera.bottom = -38;
     sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
     scene.add(sun);
+    scene.add(sun.target);
 
-    const terrainTex = createTerrainDetailTexture();
-    terrainTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const natureUniforms = createNatureShaderUniforms(ISLAND_RADIUS);
+    const skyDome = createAtmosphericSkyDome(natureUniforms, { radius: 205 });
+    scene.add(skyDome.mesh);
+    const cloudDeck = createDriftingCloudDeck(worldRef.current.seed, 16);
+    scene.add(cloudDeck.instancedMesh);
+
+    const terrainPbr = createGroundNaturePbrTextureSet(renderer, {
+      size: 128,
+      repeat: 14,
+      anisotropy: 4,
+      normalStrength: 2.0,
+      seed: 4207,
+    });
+    const terrainTex = terrainPbr.albedoMap;
     const shadowTex = createContactShadowTexture();
 
     // Animated surrounding coastal water plane + shallow turquoise shoreline ring
-    const waterGeo = new THREE.CircleGeometry(180, 36);
-    waterGeo.rotateX(-Math.PI / 2);
+    const waterGeo = new THREE.CircleGeometry(180, 40);
     const waterMat = new THREE.MeshStandardMaterial({
       color: '#0284c7',
       roughness: 0.2,
@@ -1053,7 +1095,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       transparent: true,
       opacity: 0.92,
     });
+    applyAnimatedWaterShader(waterMat, natureUniforms);
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.rotation.x = -Math.PI / 2;
     waterMesh.position.y = 0.0;
     scene.add(waterMesh);
 
@@ -1062,7 +1106,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const shoreMat = new THREE.MeshBasicMaterial({
       color: '#38bdf8',
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.22,
+      depthWrite: false,
     });
     const shoreMesh = new THREE.Mesh(shoreGeo, shoreMat);
     shoreMesh.position.y = 0.03;
@@ -1071,10 +1116,30 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const terrainMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       map: terrainTex,
+      normalMap: terrainPbr.normalMap,
+      normalScale: new THREE.Vector2(0.72, 0.72),
+      roughnessMap: terrainPbr.roughnessMap,
+      envMapIntensity: 0.28,
       vertexColors: true,
-      roughness: 0.9,
+      roughness: 0.92,
       metalness: 0.02,
     });
+    applyPhotorealisticTerrainShader(terrainMat, natureUniforms, {
+      cavityStrength: 0.28,
+      mossStrength: 0.46,
+    });
+
+    const composer = !isSoftwareGl ? new EffectComposer(renderer) : null;
+    const renderPass = composer ? new RenderPass(scene, camera) : null;
+    const bloomPass = composer
+      ? new UnrealBloomPass(new THREE.Vector2(320, 240), 0.16, 0.4, 0.88)
+      : null;
+    const outputPass = composer ? new OutputPass() : null;
+    if (composer && renderPass && bloomPass && outputPass) {
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(outputPass);
+    }
 
     const worldGroup = new THREE.Group();
     scene.add(worldGroup);
@@ -1288,7 +1353,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         }
       }
 
-      resourcePool = createResourceBatchPool(w.island.nodes, shadowTex);
+      resourcePool = createResourceBatchPool(
+        w.island.nodes,
+        shadowTex,
+        natureUniforms,
+        w.seed,
+        QUALITY_PRESETS[w.qualityPreset].foliageDensity
+      );
       worldGroup.add(resourcePool.group);
       customPropMount.position.set(-4.8, groundHeightAt(w.seed, -4.8, 1.8), 1.8);
       cameraNeedsSnap = true;
@@ -1302,6 +1373,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let lastDpr = -1;
 
     const applyQuality = (q: QualityPreset) => {
+      const prevFoliage = QUALITY_PRESETS[activeQuality].foliageDensity;
       activeQuality = q;
       const cfg = QUALITY_PRESETS[q];
       const saver = batterySaverRef.current;
@@ -1329,6 +1401,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         sun.shadow.mapSize.height = cfg.shadowMapSize;
         sun.shadow.map?.dispose();
         sun.shadow.map = null;
+      }
+      if (Math.abs(prevFoliage - cfg.foliageDensity) > 0.05 && resourcePool) {
+        rebuildIslandScene();
       }
       lastDpr = -1;
     };
@@ -1364,6 +1439,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         lastDpr = targetDpr;
         renderer.setPixelRatio(targetDpr);
         renderer.setSize(cw, ch, false);
+        composer?.setPixelRatio(targetDpr);
+        composer?.setSize(cw, ch);
+        bloomPass?.resolution.set(cw, ch);
         camera.aspect = cw / ch;
         camera.updateProjectionMatrix();
       }
@@ -1499,24 +1577,42 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           previewMesh.visible = false;
         }
 
-        // Smooth third-person camera behind player yaw/pitch
+        // Smooth third-person camera behind player yaw/pitch with terrain anti-clipping pull-in
         const camDist = 8.4;
         const camHoriz = Math.cos(w.player.pitch) * camDist;
         const camVert = 2.6 + Math.sin(w.player.pitch) * camDist;
-        _camDesired.set(
-          w.player.x - Math.sin(w.player.yaw) * camHoriz,
-          w.player.y + camVert,
-          w.player.z - Math.cos(w.player.yaw) * camHoriz
+        _camTarget.set(w.player.x, w.player.y + 1.4, w.player.z);
+        computeGroundAwareCameraPosition(
+          {
+            targetX: _camTarget.x,
+            targetY: _camTarget.y,
+            targetZ: _camTarget.z,
+            desiredX: w.player.x - Math.sin(w.player.yaw) * camHoriz,
+            desiredY: w.player.y + camVert,
+            desiredZ: w.player.z - Math.cos(w.player.yaw) * camHoriz,
+            sampleHeight: (x, z) => groundHeightAt(w.seed, x, z),
+            minGroundClearance: 1.15,
+          },
+          _camGuardOut
         );
+        _camDesired.set(_camGuardOut.x, _camGuardOut.y, _camGuardOut.z);
         if (cameraNeedsSnap) {
           camera.position.copy(_camDesired);
           cameraNeedsSnap = false;
         } else {
-          camera.position.lerp(_camDesired, 0.2);
+          camera.position.lerp(_camDesired, 1 - Math.exp(-9.5 * Math.min(0.05, frameDeltaMs / 1000)));
         }
-        _camTarget.set(w.player.x, w.player.y + 1.4, w.player.z);
         camera.lookAt(_camTarget);
       }
+
+      // Advance shared nature shaders, solar arc & drifting cloud deck
+      const dtSec = Math.min(0.05, frameDeltaMs / 1000);
+      natureUniforms.uTime.value = now * 0.001;
+      const dayPhase = ((w.worldTimeSec % w.dayCycleSec) / w.dayCycleSec) * Math.PI * 2;
+      const sunElev = 0.52 + 0.32 * Math.sin(dayPhase + 0.45);
+      const sunAzim = 0.65 + 0.35 * Math.cos(dayPhase);
+      natureUniforms.uSunDir.value.set(Math.cos(sunAzim), sunElev, Math.sin(sunAzim)).normalize();
+      cloudDeck.step(dtSec);
 
       // Subtle Hearth animation
       if (hearthFlameRef) {
@@ -1559,6 +1655,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           _dummy.scale.setScalar(node.scale);
           _dummy.updateMatrix();
 
+          const tintVar = ((node.x * 13.7 + node.z * 7.3) % 1 + 1) % 1;
           const useHigh = dist <= qCfg.lod0Distance;
           if (useHigh) lod0++;
           else lod1++;
@@ -1567,15 +1664,25 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             if (useHigh) {
               resourcePool.woodTrunk.setMatrixAt(woodHIdx, _dummy.matrix);
               resourcePool.woodCanopyHigh.setMatrixAt(woodHIdx, _dummy.matrix);
+              _instTint.setRGB(0.86 + tintVar * 0.24, 0.92 + tintVar * 0.14, 0.84 + tintVar * 0.16);
+              resourcePool.woodCanopyHigh.setColorAt(woodHIdx, _instTint);
               woodHIdx++;
             } else {
-              resourcePool.woodLow.setMatrixAt(woodLIdx++, _dummy.matrix);
+              resourcePool.woodLow.setMatrixAt(woodLIdx, _dummy.matrix);
+              _instTint.setRGB(0.86 + tintVar * 0.24, 0.92 + tintVar * 0.14, 0.84 + tintVar * 0.16);
+              resourcePool.woodLow.setColorAt(woodLIdx, _instTint);
+              woodLIdx++;
             }
           } else if (node.kind === 'stone') {
+            _instTint.setRGB(0.88 + tintVar * 0.2, 0.9 + tintVar * 0.18, 0.93 + tintVar * 0.15);
             if (useHigh) {
-              resourcePool.stoneHigh.setMatrixAt(stoneHIdx++, _dummy.matrix);
+              resourcePool.stoneHigh.setMatrixAt(stoneHIdx, _dummy.matrix);
+              resourcePool.stoneHigh.setColorAt(stoneHIdx, _instTint);
+              stoneHIdx++;
             } else {
-              resourcePool.stoneLow.setMatrixAt(stoneLIdx++, _dummy.matrix);
+              resourcePool.stoneLow.setMatrixAt(stoneLIdx, _dummy.matrix);
+              resourcePool.stoneLow.setColorAt(stoneLIdx, _instTint);
+              stoneLIdx++;
             }
           } else if (node.kind === 'ore') {
             if (useHigh) {
@@ -1605,6 +1712,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           inst.count = count;
           if (count > 0) {
             inst.instanceMatrix.needsUpdate = true;
+            if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+            inst.computeBoundingSphere();
           }
         };
         applyInstCount(resourcePool.shadowMesh, shadowIdx);
@@ -1630,15 +1739,32 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       const powerSnap = batterySaverRef.current.evaluate(now);
       const scaler = resolutionScalerRef.current;
       scaler.setMaxScaleCap(powerSnap.recommendedMaxScale);
-      sun.castShadow =
+      const allowShadows =
         qCfg.shadowsEnabled && !isSoftwareGl && powerSnap.allowShadows && scaler.shadowsRecommended;
+      sun.castShadow = allowShadows;
+      if (allowShadows) {
+        sun.target.position.set(refX, 0, refZ);
+        sun.target.updateMatrixWorld();
+        sun.position.set(
+          refX + natureUniforms.uSunDir.value.x * 46,
+          natureUniforms.uSunDir.value.y * 46 + 8,
+          refZ + natureUniforms.uSunDir.value.z * 46
+        );
+      }
 
       const shouldRender = batterySaverRef.current.shouldRenderFrame(now);
       let renderWorkMs = scaler.averageWorkMs || 8;
       if (shouldRender) {
         const workStart = performance.now();
         resizeIfNeeded();
-        renderer.render(scene, camera);
+        const usePost = Boolean(
+          composer && !isSoftwareGl && activeQuality === 'high' && powerSnap.mode === 'active'
+        );
+        if (usePost && composer) {
+          composer.render();
+        } else {
+          renderer.render(scene, camera);
+        }
         renderWorkMs = performance.now() - workStart;
         scaler.recordFrame(renderWorkMs);
         fpsCounter++;
@@ -1722,8 +1848,10 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       disposeResourceBatchPool(resourcePool);
       previewMesh.geometry.dispose();
       (previewMesh.material as THREE.Material).dispose();
+      skyDome.dispose();
+      cloudDeck.dispose();
+      terrainPbr.dispose();
       roomEnv.dispose();
-      terrainTex.dispose();
       shadowTex.dispose();
       waterGeo.dispose();
       waterMat.dispose();
@@ -1732,6 +1860,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       terrainMat.dispose();
       terrainMesh?.geometry.dispose();
       sun.shadow.map?.dispose();
+      bloomPass?.dispose();
+      composer?.dispose();
       renderer.renderLists.dispose();
       pmrem.dispose();
       renderer.dispose();

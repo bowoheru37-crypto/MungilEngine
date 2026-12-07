@@ -1,6 +1,6 @@
-import { computeChecksum } from './bytecode.js';
-import { parseObjMesh } from './gltfPreflight.js';
-import { safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.js';
+import { computeChecksum } from './bytecode.ts';
+import { parseObjMesh } from './gltfPreflight.ts';
+import { safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
 
 export const MPAK7_MAGIC = 'MPAK7\x00';
 export const MPAK7_HARD_LIMIT_BYTES = 300 * 1024 * 1024; // 300 MB hard cap (Itel A70)

@@ -11,7 +11,20 @@ import {
   type StandardizedGlbModel,
 } from '../engine/glbRuntime';
 import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
+import {
+  applyAnimatedWaterShader,
+  applyFoliageWindShader,
+  applyPhotorealisticTerrainShader,
+  createAtmosphericSkyDome,
+  createDriftingCloudDeck,
+  createNatureShaderUniforms,
+} from '../engine/natureShaders';
 import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
+import {
+  computeGroundAwareCameraPosition,
+  createGroundNaturePbrTextureSet,
+  type CameraTerrainGuardOutput,
+} from '../engine/proceduralPbrTextures';
 import { FixedStepClock } from '../engine/runtime/core';
 import { createMovementAttackHitbox, movementHitboxIntersectsEnemy } from '../engine/gameplayMovementBridge';
 import { createArenaEnemyRoster, createEnemyAiAgent, damageEnemyAi, stepEnemyAi, type EnemyAiAgent, type EnemyAiArenaRole } from '../engine/enemyAiSystem';
@@ -54,9 +67,27 @@ interface Shard3D {
 }
 
 const ARENA_RADIUS = 16;
-const _tmpDir = new THREE.Vector3();
+const SANCTUM_ISLAND_RADIUS = 40;
 const _tmpCamPos = new THREE.Vector3();
 const _tmpLook = new THREE.Vector3();
+const _camGuard: CameraTerrainGuardOutput = { x: 0, y: 0, z: 0, pulledIn: false };
+const _bowoDummy = new THREE.Object3D();
+const _bowoColor = new THREE.Color();
+
+function sanctumIslandHeightAt(x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  if (r <= ARENA_RADIUS + 2.4) return -0.08;
+  const coastAng = Math.atan2(z, x);
+  const coastR = SANCTUM_ISLAND_RADIUS + Math.sin(coastAng * 3) * 3.8 + Math.cos(coastAng * 5) * 1.9;
+  const outBlend = Math.min(1, Math.max(0, (r - (ARENA_RADIUS + 2.4)) / 6.5));
+  const seaDrop = Math.min(1, Math.max(0, (r - (coastR - 7.0)) / 9.5));
+  const ridge =
+    1.15 +
+    Math.sin(x * 0.14 + 0.5) * Math.cos(z * 0.14 - 0.3) * 1.45 +
+    Math.sin(coastAng * 2.0 + 1.1) * 0.9;
+  const elevated = -0.08 + outBlend * (ridge + 0.08);
+  return elevated * (1 - seaDrop) - 1.5 * seaDrop;
+}
 
 const isMovementAttackState = (state: UniversalStateName): boolean =>
   state.startsWith('attack_') || state.startsWith('skill_') || state === 'aim_shoot';
@@ -362,10 +393,17 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     banner: 'Arena 3D WebGL Ready',
   });
 
-  // Keep BatterySaverUtility profile synced with eco30Fps toggle
+  const eco30FpsRef = useRef(eco30Fps);
+  const styleIdRef = useRef(styleId);
+  const applyStyleRef = useRef<(sId: ArtStyleId) => void>(() => undefined);
+  const applyEcoRef = useRef<(eco: boolean) => void>(() => undefined);
+
+  // Keep BatterySaverUtility profile & live 3D scaler synced with eco30Fps toggle (without remounting WebGL)
   useEffect(() => {
+    eco30FpsRef.current = eco30Fps;
     powerGovRef.current.setProfile(eco30Fps ? 'battery_saver' : 'auto');
     powerGovRef.current.setActiveFps(eco30Fps ? 30 : 60);
+    applyEcoRef.current(eco30Fps);
   }, [eco30Fps]);
 
   // Sync body state attribute cleanly
@@ -402,7 +440,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
   }, []);
 
   useEffect(() => {
+    styleIdRef.current = styleId;
     audioRef.current?.setStyleTheme(styleId);
+    applyStyleRef.current(styleId);
   }, [styleId]);
 
   const wakeAndTouch = () => {
@@ -535,11 +575,13 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: !isSoftwareGl,
-      powerPreference: isSoftwareGl || eco30Fps ? 'low-power' : 'high-performance',
+      powerPreference: isSoftwareGl || eco30FpsRef.current ? 'low-power' : 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = !isSoftwareGl && !eco30FpsRef.current;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = new RoomEnvironment();
@@ -548,36 +590,80 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
     const scene = new THREE.Scene();
     scene.environment = roomEnv;
+    scene.environmentIntensity = 0.45;
 
-    const styleSpec = getStyleSpec(styleId);
-    const skyColor = new THREE.Color(styleSpec.palette[0] || '#0b1220');
-    scene.background = skyColor;
-    scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.022);
+    const styleSpec = getStyleSpec(styleIdRef.current);
+    const coastalHorizon = new THREE.Color('#a6d8f5').lerp(
+      new THREE.Color(styleSpec.palette[0] || '#0f2744'),
+      0.2
+    );
+    scene.background = coastalHorizon.clone();
+    scene.fog = new THREE.FogExp2(coastalHorizon.getHex(), 0.0048);
 
-    const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 140);
-    camera.position.set(0, 11.5, 16.5);
+    const camera = new THREE.PerspectiveCamera(54, 16 / 9, 0.1, 260);
+    camera.position.set(0, 6.6, 14.0);
 
     // Three-point outdoor lighting (warm key + cool sky hemisphere + subtle rim)
-    const hemi = new THREE.HemisphereLight('#bae6fd', '#1e293b', 0.85);
+    const hemi = new THREE.HemisphereLight('#cfe8ff', '#27402a', 0.66);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff1d6', 1.65);
-    sun.position.set(12, 22, 10);
+    const sun = new THREE.DirectionalLight('#fff2d4', 1.56);
+    sun.position.set(18, 28, 14);
+    sun.castShadow = !isSoftwareGl && !eco30FpsRef.current;
+    sun.shadow.mapSize.width = 1024;
+    sun.shadow.mapSize.height = 1024;
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 75;
+    sun.shadow.camera.left = -24;
+    sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24;
+    sun.shadow.camera.bottom = -24;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
     scene.add(sun);
 
     const rim = new THREE.DirectionalLight('#38bdf8', 0.55);
-    rim.position.set(-10, 8, -14);
+    rim.position.set(-12, 10, -16);
     scene.add(rim);
+
+    // Photorealistic nature atmosphere, island terrain & animated coastal water
+    const natureUniforms = createNatureShaderUniforms(SANCTUM_ISLAND_RADIUS);
+    const skyDome = createAtmosphericSkyDome(natureUniforms, {
+      radius: 175,
+      zenithColor: '#1a56ad',
+      midSkyColor: '#56a4e8',
+      horizonColor: `#${coastalHorizon.getHexString()}`,
+    });
+    scene.add(skyDome.mesh);
+    const cloudDeck = createDriftingCloudDeck(4207, 14);
+    scene.add(cloudDeck.instancedMesh);
+
+    const terrainPbr = createGroundNaturePbrTextureSet(renderer, {
+      size: 128,
+      repeat: 12,
+      anisotropy: 4,
+      normalStrength: 1.8,
+      seed: 184,
+    });
 
     // Static arena container disposed cleanly on unmount
     const arenaGroup = new THREE.Group();
     scene.add(arenaGroup);
 
-    // Horizon terrain & walkable sanctum plaza
-    const floorTex = createStoneFloorTexture(styleSpec.palette[1] || '#141e33', styleSpec.palette[4] || '#f59e0b');
-    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.86, metalness: 0.08 });
-    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_RADIUS + 2, ARENA_RADIUS + 3.5, 0.8, 32), floorMat);
+    // Walkable carved sanctum stone plaza with procedural normal + roughness relief
+    let floorTex = createStoneFloorTexture(styleSpec.palette[1] || '#141e33', styleSpec.palette[4] || '#f59e0b');
+    floorTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: floorTex,
+      normalMap: terrainPbr.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughnessMap: terrainPbr.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.08,
+    });
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_RADIUS + 2, ARENA_RADIUS + 3.5, 0.8, 36), floorMat);
     plaza.position.y = -0.4;
+    plaza.receiveShadow = true;
     arenaGroup.add(plaza);
 
     // Crisp outer arena ring so bounds read cleanly on small mobile LCDs
@@ -586,22 +672,141 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     const arenaRingMat = new THREE.MeshBasicMaterial({
       color: styleSpec.palette[5] || '#fbbf24',
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.55,
     });
     const arenaRingMesh = new THREE.Mesh(arenaRingGeo, arenaRingMat);
     arenaRingMesh.position.y = 0.03;
     arenaGroup.add(arenaRingMesh);
 
-    // Distant horizon ring terrain (prevents floating room abyss)
-    const distantGround = new THREE.Mesh(
-      new THREE.RingGeometry(ARENA_RADIUS + 2.5, 95, 36),
-      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.95, metalness: 0.02 })
-    );
-    distantGround.rotation.x = -Math.PI / 2;
-    distantGround.position.y = -0.5;
-    arenaGroup.add(distantGround);
+    // Sculpted surrounding coastal nature island + biome terrain shader
+    const islandGeo = new THREE.PlaneGeometry(132, 132, 44, 44);
+    islandGeo.rotateX(-Math.PI / 2);
+    const islPos = islandGeo.attributes.position as THREE.BufferAttribute;
+    const islCols = new Float32Array(islPos.count * 3);
+    const islTmpCol = new THREE.Color();
+    for (let i = 0; i < islPos.count; i++) {
+      const ix = islPos.getX(i);
+      const iz = islPos.getZ(i);
+      const iy = sanctumIslandHeightAt(ix, iz);
+      islPos.setY(i, iy);
+      if (iy < 0.25) islTmpCol.set('#dcc595');
+      else if (iy > 1.75) islTmpCol.set('#64748b');
+      else islTmpCol.set('#448f56');
+      islCols[i * 3] = islTmpCol.r;
+      islCols[i * 3 + 1] = islTmpCol.g;
+      islCols[i * 3 + 2] = islTmpCol.b;
+    }
+    islandGeo.setAttribute('color', new THREE.BufferAttribute(islCols, 3));
+    islandGeo.computeVertexNormals();
+    islandGeo.computeBoundingSphere();
 
-    // Ancient stone perimeter monoliths + glowing lantern crystals (8 outer anchors = low draw calls)
+    const islandTerrainMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: terrainPbr.albedoMap,
+      normalMap: terrainPbr.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughnessMap: terrainPbr.roughnessMap,
+      vertexColors: true,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    applyPhotorealisticTerrainShader(islandTerrainMat, natureUniforms, {
+      cavityStrength: 0.26,
+      mossStrength: 0.44,
+    });
+    const islandMesh = new THREE.Mesh(islandGeo, islandTerrainMat);
+    islandMesh.receiveShadow = true;
+    arenaGroup.add(islandMesh);
+
+    // Animated surrounding coastal water plane (rotated at mesh level to match world-normal shader contract)
+    const waterGeo = new THREE.CircleGeometry(148, 36);
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: '#0284c7',
+      roughness: 0.2,
+      metalness: 0.16,
+      transparent: true,
+      opacity: 0.92,
+    });
+    applyAnimatedWaterShader(waterMat, natureUniforms);
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.rotation.x = -Math.PI / 2;
+    waterMesh.position.y = -0.22;
+    arenaGroup.add(waterMesh);
+
+    // Instanced perimeter coastal pines & granite outcrops (2 draw calls total, wind-swayed)
+    const pineTrunkGeo = new THREE.CylinderGeometry(0.18, 0.3, 2.0, 6);
+    pineTrunkGeo.translate(0, 1.0, 0);
+    const pineCrownGeo = new THREE.ConeGeometry(1.35, 3.2, 6);
+    pineCrownGeo.translate(0, 3.1, 0);
+    const boulderGeo = new THREE.DodecahedronGeometry(0.9, 0);
+    boulderGeo.translate(0, 0.55, 0);
+
+    const pineTrunkMat = new THREE.MeshStandardMaterial({ color: '#6b3e1f', roughness: 0.88 });
+    const pineCrownMat = new THREE.MeshStandardMaterial({ color: '#24793c', roughness: 0.74 });
+    applyFoliageWindShader(pineCrownMat, natureUniforms, { baseHeight: 1.4, amplitude: 0.12, variant: 'sanctum-pine' });
+    const boulderMat = new THREE.MeshStandardMaterial({ color: '#586578', roughness: 0.86, metalness: 0.08 });
+
+    const treeCount = 28;
+    const pineTrunks = new THREE.InstancedMesh(pineTrunkGeo, pineTrunkMat, treeCount);
+    const pineCrowns = new THREE.InstancedMesh(pineCrownGeo, pineCrownMat, treeCount);
+    pineTrunks.castShadow = true;
+    pineCrowns.castShadow = true;
+    let placedTrees = 0;
+    for (let i = 0; i < 42 && placedTrees < treeCount; i++) {
+      const ang = (i / 42) * Math.PI * 2 + (i % 3) * 0.07;
+      const dist = 19.2 + ((i * 7) % 12);
+      const tx = Math.cos(ang) * dist;
+      const tz = Math.sin(ang) * dist;
+      const ty = sanctumIslandHeightAt(tx, tz);
+      if (ty < 0.2) continue;
+      _bowoDummy.position.set(tx, ty - 0.1, tz);
+      _bowoDummy.rotation.set(0, ang, 0);
+      _bowoDummy.scale.setScalar(0.85 + (i % 5) * 0.11);
+      _bowoDummy.updateMatrix();
+      pineTrunks.setMatrixAt(placedTrees, _bowoDummy.matrix);
+      pineCrowns.setMatrixAt(placedTrees, _bowoDummy.matrix);
+      _bowoColor.setRGB(0.85 + ((i % 4) * 0.06), 0.92 + ((i % 3) * 0.05), 0.84);
+      pineCrowns.setColorAt(placedTrees, _bowoColor);
+      placedTrees++;
+    }
+    pineTrunks.count = placedTrees;
+    pineCrowns.count = placedTrees;
+    pineTrunks.instanceMatrix.needsUpdate = true;
+    pineCrowns.instanceMatrix.needsUpdate = true;
+    if (pineCrowns.instanceColor) pineCrowns.instanceColor.needsUpdate = true;
+    pineTrunks.computeBoundingSphere();
+    pineCrowns.computeBoundingSphere();
+    arenaGroup.add(pineTrunks);
+    arenaGroup.add(pineCrowns);
+
+    const boulderCount = 16;
+    const boulders = new THREE.InstancedMesh(boulderGeo, boulderMat, boulderCount);
+    boulders.castShadow = true;
+    boulders.receiveShadow = true;
+    let placedBoulders = 0;
+    for (let i = 0; i < 24 && placedBoulders < boulderCount; i++) {
+      const ang = (i / 24) * Math.PI * 2 + 0.31;
+      const dist = 20.8 + ((i * 5) % 14);
+      const bx = Math.cos(ang) * dist;
+      const bz = Math.sin(ang) * dist;
+      const by = sanctumIslandHeightAt(bx, bz);
+      if (by < 0.05) continue;
+      _bowoDummy.position.set(bx, by - 0.15, bz);
+      _bowoDummy.rotation.set(0.1 * (i % 3), ang, 0.08);
+      _bowoDummy.scale.set(0.9 + (i % 3) * 0.25, 0.72 + (i % 2) * 0.28, 0.95);
+      _bowoDummy.updateMatrix();
+      boulders.setMatrixAt(placedBoulders, _bowoDummy.matrix);
+      _bowoColor.setRGB(0.88 + (i % 3) * 0.05, 0.9, 0.94);
+      boulders.setColorAt(placedBoulders, _bowoColor);
+      placedBoulders++;
+    }
+    boulders.count = placedBoulders;
+    boulders.instanceMatrix.needsUpdate = true;
+    if (boulders.instanceColor) boulders.instanceColor.needsUpdate = true;
+    boulders.computeBoundingSphere();
+    arenaGroup.add(boulders);
+
+    // Ancient stone perimeter monoliths + glowing lantern crystals (8 outer anchors)
     const pillarMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8, metalness: 0.15 });
     const crystalMat = new THREE.MeshStandardMaterial({
       color: styleSpec.palette[5] || '#f59e0b',
@@ -617,6 +822,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       const monolith = new THREE.Group();
       const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.1, shaftH, 1.1), pillarMat);
       shaft.position.y = shaftH / 2;
+      shaft.castShadow = true;
       monolith.add(shaft);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.28, 1.38), pillarMat);
       cap.position.y = shaftH + 0.14;
@@ -631,6 +837,11 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
     const shadowTex = createContactShadowTexture();
     const heroRig = buildHeroGroup(styleSpec.palette[4] || '#2563eb', styleSpec.palette[5] || '#fbbf24', shadowTex);
+    heroRig.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.geometry.type !== 'PlaneGeometry') {
+        obj.castShadow = true;
+      }
+    });
     scene.add(heroRig.group);
 
     // Dynamic entity container cleanly managed inside scene
@@ -895,10 +1106,10 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     const attackHitsThisState = new Set<number>();
     let activeAttackState: UniversalStateName | null = null;
     const scaler = new DynamicResolutionScaler({
-      targetFps: eco30Fps ? 30 : 60,
+      targetFps: eco30FpsRef.current ? 30 : 60,
       minScale: 0.58,
       maxScale: 1.0,
-      initialScale: eco30Fps ? 0.82 : 0.95,
+      initialScale: eco30FpsRef.current ? 0.82 : 0.95,
       maxDpr: 1.5,
       sampleCount: 36,
     });
@@ -910,33 +1121,87 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     let frameCounter = 0;
     let liveFps = 30;
     let hudTimer = 0;
-    let rafId = 0;
-    let syncHandle: WebGLSync | null = null;
+    let loopHandle = 0;
+    let loopMode: 'raf' | 'timeout' = 'raf';
     let contextLost = false;
+
+    // Hot-apply style theme and Eco 30FPS toggles without recreating WebGL context
+    applyStyleRef.current = (nextStyleId: ArtStyleId) => {
+      if (!sceneAlive) return;
+      const nextSpec = getStyleSpec(nextStyleId);
+      const nextBg = new THREE.Color('#a6d8f5').lerp(
+        new THREE.Color(nextSpec.palette[0] || '#0f2744'),
+        0.2
+      );
+      scene.background = nextBg;
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.copy(nextBg);
+      }
+      arenaRingMat.color.set(nextSpec.palette[5] || '#fbbf24');
+      crystalMat.color.set(nextSpec.palette[5] || '#f59e0b');
+      crystalMat.emissive.set(nextSpec.palette[5] || '#f59e0b');
+      skyDome.material.uniforms.uHorizonColor.value.copy(nextBg);
+      const nextFloor = createStoneFloorTexture(
+        nextSpec.palette[1] || '#141e33',
+        nextSpec.palette[4] || '#f59e0b'
+      );
+      nextFloor.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      floorTex.dispose();
+      floorTex = nextFloor;
+      if (!customFloorTex) {
+        floorMat.map = floorTex;
+        floorMat.needsUpdate = true;
+      }
+    };
+
+    applyEcoRef.current = (nextEco: boolean) => {
+      if (!sceneAlive) return;
+      scaler.setTargetFps(nextEco ? 30 : 60);
+      const shadowAllowed = !isSoftwareGl && !nextEco;
+      renderer.shadowMap.enabled = shadowAllowed;
+      sun.castShadow = shadowAllowed;
+      lastDpr = -1;
+    };
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
-      if (syncHandle) {
-        const gl2 = renderer.getContext() as WebGL2RenderingContext;
-        gl2.deleteSync?.(syncHandle);
-        syncHandle = null;
-      }
     };
     const onContextRestored = () => {
       contextLost = false;
       lastDpr = -1;
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
     };
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
 
-    const afterDraw = () => {
-      if (!isSoftwareGl || contextLost) return;
+    const afterDraw = (cb: () => void) => {
+      if (!sceneAlive || contextLost) return;
       const gl2 = renderer.getContext() as WebGL2RenderingContext;
       if (typeof gl2.fenceSync === 'function') {
-        if (syncHandle && typeof gl2.deleteSync === 'function') gl2.deleteSync(syncHandle);
-        syncHandle = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl2.flush();
+        const poll = () => {
+          if (!sceneAlive || contextLost) {
+            if (sync) gl2.deleteSync?.(sync);
+            return;
+          }
+          const state = sync && gl2.getSyncParameter(sync, gl2.SYNC_STATUS);
+          if (state === gl2.UNSIGNALED) {
+            loopMode = 'timeout';
+            loopHandle = window.setTimeout(poll, 5);
+          } else {
+            if (sync) gl2.deleteSync?.(sync);
+            loopMode = 'timeout';
+            loopHandle = window.setTimeout(cb, 80);
+          }
+        };
+        loopMode = 'timeout';
+        loopHandle = window.setTimeout(poll, 5);
+      } else {
+        loopMode = 'timeout';
+        loopHandle = window.setTimeout(cb, 80);
       }
     };
 
@@ -967,9 +1232,14 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       desiredZ: 0,
     };
 
-    const tick = (now: number) => {
-      rafId = requestAnimationFrame(tick);
-      if (!sceneAlive || contextLost) return;
+    const tick = (nowArg?: number) => {
+      if (!sceneAlive) return;
+      if (contextLost) {
+        loopMode = 'timeout';
+        loopHandle = window.setTimeout(() => tick(), 120);
+        return;
+      }
+      const now = typeof nowArg === 'number' ? nowArg : performance.now();
       const frameDeltaSec = Math.min(0.05, Math.max(0.001, (now - lastFrameNow) / 1000));
       lastFrameNow = now;
       const s = simRef.current;
@@ -1189,8 +1459,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               moveX: steerX * movementMagnitude,
               moveZ: steerZ * movementMagnitude,
             });
-            // MovementEngine owns the state/heading; rescale its step displacement to the
-            // role-specific AI speed without changing the shared locomotion state machine.
             const requestedDirection = Math.hypot(steerX, steerZ);
             const actualDx = en.controller.position[0] - previousEnemyX;
             const actualDz = en.controller.position[2] - previousEnemyZ;
@@ -1206,7 +1474,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             en.x = en.controller.position[0];
             en.z = en.controller.position[2];
 
-            // Keep enemies inside the arena and synchronize the controller after clamping.
             const enemyArenaRadius = ARENA_RADIUS - Math.min(0.65, en.radius * 0.35);
             const enemyDistance = Math.hypot(en.x, en.z);
             if (enemyDistance > enemyArenaRadius) {
@@ -1237,7 +1504,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               }
             }
 
-            // Telegraph feedback is visible even with procedural or uploaded enemy rigs.
             const telegraphPulse = aiStep.telegraphing ? 1 + Math.sin(en.ai.stateElapsedSec * 24) * 0.045 : 1;
             en.group.scale.setScalar(telegraphPulse);
             en.group.position.set(en.x, en.hitFlash > 0 ? 0.18 : 0, en.z);
@@ -1262,28 +1528,47 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
         });
       }
 
+      // Advance shared coastal sky, drifting clouds & water shaders smoothly
+      natureUniforms.uTime.value = now * 0.001;
+      cloudDeck.step(frameDeltaSec);
+
       // Sync hero visual transform + attack swing animation + optional GLB AnimationMixers
       heroRig.group.position.set(s.playerX, s.dashTimer > 0 ? 0.18 : 0, s.playerZ);
       heroRig.group.rotation.y = s.playerYaw;
       heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
       heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
 
-      // Camera smooth follow with minor shake (frame-rate independent damping)
+      // Camera smooth follow with minor shake & ground anti-clipping
       const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
       const shakeZ = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
-      _tmpCamPos.set(s.playerX * 0.72 + shakeX, 11.2, s.playerZ * 0.72 + 12.2 + shakeZ);
+      _tmpLook.set(s.playerX, 1.5, s.playerZ - 2.6);
+      computeGroundAwareCameraPosition(
+        {
+          targetX: _tmpLook.x,
+          targetY: _tmpLook.y,
+          targetZ: _tmpLook.z,
+          desiredX: s.playerX * 0.74 + shakeX,
+          desiredY: 6.4,
+          desiredZ: s.playerZ * 0.76 + 13.4 + shakeZ,
+          sampleHeight: sanctumIslandHeightAt,
+          minGroundClearance: 1.5,
+        },
+        _camGuard
+      );
+      _tmpCamPos.set(_camGuard.x, _camGuard.y, _camGuard.z);
       camera.position.lerp(_tmpCamPos, 1 - Math.exp(-7.5 * frameDeltaSec));
-      _tmpLook.set(s.playerX, 1.0, s.playerZ - 1.2);
       camera.lookAt(_tmpLook);
 
       // Battery + Idle + Dynamic Resolution Scaler gate
       const powerSnap = powerGovRef.current.evaluate(now);
-      scaler.setMaxScaleCap(eco30Fps ? Math.min(0.88, powerSnap.recommendedMaxScale) : powerSnap.recommendedMaxScale);
-      if (powerGovRef.current.shouldRenderFrame(now)) {
+      const isEco = eco30FpsRef.current;
+      scaler.setMaxScaleCap(isEco ? Math.min(0.88, powerSnap.recommendedMaxScale) : powerSnap.recommendedMaxScale);
+      sun.castShadow = !isSoftwareGl && !isEco && powerSnap.allowShadows && scaler.shadowsRecommended;
+      const shouldRender = powerGovRef.current.shouldRenderFrame(now);
+      if (shouldRender) {
         const workStart = performance.now();
         resizeIfNeeded();
         renderer.render(scene, camera);
-        afterDraw();
         scaler.recordFrame(performance.now() - workStart, liveFps);
         frameCounter += 1;
       }
@@ -1311,21 +1596,35 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           banner: s.banner,
         });
       }
+
+      if (isSoftwareGl) {
+        if (shouldRender) {
+          afterDraw(() => tick());
+        } else {
+          loopMode = 'timeout';
+          loopHandle = window.setTimeout(() => tick(), 95);
+        }
+      } else {
+        loopMode = 'raf';
+        loopHandle = requestAnimationFrame(tick);
+      }
     };
 
-    rafId = requestAnimationFrame(tick);
+    if (isSoftwareGl) {
+      loopMode = 'timeout';
+      loopHandle = window.setTimeout(() => tick(), 32);
+    } else {
+      loopMode = 'raf';
+      loopHandle = requestAnimationFrame(tick);
+    }
 
     return () => {
       sceneAlive = false;
       unsub3DAssets();
-      cancelAnimationFrame(rafId);
+      if (loopMode === 'raf') cancelAnimationFrame(loopHandle);
+      else clearTimeout(loopHandle);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
-      if (syncHandle) {
-        const gl2 = renderer.getContext() as WebGL2RenderingContext;
-        gl2.deleteSync?.(syncHandle);
-        syncHandle = null;
-      }
       if (customNpcLoaded?.group.parent) {
         customNpcLoaded.group.parent.remove(customNpcLoaded.group);
       }
@@ -1336,6 +1635,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       }
       disposeThreeTree(arenaGroup);
       disposeThreeTree(propMount);
+      skyDome.dispose();
+      cloudDeck.dispose();
+      terrainPbr.dispose();
       heroAnimator?.dispose();
       heroAnimator = null;
       heroFallbackAction = null;
@@ -1358,7 +1660,8 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       pmrem.dispose();
       renderer.dispose();
     };
-  }, [styleId, eco30Fps]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const setTouchPad = (x: number, y: number) => {
     wakeAndTouch();

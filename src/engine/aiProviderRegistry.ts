@@ -1,4 +1,4 @@
-import { validateLmStudioEndpoint } from './lmStudioAdapter.js';
+import { validateLmStudioEndpoint } from './lmStudioAdapter.ts';
 
 /**
  * Mungil AI Provider Hub registry.

@@ -8,9 +8,9 @@
  * offline/mobile rules) and guaranteeing bit-exact determinism when `variationSalt === 0`.
  */
 
-import { computeChecksum } from './bytecode.js';
-import { analyzeConceptPrompt, type ConceptAnalysis } from './conceptIntelligence.js';
-import type { BehavioralStyle, GenerationContext, SkillMovement } from './types.js';
+import { computeChecksum } from './bytecode.ts';
+import { analyzeConceptPrompt, type ConceptAnalysis } from './conceptIntelligence.ts';
+import type { BehavioralStyle, GenerationContext, SkillMovement } from './types.ts';
 
 export type MantleCutKind =
   | 'split_tail'

@@ -8,11 +8,36 @@ import {
   parseHexBytePattern,
 } from '../engine/binarySearch';
 import {
+  ASM_PRESET_PROGRAMS,
+  compileAssembly,
+  createRegisterVmScratch,
+  disassembleAssemblyBytecode,
+  runRegisterVmReuse,
+  type CompiledAssemblyProgram,
+  type RegisterVmResult,
+  type RegisterVmScratchState,
+} from '../engine/bytecode';
+import {
+  compileMungilSource,
+  compileMungilToWat,
+  evaluateTypedIr,
+  formatMungilDiagnostics,
+  MAX_MUNGIL_IR_STEPS,
+  MAX_MUNGIL_SOURCE_CHARS,
+  MUNGIL_LANG_VERSION,
+  MUNGIL_PRESET_PROGRAMS,
+  type MungilCompileResult,
+  type MungilIrExecutionResult,
+  type TypedIrProgram,
+} from '../engine/mungilLang';
+import {
   AlertTriangle, Binary, CheckCircle2, Code2, Copy, Cpu, Download,
-  FileCode2, FileUp, Search, ShieldCheck,
+  FileCode2, FileUp, Play, Search, ShieldCheck, Terminal,
 } from 'lucide-react';
 
-type ToolMode = 'binary' | 'wasm';
+type ToolMode = 'binary' | 'wasm' | 'mungil';
+type MungilDialect = 'mg' | 'mgasm';
+type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const HEX_PAGE_BYTES = 512;
 
@@ -82,6 +107,19 @@ export function DeveloperToolsPanel() {
   const [isCompilingWat, setIsCompilingWat] = useState(false);
   const [language, setLanguage] = useState<'wat' | 'c' | 'rust'>('wat');
   const [source, setSource] = useState(DEFAULT_WAT);
+  const [mungilDialect, setMungilDialect] = useState<MungilDialect>('mg');
+  const [mungilSource, setMungilSource] = useState<string>(MUNGIL_PRESET_PROGRAMS[0]!.source);
+  const [mungilOptimize, setMungilOptimize] = useState(true);
+  const [mungilMaxSteps, setMungilMaxSteps] = useState(512);
+  const [mungilOutputTab, setMungilOutputTab] = useState<MungilOutputTab>('exec');
+  const [mungilCompileRes, setMungilCompileRes] = useState<MungilCompileResult | null>(null);
+  const [mungilIrSnapshot, setMungilIrSnapshot] = useState<TypedIrProgram | null>(null);
+  const [mungilWatText, setMungilWatText] = useState('');
+  const [mungilVmRes, setMungilVmRes] = useState<RegisterVmResult | null>(null);
+  const [mungilIrRes, setMungilIrRes] = useState<MungilIrExecutionResult | null>(null);
+  const [asmCompileRes, setAsmCompileRes] = useState<CompiledAssemblyProgram | null>(null);
+  const [mungilDiagText, setMungilDiagText] = useState('');
+  const vmScratchRef = useRef<RegisterVmScratchState | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const visibleBytes = useMemo(() => {
@@ -193,6 +231,104 @@ export function DeveloperToolsPanel() {
     }
   };
 
+  const compileAndRunMungil = () => {
+    setError('');
+    setNotice('');
+    if (!vmScratchRef.current) {
+      vmScratchRef.current = createRegisterVmScratch();
+    }
+    const clampedSteps = Math.max(1, Math.min(MAX_MUNGIL_IR_STEPS, Math.floor(mungilMaxSteps || 512)));
+    if (mungilDialect === 'mgasm') {
+      const compiled = compileAssembly(mungilSource);
+      setAsmCompileRes(compiled);
+      setMungilCompileRes(null);
+      setMungilWatText('');
+      setMungilIrRes(null);
+      if (compiled.errors.length > 0) {
+        setMungilVmRes(null);
+        setMungilDiagText(compiled.errors.join('\n'));
+        setError(`Assembly error: ${compiled.errors[0]}`);
+        return;
+      }
+      const vmRes = runRegisterVmReuse(compiled.instructions, vmScratchRef.current, clampedSteps);
+      setMungilVmRes(vmRes);
+      setMungilDiagText('');
+      setNotice(
+        `ASM compiled (${compiled.instructions.length} words, ${compiled.binaryBytes.byteLength} B MBIN2) · trap=${vmRes.trap} · ${vmRes.steps} steps.`
+      );
+      return;
+    }
+
+    const compiled = compileMungilSource(mungilSource, { optimize: mungilOptimize });
+    const watCompiled = compileMungilToWat(mungilSource, { optimize: mungilOptimize });
+    setMungilCompileRes(compiled);
+    setAsmCompileRes(compiled.assembly);
+    setMungilWatText(watCompiled.ok ? watCompiled.watSource : '');
+
+    if (!compiled.ok && !watCompiled.ok) {
+      setMungilVmRes(null);
+      setMungilIrRes(null);
+      setMungilIrSnapshot(null);
+      setMungilDiagText(formatMungilDiagnostics(compiled.diagnostics));
+      setError(compiled.diagnostics[0]?.message ?? 'Mungil compilation failed.');
+      return;
+    }
+
+    const activeIr = compiled.ir ?? watCompiled.ir;
+    setMungilIrSnapshot(activeIr);
+    const irExec = activeIr ? evaluateTypedIr(activeIr, { maxSteps: clampedSteps }) : null;
+    setMungilIrRes(irExec);
+
+    if (compiled.ok && compiled.assembly) {
+      const vmRes = runRegisterVmReuse(compiled.assembly.instructions, vmScratchRef.current, clampedSteps);
+      setMungilVmRes(vmRes);
+      setMungilDiagText(compiled.diagnostics.length ? formatMungilDiagnostics(compiled.diagnostics) : '');
+      setNotice(
+        `Compiled Mungil v${MUNGIL_LANG_VERSION} (${compiled.assembly.instructions.length} MBIN2 words) · trap=${vmRes.trap} · ${vmRes.steps} steps.`
+      );
+    } else {
+      // Program uses WAT-only runtime features (e.g. runtime division or dynamic RAM indexing)
+      setMungilVmRes(null);
+      setMungilDiagText(formatMungilDiagnostics(compiled.diagnostics));
+      setNotice(
+        `Compiled to Typed IR + WAT target (${watCompiled.watSource.split('\n').length} WAT lines) · IR trap=${irExec?.trap ?? 'OK'} · ${irExec?.steps ?? 0} steps.`
+      );
+    }
+  };
+
+  const switchMungilDialect = (next: MungilDialect) => {
+    setMungilDialect(next);
+    setError('');
+    setNotice('');
+    setMungilDiagText('');
+    setMungilSource(next === 'mg' ? MUNGIL_PRESET_PROGRAMS[0]!.source : ASM_PRESET_PROGRAMS[0]!.source);
+  };
+
+  const inspectCompiledBinary = (compiledBytes: Uint8Array, name: string) => {
+    setBytes(compiledBytes);
+    setFileName(name);
+    setOffset(0);
+    setMode('binary');
+    setError('');
+    setNotice(`Loaded ${name} (${formatBytes(compiledBytes.byteLength)}) into Web Binary inspector.`);
+  };
+
+  const openWatInWasmTab = () => {
+    if (!mungilWatText) return;
+    setLanguage('wat');
+    setSource(mungilWatText);
+    setMode('wasm');
+    setError('');
+    setNotice('Loaded generated WAT into the WebAssembly workbench.');
+  };
+
+  const activeMbin2Assembly = mungilCompileRes?.assembly ?? asmCompileRes;
+  const activeDisassembly = useMemo(() => {
+    if (!activeMbin2Assembly || activeMbin2Assembly.instructions.length === 0) return '';
+    const dis = disassembleAssemblyBytecode(activeMbin2Assembly.instructions);
+    return dis.errors.length === 0 ? dis.source : activeMbin2Assembly.disassembly.join('\n');
+  }, [activeMbin2Assembly]);
+
   const nextOffset = Math.min(Math.max(0, (bytes?.length ?? 0) - 1), offset + HEX_PAGE_BYTES);
   const previousOffset = Math.max(0, offset - HEX_PAGE_BYTES);
 
@@ -205,7 +341,7 @@ export function DeveloperToolsPanel() {
             <h1 className="mt-1 text-xl font-bold sm:text-2xl">Binary & WebAssembly</h1>
             <p className="mt-1 text-sm text-slate-400">Inspect binary data and prepare portable WebAssembly source in one workspace.</p>
           </div>
-          <div className="flex rounded-xl border border-slate-800 bg-slate-900 p-1" role="tablist" aria-label="Developer tool">
+          <div className="flex flex-wrap rounded-xl border border-slate-800 bg-slate-900 p-1" role="tablist" aria-label="Developer tool">
             <button type="button" role="tab" aria-selected={mode === 'binary'} onClick={() => { setMode('binary'); setError(''); setNotice(''); }}
               className={'flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ' + (mode === 'binary' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white')}>
               <Binary className="h-4 w-4" /> Web Binary
@@ -213,6 +349,10 @@ export function DeveloperToolsPanel() {
             <button type="button" role="tab" aria-selected={mode === 'wasm'} onClick={() => { setMode('wasm'); setError(''); setNotice(''); }}
               className={'flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ' + (mode === 'wasm' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white')}>
               <Cpu className="h-4 w-4" /> WebAssembly
+            </button>
+            <button type="button" role="tab" aria-selected={mode === 'mungil'} onClick={() => { setMode('mungil'); setError(''); setNotice(''); }}
+              className={'flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ' + (mode === 'mungil' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white')}>
+              <Terminal className="h-4 w-4" /> Mungil Lang
             </button>
           </div>
         </header>
@@ -285,7 +425,7 @@ export function DeveloperToolsPanel() {
               </div>
             </aside>
           </div>
-        ) : (
+        ) : mode === 'wasm' ? (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
             <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 p-3">
@@ -336,6 +476,256 @@ export function DeveloperToolsPanel() {
               <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
                 <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><AlertTriangle className="h-4 w-4" /> Build boundary</div>
                 <p className="mt-2 text-xs leading-relaxed text-slate-400">WAT compilation uses the local WABT toolchain in a short-lived Web Worker with a source-size cap and timeout. The generated module is validated and saved locally, never instantiated or run. C/Rust remain editable source drafts until their native toolchains can be isolated separately.</p>
+              </div>
+            </aside>
+          </div>
+        ) : (
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
+            <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 p-3">
+                <div className="flex items-center gap-2">
+                  <Terminal className="h-4 w-4 text-emerald-400" />
+                  <span className="text-sm font-semibold">Mungil v{MUNGIL_LANG_VERSION} Workbench</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Mungil dialect"
+                    value={mungilDialect}
+                    onChange={(event) => switchMungilDialect(event.target.value as MungilDialect)}
+                    className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs"
+                  >
+                    <option value="mg">Mungil (.mg)</option>
+                    <option value="mgasm">Mungil ASM (.mgasm)</option>
+                  </select>
+                  <select
+                    aria-label="Mungil preset"
+                    defaultValue=""
+                    onChange={(event) => {
+                      const id = event.target.value;
+                      if (!id) return;
+                      const list = mungilDialect === 'mg' ? MUNGIL_PRESET_PROGRAMS : ASM_PRESET_PROGRAMS;
+                      const found = list.find((item) => item.id === id);
+                      if (found) setMungilSource(found.source);
+                    }}
+                    className="min-h-10 max-w-[200px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs"
+                  >
+                    <option value="">Load preset…</option>
+                    {(mungilDialect === 'mg' ? MUNGIL_PRESET_PROGRAMS : ASM_PRESET_PROGRAMS).map((preset) => (
+                      <option key={preset.id} value={preset.id}>{preset.title}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <textarea
+                aria-label="Mungil source editor"
+                spellCheck={false}
+                maxLength={MAX_MUNGIL_SOURCE_CHARS}
+                value={mungilSource}
+                onChange={(event) => setMungilSource(event.target.value)}
+                className="min-h-[340px] flex-1 resize-y bg-[#070b12] p-4 font-mono text-xs leading-6 text-slate-200 outline-none focus:ring-1 focus:ring-inset focus:ring-emerald-500"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 p-3">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                  {mungilDialect === 'mg' && (
+                    <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={mungilOptimize}
+                        onChange={(event) => setMungilOptimize(event.target.checked)}
+                        className="h-4 w-4 rounded border-slate-700 bg-slate-950 accent-emerald-500"
+                      />
+                      Optimize IR
+                    </label>
+                  )}
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>Steps</span>
+                    <input
+                      aria-label="Step gas budget"
+                      type="number"
+                      min={1}
+                      max={MAX_MUNGIL_IR_STEPS}
+                      value={mungilMaxSteps}
+                      onChange={(event) => setMungilMaxSteps(Number(event.target.value) || 512)}
+                      className="h-8 w-20 rounded border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={compileAndRunMungil}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500"
+                  >
+                    <Play className="h-4 w-4" /> Compile & Run
+                  </button>
+                  {activeMbin2Assembly && activeMbin2Assembly.binaryBytes.byteLength > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => downloadBytes('program.mbin2', activeMbin2Assembly.binaryBytes)}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs hover:border-slate-500"
+                      >
+                        <Download className="h-4 w-4" /> .mbin2
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => inspectCompiledBinary(activeMbin2Assembly.binaryBytes, 'program.mbin2')}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs hover:border-slate-500"
+                      >
+                        <Binary className="h-4 w-4" /> Inspect
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              {mungilDiagText && (
+                <pre className="max-h-36 overflow-auto border-t border-slate-800 bg-rose-950/25 p-3 font-mono text-[11px] text-rose-200">
+                  {mungilDiagText}
+                </pre>
+              )}
+            </div>
+
+            <aside className="flex flex-col gap-3">
+              <div className="flex flex-wrap rounded-xl border border-slate-800 bg-slate-900 p-1" role="tablist" aria-label="Compiler output view">
+                {(['exec', 'ir', 'asm', 'wat'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={mungilOutputTab === tab}
+                    onClick={() => setMungilOutputTab(tab)}
+                    className={'flex min-h-9 flex-1 items-center justify-center rounded-lg px-2 text-xs font-semibold uppercase ' +
+                      (mungilOutputTab === tab ? 'bg-slate-800 text-emerald-300' : 'text-slate-400 hover:text-white')}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+
+              {mungilOutputTab === 'exec' && (
+                <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold">Sandboxed Execution</h2>
+                    <span className="rounded bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                      {mungilVmRes?.trap ?? mungilIrRes?.trap ?? 'IDLE'}
+                    </span>
+                  </div>
+                  {(mungilVmRes || mungilIrRes) ? (
+                    <>
+                      <dl className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="rounded bg-slate-950 p-2">
+                          <dt className="text-[10px] text-slate-500">STEPS</dt>
+                          <dd className="font-mono font-semibold text-slate-100">{mungilVmRes?.steps ?? mungilIrRes?.steps ?? 0}</dd>
+                        </div>
+                        <div className="rounded bg-slate-950 p-2">
+                          <dt className="text-[10px] text-slate-500">YAW / RET</dt>
+                          <dd className="font-mono font-semibold text-slate-100">
+                            {mungilIrRes?.returnValue !== null && mungilIrRes?.returnValue !== undefined
+                              ? `${mungilIrRes.returnValue} (${mungilIrRes.yawDeg}°)`
+                              : `${mungilVmRes?.yawDeg ?? mungilIrRes?.yawDeg ?? 0}°`}
+                          </dd>
+                        </div>
+                      </dl>
+                      {mungilVmRes && (
+                        <div>
+                          <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+                            <span>Registers (R0..R15)</span>
+                            <span className="font-mono">{mungilVmRes.binaryChecksum}</span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1 font-mono text-[10px]">
+                            {mungilVmRes.registers.map((val, idx) => (
+                              <div key={idx} className={'rounded px-1.5 py-1 ' + (val !== 0 ? 'bg-emerald-950/60 text-emerald-200' : 'bg-slate-950 text-slate-500')}>
+                                R{idx}:{val}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div>
+                        <div className="mb-1 text-[11px] text-slate-400">Sandbox RAM (Non-zero slots)</div>
+                        <div className="flex flex-wrap gap-1 font-mono text-[11px]">
+                          {(mungilVmRes?.memoryNonZero ?? mungilIrRes?.memoryNonZero ?? []).length > 0 ? (
+                            (mungilVmRes?.memoryNonZero ?? mungilIrRes?.memoryNonZero ?? []).map((cell) => (
+                              <span key={cell.slot} className="rounded bg-blue-950/60 px-2 py-0.5 text-blue-200">
+                                M{cell.slot}={cell.value}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-slate-500">All 64 slots zero</span>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="mb-1 text-[11px] text-slate-400">Runtime & Spawn Log</div>
+                        <pre className="max-h-36 overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
+                          {(mungilVmRes?.log ?? mungilIrRes?.log ?? []).join('\n') || 'No host events emitted'}
+                        </pre>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-xs text-slate-500">Click "Compile & Run" to compile source and execute inside the capability-isolated gas sandbox.</p>
+                  )}
+                </div>
+              )}
+
+              {mungilOutputTab === 'ir' && (
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                  <h2 className="text-sm font-semibold">Verified Typed IR ({mungilIrSnapshot?.irVersion ?? 'mungil-ir-v1'})</h2>
+                  {mungilIrSnapshot ? (
+                    <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
+                      {mungilIrSnapshot.functions
+                        .map(
+                          (fn) =>
+                            `fn ${fn.name}(${fn.params.map((p) => `${p.name}: ${p.type}`).join(', ')}) -> ${fn.returnType}\n` +
+                            fn.instrs.map((ins) => `  ${JSON.stringify(ins)}`).join('\n')
+                        )
+                        .join('\n\n')}
+                    </pre>
+                  ) : (
+                    <p className="mt-2 text-xs text-slate-500">Compile a `.mg` module to inspect its Typed IR.</p>
+                  )}
+                </div>
+              )}
+
+              {mungilOutputTab === 'asm' && (
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold">MBIN2 Assembly</h2>
+                    {activeMbin2Assembly && (
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {activeMbin2Assembly.instructions.length} words · {activeMbin2Assembly.binaryBytes.byteLength} B
+                      </span>
+                    )}
+                  </div>
+                  <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
+                    {activeDisassembly || mungilCompileRes?.asmSource || 'Compile to MBIN2 to view verified disassembly.'}
+                  </pre>
+                </div>
+              )}
+
+              {mungilOutputTab === 'wat' && (
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold">Generated WAT</h2>
+                    {mungilWatText && (
+                      <button
+                        type="button"
+                        onClick={openWatInWasmTab}
+                        className="rounded border border-slate-700 px-2 py-1 text-[11px] text-blue-300 hover:border-blue-500"
+                      >
+                        Open in WASM tab
+                      </button>
+                    )}
+                  </div>
+                  <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
+                    {mungilWatText || 'Compile a `.mg` module to generate sandboxed WAT.'}
+                  </pre>
+                </div>
+              )}
+
+              <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><ShieldCheck className="h-4 w-4" /> Sandbox contract</div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-400">Mungil execution enforces capability headers, 64-word isolated RAM, cycle-free static call depth, and strict gas step caps with zero per-run heap churn.</p>
               </div>
             </aside>
           </div>

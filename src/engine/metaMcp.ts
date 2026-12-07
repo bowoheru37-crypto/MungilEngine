@@ -4,8 +4,8 @@ import {
   PROMPT_DIRECTOR_SYSTEM_PROMPT,
   extractMetaResponseText,
   validatePromptDirectorPackage,
-} from './promptDirector.js';
-import { BoundedConcurrencyGuard, MAX_AI_CONCURRENCY } from './serverSafety.js';
+} from './promptDirector.ts';
+import { BoundedConcurrencyGuard, MAX_AI_CONCURRENCY } from './serverSafety.ts';
 import {
   ART_STYLES,
   BEHAVIORAL_STYLES,
@@ -14,8 +14,8 @@ import {
   SKILL_MOVEMENTS,
   sanitizeGenerationContext,
   validateGenerationContextInput,
-} from './generationContext.js';
-import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.js';
+} from './generationContext.ts';
+import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.ts';
 
 const concurrency = new BoundedConcurrencyGuard(Math.min(2, MAX_AI_CONCURRENCY));
 const MAX_OUTPUT_BYTES = 256 * 1024;

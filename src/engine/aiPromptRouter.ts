@@ -3,13 +3,13 @@ import {
   PROMPT_DIRECTOR_MODEL,
   PROMPT_DIRECTOR_SYSTEM_PROMPT,
   extractMetaResponseText,
-} from './promptDirector.js';
+} from './promptDirector.ts';
 import {
   completeLmStudioChat,
   LM_STUDIO_DEFAULT_ENDPOINT,
   type LmStudioClientFactory,
   validateLmStudioEndpoint,
-} from './lmStudioAdapter.js';
+} from './lmStudioAdapter.ts';
 
 export interface StructuredPromptResult {
   provider: string;

@@ -1,14 +1,14 @@
 import 'dotenv/config';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.js';
+import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
-import { callMetaMuse } from './src/engine/metaProvider.js';
-import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.js';
-import { generateStructuredPrompt } from './src/engine/aiPromptRouter.js';
+import { callMetaMuse } from './src/engine/metaProvider.ts';
+import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.ts';
+import { generateStructuredPrompt } from './src/engine/aiPromptRouter.ts';
 import {
   completeLmStudioChat,
   embedLmStudioTexts,
@@ -18,24 +18,24 @@ import {
   unloadLmStudioModel,
   validateLmStudioEndpoint,
   type LmStudioMessage,
-} from './src/engine/lmStudioAdapter.js';
-import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.js';
-import { handleMetaMcpMessage } from './src/engine/metaMcp.js';
-import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.js';
-import { allocateVariationSalt } from './src/engine/generators.js';
-import { generateImageWithProvider, type ImageProviderId } from './src/engine/imageGenerationProviders.js';
-import { dispatchMcpToolCall } from './src/engine/mcpRouter.js';
-import type { ForgedImageAsset } from './src/engine/imageForge.js';
-import { sanitizeGenerationContext } from './src/engine/generationContext.js';
-import type { GenerationContext } from './src/engine/types.js';
+} from './src/engine/lmStudioAdapter.ts';
+import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.ts';
+import { handleMetaMcpMessage } from './src/engine/metaMcp.ts';
+import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.ts';
+import { allocateVariationSalt } from './src/engine/generators.ts';
+import { generateImageWithProvider, type ImageProviderId } from './src/engine/imageGenerationProviders.ts';
+import { dispatchMcpToolCall } from './src/engine/mcpRouter.ts';
+import type { ForgedImageAsset } from './src/engine/imageForge.ts';
+import { sanitizeGenerationContext } from './src/engine/generationContext.ts';
+import type { GenerationContext } from './src/engine/types.ts';
 import {
   isMcpOriginAllowed,
   McpSessionStore,
   validateMcpAcceptHeader,
   validateMcpProtocolHeader,
-} from './src/engine/mcpHttpSecurity.js';
-import { stripUnsafeKeysDeep } from './src/engine/runtime/core.js';
-import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.js';
+} from './src/engine/mcpHttpSecurity.ts';
+import { stripUnsafeKeysDeep } from './src/engine/runtime/core.ts';
+import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.ts';
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
@@ -72,7 +72,7 @@ import {
   validateImageEditOp,
   verifyApiBearerToken,
   withTimeout,
-} from './src/engine/serverSafety.js';
+} from './src/engine/serverSafety.ts';
 
 const rawPort = Number(process.env.PORT || 3000);
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
@@ -595,8 +595,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     createForgedImageFromPrompt,
     editForgedImage,
     cacheExternalGeneratedImage,
-  } = await import('./src/engine/imageForge.js');
-  const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter.js');
+  } = await import('./src/engine/imageForge.ts');
+  const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter.ts');
 
 
   app.post('/api/ai/prompt-director', async (req: Request, res: Response) => {

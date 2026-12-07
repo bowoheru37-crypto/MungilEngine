@@ -1,5 +1,5 @@
 import { LMStudioClient, rawFunctionTool, type ChatMessageInput, type FileHandle, type Tool } from '@lmstudio/sdk';
-import { clampFiniteNumber, sanitizeSafeErrorMessage, stripControlChars } from './serverSafety.js';
+import { clampFiniteNumber, sanitizeSafeErrorMessage, stripControlChars } from './serverSafety.ts';
 
 export const LM_STUDIO_DEFAULT_ENDPOINT = 'http://127.0.0.1:1234';
 export const LM_STUDIO_SDK_VERSION = '2.1.0';

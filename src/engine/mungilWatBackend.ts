@@ -15,6 +15,7 @@ import {
   checkAndLowerAstToIr,
   optimizeTypedIr,
   parseMungilSource,
+  verifyTypedIr,
   type IrInstr,
   type MungilAstModule,
   type MungilCapability,
@@ -193,6 +194,17 @@ export function lowerTypedIrToWat(
     }
   }
 
+  const verified = verifyTypedIr(program, {
+    allowedCapabilities: options.allowedCapabilities,
+    requireMain: true,
+  });
+  if (!verified.valid) {
+    for (const err of verified.errors) {
+      diagnostics.push(diag(err.includes('Capability') ? 'MGL042' : 'MGL071', 'error', err));
+    }
+    return { ok: false, watSource: '', diagnostics };
+  }
+
   const caps = new Set<MungilCapability>(program.capabilitiesUsed);
   const safeModName = program.moduleName.replace(/[\r\n]/g, ' ');
   const lines: string[] = [
@@ -215,7 +227,7 @@ export function lowerTypedIrToWat(
   lines.push('');
   lines.push('  (global $max_steps (mut i32) (i32.const 512))');
   lines.push('  (global $steps_used (mut i32) (i32.const 0))');
-  lines.push('  (global $trap_code (mut i32) (i32.const 0)) ;; 0=OK 1=GAS_LIMIT 2=TRAP_MEM_OOB 3=RUNTIME_ERROR');
+  lines.push('  (global $trap_code (mut i32) (i32.const 0)) ;; 0=OK 1=GAS_LIMIT 2=TRAP_MEM_OOB 3=RUNTIME_ERROR 4=TRAP_DIV_ZERO');
   lines.push('  (global $has_return (mut i32) (i32.const 0))');
   lines.push('  (global $return_value (mut i32) (i32.const 0))');
   lines.push('');
@@ -310,6 +322,8 @@ export function lowerTypedIrToWat(
           case 'unary':
             if (ins.unaryOp === '-') {
               lines.push(`${stmtPad}(local.set $r${ins.dst} (i32.sub (i32.const 0) (local.get $r${ins.src})))`);
+            } else if (ins.unaryOp === '~') {
+              lines.push(`${stmtPad}(local.set $r${ins.dst} (i32.xor (local.get $r${ins.src}) (i32.const -1)))`);
             } else {
               lines.push(`${stmtPad}(local.set $r${ins.dst} (i32.eqz (local.get $r${ins.src})))`);
             }
@@ -318,12 +332,38 @@ export function lowerTypedIrToWat(
           case 'binop': {
             const l = `(local.get $r${ins.left})`;
             const r = `(local.get $r${ins.right})`;
+            if (ins.binop === '/' || ins.binop === '%') {
+              lines.push(`${stmtPad}(local.set $tmp0 ${l})`);
+              lines.push(`${stmtPad}(local.set $tmp1 ${r})`);
+              lines.push(`${stmtPad}(if (i32.eqz (local.get $tmp1))`);
+              lines.push(`${stmtPad}  (then`);
+              lines.push(`${stmtPad}    (global.set $trap_code (i32.const 4))`);
+              lines.push(`${stmtPad}    ${earlyTrapRet}`);
+              lines.push(`${stmtPad}  )`);
+              lines.push(`${stmtPad})`);
+              lines.push(
+                `${stmtPad}(if (i32.and (i32.eq (local.get $tmp0) (i32.const -2147483648)) (i32.eq (local.get $tmp1) (i32.const -1)))`
+              );
+              lines.push(
+                `${stmtPad}  (then (local.set $r${ins.dst} (i32.const ${ins.binop === '/' ? '-2147483648' : '0'})))`
+              );
+              lines.push(
+                `${stmtPad}  (else (local.set $r${ins.dst} (${ins.binop === '/' ? 'i32.div_s' : 'i32.rem_s'} (local.get $tmp0) (local.get $tmp1))))`
+              );
+              lines.push(`${stmtPad})`);
+              break;
+            }
             let expr = '';
             switch (ins.binop) {
               case '+': expr = `(i32.add ${l} ${r})`; break;
               case '-': expr = `(i32.sub ${l} ${r})`; break;
               case '*': expr = `(i32.mul ${l} ${r})`; break;
               case '*q': expr = `(i32.shr_s (i32.mul ${l} ${r}) (i32.const 8))`; break;
+              case '&': expr = `(i32.and ${l} ${r})`; break;
+              case '|': expr = `(i32.or ${l} ${r})`; break;
+              case '^': expr = `(i32.xor ${l} ${r})`; break;
+              case '<<': expr = `(i32.shl ${l} ${r})`; break;
+              case '>>': expr = `(i32.shr_s ${l} ${r})`; break;
               case '==': expr = `(i32.eq ${l} ${r})`; break;
               case '!=': expr = `(i32.ne ${l} ${r})`; break;
               case '<': expr = `(i32.lt_s ${l} ${r})`; break;
@@ -347,8 +387,25 @@ export function lowerTypedIrToWat(
                   `${stmtPad}(local.set $r${ins.dst!} (i32.load16_s (i32.add (i32.const ${MUNGIL_WAT_SIN_LUT_OFFSET}) (i32.shl (i32.and ${a0} (i32.const 63)) (i32.const 1)))))`
                 );
                 break;
+              case 'cosq':
+                lines.push(
+                  `${stmtPad}(local.set $r${ins.dst!} (i32.load16_s (i32.add (i32.const ${MUNGIL_WAT_SIN_LUT_OFFSET}) (i32.shl (i32.and (i32.add ${a0} (i32.const 16)) (i32.const 63)) (i32.const 1)))))`
+                );
+                break;
+              case 'abs':
+                lines.push(`${stmtPad}(local.set $tmp0 ${a0})`);
+                lines.push(
+                  `${stmtPad}(local.set $r${ins.dst!} (select (i32.sub (i32.const 0) (local.get $tmp0)) (local.get $tmp0) (i32.lt_s (local.get $tmp0) (i32.const 0))))`
+                );
+                break;
               case 'mulq':
                 lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.shr_s (i32.mul ${a0} ${a1}) (i32.const 8)))`);
+                break;
+              case 'lerpq':
+                lines.push(`${stmtPad}(local.set $tmp0 ${a0})`);
+                lines.push(
+                  `${stmtPad}(local.set $r${ins.dst!} (i32.add (local.get $tmp0) (i32.shr_s (i32.mul (i32.sub ${a1} (local.get $tmp0)) ${a2}) (i32.const 8))))`
+                );
                 break;
               case 'min':
                 lines.push(`${stmtPad}(local.set $r${ins.dst!} (select ${a0} ${a1} (i32.lt_s ${a0} ${a1})))`);
@@ -378,22 +435,48 @@ export function lowerTypedIrToWat(
                 lines.push(`${stmtPad}(local.set $r${ins.dst!} (call $host_roty ${a0}))`);
                 break;
               case 'mem_load': {
-                const slot = ins.immSlot ?? -1;
-                if (slot < 0 || slot >= ASM_SANDBOX_MEM_WORDS) {
-                  lines.push(`${stmtPad}(global.set $trap_code (i32.const 2))`);
-                  lines.push(`${stmtPad}${earlyTrapRet}`);
+                if (ins.immSlot !== undefined) {
+                  const slot = ins.immSlot;
+                  if (slot < 0 || slot >= ASM_SANDBOX_MEM_WORDS) {
+                    lines.push(`${stmtPad}(global.set $trap_code (i32.const 2))`);
+                    lines.push(`${stmtPad}${earlyTrapRet}`);
+                  } else {
+                    lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.load (i32.const ${slot * 4})))`);
+                  }
                 } else {
-                  lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.load (i32.const ${slot * 4})))`);
+                  lines.push(`${stmtPad}(local.set $tmp0 ${a0})`);
+                  lines.push(
+                    `${stmtPad}(if (i32.or (i32.lt_s (local.get $tmp0) (i32.const 0)) (i32.ge_s (local.get $tmp0) (i32.const ${ASM_SANDBOX_MEM_WORDS})))`
+                  );
+                  lines.push(`${stmtPad}  (then`);
+                  lines.push(`${stmtPad}    (global.set $trap_code (i32.const 2))`);
+                  lines.push(`${stmtPad}    ${earlyTrapRet}`);
+                  lines.push(`${stmtPad}  )`);
+                  lines.push(`${stmtPad})`);
+                  lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.load (i32.shl (local.get $tmp0) (i32.const 2))))`);
                 }
                 break;
               }
               case 'mem_store': {
-                const slot = ins.immSlot ?? -1;
-                if (slot < 0 || slot >= ASM_SANDBOX_MEM_WORDS) {
-                  lines.push(`${stmtPad}(global.set $trap_code (i32.const 2))`);
-                  lines.push(`${stmtPad}${earlyTrapRet}`);
+                if (ins.immSlot !== undefined) {
+                  const slot = ins.immSlot;
+                  if (slot < 0 || slot >= ASM_SANDBOX_MEM_WORDS) {
+                    lines.push(`${stmtPad}(global.set $trap_code (i32.const 2))`);
+                    lines.push(`${stmtPad}${earlyTrapRet}`);
+                  } else {
+                    lines.push(`${stmtPad}(i32.store (i32.const ${slot * 4}) ${a0})`);
+                  }
                 } else {
-                  lines.push(`${stmtPad}(i32.store (i32.const ${slot * 4}) ${a0})`);
+                  lines.push(`${stmtPad}(local.set $tmp0 ${a1})`);
+                  lines.push(
+                    `${stmtPad}(if (i32.or (i32.lt_s (local.get $tmp0) (i32.const 0)) (i32.ge_s (local.get $tmp0) (i32.const ${ASM_SANDBOX_MEM_WORDS})))`
+                  );
+                  lines.push(`${stmtPad}  (then`);
+                  lines.push(`${stmtPad}    (global.set $trap_code (i32.const 2))`);
+                  lines.push(`${stmtPad}    ${earlyTrapRet}`);
+                  lines.push(`${stmtPad}  )`);
+                  lines.push(`${stmtPad})`);
+                  lines.push(`${stmtPad}(i32.store (i32.shl (local.get $tmp0) (i32.const 2)) ${a0})`);
                 }
                 break;
               }
@@ -617,6 +700,7 @@ const TRAP_CODE_MAP: Record<number, MungilIrExecutionResult['trap']> = {
   1: 'GAS_LIMIT',
   2: 'TRAP_MEM_OOB',
   3: 'RUNTIME_ERROR',
+  4: 'TRAP_DIV_ZERO',
 };
 
 /**
@@ -662,7 +746,7 @@ export async function executeMungilWasmBytes(
         log.push(`SPAWN3D (${x | 0}, ${y | 0}, ${z | 0})`);
       },
       roty: (angle: number) => {
-        yawDeg = (((angle | 0) * 360) >> 6) % 360;
+        yawDeg = (Math.imul(angle | 0, 360) >> 6) % 360;
         log.push(`ROTY yaw=${yawDeg}°`);
         return yawDeg | 0;
       },

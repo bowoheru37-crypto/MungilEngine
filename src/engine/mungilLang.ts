@@ -22,7 +22,7 @@ import {
   type RegisterVmResult,
 } from './bytecode';
 
-export const MUNGIL_LANG_VERSION = '0.1.0' as const;
+export const MUNGIL_LANG_VERSION = '0.2.0' as const;
 export const MAX_MUNGIL_SOURCE_CHARS = 65_536;
 export const MAX_MUNGIL_TOKENS = 4_096;
 export const MAX_MUNGIL_AST_DEPTH = 32;
@@ -51,6 +51,7 @@ export type TokenKind =
   | 'kw'
   | 'ident'
   | 'int'
+  | 'q8lit'
   | 'op'
   | 'punct'
   | 'eof';
@@ -58,17 +59,42 @@ export type TokenKind =
 export interface MungilToken {
   kind: TokenKind;
   value: string;
+  numericValue?: number;
   span: SourceSpan;
 }
 
+export type BinaryOp =
+  | '+'
+  | '-'
+  | '*'
+  | '*q'
+  | '/'
+  | '%'
+  | '&'
+  | '|'
+  | '^'
+  | '<<'
+  | '>>'
+  | '=='
+  | '!='
+  | '<'
+  | '<='
+  | '>'
+  | '>='
+  | '&&'
+  | '||';
+
+export type UnaryOp = '-' | '!' | '~';
+
 export type AstExpr =
   | { kind: 'int'; value: number; span: SourceSpan; inferredType?: MungilType }
+  | { kind: 'q8'; value: number; span: SourceSpan; inferredType?: MungilType }
   | { kind: 'bool'; value: boolean; span: SourceSpan; inferredType?: MungilType }
   | { kind: 'var'; name: string; span: SourceSpan; inferredType?: MungilType }
-  | { kind: 'unary'; op: '-' | '!'; operand: AstExpr; span: SourceSpan; inferredType?: MungilType }
+  | { kind: 'unary'; op: UnaryOp; operand: AstExpr; span: SourceSpan; inferredType?: MungilType }
   | {
       kind: 'binary';
-      op: '+' | '-' | '*' | '*q' | '==' | '!=' | '<' | '<=' | '>' | '>=' | '&&' | '||';
+      op: BinaryOp;
       left: AstExpr;
       right: AstExpr;
       span: SourceSpan;
@@ -81,6 +107,8 @@ export type AstStmt =
   | { kind: 'assign'; name: string; value: AstExpr; span: SourceSpan }
   | { kind: 'if'; cond: AstExpr; thenBody: AstStmt[]; elseBody: AstStmt[]; span: SourceSpan }
   | { kind: 'while'; cond: AstExpr; body: AstStmt[]; span: SourceSpan }
+  | { kind: 'break'; span: SourceSpan }
+  | { kind: 'continue'; span: SourceSpan }
   | { kind: 'return'; value: AstExpr | null; span: SourceSpan }
   | { kind: 'expr'; expr: AstExpr; span: SourceSpan };
 
@@ -112,22 +140,39 @@ export interface MungilAstModule {
   functions: AstFnDecl[];
 }
 
+export type MungilIntrinsicName =
+  | 'sinq'
+  | 'cosq'
+  | 'mulq'
+  | 'lerpq'
+  | 'min'
+  | 'max'
+  | 'clamp'
+  | 'abs'
+  | 'to_q8'
+  | 'from_q8'
+  | 'roty'
+  | 'mem_load'
+  | 'mem_store'
+  | 'emit'
+  | 'spawn3d';
+
 export type IrInstr =
   | { op: 'const'; dst: number; type: Exclude<MungilType, 'void'>; value: number; span: SourceSpan }
   | { op: 'copy'; dst: number; src: number; type: Exclude<MungilType, 'void'>; span: SourceSpan }
   | {
       op: 'binop';
-      binop: '+' | '-' | '*' | '*q' | '==' | '!=' | '<' | '<=' | '>' | '>=' | '&&' | '||';
+      binop: BinaryOp;
       dst: number;
       left: number;
       right: number;
       type: Exclude<MungilType, 'void'>;
       span: SourceSpan;
     }
-  | { op: 'unary'; unaryOp: '-' | '!'; dst: number; src: number; type: Exclude<MungilType, 'void'>; span: SourceSpan }
+  | { op: 'unary'; unaryOp: UnaryOp; dst: number; src: number; type: Exclude<MungilType, 'void'>; span: SourceSpan }
   | {
       op: 'intrinsic';
-      name: 'sinq' | 'mulq' | 'min' | 'max' | 'clamp' | 'to_q8' | 'from_q8' | 'roty' | 'mem_load' | 'mem_store' | 'emit' | 'spawn3d';
+      name: MungilIntrinsicName;
       dst: number | null;
       args: number[];
       immSlot?: number;
@@ -165,7 +210,7 @@ export interface MungilCompileOptions {
 
 export interface MungilIrExecutionResult {
   halted: boolean;
-  trap: 'OK' | 'GAS_LIMIT' | 'TRAP_MEM_OOB' | 'CAPABILITY_DENIED' | 'RUNTIME_ERROR';
+  trap: 'OK' | 'GAS_LIMIT' | 'TRAP_MEM_OOB' | 'TRAP_DIV_ZERO' | 'CAPABILITY_DENIED' | 'RUNTIME_ERROR';
   steps: number;
   returnValue: number | null;
   memoryNonZero: Array<{ slot: number; value: number }>;
@@ -193,6 +238,9 @@ const KEYWORDS = new Set([
   'if',
   'else',
   'while',
+  'loop',
+  'break',
+  'continue',
   'true',
   'false',
   'i32',
@@ -235,6 +283,17 @@ function isDigit(ch: string): boolean {
   return c >= 48 && c <= 57;
 }
 
+function isHexDigit(ch: string): boolean {
+  const c = ch.charCodeAt(0);
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+}
+
+const THREE_CHAR_OPS = new Set(['<<=', '>>=']);
+const TWO_CHAR_OPS = new Set([
+  '->', '==', '!=', '<=', '>=', '&&', '||', '*q',
+  '<<', '>>', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=',
+]);
+
 export function lexMungilSource(source: string): {
   tokens: MungilToken[];
   diagnostics: MungilDiagnostic[];
@@ -258,12 +317,12 @@ export function lexMungilSource(source: string): {
   let line = 1;
   let col = 1;
 
-  const pushTok = (kind: TokenKind, value: string, span: SourceSpan): boolean => {
+  const pushTok = (kind: TokenKind, value: string, span: SourceSpan, numericValue?: number): boolean => {
     if (tokens.length >= MAX_MUNGIL_TOKENS) {
       diagnostics.push(diag('MGL002', 'error', `Token count exceeds ${MAX_MUNGIL_TOKENS} compiler limit.`, span));
       return false;
     }
-    tokens.push({ kind, value, span });
+    tokens.push(numericValue !== undefined ? { kind, value, numericValue, span } : { kind, value, span });
     return true;
   };
 
@@ -286,12 +345,48 @@ export function lexMungilSource(source: string): {
       }
       continue;
     }
+    if (ch === '/' && source[i + 1] === '*') {
+      const commentSpan: SourceSpan = { line, col, offset: i };
+      i += 2;
+      col += 2;
+      let closed = false;
+      while (i < source.length) {
+        const cur = source[i]!;
+        if (cur === '*' && source[i + 1] === '/') {
+          i += 2;
+          col += 2;
+          closed = true;
+          break;
+        }
+        if (cur === '\n') {
+          line += 1;
+          col = 1;
+        } else {
+          col += 1;
+        }
+        i += 1;
+      }
+      if (!closed) {
+        diagnostics.push(diag('MGL006', 'error', 'Unterminated block comment "/* ... */".', commentSpan));
+        break;
+      }
+      continue;
+    }
 
     const span: SourceSpan = { line, col, offset: i };
 
+    // Three-char operators
+    const three = source.slice(i, i + 3);
+    if (THREE_CHAR_OPS.has(three)) {
+      if (!pushTok('op', three, span)) break;
+      i += 3;
+      col += 3;
+      continue;
+    }
+
     // Two-char operators
     const two = source.slice(i, i + 2);
-    if (two === '->' || two === '==' || two === '!=' || two === '<=' || two === '>=' || two === '&&' || two === '||' || two === '*q') {
+    if (TWO_CHAR_OPS.has(two)) {
       if (!pushTok('op', two, span)) break;
       i += 2;
       col += 2;
@@ -313,28 +408,123 @@ export function lexMungilSource(source: string): {
       continue;
     }
 
-    // Integer literals
+    // Numeric literals: hex (0x...), binary (0b...), decimal, or Q8.8 fixed-point (e.g. 1.5q)
     if (isDigit(ch)) {
+      if (ch === '0' && (source[i + 1] === 'x' || source[i + 1] === 'X')) {
+        let end = i + 2;
+        let digits = '';
+        while (end < source.length && (isHexDigit(source[end]!) || source[end] === '_')) {
+          if (source[end] !== '_') digits += source[end];
+          end += 1;
+        }
+        if (digits.length === 0 || (end < source.length && isIdentStart(source[end]!))) {
+          diagnostics.push(diag('MGL003', 'error', 'Malformed hexadecimal literal.', span));
+          break;
+        }
+        const parsed = Number.parseInt(digits, 16);
+        if (!Number.isSafeInteger(parsed) || parsed > 0xffffffff) {
+          diagnostics.push(diag('MGL005', 'error', `Hex literal "0x${digits}" exceeds 32-bit range.`, span));
+          break;
+        }
+        if (!pushTok('int', source.slice(i, end), span, parsed | 0)) break;
+        col += end - i;
+        i = end;
+        continue;
+      }
+      if (ch === '0' && (source[i + 1] === 'b' || source[i + 1] === 'B')) {
+        let end = i + 2;
+        let digits = '';
+        while (end < source.length && (source[end] === '0' || source[end] === '1' || source[end] === '_')) {
+          if (source[end] !== '_') digits += source[end];
+          end += 1;
+        }
+        if (digits.length === 0 || (end < source.length && (isDigit(source[end]!) || isIdentStart(source[end]!)))) {
+          diagnostics.push(diag('MGL003', 'error', 'Malformed binary literal.', span));
+          break;
+        }
+        const parsed = Number.parseInt(digits, 2);
+        if (!Number.isSafeInteger(parsed) || parsed > 0xffffffff) {
+          diagnostics.push(diag('MGL005', 'error', `Binary literal "0b${digits}" exceeds 32-bit range.`, span));
+          break;
+        }
+        if (!pushTok('int', source.slice(i, end), span, parsed | 0)) break;
+        col += end - i;
+        i = end;
+        continue;
+      }
+
       let end = i + 1;
-      while (end < source.length && isDigit(source[end]!)) end += 1;
+      let cleanInt = ch;
+      while (end < source.length && (isDigit(source[end]!) || source[end] === '_')) {
+        if (source[end] !== '_') cleanInt += source[end];
+        end += 1;
+      }
+      // Check optional fixed-point fractional Q8.8 suffix: e.g. 1.5q or 2q
+      if (source[end] === '.' && end + 1 < source.length && isDigit(source[end + 1]!)) {
+        let fracEnd = end + 1;
+        let fracStr = '';
+        while (fracEnd < source.length && (isDigit(source[fracEnd]!) || source[fracEnd] === '_')) {
+          if (source[fracEnd] !== '_') fracStr += source[fracEnd];
+          fracEnd += 1;
+        }
+        if (source[fracEnd] !== 'q' || (fracEnd + 1 < source.length && isIdentCont(source[fracEnd + 1]!))) {
+          diagnostics.push(diag('MGL003', 'error', 'Malformed numeric literal (only decimal integers or q8 literals like 1.5q are supported).', span));
+          break;
+        }
+        const rawFloat = Number(`${cleanInt}.${fracStr}`);
+        const q8Val = Math.round(rawFloat * 256);
+        if (!Number.isFinite(rawFloat) || q8Val < -0x80000000 || q8Val > 0x7fffffff) {
+          diagnostics.push(diag('MGL005', 'error', `Q8 literal "${source.slice(i, fracEnd + 1)}" exceeds signed 32-bit range.`, span));
+          break;
+        }
+        if (!pushTok('q8lit', source.slice(i, fracEnd + 1), span, q8Val | 0)) break;
+        col += fracEnd + 1 - i;
+        i = fracEnd + 1;
+        continue;
+      }
+      if (source[end] === 'q' && !(end + 1 < source.length && isIdentCont(source[end + 1]!))) {
+        const parsed = Number(cleanInt);
+        const q8Val = parsed * 256;
+        if (!Number.isSafeInteger(parsed) || q8Val > 0x7fffffff) {
+          diagnostics.push(diag('MGL005', 'error', `Q8 literal "${cleanInt}q" exceeds signed 32-bit range.`, span));
+          break;
+        }
+        if (!pushTok('q8lit', source.slice(i, end + 1), span, q8Val | 0)) break;
+        col += end + 1 - i;
+        i = end + 1;
+        continue;
+      }
       if (end < source.length && (isIdentStart(source[end]!) || source[end] === '.')) {
         diagnostics.push(diag('MGL003', 'error', 'Malformed numeric literal (only decimal integers are supported).', span));
         break;
       }
-      const lit = source.slice(i, end);
-      const parsed = Number(lit);
+      const parsed = Number(cleanInt);
       if (!Number.isSafeInteger(parsed) || parsed > 0x7fffffff) {
-        diagnostics.push(diag('MGL005', 'error', `Integer literal "${lit}" exceeds signed 32-bit range.`, span));
+        diagnostics.push(diag('MGL005', 'error', `Integer literal "${cleanInt}" exceeds signed 32-bit range.`, span));
         break;
       }
-      if (!pushTok('int', lit, span)) break;
+      if (!pushTok('int', cleanInt, span, parsed | 0)) break;
       col += end - i;
       i = end;
       continue;
     }
 
     // Single-char ops / punct
-    if (ch === '+' || ch === '-' || ch === '*' || ch === '<' || ch === '>' || ch === '=' || ch === '!') {
+    if (
+      ch === '+' ||
+      ch === '-' ||
+      ch === '*' ||
+      ch === '/' ||
+      ch === '%' ||
+      ch === '&' ||
+      ch === '|' ||
+      ch === '^' ||
+      ch === '~' ||
+      ch === '<' ||
+      ch === '>' ||
+      ch === '=' ||
+      ch === '!'
+    ) {
       if (!pushTok('op', ch, span)) break;
       i += 1;
       col += 1;
@@ -453,13 +643,49 @@ export function parseMungilSource(source: string): {
   };
 
   const parseAnd = (): AstExpr | null => {
-    let left = parseEq();
+    let left = parseBitOr();
     if (!left) return null;
     while (peek().kind === 'op' && peek().value === '&&') {
       const opTok = advance();
-      const right = parseEq();
+      const right = parseBitOr();
       if (!right || !countNode(opTok.span)) return null;
       left = { kind: 'binary', op: '&&', left, right, span: opTok.span };
+    }
+    return left;
+  };
+
+  const parseBitOr = (): AstExpr | null => {
+    let left = parseBitXor();
+    if (!left) return null;
+    while (peek().kind === 'op' && peek().value === '|') {
+      const opTok = advance();
+      const right = parseBitXor();
+      if (!right || !countNode(opTok.span)) return null;
+      left = { kind: 'binary', op: '|', left, right, span: opTok.span };
+    }
+    return left;
+  };
+
+  const parseBitXor = (): AstExpr | null => {
+    let left = parseBitAnd();
+    if (!left) return null;
+    while (peek().kind === 'op' && peek().value === '^') {
+      const opTok = advance();
+      const right = parseBitAnd();
+      if (!right || !countNode(opTok.span)) return null;
+      left = { kind: 'binary', op: '^', left, right, span: opTok.span };
+    }
+    return left;
+  };
+
+  const parseBitAnd = (): AstExpr | null => {
+    let left = parseEq();
+    if (!left) return null;
+    while (peek().kind === 'op' && peek().value === '&') {
+      const opTok = advance();
+      const right = parseEq();
+      if (!right || !countNode(opTok.span)) return null;
+      left = { kind: 'binary', op: '&', left, right, span: opTok.span };
     }
     return left;
   };
@@ -477,13 +703,25 @@ export function parseMungilSource(source: string): {
   };
 
   const parseRel = (): AstExpr | null => {
-    let left = parseAdd();
+    let left = parseShift();
     if (!left) return null;
     while (peek().kind === 'op' && (peek().value === '<' || peek().value === '<=' || peek().value === '>' || peek().value === '>=')) {
       const opTok = advance();
-      const right = parseAdd();
+      const right = parseShift();
       if (!right || !countNode(opTok.span)) return null;
       left = { kind: 'binary', op: opTok.value as '<' | '<=' | '>' | '>=', left, right, span: opTok.span };
+    }
+    return left;
+  };
+
+  const parseShift = (): AstExpr | null => {
+    let left = parseAdd();
+    if (!left) return null;
+    while (peek().kind === 'op' && (peek().value === '<<' || peek().value === '>>')) {
+      const opTok = advance();
+      const right = parseAdd();
+      if (!right || !countNode(opTok.span)) return null;
+      left = { kind: 'binary', op: opTok.value as '<<' | '>>', left, right, span: opTok.span };
     }
     return left;
   };
@@ -503,28 +741,34 @@ export function parseMungilSource(source: string): {
   const parseMul = (): AstExpr | null => {
     let left = parseUnary();
     if (!left) return null;
-    while (peek().kind === 'op' && (peek().value === '*' || peek().value === '*q')) {
+    while (
+      peek().kind === 'op' &&
+      (peek().value === '*' || peek().value === '*q' || peek().value === '/' || peek().value === '%')
+    ) {
       const opTok = advance();
       const right = parseUnary();
       if (!right || !countNode(opTok.span)) return null;
-      left = { kind: 'binary', op: opTok.value as '*' | '*q', left, right, span: opTok.span };
+      left = { kind: 'binary', op: opTok.value as '*' | '*q' | '/' | '%', left, right, span: opTok.span };
     }
     return left;
   };
 
   const parseUnary = (): AstExpr | null => {
     const tok = peek();
-    if (tok.kind === 'op' && (tok.value === '-' || tok.value === '!')) {
+    if (tok.kind === 'op' && (tok.value === '-' || tok.value === '!' || tok.value === '~')) {
       advance();
       if (!enterDepth(tok.span)) return null;
       const inner = parseUnary();
       leaveDepth();
       if (!inner || !countNode(tok.span)) return null;
-      // Fold negated positive integer literal cleanly at parse time so -2147483648 / -32768 stay clean
+      // Fold negated integer or Q8 literal cleanly at parse time
       if (tok.value === '-' && inner.kind === 'int') {
         return { kind: 'int', value: -inner.value | 0, span: tok.span };
       }
-      return { kind: 'unary', op: tok.value, operand: inner, span: tok.span };
+      if (tok.value === '-' && inner.kind === 'q8') {
+        return { kind: 'q8', value: -inner.value | 0, span: tok.span };
+      }
+      return { kind: 'unary', op: tok.value as UnaryOp, operand: inner, span: tok.span };
     }
     return parsePrimary();
   };
@@ -535,7 +779,11 @@ export function parseMungilSource(source: string): {
 
     if (tok.kind === 'int') {
       advance();
-      return { kind: 'int', value: Number(tok.value) | 0, span: tok.span };
+      return { kind: 'int', value: (tok.numericValue ?? Number(tok.value)) | 0, span: tok.span };
+    }
+    if (tok.kind === 'q8lit') {
+      advance();
+      return { kind: 'q8', value: (tok.numericValue ?? 0) | 0, span: tok.span };
     }
     if (tok.kind === 'kw' && (tok.value === 'true' || tok.value === 'false')) {
       advance();
@@ -560,6 +808,7 @@ export function parseMungilSource(source: string): {
             }
             args.push(arg);
             if (!match('punct', ',')) break;
+            if (peek().kind === 'punct' && peek().value === ')') break;
           }
         }
         const okParen = expect('punct', ')', 'Expected ")" after call arguments');
@@ -656,6 +905,23 @@ export function parseMungilSource(source: string): {
       return { kind: 'while', cond, body, span: tok.span };
     }
 
+    if (tok.kind === 'kw' && tok.value === 'loop') {
+      advance();
+      const body = parseBlock();
+      if (!body) return null;
+      return { kind: 'while', cond: { kind: 'bool', value: true, span: tok.span }, body, span: tok.span };
+    }
+
+    if (tok.kind === 'kw' && tok.value === 'break') {
+      advance();
+      return { kind: 'break', span: tok.span };
+    }
+
+    if (tok.kind === 'kw' && tok.value === 'continue') {
+      advance();
+      return { kind: 'continue', span: tok.span };
+    }
+
     if (tok.kind === 'kw' && tok.value === 'return') {
       advance();
       const next = peek();
@@ -667,12 +933,46 @@ export function parseMungilSource(source: string): {
       return { kind: 'return', value, span: tok.span };
     }
 
-    if (tok.kind === 'ident' && tokens[pos + 1]?.kind === 'op' && tokens[pos + 1]?.value === '=') {
-      const nameTok = advance();
-      advance(); // consume '='
-      const value = parseExpr();
-      if (!value) return null;
-      return { kind: 'assign', name: nameTok.value, value, span: nameTok.span };
+    const COMPOUND_OP_MAP: Record<string, BinaryOp> = {
+      '+=': '+',
+      '-=': '-',
+      '*=': '*',
+      '/=': '/',
+      '%=': '%',
+      '&=': '&',
+      '|=': '|',
+      '^=': '^',
+      '<<=': '<<',
+      '>>=': '>>',
+    };
+    if (tok.kind === 'ident' && tokens[pos + 1]?.kind === 'op') {
+      const nextOp = tokens[pos + 1]!.value;
+      if (nextOp === '=') {
+        const nameTok = advance();
+        advance(); // consume '='
+        const value = parseExpr();
+        if (!value) return null;
+        return { kind: 'assign', name: nameTok.value, value, span: nameTok.span };
+      }
+      const mapped = COMPOUND_OP_MAP[nextOp];
+      if (mapped) {
+        const nameTok = advance();
+        const opTok = advance();
+        const rhs = parseExpr();
+        if (!rhs) return null;
+        return {
+          kind: 'assign',
+          name: nameTok.value,
+          value: {
+            kind: 'binary',
+            op: mapped,
+            left: { kind: 'var', name: nameTok.value, span: nameTok.span },
+            right: rhs,
+            span: opTok.span,
+          },
+          span: nameTok.span,
+        };
+      }
     }
 
     const expr = parseExpr();
@@ -818,6 +1118,8 @@ function evalConstExpr(
   switch (expr.kind) {
     case 'int':
       return { ok: true, type: 'i32', value: expr.value | 0 };
+    case 'q8':
+      return { ok: true, type: 'q8', value: expr.value | 0 };
     case 'bool':
       return { ok: true, type: 'bool', value: expr.value ? 1 : 0 };
     case 'var': {
@@ -832,6 +1134,10 @@ function evalConstExpr(
         if (sub.type === 'bool') return { ok: false, message: 'Cannot negate bool literal.', span: expr.span };
         return { ok: true, type: sub.type, value: -sub.value | 0 };
       }
+      if (expr.op === '~') {
+        if (sub.type === 'bool') return { ok: false, message: 'Bitwise "~" cannot apply to bool.', span: expr.span };
+        return { ok: true, type: sub.type, value: ~sub.value | 0 };
+      }
       if (sub.type !== 'bool') return { ok: false, message: '"!" expects bool operand.', span: expr.span };
       return { ok: true, type: 'bool', value: sub.value === 0 ? 1 : 0 };
     }
@@ -840,18 +1146,42 @@ function evalConstExpr(
       if (!l.ok) return l;
       const r = evalConstExpr(expr.right, consts);
       if (!r.ok) return r;
-      if (expr.op === '+' || expr.op === '-' || expr.op === '*' || expr.op === '*q') {
+      if (expr.op === '<<' || expr.op === '>>') {
+        if (l.type === 'bool' || r.type !== 'i32') {
+          return { ok: false, message: `Shift "${expr.op}" requires numeric left operand and i32 shift amount.`, span: expr.span };
+        }
+        const value = expr.op === '<<' ? (l.value << r.value) | 0 : (l.value >> r.value) | 0;
+        return { ok: true, type: l.type, value };
+      }
+      if (
+        expr.op === '+' ||
+        expr.op === '-' ||
+        expr.op === '*' ||
+        expr.op === '*q' ||
+        expr.op === '/' ||
+        expr.op === '%' ||
+        expr.op === '&' ||
+        expr.op === '|' ||
+        expr.op === '^'
+      ) {
         if (l.type === 'bool' || l.type !== r.type) {
           return { ok: false, message: `Type mismatch for "${expr.op}" in constant expression.`, span: expr.span };
         }
-        const value =
-          expr.op === '+'
-            ? (l.value + r.value) | 0
-            : expr.op === '-'
-              ? (l.value - r.value) | 0
-              : expr.op === '*'
-                ? Math.imul(l.value, r.value) | 0
-                : Math.imul(l.value, r.value) >> 8;
+        if ((expr.op === '/' || expr.op === '%') && r.value === 0) {
+          return { ok: false, message: `Division/modulo by zero in constant expression.`, span: expr.span };
+        }
+        let value = 0;
+        switch (expr.op) {
+          case '+': value = (l.value + r.value) | 0; break;
+          case '-': value = (l.value - r.value) | 0; break;
+          case '*': value = Math.imul(l.value, r.value) | 0; break;
+          case '*q': value = Math.imul(l.value, r.value) >> 8; break;
+          case '/': value = Math.trunc(l.value / r.value) | 0; break;
+          case '%': value = (l.value % r.value) | 0; break;
+          case '&': value = (l.value & r.value) | 0; break;
+          case '|': value = (l.value | r.value) | 0; break;
+          case '^': value = (l.value ^ r.value) | 0; break;
+        }
         return { ok: true, type: l.type, value };
       }
       if (expr.op === '&&' || expr.op === '||') {
@@ -898,10 +1228,13 @@ function bodyGuaranteedToReturn(stmts: readonly AstStmt[]): boolean {
 
 const BUILTIN_NAMES = new Set([
   'sinq',
+  'cosq',
   'mulq',
+  'lerpq',
   'min',
   'max',
   'clamp',
+  'abs',
   'to_q8',
   'from_q8',
   'emit',
@@ -1011,6 +1344,8 @@ export function checkAndLowerAstToIr(
       return null;
     };
 
+    const loopStack: Array<{ headLabel: string; endLabel: string }> = [];
+
     const lowerExpr = (
       expr: AstExpr,
       expectedHint?: Exclude<MungilType, 'void'>
@@ -1021,6 +1356,11 @@ export function checkAndLowerAstToIr(
           const dst = allocReg();
           instrs.push({ op: 'const', dst, type, value: expr.value | 0, span: expr.span });
           return { reg: dst, type };
+        }
+        case 'q8': {
+          const dst = allocReg();
+          instrs.push({ op: 'const', dst, type: 'q8', value: expr.value | 0, span: expr.span });
+          return { reg: dst, type: 'q8' };
         }
         case 'bool': {
           const dst = allocReg();
@@ -1040,7 +1380,7 @@ export function checkAndLowerAstToIr(
           return null;
         }
         case 'unary': {
-          const inner = lowerExpr(expr.operand);
+          const inner = lowerExpr(expr.operand, expectedHint);
           if (!inner || inner.type === 'void') return null;
           if (expr.op === '-') {
             if (inner.type === 'bool') {
@@ -1049,6 +1389,15 @@ export function checkAndLowerAstToIr(
             }
             const dst = allocReg();
             instrs.push({ op: 'unary', unaryOp: '-', dst, src: inner.reg, type: inner.type, span: expr.span });
+            return { reg: dst, type: inner.type };
+          }
+          if (expr.op === '~') {
+            if (inner.type === 'bool') {
+              diagnostics.push(diag('MGL031', 'error', 'Unary "~" cannot apply to bool.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'unary', unaryOp: '~', dst, src: inner.reg, type: inner.type, span: expr.span });
             return { reg: dst, type: inner.type };
           }
           if (inner.type !== 'bool') {
@@ -1060,9 +1409,19 @@ export function checkAndLowerAstToIr(
           return { reg: dst, type: 'bool' };
         }
         case 'binary': {
-          const hint = expr.left.kind !== 'int' ? undefined : expr.right.kind === 'var' ? lookupVar(expr.right.name)?.type : undefined;
+          const hint =
+            expr.left.kind !== 'int'
+              ? expectedHint
+              : expr.right.kind === 'var'
+                ? lookupVar(expr.right.name)?.type
+                : expectedHint;
           const left = lowerExpr(expr.left, hint);
-          const rightHint = left && left.type !== 'void' ? left.type : undefined;
+          const rightHint =
+            expr.op === '<<' || expr.op === '>>'
+              ? 'i32'
+              : left && left.type !== 'void'
+                ? left.type
+                : expectedHint;
           const right = lowerExpr(expr.right, rightHint);
           if (!left || !right || left.type === 'void' || right.type === 'void') return null;
 
@@ -1086,9 +1445,28 @@ export function checkAndLowerAstToIr(
             return { reg: dst, type: 'bool' };
           }
 
+          if (expr.op === '<<' || expr.op === '>>') {
+            if (left.type === 'bool' || right.type !== 'i32') {
+              diagnostics.push(
+                diag('MGL032', 'error', `Shift "${expr.op}" requires numeric left operand and i32 shift amount.`, expr.span)
+              );
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'binop', binop: expr.op, dst, left: left.reg, right: right.reg, type: left.type, span: expr.span });
+            return { reg: dst, type: left.type };
+          }
+
           if (left.type === 'bool' || left.type !== right.type) {
             diagnostics.push(diag('MGL032', 'error', `Arithmetic "${expr.op}" mismatch: ${left.type} vs ${right.type}.`, expr.span));
             return null;
+          }
+          if (expr.op === '/' || expr.op === '%') {
+            const rConst = evalConstExpr(expr.right, constMap);
+            if (rConst.ok && rConst.value === 0) {
+              diagnostics.push(diag('MGL036', 'error', `Compile-time division/modulo by zero for "${expr.op}".`, expr.span));
+              return null;
+            }
           }
           const dst = allocReg();
           instrs.push({ op: 'binop', binop: expr.op, dst, left: left.reg, right: right.reg, type: left.type, span: expr.span });
@@ -1096,19 +1474,33 @@ export function checkAndLowerAstToIr(
         }
         case 'call': {
           const name = expr.callee;
-          if (name === 'sinq') {
+          if (name === 'sinq' || name === 'cosq') {
             if (expr.args.length !== 1) {
-              diagnostics.push(diag('MGL033', 'error', 'sinq(angle) expects 1 i32 argument.', expr.span));
+              diagnostics.push(diag('MGL033', 'error', `${name}(angle) expects 1 i32 argument.`, expr.span));
               return null;
             }
             const arg0 = lowerExpr(expr.args[0]!, 'i32');
             if (!arg0 || arg0.type !== 'i32') {
-              diagnostics.push(diag('MGL033', 'error', 'sinq(angle) argument must be i32.', expr.span));
+              diagnostics.push(diag('MGL033', 'error', `${name}(angle) argument must be i32.`, expr.span));
               return null;
             }
             const dst = allocReg();
-            instrs.push({ op: 'intrinsic', name: 'sinq', dst, args: [arg0.reg], type: 'q8', span: expr.span });
+            instrs.push({ op: 'intrinsic', name, dst, args: [arg0.reg], type: 'q8', span: expr.span });
             return { reg: dst, type: 'q8' };
+          }
+          if (name === 'abs') {
+            if (expr.args.length !== 1) {
+              diagnostics.push(diag('MGL033', 'error', 'abs(v) expects 1 numeric argument.', expr.span));
+              return null;
+            }
+            const a0 = lowerExpr(expr.args[0]!, expectedHint);
+            if (!a0 || a0.type === 'bool' || a0.type === 'void') {
+              diagnostics.push(diag('MGL033', 'error', 'abs(v) requires an i32 or q8 argument.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'abs', dst, args: [a0.reg], type: a0.type, span: expr.span });
+            return { reg: dst, type: a0.type };
           }
           if (name === 'mulq') {
             if (expr.args.length !== 2) {
@@ -1124,6 +1516,22 @@ export function checkAndLowerAstToIr(
             const dst = allocReg();
             instrs.push({ op: 'intrinsic', name: 'mulq', dst, args: [a0.reg, a1.reg], type: a0.type, span: expr.span });
             return { reg: dst, type: a0.type };
+          }
+          if (name === 'lerpq') {
+            if (expr.args.length !== 3) {
+              diagnostics.push(diag('MGL033', 'error', 'lerpq(a, b, t) expects 3 q8 arguments.', expr.span));
+              return null;
+            }
+            const a0 = lowerExpr(expr.args[0]!, 'q8');
+            const a1 = lowerExpr(expr.args[1]!, 'q8');
+            const a2 = lowerExpr(expr.args[2]!, 'q8');
+            if (!a0 || !a1 || !a2 || a0.type !== 'q8' || a1.type !== 'q8' || a2.type !== 'q8') {
+              diagnostics.push(diag('MGL033', 'error', 'lerpq(a, b, t) requires three q8 arguments.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'lerpq', dst, args: [a0.reg, a1.reg, a2.reg], type: 'q8', span: expr.span });
+            return { reg: dst, type: 'q8' };
           }
           if (name === 'min' || name === 'max') {
             if (expr.args.length !== 2) {
@@ -1221,16 +1629,26 @@ export function checkAndLowerAstToIr(
           if (name === 'mem_load') {
             if (!requireCapability('mem', expr.span)) return null;
             if (expr.args.length !== 1) {
-              diagnostics.push(diag('MGL033', 'error', 'mem_load(slot) expects 1 constant slot argument (0..63).', expr.span));
+              diagnostics.push(diag('MGL033', 'error', 'mem_load(slot) expects 1 slot argument (0..63).', expr.span));
               return null;
             }
             const slotEval = evalConstExpr(expr.args[0]!, constMap);
-            if (!slotEval.ok || slotEval.type !== 'i32' || slotEval.value < 0 || slotEval.value >= ASM_SANDBOX_MEM_WORDS) {
-              diagnostics.push(diag('MGL034', 'error', `mem_load slot must be a constant i32 in 0..${ASM_SANDBOX_MEM_WORDS - 1}.`, expr.span));
+            if (slotEval.ok) {
+              if (slotEval.type !== 'i32' || slotEval.value < 0 || slotEval.value >= ASM_SANDBOX_MEM_WORDS) {
+                diagnostics.push(diag('MGL034', 'error', `mem_load slot must be in 0..${ASM_SANDBOX_MEM_WORDS - 1}.`, expr.span));
+                return null;
+              }
+              const dst = allocReg();
+              instrs.push({ op: 'intrinsic', name: 'mem_load', dst, args: [], immSlot: slotEval.value, type: 'i32', span: expr.span });
+              return { reg: dst, type: 'i32' };
+            }
+            const slotReg = lowerExpr(expr.args[0]!, 'i32');
+            if (!slotReg || slotReg.type !== 'i32') {
+              diagnostics.push(diag('MGL034', 'error', `mem_load slot must be an i32 in 0..${ASM_SANDBOX_MEM_WORDS - 1}.`, expr.span));
               return null;
             }
             const dst = allocReg();
-            instrs.push({ op: 'intrinsic', name: 'mem_load', dst, args: [], immSlot: slotEval.value, type: 'i32', span: expr.span });
+            instrs.push({ op: 'intrinsic', name: 'mem_load', dst, args: [slotReg.reg], type: 'i32', span: expr.span });
             return { reg: dst, type: 'i32' };
           }
           if (name === 'mem_store') {
@@ -1240,8 +1658,22 @@ export function checkAndLowerAstToIr(
               return null;
             }
             const slotEval = evalConstExpr(expr.args[0]!, constMap);
-            if (!slotEval.ok || slotEval.type !== 'i32' || slotEval.value < 0 || slotEval.value >= ASM_SANDBOX_MEM_WORDS) {
-              diagnostics.push(diag('MGL034', 'error', `mem_store slot must be a constant i32 in 0..${ASM_SANDBOX_MEM_WORDS - 1}.`, expr.span));
+            if (slotEval.ok) {
+              if (slotEval.type !== 'i32' || slotEval.value < 0 || slotEval.value >= ASM_SANDBOX_MEM_WORDS) {
+                diagnostics.push(diag('MGL034', 'error', `mem_store slot must be in 0..${ASM_SANDBOX_MEM_WORDS - 1}.`, expr.span));
+                return null;
+              }
+              const val = lowerExpr(expr.args[1]!);
+              if (!val || val.type === 'void') {
+                diagnostics.push(diag('MGL033', 'error', 'mem_store value cannot be void.', expr.span));
+                return null;
+              }
+              instrs.push({ op: 'intrinsic', name: 'mem_store', dst: null, args: [val.reg], immSlot: slotEval.value, type: 'void', span: expr.span });
+              return { reg: -1, type: 'void' };
+            }
+            const slotReg = lowerExpr(expr.args[0]!, 'i32');
+            if (!slotReg || slotReg.type !== 'i32') {
+              diagnostics.push(diag('MGL034', 'error', `mem_store slot must be an i32 in 0..${ASM_SANDBOX_MEM_WORDS - 1}.`, expr.span));
               return null;
             }
             const val = lowerExpr(expr.args[1]!);
@@ -1249,7 +1681,7 @@ export function checkAndLowerAstToIr(
               diagnostics.push(diag('MGL033', 'error', 'mem_store value cannot be void.', expr.span));
               return null;
             }
-            instrs.push({ op: 'intrinsic', name: 'mem_store', dst: null, args: [val.reg], immSlot: slotEval.value, type: 'void', span: expr.span });
+            instrs.push({ op: 'intrinsic', name: 'mem_store', dst: null, args: [val.reg, slotReg.reg], type: 'void', span: expr.span });
             return { reg: -1, type: 'void' };
           }
 
@@ -1367,9 +1799,29 @@ export function checkAndLowerAstToIr(
             return;
           }
           instrs.push({ op: 'jz', cond: cond.reg, target: loopEnd });
+          loopStack.push({ headLabel: loopHead, endLabel: loopEnd });
           lowerBlock(stmt.body);
+          loopStack.pop();
           instrs.push({ op: 'jmp', target: loopHead });
           instrs.push({ op: 'label', id: loopEnd });
+          return;
+        }
+        case 'break': {
+          const active = loopStack[loopStack.length - 1];
+          if (!active) {
+            diagnostics.push(diag('MGL037', 'error', '"break" may only appear inside a while/loop block.', stmt.span));
+            return;
+          }
+          instrs.push({ op: 'jmp', target: active.endLabel });
+          return;
+        }
+        case 'continue': {
+          const active = loopStack[loopStack.length - 1];
+          if (!active) {
+            diagnostics.push(diag('MGL037', 'error', '"continue" may only appear inside a while/loop block.', stmt.span));
+            return;
+          }
+          instrs.push({ op: 'jmp', target: active.headLabel });
           return;
         }
         case 'return': {
@@ -1468,61 +1920,116 @@ export function checkAndLowerAstToIr(
 }
 
 /**
- * Deterministic constant-folding + branch-pruning optimization pass over Typed IR.
+ * Deterministic constant-folding + algebraic-identity + copy-propagation +
+ * unreachable-code + dead-code optimization pass over Typed IR.
  * Preserves 100% observable side-effect order (emit, spawn3d, roty, mem_store, call).
  */
 export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
   const optimizedFunctions = program.functions.map((fn) => {
-    // Only fold constants local to straight-line runs between labels/jumps/calls
     const knownConsts = new Map<number, { type: Exclude<MungilType, 'void'>; value: number }>();
+    const copyAlias = new Map<number, number>();
     const out: IrInstr[] = [];
+    let inDeadRegion = false;
 
-    const flushAllButParams = () => knownConsts.clear();
+    const resolveSrc = (r: number): number => {
+      let cur = r;
+      for (let hops = 0; hops < 8; hops += 1) {
+        const next = copyAlias.get(cur);
+        if (next === undefined || next === cur) break;
+        cur = next;
+      }
+      return cur;
+    };
 
-    for (const ins of fn.instrs) {
-      if (ins.op === 'label') {
-        flushAllButParams();
-        out.push(ins);
+    const invalidateReg = (r: number) => {
+      knownConsts.delete(r);
+      copyAlias.delete(r);
+      for (const [k, v] of copyAlias) {
+        if (v === r) copyAlias.delete(k);
+      }
+    };
+
+    const flushStraightLine = () => {
+      knownConsts.clear();
+      copyAlias.clear();
+    };
+
+    for (const rawIns of fn.instrs) {
+      if (rawIns.op === 'label') {
+        inDeadRegion = false;
+        flushStraightLine();
+        out.push(rawIns);
         continue;
       }
-      if (ins.op === 'const') {
-        knownConsts.set(ins.dst, { type: ins.type, value: ins.value | 0 });
-        out.push(ins);
+      if (inDeadRegion) {
         continue;
       }
-      if (ins.op === 'copy') {
-        const k = knownConsts.get(ins.src);
+
+      if (rawIns.op === 'const') {
+        invalidateReg(rawIns.dst);
+        knownConsts.set(rawIns.dst, { type: rawIns.type, value: rawIns.value | 0 });
+        out.push(rawIns);
+        continue;
+      }
+      if (rawIns.op === 'copy') {
+        const src = resolveSrc(rawIns.src);
+        if (src === rawIns.dst) {
+          continue;
+        }
+        invalidateReg(rawIns.dst);
+        const k = knownConsts.get(src);
         if (k) {
-          knownConsts.set(ins.dst, { type: ins.type, value: k.value });
-          out.push({ op: 'const', dst: ins.dst, type: ins.type, value: k.value, span: ins.span });
+          knownConsts.set(rawIns.dst, { type: rawIns.type, value: k.value });
+          out.push({ op: 'const', dst: rawIns.dst, type: rawIns.type, value: k.value, span: rawIns.span });
         } else {
-          knownConsts.delete(ins.dst);
-          out.push(ins);
+          copyAlias.set(rawIns.dst, src);
+          out.push({ ...rawIns, src });
         }
         continue;
       }
-      if (ins.op === 'unary') {
-        const k = knownConsts.get(ins.src);
+      if (rawIns.op === 'unary') {
+        const src = resolveSrc(rawIns.src);
+        invalidateReg(rawIns.dst);
+        const k = knownConsts.get(src);
         if (k) {
-          const val = ins.unaryOp === '-' ? (-k.value | 0) : (k.value === 0 ? 1 : 0);
-          knownConsts.set(ins.dst, { type: ins.type, value: val });
-          out.push({ op: 'const', dst: ins.dst, type: ins.type, value: val, span: ins.span });
+          const val =
+            rawIns.unaryOp === '-'
+              ? (-k.value | 0)
+              : rawIns.unaryOp === '~'
+                ? (~k.value | 0)
+                : (k.value === 0 ? 1 : 0);
+          knownConsts.set(rawIns.dst, { type: rawIns.type, value: val });
+          out.push({ op: 'const', dst: rawIns.dst, type: rawIns.type, value: val, span: rawIns.span });
         } else {
-          knownConsts.delete(ins.dst);
-          out.push(ins);
+          out.push({ ...rawIns, src });
         }
         continue;
       }
-      if (ins.op === 'binop') {
-        const kl = knownConsts.get(ins.left);
-        const kr = knownConsts.get(ins.right);
+      if (rawIns.op === 'binop') {
+        const left = resolveSrc(rawIns.left);
+        const right = resolveSrc(rawIns.right);
+        const kl = knownConsts.get(left);
+        const kr = knownConsts.get(right);
+        invalidateReg(rawIns.dst);
+
         if (kl && kr) {
+          if ((rawIns.binop === '/' || rawIns.binop === '%') && kr.value === 0) {
+            out.push({ ...rawIns, left, right });
+            continue;
+          }
           let val = 0;
-          switch (ins.binop) {
+          switch (rawIns.binop) {
             case '+': val = (kl.value + kr.value) | 0; break;
             case '-': val = (kl.value - kr.value) | 0; break;
             case '*': val = Math.imul(kl.value, kr.value) | 0; break;
             case '*q': val = Math.imul(kl.value, kr.value) >> 8; break;
+            case '/': val = Math.trunc(kl.value / kr.value) | 0; break;
+            case '%': val = (kl.value % kr.value) | 0; break;
+            case '&': val = (kl.value & kr.value) | 0; break;
+            case '|': val = (kl.value | kr.value) | 0; break;
+            case '^': val = (kl.value ^ kr.value) | 0; break;
+            case '<<': val = (kl.value << kr.value) | 0; break;
+            case '>>': val = (kl.value >> kr.value) | 0; break;
             case '==': val = kl.value === kr.value ? 1 : 0; break;
             case '!=': val = kl.value !== kr.value ? 1 : 0; break;
             case '<': val = kl.value < kr.value ? 1 : 0; break;
@@ -1532,108 +2039,199 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
             case '&&': val = kl.value !== 0 && kr.value !== 0 ? 1 : 0; break;
             case '||': val = kl.value !== 0 || kr.value !== 0 ? 1 : 0; break;
           }
-          knownConsts.set(ins.dst, { type: ins.type, value: val });
-          out.push({ op: 'const', dst: ins.dst, type: ins.type, value: val, span: ins.span });
-        } else {
-          knownConsts.delete(ins.dst);
-          out.push(ins);
+          knownConsts.set(rawIns.dst, { type: rawIns.type, value: val });
+          out.push({ op: 'const', dst: rawIns.dst, type: rawIns.type, value: val, span: rawIns.span });
+          continue;
         }
+
+        // Algebraic identities & strength reduction
+        const emitConst = (val: number) => {
+          knownConsts.set(rawIns.dst, { type: rawIns.type, value: val | 0 });
+          out.push({ op: 'const', dst: rawIns.dst, type: rawIns.type, value: val | 0, span: rawIns.span });
+        };
+        const emitAlias = (src: number) => {
+          if (src !== rawIns.dst) {
+            copyAlias.set(rawIns.dst, src);
+            out.push({ op: 'copy', dst: rawIns.dst, src, type: rawIns.type, span: rawIns.span });
+          }
+        };
+
+        if (rawIns.binop === '+' && kr?.value === 0) { emitAlias(left); continue; }
+        if (rawIns.binop === '+' && kl?.value === 0) { emitAlias(right); continue; }
+        if (rawIns.binop === '-' && kr?.value === 0) { emitAlias(left); continue; }
+        if (rawIns.binop === '-' && left === right) { emitConst(0); continue; }
+        if (rawIns.binop === '*' && (kr?.value === 0 || kl?.value === 0)) { emitConst(0); continue; }
+        if (rawIns.binop === '*' && kr?.value === 1) { emitAlias(left); continue; }
+        if (rawIns.binop === '*' && kl?.value === 1) { emitAlias(right); continue; }
+        if (rawIns.binop === '*q' && (kr?.value === 0 || kl?.value === 0)) { emitConst(0); continue; }
+        if (rawIns.binop === '*q' && kr?.value === 256) { emitAlias(left); continue; }
+        if (rawIns.binop === '*q' && kl?.value === 256) { emitAlias(right); continue; }
+        if (rawIns.binop === '/' && kr?.value === 1) { emitAlias(left); continue; }
+        if (rawIns.binop === '%' && kr?.value === 1) { emitConst(0); continue; }
+        if (rawIns.binop === '&' && (kr?.value === 0 || kl?.value === 0)) { emitConst(0); continue; }
+        if (rawIns.binop === '|' && kr?.value === 0) { emitAlias(left); continue; }
+        if (rawIns.binop === '|' && kl?.value === 0) { emitAlias(right); continue; }
+        if (rawIns.binop === '^' && kr?.value === 0) { emitAlias(left); continue; }
+        if (rawIns.binop === '^' && kl?.value === 0) { emitAlias(right); continue; }
+        if (rawIns.binop === '^' && left === right) { emitConst(0); continue; }
+        if ((rawIns.binop === '<<' || rawIns.binop === '>>') && kr && (kr.value & 31) === 0) { emitAlias(left); continue; }
+        if (rawIns.binop === '&&' && (kr?.value === 0 || kl?.value === 0)) { emitConst(0); continue; }
+        if (rawIns.binop === '&&' && kr && kr.value !== 0) { emitAlias(left); continue; }
+        if (rawIns.binop === '&&' && kl && kl.value !== 0) { emitAlias(right); continue; }
+        if (rawIns.binop === '||' && ((kr && kr.value !== 0) || (kl && kl.value !== 0))) { emitConst(1); continue; }
+        if (rawIns.binop === '||' && kr?.value === 0) { emitAlias(left); continue; }
+        if (rawIns.binop === '||' && kl?.value === 0) { emitAlias(right); continue; }
+        if (rawIns.binop === '==' && left === right) { emitConst(1); continue; }
+        if (rawIns.binop === '!=' && left === right) { emitConst(0); continue; }
+
+        out.push({ ...rawIns, left, right });
         continue;
       }
-      if (ins.op === 'intrinsic') {
-        if (ins.name === 'sinq' && ins.args.length === 1) {
-          const ka = knownConsts.get(ins.args[0]!);
+      if (rawIns.op === 'intrinsic') {
+        const resolvedArgs = rawIns.args.map(resolveSrc);
+        if ((rawIns.name === 'sinq' || rawIns.name === 'cosq') && resolvedArgs.length === 1) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
           if (ka) {
-            const idx = (((ka.value % 64) + 64) % 64);
+            const offset = rawIns.name === 'cosq' ? 16 : 0;
+            const idx = ((((ka.value + offset) | 0) % 64) + 64) % 64;
             const val = SIN_Q8_LUT[idx] ?? 0;
-            knownConsts.set(ins.dst!, { type: 'q8', value: val });
-            out.push({ op: 'const', dst: ins.dst!, type: 'q8', value: val, span: ins.span });
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: 'q8', value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: 'q8', value: val, span: rawIns.span });
             continue;
           }
         }
-        if (ins.name === 'mulq' && ins.args.length === 2) {
-          const ka = knownConsts.get(ins.args[0]!);
-          const kb = knownConsts.get(ins.args[1]!);
+        if (rawIns.name === 'abs' && resolvedArgs.length === 1) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
+          if (ka) {
+            const val = (ka.value < 0 ? -ka.value : ka.value) | 0;
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: rawIns.type as Exclude<MungilType, 'void'>, value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: rawIns.type as Exclude<MungilType, 'void'>, value: val, span: rawIns.span });
+            continue;
+          }
+        }
+        if (rawIns.name === 'mulq' && resolvedArgs.length === 2) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
+          const kb = knownConsts.get(resolvedArgs[1]!);
           if (ka && kb) {
             const val = Math.imul(ka.value, kb.value) >> 8;
-            knownConsts.set(ins.dst!, { type: ins.type as Exclude<MungilType, 'void'>, value: val });
-            out.push({ op: 'const', dst: ins.dst!, type: ins.type as Exclude<MungilType, 'void'>, value: val, span: ins.span });
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: rawIns.type as Exclude<MungilType, 'void'>, value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: rawIns.type as Exclude<MungilType, 'void'>, value: val, span: rawIns.span });
             continue;
           }
         }
-        if ((ins.name === 'min' || ins.name === 'max') && ins.args.length === 2) {
-          const ka = knownConsts.get(ins.args[0]!);
-          const kb = knownConsts.get(ins.args[1]!);
+        if (rawIns.name === 'lerpq' && resolvedArgs.length === 3) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
+          const kb = knownConsts.get(resolvedArgs[1]!);
+          const kt = knownConsts.get(resolvedArgs[2]!);
+          if (ka && kb && kt) {
+            const val = (ka.value + (Math.imul((kb.value - ka.value) | 0, kt.value) >> 8)) | 0;
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: 'q8', value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: 'q8', value: val, span: rawIns.span });
+            continue;
+          }
+        }
+        if ((rawIns.name === 'min' || rawIns.name === 'max') && resolvedArgs.length === 2) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
+          const kb = knownConsts.get(resolvedArgs[1]!);
           if (ka && kb) {
-            const val = ins.name === 'min' ? Math.min(ka.value, kb.value) : Math.max(ka.value, kb.value);
-            knownConsts.set(ins.dst!, { type: ins.type as Exclude<MungilType, 'void'>, value: val });
-            out.push({ op: 'const', dst: ins.dst!, type: ins.type as Exclude<MungilType, 'void'>, value: val, span: ins.span });
+            const val = rawIns.name === 'min' ? Math.min(ka.value, kb.value) : Math.max(ka.value, kb.value);
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: rawIns.type as Exclude<MungilType, 'void'>, value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: rawIns.type as Exclude<MungilType, 'void'>, value: val, span: rawIns.span });
             continue;
           }
         }
-        if (ins.name === 'clamp' && ins.args.length === 3) {
-          const kv = knownConsts.get(ins.args[0]!);
-          const klo = knownConsts.get(ins.args[1]!);
-          const khi = knownConsts.get(ins.args[2]!);
+        if (rawIns.name === 'clamp' && resolvedArgs.length === 3) {
+          const kv = knownConsts.get(resolvedArgs[0]!);
+          const klo = knownConsts.get(resolvedArgs[1]!);
+          const khi = knownConsts.get(resolvedArgs[2]!);
           if (kv && klo && khi) {
             const lo = Math.min(klo.value, khi.value);
             const hi = Math.max(klo.value, khi.value);
             const val = Math.max(lo, Math.min(hi, kv.value));
-            knownConsts.set(ins.dst!, { type: ins.type as Exclude<MungilType, 'void'>, value: val });
-            out.push({ op: 'const', dst: ins.dst!, type: ins.type as Exclude<MungilType, 'void'>, value: val, span: ins.span });
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: rawIns.type as Exclude<MungilType, 'void'>, value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: rawIns.type as Exclude<MungilType, 'void'>, value: val, span: rawIns.span });
             continue;
           }
         }
-        if ((ins.name === 'to_q8' || ins.name === 'from_q8') && ins.args.length === 1) {
-          const ka = knownConsts.get(ins.args[0]!);
+        if ((rawIns.name === 'to_q8' || rawIns.name === 'from_q8') && resolvedArgs.length === 1) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
           if (ka) {
-            const val = ins.name === 'to_q8' ? (ka.value << 8) | 0 : (ka.value >> 8) | 0;
-            knownConsts.set(ins.dst!, { type: ins.type as Exclude<MungilType, 'void'>, value: val });
-            out.push({ op: 'const', dst: ins.dst!, type: ins.type as Exclude<MungilType, 'void'>, value: val, span: ins.span });
+            const val = rawIns.name === 'to_q8' ? (ka.value << 8) | 0 : (ka.value >> 8) | 0;
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: rawIns.type as Exclude<MungilType, 'void'>, value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: rawIns.type as Exclude<MungilType, 'void'>, value: val, span: rawIns.span });
             continue;
           }
         }
-        if (ins.dst !== null) knownConsts.delete(ins.dst);
-        out.push(ins);
+        if (rawIns.dst !== null) invalidateReg(rawIns.dst);
+        out.push({ ...rawIns, args: resolvedArgs });
         continue;
       }
-      if (ins.op === 'jz' || ins.op === 'jnz') {
-        const kc = knownConsts.get(ins.cond);
+      if (rawIns.op === 'jz' || rawIns.op === 'jnz') {
+        const cond = resolveSrc(rawIns.cond);
+        const kc = knownConsts.get(cond);
         if (kc) {
-          const takeJump = ins.op === 'jz' ? kc.value === 0 : kc.value !== 0;
+          const takeJump = rawIns.op === 'jz' ? kc.value === 0 : kc.value !== 0;
           if (takeJump) {
-            out.push({ op: 'jmp', target: ins.target });
-            flushAllButParams();
+            out.push({ op: 'jmp', target: rawIns.target });
+            flushStraightLine();
+            inDeadRegion = true;
           }
           continue;
         }
-        out.push(ins);
+        out.push({ ...rawIns, cond });
         continue;
       }
-      if (ins.op === 'jmp') {
-        flushAllButParams();
-        out.push(ins);
+      if (rawIns.op === 'jmp') {
+        flushStraightLine();
+        out.push(rawIns);
+        inDeadRegion = true;
         continue;
       }
-      if (ins.op === 'call') {
-        if (ins.dst !== null) knownConsts.delete(ins.dst);
-        out.push(ins);
+      if (rawIns.op === 'ret') {
+        const value = rawIns.value === null ? null : resolveSrc(rawIns.value);
+        flushStraightLine();
+        out.push({ ...rawIns, value });
+        inDeadRegion = true;
         continue;
       }
-      out.push(ins);
+      if (rawIns.op === 'call') {
+        const resolvedArgs = rawIns.args.map(resolveSrc);
+        if (rawIns.dst !== null) invalidateReg(rawIns.dst);
+        out.push({ ...rawIns, args: resolvedArgs });
+        continue;
+      }
+      out.push(rawIns);
+    }
+
+    // Prune trivial fallthrough `jmp L` immediately followed by `label L`
+    const noFallthroughJumps: IrInstr[] = [];
+    for (let i = 0; i < out.length; i += 1) {
+      const cur = out[i]!;
+      const next = out[i + 1];
+      if (cur.op === 'jmp' && next?.op === 'label' && cur.target === next.id) {
+        continue;
+      }
+      noFallthroughJumps.push(cur);
     }
 
     // Dead label pruning (keep only referenced labels)
     const referencedLabels = new Set<string>();
-    for (const ins of out) {
+    for (const ins of noFallthroughJumps) {
       if (ins.op === 'jmp' || ins.op === 'jz' || ins.op === 'jnz') {
         referencedLabels.add(ins.target);
       }
     }
-    let cleaned = out.filter((ins) => ins.op !== 'label' || referencedLabels.has(ins.id));
+    let cleaned = noFallthroughJumps.filter((ins) => ins.op !== 'label' || referencedLabels.has(ins.id));
 
     // Fixed-point dead pure-instruction elimination (zero observable effect removed)
-    const pureIntrinsics = new Set(['sinq', 'mulq', 'min', 'max', 'clamp', 'to_q8', 'from_q8']);
+    const pureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'to_q8', 'from_q8']);
     for (let pass = 0; pass < 8; pass += 1) {
       const readRegs = new Set<number>();
       for (const ins of cleaned) {
@@ -1675,6 +2273,159 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
 }
 
 /**
+ * Structural Typed IR Verifier (fail-closed gate before IR interpretation or backend lowering).
+ */
+export function verifyTypedIr(
+  program: TypedIrProgram,
+  options: { allowedCapabilities?: readonly MungilCapability[]; requireMain?: boolean } = {}
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!program || typeof program !== 'object' || program.irVersion !== 'mungil-ir-v1') {
+    return { valid: false, errors: ['Invalid or unsupported Typed IR version.'] };
+  }
+  if (!Array.isArray(program.functions) || program.functions.length === 0 || program.functions.length > 128) {
+    return { valid: false, errors: ['Typed IR must declare between 1 and 128 functions.'] };
+  }
+
+  const allowed = new Set<MungilCapability>(options.allowedCapabilities ?? ALL_MUNGIL_CAPABILITIES);
+  const declaredUsed = new Set<MungilCapability>(program.capabilitiesUsed ?? []);
+  for (const cap of declaredUsed) {
+    if (!CAPABILITY_SET.has(cap)) errors.push(`Unknown declared capability "${String(cap)}".`);
+    else if (!allowed.has(cap)) errors.push(`Capability "${cap}" is denied by verifier policy.`);
+  }
+
+  const fnMap = new Map<string, TypedIrFunction>();
+  let totalInstrs = 0;
+  for (const fn of program.functions) {
+    if (fnMap.has(fn.name)) {
+      errors.push(`Duplicate function "${fn.name}" in Typed IR.`);
+      continue;
+    }
+    fnMap.set(fn.name, fn);
+    totalInstrs += fn.instrs.length;
+  }
+  if (totalInstrs > MAX_MUNGIL_AST_NODES * 4) {
+    errors.push(`Typed IR instruction count (${totalInstrs}) exceeds structural bound.`);
+  }
+  if (options.requireMain !== false && !fnMap.has('main')) {
+    errors.push('Typed IR missing required "main" entrypoint.');
+  }
+
+  const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
+    emit: 'emit',
+    spawn3d: 'spawn3d',
+    roty: 'roty',
+    mem_load: 'mem',
+    mem_store: 'mem',
+  };
+
+  for (const fn of program.functions) {
+    const regCap = Math.max(16, (fn.tempCount | 0) + 4);
+    if (!Number.isInteger(fn.tempCount) || fn.tempCount < 0 || regCap > 4096) {
+      errors.push(`Function "${fn.name}" has out-of-range tempCount (${fn.tempCount}).`);
+      continue;
+    }
+    const labels = new Set<string>();
+    for (const ins of fn.instrs) {
+      if (ins.op === 'label') {
+        if (labels.has(ins.id)) errors.push(`Function "${fn.name}" has duplicate label "${ins.id}".`);
+        labels.add(ins.id);
+      }
+    }
+    const checkReg = (r: number | null | undefined, role: string) => {
+      if (r === null || r === undefined) return;
+      if (!Number.isInteger(r) || r < 0 || r >= regCap) {
+        errors.push(`Function "${fn.name}" ${role} register r${String(r)} out of bounds (0..${regCap - 1}).`);
+      }
+    };
+
+    for (const p of fn.params) {
+      checkReg(p.reg, `param "${p.name}"`);
+    }
+
+    for (const ins of fn.instrs) {
+      switch (ins.op) {
+        case 'const':
+          checkReg(ins.dst, 'const.dst');
+          break;
+        case 'copy':
+        case 'unary':
+          checkReg(ins.dst, `${ins.op}.dst`);
+          checkReg(ins.src, `${ins.op}.src`);
+          break;
+        case 'binop':
+          checkReg(ins.dst, 'binop.dst');
+          checkReg(ins.left, 'binop.left');
+          checkReg(ins.right, 'binop.right');
+          break;
+        case 'intrinsic': {
+          checkReg(ins.dst, `intrinsic.${ins.name}.dst`);
+          for (const a of ins.args) checkReg(a, `intrinsic.${ins.name}.arg`);
+          const reqCap = intrinsicCapMap[ins.name];
+          if (reqCap) {
+            if (!declaredUsed.has(reqCap)) errors.push(`Function "${fn.name}" uses "${ins.name}" without declaring capability "${reqCap}".`);
+            if (!allowed.has(reqCap)) errors.push(`Function "${fn.name}" uses "${ins.name}" denied by capability "${reqCap}".`);
+          }
+          if ((ins.name === 'mem_load' || ins.name === 'mem_store') && ins.immSlot !== undefined) {
+            if (!Number.isInteger(ins.immSlot) || ins.immSlot < 0 || ins.immSlot >= ASM_SANDBOX_MEM_WORDS) {
+              errors.push(`Function "${fn.name}" ${ins.name} immSlot ${ins.immSlot} out of sandbox bounds.`);
+            }
+          }
+          break;
+        }
+        case 'call': {
+          checkReg(ins.dst, 'call.dst');
+          for (const a of ins.args) checkReg(a, 'call.arg');
+          const callee = fnMap.get(ins.callee);
+          if (!callee) {
+            errors.push(`Function "${fn.name}" calls undeclared "${ins.callee}".`);
+          } else if (callee.params.length !== ins.args.length) {
+            errors.push(`Call to "${ins.callee}" arity mismatch (${ins.args.length} != ${callee.params.length}).`);
+          }
+          break;
+        }
+        case 'jmp':
+          if (!labels.has(ins.target)) errors.push(`Function "${fn.name}" jumps to undefined label "${ins.target}".`);
+          break;
+        case 'jz':
+        case 'jnz':
+          checkReg(ins.cond, `${ins.op}.cond`);
+          if (!labels.has(ins.target)) errors.push(`Function "${fn.name}" branches to undefined label "${ins.target}".`);
+          break;
+        case 'ret':
+          checkReg(ins.value, 'ret.value');
+          break;
+      }
+    }
+  }
+
+  // Call acyclicity verification
+  const color = new Map<string, number>();
+  const hasCycle = (name: string): boolean => {
+    const c = color.get(name) ?? 0;
+    if (c === 1) return true;
+    if (c === 2) return false;
+    color.set(name, 1);
+    const fn = fnMap.get(name);
+    if (fn) {
+      for (const ins of fn.instrs) {
+        if (ins.op === 'call' && hasCycle(ins.callee)) return true;
+      }
+    }
+    color.set(name, 2);
+    return false;
+  };
+  for (const fn of program.functions) {
+    if (hasCycle(fn.name)) {
+      errors.push(`Call cycle involving "${fn.name}" disallowed by Typed IR verifier.`);
+      break;
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
  * Deterministic Typed IR Reference Evaluator (oracle for cross-backend equivalence).
  */
 export function evaluateTypedIr(
@@ -1685,7 +2436,7 @@ export function evaluateTypedIr(
     ? Math.max(1, Math.min(MAX_MUNGIL_IR_STEPS, Math.floor(options.maxSteps!)))
     : 512;
   const allowed = new Set<MungilCapability>(options.allowedCapabilities ?? ALL_MUNGIL_CAPABILITIES);
-  for (const cap of program.capabilitiesUsed) {
+  for (const cap of program.capabilitiesUsed ?? []) {
     if (!allowed.has(cap)) {
       return {
         halted: false,
@@ -1700,10 +2451,8 @@ export function evaluateTypedIr(
     }
   }
 
-  const fnMap = new Map<string, TypedIrFunction>();
-  for (const fn of program.functions) fnMap.set(fn.name, fn);
-  const mainFn = fnMap.get('main');
-  if (!mainFn) {
+  const verified = verifyTypedIr(program, { allowedCapabilities: options.allowedCapabilities });
+  if (!verified.valid) {
     return {
       halted: false,
       trap: 'RUNTIME_ERROR',
@@ -1712,9 +2461,13 @@ export function evaluateTypedIr(
       memoryNonZero: [],
       spawned3d: [],
       yawDeg: 0,
-      log: ['[RUNTIME ERROR] Missing main function'],
+      log: verified.errors.map((e) => `[IR VERIFIER BLOCKED] ${e}`),
     };
   }
+
+  const fnMap = new Map<string, TypedIrFunction>();
+  for (const fn of program.functions) fnMap.set(fn.name, fn);
+  const mainFn = fnMap.get('main')!;
 
   const mem = new Int32Array(ASM_SANDBOX_MEM_WORDS);
   const spawned3d: Array<{ x: number; y: number; z: number }> = [];
@@ -1752,7 +2505,12 @@ export function evaluateTypedIr(
           regs[ins.dst] = regs[ins.src] ?? 0;
           break;
         case 'unary':
-          regs[ins.dst] = ins.unaryOp === '-' ? (-(regs[ins.src] ?? 0) | 0) : ((regs[ins.src] ?? 0) === 0 ? 1 : 0);
+          regs[ins.dst] =
+            ins.unaryOp === '-'
+              ? (-(regs[ins.src] ?? 0) | 0)
+              : ins.unaryOp === '~'
+                ? (~(regs[ins.src] ?? 0) | 0)
+                : ((regs[ins.src] ?? 0) === 0 ? 1 : 0);
           break;
         case 'binop': {
           const l = regs[ins.left] ?? 0;
@@ -1762,6 +2520,25 @@ export function evaluateTypedIr(
             case '-': regs[ins.dst] = (l - r) | 0; break;
             case '*': regs[ins.dst] = Math.imul(l, r) | 0; break;
             case '*q': regs[ins.dst] = Math.imul(l, r) >> 8; break;
+            case '/':
+              if (r === 0) {
+                trap = 'TRAP_DIV_ZERO';
+                return null;
+              }
+              regs[ins.dst] = Math.trunc(l / r) | 0;
+              break;
+            case '%':
+              if (r === 0) {
+                trap = 'TRAP_DIV_ZERO';
+                return null;
+              }
+              regs[ins.dst] = (l % r) | 0;
+              break;
+            case '&': regs[ins.dst] = (l & r) | 0; break;
+            case '|': regs[ins.dst] = (l | r) | 0; break;
+            case '^': regs[ins.dst] = (l ^ r) | 0; break;
+            case '<<': regs[ins.dst] = (l << r) | 0; break;
+            case '>>': regs[ins.dst] = (l >> r) | 0; break;
             case '==': regs[ins.dst] = l === r ? 1 : 0; break;
             case '!=': regs[ins.dst] = l !== r ? 1 : 0; break;
             case '<': regs[ins.dst] = l < r ? 1 : 0; break;
@@ -1781,8 +2558,17 @@ export function evaluateTypedIr(
             case 'sinq':
               regs[ins.dst!] = SIN_Q8_LUT[((a0 % 64) + 64) % 64] ?? 0;
               break;
+            case 'cosq':
+              regs[ins.dst!] = SIN_Q8_LUT[((((a0 + 16) | 0) % 64) + 64) % 64] ?? 0;
+              break;
             case 'mulq':
               regs[ins.dst!] = Math.imul(a0, a1) >> 8;
+              break;
+            case 'lerpq':
+              regs[ins.dst!] = (a0 + (Math.imul((a1 - a0) | 0, a2) >> 8)) | 0;
+              break;
+            case 'abs':
+              regs[ins.dst!] = (a0 < 0 ? -a0 : a0) | 0;
               break;
             case 'min':
               regs[ins.dst!] = Math.min(a0, a1);
@@ -1810,12 +2596,12 @@ export function evaluateTypedIr(
               log.push(`SPAWN3D (${a0}, ${a1}, ${a2})`);
               break;
             case 'roty':
-              yawDeg = ((a0 * 360) >> 6) % 360;
+              yawDeg = (Math.imul(a0, 360) >> 6) % 360;
               regs[ins.dst!] = yawDeg;
               log.push(`ROTY yaw=${yawDeg}°`);
               break;
             case 'mem_load': {
-              const slot = ins.immSlot ?? -1;
+              const slot = ins.immSlot !== undefined ? ins.immSlot : a0;
               if (slot < 0 || slot >= ASM_SANDBOX_MEM_WORDS) {
                 trap = 'TRAP_MEM_OOB';
                 return null;
@@ -1824,7 +2610,7 @@ export function evaluateTypedIr(
               break;
             }
             case 'mem_store': {
-              const slot = ins.immSlot ?? -1;
+              const slot = ins.immSlot !== undefined ? ins.immSlot : a1;
               if (slot < 0 || slot >= ASM_SANDBOX_MEM_WORDS) {
                 trap = 'TRAP_MEM_OOB';
                 return null;
@@ -1928,6 +2714,15 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
       diagnostics: [diag('MGL045', 'error', 'Cannot lower module to MBIN2 without fn main().')],
     };
   }
+  const verified = verifyTypedIr(program, { requireMain: true });
+  if (!verified.valid) {
+    return {
+      ok: false,
+      asmSource: '',
+      assembly: null,
+      diagnostics: verified.errors.map((e) => diag(e.includes('Capability') ? 'MGL042' : 'MGL071', 'error', e)),
+    };
+  }
 
   // Deterministic inline expansion into flat virtual-register instructions
   let nextVReg = 0;
@@ -1997,6 +2792,108 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
   inlineFunction(mainFn, [], null, 'prog_halt');
   flat.push({ op: 'label', id: 'prog_halt' });
 
+  // Straight-line copy-forwarding + dead-pure cleanup before register allocation
+  // reduces virtual register pressure and eliminates redundant MOV instructions.
+  const flatCopyAlias = new Map<number, number>();
+  const flatConsts = new Map<number, number>();
+  const resolveFlat = (v: number): number => {
+    let cur = v;
+    for (let h = 0; h < 8; h += 1) {
+      const nxt = flatCopyAlias.get(cur);
+      if (nxt === undefined || nxt === cur) break;
+      cur = nxt;
+    }
+    return cur;
+  };
+  const dropAlias = (v: number) => {
+    flatCopyAlias.delete(v);
+    flatConsts.delete(v);
+    for (const [k, target] of flatCopyAlias) {
+      if (target === v) flatCopyAlias.delete(k);
+    }
+  };
+  const compactedFlat: IrInstr[] = [];
+  for (let idx = 0; idx < flat.length; idx += 1) {
+    const ins = flat[idx]!;
+    if (ins.op === 'label' || ins.op === 'jmp') {
+      if (ins.op === 'jmp' && flat[idx + 1]?.op === 'label' && flat[idx + 1]!.op === 'label' && (flat[idx + 1] as { op: 'label'; id: string }).id === ins.target) {
+        continue;
+      }
+      flatCopyAlias.clear();
+      flatConsts.clear();
+      compactedFlat.push(ins);
+      continue;
+    }
+    if (ins.op === 'const') {
+      dropAlias(ins.dst);
+      flatConsts.set(ins.dst, ins.value | 0);
+      compactedFlat.push(ins);
+      continue;
+    }
+    if (ins.op === 'copy') {
+      const src = resolveFlat(ins.src);
+      if (src === ins.dst) continue;
+      dropAlias(ins.dst);
+      if (flatConsts.has(src)) {
+        const kv = flatConsts.get(src)!;
+        flatConsts.set(ins.dst, kv);
+        compactedFlat.push({ op: 'const', dst: ins.dst, type: ins.type, value: kv, span: ins.span });
+      } else {
+        flatCopyAlias.set(ins.dst, src);
+        compactedFlat.push({ ...ins, src });
+      }
+      continue;
+    }
+    if (ins.op === 'unary') {
+      const src = resolveFlat(ins.src);
+      dropAlias(ins.dst);
+      compactedFlat.push({ ...ins, src });
+      continue;
+    }
+    if (ins.op === 'binop') {
+      const left = resolveFlat(ins.left);
+      const right = resolveFlat(ins.right);
+      dropAlias(ins.dst);
+      compactedFlat.push({ ...ins, left, right });
+      continue;
+    }
+    if (ins.op === 'intrinsic') {
+      const args = ins.args.map(resolveFlat);
+      if (ins.dst !== null) dropAlias(ins.dst);
+      compactedFlat.push({ ...ins, args });
+      continue;
+    }
+    if (ins.op === 'jz' || ins.op === 'jnz') {
+      compactedFlat.push({ ...ins, cond: resolveFlat(ins.cond) });
+      continue;
+    }
+    compactedFlat.push(ins);
+  }
+
+  // Eliminate dead pure definitions inside flattened stream
+  const flatPureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'to_q8', 'from_q8']);
+  let loweredFlat = compactedFlat;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const readV = new Set<number>();
+    for (const ins of loweredFlat) {
+      if (ins.op === 'copy' || ins.op === 'unary') readV.add(ins.src);
+      else if (ins.op === 'binop') { readV.add(ins.left); readV.add(ins.right); }
+      else if (ins.op === 'intrinsic') ins.args.forEach((a) => readV.add(a));
+      else if (ins.op === 'jz' || ins.op === 'jnz') readV.add(ins.cond);
+    }
+    const nextFlat = loweredFlat.filter((ins) => {
+      if (ins.op === 'const' || ins.op === 'copy' || ins.op === 'unary' || ins.op === 'binop') {
+        return readV.has(ins.dst);
+      }
+      if (ins.op === 'intrinsic' && flatPureIntrinsics.has(ins.name) && ins.dst !== null) {
+        return readV.has(ins.dst);
+      }
+      return true;
+    });
+    if (nextFlat.length === loweredFlat.length) break;
+    loweredFlat = nextFlat;
+  }
+
   // Linear-scan liveness intervals on virtual registers (R0..R13 allocatable, R14..R15 scratch)
   const firstUse = new Map<number, number>();
   const lastUse = new Map<number, number>();
@@ -2005,8 +2902,8 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
     if (!firstUse.has(v)) firstUse.set(v, idx);
     lastUse.set(v, idx);
   };
-  for (let idx = 0; idx < flat.length; idx += 1) {
-    const ins = flat[idx]!;
+  for (let idx = 0; idx < loweredFlat.length; idx += 1) {
+    const ins = loweredFlat[idx]!;
     if (ins.op === 'const') touch(ins.dst, idx);
     else if (ins.op === 'copy' || ins.op === 'unary') { touch(ins.src, idx); touch(ins.dst, idx); }
     else if (ins.op === 'binop') { touch(ins.left, idx); touch(ins.right, idx); touch(ins.dst, idx); }
@@ -2015,12 +2912,12 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
   }
   // Extend lifetimes across backward loop edges so loop-carried variables are never clobbered
   const labelPositions = new Map<string, number>();
-  for (let idx = 0; idx < flat.length; idx += 1) {
-    const ins = flat[idx]!;
+  for (let idx = 0; idx < loweredFlat.length; idx += 1) {
+    const ins = loweredFlat[idx]!;
     if (ins.op === 'label') labelPositions.set(ins.id, idx);
   }
-  for (let idx = 0; idx < flat.length; idx += 1) {
-    const ins = flat[idx]!;
+  for (let idx = 0; idx < loweredFlat.length; idx += 1) {
+    const ins = loweredFlat[idx]!;
     if (ins.op === 'jmp' || ins.op === 'jz' || ins.op === 'jnz') {
       const targetIdx = labelPositions.get(ins.target);
       if (targetIdx !== undefined && targetIdx <= idx) {
@@ -2075,7 +2972,7 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
     return false;
   };
 
-  for (const ins of flat) {
+  for (const ins of loweredFlat) {
     switch (ins.op) {
       case 'label':
         asmLines.push(`${ins.id}:`);
@@ -2094,7 +2991,7 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
         if (ins.unaryOp === '-') {
           asmLines.push('LOADI R14, #0');
           asmLines.push(`SUB ${phys(ins.dst)}, R14, ${phys(ins.src)}`);
-        } else {
+        } else if (ins.unaryOp === '!') {
           const zLbl = `not_zero_${cmpSeq}`;
           const endLbl = `not_end_${cmpSeq++}`;
           asmLines.push(`JZ ${phys(ins.src)}, ${zLbl}`);
@@ -2103,6 +3000,10 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
           asmLines.push(`${zLbl}:`);
           asmLines.push(`LOADI ${phys(ins.dst)}, #1`);
           asmLines.push(`${endLbl}:`);
+        } else {
+          // ~x == -1 - x in two's complement
+          asmLines.push('LOADI R14, #-1');
+          asmLines.push(`SUB ${phys(ins.dst)}, R14, ${phys(ins.src)}`);
         }
         break;
       case 'binop': {
@@ -2151,7 +3052,7 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
             diag(
               'MGL060',
               'error',
-              `Runtime operator "${ins.binop}" cannot be safely lowered to MBIN2 without overflow/sign ambiguity; fold constants or use ==/!= in MBIN2 loops.`,
+              `Runtime operator "${ins.binop}" requires Typed IR or WebAssembly target; use constants or ==/!= in MBIN2.`,
               ins.span
             )
           );
@@ -2162,8 +3063,20 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
       case 'intrinsic':
         if (ins.name === 'sinq') {
           asmLines.push(`SINQ ${phys(ins.dst!)}, ${phys(ins.args[0]!)}`);
+        } else if (ins.name === 'cosq') {
+          asmLines.push('LOADI R14, #16');
+          asmLines.push(`ADD R14, ${phys(ins.args[0]!)}, R14`);
+          asmLines.push(`SINQ ${phys(ins.dst!)}, R14`);
         } else if (ins.name === 'mulq') {
           asmLines.push(`MULQ ${phys(ins.dst!)}, ${phys(ins.args[0]!)}, ${phys(ins.args[1]!)}`);
+        } else if (ins.name === 'lerpq') {
+          const d = phys(ins.dst!);
+          const a = phys(ins.args[0]!);
+          const b = phys(ins.args[1]!);
+          const t = phys(ins.args[2]!);
+          asmLines.push(`SUB R14, ${b}, ${a}`);
+          asmLines.push(`MULQ R14, R14, ${t}`);
+          asmLines.push(`ADD ${d}, ${a}, R14`);
         } else if (ins.name === 'to_q8') {
           const d = phys(ins.dst!);
           const s = phys(ins.args[0]!);
@@ -2178,16 +3091,16 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
           asmLines.push(`EMIT ${phys(ins.args[0]!)}`);
         } else if (ins.name === 'spawn3d') {
           asmLines.push(`SPAWN3D ${phys(ins.args[0]!)}, ${phys(ins.args[1]!)}, ${phys(ins.args[2]!)}`);
-        } else if (ins.name === 'mem_load') {
+        } else if (ins.name === 'mem_load' && ins.immSlot !== undefined) {
           asmLines.push(`LOADM ${phys(ins.dst!)}, M${ins.immSlot}`);
-        } else if (ins.name === 'mem_store') {
+        } else if (ins.name === 'mem_store' && ins.immSlot !== undefined) {
           asmLines.push(`STOREM ${phys(ins.args[0]!)}, M${ins.immSlot}`);
         } else {
           diagnostics.push(
             diag(
               'MGL060',
               'error',
-              `Non-folded runtime "${ins.name}" requires typed ordering opcodes beyond legacy MBIN2; pass constants or evaluate via Typed IR.`,
+              `Runtime "${ins.name}" requires Typed IR or WebAssembly target (or constant slot 0..63 for MBIN2).`,
               ins.span
             )
           );
@@ -2309,6 +3222,58 @@ export function compileAndRunMungilSource(
   });
   return { compile, vm, irOracle };
 }
+
+export function formatMungilDiagnostics(diagnostics: readonly MungilDiagnostic[]): string {
+  return diagnostics
+    .map((d) => `[${d.code}] ${d.severity.toUpperCase()} line ${d.span.line}:${d.span.col} — ${d.message}`)
+    .join('\n');
+}
+
+export const MUNGIL_PRESET_PROGRAMS: ReadonlyArray<{ id: string; title: string; source: string }> = [
+  {
+    id: 'orbit_q8',
+    title: 'Orbit 3D + Q8.8 Sin/Cos',
+    source: `module game.orbit
+capability emit, spawn3d, roty, mem
+
+const RADIUS: q8 = 32.0q
+const STEP_ANGLE: i32 = 16
+
+fn main() -> void {
+  let yaw: i32 = roty(STEP_ANGLE)
+  let x: i32 = from_q8(sinq(STEP_ANGLE) *q RADIUS)
+  let z: i32 = from_q8(cosq(STEP_ANGLE) *q RADIUS)
+  mem_store(0, x)
+  mem_store(1, yaw)
+  spawn3d(x, 12, z)
+  emit(x)
+}`,
+  },
+  {
+    id: 'loop_lerp',
+    title: 'Q8.8 Lerp + Bitmask Loop',
+    source: `module game.lerp_loop
+capability emit, mem
+
+const MASK: i32 = 0xff & 0x3f
+
+fn main() -> void {
+  let acc: q8 = 0.5q
+  let target: q8 = 4.5q
+  let i: i32 = 0
+  while i != 4 {
+    acc = lerpq(acc, target, 0.5q)
+    i += 1
+    if i == 3 {
+      break
+    }
+  }
+  let out: i32 = from_q8(acc) + MASK
+  mem_store(2, out)
+  emit(out)
+}`,
+  },
+];
 
 export {
   compileMungilToWat,

@@ -1,4 +1,4 @@
-import { mpak7AssetCache, prePoolCoreEngineAssets, type Mpak7AssetKind } from './storage.js';
+import { mpak7AssetCache, prePoolCoreEngineAssets, type Mpak7AssetKind } from './storage.ts';
 
 let prePooled = false;
 

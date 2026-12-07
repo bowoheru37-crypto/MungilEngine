@@ -1,4 +1,4 @@
-import { computeChecksum } from './bytecode.js';
+import { computeChecksum } from './bytecode.ts';
 
 export const CONCEPT_SCHEMA_VERSION = '1.0' as const;
 export const MAX_CONCEPT_PROMPT_LENGTH = 4000;

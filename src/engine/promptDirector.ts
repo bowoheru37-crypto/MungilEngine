@@ -1,5 +1,5 @@
-import type { GenerationContext } from './types.js';
-import { ART_STYLES, BEHAVIORAL_STYLES, CAMERA_PERSPECTIVES, DIMENSION_MODES, SKILL_MOVEMENTS } from './generationContext.js';
+import type { GenerationContext } from './types.ts';
+import { ART_STYLES, BEHAVIORAL_STYLES, CAMERA_PERSPECTIVES, DIMENSION_MODES, SKILL_MOVEMENTS } from './generationContext.ts';
 
 /**
  * Structured Meta Model API game-prompt director contract.

@@ -5,7 +5,7 @@
  * and Unreal-class 3D models on low-entry Android devices (Itel A70).
  */
 
-import { SPACE3D_CONSTANTS } from './qolbuSpace3d.js';
+import { SPACE3D_CONSTANTS } from './qolbuSpace3d.ts';
 
 export type FusedEngineId =
   | 'rpg_maker'
