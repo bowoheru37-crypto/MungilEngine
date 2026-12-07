@@ -1,8 +1,8 @@
 # Roadmap and Live Repository Status
 
-**Audit date:** 7 December 2026  
+**Audit date:** 7 December 2026, 16:40 WIB (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified main snapshot:** `ebf32ddf414e9c968d39524d9e9ff0917479b212`  
+**Verified main snapshot:** `92124521d9e2aaca399c07344c685fe706119747`  
 **Open issues:** 7  
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
@@ -17,6 +17,7 @@ This is the single live status record. Code, exact-head CI, repository metadata 
 | #161 | 43 procedural humanoid animation profiles, retargeting, playback controls, opt-in root-motion tracks and GLB export. |
 | #162 | Corrected MCP legacy protocol negotiation to stop advertising 2026-07-28 on the initialize/session route; refreshed README, roadmap, technical contracts, research and development instructions. |
 | #163 | AssetRegistry metadata-only cursor listing, on-demand blob reads, cursor quota accounting, input validation, low-memory ZIP limits and focused IndexedDB tests. |
+| #168 | Session-scoped text/image AI provider integration, prompt-director schema/playbook improvements, variation propagation and provider-isolation tests. |
 
 Other established mainline capabilities include ZIP import validation, static GLB preview, MPAK7 assets, MNG1 v2 save codec, MBIN2, typed .mg frontend, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives and MCP tool schema validation.
 
@@ -24,10 +25,10 @@ PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The orig
 
 ## 2. Pull-request status
 
-- PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162 and #163 are merged.
-- PR #164 is the only open implementation PR: a draft Base44 server-to-server gateway. Its head was created from a pre-PR #163 main snapshot; GitHub currently reports it mergeable, but it has not been live-tested with an official Base44 credential and is not ready to merge. Code-level review fixes are on its branch; exact-head CI and the authentication contract remain outstanding.
+- PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162, #163 and #168 are merged. PR #168 merged at `92124521d9e2aaca399c07344c685fe706119747` after exact-head Web/TypeScript, Android, instrumentation, Dependency Review, four CodeQL analyses and Vercel preview checks passed.
+- PR #164 is the only open implementation PR: a draft Base44 server-to-server gateway. Its head predates later mainline changes and must be synchronized and revalidated. It has not been live-tested with an official Base44 credential, and the PAT/authentication contract plus per-user/project authorization remain unverified. Do not merge it as production-ready.
 - PR #165 is the merged docs snapshot refresh.
-- Main commit `ebf32dd` reverted the prompt test-fixture expansion pending the corresponding schema change. Preserve that revert; do not reintroduce those fields until the schema lands.
+- PR #168 resolved the prompt-fixture/schema mismatch by satisfying the current PromptDirector acceptance-criteria bounds and adding the provider workflow tests. Keep the exact merged schema/fixture contract; do not reintroduce underspecified fixtures.
 
 Do not merge an old-head PR solely because its earlier CI was green. The exact current head must pass Web, Android, CodeQL and Dependency Review. Vercel preview availability is tracked separately from source CI.
 
@@ -59,7 +60,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - Choose and implement real browser session/JWT identity with CSRF protection, or explicitly operate these endpoints as public APIs with edge bot controls, anonymous quotas, provider spend caps and abuse monitoring.
 - Current rate-limit stores are process-local; they do not coordinate across Vercel instances.
 - Production WAF/DDoS, trusted-proxy behavior, identity, alerting and production smoke tests are not verified.
-- Vercel main/PR contexts currently report `upgradeToPro=build-rate-limit`. This is a provider build-rate/plan limit, not a source-test failure. No live production deployment is claimed.
+- PR #168 Vercel preview status contexts passed. Preview status is not an independent production smoke test; current production deployment health, provider connectivity and post-deploy smoke tests remain unverified.
 
 ### Governance
 - GitHub reports `main.protected=false`. This was left unchanged as explicitly requested.
@@ -85,7 +86,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - ZIP importer limits: 48 MiB archive, 256 entries, 24 MiB per entry, 64 MiB expanded total and 120:1 compression ratio.
 - GLB preflight and static Three.js preview are implemented. Humanoid Generator adds 43 procedural action profiles, retargeting, playback and GLB export.
 - Root-motion tracks are opt-in; gameplay runtime root-delta consumption is not claimed.
-- `AssetRegistry.listRegisteredAssets()` currently uses IndexedDB `getAll()` and returns every binary payload. With a 256 MiB persistent quota this can exceed low-end browser/WebView memory budgets. Metadata-only listing, on-demand byte reads, batch validation and dedicated tests are required.
+- The Asset Workshop UI now uses metadata-only IndexedDB cursor listing plus on-demand reads. The legacy `AssetRegistry.listRegisteredAssets()` API remains deprecated and still uses `getAll()`; new UI/runtime code must not call it. Dedicated tests cover metadata listing, byte retrieval, upsert accounting, size correction, deletion and invalid paths.
 - Two accessible generic Library archives were extracted and audited: `Compressedfile.zip` (1,868 entries) and `Compressedfile(1).zip` (7,036 entries; Godot 4.8.0-rc). Both passed CRC and path/symlink/encryption/duplicate checks. They are not the Universal Animation Library.
 - The available GLTF fixture preview is a flat 4-vertex, 2-triangle plane with a 2×2 texture and zero animation clips. It is not a humanoid or animation asset.
 - The exact `Universal Animation Library[Standard].zip` bytes were not available in the current attachments or Library search. No fresh extraction or clip inventory for that specific archive is claimed.
@@ -96,14 +97,15 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - PR #158 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
 - PR #159 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
 - PR #161 exact-head Web Node 22/24, TypeScript/build, Android JVM, debug/release APK, GLES3 API 36 instrumentation, CodeQL and Dependency Review passed before merge. PR #162 exact-head Web Node 22/24 and relevant TypeScript checks passed; Android JVM/debug/release and CodeQL/Dependency Review passed, while its GLES3 instrumentation was still running when merged because the PR changed only TypeScript/MCP and documentation. PR #163 exact-head Web Node 22/24 (308 tests, type-check, production build, repository security scan, cross-platform static analysis), CodeQL C++/JS/Actions and Dependency Review passed; Android JVM/debug/release APK passed. CodeQL Java/Kotlin and GLES3 instrumentation were still running at the time of merge. No post-merge workflow run was exposed for the PR #163 merge commit.
-- Mainline post-merge Web/Android CI completed successfully on the PR #159 merge commit.
+- PR #168 exact-head Web/TypeScript CI (Node 22 and 24), Android CI, GLES3 instrumentation, Dependency Review and CodeQL JavaScript/TypeScript, Java/Kotlin, C++ and Actions all passed. Each of the four CodeQL SARIF summaries reported zero results. Vercel preview status contexts also passed. No live provider keys were supplied; third-party account access and generation are not verified.
+- Mainline post-merge Web/Android CI completed successfully on the PR #159 merge commit; PR #168's checks were run on its exact head before squash merge.
 
 ### NEEDS VERIFICATION
 - Portable Core workflow is path-filtered to `portable-core/**` and was not triggered by these PRs. The connected GitHub actions interface did not expose workflow dispatch.
 - Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `modules/physics.ts` and the main WebAudio runtime path. AssetRegistry now has IndexedDB metadata, on-demand read, upsert, legacy-size correction, delete and input-validation tests.
 - Android emulator CI is not a physical low-end device benchmark.
 - WebGL2/GLES3 parity, context-loss soak, long-session memory, audio underrun, ANR/thermal behavior and p50/p95/p99 frame-time measurements remain.
-- Vercel deployment is blocked by build-rate limits; preview-based acceptance and production smoke testing remain.
+- PR #168 preview contexts passed, but production deployment and production smoke testing remain unverified.
 
 ## 8. Stage checklist
 
@@ -114,7 +116,9 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - [x] **DONE** — Active issue tracker annotated with current source-level findings and dependencies.
 - [x] **DONE** — PR #162 MCP legacy-version negotiation correction and documentation refresh merged.
 - [x] **DONE** — PR #163 AssetRegistry metadata-only listing, on-demand blob retrieval, cursor quota accounting, low-memory ZIP bounds and focused IndexedDB tests merged.
-- [ ] **IN PROGRESS** — PR #164 Base44 gateway review: mapped-payload validation, upstream response caps and bearer/Origin tests have been added; exact-head CI, official auth-contract verification and live CRUD tests remain.
+- [x] **DONE** — PR #168 AI text/image provider integration and prompt-director stabilization merged after exact-head CI, instrumentation, Dependency Review and zero-result SARIF summaries.
+- [ ] **IN PROGRESS** — Android package deduplication and release README/maintenance updates are staged on `chore/release-stabilization-2026-12-07`; exact-head Android/Web/CodeQL and post-merge checks are pending.
+- [ ] **IN PROGRESS** — PR #164 Base44 gateway review: mapped-payload validation, upstream response caps and bearer/Origin tests have been added; branch synchronization, official auth-contract verification, per-user/project authorization and live CRUD tests remain.
 - [ ] **PARTIAL** — Backend security: real identity/public abuse-control decision, distributed quotas, provider budgets and deployment controls remain.
 - [ ] **PARTIAL** — Canonical contracts, typed language, MCP schema coverage and cross-target parity.
 
