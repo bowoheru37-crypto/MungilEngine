@@ -157,6 +157,7 @@ fun MultimediaAiGeneratorPanel(
                     busy = true
                     errorText = ""
                     output = ""
+                    outputDiagnostics = ""
                     try {
                         val modes = when (kind) {
                             MediaKind.IMAGE -> setOf(GenerationMode.TEXT_TO_MEDIA)
@@ -193,7 +194,7 @@ fun MultimediaAiGeneratorPanel(
                         val job = when (val s = status) {
                             is GenerationState.Queued -> s.jobId
                             is GenerationState.Running -> s.jobId
-                            is GenerationState.Completed -> { output = s.outputUri; null }
+                            is GenerationState.Completed -> { output = s.outputUri; outputDiagnostics = s.diagnostics.orEmpty(); null }
                             is GenerationState.Failed -> error(s.message)
                             else -> null
                         }
@@ -204,7 +205,7 @@ fun MultimediaAiGeneratorPanel(
                                     delay(3000)
                                     status = p.poll(job)
                                     when (val s = status) {
-                                        is GenerationState.Completed -> { output = s.outputUri; finished = true }
+                                        is GenerationState.Completed -> { output = s.outputUri; outputDiagnostics = s.diagnostics.orEmpty(); finished = true }
                                         is GenerationState.Failed -> error(s.message)
                                         else -> Unit
                                     }
