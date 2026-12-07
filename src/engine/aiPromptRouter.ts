@@ -183,7 +183,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
       readText: openAiText,
     });
   }
-  const priority: Record<string, number> = { 'google-gemini': 10, groq: 20, 'cloudflare-workers-ai': 30, openrouter: 40, 'meta-model-api': 50 };
+  const priority: Record<string, number> = { 'meta-model-api': 10, 'google-gemini': 20, groq: 30, 'cloudflare-workers-ai': 40, openrouter: 50 };
   return attempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
 }
 
