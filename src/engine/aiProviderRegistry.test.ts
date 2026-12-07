@@ -45,3 +45,12 @@ test('Meta Model API is optional and uses the dedicated key without exposing it'
   assert.equal(JSON.stringify(meta).includes('meta-secret'), false);
   assert.deepEqual(getConfiguredProvidersForTask('text', { META_MODEL_API_KEY: 'meta-secret' }).map((item) => item.id), ['meta-model-api']);
 });
+
+
+test('Meta Muse is preferred when configured and other providers remain fallback options', () => {
+  const providers = getConfiguredProvidersForTask('text', {
+    META_MODEL_API_KEY: 'meta-key',
+    GEMINI_API_KEY: 'gemini-key',
+  });
+  assert.deepEqual(providers.map((item) => item.id), ['meta-model-api', 'google-gemini']);
+});
