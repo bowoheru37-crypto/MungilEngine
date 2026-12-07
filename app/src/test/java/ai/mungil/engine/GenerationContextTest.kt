@@ -116,7 +116,7 @@ class GenerationContextTest {
     }
 
     @Test
-    fun `http provider builds descriptive backend prompt and generation context json`() {
+    fun `http provider forwards image prompt and generation context json`() {
         val provider = HttpMultimediaGeneratorProvider(
             baseUrl = "https://example.invalid",
             bearerToken = "",
@@ -149,17 +149,15 @@ class GenerationContextTest {
         )
 
         val promptSent = payloadWithContext["prompt"]!!.jsonPrimitive.content
-        val rawPrompt = payloadWithContext["raw_prompt"]!!.jsonPrimitive.content
-        val ctxObj = payloadWithContext["generation_context"]!!.jsonObject
+        val ctxObj = payloadWithContext["generationContext"]!!.jsonObject
 
-        assertEquals("Cyber Ninja", rawPrompt)
-        assertTrue(promptSent.contains("Cyber Ninja"))
-        assertTrue(promptSent.contains("Cyberpunk", ignoreCase = true))
-        assertTrue(promptSent.contains("dynamic", ignoreCase = true))
-        assertEquals("dynamic_action", ctxObj["camera_perspective"]!!.jsonPrimitive.content)
-        assertEquals("cyberpunk_neon", ctxObj["art_style"]!!.jsonPrimitive.content)
-        assertEquals("stealth_assassin", ctxObj["skill_movement"]!!.jsonPrimitive.content)
-        assertEquals("stealth_stalker", ctxObj["behavioral_style"]!!.jsonPrimitive.content)
+        assertEquals("Cyber Ninja", promptSent)
+        assertEquals("dynamic_action", ctxObj["CameraPerspective"]!!.jsonPrimitive.content)
+        assertEquals("cyberpunk_neon", ctxObj["ArtStyle"]!!.jsonPrimitive.content)
+        assertEquals("stealth_assassin", ctxObj["SkillMovement"]!!.jsonPrimitive.content)
+        assertEquals("stealth_stalker", ctxObj["BehavioralStyle"]!!.jsonPrimitive.content)
+        assertEquals("tactical_cloak", ctxObj["DressStyle"]!!.jsonPrimitive.content)
+        assertEquals("hooded", ctxObj["HairStyle"]!!.jsonPrimitive.content)
 
         val plainPayload = provider.buildRequestPayload(
             MediaGenerationRequest(
@@ -169,7 +167,7 @@ class GenerationContextTest {
             )
         )
         assertEquals("Simple Potion", plainPayload["prompt"]!!.jsonPrimitive.content)
-        assertFalse("generation_context" in plainPayload)
+        assertFalse("generationContext" in plainPayload)
     }
 
     @Test
