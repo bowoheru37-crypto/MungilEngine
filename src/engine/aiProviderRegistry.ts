@@ -121,6 +121,16 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
   },
 ] as const;
 
+function isCloudflareImageConfigured(env: Record<string, string | undefined>): boolean {
+  if (!hasEnvValue(env, 'CLOUDFLARE_API_TOKEN') || !hasEnvValue(env, 'CLOUDFLARE_ACCOUNT_ID')) return false;
+  const model = env.CLOUDFLARE_IMAGE_MODEL?.trim();
+  return !model || [
+    '@cf/black-forest-labs/flux-2-dev',
+    '@cf/black-forest-labs/flux-2-klein-4b',
+    '@cf/black-forest-labs/flux-2-klein-9b',
+  ].includes(model);
+}
+
 function isComfyUiConfigured(env: Record<string, string | undefined>): boolean {
   if (!['COMFYUI_BASE_URL', 'COMFYUI_WORKFLOW_JSON', 'COMFYUI_NODE_MAP_JSON'].every((key) => hasEnvValue(env, key))) return false;
   try {
@@ -151,7 +161,7 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
     const configured = provider.id === 'local-fast-raster'
       ? true
       : provider.id === 'cloudflare-workers-ai'
-        ? provider.envKeys.every((key) => hasEnvValue(env, key))
+        ? isCloudflareImageConfigured(env)
       : provider.id === 'comfyui'
         ? isComfyUiConfigured(env)
       : provider.id === 'meta-model-api'
