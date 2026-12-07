@@ -5,6 +5,7 @@ import { isProductionApiTokenConfigured, verifyApiBearerToken } from './serverSa
 const DEFAULT_BASE_URL = 'https://mungil-game-forge.base44.app/api';
 const MAX_TITLE = 48;
 const MAX_BLUEPRINT_BYTES = 96 * 1024;
+const MAX_UPSTREAM_RESPONSE_BYTES = 12 * 1024 * 1024;
 const PROJECT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 type JsonObject = Record<string, unknown>;
@@ -105,10 +106,41 @@ function mapProjectDocumentToBase44(raw: unknown, metadata: { prompt?: unknown; 
 
 function getBaseUrl(): string {
   const configured = process.env.BASE44_API_BASE_URL?.trim() || DEFAULT_BASE_URL;
-  const url = new URL(configured);
+  let url: URL;
+  try { url = new URL(configured); } catch { throw new Error('BASE44_INVALID_BASE_URL'); }
   if (url.protocol !== 'https:' && process.env.NODE_ENV === 'production') throw new Error('BASE44_HTTPS_REQUIRED');
   if (url.username || url.password || url.search || url.hash) throw new Error('BASE44_INVALID_BASE_URL');
   return url.toString().replace(/\/$/, '');
+}
+
+export async function readBoundedResponseText(response: Response, maxBytes = MAX_UPSTREAM_RESPONSE_BYTES): Promise<string> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new RangeError('maxBytes must be a positive safe integer.');
+  const contentLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('BASE44_RESPONSE_TOO_LARGE');
+  }
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('BASE44_RESPONSE_TOO_LARGE');
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 async function callBase44(path: string, init: RequestInit = {}): Promise<{ status: number; body: unknown }> {
@@ -125,7 +157,7 @@ async function callBase44(path: string, init: RequestInit = {}): Promise<{ statu
       ...init.headers,
     },
   });
-  const text = await response.text();
+  const text = await readBoundedResponseText(response);
   let body: unknown = null;
   if (text) {
     try { body = JSON.parse(text); } catch { body = null; }
@@ -142,6 +174,10 @@ function sendFailure(res: Response, error: unknown): void {
   const code = error instanceof Error ? error.message : 'BASE44_REQUEST_FAILED';
   if (code === 'BASE44_NOT_CONFIGURED') {
     res.status(503).json({ error: 'Base44 integration is not configured.', code });
+    return;
+  }
+  if (code === 'BASE44_RESPONSE_TOO_LARGE') {
+    res.status(502).json({ error: 'Base44 response exceeded the configured size limit.', code });
     return;
   }
   if (code === 'BASE44_HTTPS_REQUIRED' || code === 'BASE44_INVALID_BASE_URL') {
@@ -210,12 +246,12 @@ export function createBase44Router(): Router {
       genre: req.body?.genre,
       difficulty: req.body?.difficulty,
     });
-    const candidate = mapped ?? validateProjectPayload(req.body);
-    if (!candidate || ('ok' in candidate && candidate.ok === false)) {
-      res.status(400).json({ error: 'Invalid GameProject payload.', code: 'INVALID_PROJECT' });
+    const validated = validateProjectPayload(mapped ?? req.body);
+    if (!validated.ok) {
+      res.status(400).json({ error: 'Invalid GameProject payload.', code: validated.code });
       return;
     }
-    const payload = 'ok' in candidate ? candidate.value : candidate;
+    const payload = validated.value;
     try {
       const result = await callBase44('/entities/GameProject', { method: 'POST', body: JSON.stringify(payload) });
       res.status(201).json(result.body);
