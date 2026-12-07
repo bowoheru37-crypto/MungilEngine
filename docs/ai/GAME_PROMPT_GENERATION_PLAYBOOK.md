@@ -19,7 +19,7 @@ A useful game prompt must define:
 - Replayability, accessibility and first playable scope.
 - Observable acceptance criteria for important mechanics.
 
-This follows the one-page GDD approach: a concise pitch, core loop, goals, controls, must-haves, art/sound and inspiration are more useful than a long unprioritized feature list. Expand into a full GDD only where the project's scope requires it.
+This follows the one-page GDD approach and the MDA framework: define the mechanics, reason about the dynamics they create, then specify the intended player experience/aesthetics. A concise pitch, core loop, goals, controls, must-haves, art/sound and inspiration are more useful than a long unprioritized feature list. Expand into a full GDD only where the project's scope requires it.
 
 ### 2. Use a staged generation and validation pipeline
 
@@ -134,6 +134,6 @@ Image generation is a separate capability. Prompt Director output is not an imag
 ### Image generation adapters
 16. ComfyUI, *Server and API Workflows*. https://docs.comfy.org/
 17. Stability AI, *Developer Platform API Reference*. https://platform.stability.ai/docs/api-reference
-18. Cloudflare Workers AI, *Image Generation*. https://developers.cloudflare.com/workers-ai/models/
+18. Cloudflare Workers AI, *Image Generation*. https://developers.cloudflare.com/workers-ai/models/\n19. Hunicke, LeBlanc & Zubek (2004), *MDA: A Formal Approach to Game Design and Game Research*. https://aaai.org/papers/ws04-04-001-mda-a-formal-approach-to-game-design-and-game-research/\n20. Togelius, Yannakakis, Stanley & Browne (2011), *Search-Based Procedural Content Generation: A Taxonomy and Survey*. https://doi.org/10.1109/TCIAIG.2011.2148116\n21. Summerville et al. (2018), *Procedural Content Generation via Machine Learning (PCGML)*. https://doi.org/10.1109/TG.2018.2846639\n22. Game Accessibility Guidelines, *Full List*. https://gameaccessibilityguidelines.com/full-list/\n23. Microsoft Game Development Kit, *Accessibility Overview*. https://learn.microsoft.com/en-us/gaming/gdk/docs/gdk-dev/game-principles/accessibility/accessibility-overview\n24. IGDA Game Accessibility SIG, *Developer Guidelines*. https://igda-gasig.org/get-involved/sig-initiatives/resources-for-game-developers/sig-guidelines/
 
 References are starting points, not blanket capability claims. Re-check each provider's current model catalogue, supported JSON Schema subset, rate limits, pricing and data-retention terms before enabling a model in production.
