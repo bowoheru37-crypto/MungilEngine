@@ -159,7 +159,9 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio')
     ? selectedAsset
     : null;
-  const selectedAssetBytes = selectedAssetPayload?.path === selectedAsset?.path && selectedAssetPayload?.updatedAt === selectedAsset?.updatedAt ? selectedAssetPayload.bytes : null;
+  const selectedAssetBytes = selectedAsset && selectedAssetPayload && selectedAssetPayload.path === selectedAsset.path && selectedAssetPayload.updatedAt === selectedAsset.updatedAt
+    ? selectedAssetPayload.bytes
+    : null;
   const selectedCount = selectedPaths.size;
   const selectedBytes = assets.reduce(
     (sum, asset) => selectedPaths.has(asset.path) ? sum + asset.size : sum,
@@ -469,7 +471,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     }
     setBusy(true);
     try {
-      const files: ZipAssetFile[] = [];
+      const files: Array<{ path: string; bytes: Uint8Array }> = [];
       for (const asset of selected) files.push({ path: asset.path, bytes: await loadWorkshopAssetBytes(asset, ephemeralAssets) });
       const archive = createZipArchive(files, exportLimit);
       triggerBlobDownload('mungil-game-assets.zip', archive.buffer as ArrayBuffer, 'application/zip');
