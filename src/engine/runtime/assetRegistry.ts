@@ -78,7 +78,8 @@ function validateAssetBatch(
   }
   const seen = new Set<string>();
   return records.map((item) => {
-    const path = normalizeAssetRegistryPath(item?.path);
+    if (!item || typeof item !== 'object') throw new Error('ASSET_REGISTRY_INVALID_RECORD');
+    const path = normalizeAssetRegistryPath(item.path);
     if (seen.has(path)) throw new Error('ASSET_REGISTRY_DUPLICATE_PATH');
     seen.add(path);
     if (
@@ -108,7 +109,8 @@ export async function listRegisteredAssets(): Promise<AssetRegistryRecord[]> {
   try {
     const tx = db.transaction(STORE_NAME, 'readonly');
     const rows = await requestResult(tx.objectStore(STORE_NAME).getAll()) as AssetRegistryRecord[];
-    return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return rows.map((row) => ({ ...row, size: row.bytes?.byteLength ?? row.size }))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   } finally {
     db.close();
   }
@@ -129,8 +131,8 @@ export async function listRegisteredAssetMetadata(): Promise<AssetRegistryMetada
           return;
         }
         const record = cursor.value as AssetRegistryRecord;
-        const { bytes: _bytes, ...metadata } = record;
-        rows.push(metadata);
+        const { bytes, ...metadata } = record;
+        rows.push({ ...metadata, size: bytes?.byteLength ?? metadata.size });
         cursor.continue();
       };
       request.onerror = () => reject(request.error ?? new Error('ASSET_REGISTRY_LIST_FAILED'));
@@ -147,8 +149,10 @@ export async function getRegisteredAssetBytes(id: string): Promise<Uint8Array | 
   try {
     const tx = db.transaction(STORE_NAME, 'readonly');
     const record = await requestResult(tx.objectStore(STORE_NAME).get(id)) as AssetRegistryRecord | undefined;
-    if (!record || !(record.bytes instanceof Uint8Array)) return null;
-    return record.bytes.slice();
+    if (!record) return null;
+    if (record.bytes instanceof Uint8Array) return record.bytes.slice();
+    if (record.bytes instanceof ArrayBuffer) return new Uint8Array(record.bytes.slice(0));
+    return null;
   } finally {
     db.close();
   }
@@ -176,8 +180,9 @@ export async function saveRegisteredAssets(
         const cursor = cursorRequest.result;
         if (cursor) {
           const row = cursor.value as AssetRegistryRecord;
-          existing.set(row.id, { size: row.size, createdAt: row.createdAt });
-          existingBytes += row.size;
+          const storedSize = row.bytes?.byteLength ?? row.size;
+          existing.set(row.id, { size: storedSize, createdAt: row.createdAt });
+          existingBytes += storedSize;
           existingCount++;
           cursor.continue();
           return;
