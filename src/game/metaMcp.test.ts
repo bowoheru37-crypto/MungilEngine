@@ -55,7 +55,7 @@ testCase('Meta MCP forwards a valid prompt and returns a locally validated resul
       ],
       technicalOptimization: ['Atlas 1024px.', '35 draw calls.', '44k triangles.', '300MB cache.', '30 FPS.'],
       productionChecklist: ['Review art.', 'Generate hero.', 'Inspect assets.', 'Test mobile.', 'Run QA.'],
-      assumptions: [], openQuestions: [],
+      assumptions: ['The first release targets Android phones and browser preview.'], openQuestions: ['Should dialogue support Indonesian only or include English localization?'],
     }),
   };
   let capturedUrl = '';
