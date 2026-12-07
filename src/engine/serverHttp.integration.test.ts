@@ -248,3 +248,43 @@ test('auto image generation never fabricates an AI result when no image model is
   assert.equal(body.code, 'IMAGE_PROVIDER_FAILED');
   assert.equal(body.requestedProvider, 'auto');
 });
+
+test('POST mutations never accept Referer alone when Origin and Bearer token are absent', async () => {
+  const refererOnlyPost = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: {
+      Referer: 'https://studio.example.com/editor',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ question: 'How does MPAK7 work?' }),
+  });
+  assert.equal(refererOnlyPost.status, 503);
+
+  const refererOnlyGeneration = await fetch(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Referer: 'https://studio.example.com/editor',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prompt: 'A tiny ember lantern guardian' }),
+  });
+  assert.equal(refererOnlyGeneration.status, 503);
+});
+
+test('image generation rejects malformed account IDs and control-char credentials before upstream calls', async () => {
+  const badAccount = await fetch(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+      'X-Mungil-Image-Provider': 'cloudflare-workers-ai',
+      'X-Mungil-Image-Key': 'cf_valid_key_123456',
+      'X-Mungil-Image-Account': '../etc/passwd',
+    },
+    body: JSON.stringify({ provider: 'cloudflare-workers-ai', prompt: 'Fox sprite' }),
+  });
+  assert.equal(badAccount.status, 400);
+  const body = await badAccount.json() as { code?: string };
+  assert.equal(body.code, 'IMAGE_ACCOUNT_ID_INVALID');
+});
+

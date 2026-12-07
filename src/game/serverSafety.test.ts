@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   boundedString,
+  BoundedUpstreamAiBudget,
   createInFlightGate,
+  hasHeaderControlChars,
   isProductionApiTokenConfigured,
+  isValidAccountIdentifier,
+  parseUpstreamHourlyCap,
+  sanitizeSafeErrorMessage,
   verifyApiBearerToken,
   MAX_GENERATION_IN_FLIGHT,
   MAX_GUIDE_IN_FLIGHT,
@@ -273,3 +278,35 @@ test('bearer token verification compares a fixed-width token buffer and rejects 
   assert.equal(verifyApiBearerToken('Basic ' + expected, expected), false);
   assert.equal(verifyApiBearerToken(null, expected), false);
 });
+
+test('BoundedUpstreamAiBudget enforces hourly ceilings and error sanitizer strips URLs and tokens', () => {
+  assert.equal(parseUpstreamHourlyCap(undefined), 120);
+  assert.equal(parseUpstreamHourlyCap('0'), 120);
+  assert.equal(parseUpstreamHourlyCap('999999'), 120);
+  assert.equal(parseUpstreamHourlyCap('45'), 45);
+  assert.throws(() => new BoundedUpstreamAiBudget(0), RangeError);
+
+  const budget = new BoundedUpstreamAiBudget(2);
+  assert.equal(budget.consume(1_000).allowed, true);
+  assert.equal(budget.consume(2_000).allowed, true);
+  const blocked = budget.consume(3_000);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSec >= 1);
+  assert.equal(budget.consume(3_602_000).allowed, true);
+
+  assert.equal(hasHeaderControlChars('clean-key-value'), false);
+  assert.equal(hasHeaderControlChars('bad\r\nkey'), true);
+  assert.equal(isValidAccountIdentifier('cf_account-1234'), true);
+  assert.equal(isValidAccountIdentifier('../bad/path'), false);
+
+  const sanitized = sanitizeSafeErrorMessage(
+    'Failed calling https://internal.example/v1/secret?key=abc with Bearer topsecret123\n\ttrace',
+    'fallback',
+    120,
+  );
+  assert.equal(sanitized.includes('https://'), false);
+  assert.equal(sanitized.includes('topsecret123'), false);
+  assert.ok(sanitized.includes('[redacted-url]'));
+  assert.ok(sanitized.includes('Bearer [redacted]'));
+});
+

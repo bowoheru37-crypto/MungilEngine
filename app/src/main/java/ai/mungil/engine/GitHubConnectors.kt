@@ -1,5 +1,6 @@
 package ai.mungil.engine
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -7,6 +8,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -89,18 +91,38 @@ object GitHubConnectors {
         val note: String
     )
 
+    private const val MAX_GITHUB_QUERY_CHARS = 128
+    private const val MAX_GITHUB_RESPONSE_BYTES = 64 * 1024
+
+    private fun readBoundedUtf8(conn: HttpURLConnection, maxBytes: Int): String {
+        val out = ByteArrayOutputStream(minOf(maxBytes, 8 * 1024))
+        val buf = ByteArray(2048)
+        var total = 0
+        conn.inputStream.use { stream ->
+            while (total < maxBytes) {
+                val read = stream.read(buf, 0, minOf(buf.size, maxBytes - total))
+                if (read <= 0) break
+                out.write(buf, 0, read)
+                total += read
+            }
+        }
+        return out.toByteArray().toString(Charsets.UTF_8)
+    }
+
     suspend fun searchGitHubReposWithFallback(
         query: String,
         category: GitHubRepoCategory = GitHubRepoCategory.ALL
     ): GitHubSearchResponse = withContext(Dispatchers.IO) {
         val localMatches = filterCuratedGitHubPlugins(query, category)
-        val cleanQuery = query.trim().ifEmpty { "lightweight game engine raycaster" }
+        val cleanQuery = query.trim().take(MAX_GITHUB_QUERY_CHARS).ifEmpty { "lightweight game engine raycaster" }
+        var conn: HttpURLConnection? = null
         try {
             val encoded = URLEncoder.encode("$cleanQuery in:name,description", "UTF-8")
             val url = URL("https://api.github.com/search/repositories?q=$encoded&sort=stars&order=desc&per_page=6")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 2800
                 readTimeout = 2800
+                instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "MungilEngine-Android")
             }
@@ -111,15 +133,16 @@ object GitHubConnectors {
                     "GitHub API returned ${conn.responseCode} — using curated offline patterns."
                 )
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val body = readBoundedUtf8(conn, MAX_GITHUB_RESPONSE_BYTES)
             val root = Json.parseToJsonElement(body).jsonObject
             val items = root["items"]?.jsonArray ?: emptyList()
             val liveItems = items.mapNotNull { el ->
                 val obj = el.jsonObject
                 val id = obj["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
-                val fullName = obj["full_name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                val htmlUrl = obj["html_url"]?.jsonPrimitive?.content ?: ""
-                val stars = obj["stargazers_count"]?.jsonPrimitive?.intOrNull ?: 0
+                val fullName = (obj["full_name"]?.jsonPrimitive?.content ?: return@mapNotNull null).take(120)
+                val rawUrl = obj["html_url"]?.jsonPrimitive?.content ?: ""
+                val htmlUrl = if (rawUrl.startsWith("https://github.com/") && rawUrl.length <= 256) rawUrl else ""
+                val stars = (obj["stargazers_count"]?.jsonPrimitive?.intOrNull ?: 0).coerceAtLeast(0)
                 val desc = (obj["description"]?.jsonPrimitive?.content ?: "Lightweight game repository pattern.").take(120)
                 val lower = "$fullName $desc".lowercase()
                 val cat = when {
@@ -153,12 +176,16 @@ object GitHubConnectors {
                 mode = if (liveItems.isNotEmpty()) "live-github" else "curated-offline",
                 note = if (liveItems.isNotEmpty()) "Synced ${liveItems.size} live GitHub repos + curated patterns." else "Loaded curated offline patterns."
             )
-        } catch (_: Throwable) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             GitHubSearchResponse(
                 localMatches,
                 "curated-offline",
                 "Offline / timeout fallback — loaded curated cleanroom GitHub patterns."
             )
+        } finally {
+            conn?.disconnect()
         }
     }
 }

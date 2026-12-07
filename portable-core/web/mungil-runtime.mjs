@@ -1,158 +1,197 @@
 /**
- * Allocation-bounded JavaScript facade for the MUNGIL WASM core.
- * Pass an initialized Emscripten module instance. This file has no DOM dependency.
+ * Mungil Portable Core — Narrow WebAssembly JavaScript Facade (ABI v1 / MNG1 v2)
+ * Wraps Emscripten exports from `portable-core/src/wasm_bridge.c` using bounded
+ * reusable scratch/save buffers and idempotent deterministic disposal.
  */
+
+export const MUNGIL_WASM_ABI_VERSION = 1;
+
 export const MUNGIL_STATUS = Object.freeze({
   OK: 0,
+  ERR_ARGUMENT: 1,
   ARGUMENT: 1,
-  CAPACITY: 2,
-  NOT_FOUND: 3,
-  BUFFER_TOO_SMALL: 4,
+  ERR_RANGE: 2,
+  RANGE: 2,
+  ERR_CAPACITY: 3,
+  CAPACITY: 3,
+  ERR_NOT_FOUND: 4,
+  NOT_FOUND: 4,
+  ERR_FORMAT: 5,
   FORMAT: 5,
-  CHECKSUM: 6,
-  RANGE: 7
+  ERR_BUFFER_TOO_SMALL: 6,
+  BUFFER_TOO_SMALL: 6,
+  ERR_CHECKSUM: 7,
+  CHECKSUM: 7,
 });
 
-function toI32(value, label) {
-  if (!Number.isInteger(value) || value < -2147483648 || value > 2147483647) {
-    throw new RangeError(label + " must be a signed 32-bit integer");
+function assertInt32(value, name) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < -0x80000000 || value > 0x7fffffff) {
+    throw new RangeError(`${name} must be a 32-bit signed integer.`);
   }
-  return value;
-}
-
-function toHandle(value) {
-  if (!Number.isInteger(value) || value < 1 || value > 0xffffffff) {
-    throw new RangeError("Entity handle must be a non-zero unsigned 32-bit integer");
-  }
-  return value;
 }
 
 export class MungilWasmRuntime {
   constructor(module) {
-    const required = [
-      "_mungil_wasm_abi_version", "_mungil_wasm_save_max_size",
-      "_mungil_wasm_world_create", "_mungil_wasm_world_destroy",
-      "_mungil_wasm_world_spawn", "_mungil_wasm_world_destroy_entity",
-      "_mungil_wasm_world_set_velocity", "_mungil_wasm_world_step",
-      "_mungil_wasm_world_read", "_mungil_wasm_world_serialize",
-      "_mungil_wasm_world_deserialize", "_malloc", "_free"
+    if (!module || typeof module !== 'object') {
+      throw new TypeError('Emscripten module instance is required.');
+    }
+    const requiredFns = [
+      '_malloc',
+      '_free',
+      '_mungil_wasm_abi_version',
+      '_mungil_wasm_save_max_size',
+      '_mungil_wasm_world_create',
+      '_mungil_wasm_world_destroy',
+      '_mungil_wasm_world_spawn',
+      '_mungil_wasm_world_destroy_entity',
+      '_mungil_wasm_world_set_velocity',
+      '_mungil_wasm_world_step',
+      '_mungil_wasm_world_read',
+      '_mungil_wasm_world_serialize',
+      '_mungil_wasm_world_deserialize',
     ];
-    if (!module || required.some(name => typeof module[name] !== "function") ||
-        !(module.HEAP32 instanceof Int32Array) ||
-        !(module.HEAPU32 instanceof Uint32Array) ||
-        !(module.HEAPU8 instanceof Uint8Array)) {
-      throw new TypeError("A compatible MUNGIL WASM module is required");
+    for (const fn of requiredFns) {
+      if (typeof module[fn] !== 'function') {
+        throw new TypeError(`Missing required WASM export: ${fn}`);
+      }
     }
-    if (module._mungil_wasm_abi_version() !== 1) {
-      throw new Error("Unsupported MUNGIL WASM ABI version");
+    if (!(module.HEAPU8 instanceof Uint8Array)) {
+      throw new TypeError('Missing required WASM export: HEAPU8');
     }
-    this.module = module;
-    this.world = module._mungil_wasm_world_create();
-    if (!this.world) throw new Error("Unable to allocate MUNGIL world");
-    this.scratch = module._malloc(16);
-    if (!this.scratch) {
-      module._mungil_wasm_world_destroy(this.world);
-      this.world = 0;
-      throw new Error("Unable to allocate WASM read buffer");
+
+    const abi = module._mungil_wasm_abi_version() >>> 0;
+    if (abi !== MUNGIL_WASM_ABI_VERSION) {
+      throw new Error(`Unsupported Mungil WASM ABI version: ${abi}`);
     }
-    this.saveCapacity = module._mungil_wasm_save_max_size();
-    this.saveBuffer = module._malloc(this.saveCapacity);
-    if (!this.saveCapacity || !this.saveBuffer) {
-      if (this.saveBuffer) module._free(this.saveBuffer);
-      module._free(this.scratch);
-      module._mungil_wasm_world_destroy(this.world);
-      this.saveBuffer = 0;
-      this.scratch = 0;
-      this.world = 0;
-      throw new Error("Unable to allocate bounded WASM save buffer");
+
+    const maxSaveBytes = module._mungil_wasm_save_max_size() >>> 0;
+    if (maxSaveBytes < 20 || maxSaveBytes > 1024 * 1024) {
+      throw new RangeError(`Invalid WASM save buffer ceiling: ${maxSaveBytes}`);
     }
+
+    this.mod = module;
     this.disposed = false;
+    this.worldPtr = 0;
+    this.scratchPtr = 0;
+    this.savePtr = 0;
+    this.saveCap = maxSaveBytes;
+
+    try {
+      this.worldPtr = module._mungil_wasm_world_create() >>> 0;
+      if (!this.worldPtr) {
+        throw new Error('Failed to allocate MungilWorld inside WASM heap.');
+      }
+      this.scratchPtr = module._malloc(24) >>> 0;
+      if (!this.scratchPtr) {
+        throw new Error('Failed to allocate scratch buffer inside WASM heap.');
+      }
+      this.savePtr = module._malloc(this.saveCap) >>> 0;
+      if (!this.savePtr) {
+        throw new Error('Failed to allocate save buffer inside WASM heap.');
+      }
+    } catch (err) {
+      this.dispose();
+      throw err;
+    }
   }
 
-  assertActive() {
-    if (this.disposed) throw new Error("MUNGIL runtime has been disposed");
+  _ensureActive() {
+    if (this.disposed || !this.worldPtr) {
+      throw new Error('MungilWasmRuntime has already been disposed.');
+    }
+  }
+
+  _dataView() {
+    const heap = this.mod.HEAPU8;
+    return new DataView(heap.buffer, heap.byteOffset, heap.byteLength);
   }
 
   spawn(x, y) {
-    this.assertActive();
-    x = toI32(x, "x");
-    y = toI32(y, "y");
-    const m = this.module;
-    const status = m._mungil_wasm_world_spawn(this.world, x, y, this.scratch);
-    if (status !== 0) return { status, handle: 0 };
-    return { status: 0, handle: m.HEAPU32[this.scratch >>> 2] };
+    this._ensureActive();
+    assertInt32(x, 'x');
+    assertInt32(y, 'y');
+    const status = this.mod._mungil_wasm_world_spawn(this.worldPtr, x, y, this.scratchPtr);
+    const handle = status === MUNGIL_STATUS.OK ? this._dataView().getUint32(this.scratchPtr, true) : 0;
+    return { status, handle };
   }
 
-  destroy(handle) {
-    this.assertActive();
-    return this.module._mungil_wasm_world_destroy_entity(this.world, toHandle(handle));
+  destroyEntity(handle) {
+    this._ensureActive();
+    return this.mod._mungil_wasm_world_destroy_entity(this.worldPtr, handle >>> 0);
   }
 
   setVelocity(handle, vx, vy) {
-    this.assertActive();
-    handle = toHandle(handle);
-    vx = toI32(vx, "vx");
-    vy = toI32(vy, "vy");
-    return this.module._mungil_wasm_world_set_velocity(this.world, handle, vx, vy);
+    this._ensureActive();
+    assertInt32(vx, 'vx');
+    assertInt32(vy, 'vy');
+    return this.mod._mungil_wasm_world_set_velocity(this.worldPtr, handle >>> 0, vx, vy);
   }
 
   step() {
-    this.assertActive();
-    return this.module._mungil_wasm_world_step(this.world);
+    this._ensureActive();
+    return this.mod._mungil_wasm_world_step(this.worldPtr);
   }
 
   read(handle) {
-    this.assertActive();
-    const m = this.module;
-    const p = this.scratch;
-    const status = m._mungil_wasm_world_read(
-      this.world, toHandle(handle), p, p + 4, p + 8, p + 12
-    );
-    if (status !== 0) return { status, entity: null };
-    const i = p >>> 2;
+    this._ensureActive();
+    const p = this.scratchPtr;
+    const status = this.mod._mungil_wasm_world_read(this.worldPtr, handle >>> 0, p, p + 4, p + 8, p + 12);
+    if (status !== MUNGIL_STATUS.OK) {
+      return { status, entity: null };
+    }
+    const dv = this._dataView();
     return {
-      status: 0,
-      entity: { x: m.HEAP32[i], y: m.HEAP32[i + 1],
-        vx: m.HEAP32[i + 2], vy: m.HEAP32[i + 3] }
+      status,
+      entity: {
+        x: dv.getInt32(p, true),
+        y: dv.getInt32(p + 4, true),
+        vx: dv.getInt32(p + 8, true),
+        vy: dv.getInt32(p + 12, true),
+      },
     };
   }
 
   serialize() {
-    this.assertActive();
-    const m = this.module;
-    const sizePointer = this.scratch;
-    const status = m._mungil_wasm_world_serialize(
-      this.world, this.saveBuffer, this.saveCapacity, sizePointer
-    );
-    if (status !== 0) return { status, data: null };
-    const size = m.HEAPU32[sizePointer >>> 2];
-    if (size > this.saveCapacity) {
-      throw new Error("WASM core returned an invalid save size");
+    this._ensureActive();
+    const outLenPtr = this.scratchPtr;
+    const status = this.mod._mungil_wasm_world_serialize(this.worldPtr, this.savePtr, this.saveCap, outLenPtr);
+    if (status !== MUNGIL_STATUS.OK) {
+      return { status, data: null };
     }
-    return { status: 0, data: m.HEAPU8.slice(this.saveBuffer, this.saveBuffer + size) };
+    const written = this._dataView().getUint32(outLenPtr, true);
+    if (written > this.saveCap) {
+      return { status: MUNGIL_STATUS.BUFFER_TOO_SMALL, data: null };
+    }
+    const data = this.mod.HEAPU8.slice(this.savePtr, this.savePtr + written);
+    return { status, data };
   }
 
-  deserialize(data) {
-    this.assertActive();
-    if (!(data instanceof Uint8Array)) {
-      throw new TypeError("Save data must be a Uint8Array");
+  deserialize(bytes) {
+    this._ensureActive();
+    if (!(bytes instanceof Uint8Array)) {
+      return MUNGIL_STATUS.ERR_ARGUMENT;
     }
-    if (data.byteLength < 20) return MUNGIL_STATUS.FORMAT;
-    if (data.byteLength > this.saveCapacity) return MUNGIL_STATUS.RANGE;
-    const m = this.module;
-    m.HEAPU8.set(data, this.saveBuffer);
-    return m._mungil_wasm_world_deserialize(this.world, this.saveBuffer, data.byteLength);
+    if (bytes.byteLength > this.saveCap) {
+      return MUNGIL_STATUS.ERR_BUFFER_TOO_SMALL;
+    }
+    this.mod.HEAPU8.set(bytes, this.savePtr);
+    return this.mod._mungil_wasm_world_deserialize(this.worldPtr, this.savePtr, bytes.byteLength);
   }
 
   dispose() {
     if (this.disposed) return;
-    const m = this.module;
-    m._free(this.saveBuffer);
-    m._free(this.scratch);
-    m._mungil_wasm_world_destroy(this.world);
-    this.saveBuffer = 0;
-    this.scratch = 0;
-    this.world = 0;
     this.disposed = true;
+    if (this.savePtr) {
+      this.mod._free(this.savePtr);
+      this.savePtr = 0;
+    }
+    if (this.scratchPtr) {
+      this.mod._free(this.scratchPtr);
+      this.scratchPtr = 0;
+    }
+    if (this.worldPtr) {
+      this.mod._mungil_wasm_world_destroy(this.worldPtr);
+      this.worldPtr = 0;
+    }
   }
 }

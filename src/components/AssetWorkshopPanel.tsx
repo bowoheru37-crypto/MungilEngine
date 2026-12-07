@@ -115,6 +115,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [assetBytesLoading, setAssetBytesLoading] = useState(false);
   const [registryLoading, setRegistryLoading] = useState(false);
   const [registryCount, setRegistryCount] = useState(0);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   useEffect(() => {
     if (!active) return;
@@ -488,9 +489,9 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     const selected = assets.filter((asset) => selectedPaths.has(asset.path));
     if (selected.length === 0) {
       setError('Pilih minimal satu aset untuk dihapus.');
+      setConfirmDeleteOpen(false);
       return;
     }
-    if (typeof window !== 'undefined' && !window.confirm('Hapus ' + selected.length + ' aset terpilih dari penyimpanan perangkat?')) return;
 
     setError('');
     setBusy(true);
@@ -510,6 +511,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         setRegistryCount((count) => Math.max(0, count - persistedIds.length));
       }
       setNotice(selected.length + ' aset dihapus dari penyimpanan perangkat.');
+      setConfirmDeleteOpen(false);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'ASSET_DELETE_FAILED';
       setError('Penghapusan gagal: ' + message.slice(0, 160));
@@ -578,10 +580,18 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
               <div className="flex items-center gap-2 text-sm font-bold"><FolderOpen className="h-4 w-4 text-amber-300" /> File aset</div>
               <div className="flex flex-wrap gap-2">
                 <button className={secondaryButton} type="button" disabled={!assets.length} onClick={() => setSelectedPaths(new Set(assets.map((asset) => asset.path)))}>Pilih semua</button>
-                <button className={secondaryButton} type="button" disabled={!assets.length || busy} onClick={() => setSelectedPaths(new Set())}>Hapus pilihan</button>
-                <button className={baseButton + ' border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'} type="button" disabled={selectedCount === 0 || busy} onClick={() => { void removeSelected(); }}>
-                  <Trash2 className="h-4 w-4" /> Hapus tersimpan
-                </button>
+                <button className={secondaryButton} type="button" disabled={!assets.length || busy} onClick={() => { setSelectedPaths(new Set()); setConfirmDeleteOpen(false); }}>Hapus pilihan</button>
+                {confirmDeleteOpen && selectedCount > 0 ? (
+                  <div className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1">
+                    <span className="text-xs font-medium text-rose-200">Hapus {selectedCount} aset?</span>
+                    <button className="rounded bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-500" type="button" disabled={busy} onClick={() => { void removeSelected(); }}>Ya, Hapus</button>
+                    <button className="rounded border border-slate-600 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800" type="button" disabled={busy} onClick={() => setConfirmDeleteOpen(false)}>Batal</button>
+                  </div>
+                ) : (
+                  <button className={baseButton + ' border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'} type="button" disabled={selectedCount === 0 || busy} onClick={() => setConfirmDeleteOpen(true)}>
+                    <Trash2 className="h-4 w-4" /> Hapus tersimpan
+                  </button>
+                )}
                 <button className={baseButton + ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'} type="button" disabled={selectedCount === 0 || busy} onClick={() => { void downloadSelected(); }}>
                   <Download className="h-4 w-4" /> Download ZIP
                 </button>

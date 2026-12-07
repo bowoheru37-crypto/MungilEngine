@@ -22,6 +22,8 @@ data class BytecodeVmResult(
     val log: List<String>
 )
 
+data class BytecodeValidation(val valid: Boolean, val errors: List<String>)
+
 data class SeedWorldTile(val x: Int, val y: Int, val kind: String)
 data class SeedWorldResult(val seed: Int, val biome: String, val difficulty: Int, val tiles: List<SeedWorldTile>)
 
@@ -34,19 +36,37 @@ data class RlePackResult(
 )
 
 object BytecodeVm {
+    const val MAX_SOURCE_CHARS = 65_536
+    const val MAX_PROGRAM_WORDS = 8_192
+    const val MAX_VM_STEPS = 4_096
+    const val MAX_RLE_UNPACKED_BYTES = 16 * 1024 * 1024
+    const val MAX_RLE_PACKED_BYTES = 5 + (MAX_RLE_UNPACKED_BYTES * 2)
+
+    private val VALID_OPCODES = setOf(
+        BytecodeOpcodes.NOP, BytecodeOpcodes.SET, BytecodeOpcodes.ADD,
+        BytecodeOpcodes.SUB, BytecodeOpcodes.SAY, BytecodeOpcodes.SPAWN,
+        BytecodeOpcodes.END
+    )
+    private const val MAX_LOG_ENTRIES = 256
+
     fun compileBytecode(source: String): CompiledBytecode {
-        val lines = source.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("//") }
+        if (source.length > MAX_SOURCE_CHARS) {
+            return CompiledBytecode(intArrayOf(), listOf("Source exceeds the configured size limit."))
+        }
+        val lines = source.lines().mapIndexedNotNull { index, raw ->
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) null
+            else (index + 1) to line
+        }
+        if (lines.size > MAX_PROGRAM_WORDS) {
+            return CompiledBytecode(intArrayOf(), listOf("Program exceeds the instruction limit."))
+        }
         val words = ArrayList<Int>(lines.size)
         val errors = ArrayList<String>()
 
-        for ((idx, line) in lines.withIndex()) {
+        for ((lineNumber, line) in lines) {
             val parts = line.split(Regex("\\s+"))
             val opName = parts[0].uppercase()
-            val arg = parts.getOrNull(1)?.toIntOrNull() ?: 0
-            if (arg < 0 || arg > 0x0FFF) {
-                errors.add("Line ${idx + 1}: operand $arg out of 12-bit range (0..4095)")
-                continue
-            }
             val opCode = when (opName) {
                 "NOP" -> BytecodeOpcodes.NOP
                 "SET" -> BytecodeOpcodes.SET
@@ -56,23 +76,73 @@ object BytecodeVm {
                 "SPAWN" -> BytecodeOpcodes.SPAWN
                 "END", "HALT" -> BytecodeOpcodes.END
                 else -> {
-                    errors.add("Line ${idx + 1}: unknown opcode $opName")
+                    errors.add("Line $lineNumber: unknown opcode $opName")
                     continue
                 }
             }
+
+            val requiresOperand = when (opCode) {
+                BytecodeOpcodes.SET, BytecodeOpcodes.ADD, BytecodeOpcodes.SUB,
+                BytecodeOpcodes.SAY, BytecodeOpcodes.SPAWN -> true
+                else -> false
+            }
+            if (requiresOperand && parts.size != 2) {
+                errors.add("Line $lineNumber: $opName requires exactly one integer operand.")
+                continue
+            }
+            if (!requiresOperand && parts.size != 1) {
+                errors.add("Line $lineNumber: $opName does not accept an operand.")
+                continue
+            }
+
+            val arg = if (requiresOperand) parts[1].toIntOrNull() else 0
+            if (arg == null) {
+                errors.add("Line $lineNumber: operand must be an integer.")
+                continue
+            }
+            if (arg !in 0..0x0FFF) {
+                errors.add("Line $lineNumber: operand $arg out of 12-bit range (0..4095)")
+                continue
+            }
             words.add(((opCode and 0xF) shl 12) or (arg and 0x0FFF))
         }
-        return CompiledBytecode(words.toIntArray(), errors)
+        return CompiledBytecode(if (errors.isEmpty()) words.toIntArray() else intArrayOf(), errors)
+    }
+
+    fun verifyBytecode(instructions: IntArray): BytecodeValidation {
+        if (instructions.size > MAX_PROGRAM_WORDS) {
+            return BytecodeValidation(false, listOf("Program exceeds the instruction limit."))
+        }
+        val errors = ArrayList<String>()
+        for (index in instructions.indices) {
+            val word = instructions[index]
+            if (word !in 0..0xFFFF) {
+                errors.add("Instruction $index is outside the 16-bit word range.")
+                continue
+            }
+            val opcode = (word ushr 12) and 0xF
+            if (opcode !in VALID_OPCODES) {
+                errors.add("Instruction $index uses unknown opcode $opcode.")
+            } else if ((opcode == BytecodeOpcodes.NOP || opcode == BytecodeOpcodes.END) && (word and 0x0FFF) != 0) {
+                errors.add("Instruction $index has non-zero reserved operand bits.")
+            }
+        }
+        return BytecodeValidation(errors.isEmpty(), errors)
     }
 
     fun runBytecodeVm(instructions: IntArray, maxSteps: Int = 256): BytecodeVmResult {
         val regs = IntArray(16)
         val log = ArrayList<String>()
+        val validation = verifyBytecode(instructions)
+        if (!validation.valid) {
+            return BytecodeVmResult(true, 0, regs, validation.errors.take(MAX_LOG_ENTRIES))
+        }
+        val stepLimit = maxSteps.coerceIn(0, MAX_VM_STEPS)
         var pc = 0
         var steps = 0
         var halted = false
 
-        while (pc < instructions.size && steps < maxSteps) {
+        while (pc < instructions.size && steps < stepLimit) {
             val word = instructions[pc++]
             val op = (word ushr 12) and 0xF
             val arg = word and 0x0FFF
@@ -84,11 +154,11 @@ object BytecodeVm {
                 BytecodeOpcodes.SUB -> regs[0] -= arg
                 BytecodeOpcodes.SAY -> {
                     regs[1] = arg
-                    log.add("SAY #$arg (R0=${regs[0]})")
+                    if (log.size < MAX_LOG_ENTRIES) log.add("SAY #$arg (R0=${regs[0]})")
                 }
                 BytecodeOpcodes.SPAWN -> {
                     regs[2] += arg
-                    log.add("SPAWN entity x$arg (total R2=${regs[2]})")
+                    if (log.size < MAX_LOG_ENTRIES) log.add("SPAWN entity x$arg (total R2=${regs[2]})")
                 }
                 BytecodeOpcodes.END -> {
                     halted = true
@@ -137,10 +207,35 @@ object BytecodeVm {
         return hash.toString(16).padStart(8, '0')
     }
 
+    private fun utf8LengthWithinLimit(value: String, limit: Int): Boolean {
+        var bytes = 0
+        var index = 0
+        while (index < value.length) {
+            val codePoint = Character.codePointAt(value, index)
+            val additional = when {
+                codePoint <= 0x7F -> 1
+                codePoint <= 0x7FF -> 2
+                codePoint in 0xD800..0xDFFF -> 3
+                codePoint <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (bytes > limit - additional) return false
+            bytes += additional
+            index += Character.charCount(codePoint)
+        }
+        return true
+    }
+
     fun packRleBytes(input: String): RlePackResult {
+        require(utf8LengthWithinLimit(input, MAX_RLE_UNPACKED_BYTES)) {
+            "Input exceeds the configured RLE size limit."
+        }
         val raw = input.encodeToByteArray()
-        val out = ArrayList<Byte>(raw.size + 16)
-        "MPAK7".encodeToByteArray().forEach { out.add(it) }
+        require(raw.size <= MAX_RLE_UNPACKED_BYTES) {
+            "Encoded input exceeds the configured RLE size limit."
+        }
+        val out = java.io.ByteArrayOutputStream(minOf(raw.size + 5, 64 * 1024))
+        out.write("MPAK7".encodeToByteArray())
         var i = 0
         while (i < raw.size) {
             val b = raw[i]
@@ -148,8 +243,8 @@ object BytecodeVm {
             while (i + run < raw.size && raw[i + run] == b && run < 255) {
                 run++
             }
-            out.add(run.toByte())
-            out.add(b)
+            out.write(run)
+            out.write(b.toInt() and 0xFF)
             i += run
         }
         val packed = out.toByteArray()
@@ -158,18 +253,31 @@ object BytecodeVm {
     }
 
     fun unpackRleBytes(packed: ByteArray): String {
-        if (packed.size < 5) return ""
-        val magic = String(packed.copyOfRange(0, 5), Charsets.UTF_8)
-        if (magic != "MPAK7") return ""
-        val out = ArrayList<Byte>(packed.size * 2)
+        if (
+            packed.size < 5 ||
+            packed.size > MAX_RLE_PACKED_BYTES ||
+            (packed.size - 5) % 2 != 0
+        ) return ""
+        if (!packed.copyOfRange(0, 5).contentEquals("MPAK7".encodeToByteArray())) return ""
+        val initialCapacity = minOf(MAX_RLE_UNPACKED_BYTES.toLong(), (packed.size - 5L) * 2L).toInt()
+        val out = java.io.ByteArrayOutputStream(initialCapacity)
         var i = 5
-        while (i + 1 < packed.size) {
+        while (i < packed.size) {
             val count = packed[i].toInt() and 0xFF
+            if (count == 0 || out.size().toLong() + count > MAX_RLE_UNPACKED_BYTES) return ""
             val value = packed[i + 1]
-            repeat(count) { out.add(value) }
+            repeat(count) { out.write(value.toInt()) }
             i += 2
         }
-        return out.toByteArray().toString(Charsets.UTF_8)
+        return try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(out.toByteArray()))
+                .toString()
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            ""
+        }
     }
 }
 

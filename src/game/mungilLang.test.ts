@@ -201,3 +201,154 @@ test('frozen legacy 16-bit bytecode and MBIN2 assembly fixtures remain backward-
   assert.equal(vm.halted, true);
   assert.deepEqual(vm.memoryNonZero, [{ slot: 3, value: 12 }]);
 });
+
+test('compileMungilToWat + WABT + WebAssembly runtime achieves bit-for-bit parity with Typed IR oracle including orbit_test, runtime comparisons, and clamp', async () => {
+  const { default: wabtFactory } = await import('wabt');
+  const {
+    compileMungilToWat,
+    executeMungilWasmBytes,
+  } = await import('../engine/mungilLang');
+  const wabt = await wabtFactory();
+
+  const assembleAndRunWat = async (watSource: string, maxSteps = 512) => {
+    const parsed = wabt.parseWat('mungil-test.wat', watSource);
+    try {
+      parsed.resolveNames();
+      parsed.validate();
+      const bin = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+      const bytes = new Uint8Array(bin.buffer.byteLength);
+      bytes.set(bin.buffer);
+      assert.equal(WebAssembly.validate(bytes.buffer), true);
+      return await executeMungilWasmBytes(bytes, { maxSteps });
+    } finally {
+      parsed.destroy();
+    }
+  };
+
+  // 1) Full orbit_test differential parity across Typed IR (optimized & unoptimized) and WASM
+  const orbitSrc = `
+    module mungil.orbit_wat
+    capability emit, spawn3d, roty, mem
+
+    const RADIUS_Q8: q8 = 32
+    const ALTITUDE: i32 = 12
+
+    fn calc_offset(angle: i32) -> i32 {
+      let s: q8 = sinq(angle)
+      let scaled: q8 = s *q RADIUS_Q8
+      return from_q8(scaled)
+    }
+
+    fn main() -> i32 {
+      let angle: i32 = 16
+      let yaw: i32 = roty(angle)
+      let pos_x: i32 = calc_offset(angle)
+      let pos_z: i32 = calc_offset(angle + 48)
+      let acc: i32 = from_q8(to_q8(pos_x))
+      let iter: i32 = 4
+      while iter > 0 {
+        acc = acc + 5
+        iter = iter - 1
+      }
+      mem_store(0, acc)
+      let loaded: i32 = mem_load(0)
+      spawn3d(loaded, ALTITUDE, pos_z)
+      emit(loaded)
+      emit(yaw)
+      return loaded
+    }
+  `;
+
+  const compiledWat = compileMungilToWat(orbitSrc, { optimize: true });
+  assert.equal(compiledWat.ok, true);
+  assert.ok(compiledWat.ir);
+  const wasmRes = await assembleAndRunWat(compiledWat.watSource, 512);
+  const irOracle = evaluateTypedIr(compiledWat.ir, { maxSteps: 512 });
+
+  assert.equal(wasmRes.halted, true);
+  assert.equal(wasmRes.trap, 'OK');
+  assert.equal(wasmRes.steps, irOracle.steps);
+  assert.equal(wasmRes.returnValue, irOracle.returnValue);
+  assert.equal(wasmRes.yawDeg, irOracle.yawDeg);
+  assert.deepEqual(wasmRes.memoryNonZero, irOracle.memoryNonZero);
+  assert.deepEqual(wasmRes.spawned3d, irOracle.spawned3d);
+  assert.deepEqual(wasmRes.log, irOracle.log);
+
+  // 2) Runtime operators beyond legacy MBIN2 (<, <=, >, >=, *, min, max, clamp, unary -, !, &&, ||)
+  const fullOpsSrc = `
+    module mungil.full_ops
+    capability emit, mem
+
+    fn mix_score(a: i32, b: i32) -> i32 {
+      let prod: i32 = a * b
+      let lo: i32 = min(a, b)
+      let hi: i32 = max(a, b)
+      let c: i32 = clamp(prod, hi, lo)
+      if c >= 10 && !(a < 0) || b == -99 {
+        return -c + 100
+      } else {
+        return c - 5
+      }
+    }
+
+    fn main() -> i32 {
+      let i: i32 = -1
+      let sum: i32 = 0
+      while i <= 4 {
+        let v: i32 = mix_score(i, 3)
+        sum = sum + v
+        i = i + 1
+      }
+      let s_neg: q8 = sinq(-16)
+      mem_store(7, from_q8(s_neg *q to_q8(4)))
+      emit(sum)
+      return sum
+    }
+  `;
+
+  const fullOpt = compileMungilToWat(fullOpsSrc, { optimize: true });
+  const fullUnopt = compileMungilToWat(fullOpsSrc, { optimize: false });
+  assert.equal(fullOpt.ok, true);
+  assert.equal(fullUnopt.ok, true);
+  const wasmFullOpt = await assembleAndRunWat(fullOpt.watSource, 1024);
+  const wasmFullUnopt = await assembleAndRunWat(fullUnopt.watSource, 1024);
+  const irFullOracle = evaluateTypedIr(fullOpt.ir!, { maxSteps: 1024 });
+
+  assert.equal(wasmFullOpt.halted, true);
+  assert.equal(wasmFullOpt.steps, irFullOracle.steps);
+  assert.equal(wasmFullOpt.returnValue, irFullOracle.returnValue);
+  assert.equal(wasmFullUnopt.returnValue, irFullOracle.returnValue);
+  assert.deepEqual(wasmFullOpt.memoryNonZero, irFullOracle.memoryNonZero);
+  assert.deepEqual(wasmFullOpt.memoryNonZero, wasmFullUnopt.memoryNonZero);
+  assert.deepEqual(wasmFullOpt.log, irFullOracle.log);
+
+  // 3) Deterministic gas trap on infinite loop without hanging
+  const infSrc = `
+    module mungil.gas_guard
+    capability mem
+    fn main() -> i32 {
+      let n: i32 = 0
+      while true {
+        n = n + 1
+        mem_store(1, n)
+      }
+      return n
+    }
+  `;
+  const infWat = compileMungilToWat(infSrc, { optimize: true });
+  assert.equal(infWat.ok, true);
+  const infWasmRes = await assembleAndRunWat(infWat.watSource, 64);
+  const infIrRes = evaluateTypedIr(infWat.ir!, { maxSteps: 64 });
+  assert.equal(infWasmRes.halted, false);
+  assert.equal(infWasmRes.trap, 'GAS_LIMIT');
+  assert.equal(infWasmRes.steps, 64);
+  assert.equal(infWasmRes.steps, infIrRes.steps);
+  assert.deepEqual(infWasmRes.memoryNonZero, infIrRes.memoryNonZero);
+
+  // 4) Policy capability rejection on WAT target
+  const denied = compileMungilToWat(orbitSrc, { allowedCapabilities: ['emit'] });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.watSource, '');
+  assert.ok(denied.diagnostics.some((d) => d.code === 'MGL042'));
+});
+

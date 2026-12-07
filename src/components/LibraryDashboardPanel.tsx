@@ -68,6 +68,7 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
   const [projects, setProjects] = useState<ProjectEntry[]>(readProjectIndex);
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const filteredProjects = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -107,12 +108,11 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
   };
 
   const deleteProject = (entry: ProjectEntry) => {
-    if (typeof window !== 'undefined' && !window.confirm('Delete "' + entry.title + '" from this device?')) return;
-
     const next = projects.filter((item) => item.projectId !== entry.projectId);
     const savedIndex = safeJsonStorageWrite(PROJECT_INDEX_KEY, next);
     if (!savedIndex.ok) {
       setNotice('Project could not be removed from the library index. No project data was deleted.');
+      setConfirmDeleteId(null);
       return;
     }
 
@@ -123,6 +123,7 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
       documentRemoved = false;
     }
     setProjects(next);
+    setConfirmDeleteId(null);
     setNotice(documentRemoved
       ? 'Project "' + entry.title + '" was removed from this device.'
       : 'Project was removed from the library index, but local document cleanup failed.');
@@ -201,10 +202,23 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
                         </span>
                         <span className="text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-blue-300">›</span>
                       </button>
-                      <button type="button" onClick={() => deleteProject(entry)} aria-label={'Delete ' + entry.title} title="Delete project"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {confirmDeleteId === entry.projectId ? (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button type="button" onClick={() => deleteProject(entry)}
+                            className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
+                            Confirm
+                          </button>
+                          <button type="button" onClick={() => setConfirmDeleteId(null)}
+                            className="rounded-lg border border-slate-600 px-2 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800">
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmDeleteId(entry.projectId)} aria-label={'Delete ' + entry.title} title="Delete project"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -236,10 +250,23 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
                         <span className="mt-1 block text-[11px] text-slate-500">{formatDate(entry.updatedAt)}</span>
                       </span>
                     </button>
-                    <button type="button" onClick={() => deleteProject(entry)} aria-label={'Delete ' + entry.title} title="Delete project"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {confirmDeleteId === entry.projectId ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button type="button" onClick={() => deleteProject(entry)}
+                          className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
+                          Confirm
+                        </button>
+                        <button type="button" onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-lg border border-slate-600 px-2 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800">
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button type="button" onClick={() => setConfirmDeleteId(entry.projectId)} aria-label={'Delete ' + entry.title} title="Delete project"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

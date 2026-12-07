@@ -12,6 +12,8 @@ import {
 import {
   buildUnifiedAssetContract,
   CANONICAL_FIXED_STEP_HZ,
+  CANONICAL_FIXED_STEP_SEC,
+  CANONICAL_MAX_DELTA_SEC,
   CANONICAL_MAX_SUBSTEPS,
   CANONICAL_MOBILE_BUDGETS,
   C99_SAVE_HEADER_BYTES,
@@ -21,7 +23,10 @@ import {
   encodePortableC99WorldSave,
   UNIFIED_ASSET_CLASSES,
   validateUnifiedAssetContract,
+  verifyCanonicalContractInvariants,
 } from '../engine/canonicalContracts';
+import { FixedStepClock } from '../engine/runtime/core';
+import { packRleBytes, unpackRleBytes } from '../engine/bytecode';
 import {
   GOLDEN_PROMPT_CORPUS,
   runGeneratorQaSuite,
@@ -38,6 +43,7 @@ import {
 } from '../engine/serverSafety';
 import {
   intersectRayAabb,
+  multiplyQuat,
   normalizeVec3,
   SCENE3D_MAX_NODES,
 } from '../engine/runtime/math3d';
@@ -206,6 +212,9 @@ test('cross-platform conformance fixture matches TS, C99 header constants, and W
     math3dVectors: {
       vec3NormalizeInput: { x: number; y: number; z: number };
       vec3NormalizeExpected: { x: number; y: number; z: number };
+      quatA: { x: number; y: number; z: number; w: number };
+      quatB: { x: number; y: number; z: number; w: number };
+      quatMultiplyExpected: { x: number; y: number; z: number; w: number };
       rayAabbHitCase: {
         origin: { x: number; y: number; z: number };
         direction: { x: number; y: number; z: number };
@@ -214,16 +223,36 @@ test('cross-platform conformance fixture matches TS, C99 header constants, and W
         expectedHit: boolean;
         expectedDistance: number;
       };
+      rleCase: {
+        encodedBytes: number[];
+        expectedDecodedBytes: number[];
+      };
     };
   };
 
+  assert.equal(verifyCanonicalContractInvariants().ok, true);
   assert.equal(CANONICAL_FIXED_STEP_HZ, fixture.mobileBudget.fixedStepHz);
+  assert.equal(Math.floor(1_000_000_000 / CANONICAL_FIXED_STEP_HZ), fixture.mobileBudget.stepNs30Hz);
   assert.equal(CANONICAL_MAX_SUBSTEPS, fixture.mobileBudget.maxSubsteps);
   assert.equal(CANONICAL_MOBILE_BUDGETS.maxDrawCalls, fixture.mobileBudget.maxDrawCalls);
   assert.equal(CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame, fixture.mobileBudget.maxTrianglesPerFrame);
   assert.equal(CANONICAL_MOBILE_BUDGETS.maxManagedHeapMb, fixture.mobileBudget.maxManagedHeapMb);
   assert.equal(CANONICAL_MOBILE_BUDGETS.maxPortableEntities, fixture.mobileBudget.maxPortableEntities);
   assert.equal(SCENE3D_MAX_NODES, fixture.mobileBudget.maxScene3dNodes);
+
+  const stepClock = new FixedStepClock({
+    stepSec: CANONICAL_FIXED_STEP_SEC,
+    maxSubsteps: CANONICAL_MAX_SUBSTEPS,
+    maxDeltaSec: CANONICAL_MAX_DELTA_SEC,
+  });
+  let substepsAt200ms = 0;
+  stepClock.tick(1000, () => {
+    // prime initial clock timestamp
+  });
+  stepClock.tick(1200, () => {
+    substepsAt200ms += 1;
+  });
+  assert.equal(substepsAt200ms, fixture.mobileBudget.maxSubsteps);
 
   assert.equal(C99_SAVE_HEADER_BYTES, fixture.portableSaveMng1V2.headerBytes);
   assert.equal(C99_SAVE_RECORD_BYTES, fixture.portableSaveMng1V2.recordBytes);
@@ -271,6 +300,29 @@ test('cross-platform conformance fixture matches TS, C99 header constants, and W
   );
   assert.equal(rayHit.hit, fixture.math3dVectors.rayAabbHitCase.expectedHit);
   assert.ok(Math.abs(rayHit.tMin - fixture.math3dVectors.rayAabbHitCase.expectedDistance) < 1e-6);
+
+  const qProd = multiplyQuat(fixture.math3dVectors.quatA, fixture.math3dVectors.quatB);
+  assert.ok(qProd);
+  assert.ok(Math.abs(qProd.x - fixture.math3dVectors.quatMultiplyExpected.x) < 1e-5);
+  assert.ok(Math.abs(qProd.y - fixture.math3dVectors.quatMultiplyExpected.y) < 1e-5);
+  assert.ok(Math.abs(qProd.z - fixture.math3dVectors.quatMultiplyExpected.z) < 1e-5);
+  assert.ok(Math.abs(qProd.w - fixture.math3dVectors.quatMultiplyExpected.w) < 1e-5);
+
+  // Verify raw RLE stream parity via MPAK7 framing + string roundtrip
+  const rleFramed = new Uint8Array([0x4d, 0x50, 0x41, 0x4b, 0x37, ...fixture.math3dVectors.rleCase.encodedBytes]);
+  assert.equal(unpackRleBytes(rleFramed), '\uFFFD\uFFFD\uFFFDUU');
+  assert.equal(unpackRleBytes(new Uint8Array([0x4d, 0x50, 0x41, 0x4b, 0x37, 0, 65])), '');
+  const decodedAsciiRle = unpackRleBytes(new Uint8Array([0x4d, 0x50, 0x41, 0x4b, 0x37, 3, 65, 2, 66]));
+  assert.equal(decodedAsciiRle, 'AAABB');
+  const rawRleDecoded: number[] = [];
+  for (let i = 0; i + 1 < fixture.math3dVectors.rleCase.encodedBytes.length; i += 2) {
+    const count = fixture.math3dVectors.rleCase.encodedBytes[i]!;
+    const val = fixture.math3dVectors.rleCase.encodedBytes[i + 1]!;
+    for (let k = 0; k < count; k += 1) rawRleDecoded.push(val);
+  }
+  assert.deepEqual(rawRleDecoded, fixture.math3dVectors.rleCase.expectedDecodedBytes);
+  const mpak7Packed = packRleBytes('AAABB');
+  assert.deepEqual(Array.from(mpak7Packed.bytes), [0x4d, 0x50, 0x41, 0x4b, 0x37, 3, 65, 2, 66]);
 
   // Verify WASM bridge ABI compatibility against MungilWasmRuntime using mock Emscripten heap exports matching conformance_v1.json
   const wasmUrl = pathToFileURL(path.resolve(process.cwd(), 'portable-core/web/mungil-runtime.mjs')).href;

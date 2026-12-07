@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import { callMetaMuse } from './src/engine/metaProvider.js';
 import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.js';
@@ -28,10 +29,13 @@ import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.j
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
+  BoundedUpstreamAiBudget,
   boundedString,
   buildApiSecurityHeaders,
   createInFlightGate,
+  hasHeaderControlChars,
   isProductionApiTokenConfigured,
+  isValidAccountIdentifier,
   clampFiniteNumber,
   isPlainJsonObject,
   MAX_AI_CONCURRENCY,
@@ -47,7 +51,9 @@ import {
   MAX_MCP_HTTP_BODY_BYTES,
   MAX_MCP_IN_FLIGHT,
   normalizeFiniteSeed,
+  parseUpstreamHourlyCap,
   sanitizeHexColor,
+  sanitizeSafeErrorMessage,
   trimOldestEntriesBeforeInsert,
   validateGenerationId,
   validateGenerationPrompt,
@@ -175,10 +181,22 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     message: { error: 'Static request rate limit exceeded. Please wait before retrying.' },
   });
   const aiConcurrencyGuard = new BoundedConcurrencyGuard(MAX_AI_CONCURRENCY);
+  const upstreamAiBudget = new BoundedUpstreamAiBudget(
+    parseUpstreamHourlyCap(process.env.MUNGIL_UPSTREAM_AI_HOURLY_CAP),
+  );
 
   const noStoreMiddleware = (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
+  };
+
+  const hasValidGatewayToken = (req: Request): boolean => {
+    const expectedToken = process.env.MUNGIL_API_TOKEN;
+    const normalizedExpected = typeof expectedToken === 'string' ? expectedToken.trim() : '';
+    if (!normalizedExpected || !isProductionApiTokenConfigured(expectedToken, process.env.NODE_ENV)) {
+      return false;
+    }
+    return verifyApiBearerToken(req.get('authorization'), expectedToken);
   };
 
   const requireApiToken = (req: Request, res: Response, next: NextFunction) => {
@@ -267,11 +285,11 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
   // Browser routes rely on exact Origin/CORS policy plus bounded rate/concurrency controls.
   // Machine clients without an allowed browser Origin must use the server-only gateway token.
-  // Origin is a browser boundary, not user authentication.
+  // Referer fallback applies strictly to idempotent GET/HEAD reads; POST mutations require Origin or Bearer token.
   const requireBrowserOrApiToken = (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
     let refererOrigin: string | undefined;
-    if (!origin) {
+    if (!origin && (req.method === 'GET' || req.method === 'HEAD')) {
       const referer = req.get('referer');
       if (referer) {
         try { refererOrigin = new URL(referer).origin; } catch { /* malformed referrer is not trusted */ }
@@ -370,14 +388,17 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     const useMetaMuse = requestedProvider === 'meta' || kind === 'haiku' || kind === 'creative';
 
     const { descriptivePrompt, variantSignature, creativeAngle } = buildBackendDescriptivePrompt(body, rawPrompt);
-    const id = `gen_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const id = `gen_${Date.now().toString(36)}_${randomBytes(6).toString('hex')}`;
 
     const ai = useMetaMuse ? null : getGeminiClient();
+    const canSpendServerUpstream = hasValidGatewayToken(req) || (!useMetaMuse && !ai)
+      ? true
+      : upstreamAiBudget.consume().allowed;
     let aiNotes = '';
     let provider = 'local-deterministic-forge';
     let model = 'mungil-loomis-v7';
 
-    if (useMetaMuse) {
+    if (useMetaMuse && canSpendServerUpstream) {
       const release = aiConcurrencyGuard.tryAcquire();
       if (!release) {
         res.setHeader('Retry-After', '2');
@@ -402,7 +423,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       } finally {
         release();
       }
-    } else if (ai) {
+    } else if (ai && canSpendServerUpstream) {
       const release = aiConcurrencyGuard.tryAcquire();
       if (!release) {
         res.setHeader('Retry-After', '2');
@@ -498,7 +519,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       : 'No matching curated repository knowledge was found. State uncertainty and do not invent implementation details.';
 
     const ai = getGeminiClient();
-    if (ai) {
+    const canSpendGuideUpstream = ai ? (hasValidGatewayToken(req) || upstreamAiBudget.consume().allowed) : false;
+    if (ai && canSpendGuideUpstream) {
       const release = aiConcurrencyGuard.tryAcquire();
       if (!release) {
         res.setHeader('Retry-After', '2');
@@ -691,6 +713,19 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
 
+    const hasServerTextProvider = getConfiguredProvidersForTask('text').length > 0;
+    if (!providerOverride?.apiKey && hasServerTextProvider && !hasValidGatewayToken(req)) {
+      const budget = upstreamAiBudget.consume();
+      if (!budget.allowed) {
+        res.setHeader('Retry-After', String(budget.retryAfterSec));
+        res.status(429).json({
+          error: 'Hourly server AI budget exceeded. Supply a provider API key or retry later.',
+          code: 'AI_UPSTREAM_BUDGET_EXCEEDED',
+        });
+        return;
+      }
+    }
+
     const release = aiConcurrencyGuard.tryAcquire();
     if (!release) {
       res.setHeader('Retry-After', '3');
@@ -762,13 +797,16 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         res.status(400).json({ error: 'Image credentials must match the selected hosted image provider.', code: 'IMAGE_CREDENTIAL_PROVIDER_MISMATCH' });
         return;
       }
-      if (imageKeyHeader.trim().length < 9 || imageKeyHeader.length > 512 ||
-          imageKeyHeader.includes(String.fromCharCode(13)) || imageKeyHeader.includes(String.fromCharCode(10))) {
-        res.status(400).json({ error: 'Image API key must contain 9-512 characters without line breaks.', code: 'IMAGE_API_KEY_INVALID' });
+      if (imageKeyHeader.trim().length < 9 || imageKeyHeader.length > 512 || hasHeaderControlChars(imageKeyHeader)) {
+        res.status(400).json({ error: 'Image API key must contain 9-512 characters without control characters.', code: 'IMAGE_API_KEY_INVALID' });
+        return;
+      }
+      if (imageAccountHeader !== undefined && !isValidAccountIdentifier(imageAccountHeader)) {
+        res.status(400).json({ error: 'Image provider account ID format is invalid.', code: 'IMAGE_ACCOUNT_ID_INVALID' });
         return;
       }
       if (imageCredentialProvider === 'cloudflare-workers-ai' &&
-          !(imageAccountHeader || process.env.CLOUDFLARE_ACCOUNT_ID?.trim()) ) {
+          !(imageAccountHeader || process.env.CLOUDFLARE_ACCOUNT_ID?.trim())) {
         res.status(400).json({ error: 'Cloudflare image generation requires an account ID.', code: 'IMAGE_ACCOUNT_ID_REQUIRED' });
         return;
       }
@@ -787,6 +825,28 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     const imagePrompt = synthesized.descriptivePrompt.replace(/\s+\|\s+Target:.*$/i, '').trim();
 
     if (provider !== 'local-fast-raster') {
+      const hasHostedServerImageProvider = getConfiguredProvidersForTask('image-generation').some((entry) => entry.id !== 'local-fast-raster');
+      if (!imageCredentials?.apiKey && hasHostedServerImageProvider && !hasValidGatewayToken(req)) {
+        const budget = upstreamAiBudget.consume();
+        if (!budget.allowed) {
+          res.setHeader('Retry-After', String(budget.retryAfterSec));
+          res.status(429).json({
+            error: 'Hourly server image generation budget exceeded. Supply a provider API key or use local-fast-raster.',
+            code: 'IMAGE_UPSTREAM_BUDGET_EXCEEDED',
+          });
+          return;
+        }
+      }
+
+      const release = aiConcurrencyGuard.tryAcquire();
+      if (!release) {
+        res.setHeader('Retry-After', '3');
+        res.status(503).json({
+          error: 'Image generation queue is busy. Retry shortly or select local-fast-raster.',
+          code: 'IMAGE_QUEUE_BUSY',
+        });
+        return;
+      }
       try {
         const generated = await generateImageWithProvider({
           provider,
@@ -820,7 +880,11 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
             height: generated.height,
           });
         } catch (cacheError) {
-          cacheWarning = cacheError instanceof Error ? cacheError.message.slice(0, 300) : 'MPAK7_CACHE_FAILED';
+          cacheWarning = sanitizeSafeErrorMessage(
+            cacheError instanceof Error ? cacheError.message : 'MPAK7_CACHE_FAILED',
+            'MPAK7_CACHE_FAILED',
+            200,
+          );
         }
         res.status(201).json({
           id: `img_${generated.seed.toString(36)}_${synthesized.variationSalt.toString(36)}`,
@@ -847,14 +911,19 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         });
         return;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'IMAGE_GENERATION_FAILED';
-        res.status(message.includes('NOT_CONFIGURED') || message.includes('NO_IMAGE_PROVIDER_SUCCEEDED') || message.includes('IMAGE_PROVIDER_UNSUPPORTED') ? 503 : 502).json({
-          error: message.slice(0, 1_200),
+        const rawMessage = error instanceof Error ? error.message : 'IMAGE_GENERATION_FAILED';
+        const isConfigOrUnavailable = rawMessage.includes('NOT_CONFIGURED') ||
+          rawMessage.includes('NO_IMAGE_PROVIDER_SUCCEEDED') ||
+          rawMessage.includes('IMAGE_PROVIDER_UNSUPPORTED');
+        res.status(isConfigOrUnavailable ? 503 : 502).json({
+          error: sanitizeSafeErrorMessage(rawMessage, 'IMAGE_GENERATION_FAILED', 240),
           code: 'IMAGE_PROVIDER_FAILED',
           requestedProvider: provider,
           fallback: 'Select local-fast-raster explicitly to use the offline procedural renderer.',
         });
         return;
+      } finally {
+        release();
       }
     }
 
@@ -1004,7 +1073,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
       return;
     }
-    const apiKey = req.get('x-meta-api-key')?.trim() ||
+    const headerMetaKey = req.get('x-meta-api-key');
+    if (headerMetaKey !== undefined && (hasHeaderControlChars(headerMetaKey) || headerMetaKey.trim().length < 8 || headerMetaKey.trim().length > 512)) {
+      res.status(400).json({ error: 'Meta API key header is malformed.' });
+      return;
+    }
+    const apiKey = headerMetaKey?.trim() ||
       process.env.META_MODEL_API_KEY?.trim() ||
       process.env.META_API_KEY?.trim() ||
       process.env.MODEL_API_KEY?.trim() ||

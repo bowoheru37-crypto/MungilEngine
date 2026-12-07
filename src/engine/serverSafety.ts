@@ -410,3 +410,67 @@ export function buildApiSecurityHeaders(): Record<string, string> {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   };
 }
+
+export const DEFAULT_UPSTREAM_AI_HOURLY_CAP = 120;
+export const MAX_UPSTREAM_AI_HOURLY_CAP = 10_000;
+
+export function parseUpstreamHourlyCap(raw: string | undefined): number {
+  if (typeof raw !== 'string' || !raw.trim()) return DEFAULT_UPSTREAM_AI_HOURLY_CAP;
+  const parsed = Number(raw.trim());
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_UPSTREAM_AI_HOURLY_CAP) {
+    return DEFAULT_UPSTREAM_AI_HOURLY_CAP;
+  }
+  return parsed;
+}
+
+/** Process-local hourly ceiling for unauthenticated browser requests using server-managed AI keys. */
+export class BoundedUpstreamAiBudget {
+  readonly hourlyCap: number;
+  private readonly limiter: SlidingWindowRateLimiter;
+
+  constructor(hourlyCap = DEFAULT_UPSTREAM_AI_HOURLY_CAP) {
+    if (!Number.isSafeInteger(hourlyCap) || hourlyCap < 1 || hourlyCap > MAX_UPSTREAM_AI_HOURLY_CAP) {
+      throw new RangeError('hourlyCap must be between 1 and 10000.');
+    }
+    this.hourlyCap = hourlyCap;
+    this.limiter = new SlidingWindowRateLimiter({
+      windowMs: 3_600_000,
+      maxRequests: hourlyCap,
+      maxTrackedClients: 8,
+    });
+  }
+
+  consume(nowMs = Date.now(), bucketKey = 'server-upstream-ai'): RateLimitCheckResult {
+    return this.limiter.check(bucketKey, nowMs);
+  }
+
+  reset(): void {
+    this.limiter.clear();
+  }
+}
+
+export function hasHeaderControlChars(value: string): boolean {
+  return /[\u0000-\u001f\u007f]/.test(value);
+}
+
+export function isValidAccountIdentifier(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  return /^[A-Za-z0-9_-]{4,128}$/.test(trimmed);
+}
+
+export function sanitizeSafeErrorMessage(
+  value: unknown,
+  fallback = 'Upstream request failed.',
+  maxCodePoints = 240,
+): string {
+  if (typeof value !== 'string') return fallback;
+  const cleaned = stripControlChars(value)
+    .replace(/https?:\/\/[^\s"'<>]+/gi, '[redacted-url]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [redacted]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return fallback;
+  return Array.from(cleaned).slice(0, maxCodePoints).join('');
+}
+

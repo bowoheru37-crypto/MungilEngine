@@ -95,6 +95,18 @@ export function normalizeQuat(q: Quat): Quat | null {
   return { x: x / len, y: y / len, z: z / len, w: w / len };
 }
 
+export function multiplyQuat(a: Quat, b: Quat): Quat | null {
+  if (!isFiniteQuat(a) || !isFiniteQuat(b)) return null;
+  const x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
+  const y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
+  const z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
+  const w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(w)) {
+    return null;
+  }
+  return { x, y, z, w };
+}
+
 export function writeMat4Identity(out: Float32Array): Float32Array {
   out.fill(0);
   out[0] = 1;

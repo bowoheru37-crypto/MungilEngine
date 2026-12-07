@@ -2309,3 +2309,12 @@ export function compileAndRunMungilSource(
   });
   return { compile, vm, irOracle };
 }
+
+export {
+  compileMungilToWat,
+  executeMungilWasmBytes,
+  lowerTypedIrToWat,
+  type MungilWatCompileResult,
+  type MungilWatLowerResult,
+} from './mungilWatBackend';
+
