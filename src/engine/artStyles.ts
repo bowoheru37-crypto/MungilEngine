@@ -1,4 +1,4 @@
-import type { ArtStyleId } from './types';
+import type { ArtStyleId } from './types.js';
 
 export interface ArtStyleSpec {
   id: ArtStyleId;

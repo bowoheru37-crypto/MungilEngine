@@ -1,4 +1,4 @@
-import type { CollisionShapeKind, EntityPhysicsConfig, PhysicsPresetId } from './types';
+import type { CollisionShapeKind, EntityPhysicsConfig, PhysicsPresetId } from './types.js';
 
 /**
  * Mungil Engine Core — Itel A70 Hardened Budgets & Deterministic Physics Guards

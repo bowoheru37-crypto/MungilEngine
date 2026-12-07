@@ -1,21 +1,26 @@
 import 'dotenv/config';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore';
+import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
-import { callMetaMuse } from './src/engine/metaProvider';
-import { diversifyConceptPrompt } from './src/engine/conceptDiversifier';
-import type { ForgedImageAsset } from './src/engine/imageForge';
+import { callMetaMuse } from './src/engine/metaProvider.js';
+import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.js';
+import { generateStructuredPrompt } from './src/engine/aiPromptRouter.js';
+import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.js';
+import { handleMetaMcpMessage } from './src/engine/metaMcp.js';
+import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.js';
+import { dispatchMcpToolCall } from './src/engine/mcpRouter.js';
+import type { ForgedImageAsset } from './src/engine/imageForge.js';
 import {
   isMcpOriginAllowed,
   McpSessionStore,
   validateMcpAcceptHeader,
   validateMcpProtocolHeader,
-} from './src/engine/mcpHttpSecurity';
-import { stripUnsafeKeysDeep } from './src/engine/runtime/core';
-import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins';
+} from './src/engine/mcpHttpSecurity.js';
+import { stripUnsafeKeysDeep } from './src/engine/runtime/core.js';
+import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.js';
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
@@ -46,7 +51,7 @@ import {
   validateImageEditOp,
   verifyApiBearerToken,
   withTimeout,
-} from './src/engine/serverSafety';
+} from './src/engine/serverSafety.js';
 
 const rawPort = Number(process.env.PORT || 3000);
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
@@ -168,6 +173,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   // production-wide quotas and volumetric mitigation remain edge/gateway responsibilities.
   const generationRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
   const guideRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
+  const promptDirectorRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 12 });
+  const providerRegistryRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
+  const metaMcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 10 });
   const imageRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
   const mcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
   const staticAssetRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 1_200 });
@@ -247,7 +255,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     const origin = req.get('origin');
     if (origin) {
       const requestPath = req.originalUrl.split('?')[0] ?? '';
-      const isMcpRoute = requestPath === '/api/mcp' || requestPath.startsWith('/api/mcp/');
+      const isMcpRoute = requestPath === '/api/mcp' || requestPath.startsWith('/api/mcp/') || requestPath === '/api/meta/mcp' || requestPath.startsWith('/api/meta/mcp/');
       const allowed = backendAllowedOrigins.has(origin) ||
         (isMcpRoute && mcpAllowedOriginSet.has(origin)) ||
         (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin));
@@ -258,7 +266,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
       }
@@ -301,11 +309,21 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
     next();
   });
+  app.use('/api/meta/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
+    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
+      res.status(403).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
+      return;
+    }
+    next();
+  });
   // Rate-limit every attempt before authentication and body parsing; failed token
   // guesses and malformed-body floods must consume the same bounded IP budget.
   app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/prompt-director', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: promptDirectorRateStore, message: { error: 'Prompt director rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
+  app.use('/api/meta/mcp', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: metaMcpRateStore, message: { error: 'Meta MCP rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
@@ -317,6 +335,26 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       timestamp: new Date().toISOString(),
     });
   });
+  app.get('/api/ai/providers', (req: Request, res: Response) => {
+    const taskRaw = typeof req.query.task === 'string' ? req.query.task : '';
+    if (taskRaw && !isAiTask(taskRaw)) {
+      res.status(400).json({ error: 'Unsupported AI task.' });
+      return;
+    }
+    const providers = getAiProviderRegistry();
+    const validTask = isAiTask(taskRaw) ? taskRaw : undefined;
+    const configuredForTask = validTask ? getConfiguredProvidersForTask(validTask) : [];
+    res.json({
+      ok: true,
+      registryVersion: 1,
+      task: taskRaw || null,
+      providers,
+      configuredForTask: configuredForTask.map((provider) => provider.id),
+      quotaStatus: 'not-probed',
+      note: 'Configured means a server-side credential is present. Live quota and model availability are determined by the upstream provider.',
+    });
+  });
+
 
   app.post('/v1/generations', async (req: Request, res: Response) => {
     if (!isPlainJsonObject(req.body)) {
@@ -463,6 +501,15 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const question = validation.question;
+    const knowledgeResult = dispatchMcpToolCall('mungil.explain_engine', { topic: question.slice(0, 256).replace(/[\uD800-\uDBFF]$/, '') }) as {
+      entries?: Array<{ id: string; kind: string; title: string; content: string; sourceUrl?: string; confidence: number }>;
+    };
+    const evidence = Array.isArray(knowledgeResult.entries)
+      ? knowledgeResult.entries.filter((entry) => Boolean(entry.sourceUrl)).slice(0, 6)
+      : [];
+    const evidenceContext = evidence.length
+      ? evidence.map((entry) => `[${entry.id}] ${entry.title}: ${entry.content} Source: ${entry.sourceUrl ?? 'repository knowledge'}`).join('\n')
+      : 'No matching curated repository knowledge was found. State uncertainty and do not invent implementation details.';
 
     const ai = getGeminiClient();
     if (ai) {
@@ -477,8 +524,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           ai.models.generateContent({
             model: 'gemini-4-hydrogen',
             contents: [
-              'You are Qolbu AI Guide inside Mungil Engine (Zero-GC SoA ECS, MPAK7 300MB LRU, 15Hz AI, Itel A70 <=35 draw calls, Physics Presets Bouncy/Heavy/Ghost/Slippery, GenerationContext 2D/2.5D/3D). Answer concisely in 2-4 practical sentences.',
-              `User question: ${question.slice(0, 400)}`,
+              'You are Qolbu AI Guide, a technical mentor for MungilEngine. Answer in the language used by the user and teach in a structured way: concept, actual implementation, trade-offs or limitations, and a practical next step. Distinguish implemented behavior, tested behavior, design targets, and missing work. Never present a target as a benchmark result. Prefer supplied repository evidence; if evidence is missing, say so.',
+              `Curated repository evidence:\n${evidenceContext}`,
+              `User question: ${question.slice(0, 400).replace(/[\\uD800-\\uDBFF]$/, '')}`,
             ].join('\n'),
           }),
           AI_REQUEST_TIMEOUT_MS,
@@ -490,6 +538,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
             provider: 'google-genai',
             model: 'gemini-4-hydrogen',
             answer: text,
+            evidence,
           });
           return;
         }
@@ -500,11 +549,18 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
 
+    const localAnswer = evidence.length
+      ? [
+          `Repository-grounded explanation for: ${question.slice(0, 160)}`,
+          ...evidence.slice(0, 3).map((entry, index) => `${index + 1}. ${entry.title}: ${entry.content.slice(0, 700)}`),
+          'These are curated implementation notes, not benchmark results. Use the source links below and verify performance claims against tests and device measurements.',
+        ].join('\n')
+      : 'No curated repository entry matched this question. The local guide will not invent implementation details; add verified source-backed knowledge or retry with a specific subsystem name.';
     res.json({
-      provider: 'local-qolbu-mcp',
-      model: 'mungil-mcp-guide-v7',
-      answer:
-        'Mungil Engine runs a fixed-timestep Zero-GC loop (15Hz AI decimation, UniformSpatialGrid broadphase, MPAK7 280MB/300MB LRU cache) tuned for Itel A70 (30 FPS, <=35 draw calls). Use Forge AI to diversify sprites via GenerationContext, or open Inspector & Save to apply Bouncy/Heavy/Ghost/Slippery presets.',
+      provider: 'local-qolbu-knowledge',
+      model: 'mungil-knowledge-v1',
+      answer: localAnswer,
+      evidence,
     });
   });
 
@@ -513,8 +569,120 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const {
     createForgedImageFromPrompt,
     editForgedImage,
-  } = await import('./src/engine/imageForge');
-  const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter');
+  } = await import('./src/engine/imageForge.js');
+  const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter.js');
+
+
+  app.post('/api/ai/prompt-director', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const safeBody = stripUnsafeKeysDeep(req.body);
+    if (!isPlainJsonObject(safeBody)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const prompt = typeof safeBody.prompt === 'string' ? safeBody.prompt.trim() : '';
+    const promptLength = Array.from(prompt).length;
+    if (promptLength < 1 || promptLength > MAX_PROMPT_DIRECTOR_PROMPT_CHARS) {
+      res.status(400).json({ error: 'Prompt is required and must be 1-4000 characters.', code: 'INVALID_PROMPT' });
+      return;
+    }
+
+    const contextSource = isPlainJsonObject(safeBody.generationContext) ? safeBody.generationContext : {};
+    const generationContext = {
+      DimensionMode: boundedString(contextSource.DimensionMode, '2.5D', 16),
+      CameraPerspective: boundedString(contextSource.CameraPerspective, 'side_scrolling', 64),
+      ArtStyle: boundedString(contextSource.ArtStyle, 'pixel_art', 64),
+      SkillMovement: boundedString(contextSource.SkillMovement, 'dash_slash', 64),
+      BehavioralStyle: boundedString(contextSource.BehavioralStyle, 'heroic_guardian', 64),
+      DressStyle: boundedString(contextSource.DressStyle, 'traveler_cloak', 120),
+      HairStyle: boundedString(contextSource.HairStyle, 'windswept_short', 120),
+      ColorMood: boundedString(contextSource.ColorMood, 'cinematic readable contrast', 120),
+    };
+    const analysisSource = isPlainJsonObject(safeBody.localAnalysis) ? safeBody.localAnalysis : {};
+    const localAnalysis = {
+      intent: boundedString(analysisSource.intent, 'unknown', 32),
+      qualityScore: clampFiniteNumber(analysisSource.qualityScore, 0, 100, 0),
+      missingInformation: Array.isArray(analysisSource.missingInformation)
+        ? analysisSource.missingInformation.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+      ambiguities: Array.isArray(analysisSource.ambiguities)
+        ? analysisSource.ambiguities.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+      conflicts: Array.isArray(analysisSource.conflicts)
+        ? analysisSource.conflicts.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+    };
+    const localKnowledge = Array.isArray(safeBody.localKnowledge)
+      ? safeBody.localKnowledge.slice(0, 6).flatMap((entry) => {
+          if (!isPlainJsonObject(entry)) return [];
+          const title = boundedString(entry.title, '', 120);
+          const content = boundedString(entry.content, '', 900);
+          if (!title || !content) return [];
+          return [{
+            title,
+            content,
+            tags: Array.isArray(entry.tags)
+              ? entry.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 8).map((tag) => boundedString(tag, '', 32)).filter(Boolean)
+              : [],
+          }];
+        })
+      : [];
+
+    const inputContext = {
+      project: 'Mungil Engine game project',
+      userPrompt: prompt,
+      generationContext,
+      localAnalysis,
+      relevantLocalKnowledge: localKnowledge,
+      targetProfile: {
+        platform: 'Android-first mobile, web preview and export',
+        targetDevice: 'entry-level Android device',
+        frameRate: 30,
+        drawCallsMax: 35,
+        trianglesPerFrameMax: 44_000,
+        assetCacheMbMax: 300,
+        textureAtlasEdgeMaxPx: 1024,
+        touchTargetMinPx: 44,
+      },
+      outputIntent: 'Build a coherent production prompt package for gameplay, scenes, images, 3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. Keep prompts copy-ready and internally consistent. Do not claim assets or audio have been rendered.',
+    };
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '3');
+      res.status(503).json({ error: 'AI prompt director queue is busy. Retry shortly.', code: 'AI_QUEUE_BUSY' });
+      return;
+    }
+    try {
+      const generated = await generateStructuredPrompt(
+        inputContext,
+        (text) => {
+          try { return validatePromptDirectorPackage(JSON.parse(text) as unknown); }
+          catch { return false; }
+        },
+      );
+      if (!generated) {
+        res.setHeader('Retry-After', '10');
+        res.status(503).json({
+          error: 'No configured AI text provider completed a valid prompt package. Configure a provider and check its quota/model access.',
+          code: 'AI_PROVIDERS_UNAVAILABLE',
+        });
+        return;
+      }
+      const parsed = JSON.parse(generated.text) as unknown;
+      res.json({
+        provider: generated.provider,
+        model: generated.model,
+        result: parsed,
+        localContext: { analysisProvided: true, knowledgeItemsUsed: localKnowledge.length },
+      });
+    } finally {
+      release();
+    }
+  });
 
   app.post('/api/images/generate', async (req: Request, res: Response) => {
     if (!isPlainJsonObject(req.body)) {
@@ -657,6 +825,55 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
     res.json(reply);
+  });
+
+
+  app.post('/api/meta/mcp', async (req: Request, res: Response) => {
+    if (!req.is('application/json')) {
+      res.status(415).json({ error: 'Content-Type must be application/json.' });
+      return;
+    }
+    if (!validateMcpAcceptHeader(req.get('accept'))) {
+      res.status(406).json({ error: 'Accept header must permit application/json.' });
+      return;
+    }
+    const protocolHeader = req.get('mcp-protocol-version');
+    const protocol = validateMcpProtocolHeader(protocolHeader);
+    if (!protocol.ok && protocolHeader !== undefined) {
+      res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: protocol.reason } });
+      return;
+    }
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+      return;
+    }
+    const apiKey = req.get('x-meta-api-key')?.trim() ||
+      process.env.META_MODEL_API_KEY?.trim() ||
+      process.env.META_API_KEY?.trim() ||
+      process.env.MODEL_API_KEY?.trim() ||
+      '';
+    if (apiKey.length < 8 || apiKey.length > 512) {
+      res.status(503).json({ error: 'Meta Model API credential is not configured on the server.' });
+      return;
+    }
+    try {
+      const reply = await handleMetaMcpMessage(req.body, apiKey);
+      if (req.body.method === 'initialize' && reply && isPlainJsonObject(reply.result) && typeof reply.result.protocolVersion === 'string') {
+        res.setHeader('MCP-Protocol-Version', reply.result.protocolVersion);
+      }
+      if (!reply) {
+        res.status(202).end();
+        return;
+      }
+      const encoded = JSON.stringify(reply);
+      if (Buffer.byteLength(encoded, 'utf8') > 256 * 1024) {
+        res.status(413).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Response payload too large.' } });
+        return;
+      }
+      res.status(200).json(reply);
+    } catch {
+      res.status(502).json({ error: 'Meta MCP request failed.' });
+    }
   });
 
   app.delete('/api/mcp', (req: Request, res: Response) => {

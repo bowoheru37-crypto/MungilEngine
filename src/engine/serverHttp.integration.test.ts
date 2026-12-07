@@ -9,6 +9,14 @@ process.env.PUBLIC_APP_ORIGIN = 'https://studio.example.com';
 process.env.BACKEND_ALLOWED_ORIGINS = 'https://external.example';
 delete process.env.MCP_ALLOWED_ORIGINS;
 delete process.env.GEMINI_API_KEY;
+delete process.env.GROQ_API_KEY;
+delete process.env.CLOUDFLARE_API_TOKEN;
+delete process.env.CLOUDFLARE_ACCOUNT_ID;
+delete process.env.OPENROUTER_API_KEY;
+delete process.env.META_MODEL_API_KEY;
+delete process.env.META_API_KEY;
+delete process.env.MODEL_API_KEY;
+delete process.env.mungil_production_meta;
 delete process.env.MUNGIL_API_TOKEN;
 
 const { createApp } = await import('../../server');
@@ -58,12 +66,13 @@ test('MCP CORS exposes negotiated session headers and permits DELETE preflight',
     headers: {
       Origin: 'https://studio.example.com',
       'Access-Control-Request-Method': 'DELETE',
-      'Access-Control-Request-Headers': 'mcp-session-id,mcp-protocol-version',
+      'Access-Control-Request-Headers': 'mcp-session-id,mcp-protocol-version,x-meta-api-key',
     },
   });
   assert.equal(response.status, 204);
   assert.match(response.headers.get('access-control-allow-methods') ?? '', /DELETE/);
   assert.match(response.headers.get('access-control-allow-headers') ?? '', /Mcp-Session-Id/);
+  assert.match(response.headers.get('access-control-allow-headers') ?? '', /X-Meta-Api-Key/);
   assert.match(response.headers.get('access-control-expose-headers') ?? '', /MCP-Protocol-Version/);
 });
 
@@ -90,6 +99,47 @@ test('trusted browser origin can use public app routes without exposing the serv
   assert.equal(nonBrowserRequest.status, 503);
 });
 
+test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge base', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'MPAK7 payload checksum integrity' }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as {
+    provider?: string;
+    answer?: string;
+    evidence?: Array<{ id: string; title: string; sourceUrl?: string }>;
+  };
+  assert.equal(body.provider, 'local-qolbu-knowledge');
+  assert.match(body.answer ?? '', /MPAK7 binary asset pipeline|MPAK7 integrity and format limits/);
+  assert.ok(body.evidence?.some((entry) => entry.id === 'qolbu-l1-mpak7' || entry.id === 'qolbu-mpak7-integrity'));
+  assert.ok(body.evidence?.every((entry) => entry.sourceUrl?.startsWith('https://github.com/')));
+});
+
+test('Qolbu retrieval bounds long Unicode questions to the MCP topic schema', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: `MPAK7 ${'😀'.repeat(500)}` }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { evidence?: Array<{ id: string }> };
+  assert.ok(body.evidence?.some((entry) => entry.id === 'qolbu-l1-mpak7' || entry.id === 'qolbu-mpak7-integrity'));
+});
+
+test('Qolbu local fallback states when curated evidence is unavailable', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'qzxv blorf flarnix plimpt' }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { answer?: string; evidence?: unknown[] };
+  assert.match(body.answer ?? '', /No curated repository entry matched/);
+  assert.deepEqual(body.evidence, []);
+});
+
 test('same-origin browser GETs use the exact Referer origin when Origin is omitted', async () => {
   const browserRead = await fetch(`${baseUrl}/v1/generations/not-a-valid-id`, {
     headers: { Referer: 'https://studio.example.com/editor' },
@@ -98,6 +148,49 @@ test('same-origin browser GETs use the exact Referer origin when Origin is omitt
 
   const machineRead = await fetch(`${baseUrl}/v1/generations/not-a-valid-id`);
   assert.equal(machineRead.status, 503);
+});
+
+test('provider registry is browser-readable but never returns provider credentials', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { ok?: boolean; providers?: unknown[]; configuredForTask?: unknown[] };
+  assert.equal(body.ok, true);
+  assert.ok(Array.isArray(body.providers));
+  assert.deepEqual(body.configuredForTask, []);
+  assert.equal(JSON.stringify(body).includes('META_MODEL_API_KEY'), false);
+});
+
+test('prompt director browser route is origin-protected and reports missing providers safely', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'A small 2D platformer about a lantern keeper.' }),
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json() as { code?: string };
+  assert.equal(body.code, 'AI_PROVIDERS_UNAVAILABLE');
+
+  const nonBrowser = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'A small 2D platformer.' }),
+  });
+  assert.equal(nonBrowser.status, 503);
+});
+
+test('Meta MCP requires the gateway token even when a Meta key header is supplied', async () => {
+  const response = await fetch(`${baseUrl}/api/meta/mcp`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+      'x-meta-api-key': 'client-meta-key',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  });
+  assert.equal(response.status, 503);
 });
 
 test('MCP remains server-token protected even from an allowed browser origin', async () => {

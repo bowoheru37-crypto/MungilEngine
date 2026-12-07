@@ -2,14 +2,14 @@
  * Unified JSON-RPC 2.0 MCP Server & In-App Tool Router (Mungil Engine V7).
  * Runtime validation is enforced here; advertised JSON Schemas are never trusted client-side.
  */
-import { computeChecksum } from './bytecode';
-import { optimizeAssetForMobileHardware } from './engineFusion';
-import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore';
-import { generateCompleteGameBlueprint } from './generators';
-import { createSeededAgentKnowledgeBase } from './knowledgeBase';
-import { negotiateMcpProtocolVersion } from './mcpHttpSecurity';
-import { translateWorldPoint, worldPointFromMeters } from './worldScale';
-import type { PhysicsPresetId, SceneEntityNode } from './types';
+import { computeChecksum } from './bytecode.js';
+import { optimizeAssetForMobileHardware } from './engineFusion.js';
+import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore.js';
+import { generateCompleteGameBlueprint } from './generators.js';
+import { createSeededAgentKnowledgeBase } from './knowledgeBase.js';
+import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.js';
+import { translateWorldPoint, worldPointFromMeters } from './worldScale.js';
+import type { PhysicsPresetId, SceneEntityNode } from './types.js';
 
 export interface McpToolSpec { name: string; description: string; inputSchema: Record<string, unknown> }
 
@@ -255,8 +255,8 @@ export function dispatchMcpToolCall(name: string, args: Record<string, unknown> 
   switch (name) {
     case 'mungil.explain_engine': {
       const topic = (args.topic as string).trim();
-      const matches = kb.search(topic, [], 5);
-      return { topic, entries: matches.map((m) => ({ id: m.id, kind: m.kind, title: m.title, content: m.content })) };
+      const matches = kb.search(topic, [], 8);
+      return { topic, entries: matches.map((m) => ({ id: m.id, kind: m.kind, title: m.title, content: m.content, sourceUrl: m.sourceUrl, confidence: m.confidence })) };
     }
     case 'mungil.physics_preset': {
       const entity = args.entity as SceneEntityNode;

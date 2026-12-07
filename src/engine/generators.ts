@@ -1,10 +1,10 @@
-import { getStyleSpec } from './artStyles';
-import { computeChecksum } from './bytecode';
-import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier';
-import { createPhysicsConfig } from './engineCore';
-import { selectFusedEngineStack } from './engineFusion';
-import { parsePromptToGameSpecV2 } from './gameSpecV2';
-import { renderPixelSpriteFromPrompt, type RenderedPixelSprite } from './pixelSpriteEngine';
+import { getStyleSpec } from './artStyles.js';
+import { computeChecksum } from './bytecode.js';
+import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.js';
+import { createPhysicsConfig } from './engineCore.js';
+import { selectFusedEngineStack } from './engineFusion.js';
+import { parsePromptToGameSpecV2 } from './gameSpecV2.js';
+import { renderPixelSpriteFromPrompt, type RenderedPixelSprite } from './pixelSpriteEngine.js';
 import type {
   ArtStyle,
   ArtStyleId,
@@ -16,7 +16,7 @@ import type {
   GenerationContext,
   SceneEntityNode,
   SkillMovement,
-} from './types';
+} from './types.js';
 
 export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   CameraPerspective: 'orthographic_2_5d',

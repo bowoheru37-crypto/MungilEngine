@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './aiProviderRegistry';
+
+test('provider registry exposes configuration state without secret values', () => {
+  const registry = getAiProviderRegistry({
+    GEMINI_API_KEY: 'example-secret',
+    GROQ_API_KEY: 'groq-secret',
+    CLOUDFLARE_API_TOKEN: 'cf-secret',
+    CLOUDFLARE_ACCOUNT_ID: 'account-id',
+  });
+  assert.equal(registry.find((item) => item.id === 'google-gemini')?.configured, true);
+  assert.equal(registry.find((item) => item.id === 'groq')?.configured, true);
+  assert.equal(registry.find((item) => item.id === 'cloudflare-workers-ai')?.configured, true);
+  assert.equal(getAiProviderRegistry({ CLOUDFLARE_API_TOKEN: 'token-only' }).find((item) => item.id === 'cloudflare-workers-ai')?.configured, false);
+  assert.equal(JSON.stringify(registry).includes('example-secret'), false);
+  assert.equal(JSON.stringify(registry).includes('groq-secret'), false);
+});
+
+test('task routing returns only configured providers that support the requested task', () => {
+  const env = {
+    GEMINI_API_KEY: 'gemini-secret',
+    GROQ_API_KEY: 'groq-secret',
+    OPENROUTER_API_KEY: 'router-secret',
+  };
+  assert.deepEqual(
+    getConfiguredProvidersForTask('text', env).map((item) => item.id),
+    ['google-gemini', 'groq', 'openrouter'],
+  );
+  assert.deepEqual(getConfiguredProvidersForTask('coding', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('speech-to-text', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', env), []);
+});
+
+test('provider task validation rejects arbitrary values', () => {
+  assert.equal(isAiTask('coding'), true);
+  assert.equal(isAiTask('video-render'), false);
+});
+
+
+test('Meta Model API is optional and uses the dedicated key without exposing it', () => {
+  const registry = getAiProviderRegistry({ META_MODEL_API_KEY: 'meta-secret' });
+  const meta = registry.find((item) => item.id === 'meta-model-api');
+  assert.equal(meta?.configured, true);
+  assert.equal(JSON.stringify(meta).includes('meta-secret'), false);
+  assert.deepEqual(getConfiguredProvidersForTask('text', { META_MODEL_API_KEY: 'meta-secret' }).map((item) => item.id), ['meta-model-api']);
+});
+
+
+test('Meta Muse is preferred when configured and other providers remain fallback options', () => {
+  const providers = getConfiguredProvidersForTask('text', {
+    META_MODEL_API_KEY: 'meta-secret-key',
+    GEMINI_API_KEY: 'gemini-secret-key',
+  });
+  assert.deepEqual(providers.map((item) => item.id), ['meta-model-api', 'google-gemini']);
+});
+
+
+test('Meta provider registry rejects empty, undersized and oversized credentials', () => {
+  assert.equal(getAiProviderRegistry({ META_MODEL_API_KEY: 'short' }).find((item) => item.id === 'meta-model-api')?.configured, false);
+  assert.equal(getAiProviderRegistry({ META_MODEL_API_KEY: 'x'.repeat(513) }).find((item) => item.id === 'meta-model-api')?.configured, false);
+});
