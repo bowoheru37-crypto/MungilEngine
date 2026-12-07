@@ -171,7 +171,7 @@ jobs:
 
 
   container-smoke:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'pull_request'
     name: Cloud Run container build and smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 30
