@@ -63,7 +63,7 @@ export class UpstashQuotaStore implements Store {
   private readonly token: string;
   private readonly windowMs: number;
   private readonly maxRequests: number;
-  private readonly prefix: string;
+  readonly prefix: string;
   private readonly timeoutMs: number;
 
   constructor(options: UpstashQuotaStoreOptions) {
