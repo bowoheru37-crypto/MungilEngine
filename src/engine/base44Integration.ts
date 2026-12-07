@@ -1,4 +1,4 @@
-import express, { type NextFunction, type Request, type Response, type Router } from 'express';
+import express, { type NextFunction, type Request, type Response as ExpressResponse, type Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { isProductionApiTokenConfigured, verifyApiBearerToken } from './serverSafety.js';
 
