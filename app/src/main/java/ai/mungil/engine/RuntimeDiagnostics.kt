@@ -133,12 +133,19 @@ object RuntimeDiagnostics {
     }
 
     /** Exceptions are counted and rethrown unchanged. Use only around infrequent operations. */
-    fun <T> measure(operation: RuntimeOperation, block: () -> T): T {
+    fun <T> measure(operation: RuntimeOperation, block: () -> T): T =
+        measure(operation, { true }, block)
+
+    fun <T> measure(
+        operation: RuntimeOperation,
+        successPredicate: (T) -> Boolean,
+        block: () -> T
+    ): T {
         val startedAt = System.nanoTime()
         var succeeded = false
         try {
             val result = block()
-            succeeded = true
+            succeeded = successPredicate(result)
             return result
         } finally {
             recordOperation(operation, System.nanoTime() - startedAt, succeeded)
