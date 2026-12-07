@@ -16,7 +16,7 @@ test('variation salt changes the actual sampler seed while exact replay remains 
   const fetchMock: typeof fetch = async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as { seed: number };
     seeds.push(body.seed);
-    return new Response(JSON.stringify({ images: [Buffer.from(pngForSeed(body.seed)).toString('base64')] }),
+    return new Response(JSON.stringify({ images: [Buffer.from(pngForSeed(body.seed)).toString('base64')] }), {
       status: 200, headers: { 'content-type': 'application/json' },
     });
   };
