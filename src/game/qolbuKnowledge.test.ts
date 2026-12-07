@@ -60,3 +60,8 @@ test('Qolbu describes the actual eight-engine fusion matrix without inflating it
   assert.equal(ENGINE_FUSION_MATRIX.length, 8);
   assert.ok(ENGINE_FUSION_MATRIX.every((engine) => engine.id && engine.adoptedPattern && engine.runtimeModule));
 });
+
+test('knowledge search returns no unrelated entries when there are no term or tag hits', () => {
+  const kb = createSeededAgentKnowledgeBase();
+  assert.deepEqual(kb.search('qzxv blorf flarnix plimpt', [], 6), []);
+});
