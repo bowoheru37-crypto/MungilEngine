@@ -11,7 +11,7 @@ import {
   HardDrive,
   Play,
   RotateCcw,
-  Save,
+  Simpan,
   Search,
   Sliders,
   Smartphone,
@@ -25,7 +25,7 @@ import {
   OPEN_CC0_REFERENCE_HUBS,
   getReferencePreviewSvgDataUrl,
   searchAssetReferences,
-  synthesizeAndApplyReferenceAsset,
+  synthesizeAndTerapkanReferenceAsset,
   type AssetReferenceCategory,
 } from '../engine/assetReferences';
 import { PHYSICS_PRESETS, applyPhysicsPreset } from '../engine/engineCore';
@@ -39,7 +39,7 @@ import {
 import {
   OPTIMIZED_ARCHIVE_CATALOG,
   OPTIMIZED_ARCHIVE_REPORT_SUMMARY,
-  fetchAndApplyOptimizedArchiveItem,
+  fetchAndTerapkanOptimizedArchiveItem,
 } from '../engine/optimizedAssetRuntime';
 import {
   SAMPLE_ENGINE_PROJECT_TEMPLATES,
@@ -73,12 +73,12 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-interface InspectorSavePanelProps {
+interface InspectorSimpanPanelProps {
   entities: SceneEntityNode[];
   selectedEntityId: string;
   onSelectEntity: (id: string) => void;
   onUpdateEntity: (updated: SceneEntityNode) => void;
-  onApplyPreset: (entityId: string, preset: PhysicsPresetId) => void;
+  onTerapkanPreset: (entityId: string, preset: PhysicsPresetId) => void;
   currentSnapshot: {
     title: string;
     level: number;
@@ -89,7 +89,7 @@ interface InspectorSavePanelProps {
     styleId: string;
     payload: Record<string, unknown>;
   };
-  onLoadSnapshot: (payload: Record<string, unknown>) => void;
+  onBukaSnapshot: (payload: Record<string, unknown>) => void;
   onImportEngineProject?: (result: Extract<EngineImportResult, { ok: true }>, switchToPlay?: boolean) => void;
 }
 
@@ -100,14 +100,14 @@ const SHAPE_LIST: Array<{ id: CollisionShapeKind; label: string }> = [
   { id: 'capsule', label: 'Capsule' },
 ];
 
-export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
+export const InspectorSimpanPanel: React.FC<InspectorSimpanPanelProps> = ({
   entities,
   selectedEntityId,
   onSelectEntity,
   onUpdateEntity,
-  onApplyPreset,
+  onTerapkanPreset,
   currentSnapshot,
-  onLoadSnapshot,
+  onBukaSnapshot,
   onImportEngineProject,
 }) => {
   const [slotRefresh, setSlotRefresh] = useState(0);
@@ -121,7 +121,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   const [previewInfo, setPreviewInfo] = useState<{ id: string; mime: string; url: string } | null>(null);
   const [refQuery, setRefQuery] = useState('');
   const [refCategory, setRefCategory] = useState<AssetReferenceCategory>('all');
-  const [applyingRefId, setApplyingRefId] = useState<string | null>(null);
+  const [applyingRefId, setTerapkaningRefId] = useState<string | null>(null);
   const [lastImportedProject, setLastImportedProject] = useState<Extract<EngineImportResult, { ok: true }> | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -174,27 +174,27 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     return listGameSlots(['slot_1', 'slot_2', 'slot_3']);
   }, [slotRefresh]);
 
-  const handleSaveSlot = (slotId: string) => {
+  const handleSimpanSlot = (slotId: string) => {
     const res = saveGameSlot(slotId, currentSnapshot);
     if (res.ok && res.record) {
-      setStatusMsg(`Saved to ${slotId} (FNV-1a ${res.record.checksum})`);
+      setStatusMsg(`Simpand to ${slotId} (FNV-1a ${res.record.checksum})`);
       setSlotRefresh((v) => v + 1);
     } else {
-      setStatusMsg(`Save failed: ${res.reason || 'Unknown error'}`);
+      setStatusMsg(`Simpan failed: ${res.reason || 'Unknown error'}`);
     }
   };
 
-  const handleLoadSlot = (slotId: string) => {
+  const handleBukaSlot = (slotId: string) => {
     const rec = loadGameSlot(slotId);
     if (!rec) {
       setStatusMsg(`Slot ${slotId} is empty or corrupted.`);
       return;
     }
-    onLoadSnapshot(rec.payload);
-    setStatusMsg(`Loaded ${slotId} (${rec.title} · Ch.${rec.level})`);
+    onBukaSnapshot(rec.payload);
+    setStatusMsg(`Bukaed ${slotId} (${rec.title} · Ch.${rec.level})`);
   };
 
-  const handleDeleteSlot = (slotId: string) => {
+  const handleHapusSlot = (slotId: string) => {
     deleteGameSlot(slotId);
     setSlotRefresh((v) => v + 1);
     setStatusMsg(`Cleared ${slotId}.`);
@@ -256,10 +256,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     [refQuery, refCategory]
   );
 
-  const handleApplyReference = async (refId: string) => {
-    setApplyingRefId(refId);
-    const res = await synthesizeAndApplyReferenceAsset(refId);
-    setApplyingRefId(null);
+  const handleTerapkanReference = async (refId: string) => {
+    setTerapkaningRefId(refId);
+    const res = await synthesizeAndTerapkanReferenceAsset(refId);
+    setTerapkaningRefId(null);
     if (!res.ok) {
       setStatusMsg(`Reference apply failed: ${res.error}`);
       return;
@@ -275,10 +275,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     );
   };
 
-  const handleApplyOptimizedPack = async (packId: string) => {
-    setApplyingRefId(packId);
-    const res = await fetchAndApplyOptimizedArchiveItem(packId);
-    setApplyingRefId(null);
+  const handleTerapkanOptimizedPack = async (packId: string) => {
+    setTerapkaningRefId(packId);
+    const res = await fetchAndTerapkanOptimizedArchiveItem(packId);
+    setTerapkaningRefId(null);
     if (!res.ok) {
       setStatusMsg(`Optimized pack load failed: ${res.error}`);
       return;
@@ -357,7 +357,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
         try {
           const parsed = JSON.parse(new TextDecoder().decode(inspected.bytes)) as Record<string, unknown>;
           if (typeof parsed.level === 'number' || typeof parsed.score === 'number') {
-            onLoadSnapshot(parsed);
+            onBukaSnapshot(parsed);
             setStatusMsg(`Imported snapshot ${inspected.asset.id} (#${inspected.asset.checksum})`);
             return;
           }
@@ -405,7 +405,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     setPreviewInfo({ id: va.id, mime: va.mime, url });
   };
 
-  const handleDeleteVaultAsset = async (assetId: string) => {
+  const handleHapusVaultAsset = async (assetId: string) => {
     await liveAssetBridge.deleteAsset(assetId);
     const updatedList = await localAssetVault.listMeta();
     setVaultAssets(updatedList);
@@ -422,10 +422,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
         <div>
           <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
             <Sliders className="w-5 h-5 text-amber-400" />
-            <span>Scene Inspector, Physics Presets &amp; Mobile Save Slots</span>
+            <span>Editor game</span>
           </h2>
           <p className="text-sm text-slate-400">
-            Configure Physics Presets (Bouncy, Heavy, Ghost, Slippery), collision shapes, and FNV-1a verified Save/Load slots
+            Configure Physics Presets (Bouncy, Heavy, Ghost, Slippery), collision shapes, and FNV-1a verified Simpan/Buka slots
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -511,7 +511,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
 
               {/* Physics Presets */}
               <div>
-                <div className="text-xs font-bold text-slate-300 mb-2">Physics Presets (One-Click Apply)</div>
+                <div className="text-xs font-bold text-slate-300 mb-2">Physics Presets (One-Click Terapkan)</div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {PRESET_LIST.map((preset) => {
                     const info = PHYSICS_PRESETS[preset];
@@ -521,7 +521,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                         key={preset}
                         type="button"
                         onClick={() => {
-                          onApplyPreset(selectedEntity.id, preset);
+                          onTerapkanPreset(selectedEntity.id, preset);
                           onUpdateEntity({
                             ...selectedEntity,
                             physics: applyPhysicsPreset(selectedEntity.physics, preset),
@@ -577,7 +577,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                     {selectedEntity.physics.shape === 'circle' ? (
                       <div>
-                        <label className="block text-slate-400 mb-1">Radius (px)</label>
+                        <label className="block text-slate-400 mb-1">Ukuran (px)</label>
                         <input
                           type="number"
                           min={6}
@@ -595,7 +595,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     ) : (
                       <>
                         <div>
-                          <label className="block text-slate-400 mb-1">Width (px)</label>
+                          <label className="block text-slate-400 mb-1">Lebar (px)</label>
                           <input
                             type="number"
                             min={8}
@@ -611,7 +611,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                           />
                         </div>
                         <div>
-                          <label className="block text-slate-400 mb-1">Height (px)</label>
+                          <label className="block text-slate-400 mb-1">Tinggi (px)</label>
                           <input
                             type="number"
                             min={8}
@@ -629,7 +629,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                       </>
                     )}
                     <div>
-                      <label className="block text-slate-400 mb-1">Restitution</label>
+                      <label className="block text-slate-400 mb-1">Pantulan</label>
                       <input
                         type="number"
                         step={0.05}
@@ -646,7 +646,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-400 mb-1">Friction</label>
+                      <label className="block text-slate-400 mb-1">Gesekan</label>
                       <input
                         type="number"
                         step={0.05}
@@ -663,7 +663,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-400 mb-1">Mass</label>
+                      <label className="block text-slate-400 mb-1">Berat</label>
                       <input
                         type="number"
                         step={0.25}
@@ -731,13 +731,13 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
         </div>
       </div>
 
-      {/* Save/Load Slots + MPAK7 Binary Cache Stats */}
+      {/* Simpan/Buka Slots + MPAK7 Binary Cache Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 bg-[#0f1623] border border-slate-800 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <HardDrive className="w-4 h-4 text-emerald-400" />
-              <span>Local Save / Load Slots (FNV-1a Verified)</span>
+              <span>Simpan dan buka game</span>
             </h3>
             <span className="font-mono text-xs text-slate-400">
               Active: Ch.{currentSnapshot.level} · {currentSnapshot.score} pts
@@ -764,26 +764,26 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleSaveSlot(slotId)}
+                      onClick={() => handleSimpanSlot(slotId)}
                       className="min-h-[40px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1"
                     >
-                      <Save className="w-3.5 h-3.5" />
-                      <span>Save</span>
+                      <Simpan className="w-3.5 h-3.5" />
+                      <span>Simpan</span>
                     </button>
                     {rec && (
                       <>
                         <button
                           type="button"
-                          onClick={() => handleLoadSlot(slotId)}
+                          onClick={() => handleBukaSlot(slotId)}
                           className="min-h-[40px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-semibold text-xs flex items-center gap-1"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Load</span>
+                          <span>Buka</span>
                         </button>
                         <button
                           type="button"
-                          aria-label={`Delete ${slotId}`}
-                          onClick={() => handleDeleteSlot(slotId)}
+                          aria-label={`Hapus ${slotId}`}
+                          onClick={() => handleHapusSlot(slotId)}
                           className="min-w-[40px] min-h-[40px] rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-700/50 text-red-200 flex items-center justify-center"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -801,7 +801,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Database className="w-4 h-4 text-cyan-400" />
-              <span>MPAK7 Binary Asset Pool</span>
+              <span>Paket aset game</span>
             </h3>
             <button
               type="button"
@@ -845,7 +845,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Download className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Project Export &amp; Live Gameplay Asset Importer</span>
+              <span>Ekspor dan impor game</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
               2D Engine: PNG, SVG, WEBP · 3D Engine: GLB / GLTF 2.0 + Texture · Audio: OGG, WEBM, WAV, MP3
@@ -884,15 +884,15 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:ml-auto min-w-0">
             <select
-              aria-label="Target Gameplay Slot"
+              aria-label="Slot game tujuan"
               value={uploadTargetSlot}
               onChange={(e) => setUploadTargetSlot(e.target.value as LiveGameplaySlotId | 'auto' | 'none')}
               className="w-full sm:w-auto max-w-full min-w-0 min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-slate-100"
             >
-              <option value="auto">Auto-Apply to Gameplay</option>
+              <option value="auto">Auto-Terapkan to Gameplay</option>
               {LIVE_GAMEPLAY_SLOTS.map((slot) => (
                 <option key={slot.id} value={slot.id}>
-                  Apply: {slot.label} ({slot.accepts})
+                  Terapkan: {slot.label} ({slot.accepts})
                 </option>
               ))}
               <option value="none">Store in Vault Only</option>
@@ -992,7 +992,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
           </div>
         )}
 
-        {/* Vault Asset Cards with Apply-to-Gameplay & Delete */}
+        {/* Vault Asset Cards with Terapkan-to-Gameplay & Hapus */}
         {vaultAssets.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
             {vaultAssets.map((va) => {
@@ -1026,7 +1026,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     )}
                     {compatibleSlots.length > 0 && (
                       <select
-                        aria-label={`Apply ${va.id} to gameplay slot`}
+                        aria-label={`Terapkan ${va.id} to gameplay slot`}
                         defaultValue=""
                         onChange={(ev) => {
                           const val = ev.target.value as LiveGameplaySlotId | '';
@@ -1035,7 +1035,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                         }}
                         className="flex-1 min-w-0 max-w-full min-h-[38px] rounded-lg bg-emerald-950/60 border border-emerald-500/40 px-2 text-[11px] font-semibold text-emerald-200"
                       >
-                        <option value="">Apply to Gameplay...</option>
+                        <option value="">Terapkan to Gameplay...</option>
                         {compatibleSlots.map((slot) => (
                           <option key={slot.id} value={slot.id}>
                             {slot.label}
@@ -1045,8 +1045,8 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     )}
                     <button
                       type="button"
-                      aria-label={`Delete ${va.id}`}
-                      onClick={() => void handleDeleteVaultAsset(va.id)}
+                      aria-label={`Hapus ${va.id}`}
+                      onClick={() => void handleHapusVaultAsset(va.id)}
                       className="min-w-[38px] min-h-[38px] rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-700/50 text-red-200 flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1065,7 +1065,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Search className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span>Asset Reference Library &amp; 1-Click Live Applier</span>
+              <span>Pustaka aset</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
               Search 2D SVG sprites, low-poly GLB 2.0 3D models, tile textures, and WAV audio — apply directly to active gameplay.
@@ -1081,7 +1081,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              aria-label="Search Game Asset References"
+              aria-label="Cari aset game"
               data-testid="asset-ref-search"
               value={refQuery}
               onChange={(e) => setRefQuery(e.target.value)}
@@ -1145,7 +1145,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     type="button"
                     data-testid={`apply-ref-${item.id}`}
                     disabled={applyingRefId === item.id}
-                    onClick={() => void handleApplyReference(item.id)}
+                    onClick={() => void handleTerapkanReference(item.id)}
                     className={`min-h-[38px] px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer ${
                       isBound
                         ? 'bg-emerald-600 text-white'
@@ -1153,7 +1153,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     }`}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>{applyingRefId === item.id ? 'Applying...' : isBound ? 'Active Live' : 'Apply Live'}</span>
+                    <span>{applyingRefId === item.id ? 'Terapkaning...' : isBound ? 'Active Live' : 'Terapkan Live'}</span>
                   </button>
                 </div>
               </div>
@@ -1199,13 +1199,13 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     type="button"
                     data-testid={`apply-opt-${pack.id}`}
                     disabled={applyingRefId === pack.id}
-                    onClick={() => void handleApplyOptimizedPack(pack.id)}
+                    onClick={() => void handleTerapkanOptimizedPack(pack.id)}
                     className={`min-h-[36px] px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                       isBound ? 'bg-emerald-600 text-white' : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
                     }`}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>{applyingRefId === pack.id ? 'Decoding...' : isBound ? 'Active Live' : `Apply → ${pack.slotId}`}</span>
+                    <span>{applyingRefId === pack.id ? 'Decoding...' : isBound ? 'Active Live' : `Terapkan → ${pack.slotId}`}</span>
                   </button>
                 </div>
               );
@@ -1245,7 +1245,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <FolderGit2 className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Universal Game Engine Project Importer (Continue &amp; Develop Here)</span>
+              <span>Impor proyek game</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
               Import scenes &amp; project files from Godot, Unity, Unreal, RPG Maker, GDevelop, Construct 3, Tiled, Ren&apos;Py, LÖVE2D, Phaser, or Mungil.
