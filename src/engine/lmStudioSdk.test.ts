@@ -32,7 +32,7 @@ test('rejects unsupported schemes, credentials, paths, queries and fragments', (
     'ws://127.0.0.1:1234#fragment',
     'not a URL',
   ]) {
-    assert.throws(() => normalizeLmStudioBaseUrl(endpoint), undefined, endpoint);
+    assert.throws(() => normalizeLmStudioBaseUrl(endpoint));
   }
 });
 

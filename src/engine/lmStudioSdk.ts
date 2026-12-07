@@ -128,9 +128,9 @@ export async function probeLmStudioClient(client: LmStudioSdkClient): Promise<Lm
     displayName: model.displayName || model.modelKey,
     type: model.type,
     sizeBytes: typeof model.sizeBytes === 'number' ? model.sizeBytes : null,
-    vision: Boolean(model.vision),
-    trainedForToolUse: Boolean(model.trainedForToolUse),
-    maxContextLength: typeof model.maxContextLength === 'number' ? model.maxContextLength : null,
+    vision: model.type === 'llm' && model.vision,
+    trainedForToolUse: model.type === 'llm' && model.trainedForToolUse,
+    maxContextLength: model.type === 'llm' || model.type === 'embedding' ? model.maxContextLength : null,
   }));
 
   return {
@@ -392,7 +392,7 @@ export async function runLmStudioReadOnlyAgent(
 ): Promise<unknown> {
   if (!prompt.trim() || prompt.length > 16_000) throw new Error('Agent prompt must be 1-16000 characters.');
   const { rawFunctionTool } = await import('@lmstudio/sdk');
-  const { analyzeConceptPrompt } = await import('./conceptIntelligence.js');
+  const { analyzeConceptPrompt } = await import('./conceptIntelligence');
   const tools = [
     rawFunctionTool({
       name: 'inspect_mungil_runtime_constraints',
