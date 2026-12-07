@@ -6,6 +6,7 @@ import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine';
 test('classifies all supported constructive drawing families', () => {
   const cases = [
     ['young woman warrior', 'humanoid'],
+    ['lantern guardian', 'humanoid'],
     ['red fox running', 'animal'],
     ['ancient dragon with wings', 'creature'],
     ['bamboo tree and orchid flowers', 'plant'],
