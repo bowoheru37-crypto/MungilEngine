@@ -76,7 +76,7 @@ fun MultimediaAiGeneratorPanel(
 
     Column(containerModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI Multimedia Generator", style = MaterialTheme.typography.titleLarge)
-        Text("Connect a compatible gateway. The bearer token is kept in memory only.", style = MaterialTheme.typography.bodySmall)
+        Text("Connect a compatible gateway. The bearer token is kept in memory only; it is required when the server enforces MUNGIL_API_TOKEN.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MediaKind.entries.forEach { k -> FilterChip(selected = kind == k, onClick = {
                 kind = k
@@ -158,7 +158,7 @@ fun MultimediaAiGeneratorPanel(
                     output = ""
                     try {
                         val modes = when (kind) {
-                            MediaKind.IMAGE -> setOf(GenerationMode.TEXT_TO_MEDIA, GenerationMode.IMAGE_TO_IMAGE)
+                            MediaKind.IMAGE -> setOf(GenerationMode.TEXT_TO_MEDIA)
                             MediaKind.VIDEO -> setOf(GenerationMode.TEXT_TO_MEDIA, GenerationMode.IMAGE_TO_VIDEO, GenerationMode.VIDEO_EDIT)
                             MediaKind.AUDIO -> setOf(GenerationMode.TEXT_TO_AUDIO, GenerationMode.TEXT_TO_SPEECH)
                         }
