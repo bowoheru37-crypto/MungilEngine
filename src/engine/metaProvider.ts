@@ -44,6 +44,10 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
 const META_API_URL = 'https://api.meta.ai/v1/responses';
 const DEFAULT_MODEL = 'muse-wonder-1.0';
 
+function getMetaModel(): string {
+  return process.env.META_TEXT_MODEL?.trim() || process.env.MUSE_WONDER_MODEL?.trim() || DEFAULT_MODEL;
+}
+
 export interface MetaGenerationResult {
   text: string;
   provider: 'meta-muse';
@@ -68,6 +72,7 @@ export async function callMetaMuse(
   if (!apiKey) return null;
 
   const timeoutMs = Math.min(20_000, Math.max(1_000, Math.floor(options.timeoutMs ?? 12_000)));
+  const model = getMetaModel();
   const maxOutputChars = Math.min(4_000, Math.max(1, Math.floor(options.maxOutputChars ?? 1_200)));
 
   const controller = new AbortController();
@@ -75,7 +80,7 @@ export async function callMetaMuse(
 
   try {
     const body = {
-      model: DEFAULT_MODEL,
+      model,
       input: [
         {
           role: 'user',
@@ -109,7 +114,7 @@ export async function callMetaMuse(
     return {
       text: cleaned,
       provider: 'meta-muse',
-      model: DEFAULT_MODEL,
+      model,
     };
   } catch {
     return null;
