@@ -242,7 +242,7 @@ class GenerationContextTest {
         assertEquals(1024, payload["width"]?.jsonPrimitive?.int)
         assertEquals(576, payload["height"]?.jsonPrimitive?.int)
         assertEquals(32, payload["steps"]?.jsonPrimitive?.int)
-        assertEquals(6.5f, payload["cfgScale"]?.jsonPrimitive?.float, 0.001f)
+        assertEquals(6.5f, payload["cfgScale"]?.jsonPrimitive?.float ?: 0f, 0.001f)
         assertEquals("DPM++ 2M", payload["sampler"]?.jsonPrimitive?.content)
         assertEquals("Moonlit bronze and teal", payload["generationContext"]?.jsonObject?.get("ColorMood")?.jsonPrimitive?.content)
         assertEquals("A moonlit bronze fox", payload["prompt"]?.jsonPrimitive?.content)
