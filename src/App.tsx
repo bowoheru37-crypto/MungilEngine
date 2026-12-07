@@ -84,6 +84,7 @@ export function App() {
     root.dataset.theme = resolvedTheme;
     root.dataset.sunlight = sunlightContrast ? 'true' : 'false';
     root.style.colorScheme = resolvedTheme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", resolvedTheme === "dark" ? "#080c14" : "#f1f5f9");
     try { window.localStorage.setItem('mungil-theme-preference', themePreference); } catch { /* storage may be unavailable */ }
   }, [resolvedTheme, sunlightContrast, themePreference]);
 
@@ -269,7 +270,7 @@ export function App() {
           {item.icon}<span className="truncate">{item.label}</span>
         </button>;
       })}
-      <button type="button" aria-expanded={moreOpen} aria-controls="workspace-more-menu" onClick={() => setMoreOpen((open) => !open)}
+      <button type="button" aria-expanded={moreOpen} aria-controls={mobile ? "workspace-more-menu-mobile" : "workspace-more-menu-desktop"} onClick={() => setMoreOpen((open) => !open)}
         className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium ${mobile ? 'min-w-0 flex-1 flex-col justify-center gap-1 px-1 py-1 text-[10px]' : 'w-full'} ${secondaryNavItems.some((item) => item.id === activeTab) || moreOpen ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100'}`}>
         <MoreHorizontal className="h-4 w-4" /><span>Lainnya</span>
       </button>
@@ -307,7 +308,7 @@ export function App() {
         <aside className="hidden w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-3 dark:border-slate-800/90 dark:bg-[#0d1422] md:flex">
           <div className="mb-3 px-3 pt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Workspace</div>
           {renderWorkspaceNavigation(false)}
-          {moreOpen && <div id="workspace-more-menu" className="mt-2 rounded-xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-[#111a2a]" role="group" aria-label="Fitur lainnya">
+          {moreOpen && <div id="workspace-more-menu-desktop" className="mt-2 rounded-xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-[#111a2a]" role="group" aria-label="Fitur lainnya">
             {secondaryNavItems.map((item) => <button key={item.id} type="button" aria-current={activeTab === item.id ? 'page' : undefined} onClick={() => selectWorkspaceTab(item.id)}
               className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm ${activeTab === item.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item.icon}<span>{item.label}</span></button>)}
           </div>}
@@ -317,7 +318,7 @@ export function App() {
           </div>
         </aside>
 
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-auto">
+        <main className="relative min-h-0 min-w-0 flex-1">
           <React.Suspense fallback={<div role="status" className="flex min-h-32 items-center justify-center p-6 text-sm text-slate-500">Memuat ruang kerja…</div>}>
             {activeTab === 'home' && <LibraryDashboardPanel view="home" onOpenAssets={() => setActiveTab('assets')} onOpenProject={handleOpenLibraryProject} />}
             {activeTab === 'projects' && <LibraryDashboardPanel view="projects" onOpenAssets={() => setActiveTab('assets')} onOpenProject={handleOpenLibraryProject} />}
@@ -333,7 +334,7 @@ export function App() {
       </div>
 
       <div className="relative z-30 shrink-0 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0d1422] md:hidden">
-        {moreOpen && <div id="workspace-more-menu" className="absolute bottom-full right-2 left-2 mb-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-[#111a2a]" role="group" aria-label="Fitur lainnya">
+        {moreOpen && <div id="workspace-more-menu-mobile" className="absolute bottom-full right-2 left-2 mb-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-[#111a2a]" role="group" aria-label="Fitur lainnya">
           {secondaryNavItems.map((item) => <button key={item.id} type="button" aria-current={activeTab === item.id ? 'page' : undefined} onClick={() => selectWorkspaceTab(item.id)}
             className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm ${activeTab === item.id ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item.icon}<span>{item.label}</span></button>)}
         </div>}
