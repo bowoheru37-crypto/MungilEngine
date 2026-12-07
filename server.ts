@@ -358,7 +358,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       providers,
       configuredForTask: configuredForTask.map((provider) => provider.id),
       quotaStatus: 'not-probed',
-      note: 'Configured means a server-side credential is present. Live quota and model availability are determined by the upstream provider.',
+      note: 'Configured means required server-side credentials or a valid local workflow configuration are present; live quota, reachability and model availability are determined at execution time.',
     });
   });
 
