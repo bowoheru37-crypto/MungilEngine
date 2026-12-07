@@ -188,8 +188,6 @@ class GenerationContextTest {
             GenerationContextResolver.mapArtStyleToPaletteId(resolved.context.artStyle)
         )
     }
-}
-
 
     @Test
     fun `color mood is preserved in the resolved context and visual prompt`() {
@@ -246,3 +244,4 @@ class GenerationContextTest {
         assertEquals("Moonlit bronze and teal", payload["generationContext"]?.jsonObject?.get("ColorMood")?.jsonPrimitive?.content)
         assertEquals("A moonlit bronze fox", payload["prompt"]?.jsonPrimitive?.content)
     }
+}
