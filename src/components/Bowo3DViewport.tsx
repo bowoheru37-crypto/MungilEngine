@@ -627,6 +627,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       opacity: 0.94,
       depthWrite: false,
     });
+    natureWorld.uniforms.uWaterRadius.value = 63;
     applyAnimatedWaterShader(waterMaterial, natureWorld.uniforms);
     const water = new THREE.Mesh(
       new THREE.RingGeometry(63.15, 112, 96),
