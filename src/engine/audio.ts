@@ -1011,6 +1011,15 @@ const IMA_STEP_TABLE = new Int16Array([
 ]);
 
 export const MAX_ADPCM_SAMPLES = 8_000_000;
+export const MAX_MIDI_BYTES = 1024 * 1024;
+export const MAX_MIDI_NOTES = 4_096;
+export const MIN_AUDIO_SAMPLE_RATE = 8_000;
+export const MAX_AUDIO_SAMPLE_RATE = 96_000;
+
+export function normalizeAudioSampleRate(value: number): number {
+  if (!Number.isSafeInteger(value)) return 22_050;
+  return Math.max(MIN_AUDIO_SAMPLE_RATE, Math.min(MAX_AUDIO_SAMPLE_RATE, value));
+}
 
 export interface AdpcmAudioPacket {
   sampleRate: number;
@@ -1023,13 +1032,15 @@ export interface AdpcmAudioPacket {
  * Compresses signed 16-bit mono PCM samples into 4-bit IMA-ADPCM (~4:1 footprint reduction).
  */
 export function encodeAdpcmBytecode(pcm: Int16Array, sampleRate = 22050): AdpcmAudioPacket {
-  const count = Math.min(pcm.length, MAX_ADPCM_SAMPLES);
+  const safePcm = pcm instanceof Int16Array ? pcm : new Int16Array(0);
+  const count = Math.min(safePcm.length, MAX_ADPCM_SAMPLES);
+  const safeSampleRate = normalizeAudioSampleRate(sampleRate);
   const packed = new Uint8Array(Math.ceil(count / 2));
   let predictor = 0;
   let stepIndex = 0;
 
   for (let i = 0; i < count; i++) {
-    const sample = pcm[i]!;
+    const sample = safePcm[i]!;
     let step = IMA_STEP_TABLE[stepIndex]!;
     let diff = sample - predictor;
     let nibble = 0;
@@ -1070,7 +1081,7 @@ export function encodeAdpcmBytecode(pcm: Int16Array, sampleRate = 22050): AdpcmA
 
   const rawBytes = Math.max(1, count * 2);
   return {
-    sampleRate,
+    sampleRate: safeSampleRate,
     sampleCount: count,
     packedNibbles: packed,
     compressionRatio: Number((rawBytes / Math.max(1, packed.byteLength)).toFixed(2)),
@@ -1078,6 +1089,7 @@ export function encodeAdpcmBytecode(pcm: Int16Array, sampleRate = 22050): AdpcmA
 }
 
 export function decodeAdpcmBytecode(packet: AdpcmAudioPacket): Int16Array {
+  if (!packet || !(packet.packedNibbles instanceof Uint8Array)) return new Int16Array(0);
   const safeCount = Number.isFinite(packet.sampleCount)
     ? Math.max(0, Math.min(MAX_ADPCM_SAMPLES, packet.packedNibbles.byteLength * 2, Math.floor(packet.sampleCount)))
     : 0;
@@ -1102,7 +1114,7 @@ export function decodeAdpcmBytecode(packet: AdpcmAudioPacket): Int16Array {
 }
 
 export function parseWavPcm(bytes: Uint8Array): { sampleRate: number; samples: Int16Array } | null {
-  if (bytes.byteLength < 44) return null;
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 44 || bytes.byteLength > MAX_CUSTOM_AUDIO_BYTES) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57415645) {
     return null;
@@ -1117,7 +1129,7 @@ export function parseWavPcm(bytes: Uint8Array): { sampleRate: number; samples: I
     offset += 8;
     if (chunkId === 0x666d7420 && offset + 16 <= bytes.byteLength) {
       channels = Math.max(1, view.getUint16(offset + 2, true));
-      sampleRate = Math.max(8000, view.getUint32(offset + 4, true));
+      sampleRate = normalizeAudioSampleRate(view.getUint32(offset + 4, true));
       bitsPerSample = view.getUint16(offset + 14, true);
     } else if (chunkId === 0x64617461) {
       const end = Math.min(bytes.byteLength, offset + chunkSize);
@@ -1162,9 +1174,11 @@ export interface MidiBytecodeResult {
  * [deltaLo, deltaHi, note, velocity+channelNib] for tiny mobile soundtrack storage.
  */
 export function parseMidiToBytecode(bytes: Uint8Array, maxNotes = 512): MidiBytecodeResult {
-  if (bytes.byteLength < 14 || bytes[0] !== 0x4d || bytes[1] !== 0x54 || bytes[2] !== 0x68 || bytes[3] !== 0x64) {
-    return { format: 0, division: 480, noteCount: 0, bytecode: new Uint8Array(0), notes: [] };
-  }
+  const empty: MidiBytecodeResult = { format: 0, division: 480, noteCount: 0, bytecode: new Uint8Array(0), notes: [] };
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 14 || bytes.byteLength > MAX_MIDI_BYTES) return empty;
+  const noteLimit = Number.isSafeInteger(maxNotes) ? Math.max(0, Math.min(MAX_MIDI_NOTES, maxNotes)) : 512;
+  if (noteLimit === 0) return empty;
+  if (bytes[0] !== 0x4d || bytes[1] !== 0x54 || bytes[2] !== 0x68 || bytes[3] !== 0x64) return empty;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const format = view.getUint16(8, false);
   const trackCount = Math.min(512, view.getUint16(10, false));
@@ -1172,7 +1186,7 @@ export function parseMidiToBytecode(bytes: Uint8Array, maxNotes = 512): MidiByte
   let offset = 14;
   const notes: MidiNoteEventIR[] = [];
 
-  for (let t = 0; t < trackCount && offset + 8 <= bytes.byteLength && notes.length < maxNotes; t++) {
+  for (let t = 0; t < trackCount && offset + 8 <= bytes.byteLength && notes.length < noteLimit; t++) {
     const chunkId = view.getUint32(offset, false);
     const chunkLen = view.getUint32(offset + 4, false);
     offset += 8;
@@ -1184,7 +1198,7 @@ export function parseMidiToBytecode(bytes: Uint8Array, maxNotes = 512): MidiByte
 
     let pos = offset;
     let runningStatus = 0;
-    while (pos < trackEnd && notes.length < maxNotes) {
+    while (pos < trackEnd && notes.length < noteLimit) {
       let delta = 0;
       for (let k = 0; k < 4 && pos < trackEnd; k++) {
         const b = bytes[pos++]!;

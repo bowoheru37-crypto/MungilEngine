@@ -1,4 +1,11 @@
 import type { ConceptAnalysis, ConceptIntent } from './conceptIntelligence';
+import {
+  validateEngineGenerationRequest,
+  type EngineGenerationModule,
+  type EngineGenerationRequest,
+  type EngineGenerationTarget,
+  type EngineGenerationValidation,
+} from './generationContracts';
 import type { GameSpecV2 } from './gameSpecV2';
 import type { HumanoidGenerationOptions, HumanoidArtStyle, HumanoidBodyType, HumanoidQualityTier } from './humanoidGenerator';
 import type { ArtStyle, BehavioralStyle, GenerationContext, SkillMovement } from './types';
@@ -283,4 +290,42 @@ export function attachConceptDraftToGameSpec(spec: GameSpecV2, draft: ConceptGen
       mungilConceptDraft: draft,
     },
   };
+}
+
+/**
+ * Projects the existing P9 concept draft into the canonical generation boundary.
+ * Targets and execution modules are explicit caller choices; prompt text cannot enable them.
+ */
+export function toEngineGenerationRequest(
+  draft: ConceptGenerationDraft,
+  seed: number,
+  targets: EngineGenerationTarget[],
+  modules: EngineGenerationModule[] = []
+): EngineGenerationValidation {
+  const checksumId = draft.sourceChecksum.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+  const request: EngineGenerationRequest = {
+    schemaVersion: '1.0.0',
+    requestId: `gen_${checksumId}`,
+    seed,
+    sourcePrompt: draft.sourcePrompt,
+    sourceChecksum: draft.sourceChecksum,
+    sourceTruncated: draft.sourceTruncated,
+    intent: draft.intent,
+    targets: [...targets],
+    modules: [...modules],
+    hints: {
+      genres: [...draft.gameSpecHints.genres],
+      mechanics: [...draft.gameSpecHints.mechanics],
+      visualStyles: [...draft.gameSpecHints.visualStyles],
+    },
+    constraints: {
+      platforms: [...draft.gameSpecHints.platforms],
+      dimensions: draft.gameSpecHints.dimensions.filter((value): value is '2D' | '2.5D' | '3D' =>
+        value === '2D' || value === '2.5D' || value === '3D'
+      ),
+      offlineRequired: draft.gameSpecHints.offlineRequired,
+      targetFps: draft.gameSpecHints.targetFps,
+    },
+  };
+  return validateEngineGenerationRequest(request);
 }
