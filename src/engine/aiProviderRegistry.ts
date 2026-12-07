@@ -121,6 +121,22 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
   },
 ] as const;
 
+function isComfyUiConfigured(env: Record<string, string | undefined>): boolean {
+  if (!['COMFYUI_BASE_URL', 'COMFYUI_WORKFLOW_JSON', 'COMFYUI_NODE_MAP_JSON'].every((key) => hasEnvValue(env, key))) return false;
+  try {
+    const workflow = JSON.parse(env.COMFYUI_WORKFLOW_JSON!) as Record<string, { inputs?: Record<string, unknown> }>;
+    const nodeMap = JSON.parse(env.COMFYUI_NODE_MAP_JSON!) as Record<string, string>;
+    const required = ['positivePrompt', 'sampler', 'latent'];
+    if (!required.every((key) => typeof nodeMap[key] === 'string' && /^\\d{1,12}$/.test(nodeMap[key]!))) return false;
+    return required.every((key) => {
+      const node = workflow[nodeMap[key]!];
+      return Boolean(node && node.inputs && typeof node.inputs === 'object');
+    });
+  } catch {
+    return false;
+  }
+}
+
 function hasEnvValue(env: Record<string, string | undefined>, key: string): boolean {
   return typeof env[key] === 'string' && Boolean(env[key]!.trim());
 }
@@ -129,8 +145,10 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
   return DEFINITIONS.map((provider) => {
     const configured = provider.id === 'local-fast-raster'
       ? true
-      : provider.id === 'cloudflare-workers-ai' || provider.id === 'comfyui'
+      : provider.id === 'cloudflare-workers-ai'
         ? provider.envKeys.every((key) => hasEnvValue(env, key))
+      : provider.id === 'comfyui'
+        ? isComfyUiConfigured(env)
       : provider.id === 'meta-model-api'
         ? provider.envKeys.some((key) => {
             const value = env[key]?.trim() ?? '';
