@@ -192,6 +192,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       size: imageSize,
     });
     setForgedImage(created);
+    setGeneratedImageDataUrl(created.dataUrl);
+    setGeneratedImageLabel('Local Fast Forge · Loomis V7');
     setServerStatus(
       `Remixed ${created.variantSignature || 'variant'}: ${created.silhouetteLabel || 'fresh silhouette'}`
     );
@@ -252,6 +254,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     }
     const edited = editForgedImage(forgedImage, op, { tintHex });
     setForgedImage(edited);
+    setGeneratedImageDataUrl(edited.dataUrl);
+    setGeneratedImageLabel('Local Fast Forge · edited');
     setServerStatus(`Image edited (${op}) · Cached in MPAK7 (${edited.mpak7Key})`);
   };
 
