@@ -94,10 +94,10 @@ function getDeviceZipLimits(): ZipImportLimits {
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   if (typeof memory === 'number' && memory <= 2) {
     return {
-      maxArchiveBytes: 24 * 1024 * 1024,
+      maxArchiveBytes: 16 * 1024 * 1024,
       maxEntries: 128,
-      maxSingleEntryBytes: 16 * 1024 * 1024,
-      maxTotalBytes: 32 * 1024 * 1024,
+      maxSingleEntryBytes: 8 * 1024 * 1024,
+      maxTotalBytes: 24 * 1024 * 1024,
       maxCompressionRatio: ZIP_IMPORT_LIMITS.maxCompressionRatio,
     };
   }
@@ -445,7 +445,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       setError('Pilih minimal satu aset untuk diunduh.');
       return;
     }
-    const exportLimit = displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
+    const exportLimit = Math.floor((displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes) / 2);
     const selectedTotal = selected.reduce((sum, asset) => sum + asset.size, 0);
     if (selectedTotal > exportLimit) {
       setError('Ukuran aset terpilih melebihi batas export perangkat (' + formatBytes(exportLimit) + ').');
