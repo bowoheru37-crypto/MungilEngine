@@ -87,3 +87,26 @@ test('image-generation routing includes only adapters with their complete server
     COMFYUI_NODE_MAP_JSON: '{}',
   }).find((item) => item.id === 'comfyui')?.configured, false);
 });
+
+
+test('Vercel provider availability excludes private LAN inference endpoints', () => {
+  const workflow = JSON.stringify({
+    '1': { class_type: 'CLIPTextEncode', inputs: { text: '' } },
+    '2': { class_type: 'KSampler', inputs: { seed: 1 } },
+    '3': { class_type: 'EmptyLatentImage', inputs: { width: 512, height: 512 } },
+  });
+  const nodeMap = JSON.stringify({ positivePrompt: '1', sampler: '2', latent: '3' });
+  const localOnly = getConfiguredProvidersForTask('image-generation', {
+    VERCEL: '1',
+    STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860',
+    COMFYUI_BASE_URL: 'http://192.168.1.8:8188',
+    COMFYUI_WORKFLOW_JSON: workflow,
+    COMFYUI_NODE_MAP_JSON: nodeMap,
+  });
+  assert.deepEqual(localOnly.map((item) => item.id), ['local-fast-raster']);
+  const publicHttps = getConfiguredProvidersForTask('image-generation', {
+    VERCEL: '1',
+    STABLE_DIFFUSION_WEBUI_URL: 'https://sd.example.test',
+  });
+  assert.deepEqual(publicHttps.map((item) => item.id), ['stable-diffusion-webui', 'local-fast-raster']);
+});
