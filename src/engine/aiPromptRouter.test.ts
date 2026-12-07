@@ -160,7 +160,7 @@ test('request-scoped Cloudflare credentials require and use the selected account
     (text) => text.includes('"cloudflareLiveTest":true'),
     {},
     fetchMock,
-    { provider: 'cloudflare-workers-ai', apiKey: 'session-cloudflare-token', accountId: 'account_1234', model: '@cf/meta/llama-3.1-8b-instruct' },
+    { provider: 'cloudflare-workers-ai', apiKey: 'session-cloudflare-token', accountId: 'account_1234', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' },
   );
   assert.match(calledUrl, /accounts\/account_1234\/ai\/v1\/chat\/completions/);
   assert.equal(authorization, 'Bearer session-cloudflare-token');
@@ -186,4 +186,21 @@ test('request-scoped model selection overrides the provider default without fall
   assert.equal(calls.length, 1);
   assert.equal(result?.provider, 'meta-model-api');
   assert.equal(result?.model, 'custom-model-id');
+});
+
+test('server-side provider credentials cannot be forced onto an unapproved model override', async () => {
+  let calls = 0;
+  const fetchMock: typeof fetch = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"unexpected":true}' } }] }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create a compact game concept.' },
+    (text) => text.includes('"unexpected":true'),
+    { GROQ_API_KEY: 'server-groq-key', GROQ_TEXT_MODEL: 'openai/gpt-oss-120b' },
+    fetchMock,
+    { provider: 'groq', model: 'unapproved-expensive-model' },
+  );
+  assert.equal(calls, 0);
+  assert.equal(result, null);
 });
