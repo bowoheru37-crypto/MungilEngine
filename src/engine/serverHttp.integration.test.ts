@@ -132,7 +132,7 @@ test('Qolbu local fallback states when curated evidence is unavailable', async (
   const response = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
     headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question: 'qzxv blorf flarnix unknown subsystem' }),
+    body: JSON.stringify({ question: 'qzxv blorf flarnix plimpt' }),
   });
   assert.equal(response.status, 200);
   const body = await response.json() as { answer?: string; evidence?: unknown[] };
