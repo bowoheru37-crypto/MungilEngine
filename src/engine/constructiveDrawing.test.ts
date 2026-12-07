@@ -56,3 +56,11 @@ test('local rasterizer produces validated category-aware sprites for non-humanoi
   }
   assert.equal(signatures.size, subjects.length, 'each category should produce a distinct construction silhouette');
 });
+
+test('seeded category construction changes silhouettes, not only palette colors', () => {
+  const first = renderPixelSpriteFromPrompt(101, 'red fox running', 'pixel');
+  const second = renderPixelSpriteFromPrompt(102, 'red fox running', 'pixel');
+  const alphaMask = (rgba: Uint8ClampedArray) =>
+    Array.from({ length: rgba.length / 4 }, (_, index) => rgba[index * 4 + 3]! > 0 ? '1' : '0').join('');
+  assert.notEqual(alphaMask(first.rgba), alphaMask(second.rgba));
+});
