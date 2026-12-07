@@ -1,4 +1,5 @@
 import { getStyleSpec } from './artStyles.js';
+import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.js';
 import { computeChecksum } from './bytecode.js';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.js';
 import { createPhysicsConfig } from './engineCore.js';
@@ -111,6 +112,7 @@ export function buildDescriptivePromptFromContext(
     diversification ? `Harmony: ${diversification.harmonicTriad.label}` : '',
     diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
     diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',
+    `Construction: ${buildConstructiveDrawingPlan(cleanSubject, diversification?.effectiveSeed ?? 0).promptGuidance}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -126,6 +128,7 @@ export interface LoomisCharacterAsset {
   sprite: RenderedPixelSprite;
   pipelineStages: ['Gesture', 'Volume', 'Siluet', 'Loomis Wajah', 'Detail'];
   variantSignature?: string;
+  constructionPlan?: ConstructiveDrawingPlan;
 }
 
 /**
@@ -143,6 +146,7 @@ export class ProceduralSpriteDrawingEngine {
     } = {}
   ): LoomisCharacterAsset {
     const styleId = mapArtStyleToEngineId(context.ArtStyle);
+    const constructionPlan = buildConstructiveDrawingPlan(basePrompt, seed);
     const pose = SKILL_TO_POSE[context.SkillMovement] ?? 'idle';
     const descriptivePrompt = buildDescriptivePromptFromContext(basePrompt, context, opts.diversification);
     const contextSeed = Number(
@@ -155,6 +159,7 @@ export class ProceduralSpriteDrawingEngine {
       silhouette: opts.diversification?.silhouette,
       harmonicTriad: opts.diversification?.harmonicTriad,
       lockedColorRgb: opts.diversification?.boundaries.lockedColorRgb,
+      constructionPlan,
     });
 
     return {
@@ -167,6 +172,7 @@ export class ProceduralSpriteDrawingEngine {
       sprite,
       pipelineStages: ['Gesture', 'Volume', 'Siluet', 'Loomis Wajah', 'Detail'],
       variantSignature: opts.diversification?.variantSignature,
+      constructionPlan,
     };
   }
 }
