@@ -55,7 +55,6 @@ export interface ImageProviderEnvironment {
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const responseTimeouts = new WeakMap<Response, ReturnType<typeof setTimeout>>();
 const DEFAULT_TIMEOUT_MS = 90_000;
-const UINT32_MAX = 0xffff_ffff;
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -192,7 +191,7 @@ async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>
   if (typeof encoded !== 'string' || encoded.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256) throw new Error('STABLE_DIFFUSION_WEBUI_IMAGE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
   const dataUrl = boundedDataUrl(bytes, 'image/png');
-  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: input.width, height: input.height, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset', 'aspectRatio'] };
+  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: input.width, height: input.height, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset'] };
 }
 
 async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
@@ -215,13 +214,15 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
     if (!node.inputs || typeof node.inputs !== 'object') throw new Error('COMFYUI_NODE_INPUTS_INVALID_' + key.toUpperCase());
     return node.inputs as Record<string, unknown>;
   };
-  if (map.positivePrompt) getNode('positivePrompt').text = input.prompt;
+  if (!map.positivePrompt || !map.sampler || !map.latent) throw new Error('COMFYUI_NODE_MAP_INCOMPLETE');
+  getNode('positivePrompt').text = input.prompt;
   if (map.negativePrompt) getNode('negativePrompt').text = input.negativePrompt;
   if (map.sampler) {
     const sampler = getNode('sampler');
     sampler.seed = input.seed; sampler.steps = input.steps; sampler.cfg = input.cfgScale;
     sampler.sampler_name = input.sampler; sampler.scheduler = input.scheduler; sampler.denoise = input.denoise;
   }
+  if (map.checkpoint) getNode('checkpoint').ckpt_name = input.model;
   if (map.latent) {
     const latent = getNode('latent');
     latent.width = input.width; latent.height = input.height;
@@ -259,9 +260,12 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
   viewUrl.searchParams.set('subfolder', image.subfolder || '');
   viewUrl.searchParams.set('type', image.type || 'output');
   const imageResponse = await fetchWithTimeout(fetchImpl, viewUrl, { headers: { Accept: 'image/png' } });
-  return readImageResponse(imageResponse, 'comfyui', input.model || 'configured-workflow', input.seed, input.salt, input.width, input.height,
+  const ignored = ['guidanceScale', 'stylePreset', 'aspectRatio'];
+  if (input.negativePrompt && !map.negativePrompt) ignored.push('negativePrompt');
+  if (input.model && !map.checkpoint) ignored.push('model');
+  return readImageResponse(imageResponse, 'comfyui', input.model && map.checkpoint ? input.model : 'configured-workflow', input.seed, input.salt, input.width, input.height,
     { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, denoise: input.denoise },
-    ['guidanceScale', 'stylePreset', 'aspectRatio']);
+    ignored);
 }
 
 async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
@@ -297,9 +301,9 @@ async function runStability(input: ReturnType<typeof buildNormalized>, env: Imag
   const response = await fetchWithTimeout(fetchImpl, 'https://api.stability.ai/v2beta/stable-image/generate/core', {
     method: 'POST', headers: { Authorization: 'Bearer ' + key, Accept: 'image/*' }, body: form,
   });
-  return readImageResponse(response, 'stability-ai', input.model || 'stable-image-core', input.seed, input.salt, input.width, input.height,
+  return readImageResponse(response, 'stability-ai', 'stable-image-core', input.seed, input.salt, input.width, input.height,
     { seed: input.seed, aspectRatio: input.aspectRatio, outputFormat: 'png', ...(input.stylePreset ? { stylePreset: input.stylePreset } : {}) },
-    ['width', 'height', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale']);
+    ['width', 'height', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale', ...(input.model ? ['model'] : [])]);
 }
 
 /**
