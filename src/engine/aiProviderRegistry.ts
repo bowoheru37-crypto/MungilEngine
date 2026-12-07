@@ -126,7 +126,7 @@ function isPublicHttpsEndpoint(value: string | undefined): boolean {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return false;
-    const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     if (host === 'localhost' || host === '::1' || host.endsWith('.localhost') || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return false;
     const octets = host.split('.').map(Number);
     const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
