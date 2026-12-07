@@ -282,7 +282,7 @@ export function App() {
         </button>;
       })}
       <button type="button" aria-expanded={moreOpen} aria-controls={mobile ? "workspace-more-menu-mobile" : "workspace-more-menu-desktop"} onClick={() => setMoreOpen((open) => !open)}
-        className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium ${mobile ? 'min-w-0 flex-1 flex-col justify-center gap-1 px-1 py-1 text-[10px]' : 'w-full'} ${secondaryNavItems.some((item) => item.id === activeTab) || moreOpen ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100'}`}>
+        className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium ${mobile ? 'min-w-0 flex-1 flex-col justify-center gap-1 px-1 py-1 text-[10px]' : 'w-full'} ${secondaryNavItems.some((item) => item.id === activeTab) || (mobile && activeTab === 'inspector') || moreOpen ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100'}`}>
         <MoreHorizontal className="h-4 w-4" /><span>Lainnya</span>
       </button>
     </nav>
