@@ -1,3 +1,6 @@
+import type { GenerationContext } from './types.js';
+import { ART_STYLES, BEHAVIORAL_STYLES, CAMERA_PERSPECTIVES, DIMENSION_MODES, SKILL_MOVEMENTS } from './generationContext.js';
+
 /**
  * Structured Meta Model API game-prompt director contract.
  *
@@ -67,11 +70,11 @@ export const PROMPT_DIRECTOR_JSON_SCHEMA = {
       additionalProperties: false,
       required: ['dimensionMode', 'cameraPerspective', 'artStyle', 'skillMovement', 'behavioralStyle', 'dressStyle', 'hairStyle', 'colorMood'],
       properties: {
-        dimensionMode: { type: 'string', enum: ['2D', '2.5D', '3D'] },
-        cameraPerspective: { type: 'string', enum: ['side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person', 'portrait_bust', 'orthographic_2_5d'] },
-        artStyle: { type: 'string', enum: ['pixel_art', 'retro_8bit', 'anime_cel', 'clay_pastel', 'cyberpunk_neon', 'dark_gothic', 'flat_vector', 'watercolor_hand', 'isometric_tactical', 'lowpoly_3d', 'semi_realistic_pbr', 'retro_raycast'] },
-        skillMovement: { type: 'string', enum: ['idle_guard', 'dash_slash', 'aerial_leap', 'arcane_cast', 'stealth_roll', 'heavy_slam', 'ranged_volley'] },
-        behavioralStyle: { type: 'string', enum: ['heroic_guardian', 'agile_trickster', 'stoic_tank', 'tactical_support', 'feral_hunter', 'mystic_sage'] },
+        dimensionMode: { type: 'string', enum: [...DIMENSION_MODES] },
+        cameraPerspective: { type: 'string', enum: [...CAMERA_PERSPECTIVES] },
+        artStyle: { type: 'string', enum: [...ART_STYLES] },
+        skillMovement: { type: 'string', enum: [...SKILL_MOVEMENTS] },
+        behavioralStyle: { type: 'string', enum: [...BEHAVIORAL_STYLES] },
         dressStyle: { type: 'string' },
         hairStyle: { type: 'string' },
         colorMood: { type: 'string' }
@@ -205,11 +208,11 @@ export interface PromptDirectorPackage {
     acceptanceCriteria: string[];
   };
   recommendedSettings: {
-    dimensionMode: '2D' | '2.5D' | '3D';
-    cameraPerspective: 'side_scrolling' | 'top_down' | 'isometric' | 'first_person' | 'third_person' | 'portrait_bust' | 'orthographic_2_5d';
-    artStyle: 'pixel_art' | 'retro_8bit' | 'anime_cel' | 'clay_pastel' | 'cyberpunk_neon' | 'dark_gothic' | 'flat_vector' | 'watercolor_hand' | 'isometric_tactical' | 'lowpoly_3d' | 'semi_realistic_pbr' | 'retro_raycast';
-    skillMovement: 'idle_guard' | 'dash_slash' | 'aerial_leap' | 'arcane_cast' | 'stealth_roll' | 'heavy_slam' | 'ranged_volley';
-    behavioralStyle: 'heroic_guardian' | 'agile_trickster' | 'stoic_tank' | 'tactical_support' | 'feral_hunter' | 'mystic_sage';
+    dimensionMode: GenerationContext['DimensionMode'];
+    cameraPerspective: GenerationContext['CameraPerspective'];
+    artStyle: GenerationContext['ArtStyle'];
+    skillMovement: GenerationContext['SkillMovement'];
+    behavioralStyle: GenerationContext['BehavioralStyle'];
     dressStyle: string;
     hairStyle: string;
     colorMood: string;
@@ -251,11 +254,11 @@ function isStringList(value: unknown, min: number, max: number, itemMax = 2_000)
   return Array.isArray(value) && value.length >= min && value.length <= max && value.every((item) => isText(item, itemMax));
 }
 
-const DIMENSIONS = new Set(['2D', '2.5D', '3D']);
-const CAMERAS = new Set(['side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person', 'portrait_bust', 'orthographic_2_5d']);
-const ART_STYLES = new Set(['pixel_art', 'retro_8bit', 'anime_cel', 'clay_pastel', 'cyberpunk_neon', 'dark_gothic', 'flat_vector', 'watercolor_hand', 'isometric_tactical', 'lowpoly_3d', 'semi_realistic_pbr', 'retro_raycast']);
-const SKILLS = new Set(['idle_guard', 'dash_slash', 'aerial_leap', 'arcane_cast', 'stealth_roll', 'heavy_slam', 'ranged_volley']);
-const BEHAVIORS = new Set(['heroic_guardian', 'agile_trickster', 'stoic_tank', 'tactical_support', 'feral_hunter', 'mystic_sage']);
+const DIMENSIONS = new Set<string>(DIMENSION_MODES);
+const CAMERAS = new Set<string>(CAMERA_PERSPECTIVES);
+const ART_STYLE_SET = new Set<string>(ART_STYLES);
+const SKILLS = new Set<string>(SKILL_MOVEMENTS);
+const BEHAVIORS = new Set<string>(BEHAVIORAL_STYLES);
 const ASSET_TYPES = new Set(['character', 'environment', 'prop', 'ui', 'texture', '3d-model', 'sprite', 'other']);
 const PRIORITIES = new Set(['critical', 'high', 'normal']);
 
@@ -277,7 +280,7 @@ export function validatePromptDirectorPackage(value: unknown): value is PromptDi
       !isText(gameplay.feedbackAndGameFeel) || !isText(gameplay.progression) || !isText(gameplay.replayability) ||
       !isText(gameplay.accessibility) || !isStringList(gameplay.acceptanceCriteria, 5, 10, 500) ||
       !DIMENSIONS.has(String(settings.dimensionMode)) || !CAMERAS.has(String(settings.cameraPerspective)) ||
-      !ART_STYLES.has(String(settings.artStyle)) || !SKILLS.has(String(settings.skillMovement)) ||
+      !ART_STYLE_SET.has(String(settings.artStyle)) || !SKILLS.has(String(settings.skillMovement)) ||
       !BEHAVIORS.has(String(settings.behavioralStyle)) || !isText(settings.dressStyle, 180) ||
       !isText(settings.hairStyle, 180) || !isText(settings.colorMood, 180) ||
       !isText(visual.artDirection) || !isStringList(visual.palette, 3, 8, 120) ||
