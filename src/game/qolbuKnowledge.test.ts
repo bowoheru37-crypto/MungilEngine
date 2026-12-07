@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CONSOLIDATED_ARCHIVE_KNOWLEDGE, createSeededAgentKnowledgeBase } from '../engine/knowledgeBase.js';
+
+test('Qolbu knowledge corpus covers all twelve declared architecture layers', () => {
+  const ids = new Set(CONSOLIDATED_ARCHIVE_KNOWLEDGE.map((entry) => entry.id));
+  for (let layer = 0; layer < 12; layer += 1) {
+    assert.ok(ids.has(`qolbu-l${layer}-${[
+      'foundation', 'mpak7', 'world', 'render', 'character', 'ai',
+      'audio', 'gameplay', 'persistence', 'inspector', 'accessibility', 'ecosystem',
+    ][layer]}`));
+  }
+});
+
+test('Qolbu knowledge search returns source-backed MPAK7 limitations', () => {
+  const kb = createSeededAgentKnowledgeBase();
+  const matches = kb.search('MPAK7 payload checksum integrity', [], 6);
+  const entry = matches.find((item) => item.id === 'qolbu-l1-mpak7' || item.id === 'qolbu-mpak7-integrity');
+  assert.ok(entry);
+  assert.match(entry.content, /payload/i);
+  assert.match(entry.sourceUrl ?? '', /^https:\/\/github\.com\//);
+});
+
+test('Qolbu knowledge distinguishes Zero-GC goals from measured guarantees', () => {
+  const kb = createSeededAgentKnowledgeBase();
+  const matches = kb.search('zero-gc garbage collection allocation pressure', [], 6);
+  assert.ok(matches.some((item) => item.id === 'qolbu-zero-gc-caveat'));
+  assert.ok(matches.every((item) => item.content.length <= 6000));
+});
+
+test('Qolbu knowledge corpus remains inside the bounded knowledge budget', () => {
+  const kb = createSeededAgentKnowledgeBase();
+  assert.equal(kb.size, CONSOLIDATED_ARCHIVE_KNOWLEDGE.length);
+  assert.ok(kb.size <= 256);
+  assert.ok(kb.bytes <= 256 * 1024);
+});
