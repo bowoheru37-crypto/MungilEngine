@@ -639,9 +639,26 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         })
       : [];
 
+    const variationSalt = normalizeFiniteSeed(safeBody.variationSalt, allocateVariationSalt());
+    const creativeVariation = diversifyConceptPrompt({
+      prompt,
+      seed: variationSalt,
+      variationSalt,
+      context: generationContext as never,
+      avoidRecentRepeat: true,
+    });
     const inputContext = {
       project: 'Mungil Engine game project',
       userPrompt: prompt,
+      variation: {
+        salt: variationSalt,
+        signature: creativeVariation.variantSignature,
+        creativeAngle: creativeVariation.creativeAngle,
+        creativeLens: creativeVariation.creativeLens.lensName,
+        silhouetteDirection: creativeVariation.silhouette.label,
+        environmentDirection: creativeVariation.environmentTwist.biomeName,
+        moodDirection: creativeVariation.harmonicTriad.label,
+      },
       generationContext,
       localAnalysis,
       relevantLocalKnowledge: localKnowledge,
