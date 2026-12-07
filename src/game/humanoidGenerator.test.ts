@@ -13,6 +13,7 @@ import { preflightGltf } from '../engine/gltfPreflight';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
+import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibrary';
 
 import { Buffer } from 'node:buffer';
 
@@ -72,7 +73,10 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   const b = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   assert.equal(a.seed, b.seed);
   assert.equal(a.skeleton.bones.length, 29);
-  assert.deepEqual(a.report.animationNames, ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Fall', 'Land', 'AttackCombo', 'Dodge', 'Block', 'Interact', 'EmoteWave']);
+  assert.deepEqual(a.report.animationNames.slice(0, 19), ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Fall', 'Land', 'AttackCombo', 'Dodge', 'Block', 'Interact', 'EmoteWave']);
+  assert.equal(UNIVERSAL_ANIMATION_PROFILES.length, 43);
+  assert.equal(a.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').length, 42);
+  assert.equal(a.report.animationNames.length, 61);
   assert.equal(validateHumanoidAsset(a).valid, true);
   assert.equal(a.report.normalizedWeightVertices, a.report.vertexCount);
   assert.ok(a.report.triangleCount > 1000);
@@ -155,7 +159,9 @@ test('GLB export round-trips through Three GLTFLoader with skin and all action c
   });
   assert.ok(skinnedMeshes.length > 0);
   assert.equal(skinnedMeshes[0]!.skeleton.bones.length, 29);
-  assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), ['Attack', 'AttackCombo', 'Block', 'Death', 'Dodge', 'EmoteWave', 'Fall', 'HitReact', 'Idle', 'Interact', 'Jump', 'Land', 'Run', 'Start', 'Stop', 'StrafeLeft', 'StrafeRight', 'Turn', 'Walk'].sort());
+  const coreNames = ['Attack', 'AttackCombo', 'Block', 'Death', 'Dodge', 'EmoteWave', 'Fall', 'HitReact', 'Idle', 'Interact', 'Jump', 'Land', 'Run', 'Start', 'Stop', 'StrafeLeft', 'StrafeRight', 'Turn', 'Walk'];
+  const additionalNames = UNIVERSAL_ANIMATION_PROFILES.map((profile) => profile.name).filter((name) => !coreNames.includes(name));
+  assert.deepEqual(parsed.animations.map((clip) => clip.name).sort(), [...coreNames, ...additionalNames].sort());
   asset.dispose();
 });
 
@@ -251,4 +257,70 @@ test('all gameplay clips keep sampled skinned vertices finite and inside conserv
     mixer.uncacheRoot(asset.root);
     asset.dispose();
   }
+});
+
+test('adds a deterministic 43-clip universal library with opt-in root motion tracks', () => {
+  const inPlace = generateHumanoidAsset({ prompt: 'Universal animation test', seed: 42, qualityTier: 'mobile' });
+  const withRootMotion = generateHumanoidAsset({ prompt: 'Universal animation test', seed: 42, qualityTier: 'mobile', rootMotion: true });
+  const walkInPlace = inPlace.animations.find((clip) => clip.name === 'Walk_Loop');
+  const walkRootMotion = withRootMotion.animations.find((clip) => clip.name === 'Walk_Loop');
+  assert.ok(walkInPlace);
+  assert.ok(walkRootMotion);
+  assert.equal(walkInPlace.userData.rootMotion, false);
+  assert.equal(walkInPlace.tracks.some((track) => track.name === 'Root.position'), false);
+  assert.equal(walkRootMotion.userData.rootMotion, true);
+  assert.equal(walkRootMotion.userData.previewLoop, false);
+  assert.equal(walkInPlace.userData.previewLoop, true);
+  const rootTrack = walkRootMotion.tracks.find((track) => track.name === 'Root.position');
+  assert.ok(rootTrack);
+  assert.ok(rootTrack!.values[rootTrack!.values.length - 1]! > 1.3);
+  assert.equal(withRootMotion.report.valid, true);
+  assert.deepEqual(
+    withRootMotion.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').map((clip) => clip.name),
+    inPlace.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').map((clip) => clip.name)
+  );
+  const chibi = generateHumanoidAsset({ prompt: 'Chibi baseline test', seed: 42, qualityTier: 'mobile', bodyType: 'chibi' });
+  const chibiIdle = chibi.animations.find((clip) => clip.name === 'Idle_Loop');
+  const chibiHipsTrack = chibiIdle?.tracks.find((track) => track.name === 'Hips.position');
+  assert.ok(chibiHipsTrack);
+  const chibiRestY = chibi.bones.get('Hips')!.position.y;
+  const chibiJump = chibi.animations.find((clip) => clip.name === 'Jump');
+  const chibiJumpHips = chibiJump?.tracks.find((track) => track.name === 'Hips.position');
+  assert.ok(chibiJumpHips);
+  assert.ok(Math.abs(chibiJumpHips!.values[1]! - chibiRestY) < 1e-5);
+  for (let index = 1; index < chibiHipsTrack!.values.length; index += 3) {
+    assert.ok(Math.abs(chibiHipsTrack!.values[index]! - chibiRestY) < 0.013);
+  }
+  chibi.dispose();
+  inPlace.dispose();
+  withRootMotion.dispose();
+});
+
+test('maps Universal Animation Library snake_case humanoid bones to the canonical rig', () => {
+  const names = [
+    'root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
+    'clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l', 'thumb_01_l', 'index_01_l', 'middle_01_l',
+    'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r', 'thumb_01_r', 'index_01_r', 'middle_01_r',
+    'thigh_l', 'calf_l', 'foot_l', 'ball_l', 'thigh_r', 'calf_r', 'foot_r', 'ball_r',
+  ];
+  const bones = names.map((name) => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    return bone;
+  });
+  const map = inferHumanoidBoneNameMap(new THREE.Skeleton(bones));
+  assert.equal(map.Root, 'root');
+  assert.equal(map.Hips, 'pelvis');
+  assert.equal(map.Spine, 'spine_01');
+  assert.equal(map.Chest, 'spine_02');
+  assert.equal(map.UpperChest, 'spine_03');
+  assert.equal(map.Neck, 'neck_01');
+  assert.equal(map.LeftUpperArm, 'upperarm_l');
+  assert.equal(map.LeftLowerArm, 'lowerarm_l');
+  assert.equal(map.LeftUpperLeg, 'thigh_l');
+  assert.equal(map.LeftLowerLeg, 'calf_l');
+  assert.equal(map.RightUpperArm, 'upperarm_r');
+  assert.equal(map.RightUpperLeg, 'thigh_r');
+  assert.equal(map.LeftIndexProximal, 'index_01_l');
+  assert.equal(map.RightThumbProximal, 'thumb_01_r');
 });
