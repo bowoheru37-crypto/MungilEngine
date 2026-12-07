@@ -33,7 +33,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 | Issue | Current disposition |
 |---:|---|
 | #110 | P1 security blocker: Origin/Referer allow-list is being used as an API-token bypass; distributed quotas, spend ceilings and deployment controls remain. |
-| #106 | Quality governance: mainline CI is broad, but runtime collision/lifecycle/asset registry/WebAudio coverage and physical-device performance evidence remain incomplete. |
+| #106 | Quality governance: AssetRegistry metadata/on-demand tests are now added; runtime collision/lifecycle/physics/WebAudio coverage and physical-device performance evidence remain incomplete. |
 | #113 | Canonical contracts: partial TS/C99/Kotlin contracts exist; no single cross-domain schema and full cross-target conformance set. |
 | #114 | Typed language/compiler: frontend, Typed IR, MBIN2 and bounded VM foundations exist; richer language semantics, fuzzing and duplicate Kotlin VM consolidation remain. |
 | #121 | MCP protocol: this change stops the legacy initialize path from claiming 2026-07-28; modern stateless discovery and full transport conformance remain unimplemented. |
@@ -95,7 +95,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 
 ### NEEDS VERIFICATION
 - Portable Core workflow is path-filtered to `portable-core/**` and was not triggered by these PRs. The connected GitHub actions interface did not expose workflow dispatch.
-- Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `runtime/assetRegistry.ts`, `modules/physics.ts` and the main WebAudio runtime path.
+- Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `modules/physics.ts` and the main WebAudio runtime path. AssetRegistry now has dedicated IndexedDB metadata, upsert, delete and input-validation tests.
 - Android emulator CI is not a physical low-end device benchmark.
 - WebGL2/GLES3 parity, context-loss soak, long-session memory, audio underrun, ANR/thermal behavior and p50/p95/p99 frame-time measurements remain.
 - Vercel deployment is blocked by build-rate limits; preview-based acceptance and production smoke testing remain.
@@ -117,13 +117,12 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 ## 9. Acceptance order
 
 1. Resolve backend identity/public-abuse-control design before exposing paid image-generation routes publicly.
-2. Fix AssetRegistry metadata/blob separation and validate registry inputs at the storage boundary.
-3. Run Portable Core GCC/Clang sanitizers, fuzz targets and WASM build on a current main baseline.
-4. Finish MCP legacy/modern version separation; implement `server/discover` only as a distinct modern transport, with official fixtures.
-5. Unify canonical contracts through one schema owner and cross-target golden fixtures.
-6. Expand compiler/module semantics and property/fuzz testing without adding a second VM.
-7. Add collision/lifecycle/asset/audio memory tests and target-device performance evidence.
-8. Re-run deployment and security smoke tests after Vercel quota and backend identity blockers are resolved.
+2. Run Portable Core GCC/Clang sanitizers, fuzz targets and WASM build on a current main baseline.
+3. Finish MCP modern stateless protocol support only as a distinct transport, with official fixtures.
+4. Unify canonical contracts through one schema owner and cross-target golden fixtures.
+5. Expand compiler/module semantics and property/fuzz testing without adding a second VM.
+6. Add collision/lifecycle/physics/audio memory tests and target-device performance evidence.
+7. Re-run deployment and security smoke tests after Vercel quota and backend identity blockers are resolved.
 
 ## 10. Non-claims
 
