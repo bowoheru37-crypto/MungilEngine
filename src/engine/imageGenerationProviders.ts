@@ -148,6 +148,75 @@ async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>
   return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: input.width, height: input.height, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, denoise: input.denoise }, ignoredParameters: ['guidanceScale', 'stylePreset', 'aspectRatio'] };
 }
 
+async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
+  const root = safeBaseUrl(env.COMFYUI_BASE_URL, 'COMFYUI');
+  if (!env.COMFYUI_WORKFLOW_JSON || env.COMFYUI_WORKFLOW_JSON.length > 1_000_000 || !env.COMFYUI_NODE_MAP_JSON || env.COMFYUI_NODE_MAP_JSON.length > 16_384) {
+    throw new Error('COMFYUI_WORKFLOW_NOT_CONFIGURED');
+  }
+  let workflow: Record<string, Record<string, unknown>>;
+  let map: Record<string, string>;
+  try {
+    workflow = JSON.parse(env.COMFYUI_WORKFLOW_JSON);
+    map = JSON.parse(env.COMFYUI_NODE_MAP_JSON);
+  } catch { throw new Error('COMFYUI_WORKFLOW_CONFIGURATION_INVALID'); }
+  const nodes = Object.values(map);
+  if (nodes.some(id => !/^\\d{1,12}$/.test(id))) throw new Error('COMFYUI_NODE_MAP_INVALID');
+  const getNode = (key: string) => {
+    const id = map[key];
+    if (!id || !workflow[id] || typeof workflow[id] !== 'object') throw new Error('COMFYUI_NODE_MAP_MISSING_' + key.toUpperCase());
+    const node = workflow[id] as Record<string, unknown>;
+    if (!node.inputs || typeof node.inputs !== 'object') throw new Error('COMFYUI_NODE_INPUTS_INVALID_' + key.toUpperCase());
+    return node.inputs as Record<string, unknown>;
+  };
+  if (map.positivePrompt) getNode('positivePrompt').text = input.prompt;
+  if (map.negativePrompt) getNode('negativePrompt').text = input.negativePrompt;
+  if (map.sampler) {
+    const sampler = getNode('sampler');
+    sampler.seed = input.seed; sampler.steps = input.steps; sampler.cfg = input.cfgScale;
+    sampler.sampler_name = input.sampler; sampler.scheduler = input.scheduler; sampler.denoise = input.denoise;
+  }
+  if (map.latent) {
+    const latent = getNode('latent');
+    latent.width = input.width; latent.height = input.height;
+    if (typeof latent.batch_size === 'number') latent.batch_size = 1;
+  }
+  const submitted = await fetchWithTimeout(fetchImpl, new URL('/prompt', root), {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ prompt: workflow, client_id: 'mungil-engine' }),
+  });
+  if (!submitted.ok) throw new Error('COMFYUI_SUBMIT_HTTP_' + submitted.status + ':' + (await submitted.text()).slice(0, 400));
+  const submitJson = await submitted.json() as { prompt_id?: string; error?: unknown };
+  const promptId = submitJson.prompt_id;
+  if (typeof promptId !== 'string' || !/^[a-f0-9-]{8,80}$/i.test(promptId)) throw new Error('COMFYUI_PROMPT_ID_INVALID');
+  const deadline = Date.now() + DEFAULT_TIMEOUT_MS;
+  let history: Record<string, unknown> | undefined;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, 12_000);
+    if (!response.ok) continue;
+    const payload = await response.json() as Record<string, unknown>;
+    const job = payload[promptId] as Record<string, unknown> | undefined;
+    if (!job) continue;
+    const status = job.status as Record<string, unknown> | undefined;
+    if (status?.status_str === 'error' || status?.completed === false && Array.isArray(status?.messages) && status.messages.some((m) => JSON.stringify(m).includes('execution_error'))) {
+      throw new Error('COMFYUI_EXECUTION_FAILED');
+    }
+    if (job.outputs && typeof job.outputs === 'object') { history = job; break; }
+  }
+  if (!history) throw new Error('COMFYUI_GENERATION_TIMEOUT');
+  const outputs = history.outputs as Record<string, { images?: Array<{ filename?: string; subfolder?: string; type?: string }> }>;
+  const image = Object.values(outputs).flatMap(output => output.images || [])[0];
+  if (!image?.filename || image.filename.length > 255 || /[\\/\\\\]/.test(image.filename)) throw new Error('COMFYUI_OUTPUT_IMAGE_MISSING');
+  const viewUrl = new URL('/view', root);
+  viewUrl.searchParams.set('filename', image.filename);
+  viewUrl.searchParams.set('subfolder', image.subfolder || '');
+  viewUrl.searchParams.set('type', image.type || 'output');
+  const imageResponse = await fetchWithTimeout(fetchImpl, viewUrl, { headers: { Accept: 'image/png' } });
+  return readImageResponse(imageResponse, 'comfyui', input.model || 'configured-workflow', input.seed, input.salt, input.width, input.height,
+    { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, denoise: input.denoise },
+    ['guidanceScale', 'stylePreset', 'aspectRatio']);
+}
+
 async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
   const token = env.CLOUDFLARE_API_TOKEN?.trim();
   const account = env.CLOUDFLARE_ACCOUNT_ID?.trim();
