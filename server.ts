@@ -334,6 +334,26 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       timestamp: new Date().toISOString(),
     });
   });
+  app.get('/api/ai/providers', (req: Request, res: Response) => {
+    const taskRaw = typeof req.query.task === 'string' ? req.query.task : '';
+    if (taskRaw && !isAiTask(taskRaw)) {
+      res.status(400).json({ error: 'Unsupported AI task.' });
+      return;
+    }
+    const providers = getAiProviderRegistry();
+    const validTask = isAiTask(taskRaw) ? taskRaw : undefined;
+    const configuredForTask = validTask ? getConfiguredProvidersForTask(validTask) : [];
+    res.json({
+      ok: true,
+      registryVersion: 1,
+      task: taskRaw || null,
+      providers,
+      configuredForTask: configuredForTask.map((provider) => provider.id),
+      quotaStatus: 'not-probed',
+      note: 'Configured means a server-side credential is present. Live quota and model availability are determined by the upstream provider.',
+    });
+  });
+
 
   app.post('/v1/generations', async (req: Request, res: Response) => {
     if (!isPlainJsonObject(req.body)) {
@@ -533,6 +553,118 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   } = await import('./src/engine/imageForge');
   const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter');
 
+
+  app.post('/api/ai/prompt-director', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const safeBody = stripUnsafeKeysDeep(req.body);
+    if (!isPlainJsonObject(safeBody)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const prompt = typeof safeBody.prompt === 'string' ? safeBody.prompt.trim() : '';
+    const promptLength = Array.from(prompt).length;
+    if (promptLength < 1 || promptLength > MAX_PROMPT_DIRECTOR_PROMPT_CHARS) {
+      res.status(400).json({ error: 'Prompt is required and must be 1-4000 characters.', code: 'INVALID_PROMPT' });
+      return;
+    }
+
+    const contextSource = isPlainJsonObject(safeBody.generationContext) ? safeBody.generationContext : {};
+    const generationContext = {
+      DimensionMode: boundedString(contextSource.DimensionMode, '2.5D', 16),
+      CameraPerspective: boundedString(contextSource.CameraPerspective, 'side_scrolling', 64),
+      ArtStyle: boundedString(contextSource.ArtStyle, 'pixel_art', 64),
+      SkillMovement: boundedString(contextSource.SkillMovement, 'dash_slash', 64),
+      BehavioralStyle: boundedString(contextSource.BehavioralStyle, 'heroic_guardian', 64),
+      DressStyle: boundedString(contextSource.DressStyle, 'traveler_cloak', 120),
+      HairStyle: boundedString(contextSource.HairStyle, 'windswept_short', 120),
+      ColorMood: boundedString(contextSource.ColorMood, 'cinematic readable contrast', 120),
+    };
+    const analysisSource = isPlainJsonObject(safeBody.localAnalysis) ? safeBody.localAnalysis : {};
+    const localAnalysis = {
+      intent: boundedString(analysisSource.intent, 'unknown', 32),
+      qualityScore: clampFiniteNumber(analysisSource.qualityScore, 0, 100, 0),
+      missingInformation: Array.isArray(analysisSource.missingInformation)
+        ? analysisSource.missingInformation.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+      ambiguities: Array.isArray(analysisSource.ambiguities)
+        ? analysisSource.ambiguities.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+      conflicts: Array.isArray(analysisSource.conflicts)
+        ? analysisSource.conflicts.filter((item): item is string => typeof item === 'string').slice(0, 8).map((item) => boundedString(item, '', 160)).filter(Boolean)
+        : [],
+    };
+    const localKnowledge = Array.isArray(safeBody.localKnowledge)
+      ? safeBody.localKnowledge.slice(0, 6).flatMap((entry) => {
+          if (!isPlainJsonObject(entry)) return [];
+          const title = boundedString(entry.title, '', 120);
+          const content = boundedString(entry.content, '', 900);
+          if (!title || !content) return [];
+          return [{
+            title,
+            content,
+            tags: Array.isArray(entry.tags)
+              ? entry.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 8).map((tag) => boundedString(tag, '', 32)).filter(Boolean)
+              : [],
+          }];
+        })
+      : [];
+
+    const inputContext = {
+      project: 'Mungil Engine game project',
+      userPrompt: prompt,
+      generationContext,
+      localAnalysis,
+      relevantLocalKnowledge: localKnowledge,
+      targetProfile: {
+        platform: 'Android-first mobile, web preview and export',
+        targetDevice: 'entry-level Android device',
+        frameRate: 30,
+        drawCallsMax: 35,
+        trianglesPerFrameMax: 44_000,
+        assetCacheMbMax: 300,
+        textureAtlasEdgeMaxPx: 1024,
+        touchTargetMinPx: 44,
+      },
+      outputIntent: 'Build a coherent production prompt package for gameplay, scenes, images, 3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. Keep prompts copy-ready and internally consistent. Do not claim assets or audio have been rendered.',
+    };
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '3');
+      res.status(503).json({ error: 'AI prompt director queue is busy. Retry shortly.', code: 'AI_QUEUE_BUSY' });
+      return;
+    }
+    try {
+      const generated = await generateStructuredPrompt(
+        inputContext,
+        (text) => {
+          try { return validatePromptDirectorPackage(JSON.parse(text) as unknown); }
+          catch { return false; }
+        },
+      );
+      if (!generated) {
+        res.setHeader('Retry-After', '10');
+        res.status(503).json({
+          error: 'No configured AI text provider completed a valid prompt package. Configure a provider and check its quota/model access.',
+          code: 'AI_PROVIDERS_UNAVAILABLE',
+        });
+        return;
+      }
+      const parsed = JSON.parse(generated.text) as unknown;
+      res.json({
+        provider: generated.provider,
+        model: generated.model,
+        result: parsed,
+        localContext: { analysisProvided: true, knowledgeItemsUsed: localKnowledge.length },
+      });
+    } finally {
+      release();
+    }
+  });
+
   app.post('/api/images/generate', async (req: Request, res: Response) => {
     if (!isPlainJsonObject(req.body)) {
       res.status(400).json({ error: 'Request body must be a JSON object.' });
@@ -674,6 +806,54 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
     res.json(reply);
+  });
+
+
+  app.post('/api/meta/mcp', async (req: Request, res: Response) => {
+    if (!req.is('application/json')) {
+      res.status(415).json({ error: 'Content-Type must be application/json.' });
+      return;
+    }
+    if (!validateMcpAcceptHeader(req.get('accept'))) {
+      res.status(406).json({ error: 'Accept header must permit application/json.' });
+      return;
+    }
+    const protocolHeader = req.get('mcp-protocol-version');
+    const protocol = validateMcpProtocolHeader(protocolHeader);
+    if (!protocol.ok && protocolHeader !== undefined) {
+      res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: protocol.reason } });
+      return;
+    }
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+      return;
+    }
+    const apiKey = req.get('x-meta-api-key')?.trim() ||
+      process.env.META_MODEL_API_KEY?.trim() ||
+      process.env.MODEL_API_KEY?.trim() ||
+      '';
+    if (!apiKey || apiKey.length > 512) {
+      res.status(503).json({ error: 'Meta Model API credential is not configured on the server.' });
+      return;
+    }
+    try {
+      const reply = await handleMetaMcpMessage(req.body, apiKey);
+      if (req.body.method === 'initialize' && reply && isPlainJsonObject(reply.result) && typeof reply.result.protocolVersion === 'string') {
+        res.setHeader('MCP-Protocol-Version', reply.result.protocolVersion);
+      }
+      if (!reply) {
+        res.status(202).end();
+        return;
+      }
+      const encoded = JSON.stringify(reply);
+      if (Buffer.byteLength(encoded, 'utf8') > 256 * 1024) {
+        res.status(413).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Response payload too large.' } });
+        return;
+      }
+      res.status(200).json(reply);
+    } catch {
+      res.status(502).json({ error: 'Meta MCP request failed.' });
+    }
   });
 
   app.delete('/api/mcp', (req: Request, res: Response) => {
