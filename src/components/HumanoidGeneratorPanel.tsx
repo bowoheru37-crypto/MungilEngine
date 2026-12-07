@@ -450,7 +450,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           {asset && <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-800 bg-[#080d16] p-2">
             <label className="min-w-[180px] flex-1 text-[11px] text-slate-300">Animation preview
               <select value={selectedAnimation} onChange={(event) => setSelectedAnimation(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#101827] p-2 text-xs text-white">
-                {asset.animations.map((clip) => <option key={clip.name} value={clip.name}>{clip.name} · {clip.userData.profile ?? 'gameplay'}</option>)}
+                {asset.animations.map((clip) => <option key={clip.name} value={clip.name}>{clip.name} · {String(clip.userData.profile ?? 'gameplay')}</option>)}
               </select>
             </label>
             <button type="button" onClick={() => setAnimationPlaying((value) => !value)} className="min-h-[36px] rounded-lg border border-cyan-700 px-3 text-xs text-cyan-200 flex items-center gap-1">
