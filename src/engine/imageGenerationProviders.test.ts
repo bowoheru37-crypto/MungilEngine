@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { deriveImageVariationSeed, generateImageWithProvider } from './imageGenerationProviders';
 
 const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1]);
-const pngResponse = (bytes: Uint8Array = png, extraHeaders: Record<string, string> = {}) => new Response(bytes, { status: 200, headers: { 'content-type': 'image/png', ...extraHeaders } });
+const pngResponse = (bytes: Uint8Array = png, extraHeaders: Record<string, string> = {}) => new Response(Uint8Array.from(bytes).buffer, { status: 200, headers: { 'content-type': 'image/png', ...extraHeaders } });
 const pngForSeed = (seed: number) => {
   const bytes = new Uint8Array(png);
   bytes[19] = (seed % 250) + 1;
