@@ -78,6 +78,37 @@ test('Cloudflare Workers AI FLUX.2 adapter sends multipart controls and the effe
   assert.ok(result.ignoredParameters.includes('negativePrompt'));
 });
 
+
+test('Cloudflare FLUX.2 Klein omits the fixed-step parameter and reports it as ignored', async () => {
+  let form: FormData | undefined;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    form = init?.body as FormData;
+    return pngResponse();
+  };
+  const result = await generateImageWithProvider({
+    provider: 'cloudflare-workers-ai',
+    model: '@cf/black-forest-labs/flux-2-klein-4b',
+    prompt: 'A paper-cut moon palace',
+    seed: 3,
+    variationSalt: 4,
+  }, { CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: 'test-account' }, fetchMock);
+  assert.equal(form?.get('steps'), null);
+  assert.ok(result.ignoredParameters.includes('steps'));
+  assert.equal(result.model, '@cf/black-forest-labs/flux-2-klein-4b');
+});
+
+test('Cloudflare adapter rejects models without a verified parameter contract', async () => {
+  await assert.rejects(
+    generateImageWithProvider({
+      provider: 'cloudflare-workers-ai',
+      model: '@cf/unknown/image-model',
+      prompt: 'A paper-cut moon palace',
+    }, { CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: 'test-account' }),
+    /CLOUDFLARE_IMAGE_MODEL_UNSUPPORTED/,
+  );
+});
+
+
 test('Stability AI adapter uses documented multipart fields and reports unsupported controls', async () => {
   let form: FormData | undefined;
   const fetchMock: typeof fetch = async (_input, init) => {
