@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveImageVariationSeed, generateImageWithProvider } from './imageGenerationProviders';
 
-const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1]);
 const pngResponse = () => new Response(png, { status: 200, headers: { 'content-type': 'image/png' } });
 
 test('variation salt changes the actual sampler seed while exact replay remains deterministic', async () => {
