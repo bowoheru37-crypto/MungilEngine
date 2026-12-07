@@ -46,7 +46,7 @@ Teach allocation reduction as a measurable property of selected hot paths. Typed
 
 ### MPAK7 binary pipeline
 
-The inspected packet encoder uses a 16-byte header: six magic bytes, asset kind, format version, 16-bit width, 16-bit height and a 32-bit payload length. The default cache threshold is 280 MiB with a 300 MiB hard cap. The current entry checksum is derived from key, declared size and kind metadata; it is not a payload checksum. The parser checks the declared payload length against packet length, but future format hardening should define exact version handling, allowed kinds, trailing-byte policy, dimension/length limits and cryptographic or non-cryptographic payload integrity requirements. Never describe FNV-1a as authentication.
+The inspected packet encoder uses a 16-byte header: six magic bytes, asset kind, format version, 16-bit width, 16-bit height and a 32-bit payload length. It is a framing/container layer, not a compressor: it copies the opaque payload unchanged. The default cache threshold is 280 MiB with a 300 MiB hard cap; cache insertion rejects payloads and accounted entries that exceed the configured hard budget, and the decoder rejects unsupported kind/version fields and trailing bytes. The current entry checksum is derived from key, declared size and kind metadata; it is not a payload checksum. The parser checks the declared payload length against packet length, but future format hardening should define exact version handling, allowed kinds, trailing-byte policy, dimension/length limits and cryptographic or non-cryptographic payload integrity requirements. Never describe FNV-1a as authentication.
 
 ### Engine fusion
 
