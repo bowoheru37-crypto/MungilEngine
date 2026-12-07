@@ -23,6 +23,8 @@ fun StudioServicesTab(
     onImportSaveFile: () -> Unit
 ) {
     var displayNameInput by remember(state.auth.displayName) { mutableStateOf(state.auth.displayName) }
+    var diagnosticsRevision by remember { mutableIntStateOf(0) }
+    val diagnostics = remember(diagnosticsRevision) { RuntimeDiagnostics.snapshot() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
@@ -144,6 +146,81 @@ fun StudioServicesTab(
                             ) { Text("Claim") }
                         }
                     }
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Runtime Diagnostics · On-device", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Frame work samples: ${diagnostics.frames.count} · average ${diagnostics.frames.averageWorkMs} ms · p50/p95 ${diagnostics.frames.p50WorkMs}/${diagnostics.frames.p95WorkMs} ms",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Above 33.3 ms: ${diagnostics.frames.overThirtyFpsBudget} · dropped metric reports: ${diagnostics.frames.droppedMetricReports} · layout/draw avg: ${diagnostics.frames.averageLayoutMs}/${diagnostics.frames.averageDrawMs} ms",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val device = diagnostics.device
+                    if (device == null) {
+                        Text("Device snapshot is being collected while the app is in the foreground.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(
+                            "${device.manufacturer} ${device.model} · Android API ${device.apiLevel} · tier ${device.deviceTier}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "RAM ${device.totalRamMb} MB · available ${device.availableSystemRamMb} MB · app PSS ${device.appPssMb} MB · native/Java PSS ${device.nativePssMb}/${device.javaPssMb} MB",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Heap ${device.javaHeapUsedMb}/${device.javaHeapMaxMb} MB · CPU ${device.processCpuPercent ?: "n/a"}% · thermal ${device.thermalStatus} · battery ${device.batteryPercent ?: "n/a"}%",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Power save ${device.powerSave} · charging ${device.charging ?: "unknown"} · network ${device.networkTransport} · GLES ${device.glEsVersion} · free storage ${device.internalStorageAvailableMb} MB",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (diagnostics.operations.isNotEmpty()) {
+                        Text("Measured operations", style = MaterialTheme.typography.titleSmall)
+                        diagnostics.operations.forEach { metric ->
+                            Text(
+                                "${metric.operation.name}: ${metric.count} runs · ${metric.failures} failures · avg/max ${metric.averageMs}/${metric.maxMs} ms",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    if (diagnostics.events.isNotEmpty()) {
+                        Text("Recent runtime events", style = MaterialTheme.typography.titleSmall)
+                        diagnostics.events.takeLast(6).forEach { event ->
+                            Text("${event.code.name} · t+${event.elapsedMs} ms · value ${event.value}", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { diagnosticsRevision += 1 },
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("runtime_diag_refresh")
+                        ) { Text("Refresh") }
+                        Button(
+                            onClick = {
+                                RuntimeDiagnostics.recordEvent(RuntimeEventCode.REPORT_EXPORTED)
+                                val report = RuntimeDiagnostics.exportJson()
+                                onExportFile("mungil-runtime-diagnostics.json", "application/json", report.encodeToByteArray())
+                            },
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("runtime_diag_export")
+                        ) { Text("Export report") }
+                    }
+                    Text(
+                        "Local-only collection. Samples are aggregated; frame callbacks do not create individual log entries. No prompts, API keys, URLs, account IDs or network uploads are included. Android thermal detail is available on API 29+; frame timing is supported on API 24+.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
