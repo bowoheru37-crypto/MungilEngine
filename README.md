@@ -2,7 +2,7 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-**Verified mainline snapshot:** `0bb5aec80b004760805cd4a8c9687368eb4777fe` (7 December 2026, after PRs #158, #159 and #161). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path and the procedural humanoid animation library. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
+**Verified mainline snapshot:** `864af14c9235e4d19428827016dd044e772ab861` (7 December 2026, after PRs #158, #159, #161 and #162). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path and the procedural humanoid animation library. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
 
 ## Qolbu AI Academy
 
@@ -25,7 +25,7 @@ A shared product architecture does not imply one binary or identical platform ca
 - **Game creation:** structured game-spec and scene-planning foundations, deterministic prompt analysis, generation panels and explicit adapters.
 - **Gameplay:** fixed-step systems, movement/combat states, enemy AI foundations, deterministic navigation and 2D/3D game views.
 - **3D assets:** canonical 29-bone humanoid rig, GLB validation, LOD foundations, bounded mesh import and 43 procedural animation profiles with retargeting/playback and GLB export.
-- **Asset Workshop:** local ZIP import, safe asset inventory, static GLB preview, media preview, individual downloads and deterministic selected-asset ZIP export.
+- **Asset Workshop:** bounded ZIP import, metadata-only IndexedDB inventory, on-demand selected-asset loading, static GLB/media preview, individual downloads and size-capped selected-asset ZIP export.
 - **Game/Assets Library:** project and asset management with local deletion and transactional selected-asset deletion.
 - **Web Binary/WASM:** bounded binary inspection/search and WebAssembly validation-only inspection; not a general-purpose native-code execution environment.
 - **Portable core:** C99 3D math, bounded scene hierarchy and geometry-query foundations, save and compression primitives.
@@ -78,7 +78,7 @@ Android and portable-core build instructions are in [Development and quality](do
 - The current browser Origin/Referer allow-list is not authentication: direct clients can forge these headers and bypass the API-token path. Expensive public provider routes remain a P1 security blocker until real identity/session authentication or a deliberate public-abuse-control design is implemented.
 - Process-local rate/concurrency limits are not distributed quotas or provider spend ceilings.
 - Current Vercel status contexts fail with `build-rate-limit`; no production smoke test is claimed.
-- Asset Workshop's IndexedDB registry currently loads all stored binary assets into memory when listing; metadata-only listing and on-demand blob retrieval remain a memory-hardening task.
+- The Asset Workshop UI now lists metadata through an IndexedDB cursor and loads only the selected/downloaded blob. The legacy `listRegisteredAssets()` API remains available but is deprecated because it still materializes all blobs; new UI code must use metadata-only listing.
 - MCP 2026-07-28 stateless discovery is not implemented; only the legacy initialize/session route is supported.
 - GitHub currently reports `main.protected=false`. Branch protection was intentionally not changed.
 - Main branch protection has not been modified. Current merge prerequisites are tracked in the live status document.
