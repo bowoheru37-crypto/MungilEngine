@@ -11,6 +11,15 @@ export interface StructuredPromptResult {
   text: string;
 }
 
+export type TextAiProviderId = 'meta-model-api' | 'google-gemini' | 'groq' | 'cloudflare-workers-ai' | 'openrouter';
+
+export interface TextAiProviderOverride {
+  provider: TextAiProviderId;
+  apiKey?: string;
+  accountId?: string;
+  model?: string;
+}
+
 type ProviderAttempt = {
   provider: string;
   model: string;
@@ -75,7 +84,35 @@ async function readBoundedResponse(response: Response, maxBytes: number): Promis
   return new TextDecoder().decode(merged);
 }
 
-function buildAttempts(input: unknown, env: Record<string, string | undefined>): ProviderAttempt[] {
+function buildAttempts(input: unknown, env: Record<string, string | undefined>, override?: TextAiProviderOverride): ProviderAttempt[] {
+  if (override) {
+    const scopedEnv: Record<string, string | undefined> = { ...env };
+    for (const key of [
+      'META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY', 'GEMINI_API_KEY',
+      'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
+      'OPENROUTER_API_KEY',
+    ]) scopedEnv[key] = undefined;
+    const keyMap: Record<TextAiProviderId, string> = {
+      'meta-model-api': 'META_MODEL_API_KEY',
+      'google-gemini': 'GEMINI_API_KEY',
+      groq: 'GROQ_API_KEY',
+      'cloudflare-workers-ai': 'CLOUDFLARE_API_TOKEN',
+      openrouter: 'OPENROUTER_API_KEY',
+    };
+    const modelMap: Record<TextAiProviderId, string> = {
+      'meta-model-api': 'META_TEXT_MODEL',
+      'google-gemini': 'GEMINI_TEXT_MODEL',
+      groq: 'GROQ_TEXT_MODEL',
+      'cloudflare-workers-ai': 'CLOUDFLARE_TEXT_MODEL',
+      openrouter: 'OPENROUTER_FREE_MODEL',
+    };
+    scopedEnv[keyMap[override.provider]] = override.apiKey?.trim() || env[keyMap[override.provider]];
+    if (override.provider === 'cloudflare-workers-ai') {
+      scopedEnv.CLOUDFLARE_ACCOUNT_ID = override.accountId?.trim() || env.CLOUDFLARE_ACCOUNT_ID;
+    }
+    if (override.model?.trim()) scopedEnv[modelMap[override.provider]] = override.model.trim();
+    env = scopedEnv;
+  }
   const serialized = JSON.stringify(input) ?? 'null';
   const attempts: ProviderAttempt[] = [];
   const metaKeyCandidate = env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim();
@@ -199,7 +236,7 @@ export async function generateStructuredPrompt(
   fetchImpl: typeof fetch = fetch,
 ): Promise<StructuredPromptResult | null> {
   const deadline = Date.now() + 24_000;
-  for (const attempt of buildAttempts(input, env)) {
+  for (const attempt of buildAttempts(input, env, providerOverride)) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) break;
     const controller = new AbortController();
