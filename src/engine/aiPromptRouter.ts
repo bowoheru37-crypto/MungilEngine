@@ -106,7 +106,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       'cloudflare-workers-ai': 'CLOUDFLARE_TEXT_MODEL',
       openrouter: 'OPENROUTER_FREE_MODEL',
     };
-    scopedEnv[keyMap[override.provider]] = override.apiKey?.trim() || (override.provider === 'meta-model-api'\n      ? env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim()\n      : env[keyMap[override.provider]]);
+    scopedEnv[keyMap[override.provider]] = override.apiKey?.trim() || (\n      override.provider === 'meta-model-api'\n        ? env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim()\n        : env[keyMap[override.provider]]\n    );
     if (override.provider === 'cloudflare-workers-ai') {
       scopedEnv.CLOUDFLARE_ACCOUNT_ID = override.accountId?.trim() || env.CLOUDFLARE_ACCOUNT_ID;
     }
@@ -234,6 +234,7 @@ export async function generateStructuredPrompt(
   validateText: (text: string) => boolean,
   env: Record<string, string | undefined> = process.env,
   fetchImpl: typeof fetch = fetch,
+  providerOverride?: TextAiProviderOverride,
 ): Promise<StructuredPromptResult | null> {
   const deadline = Date.now() + 24_000;
   for (const attempt of buildAttempts(input, env, providerOverride)) {
