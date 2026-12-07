@@ -10,6 +10,7 @@ export interface NatureShaderUniforms {
   uTime: { value: number };
   uSunDir: { value: THREE.Vector3 };
   uIslandRadius: { value: number };
+  uWaterRadius: { value: number };
 }
 
 export function createNatureShaderUniforms(islandRadius = 46): NatureShaderUniforms {
@@ -17,6 +18,7 @@ export function createNatureShaderUniforms(islandRadius = 46): NatureShaderUnifo
     uTime: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0.55, 0.72, 0.42).normalize() },
     uIslandRadius: { value: islandRadius },
+    uWaterRadius: { value: islandRadius },
   };
 }
 
@@ -88,10 +90,11 @@ vec3 graniteCol = mix(vec3(0.28, 0.31, 0.36), vec3(0.49, 0.52, 0.57), strata * 0
 
 // Rich sunlit foliage micro-variegation on meadow & moss
 vec3 mossTint = mix(vec3(0.18, 0.44, 0.22), vec3(0.42, 0.66, 0.29), macroPatch * 0.7 + microGrain * 0.3);
-float grassWeight = smoothstep(0.55, 1.25, vNatureWorldPos.y) * (1.0 - cliffFactor);
+float grassWeight = (0.22 + 0.28 * macroPatch) * (1.0 - cliffFactor);
 
 // Wet coastal sand darkening near waterline
-float wetSand = 1.0 - smoothstep(-0.25, 0.65, vNatureWorldPos.y);
+float terrainRadius = length(vNatureWorldPos.xz);
+float wetSand = 1.0 - smoothstep(uIslandRadius - 1.5, uIslandRadius + 1.5, terrainRadius);
 diffuseColor.rgb = mix(diffuseColor.rgb, mossTint, grassWeight * 0.42);
 diffuseColor.rgb = mix(diffuseColor.rgb, graniteCol, cliffFactor * 0.78);
 diffuseColor.rgb *= mix(1.0, 0.78 + 0.12 * microGrain, wetSand);`
@@ -99,7 +102,7 @@ diffuseColor.rgb *= mix(1.0, 0.78 + 0.12 * microGrain, wetSand);`
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-float shoreWetness = 1.0 - smoothstep(-0.2, 0.55, vNatureWorldPos.y);
+float shoreWetness = 1.0 - smoothstep(uIslandRadius - 1.5, uIslandRadius + 1.5, length(vNatureWorldPos.xz));
 roughnessFactor = mix(roughnessFactor, 0.22, shoreWetness * 0.85);`
       );
   };
@@ -117,7 +120,7 @@ export function applyAnimatedWaterShader(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uSunDir = uniforms.uSunDir;
-    shader.uniforms.uIslandRadius = uniforms.uIslandRadius;
+    shader.uniforms.uWaterRadius = uniforms.uWaterRadius;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -143,7 +146,7 @@ vWaterWorldPos = wPos.xyz;`
         `#include <common>
 uniform float uTime;
 uniform vec3 uSunDir;
-uniform float uIslandRadius;
+uniform float uWaterRadius;
 varying vec3 vWaterWorldPos;`
       )
       .replace(
@@ -155,7 +158,7 @@ float rippleB = cos(vWaterWorldPos.z * 2.1 - uTime * 1.7 + sin(vWaterWorldPos.x 
 float rippleMix = (rippleA + rippleB) * 0.5;
 
 // Shallow shoreline turquoise + rhythmic surf foam ring
-float shoreBand = 1.0 - smoothstep(uIslandRadius - 8.5, uIslandRadius + 7.5, distCenter);
+float shoreBand = 1.0 - smoothstep(uWaterRadius - 8.5, uWaterRadius + 7.5, distCenter);
 float foamCrest = smoothstep(0.68, 0.92, sin(distCenter * 1.6 - uTime * 2.4) * 0.5 + 0.5) * shoreBand;
 
 vec3 deepOcean = vec3(0.03, 0.24, 0.42);
