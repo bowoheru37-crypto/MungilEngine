@@ -52,7 +52,7 @@ export interface MetaGenerationResult {
 
 export function getMetaApiKey(): string | null {
   const key = process.env.META_MODEL_API_KEY?.trim() || process.env.META_API_KEY?.trim() || process.env.MODEL_API_KEY?.trim();
-  return key && key.length > 8 ? key : null;
+  return key && key.length > 8 && key.length <= 512 ? key : null;
 }
 
 /**
