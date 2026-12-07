@@ -295,3 +295,32 @@ test('adds a deterministic 43-clip universal library with opt-in root motion tra
   inPlace.dispose();
   withRootMotion.dispose();
 });
+
+test('maps Universal Animation Library snake_case humanoid bones to the canonical rig', () => {
+  const names = [
+    'root', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
+    'clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l', 'thumb_01_l', 'index_01_l', 'middle_01_l',
+    'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r', 'thumb_01_r', 'index_01_r', 'middle_01_r',
+    'thigh_l', 'calf_l', 'foot_l', 'ball_l', 'thigh_r', 'calf_r', 'foot_r', 'ball_r',
+  ];
+  const bones = names.map((name) => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    return bone;
+  });
+  const map = inferHumanoidBoneNameMap(new THREE.Skeleton(bones));
+  assert.equal(map.Root, 'root');
+  assert.equal(map.Hips, 'pelvis');
+  assert.equal(map.Spine, 'spine_01');
+  assert.equal(map.Chest, 'spine_02');
+  assert.equal(map.UpperChest, 'spine_03');
+  assert.equal(map.Neck, 'neck_01');
+  assert.equal(map.LeftUpperArm, 'upperarm_l');
+  assert.equal(map.LeftLowerArm, 'lowerarm_l');
+  assert.equal(map.LeftUpperLeg, 'thigh_l');
+  assert.equal(map.LeftLowerLeg, 'calf_l');
+  assert.equal(map.RightUpperArm, 'upperarm_r');
+  assert.equal(map.RightUpperLeg, 'thigh_r');
+  assert.equal(map.LeftIndexProximal, 'index_01_l');
+  assert.equal(map.RightThumbProximal, 'thumb_01_r');
+});

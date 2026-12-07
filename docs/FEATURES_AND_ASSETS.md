@@ -71,7 +71,7 @@ The generator retains the existing 19 gameplay clips and exposes all 43 library 
 
 ### Import, retarget and interoperability
 
-The existing animated-GLB import action remains the external animation ingestion route. It inspects the source GLB, maps common humanoid bone aliases, retargets clips onto the canonical rig, restores source/target poses after retargeting, validates the result, and exports through the existing GLB pipeline. The supplied reference pack has 65 joints, while the MungilEngine generated rig has 29; retargeting is therefore a semantic bone mapping, not a joint-index copy. The imported package's Standard and Root Motion GLBs remain separate source variants.
+The existing animated-GLB import action remains the external animation ingestion route. It inspects the source GLB, maps Mixamo-style and Quaternius snake_case/suffix-side humanoid aliases (including root, pelvis, spine_01–03, upperarm_l/r, thigh_l/r and finger proximal joints), retargets clips onto the canonical rig, restores source/target poses after retargeting, validates the result, and exports through the existing GLB pipeline. The supplied reference pack has 65 joints, while the MungilEngine generated rig has 29; retargeting is therefore a semantic bone mapping, not a joint-index copy. The imported package's Standard and Root Motion GLBs remain separate source variants.
 
 ### Acceptance and known boundaries
 
