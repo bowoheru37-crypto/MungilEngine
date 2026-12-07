@@ -34,6 +34,16 @@ The Meta MCP endpoint is machine-to-machine and requires `Authorization: Bearer 
 
 Origin checks are a browser/CSRF boundary, not user authentication; non-browser clients can forge Origin or Referer headers. Keep rate limits, provider quotas and production edge/WAF controls enabled. Per-instance rate limits are not distributed DDoS protection.
 
+## Studio API key input and live prompt test
+
+Generator Studio can select one text provider and optionally accept a per-session API key, model ID and (for Cloudflare) account ID. The key is sent in a request header to `POST /api/ai/prompt-director`; it is not stored in browser storage or project records and is not returned by the API. Switching providers clears the key, model and account fields so a credential cannot accidentally be sent to a different provider. Use HTTPS for deployed environments.
+
+The **Test API & generate prompt pack** action is a real provider call. The Studio reports live verification only after an upstream response is extracted, parsed as JSON and accepted by the complete local `validatePromptDirectorPackage` validator. This checks current key validity, model access, quota at request time, transport and output compatibility together. It is not a guarantee of future quota or uptime.
+
+Supported explicit text providers are Meta Model API, Google Gemini, Groq, Cloudflare Workers AI and OpenRouter. Cloudflare requires an account ID. The optional model field overrides the provider default and must be a valid model ID for that provider. Auto mode uses server-configured credentials and the fallback chain; per-session key input is disabled in Auto mode.
+
+The backend does not persist per-session keys. Avoid reverse-proxy request-header logging and rotate any key that may have been exposed. A user's browser developer tools can naturally inspect requests initiated by that browser, so the input is a convenience for trusted users, not a substitute for a managed secret vault in shared-device deployments.
+
 ## Resource limits
 
 - Prompt body: 32 KiB maximum.
@@ -73,14 +83,15 @@ npm run build
 Relevant regression tests include:
 
 - `src/engine/aiProviderRegistry.test.ts`
-- `src/engine/aiPromptRouter.test.ts`
+- `src/engine/aiPromptRouter.test.ts` (including request-scoped key isolation and model override tests)
+- `src/game/promptDirector.test.ts` (including playable game rules, goals and controls)
 - `src/game/promptDirector.test.ts`
 - `src/game/metaMcp.test.ts`
 - `src/engine/serverHttp.integration.test.ts`
 
 A successful local schema test does not verify live credentials or provider availability. A live test requires a valid server-side Meta key and an account with access to `muse-wonder-1.0`.
 
-## Official Meta references
+## Game prompt-generation playbook\n\nSee [GAME_PROMPT_GENERATION_PLAYBOOK.md](./GAME_PROMPT_GENERATION_PLAYBOOK.md) for the research-derived game-design contract, staged generation methodology, provider references and acceptance checklist.\n\n## Official Meta references
 
 - [Meta Model API overview](https://dev.meta.ai/docs/overview) — base URL, Bearer authentication, available models and Muse Wonder quickstart.
 - [Meta Model API reference](https://dev.meta.ai/docs/api-reference) — request/response resources, authentication and error formats.
