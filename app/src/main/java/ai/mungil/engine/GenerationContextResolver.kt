@@ -136,7 +136,7 @@ object GenerationContextResolver {
             inferLighting(lower, artStyle, behavior)
         }
 
-        val palette = resolveDiversePalette(lower, seed, artStyle, dress, skill, behavior, rng)
+        val palette = resolveDiversePalette(normalizeAscii("$clean ${explicitContext.colorMood}"), seed, artStyle, dress, skill, behavior, rng)
 
         val resolvedContext = GenerationContext(
             cameraPerspective = camera,
@@ -149,7 +149,8 @@ object GenerationContextResolver {
             dimensionMode = dimension,
             moodExpression = mood,
             lightingCue = lighting,
-            propOrWeapon = weapon
+            propOrWeapon = weapon,
+            colorMood = explicitContext.colorMood.trim().take(128)
         )
 
         val descriptivePrompt = buildDescriptivePrompt(
@@ -202,6 +203,7 @@ object GenerationContextResolver {
         parts.add(cleanBase)
         parts.add("Dimension: ${context.dimensionMode.label} (${context.cameraPerspective.label}: ${context.cameraPerspective.promptFragment})")
         parts.add("Art direction: ${context.artStyle.label}: ${context.artStyle.promptFragment}")
+        if (context.colorMood.isNotBlank()) parts.add("Color mood: ${context.colorMood}")
 
         if (mediaKind == MediaKind.IMAGE) {
             if (isHuman) {
