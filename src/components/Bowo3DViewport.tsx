@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Pause, Play, RotateCcw, Shield, Sparkles, Swords, Volume2, VolumeX, Wind } from 'lucide-react';
 import { getStyleSpec } from '../engine/artStyles';
+import { createNatureWorld3D } from '../engine/natureWorld3d';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
 import {
   disposeThreeTree,
@@ -548,11 +549,18 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
     const scene = new THREE.Scene();
     scene.environment = roomEnv;
+    scene.background = null;
+    scene.fog = new THREE.FogExp2(new THREE.Color('#b9d5df'), 0.008);
+    const natureWorld = createNatureWorld3D({
+      seed: 0x4d554e47,
+      arenaRadius: ARENA_RADIUS,
+      quality: eco30Fps || isSoftwareGl ? 0 : 1,
+    });
+    scene.add(natureWorld.group);
 
     const styleSpec = getStyleSpec(styleId);
     const skyColor = new THREE.Color(styleSpec.palette[0] || '#0b1220');
-    scene.background = skyColor;
-    scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.022);
+    // The atmospheric sky dome and nature-world layer own the outdoor horizon.
 
     const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 140);
     camera.position.set(0, 11.5, 16.5);
@@ -972,6 +980,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       if (!sceneAlive || contextLost) return;
       const frameDeltaSec = Math.min(0.05, Math.max(0.001, (now - lastFrameNow) / 1000));
       lastFrameNow = now;
+      natureWorld.step(frameDeltaSec);
       const s = simRef.current;
 
       if (s.needsReset) {
@@ -1335,6 +1344,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
         disposeThreeTree(child);
       }
       disposeThreeTree(arenaGroup);
+      natureWorld.dispose();
       disposeThreeTree(propMount);
       heroAnimator?.dispose();
       heroAnimator = null;
