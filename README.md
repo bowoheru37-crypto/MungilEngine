@@ -4,6 +4,10 @@ MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and run
 
 **Mainline baseline:** `3581f5dd6c8bbd7e5bf1aa6c8d4e452cd3c2386b` (PR #141, 7 December 2026). PRs #139–#142 deliver the Game/Assets Library, Web Binary/WASM inspection, bounded binary search, backend request hardening and transactional local deletion. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
 
+## Qolbu AI Academy
+
+The in-app Qolbu AI Guide uses the existing bounded knowledge base and MCP router. Its evidence policy, 12-layer curriculum, Zero-GC and MPAK7 teaching notes, and research standards are documented in [Qolbu AI Academy](docs/QOLBU_AI_ACADEMY.md). Answers distinguish implemented behavior, tested behavior, design targets and unverified work.
+
 ## Platform architecture
 
 | Layer | Current implementation | Boundary |
