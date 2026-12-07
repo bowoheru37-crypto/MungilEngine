@@ -746,16 +746,22 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           aspectRatio: boundedString(body.aspectRatio, '1:1', 16),
           stylePreset: boundedString(body.stylePreset, '', 80),
         });
-        const mpak7Key = cacheExternalGeneratedImage({
-          dataUrl: generated.dataUrl,
-          prompt,
-          provider: generated.provider,
-          model: generated.model,
-          seed: generated.seed,
-          variationSalt: salt,
-          width: generated.width,
-          height: generated.height,
-        });
+        let mpak7Key: string | null = null;
+        let cacheWarning: string | undefined;
+        try {
+          mpak7Key = cacheExternalGeneratedImage({
+            dataUrl: generated.dataUrl,
+            prompt,
+            provider: generated.provider,
+            model: generated.model,
+            seed: generated.seed,
+            variationSalt: salt,
+            width: generated.width,
+            height: generated.height,
+          });
+        } catch (cacheError) {
+          cacheWarning = cacheError instanceof Error ? cacheError.message.slice(0, 300) : 'MPAK7_CACHE_FAILED';
+        }
         res.status(201).json({
           id: `img_${generated.seed.toString(36)}_${salt.toString(36)}`,
           prompt,
@@ -768,6 +774,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           variationSalt: salt,
           dataUrl: generated.dataUrl,
           mpak7Key,
+          cacheWarning,
           mimeType: generated.mimeType,
           provider: generated.provider,
           model: generated.model,
