@@ -5,6 +5,8 @@ import { ENGINE_FUSION_MATRIX } from '../engine/engineFusion';
 import { routeWithLocalKnowledgeAi } from '../engine/mungilPluginBridge';
 import { LAYER_ARCHITECTURE_12 } from '../engine/qolbuCore';
 
+type GuideEvidence = { id: string; kind: string; title: string; content: string; sourceUrl?: string; confidence: number };
+
 export const GuideMcpPanel: React.FC = () => {
   const [question, setQuestion] = useState('How does Mungil Engine keep 30 FPS on Itel A70?');
   const [answer, setAnswer] = useState<string>(
@@ -12,12 +14,14 @@ export const GuideMcpPanel: React.FC = () => {
   );
   const [mcpRoute, setMcpRoute] = useState(() => routeWithLocalKnowledgeAi('side scrolling pixel rpg'));
   const [loading, setLoading] = useState(false);
+  const [evidence, setEvidence] = useState<GuideEvidence[]>([]);
 
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = question.trim();
     if (!clean) return;
     setMcpRoute(routeWithLocalKnowledgeAi(clean));
+    setEvidence([]);
     setLoading(true);
     try {
       const resp = await backendFetch('/api/ai/guide', {
@@ -25,14 +29,17 @@ export const GuideMcpPanel: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: clean }),
       });
-      const data = (await resp.json()) as { answer?: string; provider?: string; error?: string };
+      const data = (await resp.json()) as { answer?: string; provider?: string; error?: string; evidence?: GuideEvidence[] };
       if (!resp.ok) {
         setAnswer(data.error || 'Guide endpoint unavailable.');
+        setEvidence([]);
       } else {
         setAnswer(`[${data.provider}] ${data.answer || ''}`);
+        setEvidence(Array.isArray(data.evidence) ? data.evidence.slice(0, 6) : []);
       }
     } catch (err) {
       setAnswer(err instanceof Error ? err.message : 'Unable to reach AI Guide.');
+      setEvidence([]);
     } finally {
       setLoading(false);
     }
@@ -72,6 +79,21 @@ export const GuideMcpPanel: React.FC = () => {
         <div className="rounded-xl bg-[#080c14] border border-slate-800 p-3 text-sm text-slate-200 leading-relaxed">
           {answer}
         </div>
+        {evidence.length > 0 && (
+          <section aria-label="Repository evidence" className="rounded-xl border border-slate-800 bg-[#080c14] p-3 space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-cyan-300">Repository evidence</h3>
+            {evidence.map((item) => (
+              <article key={item.id} className="border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                <div className="text-sm font-semibold text-white">{item.title}</div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">{item.content}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                  <span>{item.kind} · confidence {Math.round(item.confidence * 100)}%</span>
+                  {item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="text-cyan-400 underline">Open source</a>}
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
         <div className="rounded-xl bg-slate-900/70 border border-slate-800 p-3 text-xs text-slate-300 flex flex-wrap items-center gap-2">
           <Compass className="w-4 h-4 text-amber-400 shrink-0" />
           <span>
