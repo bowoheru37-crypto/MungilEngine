@@ -1,25 +1,25 @@
 import 'dotenv/config';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore';
+import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
-import { callMetaMuse } from './src/engine/metaProvider';
-import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry';
-import { generateStructuredPrompt } from './src/engine/aiPromptRouter';
-import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector';
-import { handleMetaMcpMessage } from './src/engine/metaMcp';
-import { diversifyConceptPrompt } from './src/engine/conceptDiversifier';
-import type { ForgedImageAsset } from './src/engine/imageForge';
+import { callMetaMuse } from './src/engine/metaProvider.js';
+import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.js';
+import { generateStructuredPrompt } from './src/engine/aiPromptRouter.js';
+import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.js';
+import { handleMetaMcpMessage } from './src/engine/metaMcp.js';
+import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.js';
+import type { ForgedImageAsset } from './src/engine/imageForge.js';
 import {
   isMcpOriginAllowed,
   McpSessionStore,
   validateMcpAcceptHeader,
   validateMcpProtocolHeader,
-} from './src/engine/mcpHttpSecurity';
-import { stripUnsafeKeysDeep } from './src/engine/runtime/core';
-import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins';
+} from './src/engine/mcpHttpSecurity.js';
+import { stripUnsafeKeysDeep } from './src/engine/runtime/core.js';
+import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.js';
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
@@ -50,7 +50,7 @@ import {
   validateImageEditOp,
   verifyApiBearerToken,
   withTimeout,
-} from './src/engine/serverSafety';
+} from './src/engine/serverSafety.js';
 
 const rawPort = Number(process.env.PORT || 3000);
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
@@ -550,8 +550,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const {
     createForgedImageFromPrompt,
     editForgedImage,
-  } = await import('./src/engine/imageForge');
-  const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter');
+  } = await import('./src/engine/imageForge.js');
+  const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter.js');
 
 
   app.post('/api/ai/prompt-director', async (req: Request, res: Response) => {
