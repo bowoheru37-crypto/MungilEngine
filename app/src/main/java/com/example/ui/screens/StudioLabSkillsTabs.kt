@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import ai.mungil.engine.*
+import ai.mungil.engine.legacy.BytecodeVm as BoundedBytecodeVm
+import ai.mungil.engine.legacy.BytecodeVmResult as BoundedBytecodeVmResult
 import com.example.ui.AppUiState
 import com.example.ui.MainViewModel
 
@@ -22,11 +24,11 @@ fun StudioLabTab(
     viewModel: MainViewModel
 ) {
     var bytecodeSrc by remember { mutableStateOf("SET 10\nADD 5\nSPAWN 2\nSAY 77\nEND") }
-    var compiled by remember { mutableStateOf(BytecodeVm.compileBytecode("SET 10\nADD 5\nSPAWN 2\nSAY 77\nEND")) }
-    var vmResult by remember { mutableStateOf<BytecodeVmResult?>(BytecodeVm.runBytecodeVm(compiled.instructions)) }
+    var compiled by remember { mutableStateOf(BoundedBytecodeVm.compileBytecode("SET 10\nADD 5\nSPAWN 2\nSAY 77\nEND")) }
+    var vmResult by remember { mutableStateOf<BoundedBytecodeVmResult?>(BoundedBytecodeVm.runBytecodeVm(compiled.instructions)) }
 
     var worldSeed by remember { mutableStateOf("777") }
-    var seedWorld by remember { mutableStateOf(BytecodeVm.generateSeedWorld(777)) }
+    var seedWorld by remember { mutableStateOf(BoundedBytecodeVm.generateSeedWorld(777)) }
 
     var newCond by remember { mutableStateOf("shard_collect") }
     var newAct by remember { mutableStateOf("score_100") }
@@ -58,15 +60,15 @@ fun StudioLabTab(
                     Text("16-bit Bytecode VM & Compiler", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
                         value = bytecodeSrc,
-                        onValueChange = { bytecodeSrc = it },
+                        onValueChange = { if (it.length <= BoundedBytecodeVm.MAX_SOURCE_CHARS) bytecodeSrc = it },
                         minLines = 4,
                         textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
                         modifier = Modifier.fillMaxWidth().testTag("lab_bytecode_input")
                     )
                     Button(
                         onClick = {
-                            compiled = BytecodeVm.compileBytecode(bytecodeSrc)
-                            vmResult = if (compiled.errors.isEmpty()) BytecodeVm.runBytecodeVm(compiled.instructions) else null
+                            compiled = BoundedBytecodeVm.compileBytecode(bytecodeSrc)
+                            vmResult = if (compiled.errors.isEmpty()) BoundedBytecodeVm.runBytecodeVm(compiled.instructions) else null
                         },
                         modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("lab_bytecode_run_btn")
                     ) { Text("Compile & Run VM") }
@@ -131,7 +133,7 @@ fun StudioLabTab(
                     Text("Deterministic Seed World (xorshift32)", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = worldSeed, onValueChange = { worldSeed = it }, label = { Text("Seed") }, singleLine = true, modifier = Modifier.weight(1f))
-                        Button(onClick = { seedWorld = BytecodeVm.generateSeedWorld(worldSeed.toIntOrNull() ?: 777) }, modifier = Modifier.minimumInteractiveComponentSize()) { Text("Generate") }
+                        Button(onClick = { seedWorld = BoundedBytecodeVm.generateSeedWorld(worldSeed.toIntOrNull() ?: 777) }, modifier = Modifier.minimumInteractiveComponentSize()) { Text("Generate") }
                     }
                     Text("Biome: ${seedWorld.biome} · Diff ${seedWorld.difficulty}/5 · Tiles: ${seedWorld.tiles.take(6).joinToString { it.kind }}", style = MaterialTheme.typography.bodySmall)
                 }
