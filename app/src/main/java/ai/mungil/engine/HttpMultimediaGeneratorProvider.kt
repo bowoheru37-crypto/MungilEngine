@@ -137,7 +137,21 @@ class HttpMultimediaGeneratorProvider(
         require(mime in SUPPORTED_IMAGE_MIME_TYPES && dataUrl.startsWith("data:$mime;base64,")) {
             "Generated image MIME type or data URL is invalid."
         }
-        return GenerationState.Completed(id, dataUrl, mime)
+        val provider = o["provider"]?.jsonPrimitive?.content ?: "unknown-provider"
+        val model = o["model"]?.jsonPrimitive?.content ?: "unknown-model"
+        val seed = o["seed"]?.jsonPrimitive?.content ?: "n/a"
+        val salt = o["variationSalt"]?.jsonPrimitive?.content ?: "n/a"
+        val mpak7Key = o["mpak7Key"]?.jsonPrimitive?.content
+        val ignored = o["ignoredParameters"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        val applied = o["appliedParameters"]?.jsonObject?.keys?.joinToString(", ").orEmpty()
+        val diagnostics = buildString {
+            append("Provider: ").append(provider).append(" / ").append(model)
+            append(" · seed ").append(seed).append(" · variation ").append(salt)
+            if (applied.isNotBlank()) append(" · applied: ").append(applied)
+            if (ignored.isNotEmpty()) append(" · unsupported: ").append(ignored.joinToString(", "))
+            if (!mpak7Key.isNullOrBlank()) append(" · MPAK7: ").append(mpak7Key)
+        }
+        return GenerationState.Completed(id, dataUrl, mime, diagnostics)
     }
 
     override suspend fun poll(jobId: String): GenerationState = withContext(Dispatchers.IO) {
