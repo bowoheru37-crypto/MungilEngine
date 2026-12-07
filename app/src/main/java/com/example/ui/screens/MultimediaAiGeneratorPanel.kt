@@ -97,7 +97,7 @@ fun MultimediaAiGeneratorPanel(
         }
         OutlinedTextField(negative, { negative = it }, label = { Text("Negative prompt (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("1:1", "16:9", "9:16", "4:3").forEach { v -> FilterChip(selected = aspect == v, onClick = { aspect = v }, label = { Text(v) }) }
+            listOf("1:1", "16:9", "9:16", "4:3").forEach { v -> FilterChip(selected = aspect == v, onClick = { aspect = v; val ratio = v.split(":"); val rw = ratio[0].toFloat(); val rh = ratio[1].toFloat(); if (rw >= rh) { imageWidth = 1024; imageHeight = (1024f * rh / rw).toInt().coerceAtLeast(256) } else { imageWidth = (1024f * rw / rh).toInt().coerceAtLeast(256); imageHeight = 1024 } }, label = { Text(v) }) }
         }
         if (kind == MediaKind.IMAGE) {
             Text("Image provider", style = MaterialTheme.typography.labelMedium)
