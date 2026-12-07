@@ -150,7 +150,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       buildBody: () => ({
         systemInstruction: { parts: [{ text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
         contents: [{ role: 'user', parts: [{ text: serialized }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 6500 },
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: PROMPT_DIRECTOR_JSON_SCHEMA, temperature: 0.6, maxOutputTokens: 6500 },
       }),
       readText: geminiText,
     });
