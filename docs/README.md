@@ -11,7 +11,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Technical contracts](ENGINE_TECHNICAL_CONTRACTS.md) | Mungil language/VM, save/container formats, C99 core, math, scene graph, renderer and WASM ABI |
 | [Development and quality](DEVELOPMENT_AND_QUALITY.md) | Build commands, CI, Android toolchain, security controls, testing and performance evidence |
 | [Android runtime diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) | Local bounded frame, memory, CPU, thermal, battery, network and operation telemetry with export and evidence limits |
-| [Roadmap and status](ROADMAP_AND_STATUS.md) | Current baseline, open PRs, blockers, ordered work packages and acceptance criteria |
+| [Master product roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, dependency graph, prioritized work packages, acceptance criteria and execution checklist |\n| [Roadmap and status](ROADMAP_AND_STATUS.md) | Current baseline, open PRs, blockers, ordered work packages and acceptance criteria |
 | [Research and provenance](RESEARCH_AND_PROVENANCE.md) | Engine comparisons, external references, archive/Godot reviews and historical engineering decisions |
 | [Repository maintenance](REPOSITORY_MAINTENANCE.md) | Source-document migration map, cleanup rules and safe merged-branch retirement |
 
