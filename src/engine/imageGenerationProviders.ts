@@ -337,8 +337,9 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   const json = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as { result?: { image?: string }; image?: string };
   const encoded = json.result?.image || json.image;
   if (typeof encoded !== 'string') throw new Error('CLOUDFLARE_IMAGE_RESPONSE_INVALID');
-  const bytes = Buffer.from(encoded, 'base64');
-  return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, width: input.width, height: input.height, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, guidanceScale: input.guidanceScale }, ignoredParameters: ['negativePrompt', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'stylePreset'] };
+  const bytes = Buffer.from(encoded.replace(/^data:image\\/\\w+;base64,/, ''), 'base64');
+  const dimensions = inspectImageDimensions(bytes, 'image/png', input.width, input.height);
+  return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, ...dimensions, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, guidanceScale: input.guidanceScale }, ignoredParameters: ['negativePrompt', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'stylePreset'] };
 }
 
 async function runStability(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
