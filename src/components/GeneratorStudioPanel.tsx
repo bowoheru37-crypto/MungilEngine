@@ -258,7 +258,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       });
       const data = await resp.json() as {
         dataUrl?: string; provider?: string; model?: string; seed?: number;
-        variationSalt?: number; variantSignature?: string; appliedParameters?: Record<string, string | number | boolean>; ignoredParameters?: string[]; finishReason?: string; mpak7Key?: string; mimeType?: string;
+        variationSalt?: number; variantSignature?: string; appliedParameters?: Record<string, string | number | boolean>; ignoredParameters?: string[]; finishReason?: string; mpak7Key?: string | null; cacheWarning?: string; mimeType?: string;
         error?: string; code?: string;
       };
       if (!resp.ok || !data.dataUrl) {
