@@ -139,6 +139,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         genre: GenreTemplate? = null,
         aiOverride: AiPlayMode? = null
     ) {
+        RuntimeDiagnostics.measure(RuntimeOperation.LEVEL_START) {
         val lvl = level.coerceIn(1, 3)
         val cur = _state.value
         val nextGenreId = genre?.id ?: cur.activeGenreId
@@ -174,9 +175,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         SoundEngine.startTracker(lvl)
+    
+        }
     }
 
     fun launchBlueprint(bp: GeneratedGameBlueprintSpec) {
+        RuntimeDiagnostics.measure(RuntimeOperation.BLUEPRINT_LAUNCH) {
         assetManager.loadLevelBundle(1)
         activeWorld = GameSimulation.createLevelWorld(1, _state.value.customCharacter, bp.genreId)
         val mergedRules = ProjectDataBounds.normalizeEventRules(bp.rules + _state.value.eventRules)
@@ -200,6 +204,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         SoundEngine.startTracker(1)
+    
+        }
     }
 
     fun pauseGame() {
@@ -264,6 +270,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveProgress(slotId: String): Pair<Boolean, Int> {
+        return RuntimeDiagnostics.measure(RuntimeOperation.SAVE_SLOT, { it.first }) {
         val cur = _state.value
         val ws = GameSimulation.extractWorldSaveProgress(activeWorld)
         val payload = storage.buildSavePayload(
@@ -287,11 +294,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 latestSave = storage.getLatestSaveSlot()
             )
         }
-        return res
+        res
+    
+        }
     }
 
     fun loadProgress(slotId: String, launchImmediately: Boolean): Boolean {
-        val parsed = storage.loadSlotLocal(slotId) ?: return false
+        return RuntimeDiagnostics.measure(RuntimeOperation.LOAD_SLOT, { it }) {
+        val parsed = storage.loadSlotLocal(slotId) ?: return@measure false
         val d = parsed.data
         assetManager.loadLevelBundle(d.level)
         activeWorld = GameSimulation.restoreWorldFromSave(d, _state.value.customCharacter)
@@ -305,7 +315,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (launchImmediately) SoundEngine.startTracker(d.level)
-        return true
+        true
+    
+        }
     }
 
     fun importSaveJson(rawJson: String): String {
