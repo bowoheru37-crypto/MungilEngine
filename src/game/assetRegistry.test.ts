@@ -105,6 +105,7 @@ test('AssetRegistry deletes one requested asset without loading other blobs', { 
 test('AssetRegistry corrects legacy size metadata from stored byte length', { skip: !hasIndexedDb }, async () => {
   await resetRegistry();
   try {
+    await saveRegisteredAssets([record('models/legacy.glb', [1, 2, 3])]);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(ASSET_REGISTRY_DB_NAME, 1);
       request.onsuccess = () => resolve(request.result);
