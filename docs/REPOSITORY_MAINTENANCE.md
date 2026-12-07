@@ -64,15 +64,20 @@ The earlier cleanup preserved divergent branches and backup refs not proven inte
 
 The previous maintenance report recorded `main` as unprotected. This maintenance process does not change branch protection or required checks.
 
-## 5. Current audit — 7 December 2026
+## 5. Current audit — 7 December 2026, 16:40 WIB
 
-- Current main HEAD observed: `3581f5dd6c8bbd7e5bf1aa6c8d4e452cd3c2386b`.
-- Current open PR inventory observed: #144, #143, #138, #137, #131, #130, #129, #128, #127 and #126.
-- PR #137 depends on `feat/asset-workshop-zip-3d-preview` as its base; that branch is not eligible for deletion until the PR is retargeted/rebased.
-- Multiple old security PRs overlap the hardening already merged in #141. Compare their unique diffs and exact-head findings before merge or closure.
-- The branch list contains numerous `backup/pre-cleanup/*` refs and divergent feature/research refs. These must not be treated as merged branches without ancestry/head-SHA evidence.
-- The connected GitHub actions available in this session expose branch listing/search and ref updates, but no branch-delete operation. Therefore no new branch deletion is claimed in this audit. Run the guarded helper through authenticated GitHub CLI/Actions after review.
-- No main branch protection setting was changed.
+- Verified main HEAD before this stabilization PR: `92124521d9e2aaca399c07344c685fe706119747` (PR #168 merged).
+- Branch inventory: **162 refs** observed across two pages (100 + 62). `main` is one of those refs; the target of this cleanup is not yet one-branch-only.
+- Open PRs at the latest check: #164 (draft Base44 integration), head `feat/base44-cloud-projects-scores`, and #169 (draft release-stabilization cleanup), head `chore/release-stabilization-2026-12-07`; both target `main`. Preserve both head branches while their PRs remain open.
+- PR #168 was squash-merged. Its exact head `30df0d4dd1f7d183707e014ba34dca4214f9f093` on `feat/ai-prompt-provider-console-ready` is recorded by GitHub as the head of a merged PR targeting main. The compare endpoint reports divergence because squash merge does not preserve the original 51-commit ancestry; the exact merged-PR-head rule in the pruning helper is the relevant proof. No open PR currently references this branch. **This branch is eligible for deletion** after the maintainer rechecks the GitHub PR/branch page immediately before deletion.
+- Other AI/prompt branches are not equivalent deletion candidates: `feat/ai-prompt-provider-console` and `feat/ai-prompt-provider-console-clean` each have commits not represented by the current main ancestry or the exact merged PR head. The Meta prompt-director, unified-generation-contract, unified-image-provider and asset-workshop branches also report divergence/unique commits. Preserve them until their unique diffs are reviewed and either ported or explicitly abandoned.
+- Branches used by open PRs, including `feat/base44-cloud-projects-scores`, must remain. Backup refs are excluded by default and should only be retired after a separate restore-point decision.
+- Six unreferenced duplicate Android files from `app/src/main/java/com/example/engine/` and its package-scoped duplicate test were removed on the stabilization candidate branch. Their unique palette-mapping coverage was moved into `app/src/test/java/ai/mungil/engine/GenerationContextTest.kt`. The app's canonical engine package remains `ai.mungil.engine`; the Android UI's `com.example.ui` namespace is not removed.
+- A Git tree blob-SHA scan found **no byte-identical duplicate source-code files**. It found three exact-content groups, all asset/platform copies: the Android/Web hero-stage JPEG, the two adaptive-launcher XML variants, and the PWA Apple touch icon / 192px icon. These are retained pending usage-specific asset consolidation; equal hashes and repeated basenames alone are not a reason to remove platform resources.
+- The candidate tree still has 18 repeated-basename groups. Several are intentional domain/platform boundaries, but the `ai.mungil.engine.legacy` namespace contains distinct older `BytecodeVm`, `EngineModels`, `GameSimulation`, `SoundEngine` and other implementations. The legacy bytecode VM is referenced by Studio Lab and test coverage. Do not remove this namespace wholesale; audit each class's consumers, serialization compatibility and behavior before migration.
+- The branch-pruning helper was corrected to recompute each candidate's remote ref immediately before refresh/deletion. A manual GitHub Actions workflow, `.github/workflows/prune-merged-branches.yml`, was added with dry-run as the default and a separate explicit deletion opt-in. It excludes backup refs by default and protects open PR head/base refs.
+- No remote branch was deleted in this pass: the connected GitHub actions do not expose a Git ref-delete operation, and the local runtime has no authenticated GitHub CLI. The exact merged PR #168 branch above is the only old branch positively identified as safe from the evidence checked here.
+- GitHub reports `main.protected=false`; this setting was not modified. The release-stabilization candidate must pass its own exact-head CI before merge.
 
 ## 6. File and asset deletion rules
 

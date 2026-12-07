@@ -1,0 +1,47 @@
+name: Prune verified merged branches
+
+on:
+  workflow_dispatch:
+    inputs:
+      delete_merged:
+        description: "Delete only branches proven merged into main and unused by open PRs"
+        required: true
+        type: boolean
+        default: false
+      include_backups:
+        description: "Include backup/* refs only when they are also proven merged"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  prune:
+    name: Verify and optionally prune merged refs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout current main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Verify and prune
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DELETE_MERGED: ${{ inputs.delete_merged }}
+          INCLUDE_BACKUPS: ${{ inputs.include_backups }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$DELETE_MERGED" == "true" ]]; then
+            args+=(--delete)
+          fi
+          if [[ "$INCLUDE_BACKUPS" == "true" ]]; then
+            args+=(--include-backups)
+          fi
+          bash scripts/prune-merged-branches.sh "${args[@]}"
