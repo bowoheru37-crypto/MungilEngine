@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.ts';
+import { UpstashQuotaStore } from './src/engine/upstashQuotaStore.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -40,7 +41,6 @@ import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
   BoundedUpstreamAiBudget,
-  consumeServerManagedAiBudget,
   boundedString,
   buildApiSecurityHeaders,
   createInFlightGate,
@@ -177,17 +177,28 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     next();
   });
 
-  // Bounded local stores cap per-process key memory. They are not shared across replicas;
-  // production-wide quotas and volumetric mitigation remain edge/gateway responsibilities.
-  const generationRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
-  const guideRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
-  const promptDirectorRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 12 });
-  const lmStudioRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 30 });
-  const providerRegistryRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 60 });
-  const metaMcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 10 });
-  const imageRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
-  const mcpRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 120 });
-  const staticAssetRateStore = new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests: 1_200 });
+  // Use atomic shared quotas across serverless replicas when Upstash is configured.
+  // Production server-managed provider spend fails closed when shared storage is absent
+  // or unavailable; local development retains deterministic process-local budgets.
+  const redisUrl = process.env.MUNGIL_REDIS_REST_URL?.trim();
+  const redisToken = process.env.MUNGIL_REDIS_REST_TOKEN?.trim();
+  if (Boolean(redisUrl) !== Boolean(redisToken)) {
+    throw new Error('Both MUNGIL_REDIS_REST_URL and MUNGIL_REDIS_REST_TOKEN must be configured.');
+  }
+  const sharedQuotaConfigured = Boolean(redisUrl && redisToken);
+  const upstreamHourlyCap = parseUpstreamHourlyCap(process.env.MUNGIL_UPSTREAM_AI_HOURLY_CAP);
+  const createRateLimitStore = (scope: string, maxRequests: number) => sharedQuotaConfigured
+    ? new UpstashQuotaStore({ url: redisUrl!, token: redisToken!, windowMs: 60_000, maxRequests, prefix: 'mungil:rate:' + scope })
+    : new BoundedSlidingWindowRateLimitStore({ windowMs: 60_000, maxRequests });
+  const generationRateStore = createRateLimitStore('generation', 60);
+  const guideRateStore = createRateLimitStore('guide', 60);
+  const promptDirectorRateStore = createRateLimitStore('prompt-director', 12);
+  const lmStudioRateStore = createRateLimitStore('lm-studio', 30);
+  const providerRegistryRateStore = createRateLimitStore('provider-registry', 60);
+  const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
+  const imageRateStore = createRateLimitStore('images', 120);
+  const mcpRateStore = createRateLimitStore('mcp', 120);
+  const staticAssetRateStore = createRateLimitStore('static-assets', 1_200);
   const staticAssetRateLimit = rateLimit({
     windowMs: 60_000,
     limit: 1_200,
@@ -198,9 +209,34 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     message: { error: 'Static request rate limit exceeded. Please wait before retrying.' },
   });
   const aiConcurrencyGuard = new BoundedConcurrencyGuard(MAX_AI_CONCURRENCY);
-  const upstreamAiBudget = new BoundedUpstreamAiBudget(
-    parseUpstreamHourlyCap(process.env.MUNGIL_UPSTREAM_AI_HOURLY_CAP),
-  );
+  const upstreamAiBudget = new BoundedUpstreamAiBudget(upstreamHourlyCap);
+  const sharedUpstreamAiBudget = sharedQuotaConfigured
+    ? new UpstashQuotaStore({
+      url: redisUrl!,
+      token: redisToken!,
+      windowMs: 3_600_000,
+      maxRequests: upstreamHourlyCap,
+      prefix: 'mungil:budget',
+    })
+    : null;
+  const consumeServerUpstreamBudget = async (usesServerManagedCredentials: boolean) => {
+    if (!usesServerManagedCredentials) return { allowed: true, retryAfterSec: 0 };
+    if (sharedUpstreamAiBudget) {
+      try {
+        const decision = await sharedUpstreamAiBudget.consumeBudget(
+          'global-server-managed-upstream-ai',
+          3_600_000,
+          upstreamHourlyCap,
+        );
+        return { allowed: decision.allowed, retryAfterSec: decision.retryAfterSec };
+      } catch {
+        return { allowed: false, retryAfterSec: 60 };
+      }
+    }
+    if (process.env.NODE_ENV === 'production') return { allowed: false, retryAfterSec: 60 };
+    const decision = upstreamAiBudget.consume();
+    return { allowed: decision.allowed, retryAfterSec: decision.retryAfterSec };
+  };
 
   const noStoreMiddleware = (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -400,7 +436,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     const id = `gen_${Date.now().toString(36)}_${randomBytes(6).toString('hex')}`;
 
     const ai = useMetaMuse ? null : getGeminiClient();
-    const canSpendServerUpstream = consumeServerManagedAiBudget(upstreamAiBudget, useMetaMuse || ai !== null);
+    const canSpendServerUpstream = (await consumeServerUpstreamBudget(useMetaMuse || ai !== null)).allowed;
     let aiNotes = '';
     let provider = 'local-deterministic-forge';
     let model = 'mungil-loomis-v7';
@@ -526,7 +562,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       : 'No matching curated repository knowledge was found. State uncertainty and do not invent implementation details.';
 
     const ai = getGeminiClient();
-    const canSpendGuideUpstream = ai ? consumeServerManagedAiBudget(upstreamAiBudget, true) : false;
+    const canSpendGuideUpstream = ai ? (await consumeServerUpstreamBudget(true)).allowed : false;
     if (ai && canSpendGuideUpstream) {
       const release = aiConcurrencyGuard.tryAcquire();
       if (!release) {
@@ -746,7 +782,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
     const hasServerTextProvider = getConfiguredProvidersForTask('text').length > 0;
     if (!providerOverride?.apiKey && !providerOverride?.endpointUrl && hasServerTextProvider) {
-      const budget = upstreamAiBudget.consume();
+      const budget = await consumeServerUpstreamBudget(true);
       if (!budget.allowed) {
         res.setHeader('Retry-After', String(budget.retryAfterSec));
         res.status(429).json({
@@ -1208,7 +1244,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     if (provider !== 'local-fast-raster') {
       const hasHostedServerImageProvider = getConfiguredProvidersForTask('image-generation').some((entry) => entry.id !== 'local-fast-raster');
       if (!imageCredentials?.apiKey && hasHostedServerImageProvider) {
-        const budget = upstreamAiBudget.consume();
+        const budget = await consumeServerUpstreamBudget(true);
         if (!budget.allowed) {
           res.setHeader('Retry-After', String(budget.retryAfterSec));
           res.status(429).json({

@@ -9,13 +9,16 @@ The Express application is the single route implementation for local and hosted 
 - `/api/*` is handled by the Vercel catch-all function.
 - `/v1/*` is rewritten to `/api/v1/*` and normalized back to the existing Express `/v1/*` route.
 - Vercel Functions are pinned to Singapore (`sin1`) and capped at 30 seconds in `vercel.json`.
-- The API keeps bounded body parsing, per-instance rate limits, concurrency gates and MCP request validation. Browser-facing app routes accept requests only from exact configured origins and remain rate-limited; MCP and non-browser machine clients require the server-only Bearer token.
+- The API keeps bounded body parsing, shared Redis-backed rate limits when configured (with bounded per-instance fallback otherwise; production still requires edge/WAF distributed protection), concurrency gates and MCP request validation. Browser-facing app routes accept requests only from exact configured origins and remain rate-limited; MCP and non-browser machine clients require the server-only Bearer token.
 
 ## Environment configuration
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
 | `MUNGIL_API_TOKEN` | Server only | Required for non-browser machine clients and MCP in production; use a random 32–512-byte token. Never expose it to browser code. |
+| `MUNGIL_REDIS_REST_URL` | Server only | HTTPS Upstash Redis REST endpoint for atomic shared rate-limit and provider-budget counters. |
+| `MUNGIL_REDIS_REST_TOKEN` | Server only | Upstash Redis REST bearer token. Store as a hosting secret; never expose it to browser code. |
+| `MUNGIL_UPSTREAM_AI_HOURLY_CAP` | Server only | Global server-managed upstream AI/image budget, default 120 and maximum 10,000 requests/hour. |
 | `PUBLIC_APP_ORIGIN` | Server only | Canonical frontend origin, scheme + host only. |
 | `MCP_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact additional browser origins allowed to call MCP. |
 | `BACKEND_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact browser origins allowed to call `/api/*` and `/v1/*` from a separately hosted frontend. |
@@ -50,3 +53,22 @@ Repository configuration is not proof that a deployment is production-ready. Con
 The in-process rate-limit stores and concurrency guards are per serverless instance. They do not provide distributed quotas or volumetric DDoS protection. Some generation/image/session state is process-local and may not survive a cold start or be shared across instances; durable shared storage is required before relying on cross-instance read-after-write behavior.
 
 Do not claim deployment success from source CI alone. A real deployment smoke test requires available Vercel build quota, correct server-side environment variables and verified project settings.
+
+
+## Shared quota backend and provider budget
+
+Production deployments that use server-managed AI or image credentials must configure
+both `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN`. The backend uses Redis
+atomic sorted-set scripts for shared sliding-window limits across serverless replicas.
+The global server-managed upstream budget is controlled by
+`MUNGIL_UPSTREAM_AI_HOURLY_CAP` (default 120, maximum 10,000 requests/hour).
+
+If the shared Redis backend is absent in production, requests that would spend a
+server-managed upstream credential fail closed rather than falling back to a
+per-instance spend counter. A configured Redis outage also fails closed. Local
+deterministic generation and requests using caller-supplied provider credentials are
+not charged to the server-managed provider budget.
+
+These controls are application-level quotas, not a substitute for provider-side
+billing alerts/spend caps, a WAF, DDoS mitigation, or identity/tenant authorization.
+Origin/CORS remains a browser-origin and CSRF signal, not user authentication.
