@@ -110,6 +110,7 @@ const secondaryButton = baseButton + ' border-slate-700 bg-slate-900 text-slate-
 export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [assets, setAssets] = useState<WorkshopAsset[]>([]);
   const [ephemeralAssets, setEphemeralAssets] = useState<Map<string, Uint8Array>>(() => new Map());
+  const [persistedPaths, setPersistedPaths] = useState<Set<string>>(() => new Set());
   const [selectedAssetPayload, setSelectedAssetPayload] = useState<{ path: string; bytes: Uint8Array } | null>(null);
   const [assetBytesLoading, setAssetBytesLoading] = useState(false);
   const [registryLoading, setRegistryLoading] = useState(false);
@@ -122,6 +123,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     void listRegisteredAssetMetadata().then((records) => {
       if (cancelled) return;
       setRegistryCount(records.length);
+      setPersistedPaths(new Set(records.map((record) => record.path)));
       setAssets((current) => current.length === 0 ? records : current);
     }).catch(() => {
       if (!cancelled) setNotice('Penyimpanan permanen tidak tersedia. Aset hanya berada di sesi ini.');
@@ -378,6 +380,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         setError('Arsip valid, tetapi tidak berisi aset yang dapat ditambahkan ke Asset Workshop.');
         return;
       }
+      let persistedSaveCompleted = false;
       try {
         await saveRegisteredAssets(accepted.map((asset) => ({
           path: asset.path,
@@ -386,11 +389,16 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
           size: asset.bytes.byteLength,
           bytes: asset.bytes,
         })));
+        persistedSaveCompleted = true;
         const records = await listRegisteredAssetMetadata();
         setAssets(records);
         setRegistryCount(records.length);
+        setPersistedPaths(new Set(records.map((record) => record.path)));
         setEphemeralAssets(new Map());
       } catch {
+        if (persistedSaveCompleted) {
+          setPersistedPaths((current) => new Set([...current, ...accepted.map((asset) => asset.path)]));
+        }
         const now = new Date().toISOString();
         const metadata = accepted.map((asset) => toWorkshopMetadata(asset, now));
         setAssets((current) => {
@@ -585,7 +593,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
                         <span className="block truncate text-sm font-medium text-slate-100">{asset.path}</span>
                         <span className="text-[11px] text-slate-500">{asset.category} · {formatBytes(asset.size)}</span>
                       </button>
-                      <button className="rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Download file" type="button" onClick={() => { void downloadOne(asset); }}>
+                      <button className="rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Download file" type="button" disabled={busy} onClick={() => { void downloadOne(asset); }}>
                         <Download className="h-4 w-4" />
                       </button>
                     </div>
