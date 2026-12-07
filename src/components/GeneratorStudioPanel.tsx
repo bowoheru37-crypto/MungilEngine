@@ -772,7 +772,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label htmlFor="prompt-text-provider" className="block text-[11px] font-semibold text-slate-300 mb-1">Text AI provider</label>
-                <select id="prompt-text-provider" value={textAiProvider} onChange={(e) => { setTextAiProvider(e.target.value); setTextAiApiKey(''); setTextAiAccountId(''); setTextAiModel(''); }} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white">
+                <select id="prompt-text-provider" value={textAiProvider} onChange={(e) => {
+                  const nextProvider = e.target.value;
+                  promptDirectorAbortRef.current?.abort();
+                  if (textAiProvider === 'lm-studio' && nextProvider !== 'lm-studio') {
+                    disposeLmStudioConnection();
+                    setLmStudioApiToken('');
+                    setLmStudioConnected(false);
+                    setLmStudioModels([]);
+                    setLmStudioLoadedModels([]);
+                    setLmStudioModelId('');
+                    setLmStudioStreamPreview('');
+                    setLmStudioStatus('LM Studio disconnected because the selected provider changed.');
+                  }
+                  setTextAiProvider(nextProvider);
+                  setTextAiApiKey('');
+                  setTextAiAccountId('');
+                  setTextAiModel('');
+                }} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white">
                   <option value="auto">Auto · server-configured fallback chain</option>
                   <option value="lm-studio">LM Studio · local WebSocket SDK</option>
                   <option value="meta-model-api">Meta Model API · Muse Wonder</option>
