@@ -26,6 +26,7 @@ import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.ts';
 import { allocateVariationSalt } from './src/engine/generators.ts';
 import { generateImageWithProvider, type ImageProviderId } from './src/engine/imageGenerationProviders.ts';
 import { dispatchMcpToolCall } from './src/engine/mcpRouter.ts';
+import { handleModernMcpHttpRequest, isModernMcpCandidate } from './src/engine/mcpModernProtocol.ts';
 import type { ForgedImageAsset } from './src/engine/imageForge.ts';
 import { sanitizeGenerationContext } from './src/engine/generationContext.ts';
 import type { GenerationContext } from './src/engine/types.ts';
@@ -314,7 +315,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-AI-Endpoint, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-AI-Endpoint, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
       }
@@ -1421,6 +1422,25 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.status(415).json({ error: 'Content-Type must be application/json.' });
       return;
     }
+
+    // The 2026-07-28 lifecycle is stateless and uses per-request metadata.
+    // Route it before legacy header/session negotiation; keep older handshakes intact.
+    if (isModernMcpCandidate(req.body, req.get('mcp-protocol-version'))) {
+      const modern = handleModernMcpHttpRequest(req.body, {
+        accept: req.get('accept'),
+        protocolVersion: req.get('mcp-protocol-version'),
+        method: req.get('mcp-method'),
+        name: req.get('mcp-name'),
+        sessionId: req.get('mcp-session-id'),
+      });
+      if (modern.status === 202) {
+        res.status(202).end();
+        return;
+      }
+      res.status(modern.status).json(modern.body ?? {});
+      return;
+    }
+
     if (!validateMcpAcceptHeader(req.get('accept'))) {
       res.status(406).json({ error: 'Accept header must permit application/json.' });
       return;
