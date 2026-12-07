@@ -223,7 +223,6 @@ export function createBase44Router(): Router {
     res.json({
       ok: true,
       configured: Boolean(process.env.BASE44_PERSONAL_ACCESS_TOKEN?.trim()),
-      appIdConfigured: Boolean(process.env.BASE44_APP_ID?.trim()),
       entities: ['GameProject', 'RunScore'],
       userEntityExposed: false,
     });
