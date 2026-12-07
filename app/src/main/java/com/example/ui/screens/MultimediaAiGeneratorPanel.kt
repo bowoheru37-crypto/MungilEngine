@@ -234,7 +234,7 @@ fun MultimediaAiGeneratorPanel(
                 val encoded = output.substringAfter("base64,", "")
                 OutlinedButton(onClick = {
                     val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                    val extension = when (mime) { "image/jpeg" -> "jpg"; "image/webp" -> "webp"; else -> "png" }
+                    val extension = when (mime) { "image/jpeg" -> "jpg"; "image/webp" -> "webp"; "image/svg+xml" -> "svg"; else -> "png" }
                     onExportFile("mungil_generated_image.$extension", mime, bytes)
                 }) { Text("Export generated image") }
                 Text("Image generated and cached by the Mungil image gateway.", style = MaterialTheme.typography.bodySmall)
