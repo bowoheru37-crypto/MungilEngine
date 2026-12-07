@@ -138,7 +138,7 @@ test('Muse Wonder prompt director contract exposes the requested model and stric
 test('prompt director validates a complete production package and rejects incomplete or unsafe enum values', () => {
   assert.equal(validatePromptDirectorPackage(validPackage), true);
   assert.equal(validatePromptDirectorPackage({ ...validPackage, scenes: [] }), false);
-  const { controls: _controls, ...incompleteGameplay } = validPackage.gameplay;
+  const incompleteGameplay = Object.fromEntries(Object.entries(validPackage.gameplay).filter(([key]) => key !== 'controls'));
   assert.equal(validatePromptDirectorPackage({ ...validPackage, gameplay: incompleteGameplay }), false);
   assert.equal(validatePromptDirectorPackage({
     ...validPackage,
