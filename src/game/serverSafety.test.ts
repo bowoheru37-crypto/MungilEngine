@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   boundedString,
   BoundedUpstreamAiBudget,
+  consumeServerManagedAiBudget,
   createInFlightGate,
   hasHeaderControlChars,
   isProductionApiTokenConfigured,
@@ -278,6 +279,16 @@ test('bearer token verification compares a fixed-width token buffer and rejects 
   assert.equal(verifyApiBearerToken('Bearer ' + 'x'.repeat(513), expected), false);
   assert.equal(verifyApiBearerToken('Basic ' + expected, expected), false);
   assert.equal(verifyApiBearerToken(null, expected), false);
+});
+
+test('server-managed AI budget applies to authenticated and unauthenticated callers alike', () => {
+  const budget = new BoundedUpstreamAiBudget(1);
+  assert.equal(consumeServerManagedAiBudget(budget, true), true);
+  // A second server-managed request is denied even if its caller has a gateway token:
+  // authorization is not a provider-billing exemption.
+  assert.equal(consumeServerManagedAiBudget(budget, true), false);
+  // Caller-supplied credentials are not charged to the server-managed budget.
+  assert.equal(consumeServerManagedAiBudget(budget, false), true);
 });
 
 test('BoundedUpstreamAiBudget enforces hourly ceilings and error sanitizer strips URLs and tokens', () => {
