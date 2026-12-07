@@ -110,6 +110,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [imageNegativePrompt, setImageNegativePrompt] = useState('blurry, low quality, malformed anatomy, duplicate subject, unwanted text, watermark');
   const [generatedImageDataUrl, setGeneratedImageDataUrl] = useState<string | null>(null);
   const [generatedImageLabel, setGeneratedImageLabel] = useState('No image generated yet');
+  const [imageConfiguredProviders, setImageConfiguredProviders] = useState<string[]>(['local-fast-raster']);
+  const [imageProviderStatus, setImageProviderStatus] = useState('Checking configured image providers...');
   const [context, setContext] = useState<GenerationContext>(DEFAULT_GENERATION_CONTEXT);
   const [forgeResult, setForgeResult] = useState<MultiAgentRunResult | null>(null);
   const [serverStatus, setServerStatus] = useState<string>('');
@@ -167,6 +169,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     return buildDescriptivePromptFromContext(prompt, context, diversification);
   }, [prompt, context, diversification]);
 
+  useEffect(() => {
+    let active = true;
+    backendFetch('/api/ai/providers?task=image-generation')
+      .then(async (response) => {
+        const payload = await response.json() as { configuredForTask?: string[] };
+        if (!response.ok || !Array.isArray(payload.configuredForTask)) throw new Error('Provider registry unavailable.');
+        if (!active) return;
+        const configured = payload.configuredForTask;
+        setImageConfiguredProviders(configured);
+        const remote = configured.filter((id) => id !== 'local-fast-raster');
+        setImageProviderStatus(remote.length ? 'Configured: ' + remote.join(' · ') : 'Only local procedural Fast Forge is configured.');
+        if (!remote.length) setImageProvider('local-fast-raster');
+      })
+      .catch((error: unknown) => {
+        if (active) setImageProviderStatus(error instanceof Error ? error.message : 'Provider registry unavailable.');
+      });
+    return () => { active = false; };
+  }, []);
   // Draw crisp pixel-art RGBA buffer onto preview canvas
   useEffect(() => {
     const canvas = previewCanvasRef.current;
@@ -762,13 +782,14 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <div>
               <label htmlFor="image-provider" className="block text-xs font-semibold text-slate-300 mb-1">Image Generation Provider</label>
               <select id="image-provider" value={imageProvider} onChange={(e) => setImageProvider(e.target.value as typeof imageProvider)} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
-                <option value="auto">Auto · configured AI providers</option>
+                <option value="auto" disabled={!imageConfiguredProviders.some((id) => id !== "local-fast-raster")}>Auto · configured AI providers</option>
                 <option value="local-fast-raster">Local Fast Forge · offline</option>
-                <option value="stable-diffusion-webui">Local Stable Diffusion / Forge</option>
-                <option value="comfyui">Local ComfyUI workflow</option>
-                <option value="cloudflare-workers-ai">Cloudflare Workers AI</option>
-                <option value="stability-ai">Stability AI</option>
+                <option value="stable-diffusion-webui" disabled={!imageConfiguredProviders.includes("stable-diffusion-webui")}>Local Stable Diffusion / Forge</option>
+                <option value="comfyui" disabled={!imageConfiguredProviders.includes("comfyui")}>Local ComfyUI workflow</option>
+                <option value="cloudflare-workers-ai" disabled={!imageConfiguredProviders.includes("cloudflare-workers-ai")}>Cloudflare Workers AI</option>
+                <option value="stability-ai" disabled={!imageConfiguredProviders.includes("stability-ai")}>Stability AI</option>
               </select>
+              <div className="mt-1 text-[10px] text-slate-400">{imageProviderStatus}</div>
             </div>
             <div>
               <label htmlFor="image-resolution" className="block text-xs font-semibold text-slate-300 mb-1">AI Image Resolution</label>
