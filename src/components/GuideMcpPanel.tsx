@@ -153,7 +153,7 @@ export const GuideMcpPanel: React.FC = () => {
             </article>
           ))}
         </div>
-        <p className="text-[11px] text-slate-500">Complete lesson content, source references and research standards: docs/QOLBU_AI_ACADEMY.md</p>
+        <p className="text-[11px] text-slate-500">Complete lesson content, source references and research standards: <a href="https://github.com/bowoheru37-crypto/MungilEngine/blob/main/docs/QOLBU_AI_ACADEMY.md" target="_blank" rel="noreferrer" className="text-cyan-400 underline">Open Qolbu AI Academy</a></p>
       </section>
     </div>
   );
