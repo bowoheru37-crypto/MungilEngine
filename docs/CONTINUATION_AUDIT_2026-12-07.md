@@ -5,7 +5,7 @@
 **Base:** `main` (branch created from the current remote ref)  
 **Scope:** repository metadata, open PR/issues, README, package manifest/lock, backend middleware, HTTP integration tests, architecture/technical contracts and live roadmap.
 
-This is an evidence-based continuation checkpoint. It records what the inspected source proves and does not represent a full local build/test run. No production deployment, provider credential, Android physical-device or distributed-edge environment was available to this audit.
+This is an evidence-based continuation checkpoint. Its baseline findings were taken from `main`; PR #170 subsequently adds the Android Runtime Diagnostics implementation and its exact-head CI evidence. CI ran in GitHub Actions; no local Gradle run, production deployment, provider credential, physical-device profile or distributed-edge test was available to this audit.
 
 ## Executive disposition
 
@@ -13,7 +13,7 @@ This is an evidence-based continuation checkpoint. It records what the inspected
 - **Open implementation PR:** #164 only; draft Base44 gateway. Preserve it; do not merge until rebased and its authentication/authorization contract and exact-head CI are verified.
 - **Open issues:** #106, #110, #113, #114, #121, #123, #134 (7 total).
 - **Main protection:** reported `protected=false`; intentionally unchanged.
-- **Source edits:** none in runtime/compiler/platform code in this checkpoint. This avoids unsafe speculative changes where authentication architecture, dependency compatibility, and physical execution evidence are unresolved.
+- **Source edits:** PR #170 adds the bounded Android Runtime Diagnostics core/adapter, Activity lifecycle integration, gameplay/update timing and Services export UI. It does not change compiler/VM formats or canonical ownership.
 
 ## Checklist
 
@@ -31,13 +31,14 @@ This is an evidence-based continuation checkpoint. It records what the inspected
 - [x] Added Android Runtime Diagnostics with fixed-size frame histograms, sparse lifecycle/pressure events, a bounded 128-event ring, operation metrics, JSON export and app-private atomic persistence.
 - [x] Connected Activity resume/pause/memory-trim lifecycle, frame metrics on API 24+, low-frequency Android device sampling, Studio Services display/export and level/blueprint/save/load/import operation timing.
 - [x] Added JVM tests for 100k frame aggregation, slow-work counts, report-drop accounting, invalid durations, operation failure tracking, bounded events, device-label bounds, JSON parsing and concurrent frame callbacks.
+- [x] Exact-head CI passed on `bba855da1fe17562f6ef80ebdb62828e63a9abc0`: Android JVM unit tests, debug APK, optimized release APK/R8, GLES3 API 36 instrumentation, Web Node 22/24, CodeQL C++/Actions/Java-Kotlin/JavaScript-TypeScript and Dependency Review.
 
 ### PARTIAL — implementation foundations exist; acceptance incomplete
 
 - [ ] Backend abuse controls: per-process rate/concurrency limits exist, but no verified distributed quota, authenticated tenant identity, provider spend cap, WAF/DDoS policy or production smoke evidence.
 - [ ] Canonical contracts: TypeScript, C99 and Kotlin contracts exist, but cross-domain schema ownership and cross-target golden conformance remain incomplete.
 - [ ] Compiler/runtime: lexer/parser, typed subset, deterministic IR, MBIN2 and bounded execution exist; full module/import semantics, richer types, CFG/fuel proof, fuzz/property coverage and portable target parity remain incomplete.
-- [ ] Android/browser/rendering/audio/physics/memory: partial platform adapters and bounded foundations exist; renderer parity, complete lifecycle/soak coverage, physics/audio integration and low-end physical-device performance evidence remain incomplete.
+- [ ] Android/browser/rendering/audio/physics/memory: Android diagnostics foundation and emulator GLES3 CI are verified; renderer parity, full AI/audio/physics/compiler instrumentation, telemetry-overhead measurement and physical low-end device performance evidence remain incomplete.
 - [ ] MCP: legacy initialize/session protocol and schema validation exist; modern stateless/Streamable HTTP conformance and expanded nested-schema fuzzing remain incomplete.
 - [ ] Asset/import: ZIP/GLB paths and metadata-first registry exist; cross-engine project and ISO analyzers in issue #134 are planning scope, not implemented.
 
@@ -60,10 +61,10 @@ This is an evidence-based continuation checkpoint. It records what the inspected
 
 ### NEEDS VERIFICATION — do not infer success
 
-- [ ] Full Node 22/24 tests, TypeScript, production build, static/security scans and dependency audit on this exact branch/head.
-- [ ] Exact-head Android JVM/unit, debug/release APK, R8 and GLES3 instrumentation results for the diagnostics changes.
+- [x] Exact-head Web Node 22/24, TypeScript/production build/static checks, CodeQL C++/Actions/Java-Kotlin/JavaScript-TypeScript and Dependency Review passed on PR #170 head `bba855da1fe17562f6ef80ebdb62828e63a9abc0` (run `47799675367`).
+- [x] Exact-head Android JVM/unit tests, debug/release APK, R8 and GLES3 instrumentation API 36 passed on PR #170 head `bba855da1fe17562f6ef80ebdb62828e63a9abc0` (run `47799675344`).
 - [ ] Physical low-end device benchmark and telemetry-overhead comparison; emulator CI cannot replace this evidence.
-- [ ] Android JVM/instrumentation, debug/release APK, R8 and GLES3 physical-device validation.
+- [ ] Physical Android low-end device validation and telemetry-overhead comparison; emulator/API 36 CI is not a replacement for physical hardware.
 - [ ] Portable C99 GCC/Clang ASan/UBSan/fuzz suites and Emscripten build.
 - [ ] Exact-head PR #164 Web/Android/CodeQL/Dependency Review checks after rebase.
 - [ ] Base44 live authentication, authorization, CRUD, score submission and restore/conflict behavior.
@@ -92,7 +93,7 @@ This is an evidence-based continuation checkpoint. It records what the inspected
 
 ## Acceptance gate
 
-This checkpoint is complete as an audit/documentation update only. The requested engineering program is **not complete**. No runtime change is represented as implemented or tested. Merge/release requires the blocked identity and deployment decisions, dependency remediation, exact-head CI, and platform evidence above.
+PR #170 now contains a real Android diagnostics implementation plus an audit/documentation refresh. Its exact-head source CI and emulator/API 36 GLES3 instrumentation passed. This makes the scoped diagnostics change test-green; it does **not** complete the broader MungilEngine release program. Merge of this scoped PR is separate from production release acceptance. Overall release remains blocked by backend identity/CSRF and distributed-abuse controls, dependency/lockfile remediation, Base44 authentication/authorization evidence, Vercel quota-limited production verification and physical low-end device profiling.
 
 
 ## Runtime diagnostics checkpoint — PR #170
