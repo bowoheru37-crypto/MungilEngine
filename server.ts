@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import { createBase44Router } from './src/engine/base44Integration.js';
 import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.js';
 import fs from 'node:fs';
@@ -297,8 +298,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       if (referer) {
         try { refererOrigin = new URL(referer).origin; } catch { /* malformed referrer is not trusted */ }
       }
-    }
-    const browserOrigin = origin ?? refererOrigin;
+    }    const browserOrigin = origin ?? refererOrigin;
     if (browserOrigin && (
       backendAllowedOrigins.has(browserOrigin) ||
       (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(browserOrigin))
@@ -334,6 +334,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
+  app.use('/api/base44', createBase44Router());
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
@@ -597,7 +598,6 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.status(400).json({ error: 'Prompt is required and must be 1-4000 characters.', code: 'INVALID_PROMPT' });
       return;
     }
-
     const contextSource = isPlainJsonObject(safeBody.generationContext) ? safeBody.generationContext : {};
     const generationContext = {
       DimensionMode: boundedString(contextSource.DimensionMode, '2.5D', 16),
@@ -897,8 +897,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       if (!existingSession) {
         res.status(404).json({
           jsonrpc: '2.0',
-          id: null,
-          error: { code: -32004, message: 'MCP session not found or expired.' },
+          id: null,          error: { code: -32004, message: 'MCP session not found or expired.' },
         });
         return;
       }
