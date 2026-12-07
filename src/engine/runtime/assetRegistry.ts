@@ -12,16 +12,22 @@ export interface AssetRegistryRecord {
   updatedAt: string;
 }
 
-const DB_NAME = 'mungil_asset_registry';
+export type AssetRegistryMetadata = Omit<AssetRegistryRecord, 'bytes'>;
+
+export const ASSET_REGISTRY_DB_NAME = 'mungil_asset_registry';
 const DB_VERSION = 1;
 const STORE_NAME = 'assets';
 const MAX_ASSET_COUNT = 2048;
+const MAX_BATCH_ENTRIES = 256;
+const MAX_SINGLE_ASSET_BYTES = 24 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
+const MIME_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
+const CATEGORIES = new Set<AssetRegistryCategory>(['3D', 'Image', 'Audio', 'Other']);
 
 function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined') return Promise.reject(new Error('ASSET_REGISTRY_UNAVAILABLE'));
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(ASSET_REGISTRY_DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -44,6 +50,59 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+function normalizeAssetRegistryPath(path: unknown): string {
+  if (
+    typeof path !== 'string' ||
+    path.length === 0 ||
+    path.length > 512 ||
+    path !== path.trim() ||
+    path.startsWith('/') ||
+    path.includes('\\') ||
+    path.includes(':') ||
+    /[\u0000-\u001f\u007f]/.test(path)
+  ) {
+    throw new Error('ASSET_REGISTRY_INVALID_PATH');
+  }
+  const segments = path.split('/');
+  if (segments.some((segment) => segment.length === 0 || segment === '.' || segment === '..')) {
+    throw new Error('ASSET_REGISTRY_INVALID_PATH');
+  }
+  return path;
+}
+
+function validateAssetBatch(
+  records: Array<Omit<AssetRegistryRecord, 'id' | 'name' | 'createdAt' | 'updatedAt'>>
+): Array<Omit<AssetRegistryRecord, 'id' | 'name' | 'createdAt' | 'updatedAt'>> {
+  if (!Array.isArray(records) || records.length > MAX_BATCH_ENTRIES) {
+    throw new Error('ASSET_REGISTRY_BATCH_LIMIT');
+  }
+  const seen = new Set<string>();
+  return records.map((item) => {
+    const path = normalizeAssetRegistryPath(item?.path);
+    if (seen.has(path)) throw new Error('ASSET_REGISTRY_DUPLICATE_PATH');
+    seen.add(path);
+    if (
+      !CATEGORIES.has(item.category) ||
+      typeof item.mime !== 'string' ||
+      item.mime.length > 128 ||
+      !MIME_PATTERN.test(item.mime) ||
+      !(item.bytes instanceof Uint8Array) ||
+      !Number.isSafeInteger(item.size) ||
+      item.size <= 0 ||
+      item.size !== item.bytes.byteLength ||
+      item.size > MAX_SINGLE_ASSET_BYTES
+    ) {
+      throw new Error('ASSET_REGISTRY_INVALID_RECORD');
+    }
+    return { ...item, path };
+  });
+}
+
+/**
+ * Legacy API that loads every binary payload. Prefer listRegisteredAssetMetadata()
+ * and getRegisteredAssetBytes() for UI lists and on-demand access.
+ * @deprecated Use listRegisteredAssetMetadata() to avoid retaining all blobs.
+ */
 export async function listRegisteredAssets(): Promise<AssetRegistryRecord[]> {
   const db = await openDatabase();
   try {
@@ -55,42 +114,110 @@ export async function listRegisteredAssets(): Promise<AssetRegistryRecord[]> {
   }
 }
 
+export async function listRegisteredAssetMetadata(): Promise<AssetRegistryMetadata[]> {
+  const db = await openDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const request = tx.objectStore(STORE_NAME).openCursor();
+      const rows: AssetRegistryMetadata[] = [];
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) {
+          rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+          resolve(rows);
+          return;
+        }
+        const record = cursor.value as AssetRegistryRecord;
+        const { bytes: _bytes, ...metadata } = record;
+        rows.push(metadata);
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error ?? new Error('ASSET_REGISTRY_LIST_FAILED'));
+      tx.onerror = () => reject(tx.error ?? new Error('ASSET_REGISTRY_LIST_FAILED'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function getRegisteredAssetBytes(id: string): Promise<Uint8Array | null> {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 512) return null;
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const record = await requestResult(tx.objectStore(STORE_NAME).get(id)) as AssetRegistryRecord | undefined;
+    if (!record || !(record.bytes instanceof Uint8Array)) return null;
+    return record.bytes.slice();
+  } finally {
+    db.close();
+  }
+}
+
 export async function saveRegisteredAssets(
   records: Array<Omit<AssetRegistryRecord, 'id' | 'name' | 'createdAt' | 'updatedAt'>>
 ): Promise<{ saved: number; totalBytes: number }> {
+  const normalized = validateAssetBatch(records);
+  if (normalized.length === 0) return { saved: 0, totalBytes: 0 };
+
   const db = await openDatabase();
   try {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const existing = await requestResult(store.getAll()) as AssetRegistryRecord[];
-    const existingBytes = existing.reduce((sum, item) => sum + item.size, 0);
-    const existingById = new Map(existing.map((item) => [item.id, item]));
-    const newRecords = records.filter((item) => !existingById.has(item.path));
-    const projectedBytes = existingBytes + records.reduce(
-      (sum, item) => sum + item.size - (existingById.get(item.path)?.size ?? 0),
-      0
-    );
-    if (existing.length + newRecords.length > MAX_ASSET_COUNT || projectedBytes > MAX_TOTAL_BYTES) {
-      tx.abort();
-      throw new Error('ASSET_REGISTRY_QUOTA_LIMIT');
-    }
-    const now = new Date().toISOString();
-    for (const item of records) {
-      const previous = existing.find((row) => row.id === item.path);
-      store.put({
-        ...item,
-        id: item.path,
-        name: item.path.slice(item.path.lastIndexOf('/') + 1).slice(0, 160),
-        createdAt: previous?.createdAt ?? now,
-        updatedAt: now,
-      } satisfies AssetRegistryRecord);
-    }
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('ASSET_REGISTRY_WRITE_FAILED'));
-      tx.onabort = () => reject(tx.error ?? new Error('ASSET_REGISTRY_WRITE_ABORTED'));
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const cursorRequest = store.openCursor();
+      const existing = new Map<string, { size: number; createdAt: string }>();
+      let existingBytes = 0;
+      let existingCount = 0;
+      let outcome: { saved: number; totalBytes: number } | null = null;
+      let failure: Error | null = null;
+
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result;
+        if (cursor) {
+          const row = cursor.value as AssetRegistryRecord;
+          existing.set(row.id, { size: row.size, createdAt: row.createdAt });
+          existingBytes += row.size;
+          existingCount++;
+          cursor.continue();
+          return;
+        }
+
+        let projectedBytes = existingBytes;
+        let newCount = 0;
+        for (const item of normalized) {
+          const previous = existing.get(item.path);
+          if (!previous) newCount++;
+          projectedBytes += item.size - (previous?.size ?? 0);
+        }
+        if (existingCount + newCount > MAX_ASSET_COUNT || projectedBytes > MAX_TOTAL_BYTES) {
+          failure = new Error('ASSET_REGISTRY_QUOTA_LIMIT');
+          try { tx.abort(); } catch { reject(failure); }
+          return;
+        }
+
+        const now = new Date().toISOString();
+        for (const item of normalized) {
+          const previous = existing.get(item.path);
+          store.put({
+            ...item,
+            id: item.path,
+            name: item.path.slice(item.path.lastIndexOf('/') + 1).slice(0, 160),
+            createdAt: previous?.createdAt ?? now,
+            updatedAt: now,
+          } satisfies AssetRegistryRecord);
+        }
+        outcome = { saved: normalized.length, totalBytes: projectedBytes };
+      };
+
+      cursorRequest.onerror = () => {
+        failure = cursorRequest.error ?? new Error('ASSET_REGISTRY_READ_FAILED');
+        try { tx.abort(); } catch { reject(failure); }
+      };
+      tx.oncomplete = () => resolve(outcome ?? { saved: 0, totalBytes: 0 });
+      tx.onerror = () => reject(failure ?? tx.error ?? new Error('ASSET_REGISTRY_WRITE_FAILED'));
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error('ASSET_REGISTRY_WRITE_ABORTED'));
     });
-    return { saved: records.length, totalBytes: projectedBytes };
   } finally {
     db.close();
   }
