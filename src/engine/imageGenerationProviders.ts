@@ -418,7 +418,10 @@ export async function generateImageWithProvider(
   if (requested === 'auto' && process.env.VERCEL) {
     // Vercel functions cannot reach private LAN inference hosts and have a
     // bounded request lifetime. Prefer one configured hosted provider.
-    const hosted = attempts.filter(attempt => attempt.id === 'cloudflare-workers-ai' || attempt.id === 'stability-ai');
+    const hosted = attempts.filter(attempt =>
+      (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim())) ||
+      (attempt.id === 'stability-ai' && Boolean(env.STABILITY_API_KEY?.trim()))
+    );
     attempts.splice(0, attempts.length, ...hosted.slice(0, 1));
   }
   if (!attempts.length) throw new Error('IMAGE_PROVIDER_UNSUPPORTED');
