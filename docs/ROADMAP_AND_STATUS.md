@@ -2,7 +2,7 @@
 
 **Audit date:** 7 December 2026  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified main snapshot after PR #162:** `864af14c9235e4d19428827016dd044e772ab861`  
+**Verified main snapshot after PR #163:** `fd5a7f83a6396e68cb3852f7e07be5c237b49c4a`  
 **Open issues:** 7  
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
@@ -16,6 +16,7 @@ This is the single live status record. Code, exact-head CI, repository metadata 
 | #159 | Studio Lab moved to the existing bounded Android bytecode VM; editor input respects the VM source limit. |
 | #161 | 43 procedural humanoid animation profiles, retargeting, playback controls, opt-in root-motion tracks and GLB export. |
 | #162 | Corrected MCP legacy protocol negotiation to stop advertising 2026-07-28 on the initialize/session route; refreshed README, roadmap, technical contracts, research and development instructions. |
+| #163 | AssetRegistry metadata-only cursor listing, on-demand blob reads, cursor quota accounting, input validation, low-memory ZIP limits and focused IndexedDB tests. |
 
 Other established mainline capabilities include ZIP import validation, static GLB preview, MPAK7 assets, MNG1 v2 save codec, MBIN2, typed .mg frontend, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives and MCP tool schema validation.
 
@@ -91,12 +92,12 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 ### Verified
 - PR #158 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
 - PR #159 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
-- PR #161 exact-head Web Node 22/24, TypeScript/build, Android JVM, debug/release APK, GLES3 API 36 instrumentation, CodeQL and Dependency Review passed before merge. PR #162 exact-head Web Node 22/24, Android JVM/debug/release build, CodeQL and Dependency Review passed; its GLES3 instrumentation was still running when merged because the PR changed only TypeScript/MCP and documentation. The post-merge main workflow is pending.
+- PR #161 exact-head Web Node 22/24, TypeScript/build, Android JVM, debug/release APK, GLES3 API 36 instrumentation, CodeQL and Dependency Review passed before merge. PR #162 exact-head Web Node 22/24 and relevant TypeScript checks passed; Android JVM/debug/release and CodeQL/Dependency Review passed, while its GLES3 instrumentation was still running when merged because the PR changed only TypeScript/MCP and documentation. PR #163 exact-head Web Node 22/24 (308 tests, type-check, production build, repository security scan, cross-platform static analysis), CodeQL C++/JS/Actions and Dependency Review passed; Android JVM/debug/release APK passed. CodeQL Java/Kotlin and GLES3 instrumentation were still running at the time of merge. No post-merge workflow run was exposed for the PR #163 merge commit.
 - Mainline post-merge Web/Android CI completed successfully on the PR #159 merge commit.
 
 ### NEEDS VERIFICATION
 - Portable Core workflow is path-filtered to `portable-core/**` and was not triggered by these PRs. The connected GitHub actions interface did not expose workflow dispatch.
-- Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `modules/physics.ts` and the main WebAudio runtime path. PR #163 adds IndexedDB metadata, on-demand read, upsert, delete and input-validation tests.
+- Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `modules/physics.ts` and the main WebAudio runtime path. AssetRegistry now has IndexedDB metadata, on-demand read, upsert, legacy-size correction, delete and input-validation tests.
 - Android emulator CI is not a physical low-end device benchmark.
 - WebGL2/GLES3 parity, context-loss soak, long-session memory, audio underrun, ANR/thermal behavior and p50/p95/p99 frame-time measurements remain.
 - Vercel deployment is blocked by build-rate limits; preview-based acceptance and production smoke testing remain.
@@ -108,6 +109,9 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - [x] **DONE** — PR #161 procedural humanoid animation library merged.
 - [x] **DONE** — Two accessible generic ZIP archives extracted, CRC/path checks and SHA-256 comparison completed; GLTF fixture converted to GLB and round-trip checked.
 - [x] **DONE** — Active issue tracker annotated with current source-level findings and dependencies.
+- [x] **DONE** — PR #162 MCP legacy-version negotiation correction and documentation refresh merged.
+- [x] **DONE** — PR #163 AssetRegistry metadata-only listing, on-demand blob retrieval, cursor quota accounting, low-memory ZIP bounds and focused IndexedDB tests merged.
+- [ ] **IN PROGRESS** — No implementation PR is currently open; next execution stage is gated by backend identity/public-abuse-control decisions and Portable Core runner access.
 - [ ] **PARTIAL** — Backend security: real identity/public abuse-control decision, distributed quotas, provider budgets and deployment controls remain.
 - [ ] **PARTIAL** — Canonical contracts, typed language, MCP schema coverage and cross-target parity.
 

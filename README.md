@@ -2,7 +2,7 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-**Verified mainline snapshot:** `864af14c9235e4d19428827016dd044e772ab861` (7 December 2026, after PRs #158, #159, #161 and #162). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path and the procedural humanoid animation library. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
+**Verified mainline snapshot:** `fd5a7f83a6396e68cb3852f7e07be5c237b49c4a` (7 December 2026, after PRs #158, #159, #161, #162 and #163). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path and the procedural humanoid animation library. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
 
 ## Qolbu AI Academy
 
