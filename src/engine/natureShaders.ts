@@ -34,6 +34,7 @@ export function applyPhotorealisticTerrainShader(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uSunDir = uniforms.uSunDir;
+    shader.uniforms.uIslandRadius = uniforms.uIslandRadius;
 
     shader.vertexShader = shader.vertexShader
       .replace(
