@@ -102,6 +102,7 @@ test('ComfyUI workflow mapping injects actual KSampler and latent parameters and
       assert.equal(body.prompt['2']?.inputs.text, 'no watermark');
       assert.equal(body.prompt['3']?.inputs.seed, deriveImageVariationSeed(5, 6));
       assert.equal(body.prompt['3']?.inputs.steps, 32);
+      assert.equal(body.prompt['3']?.inputs.sampler_name, 'dpmpp_2m');
       assert.equal(body.prompt['4']?.inputs.width, 768);
       return new Response(JSON.stringify({ prompt_id: '12345678-abcd' }), { status: 200 });
     }
