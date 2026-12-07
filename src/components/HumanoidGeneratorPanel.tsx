@@ -192,11 +192,16 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     action.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
     action.clampWhenFinished = !animationLoop;
     if (animationPlaying) action.play();
-    return () => action.stop();
+    return () => { action.stop(); };
   }, [asset, selectedAnimation, animationLoop, animationPlaying]);
 
   useEffect(() => {
     const clip = asset?.animations.find((item) => item.name === selectedAnimation);
+    if (asset && !clip) {
+      const fallback = asset.animations.find((item) => item.name === 'Idle') ?? asset.animations[0];
+      if (fallback) setSelectedAnimation(fallback.name);
+      return;
+    }
     if (typeof clip?.userData.loop === 'boolean') setAnimationLoop(clip.userData.loop);
   }, [asset, selectedAnimation]);
 
