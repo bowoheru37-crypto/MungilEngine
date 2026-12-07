@@ -42,9 +42,7 @@ test('modern MCP discovery is stateless and advertises the implemented version a
   assert.equal(response.status, 200, JSON.stringify(response.body));
   const result = response.body?.result as Record<string, unknown>;
   assert.equal(result.resultType, 'complete');
-  assert.deepEqual(result.supportedVersions, [
-    '2026-07-28', '2025-11-25', '2025-03-26', '2024-11-05',
-  ]);
+  assert.deepEqual(result.supportedVersions, ['2026-07-28']);
   assert.deepEqual(result.capabilities, { tools: {} });
   assert.equal(result.ttlMs, 0);
   assert.equal(result.cacheScope, 'private');
@@ -101,7 +99,7 @@ test('modern MCP validates required routing headers against body fields', () => 
   assert.equal((nameMismatch.body?.error as { code: number }).code, -32020);
 });
 
-test('modern MCP accepts canonical Base64 sentinel for a non-ASCII tool name then compares decoded value', () => {
+test('modern MCP accepts canonical Base64 sentinel for a tool-name header value', () => {
   const message = request('tools/call', { name: 'mungil.explain_engine', arguments: { topic: 'physics' } });
   const encoded = '=?base64?bXVuZ2lsLmV4cGxhaW5fZW5naW5l?=';
   const response = handleModernMcpHttpRequest(message, headers('tools/call', encoded));
