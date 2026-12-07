@@ -143,7 +143,8 @@ class GenerationContextTest {
                     skillMovement = SkillMovement.STEALTH_ASSASSIN,
                     behavioralStyle = BehavioralStyle.STEALTH_STALKER,
                     dressStyle = DressStyle.TACTICAL_CLOAK,
-                    hairStyle = HairStyle.HOODED
+                    hairStyle = HairStyle.HOODED,
+                    colorMood = "Crimson and teal"
                 )
             )
         )
@@ -158,6 +159,7 @@ class GenerationContextTest {
         assertEquals("stealth_stalker", ctxObj["BehavioralStyle"]!!.jsonPrimitive.content)
         assertEquals("tactical_cloak", ctxObj["DressStyle"]!!.jsonPrimitive.content)
         assertEquals("hooded", ctxObj["HairStyle"]!!.jsonPrimitive.content)
+        assertEquals("Crimson and teal", ctxObj["ColorMood"]!!.jsonPrimitive.content)
 
         val plainPayload = provider.buildRequestPayload(
             MediaGenerationRequest(
