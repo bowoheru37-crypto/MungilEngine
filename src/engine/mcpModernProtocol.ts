@@ -79,7 +79,7 @@ function decodeHeaderValue(value: string | undefined): string | null {
   // Plain header values must be visible ASCII without surrounding whitespace.
   if (value.trim() !== value || [...value].some((character) => {
     const code = character.charCodeAt(0);
-    return code < 0x21 || code > 0x7e;
+    return code !== 0x09 && code !== 0x20 && (code < 0x21 || code > 0x7e);
   })) return null;
   // The sentinel is reserved and must be encoded even when used literally.
   return value;
@@ -195,12 +195,7 @@ export function handleModernMcpHttpRequest(
         id,
         result: {
           resultType: 'complete',
-          supportedVersions: [
-            MCP_MODERN_PROTOCOL_VERSION,
-            '2025-11-25',
-            '2025-03-26',
-            '2024-11-05',
-          ],
+          supportedVersions: [MCP_MODERN_PROTOCOL_VERSION],
           capabilities: { tools: {} },
           _meta: { [SERVER_INFO_META_KEY]: MCP_MODERN_SERVER_INFO },
           ttlMs: 0,
