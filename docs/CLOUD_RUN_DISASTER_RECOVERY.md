@@ -34,10 +34,11 @@ Use a user-managed Google Cloud project. Enable these APIs:
 
 - Cloud Run API: `run.googleapis.com`
 - Artifact Registry API: `artifactregistry.googleapis.com`
-- Cloud Build API: `cloudbuild.googleapis.com`
 - IAM Credentials API: `iamcredentials.googleapis.com`
 - Security Token Service API: `sts.googleapis.com`
 - Secret Manager API: `secretmanager.googleapis.com`
+
+Create the Artifact Registry Docker repository once in the selected region (for example, `mungil-engine`) before enabling deployment. The GitHub workflow verifies that it exists and only needs repository-level Artifact Registry Writer permission; it does not create project resources.
 
 Create two service accounts:
 
@@ -46,12 +47,12 @@ Create two service accounts:
 
 Grant the deployment identity only the required permissions:
 
-- Artifact Registry Writer on the target repository.
+- Artifact Registry Writer on the pre-created target repository.
 - Cloud Run Admin for the target project/service.
 - Service Usage Consumer on the project.
 - Service Account User on the dedicated runtime service account.
 
-Configure Workload Identity Federation with a GitHub OIDC provider. Restrict the provider attribute condition to this repository and the `refs/heads/main` branch (and the repository's `cloud-run-backup` GitHub Environment if environment-bound claims are used). Do not create or download a long-lived service-account key.
+Configure Workload Identity Federation with a GitHub OIDC provider. Map the repository and ref claims, restrict the provider attribute condition to this repository and the `refs/heads/main` branch, and grant `roles/iam.workloadIdentityUser` on the deployment service account to the matching GitHub `principalSet`. The deployment job uses the GitHub Environment `cloud-run-backup`; if your provider binds the OIDC subject to the environment, use the corresponding environment subject and still restrict `assertion.ref` to `refs/heads/main`. Do not create or download a long-lived service-account key.
 
 Grant the runtime identity Secret Manager Secret Accessor only on the secrets it needs. It must be able to access `mungil-api-token` and any optional provider secrets enabled below. Do not grant project-wide secret access if per-secret IAM bindings are practical.
 
