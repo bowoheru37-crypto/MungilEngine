@@ -129,9 +129,10 @@ varying vec3 vWaterWorldPos;`
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-float w1 = sin(position.x * 0.28 + uTime * 1.45) * cos(position.z * 0.22 + uTime * 1.1);
-float w2 = sin((position.x + position.z) * 0.42 - uTime * 1.9) * 0.45;
-transformed.y += (w1 + w2) * 0.08;
+// RingGeometry is authored in local XY and rotated onto the XZ world plane.
+float w1 = sin(position.x * 0.28 + uTime * 1.45) * cos(position.y * 0.22 + uTime * 1.1);
+float w2 = sin((position.x + position.y) * 0.42 - uTime * 1.9) * 0.45;
+transformed.z += (w1 + w2) * 0.08;
 vec4 wPos = modelMatrix * vec4(transformed, 1.0);
 vWaterWorldPos = wPos.xyz;`
       );
