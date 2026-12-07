@@ -12,6 +12,7 @@ import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from 
 import { handleMetaMcpMessage } from './src/engine/metaMcp.js';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.js';
 import { allocateVariationSalt } from './src/engine/generators.js';
+import { generateImageWithProvider, type ImageProviderId } from './src/engine/imageGenerationProviders.js';
 import { dispatchMcpToolCall } from './src/engine/mcpRouter.js';
 import type { ForgedImageAsset } from './src/engine/imageForge.js';
 import {
@@ -692,27 +693,93 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
   app.post('/api/images/generate', async (req: Request, res: Response) => {
     if (!isPlainJsonObject(req.body)) {
-      res.status(400).json({ error: 'Request body must be a JSON object.' });
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
       return;
     }
     const body = req.body;
-    const prompt = boundedString(body.prompt, 'Guardian Spirit', 240);
+    const prompt = boundedString(body.prompt, '', 8_192);
+    if (!prompt.trim()) {
+      res.status(400).json({ error: 'A non-empty image prompt is required.', code: 'IMAGE_PROMPT_REQUIRED' });
+      return;
+    }
     const seed = normalizeFiniteSeed(body.seed, 2026);
-    const salt = typeof body.salt === 'number' && Number.isFinite(body.salt) ? (Math.floor(body.salt) >>> 0) : undefined;
-    const size = body.size === 128 ? 128 : 64;
+    const rawSalt = typeof body.variationSalt === 'number' ? body.variationSalt : body.salt;
+    const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt)
+      ? (Math.floor(rawSalt) >>> 0)
+      : allocateVariationSalt();
+    const providerRaw = typeof body.provider === 'string' ? body.provider : 'local-fast-raster';
+    const allowedProviders: ImageProviderId[] = ['auto', 'local-fast-raster', 'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai'];
+    if (!allowedProviders.includes(providerRaw as ImageProviderId)) {
+      res.status(400).json({ error: 'Unsupported image generation provider.', code: 'IMAGE_PROVIDER_UNSUPPORTED' });
+      return;
+    }
+    const provider = providerRaw as ImageProviderId;
     const context = isPlainJsonObject(body.generationContext) ? body.generationContext : undefined;
+    const size = body.size === 128 ? 128 : 64;
 
-    const forged = createForgedImageFromPrompt({
-      prompt,
-      seed,
-      salt,
-      size,
-      context: context as never,
-    });
+    if (provider !== 'local-fast-raster') {
+      try {
+        const synthesized = buildBackendDescriptivePrompt({
+          ...body,
+          prompt,
+          seed,
+          variationSalt: salt,
+          generationContext: context,
+        }, prompt);
+        const generated = await generateImageWithProvider({
+          provider,
+          prompt: synthesized.descriptivePrompt,
+          negativePrompt: boundedString(body.negativePrompt, '', 8_192),
+          seed,
+          variationSalt: salt,
+          model: boundedString(body.model, '', 160) || undefined,
+          width: clampFiniteNumber(body.width, 256, 2048, size * 8),
+          height: clampFiniteNumber(body.height, 256, 2048, size * 8),
+          steps: clampFiniteNumber(body.steps, 1, 100, 28),
+          cfgScale: clampFiniteNumber(body.cfgScale, 0, 30, 7),
+          sampler: boundedString(body.sampler, 'DPM++ 2M', 80),
+          scheduler: boundedString(body.scheduler, 'karras', 80),
+          denoise: clampFiniteNumber(body.denoise, 0, 1, 1),
+          guidanceScale: clampFiniteNumber(body.guidanceScale, 0, 30, 7),
+          aspectRatio: boundedString(body.aspectRatio, '1:1', 16),
+          stylePreset: boundedString(body.stylePreset, '', 80),
+        });
+        res.status(201).json({
+          id: `img_${generated.seed.toString(36)}_${salt.toString(36)}`,
+          prompt,
+          descriptivePrompt: synthesized.descriptivePrompt,
+          width: generated.width,
+          height: generated.height,
+          seed: generated.seed,
+          baseSeed: seed,
+          salt,
+          variationSalt: salt,
+          dataUrl: generated.dataUrl,
+          mimeType: generated.mimeType,
+          provider: generated.provider,
+          model: generated.model,
+          appliedParameters: generated.appliedParameters,
+          ignoredParameters: generated.ignoredParameters,
+          variantSignature: synthesized.variantSignature,
+          creativeAngle: synthesized.creativeAngle,
+          editsApplied: [],
+        });
+        return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'IMAGE_GENERATION_FAILED';
+        res.status(message.includes('NOT_CONFIGURED') || message.includes('NO_IMAGE_PROVIDER_SUCCEEDED') ? 503 : 502).json({
+          error: message.slice(0, 1_200),
+          code: 'IMAGE_PROVIDER_FAILED',
+          requestedProvider: provider,
+          fallback: 'Select local-fast-raster explicitly to use the offline procedural renderer.',
+        });
+        return;
+      }
+    }
 
+    const forged = createForgedImageFromPrompt({ prompt, seed, salt, size, context: context as never });
     trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
     imageSessions.set(forged.id, forged);
-
     res.status(201).json({
       id: forged.id,
       prompt: forged.prompt,
@@ -721,9 +788,11 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       styleId: forged.styleId,
       seed: forged.seed,
       salt: forged.salt,
+      variationSalt: forged.salt,
       dataUrl: forged.dataUrl,
       mpak7Key: forged.mpak7Key,
       provider: forged.provider,
+      model: 'loomis-v7-procedural',
       editsApplied: forged.editsApplied,
       paletteHex: forged.paletteHex,
       variantSignature: forged.variantSignature,
