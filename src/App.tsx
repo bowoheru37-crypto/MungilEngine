@@ -1,13 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Code2, FolderOpen, Gamepad2, Home, Moon, Play, Sliders, Sun, Wand2 } from 'lucide-react';
-import { AssetWorkshopPanel } from './components/AssetWorkshopPanel';
-import { GameViewport } from './components/GameViewport';
-import { GeneratorStudioPanel } from './components/GeneratorStudioPanel';
-import { DeveloperToolsPanel } from './components/DeveloperToolsPanel';
-import { GuideMcpPanel } from './components/GuideMcpPanel';
-import { InspectorSavePanel } from './components/InspectorSavePanel';
-import { LibraryDashboardPanel } from './components/LibraryDashboardPanel';
-import { SandboxViewport } from './components/SandboxViewport';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { Bot, Code2, FolderOpen, Gamepad2, Home, Moon, Monitor, Play, Sliders, Sun, Wand2 } from 'lucide-react';
+const AssetWorkshopPanel = React.lazy(() => import('./components/AssetWorkshopPanel').then((m) => ({ default: m.AssetWorkshopPanel })));
+const GameViewport = React.lazy(() => import('./components/GameViewport').then((m) => ({ default: m.GameViewport })));
+const GeneratorStudioPanel = React.lazy(() => import('./components/GeneratorStudioPanel').then((m) => ({ default: m.GeneratorStudioPanel })));
+const DeveloperToolsPanel = React.lazy(() => import('./components/DeveloperToolsPanel').then((m) => ({ default: m.DeveloperToolsPanel })));
+const GuideMcpPanel = React.lazy(() => import('./components/GuideMcpPanel').then((m) => ({ default: m.GuideMcpPanel })));
+const InspectorSavePanel = React.lazy(() => import('./components/InspectorSavePanel').then((m) => ({ default: m.InspectorSavePanel })));
+const LibraryDashboardPanel = React.lazy(() => import('./components/LibraryDashboardPanel').then((m) => ({ default: m.LibraryDashboardPanel })));
+const SandboxViewport = React.lazy(() => import('./components/SandboxViewport').then((m) => ({ default: m.SandboxViewport })));
 import { assetManager } from './engine/assetManager';
 import type { EngineImportResult } from './engine/projectImporters';
 import { createProjectDocument, saveProjectDocumentLocal, type MungilProjectDocument } from './engine/runtime/projectDocument';
@@ -45,6 +45,21 @@ export function App() {
   });
   const [eco30Fps, setEco30Fps] = useState(true);
   const [sunlightContrast, setSunlightContrast] = useState(false);
+  const [themePreference, setThemePreference] = useState<'system' | 'light' | 'dark'>(() => {
+    if (typeof window === 'undefined') return 'system';
+    try {
+      const saved = window.localStorage.getItem('mungil-theme-preference');
+      return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+    } catch { return 'system'; }
+  });
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : true
+  );
+  const [assetsMounted, setAssetsMounted] = useState(false);
+  const assetsPrePooledRef = useRef(false);
+  const resolvedTheme = themePreference === 'system' ? (systemDark ? 'dark' : 'light') : themePreference;
 
   const worldRef = useRef<BowoWorldState>(
     createInitialBowoWorld({
@@ -60,12 +75,39 @@ export function App() {
   const [, setHudVersion] = useState(0);
 
   useEffect(() => {
-    assetManager.ensurePrePooled();
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.add('dark');
-      document.documentElement.dataset.sunlight = sunlightContrast ? 'true' : 'false';
+    if (activeTab === 'assets') {
+      setAssetsMounted(true);
+      if (!assetsPrePooledRef.current) {
+        assetsPrePooledRef.current = true;
+        assetManager.ensurePrePooled();
+      }
     }
-  }, [sunlightContrast]);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = (event: MediaQueryListEvent) => setSystemDark(event.matches);
+    setSystemDark(media.matches);
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    root.classList.toggle('dark', resolvedTheme === 'dark');
+    root.dataset.theme = resolvedTheme;
+    root.dataset.sunlight = sunlightContrast ? 'true' : 'false';
+    root.style.colorScheme = resolvedTheme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute(
+      'content',
+      resolvedTheme === 'dark' ? '#080c14' : '#f1f5f9',
+    );
+    try {
+      window.localStorage.setItem('mungil-theme-preference', themePreference);
+    } catch { /* Browser storage may be unavailable. */ }
+  }, [resolvedTheme, sunlightContrast, themePreference]);
 
   const syncWorldToInspector = () => {
     setEntities(buildSceneNodesFromWorld(worldRef.current));
@@ -270,12 +312,22 @@ export function App() {
         </div>
         <div className="flex items-center gap-2">
           <span className="hidden max-w-48 truncate text-xs text-slate-400 lg:block">{gameTitle}</span>
+          <button
+            type="button"
+            onClick={() => setThemePreference((value) => value === 'system' ? 'light' : value === 'light' ? 'dark' : 'system')}
+            aria-label={`Current theme ${themePreference}. Cycle theme preference.`}
+            title={`Theme: ${themePreference === 'system' ? 'System' : themePreference === 'light' ? 'Light' : 'Dark'}`}
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 text-slate-300 transition hover:bg-slate-800"
+          >
+            {themePreference === 'system' ? <Monitor className="h-4 w-4" /> : resolvedTheme === 'light' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
           <button type="button" onClick={() => setSunlightContrast((value) => !value)}
+            aria-pressed={sunlightContrast}
             aria-label="Toggle high contrast mode" title="High contrast mode"
-            className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
-              sunlightContrast ? 'border-blue-400 bg-blue-500/20 text-blue-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white'
+            className={`flex h-10 w-10 items-center justify-center rounded-lg border transition ${
+              sunlightContrast ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white'
             }`}>
-            {sunlightContrast ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            <Sun className="h-4 w-4" />
           </button>
         </div>
       </header>
@@ -311,6 +363,7 @@ export function App() {
         </aside>
 
         <main className="relative min-h-0 min-w-0 flex-1">
+          <Suspense fallback={<div className="flex h-full min-h-48 items-center justify-center text-sm text-slate-400" role="status" aria-live="polite">Loading workspace module…</div>}>
           {activeTab === 'home' && <LibraryDashboardPanel view="home" onOpenAssets={() => setActiveTab('assets')} onOpenProject={handleOpenLibraryProject} />}
           {activeTab === 'projects' && <LibraryDashboardPanel view="projects" onOpenAssets={() => setActiveTab('assets')} onOpenProject={handleOpenLibraryProject} />}
           {activeTab === 'play' && playExperience === 'sandbox' && (
@@ -334,7 +387,8 @@ export function App() {
           )}
           {activeTab === 'library' && <GuideMcpPanel />}
           {activeTab === 'developer' && <DeveloperToolsPanel />}
-          <AssetWorkshopPanel active={activeTab === 'assets'} />
+          {assetsMounted && <AssetWorkshopPanel active={activeTab === 'assets'} />}
+          </Suspense>
         </main>
       </div>
 
