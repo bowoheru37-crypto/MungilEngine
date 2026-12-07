@@ -15,6 +15,7 @@ import { allocateVariationSalt } from './src/engine/generators.js';
 import { generateImageWithProvider, type ImageProviderId } from './src/engine/imageGenerationProviders.js';
 import { dispatchMcpToolCall } from './src/engine/mcpRouter.js';
 import type { ForgedImageAsset } from './src/engine/imageForge.js';
+import type { ArtStyle, BehavioralStyle, CameraPerspective, GenerationContext, SkillMovement } from './src/engine/types.js';
 import {
   isMcpOriginAllowed,
   McpSessionStore,
@@ -59,6 +60,30 @@ const rawPort = Number(process.env.PORT || 3000);
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
+const CAMERA_PERSPECTIVES = ['side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person', 'portrait_bust', 'orthographic_2_5d'] as const satisfies readonly CameraPerspective[];
+const ART_STYLES = ['pixel_art', 'retro_8bit', 'anime_cel', 'clay_pastel', 'cyberpunk_neon', 'dark_gothic', 'flat_vector', 'watercolor_hand', 'isometric_tactical', 'lowpoly_3d', 'semi_realistic_pbr', 'retro_raycast'] as const satisfies readonly ArtStyle[];
+const SKILL_MOVEMENTS = ['idle_guard', 'dash_slash', 'aerial_leap', 'arcane_cast', 'stealth_roll', 'heavy_slam', 'ranged_volley'] as const satisfies readonly SkillMovement[];
+const BEHAVIORAL_STYLES = ['heroic_guardian', 'agile_trickster', 'stoic_tank', 'tactical_support', 'feral_hunter', 'mystic_sage'] as const satisfies readonly BehavioralStyle[];
+
+function boundedEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  const candidate = typeof value === 'string' ? value.trim() : '';
+  return (allowed as readonly string[]).includes(candidate) ? candidate as T : fallback;
+}
+
+function sanitizeGenerationContext(value: unknown): GenerationContext {
+  const source = isPlainJsonObject(value) ? value : {};
+  return {
+    CameraPerspective: boundedEnum(source.CameraPerspective, CAMERA_PERSPECTIVES, 'side_scrolling'),
+    ArtStyle: boundedEnum(source.ArtStyle, ART_STYLES, 'pixel_art'),
+    SkillMovement: boundedEnum(source.SkillMovement, SKILL_MOVEMENTS, 'dash_slash'),
+    BehavioralStyle: boundedEnum(source.BehavioralStyle, BEHAVIORAL_STYLES, 'heroic_guardian'),
+    DressStyle: boundedString(source.DressStyle, 'traveler_cloak', 120),
+    HairStyle: boundedString(source.HairStyle, 'windswept_short', 120),
+    DimensionMode: boundedEnum(source.DimensionMode, ['2D', '2.5D', '3D'] as const, '2.5D'),
+    ColorMood: boundedString(source.ColorMood, 'cinematic readable contrast', 120),
+  };
+}
+
 interface GenerationJobRecord {
   id: string;
   kind: 'sprite' | 'blueprint' | 'guide' | 'audio' | 'haiku' | 'creative';
@@ -99,56 +124,31 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   descriptivePrompt: string;
   variantSignature: string;
   creativeAngle: string;
+  context: GenerationContext;
 } {
   const prompt = rawPromptOverride ?? boundedString(body.prompt, 'Bowo Lantern Guardian', MAX_GENERATION_PROMPT_CHARS);
-  const ctx = (body.generationContext && typeof body.generationContext === 'object' && !Array.isArray(body.generationContext)
-    ? body.generationContext
-    : {}) as Record<string, unknown>;
-
-  const perspective = boundedString(ctx.CameraPerspective, 'side_scrolling_2_5d', 128);
-  const artStyle = boundedString(ctx.ArtStyle, 'pixel_art', 128);
-  const skillMovement = boundedString(ctx.SkillMovement, 'dash_slash', 128);
-  const behavioralStyle = boundedString(ctx.BehavioralStyle, 'heroic_guardian', 128);
-  const dressStyle = boundedString(ctx.DressStyle, 'traveler_cloak', 128);
-  const hairStyle = boundedString(ctx.HairStyle, 'windswept_short', 128);
-  const dimensionMode = boundedString(ctx.DimensionMode, '2.5D', 128);
-  const colorMood = boundedString(ctx.ColorMood, 'Warm Amber & Indigo', 128);
+  const context = sanitizeGenerationContext(body.generationContext);
   const seed = normalizeFiniteSeed(body.seed, 2026);
   const rawSalt = typeof body.variationSalt === 'number' ? body.variationSalt : body.salt;
-  const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt)
-    ? (Math.floor(rawSalt) >>> 0)
-    : allocateVariationSalt();
-
-  const diversification = diversifyConceptPrompt({
-    prompt,
-    seed,
-    variationSalt: salt,
-    context: ctx as never,
-    avoidRecentRepeat: true,
-  });
-
+  const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt) ? Math.floor(rawSalt) >>> 0 : allocateVariationSalt();
+  const diversification = diversifyConceptPrompt({ prompt, seed, variationSalt: salt, context, avoidRecentRepeat: true });
   const descriptivePrompt = [
     `Subject: ${prompt}`,
-    `Dimension: ${dimensionMode}`,
-    `ColorMood: ${colorMood}`,
-    `CameraPerspective: ${perspective}`,
-    `ArtStyle: ${artStyle}`,
-    `SkillMovement: ${skillMovement}`,
-    `BehavioralStyle: ${behavioralStyle}`,
-    `DressStyle: ${dressStyle}`,
-    `HairStyle: ${hairStyle}`,
+    `Dimension: ${context.DimensionMode}`,
+    `ColorMood: ${context.ColorMood}`,
+    `CameraPerspective: ${context.CameraPerspective}`,
+    `ArtStyle: ${context.ArtStyle}`,
+    `SkillMovement: ${context.SkillMovement}`,
+    `BehavioralStyle: ${context.BehavioralStyle}`,
+    `DressStyle: ${context.DressStyle}`,
+    `HairStyle: ${context.HairStyle}`,
     `CreativeLens: ${diversification.creativeLens.lensName}`,
     `SilhouetteCraft: ${diversification.silhouette.label}`,
     `HarmonicMood: ${diversification.harmonicTriad.label}`,
     `BiomeTwist: ${diversification.environmentTwist.biomeName}`,
-    'Target: Itel A70 Forward-Mobile (<=35 draw calls, 1024px ASTC atlas, 10-slot material ramp, crisp readable silhouette)',
+    'Target: entry-level Android device (<=35 draw calls, 1024px ASTC atlas, crisp readable silhouette)',
   ].join(' | ');
-
-  return {
-    descriptivePrompt,
-    variantSignature: diversification.variantSignature,
-    creativeAngle: diversification.creativeAngle,
-  };
+  return { descriptivePrompt, variantSignature: diversification.variantSignature, creativeAngle: diversification.creativeAngle, context };
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -598,17 +598,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
 
-    const contextSource = isPlainJsonObject(safeBody.generationContext) ? safeBody.generationContext : {};
-    const generationContext = {
-      DimensionMode: boundedString(contextSource.DimensionMode, '2.5D', 16),
-      CameraPerspective: boundedString(contextSource.CameraPerspective, 'side_scrolling', 64),
-      ArtStyle: boundedString(contextSource.ArtStyle, 'pixel_art', 64),
-      SkillMovement: boundedString(contextSource.SkillMovement, 'dash_slash', 64),
-      BehavioralStyle: boundedString(contextSource.BehavioralStyle, 'heroic_guardian', 64),
-      DressStyle: boundedString(contextSource.DressStyle, 'traveler_cloak', 120),
-      HairStyle: boundedString(contextSource.HairStyle, 'windswept_short', 120),
-      ColorMood: boundedString(contextSource.ColorMood, 'cinematic readable contrast', 120),
-    };
+    const generationContext = sanitizeGenerationContext(safeBody.generationContext);
     const analysisSource = isPlainJsonObject(safeBody.localAnalysis) ? safeBody.localAnalysis : {};
     const localAnalysis = {
       intent: boundedString(analysisSource.intent, 'unknown', 32),
@@ -644,7 +634,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       prompt,
       seed: variationSalt,
       variationSalt,
-      context: generationContext as never,
+      context: generationContext,
       avoidRecentRepeat: true,
     });
     const inputContext = {
@@ -813,19 +803,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         ...(imageAccountHeader ? { accountId: imageAccountHeader.trim() } : {}),
       };
     }
-    const context = isPlainJsonObject(body.generationContext) ? body.generationContext : undefined;
     const size = body.size === 128 ? 128 : 64;
+    const synthesized = buildBackendDescriptivePrompt({ ...body, prompt, seed, variationSalt: salt }, prompt);
+    const imagePrompt = synthesized.descriptivePrompt.replace(/\s+\|\s+Target:.*$/i, '').trim();
 
     if (provider !== 'local-fast-raster') {
       try {
-        const synthesized = buildBackendDescriptivePrompt({
-          ...body,
-          prompt,
-          seed,
-          variationSalt: salt,
-          generationContext: context,
-        }, prompt);
-        const imagePrompt = synthesized.descriptivePrompt.replace(/\s+\|\s+Target:.*$/i, '').trim();
         const generated = await generateImageWithProvider({
           provider,
           prompt: imagePrompt,
@@ -896,7 +879,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
 
-    const forged = createForgedImageFromPrompt({ prompt, seed, salt, size, context: context as never });
+    const forged = createForgedImageFromPrompt({ prompt: imagePrompt, seed, salt, size, context: synthesized.context });
     trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
     imageSessions.set(forged.id, forged);
     res.status(201).json({
