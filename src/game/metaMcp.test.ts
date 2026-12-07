@@ -33,7 +33,7 @@ testCase('Meta MCP forwards a valid prompt and returns a locally validated resul
       title: 'Test Game',
       conceptSummary: 'A test adventure.',
       designPillars: ['A', 'B', 'C'],
-      gameplay: { genre: 'Platformer', playerFantasy: 'Explore', coreLoop: ['Explore', 'Fight', 'Return'], mechanics: ['Dash', 'Jump', 'Attack'], progression: 'Unlock skills.' },
+      gameplay: { genre: 'Platformer', playerFantasy: 'Explore', playerGoal: 'Reach the final platform and activate the beacon.', winLoseConditions: 'Win by activating the beacon; fail if health reaches zero.', coreLoop: ['Explore', 'Fight', 'Return'], mechanics: ['Dash', 'Jump', 'Attack'], controls: ['Keyboard: WASD move, Space jump, J attack.', 'Touch: left stick move, right button attack.'], difficultyCurve: 'Introduce one mechanic at a time and combine them in the final stage.', feedbackAndGameFeel: 'Use clear anticipation, impact response and distinct audio feedback.', progression: 'Unlock skills.', replayability: 'Optional time trials and hidden routes.', accessibility: 'Remappable controls, readable captions and high-contrast cues.', acceptanceCriteria: ['Player can move and jump.', 'The beacon activates after the final encounter.', 'Health reaching zero triggers failure.', 'Touch movement responds within the configured deadzone.', 'The final encounter cannot be bypassed before the beacon activates.'] },
       recommendedSettings: { dimensionMode: '2.5D', cameraPerspective: 'side_scrolling', artStyle: 'pixel_art', skillMovement: 'dash_slash', behavioralStyle: 'heroic_guardian', dressStyle: 'Cloak', hairStyle: 'Short', colorMood: 'Warm' },
       visual: {
         artDirection: 'Readable pixel art.', palette: ['amber', 'blue', 'teal'], lighting: 'Warm key light.', camera: 'Side view.', composition: 'Clear silhouettes.', negativePrompt: 'No text.',
@@ -55,7 +55,7 @@ testCase('Meta MCP forwards a valid prompt and returns a locally validated resul
       ],
       technicalOptimization: ['Atlas 1024px.', '35 draw calls.', '44k triangles.', '300MB cache.', '30 FPS.'],
       productionChecklist: ['Review art.', 'Generate hero.', 'Inspect assets.', 'Test mobile.', 'Run QA.'],
-      assumptions: [], openQuestions: [],
+      assumptions: ['The first release targets Android phones and browser preview.'], openQuestions: ['Should dialogue support Indonesian only or include English localization?'],
     }),
   };
   let capturedUrl = '';
@@ -79,6 +79,7 @@ testCase('Meta MCP enforces the advertised strict tool schema before provider ac
   const invalidArguments: Record<string, unknown>[] = [
     { prompt: 'A valid prompt', unexpected: true },
     { prompt: 'A valid prompt', generationContext: { ArtStyle: 42 } },
+    { prompt: 'A valid prompt', generationContext: { ArtStyle: 'unsupported-style' } },
     { prompt: 'A valid prompt', generationContext: { ArtStyle: 'pixel_art', unknownField: 'ignored?' } },
     { prompt: 'A valid prompt', generationContext: [] },
     { prompt: '   ' },

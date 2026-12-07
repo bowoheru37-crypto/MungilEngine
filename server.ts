@@ -15,6 +15,8 @@ import { allocateVariationSalt } from './src/engine/generators.js';
 import { generateImageWithProvider, type ImageProviderId } from './src/engine/imageGenerationProviders.js';
 import { dispatchMcpToolCall } from './src/engine/mcpRouter.js';
 import type { ForgedImageAsset } from './src/engine/imageForge.js';
+import { sanitizeGenerationContext } from './src/engine/generationContext.js';
+import type { GenerationContext } from './src/engine/types.js';
 import {
   isMcpOriginAllowed,
   McpSessionStore,
@@ -99,56 +101,33 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   descriptivePrompt: string;
   variantSignature: string;
   creativeAngle: string;
+  context: GenerationContext;
+  variationSalt: number;
 } {
   const prompt = rawPromptOverride ?? boundedString(body.prompt, 'Bowo Lantern Guardian', MAX_GENERATION_PROMPT_CHARS);
-  const ctx = (body.generationContext && typeof body.generationContext === 'object' && !Array.isArray(body.generationContext)
-    ? body.generationContext
-    : {}) as Record<string, unknown>;
-
-  const perspective = boundedString(ctx.CameraPerspective, 'side_scrolling_2_5d', 128);
-  const artStyle = boundedString(ctx.ArtStyle, 'pixel_art', 128);
-  const skillMovement = boundedString(ctx.SkillMovement, 'dash_slash', 128);
-  const behavioralStyle = boundedString(ctx.BehavioralStyle, 'heroic_guardian', 128);
-  const dressStyle = boundedString(ctx.DressStyle, 'traveler_cloak', 128);
-  const hairStyle = boundedString(ctx.HairStyle, 'windswept_short', 128);
-  const dimensionMode = boundedString(ctx.DimensionMode, '2.5D', 128);
-  const colorMood = boundedString(ctx.ColorMood, 'Warm Amber & Indigo', 128);
+  const context = sanitizeGenerationContext(body.generationContext);
   const seed = normalizeFiniteSeed(body.seed, 2026);
   const rawSalt = typeof body.variationSalt === 'number' ? body.variationSalt : body.salt;
-  const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt)
-    ? (Math.floor(rawSalt) >>> 0)
-    : allocateVariationSalt();
-
-  const diversification = diversifyConceptPrompt({
-    prompt,
-    seed,
-    variationSalt: salt,
-    context: ctx as never,
-    avoidRecentRepeat: true,
-  });
-
+  const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt) ? Math.floor(rawSalt) >>> 0 : allocateVariationSalt();
+  const diversification = diversifyConceptPrompt({ prompt, seed, variationSalt: salt, context, avoidRecentRepeat: true });
+  const effectiveSalt = diversification.variationSalt;
   const descriptivePrompt = [
     `Subject: ${prompt}`,
-    `Dimension: ${dimensionMode}`,
-    `ColorMood: ${colorMood}`,
-    `CameraPerspective: ${perspective}`,
-    `ArtStyle: ${artStyle}`,
-    `SkillMovement: ${skillMovement}`,
-    `BehavioralStyle: ${behavioralStyle}`,
-    `DressStyle: ${dressStyle}`,
-    `HairStyle: ${hairStyle}`,
+    `Dimension: ${context.DimensionMode}`,
+    `ColorMood: ${context.ColorMood}`,
+    `CameraPerspective: ${context.CameraPerspective}`,
+    `ArtStyle: ${context.ArtStyle}`,
+    `SkillMovement: ${context.SkillMovement}`,
+    `BehavioralStyle: ${context.BehavioralStyle}`,
+    `DressStyle: ${context.DressStyle}`,
+    `HairStyle: ${context.HairStyle}`,
     `CreativeLens: ${diversification.creativeLens.lensName}`,
     `SilhouetteCraft: ${diversification.silhouette.label}`,
     `HarmonicMood: ${diversification.harmonicTriad.label}`,
     `BiomeTwist: ${diversification.environmentTwist.biomeName}`,
-    'Target: Itel A70 Forward-Mobile (<=35 draw calls, 1024px ASTC atlas, 10-slot material ramp, crisp readable silhouette)',
+    'Target: entry-level Android device (<=35 draw calls, 1024px ASTC atlas, crisp readable silhouette)',
   ].join(' | ');
-
-  return {
-    descriptivePrompt,
-    variantSignature: diversification.variantSignature,
-    creativeAngle: diversification.creativeAngle,
-  };
+  return { descriptivePrompt, variantSignature: diversification.variantSignature, creativeAngle: diversification.creativeAngle, context, variationSalt: effectiveSalt };
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -273,7 +252,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
       }
@@ -598,17 +577,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
 
-    const contextSource = isPlainJsonObject(safeBody.generationContext) ? safeBody.generationContext : {};
-    const generationContext = {
-      DimensionMode: boundedString(contextSource.DimensionMode, '2.5D', 16),
-      CameraPerspective: boundedString(contextSource.CameraPerspective, 'side_scrolling', 64),
-      ArtStyle: boundedString(contextSource.ArtStyle, 'pixel_art', 64),
-      SkillMovement: boundedString(contextSource.SkillMovement, 'dash_slash', 64),
-      BehavioralStyle: boundedString(contextSource.BehavioralStyle, 'heroic_guardian', 64),
-      DressStyle: boundedString(contextSource.DressStyle, 'traveler_cloak', 120),
-      HairStyle: boundedString(contextSource.HairStyle, 'windswept_short', 120),
-      ColorMood: boundedString(contextSource.ColorMood, 'cinematic readable contrast', 120),
-    };
+    const generationContext = sanitizeGenerationContext(safeBody.generationContext);
     const analysisSource = isPlainJsonObject(safeBody.localAnalysis) ? safeBody.localAnalysis : {};
     const localAnalysis = {
       intent: boundedString(analysisSource.intent, 'unknown', 32),
@@ -639,9 +608,26 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         })
       : [];
 
+    const variationSalt = normalizeFiniteSeed(safeBody.variationSalt, allocateVariationSalt());
+    const creativeVariation = diversifyConceptPrompt({
+      prompt,
+      seed: variationSalt,
+      variationSalt,
+      context: generationContext,
+      avoidRecentRepeat: true,
+    });
     const inputContext = {
       project: 'Mungil Engine game project',
       userPrompt: prompt,
+      variation: {
+        salt: creativeVariation.variationSalt,
+        signature: creativeVariation.variantSignature,
+        creativeAngle: creativeVariation.creativeAngle,
+        creativeLens: creativeVariation.creativeLens.lensName,
+        silhouetteDirection: creativeVariation.silhouette.label,
+        environmentDirection: creativeVariation.environmentTwist.biomeName,
+        moodDirection: creativeVariation.harmonicTriad.label,
+      },
       generationContext,
       localAnalysis,
       relevantLocalKnowledge: localKnowledge,
@@ -658,6 +644,53 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       outputIntent: 'Build a coherent production prompt package for gameplay, scenes, images, 3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. Keep prompts copy-ready and internally consistent. Do not claim assets or audio have been rendered.',
     };
 
+    const providerHeader = req.get('x-mungil-ai-provider');
+    const apiKeyHeader = req.get('x-mungil-ai-key');
+    const accountHeader = req.get('x-mungil-ai-account');
+    const modelHeader = req.get('x-mungil-ai-model');
+    const supportedTextProviders = ['meta-model-api', 'google-gemini', 'groq', 'cloudflare-workers-ai', 'openrouter'] as const;
+    type SupportedTextProvider = typeof supportedTextProviders[number];
+    let providerOverride: { provider: SupportedTextProvider; apiKey?: string; accountId?: string; model?: string } | undefined;
+    if (apiKeyHeader && !providerHeader) {
+      res.status(400).json({ error: 'Select an AI provider before supplying its API key.', code: 'AI_PROVIDER_REQUIRED' });
+      return;
+    }
+    if (providerHeader) {
+      if (!supportedTextProviders.includes(providerHeader as SupportedTextProvider)) {
+        res.status(400).json({ error: 'Unsupported text AI provider.', code: 'AI_PROVIDER_UNSUPPORTED' });
+        return;
+      }
+      if (apiKeyHeader !== undefined && (apiKeyHeader.trim().length < 9 || apiKeyHeader.length > 512 || apiKeyHeader.includes(String.fromCharCode(13)) || apiKeyHeader.includes(String.fromCharCode(10)))) {
+        res.status(400).json({ error: 'API key must contain 9-512 characters without line breaks.', code: 'AI_API_KEY_INVALID' });
+        return;
+      }
+      if (accountHeader !== undefined && (accountHeader.trim().length < 4 || accountHeader.length > 128 || !/^[A-Za-z0-9_-]+$/.test(accountHeader.trim()))) {
+        res.status(400).json({ error: 'Cloudflare account ID is invalid.', code: 'AI_ACCOUNT_ID_INVALID' });
+        return;
+      }
+      if (modelHeader !== undefined && (modelHeader.trim().length < 1 || modelHeader.length > 160 || !/^[A-Za-z0-9_./:@-]+$/.test(modelHeader.trim()))) {
+        res.status(400).json({ error: 'Model identifier is invalid.', code: 'AI_MODEL_INVALID' });
+        return;
+      }
+      if (providerHeader !== 'cloudflare-workers-ai' && accountHeader) {
+        res.status(400).json({ error: 'Account ID is only supported for Cloudflare Workers AI.', code: 'AI_ACCOUNT_ID_UNEXPECTED' });
+        return;
+      }
+      if (providerHeader === 'cloudflare-workers-ai' && apiKeyHeader && !accountHeader && !process.env.CLOUDFLARE_ACCOUNT_ID?.trim()) {
+        res.status(400).json({ error: 'Cloudflare Workers AI requires an account ID.', code: 'AI_ACCOUNT_ID_REQUIRED' });
+        return;
+      }
+      providerOverride = {
+        provider: providerHeader as SupportedTextProvider,
+        ...(apiKeyHeader ? { apiKey: apiKeyHeader.trim() } : {}),
+        ...(accountHeader ? { accountId: accountHeader.trim() } : {}),
+        ...(modelHeader ? { model: modelHeader.trim() } : {}),
+      };
+    } else if (accountHeader || modelHeader) {
+      res.status(400).json({ error: 'Select a provider before supplying account or model settings.', code: 'AI_PROVIDER_REQUIRED' });
+      return;
+    }
+
     const release = aiConcurrencyGuard.tryAcquire();
     if (!release) {
       res.setHeader('Retry-After', '3');
@@ -671,6 +704,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           try { return validatePromptDirectorPackage(JSON.parse(text) as unknown); }
           catch { return false; }
         },
+        process.env,
+        fetch,
+        providerOverride,
       );
       if (!generated) {
         res.setHeader('Retry-After', '10');
@@ -715,25 +751,49 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const provider = providerRaw as ImageProviderId;
-    const context = isPlainJsonObject(body.generationContext) ? body.generationContext : undefined;
+    const imageCredentialProvider = req.get('x-mungil-image-provider');
+    const imageKeyHeader = req.get('x-mungil-image-key');
+    const imageAccountHeader = req.get('x-mungil-image-account');
+    let imageCredentials: { provider: 'cloudflare-workers-ai' | 'stability-ai'; apiKey: string; accountId?: string } | undefined;
+    if (imageCredentialProvider || imageKeyHeader || imageAccountHeader) {
+      if (!imageCredentialProvider || !imageKeyHeader ||
+          (imageCredentialProvider !== 'cloudflare-workers-ai' && imageCredentialProvider !== 'stability-ai') ||
+          imageCredentialProvider !== provider) {
+        res.status(400).json({ error: 'Image credentials must match the selected hosted image provider.', code: 'IMAGE_CREDENTIAL_PROVIDER_MISMATCH' });
+        return;
+      }
+      if (imageKeyHeader.trim().length < 9 || imageKeyHeader.length > 512 ||
+          imageKeyHeader.includes(String.fromCharCode(13)) || imageKeyHeader.includes(String.fromCharCode(10))) {
+        res.status(400).json({ error: 'Image API key must contain 9-512 characters without line breaks.', code: 'IMAGE_API_KEY_INVALID' });
+        return;
+      }
+      if (imageCredentialProvider === 'cloudflare-workers-ai' &&
+          !(imageAccountHeader || process.env.CLOUDFLARE_ACCOUNT_ID?.trim()) ) {
+        res.status(400).json({ error: 'Cloudflare image generation requires an account ID.', code: 'IMAGE_ACCOUNT_ID_REQUIRED' });
+        return;
+      }
+      if (imageCredentialProvider === 'stability-ai' && imageAccountHeader) {
+        res.status(400).json({ error: 'Stability AI does not use an account ID.', code: 'IMAGE_ACCOUNT_ID_UNEXPECTED' });
+        return;
+      }
+      imageCredentials = {
+        provider: imageCredentialProvider,
+        apiKey: imageKeyHeader.trim(),
+        ...(imageAccountHeader ? { accountId: imageAccountHeader.trim() } : {}),
+      };
+    }
     const size = body.size === 128 ? 128 : 64;
+    const synthesized = buildBackendDescriptivePrompt({ ...body, prompt, seed, variationSalt: salt }, prompt);
+    const imagePrompt = synthesized.descriptivePrompt.replace(/\s+\|\s+Target:.*$/i, '').trim();
 
     if (provider !== 'local-fast-raster') {
       try {
-        const synthesized = buildBackendDescriptivePrompt({
-          ...body,
-          prompt,
-          seed,
-          variationSalt: salt,
-          generationContext: context,
-        }, prompt);
-        const imagePrompt = synthesized.descriptivePrompt.replace(/\s+\|\s+Target: Itel A70 Forward-Mobile.*$/, '');
         const generated = await generateImageWithProvider({
           provider,
           prompt: imagePrompt,
           negativePrompt: boundedString(body.negativePrompt, '', 8_192),
           seed,
-          variationSalt: salt,
+          variationSalt: synthesized.variationSalt,
           model: boundedString(body.model, '', 160) || undefined,
           width: clampFiniteNumber(body.width, 256, 2048, size * 8),
           height: clampFiniteNumber(body.height, 256, 2048, size * 8),
@@ -745,7 +805,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           guidanceScale: clampFiniteNumber(body.guidanceScale, 0, 30, 7),
           aspectRatio: boundedString(body.aspectRatio, '1:1', 16),
           stylePreset: boundedString(body.stylePreset, '', 80),
-        });
+        }, process.env, fetch, imageCredentials);
         let mpak7Key: string | null = null;
         let cacheWarning: string | undefined;
         try {
@@ -755,7 +815,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
             provider: generated.provider,
             model: generated.model,
             seed: generated.seed,
-            variationSalt: salt,
+            variationSalt: synthesized.variationSalt,
             width: generated.width,
             height: generated.height,
           });
@@ -763,15 +823,15 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           cacheWarning = cacheError instanceof Error ? cacheError.message.slice(0, 300) : 'MPAK7_CACHE_FAILED';
         }
         res.status(201).json({
-          id: `img_${generated.seed.toString(36)}_${salt.toString(36)}`,
+          id: `img_${generated.seed.toString(36)}_${synthesized.variationSalt.toString(36)}`,
           prompt,
           descriptivePrompt: imagePrompt,
           width: generated.width,
           height: generated.height,
           seed: generated.seed,
           baseSeed: seed,
-          salt,
-          variationSalt: salt,
+          salt: synthesized.variationSalt,
+          variationSalt: synthesized.variationSalt,
           dataUrl: generated.dataUrl,
           mpak7Key,
           cacheWarning,
@@ -798,7 +858,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
 
-    const forged = createForgedImageFromPrompt({ prompt, seed, salt, size, context: context as never });
+    const forged = createForgedImageFromPrompt({ prompt: imagePrompt, seed, salt: synthesized.variationSalt, size, context: synthesized.context });
     trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
     imageSessions.set(forged.id, forged);
     res.status(201).json({

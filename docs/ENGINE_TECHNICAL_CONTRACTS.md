@@ -136,3 +136,59 @@ References:
 The Asset Workshop UI now uses `listRegisteredAssetMetadata()`, which iterates an IndexedDB cursor and returns metadata without retaining binary payloads. `getRegisteredAssetBytes()` loads one selected/downloaded asset on demand. `saveRegisteredAssets()` scans existing entries with a cursor, derives stored sizes from actual byte lengths, and validates relative paths, MIME/category, duplicate paths, batch count, per-file size and exact `size === bytes.byteLength`. The UI keeps metadata in React state and only the selected preview blob. Low-memory devices use stricter ZIP import limits and selected export is capped to half the expanded-byte budget to reduce overlapping input/output allocations.
 
 The legacy `listRegisteredAssets()` API remains for compatibility and is deprecated; it still calls `getAll()` and materializes every blob if external callers use it. New UI and runtime code must use metadata listing plus on-demand byte retrieval. Dedicated tests cover metadata-only listing, one-blob retrieval, upsert accounting, deletion, path traversal, duplicate paths, size spoofing and correction of legacy size metadata.
+
+
+## 10. Prompt generation and image-provider contract
+
+### Canonical GenerationContext
+
+Use the `GenerationContext` type from `src/engine/types.ts`. The canonical enum sets, bounded sanitizer and strict external-input validator live in `src/engine/generationContext.ts`; HTTP routes, MCP tools, PromptDirector schemas and image adapters must consume these shared definitions:
+
+- `CameraPerspective`: `side_scrolling | top_down | isometric | first_person | third_person | portrait_bust | orthographic_2_5d`.
+- `ArtStyle`: the canonical `ArtStyle` union in `types.ts`.
+- `SkillMovement`: the canonical `SkillMovement` union in `types.ts`.
+- `BehavioralStyle`: the canonical `BehavioralStyle` union in `types.ts`.
+- `DressStyle`, `HairStyle`, and optional `ColorMood`: bounded strings.
+- `DimensionMode`: `2D | 2.5D | 3D`.
+
+Never cast untrusted request JSON to `GenerationContext`. Use `sanitizeGenerationContext` for bounded normalization and `validateGenerationContextInput` for strict external-tool validation; do not maintain provider- or route-specific copies of the enum lists. Local raster generation and hosted image providers must consume the same sanitized context and the same enriched prompt.
+
+### PromptDirectorPackage
+
+`src/engine/promptDirector.ts` is the authoritative structured output contract. The required top-level sections are:
+
+- `title`, `conceptSummary`, `designPillars`;
+- `gameplay`: genre, player fantasy and goal, win/loss conditions, core loop, mechanics, controls, difficulty curve, feedback/game feel, progression, replayability, accessibility and acceptance criteria;
+- `recommendedSettings`: dimension, camera, art style, movement, behavior, dress, hair and color mood;
+- `visual`: art direction, palette, lighting, camera, composition, negative prompt, asset prompts, animation prompts and VFX prompts;
+- `audio`: music, ambience, voice, mix and event-based SFX;
+- `scenes`, `technicalOptimization`, `productionChecklist`, `assumptions`, and `openQuestions`.
+
+The JSON Schema is strict: unknown properties are rejected, required keys must be present, and the local validator remains authoritative after every provider response. Do not treat a provider's successful HTTP status as a valid prompt package. The full field types, bounds and enums live in `promptDirector.ts`.
+
+### Text provider routing
+
+Supported provider IDs are `meta-model-api`, `google-gemini`, `groq`, `cloudflare-workers-ai`, and `openrouter`.
+
+- `auto` uses only server-configured provider credentials and follows the bounded fallback order.
+- Explicit provider selection is request-scoped. A user-supplied key is held in the Generator Studio component's memory and sent in a request header; it is not written to localStorage, project records or API responses.
+- When a server-side key is used, browser model overrides are restricted to the configured/default model and safe provider allow-list. Custom model IDs require a per-session user-supplied key.
+- Provider responses are streamed under a 256 KiB response cap, parsed, and passed through the local schema validator. The 24-second provider budget is shared across configured attempts; a single-provider request is capped at 20 seconds.
+- Provider registry status means configured, not live-verified. A live test requires a valid credential and an actual upstream request.
+
+### Image provider routing
+
+Supported image provider IDs are `auto`, `local-fast-raster`, `stable-diffusion-webui`, `comfyui`, `cloudflare-workers-ai`, and `stability-ai`.
+
+- The local raster adapter and hosted adapters use the same sanitized `GenerationContext`, enriched prompt and effective variation salt.
+- Cloudflare Workers AI and Stability AI accept request-scoped credentials. ComfyUI and Stable Diffusion WebUI use server-side endpoint/workflow configuration.
+- The provider adapter validates model IDs, request bounds, response MIME type, dimensions and image byte limits before caching.
+- Successful hosted images are cached as MPAK7 texture assets. The API still returns a data URL as well as the cache key; this duplicates image bytes in transit and memory, so object-storage delivery/streaming remains a performance improvement.
+
+### Variation and repeat avoidance
+
+The base seed and variation salt are separate inputs. A fresh salt is allocated when the caller omits one. The concept diversifier may adjust the salt when a recent variant signature collides; the effective salt returned by the diversifier must be propagated to the image provider, local renderer, derived seed, cache metadata and response. Do not report the original client salt when a collision-adjusted salt was actually used.
+
+### Security boundary and unresolved work
+
+The browser-facing AI and image routes still use the existing Origin/Referer allow-list path in `requireBrowserOrApiToken`. Origin and Referer are not authentication; non-browser clients can forge them. This remains tracked by issue #110 and is not solved by request-scoped provider keys or per-process rate limits. Never place server provider keys or `MUNGIL_API_TOKEN` in browser code. Production deployment still requires real user/session authentication or an explicitly designed public-abuse-control model, distributed quotas and spend ceilings.

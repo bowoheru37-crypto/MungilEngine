@@ -60,6 +60,7 @@ test('router uses Cloudflare only when both account ID and token are configured'
     fetchMock,
   );
   assert.equal(result?.provider, 'cloudflare-workers-ai');
+  assert.equal(result?.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
   assert.match(calledUrl, /accounts\/cf-account\/ai\/v1\/chat\/completions/);
 });
 
@@ -114,4 +115,92 @@ test('router sends Muse Wonder requests through Meta Responses API with the dedi
   assert.equal(authorization, 'Bearer primary-meta-key');
   assert.equal(model, 'muse-wonder-1.0');
   assert.equal(result?.provider, 'meta-model-api');
+});
+
+
+test('request-scoped provider key is used only for the explicitly selected provider', async () => {
+  let calledUrl = '';
+  let authorization = '';
+  let model = '';
+  const fetchMock: typeof fetch = async (input, init) => {
+    calledUrl = String(input);
+    authorization = (init?.headers as Record<string, string>).Authorization;
+    const body = JSON.parse(String(init?.body)) as { model?: string };
+    model = body.model ?? '';
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '{"liveTest":true}' } }],
+    }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create a compact original game concept.' },
+    (text) => text.includes('"liveTest":true'),
+    { META_MODEL_API_KEY: 'server-meta-key', GEMINI_API_KEY: 'server-gemini-key' },
+    fetchMock,
+    { provider: 'groq', apiKey: 'session-groq-key', model: 'openai/gpt-oss-120b' },
+  );
+  assert.equal(calledUrl, 'https://api.groq.com/openai/v1/chat/completions');
+  assert.equal(authorization, 'Bearer session-groq-key');
+  assert.equal(model, 'openai/gpt-oss-120b');
+  assert.equal(result?.provider, 'groq');
+  assert.equal(JSON.stringify(result).includes('session-groq-key'), false);
+});
+
+test('request-scoped Cloudflare credentials require and use the selected account', async () => {
+  let calledUrl = '';
+  let authorization = '';
+  const fetchMock: typeof fetch = async (input, init) => {
+    calledUrl = String(input);
+    authorization = (init?.headers as Record<string, string>).Authorization;
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '{"cloudflareLiveTest":true}' } }],
+    }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Generate a harvest game production package.' },
+    (text) => text.includes('"cloudflareLiveTest":true'),
+    {},
+    fetchMock,
+    { provider: 'cloudflare-workers-ai', apiKey: 'session-cloudflare-token', accountId: 'account_1234', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' },
+  );
+  assert.match(calledUrl, /accounts\/account_1234\/ai\/v1\/chat\/completions/);
+  assert.equal(authorization, 'Bearer session-cloudflare-token');
+  assert.equal(result?.provider, 'cloudflare-workers-ai');
+  assert.equal(JSON.stringify(result).includes('session-cloudflare-token'), false);
+});
+
+test('request-scoped model selection overrides the provider default without falling through', async () => {
+  const calls: string[] = [];
+  const fetchMock: typeof fetch = async (input, init) => {
+    calls.push(String(input));
+    const body = JSON.parse(String(init?.body)) as { model?: string };
+    assert.equal(body.model, 'custom-model-id');
+    return new Response(JSON.stringify({ output_text: '{"metaLiveTest":true}' }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Design a tactical puzzle game.' },
+    (text) => text.includes('"metaLiveTest":true'),
+    {},
+    fetchMock,
+    { provider: 'meta-model-api', apiKey: 'session-meta-key', model: 'custom-model-id' },
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(result?.provider, 'meta-model-api');
+  assert.equal(result?.model, 'custom-model-id');
+});
+
+test('server-side provider credentials cannot be forced onto an unapproved model override', async () => {
+  let calls = 0;
+  const fetchMock: typeof fetch = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"unexpected":true}' } }] }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create a compact game concept.' },
+    (text) => text.includes('"unexpected":true'),
+    { GROQ_API_KEY: 'server-groq-key', GROQ_TEXT_MODEL: 'openai/gpt-oss-120b' },
+    fetchMock,
+    { provider: 'groq', model: 'unapproved-expensive-model' },
+  );
+  assert.equal(calls, 0);
+  assert.equal(result, null);
 });

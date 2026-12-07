@@ -13,7 +13,10 @@ test('provider registry exposes configuration state without secret values', () =
   assert.equal(registry.find((item) => item.id === 'groq')?.configured, true);
   assert.equal(registry.find((item) => item.id === 'cloudflare-workers-ai')?.configured, true);
   assert.equal(getAiProviderRegistry({ CLOUDFLARE_API_TOKEN: 'token-only' }).find((item) => item.id === 'cloudflare-workers-ai')?.configured, false);
-  assert.equal(getAiProviderRegistry({ CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: 'account', CLOUDFLARE_IMAGE_MODEL: '@cf/unknown/model' }).find((item) => item.id === 'cloudflare-workers-ai')?.configured, false);
+  const cloudflareTextOnly = { CLOUDFLARE_API_TOKEN: 'token', CLOUDFLARE_ACCOUNT_ID: 'account', CLOUDFLARE_IMAGE_MODEL: '@cf/unknown/model' };
+  assert.equal(getAiProviderRegistry(cloudflareTextOnly).find((item) => item.id === 'cloudflare-workers-ai')?.configured, true);
+  assert.deepEqual(getConfiguredProvidersForTask('text', cloudflareTextOnly).map((item) => item.id), ['cloudflare-workers-ai']);
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', cloudflareTextOnly).map((item) => item.id), ['local-fast-raster']);
   assert.equal(JSON.stringify(registry).includes('example-secret'), false);
   assert.equal(JSON.stringify(registry).includes('groq-secret'), false);
 });

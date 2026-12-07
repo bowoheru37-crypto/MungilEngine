@@ -11,6 +11,31 @@ export interface StructuredPromptResult {
   text: string;
 }
 
+export type TextAiProviderId = 'meta-model-api' | 'google-gemini' | 'groq' | 'cloudflare-workers-ai' | 'openrouter';
+
+export interface TextAiProviderOverride {
+  provider: TextAiProviderId;
+  apiKey?: string;
+  accountId?: string;
+  model?: string;
+}
+
+const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
+  'meta-model-api': PROMPT_DIRECTOR_MODEL,
+  'google-gemini': 'gemini-3.8-flash',
+  groq: 'openai/gpt-oss-120b',
+  'cloudflare-workers-ai': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  openrouter: 'openrouter/free',
+};
+
+const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> = {
+  'meta-model-api': ['muse-wonder-1.0'],
+  'google-gemini': ['gemini-3.8-flash'],
+  groq: ['openai/gpt-oss-120b'],
+  'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
+  openrouter: ['openrouter/free'],
+};
+
 type ProviderAttempt = {
   provider: string;
   model: string;
@@ -75,20 +100,62 @@ async function readBoundedResponse(response: Response, maxBytes: number): Promis
   return new TextDecoder().decode(merged);
 }
 
-function buildAttempts(input: unknown, env: Record<string, string | undefined>): ProviderAttempt[] {
+function buildAttempts(input: unknown, env: Record<string, string | undefined>, override?: TextAiProviderOverride): ProviderAttempt[] {
+  if (override) {
+    const scopedEnv: Record<string, string | undefined> = { ...env };
+    for (const key of [
+      'META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY', 'GEMINI_API_KEY',
+      'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
+      'OPENROUTER_API_KEY',
+    ]) scopedEnv[key] = undefined;
+    const keyMap: Record<TextAiProviderId, string> = {
+      'meta-model-api': 'META_MODEL_API_KEY',
+      'google-gemini': 'GEMINI_API_KEY',
+      groq: 'GROQ_API_KEY',
+      'cloudflare-workers-ai': 'CLOUDFLARE_API_TOKEN',
+      openrouter: 'OPENROUTER_API_KEY',
+    };
+    const modelMap: Record<TextAiProviderId, string> = {
+      'meta-model-api': 'META_TEXT_MODEL',
+      'google-gemini': 'GEMINI_TEXT_MODEL',
+      groq: 'GROQ_TEXT_MODEL',
+      'cloudflare-workers-ai': 'CLOUDFLARE_TEXT_MODEL',
+      openrouter: 'OPENROUTER_FREE_MODEL',
+    };
+    const sessionKey = override.apiKey?.trim();
+    const serverKey = override.provider === 'meta-model-api'
+      ? env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim()
+      : env[keyMap[override.provider]]?.trim();
+    const requestedModel = override.model?.trim();
+    const configuredModel = override.provider === 'meta-model-api'
+      ? env.META_TEXT_MODEL?.trim() || env.MUSE_WONDER_MODEL?.trim() || DEFAULT_MODEL_IDS['meta-model-api']
+      : env[modelMap[override.provider]]?.trim() || DEFAULT_MODEL_IDS[override.provider];
+    if (requestedModel && !sessionKey && serverKey
+      && requestedModel !== configuredModel
+      && !SAFE_SERVER_MODEL_OVERRIDES[override.provider].includes(requestedModel)) {
+      return [];
+    }
+    scopedEnv[keyMap[override.provider]] = sessionKey || serverKey;
+    if (override.provider === 'cloudflare-workers-ai') {
+      scopedEnv.CLOUDFLARE_ACCOUNT_ID = override.accountId?.trim() || env.CLOUDFLARE_ACCOUNT_ID;
+    }
+    if (override.model?.trim()) scopedEnv[modelMap[override.provider]] = override.model.trim();
+    env = scopedEnv;
+  }
   const serialized = JSON.stringify(input) ?? 'null';
   const attempts: ProviderAttempt[] = [];
   const metaKeyCandidate = env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim();
   const metaKey = metaKeyCandidate && metaKeyCandidate.length > 8 && metaKeyCandidate.length <= 512 ? metaKeyCandidate : undefined;
   if (metaKey) {
+    const metaModel = env.META_TEXT_MODEL?.trim() || env.MUSE_WONDER_MODEL?.trim() || DEFAULT_MODEL_IDS['meta-model-api'];
     attempts.push({
       provider: 'meta-model-api',
-      model: PROMPT_DIRECTOR_MODEL,
+      model: metaModel,
       url: 'https://api.meta.ai/v1/responses',
       apiKey: metaKey,
       headers: {},
       buildBody: () => ({
-        model: PROMPT_DIRECTOR_MODEL,
+        model: metaModel,
         reasoning: { effort: 'high' },
         max_output_tokens: 6500,
         stream: false,
@@ -106,14 +173,14 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
   if (geminiKey) {
     attempts.push({
       provider: 'google-gemini',
-      model: env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash',
+      model: env.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini'],
       url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash') + ':generateContent',
       apiKey: geminiKey,
       headers: { 'x-goog-api-key': geminiKey },
       buildBody: () => ({
         systemInstruction: { parts: [{ text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
         contents: [{ role: 'user', parts: [{ text: serialized }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 6500 },
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: PROMPT_DIRECTOR_JSON_SCHEMA, temperature: 0.6, maxOutputTokens: 6500 },
       }),
       readText: geminiText,
     });
@@ -123,7 +190,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
   if (groqKey) {
     attempts.push({
       provider: 'groq',
-      model: env.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
+      model: env.GROQ_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.groq,
       url: 'https://api.groq.com/openai/v1/chat/completions',
       apiKey: groqKey,
       buildBody: () => ({
@@ -143,7 +210,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
   const cloudflareToken = env.CLOUDFLARE_API_TOKEN?.trim();
   const cloudflareAccount = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (cloudflareToken && cloudflareAccount) {
-    const model = env.CLOUDFLARE_TEXT_MODEL?.trim() || '@cf/meta/llama-3.1-8b-instruct';
+    const model = env.CLOUDFLARE_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['cloudflare-workers-ai'];
     attempts.push({
       provider: 'cloudflare-workers-ai',
       model,
@@ -165,7 +232,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>):
 
   const openRouterKey = env.OPENROUTER_API_KEY?.trim();
   if (openRouterKey) {
-    const model = env.OPENROUTER_FREE_MODEL?.trim() || 'openrouter/free';
+    const model = env.OPENROUTER_FREE_MODEL?.trim() || DEFAULT_MODEL_IDS.openrouter;
     attempts.push({
       provider: 'openrouter',
       model,
@@ -197,13 +264,18 @@ export async function generateStructuredPrompt(
   validateText: (text: string) => boolean,
   env: Record<string, string | undefined> = process.env,
   fetchImpl: typeof fetch = fetch,
+  providerOverride?: TextAiProviderOverride,
 ): Promise<StructuredPromptResult | null> {
   const deadline = Date.now() + 24_000;
-  for (const attempt of buildAttempts(input, env)) {
+  const attempts = buildAttempts(input, env, providerOverride);
+  for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex += 1) {
+    const attempt = attempts[attemptIndex];
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) break;
+    const remainingAttempts = attempts.length - attemptIndex;
+    const timeoutMs = Math.min(20_000, remainingMs, Math.max(2_000, Math.floor(remainingMs / remainingAttempts)));
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), Math.min(20_000, remainingMs));
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
