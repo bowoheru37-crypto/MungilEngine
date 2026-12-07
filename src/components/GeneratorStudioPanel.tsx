@@ -664,6 +664,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                   <p className="text-[11px] text-slate-300"><strong>Game feel:</strong> {directorResult.gameplay.feedbackAndGameFeel}</p>
                   <p className="text-[11px] text-slate-300"><strong>Progression:</strong> {directorResult.gameplay.progression}</p>
                   <p className="text-[11px] text-slate-300"><strong>Replayability:</strong> {directorResult.gameplay.replayability}</p>
+                  <p className="text-[11px] text-slate-300"><strong>Accessibility:</strong> {directorResult.gameplay.accessibility}</p>
+                  <div className="pt-1"><div className="text-[11px] font-semibold text-slate-200 mb-1">Gameplay acceptance criteria</div><ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-300">{directorResult.gameplay.acceptanceCriteria.map((item, index) => <li key={index}>{item}</li>)}</ul></div>
                 </div>
                 <details open className="rounded-lg bg-slate-900/70 p-2.5">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Visual assets · {directorResult.visual.assetPrompts.length} prompts</summary>
