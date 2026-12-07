@@ -124,7 +124,7 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
 function isComfyUiConfigured(env: Record<string, string | undefined>): boolean {
   if (!['COMFYUI_BASE_URL', 'COMFYUI_WORKFLOW_JSON', 'COMFYUI_NODE_MAP_JSON'].every((key) => hasEnvValue(env, key))) return false;
   try {
-    const workflow = JSON.parse(env.COMFYUI_WORKFLOW_JSON!) as Record<string, { inputs?: Record<string, unknown> }>;
+    const workflow = JSON.parse(env.COMFYUI_WORKFLOW_JSON!) as Record<string, { class_type?: string; inputs?: Record<string, unknown> }>;
     const nodeMap = JSON.parse(env.COMFYUI_NODE_MAP_JSON!) as Record<string, string>;
     const required = ['positivePrompt', 'sampler', 'latent'];
     if (!required.every((key) => typeof nodeMap[key] === 'string' && /^\\d{1,12}$/.test(nodeMap[key]!))) return false;
