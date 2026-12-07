@@ -101,3 +101,39 @@ test('AssetRegistry deletes one requested asset without loading other blobs', { 
     await resetRegistry();
   }
 });
+
+test('AssetRegistry corrects legacy size metadata from stored byte length', { skip: !hasIndexedDb }, async () => {
+  await resetRegistry();
+  try {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(ASSET_REGISTRY_DB_NAME, 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error('ASSET_REGISTRY_TEST_OPEN_FAILED'));
+    });
+    const tx = db.transaction('assets', 'readwrite');
+    tx.objectStore('assets').put({
+      id: 'models/legacy.glb',
+      path: 'models/legacy.glb',
+      name: 'legacy.glb',
+      category: '3D',
+      mime: 'model/gltf-binary',
+      size: 1,
+      bytes: new Uint8Array([1, 2, 3]),
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('ASSET_REGISTRY_TEST_WRITE_FAILED'));
+      tx.onabort = () => reject(tx.error ?? new Error('ASSET_REGISTRY_TEST_ABORTED'));
+    });
+    db.close();
+
+    const metadata = await listRegisteredAssetMetadata();
+    assert.equal(metadata[0]?.size, 3);
+    const updated = await saveRegisteredAssets([record('models/legacy.glb', [1, 2, 3, 4, 5])]);
+    assert.equal(updated.totalBytes, 5);
+  } finally {
+    await resetRegistry();
+  }
+});
