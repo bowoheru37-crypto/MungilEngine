@@ -438,7 +438,7 @@ export async function generateImageWithProvider(
   if (requestCredentials) {
     if (requestCredentials.provider !== requested) throw new Error('IMAGE_CREDENTIAL_PROVIDER_MISMATCH');
     if (requestCredentials.apiKey.trim().length < 9 || requestCredentials.apiKey.length > 512 ||
-        requestCredentials.apiKey.includes('\\r') || requestCredentials.apiKey.includes('\\n')) {
+        requestCredentials.apiKey.includes(String.fromCharCode(13)) || requestCredentials.apiKey.includes(String.fromCharCode(10))) {
       throw new Error('IMAGE_API_KEY_INVALID');
     }
     const scopedEnv: ImageProviderEnvironment = { ...env };
