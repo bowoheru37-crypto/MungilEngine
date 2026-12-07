@@ -2,7 +2,7 @@
 
 **Audit date:** 7 December 2026  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified main snapshot after PR #163:** `fd5a7f83a6396e68cb3852f7e07be5c237b49c4a`  
+**Verified main snapshot:** `ebf32ddf414e9c968d39524d9e9ff0917479b212`  
 **Open issues:** 7  
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
@@ -24,9 +24,10 @@ PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The orig
 
 ## 2. Pull-request status
 
-- The previous documentation snapshot PR #155 is stale against current main and is being superseded by this refreshed documentation.
-- This branch corrects MCP legacy protocol-version negotiation and refreshes README, technical contracts, research provenance and this roadmap.
-- No other open implementation PR was found at the audit snapshot.
+- PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162 and #163 are merged.
+- PR #164 is the only open implementation PR: a draft Base44 server-to-server gateway. Its head was created from a pre-PR #163 main snapshot; GitHub currently reports it mergeable, but it has not been live-tested with an official Base44 credential and is not ready to merge. Code-level review fixes are on its branch; exact-head CI and the authentication contract remain outstanding.
+- PR #165 is the merged docs snapshot refresh.
+- Main commit `ebf32dd` reverted the prompt test-fixture expansion pending the corresponding schema change. Preserve that revert; do not reintroduce those fields until the schema lands.
 
 Do not merge an old-head PR solely because its earlier CI was green. The exact current head must pass Web, Android, CodeQL and Dependency Review. Vercel preview availability is tracked separately from source CI.
 
@@ -34,13 +35,13 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 
 | Issue | Current disposition |
 |---:|---|
-| #110 | P1 security blocker: Origin/Referer allow-list is being used as an API-token bypass; distributed quotas, spend ceilings and deployment controls remain. |
+| #110 | P1 security blocker: Origin/Referer allow-list is still an API-token bypass. PR #164 adds a separate token-gated server-to-server Base44 route but does not fix browser-route auth; per-user identity, distributed quotas and spend ceilings remain. |
 | #106 | Quality governance: AssetRegistry metadata/on-demand tests are now added; runtime collision/lifecycle/physics/WebAudio coverage and physical-device performance evidence remain incomplete. |
 | #113 | Canonical contracts: partial TS/C99/Kotlin contracts exist; no single cross-domain schema and full cross-target conformance set. |
 | #114 | Typed language/compiler: frontend, Typed IR, MBIN2 and bounded VM foundations exist; richer language semantics, fuzzing and duplicate Kotlin VM consolidation remain. |
 | #121 | MCP protocol: PR #162 merged the legacy-version correction; modern stateless request semantics and full transport conformance remain unimplemented. |
 | #123 | MCP schemas: bounded validator and adversarial tests exist; nested schema/fuzz/property coverage remains. |
-| #134 | Asset/import: ZIP and GLB paths exist; animated arbitrary-GLB preview, registry memory behavior and cross-engine/ISO adapters remain. The exact Universal Animation Library archive is unavailable. |
+| #134 | Asset/import: ZIP and GLB paths exist; AssetRegistry metadata/on-demand memory handling is merged, with the legacy all-blob API deprecated. Animated arbitrary-GLB preview and cross-engine/ISO adapters remain. The exact Universal Animation Library archive is unavailable. |
 
 ## 4. Security and backend protection
 
@@ -53,6 +54,8 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 
 ### PARTIAL / P1 BLOCKER
 - `requireBrowserOrApiToken` treats an allow-listed Origin or Referer as a path that can bypass the API token. Non-browser clients can forge both headers. CORS is not authentication or server-side access control.
+- Draft PR #164 adds a separate MUNGIL_API_TOKEN-gated server-to-server Base44 gateway. This is a distinct route and does not remove the existing Origin/Referer bypass on browser-facing provider routes. The branch fixes mapped-payload validation and caps upstream response bodies, but its Bearer PAT contract is unverified and no credential was supplied for a live test.
+- Base44's official SDK documentation states that external clients use appId plus an optional user token, while elevated asServiceRole access is available only inside Base44-hosted backend functions. An external MungilEngine server cannot assume service-role access. References: [Base44 SDK](https://www.npmjs.com/package/@base44/sdk), [Backend Functions](https://doc-sdk.base44.app/FunctionsDocs), [Base44 application security](https://base44.com/guides/application-security).
 - Choose and implement real browser session/JWT identity with CSRF protection, or explicitly operate these endpoints as public APIs with edge bot controls, anonymous quotas, provider spend caps and abuse monitoring.
 - Current rate-limit stores are process-local; they do not coordinate across Vercel instances.
 - Production WAF/DDoS, trusted-proxy behavior, identity, alerting and production smoke tests are not verified.
@@ -111,13 +114,14 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - [x] **DONE** — Active issue tracker annotated with current source-level findings and dependencies.
 - [x] **DONE** — PR #162 MCP legacy-version negotiation correction and documentation refresh merged.
 - [x] **DONE** — PR #163 AssetRegistry metadata-only listing, on-demand blob retrieval, cursor quota accounting, low-memory ZIP bounds and focused IndexedDB tests merged.
-- [ ] **IN PROGRESS** — No implementation PR is currently open; next execution stage is gated by backend identity/public-abuse-control decisions and Portable Core runner access.
+- [ ] **IN PROGRESS** — PR #164 Base44 gateway review: mapped-payload validation, upstream response caps and bearer/Origin tests have been added; exact-head CI, official auth-contract verification and live CRUD tests remain.
 - [ ] **PARTIAL** — Backend security: real identity/public abuse-control decision, distributed quotas, provider budgets and deployment controls remain.
 - [ ] **PARTIAL** — Canonical contracts, typed language, MCP schema coverage and cross-target parity.
 
 - [ ] **BLOCKED** — Exact Universal Animation Library archive is unavailable; re-upload the exact source before claiming it has been processed.
+- [ ] **BLOCKED** — Base44 admin/service-role access cannot be assumed from an external MungilEngine server. The draft PAT Bearer flow is not verified and no credential was supplied.
 - [ ] **BLOCKED** — Vercel build-rate limit prevents current preview/production verification.
-- [ ] **NEEDS VERIFICATION** — Current Portable Core workflow, physical-device benchmarks, long-session memory/audio/physics and production smoke tests.
+- [ ] **NEEDS VERIFICATION** — PR #164 exact-head tests, Base44 authentication and live CRUD; current Portable Core workflow, physical-device benchmarks, long-session memory/audio/physics and production smoke tests.
 
 ## 9. Acceptance order
 

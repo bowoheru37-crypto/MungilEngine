@@ -2,7 +2,7 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-**Verified mainline snapshot:** `fd5a7f83a6396e68cb3852f7e07be5c237b49c4a` (7 December 2026, after PRs #158, #159, #161, #162 and #163). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path and the procedural humanoid animation library. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
+**Verified mainline snapshot:** `ebf32ddf414e9c968d39524d9e9ff0917479b212` (7 December 2026, after PRs #158, #159, #161, #162 and #163; the later prompt-fixture expansion was reverted pending its schema change). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path and the procedural humanoid animation library. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
 
 ## Qolbu AI Academy
 
@@ -76,6 +76,7 @@ Android and portable-core build instructions are in [Development and quality](do
 - Android GLES3 is a bounded primitive-renderer slice, not full renderer parity. WebGL2 parity, material/shader depth, full GLB runtime integration and physical-device performance evidence remain separate gates.
 - Asset Workshop processing is local browser-side. It does not provide backend storage, malware scanning, Android-native ZIP intake or support for every archive codec.
 - The current browser Origin/Referer allow-list is not authentication: direct clients can forge these headers and bypass the API-token path. Expensive public provider routes remain a P1 security blocker until real identity/session authentication or a deliberate public-abuse-control design is implemented.
+- Draft PR #164 adds a separate MUNGIL_API_TOKEN-gated Base44 server-to-server gateway; it does not fix the existing browser Origin/Referer bypass and is not production-ready until Base44 authentication is verified. It has no live credential/connectivity proof.
 - Process-local rate/concurrency limits are not distributed quotas or provider spend ceilings.
 - Current Vercel status contexts fail with `build-rate-limit`; no production smoke test is claimed.
 - The Asset Workshop UI now lists metadata through an IndexedDB cursor and loads only the selected/downloaded blob. The legacy `listRegisteredAssets()` API remains available but is deprecated because it still materializes all blobs; new UI code must use metadata-only listing.
