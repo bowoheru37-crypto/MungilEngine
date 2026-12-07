@@ -9,7 +9,11 @@ test('nature world creates bounded instanced scenery and deterministic object co
   const trunks = world.group.getObjectByName('nature_tree_trunks') as THREE.InstancedMesh;
   const crowns = world.group.getObjectByName('nature_tree_canopies') as THREE.InstancedMesh;
   const grass = world.group.getObjectByName('nature_grass_instances') as THREE.InstancedMesh;
-  assert.ok(trunks && crowns && grass);
+  const twin = createNatureWorld3D({ seed: 42, arenaRadius: 16, quality: 1 });
+  const twinTrunks = twin.group.getObjectByName('nature_tree_trunks') as THREE.InstancedMesh;
+  assert.ok(trunks && crowns && grass && twinTrunks);
+  assert.deepEqual(Array.from(trunks.instanceMatrix.array), Array.from(twinTrunks.instanceMatrix.array));
+  twin.dispose();
   assert.equal(trunks.count, 28);
   assert.equal(crowns.count, 28);
   assert.equal(grass.count, 112);
