@@ -35,10 +35,10 @@ test('Meta provider sends bounded prompt to Muse Wonder and extracts a structure
     return new Response(JSON.stringify({ output_text: '{"ok":true}' }), { status: 200 });
   };
   try {
-    const result = await callMetaMuse('x'.repeat(900), { maxOutputChars: 64 }, fakeFetch);
+    const result = await callMetaMuse('🚀'.repeat(900), { maxOutputChars: 64 }, fakeFetch);
     assert.equal(url, 'https://api.meta.ai/v1/responses');
     assert.equal(authorization, 'Bearer test-meta-key');
-    assert.equal(sentPrompt.length, 800);
+    assert.equal(Array.from(sentPrompt).length, 800);
     assert.equal(result?.model, 'muse-wonder-1.0');
     assert.equal(result?.text, '{"ok":true}');
   } finally {
