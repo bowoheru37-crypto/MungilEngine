@@ -106,7 +106,11 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       'cloudflare-workers-ai': 'CLOUDFLARE_TEXT_MODEL',
       openrouter: 'OPENROUTER_FREE_MODEL',
     };
-    scopedEnv[keyMap[override.provider]] = override.apiKey?.trim() || (\n      override.provider === 'meta-model-api'\n        ? env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim()\n        : env[keyMap[override.provider]]\n    );
+    scopedEnv[keyMap[override.provider]] = override.apiKey?.trim() || (
+      override.provider === 'meta-model-api'
+        ? env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim()
+        : env[keyMap[override.provider]]
+    );
     if (override.provider === 'cloudflare-workers-ai') {
       scopedEnv.CLOUDFLARE_ACCOUNT_ID = override.accountId?.trim() || env.CLOUDFLARE_ACCOUNT_ID;
     }
