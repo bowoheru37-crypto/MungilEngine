@@ -111,6 +111,7 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   const dressStyle = boundedString(ctx.DressStyle, 'traveler_cloak', 128);
   const hairStyle = boundedString(ctx.HairStyle, 'windswept_short', 128);
   const dimensionMode = boundedString(ctx.DimensionMode, '2.5D', 128);
+  const colorMood = boundedString(ctx.ColorMood, 'Warm Amber & Indigo', 128);
   const seed = normalizeFiniteSeed(body.seed, 2026);
   const rawSalt = typeof body.variationSalt === 'number' ? body.variationSalt : body.salt;
   const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt)
@@ -128,6 +129,7 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   const descriptivePrompt = [
     `Subject: ${prompt}`,
     `Dimension: ${dimensionMode}`,
+    `ColorMood: ${colorMood}`,
     `CameraPerspective: ${perspective}`,
     `ArtStyle: ${artStyle}`,
     `SkillMovement: ${skillMovement}`,
