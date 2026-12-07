@@ -273,7 +273,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
       }
@@ -782,6 +782,37 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const provider = providerRaw as ImageProviderId;
+    const imageCredentialProvider = req.get('x-mungil-image-provider');
+    const imageKeyHeader = req.get('x-mungil-image-key');
+    const imageAccountHeader = req.get('x-mungil-image-account');
+    let imageCredentials: { provider: 'cloudflare-workers-ai' | 'stability-ai'; apiKey: string; accountId?: string } | undefined;
+    if (imageCredentialProvider || imageKeyHeader || imageAccountHeader) {
+      if (!imageCredentialProvider || !imageKeyHeader ||
+          (imageCredentialProvider !== 'cloudflare-workers-ai' && imageCredentialProvider !== 'stability-ai') ||
+          imageCredentialProvider !== provider) {
+        res.status(400).json({ error: 'Image credentials must match the selected hosted image provider.', code: 'IMAGE_CREDENTIAL_PROVIDER_MISMATCH' });
+        return;
+      }
+      if (imageKeyHeader.trim().length < 9 || imageKeyHeader.length > 512 ||
+          imageKeyHeader.includes(String.fromCharCode(13)) || imageKeyHeader.includes(String.fromCharCode(10))) {
+        res.status(400).json({ error: 'Image API key must contain 9-512 characters without line breaks.', code: 'IMAGE_API_KEY_INVALID' });
+        return;
+      }
+      if (imageCredentialProvider === 'cloudflare-workers-ai' &&
+          !(imageAccountHeader || process.env.CLOUDFLARE_ACCOUNT_ID?.trim()) ) {
+        res.status(400).json({ error: 'Cloudflare image generation requires an account ID.', code: 'IMAGE_ACCOUNT_ID_REQUIRED' });
+        return;
+      }
+      if (imageCredentialProvider === 'stability-ai' && imageAccountHeader) {
+        res.status(400).json({ error: 'Stability AI does not use an account ID.', code: 'IMAGE_ACCOUNT_ID_UNEXPECTED' });
+        return;
+      }
+      imageCredentials = {
+        provider: imageCredentialProvider,
+        apiKey: imageKeyHeader.trim(),
+        ...(imageAccountHeader ? { accountId: imageAccountHeader.trim() } : {}),
+      };
+    }
     const context = isPlainJsonObject(body.generationContext) ? body.generationContext : undefined;
     const size = body.size === 128 ? 128 : 64;
 
@@ -812,7 +843,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           guidanceScale: clampFiniteNumber(body.guidanceScale, 0, 30, 7),
           aspectRatio: boundedString(body.aspectRatio, '1:1', 16),
           stylePreset: boundedString(body.stylePreset, '', 80),
-        });
+        }, process.env, fetch, imageCredentials);
         let mpak7Key: string | null = null;
         let cacheWarning: string | undefined;
         try {
