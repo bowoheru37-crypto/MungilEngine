@@ -448,6 +448,13 @@ export async function generateImageWithProvider(
       (attempt.id === 'stable-diffusion-webui' && isPublicHttpsImageEndpoint(env.STABLE_DIFFUSION_WEBUI_URL)) ||
       (attempt.id === 'comfyui' && isPublicHttpsImageEndpoint(env.COMFYUI_BASE_URL) && Boolean(env.COMFYUI_WORKFLOW_JSON && env.COMFYUI_NODE_MAP_JSON))
     );
+    hosted.sort((a, b) => {
+      const priority = (attempt: typeof hosted[number]) =>
+        attempt.id === 'stability-ai' ? 0 :
+        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 1 :
+        attempt.id === 'cloudflare-workers-ai' ? 2 : 3;
+      return priority(a) - priority(b);
+    });
     attempts.splice(0, attempts.length, ...hosted.slice(0, 1));
   }
   if (!attempts.length) throw new Error('IMAGE_PROVIDER_UNSUPPORTED');
