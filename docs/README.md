@@ -31,3 +31,8 @@ This folder contains maintained engineering documentation. Historical RUN report
 Implementation is defined by code, tests, CI and current GitHub PR/issue state. Documentation explains those contracts and must not override executable evidence. A historical audit is not a current status report. A PR head is not a merged feature. Performance targets are not measurements.
 
 Updated 7 December 2026 (Asia/Jakarta).
+
+
+## Procedural drawing and art construction
+
+- [Constructive Drawing Reference Library](./ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — gesture, proportion, mass construction, perspective, anatomy, structure, materials and category-aware procedural drawing for figures, animals, creatures, plants, buildings, furniture, vehicles and objects.
