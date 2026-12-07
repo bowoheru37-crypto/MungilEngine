@@ -26,14 +26,14 @@ import {
 } from '../engine/promptDirector';
 import { applyConceptDraftToGenerationContext, buildConceptGenerationDraft } from '../engine/conceptAdapters';
 import type {
-  Gaya gambar,
+  ArtStyle,
   ArtStyleId,
-  Perilaku,
-  Sudut kamera,
+  BehavioralStyle,
+  CameraPerspective,
   GameBlueprint,
   GenerationContext,
   MultiAgentRunResult,
-  Gerakan,
+  SkillMovement,
 } from '../engine/types';
 
 interface GeneratorStudioPanelProps {
@@ -458,9 +458,9 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       ArtStyle: directorResult.recommendedSettings.artStyle,
       SkillMovement: directorResult.recommendedSettings.skillMovement,
       BehavioralStyle: directorResult.recommendedSettings.behavioralStyle,
-      Pakaian: directorResult.recommendedSettings.dressStyle,
-      Gaya rambut: directorResult.recommendedSettings.hairStyle,
-      Suasana warna: directorResult.recommendedSettings.colorMood,
+      DressStyle: directorResult.recommendedSettings.dressStyle,
+      HairStyle: directorResult.recommendedSettings.hairStyle,
+      ColorMood: directorResult.recommendedSettings.colorMood,
     }));
     setDirectorStatus('Production brief and recommended GenerationContext applied. Review the settings, then use Forge & Apply to build the local game blueprint.');
   };
