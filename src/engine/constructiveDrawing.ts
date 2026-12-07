@@ -62,7 +62,7 @@ export interface ConstructiveDrawingPlan {
 }
 
 const CATEGORY_RULES: ReadonlyArray<{ category: DrawingCategory; pattern: RegExp }> = [
-  { category: 'humanoid', pattern: /\b(human|person|man|woman|boy|girl|humanoid|warrior|knight|samurai|mage|gadis|pria|wanita|pendekar|ksatria|prajurit|robot humanoid)\b/i },
+  { category: 'humanoid', pattern: /\b(human|person|man|woman|boy|girl|humanoid|warrior|knight|samurai|mage|hero|guardian|paladin|hunter|ranger|archer|character|gadis|pria|wanita|pendekar|ksatria|prajurit|robot humanoid)\b/i },
   { category: 'plant', pattern: /\b(plant|tree|flower|bunga|pohon|rumput|fern|mushroom|jamur|cactus|kaktus|vine|leaf|daun|bonsai|shrub|semak)\b/i },
   { category: 'building', pattern: /\b(building|house|temple|castle|tower|bridge|architecture|rumah|gedung|candi|menara|jembatan|hut|cabin|palace|istana)\b/i },
   { category: 'furniture', pattern: /\b(furniture|chair|table|desk|sofa|cabinet|shelf|bed|kursi|meja|lemari|rak|tempat tidur|bangku)\b/i },
