@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapProjectDocumentToBase44, readBoundedResponseText, validateProjectPayload, validateScorePayload } from './base44Integration.js';
+import express from 'express';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createBase44Router, mapProjectDocumentToBase44, readBoundedResponseText, validateProjectPayload, validateScorePayload } from './base44Integration.js';
 
 test('maps local project documents into the constrained Base44 GameProject schema', () => {
   const mapped = mapProjectDocumentToBase44({
@@ -64,4 +67,41 @@ test('bounds Base44 upstream response bodies before JSON parsing', async () => {
   await assert.rejects(readBoundedResponseText(response, 4), /BASE44_RESPONSE_TOO_LARGE/);
   const allowed = await readBoundedResponseText(new Response('ok'), 4);
   assert.equal(allowed, 'ok');
+});
+
+test('Base44 gateway requires its bearer token even when a browser Origin is present', async () => {
+  const previousEnv = process.env.NODE_ENV;
+  const previousToken = process.env.MUNGIL_API_TOKEN;
+  const previousBase44Token = process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+  const gatewayToken = 'test-mungil-gateway-token-which-is-long-enough';
+  process.env.NODE_ENV = 'test';
+  process.env.MUNGIL_API_TOKEN = gatewayToken;
+  process.env.BASE44_PERSONAL_ACCESS_TOKEN = '';
+
+  const app = express();
+  app.use('/api/base44', createBase44Router());
+  const server = createServer(app);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address() as AddressInfo;
+  const endpoint = 'http://127.0.0.1:' + address.port + '/api/base44/status';
+
+  try {
+    const originOnly = await fetch(endpoint, { headers: { Origin: 'https://trusted.example' } });
+    assert.equal(originOnly.status, 401);
+
+    const authenticated = await fetch(endpoint, { headers: { Authorization: 'Bearer ' + gatewayToken } });
+    assert.equal(authenticated.status, 200);
+    const payload = await authenticated.json() as { ok?: boolean; configured?: boolean };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.configured, false);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    if (previousEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previousEnv;
+    if (previousToken === undefined) delete process.env.MUNGIL_API_TOKEN; else process.env.MUNGIL_API_TOKEN = previousToken;
+    if (previousBase44Token === undefined) delete process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+    else process.env.BASE44_PERSONAL_ACCESS_TOKEN = previousBase44Token;
+  }
 });
