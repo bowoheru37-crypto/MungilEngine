@@ -8,10 +8,11 @@ import {
 } from '../engine/glbRuntime';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
-import { deleteRegisteredAssets, listRegisteredAssets, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
+import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
 
 type AssetCategory = '3D' | 'Image' | 'Audio' | 'Other';
-interface WorkshopAsset extends ZipAssetFile {
+type WorkshopAsset = AssetRegistryMetadata;
+interface ImportedWorkshopAsset extends ZipAssetFile {
   category: AssetCategory;
   mime: string;
 }
@@ -70,6 +71,18 @@ function classifyAsset(path: string, bytes: Uint8Array): { category: AssetCatego
   return { category: 'Other', mime: 'application/octet-stream' };
 }
 
+function toWorkshopMetadata(asset: ImportedWorkshopAsset, now: string): WorkshopAsset {
+  return { id: asset.path, path: asset.path, name: asset.path.slice(asset.path.lastIndexOf('/') + 1).slice(0, 160), category: asset.category, mime: asset.mime, size: asset.bytes.byteLength, createdAt: now, updatedAt: now };
+}
+
+async function loadWorkshopAssetBytes(asset: WorkshopAsset, ephemeral: ReadonlyMap<string, Uint8Array>): Promise<Uint8Array> {
+  const inMemory = ephemeral.get(asset.path);
+  if (inMemory) return inMemory;
+  const stored = await getRegisteredAssetBytes(asset.id);
+  if (!stored) throw new Error('ASSET_REGISTRY_BYTES_NOT_FOUND');
+  return stored;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return bytes + ' B';
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
@@ -96,6 +109,9 @@ const secondaryButton = baseButton + ' border-slate-700 bg-slate-900 text-slate-
 
 export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [assets, setAssets] = useState<WorkshopAsset[]>([]);
+  const [ephemeralAssets, setEphemeralAssets] = useState<Map<string, Uint8Array>>(() => new Map());
+  const [selectedAssetPayload, setSelectedAssetPayload] = useState<{ path: string; bytes: Uint8Array } | null>(null);
+  const [assetBytesLoading, setAssetBytesLoading] = useState(false);
   const [registryLoading, setRegistryLoading] = useState(false);
   const [registryCount, setRegistryCount] = useState(0);
 
@@ -103,18 +119,10 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     if (!active) return;
     let cancelled = false;
     setRegistryLoading(true);
-    void listRegisteredAssets().then((records) => {
+    void listRegisteredAssetMetadata().then((records) => {
       if (cancelled) return;
       setRegistryCount(records.length);
-      if (assets.length === 0 && records.length > 0) {
-        const restored = records.map((record) => ({
-          path: record.path,
-          bytes: record.bytes instanceof Uint8Array ? record.bytes : new Uint8Array(record.bytes),
-          category: record.category,
-          mime: record.mime,
-        })) as WorkshopAsset[];
-        setAssets(restored);
-      }
+      setAssets((current) => current.length === 0 ? records : current);
     }).catch(() => {
       if (!cancelled) setNotice('Penyimpanan permanen tidak tersedia. Aset hanya berada di sesi ini.');
     }).finally(() => {
@@ -145,26 +153,47 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio')
     ? selectedAsset
     : null;
+  const selectedAssetBytes = selectedAssetPayload?.path === selectedAsset?.path ? selectedAssetPayload.bytes : null;
   const selectedCount = selectedPaths.size;
   const selectedBytes = assets.reduce(
-    (sum, asset) => selectedPaths.has(asset.path) ? sum + asset.bytes.byteLength : sum,
+    (sum, asset) => selectedPaths.has(asset.path) ? sum + asset.size : sum,
     0
   );
   const displayLimits = getDeviceZipLimits();
 
   useEffect(() => {
-    if (!active || !selectedMedia) {
+    if (!active || !selectedAsset || selectedAsset.category === 'Other') {
+      setSelectedAssetPayload(null);
+      setAssetBytesLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSelectedAssetPayload(null);
+    setAssetBytesLoading(true);
+    setPreviewError('');
+    void loadWorkshopAssetBytes(selectedAsset, ephemeralAssets).then((bytes) => {
+      if (!cancelled) setSelectedAssetPayload({ path: selectedAsset.path, bytes });
+    }).catch((caught) => {
+      if (!cancelled) setPreviewError(caught instanceof Error ? caught.message.slice(0, 180) : 'ASSET_BYTES_LOAD_FAILED');
+    }).finally(() => {
+      if (!cancelled) setAssetBytesLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [active, selectedAsset?.path, selectedAsset?.id, selectedAsset?.category, ephemeralAssets]);
+
+  useEffect(() => {
+    if (!active || !selectedMedia || !selectedAssetBytes) {
       setObjectUrl('');
       return;
     }
-    const blob = new Blob([selectedMedia.bytes.slice().buffer as ArrayBuffer], { type: selectedMedia.mime });
+    const blob = new Blob([selectedAssetBytes.slice().buffer as ArrayBuffer], { type: selectedMedia.mime });
     const url = URL.createObjectURL(blob);
     setObjectUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [active, selectedMedia]);
+  }, [active, selectedMedia?.path, selectedMedia?.mime, selectedAssetBytes]);
 
   useEffect(() => {
-    if (!active || !selectedModel || !viewportRef.current) return;
+    if (!active || !selectedModel || !selectedAssetBytes || !viewportRef.current) return;
     const host = viewportRef.current;
     let renderer: THREE.WebGLRenderer | null = null;
     let controls: OrbitControls | null = null;
@@ -232,7 +261,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         setAnimationCount(0);
         setMeshStats({ meshCount: 0, vertexCount: 0, materialCount: 0 });
         setModelDimensions(null);
-        model = await loadStandardizedGlbFromBytes(selectedModel.bytes, {
+        model = await loadStandardizedGlbFromBytes(selectedAssetBytes, {
           targetHeight: 2,
           castShadow: false,
         });
@@ -313,7 +342,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       disposeSceneExtras(scene);
       host.replaceChildren();
     };
-  }, [active, selectedModel?.path, selectedModel?.bytes]);
+  }, [active, selectedModel?.path, selectedAssetBytes]);
 
   const onUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
@@ -335,7 +364,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const imported = await parseZipArchive(bytes, limits);
-      const accepted: WorkshopAsset[] = [];
+      const accepted: ImportedWorkshopAsset[] = [];
       let blockedCount = 0;
       for (const asset of imported) {
         const ext = getExtension(asset.path);
@@ -350,18 +379,28 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         return;
       }
       try {
-        const saved = await saveRegisteredAssets(accepted.map((asset) => ({
+        await saveRegisteredAssets(accepted.map((asset) => ({
           path: asset.path,
           category: asset.category,
           mime: asset.mime,
           size: asset.bytes.byteLength,
           bytes: asset.bytes,
         })));
-        setRegistryCount((count) => Math.max(count, saved.saved));
+        const records = await listRegisteredAssetMetadata();
+        setAssets(records);
+        setRegistryCount(records.length);
+        setEphemeralAssets(new Map());
       } catch {
-        setNotice('Aset berhasil dimuat, tetapi penyimpanan permanen gagal atau kuota lokal tidak mencukupi.');
+        const now = new Date().toISOString();
+        const metadata = accepted.map((asset) => toWorkshopMetadata(asset, now));
+        setAssets((current) => {
+          const byPath = new Map(current.map((asset) => [asset.path, asset]));
+          for (const asset of metadata) byPath.set(asset.path, asset);
+          return [...byPath.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        });
+        setEphemeralAssets((current) => new Map([...current, ...accepted.map((asset) => [asset.path, asset.bytes] as const)]));
+        setNotice('Aset berhasil dimuat, tetapi penyimpanan permanen gagal atau kuota lokal tidak mencukupi. Aset hanya berada di sesi ini.');
       }
-      setAssets(accepted);
       setArchiveName(file.name);
       setSelectedPaths(new Set(accepted.map((asset) => asset.path)));
       const firstModel = accepted.find((asset) => asset.category === '3D');
@@ -391,23 +430,31 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     });
   };
 
-  const downloadSelected = () => {
+  const downloadSelected = async () => {
     setError('');
+    const selected = assets.filter((asset) => selectedPaths.has(asset.path));
+    if (selected.length === 0) {
+      setError('Pilih minimal satu aset untuk diunduh.');
+      return;
+    }
+    const exportLimit = displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
+    const selectedTotal = selected.reduce((sum, asset) => sum + asset.size, 0);
+    if (selectedTotal > exportLimit) {
+      setError('Ukuran aset terpilih melebihi batas export perangkat (' + formatBytes(exportLimit) + ').');
+      return;
+    }
+    setBusy(true);
     try {
-      const selected = assets.filter((asset) => selectedPaths.has(asset.path));
-      if (selected.length === 0) {
-        setError('Pilih minimal satu aset untuk diunduh.');
-        return;
-      }
-      const archive = createZipArchive(
-        selected.map((asset) => ({ path: asset.path, bytes: asset.bytes })),
-        displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes
-      );
+      const files: ZipAssetFile[] = [];
+      for (const asset of selected) files.push({ path: asset.path, bytes: await loadWorkshopAssetBytes(asset, ephemeralAssets) });
+      const archive = createZipArchive(files, exportLimit);
       triggerBlobDownload('mungil-game-assets.zip', archive.buffer as ArrayBuffer, 'application/zip');
       setNotice(selected.length + ' aset disiapkan sebagai ZIP (' + formatBytes(archive.byteLength) + ').');
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'ZIP_EXPORT_FAILED';
       setError('Export gagal: ' + message.slice(0, 160));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -423,13 +470,15 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     setBusy(true);
     try {
       const removedPaths = new Set(selected.map((asset) => asset.path));
-      await deleteRegisteredAssets([...removedPaths]);
+      const persistedIds = selected.filter((asset) => !ephemeralAssets.has(asset.path)).map((asset) => asset.id);
+      if (persistedIds.length > 0) await deleteRegisteredAssets(persistedIds);
+      setEphemeralAssets((current) => new Map([...current].filter(([path]) => !removedPaths.has(path))));
       setAssets((current) => current.filter((asset) => !removedPaths.has(asset.path)));
       setSelectedPaths((current) => new Set([...current].filter((path) => !removedPaths.has(path))));
       if (removedPaths.has(selectedModelPath)) setSelectedModelPath('');
 
       try {
-        setRegistryCount((await listRegisteredAssets()).length);
+        setRegistryCount((await listRegisteredAssetMetadata()).length);
       } catch {
         setRegistryCount((count) => Math.max(0, count - selected.length));
       }
@@ -442,9 +491,18 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     }
   };
 
-  const downloadOne = (asset: WorkshopAsset) => {
-    const filename = asset.path.slice(asset.path.lastIndexOf('/') + 1).replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 100) || 'asset.bin';
-    triggerBlobDownload(filename, asset.bytes.slice().buffer as ArrayBuffer, asset.mime);
+  const downloadOne = async (asset: WorkshopAsset) => {
+    setBusy(true);
+    try {
+      const bytes = await loadWorkshopAssetBytes(asset, ephemeralAssets);
+      const filename = asset.path.slice(asset.path.lastIndexOf('/') + 1).replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 100) || 'asset.bin';
+      triggerBlobDownload(filename, bytes.slice().buffer as ArrayBuffer, asset.mime);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'ASSET_DOWNLOAD_FAILED';
+      setError('Download gagal: ' + message.slice(0, 160));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -492,7 +550,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
                 <button className={baseButton + ' border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'} type="button" disabled={selectedCount === 0 || busy} onClick={() => { void removeSelected(); }}>
                   <Trash2 className="h-4 w-4" /> Hapus tersimpan
                 </button>
-                <button className={baseButton + ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'} type="button" disabled={selectedCount === 0 || busy} onClick={downloadSelected}>
+                <button className={baseButton + ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'} type="button" disabled={selectedCount === 0 || busy} onClick={() => { void downloadSelected(); }}>
                   <Download className="h-4 w-4" /> Download ZIP
                 </button>
               </div>
@@ -525,9 +583,9 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
                         title={asset.path}
                       >
                         <span className="block truncate text-sm font-medium text-slate-100">{asset.path}</span>
-                        <span className="text-[11px] text-slate-500">{asset.category} · {formatBytes(asset.bytes.byteLength)}</span>
+                        <span className="text-[11px] text-slate-500">{asset.category} · {formatBytes(asset.size)}</span>
                       </button>
-                      <button className="rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Download file" type="button" onClick={() => downloadOne(asset)}>
+                      <button className="rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Download file" type="button" onClick={() => { void downloadOne(asset); }}>
                         <Download className="h-4 w-4" />
                       </button>
                     </div>
@@ -545,9 +603,12 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
               </div>
               {selectedModel ? (
                 <>
-                  <div ref={viewportRef} className="h-[300px] min-h-[240px] w-full touch-pan-y sm:h-[360px]" />
+                  <div className="relative">
+                    <div ref={viewportRef} className="h-[300px] min-h-[240px] w-full touch-pan-y sm:h-[360px]" />
+                    {assetBytesLoading && <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70 text-xs text-slate-300">Memuat aset dari penyimpanan…</div>}
+                  </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800 px-3 py-2 text-xs text-slate-400">
-                    <span>{formatBytes(selectedModel.bytes.byteLength)}</span>
+                    <span>{formatBytes(selectedModel.size)}</span>
                     <span>{meshStats.meshCount.toLocaleString('id-ID')} mesh</span>
                     <span>{meshStats.vertexCount.toLocaleString('id-ID')} vertex</span>
                     <span>{triangleCount.toLocaleString('id-ID')} tris</span>
@@ -559,6 +620,8 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
                     </button>
                   </div>
                 </>
+              ) : selectedMedia && assetBytesLoading ? (
+                <div className="flex min-h-[300px] items-center justify-center p-6 text-xs text-slate-400">Memuat media dari penyimpanan…</div>
               ) : selectedMedia && objectUrl ? (
                 <div className="flex min-h-[300px] items-center justify-center bg-slate-950 p-4">
                   {selectedMedia.category === 'Image' ? (
