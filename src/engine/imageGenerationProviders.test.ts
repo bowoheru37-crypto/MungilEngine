@@ -211,3 +211,65 @@ test('auto provider selection falls through unavailable adapters and reports all
     /NO_IMAGE_PROVIDER_SUCCEEDED/,
   );
 });
+
+
+test('session Stability API key is used for a real image request without server environment configuration', async () => {
+  let authorization = '';
+  let prompt = '';
+  const fetchMock: typeof fetch = async (_input, init) => {
+    authorization = (init?.headers as Record<string, string>).Authorization;
+    prompt = String((init?.body as FormData).get('prompt'));
+    return pngResponse();
+  };
+  const result = await generateImageWithProvider(
+    { provider: 'stability-ai', prompt: 'A hand-painted floating island game asset', seed: 8, variationSalt: 99, aspectRatio: '1:1' },
+    {},
+    fetchMock,
+    { provider: 'stability-ai', apiKey: 'session-stability-key' },
+  );
+  assert.equal(authorization, 'Bearer session-stability-key');
+  assert.equal(prompt, 'A hand-painted floating island game asset');
+  assert.equal(result.provider, 'stability-ai');
+  assert.equal(JSON.stringify(result).includes('session-stability-key'), false);
+});
+
+test('session Cloudflare token and account ID reach the selected FLUX image endpoint', async () => {
+  let calledUrl = '';
+  let authorization = '';
+  const fetchMock: typeof fetch = async (input, init) => {
+    calledUrl = String(input);
+    authorization = (init?.headers as Record<string, string>).Authorization;
+    return pngResponse();
+  };
+  const result = await generateImageWithProvider(
+    { provider: 'cloudflare-workers-ai', prompt: 'A stylized underwater game temple', seed: 13, variationSalt: 17 },
+    {},
+    fetchMock,
+    { provider: 'cloudflare-workers-ai', apiKey: 'session-cloudflare-image-key', accountId: 'account_9876' },
+  );
+  assert.match(calledUrl, /accounts\/account_9876\/ai\/run\//);
+  assert.equal(authorization, 'Bearer session-cloudflare-image-key');
+  assert.equal(result.provider, 'cloudflare-workers-ai');
+  assert.equal(JSON.stringify(result).includes('session-cloudflare-image-key'), false);
+});
+
+test('session image credentials cannot be redirected to a different provider or omit Cloudflare account ID', async () => {
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'stability-ai', prompt: 'A game icon' },
+      {},
+      fetch,
+      { provider: 'cloudflare-workers-ai', apiKey: 'session-cloudflare-key', accountId: 'account_1234' },
+    ),
+    /IMAGE_CREDENTIAL_PROVIDER_MISMATCH/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'cloudflare-workers-ai', prompt: 'A game icon' },
+      {},
+      fetch,
+      { provider: 'cloudflare-workers-ai', apiKey: 'session-cloudflare-key' },
+    ),
+    /IMAGE_ACCOUNT_ID_REQUIRED/,
+  );
+});
