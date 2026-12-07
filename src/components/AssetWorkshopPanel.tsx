@@ -478,8 +478,9 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     setBusy(true);
     try {
       const removedPaths = new Set(selected.map((asset) => asset.path));
-      const persistedIds = selected.filter((asset) => !ephemeralAssets.has(asset.path)).map((asset) => asset.id);
+      const persistedIds = selected.filter((asset) => persistedPaths.has(asset.path)).map((asset) => asset.id);
       if (persistedIds.length > 0) await deleteRegisteredAssets(persistedIds);
+      setPersistedPaths((current) => new Set([...current].filter((path) => !removedPaths.has(path))));
       setEphemeralAssets((current) => new Map([...current].filter(([path]) => !removedPaths.has(path))));
       setAssets((current) => current.filter((asset) => !removedPaths.has(asset.path)));
       setSelectedPaths((current) => new Set([...current].filter((path) => !removedPaths.has(path))));
@@ -488,7 +489,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       try {
         setRegistryCount((await listRegisteredAssetMetadata()).length);
       } catch {
-        setRegistryCount((count) => Math.max(0, count - selected.length));
+        setRegistryCount((count) => Math.max(0, count - persistedIds.length));
       }
       setNotice(selected.length + ' aset dihapus dari penyimpanan perangkat.');
     } catch (caught) {
