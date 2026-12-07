@@ -502,7 +502,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const question = validation.question;
-    const evidence = qolbuKnowledgeBase.search(question, [], 6).map((entry) => ({
+    const evidence = qolbuKnowledgeBase.search(question, [], 8).filter((entry) => Boolean(entry.sourceUrl)).slice(0, 6).map((entry) => ({
       id: entry.id,
       kind: entry.kind,
       title: entry.title,
