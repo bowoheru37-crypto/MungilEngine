@@ -185,7 +185,7 @@ Issue numbers above are the active tracker snapshot from the audit. Re-fetch Git
 - [ ] AI generation: provider routing and prompt-director foundations exist; fully automated transactional prompt-to-playable acceptance is not proven.
 
 ### IN PROGRESS
-- [ ] Master roadmap adoption and link integration into canonical documentation.
+- [x] Master roadmap created and linked from README, documentation index and live roadmap.
 - [ ] Review open PR #175 and draft #164 against current main and current acceptance gates.
 
 ### BLOCKED
