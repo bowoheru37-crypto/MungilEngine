@@ -83,10 +83,17 @@ function createMinimalIso(): Uint8Array {
   const assetsDot = makeDirectoryRecord(new Uint8Array([0]), 22, BLOCK, true);
   const assetsParent = makeDirectoryRecord(new Uint8Array([1]), 20, BLOCK, true);
   const mesh = makeDirectoryRecord(encoder.encode('SCENE.GLB;1'), 23, 4, false);
-  writeDirectory(image, 22, [assetsDot, assetsParent, mesh]);
+  const deep = makeDirectoryRecord(encoder.encode('DEEP'), 24, BLOCK, true);
+  writeDirectory(image, 22, [assetsDot, assetsParent, mesh, deep]);
+
+  const deepDot = makeDirectoryRecord(new Uint8Array([0]), 24, BLOCK, true);
+  const deepParent = makeDirectoryRecord(new Uint8Array([1]), 22, BLOCK, true);
+  const deepFile = makeDirectoryRecord(encoder.encode('DEEP.BIN;1'), 25, 3, false);
+  writeDirectory(image, 24, [deepDot, deepParent, deepFile]);
 
   image.set(encoder.encode('hello'), 21 * BLOCK);
   image.set(encoder.encode('glTF'), 23 * BLOCK);
+  image.set(encoder.encode('bin'), 25 * BLOCK);
   return image;
 }
 
@@ -103,6 +110,8 @@ test('ISO-9660 inspector reads a bounded PVD and directory tree without extracti
   assert.equal(result.report.logicalBlockSize, BLOCK);
   assert.deepEqual(result.report.entries.map((entry) => entry.path).sort(), [
     'ASSETS',
+    'ASSETS/DEEP',
+    'ASSETS/DEEP/DEEP.BIN',
     'ASSETS/SCENE.GLB',
     'README.TXT',
   ]);
@@ -174,8 +183,23 @@ test('ISO-9660 inspection enforces entry, depth, directory byte and path budgets
   const tooDeep = inspectIso9660(createMinimalIso(), { maxDepth: 1 });
   assert.equal(tooDeep.ok, true);
   if (tooDeep.ok) {
-    assert.equal(tooDeep.report.truncated, false);
+    assert.equal(tooDeep.report.truncated, true);
+    assert.ok(tooDeep.report.warnings.some((warning) => warning.startsWith('ISO_DIRECTORY_DEPTH_LIMIT:')));
     assert.ok(tooDeep.report.entries.some((entry) => entry.path === 'ASSETS'));
+  }
+
+  const directoryBytes = inspectIso9660(createMinimalIso(), { maxDirectoryBytes: 1024 });
+  assert.equal(directoryBytes.ok, true);
+  if (directoryBytes.ok) {
+    assert.equal(directoryBytes.report.truncated, true);
+    assert.ok(directoryBytes.report.warnings.some((warning) => warning.startsWith('ISO_TOTAL_DIRECTORY_BYTE_LIMIT:')));
+  }
+
+  const longPath = inspectIso9660(createMinimalIso(), { maxPathChars: 4 });
+  assert.equal(longPath.ok, true);
+  if (longPath.ok) {
+    assert.equal(longPath.report.truncated, true);
+    assert.ok(longPath.report.warnings.some((warning) => warning.startsWith('ISO_PATH_LENGTH_LIMIT:')));
   }
 
   assert.deepEqual(inspectIso9660(createMinimalIso(), { maxEntries: 0 }), {
