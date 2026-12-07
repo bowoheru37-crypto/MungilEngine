@@ -71,7 +71,7 @@
 - [x] Exact-head Web Node 22 and Node 24: 329/329 tests pass on each runtime; type-check, production build, asset-importer tests, repository security scan and static analysis passed on candidate code SHA `f5761de72c3a609ba0fcaa9981bb93c8cc99c4b4`.
 - [x] Exact-head Android JVM tests, debug APK, optimized release APK, R8 mapping and GLES3 instrumentation API 36 passed (workflow run `47820719940`).
 - [x] Exact-head CodeQL C++, Java/Kotlin, JavaScript/TypeScript and Actions passed; no analyzer job reported a failed result (workflow run `47820719611`).
-- [x] Exact-head Dependency Review passed (workflow run `47819413101`).
+- [x] Exact-head Dependency Review passed (workflow run `47820719611`).
 - [ ] Physical low-end Android metrics and telemetry-overhead comparison remain unverified.
 - [ ] Verify clean frozen dependency installation and full audit after lockfile repair; the current Bun lockfile remains inconsistent with `package.json`.
 - [ ] Verify physical low-end Android metrics and diagnostics overhead.
@@ -99,4 +99,4 @@
 
 ## Exit criteria
 
-The scoped Vercel proxy-IP fix, unit/HTTP regressions, documentation, full Web Node 22/24 suite, Android JVM/release/GLES3 instrumentation, all four CodeQL analyzers and Dependency Review passed on candidate code SHA `67f3f066102688ef620db1e2350d5b000ce71edc`. The Vercel preview checks still report deployment quota limits, and no live/production project or active WAF configuration was verified. Browser user authentication, shared distributed quota/spend caps, Base44 live authorization, reproducible dependency lockfile, production smoke test and physical-device performance remain open. Release remains **HOLD**.
+The scoped Vercel proxy-IP fix, unit/HTTP regressions, documentation, full Web Node 22/24 suite, Android JVM/release/GLES3 instrumentation, all four CodeQL analyzers and Dependency Review passed on source candidate SHA `f5761de72c3a609ba0fcaa9981bb93c8cc99c4b4`. A documentation-only update advanced the PR head to `9d0ae97f385105e17955af008015bd43b1fe5fc7`; on that latest head, Node 22/24, Android JVM/build, Dependency Review and CodeQL C++/Actions/JavaScript-TypeScript have passed again, while Android GLES3 instrumentation and CodeQL Java/Kotlin remain in progress at the last check. The Vercel preview checks still report deployment quota limits, and no live/production project or active WAF configuration was verified. Browser user authentication, shared distributed quota/spend caps, Base44 live authorization, reproducible dependency lockfile, production smoke test and physical-device performance remain open. Release remains **HOLD**.
