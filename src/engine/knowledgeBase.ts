@@ -416,7 +416,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     id: 'qolbu-engine-fusion',
     kind: 'fact',
     title: 'Eight-engine pattern fusion',
-    content: 'The inspected fusion matrix lists RPG Maker, M.U.G.E.N, Ren\\'Py, LÖVE2D, Cocos, Godot, Unity and Unreal. It documents adopted design patterns and local modules, not binary compatibility or source-code integration with those engines.',
+    content: 'The inspected fusion matrix lists RPG Maker, M.U.G.E.N, the visual-novel engine, LÖVE2D, Cocos, Godot, Unity and Unreal. It documents adopted design patterns and local modules, not binary compatibility or source-code integration with those engines.',
     tags: ['engine', 'fusion', 'rpg', 'maker', 'mugen', 'renpy', 'love2d', 'cocos', 'godot', 'unity', 'unreal'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/engineFusion.ts',
   },
