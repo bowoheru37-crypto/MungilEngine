@@ -46,6 +46,14 @@ Example node map (replace IDs with IDs from your own exported workflow):
 
 The mapped positive/negative prompt nodes must expose a `text` input. The optional `checkpoint` node must expose `ckpt_name` when a model override is requested. The sampler node must expose `seed`, `steps`, `cfg`, `sampler_name`, `scheduler`, and `denoise`. The latent node must expose `width` and `height`. The adapter submits to `/prompt`, polls `/history/{prompt_id}`, and retrieves the generated image through `/view`. This follows ComfyUI's official server routes and API examples.
 
+## Studio per-session API key input
+
+Generator Studio exposes an optional session-only API key field when Stability AI or Cloudflare Workers AI is selected. The key is sent in request headers to the Mungil backend and injected only into the matching provider adapter for that one image-generation request. Cloudflare also requires an account ID. Switching image providers clears the entered key/account ID.
+
+The generated image is the connection test: success requires the upstream request to return valid image bytes, a supported image MIME type, a valid image signature and bounded dimensions. The Studio reports the actual provider/model and applied/ignored parameters. This is stronger than merely checking whether a key string is present.
+
+Per-session credentials are not written to localStorage, project records, API responses or server environment. Use HTTPS for deployed environments and avoid logging custom request headers at reverse proxies. Local Stable Diffusion/Forge and ComfyUI still require their endpoint/workflow configuration on the server; their endpoint URLs are never accepted from browser input. Do not send an image-provider key while Auto or Local Fast Forge is selected.
+
 ## Parameter contract
 
 The canonical request fields sent by Generator Studio are:
