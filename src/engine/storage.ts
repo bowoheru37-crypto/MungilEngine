@@ -73,14 +73,6 @@ export class Mpak7BinaryAssetCache {
 
   static encodePacket(kind: Mpak7AssetKind, width: number, height: number, payload: Uint8Array): Uint8Array {
     const headerLen = 16;
-    const out = new Uint8Array(headerLen + payload.byteLength);
-    // Magic M P A K 7 0
-    out[0] = 0x4d;
-    out[1] = 0x50;
-    out[2] = 0x41;
-    out[3] = 0x4b;
-    out[4] = 0x37;
-    out[5] = 0x00;
     const kindCode: Record<Mpak7AssetKind, number> = {
       texture: 1,
       ui_button: 2,
@@ -89,12 +81,30 @@ export class Mpak7BinaryAssetCache {
       audio_pcm: 5,
       blueprint: 6,
     };
-    out[6] = kindCode[kind] ?? 1;
+    if (!Object.prototype.hasOwnProperty.call(kindCode, kind)) {
+      throw new TypeError('Unsupported MPAK7 asset kind.');
+    }
+    if (!(payload instanceof Uint8Array) || payload.byteLength > 0xffffffff - headerLen) {
+      throw new RangeError('MPAK7 payload must be a Uint8Array within the format length limit.');
+    }
+    if (!Number.isFinite(width) || !Number.isFinite(height)) {
+      throw new RangeError('MPAK7 dimensions must be finite numbers.');
+    }
+
+    const out = new Uint8Array(headerLen + payload.byteLength);
+    // Magic M P A K 7 0
+    out[0] = 0x4d;
+    out[1] = 0x50;
+    out[2] = 0x41;
+    out[3] = 0x4b;
+    out[4] = 0x37;
+    out[5] = 0x00;
+    out[6] = kindCode[kind];
     out[7] = 1; // format version
     const view = new DataView(out.buffer);
-    view.setUint16(8, Math.max(0, Math.min(65535, width)), true);
-    view.setUint16(10, Math.max(0, Math.min(65535, height)), true);
-    view.setUint32(12, payload.byteLength >>> 0, true);
+    view.setUint16(8, Math.max(0, Math.min(65535, Math.trunc(width))), true);
+    view.setUint16(10, Math.max(0, Math.min(65535, Math.trunc(height))), true);
+    view.setUint32(12, payload.byteLength, true);
     out.set(payload, headerLen);
     return out;
   }
