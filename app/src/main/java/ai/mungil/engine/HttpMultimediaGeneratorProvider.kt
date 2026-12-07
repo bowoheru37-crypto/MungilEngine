@@ -144,11 +144,13 @@ class HttpMultimediaGeneratorProvider(
         val mpak7Key = o["mpak7Key"]?.jsonPrimitive?.content
         val ignored = o["ignoredParameters"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
         val applied = o["appliedParameters"]?.jsonObject?.keys?.joinToString(", ").orEmpty()
+        val finishReason = o["finishReason"]?.jsonPrimitive?.content
         val diagnostics = buildString {
             append("Provider: ").append(provider).append(" / ").append(model)
             append(" · seed ").append(seed).append(" · variation ").append(salt)
             if (applied.isNotBlank()) append(" · applied: ").append(applied)
             if (ignored.isNotEmpty()) append(" · unsupported: ").append(ignored.joinToString(", "))
+            if (!finishReason.isNullOrBlank()) append(" · finish: ").append(finishReason)
             if (!mpak7Key.isNullOrBlank()) append(" · MPAK7: ").append(mpak7Key)
         }
         return GenerationState.Completed(id, dataUrl, mime, diagnostics)
