@@ -11,7 +11,7 @@ import { generateStructuredPrompt } from './src/engine/aiPromptRouter.js';
 import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.js';
 import { handleMetaMcpMessage } from './src/engine/metaMcp.js';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.js';
-import { createSeededAgentKnowledgeBase } from './src/engine/knowledgeBase.js';
+import { dispatchMcpToolCall } from './src/engine/mcpRouter.js';
 import type { ForgedImageAsset } from './src/engine/imageForge.js';
 import {
   isMcpOriginAllowed,
@@ -70,7 +70,6 @@ interface GenerationJobRecord {
 }
 
 const generationStore = new Map<string, GenerationJobRecord>();
-const qolbuKnowledgeBase = createSeededAgentKnowledgeBase();
 
 function createInFlightMiddleware(maxInFlight: number): RequestHandler {
   const gate = createInFlightGate(maxInFlight);
@@ -502,14 +501,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const question = validation.question;
-    const evidence = qolbuKnowledgeBase.search(question, [], 8).filter((entry) => Boolean(entry.sourceUrl)).slice(0, 6).map((entry) => ({
-      id: entry.id,
-      kind: entry.kind,
-      title: entry.title,
-      content: entry.content,
-      sourceUrl: entry.sourceUrl,
-      confidence: entry.confidence,
-    }));
+    const knowledgeResult = dispatchMcpToolCall('mungil.explain_engine', { topic: question }) as {
+      entries?: Array<{ id: string; kind: string; title: string; content: string; sourceUrl?: string; confidence: number }>;
+    };
+    const evidence = Array.isArray(knowledgeResult.entries)
+      ? knowledgeResult.entries.filter((entry) => Boolean(entry.sourceUrl)).slice(0, 6)
+      : [];
     const evidenceContext = evidence.length
       ? evidence.map((entry) => `[${entry.id}] ${entry.title}: ${entry.content} Source: ${entry.sourceUrl ?? 'repository knowledge'}`).join('\n')
       : 'No matching curated repository knowledge was found. State uncertainty and do not invent implementation details.';
