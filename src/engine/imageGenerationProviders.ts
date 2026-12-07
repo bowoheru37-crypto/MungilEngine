@@ -53,6 +53,7 @@ export interface ImageProviderEnvironment {
 }
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const responseTimeouts = new WeakMap<Response, ReturnType<typeof setTimeout>>();
 const DEFAULT_TIMEOUT_MS = 90_000;
 const UINT32_MAX = 0xffff_ffff;
 
@@ -87,6 +88,9 @@ function safeBaseUrl(value: string | undefined, label: string): URL {
   return url;
 }
 async function readBoundedBytes(response: Response, limit: number): Promise<Uint8Array> {
+  const timeout = responseTimeouts.get(response);
+  responseTimeouts.delete(response);
+  try {
   const declared = Number(response.headers.get('content-length') || 0);
   if (declared > limit) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
   if (!response.body) {
@@ -113,6 +117,7 @@ async function readBoundedBytes(response: Response, limit: number): Promise<Uint
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
+  } finally { if (timeout) clearTimeout(timeout); }
 }
 async function readBoundedText(response: Response, limit: number): Promise<string> {
   const bytes = await readBoundedBytes(response, limit);
@@ -126,12 +131,18 @@ function boundedDataUrl(bytes: Uint8Array, mime: string): string {
 async function fetchWithTimeout(fetchImpl: typeof fetch, input: string | URL, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try { return await fetchImpl(input, { ...init, signal: controller.signal }); }
-  finally { clearTimeout(timer); }
+  try {
+    const response = await fetchImpl(input, { ...init, signal: controller.signal });
+    responseTimeouts.set(response, timer);
+    return response;
+  } catch (error) {
+    clearTimeout(timer);
+    throw error;
+  }
 }
 async function readImageResponse(response: Response, provider: ImageGenerationResult['provider'], model: string, seed: number, salt: number, width: number, height: number, appliedParameters: ImageGenerationResult['appliedParameters'], ignoredParameters: string[]): Promise<ImageGenerationResult> {
   if (!response.ok) {
-    const message = (await response.text()).slice(0, 500);
+    const message = (await readBoundedText(response, 2_048)).slice(0, 500);
     throw new Error(provider.toUpperCase().replace(/-/g, '_') + '_HTTP_' + response.status + ':' + message);
   }
   const mime = (response.headers.get('content-type') || 'image/png').split(';')[0]!.trim().toLowerCase();
@@ -229,7 +240,7 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
   while (Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 750));
     const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, 12_000);
-    if (!response.ok) continue;
+    if (!response.ok) { await readBoundedText(response, 1_024).catch(() => ''); continue; }
     const payload = JSON.parse(await readBoundedText(response, 2 * 1024 * 1024)) as Record<string, unknown>;
     const job = payload[promptId] as Record<string, unknown> | undefined;
     if (!job) continue;
@@ -261,11 +272,11 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   const url = 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(account) + '/ai/run/' + model.split('/').map(encodeURIComponent).join('/');
   const response = await fetchWithTimeout(fetchImpl, url, {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'image/png' },
-    body: JSON.stringify({ prompt: input.prompt, width: input.width, height: input.height, steps: input.steps, guidance: input.guidanceScale, seed: input.seed }),
+    body: JSON.stringify({ prompt: input.prompt, width: Math.min(input.width, 1920), height: Math.min(input.height, 1920), steps: Math.min(input.steps, 50), guidance: input.guidanceScale, seed: input.seed }),
   });
   if (!response.ok) throw new Error('CLOUDFLARE_IMAGE_HTTP_' + response.status + ':' + (await readBoundedText(response, 2_048)).slice(0, 500));
   const mime = (response.headers.get('content-type') || '').toLowerCase();
-  if (mime.startsWith('image/')) return readImageResponse(response, 'cloudflare-workers-ai', model, input.seed, input.salt, input.width, input.height, { seed: input.seed, width: input.width, height: input.height, steps: input.steps, guidanceScale: input.guidanceScale }, ['negativePrompt', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'stylePreset']);
+  if (mime.startsWith('image/')) return readImageResponse(response, 'cloudflare-workers-ai', model, input.seed, input.salt, input.width, input.height, { seed: input.seed, width: Math.min(input.width, 1920), height: Math.min(input.height, 1920), steps: Math.min(input.steps, 50), guidanceScale: input.guidanceScale }, ['negativePrompt', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'stylePreset']);
   const json = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as { result?: { image?: string }; image?: string };
   const encoded = json.result?.image || json.image;
   if (typeof encoded !== 'string') throw new Error('CLOUDFLARE_IMAGE_RESPONSE_INVALID');
