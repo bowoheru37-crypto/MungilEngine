@@ -15,7 +15,8 @@ import { allocateVariationSalt } from './src/engine/generators.js';
 import { generateImageWithProvider, type ImageProviderId } from './src/engine/imageGenerationProviders.js';
 import { dispatchMcpToolCall } from './src/engine/mcpRouter.js';
 import type { ForgedImageAsset } from './src/engine/imageForge.js';
-import type { ArtStyle, BehavioralStyle, CameraPerspective, GenerationContext, SkillMovement } from './src/engine/types.js';
+import { sanitizeGenerationContext } from './src/engine/generationContext.js';
+import type { GenerationContext } from './src/engine/types.js';
 import {
   isMcpOriginAllowed,
   McpSessionStore,
@@ -59,30 +60,6 @@ import {
 const rawPort = Number(process.env.PORT || 3000);
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
-
-const CAMERA_PERSPECTIVES = ['side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person', 'portrait_bust', 'orthographic_2_5d'] as const satisfies readonly CameraPerspective[];
-const ART_STYLES = ['pixel_art', 'retro_8bit', 'anime_cel', 'clay_pastel', 'cyberpunk_neon', 'dark_gothic', 'flat_vector', 'watercolor_hand', 'isometric_tactical', 'lowpoly_3d', 'semi_realistic_pbr', 'retro_raycast'] as const satisfies readonly ArtStyle[];
-const SKILL_MOVEMENTS = ['idle_guard', 'dash_slash', 'aerial_leap', 'arcane_cast', 'stealth_roll', 'heavy_slam', 'ranged_volley'] as const satisfies readonly SkillMovement[];
-const BEHAVIORAL_STYLES = ['heroic_guardian', 'agile_trickster', 'stoic_tank', 'tactical_support', 'feral_hunter', 'mystic_sage'] as const satisfies readonly BehavioralStyle[];
-
-function boundedEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  const candidate = typeof value === 'string' ? value.trim() : '';
-  return (allowed as readonly string[]).includes(candidate) ? candidate as T : fallback;
-}
-
-function sanitizeGenerationContext(value: unknown): GenerationContext {
-  const source = isPlainJsonObject(value) ? value : {};
-  return {
-    CameraPerspective: boundedEnum(source.CameraPerspective, CAMERA_PERSPECTIVES, 'side_scrolling'),
-    ArtStyle: boundedEnum(source.ArtStyle, ART_STYLES, 'pixel_art'),
-    SkillMovement: boundedEnum(source.SkillMovement, SKILL_MOVEMENTS, 'dash_slash'),
-    BehavioralStyle: boundedEnum(source.BehavioralStyle, BEHAVIORAL_STYLES, 'heroic_guardian'),
-    DressStyle: boundedString(source.DressStyle, 'traveler_cloak', 120),
-    HairStyle: boundedString(source.HairStyle, 'windswept_short', 120),
-    DimensionMode: boundedEnum(source.DimensionMode, ['2D', '2.5D', '3D'] as const, '2.5D'),
-    ColorMood: boundedString(source.ColorMood, 'cinematic readable contrast', 120),
-  };
-}
 
 interface GenerationJobRecord {
   id: string;
