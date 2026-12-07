@@ -22,6 +22,9 @@ class HttpMultimediaGeneratorProvider(
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
     override suspend fun submit(request: MediaGenerationRequest): GenerationState = withContext(Dispatchers.IO) {
+        if (request.kind == MediaKind.IMAGE) require(request.mode == GenerationMode.TEXT_TO_MEDIA) {
+            "Image-to-image/reference editing is not enabled by the current image endpoint."
+        }
         val payload = buildRequestPayload(request)
         val encoded = payload.toString()
         require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_REQUEST_BYTES) {
