@@ -224,8 +224,11 @@ export function cacheExternalGeneratedImage(input: {
   if (!bytes.byteLength || bytes.byteLength > 12 * 1024 * 1024) {
     throw new Error('External image exceeds the MPAK7 image cache limit.');
   }
-  const width = Math.max(1, Math.min(4096, Math.floor(input.width)));
-  const height = Math.max(1, Math.min(4096, Math.floor(input.height)));
+  const width = Math.floor(input.width);
+  const height = Math.floor(input.height);
+  if (width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 67_108_864) {
+    throw new Error('External image dimensions exceed the MPAK7 cache limit.');
+  }
   const key = `forge/ai_${computeChecksum([input.provider, input.model, input.seed, input.variationSalt, input.dataUrl].join(':')).slice(0, 16)}.mpak7`;
   assetManager.putBinaryAsset(key, 'texture', new Uint8Array(bytes), width, height);
   return key;
