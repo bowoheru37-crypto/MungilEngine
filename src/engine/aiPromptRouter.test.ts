@@ -60,6 +60,7 @@ test('router uses Cloudflare only when both account ID and token are configured'
     fetchMock,
   );
   assert.equal(result?.provider, 'cloudflare-workers-ai');
+  assert.equal(result?.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
   assert.match(calledUrl, /accounts\/cf-account\/ai\/v1\/chat\/completions/);
 });
 
