@@ -11,11 +11,12 @@
     --text-muted: #475569;
     --accent-amber: #d97706;
     --accent-cyan: #0891b2;
-    color-scheme: light dark;
+    color-scheme: light;
   }
 
   :root.dark,
   .dark {
+    color-scheme: dark;
     --bg-canvas: #080c14;
     --bg-surface: #0f1623;
     --bg-elevated: #161f31;
@@ -85,6 +86,30 @@
 
 [data-sunlight="true"] canvas {
   filter: contrast(1.08) brightness(1.06);
+}
+
+
+/* System-aware light theme: keep existing feature panels readable without changing their behavior. */
+:root[data-theme="light"] [class*="bg-slate-9"],
+:root[data-theme="light"] [class*="bg-slate-8"],
+:root[data-theme="light"] [class*="bg-gray-9"],
+:root[data-theme="light"] [class*="bg-[#0"],
+:root[data-theme="light"] [class*="bg-[#1"] {
+  background-color: #ffffff !important;
+}
+:root[data-theme="light"] [class~="text-slate-100"],
+:root[data-theme="light"] [class~="text-slate-200"],
+:root[data-theme="light"] [class~="text-slate-300"] {
+  color: #0f172a !important;
+}
+:root[data-theme="light"] [class~="text-slate-400"],
+:root[data-theme="light"] [class~="text-slate-500"] {
+  color: #475569 !important;
+}
+:root[data-theme="light"] [class*="border-slate-7"],
+:root[data-theme="light"] [class*="border-slate-8"],
+:root[data-theme="light"] [class*="border-slate-9"] {
+  border-color: #cbd5e1 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
