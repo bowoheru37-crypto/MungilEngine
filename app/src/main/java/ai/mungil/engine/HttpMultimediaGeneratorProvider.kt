@@ -159,7 +159,7 @@ class HttpMultimediaGeneratorProvider(
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
             connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
+            connection.readTimeout = if (path == "/api/images/generate") IMAGE_READ_TIMEOUT_MS else READ_TIMEOUT_MS
             connection.setRequestProperty("Accept", "application/json")
             if (bearerToken.isNotBlank()) {
                 require(bearerToken.length <= MAX_TOKEN_CHARS &&
@@ -265,6 +265,7 @@ class HttpMultimediaGeneratorProvider(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 12_000
         private const val READ_TIMEOUT_MS = 25_000
+        private const val IMAGE_READ_TIMEOUT_MS = 120_000
         private const val MAX_PROMPT_CHARS = 8_192
         private const val MAX_REFERENCE_URIS = 8
         private const val MAX_REQUEST_BYTES = 128 * 1_024
