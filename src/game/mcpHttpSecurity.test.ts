@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isMcpOriginAllowed } from '../engine/mcpHttpSecurity';
+import {
+  isMcpOriginAllowed,
+  MCP_LATEST_PROTOCOL_VERSION,
+  MCP_SUPPORTED_PROTOCOL_VERSIONS,
+  negotiateMcpProtocolVersion,
+  validateMcpProtocolHeader,
+} from '../engine/mcpHttpSecurity';
 
 test('MCP Origin policy allows requests without a browser Origin header', () => {
   assert.equal(isMcpOriginAllowed(undefined, undefined), true);
@@ -36,4 +42,21 @@ test('MCP Origin policy ignores malformed allow-list entries', () => {
     isMcpOriginAllowed('https://studio.example.com', 'not-a-url, https://studio.example.com/path'),
     false
   );
+});
+
+
+test('MCP legacy negotiation does not advertise the 2026 stateless protocol', () => {
+  assert.equal(MCP_LATEST_PROTOCOL_VERSION, '2025-11-25');
+  assert.deepEqual(MCP_SUPPORTED_PROTOCOL_VERSIONS, ['2024-11-05', '2025-03-26', '2025-11-25']);
+  assert.deepEqual(negotiateMcpProtocolVersion(undefined), { ok: true, version: '2024-11-05' });
+  assert.deepEqual(negotiateMcpProtocolVersion('2026-07-28'), {
+    ok: false,
+    reason: 'MCP 2026-07-28 uses server/discover and is not supported by the legacy initialize endpoint.',
+  });
+  assert.equal(validateMcpProtocolHeader('2026-07-28').ok, false);
+  assert.deepEqual(validateMcpProtocolHeader('2025-11-25'), { ok: true, version: '2025-11-25' });
+});
+
+test('unknown valid MCP revisions propose the latest implemented legacy version', () => {
+  assert.deepEqual(negotiateMcpProtocolVersion('2099-01-01'), { ok: true, version: '2025-11-25' });
 });
