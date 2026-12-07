@@ -127,7 +127,9 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       ? env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim()
       : env[keyMap[override.provider]]?.trim();
     const requestedModel = override.model?.trim();
-    const configuredModel = env[modelMap[override.provider]]?.trim() || DEFAULT_MODEL_IDS[override.provider];
+    const configuredModel = override.provider === 'meta-model-api'
+      ? env.META_TEXT_MODEL?.trim() || env.MUSE_WONDER_MODEL?.trim() || DEFAULT_MODEL_IDS['meta-model-api']
+      : env[modelMap[override.provider]]?.trim() || DEFAULT_MODEL_IDS[override.provider];
     if (requestedModel && !sessionKey && serverKey
       && requestedModel !== configuredModel
       && !SAFE_SERVER_MODEL_OVERRIDES[override.provider].includes(requestedModel)) {
@@ -145,7 +147,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
   const metaKeyCandidate = env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim();
   const metaKey = metaKeyCandidate && metaKeyCandidate.length > 8 && metaKeyCandidate.length <= 512 ? metaKeyCandidate : undefined;
   if (metaKey) {
-    const metaModel = env.META_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['meta-model-api'];
+    const metaModel = env.META_TEXT_MODEL?.trim() || env.MUSE_WONDER_MODEL?.trim() || DEFAULT_MODEL_IDS['meta-model-api'];
     attempts.push({
       provider: 'meta-model-api',
       model: metaModel,
