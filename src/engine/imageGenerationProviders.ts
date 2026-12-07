@@ -69,7 +69,7 @@ function normalizeSeed(value: unknown): number {
 }
 export function deriveImageVariationSeed(baseSeed: number, variationSalt: number): number {
   const digest = createHash('sha256').update(String(baseSeed >>> 0)).update(':').update(String(variationSalt >>> 0)).digest();
-  return digest.readUInt32BE(0) >>> 0;
+  return (digest.readUInt32BE(0) >>> 0) || 1;
 }
 function isPublicHttpsImageEndpoint(value: string | undefined): boolean {
   if (!value) return false;
