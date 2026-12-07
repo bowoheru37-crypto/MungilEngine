@@ -239,3 +239,21 @@ test('synthesized GenerationContext prompt carries every context parameter and t
     assert.ok(synthesized.includes(expected), `Expected synthesized prompt to include ${expected}`);
   }
 });
+
+
+test('pixel sprite rasterizer consumes canonical camera, lighting, brush and salt context', () => {
+  const options = {
+    cameraAngle: 'eye_level_hero' as const,
+    lightingBias: 'golden_rim_chiaroscuro' as const,
+    brushTechnique: 'crisp_pixel_dither' as const,
+    stylisticSalt: 17,
+  };
+  const first = renderPixelSpriteFromPrompt(90210, 'lantern guardian', 'pixel', options);
+  const repeat = renderPixelSpriteFromPrompt(90210, 'lantern guardian', 'pixel', options);
+  const changed = renderPixelSpriteFromPrompt(90210, 'lantern guardian', 'pixel', {
+    ...options,
+    cameraAngle: 'low_angle_dramatic',
+  });
+  assert.deepEqual(first.rgba, repeat.rgba);
+  assert.notDeepEqual(first.rgba, changed.rgba);
+});
