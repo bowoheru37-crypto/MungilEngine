@@ -1,5 +1,5 @@
 import type { ClientRateLimitInfo, Store } from 'express-rate-limit';
-import { SlidingWindowRateLimiter } from './serverSafety';
+import { SlidingWindowRateLimiter } from './serverSafety.js';
 
 export interface BoundedSlidingWindowRateLimitStoreOptions {
   windowMs: number;

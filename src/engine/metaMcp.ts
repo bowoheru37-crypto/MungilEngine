@@ -4,14 +4,14 @@ import {
   PROMPT_DIRECTOR_SYSTEM_PROMPT,
   extractMetaResponseText,
   validatePromptDirectorPackage,
-} from './promptDirector';
+} from './promptDirector.js';
 import {
   boundedString,
   isPlainJsonObject,
   BoundedConcurrencyGuard,
   MAX_AI_CONCURRENCY,
-} from './serverSafety';
-import { negotiateMcpProtocolVersion } from './mcpHttpSecurity';
+} from './serverSafety.js';
+import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.js';
 
 const concurrency = new BoundedConcurrencyGuard(Math.min(2, MAX_AI_CONCURRENCY));
 const MAX_OUTPUT_BYTES = 256 * 1024;

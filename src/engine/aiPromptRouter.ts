@@ -3,7 +3,7 @@ import {
   PROMPT_DIRECTOR_MODEL,
   PROMPT_DIRECTOR_SYSTEM_PROMPT,
   extractMetaResponseText,
-} from './promptDirector';
+} from './promptDirector.js';
 
 export interface StructuredPromptResult {
   provider: string;
