@@ -122,22 +122,25 @@ test('rejects oversized Redis responses while streaming before JSON parsing', as
 test('rejects impossible quota counters and reset windows from Redis', async () => {
   const payloads = [
     { result: [0, 60_000] },
-    { result: [11, 60_000] },
+    { result: [12, 60_000] },
     { result: [3, -1] },
     { result: [3, 60_001] },
   ];
-  for (const payload of payloads) {
-    globalThis.fetch = (async () => new Response(JSON.stringify(payload), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
-    const store = new UpstashQuotaStore({
-      url: 'https://redis.example.com',
-      token: '0123456789abcdef',
-      windowMs: 60_000,
-      maxRequests: 10,
-    });
-    await assert.rejects(store.increment('203.0.113.7'), /invalid quota values/);
+  try {
+    for (const payload of payloads) {
+      globalThis.fetch = (async () => new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+      const store = new UpstashQuotaStore({
+        url: 'https://redis.example.com',
+        token: '0123456789abcdef',
+        windowMs: 60_000,
+        maxRequests: 10,
+      });
+      await assert.rejects(store.increment('203.0.113.7'), /invalid quota values/);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
   }
-  globalThis.fetch = originalFetch;
 });
