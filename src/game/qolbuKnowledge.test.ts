@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CONSOLIDATED_ARCHIVE_KNOWLEDGE, createSeededAgentKnowledgeBase } from '../engine/knowledgeBase.js';
 import { QOLBU_LEARNING_LEVELS } from '../engine/qolbuCore.js';
 import { dispatchMcpToolCall } from '../engine/mcpRouter.js';
+import { ENGINE_FUSION_MATRIX } from '../engine/engineFusion.js';
 
 test('Qolbu knowledge corpus covers all twelve declared architecture layers', () => {
   const ids = new Set(CONSOLIDATED_ARCHIVE_KNOWLEDGE.map((entry) => entry.id));
@@ -51,4 +52,9 @@ test('existing MCP explain tool returns bounded source provenance for Qolbu topi
   assert.ok(result.entries.some((entry) => entry.id === 'qolbu-l1-mpak7'));
   assert.ok(result.entries.every((entry) => !entry.sourceUrl || entry.sourceUrl.startsWith('https://github.com/')));
   assert.ok(result.entries.length <= 8);
+});
+
+test('Qolbu describes the actual eight-engine fusion matrix without inflating its count', () => {
+  assert.equal(ENGINE_FUSION_MATRIX.length, 8);
+  assert.ok(ENGINE_FUSION_MATRIX.every((engine) => engine.id && engine.adoptedPattern && engine.runtimeModule));
 });
