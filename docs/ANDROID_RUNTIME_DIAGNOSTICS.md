@@ -22,8 +22,8 @@ Collect evidence that can guide subsequent optimization of MungilEngine on low-m
 | Thermal and power | Thermal status, battery percent/charging and power-save mode | Thermal status is UNAVAILABLE below API 29 |
 | Connectivity | Coarse transport only (WIFI/CELLULAR/ETHERNET/BLUETOOTH/OFFLINE/OTHER) | No SSID, BSSID, IP address, endpoint, payload or request content |
 | Storage / graphics capability | Free internal app-data storage and device-reported GLES version | GLES version is advertised device configuration, not proof of the renderer context actually selected |
-| Operations | Count, elapsed average/max and failures for level start, blueprint launch, save, load and save import | The generic measurement API supports later AI/audio/compiler/network/asset instrumentation; those are not all wired yet |
-| Runtime events | App lifecycle, Android memory trim, low-memory transition, thermal change, sample/persistence failure and operation exception category | A ring of the newest 128 events, no exception messages or stack traces |
+| Operations | Count, elapsed average/max and failures for level start, blueprint launch, save, load, save import, gameplay update batches and world-event dispatch | The generic measurement API supports later AI/audio/compiler/network/asset instrumentation; those are not all wired yet |
+| Runtime events | App lifecycle, level/blueprint start and level clear, pause/resume, Android memory trim, low-memory transition, thermal change, sample/persistence failure and operation exception category | A ring of the newest 128 events, no exception messages or stack traces |
 
 ## Low-overhead design
 
