@@ -3,11 +3,11 @@
  * Zero-external-API 32x32 RGBA character sprite generator diversified by seed, prompt, ArtStyleId & pose.
  */
 
-import { getStyleSpec } from './artStyles.js';
-import { computeChecksum } from './bytecode.js';
-import type { HarmonicTriad, SilhouetteCraftSpec } from './conceptDiversifier.js';
-import { parseHexRgba } from './runtime/core.js';
-import type { ArtStyleId, BrushTechniquePreset, CameraAnglePreset, CharacterAnimState, LightingBiasPreset } from './types.js';
+import { getStyleSpec } from './artStyles.ts';
+import { computeChecksum } from './bytecode.ts';
+import type { HarmonicTriad, SilhouetteCraftSpec } from './conceptDiversifier.ts';
+import { parseHexRgba } from './runtime/core.ts';
+import type { ArtStyleId, BrushTechniquePreset, CameraAnglePreset, CharacterAnimState, LightingBiasPreset } from './types.ts';
 
 export interface RenderedPixelSprite {
   width: number;
