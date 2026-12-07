@@ -63,10 +63,12 @@ Adapters report `appliedParameters` and `ignoredParameters`. A parameter is not 
 
 Cloudflare FLUX.2 uses `multipart/form-data`, not JSON. FLUX.2 Dev accepts prompt, seed, width, height, guidance, and steps; FLUX.2 Klein 4B/9B accept prompt, seed, width, height, and guidance with a fixed four-step process. The adapter sends only the parameters supported by the selected model.
 
+Stability Stable Image Core uses multipart form data and produces a 1.5-megapixel image. It accepts aspect ratio, negative prompt, seed, style preset, and output format; it does not accept an arbitrary width/height, sampler, CFG, or step count. The adapter clamps its derived seed to the documented non-zero range, parses actual output dimensions, and records the provider-returned `seed` and `finish-reason` response headers.
+
 | Parameter | Stable Diffusion WebUI / Forge | ComfyUI | Cloudflare FLUX.2 dev | Stability Core |
 |---|---:|---:|---:|---:|
 | Prompt | Yes | Yes | Yes | Yes |
-| Negative prompt | Yes | Yes | No | Yes |
+| Negative prompt | Yes | Yes (mapped node) | No | Yes |
 | Seed | Yes | Yes | Yes | Yes |
 | Width / height | Yes | Yes | Yes | Via aspect ratio |
 | Steps | Yes | Yes | Yes | Not exposed by Core |
