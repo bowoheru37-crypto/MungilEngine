@@ -61,7 +61,8 @@ export function getMetaApiKey(): string | null {
  */
 export async function callMetaMuse(
   prompt: string,
-  options: { timeoutMs?: number; maxOutputChars?: number } = {}
+  options: { timeoutMs?: number; maxOutputChars?: number } = {},
+  fetchImpl: typeof fetch = fetch,
 ): Promise<MetaGenerationResult | null> {
   const apiKey = getMetaApiKey();
   if (!apiKey) return null;
@@ -84,7 +85,7 @@ export async function callMetaMuse(
       stream: false,
     };
 
-    const resp = await fetch(META_API_URL, {
+    const resp = await fetchImpl(META_API_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
