@@ -7,6 +7,11 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class RuntimeDiagnosticsTest {
     @Before
@@ -59,6 +64,9 @@ class RuntimeDiagnosticsTest {
         }
         assertTrue(thrown === failure)
         assertEquals(1L, RuntimeDiagnostics.snapshot().operations.last().failures)
+        val failureEvent = RuntimeDiagnostics.snapshot().events.single { it.code == RuntimeEventCode.OPERATION_FAILED }
+        assertEquals("IllegalStateException", failureEvent.detail)
+        assertEquals(RuntimeOperation.LOAD_SLOT.ordinal.toLong(), failureEvent.value)
     }
 
     @Test
@@ -110,10 +118,22 @@ class RuntimeDiagnosticsTest {
         RuntimeDiagnostics.recordEvent(RuntimeEventCode.APP_STARTED, elapsedMs = 10L)
         RuntimeDiagnostics.recordOperation(RuntimeOperation.AI_REQUEST, 5_000_000L, false)
         val json = RuntimeDiagnostics.exportJson()
-        assertTrue(json.startsWith("{\"schemaVersion\":1"))
-        assertTrue(json.contains("\"storage\":\"local-only\""))
-        assertTrue(json.contains("\"APP_STARTED\""))
+        val root = Json.parseToJsonElement(json).jsonObject
+        assertEquals(1, root["schemaVersion"]!!.jsonPrimitive.int)
+        assertEquals("local-only", root["storage"]!!.jsonPrimitive.content)
+        assertEquals("APP_STARTED", root["events"]!!.jsonArray.last().jsonObject["code"]!!.jsonPrimitive.content)
         assertFalse(json.contains("authorization"))
         assertTrue(json.endsWith("}"))
+    }
+
+    @Test
+    fun concurrentFrameCallbacksKeepExactCounts() {
+        val workers = List(4) {
+            Thread {
+                repeat(5_000) { RuntimeDiagnostics.recordFrame(12_000_000L) }
+            }.apply { start() }
+        }
+        workers.forEach { it.join() }
+        assertEquals(20_000L, RuntimeDiagnostics.snapshot().frames.count)
     }
 }
