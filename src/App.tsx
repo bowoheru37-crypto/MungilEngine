@@ -65,8 +65,14 @@ export function App() {
   const [selectedEntityId, setSelectedEntityId] = useState<string>('player_bowo');
   const [, setActiveProjectDoc] = useState<MungilProjectDocument | null>(null);
   const [, setHudVersion] = useState(0);
+  const assetsPrePooledRef = useRef(false);
 
-  useEffect(() => { if (activeTab === 'assets') assetManager.ensurePrePooled(); }, [activeTab]);
+  useEffect(() => {
+    if (activeTab === 'assets' && !assetsPrePooledRef.current) {
+      assetsPrePooledRef.current = true;
+      assetManager.ensurePrePooled();
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
