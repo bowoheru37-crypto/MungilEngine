@@ -831,7 +831,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <label htmlFor="image-style-preset" className="block text-xs font-semibold text-slate-300 mb-1">Style Preset</label>
               <select id="image-style-preset" value={imageStylePreset} onChange={(e) => setImageStylePreset(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-2 text-xs text-white">
                 <option value="">Model default</option>
-                {['cinematic', 'digital-art', 'fantasy-art', 'anime', 'photographic', 'comic-book', 'watercolor', 'pixel-art', 'isometric', 'low-poly'].map((style) => <option key={style} value={style}>{style}</option>)}
+                {['3d-model', 'analog-film', 'anime', 'cinematic', 'comic-book', 'digital-art', 'enhance', 'fantasy-art', 'isometric', 'line-art', 'low-poly', 'modeling-compound', 'neon-punk', 'origami', 'photographic', 'pixel-art', 'tile-texture'].map((style) => <option key={style} value={style}>{style}</option>)}
               </select>
             </div>
           </div>
