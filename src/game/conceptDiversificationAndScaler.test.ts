@@ -204,3 +204,38 @@ test('prompt-analysis and sprite generation cap untrusted prompt lengths determi
   assert.equal(longSprite.pose, boundedSprite.pose);
   assert.deepEqual(longSprite.rgba, boundedSprite.rgba);
 });
+
+
+test('interactive concept synthesis keeps recent variant identities distinct and exposes the salt', () => {
+  const prompt = 'A lantern guardian explores a rain-soaked clockwork city';
+  resetConceptDiversifierHistory();
+  const variants = Array.from({ length: 12 }, (_, index) =>
+    diversifyConceptPrompt({ prompt, seed: 2026, variationSalt: index + 1, avoidRecentRepeat: true })
+  );
+  assert.equal(new Set(variants.map((variant) => variant.variantSignature)).size, variants.length);
+  assert.equal(new Set(variants.map((variant) => variant.variationSalt)).size, variants.length);
+  assert.ok(variants.every((variant) => variant.variantSignature.endsWith(variant.variationSalt.toString(36))));
+  const prompts = variants.map((variant) => buildDescriptivePromptFromContext(prompt, DEFAULT_GENERATION_CONTEXT, variant));
+  assert.equal(new Set(prompts).size, variants.length);
+  resetConceptDiversifierHistory();
+});
+
+
+test('synthesized GenerationContext prompt carries every context parameter and the selected variation', () => {
+  const context = {
+    ...DEFAULT_GENERATION_CONTEXT,
+    CameraPerspective: 'portrait_bust' as const,
+    ArtStyle: 'watercolor_hand' as const,
+    SkillMovement: 'arcane_cast' as const,
+    BehavioralStyle: 'mystic_sage' as const,
+    DressStyle: 'Moonlit layered robe',
+    HairStyle: 'Silver braided crown',
+    DimensionMode: '3D' as const,
+    ColorMood: 'Teal moonlight and copper sparks',
+  };
+  const variant = diversifyConceptPrompt({ prompt: 'A moonlit archive keeper', seed: 17, variationSalt: 29 });
+  const synthesized = buildDescriptivePromptFromContext('A moonlit archive keeper', context, variant);
+  for (const expected of ['Character Bust Portrait 256px', context.ArtStyle, context.SkillMovement, context.BehavioralStyle, context.DressStyle, context.HairStyle, context.DimensionMode, context.ColorMood!, variant.variantSignature, String(variant.variationSalt)]) {
+    assert.ok(synthesized.includes(expected), `Expected synthesized prompt to include ${expected}`);
+  }
+});

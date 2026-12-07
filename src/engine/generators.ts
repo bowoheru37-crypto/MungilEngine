@@ -110,6 +110,7 @@ export function buildDescriptivePromptFromContext(
     diversification ? `Silhouette: ${diversification.silhouette.label}` : '',
     diversification ? `Harmony: ${diversification.harmonicTriad.label}` : '',
     diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
+    diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
