@@ -332,9 +332,33 @@ function nextDeterministicValue(state: { value: number }): number {
   return state.value / 0x1_0000_0000;
 }
 
+function collectSchemaMutationTargets(
+  schema: Record<string, unknown>,
+  path: Array<string | number> = [],
+): Array<{ path: Array<string | number>; schema: Record<string, unknown> }> {
+  if (Array.isArray(schema.anyOf)) {
+    return schema.anyOf.flatMap((branch) =>
+      branch && typeof branch === 'object'
+        ? collectSchemaMutationTargets(branch as Record<string, unknown>, path)
+        : [],
+    );
+  }
+  if (schema.type === 'object') {
+    const properties = schema.properties as Record<string, Record<string, unknown>> | undefined;
+    return Object.entries(properties ?? {}).flatMap(([key, child]) =>
+      collectSchemaMutationTargets(child, [...path, key]),
+    );
+  }
+  if (schema.type === 'array' && schema.items && typeof schema.items === 'object') {
+    return collectSchemaMutationTargets(schema.items as Record<string, unknown>, [...path, 0]);
+  }
+  return [{ path, schema }];
+}
+
 function seededInvalidValue(schema: Record<string, unknown>, random: number): unknown {
   const index = Math.floor(random * 5);
   switch (schema.type) {
+    case 'null': return false;
     case 'string': return [null, 42, false, [], {}][index];
     case 'number': return [null, 'Infinity', Number.NaN, [], {}][index];
     case 'integer': return [null, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, '1'][index];
@@ -348,10 +372,10 @@ function seededInvalidValue(schema: Record<string, unknown>, random: number): un
 test('seeded adversarial mutation fuzz rejects malformed fields across the complete MCP catalog', () => {
   const fixtures = validToolFixtures();
   const targets = MCP_TOOL_CATALOG.flatMap((tool) =>
-    collectSchemaLeafPaths(tool.inputSchema).map((path) => ({
+    collectSchemaMutationTargets(tool.inputSchema).map((target) => ({
       tool,
-      path,
-      schema: schemaAtPath(tool.inputSchema, path),
+      path: target.path,
+      schema: target.schema,
     })),
   );
   assert.ok(targets.length >= 40);
