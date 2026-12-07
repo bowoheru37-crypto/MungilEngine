@@ -673,8 +673,8 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                   <p className="text-[11px] text-slate-300"><strong>Accessibility:</strong> {directorResult.gameplay.accessibility}</p>
                   <div className="pt-1"><div className="text-[11px] font-semibold text-slate-200 mb-1">Gameplay acceptance criteria</div><ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-300">{directorResult.gameplay.acceptanceCriteria.map((item, index) => <li key={index}>{item}</li>)}</ul></div>
                 </div>
-                <details open className="rounded-lg bg-slate-900/70 p-2.5">
-                  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Visual assets · {directorResult.visual.assetPrompts.length} prompts</summary>
+                <details className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Gambar dan aset · {directorResult.visual.assetPrompts.length} arahan</summary>
                   <p className="text-[11px] text-slate-300 mt-2">{directorResult.visual.artDirection}</p>
                   <p className="text-[11px] text-slate-400 mt-1">Palette: {directorResult.visual.palette.join(' · ')}</p>
                   <div className="space-y-2 mt-2">
@@ -712,7 +712,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-500"><span><strong>Negative direction:</strong> {directorResult.visual.negativePrompt}</span><button type="button" onClick={() => setImageNegativePrompt(Array.from(directorResult.visual.negativePrompt.trim()).slice(0, 8_192).join(''))} className="min-h-[28px] px-2 rounded border border-slate-700 text-cyan-200">Use as negative prompt</button></div>
                 </details>
                 <details className="rounded-lg bg-slate-900/70 p-2.5">
-                  <summary className="cursor-pointer text-xs font-semibold text-emerald-200">Audio direction · music, ambience, voice and SFX</summary>
+                  <summary className="cursor-pointer text-xs font-semibold text-emerald-200">Suara dan musik · musik, suasana, suara, dan efek</summary>
                   <div className="space-y-2 mt-2 text-[11px] text-slate-300">
                     {([
                       { label: 'Music', value: directorResult.audio.musicPrompt },
@@ -734,7 +734,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                   </div>
                 </details>
                 <details className="rounded-lg bg-slate-900/70 p-2.5">
-                  <summary className="cursor-pointer text-xs font-semibold text-amber-200">Scene plan · {directorResult.scenes.length} scenes</summary>
+                  <summary className="cursor-pointer text-xs font-semibold text-amber-200">Rencana adegan · {directorResult.scenes.length} adegan</summary>
                   <div className="space-y-2 mt-2">
                     {directorResult.scenes.map((scene) => (
                       <article key={scene.name} className="border-t border-slate-800 pt-2">
