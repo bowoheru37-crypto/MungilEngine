@@ -576,6 +576,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const {
     createForgedImageFromPrompt,
     editForgedImage,
+    cacheExternalGeneratedImage,
   } = await import('./src/engine/imageForge.js');
   const { handleMcpJsonRpc } = await import('./src/engine/mcpRouter.js');
 
@@ -744,6 +745,16 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           aspectRatio: boundedString(body.aspectRatio, '1:1', 16),
           stylePreset: boundedString(body.stylePreset, '', 80),
         });
+        const mpak7Key = cacheExternalGeneratedImage({
+          dataUrl: generated.dataUrl,
+          prompt,
+          provider: generated.provider,
+          model: generated.model,
+          seed: generated.seed,
+          variationSalt: salt,
+          width: generated.width,
+          height: generated.height,
+        });
         res.status(201).json({
           id: `img_${generated.seed.toString(36)}_${salt.toString(36)}`,
           prompt,
@@ -755,6 +766,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           salt,
           variationSalt: salt,
           dataUrl: generated.dataUrl,
+          mpak7Key,
           mimeType: generated.mimeType,
           provider: generated.provider,
           model: generated.model,
