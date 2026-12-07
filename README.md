@@ -2,7 +2,7 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-**Audit lanjutan repository — 7 Desember 2026, 17:05 WIB (Asia/Jakarta).** Audit kondisi main telah mencatat tujuh issue terbuka (#106, #110, #113, #114, #121, #123, #134), satu PR draft (#164), bypass autentikasi berbasis Origin/Referer pada browser-facing API, dan lockfile Bun yang tidak sinkron. Tidak ada klaim bahwa blocker tersebut telah diperbaiki; rincian checklist DONE/PARTIAL/IN PROGRESS/BLOCKED/NEEDS VERIFICATION ada di [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-07.md). Release tetap HOLD.
+**Audit lanjutan repository — 7 Desember 2026, 17:05 WIB (Asia/Jakarta).** Audit kondisi main mencatat tujuh issue terbuka (#106, #110, #113, #114, #121, #123, #134), PR Base44 draft #164, bypass autentikasi berbasis Origin/Referer, dan lockfile Bun yang tidak sinkron. PR #170 kini juga mengimplementasikan Android Runtime Diagnostics lokal: agregasi frame, memori, CPU, thermal, baterai, konektivitas, operasi penting, ring event, persistensi dan ekspor JSON. Implementasi ini belum dinyatakan lulus sampai exact-head CI serta pengujian perangkat fisik selesai. Rincian ada di [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-07.md) dan [Android Runtime Diagnostics](docs/ANDROID_RUNTIME_DIAGNOSTICS.md). Release tetap HOLD.
 
 **Stabilisasi dan optimasi repository — 7 Desember 2026, 16:56 WIB (Asia/Jakarta).** Pada pass ini PR #168 dan PR #169 telah berhasil digabung ke `main`. PR #169 memensiunkan enam file sumber/test Android yang terbukti tidak dipakai dari package duplikat `com.example.engine`, memindahkan satu cakupan tes unik ke canonical `ai.mungil.engine`, memperbaiki pengaman pemangkasan branch, dan memperbarui catatan tata kelola. Verifikasi exact-head PR #169 (`73a6df962a347db9bb602ae3390bf8b1a78927cd`) lulus: 315/315 tes pada Node 22 dan 315/315 pada Node 24, type-check, production web build, static analysis, Android JVM tests, debug/release APK assembly, R8 mapping, GLES3 instrumentation API 36, Dependency Review, dan empat CodeQL analyzer dengan 0 hasil SARIF. Custom repository security scan melaporkan 0 error dan 0 warning. Merge PR #169: `784ea5842a57e72cf7c67da99113b501a88d8004`.
 
@@ -61,6 +61,7 @@ Android and portable-core build instructions are in [Development and quality](do
 - [Features, AI, gameplay and assets](docs/FEATURES_AND_ASSETS.md)
 - [Technical formats and runtime contracts](docs/ENGINE_TECHNICAL_CONTRACTS.md)
 - [Development, verification and quality gates](docs/DEVELOPMENT_AND_QUALITY.md)
+- [Android runtime diagnostics and low-end device profiling](docs/ANDROID_RUNTIME_DIAGNOSTICS.md)
 - [Roadmap and live repository status](docs/ROADMAP_AND_STATUS.md)
 - [Research and provenance](docs/RESEARCH_AND_PROVENANCE.md)
 - [Repository maintenance and branch cleanup](docs/REPOSITORY_MAINTENANCE.md)
