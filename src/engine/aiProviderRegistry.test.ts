@@ -36,3 +36,12 @@ test('provider task validation rejects arbitrary values', () => {
   assert.equal(isAiTask('coding'), true);
   assert.equal(isAiTask('video-render'), false);
 });
+
+
+test('Meta Model API is optional and uses the dedicated key without exposing it', () => {
+  const registry = getAiProviderRegistry({ META_MODEL_API_KEY: 'meta-secret' });
+  const meta = registry.find((item) => item.id === 'meta-model-api');
+  assert.equal(meta?.configured, true);
+  assert.equal(JSON.stringify(meta).includes('meta-secret'), false);
+  assert.deepEqual(getConfiguredProvidersForTask('text', { META_MODEL_API_KEY: 'meta-secret' }).map((item) => item.id), ['meta-model-api']);
+});
