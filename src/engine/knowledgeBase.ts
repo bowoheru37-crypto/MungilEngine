@@ -386,7 +386,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     title: 'Accessibility and eco scaling',
     content: 'Accessibility includes reachable touch targets, readable states and input alternatives. Eco scaling should adapt frame rate, resolution and background work to device capability without changing authoritative simulation outcomes.',
     tags: ['accessibility', 'eco', 'scaling', 'touch', 'performance'],
-    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/',
+    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/qolbuCore.ts',
   },
   {
     id: 'qolbu-l11-ecosystem',
@@ -402,7 +402,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     title: 'Zero-GC claim validation',
     content: 'Object pools and typed arrays can reduce allocation pressure, but wrapper objects, closures, iterators, string formatting and temporary arrays can still allocate. Profile allocation rate and GC pauses in representative hot paths before claiming allocation-free behavior.',
     tags: ['zero-gc', 'memory', 'allocation', 'garbage', 'collection'],
-    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/',
+    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/engineCore.ts',
   },
   {
     id: 'qolbu-mpak7-integrity',
