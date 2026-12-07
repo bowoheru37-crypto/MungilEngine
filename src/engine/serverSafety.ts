@@ -449,6 +449,17 @@ export class BoundedUpstreamAiBudget {
   }
 }
 
+/**
+ * Consume the server-managed provider budget independently of gateway
+ * authentication. A gateway token authorizes access; it is not a billing exemption.
+ */
+export function consumeServerManagedAiBudget(
+  budget: Pick<BoundedUpstreamAiBudget, 'consume'>,
+  usesServerManagedCredentials: boolean,
+): boolean {
+  return !usesServerManagedCredentials || budget.consume().allowed;
+}
+
 export function hasHeaderControlChars(value: string): boolean {
   return /[\u0000-\u001f\u007f]/.test(value);
 }
