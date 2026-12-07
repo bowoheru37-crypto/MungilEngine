@@ -28,6 +28,9 @@ This is an evidence-based continuation checkpoint. It records what the inspected
 - [x] Confirmed package.json has no package-lock.json, while bun.lock's root package identity/dependency declarations are stale (e.g. lock root says `react-example`, `@google/genai ^2.4.0`, `esbuild ^0.25.0`; manifest says `mungil-engine`, `@google/genai ^3.7.0`, `esbuild ^0.28.0`). Do not use this lock as reproducible evidence.
 - [x] Enumerated all seven open issues and the sole open PR #164.
 - [x] Preserved branch-protection settings and did not delete or rewrite any existing branch.
+- [x] Added Android Runtime Diagnostics with fixed-size frame histograms, sparse lifecycle/pressure events, a bounded 128-event ring, operation metrics, JSON export and app-private atomic persistence.
+- [x] Connected Activity resume/pause/memory-trim lifecycle, frame metrics on API 24+, low-frequency Android device sampling, Studio Services display/export and level/blueprint/save/load/import operation timing.
+- [x] Added JVM tests for 100k frame aggregation, slow-work counts, report-drop accounting, invalid durations, operation failure tracking, bounded events, device-label bounds, JSON parsing and concurrent frame callbacks.
 
 ### PARTIAL — implementation foundations exist; acceptance incomplete
 
@@ -58,6 +61,8 @@ This is an evidence-based continuation checkpoint. It records what the inspected
 ### NEEDS VERIFICATION — do not infer success
 
 - [ ] Full Node 22/24 tests, TypeScript, production build, static/security scans and dependency audit on this exact branch/head.
+- [ ] Exact-head Android JVM/unit, debug/release APK, R8 and GLES3 instrumentation results for the diagnostics changes.
+- [ ] Physical low-end device benchmark and telemetry-overhead comparison; emulator CI cannot replace this evidence.
 - [ ] Android JVM/instrumentation, debug/release APK, R8 and GLES3 physical-device validation.
 - [ ] Portable C99 GCC/Clang ASan/UBSan/fuzz suites and Emscripten build.
 - [ ] Exact-head PR #164 Web/Android/CodeQL/Dependency Review checks after rebase.
@@ -88,3 +93,8 @@ This is an evidence-based continuation checkpoint. It records what the inspected
 ## Acceptance gate
 
 This checkpoint is complete as an audit/documentation update only. The requested engineering program is **not complete**. No runtime change is represented as implemented or tested. Merge/release requires the blocked identity and deployment decisions, dependency remediation, exact-head CI, and platform evidence above.
+
+
+## Runtime diagnostics checkpoint — PR #170
+
+The branch now contains the Android Runtime Diagnostics implementation and the specific contract in `docs/ANDROID_RUNTIME_DIAGNOSTICS.md`. The metrics are local-only and bounded. FrameMetrics callback report loss is kept separate from true dropped display frames; p50/p95 are histogram bucket upper bounds; 33.3 ms is a render-work threshold, not a frame-presentation guarantee. Android APIs not available at the minimum level are explicitly reported unavailable. The new tests are part of the Android Gradle test source set and must pass on the final branch head. No physical device results are asserted.
