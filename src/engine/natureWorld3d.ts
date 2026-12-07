@@ -56,7 +56,7 @@ export function createNatureWorld3D(options: NatureWorld3DOptions = {}): NatureW
   const arenaRadius = Number.isFinite(options.arenaRadius)
     ? Math.max(4, Math.min(128, Number(options.arenaRadius)))
     : 16;
-  const quality = options.quality ?? 1;
+  const quality: NatureQualityTier = options.quality === 0 ? 0 : options.quality === 2 ? 2 : 1;
   const random = seededRandom(seed);
   const group = new THREE.Group();
   group.name = 'mungil_nature_world';
