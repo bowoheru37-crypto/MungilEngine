@@ -91,7 +91,7 @@ No diffusion API can mathematically guarantee that every output is visually uniq
 
 ## Output and caching
 
-Provider-generated images are returned as a data URL and cached as binary MPAK7 `texture` assets. Original encoded PNG/JPEG/WebP bytes are preserved; the engine does not mislabel compressed image bytes as RGBA pixels. Response metadata includes provider, model, effective seed, variation salt, applied parameters, ignored parameters, and the MPAK7 key.
+Provider-generated images are returned as a data URL and cached as binary MPAK7 `texture` assets. Original encoded PNG/JPEG/WebP bytes are preserved; the engine does not mislabel compressed image bytes as RGBA pixels. Response metadata includes provider, model, effective seed, variation salt, applied parameters, ignored parameters, and the MPAK7 key. The current asset manager is a process-local 300 MiB LRU cache, not durable object storage; server restarts and serverless cold starts can discard cached entries. The generated data URL is still returned, and cache exhaustion is reported as a warning rather than discarding the image.
 
 The local Fast Forge continues to cache its raw RGBA sprite buffer as an MPAK7 `sprite`.
 
