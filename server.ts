@@ -207,15 +207,6 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     next();
   };
 
-  const hasValidGatewayToken = (req: Request): boolean => {
-    const expectedToken = process.env.MUNGIL_API_TOKEN;
-    const normalizedExpected = typeof expectedToken === 'string' ? expectedToken.trim() : '';
-    if (!normalizedExpected || !isProductionApiTokenConfigured(expectedToken, process.env.NODE_ENV)) {
-      return false;
-    }
-    return verifyApiBearerToken(req.get('authorization'), expectedToken);
-  };
-
   const requireApiToken = (req: Request, res: Response, next: NextFunction) => {
     const expectedToken = process.env.MUNGIL_API_TOKEN;
     if (!isProductionApiTokenConfigured(expectedToken, process.env.NODE_ENV)) {
