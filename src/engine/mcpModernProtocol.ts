@@ -165,7 +165,7 @@ export function handleModernMcpHttpRequest(
   }
 
   if (typeof headers.method !== 'string' || headers.method !== message.method ||
-    !/^[A-Za-z][A-Za-z0-9]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)+$/.test(headers.method)) {
+    !/^[A-Za-z][A-Za-z0-9]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/.test(headers.method)) {
     return invalid(400, id, -32020, 'Header mismatch: Mcp-Method must match the request method.');
   }
 
