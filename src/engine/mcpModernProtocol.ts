@@ -60,7 +60,8 @@ function hasBothModernAcceptTypes(value: string | undefined): boolean {
 }
 
 function decodeHeaderValue(value: string | undefined): string | null {
-  if (typeof value !== 'string' || value.length === 0 || /[\\r\\n\\0]/.test(value)) return null;
+  if (typeof value !== 'string' || value.length === 0 ||
+    value.includes('\r') || value.includes('\n') || value.includes('\0')) return null;
   const prefix = '=?base64?';
   const suffix = '?=';
   const hasPrefix = value.startsWith(prefix);
@@ -76,12 +77,13 @@ function decodeHeaderValue(value: string | undefined): string | null {
     return decoded;
   }
   // Plain header values must be visible ASCII without surrounding whitespace.
-  if (value.trim() !== value || !/^[\\x21-\\x7e]+$/.test(value)) return null;
+  if (value.trim() !== value || [...value].some((character) => {
+    const code = character.charCodeAt(0);
+    return code < 0x21 || code > 0x7e;
+  })) return null;
   // The sentinel is reserved and must be encoded even when used literally.
-  if (value.startsWith(prefix) && value.endsWith(suffix)) return null;
   return value;
 }
-
 function getRequestId(message: Record<string, unknown>): string | number | null {
   return Object.prototype.hasOwnProperty.call(message, 'id') && isValidRequestId(message.id)
     ? message.id
