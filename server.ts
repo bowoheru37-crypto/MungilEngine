@@ -833,7 +833,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       process.env.META_API_KEY?.trim() ||
       process.env.MODEL_API_KEY?.trim() ||
       '';
-    if (!apiKey || apiKey.length > 512) {
+    if (apiKey.length < 8 || apiKey.length > 512) {
       res.status(503).json({ error: 'Meta Model API credential is not configured on the server.' });
       return;
     }
