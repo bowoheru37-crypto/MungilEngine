@@ -266,6 +266,7 @@ export function App() {
     { id: 'library' as WorkspaceTab, label: 'Panduan & MCP', icon: <Bot className="h-4 w-4" /> },
     { id: 'developer' as WorkspaceTab, label: 'Fitur developer (Binary & WASM)', icon: <Code2 className="h-4 w-4" /> },
   ];
+  const mobileMoreNavItems = [primaryNavItems[3], ...secondaryNavItems];
   const selectWorkspaceTab = (tab: WorkspaceTab) => {
     if (tab === 'inspector') syncWorldToInspector();
     setActiveTab(tab);
@@ -273,7 +274,7 @@ export function App() {
   };
   const renderWorkspaceNavigation = (mobile = false) => (
     <nav aria-label={mobile ? 'Navigasi ruang kerja' : 'Navigasi utama'} className={mobile ? 'flex w-full items-center justify-around gap-1 px-2 py-2' : 'flex flex-col gap-1'}>
-      {primaryNavItems.map((item) => {
+      {(mobile ? primaryNavItems.filter((item) => item.id !== 'inspector') : primaryNavItems).map((item) => {
         const active = activeTab === item.id;
         return <button key={item.id} type="button" aria-current={active ? 'page' : undefined} onClick={() => selectWorkspaceTab(item.id)}
           className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${mobile ? 'min-w-0 flex-1 flex-col justify-center gap-1 px-1 py-1 text-[10px]' : 'w-full'} ${active ? 'bg-blue-600 text-white shadow-sm shadow-blue-950/20' : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100'}`}>
@@ -345,7 +346,7 @@ export function App() {
 
       <div className="relative z-30 shrink-0 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0d1422] md:hidden">
         {moreOpen && <div id="workspace-more-menu-mobile" className="absolute bottom-full right-2 left-2 mb-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-[#111a2a]" role="group" aria-label="Fitur lainnya">
-          {secondaryNavItems.map((item) => <button key={item.id} type="button" aria-current={activeTab === item.id ? 'page' : undefined} onClick={() => selectWorkspaceTab(item.id)}
+          {mobileMoreNavItems.map((item) => <button key={item.id} type="button" aria-current={activeTab === item.id ? 'page' : undefined} onClick={() => selectWorkspaceTab(item.id)}
             className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm ${activeTab === item.id ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>{item.icon}<span>{item.label}</span></button>)}
         </div>}
         {renderWorkspaceNavigation(true)}
