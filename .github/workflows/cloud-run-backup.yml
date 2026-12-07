@@ -127,18 +127,12 @@ jobs:
           gcloud secrets describe mungil-api-token --project "$PROJECT_ID" >/dev/null
           echo "Required Secret Manager secret mungil-api-token is available."
 
-      - name: Create Artifact Registry repository if needed
+      - name: Verify Artifact Registry repository and configure Docker
         shell: bash
         run: |
           set -euo pipefail
-          if ! gcloud artifacts repositories describe "$AR_REPOSITORY" \
-            --location "$REGION" --project "$PROJECT_ID" >/dev/null 2>&1; then
-            gcloud artifacts repositories create "$AR_REPOSITORY" \
-              --repository-format=docker \
-              --location "$REGION" \
-              --description="MungilEngine Cloud Run backup images" \
-              --project "$PROJECT_ID"
-          fi
+          gcloud artifacts repositories describe "$AR_REPOSITORY" \
+            --location "$REGION" --project "$PROJECT_ID" >/dev/null
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
 
       - name: Build and push immutable image
