@@ -61,8 +61,14 @@ export class Mpak7BinaryAssetCache {
     hardLimitBytes = MPAK7_HARD_LIMIT_BYTES,
     evictThresholdBytes = MPAK7_EVICT_THRESHOLD_BYTES
   ) {
-    this.hardLimitBytes = Math.max(1024 * 1024, hardLimitBytes);
-    this.evictThresholdBytes = Math.min(this.hardLimitBytes, Math.max(512 * 1024, evictThresholdBytes));
+    if (!Number.isSafeInteger(hardLimitBytes) || hardLimitBytes < 1024 * 1024) {
+      throw new RangeError('MPAK7 hard limit must be a safe integer of at least 1 MiB.');
+    }
+    if (!Number.isSafeInteger(evictThresholdBytes) || evictThresholdBytes < 512 * 1024) {
+      throw new RangeError('MPAK7 eviction threshold must be a safe integer of at least 512 KiB.');
+    }
+    this.hardLimitBytes = hardLimitBytes;
+    this.evictThresholdBytes = Math.min(this.hardLimitBytes, evictThresholdBytes);
   }
 
   static encodePacket(kind: Mpak7AssetKind, width: number, height: number, payload: Uint8Array): Uint8Array {
@@ -105,10 +111,12 @@ export class Mpak7BinaryAssetCache {
       return { valid: false, width: 0, height: 0, payload: new Uint8Array(0) };
     }
     const view = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+    const kindCode = packet[6];
+    const version = packet[7];
     const width = view.getUint16(8, true);
     const height = view.getUint16(10, true);
     const len = view.getUint32(12, true);
-    if (16 + len > packet.byteLength) {
+    if (packet[5] !== 0 || kindCode < 1 || kindCode > 6 || version !== 1 || 16 + len !== packet.byteLength) {
       return { valid: false, width: 0, height: 0, payload: new Uint8Array(0) };
     }
     return {
@@ -130,9 +138,26 @@ export class Mpak7BinaryAssetCache {
     payload: Uint8Array,
     opts: { width?: number; height?: number; pinned?: boolean; declaredSizeBytes?: number } = {}
   ): Mpak7BinaryEntry {
+    if (typeof rawKey !== 'string' || !rawKey.trim()) {
+      throw new TypeError('MPAK7 asset key must be a non-empty string.');
+    }
+    if (!(payload instanceof Uint8Array)) {
+      throw new TypeError('MPAK7 payload must be a Uint8Array.');
+    }
+    const width = opts.width ?? 64;
+    const height = opts.height ?? 64;
+    const normalizedWidth = Math.max(0, Math.min(65535, Math.trunc(width)));
+    const normalizedHeight = Math.max(0, Math.min(65535, Math.trunc(height)));
+    const packet = Mpak7BinaryAssetCache.encodePacket(kind, normalizedWidth, normalizedHeight, payload);
+    const declaredSizeBytes = opts.declaredSizeBytes ?? packet.byteLength;
+    if (!Number.isSafeInteger(declaredSizeBytes) || declaredSizeBytes < packet.byteLength) {
+      throw new RangeError('MPAK7 declared size must be a safe integer no smaller than the encoded packet.');
+    }
+    if (declaredSizeBytes > this.hardLimitBytes) {
+      throw new RangeError('MPAK7 entry exceeds the configured hard limit.');
+    }
+    const sizeBytes = declaredSizeBytes;
     const key = Mpak7BinaryAssetCache.normalizeKey(rawKey);
-    const packet = Mpak7BinaryAssetCache.encodePacket(kind, opts.width ?? 64, opts.height ?? 64, payload);
-    const sizeBytes = Math.max(packet.byteLength, opts.declaredSizeBytes ?? packet.byteLength);
 
     if (this.entries.has(key)) {
       const prev = this.entries.get(key)!;
@@ -146,8 +171,8 @@ export class Mpak7BinaryAssetCache {
     const entry: Mpak7BinaryEntry = {
       key,
       kind,
-      width: opts.width ?? 64,
-      height: opts.height ?? 64,
+      width: normalizedWidth,
+      height: normalizedHeight,
       bytes: packet,
       declaredSizeBytes: sizeBytes,
       checksum: computeChecksum(`${key}:${sizeBytes}:${packet[6]}`),
@@ -208,6 +233,9 @@ export class Mpak7BinaryAssetCache {
         this.totalUsedBytes = Math.max(0, this.totalUsedBytes - entry.declaredSizeBytes);
         this.evictedCount += 1;
       }
+    }
+    if (this.totalUsedBytes + incomingBytes > this.hardLimitBytes) {
+      throw new RangeError('MPAK7 cache cannot satisfy the configured hard limit.');
     }
   }
 
