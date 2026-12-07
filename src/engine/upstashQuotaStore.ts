@@ -48,6 +48,42 @@ function validateRestUrl(raw: string): string {
   return parsed.toString().replace(/\/$/, '');
 }
 
+
+async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string> {
+  const declaredLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('Shared quota backend response exceeds the 64 KiB limit.');
+  }
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new Error('Shared quota backend response exceeds the 64 KiB limit.');
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(combined);
+}
+
 function hashKey(prefix: string, key: string): string {
   const digest = createHash('sha256').update(key).digest('hex');
   return `${prefix}:${digest}`;
@@ -101,10 +137,7 @@ export class UpstashQuotaStore implements Store {
       cache: 'no-store',
     });
     if (!response.ok) throw new Error(`Shared quota backend returned HTTP ${response.status}.`);
-    const rawPayload = await response.text();
-    if (new TextEncoder().encode(rawPayload).byteLength > 64 * 1024) {
-      throw new Error('Shared quota backend response exceeds the 64 KiB limit.');
-    }
+    const rawPayload = await readBoundedResponseText(response, 64 * 1024);
     let payload: unknown;
     try { payload = JSON.parse(rawPayload); } catch {
       throw new Error('Shared quota backend returned invalid JSON.');
