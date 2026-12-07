@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Pause, Play, RotateCcw, Shield, Sparkles, Swords, Volume2, VolumeX, Wind } from 'lucide-react';
 import { getStyleSpec } from '../engine/artStyles';
 import { createNatureWorld3D } from '../engine/natureWorld3d';
+import { applyAnimatedWaterShader, applyPhotorealisticTerrainShader } from '../engine/natureShaders';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
 import {
   disposeThreeTree,
@@ -600,13 +601,42 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     arenaGroup.add(arenaRingMesh);
 
     // Distant horizon ring terrain (prevents floating room abyss)
+    const terrainMaterial = new THREE.MeshStandardMaterial({
+      color: '#68765a',
+      roughness: 0.94,
+      metalness: 0.01,
+    });
+    applyPhotorealisticTerrainShader(terrainMaterial, natureWorld.uniforms);
     const distantGround = new THREE.Mesh(
-      new THREE.RingGeometry(ARENA_RADIUS + 2.5, 95, 36),
-      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.95, metalness: 0.02 })
+      new THREE.RingGeometry(ARENA_RADIUS + 2.5, 63, 64),
+      terrainMaterial
     );
+    distantGround.name = 'nature_terrain_ring';
     distantGround.rotation.x = -Math.PI / 2;
     distantGround.position.y = -0.5;
+    distantGround.receiveShadow = true;
     arenaGroup.add(distantGround);
+
+    // A separate outer water band uses the existing animated PBR water shader.
+    // Keep it outside the walkable arena and terrain to avoid changing gameplay collision.
+    const waterMaterial = new THREE.MeshStandardMaterial({
+      color: '#0b5270',
+      roughness: 0.24,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+    });
+    applyAnimatedWaterShader(waterMaterial, natureWorld.uniforms);
+    const water = new THREE.Mesh(
+      new THREE.RingGeometry(63.15, 112, 96),
+      waterMaterial
+    );
+    water.name = 'nature_water_ring';
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = -0.52;
+    water.renderOrder = 1;
+    arenaGroup.add(water);
 
     // Ancient stone perimeter monoliths + glowing lantern crystals (8 outer anchors = low draw calls)
     const pillarMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8, metalness: 0.15 });
