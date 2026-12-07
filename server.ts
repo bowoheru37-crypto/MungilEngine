@@ -298,7 +298,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       if (referer) {
         try { refererOrigin = new URL(referer).origin; } catch { /* malformed referrer is not trusted */ }
       }
-    }    const browserOrigin = origin ?? refererOrigin;
+    }
+    const browserOrigin = origin ?? refererOrigin;
     if (browserOrigin && (
       backendAllowedOrigins.has(browserOrigin) ||
       (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(browserOrigin))
@@ -897,7 +898,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       if (!existingSession) {
         res.status(404).json({
           jsonrpc: '2.0',
-          id: null,          error: { code: -32004, message: 'MCP session not found or expired.' },
+          id: null,
+          error: { code: -32004, message: 'MCP session not found or expired.' },
         });
         return;
       }
