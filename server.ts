@@ -1245,7 +1245,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     if (provider !== 'local-fast-raster') {
       const hasHostedServerImageProvider = getConfiguredProvidersForTask('image-generation').some((entry) => entry.id !== 'local-fast-raster');
       if (!imageCredentials?.apiKey && hasHostedServerImageProvider) {
-        const budget = upstreamAiBudget.consume();
+        const budget = await consumeServerUpstreamBudget(true);
         if (!budget.allowed) {
           res.setHeader('Retry-After', String(budget.retryAfterSec));
           res.status(429).json({
