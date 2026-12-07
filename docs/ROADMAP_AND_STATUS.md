@@ -179,7 +179,7 @@ The frame values are Android window render-work timings, not actual GPU executio
 
 The dependency-ordered product and engineering plan is now maintained in [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md). It defines P0 security/dependency gates, canonical contract ownership, compiler/IR/bytecode/VM sequence, platform runtime/performance gates, AI creation and publishing acceptance.
 
-Latest audit baseline is `main` `6b62e1017c98c137aaec250b00299d47ae33532e`. The current open PR set is #164 (draft Base44 gateway) and #175 (adaptive workspace); both are preserved and must be checked against current main before merge. Active engineering issues remain #106, #110, #113, #114, #121, #123 and #134. PR #175 already owns adaptive navigation/theme/lazy-loading work; do not duplicate those features in follow-up branches.
+Latest audit baseline is `main` `6b62e1017c98c137aaec250b00299d47ae33532e`. The current open implementation PR set is #164 (draft Base44 gateway), #175 (adaptive workspace) and #176 (LM Studio TypeScript SDK integration); all are preserved and must be checked against current main before merge. PR #177 is this roadmap/documentation PR. Active engineering issues remain #106, #110, #113, #114, #121, #123 and #134. PR #175 owns adaptive navigation/theme/lazy-loading work; PR #176 owns browser-direct local LM Studio integration; do not duplicate either feature in follow-up branches.
 
 Source review of `server.ts` and `src/engine/serverHttp.integration.test.ts` confirms the allow-listed Origin/Referer path intentionally permits browser requests without bearer authentication. That behavior is not authenticated identity and is a security design blocker for expensive provider endpoints. Existing process-local rate/concurrency controls and PR #171 proxy-aware IP derivation do not provide distributed quotas or spend ceilings.
 
@@ -192,7 +192,7 @@ Source review of `package.json` and `bun.lock` confirms material manifest/lock d
 - [ ] **PARTIAL** — Security controls exist, but browser identity/public-abuse model, shared quota, spend budget and production edge protections are unresolved.
 - [ ] **PARTIAL** — Typed .mg/Typed IR/MBIN2/VM foundations exist; full language semantics, one VM owner, fuzzing and cross-target conformance remain.
 - [ ] **PARTIAL** — TS/C99/Kotlin/WASM contracts exist in parts; canonical schema owner and common golden fixture corpus remain.
-- [ ] **IN PROGRESS** — Review PR #175 and draft #164 against the latest main and their explicit gates; no merge performed in this pass.
+- [ ] **IN PROGRESS** — Review PR #175, #176 and draft #164 against the latest main and their explicit gates; no merge performed in this pass.
 - [ ] **BLOCKED** — Reproducible dependency install until manifest/lock reconciliation and supported Workbox glob/minimatch resolution are implemented and verified.
 - [ ] **BLOCKED** — Production security acceptance until a real trust model and distributed abuse/spend controls are deployed and tested.
 - [ ] **NEEDS VERIFICATION** — Exact-head CI completion for PR #175, production deployment/provider smoke, physical low-end device soak, portable-core sanitizer/fuzz, modern MCP protocol and cross-platform golden fixtures.
