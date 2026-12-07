@@ -117,6 +117,17 @@ test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge 
   assert.ok(body.evidence?.every((entry) => entry.sourceUrl?.startsWith('https://github.com/')));
 });
 
+test('Qolbu retrieval bounds long Unicode questions to the MCP topic schema', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: `MPAK7 ${'😀'.repeat(500)}` }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { evidence?: Array<{ id: string }> };
+  assert.ok(body.evidence?.some((entry) => entry.id === 'qolbu-l1-mpak7' || entry.id === 'qolbu-mpak7-integrity'));
+});
+
 test('Qolbu local fallback states when curated evidence is unavailable', async () => {
   const response = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
