@@ -181,7 +181,7 @@ export class AgentKnowledgeBase {
         const termHits = terms.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
         return { entry, score: termHits * 3 + tagHits * 5 + entry.confidence };
       })
-      .filter((item) => item.score > 0)
+      .filter((item) => item.score > 0 && (item.score - item.entry.confidence > 0))
       .sort((a, b) => b.score - a.score || b.entry.updatedAt - a.entry.updatedAt)
       .slice(0, limit);
 
