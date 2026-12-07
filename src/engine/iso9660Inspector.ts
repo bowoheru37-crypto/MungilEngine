@@ -235,7 +235,7 @@ export function inspectIso9660(
       volumeBytes,
       blockSize,
     );
-    if (!rootRecord || (rootRecord.flags & 0x02) === 0 ||
+    if (!rootRecord || rootRecord.byteLength === 0 || (rootRecord.flags & 0x02) === 0 ||
       rootRecord.identifier.length !== 1 || rootRecord.identifier[0] !== 0) {
       throw new Error('ISO_INVALID_ROOT_DIRECTORY_RECORD');
     }
@@ -245,6 +245,7 @@ export function inspectIso9660(
     const pending: PendingDirectory[] = [{ path: '', record: rootRecord, depth: 0 }];
     const visited = new Set<string>();
     const seenPaths = new Set<string>();
+    let totalDirectoryBytesScanned = 0;
     let truncated = false;
 
     while (pending.length > 0) {
@@ -255,11 +256,12 @@ export function inspectIso9660(
         continue;
       }
       visited.add(key);
-      if (current.record.byteLength > maxDirectoryBytes) {
-        warnings.push('ISO_DIRECTORY_BYTE_LIMIT:' + (current.path || '/'));
+      if (current.record.byteLength > maxDirectoryBytes - totalDirectoryBytesScanned) {
+        warnings.push('ISO_TOTAL_DIRECTORY_BYTE_LIMIT:' + (current.path || '/'));
         truncated = true;
-        continue;
+        break;
       }
+      totalDirectoryBytesScanned += current.record.byteLength;
       const startLba = current.record.extentLba + current.record.extendedAttributeBlocks;
       const start = startLba * blockSize;
       const end = start + current.record.byteLength;
