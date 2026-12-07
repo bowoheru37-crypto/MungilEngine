@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { encodeAdpcmBytecode, parseMidiToBytecode } from '../engine/audio';
 import {
+  CANONICAL_CONTRACT_VERSION,
+  CANONICAL_FIXED_STEP_HZ,
+  CANONICAL_MAX_SUBSTEPS,
+  CANONICAL_MOBILE_BUDGETS,
+  C99_SAVE_RECORD_BYTES,
   C99_SAVE_TOTAL_BYTES,
   decodePortableC99WorldSave,
   encodePortableC99WorldSave,
@@ -29,6 +35,81 @@ import {
 import { Mpak7BinaryAssetCache } from '../engine/storage';
 
 const execFileAsync = promisify(execFile);
+
+test('shared conformance_v1.json remains the single fixture for TypeScript canonical contracts', async () => {
+  const fixture = JSON.parse(
+    await readFile(new URL('../../portable-core/tests/conformance_v1.json', import.meta.url), 'utf8'),
+  ) as {
+    schemaVersion: string;
+    engineContractVersion: string;
+    mobileBudget: {
+      targetDevice: string;
+      fixedStepHz: number;
+      maxSubsteps: number;
+      maxDrawCalls: number;
+      maxTrianglesPerFrame: number;
+      maxManagedHeapMb: number;
+      maxPortableEntities: number;
+      maxScene3dNodes: number;
+    };
+    portableSaveMng1V2: {
+      version: number;
+      headerBytes: number;
+      recordBytes: number;
+      totalBytes: number;
+      tick: number;
+      activeEntities: Array<{ slot: number; generation: number; x: number; y: number; vx: number; vy: number }>;
+      expectedPayloadCrc32: number;
+      expectedPayloadCrc32Hex: string;
+    };
+    math3dVectors: {
+      vec3NormalizeInput: { x: number; y: number; z: number };
+      vec3NormalizeExpected: { x: number; y: number; z: number };
+      quatA: { x: number; y: number; z: number; w: number };
+      quatB: { x: number; y: number; z: number; w: number };
+      quatMultiplyExpected: { x: number; y: number; z: number; w: number };
+    };
+  };
+
+  assert.equal(fixture.schemaVersion, '1.0.0');
+  assert.equal(fixture.engineContractVersion, CANONICAL_CONTRACT_VERSION);
+  assert.equal(fixture.mobileBudget.fixedStepHz, CANONICAL_FIXED_STEP_HZ);
+  assert.equal(fixture.mobileBudget.maxSubsteps, CANONICAL_MAX_SUBSTEPS);
+  assert.equal(fixture.mobileBudget.maxDrawCalls, CANONICAL_MOBILE_BUDGETS.maxDrawCalls);
+  assert.equal(fixture.mobileBudget.maxTrianglesPerFrame, CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame);
+  assert.equal(fixture.mobileBudget.maxManagedHeapMb, CANONICAL_MOBILE_BUDGETS.maxManagedHeapMb);
+  assert.equal(fixture.mobileBudget.maxPortableEntities, CANONICAL_MOBILE_BUDGETS.maxPortableEntities);
+  assert.equal(fixture.mobileBudget.maxScene3dNodes, CANONICAL_MOBILE_BUDGETS.maxScene3dNodes);
+  assert.equal(fixture.portableSaveMng1V2.version, 2);
+  assert.equal(fixture.portableSaveMng1V2.headerBytes, 20);
+  assert.equal(fixture.portableSaveMng1V2.recordBytes, C99_SAVE_RECORD_BYTES);
+  assert.equal(fixture.portableSaveMng1V2.totalBytes, C99_SAVE_TOTAL_BYTES);
+
+  const encoded = encodePortableC99WorldSave({
+    tick: fixture.portableSaveMng1V2.tick,
+    activeEntities: fixture.portableSaveMng1V2.activeEntities,
+  });
+  assert.equal(encoded.ok, true);
+  if (!encoded.ok) return;
+  const actualCrc = new DataView(
+    encoded.bytes.buffer,
+    encoded.bytes.byteOffset,
+    encoded.bytes.byteLength,
+  ).getUint32(16, true);
+  assert.equal(actualCrc, fixture.portableSaveMng1V2.expectedPayloadCrc32);
+  assert.equal(actualCrc.toString(16).padStart(8, '0'), fixture.portableSaveMng1V2.expectedPayloadCrc32Hex);
+
+  const decoded = decodePortableC99WorldSave(encoded.bytes);
+  assert.equal(decoded.ok, true);
+  if (!decoded.ok) return;
+  assert.deepEqual(decoded.snapshot.slots[17], {
+    slot: 17, generation: 1, active: true, x: 0, y: 256, vx: 0, vy: 64,
+  });
+
+  assert.deepEqual(fixture.math3dVectors.vec3NormalizeInput, { x: 3, y: 4, z: 0 });
+  assert.deepEqual(fixture.math3dVectors.vec3NormalizeExpected, { x: 0.6, y: 0.8, z: 0 });
+});
+
 
 test('canonical contracts satisfy Itel A70 budgets and round-trip C99 MNG1 v2 snapshots', () => {
   const invariants = verifyCanonicalContractInvariants();
