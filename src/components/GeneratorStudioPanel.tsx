@@ -107,6 +107,9 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [imageAspectRatio, setImageAspectRatio] = useState('1:1');
   const [imageStylePreset, setImageStylePreset] = useState('');
   const [imageModel, setImageModel] = useState('');
+  const [imageApiKey, setImageApiKey] = useState('');
+  const [imageAccountId, setImageAccountId] = useState('');
+  const [showImageApiKey, setShowImageApiKey] = useState(false);
   const [imageNegativePrompt, setImageNegativePrompt] = useState('blurry, low quality, malformed anatomy, duplicate subject, unwanted text, watermark');
   const [generatedImageDataUrl, setGeneratedImageDataUrl] = useState<string | null>(null);
   const [generatedImageMimeType, setGeneratedImageMimeType] = useState('image/png');
@@ -266,9 +269,15 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       return;
     }
     try {
+      const imageRequestHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if ((imageProvider === 'stability-ai' || imageProvider === 'cloudflare-workers-ai') && imageApiKey.trim()) {
+        imageRequestHeaders['X-Mungil-Image-Provider'] = imageProvider;
+        imageRequestHeaders['X-Mungil-Image-Key'] = imageApiKey.trim();
+        if (imageProvider === 'cloudflare-workers-ai' && imageAccountId.trim()) imageRequestHeaders['X-Mungil-Image-Account'] = imageAccountId.trim();
+      }
       const resp = await backendFetch('/api/images/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: imageRequestHeaders,
         body: JSON.stringify({
           prompt, seed, variationSalt: salt, provider: imageProvider,
           width, height,
@@ -871,13 +880,13 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="image-provider" className="block text-xs font-semibold text-slate-300 mb-1">Image Generation Provider</label>
-              <select id="image-provider" value={imageProvider} onChange={(e) => setImageProvider(e.target.value as typeof imageProvider)} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
+              <select id="image-provider" value={imageProvider} onChange={(e) => { setImageProvider(e.target.value as typeof imageProvider); setImageApiKey(''); setImageAccountId(''); }} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white">
                 <option value="auto" disabled={!imageConfiguredProviders.some((id) => id !== "local-fast-raster")}>Auto · configured AI providers</option>
                 <option value="local-fast-raster">Local Fast Forge · offline</option>
                 <option value="stable-diffusion-webui" disabled={!imageConfiguredProviders.includes("stable-diffusion-webui")}>Local Stable Diffusion / Forge</option>
                 <option value="comfyui" disabled={!imageConfiguredProviders.includes("comfyui")}>Local ComfyUI workflow</option>
-                <option value="cloudflare-workers-ai" disabled={!imageConfiguredProviders.includes("cloudflare-workers-ai")}>Cloudflare Workers AI</option>
-                <option value="stability-ai" disabled={!imageConfiguredProviders.includes("stability-ai")}>Stability AI</option>
+                <option value="cloudflare-workers-ai">Cloudflare Workers AI</option>
+                <option value="stability-ai">Stability AI</option>
               </select>
               <div className="mt-1 text-[10px] text-slate-400">{imageProviderStatus}</div>
             </div>
@@ -888,6 +897,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </select>
             </div>
           </div>
+          {(imageProvider === 'stability-ai' || imageProvider === 'cloudflare-workers-ai') && (
+            <div className="rounded-xl bg-[#080c14] border border-cyan-500/25 p-3 space-y-2">
+              <div className="text-[11px] font-semibold text-cyan-200">Hosted image provider credentials · session only</div>
+              <label htmlFor="image-api-key" className="block text-[11px] text-slate-300">API key</label>
+              <div className="flex gap-2">
+                <input id="image-api-key" type={showImageApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={imageApiKey} onChange={(e) => setImageApiKey(e.target.value)} maxLength={512} placeholder="Optional if server credentials are configured" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                <button type="button" onClick={() => setShowImageApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showImageApiKey ? 'Hide' : 'Show'}</button>
+                <button type="button" onClick={() => setImageApiKey('')} disabled={!imageApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
+              </div>
+              {imageProvider === 'cloudflare-workers-ai' && (
+                <div>
+                  <label htmlFor="image-account-id" className="block text-[11px] text-slate-300 mb-1">Cloudflare account ID</label>
+                  <input id="image-account-id" value={imageAccountId} onChange={(e) => setImageAccountId(e.target.value)} maxLength={128} placeholder="Required when using a per-session token" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                </div>
+              )}
+              <p className="text-[10px] text-slate-500">The key is sent in a request header for the selected image provider and is not stored in browser storage or project data. Click Generate AI Image to make a real upstream image request and verify the returned image bytes.</p>
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="image-steps" className="block text-xs font-semibold text-slate-300 mb-1">Sampling Steps</label>
