@@ -81,7 +81,7 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
         RuntimeDiagnostics.recordEvent(RuntimeEventCode.APP_RESUMED, elapsedMs = SystemClock.elapsedRealtime())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
-                window.addFrameMetricsAvailableListener(frameListener, diagnosticsHandler)
+                window.addOnFrameMetricsAvailableListener(frameListener, diagnosticsHandler)
                 frameListenerRegistered = true
             } catch (_: RuntimeException) {
                 RuntimeDiagnostics.recordEvent(RuntimeEventCode.SAMPLE_FAILURE, value = 1L, elapsedMs = SystemClock.elapsedRealtime())
@@ -96,7 +96,7 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
         started = false
         if (frameListenerRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
-                window.removeFrameMetricsAvailableListener(frameListener)
+                window.removeOnFrameMetricsAvailableListener(frameListener)
             } catch (_: RuntimeException) {
                 RuntimeDiagnostics.recordEvent(RuntimeEventCode.SAMPLE_FAILURE, value = 2L, elapsedMs = SystemClock.elapsedRealtime())
             }
