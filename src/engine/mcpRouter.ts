@@ -255,8 +255,8 @@ export function dispatchMcpToolCall(name: string, args: Record<string, unknown> 
   switch (name) {
     case 'mungil.explain_engine': {
       const topic = (args.topic as string).trim();
-      const matches = kb.search(topic, [], 5);
-      return { topic, entries: matches.map((m) => ({ id: m.id, kind: m.kind, title: m.title, content: m.content })) };
+      const matches = kb.search(topic, [], 8);
+      return { topic, entries: matches.map((m) => ({ id: m.id, kind: m.kind, title: m.title, content: m.content, sourceUrl: m.sourceUrl, confidence: m.confidence })) };
     }
     case 'mungil.physics_preset': {
       const entity = args.entity as SceneEntityNode;
