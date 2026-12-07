@@ -587,7 +587,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <div className="mt-3 space-y-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
-                <label htmlFor="prompt-text-provider" className="block text-[11px] font-semibold text-slate-300 mb-1">Text AI provider</label>
+                <label htmlFor="prompt-text-provider" className="block text-[11px] font-semibold text-slate-300 mb-1">Penyedia AI teks</label>
                 <select id="prompt-text-provider" value={textAiProvider} onChange={(e) => { setTextAiProvider(e.target.value); setTextAiApiKey(''); setTextAiAccountId(''); setTextAiModel(''); }} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white">
                   <option value="auto">Auto · server-configured fallback chain</option>
                   <option value="meta-model-api">Meta Model API · Muse Wonder</option>
@@ -604,14 +604,14 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <div className="sm:col-span-2">
                 <label htmlFor="prompt-text-api-key" className="block text-[11px] font-semibold text-slate-300 mb-1">Kunci API (hanya untuk sesi ini)</label>
                 <div className="flex gap-2">
-                  <input id="prompt-text-api-key" disabled={textAiProvider === 'auto'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder="Paste API key for the selected provider (optional if server key is configured)" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                  <input id="prompt-text-api-key" disabled={textAiProvider === 'auto'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder="Masukkan kunci API penyedia (opsional jika kunci server tersedia)" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
                   <button type="button" onClick={() => setShowTextAiApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showTextAiApiKey ? 'Hide' : 'Show'}</button>
                   <button type="button" onClick={() => setTextAiApiKey('')} disabled={!textAiApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
                 </div>
               </div>
               {textAiProvider === 'cloudflare-workers-ai' && (
                 <div className="sm:col-span-2">
-                  <label htmlFor="prompt-text-account" className="block text-[11px] font-semibold text-slate-300 mb-1">Cloudflare account ID</label>
+                  <label htmlFor="prompt-text-account" className="block text-[11px] font-semibold text-slate-300 mb-1">ID akun Cloudflare</label>
                   <input id="prompt-text-account" value={textAiAccountId} onChange={(e) => setTextAiAccountId(e.target.value)} maxLength={128} placeholder="Required when using a per-session Cloudflare token" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
                 </div>
               )}
@@ -909,15 +909,15 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           {(imageProvider === 'stability-ai' || imageProvider === 'cloudflare-workers-ai') && (
             <div className="rounded-xl bg-[#080c14] border border-cyan-500/25 p-3 space-y-2">
               <div className="text-[11px] font-semibold text-cyan-200">Hosted image provider credentials · session only</div>
-              <label htmlFor="image-api-key" className="block text-[11px] text-slate-300">API key</label>
+              <label htmlFor="image-api-key" className="block text-[11px] text-slate-300">Kunci API</label>
               <div className="flex gap-2">
-                <input id="image-api-key" type={showImageApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={imageApiKey} onChange={(e) => setImageApiKey(e.target.value)} maxLength={512} placeholder="Optional if server credentials are configured" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                <input id="image-api-key" type={showImageApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={imageApiKey} onChange={(e) => setImageApiKey(e.target.value)} maxLength={512} placeholder="Opsional jika kunci server sudah diatur" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
                 <button type="button" onClick={() => setShowImageApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showImageApiKey ? 'Hide' : 'Show'}</button>
                 <button type="button" onClick={() => setImageApiKey('')} disabled={!imageApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
               </div>
               {imageProvider === 'cloudflare-workers-ai' && (
                 <div>
-                  <label htmlFor="image-account-id" className="block text-[11px] text-slate-300 mb-1">Cloudflare account ID</label>
+                  <label htmlFor="image-account-id" className="block text-[11px] text-slate-300 mb-1">ID akun Cloudflare</label>
                   <input id="image-account-id" value={imageAccountId} onChange={(e) => setImageAccountId(e.target.value)} maxLength={128} placeholder="Required when using a per-session token" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
                 </div>
               )}
@@ -940,11 +940,11 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label htmlFor="image-guidance" className="block text-xs font-semibold text-slate-300 mb-1">Guidance</label>
+              <label htmlFor="image-guidance" className="block text-xs font-semibold text-slate-300 mb-1">Arahan</label>
               <input id="image-guidance" type="number" min={0} max={30} step={0.5} value={imageGuidanceScale} onChange={(e) => setImageGuidanceScale(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
             <div>
-              <label htmlFor="image-denoise" className="block text-xs font-semibold text-slate-300 mb-1">Denoise</label>
+              <label htmlFor="image-denoise" className="block text-xs font-semibold text-slate-300 mb-1">Penghalusan</label>
               <input id="image-denoise" type="number" min={0} max={1} step={0.05} value={imageDenoise} onChange={(e) => setImageDenoise(Math.max(0, Math.min(1, Number(e.target.value) || 0)))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
             <div>
@@ -963,16 +963,16 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="image-sampler" className="block text-xs font-semibold text-slate-300 mb-1">Sampler</label>
+              <label htmlFor="image-sampler" className="block text-xs font-semibold text-slate-300 mb-1">Metode gambar</label>
               <input id="image-sampler" value={imageSampler} onChange={(e) => setImageSampler(e.target.value.slice(0, 80))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
             <div>
-              <label htmlFor="image-scheduler" className="block text-xs font-semibold text-slate-300 mb-1">Scheduler</label>
+              <label htmlFor="image-scheduler" className="block text-xs font-semibold text-slate-300 mb-1">Jadwal proses</label>
               <input id="image-scheduler" value={imageScheduler} onChange={(e) => setImageScheduler(e.target.value.slice(0, 80))} className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
             <div>
-              <label htmlFor="image-model" className="block text-xs font-semibold text-slate-300 mb-1">Model / Checkpoint (optional)</label>
-              <input id="image-model" value={imageModel} onChange={(e) => setImageModel(e.target.value.slice(0, 160))} maxLength={160} placeholder="provider default" className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
+              <label htmlFor="image-model" className="block text-xs font-semibold text-slate-300 mb-1">Model (opsional)</label>
+              <input id="image-model" value={imageModel} onChange={(e) => setImageModel(e.target.value.slice(0, 160))} maxLength={160} placeholder="model bawaan" className="w-full min-h-[40px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" />
             </div>
           </div>
           <div>
@@ -981,7 +981,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="forge-color-mood" className="block text-xs font-semibold text-slate-300 mb-1">ColorMood</label>
+              <label htmlFor="forge-color-mood" className="block text-xs font-semibold text-slate-300 mb-1">Suasana warna</label>
               <input id="forge-color-mood" value={context.ColorMood ?? ''} onChange={(e) => setContext((current) => ({ ...current, ColorMood: e.target.value.slice(0, 128) }))} maxLength={128} className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-xs text-white" placeholder="Warm Amber & Indigo" />
             </div>
             <div>
