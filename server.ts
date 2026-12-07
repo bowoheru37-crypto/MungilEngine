@@ -803,6 +803,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       salt: forged.salt,
       variationSalt: forged.salt,
       dataUrl: forged.dataUrl,
+      mimeType: forged.dataUrl.slice(5, forged.dataUrl.indexOf(';')) || 'image/png',
       mpak7Key: forged.mpak7Key,
       provider: forged.provider,
       model: 'loomis-v7-procedural',
