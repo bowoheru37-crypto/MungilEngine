@@ -21,9 +21,12 @@ import { analyzeConceptPrompt } from '../engine/conceptIntelligence';
 import { createSeededAgentKnowledgeBase } from '../engine/knowledgeBase';
 import {
   buildPromptDirectorBrief,
+  PROMPT_DIRECTOR_JSON_SCHEMA,
+  PROMPT_DIRECTOR_SYSTEM_PROMPT,
   type PromptDirectorPackage,
   validatePromptDirectorPackage,
 } from '../engine/promptDirector';
+import type { LmStudioDownloadedModel, LmStudioSdkClient } from '../engine/lmStudioSdk';
 import { applyConceptDraftToGenerationContext, buildConceptGenerationDraft } from '../engine/conceptAdapters';
 import type {
   ArtStyle,
@@ -146,6 +149,30 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [lmStreamPreview, setLmStreamPreview] = useState('');
   const [lmTokenCheckResult, setLmTokenCheckResult] = useState('');
   const lmAbortRef = useRef<AbortController | null>(null);
+  const [lmStudioBaseUrl, setLmStudioBaseUrl] = useState('ws://127.0.0.1:1234');
+  const [lmStudioApiToken, setLmStudioApiToken] = useState('');
+  const [showLmStudioApiToken, setShowLmStudioApiToken] = useState(false);
+  const [lmStudioAllowPrivateNetwork, setLmStudioAllowPrivateNetwork] = useState(false);
+  const [lmStudioConnected, setLmStudioConnected] = useState(false);
+  const [lmStudioConnecting, setLmStudioConnecting] = useState(false);
+  const [lmStudioModels, setLmStudioModels] = useState<LmStudioDownloadedModel[]>([]);
+  const [lmStudioLoadedModels, setLmStudioLoadedModels] = useState<string[]>([]);
+  const [lmStudioModelId, setLmStudioModelId] = useState('');
+  const [lmStudioContextLength, setLmStudioContextLength] = useState('4096');
+  const [lmStudioGpuRatio, setLmStudioGpuRatio] = useState('');
+  const [lmStudioStatus, setLmStudioStatus] = useState('Not connected. LM Studio runs on the device hosting this browser.');
+  const [lmStudioStreamPreview, setLmStudioStreamPreview] = useState('');
+  const lmStudioClientRef = useRef<LmStudioSdkClient | null>(null);
+  const promptDirectorAbortRef = useRef<AbortController | null>(null);
+  const disposeLmStudioConnection = () => {
+    const client = lmStudioClientRef.current;
+    lmStudioClientRef.current = null;
+    if (client) {
+      void import('../engine/lmStudioSdk')
+        .then((sdk) => sdk.disposeLmStudioClient(client))
+        .catch(() => undefined);
+    }
+  };
   const [learningStatus, setLearningStatus] = useState('');
   const localKnowledgeBase = useMemo(() => {
     const knowledge = createSeededAgentKnowledgeBase();
@@ -236,6 +263,11 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       lmAbortRef.current?.abort();
       lmAbortRef.current = null;
     };
+  }, []);
+
+  useEffect(() => () => {
+    promptDirectorAbortRef.current?.abort();
+    disposeLmStudioConnection();
   }, []);
 
   // Draw crisp pixel-art RGBA buffer onto preview canvas
@@ -612,6 +644,72 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     }
   };
 
+  const handleConnectLmStudioSdk = async () => {
+    setLmStudioConnecting(true);
+    setLmStudioStatus('Connecting to LM Studio and discovering downloaded models...');
+    try {
+      const sdk = await import('../engine/lmStudioSdk');
+      const client = lmStudioClientRef.current ?? await sdk.createLmStudioClient({
+        baseUrl: lmStudioBaseUrl,
+        apiToken: lmStudioApiToken,
+        allowInsecurePrivateNetwork: lmStudioAllowPrivateNetwork,
+      });
+      lmStudioClientRef.current = client;
+      const probe = await sdk.probeLmStudioClient(client);
+      const languageModels = probe.downloadedModels.filter((model) => model.type === 'llm');
+      setLmStudioModels(probe.downloadedModels);
+      setLmStudioLoadedModels(probe.loadedLlmModels);
+      setLmStudioModelId((current) => languageModels.some((model) => model.modelKey === current)
+        ? current
+        : languageModels[0]?.modelKey ?? '');
+      setLmStudioConnected(true);
+      setLmStudioStatus(
+        'Connected · ' + languageModels.length + ' language model(s), ' +
+        probe.downloadedModels.filter((model) => model.type === 'embedding').length + ' embedding model(s), ' +
+        probe.loadedLlmModels.length + ' LLM currently loaded.'
+      );
+    } catch (error) {
+      disposeLmStudioConnection();
+      setLmStudioConnected(false);
+      setLmStudioModels([]);
+      setLmStudioLoadedModels([]);
+      setLmStudioStatus(error instanceof Error ? error.message : 'Could not connect to LM Studio.');
+    } finally {
+      setLmStudioConnecting(false);
+    }
+  };
+
+  const handleDisconnectLmStudioSdk = () => {
+    promptDirectorAbortRef.current?.abort();
+    disposeLmStudioConnection();
+    setLmStudioConnected(false);
+    setLmStudioModels([]);
+    setLmStudioLoadedModels([]);
+    setLmStudioModelId('');
+    setLmStudioStreamPreview('');
+    setLmStudioStatus('Disconnected from LM Studio. The API token remains only in this panel memory until cleared.');
+  };
+
+  const handleUnloadLmStudioSdkModel = async () => {
+    const client = lmStudioClientRef.current;
+    if (!client || !lmStudioModelId) return;
+    setLmStudioStatus('Unloading ' + lmStudioModelId + ' from LM Studio memory...');
+    try {
+      const sdk = await import('../engine/lmStudioSdk');
+      await sdk.unloadLmStudioModel(client, lmStudioModelId);
+      const probe = await sdk.probeLmStudioClient(client);
+      setLmStudioLoadedModels(probe.loadedLlmModels);
+      setLmStudioStatus('Model unloaded. LM Studio remains connected.');
+    } catch (error) {
+      setLmStudioStatus(error instanceof Error ? error.message : 'Unable to unload the selected model.');
+    }
+  };
+
+  const handleCancelDirectorGeneration = () => {
+    promptDirectorAbortRef.current?.abort();
+    setDirectorStatus('Cancellation requested.');
+  };
+
   const handleGenerateDirectorPlan = async () => {
     if (!prompt.trim()) {
       setDirectorStatus('Enter a game concept before generating the production prompt pack.');
@@ -619,10 +717,96 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     }
     const requestVariationSalt = allocateVariationSalt();
     setVariationSalt(requestVariationSalt);
+    const abortController = new AbortController();
+    promptDirectorAbortRef.current = abortController;
+    setLmStudioStreamPreview('');
     setIsCallingDirector(true);
     setDirectorStatus('Testing the selected text AI provider and generating a playable game-design prompt package...');
     try {
       const relevantKnowledge = localKnowledgeBase.search(prompt, ['mobile', 'budget', 'audio', '3d', 'sprites'], 6);
+      if (textAiProvider === 'lm-studio-sdk') {
+        const client = lmStudioClientRef.current;
+        if (!client || !lmStudioConnected) throw new Error('Connect to LM Studio SDK before generating.');
+        if (!lmStudioModelId.trim()) throw new Error('Download and select a local language model first.');
+        const sdk = await import('../engine/lmStudioSdk');
+        const creativeVariation = diversifyConceptPrompt({
+          prompt,
+          seed,
+          variationSalt: requestVariationSalt,
+          context,
+          analysis: conceptAnalysis,
+          avoidRecentRepeat: true,
+        });
+        const inputContext = {
+          project: 'Mungil Engine game project',
+          userPrompt: prompt.trim(),
+          variation: {
+            salt: creativeVariation.variationSalt,
+            signature: creativeVariation.variantSignature,
+            creativeAngle: creativeVariation.creativeAngle,
+            creativeLens: creativeVariation.creativeLens.lensName,
+            silhouetteDirection: creativeVariation.silhouette.label,
+            environmentDirection: creativeVariation.environmentTwist.biomeName,
+            moodDirection: creativeVariation.harmonicTriad.label,
+          },
+          generationContext: context,
+          localAnalysis: {
+            intent: conceptAnalysis.intent,
+            qualityScore: conceptAnalysis.qualityScore,
+            missingInformation: conceptAnalysis.missingInformation,
+            ambiguities: conceptAnalysis.ambiguities,
+            conflicts: conceptAnalysis.conflicts,
+          },
+          relevantLocalKnowledge: relevantKnowledge.map((entry) => ({
+            title: entry.title,
+            content: entry.content,
+            tags: entry.tags,
+          })),
+          targetProfile: {
+            platform: 'Android-first mobile, web preview and export',
+            targetDevice: 'entry-level Android device',
+            frameRate: 30,
+            drawCallsMax: 35,
+            trianglesPerFrameMax: 44_000,
+            assetCacheMbMax: 300,
+            textureAtlasEdgeMaxPx: 1024,
+            touchTargetMinPx: 44,
+          },
+          outputIntent: 'Build a coherent production prompt package for gameplay, scenes, images, 3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. Keep prompts copy-ready and internally consistent. Do not claim assets or audio have been rendered.',
+        };
+        const generated = await sdk.generateLmStudioStructuredOutput({
+          client,
+          modelId: lmStudioModelId,
+          systemPrompt: PROMPT_DIRECTOR_SYSTEM_PROMPT,
+          input: inputContext,
+          jsonSchema: PROMPT_DIRECTOR_JSON_SCHEMA,
+          maxTokens: 6500,
+          temperature: 0.6,
+          loadOptions: {
+            contextLength: Number(lmStudioContextLength),
+            ...(lmStudioGpuRatio !== '' ? { gpuRatio: Number(lmStudioGpuRatio) } : {}),
+          },
+          signal: abortController.signal,
+          onFragment: (fragment) => setLmStudioStreamPreview((current) => (current + fragment).slice(-1_600)),
+        });
+        if (abortController.signal.aborted) throw new DOMException('Generation cancelled.', 'AbortError');
+        let parsed: unknown;
+        try { parsed = JSON.parse(generated.content) as unknown; }
+        catch { throw new Error('LM Studio returned malformed JSON. Choose a model with JSON-schema support.'); }
+        if (!validatePromptDirectorPackage(parsed)) {
+          throw new Error('LM Studio output failed local PromptDirector validation. No project changes were applied.');
+        }
+        setDirectorResult(parsed);
+        setLmStudioLoadedModels((current) => current.includes(lmStudioModelId) ? current : [...current, lmStudioModelId]);
+        setDirectorStatus(
+          'LOCAL LM STUDIO SDK VERIFIED · ' + generated.model +
+          ' · structured JSON passed local validation' +
+          (generated.predictedTokens !== null ? ' · ' + generated.predictedTokens + ' tokens' : '') +
+          (generated.timeToFirstTokenSec !== null ? ' · first token ' + generated.timeToFirstTokenSec.toFixed(2) + 's' : '')
+        );
+        return;
+      }
+
       const promptDirectorHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       if (textAiProvider !== 'auto') {
         promptDirectorHeaders['X-Mungil-AI-Provider'] = textAiProvider;
@@ -634,6 +818,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       const response = await backendFetch('/api/ai/prompt-director', {
         method: 'POST',
         headers: promptDirectorHeaders,
+        signal: abortController.signal,
         body: JSON.stringify({
           prompt: prompt.trim(),
           variationSalt: requestVariationSalt,
@@ -830,6 +1015,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                   <option value="auto">Auto · server-configured fallback chain</option>
                   <option value="meta-model-api">Meta Model API · Muse Wonder</option>
                   <option value="lm-studio">LM Studio · Local / SDK</option>
+                  <option value="lm-studio-sdk">LM Studio · Direct browser SDK</option>
                   <option value="google-gemini">Google Gemini</option>
                   <option value="groq">Groq</option>
                   <option value="cloudflare-workers-ai">Cloudflare Workers AI</option>
@@ -838,7 +1024,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </div>
               <div>
                 <label htmlFor="prompt-text-model" className="block text-[11px] font-semibold text-slate-300 mb-1">Model ID (optional)</label>
-                <input id="prompt-text-model" disabled={textAiProvider === 'auto'} value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder={textAiProvider === 'lm-studio' ? 'Active loaded model or key' : 'Provider default'} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                <input id="prompt-text-model" disabled={textAiProvider === 'auto' || textAiProvider === 'lm-studio-sdk'} value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder={textAiProvider === 'lm-studio' ? 'Active loaded model or key' : 'Provider default'} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
               </div>
               {textAiProvider === 'lm-studio' && (
                 <div className="sm:col-span-2 rounded-lg bg-slate-900/70 border border-cyan-500/30 p-2.5 space-y-2" data-testid="lm-studio-panel">
@@ -952,11 +1138,57 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <div className="sm:col-span-2">
                 <label htmlFor="prompt-text-api-key" className="block text-[11px] font-semibold text-slate-300 mb-1">Provider API key · session only</label>
                 <div className="flex gap-2">
-                  <input id="prompt-text-api-key" disabled={textAiProvider === 'auto'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder={textAiProvider === 'lm-studio' ? 'Optional LM Studio bearer token (leave blank if local auth is disabled)' : 'Paste API key for the selected provider (optional if server key is configured)'} className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                  <input id="prompt-text-api-key" disabled={textAiProvider === 'auto' || textAiProvider === 'lm-studio-sdk'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder={textAiProvider === 'lm-studio' ? 'Optional LM Studio bearer token (leave blank if local auth is disabled)' : 'Paste API key for the selected provider (optional if server key is configured)'} className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
                   <button type="button" onClick={() => setShowTextAiApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showTextAiApiKey ? 'Hide' : 'Show'}</button>
                   <button type="button" onClick={() => setTextAiApiKey('')} disabled={!textAiApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
                 </div>
               </div>
+              {textAiProvider === 'lm-studio-sdk' && (
+                <div className="sm:col-span-2 rounded-lg bg-slate-900/70 border border-violet-500/30 p-3 space-y-2.5" data-testid="lm-studio-sdk-panel">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-violet-200">LM Studio · direct browser SDK</span>
+                    <span className={lmStudioConnected ? 'text-[10px] text-emerald-300' : 'text-[10px] text-slate-400'}>{lmStudioConnected ? 'CONNECTED' : 'NOT CONNECTED'}</span>
+                  </div>
+                  <label className="block text-[11px] text-slate-300">WebSocket endpoint
+                    <input value={lmStudioBaseUrl} onChange={(e) => { disposeLmStudioConnection(); setLmStudioBaseUrl(e.target.value); setLmStudioConnected(false); }} maxLength={512} spellCheck={false} className="mt-1 w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-xs text-white" placeholder="ws://127.0.0.1:1234"/>
+                  </label>
+                  <label className="block text-[11px] text-slate-300">API token · optional · session only
+                    <input type={showLmStudioApiToken ? 'text' : 'password'} autoComplete="off" value={lmStudioApiToken} onChange={(e) => { disposeLmStudioConnection(); setLmStudioApiToken(e.target.value); setLmStudioConnected(false); }} maxLength={4096} className="mt-1 w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-xs text-white"/>
+                  </label>
+                  <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                    <input type="checkbox" checked={showLmStudioApiToken} onChange={(e) => setShowLmStudioApiToken(e.target.checked)}/> Show API token
+                  </label>
+                  <label className="flex items-start gap-2 text-[10px] text-slate-300">
+                    <input type="checkbox" checked={lmStudioAllowPrivateNetwork} onChange={(e) => setLmStudioAllowPrivateNetwork(e.target.checked)}/> Allow plain ws:// to private LAN only (explicit opt-in).
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={handleConnectLmStudioSdk} disabled={lmStudioConnecting} className="min-h-[38px] px-3 rounded-lg bg-violet-500/20 border border-violet-400/40 text-violet-100 text-xs">{lmStudioConnecting ? 'Connecting…' : lmStudioConnected ? 'Refresh models' : 'Connect & list models'}</button>
+                    <button type="button" onClick={handleDisconnectLmStudioSdk} disabled={!lmStudioConnected && !lmStudioApiToken} className="min-h-[38px] px-3 rounded-lg border border-slate-700 text-slate-300 text-xs">Disconnect</button>
+                    <button type="button" onClick={handleUnloadLmStudioSdkModel} disabled={!lmStudioConnected || !lmStudioLoadedModels.includes(lmStudioModelId)} className="min-h-[38px] px-3 rounded-lg border border-slate-700 text-slate-300 text-xs">Unload model</button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <label className="text-[10px] text-slate-300">Model
+                      <select value={lmStudioModelId} onChange={(e) => setLmStudioModelId(e.target.value)} disabled={!lmStudioConnected} className="mt-1 w-full min-h-[38px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-xs text-white">
+                        <option value="">Select downloaded LLM</option>
+                        {lmStudioModels.filter((m) => m.type === 'llm').map((m) => <option key={m.modelKey} value={m.modelKey}>{m.displayName}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-300">Context length
+                      <select value={lmStudioContextLength} onChange={(e) => setLmStudioContextLength(e.target.value)} className="mt-1 w-full min-h-[38px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-xs text-white">
+                        {[2048,4096,8192,16384].filter((v) => { const max=lmStudioModels.find((m)=>m.modelKey===lmStudioModelId)?.maxContextLength; return max==null||v<=max; }).map((v)=><option key={v} value={String(v)}>{v.toLocaleString()}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-[10px] text-slate-300">GPU offload
+                      <select value={lmStudioGpuRatio} onChange={(e) => setLmStudioGpuRatio(e.target.value)} className="mt-1 w-full min-h-[38px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-xs text-white">
+                        <option value="">Default</option><option value="0">CPU</option><option value="0.5">50%</option><option value="1">100%</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p role="status" className="text-[10px] text-slate-300 break-words">{lmStudioStatus}</p>
+                  {lmStudioStreamPreview && <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words bg-slate-950 border border-slate-800 rounded-lg p-2 text-[10px] text-slate-300">{lmStudioStreamPreview}</pre>}
+                  {isCallingDirector && <button type="button" onClick={handleCancelDirectorGeneration} className="min-h-[36px] px-3 rounded-lg border border-rose-500/40 text-rose-200 text-xs">Cancel local generation</button>}
+                </div>
+              )}
               {textAiProvider === 'cloudflare-workers-ai' && (
                 <div className="sm:col-span-2">
                   <label htmlFor="prompt-text-account" className="block text-[11px] font-semibold text-slate-300 mb-1">Cloudflare account ID</label>
@@ -970,7 +1202,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <button
                 type="button"
                 onClick={handleGenerateDirectorPlan}
-                disabled={isCallingDirector || !prompt.trim()}
+                disabled={isCallingDirector || !prompt.trim() || (textAiProvider === 'lm-studio-sdk' && (!lmStudioConnected || !lmStudioModelId))}
                 className="min-h-[42px] rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-100 font-bold text-xs disabled:opacity-50"
               >
                 {isCallingDirector ? 'Testing provider + generating...' : 'Test API & generate prompt pack'}
