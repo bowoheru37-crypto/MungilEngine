@@ -111,7 +111,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [assets, setAssets] = useState<WorkshopAsset[]>([]);
   const [ephemeralAssets, setEphemeralAssets] = useState<Map<string, Uint8Array>>(() => new Map());
   const [persistedPaths, setPersistedPaths] = useState<Set<string>>(() => new Set());
-  const [selectedAssetPayload, setSelectedAssetPayload] = useState<{ path: string; bytes: Uint8Array } | null>(null);
+  const [selectedAssetPayload, setSelectedAssetPayload] = useState<{ path: string; updatedAt: string; bytes: Uint8Array } | null>(null);
   const [assetBytesLoading, setAssetBytesLoading] = useState(false);
   const [registryLoading, setRegistryLoading] = useState(false);
   const [registryCount, setRegistryCount] = useState(0);
@@ -155,7 +155,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio')
     ? selectedAsset
     : null;
-  const selectedAssetBytes = selectedAssetPayload?.path === selectedAsset?.path ? selectedAssetPayload.bytes : null;
+  const selectedAssetBytes = selectedAssetPayload?.path === selectedAsset?.path && selectedAssetPayload?.updatedAt === selectedAsset?.updatedAt ? selectedAssetPayload.bytes : null;
   const selectedCount = selectedPaths.size;
   const selectedBytes = assets.reduce(
     (sum, asset) => selectedPaths.has(asset.path) ? sum + asset.size : sum,
@@ -174,14 +174,14 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     setAssetBytesLoading(true);
     setPreviewError('');
     void loadWorkshopAssetBytes(selectedAsset, ephemeralAssets).then((bytes) => {
-      if (!cancelled) setSelectedAssetPayload({ path: selectedAsset.path, bytes });
+      if (!cancelled) setSelectedAssetPayload({ path: selectedAsset.path, updatedAt: selectedAsset.updatedAt, bytes });
     }).catch((caught) => {
       if (!cancelled) setPreviewError(caught instanceof Error ? caught.message.slice(0, 180) : 'ASSET_BYTES_LOAD_FAILED');
     }).finally(() => {
       if (!cancelled) setAssetBytesLoading(false);
     });
     return () => { cancelled = true; };
-  }, [active, selectedAsset?.path, selectedAsset?.id, selectedAsset?.category, ephemeralAssets]);
+  }, [active, selectedAsset?.path, selectedAsset?.id, selectedAsset?.category, selectedAsset?.updatedAt, ephemeralAssets]);
 
   useEffect(() => {
     if (!active || !selectedMedia || !selectedAssetBytes) {
