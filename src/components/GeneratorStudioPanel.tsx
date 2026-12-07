@@ -572,7 +572,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           <section className="rounded-xl bg-[#080c14] border border-violet-500/30 p-3 space-y-3" data-testid="meta-prompt-director">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-xs font-bold text-violet-200">Muse Wonder · Production Prompt Director</div>
+                <div className="text-xs font-bold text-violet-200">Multi-Provider AI · Production Prompt Director</div>
                 <p className="text-[11px] text-slate-400 mt-1">
                   Game design, scene direction, image/3D assets, animation, VFX, music, ambience, voice and SFX prompts.
                 </p>
