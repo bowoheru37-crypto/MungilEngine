@@ -169,6 +169,28 @@ test('ComfyUI workflow mapping injects actual KSampler and latent parameters and
   assert.ok(calls.some(url => url.includes('/view?')));
 });
 
+test('serverless auto mode selects a configured Stability provider when Cloudflare is absent', async () => {
+  const previous = process.env.VERCEL;
+  process.env.VERCEL = '1';
+  try {
+    let called = false;
+    const fetchMock: typeof fetch = async (_input, init) => {
+      called = true;
+      assert.equal((init?.body as FormData).get('prompt'), 'A quiet glass observatory');
+      return pngResponse();
+    };
+    const result = await generateImageWithProvider({
+      provider: 'auto', prompt: 'A quiet glass observatory', seed: 12, variationSalt: 13,
+    }, { STABILITY_API_KEY: 'test-stability-key' }, fetchMock);
+    assert.equal(result.provider, 'stability-ai');
+    assert.equal(called, true);
+  } finally {
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  }
+});
+
+
 test('remote providers reject insecure non-local endpoints and unconfigured credentials', async () => {
   await assert.rejects(
     generateImageWithProvider({ provider: 'stable-diffusion-webui', prompt: 'x' }, { STABLE_DIFFUSION_WEBUI_URL: 'http://example.com' }, fetch),
