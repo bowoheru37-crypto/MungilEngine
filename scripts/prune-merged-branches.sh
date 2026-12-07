@@ -39,7 +39,8 @@ TMP_FILE="$(mktemp)"
 trap 'rm -f "$TMP_FILE"' EXIT
 
 while IFS= read -r branch; do
-  [[ -z "$branch" || "$branch" == "main" ]] && continue
+  # origin/HEAD is a symbolic remote-tracking ref, not a GitHub branch.
+  [[ -z "$branch" || "$branch" == "HEAD" || "$branch" == "main" ]] && continue
 
   if [[ "$INCLUDE_BACKUPS" -ne 1 && "$branch" == backup/* ]]; then
     continue
