@@ -331,20 +331,45 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   const account = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (!token || !account) throw new Error('CLOUDFLARE_IMAGE_NOT_CONFIGURED');
   const model = input.model || env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-2-dev';
+  const supportedModels = new Set([
+    '@cf/black-forest-labs/flux-2-dev',
+    '@cf/black-forest-labs/flux-2-klein-4b',
+    '@cf/black-forest-labs/flux-2-klein-9b',
+  ]);
+  if (!supportedModels.has(model)) throw new Error('CLOUDFLARE_IMAGE_MODEL_UNSUPPORTED');
+  const isKlein = model.includes('flux-2-klein');
   const url = 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(account) + '/ai/run/' + model.split('/').map(encodeURIComponent).join('/');
+  const form = new FormData();
+  form.set('prompt', input.prompt);
+  form.set('width', String(Math.min(input.width, 1920)));
+  form.set('height', String(Math.min(input.height, 1920)));
+  form.set('guidance', String(input.guidanceScale));
+  form.set('seed', String(input.seed));
+  if (!isKlein) form.set('steps', String(Math.min(input.steps, 50)));
   const response = await fetchWithTimeout(fetchImpl, url, {
-    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'image/png' },
-    body: JSON.stringify({ prompt: input.prompt, width: Math.min(input.width, 1920), height: Math.min(input.height, 1920), steps: Math.min(input.steps, 50), guidance: input.guidanceScale, seed: input.seed }),
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+    body: form,
   });
   if (!response.ok) throw new Error('CLOUDFLARE_IMAGE_HTTP_' + response.status + ':' + (await readBoundedText(response, 2_048)).slice(0, 500));
   const mime = (response.headers.get('content-type') || '').toLowerCase();
-  if (mime.startsWith('image/')) return readImageResponse(response, 'cloudflare-workers-ai', model, input.seed, input.salt, input.width, input.height, { seed: input.seed, width: Math.min(input.width, 1920), height: Math.min(input.height, 1920), steps: Math.min(input.steps, 50), guidanceScale: input.guidanceScale }, ['negativePrompt', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'stylePreset']);
+  const applied = {
+    seed: input.seed,
+    width: Math.min(input.width, 1920),
+    height: Math.min(input.height, 1920),
+    guidanceScale: input.guidanceScale,
+    ...(isKlein ? {} : { steps: Math.min(input.steps, 50) }),
+  };
+  const ignored = ['negativePrompt', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'stylePreset', ...(isKlein ? ['steps'] : [])];
+  if (mime.startsWith('image/')) {
+    return readImageResponse(response, 'cloudflare-workers-ai', model, input.seed, input.salt, input.width, input.height, applied, ignored);
+  }
   const json = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as { result?: { image?: string }; image?: string };
   const encoded = json.result?.image || json.image;
   if (typeof encoded !== 'string') throw new Error('CLOUDFLARE_IMAGE_RESPONSE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\\/\\w+;base64,/, ''), 'base64');
   const dimensions = inspectImageDimensions(bytes, 'image/png', input.width, input.height);
-  return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, ...dimensions, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, guidanceScale: input.guidanceScale }, ignoredParameters: ['negativePrompt', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'stylePreset'] };
+  return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, ...dimensions, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), appliedParameters: applied, ignoredParameters: ignored };
 }
 
 async function runStability(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
