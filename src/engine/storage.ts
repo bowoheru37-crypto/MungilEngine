@@ -163,13 +163,13 @@ export class Mpak7BinaryAssetCache {
     const normalizedHeight = Math.max(0, Math.min(65535, Math.trunc(height)));
     const packet = Mpak7BinaryAssetCache.encodePacket(kind, normalizedWidth, normalizedHeight, payload);
     const declaredSizeBytes = opts.declaredSizeBytes ?? packet.byteLength;
-    if (!Number.isSafeInteger(declaredSizeBytes) || declaredSizeBytes < packet.byteLength) {
-      throw new RangeError('MPAK7 declared size must be a safe integer no smaller than the encoded packet.');
+    if (!Number.isSafeInteger(declaredSizeBytes) || declaredSizeBytes < 0) {
+      throw new RangeError('MPAK7 declared size must be a non-negative safe integer.');
     }
-    if (declaredSizeBytes > this.hardLimitBytes) {
+    const sizeBytes = Math.max(packet.byteLength, declaredSizeBytes);
+    if (sizeBytes > this.hardLimitBytes) {
       throw new RangeError('MPAK7 entry exceeds the configured hard limit.');
     }
-    const sizeBytes = declaredSizeBytes;
     const key = Mpak7BinaryAssetCache.normalizeKey(rawKey);
 
     if (this.entries.has(key)) {
