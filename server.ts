@@ -273,7 +273,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
       }
@@ -657,6 +657,53 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       },
       outputIntent: 'Build a coherent production prompt package for gameplay, scenes, images, 3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. Keep prompts copy-ready and internally consistent. Do not claim assets or audio have been rendered.',
     };
+
+    const providerHeader = req.get('x-mungil-ai-provider');
+    const apiKeyHeader = req.get('x-mungil-ai-key');
+    const accountHeader = req.get('x-mungil-ai-account');
+    const modelHeader = req.get('x-mungil-ai-model');
+    const supportedTextProviders = ['meta-model-api', 'google-gemini', 'groq', 'cloudflare-workers-ai', 'openrouter'] as const;
+    type SupportedTextProvider = typeof supportedTextProviders[number];
+    let providerOverride: { provider: SupportedTextProvider; apiKey?: string; accountId?: string; model?: string } | undefined;
+    if (apiKeyHeader && !providerHeader) {
+      res.status(400).json({ error: 'Select an AI provider before supplying its API key.', code: 'AI_PROVIDER_REQUIRED' });
+      return;
+    }
+    if (providerHeader) {
+      if (!supportedTextProviders.includes(providerHeader as SupportedTextProvider)) {
+        res.status(400).json({ error: 'Unsupported text AI provider.', code: 'AI_PROVIDER_UNSUPPORTED' });
+        return;
+      }
+      if (apiKeyHeader !== undefined && (apiKeyHeader.trim().length < 9 || apiKeyHeader.length > 512 || /[\\r\\n]/.test(apiKeyHeader))) {
+        res.status(400).json({ error: 'API key must contain 9-512 characters without line breaks.', code: 'AI_API_KEY_INVALID' });
+        return;
+      }
+      if (accountHeader !== undefined && (accountHeader.trim().length < 4 || accountHeader.length > 128 || !/^[A-Za-z0-9_-]+$/.test(accountHeader.trim()))) {
+        res.status(400).json({ error: 'Cloudflare account ID is invalid.', code: 'AI_ACCOUNT_ID_INVALID' });
+        return;
+      }
+      if (modelHeader !== undefined && (modelHeader.trim().length < 1 || modelHeader.length > 160 || !/^[A-Za-z0-9_./:@-]+$/.test(modelHeader.trim()))) {
+        res.status(400).json({ error: 'Model identifier is invalid.', code: 'AI_MODEL_INVALID' });
+        return;
+      }
+      if (providerHeader !== 'cloudflare-workers-ai' && accountHeader) {
+        res.status(400).json({ error: 'Account ID is only supported for Cloudflare Workers AI.', code: 'AI_ACCOUNT_ID_UNEXPECTED' });
+        return;
+      }
+      if (providerHeader === 'cloudflare-workers-ai' && apiKeyHeader && !accountHeader && !process.env.CLOUDFLARE_ACCOUNT_ID?.trim()) {
+        res.status(400).json({ error: 'Cloudflare Workers AI requires an account ID.', code: 'AI_ACCOUNT_ID_REQUIRED' });
+        return;
+      }
+      providerOverride = {
+        provider: providerHeader as SupportedTextProvider,
+        ...(apiKeyHeader ? { apiKey: apiKeyHeader.trim() } : {}),
+        ...(accountHeader ? { accountId: accountHeader.trim() } : {}),
+        ...(modelHeader ? { model: modelHeader.trim() } : {}),
+      };
+    } else if (accountHeader || modelHeader) {
+      res.status(400).json({ error: 'Select a provider before supplying account or model settings.', code: 'AI_PROVIDER_REQUIRED' });
+      return;
+    }
 
     const release = aiConcurrencyGuard.tryAcquire();
     if (!release) {
