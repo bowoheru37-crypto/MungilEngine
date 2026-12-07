@@ -65,3 +65,10 @@ test('knowledge search returns no unrelated entries when there are no term or ta
   const kb = createSeededAgentKnowledgeBase();
   assert.deepEqual(kb.search('qzxv blorf flarnix plimpt', [], 6), []);
 });
+
+test('Qolbu keyword discovers the curated academy knowledge entries', () => {
+  const kb = createSeededAgentKnowledgeBase();
+  const matches = kb.search('Qolbu', [], 6);
+  assert.equal(matches.length, 6);
+  assert.ok(matches.every((entry) => entry.tags.includes('qolbu')));
+});
