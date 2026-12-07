@@ -66,7 +66,7 @@ test('MCP CORS exposes negotiated session headers and permits DELETE preflight',
     headers: {
       Origin: 'https://studio.example.com',
       'Access-Control-Request-Method': 'DELETE',
-      'Access-Control-Request-Headers': 'mcp-session-id,mcp-protocol-version',
+      'Access-Control-Request-Headers': 'mcp-session-id,mcp-protocol-version,x-meta-api-key',
     },
   });
   assert.equal(response.status, 204);
