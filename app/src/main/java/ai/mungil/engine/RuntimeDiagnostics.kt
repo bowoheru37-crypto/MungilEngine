@@ -10,7 +10,7 @@ enum class RuntimeEventCode {
     MEMORY_TRIM_UI_HIDDEN, MEMORY_TRIM_RUNNING_LOW, MEMORY_TRIM_RUNNING_CRITICAL,
     MEMORY_TRIM_BACKGROUND, MEMORY_TRIM_MODERATE, MEMORY_TRIM_COMPLETE,
     LOW_MEMORY, THERMAL_CHANGED, FRAME_METRICS_DROPPED, SAMPLE_FAILURE,
-    REPORT_PERSIST_FAILURE, REPORT_EXPORTED
+    REPORT_PERSIST_FAILURE, REPORT_EXPORTED, OPERATION_FAILED
 }
 
 enum class RuntimeOperation {
@@ -18,7 +18,7 @@ enum class RuntimeOperation {
     ASSET_IMPORT, COMPILER, AI_REQUEST, AUDIO_OPERATION, NETWORK_REQUEST
 }
 
-data class RuntimeEvent(val code: RuntimeEventCode, val elapsedMs: Long, val value: Long = 0L)
+data class RuntimeEvent(val code: RuntimeEventCode, val elapsedMs: Long, val value: Long = 0L, val detail: String? = null)
 
 data class RuntimeDeviceSnapshot(
     val apiLevel: Int,
@@ -147,6 +147,13 @@ object RuntimeDiagnostics {
             val result = block()
             succeeded = successPredicate(result)
             return result
+        } catch (error: Exception) {
+            recordEvent(
+                RuntimeEventCode.OPERATION_FAILED,
+                value = operation.ordinal.toLong(),
+                detail = error.javaClass.simpleName
+            )
+            throw error
         } finally {
             recordOperation(operation, System.nanoTime() - startedAt, succeeded)
         }
@@ -156,9 +163,10 @@ object RuntimeDiagnostics {
     fun recordEvent(
         code: RuntimeEventCode,
         value: Long = 0L,
-        elapsedMs: Long = System.nanoTime() / 1_000_000L
+        elapsedMs: Long = System.nanoTime() / 1_000_000L,
+        detail: String? = null
     ) {
-        events[eventWriteIndex] = RuntimeEvent(code, elapsedMs.coerceAtLeast(0L), value)
+        events[eventWriteIndex] = RuntimeEvent(code, elapsedMs.coerceAtLeast(0L), value, detail?.take(64))
         eventWriteIndex = (eventWriteIndex + 1) % MAX_EVENTS
         if (eventCount < MAX_EVENTS) eventCount += 1
     }
@@ -262,7 +270,8 @@ object RuntimeDiagnostics {
                 if (index > 0) append(',')
                 append("{\"code\":").append(jsonString(event.code.name)).append(',')
                 append("\"elapsedMs\":").append(event.elapsedMs).append(',')
-                append("\"value\":").append(event.value).append('}')
+                append("\"value\":").append(event.value).append(',')
+                append("\"detail\":").append(event.detail?.let(::jsonString) ?: "null").append('}')
             }
             append("]}")
         }
