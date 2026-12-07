@@ -62,3 +62,10 @@ test('private opt-in still permits RFC1918 and ULA addresses', () => {
   assert.equal(normalizeLmStudioBaseUrl('ws://10.0.0.2:1234', true), 'ws://10.0.0.2:1234');
   assert.equal(normalizeLmStudioBaseUrl('ws://[fd12::1]:1234', true), 'ws://[fd12::1]:1234');
 });
+
+
+test('official LM Studio SDK runtime entrypoint loads with the patched Zod override', async () => {
+  const sdk = await import('@lmstudio/sdk');
+  assert.equal(typeof sdk.LMStudioClient, 'function');
+  assert.equal(typeof sdk.rawFunctionTool, 'function');
+});
