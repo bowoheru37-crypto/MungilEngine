@@ -2,6 +2,9 @@ package ai.mungil.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 
 /**
@@ -38,4 +41,40 @@ class CrossPlatformConformanceTest {
         assertEquals(1.0f, qout.y, 1e-5f)
         assertEquals(0.0f, qout.w, 1e-5f)
     }
+
+    @Test
+    fun sharedJsonFixtureMatchesAndroidCanonicalRuntimeValues() {
+        val fixtureText = javaClass.getResourceAsStream("/conformance_v1.json")!!
+            .bufferedReader().use { it.readText() }
+        val fixture = Json.parseToJsonElement(fixtureText).jsonObject
+        val budget = fixture.getValue("mobileBudget").jsonObject
+        val save = fixture.getValue("portableSaveMng1V2").jsonObject
+        val math = fixture.getValue("math3dVectors").jsonObject
+
+        assertEquals("7.1.0", fixture.getValue("engineContractVersion").jsonPrimitive.content)
+        assertEquals(30, budget.getValue("fixedStepHz").jsonPrimitive.content.toInt())
+        assertEquals(3, budget.getValue("maxSubsteps").jsonPrimitive.content.toInt())
+        assertEquals(35, budget.getValue("maxDrawCalls").jsonPrimitive.content.toInt())
+        assertEquals(44000, budget.getValue("maxTrianglesPerFrame").jsonPrimitive.content.toInt())
+        assertEquals(300, budget.getValue("maxManagedHeapMb").jsonPrimitive.content.toInt())
+        assertEquals(256, budget.getValue("maxPortableEntities").jsonPrimitive.content.toInt())
+
+        val vector = math.getValue("vec3NormalizeInput").jsonObject
+        val normalized = Vec3f(
+            vector.getValue("x").jsonPrimitive.content.toFloat(),
+            vector.getValue("y").jsonPrimitive.content.toFloat(),
+            vector.getValue("z").jsonPrimitive.content.toFloat(),
+        ).normalize()
+        val expected = math.getValue("vec3NormalizeExpected").jsonObject
+        assertEquals(expected.getValue("x").jsonPrimitive.content.toFloat(), normalized.x, 1e-6f)
+        assertEquals(expected.getValue("y").jsonPrimitive.content.toFloat(), normalized.y, 1e-6f)
+        assertEquals(expected.getValue("z").jsonPrimitive.content.toFloat(), normalized.z, 1e-6f)
+
+        assertEquals(2, save.getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(20, save.getValue("headerBytes").jsonPrimitive.content.toInt())
+        assertEquals(24, save.getValue("recordBytes").jsonPrimitive.content.toInt())
+        assertEquals(6164, save.getValue("totalBytes").jsonPrimitive.content.toInt())
+        assertEquals("d69fbb2e", save.getValue("expectedPayloadCrc32Hex").jsonPrimitive.content)
+    }
+
 }
