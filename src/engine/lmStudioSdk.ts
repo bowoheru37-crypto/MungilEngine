@@ -24,30 +24,46 @@ export interface LmStudioProbeResult {
   loadedEmbeddingModels: string[];
 }
 
+function parseIpv4(host: string): number[] | null {
+  const parts = host.split('.');
+  if (parts.length !== 4 || !parts.every((part) => /^\\d{1,3}$/.test(part))) return null;
+  const values = parts.map(Number);
+  return values.every((value) => Number.isInteger(value) && value >= 0 && value <= 255) ? values : null;
+}
+
 function isPrivateIpv4(host: string): boolean {
-  const octets = host.split('.');
-  if (octets.length !== 4) return false;
-  const values = octets.map((part) => Number(part));
-  if (!values.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)) return false;
-  const a = values[0]!;
-  const b = values[1]!;
+  const values = parseIpv4(host);
+  if (!values) return false;
+  const [a, b] = values;
   return a === 10 ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    a === 127 ||
-    (a === 169 && b === 254);
+    (a === 172 && b !== undefined && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168);
 }
 
 function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  const values = parseIpv4(host);
   return host === 'localhost' || host.endsWith('.localhost') || host === '::1' ||
-    (host.startsWith('127.') && isPrivateIpv4(host));
+    Boolean(values && values[0] === 127);
+}
+
+/** Reject non-routable, metadata, multicast and unspecified targets even with LAN opt-in. */
+function isBlockedSpecialHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  if (!host || host === '0.0.0.0' || host === '::' || host === '::0' ||
+      host.startsWith('fe80:') || host.startsWith('ff') || host.startsWith('::ffff:')) return true;
+  const values = parseIpv4(host);
+  if (!values) return false;
+  const [a, b] = values;
+  return a === 0 || (a === 169 && b === 254) ||
+    (a === 100 && b !== undefined && b >= 64 && b <= 127) ||
+    (a !== undefined && a >= 224);
 }
 
 function isPrivateNetworkHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (isPrivateIpv4(host)) return !host.startsWith('127.');
-  return host.endsWith('.local') || /^(fc|fd|fe80:)/i.test(host);
+  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  if (isPrivateIpv4(host)) return true;
+  return host.endsWith('.local') || /^(fc|fd)/i.test(host);
 }
 
 /**
@@ -76,6 +92,9 @@ export function normalizeLmStudioBaseUrl(value: string, allowInsecurePrivateNetw
   }
   if (url.port && (!Number.isInteger(Number(url.port)) || Number(url.port) < 1 || Number(url.port) > 65535)) {
     throw new Error('LM Studio endpoint port is invalid.');
+  }
+  if (isBlockedSpecialHost(url.hostname)) {
+    throw new Error('LM Studio endpoint cannot target unspecified, link-local, metadata, or multicast addresses.');
   }
 
   if (url.protocol === 'ws:' && !isLoopbackHost(url.hostname) &&
