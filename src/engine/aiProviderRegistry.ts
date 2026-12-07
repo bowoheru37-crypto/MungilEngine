@@ -178,7 +178,7 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
     const configured = provider.id === 'local-fast-raster'
       ? true
       : provider.id === 'cloudflare-workers-ai'
-        ? isCloudflareImageConfigured(env)
+        ? hasEnvValue(env, 'CLOUDFLARE_API_TOKEN') && hasEnvValue(env, 'CLOUDFLARE_ACCOUNT_ID')
       : provider.id === 'comfyui'
         ? isComfyUiConfigured(env) && (!env.VERCEL || isPublicHttpsEndpoint(env.COMFYUI_BASE_URL))
       : provider.id === 'stable-diffusion-webui'
@@ -208,7 +208,8 @@ export function getConfiguredProvidersForTask(
   env: Record<string, string | undefined> = process.env,
 ) {
   return getAiProviderRegistry(env)
-    .filter((provider) => provider.configured && provider.implementedTasks.includes(task))
+    .filter((provider) => provider.configured && provider.implementedTasks.includes(task) &&
+      (provider.id !== 'cloudflare-workers-ai' || task !== 'image-generation' || isCloudflareImageConfigured(env)))
     .sort((a, b) => a.routingPriority - b.routingPriority);
 }
 
