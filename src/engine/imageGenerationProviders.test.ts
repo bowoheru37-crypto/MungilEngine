@@ -69,7 +69,9 @@ test('Cloudflare Workers AI FLUX.2 adapter sends multipart controls and the effe
     width: 1024, height: 768, steps: 8, guidanceScale: 4,
   }, { CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: 'test-account' }, fetchMock);
   assert.equal(form?.get('prompt'), 'An isometric moon garden');
-  assert.equal(form?.get('seed'), String(result.seed));
+  const submittedSeed = Number(form?.get('seed'));
+  assert.ok(Number.isInteger(submittedSeed) && submittedSeed > 0 && submittedSeed <= 4_294_967_294);
+  assert.equal(result.seed, 12345);
   assert.equal(form?.get('width'), '1024');
   assert.equal(form?.get('height'), '768');
   assert.equal(form?.get('steps'), '8');
