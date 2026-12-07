@@ -770,7 +770,7 @@ export function diversifyConceptPrompt(input: {
     .join(' · ');
 
   return {
-    variantSignature: `V-${picked.sig}`,
+    variantSignature: `V-${picked.sig}-${picked.candidateSalt.toString(36)}`,
     variationSalt: salt,
     effectiveSeed: picked.effectiveSeed,
     variantTitle,
