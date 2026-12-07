@@ -23,7 +23,7 @@ Competitive references are capability benchmarks, not implementation mandates: U
 
 - Repository: `bowoheru37-crypto/MungilEngine`; default branch `main`.
 - Current main SHA: `6b62e1017c98c137aaec250b00299d47ae33532e`.
-- Open PRs: #164 (draft Base44 gateway), #175 (adaptive workspace). Keep both intact; review and rebase against current main before merge.
+- Open implementation PRs: #164 (draft Base44 gateway), #175 (adaptive workspace), #176 (LM Studio TypeScript SDK integration). Keep all intact; review exact-head checks and rebase against current main before merge. PR #177 is this documentation roadmap change.
 - Active engineering issues: #106, #110, #113, #114, #121, #123, #134.
 - Main protection currently reports `protected=false`; intentionally unchanged.
 - Existing foundations include TS contracts v7.1.0, MNG1 v2, MBIN2 v2 verifier/bounded VM, typed `.mg` frontend/Typed IR/reference evaluator, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives, AI provider routing, AssetRegistry metadata cursor/on-demand reads and Android Runtime Diagnostics.
@@ -156,7 +156,8 @@ Existing foundations (typed frontend, Typed IR, deterministic optimization, refe
 
 | Item | Status | Required action |
 |---|---|---|
-| PR #175 adaptive workspace | OPEN | Preserve; verify exact-head CI including GLES3/CodeQL and Vercel availability before merge. Do not duplicate its navigation/theme/lazy-loading work. |
+| PR #176 LM Studio SDK | OPEN | Preserve browser-direct local inference boundary; verify endpoint policy, cancellation, model capability handling, tests and exact-head CI. Do not route localhost inference through Vercel. |
+| PR #175 adaptive workspace | OPEN | Preserve; Web/TypeScript and Android CI currently pass on its exact head; verify remaining CodeQL checks and Vercel availability before merge. Do not duplicate its navigation/theme/lazy-loading work. |
 | PR #164 Base44 gateway | DRAFT | Preserve; rebase after security decision; verify official Base44 auth/token model and per-user/project ACL; require live CRUD tests before enabling. |
 | #110 backend security | OPEN / P0 | Resolve trust model, identity or public abuse controls, distributed quotas and spend ceilings. |
 | #106 quality governance | OPEN | Add missing physics/lifecycle/audio coverage, benchmark/soak and physical-device evidence. |
@@ -186,7 +187,7 @@ Issue numbers above are the active tracker snapshot from the audit. Re-fetch Git
 
 ### IN PROGRESS
 - [x] Master roadmap created and linked from README, documentation index and live roadmap.
-- [ ] Review open PR #175 and draft #164 against current main and current acceptance gates.
+- [ ] Review open PR #175 and #176 plus draft #164 against current main and current acceptance gates.
 
 ### BLOCKED
 - [ ] Production security acceptance until the browser API trust model, user/project authorization, shared quotas and provider spend caps are implemented and tested.
