@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { backendFetch } from '../engine/backendConfig';
 import { HumanoidGeneratorPanel } from './HumanoidGeneratorPanel';
+import { backendFetch } from '../engine/backendConfig';
 import { Cpu, Download, ImagePlus, Layers, Palette, RefreshCw, Sparkles, Wand2 } from 'lucide-react';
 import { diversifyConceptPrompt } from '../engine/conceptDiversifier';
 import {
@@ -18,6 +18,12 @@ import {
 } from '../engine/imageForge';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio';
 import { analyzeConceptPrompt } from '../engine/conceptIntelligence';
+import { createSeededAgentKnowledgeBase } from '../engine/knowledgeBase';
+import {
+  buildPromptDirectorBrief,
+  type PromptDirectorPackage,
+  validatePromptDirectorPackage,
+} from '../engine/promptDirector';
 import { applyConceptDraftToGenerationContext, buildConceptGenerationDraft } from '../engine/conceptAdapters';
 import type {
   ArtStyle,
@@ -93,6 +99,22 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [forgeResult, setForgeResult] = useState<MultiAgentRunResult | null>(null);
   const [serverStatus, setServerStatus] = useState<string>('');
   const [isCallingServer, setIsCallingServer] = useState(false);
+  const [directorResult, setDirectorResult] = useState<PromptDirectorPackage | null>(null);
+  const [isCallingDirector, setIsCallingDirector] = useState(false);
+  const [directorStatus, setDirectorStatus] = useState('');
+  const [learningStatus, setLearningStatus] = useState('');
+  const localKnowledgeBase = useMemo(() => {
+    const knowledge = createSeededAgentKnowledgeBase();
+    if (typeof window !== 'undefined') {
+      try {
+        const snapshot = window.localStorage.getItem('mungil.agent-knowledge.v1');
+        if (snapshot) knowledge.importSnapshot(snapshot);
+      } catch {
+        // Keep the bundled local knowledge when browser storage is unavailable or invalid.
+      }
+    }
+    return knowledge;
+  }, []);
   const [forgedImage, setForgedImage] = useState<ForgedImageAsset>(() =>
     createForgedImageFromPrompt({
       prompt: 'Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail',
@@ -253,63 +275,108 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     }
   };
 
-  const handleMetaPoeticForge = async (kind: 'haiku' | 'creative' = 'creative') => {
-    setIsCallingServer(true);
-    setServerStatus('Requesting optional Meta Muse text; local multi-agent validation will run next...');
+  const handleGenerateDirectorPlan = async () => {
+    if (!prompt.trim()) {
+      setDirectorStatus('Enter a game concept before generating the production prompt pack.');
+      return;
+    }
+    setIsCallingDirector(true);
+    setDirectorStatus('Muse Wonder is preparing the game, visual, animation, VFX and audio prompt package...');
     try {
-      const resp = await fetch('/v1/generations', {
+      const relevantKnowledge = localKnowledgeBase.search(prompt, ['mobile', 'budget', 'audio', '3d', 'sprites'], 6);
+      const response = await backendFetch('/api/ai/prompt-director', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          kind,
-          provider: 'meta',
-          prompt,
-          seed,
-          variationSalt,
+          prompt: prompt.trim(),
           generationContext: context,
+          localAnalysis: {
+            intent: conceptAnalysis.intent,
+            qualityScore: conceptAnalysis.qualityScore,
+            missingInformation: conceptAnalysis.missingInformation,
+            ambiguities: conceptAnalysis.ambiguities,
+            conflicts: conceptAnalysis.conflicts,
+          },
+          localKnowledge: relevantKnowledge.map((entry) => ({
+            title: entry.title,
+            content: entry.content,
+            tags: entry.tags,
+          })),
         }),
       });
-      const json = (await resp.json()) as {
+      const payload = await response.json() as {
         provider?: string;
         model?: string;
-        result?: { aiNotes?: string };
+        result?: unknown;
         error?: string;
+        code?: string;
       };
-      if (!resp.ok) {
-        setServerStatus(`Meta Muse request failed: ${json.error || resp.statusText}`);
-        return;
+      if (!response.ok) {
+        throw new Error(payload.error || 'Prompt director request failed (' + response.status + ').');
       }
-
-      const localResult = runMultiAgentGamePipeline({
-        seed,
-        prompt: prompt.trim() || descriptivePrompt,
-        buttonSize: 48,
-        context,
-        variationSalt,
-      });
-      const metaNotes = (json.result?.aiNotes || '').trim();
-      const combinedResult: MultiAgentRunResult = {
-        ...localResult,
-        gdd: {
-          ...localResult.gdd,
-          premise: metaNotes
-            ? `${localResult.gdd.premise}\\n\\nCreative proposal (${json.provider || 'local fallback'}): ${metaNotes}`
-            : localResult.gdd.premise,
-        },
-      };
-      const patchedBlueprint: GameBlueprint = {
-        ...combinedResult.blueprint,
-        styleId: spriteAsset.styleId,
-        cameraPreset: context.CameraPerspective,
-        generationContext: context,
-      };
-      setForgeResult({ ...combinedResult, blueprint: patchedBlueprint });
-      onApplyBlueprint(patchedBlueprint);
-      setServerStatus(`[${json.provider || 'local-deterministic-forge'} · ${json.model || 'local'}] Meta Muse text combined with local multi-agent pipeline and QA.`);
-    } catch (err) {
-      setServerStatus(err instanceof Error ? err.message : 'Network error calling Meta Muse');
+      if (!validatePromptDirectorPackage(payload.result)) {
+        throw new Error('The returned prompt package did not pass local validation.');
+      }
+      setDirectorResult(payload.result);
+      setDirectorStatus((payload.provider || 'Meta Model API') + ' · ' + (payload.model || 'Muse Wonder') + ' · structured package validated locally.');
+    } catch (error) {
+      setDirectorStatus(error instanceof Error ? error.message : 'Unable to generate the prompt package.');
     } finally {
-      setIsCallingServer(false);
+      setIsCallingDirector(false);
+    }
+  };
+
+  const handleApplyDirectorPlan = () => {
+    if (!directorResult) return;
+    setPrompt(buildPromptDirectorBrief(directorResult));
+    setContext((current) => ({
+      ...current,
+      DimensionMode: directorResult.recommendedSettings.dimensionMode,
+      CameraPerspective: directorResult.recommendedSettings.cameraPerspective,
+      ArtStyle: directorResult.recommendedSettings.artStyle,
+      SkillMovement: directorResult.recommendedSettings.skillMovement,
+      BehavioralStyle: directorResult.recommendedSettings.behavioralStyle,
+      DressStyle: directorResult.recommendedSettings.dressStyle,
+      HairStyle: directorResult.recommendedSettings.hairStyle,
+      ColorMood: directorResult.recommendedSettings.colorMood,
+    }));
+    setDirectorStatus('Production brief and recommended GenerationContext applied. Review the settings, then use Forge & Apply to build the local game blueprint.');
+  };
+
+  const loadPromptIntoGenerator = (nextPrompt: string, label: string) => {
+    const bounded = nextPrompt.trim().slice(0, 4_000);
+    setPrompt(bounded);
+    setDirectorStatus(label + ' prompt loaded into the Generator Studio prompt editor.');
+  };
+
+  const handleSaveDirectorLearning = () => {
+    if (!directorResult) return;
+    const now = Date.now();
+    const learning = localKnowledgeBase.add({
+      id: 'meta-prompt-' + now.toString(36),
+      kind: 'pattern',
+      title: 'Accepted prompt pattern: ' + directorResult.title.slice(0, 120),
+      content: [
+        'Concept: ' + directorResult.conceptSummary,
+        'Visual direction: ' + directorResult.visual.artDirection,
+        'Audio direction: ' + directorResult.audio.musicPrompt.slice(0, 700),
+        'Production constraints: ' + directorResult.technicalOptimization.slice(0, 4).join('; '),
+      ].join('\n'),
+      tags: ['meta-ai', 'prompt-director', 'visual', 'audio', directorResult.recommendedSettings.artStyle],
+      confidence: 0.82,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (!learning.ok) {
+      setLearningStatus('Local memory could not save this pattern: ' + learning.error);
+      return;
+    }
+    localKnowledgeBase.recordSkillOutcome('prompt-director', true, now);
+    try {
+      window.localStorage.setItem('mungil.agent-knowledge.v1', localKnowledgeBase.exportSnapshot());
+      setLearningStatus('Saved to local AI retrieval memory (' + localKnowledgeBase.size + ' patterns). Future prompt plans can retrieve this approved pattern.');
+    } catch {
+      setLearningStatus('Pattern learned for this session, but browser storage is unavailable for persistence.');
     }
   };
 
@@ -361,15 +428,168 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <label htmlFor="forge-prompt" className="block text-xs font-semibold text-slate-300 mb-1.5">
               Game / Character Concept Prompt
             </label>
-            <input
+            <textarea
               id="forge-prompt"
-              type="text"
+              rows={5}
+              maxLength={4_000}
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl bg-[#080c14] border border-slate-700 px-3 text-sm text-white focus:outline-none focus:border-amber-400"
-              placeholder="Describe hero, genre, mood, outfit..."
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                setDirectorResult(null);
+                setDirectorStatus('');
+              }}
+              className="w-full min-h-[112px] resize-y rounded-xl bg-[#080c14] border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+              placeholder="Describe the game, genre, player fantasy, gameplay, visual direction and audio mood..."
             />
           </div>
+
+          <section className="rounded-xl bg-[#080c14] border border-violet-500/30 p-3 space-y-3" data-testid="meta-prompt-director">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-violet-200">Muse Wonder · Production Prompt Director</div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Game design, scene direction, image/3D assets, animation, VFX, music, ambience, voice and SFX prompts.
+                </p>
+              </div>
+              <span className="text-[10px] font-mono text-slate-500 whitespace-nowrap">
+                Local memory · {localKnowledgeBase.size}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={handleGenerateDirectorPlan}
+                disabled={isCallingDirector || !prompt.trim()}
+                className="min-h-[42px] rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-100 font-bold text-xs disabled:opacity-50"
+              >
+                {isCallingDirector ? 'Generating prompt pack...' : 'Generate production prompt pack'}
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyDirectorPlan}
+                disabled={!directorResult}
+                className="min-h-[42px] rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-100 font-semibold text-xs disabled:opacity-40"
+              >
+                Apply to project
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveDirectorLearning}
+                disabled={!directorResult}
+                className="min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs disabled:opacity-40"
+              >
+                Save learning locally
+              </button>
+            </div>
+            {directorStatus && <p role="status" className="text-[11px] text-slate-300 break-words">{directorStatus}</p>}
+            {learningStatus && <p role="status" className="text-[11px] text-emerald-300 break-words">{learningStatus}</p>}
+            {directorResult && (
+              <div className="space-y-3 border-t border-slate-800 pt-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white">{directorResult.title}</h3>
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">{directorResult.conceptSummary}</p>
+                  <p className="text-[11px] text-violet-200 mt-2">
+                    {directorResult.gameplay.genre} · {directorResult.recommendedSettings.dimensionMode} · {directorResult.recommendedSettings.artStyle}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-900/80 p-2.5">
+                  <div className="text-[11px] font-semibold text-slate-200 mb-1">Gameplay core loop</div>
+                  <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-300">
+                    {directorResult.gameplay.coreLoop.map((item, index) => <li key={index}>{item}</li>)}
+                  </ol>
+                </div>
+                <details open className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Visual assets · {directorResult.visual.assetPrompts.length} prompts</summary>
+                  <p className="text-[11px] text-slate-300 mt-2">{directorResult.visual.artDirection}</p>
+                  <p className="text-[11px] text-slate-400 mt-1">Palette: {directorResult.visual.palette.join(' · ')}</p>
+                  <div className="space-y-2 mt-2">
+                    {directorResult.visual.assetPrompts.map((asset) => (
+                      <article key={asset.name} className="border-t border-slate-800 pt-2">
+                        <div className="text-[11px] font-semibold text-white">{asset.name} <span className="font-normal text-slate-500">· {asset.assetType}</span></div>
+                        <p className="text-[11px] text-slate-300 mt-1">{asset.positivePrompt}</p>
+                        <p className="text-[10px] text-slate-500 mt-1">Avoid: {asset.negativePrompt} · Export: {asset.exportTarget}</p>
+                        <button
+                          type="button"
+                          onClick={() => loadPromptIntoGenerator(asset.positivePrompt, asset.name)}
+                          className="mt-2 min-h-[32px] px-2.5 rounded-lg border border-cyan-800 text-[10px] font-semibold text-cyan-200"
+                        >
+                          Use prompt in Image Forge
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    <div className="text-[11px] font-semibold text-slate-200">Animation prompts</div>
+                    {directorResult.visual.animationPrompts.map((item, index) => (
+                      <div key={index} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                        <span className="min-w-0 flex-1">{item}</span>
+                        <button type="button" onClick={() => loadPromptIntoGenerator(item, 'Animation')} className="min-h-[30px] px-2 rounded border border-slate-700 text-[10px] text-cyan-200">Load</button>
+                      </div>
+                    ))}
+                    <div className="text-[11px] font-semibold text-slate-200 pt-1">VFX prompts</div>
+                    {directorResult.visual.vfxPrompts.map((item, index) => (
+                      <div key={index} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                        <span className="min-w-0 flex-1">{item}</span>
+                        <button type="button" onClick={() => loadPromptIntoGenerator(item, 'VFX')} className="min-h-[30px] px-2 rounded border border-slate-700 text-[10px] text-cyan-200">Load</button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-2 text-[10px] text-slate-500"><strong>Negative direction:</strong> {directorResult.visual.negativePrompt}</div>
+                </details>
+                <details className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-emerald-200">Audio direction · music, ambience, voice and SFX</summary>
+                  <div className="space-y-2 mt-2 text-[11px] text-slate-300">
+                    {([
+                      { label: 'Music', value: directorResult.audio.musicPrompt },
+                      { label: 'Ambience', value: directorResult.audio.ambiencePrompt },
+                      { label: 'Voice direction', value: directorResult.audio.voiceDirection },
+                      { label: 'Mix direction', value: directorResult.audio.mixDirection },
+                    ]).map((item) => (
+                      <div key={item.label} className="space-y-1">
+                        <p><strong>{item.label}:</strong> {item.value}</p>
+                        <button type="button" onClick={() => loadPromptIntoGenerator(item.value, item.label)} className="min-h-[30px] px-2 rounded border border-slate-700 text-[10px] text-emerald-200">Load prompt</button>
+                      </div>
+                    ))}
+                    {directorResult.audio.soundEffects.map((effect) => (
+                      <div key={effect.event} className="space-y-1">
+                        <p><strong>{effect.event}:</strong> {effect.prompt} <span className="text-slate-500">· {effect.priority}</span></p>
+                        <button type="button" onClick={() => loadPromptIntoGenerator(effect.prompt, effect.event + ' SFX')} className="min-h-[30px] px-2 rounded border border-slate-700 text-[10px] text-emerald-200">Load SFX prompt</button>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+                <details className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-amber-200">Scene plan · {directorResult.scenes.length} scenes</summary>
+                  <div className="space-y-2 mt-2">
+                    {directorResult.scenes.map((scene) => (
+                      <article key={scene.name} className="border-t border-slate-800 pt-2">
+                        <div className="text-[11px] font-semibold text-white">{scene.name}</div>
+                        <p className="text-[11px] text-slate-300 mt-1">{scene.narrativePurpose}</p>
+                        <p className="text-[11px] text-slate-400 mt-1">{scene.visualPrompt}</p>
+                        <p className="text-[10px] text-slate-500 mt-1">Audio cues: {scene.audioCues.join(' · ')}</p>
+                      </article>
+                    ))}
+                  </div>
+                </details>
+                <details className="rounded-lg bg-slate-900/70 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-slate-200">Technical optimization and production QA</summary>
+                  <ul className="list-disc pl-4 mt-2 space-y-1 text-[11px] text-slate-300">
+                    {directorResult.technicalOptimization.map((item, index) => <li key={index}>{item}</li>)}
+                    {directorResult.productionChecklist.map((item, index) => <li key={'qa-' + index}>{item}</li>)}
+                  </ul>
+                </details>
+                {(directorResult.assumptions.length > 0 || directorResult.openQuestions.length > 0) && (
+                  <div className="text-[11px] text-amber-200">
+                    {directorResult.assumptions.length > 0 && <p>Assumptions: {directorResult.assumptions.join(' · ')}</p>}
+                    {directorResult.openQuestions.length > 0 && <p className="mt-1">To confirm: {directorResult.openQuestions.join(' · ')}</p>}
+                  </div>
+                )}
+                <p className="text-[10px] text-slate-500">
+                  Muse Wonder creates the production brief. Local Mungil analyzers and QA still validate assets and device budgets; no generated media is claimed until a media generator produces it.
+                </p>
+              </div>
+            )}
+          </section>
 
           {/* Dimension Mode */}
           <div>
@@ -691,26 +911,6 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           </div>
 
           <div className="space-y-2 border-t border-slate-800 pt-3">
-            <button
-              type="button"
-              disabled={isCallingServer || !prompt.trim()}
-              onClick={() => handleMetaPoeticForge('creative')}
-              className="w-full min-h-[44px] rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
-              data-testid="meta-poetic-forge"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>{isCallingServer ? 'Forging...' : 'Meta Poetic Forge · Creative'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={isCallingServer || !prompt.trim()}
-              onClick={() => handleMetaPoeticForge('haiku')}
-              className="w-full min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
-              data-testid="meta-haiku-forge"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Generate Haiku with Meta Muse</span>
-            </button>
             <button
               type="button"
               disabled={isCallingServer}
