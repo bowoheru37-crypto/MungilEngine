@@ -291,8 +291,8 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ prompt: workflow, client_id: 'mungil-engine' }),
   });
-  if (!submitted.ok) throw new Error('COMFYUI_SUBMIT_HTTP_' + submitted.status + ':' + (await submitted.text()).slice(0, 400));
-  const submitJson = await submitted.json() as { prompt_id?: string; error?: unknown };
+  if (!submitted.ok) throw new Error('COMFYUI_SUBMIT_HTTP_' + submitted.status + ':' + (await readBoundedText(submitted, 2_048)).slice(0, 400));
+  const submitJson = JSON.parse(await readBoundedText(submitted, 64 * 1024)) as { prompt_id?: string; error?: unknown };
   const promptId = submitJson.prompt_id;
   if (typeof promptId !== 'string' || !/^[a-f0-9-]{8,80}$/i.test(promptId)) throw new Error('COMFYUI_PROMPT_ID_INVALID');
   const deadline = Date.now() + DEFAULT_TIMEOUT_MS;
