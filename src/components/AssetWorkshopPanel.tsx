@@ -391,7 +391,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         accepted.push({ ...asset, ...classifyAsset(asset.path, asset.bytes) });
       }
       if (accepted.length === 0) {
-        setError('Arsip valid, tetapi tidak berisi aset yang dapat ditambahkan ke Asset Workshop.');
+        setError('Arsip valid, tetapi tidak berisi aset yang dapat ditambahkan ke Ruang Aset.');
         return;
       }
       let persistedSaveCompleted = false;
@@ -627,7 +627,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
                         <span className="block truncate text-sm font-medium text-slate-100">{asset.path}</span>
                         <span className="text-[11px] text-slate-500">{asset.category} · {formatBytes(asset.size)}</span>
                       </button>
-                      <button className="rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Download file" type="button" disabled={busy} onClick={() => { void downloadOne(asset); }}>
+                      <button className="rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Unduh file" type="button" disabled={busy} onClick={() => { void downloadOne(asset); }}>
                         <Download className="h-4 w-4" />
                       </button>
                     </div>
