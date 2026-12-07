@@ -2,7 +2,11 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-**Verified mainline snapshot:** `ebf32ddf414e9c968d39524d9e9ff0917479b212` (7 December 2026, after PRs #158, #159, #161, #162 and #163; the later prompt-fixture expansion was reverted pending its schema change). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path and the procedural humanoid animation library. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
+**Repository stabilization and optimization record — 7 December 2026, 16:40 WIB (Asia/Jakarta).** A focused stabilization pass has been performed and recorded. PR #168 was merged after exact-head Web/TypeScript (Node 22 and 24), Android, instrumentation, Dependency Review and CodeQL checks passed; the four CodeQL SARIF summaries reported zero results. The release-stabilization candidate also retires six unreferenced duplicate Android source/test files from the obsolete `com.example.engine` package and preserves its unique palette-mapping regression coverage under canonical `ai.mungil.engine`. Those cleanup changes remain on branch `chore/release-stabilization-2026-12-07` until its own CI and merge are complete.
+
+**Release readiness: HOLD — version 7.1.0 is not yet approved for production release.** Open security issue #110 still records the browser Origin/Referer authentication bypass and missing distributed abuse/spend controls. Draft PR #164 still needs an accepted Base44 authentication/authorization contract and live integration evidence. Real provider credentials, production smoke tests, and low-end physical-device soak/performance evidence were not supplied by CI. This record describes verified stabilization work; it is not a zero-vulnerability or production-readiness guarantee.
+
+**Verified mainline snapshot:** `92124521d9e2aaca399c07344c685fe706119747` (7 December 2026, after PR #168). This snapshot includes unified image-generation providers, the bounded Studio Lab VM path, the procedural humanoid animation library, AssetRegistry memory-boundary work and the text/image AI provider workflow. Current PRs, issues, blockers and acceptance status are maintained in [Roadmap and live status](docs/ROADMAP_AND_STATUS.md).
 
 ## Qolbu AI Academy
 
@@ -78,7 +82,7 @@ Android and portable-core build instructions are in [Development and quality](do
 - The current browser Origin/Referer allow-list is not authentication: direct clients can forge these headers and bypass the API-token path. Expensive public provider routes remain a P1 security blocker until real identity/session authentication or a deliberate public-abuse-control design is implemented.
 - Draft PR #164 adds a separate MUNGIL_API_TOKEN-gated Base44 server-to-server gateway; it does not fix the existing browser Origin/Referer bypass and is not production-ready until Base44 authentication is verified. It has no live credential/connectivity proof.
 - Process-local rate/concurrency limits are not distributed quotas or provider spend ceilings.
-- Current Vercel status contexts fail with `build-rate-limit`; no production smoke test is claimed.
+- PR #168 Vercel preview status contexts passed on its exact head; preview status is not a production smoke test. Production deployment and post-deploy API/provider smoke tests remain unverified.
 - The Asset Workshop UI now lists metadata through an IndexedDB cursor and loads only the selected/downloaded blob. The legacy `listRegisteredAssets()` API remains available but is deprecated because it still materializes all blobs; new UI code must use metadata-only listing.
 - MCP 2026-07-28 stateless discovery is not implemented; only the legacy initialize/session route is supported.
 - GitHub currently reports `main.protected=false`. Branch protection was intentionally not changed.
