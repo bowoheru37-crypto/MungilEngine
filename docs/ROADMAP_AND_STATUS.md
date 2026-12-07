@@ -224,3 +224,26 @@ PR #186 and #179 are closed as superseded by #187 and #189 respectively. Do not 
 - [ ] **NEEDS VERIFICATION** — Device-level performance/soak tests and real 3D visual review on target Android hardware.
 
 This section records repository state and does not claim production readiness or zero vulnerabilities. The main branch protection setting was not changed.
+
+
+## Security quota merge — 8 December 2026
+
+PR #189 is now merged into `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175`.
+
+### DONE — source implementation
+
+- Shared Upstash Redis store uses atomic sliding-window Lua operations with Redis server time, avoiding per-instance clock drift.
+- Server-managed generation, guide, prompt-director/text and hosted image spending consume a global hourly Redis quota independent of shared gateway-token authentication.
+- Production server-managed provider spending fails closed if shared Redis is not configured or unavailable; caller-supplied provider credentials are not charged to this server-managed budget.
+- Redis response streaming has a 64 KiB cap and strict result validation.
+- Exact-head CI passed Node 22/24, CodeQL JavaScript/TypeScript, Java/Kotlin, C++, Actions, Dependency Review, Android JVM/instrumentation, and Cloud Run container smoke test.
+
+### STILL REQUIRED — deployment verification
+
+- [ ] Configure `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN` as server-only Vercel/Cloud Run secrets; never expose them as `VITE_*`.
+- [ ] Verify the production hourly cap and edge WAF/rate settings.
+- [ ] Run a controlled two-instance concurrency test against live Redis and verify exact global request counts, 429/Retry-After behavior, fail-closed outage behavior and expiry.
+- [ ] Verify live server-managed provider calls and ensure quota charging is independent of `MUNGIL_API_TOKEN`.
+- [ ] Confirm production provider billing alerts/spend caps and deployment topology.
+
+Source code passing CI is not evidence that production secrets are configured or the live Redis service is reachable. Issue #110 remains OPEN until identity/tenant authorization, edge protection and deployed verification also pass.
