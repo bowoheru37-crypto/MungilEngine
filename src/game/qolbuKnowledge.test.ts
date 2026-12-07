@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONSOLIDATED_ARCHIVE_KNOWLEDGE, createSeededAgentKnowledgeBase } from '../engine/knowledgeBase.js';
+import { QOLBU_LEARNING_LEVELS } from '../engine/qolbuCore.js';
 
 test('Qolbu knowledge corpus covers all twelve declared architecture layers', () => {
   const ids = new Set(CONSOLIDATED_ARCHIVE_KNOWLEDGE.map((entry) => entry.id));
@@ -33,4 +34,10 @@ test('Qolbu knowledge corpus remains inside the bounded knowledge budget', () =>
   assert.equal(kb.size, CONSOLIDATED_ARCHIVE_KNOWLEDGE.length);
   assert.ok(kb.size <= 256);
   assert.ok(kb.bytes <= 256 * 1024);
+});
+
+test('Qolbu learning path contains eight ordered levels with objectives', () => {
+  assert.equal(QOLBU_LEARNING_LEVELS.length, 8);
+  assert.deepEqual(QOLBU_LEARNING_LEVELS.map((level) => level.level), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.ok(QOLBU_LEARNING_LEVELS.every((level) => level.title.length > 0 && level.objective.length > 0));
 });
