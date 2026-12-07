@@ -83,7 +83,7 @@ float microGrain = natureNoise2(vNatureWorldPos.xz * 1.15);
 float strata = 0.5 + 0.5 * sin(vNatureWorldPos.y * 3.6 + macroPatch * 4.2);
 
 // Rocky cliff blending on steep slopes
-float cliffFactor = smoothstep(0.82, 0.58, slopeUp);
+float cliffFactor = 1.0 - smoothstep(0.58, 0.82, slopeUp);
 vec3 graniteCol = mix(vec3(0.28, 0.31, 0.36), vec3(0.49, 0.52, 0.57), strata * 0.65 + microGrain * 0.35);
 
 // Rich sunlit foliage micro-variegation on meadow & moss
