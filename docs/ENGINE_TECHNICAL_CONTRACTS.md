@@ -142,7 +142,7 @@ The legacy `listRegisteredAssets()` API remains for compatibility and is depreca
 
 ### Canonical GenerationContext
 
-Use the single `GenerationContext` contract from `src/engine/types.ts`:
+Use the `GenerationContext` type from `src/engine/types.ts`. The canonical enum sets, bounded sanitizer and strict external-input validator live in `src/engine/generationContext.ts`; HTTP routes, MCP tools, PromptDirector schemas and image adapters must consume these shared definitions:
 
 - `CameraPerspective`: `side_scrolling | top_down | isometric | first_person | third_person | portrait_bust | orthographic_2_5d`.
 - `ArtStyle`: the canonical `ArtStyle` union in `types.ts`.
@@ -151,7 +151,7 @@ Use the single `GenerationContext` contract from `src/engine/types.ts`:
 - `DressStyle`, `HairStyle`, and optional `ColorMood`: bounded strings.
 - `DimensionMode`: `2D | 2.5D | 3D`.
 
-Never cast untrusted request JSON to `GenerationContext`. Parse it through the server's bounded enum/string sanitizer. Local raster generation and hosted image providers must consume the same sanitized context and the same enriched prompt.
+Never cast untrusted request JSON to `GenerationContext`. Use `sanitizeGenerationContext` for bounded normalization and `validateGenerationContextInput` for strict external-tool validation; do not maintain provider- or route-specific copies of the enum lists. Local raster generation and hosted image providers must consume the same sanitized context and the same enriched prompt.
 
 ### PromptDirectorPackage
 
