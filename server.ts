@@ -501,7 +501,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const question = validation.question;
-    const knowledgeResult = dispatchMcpToolCall('mungil.explain_engine', { topic: question.slice(0, 256).replace(/[\\uD800-\\uDBFF]$/, '') }) as {
+    const knowledgeResult = dispatchMcpToolCall('mungil.explain_engine', { topic: question.slice(0, 256).replace(/[\uD800-\uDBFF]$/, '') }) as {
       entries?: Array<{ id: string; kind: string; title: string; content: string; sourceUrl?: string; confidence: number }>;
     };
     const evidence = Array.isArray(knowledgeResult.entries)
