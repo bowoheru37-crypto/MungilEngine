@@ -154,6 +154,9 @@ export class Mpak7BinaryAssetCache {
     if (!(payload instanceof Uint8Array)) {
       throw new TypeError('MPAK7 payload must be a Uint8Array.');
     }
+    if (payload.byteLength > this.hardLimitBytes - 16) {
+      throw new RangeError('MPAK7 payload exceeds the configured hard limit.');
+    }
     const width = opts.width ?? 64;
     const height = opts.height ?? 64;
     const normalizedWidth = Math.max(0, Math.min(65535, Math.trunc(width)));
