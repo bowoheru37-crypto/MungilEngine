@@ -178,3 +178,49 @@ PR #170 extends the previous documentation checkpoint with an Android-local obse
 - Unit tests cover frame aggregation, slow-work budgets, event caps, JSON parseability, operation failure categories and concurrent samples.
 
 The frame values are Android window render-work timings, not actual GPU execution or proof of presented FPS. The existing app minimum remains API 24; thermal detail is unavailable before API 29. Exact-head PR #170 commit `bba855da1fe17562f6ef80ebdb62828e63a9abc0` passed Android JVM tests, debug/release APK assembly, R8 mapping, GLES3 instrumentation API 36, Web Node 22/24, all four CodeQL language/action jobs and Dependency Review (Android run `47799675344`; Web run `47799675367`). Vercel preview contexts still fail because of the deployment build-rate limit; that is separate from source CI. No physical Itel A70 benchmark or telemetry-overhead result is claimed. Physical low-end device soak and profiling remain NEEDS VERIFICATION. See [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md).
+
+
+## Latest repository continuation — 8 December 2026
+
+Baseline for this update: `main` at `4b80ca686a91abc3d32d7b566f3331ea8719b50b`.
+
+### Changes merged since the previous roadmap checkpoint
+
+- **DONE — PR #185:** five local import specifiers in the pixel-sprite dependency graph were corrected for Node 22/24 native TypeScript loading.
+- **DONE — PR #187:** shared gateway-token authentication no longer bypasses the server-managed AI spend ceiling. The server-managed usage decision is independent of gateway authentication; local deterministic and caller-owned provider credentials remain distinct.
+- **DONE — PR #188:** deterministic adversarial schema tests now enumerate nested MCP schema leaves, inject invalid values and assert rejected calls do not mutate argument data.
+
+### Current open implementation work
+
+- **PR #164 — PARTIAL / BLOCKED:** Base44 cloud project/score gateway is draft. Production token, service-role scope and user/project authorization need real credentials and integration verification.
+- **PR #175 — IN PROGRESS:** adaptive workspace UI; exact-head CI, rebase and functional accessibility/mobile review still required.
+- **PR #178 — IN PROGRESS:** category-aware constructive drawing generator; exact-head CI and visual asset QA remain required.
+- **PR #184 — IN PROGRESS:** procedural 3D nature dressing; do not equate shader-based procedural scenery with a full scanned-asset photorealistic PBR pipeline.
+- **PR #189 — IN PROGRESS:** shared Upstash Redis quotas and provider spend ceiling. CI is under correction/re-run; production Redis configuration and multi-instance verification remain blocked on server-only credentials.
+
+PR #186 and #179 are closed as superseded by #187 and #189 respectively. Do not merge their old branches.
+
+### Current open issue and vulnerability inventory
+
+- **#106 — PARTIAL:** quality governance and release gates; branch protection remains intentionally unchanged.
+- **#110 — PARTIAL:** gateway spend bypass fixed by #187; distributed quotas pending #189; user identity/tenant authorization, WAF/DDoS controls and live production smoke remain open.
+- **#113 — PARTIAL:** canonical contracts and cross-target fixture ownership remain incomplete.
+- **#114 — PARTIAL:** typed language/IR/MBIN2/VM foundations exist; language semantics, assembler/lowering, single VM ownership and differential fuzz/property coverage remain incomplete.
+- **#121 — OPEN:** legacy MCP initialize/session support exists; modern stateless MCP 2026-07-28 discovery and request metadata/routing are not implemented.
+- **#123 — PARTIAL:** runtime schema validation and deterministic dispatch tests exist; #188 adds generated adversarial nested-leaf coverage; broader property/fuzz campaigns remain outstanding.
+- **#134 — OPEN:** safe cross-engine project/import analysis adapters remain planned.
+- **#183 — SECURITY BLOCKER:** `@lmstudio/sdk@2.1.0` still resolves Zod `3.25.76`, which is within the advisory's affected range. A broad Zod 4 override previously broke LM Studio SDK compatibility; no patched Zod 3 release or compatible LM Studio SDK update was verified.
+
+### Current release and verification blockers
+
+- [x] **DONE** — Import graph regression fixed, exact-head Node 22/24 CI passed and merged in #185.
+- [x] **DONE** — Gateway-token provider-spend bypass fixed, complete required source CI matrix passed and merged in #187.
+- [x] **DONE** — MCP nested schema adversarial tests passed Node 22/24, CodeQL, Dependency Review, Android/instrumentation and Cloud Run container checks; merged in #188.
+- [ ] **IN PROGRESS** — PR #189 shared Redis quota implementation; wait for latest exact-head CI and merge review.
+- [ ] **BLOCKED** — Dependency advisory #183 until SDK-compatible remediation or vendor validator migration is tested.
+- [ ] **BLOCKED** — Production distributed quota verification until Upstash URL/token are configured as server-only secrets and a two-instance test is run.
+- [ ] **BLOCKED** — Authentication/tenant authorization and Base44 service-role validation until the identity provider, server token and permission model are confirmed.
+- [ ] **NEEDS VERIFICATION** — Vercel deployment previews; the account's build/deployment quota previously rejected attempts. This is separate from source CI.
+- [ ] **NEEDS VERIFICATION** — Device-level performance/soak tests and real 3D visual review on target Android hardware.
+
+This section records repository state and does not claim production readiness or zero vulnerabilities. The main branch protection setting was not changed.
