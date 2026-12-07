@@ -131,18 +131,19 @@ export async function listRegisteredAssetMetadata(): Promise<AssetRegistryMetada
       const rows: AssetRegistryMetadata[] = [];
       request.onsuccess = () => {
         const cursor = request.result;
-        if (!cursor) {
-          rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-          resolve(rows);
-          return;
-        }
+        if (!cursor) return;
         const record = cursor.value as AssetRegistryRecord;
         const { bytes, ...metadata } = record;
         rows.push({ ...metadata, size: getStoredAssetByteLength({ ...metadata, bytes }) });
         cursor.continue();
       };
+      tx.oncomplete = () => {
+        rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        resolve(rows);
+      };
       request.onerror = () => reject(request.error ?? new Error('ASSET_REGISTRY_LIST_FAILED'));
       tx.onerror = () => reject(tx.error ?? new Error('ASSET_REGISTRY_LIST_FAILED'));
+      tx.onabort = () => reject(tx.error ?? new Error('ASSET_REGISTRY_LIST_ABORTED'));
     });
   } finally {
     db.close();
