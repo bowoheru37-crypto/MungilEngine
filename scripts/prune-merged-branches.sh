@@ -64,7 +64,9 @@ printf 'merged branch candidates: %s\n' "$COUNT"
 while IFS= read -r branch; do
   [[ -z "$branch" ]] && continue
   if [[ "$DELETE" -eq 1 ]]; then
-    # Refresh both refs and the open-PR guard immediately before deletion.
+    # Recompute the candidate ref for this iteration, then refresh both refs
+    # and the open-PR guard immediately before deletion.
+    branch_ref="refs/remotes/$REMOTE/$branch"
     if ! git fetch --quiet "$REMOTE" "+refs/heads/main:$MAIN_REF" \
       "+refs/heads/$branch:$branch_ref"; then
       echo "Could not refresh $branch; skipping." >&2
