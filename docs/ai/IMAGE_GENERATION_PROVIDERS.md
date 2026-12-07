@@ -1,0 +1,109 @@
+# Image Generation Providers
+
+This document describes the executable image-generation path used by Generator Studio and `POST /api/images/generate`.
+
+## Provider modes
+
+- `local-fast-raster`: Mungil's deterministic Loomis/procedural raster renderer. It is lightweight and offline-capable, but is not a diffusion model.
+- `stable-diffusion-webui`: local AUTOMATIC1111-compatible or Forge `/sdapi/v1/txt2img` endpoint.
+- `comfyui`: local ComfyUI API workflow, using an exported API-format workflow and explicit node-ID mapping.
+- `cloudflare-workers-ai`: Cloudflare Workers AI image model adapter. Default model: `@cf/black-forest-labs/flux-2-dev`.
+- `stability-ai`: Stability AI Stable Image Core API.
+- `auto`: tries only configured executable image providers in registry priority order; it does not silently claim that a text-only model generated an image. Use `local-fast-raster` explicitly for the offline fallback.
+
+The provider registry's `implementedTasks` lists only adapters actually implemented here. `capabilities` may include upstream features not yet wired into Mungil.
+
+## Server-side configuration
+
+Never put provider credentials in browser code, Android resources, or committed files.
+
+| Provider | Environment |
+|---|---|
+| Stability AI | `STABILITY_API_KEY` |
+| Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `CLOUDFLARE_IMAGE_MODEL` |
+| Stable Diffusion WebUI / Forge | `STABLE_DIFFUSION_WEBUI_URL`, optional `STABLE_DIFFUSION_WEBUI_USERNAME`, `STABLE_DIFFUSION_WEBUI_PASSWORD` |
+| ComfyUI | `COMFYUI_BASE_URL`, `COMFYUI_WORKFLOW_JSON`, `COMFYUI_NODE_MAP_JSON` |
+
+Local HTTP endpoints are accepted only for loopback, Android emulator host, and private IPv4 networks. Other remote endpoints must use HTTPS. URLs with credentials, query strings, fragments, or non-root paths are rejected. The endpoint is server configuration, never user input.
+
+### ComfyUI setup
+
+1. In ComfyUI, export the workflow in **API format** (not the normal UI workflow JSON).
+2. Set `COMFYUI_WORKFLOW_JSON` to the complete API workflow JSON.
+3. Set `COMFYUI_NODE_MAP_JSON` to a JSON object mapping semantic roles to the node IDs from that workflow.
+
+Example node map (replace IDs with IDs from your own exported workflow):
+
+```json
+{
+  "positivePrompt": "6",
+  "negativePrompt": "7",
+  "sampler": "3",
+  "latent": "5"
+}
+```
+
+The mapped positive/negative prompt nodes must expose a `text` input. The sampler node must expose `seed`, `steps`, `cfg`, `sampler_name`, `scheduler`, and `denoise`. The latent node must expose `width` and `height`. The adapter submits to `/prompt`, polls `/history/{prompt_id}`, and retrieves the generated image through `/view`. This follows ComfyUI's official server routes and API examples.
+
+## Parameter contract
+
+The canonical request fields sent by Generator Studio are:
+
+- prompt and negative prompt
+- provider and optional model/checkpoint
+- base seed and variation salt
+- width and height derived from selected aspect ratio
+- sampling steps, CFG scale, guidance scale
+- sampler, scheduler, denoise strength
+- aspect ratio and style preset
+- full GenerationContext, synthesized into the positive prompt
+
+Adapters report `appliedParameters` and `ignoredParameters`. A parameter is not silently advertised as active when the selected model API does not support it.
+
+| Parameter | Stable Diffusion WebUI / Forge | ComfyUI | Cloudflare FLUX.2 dev | Stability Core |
+|---|---:|---:|---:|---:|
+| Prompt | Yes | Yes | Yes | Yes |
+| Negative prompt | Yes | Yes | No | Yes |
+| Seed | Yes | Yes | Yes | Yes |
+| Width / height | Yes | Yes | Yes | Via aspect ratio |
+| Steps | Yes | Yes | Yes | Not exposed by Core |
+| CFG scale | Yes | Yes | Guidance scale is used | Not exposed by Core |
+| Sampler / scheduler | Yes | Yes | Model-defined | Model-defined |
+| Denoise | Not used for txt2img | Yes | Not exposed | Not exposed |
+| Style preset | Not exposed by this endpoint | Workflow-defined | Model-defined | Yes |
+| Reference image / img2img | Separate endpoint required | Workflow-defined | Model-dependent | Separate endpoint required |
+
+## Variation and reproducibility
+
+The base seed remains user-controlled. Each generation receives a variation salt; when omitted, the backend allocates one. The effective diffusion seed is derived from SHA-256 of `baseSeed:variationSalt`, then passed to the selected image model's actual seed parameter. The salt is also used by Concept Diversifier to synthesize a different creative direction while preserving explicit prompt boundaries and GenerationContext.
+
+- Same base seed + same salt + same model/workflow/settings: replay the same generation request.
+- Same base seed + different salt: changes the actual model seed and creative variation input.
+- Same prompt + same base seed + fresh salt: produces a new stochastic generation request.
+- Provider, checkpoint, hardware, model version, and scheduler differences can still change reproducibility.
+
+No diffusion API can mathematically guarantee that every output is visually unique. This implementation changes actual latent/sampler randomness and relevant conditioning inputs; it does not rely on checksum changes. Similar-looking images can still occur, and visual deduplication/retry scoring is a separate future enhancement.
+
+## Output and caching
+
+Provider-generated images are returned as a data URL and cached as binary MPAK7 `texture` assets. Original encoded PNG/JPEG/WebP bytes are preserved; the engine does not mislabel compressed image bytes as RGBA pixels. Response metadata includes provider, model, effective seed, variation salt, applied parameters, ignored parameters, and the MPAK7 key.
+
+The local Fast Forge continues to cache its raw RGBA sprite buffer as an MPAK7 `sprite`.
+
+## Limits and error behavior
+
+- Prompt and negative prompt are bounded to 8,192 characters.
+- Output image bytes are bounded to 12 MiB.
+- Provider responses are streamed with size limits before being retained.
+- Provider timeouts, invalid MIME types, unsafe URLs, invalid workflow maps, and missing credentials fail with explicit errors.
+- `auto` falls through configured adapters, then reports all provider failures. It does not fabricate an image or misreport a local fallback as an AI provider.
+- External image editing, reference-image conditioning, ControlNet, IP-Adapter, LoRA management, and asynchronous durable job storage are not claimed as implemented by this adapter set.
+
+## References
+
+- Hugging Face Diffusers, reproducibility and seeded random generators: https://huggingface.co/docs/diffusers/using-diffusers/reusing_seeds
+- Cloudflare Workers AI, FLUX.2 Dev model and supported parameters: https://developers.cloudflare.com/changelog/post/2025-11-25-flux-2-dev-workers-ai/
+- Cloudflare Workers AI, FLUX.1 Schnell parameter limits: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
+- Stability AI REST API reference: https://platform.stability.ai/docs/api-reference/
+- ComfyUI official server routes: https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx
+- ComfyUI official execution tests (prompt/history/view): https://github.com/Comfy-Org/ComfyUI/blob/master/tests/execution/test_execution.py
