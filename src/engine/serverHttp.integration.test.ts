@@ -9,6 +9,13 @@ process.env.PUBLIC_APP_ORIGIN = 'https://studio.example.com';
 process.env.BACKEND_ALLOWED_ORIGINS = 'https://external.example';
 delete process.env.MCP_ALLOWED_ORIGINS;
 delete process.env.GEMINI_API_KEY;
+delete process.env.GROQ_API_KEY;
+delete process.env.CLOUDFLARE_API_TOKEN;
+delete process.env.CLOUDFLARE_ACCOUNT_ID;
+delete process.env.OPENROUTER_API_KEY;
+delete process.env.META_MODEL_API_KEY;
+delete process.env.MODEL_API_KEY;
+delete process.env.mungil_production_meta;
 delete process.env.MUNGIL_API_TOKEN;
 
 const { createApp } = await import('../../server');
@@ -98,6 +105,49 @@ test('same-origin browser GETs use the exact Referer origin when Origin is omitt
 
   const machineRead = await fetch(`${baseUrl}/v1/generations/not-a-valid-id`);
   assert.equal(machineRead.status, 503);
+});
+
+test('provider registry is browser-readable but never returns provider credentials', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { ok?: boolean; providers?: unknown[]; configuredForTask?: unknown[] };
+  assert.equal(body.ok, true);
+  assert.ok(Array.isArray(body.providers));
+  assert.deepEqual(body.configuredForTask, []);
+  assert.equal(JSON.stringify(body).includes('META_MODEL_API_KEY'), false);
+});
+
+test('prompt director browser route is origin-protected and reports missing providers safely', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'A small 2D platformer about a lantern keeper.' }),
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json() as { code?: string };
+  assert.equal(body.code, 'AI_PROVIDERS_UNAVAILABLE');
+
+  const nonBrowser = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'A small 2D platformer.' }),
+  });
+  assert.equal(nonBrowser.status, 503);
+});
+
+test('Meta MCP requires the gateway token even when a Meta key header is supplied', async () => {
+  const response = await fetch(`${baseUrl}/api/meta/mcp`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+      'x-meta-api-key': 'client-meta-key',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  });
+  assert.equal(response.status, 503);
 });
 
 test('MCP remains server-token protected even from an allowed browser origin', async () => {
