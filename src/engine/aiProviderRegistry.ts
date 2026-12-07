@@ -121,6 +121,23 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
   },
 ] as const;
 
+function isPublicHttpsEndpoint(value: string | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return false;
+    const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+    if (host === 'localhost' || host === '::1' || host.endsWith('.localhost') || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return false;
+    const octets = host.split('.').map(Number);
+    const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
+      (octets[0] === 10 || (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
+        (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254) || octets[0] === 127);
+    return !privateIpv4;
+  } catch {
+    return false;
+  }
+}
+
 function isCloudflareImageConfigured(env: Record<string, string | undefined>): boolean {
   if (!hasEnvValue(env, 'CLOUDFLARE_API_TOKEN') || !hasEnvValue(env, 'CLOUDFLARE_ACCOUNT_ID')) return false;
   const model = env.CLOUDFLARE_IMAGE_MODEL?.trim();
@@ -163,7 +180,9 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
       : provider.id === 'cloudflare-workers-ai'
         ? isCloudflareImageConfigured(env)
       : provider.id === 'comfyui'
-        ? isComfyUiConfigured(env)
+        ? isComfyUiConfigured(env) && (!env.VERCEL || isPublicHttpsEndpoint(env.COMFYUI_BASE_URL))
+      : provider.id === 'stable-diffusion-webui'
+        ? !env.VERCEL ? provider.envKeys.some((key) => hasEnvValue(env, key)) : isPublicHttpsEndpoint(env.STABLE_DIFFUSION_WEBUI_URL)
       : provider.id === 'meta-model-api'
         ? provider.envKeys.some((key) => {
             const value = env[key]?.trim() ?? '';
