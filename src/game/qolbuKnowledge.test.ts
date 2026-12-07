@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CONSOLIDATED_ARCHIVE_KNOWLEDGE, createSeededAgentKnowledgeBase } from '../engine/knowledgeBase.js';
-import { QOLBU_LEARNING_LEVELS } from '../engine/qolbuCore.js';
+import { LAYER_ARCHITECTURE_12, QOLBU_LEARNING_LEVELS } from '../engine/qolbuCore.js';
 import { dispatchMcpToolCall } from '../engine/mcpRouter.js';
 import { ENGINE_FUSION_MATRIX } from '../engine/engineFusion.js';
 
 test('Qolbu knowledge corpus covers all twelve declared architecture layers', () => {
+  assert.equal(LAYER_ARCHITECTURE_12.length, 12);
+  assert.deepEqual(LAYER_ARCHITECTURE_12.map((layer) => layer.layer), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   const ids = new Set(CONSOLIDATED_ARCHIVE_KNOWLEDGE.map((entry) => entry.id));
   for (let layer = 0; layer < 12; layer += 1) {
     assert.ok(ids.has(`qolbu-l${layer}-${[
