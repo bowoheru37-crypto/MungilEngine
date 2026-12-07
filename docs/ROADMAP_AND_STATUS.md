@@ -109,6 +109,9 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - [x] **DONE** — PR #161 procedural humanoid animation library merged.
 - [x] **DONE** — Two accessible generic ZIP archives extracted, CRC/path checks and SHA-256 comparison completed; GLTF fixture converted to GLB and round-trip checked.
 - [x] **DONE** — Active issue tracker annotated with current source-level findings and dependencies.
+- [x] **DONE** — PR #162 MCP legacy-version negotiation correction and documentation refresh merged.
+- [x] **DONE** — PR #163 AssetRegistry metadata-only listing, on-demand blob retrieval, cursor quota accounting, low-memory ZIP bounds and focused IndexedDB tests merged.
+- [ ] **IN PROGRESS** — No implementation PR is currently open; next execution stage is gated by backend identity/public-abuse-control decisions and Portable Core runner access.
 - [ ] **PARTIAL** — Backend security: real identity/public abuse-control decision, distributed quotas, provider budgets and deployment controls remain.
 - [ ] **PARTIAL** — Canonical contracts, typed language, MCP schema coverage and cross-target parity.
 
