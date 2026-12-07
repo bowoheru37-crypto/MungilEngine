@@ -830,6 +830,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
     const apiKey = req.get('x-meta-api-key')?.trim() ||
       process.env.META_MODEL_API_KEY?.trim() ||
+      process.env.META_API_KEY?.trim() ||
       process.env.MODEL_API_KEY?.trim() ||
       '';
     if (!apiKey || apiKey.length > 512) {
