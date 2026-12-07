@@ -36,7 +36,7 @@ sealed interface GenerationState {
     data object Idle : GenerationState
     data class Queued(val jobId: String) : GenerationState
     data class Running(val jobId: String, val progress: Int? = null) : GenerationState
-    data class Completed(val jobId: String, val outputUri: String, val mimeType: String) : GenerationState
+    data class Completed(val jobId: String, val outputUri: String, val mimeType: String, val diagnostics: String? = null) : GenerationState
     data class Failed(val jobId: String?, val message: String, val retryable: Boolean) : GenerationState
 }
 
