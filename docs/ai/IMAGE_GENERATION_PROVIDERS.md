@@ -9,7 +9,7 @@ This document describes the executable image-generation path used by Generator S
 - `comfyui`: local ComfyUI API workflow, using an exported API-format workflow and explicit node-ID mapping.
 - `cloudflare-workers-ai`: Cloudflare Workers AI image model adapter. Default model: `@cf/black-forest-labs/flux-2-dev`. Supported model overrides are FLUX.2 Dev, FLUX.2 Klein 4B, and FLUX.2 Klein 9B; the Klein variants use their fixed four-step process.
 - `stability-ai`: Stability AI Stable Image Core API.
-- `auto`: tries configured executable providers without silently claiming that a text-only model generated an image. On Vercel it selects one configured hosted provider within the function time budget; on self-hosted deployments it can route to local inference endpoints. Use `local-fast-raster` explicitly for the offline fallback.
+- `auto`: tries configured executable providers without silently claiming that a text-only model generated an image. On Vercel it selects one configured reachable public HTTPS inference endpoint or hosted provider within the function time budget; on self-hosted deployments it can route to private local inference endpoints. Use `local-fast-raster` explicitly for the offline fallback.
 
 The provider registry's `implementedTasks` lists only adapters actually implemented here. `capabilities` may include upstream features not yet wired into Mungil.
 
@@ -24,7 +24,7 @@ Never put provider credentials in browser code, Android resources, or committed 
 | Stable Diffusion WebUI / Forge | `STABLE_DIFFUSION_WEBUI_URL`, optional `STABLE_DIFFUSION_WEBUI_USERNAME`, `STABLE_DIFFUSION_WEBUI_PASSWORD` |
 | ComfyUI | `COMFYUI_BASE_URL`, `COMFYUI_WORKFLOW_JSON`, `COMFYUI_NODE_MAP_JSON` |
 
-Local HTTP endpoints are accepted only for loopback, Android emulator host, and private IPv4 networks. Other remote endpoints must use HTTPS. URLs with credentials, query strings, fragments, or non-root paths are rejected. The endpoint is server configuration, never user input. Vercel-hosted functions cannot reach private LAN inference services; run the gateway on the same LAN as local Stable Diffusion/ComfyUI, or choose a hosted provider.
+Local HTTP endpoints are accepted only for loopback, Android emulator host, and private IPv4 networks. Other remote endpoints must use HTTPS. URLs with credentials, query strings, fragments, or non-root paths are rejected. The endpoint is server configuration, never user input. Vercel-hosted functions cannot reach private LAN inference services; use a public HTTPS inference endpoint there, or run the gateway on the same LAN as local Stable Diffusion/ComfyUI. The serverless request budget is bounded, so only one configured reachable provider is attempted in auto mode.
 
 ### ComfyUI setup
 
@@ -106,7 +106,9 @@ The local Fast Forge continues to cache its raw RGBA sprite buffer as an MPAK7 `
 
 - Hugging Face Diffusers, reproducibility and seeded random generators: https://huggingface.co/docs/diffusers/using-diffusers/reusing_seeds
 - Cloudflare Workers AI, FLUX.2 Dev model and supported parameters: https://developers.cloudflare.com/changelog/post/2025-11-25-flux-2-dev-workers-ai/
-- Cloudflare Workers AI, FLUX.1 Schnell parameter limits: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
+- Cloudflare Workers AI, FLUX.2 Klein 4B fixed-step model: https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/
+- Cloudflare Workers AI, FLUX.2 Klein 9B fixed-step model: https://developers.cloudflare.com/changelog/product/workers-ai/2/
 - Stability AI REST API reference: https://docs.stability.ai/api-reference
+- Stability AI Stable Image Core: https://docs.stability.ai/api-reference/generate/stable-image-core
 - ComfyUI official server routes: https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx
 - ComfyUI official execution tests (prompt/history/view): https://github.com/Comfy-Org/ComfyUI/blob/master/tests/execution/test_execution.py
