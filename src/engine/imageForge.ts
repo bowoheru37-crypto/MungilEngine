@@ -218,7 +218,7 @@ export function cacheExternalGeneratedImage(input: {
   width: number;
   height: number;
 }): string {
-  const match = /^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(input.dataUrl);
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(input.dataUrl);
   if (!match) throw new Error('External image data URL is invalid.');
   const bytes = Buffer.from(match[2]!, 'base64');
   if (!bytes.byteLength || bytes.byteLength > 12 * 1024 * 1024) {
