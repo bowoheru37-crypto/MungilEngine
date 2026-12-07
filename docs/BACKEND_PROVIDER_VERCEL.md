@@ -16,6 +16,7 @@ The Express application is the single route implementation for local and hosted 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
 | `MUNGIL_API_TOKEN` | Server only | Required for non-browser machine clients and MCP in production; use a random 32–512-byte token. Never expose it to browser code. |
+| `MUNGIL_REDIS_REST_URL` | Server only | HTTPS Upstash Redis REST endpoint used for atomic shared rate-limit and provider-budget counters across serverless replicas. |\n| `MUNGIL_REDIS_REST_TOKEN` | Server only | Upstash Redis REST bearer token. Store as a Vercel encrypted environment variable; never expose it to the browser. |
 | `PUBLIC_APP_ORIGIN` | Server only | Canonical frontend origin, scheme + host only. |
 | `MCP_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact additional browser origins allowed to call MCP. |
 | `BACKEND_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact browser origins allowed to call `/api/*` and `/v1/*` from a separately hosted frontend. |
@@ -50,3 +51,22 @@ Repository configuration is not proof that a deployment is production-ready. Con
 The in-process rate-limit stores and concurrency guards are per serverless instance. They do not provide distributed quotas or volumetric DDoS protection. Some generation/image/session state is process-local and may not survive a cold start or be shared across instances; durable shared storage is required before relying on cross-instance read-after-write behavior.
 
 Do not claim deployment success from source CI alone. A real deployment smoke test requires available Vercel build quota, correct server-side environment variables and verified project settings.
+
+
+## Shared quota backend and provider budget
+
+Production deployments that use server-managed AI credentials must configure both
+`MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN`. The backend uses atomic
+Redis sorted-set scripts for shared sliding-window limits across serverless instances.
+The global server-managed upstream AI hourly ceiling remains controlled by
+`MUNGIL_UPSTREAM_AI_HOURLY_CAP` (default 120, maximum 10,000 requests/hour).
+
+If the shared Redis backend is absent in production, requests that would spend a
+server-managed upstream AI/image credential fail closed with HTTP 429/503 rather than
+falling back to a per-instance budget. Local deterministic generation and requests
+using caller-supplied provider credentials are not charged to the server-managed
+provider budget. A configured Redis backend outage also fails closed.
+
+These controls are application-level quotas, not a substitute for provider-side
+billing alerts/spend caps, a WAF, DDoS mitigation, or identity/tenant authorization.
+Origin/CORS remains a browser-origin and CSRF signal, not user authentication.
