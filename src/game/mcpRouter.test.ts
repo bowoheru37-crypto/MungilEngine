@@ -337,11 +337,8 @@ function collectSchemaMutationTargets(
   path: Array<string | number> = [],
 ): Array<{ path: Array<string | number>; schema: Record<string, unknown> }> {
   if (Array.isArray(schema.anyOf)) {
-    return schema.anyOf.flatMap((branch) =>
-      branch && typeof branch === 'object'
-        ? collectSchemaMutationTargets(branch as Record<string, unknown>, path)
-        : [],
-    );
+    // Mutate against the complete union contract, not one branch in isolation.
+    return [{ path, schema }];
   }
   if (schema.type === 'object') {
     const properties = schema.properties as Record<string, Record<string, unknown>> | undefined;
@@ -357,6 +354,7 @@ function collectSchemaMutationTargets(
 
 function seededInvalidValue(schema: Record<string, unknown>, random: number): unknown {
   const index = Math.floor(random * 5);
+  if (Array.isArray(schema.anyOf)) return [undefined, {}, true, 1.5, []][index];
   switch (schema.type) {
     case 'null': return false;
     case 'string': return [null, 42, false, [], {}][index];
