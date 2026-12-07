@@ -124,14 +124,18 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       if (cancelled) return;
       setRegistryCount(records.length);
       setPersistedPaths(new Set(records.map((record) => record.path)));
-      setAssets((current) => current.length === 0 ? records : current);
+      setAssets((current) => {
+        const byPath = new Map(records.map((record) => [record.path, record]));
+        for (const asset of current) if (ephemeralAssets.has(asset.path)) byPath.set(asset.path, asset);
+        return [...byPath.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
     }).catch(() => {
       if (!cancelled) setNotice('Penyimpanan permanen tidak tersedia. Aset hanya berada di sesi ini.');
     }).finally(() => {
       if (!cancelled) setRegistryLoading(false);
     });
     return () => { cancelled = true; };
-  }, [active]);
+  }, [active, ephemeralAssets]);
 
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [selectedModelPath, setSelectedModelPath] = useState('');
