@@ -82,6 +82,7 @@ export function renderPixelSpriteFromPrompt(
   const lower = prompt.toLowerCase();
   const constructionPlan = opts.constructionPlan ?? buildConstructiveDrawingPlan(subjectLower, seed);
   const drawingCategory = constructionPlan.category;
+  const shapeVariant = constructionPlan.seed % 4;
 
   const hashHex = computeChecksum(`${seed}:${prompt}:${styleId}:${pose}:${opts.framePhase ?? 0}`);
   const hashInt = parseInt(hashHex, 16) >>> 0;
@@ -183,8 +184,8 @@ export function renderPixelSpriteFromPrompt(
 
   if (drawingCategory === 'animal') {
     // Gesture-led quadruped / bird construction: barrel, shoulder, pelvis, head, then appendages.
-    fillEllipse(cx - 1, cy + 2, 9, 5, baseBody);
-    fillEllipse(cx + 7, cy - 2, 4, 4, armorHighlight);
+    fillEllipse(cx - 1, cy + 2, 8 + (shapeVariant % 2), 5 + ((shapeVariant >> 1) & 1), baseBody);
+    fillEllipse(cx + (shapeVariant === 3 ? 6 : 7), cy - 2, 3 + (shapeVariant % 2), 4, armorHighlight);
     fillEllipse(cx + 9, cy - 1, 2, 2, skinBase);
     fillTriangle(cx + 5, cy - 5, cx + 7, cy - 10, cx + 9, cy - 5, hairColor);
     fillRect(cx - 7, cy + 5, 2, 7, armorShadow);
@@ -192,7 +193,7 @@ export function renderPixelSpriteFromPrompt(
     fillRect(cx + 4, cy + 4, 2, 7, baseBody);
     fillRect(cx + 8, cy + 1, 2, 2, visorGlow);
     fillRect(cx - 10, cy + 1, 3, 1, trimAccent);
-    fillRect(cx - 12, cy - 1, 3, 2, baseBody);
+    fillRect(cx - (shapeVariant === 2 ? 14 : 12), cy - (shapeVariant === 1 ? 3 : 1), 3 + (shapeVariant === 3 ? 2 : 0), 2, baseBody);
     if (/bird|eagle|owl|burung|phoenix/.test(subjectLower)) {
       fillEllipse(cx - 1, cy, 7, 3, armorHighlight);
       fillTriangle(cx + 9, cy - 2, cx + 14, cy, cx + 9, cy + 1, trimAccent);
@@ -204,8 +205,8 @@ export function renderPixelSpriteFromPrompt(
     }
   } else if (drawingCategory === 'creature' || isRoundCreature) {
     // Creature anatomy: primary body mass, head mass, grounded limbs and signature appendages.
-    fillEllipse(cx, cy + 2, 9, 7, baseBody);
-    fillEllipse(cx + 6, cy - 4, 5, 5, armorHighlight);
+    fillEllipse(cx, cy + 2, 8 + (shapeVariant % 2), 6 + ((shapeVariant >> 1) & 1), baseBody);
+    fillEllipse(cx + 6, cy - 4, 4 + (shapeVariant % 2), 4 + ((shapeVariant >> 1) & 1), armorHighlight);
     fillTriangle(cx + 3, cy - 7, cx + 2, cy - 13, cx + 7, cy - 8, trimAccent);
     fillTriangle(cx + 8, cy - 7, cx + 11, cy - 13, cx + 12, cy - 6, trimAccent);
     fillTriangle(cx - 5, cy - 1, cx - 14, cy - 8, cx - 9, cy + 3, armorShadow);
@@ -218,9 +219,9 @@ export function renderPixelSpriteFromPrompt(
     // Botanical hierarchy: root / trunk / stem, branching nodes, leaf and bloom clusters.
     fillRect(cx - 1, cy - 1, 3, 13, armorShadow);
     fillTriangle(cx, cy + 11, cx - 5, cy + 14, cx + 5, cy + 14, armorShadow);
-    fillEllipse(cx - 5, cy - 5, 6, 4, baseBody);
-    fillEllipse(cx + 5, cy - 8, 7, 5, armorHighlight);
-    fillEllipse(cx, cy - 13, 6, 5, baseBody);
+    fillEllipse(cx - 5 - (shapeVariant === 1 ? 2 : 0), cy - 5, 5 + (shapeVariant % 2), 4, baseBody);
+    fillEllipse(cx + 5 + (shapeVariant === 2 ? 2 : 0), cy - 8, 6 + (shapeVariant % 2), 4 + ((shapeVariant >> 1) & 1), armorHighlight);
+    fillEllipse(cx + (shapeVariant === 3 ? 2 : 0), cy - 13, 5 + (shapeVariant % 2), 4 + ((shapeVariant >> 1) & 1), baseBody);
     fillEllipse(cx - 9, cy - 10, 4, 3, trimAccent);
     fillEllipse(cx + 10, cy - 4, 4, 3, trimAccent);
     fillRect(cx - 1, cy - 3, 2, 2, visorGlow);
@@ -233,7 +234,19 @@ export function renderPixelSpriteFromPrompt(
     // Architectural massing: foundation, wall block, roof plane, then aligned openings.
     fillRect(cx - 11, cy - 3, 22, 16, armorShadow);
     fillRect(cx - 9, cy - 5, 18, 16, baseBody);
-    fillTriangle(cx - 13, cy - 5, cx, cy - 15, cx + 13, cy - 5, trimAccent);
+    if (shapeVariant === 0) {
+      fillTriangle(cx - 13, cy - 5, cx, cy - 15, cx + 13, cy - 5, trimAccent);
+    } else if (shapeVariant === 1) {
+      fillRect(cx - 13, cy - 9, 26, 3, trimAccent);
+      fillTriangle(cx - 13, cy - 9, cx - 8, cy - 14, cx - 3, cy - 9, armorHighlight);
+      fillTriangle(cx + 3, cy - 9, cx + 8, cy - 14, cx + 13, cy - 9, armorHighlight);
+    } else if (shapeVariant === 2) {
+      fillEllipse(cx, cy - 8, 13, 6, trimAccent);
+    } else {
+      fillRect(cx - 13, cy - 7, 26, 2, trimAccent);
+      fillRect(cx - 10, cy - 10, 20, 3, armorHighlight);
+      fillRect(cx - 6, cy - 13, 12, 3, trimAccent);
+    }
     fillRect(cx - 3, cy + 3, 6, 9, hairColor);
     fillRect(cx - 7, cy - 1, 4, 4, visorGlow);
     fillRect(cx + 3, cy - 1, 4, 4, visorGlow);
@@ -250,22 +263,25 @@ export function renderPixelSpriteFromPrompt(
     fillRect(cx - 10, cy - 7, 3, 7, baseBody);
     fillRect(cx + 7, cy - 7, 3, 7, baseBody);
     if (/chair|kursi|sofa|bench|bangku/.test(subjectLower)) {
-      fillRect(cx - 10, cy - 12, 20, 3, baseBody);
+      fillRect(cx - 10, cy - (shapeVariant === 2 ? 14 : 12), 20, 3, baseBody);
       fillRect(cx - 9, cy - 9, 2, 7, armorShadow);
       fillRect(cx + 7, cy - 9, 2, 7, armorShadow);
     }
   } else if (drawingCategory === 'vehicle') {
     // Vehicle block-in: chassis, cabin, wheelbase and paired wheels on a ground plane.
     fillRect(cx - 12, cy, 24, 7, baseBody);
-    fillTriangle(cx - 7, cy, cx - 3, cy - 8, cx + 6, cy - 8, armorHighlight);
-    fillRect(cx - 3, cy - 6, 8, 5, visorGlow);
+    fillTriangle(cx - 7, cy, cx - 3, cy - (shapeVariant === 1 ? 6 : 8), cx + (shapeVariant === 2 ? 9 : 6), cy - (shapeVariant === 1 ? 6 : 8), armorHighlight);
+    fillRect(cx - 3, cy - (shapeVariant === 1 ? 5 : 6), 8 + (shapeVariant === 2 ? 2 : 0), 5, visorGlow);
     fillEllipse(cx - 7, cy + 7, 4, 4, outline);
     fillEllipse(cx + 8, cy + 7, 4, 4, outline);
     fillEllipse(cx - 7, cy + 7, 2, 2, armorHighlight);
     fillEllipse(cx + 8, cy + 7, 2, 2, armorHighlight);
   } else if (drawingCategory === 'object') {
     // Generic object: choose a stable primary volume and expose its cross-contour.
-    fillEllipse(cx, cy + 1, 8, 9, baseBody);
+    if (shapeVariant === 0) fillEllipse(cx, cy + 1, 8, 9, baseBody);
+    else if (shapeVariant === 1) fillRect(cx - 7, cy - 7, 15, 17, baseBody);
+    else if (shapeVariant === 2) fillEllipse(cx, cy + 1, 5, 11, baseBody);
+    else fillEllipse(cx, cy + 1, 11, 6, baseBody);
     fillEllipse(cx - 2, cy - 3, 4, 4, armorHighlight);
     fillRect(cx + 6, cy - 2, 3, 7, armorShadow);
     fillRect(cx - 2, cy + 8, 4, 2, trimAccent);
