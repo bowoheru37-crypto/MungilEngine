@@ -105,7 +105,7 @@ The local Fast Forge continues to cache its raw RGBA sprite buffer as an MPAK7 `
 ## References
 
 - Hugging Face Diffusers, reproducibility and seeded random generators: https://huggingface.co/docs/diffusers/using-diffusers/reusing_seeds
-- Cloudflare Workers AI, FLUX.2 Dev model and supported parameters: https://developers.cloudflare.com/workers-ai/models/flux-2-dev/
+- Cloudflare Workers AI, FLUX.2 Dev model and supported parameters: https://developers.cloudflare.com/changelog/post/2025-11-25-flux-2-dev-workers-ai/
 - Cloudflare Workers AI, FLUX.1 Schnell parameter limits: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
 - Stability AI REST API reference: https://docs.stability.ai/api-reference
 - ComfyUI official server routes: https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx
