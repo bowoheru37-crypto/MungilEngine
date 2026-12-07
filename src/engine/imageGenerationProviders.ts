@@ -76,7 +76,11 @@ function safeBaseUrl(value: string | undefined, label: string): URL {
   let url: URL;
   try { url = new URL(value); } catch { throw new Error(label + '_URL_INVALID'); }
   const host = url.hostname.toLowerCase();
-  const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host === '10.0.2.2';
+  const octets = host.split('.').map(Number);
+  const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
+    (octets[0] === 10 || (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
+      (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254));
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host === '10.0.2.2' || privateIpv4;
   if (url.username || url.password || url.search || url.hash || !(url.protocol === 'https:' || (url.protocol === 'http:' && local))) {
     throw new Error(label + '_URL_UNSAFE');
   }
@@ -145,7 +149,7 @@ async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>
   if (typeof encoded !== 'string' || encoded.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256) throw new Error('STABLE_DIFFUSION_WEBUI_IMAGE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
   const dataUrl = boundedDataUrl(bytes, 'image/png');
-  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: input.width, height: input.height, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, denoise: input.denoise }, ignoredParameters: ['guidanceScale', 'stylePreset', 'aspectRatio'] };
+  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: input.width, height: input.height, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset', 'aspectRatio'] };
 }
 
 async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
@@ -221,11 +225,11 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   const token = env.CLOUDFLARE_API_TOKEN?.trim();
   const account = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (!token || !account) throw new Error('CLOUDFLARE_IMAGE_NOT_CONFIGURED');
-  const model = input.model || env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-1-schnell';
+  const model = input.model || env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-2-dev';
   const url = 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(account) + '/ai/run/' + model.split('/').map(encodeURIComponent).join('/');
   const response = await fetchWithTimeout(fetchImpl, url, {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'image/png' },
-    body: JSON.stringify({ prompt: input.prompt, width: input.width, height: input.height, num_steps: input.steps, guidance: input.guidanceScale, seed: input.seed }),
+    body: JSON.stringify({ prompt: input.prompt, width: input.width, height: input.height, steps: input.steps, guidance: input.guidanceScale, seed: input.seed }),
   });
   if (!response.ok) throw new Error('CLOUDFLARE_IMAGE_HTTP_' + response.status + ':' + (await response.text()).slice(0, 500));
   const mime = (response.headers.get('content-type') || '').toLowerCase();
