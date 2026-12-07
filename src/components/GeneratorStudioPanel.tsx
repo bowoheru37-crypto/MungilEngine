@@ -121,6 +121,13 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [directorResult, setDirectorResult] = useState<PromptDirectorPackage | null>(null);
   const [isCallingDirector, setIsCallingDirector] = useState(false);
   const [directorStatus, setDirectorStatus] = useState('');
+  const [textAiProvider, setTextAiProvider] = useState('auto');
+  const [textAiApiKey, setTextAiApiKey] = useState('');
+  const [textAiAccountId, setTextAiAccountId] = useState('');
+  const [textAiModel, setTextAiModel] = useState('');
+  const [showTextAiApiKey, setShowTextAiApiKey] = useState(false);
+  const [configuredTextProviders, setConfiguredTextProviders] = useState<string[]>([]);
+  const [textProviderRegistryStatus, setTextProviderRegistryStatus] = useState('Checking text AI providers...');
   const [learningStatus, setLearningStatus] = useState('');
   const localKnowledgeBase = useMemo(() => {
     const knowledge = createSeededAgentKnowledgeBase();
@@ -189,6 +196,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let active = true;
+    backendFetch('/api/ai/providers?task=text')
+      .then(async (response) => {
+        const payload = await response.json() as { configuredForTask?: string[] };
+        if (!response.ok || !Array.isArray(payload.configuredForTask)) throw new Error('Text AI provider registry unavailable.');
+        if (!active) return;
+        setConfiguredTextProviders(payload.configuredForTask);
+        setTextProviderRegistryStatus(payload.configuredForTask.length
+          ? 'Server-configured: ' + payload.configuredForTask.join(' · ')
+          : 'No server-side text provider configured. Enter a provider API key below to test it for this session.');
+      })
+      .catch((error: unknown) => {
+        if (active) setTextProviderRegistryStatus(error instanceof Error ? error.message : 'Text AI provider registry unavailable.');
+      });
+    return () => { active = false; };
+  }, []);
+
   // Draw crisp pixel-art RGBA buffer onto preview canvas
   useEffect(() => {
     const canvas = previewCanvasRef.current;
@@ -364,9 +389,14 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     setDirectorStatus('Muse Wonder is preparing the game, visual, animation, VFX and audio prompt package...');
     try {
       const relevantKnowledge = localKnowledgeBase.search(prompt, ['mobile', 'budget', 'audio', '3d', 'sprites'], 6);
+      const promptDirectorHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (textAiProvider !== 'auto') promptDirectorHeaders['X-Mungil-AI-Provider'] = textAiProvider;
+      if (textAiApiKey.trim()) promptDirectorHeaders['X-Mungil-AI-Key'] = textAiApiKey.trim();
+      if (textAiAccountId.trim()) promptDirectorHeaders['X-Mungil-AI-Account'] = textAiAccountId.trim();
+      if (textAiModel.trim()) promptDirectorHeaders['X-Mungil-AI-Model'] = textAiModel.trim();
       const response = await backendFetch('/api/ai/prompt-director', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: promptDirectorHeaders,
         body: JSON.stringify({
           prompt: prompt.trim(),
           generationContext: context,
@@ -398,7 +428,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         throw new Error('The returned prompt package did not pass local validation.');
       }
       setDirectorResult(payload.result);
-      setDirectorStatus((payload.provider || 'Meta Model API') + ' · ' + (payload.model || 'Muse Wonder') + ' · structured package validated locally.');
+      setDirectorStatus('LIVE VERIFIED · ' + (payload.provider || textAiProvider) + ' · ' + (payload.model || 'provider model') + ' · upstream responded and the complete game prompt package passed local schema validation.');
     } catch (error) {
       setDirectorStatus(error instanceof Error ? error.message : 'Unable to generate the prompt package.');
     } finally {
@@ -539,6 +569,39 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 Local memory · {localKnowledgeBase.size}
               </span>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="prompt-text-provider" className="block text-[11px] font-semibold text-slate-300 mb-1">Text AI provider</label>
+                <select id="prompt-text-provider" value={textAiProvider} onChange={(e) => setTextAiProvider(e.target.value)} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white">
+                  <option value="auto">Auto · server-configured fallback chain</option>
+                  <option value="meta-model-api">Meta Model API · Muse Wonder</option>
+                  <option value="google-gemini">Google Gemini</option>
+                  <option value="groq">Groq</option>
+                  <option value="cloudflare-workers-ai">Cloudflare Workers AI</option>
+                  <option value="openrouter">OpenRouter</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="prompt-text-model" className="block text-[11px] font-semibold text-slate-300 mb-1">Model ID (optional)</label>
+                <input id="prompt-text-model" value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder="Provider default" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="prompt-text-api-key" className="block text-[11px] font-semibold text-slate-300 mb-1">Provider API key · session only</label>
+                <div className="flex gap-2">
+                  <input id="prompt-text-api-key" type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder="Paste API key for the selected provider (optional if server key is configured)" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                  <button type="button" onClick={() => setShowTextAiApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showTextAiApiKey ? 'Hide' : 'Show'}</button>
+                  <button type="button" onClick={() => setTextAiApiKey('')} disabled={!textAiApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
+                </div>
+              </div>
+              {textAiProvider === 'cloudflare-workers-ai' && (
+                <div className="sm:col-span-2">
+                  <label htmlFor="prompt-text-account" className="block text-[11px] font-semibold text-slate-300 mb-1">Cloudflare account ID</label>
+                  <input id="prompt-text-account" value={textAiAccountId} onChange={(e) => setTextAiAccountId(e.target.value)} maxLength={128} placeholder="Required when using a per-session Cloudflare token" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                </div>
+              )}
+            </div>
+            <p className="text-[10px] text-slate-400 break-words">{textProviderRegistryStatus}</p>
+            <p className="text-[10px] text-slate-500">The API key is sent only in an HTTPS request header to this Mungil backend and is used for this generation request. It is not written to localStorage, project data, or the API response. A successful result means the selected upstream returned a complete package that passed Mungil's local schema validator.</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
@@ -546,7 +609,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 disabled={isCallingDirector || !prompt.trim()}
                 className="min-h-[42px] rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-100 font-bold text-xs disabled:opacity-50"
               >
-                {isCallingDirector ? 'Generating prompt pack...' : 'Generate production prompt pack'}
+                {isCallingDirector ? 'Testing provider + generating...' : 'Test API & generate prompt pack'}
               </button>
               <button
                 type="button"
