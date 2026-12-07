@@ -70,6 +70,10 @@ Run `npm test`, `npm run lint`, and `npm run build`. The unit tests cover endpoi
 - [LM Studio server settings](https://lmstudio.ai/docs/developer/core/server/settings)
 - [LM Studio server start / CORS](https://lmstudio.ai/docs/cli/serve/server-start)
 
-## Upstream dependency security note
+## Dependency security status
 
-The current official `@lmstudio/sdk@2.1.0` manifest declares Zod 3 (`^3.22.4`), while GitHub advisory [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) affects releases below 4.6.6. The root `package.json` now applies a package-scoped npm override for the SDK dependency to `zod@4.6.6`; it does not force a global Zod major-version change onto unrelated providers. This is a compatibility mitigation, not an upstream fix. Keep the release gate closed until CI proves SDK type-check/build/runtime tests and the resolved dependency tree confirms only patched Zod is present under `@lmstudio/sdk`. Do not suppress the advisory. If the SDK is not compatible with Zod 4.6.6, remove this SDK integration from production and use the existing OpenAI-compatible LM Studio adapter until upstream publishes a compatible release.
+The official `@lmstudio/sdk@2.1.0` depends on Zod 3. GitHub advisory GHSA-mrhx-c7xc-m3w5 marks versions below 4.6.6 as affected; no patched Zod 3 release is available. A forced Zod 4 override is incompatible with SDK 2.1.0 (runtime failure in `llmLoadModelConfigSchema.innerType`) and is intentionally not used.
+
+The SDK dependency already exists in MungilEngine's backend LM Studio adapter on `main`; this browser integration does not add a new package dependency. The advisory is an unresolved upstream risk, not a resolved vulnerability. Keep LM Studio restricted to user-controlled local/private services, require authentication on shared servers, preserve strict endpoint allowlists and bounded request/response handling, and do not expose an unauthenticated LM Studio service to the public internet. Re-evaluate when LM Studio publishes a compatible SDK with patched validation.
+
+The direct-browser SDK path is optional and must not be represented as production security-clean while the upstream advisory remains open.
