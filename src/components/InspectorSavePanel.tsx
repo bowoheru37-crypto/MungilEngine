@@ -177,10 +177,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   const handleSaveSlot = (slotId: string) => {
     const res = saveGameSlot(slotId, currentSnapshot);
     if (res.ok && res.record) {
-      setStatusMsg(`Simpand to ${slotId} (FNV-1a ${res.record.checksum})`);
+      setStatusMsg(`Tersimpan ke ${slotId} (FNV-1a ${res.record.checksum})`);
       setSlotRefresh((v) => v + 1);
     } else {
-      setStatusMsg(`Simpan failed: ${res.reason || 'Unknown error'}`);
+      setStatusMsg(`Gagal menyimpan: ${res.reason || 'Unknown error'}`);
     }
   };
 
@@ -767,7 +767,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                       onClick={() => handleSaveSlot(slotId)}
                       className="min-h-[40px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1"
                     >
-                      <Simpan className="w-3.5 h-3.5" />
+                      <Save className="w-3.5 h-3.5" />
                       <span>Simpan</span>
                     </button>
                     {rec && (
