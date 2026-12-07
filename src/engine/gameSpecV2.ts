@@ -3,8 +3,8 @@
  * "GameSpec v2 bukan konfigurasi game. Ia adalah dokumen penjaga jiwa ide."
  */
 
-import { computeChecksum } from './bytecode';
-import { diversifyConceptPrompt } from './conceptDiversifier';
+import { computeChecksum } from './bytecode.js';
+import { diversifyConceptPrompt } from './conceptDiversifier.js';
 
 export type InnovationLevel = 'conventional' | 'fresh' | 'radical' | 'unprecedented';
 export type RiskAppetite = 'safe' | 'balanced' | 'bold' | 'chaotic';
