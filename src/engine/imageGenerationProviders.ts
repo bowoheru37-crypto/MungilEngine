@@ -222,7 +222,7 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
     sampler.seed = input.seed; sampler.steps = input.steps; sampler.cfg = input.cfgScale;
     sampler.sampler_name = input.sampler; sampler.scheduler = input.scheduler; sampler.denoise = input.denoise;
   }
-  if (map.checkpoint) getNode('checkpoint').ckpt_name = input.model;
+  if (map.checkpoint && input.model) getNode('checkpoint').ckpt_name = input.model;
   if (map.latent) {
     const latent = getNode('latent');
     latent.width = input.width; latent.height = input.height;
