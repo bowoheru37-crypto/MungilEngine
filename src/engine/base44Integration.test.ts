@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapProjectDocumentToBase44, validateProjectPayload, validateScorePayload } from './base44Integration.js';
+import { mapProjectDocumentToBase44, readBoundedResponseText, validateProjectPayload, validateScorePayload } from './base44Integration.js';
 
 test('maps local project documents into the constrained Base44 GameProject schema', () => {
   const mapped = mapProjectDocumentToBase44({
@@ -49,4 +49,19 @@ test('validates and bounds score submissions', () => {
   assert.equal(good.value.wave, 1_000_000);
   assert.equal(validateScorePayload({ project_id: 'bad id', score: 1 }).ok, false);
   assert.equal(validateScorePayload({ project_id: 'proj_abc', score: -1 }).ok, false);
+});
+
+test('validates mapped project blueprints after mapping and rejects oversized source documents', () => {
+  const mapped = mapProjectDocumentToBase44({ title: 'Large project', data: 'x'.repeat(100_000) });
+  assert.ok(mapped);
+  const validated = validateProjectPayload(mapped);
+  assert.equal(validated.ok, false);
+  if (!validated.ok) assert.equal(validated.code, 'PROJECT_BLUEPRINT_TOO_LARGE');
+});
+
+test('bounds Base44 upstream response bodies before JSON parsing', async () => {
+  const response = new Response('12345', { headers: { 'content-length': '5' } });
+  await assert.rejects(readBoundedResponseText(response, 4), /BASE44_RESPONSE_TOO_LARGE/);
+  const allowed = await readBoundedResponseText(new Response('ok'), 4);
+  assert.equal(allowed, 'ok');
 });
