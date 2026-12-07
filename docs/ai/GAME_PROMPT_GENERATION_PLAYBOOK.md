@@ -91,7 +91,7 @@ Session keys are transmitted in request headers to the Mungil backend and are no
 
 The Auto mode uses server-configured credentials and the provider fallback order. A configured provider is not proof of live access, remaining quota, billing status or model availability; only a successful request verifies the specific model at that moment.
 
-Image generation is a separate capability. Prompt Director output is not an image. Send the selected asset prompt to an implemented image provider (local Fast Forge, Stability, Cloudflare FLUX, Stable Diffusion WebUI/Forge or ComfyUI). Report the actual image provider/model, returned image bytes, applied parameters and cache status. Do not mark a text-only provider as an image generator.
+Image generation is a separate capability. Prompt Director output is not an image. Send the selected asset prompt to an implemented image provider (local Fast Forge, Stability, Cloudflare FLUX, Stable Diffusion WebUI/Forge or ComfyUI). Stability and Cloudflare FLUX accept optional per-session API keys in Generator Studio; the image request itself is the live provider test and must return valid bounded image bytes. Local Stable Diffusion/Forge and ComfyUI still require server endpoint/workflow configuration. Report the actual image provider/model, returned image bytes, applied parameters and cache status. Do not mark a text-only provider as an image generator.
 
 ## Mungil acceptance checklist
 
