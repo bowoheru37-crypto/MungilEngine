@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildConstructiveDrawingPlan, inferDrawingCategory } from './constructiveDrawing';
+import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine';
 
 test('classifies all supported constructive drawing families', () => {
   const cases = [
@@ -34,4 +35,23 @@ test('architecture and botanical plans include structural validation guidance', 
   assert.ok(plant.validationChecks.some((check) => check.includes('growth')));
   assert.ok(building.stages.indexOf('primary-masses') < building.stages.indexOf('detail'));
   assert.ok(plant.stages.indexOf('structure') < plant.stages.indexOf('surface'));
+});
+
+test('local rasterizer produces validated category-aware sprites for non-humanoid subjects', () => {
+  const subjects = [
+    'red fox running',
+    'ancient dragon with wings',
+    'bamboo tree',
+    'stone temple',
+    'wooden chair',
+    'retro motorcycle',
+    'crystal lantern artifact',
+  ];
+  const signatures = new Set<string>();
+  for (const subject of subjects) {
+    const sprite = renderPixelSpriteFromPrompt(77, subject, 'pixel');
+    assert.equal(sprite.validation.passed, true, subject);
+    signatures.add(Array.from(sprite.rgba).join(','));
+  }
+  assert.equal(signatures.size, subjects.length, 'each category should produce a distinct construction silhouette');
 });
