@@ -17,6 +17,8 @@ This folder contains maintained engineering documentation. Historical RUN report
 
 ## Component-specific references
 
+- [LM Studio TypeScript SDK and local provider integration](ai/LM_STUDIO_INTEGRATION.md)
+
 - [AI evaluation fixtures](ai/eval/README.md) describes the JSONL prompt corpus and its use in regression tests.
 - [Portable-core WASM adapter](../portable-core/README-WASM.md) describes the CMake/Emscripten build and narrow browser ABI.
 - [Vercel backend deployment](BACKEND_PROVIDER_VERCEL.md) describes the serverless Express adapter, public backend URL switching and production deployment controls.
