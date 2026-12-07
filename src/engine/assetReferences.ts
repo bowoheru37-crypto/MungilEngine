@@ -36,6 +36,22 @@ export interface OpenCc0ReferenceHub {
 
 export const OPEN_CC0_REFERENCE_HUBS: readonly OpenCc0ReferenceHub[] = [
   {
+    id: 'polyhaven',
+    name: 'Poly Haven Photoreal Assets',
+    formats: 'HDR / EXR, PBR textures, glTF / FBX',
+    license: 'CC0 1.0',
+    url: 'https://polyhaven.com/',
+    searchTip: 'Photographic HDRI environments, scanned natural surfaces, rocks, trees and props; choose 1K/2K variants for mobile and keep the asset license manifest.',
+  },
+  {
+    id: 'ambientcg',
+    name: 'ambientCG PBR Materials',
+    formats: 'PNG, JPG, EXR, HDRI, 3D assets',
+    license: 'CC0 1.0 Universal',
+    url: 'https://ambientcg.com/',
+    searchTip: 'Download complete albedo, normal, roughness, AO and height map sets; verify map convention and resolution before import.',
+  },
+  {
     id: 'kenney',
     name: 'Kenney Assets',
     formats: 'PNG, SVG, GLB, OGG',
