@@ -125,7 +125,7 @@ test('tools/mcp-server.mjs CLI maintains 100% parity with in-app mcpRouter over 
     .map((line) => JSON.parse(line) as { id: number; result?: Record<string, unknown> });
 
   assert.equal(responses.length, 5);
-  assert.equal((responses[0]?.result as { protocolVersion?: string }).protocolVersion, '2026-07-28');
+  assert.equal((responses[0]?.result as { protocolVersion?: string }).protocolVersion, '2025-11-25');
   const listedTools = ((responses[1]?.result as { tools?: Array<{ name: string }> }).tools ?? []).map((t) => t.name);
   assert.deepEqual(
     listedTools,
