@@ -322,7 +322,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     title: 'World simulation and quests',
     content: 'World simulation combines bounded entity state, spatial indexing, chunk-oriented world organization and quest/event state. Simulation ownership stays separate from rendering and editor presentation. Validate entity counts, coordinates and update budgets at subsystem boundaries.',
     tags: ['world', 'simulation', 'quests', 'spatial', 'grid'],
-    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/gameSimulation.ts',
+    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/worldScale.ts',
   },
   {
     id: 'qolbu-l3-render',
@@ -354,7 +354,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     title: 'Procedural audio and voice pooling',
     content: 'Audio synthesis and playback must use bounded voice ownership, explicit release, input-size limits and cancellation. Zero-byte or zero-kilobyte labels describe an implementation goal only when the actual encoded payload and runtime allocations have been measured.',
     tags: ['audio', 'webaudio', 'foley', 'voice', 'pool'],
-    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/audioEngine.ts',
+    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/audio.ts',
   },
   {
     id: 'qolbu-l7-gameplay',
@@ -378,7 +378,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     title: 'Scene and physics inspector',
     content: 'The inspector is an authoring and diagnostic surface. It submits validated changes to canonical scene and physics services; it must not become a second owner of scene state or bypass runtime contracts.',
     tags: ['scene', 'inspector', 'physics', 'collider'],
-    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/components/',
+    sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/components/InspectorSavePanel.tsx',
   },
   {
     id: 'qolbu-l10-accessibility',
