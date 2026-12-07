@@ -3,7 +3,7 @@
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Branch:** `audit/continuation-security-compiler-2026-12-07`  
 **Base:** current remote `main`  
-**Disposition:** release HOLD; this checkpoint records verified findings and blockers. It does not claim source-code fixes.
+**Disposition:** release HOLD; this checkpoint records a scoped backend source fix, current CI evidence, and remaining blockers. It does not claim complete security remediation.
 
 ## Evidence inspected
 
@@ -37,6 +37,8 @@
 - [x] Added unit coverage for proxy-hop resolution and HTTP integration coverage showing per-client IP rate-limit bucket isolation.
 - [x] Documented the setting and proxy trust boundary in `.env.example`, Development & Quality and Engine Technical Contracts.
 
+- [x] Inspected all three connected Vercel project firewall snapshots: no custom firewall configuration and no active attack anomalies were reported; project metadata showed `live=false`. No production WAF rule was changed because the active production deployment/project could not be established.
+
 ### PARTIAL
 
 - [ ] Backend hardening: exact-origin CORS, API-token middleware, bounded request handling, process-local rate/concurrency guards and upstream AI budget primitives exist. Browser-facing public routes still accept allow-listed Origin as a trust path; that is not user authentication.
@@ -66,12 +68,12 @@
 ### NEEDS VERIFICATION
 
 - [ ] No local source test suite was run in this audit session; GitHub Actions is the execution evidence for this remote branch.
-- [x] Exact-head Web Node 22 and Node 24 jobs passed on commit `698f9794a499285fbdcb3ac27904356ea3b6705e`.
-- [x] Exact-head Dependency Review passed on commit `698f9794a499285fbdcb3ac27904356ea3b6705e`.
-- [ ] Exact-head CodeQL C++, Java/Kotlin and JavaScript/TypeScript; Actions CodeQL is still required to finish before merge.
-- [ ] Exact-head Android optimized release APK and API 36 GLES3 instrumentation must finish before merge.
-- [ ] Re-run Web Node 22/24, type-check, production build, Android JVM/debug/release/R8/GLES3, CodeQL and Dependency Review on the exact candidate head.
-- [ ] Verify clean frozen dependency installation and full audit after lockfile repair.
+- [x] Exact-head Web Node 22 and Node 24: 329/329 tests pass on each runtime; type-check, production build, asset-importer tests, repository security scan and static analysis passed on candidate code SHA `67f3f066102688ef620db1e2350d5b000ce71edc`.
+- [x] Exact-head Android JVM tests, debug APK, optimized release APK, R8 mapping and GLES3 instrumentation API 36 passed (workflow run `47819412923`).
+- [x] Exact-head CodeQL C++, Java/Kotlin, JavaScript/TypeScript and Actions passed; no analyzer job reported a failed result (workflow run `47819413101`).
+- [x] Exact-head Dependency Review passed (workflow run `47819413101`).
+- [ ] Physical low-end Android metrics and telemetry-overhead comparison remain unverified.
+- [ ] Verify clean frozen dependency installation and full audit after lockfile repair; the current Bun lockfile remains inconsistent with `package.json`.
 - [ ] Verify physical low-end Android metrics and diagnostics overhead.
 - [ ] Verify portable C99 GCC/Clang, ASan/UBSan, fuzz and Emscripten builds.
 - [ ] Verify Base44 authentication/authorization and production API smoke tests.
@@ -97,4 +99,4 @@
 
 ## Exit criteria
 
-This checkpoint includes a scoped backend source fix for Vercel client-IP resolution, bounded proxy-hop configuration, regression tests and documentation. Web Node 22/24 plus Dependency Review passed on the recorded exact head; CodeQL and Android jobs were still running at the last verification. No browser user authentication, distributed quota, Base44 live authorization, reproducible dependency lockfile, production smoke test or physical-device performance result is claimed. Release remains **HOLD**.
+The scoped Vercel proxy-IP fix, unit/HTTP regressions, documentation, full Web Node 22/24 suite, Android JVM/release/GLES3 instrumentation, all four CodeQL analyzers and Dependency Review passed on candidate code SHA `67f3f066102688ef620db1e2350d5b000ce71edc`. The Vercel preview checks still report deployment quota limits, and no live/production project or active WAF configuration was verified. Browser user authentication, shared distributed quota/spend caps, Base44 live authorization, reproducible dependency lockfile, production smoke test and physical-device performance remain open. Release remains **HOLD**.
