@@ -73,7 +73,7 @@ test('image-generation routing includes only adapters with their complete server
     COMFYUI_NODE_MAP_JSON: '{}',
   });
   assert.deepEqual(configured.map((item) => item.id), [
-    'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai-image',
+    'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai', 'local-fast-raster',
   ]);
   assert.equal(JSON.stringify(configured).includes('stability-secret'), false);
   assert.deepEqual(
