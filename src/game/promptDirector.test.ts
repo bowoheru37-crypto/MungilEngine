@@ -124,6 +124,10 @@ test('Muse Wonder prompt director contract exposes the requested model and stric
   assert.equal(PROMPT_DIRECTOR_MODEL, 'muse-wonder-1.0');
   assert.equal(PROMPT_DIRECTOR_JSON_SCHEMA.type, 'object');
   assert.equal(PROMPT_DIRECTOR_JSON_SCHEMA.additionalProperties, false);
+  assert.deepEqual(PROMPT_DIRECTOR_JSON_SCHEMA.properties.gameplay.required, [
+    'genre', 'playerFantasy', 'playerGoal', 'winLoseConditions', 'coreLoop', 'mechanics',
+    'controls', 'difficultyCurve', 'feedbackAndGameFeel', 'progression', 'replayability',
+  ]);
   assert.deepEqual(PROMPT_DIRECTOR_JSON_SCHEMA.required, [
     'title', 'conceptSummary', 'designPillars', 'gameplay', 'recommendedSettings',
     'visual', 'audio', 'scenes', 'technicalOptimization', 'productionChecklist',
@@ -134,6 +138,8 @@ test('Muse Wonder prompt director contract exposes the requested model and stric
 test('prompt director validates a complete production package and rejects incomplete or unsafe enum values', () => {
   assert.equal(validatePromptDirectorPackage(validPackage), true);
   assert.equal(validatePromptDirectorPackage({ ...validPackage, scenes: [] }), false);
+  const { controls: _controls, ...incompleteGameplay } = validPackage.gameplay;
+  assert.equal(validatePromptDirectorPackage({ ...validPackage, gameplay: incompleteGameplay }), false);
   assert.equal(validatePromptDirectorPackage({
     ...validPackage,
     recommendedSettings: { ...validPackage.recommendedSettings, artStyle: 'unsupported-style' },
@@ -155,6 +161,9 @@ test('Meta Responses API text extraction supports output_text and message conten
 test('reusable prompt brief contains gameplay, visual and audio direction and remains bounded', () => {
   const brief = buildPromptDirectorBrief(validPackage);
   assert.match(brief, /GAME PROJECT: Lantern Guardian/);
+  assert.match(brief, /PLAYER GOAL:/);
+  assert.match(brief, /WIN \/ LOSS \/ FAILURE:/);
+  assert.match(brief, /CONTROLS:/);
   assert.match(brief, /ASSET GENERATION PROMPTS/);
   assert.match(brief, /MUSIC:/);
   assert.match(brief, /SCENE PLAN:/);
