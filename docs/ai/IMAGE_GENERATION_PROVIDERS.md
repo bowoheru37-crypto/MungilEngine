@@ -39,11 +39,12 @@ Example node map (replace IDs with IDs from your own exported workflow):
   "positivePrompt": "6",
   "negativePrompt": "7",
   "sampler": "3",
-  "latent": "5"
+  "latent": "5",
+  "checkpoint": "4"
 }
 ```
 
-The mapped positive/negative prompt nodes must expose a `text` input. The sampler node must expose `seed`, `steps`, `cfg`, `sampler_name`, `scheduler`, and `denoise`. The latent node must expose `width` and `height`. The adapter submits to `/prompt`, polls `/history/{prompt_id}`, and retrieves the generated image through `/view`. This follows ComfyUI's official server routes and API examples.
+The mapped positive/negative prompt nodes must expose a `text` input. The optional `checkpoint` node must expose `ckpt_name` when a model override is requested. The sampler node must expose `seed`, `steps`, `cfg`, `sampler_name`, `scheduler`, and `denoise`. The latent node must expose `width` and `height`. The adapter submits to `/prompt`, polls `/history/{prompt_id}`, and retrieves the generated image through `/view`. This follows ComfyUI's official server routes and API examples.
 
 ## Parameter contract
 
@@ -75,7 +76,7 @@ Adapters report `appliedParameters` and `ignoredParameters`. A parameter is not 
 
 ## Variation and reproducibility
 
-The base seed remains user-controlled. Each generation receives a variation salt; when omitted, the backend allocates one. The effective diffusion seed is derived from SHA-256 of `baseSeed:variationSalt`, then passed to the selected image model's actual seed parameter. The salt is also used by Concept Diversifier to synthesize a different creative direction while preserving explicit prompt boundaries and GenerationContext.
+The base seed remains user-controlled. Each generation receives a cryptographically random variation salt when the caller omits one. The effective diffusion seed is derived from SHA-256 of `baseSeed:variationSalt`, then passed to the selected image model's actual seed parameter. The salt is also used by Concept Diversifier to synthesize a different creative direction while preserving explicit prompt boundaries and GenerationContext.
 
 - Same base seed + same salt + same model/workflow/settings: replay the same generation request.
 - Same base seed + different salt: changes the actual model seed and creative variation input.
