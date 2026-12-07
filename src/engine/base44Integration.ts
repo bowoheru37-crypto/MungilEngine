@@ -113,7 +113,7 @@ function getBaseUrl(): string {
   return url.toString().replace(/\/$/, '');
 }
 
-export async function readBoundedResponseText(response: Response, maxBytes = MAX_UPSTREAM_RESPONSE_BYTES): Promise<string> {
+export async function readBoundedResponseText(response: globalThis.Response, maxBytes = MAX_UPSTREAM_RESPONSE_BYTES): Promise<string> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new RangeError('maxBytes must be a positive safe integer.');
   const contentLength = Number(response.headers.get('content-length'));
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
@@ -170,7 +170,7 @@ async function callBase44(path: string, init: RequestInit = {}): Promise<{ statu
   return { status: response.status, body };
 }
 
-function sendFailure(res: Response, error: unknown): void {
+function sendFailure(res: ExpressResponse, error: unknown): void {
   const code = error instanceof Error ? error.message : 'BASE44_REQUEST_FAILED';
   if (code === 'BASE44_NOT_CONFIGURED') {
     res.status(503).json({ error: 'Base44 integration is not configured.', code });
@@ -196,7 +196,7 @@ function sendFailure(res: Response, error: unknown): void {
   res.status(502).json({ error: 'Base44 request failed.', code: 'BASE44_REQUEST_FAILED' });
 }
 
-function requireGatewayToken(req: Request, res: Response, next: NextFunction): void {
+function requireGatewayToken(req: Request, res: ExpressResponse, next: NextFunction): void {
   const expected = process.env.MUNGIL_API_TOKEN;
   if (!isProductionApiTokenConfigured(expected, process.env.NODE_ENV) ||
       !verifyApiBearerToken(req.get('authorization'), expected)) {
