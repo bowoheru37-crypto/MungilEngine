@@ -247,4 +247,25 @@ class GenerationContextTest {
         assertEquals("Moonlit bronze and teal", payload["generationContext"]?.jsonObject?.get("ColorMood")?.jsonPrimitive?.content)
         assertEquals("A moonlit bronze fox", payload["prompt"]?.jsonPrimitive?.content)
     }
+
+    @Test
+    fun `art style palette mapping is total across the expanded style enum`() {
+        ArtStyle.values().forEach { style ->
+            val mapped = GenerationContextResolver.mapArtStyleToPaletteId(style)
+            assertTrue(ArtStyleId.values().any { it.name == mapped.name })
+        }
+        assertEquals(
+            ArtStyleId.WATERCOLOR,
+            GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.STYLIZED_PAINTERLY)
+        )
+        assertEquals(
+            ArtStyleId.LOWPOLY,
+            GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.PHOTOREAL_MOBILE)
+        )
+        assertEquals(
+            ArtStyleId.PIXEL,
+            GenerationContextResolver.mapArtStyleToPaletteId(ArtStyle.AUTO)
+        )
+    }
+
 }
