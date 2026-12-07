@@ -718,6 +718,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           try { return validatePromptDirectorPackage(JSON.parse(text) as unknown); }
           catch { return false; }
         },
+        process.env,
+        fetch,
+        providerOverride,
       );
       if (!generated) {
         res.setHeader('Retry-After', '10');
