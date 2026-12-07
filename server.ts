@@ -52,6 +52,7 @@ import {
   MAX_MCP_IN_FLIGHT,
   normalizeFiniteSeed,
   parseUpstreamHourlyCap,
+  resolveTrustedProxyHops,
   sanitizeHexColor,
   sanitizeSafeErrorMessage,
   trimOldestEntriesBeforeInsert,
@@ -151,6 +152,10 @@ function getGeminiClient(): GoogleGenAI | null {
 
 export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const app = express();
+  // Vercel overwrites X-Forwarded-For with the client IP. Trust only the
+  // single Vercel edge hop; all other deployments default to no proxy trust.
+  // Explicit hop counts are accepted only through the documented environment setting.
+  app.set('trust proxy', resolveTrustedProxyHops(process.env.VERCEL, process.env.MUNGIL_TRUST_PROXY_HOPS));
   app.disable('x-powered-by');
 
   const secHeaders = buildApiSecurityHeaders();

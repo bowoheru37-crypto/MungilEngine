@@ -1,9 +1,9 @@
 # Roadmap and Live Repository Status
 
-**Audit date:** 7 December 2026, 16:56 WIB (Asia/Jakarta)  
+**Audit date:** 7 December 2026, 19:34 WIB (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Verified source merge:** `784ea5842a57e72cf7c67da99113b501a88d8004`  
-**Open PRs:** 1 (#164, draft)  
+**Open PRs:** 2 (#164 draft Base44 gateway; #171 draft proxy hardening)  
 **Open issues:** 7  
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
@@ -27,8 +27,10 @@ PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The orig
 
 ## 2. Pull-request status
 
+- PR #171 is an open draft hardening PR. It adds Vercel-specific one-hop Express proxy trust, a bounded override, per-IP rate-limit regressions and documentation. Candidate code SHA `f5761de72c3a609ba0fcaa9981bb93c8cc99c4b4` passed Web Node 22/24 (329 tests each), type-check, production build, security/static scans, Android JVM/debug/release/R8/GLES3 API 36, all four CodeQL analyzers and Dependency Review. It is not evidence of user authentication or globally shared rate limiting; preview deployment status is blocked by the Vercel daily build quota.
+
 - PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162, #163, #168 and #169 are merged. PR #168 merged at `92124521d9e2aaca399c07344c685fe706119747`; PR #169 merged at `784ea5842a57e72cf7c67da99113b501a88d8004` after exact-head Web Node 22/24 (315 tests each), type-check, production build, custom security/static scans, Android JVM/debug/release, R8 mapping, GLES3 API 36 instrumentation, Dependency Review and four zero-result CodeQL SARIF summaries.
-- PR #164 is the only open implementation PR: a draft Base44 server-to-server gateway. Its head predates later mainline changes and must be synchronized and revalidated. It has not been live-tested with an official Base44 credential, and the PAT/authentication contract plus per-user/project authorization remain unverified. Do not merge it as production-ready.
+- PR #164 is a draft Base44 server-to-server gateway. Its head predates later mainline changes and must be synchronized and revalidated. It has not been live-tested with an official Base44 credential, and the PAT/authentication contract plus per-user/project authorization remain unverified. Do not merge it as production-ready.
 - PR #165 is the merged docs snapshot refresh.
 - PR #168 resolved the prompt-fixture/schema mismatch by satisfying the current PromptDirector acceptance-criteria bounds and adding the provider workflow tests. Keep the exact merged schema/fixture contract; do not reintroduce underspecified fixtures.
 
