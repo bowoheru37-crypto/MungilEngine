@@ -53,6 +53,8 @@ test('nature terrain and water shaders inject valid viewport hooks and stable ca
   assert.match(terrainShader.vertexShader, /vNatureWorldPos/);
   assert.match(terrainShader.fragmentShader, /cliffFactor/);
   assert.match(terrainShader.fragmentShader, /shoreWetness/);
+  assert.match(terrainShader.fragmentShader, /uniform float uIslandRadius/);
+  assert.ok(terrainShader.uniforms.uIslandRadius);
 
   const water = new THREE.MeshStandardMaterial();
   applyAnimatedWaterShader(water, uniforms);
@@ -63,6 +65,8 @@ test('nature terrain and water shaders inject valid viewport hooks and stable ca
   assert.match(waterShader.vertexShader, /vWaterWorldPos/);
   assert.match(waterShader.fragmentShader, /foamCrest/);
   assert.match(waterShader.fragmentShader, /fresnel/);
+  assert.match(waterShader.fragmentShader, /uniform float uWaterRadius/);
+  assert.ok(waterShader.uniforms.uWaterRadius);
   terrain.dispose();
   water.dispose();
 });
