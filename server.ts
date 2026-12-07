@@ -40,6 +40,7 @@ import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
   BoundedUpstreamAiBudget,
+  consumeServerManagedAiBudget,
   boundedString,
   buildApiSecurityHeaders,
   createInFlightGate,
@@ -204,15 +205,6 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const noStoreMiddleware = (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
-  };
-
-  const hasValidGatewayToken = (req: Request): boolean => {
-    const expectedToken = process.env.MUNGIL_API_TOKEN;
-    const normalizedExpected = typeof expectedToken === 'string' ? expectedToken.trim() : '';
-    if (!normalizedExpected || !isProductionApiTokenConfigured(expectedToken, process.env.NODE_ENV)) {
-      return false;
-    }
-    return verifyApiBearerToken(req.get('authorization'), expectedToken);
   };
 
   const requireApiToken = (req: Request, res: Response, next: NextFunction) => {
@@ -408,9 +400,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     const id = `gen_${Date.now().toString(36)}_${randomBytes(6).toString('hex')}`;
 
     const ai = useMetaMuse ? null : getGeminiClient();
-    const canSpendServerUpstream = hasValidGatewayToken(req) || (!useMetaMuse && !ai)
-      ? true
-      : upstreamAiBudget.consume().allowed;
+    const canSpendServerUpstream = consumeServerManagedAiBudget(upstreamAiBudget, useMetaMuse || ai !== null);
     let aiNotes = '';
     let provider = 'local-deterministic-forge';
     let model = 'mungil-loomis-v7';
@@ -536,7 +526,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       : 'No matching curated repository knowledge was found. State uncertainty and do not invent implementation details.';
 
     const ai = getGeminiClient();
-    const canSpendGuideUpstream = ai ? (hasValidGatewayToken(req) || upstreamAiBudget.consume().allowed) : false;
+    const canSpendGuideUpstream = ai ? consumeServerManagedAiBudget(upstreamAiBudget, true) : false;
     if (ai && canSpendGuideUpstream) {
       const release = aiConcurrencyGuard.tryAcquire();
       if (!release) {
@@ -755,7 +745,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
 
     const hasServerTextProvider = getConfiguredProvidersForTask('text').length > 0;
-    if (!providerOverride?.apiKey && !providerOverride?.endpointUrl && hasServerTextProvider && !hasValidGatewayToken(req)) {
+    if (!providerOverride?.apiKey && !providerOverride?.endpointUrl && hasServerTextProvider) {
       const budget = upstreamAiBudget.consume();
       if (!budget.allowed) {
         res.setHeader('Retry-After', String(budget.retryAfterSec));
@@ -1217,7 +1207,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
     if (provider !== 'local-fast-raster') {
       const hasHostedServerImageProvider = getConfiguredProvidersForTask('image-generation').some((entry) => entry.id !== 'local-fast-raster');
-      if (!imageCredentials?.apiKey && hasHostedServerImageProvider && !hasValidGatewayToken(req)) {
+      if (!imageCredentials?.apiKey && hasHostedServerImageProvider) {
         const budget = upstreamAiBudget.consume();
         if (!budget.allowed) {
           res.setHeader('Retry-After', String(budget.retryAfterSec));

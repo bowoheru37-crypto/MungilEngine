@@ -423,7 +423,7 @@ export function parseUpstreamHourlyCap(raw: string | undefined): number {
   return parsed;
 }
 
-/** Process-local hourly ceiling for unauthenticated browser requests using server-managed AI keys. */
+/** Process-local hourly ceiling for server-managed provider spend, independent of caller authentication. */
 export class BoundedUpstreamAiBudget {
   readonly hourlyCap: number;
   private readonly limiter: SlidingWindowRateLimiter;
@@ -447,6 +447,17 @@ export class BoundedUpstreamAiBudget {
   reset(): void {
     this.limiter.clear();
   }
+}
+
+/**
+ * Consume the server-managed provider budget independently of gateway
+ * authentication. A gateway token authorizes access; it is not a billing exemption.
+ */
+export function consumeServerManagedAiBudget(
+  budget: Pick<BoundedUpstreamAiBudget, 'consume'>,
+  usesServerManagedCredentials: boolean,
+): boolean {
+  return !usesServerManagedCredentials || budget.consume().allowed;
 }
 
 export function hasHeaderControlChars(value: string): boolean {
