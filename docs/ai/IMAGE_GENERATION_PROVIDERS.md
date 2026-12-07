@@ -7,7 +7,7 @@ This document describes the executable image-generation path used by Generator S
 - `local-fast-raster`: Mungil's deterministic Loomis/procedural raster renderer. It is lightweight and offline-capable, but is not a diffusion model.
 - `stable-diffusion-webui`: local AUTOMATIC1111-compatible or Forge `/sdapi/v1/txt2img` endpoint.
 - `comfyui`: local ComfyUI API workflow, using an exported API-format workflow and explicit node-ID mapping.
-- `cloudflare-workers-ai`: Cloudflare Workers AI image model adapter. Default model: `@cf/black-forest-labs/flux-2-dev`.
+- `cloudflare-workers-ai`: Cloudflare Workers AI image model adapter. Default model: `@cf/black-forest-labs/flux-2-dev`. Supported model overrides are FLUX.2 Dev, FLUX.2 Klein 4B, and FLUX.2 Klein 9B; the Klein variants use their fixed four-step process.
 - `stability-ai`: Stability AI Stable Image Core API.
 - `auto`: tries configured executable providers without silently claiming that a text-only model generated an image. On Vercel it selects one configured hosted provider within the function time budget; on self-hosted deployments it can route to local inference endpoints. Use `local-fast-raster` explicitly for the offline fallback.
 
@@ -103,8 +103,8 @@ The local Fast Forge continues to cache its raw RGBA sprite buffer as an MPAK7 `
 ## References
 
 - Hugging Face Diffusers, reproducibility and seeded random generators: https://huggingface.co/docs/diffusers/using-diffusers/reusing_seeds
-- Cloudflare Workers AI, FLUX.2 Dev model and supported parameters: https://developers.cloudflare.com/changelog/post/2025-11-25-flux-2-dev-workers-ai/
+- Cloudflare Workers AI, FLUX.2 Dev model and supported parameters: https://developers.cloudflare.com/workers-ai/models/flux-2-dev/
 - Cloudflare Workers AI, FLUX.1 Schnell parameter limits: https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
-- Stability AI REST API reference: https://platform.stability.ai/docs/api-reference/
+- Stability AI REST API reference: https://docs.stability.ai/api-reference
 - ComfyUI official server routes: https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx
 - ComfyUI official execution tests (prompt/history/view): https://github.com/Comfy-Org/ComfyUI/blob/master/tests/execution/test_execution.py
