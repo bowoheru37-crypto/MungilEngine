@@ -25,7 +25,9 @@ const validPackage: PromptDirectorPackage = {
     difficultyCurve: 'Introduce one enemy behavior at a time; add mixed enemy pairs after the second shrine.',
     feedbackAndGameFeel: 'Use anticipation, clear hit-stop, directional impact flash and distinct audio confirmation without obscuring the player silhouette.',
     progression: 'Unlock one movement upgrade and one shrine ability per chapter.',
-    replayability: 'Optional shrine trials award alternate relic modifiers and encourage faster, cleaner runs.'
+    replayability: 'Optional shrine trials award alternate relic modifiers and encourage faster, cleaner runs.',
+    accessibility: 'Offer remappable controls, adjustable game speed, readable captions, high-contrast non-color-only cues and scalable touch targets.',
+    acceptanceCriteria: ['Player can move and jump using keyboard controls.', 'Player can complete the dash strike and receive visual and audio confirmation.', 'A shrine activates only after the required interaction.', 'Health reaching zero triggers the defined failure state.', 'Lighting all three shrines unlocks the summit exit.']
   },
   recommendedSettings: {
     dimensionMode: '2.5D',
@@ -126,7 +128,7 @@ test('Muse Wonder prompt director contract exposes the requested model and stric
   assert.equal(PROMPT_DIRECTOR_JSON_SCHEMA.additionalProperties, false);
   assert.deepEqual(PROMPT_DIRECTOR_JSON_SCHEMA.properties.gameplay.required, [
     'genre', 'playerFantasy', 'playerGoal', 'winLoseConditions', 'coreLoop', 'mechanics',
-    'controls', 'difficultyCurve', 'feedbackAndGameFeel', 'progression', 'replayability',
+    'controls', 'difficultyCurve', 'feedbackAndGameFeel', 'progression', 'replayability', 'accessibility', 'acceptanceCriteria',
   ]);
   assert.deepEqual(PROMPT_DIRECTOR_JSON_SCHEMA.required, [
     'title', 'conceptSummary', 'designPillars', 'gameplay', 'recommendedSettings',
@@ -164,6 +166,8 @@ test('reusable prompt brief contains gameplay, visual and audio direction and re
   assert.match(brief, /PLAYER GOAL:/);
   assert.match(brief, /WIN \/ LOSS \/ FAILURE:/);
   assert.match(brief, /CONTROLS:/);
+  assert.match(brief, /ACCESSIBILITY:/);
+  assert.match(brief, /GAMEPLAY ACCEPTANCE CRITERIA:/);
   assert.match(brief, /ASSET GENERATION PROMPTS/);
   assert.match(brief, /MUSIC:/);
   assert.match(brief, /SCENE PLAN:/);
