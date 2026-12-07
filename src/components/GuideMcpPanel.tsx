@@ -101,7 +101,7 @@ export const GuideMcpPanel: React.FC = () => {
             {mcpRoute.recommendedAdapter.handle}) · Provider:{' '}
             <strong className="text-cyan-300">{mcpRoute.recommendedProvider.name}</strong>
           </span>
-          <span className="w-full text-[11px] text-slate-500">Knowledge retrieval reuses the existing server-side MCP tool dispatcher: mungil.explain_engine.</span>
+          <span className="w-full text-[11px] text-slate-500">Knowledge retrieval reuses the existing in-process MCP tool dispatcher: mungil.explain_engine (no separate MCP session is opened).</span>
         </div>
       </div>
 
