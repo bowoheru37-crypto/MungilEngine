@@ -305,7 +305,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Foundation and fixed-step runtime',
     content: 'The runtime owns one bounded fixed-step simulation clock. Rendering consumes snapshots and must not advance gameplay. SoA typed arrays and fixed pools reduce allocation pressure, but zero garbage collection is a measured hot-path property, not a blanket JavaScript guarantee.',
-    tags: ['runtime', 'zero-gc', 'soa', 'fixed-step'],
+    tags: ['runtime', 'zero-gc', 'soa', 'fixed-step', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/engineCore.ts',
   },
   {
@@ -313,7 +313,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'MPAK7 binary asset pipeline',
     content: 'The current MPAK7 encoder is a packet-framing layer, not a compressor: it copies opaque payload bytes after a 16-byte header containing magic, kind, format version, width, height and payload length. The cache defaults to a 280 MiB eviction threshold and 300 MiB hard limit, and rejects entries that exceed its configured hard budget. The current entry checksum covers key, declared size and kind metadata, not payload bytes; do not describe it as payload integrity verification.',
-    tags: ['mpak7', 'binary', 'asset', 'cache', 'lru', 'checksum'],
+    tags: ['mpak7', 'binary', 'asset', 'cache', 'lru', 'checksum', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/storage.ts',
   },
   {
@@ -321,7 +321,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'World simulation and quests',
     content: 'World simulation combines bounded entity state, spatial indexing, chunk-oriented world organization and quest/event state. Simulation ownership stays separate from rendering and editor presentation. Validate entity counts, coordinates and update budgets at subsystem boundaries.',
-    tags: ['world', 'simulation', 'quests', 'spatial', 'grid'],
+    tags: ['world', 'simulation', 'quests', 'spatial', 'grid', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/worldScale.ts',
   },
   {
@@ -329,7 +329,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Forward mobile rendering',
     content: 'The rendering layer prioritizes bounded draw submissions, batching, culling and quality scaling. A target such as 35 draw calls is a design budget until captured on named devices and scenes; it is not a universal measured result.',
-    tags: ['rendering', 'mobile', 'draw', 'calls', 'batching', 'culling'],
+    tags: ['rendering', 'mobile', 'draw', 'calls', 'batching', 'culling', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/engineFusion.ts',
   },
   {
@@ -337,7 +337,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Character and Loomis sprite pipeline',
     content: 'Character generation is a staged art workflow that separates gesture, volume, silhouette, face construction and detail. Sprite output should be palette- and atlas-aware and should retain provenance from the source prompt and generation settings.',
-    tags: ['character', 'sprite', 'loomis', 'atlas'],
+    tags: ['character', 'sprite', 'loomis', 'atlas', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/pixelSpriteEngine.ts',
   },
   {
@@ -345,7 +345,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Adaptive AI decision layer',
     content: 'AI decisions should run at a bounded cadence independent of render frequency. A 15 Hz decision target is a scheduling policy, not evidence of AI quality or latency. Measure decision time, queue depth, determinism and behavior under load.',
-    tags: ['adaptive', 'ai', 'npc', '15hz', 'decision'],
+    tags: ['adaptive', 'ai', 'npc', '15hz', 'decision', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/enemyAiSystem.ts',
   },
   {
@@ -353,7 +353,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Procedural audio and voice pooling',
     content: 'Audio synthesis and playback must use bounded voice ownership, explicit release, input-size limits and cancellation. Zero-byte or zero-kilobyte labels describe an implementation goal only when the actual encoded payload and runtime allocations have been measured.',
-    tags: ['audio', 'webaudio', 'foley', 'voice', 'pool'],
+    tags: ['audio', 'webaudio', 'foley', 'voice', 'pool', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/audio.ts',
   },
   {
@@ -361,7 +361,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Gameplay rules and physics',
     content: 'Gameplay rules are validated commands and state transitions. Physics presets configure entities but do not replace collision correctness tests, finite-number validation, deterministic simulation and authority boundaries.',
-    tags: ['gameplay', 'physics', 'rules', 'event', 'sheet'],
+    tags: ['gameplay', 'physics', 'rules', 'event', 'sheet', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/engineCore.ts',
   },
   {
@@ -369,7 +369,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Networking and persistence',
     content: 'Persistence must validate schema versions, bound payload size, reject non-finite values and verify integrity over the serialized content. FNV-1a is a non-cryptographic checksum and must not be used as an authenticity or tamper-resistance mechanism.',
-    tags: ['persistence', 'fnv', 'checksum', 'save', 'load'],
+    tags: ['persistence', 'fnv', 'checksum', 'save', 'load', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/storage.ts',
   },
   {
@@ -377,7 +377,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Scene and physics inspector',
     content: 'The inspector is an authoring and diagnostic surface. It submits validated changes to canonical scene and physics services; it must not become a second owner of scene state or bypass runtime contracts.',
-    tags: ['scene', 'inspector', 'physics', 'collider'],
+    tags: ['scene', 'inspector', 'physics', 'collider', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/components/InspectorSavePanel.tsx',
   },
   {
@@ -385,7 +385,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Accessibility and eco scaling',
     content: 'Accessibility includes reachable touch targets, readable states and input alternatives. Eco scaling should adapt frame rate, resolution and background work to device capability without changing authoritative simulation outcomes.',
-    tags: ['accessibility', 'eco', 'scaling', 'touch', 'performance'],
+    tags: ['accessibility', 'eco', 'scaling', 'touch', 'performance', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/qolbuCore.ts',
   },
   {
@@ -393,7 +393,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Ecosystem fusion and MCP bridge',
     content: 'Engine fusion adopts selected patterns through explicit adapters; it does not embed or merge third-party engine runtimes. MCP is a protocol boundary for discoverable tools and resources, not an AI model. Validate every tool call server-side and expose only bounded capabilities.',
-    tags: ['ecosystem', 'fusion', 'mcp', 'connector', 'adapters'],
+    tags: ['ecosystem', 'fusion', 'mcp', 'connector', 'adapters', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/mcpRouter.ts',
   },
   {
@@ -401,7 +401,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Zero-GC claim validation',
     content: 'Object pools and typed arrays can reduce allocation pressure, but wrapper objects, closures, iterators, string formatting and temporary arrays can still allocate. Profile allocation rate and GC pauses in representative hot paths before claiming allocation-free behavior.',
-    tags: ['zero-gc', 'memory', 'allocation', 'garbage', 'collection'],
+    tags: ['zero-gc', 'memory', 'allocation', 'garbage', 'collection', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/engineCore.ts',
   },
   {
@@ -409,7 +409,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'MPAK7 integrity and format limits',
     content: 'The current MPAK7 format needs explicit version compatibility, payload checksum/hash, maximum packet dimensions and lengths, truncation/trailing-byte policy, and pinned-entry pressure tests. A packet parser must reject malformed lengths before exposing payload views.',
-    tags: ['mpak7', 'binary', 'integrity', 'format', 'parser'],
+    tags: ['mpak7', 'binary', 'integrity', 'format', 'parser', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/storage.ts',
   },
   {
@@ -417,7 +417,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Eight-engine pattern fusion',
     content: 'The inspected fusion matrix lists RPG Maker, M.U.G.E.N, the visual-novel engine, LÖVE2D, Cocos, Godot, Unity and Unreal. It documents adopted design patterns and local modules, not binary compatibility or source-code integration with those engines.',
-    tags: ['engine', 'fusion', 'rpg', 'maker', 'mugen', 'renpy', 'love2d', 'cocos', 'godot', 'unity', 'unreal'],
+    tags: ['engine', 'fusion', 'rpg', 'maker', 'mugen', 'renpy', 'love2d', 'cocos', 'godot', 'unity', 'unreal', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/src/engine/engineFusion.ts',
   },
   {
@@ -425,7 +425,7 @@ export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
     kind: 'fact',
     title: 'Evidence and learning quality policy',
     content: 'Teach each capability using four labels: implemented, tested, target and not implemented. Link repository claims to source/tests and external standards to primary documentation. Never convert a target number into a benchmark result or infer production readiness from a passing unit test alone.',
-    tags: ['evidence', 'research', 'benchmark', 'documentation', 'learning'],
+    tags: ['evidence', 'research', 'benchmark', 'documentation', 'learning', 'qolbu'],
     sourceUrl: 'https://github.com/bowoheru37-crypto/MungilEngine/blob/main/docs/QOLBU_AI_ACADEMY.md',
   },
 ];
