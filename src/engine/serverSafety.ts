@@ -423,7 +423,7 @@ export function parseUpstreamHourlyCap(raw: string | undefined): number {
   return parsed;
 }
 
-/** Process-local hourly ceiling for unauthenticated browser requests using server-managed AI keys. */
+/** Process-local hourly ceiling for server-managed provider spend, independent of caller authentication. */
 export class BoundedUpstreamAiBudget {
   readonly hourlyCap: number;
   private readonly limiter: SlidingWindowRateLimiter;
