@@ -1,0 +1,237 @@
+import {
+  PROMPT_DIRECTOR_JSON_SCHEMA,
+  PROMPT_DIRECTOR_MODEL,
+  PROMPT_DIRECTOR_SYSTEM_PROMPT,
+  extractMetaResponseText,
+} from './promptDirector';
+
+export interface StructuredPromptResult {
+  provider: string;
+  model: string;
+  text: string;
+}
+
+type ProviderAttempt = {
+  provider: string;
+  model: string;
+  url: string;
+  apiKey: string;
+  buildBody: () => unknown;
+  readText: (payload: unknown) => string;
+  headers?: Record<string, string>;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function openAiText(payload: unknown): string {
+  if (!isRecord(payload) || !Array.isArray(payload.choices)) return '';
+  const first = payload.choices[0];
+  if (!isRecord(first) || !isRecord(first.message)) return '';
+  const content = first.message.content;
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content.flatMap((part) => isRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
+  }
+  return '';
+}
+
+function geminiText(payload: unknown): string {
+  if (!isRecord(payload) || !Array.isArray(payload.candidates)) return '';
+  const candidate = payload.candidates[0];
+  if (!isRecord(candidate) || !isRecord(candidate.content) || !Array.isArray(candidate.content.parts)) return '';
+  return candidate.content.parts.flatMap((part) => isRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
+}
+
+async function readBoundedResponse(response: Response, maxBytes: number): Promise<string | null> {
+  if (!response.body) {
+    const text = await response.text();
+    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel('response size limit exceeded').catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
+function buildAttempts(input: unknown, env: Record<string, string | undefined>): ProviderAttempt[] {
+  const serialized = JSON.stringify(input) ?? 'null';
+  const attempts: ProviderAttempt[] = [];
+  const metaKey = env.META_MODEL_API_KEY?.trim() || env.MODEL_API_KEY?.trim();
+  if (metaKey) {
+    attempts.push({
+      provider: 'meta-model-api',
+      model: PROMPT_DIRECTOR_MODEL,
+      url: 'https://api.meta.ai/v1/responses',
+      apiKey: metaKey,
+      headers: {},
+      buildBody: () => ({
+        model: PROMPT_DIRECTOR_MODEL,
+        reasoning: { effort: 'high' },
+        max_output_tokens: 6500,
+        stream: false,
+        text: { format: { type: 'json_schema', name: 'mungil_game_prompt_package', strict: true, schema: PROMPT_DIRECTOR_JSON_SCHEMA } },
+        input: [
+          { role: 'developer', content: [{ type: 'input_text', text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
+          { role: 'user', content: [{ type: 'input_text', text: serialized }] },
+        ],
+      }),
+      readText: extractMetaResponseText,
+    });
+  }
+
+  const geminiKey = env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    attempts.push({
+      provider: 'google-gemini',
+      model: env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash') + ':generateContent',
+      apiKey: geminiKey,
+      headers: { 'x-goog-api-key': geminiKey },
+      buildBody: () => ({
+        systemInstruction: { parts: [{ text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
+        contents: [{ role: 'user', parts: [{ text: serialized }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.6, maxOutputTokens: 6500 },
+      }),
+      readText: geminiText,
+    });
+  }
+
+  const groqKey = env.GROQ_API_KEY?.trim();
+  if (groqKey) {
+    attempts.push({
+      provider: 'groq',
+      model: env.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      apiKey: groqKey,
+      buildBody: () => ({
+        model: env.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
+        temperature: 0.6,
+        max_tokens: 6500,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+          { role: 'user', content: serialized },
+        ],
+      }),
+      readText: openAiText,
+    });
+  }
+
+  const cloudflareToken = env.CLOUDFLARE_API_TOKEN?.trim();
+  const cloudflareAccount = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  if (cloudflareToken && cloudflareAccount) {
+    const model = env.CLOUDFLARE_TEXT_MODEL?.trim() || '@cf/meta/llama-3.1-8b-instruct';
+    attempts.push({
+      provider: 'cloudflare-workers-ai',
+      model,
+      url: 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(cloudflareAccount) + '/ai/v1/chat/completions',
+      apiKey: cloudflareToken,
+      buildBody: () => ({
+        model,
+        temperature: 0.6,
+        max_tokens: 6500,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+          { role: 'user', content: serialized },
+        ],
+      }),
+      readText: openAiText,
+    });
+  }
+
+  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
+  if (openRouterKey) {
+    const model = env.OPENROUTER_FREE_MODEL?.trim() || 'openrouter/free';
+    attempts.push({
+      provider: 'openrouter',
+      model,
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      apiKey: openRouterKey,
+      buildBody: () => ({
+        model,
+        temperature: 0.6,
+        max_tokens: 6500,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+          { role: 'user', content: serialized },
+        ],
+      }),
+      readText: openAiText,
+    });
+  }
+  const priority: Record<string, number> = { 'google-gemini': 10, groq: 20, 'cloudflare-workers-ai': 30, openrouter: 40, 'meta-model-api': 50 };
+  return attempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
+}
+
+/**
+ * Routes one structured prompt request through configured text providers in priority order.
+ * Invalid outputs and upstream failures fall through to the next provider. No secret is returned.
+ */
+export async function generateStructuredPrompt(
+  input: unknown,
+  validateText: (text: string) => boolean,
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
+): Promise<StructuredPromptResult | null> {
+  const deadline = Date.now() + 24_000;
+  for (const attempt of buildAttempts(input, env)) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), Math.min(12_000, remainingMs));
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + attempt.apiKey,
+        ...(attempt.headers ?? {}),
+      };
+      // Gemini's native generateContent endpoint uses x-goog-api-key, not Bearer auth.
+      if (attempt.provider === 'google-gemini') delete headers.Authorization;
+      const response = await fetchImpl(attempt.url, {
+        method: 'POST',
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify(attempt.buildBody()),
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        continue;
+      }
+      const responseText = await readBoundedResponse(response, 256 * 1024);
+      if (responseText === null) continue;
+      let payload: unknown;
+      try { payload = JSON.parse(responseText) as unknown; } catch { continue; }
+      const text = attempt.readText(payload);
+      if (text && validateText(text)) return { provider: attempt.provider, model: attempt.model, text };
+    } catch {
+      // Provider timeouts, network errors and malformed payloads fall through safely.
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  return null;
+}
