@@ -311,8 +311,6 @@ test('BoundedUpstreamAiBudget enforces hourly ceilings and error sanitizer strip
   assert.ok(sanitized.includes('Bearer [redacted]'));
 });
 
-
-
 test('trusted proxy hops are deployment-specific, bounded and fail closed', () => {
   assert.equal(resolveTrustedProxyHops('1', undefined), 1);
   assert.equal(resolveTrustedProxyHops(undefined, undefined), 0);
