@@ -390,10 +390,12 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     try {
       const relevantKnowledge = localKnowledgeBase.search(prompt, ['mobile', 'budget', 'audio', '3d', 'sprites'], 6);
       const promptDirectorHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (textAiProvider !== 'auto') promptDirectorHeaders['X-Mungil-AI-Provider'] = textAiProvider;
-      if (textAiApiKey.trim()) promptDirectorHeaders['X-Mungil-AI-Key'] = textAiApiKey.trim();
-      if (textAiAccountId.trim()) promptDirectorHeaders['X-Mungil-AI-Account'] = textAiAccountId.trim();
-      if (textAiModel.trim()) promptDirectorHeaders['X-Mungil-AI-Model'] = textAiModel.trim();
+      if (textAiProvider !== 'auto') {
+        promptDirectorHeaders['X-Mungil-AI-Provider'] = textAiProvider;
+        if (textAiApiKey.trim()) promptDirectorHeaders['X-Mungil-AI-Key'] = textAiApiKey.trim();
+        if (textAiProvider === 'cloudflare-workers-ai' && textAiAccountId.trim()) promptDirectorHeaders['X-Mungil-AI-Account'] = textAiAccountId.trim();
+        if (textAiModel.trim()) promptDirectorHeaders['X-Mungil-AI-Model'] = textAiModel.trim();
+      }
       const response = await backendFetch('/api/ai/prompt-director', {
         method: 'POST',
         headers: promptDirectorHeaders,
@@ -572,7 +574,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label htmlFor="prompt-text-provider" className="block text-[11px] font-semibold text-slate-300 mb-1">Text AI provider</label>
-                <select id="prompt-text-provider" value={textAiProvider} onChange={(e) => setTextAiProvider(e.target.value)} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white">
+                <select id="prompt-text-provider" value={textAiProvider} onChange={(e) => { setTextAiProvider(e.target.value); setTextAiApiKey(''); setTextAiAccountId(''); setTextAiModel(''); }} className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white">
                   <option value="auto">Auto · server-configured fallback chain</option>
                   <option value="meta-model-api">Meta Model API · Muse Wonder</option>
                   <option value="google-gemini">Google Gemini</option>
@@ -583,12 +585,12 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               </div>
               <div>
                 <label htmlFor="prompt-text-model" className="block text-[11px] font-semibold text-slate-300 mb-1">Model ID (optional)</label>
-                <input id="prompt-text-model" value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder="Provider default" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                <input id="prompt-text-model" disabled={textAiProvider === 'auto'} value={textAiModel} onChange={(e) => setTextAiModel(e.target.value)} maxLength={160} placeholder="Provider default" className="w-full min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="prompt-text-api-key" className="block text-[11px] font-semibold text-slate-300 mb-1">Provider API key · session only</label>
                 <div className="flex gap-2">
-                  <input id="prompt-text-api-key" type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder="Paste API key for the selected provider (optional if server key is configured)" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
+                  <input id="prompt-text-api-key" disabled={textAiProvider === 'auto'} type={showTextAiApiKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={textAiApiKey} onChange={(e) => setTextAiApiKey(e.target.value)} maxLength={512} placeholder="Paste API key for the selected provider (optional if server key is configured)" className="min-w-0 flex-1 min-h-[42px] rounded-lg bg-slate-900 border border-slate-700 px-2 text-xs text-white" />
                   <button type="button" onClick={() => setShowTextAiApiKey((value) => !value)} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-200">{showTextAiApiKey ? 'Hide' : 'Show'}</button>
                   <button type="button" onClick={() => setTextAiApiKey('')} disabled={!textAiApiKey} className="min-h-[42px] px-3 rounded-lg border border-slate-700 text-[11px] text-slate-300 disabled:opacity-40">Clear</button>
                 </div>
@@ -601,7 +603,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               )}
             </div>
             <p className="text-[10px] text-slate-400 break-words">{textProviderRegistryStatus}</p>
-            <p className="text-[10px] text-slate-500">The API key is sent only in an HTTPS request header to this Mungil backend and is used for this generation request. It is not written to localStorage, project data, or the API response. A successful result means the selected upstream returned a complete package that passed Mungil's local schema validator.</p>
+            <p className="text-[10px] text-slate-500">The API key is sent only in a request header to this Mungil backend (use HTTPS for deployed environments) and is used for this generation request. It is not written to localStorage, project data, or the API response. A successful result means the selected upstream returned a complete package that passed Mungil's local schema validator.</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
