@@ -79,6 +79,7 @@ testCase('Meta MCP enforces the advertised strict tool schema before provider ac
   const invalidArguments: Record<string, unknown>[] = [
     { prompt: 'A valid prompt', unexpected: true },
     { prompt: 'A valid prompt', generationContext: { ArtStyle: 42 } },
+    { prompt: 'A valid prompt', generationContext: { ArtStyle: 'unsupported-style' } },
     { prompt: 'A valid prompt', generationContext: { ArtStyle: 'pixel_art', unknownField: 'ignored?' } },
     { prompt: 'A valid prompt', generationContext: [] },
     { prompt: '   ' },
