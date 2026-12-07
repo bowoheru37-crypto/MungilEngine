@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Download, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { Download, Pause, Play, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, validateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
@@ -58,6 +58,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [qualityTier, setQualityTier] = useState<HumanoidQualityTier>('hero');
   const [artStyle, setArtStyle] = useState<HumanoidArtStyle>('stylized');
   const [bodyType, setBodyType] = useState<HumanoidBodyType>('athletic');
+  const [rootMotion, setRootMotion] = useState(false);
+  const [selectedAnimation, setSelectedAnimation] = useState('Idle');
+  const [animationLoop, setAnimationLoop] = useState(true);
+  const [animationPlaying, setAnimationPlaying] = useState(true);
   const [slot, setSlot] = useState<LiveGameplaySlotId>('3d_hero');
   const [asset, setAsset] = useState<HumanoidAsset | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,7 +80,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
 
   const generate = () => {
     try {
-      const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType });
+      const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType, rootMotion });
       setAsset(next);
       setStatus(`Validated ${next.report.vertexCount.toLocaleString()} vertices · ${next.report.triangleCount.toLocaleString()} triangles · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips`);
       setPreviewError('');
@@ -120,8 +124,6 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     scene.add(previewRoot);
     const mixer = new THREE.AnimationMixer(asset.root);
     mixerRef.current = mixer;
-    const idle = asset.animations.find((clip) => clip.name === 'Idle');
-    if (idle) mixer.clipAction(idle).play();
     const clock = new THREE.Clock();
     let active = true;
     let rafId = 0;
@@ -179,6 +181,31 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     };
   }, [asset]);
 
+  useEffect(() => {
+    if (!asset || !mixerRef.current) return;
+    const clip = asset.animations.find((item) => item.name === selectedAnimation) ?? asset.animations[0];
+    if (!clip) return;
+    const mixer = mixerRef.current;
+    mixer.stopAllAction();
+    const action = mixer.clipAction(clip);
+    action.reset();
+    action.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
+    action.clampWhenFinished = !animationLoop;
+    if (animationPlaying) action.play();
+    return () => { action.stop(); };
+  }, [asset, selectedAnimation, animationLoop, animationPlaying]);
+
+  useEffect(() => {
+    const clip = asset?.animations.find((item) => item.name === selectedAnimation);
+    if (asset && !clip) {
+      const fallback = asset.animations.find((item) => item.name === 'Idle') ?? asset.animations[0];
+      if (fallback) setSelectedAnimation(fallback.name);
+      return;
+    }
+    const previewLoop = clip?.userData.previewLoop ?? clip?.userData.loop;
+    if (typeof previewLoop === 'boolean') setAnimationLoop(previewLoop);
+  }, [asset, selectedAnimation]);
+
   useEffect(() => () => asset?.dispose(), [asset]);
 
   const handleAutoRigUpload = async (file?: File) => {
@@ -206,7 +233,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         return;
       }
       setAsset(rigged);
-      setStatus(`Auto-rig complete · ${rigged.report.vertexCount.toLocaleString()} vertices · ${rigged.report.boneCount} bones · 4-weight skinning · 7 clips. Review deformation before production use.`);
+      setStatus(`Auto-rig complete · ${rigged.report.vertexCount.toLocaleString()} vertices · ${rigged.report.boneCount} bones · 4-weight skinning · ${rigged.report.animationNames.length} clips. Review deformation before production use.`);
       setPreviewError('');
     } catch (error) {
       if (mountedRef.current) {
@@ -267,7 +294,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     setStatus('Generating compatible LOD0 / LOD1 / LOD2 variants...');
     let variants: ReturnType<typeof generateHumanoidLodSet> | null = null;
     try {
-      variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType });
+      variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType, rootMotion });
       const entries = [
         { level: 0, key: 'lod0' as const, asset: variants.lod0 },
         { level: 1, key: 'lod1' as const, asset: variants.lod1 },
@@ -324,8 +351,13 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     } finally {
       if (mountedRef.current && asset) {
         resetHumanoidRestPose(asset);
-        const idle = asset.animations.find((clip) => clip.name === 'Idle');
-        if (idle) mixerRef.current?.clipAction(idle).reset().play();
+        const selectedClip = asset.animations.find((clip) => clip.name === selectedAnimation) ?? asset.animations[0];
+        if (selectedClip) {
+          const action = mixerRef.current?.clipAction(selectedClip);
+          action?.reset();
+          action?.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
+          if (animationPlaying) action?.play();
+        }
       }
       if (mountedRef.current) setBusy(false);
     }
@@ -336,7 +368,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-extrabold text-cyan-100 flex items-center gap-2"><Sparkles className="h-4 w-4" /> Professional Humanoid Generator</h3>
-          <p className="text-xs text-slate-400 mt-1">Deterministic procedural humanoid · 29-bone rig · skin weights · gameplay animation clips · GLB 2.0</p>
+          <p className="text-xs text-slate-400 mt-1">Deterministic procedural humanoid · 29-bone rig · 61 animation clips · optional root motion · GLB 2.0</p>
         </div>
         <button type="button" onClick={generate} className="min-h-[42px] rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 flex items-center gap-2">
           <RefreshCw className="h-4 w-4" /> Generate humanoid
@@ -391,6 +423,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
               </select>
             </label>
           </div>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input type="checkbox" checked={rootMotion} onChange={(event) => setRootMotion(event.target.checked)} className="accent-cyan-400" />
+            Export locomotion with root motion
+          </label>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setSeed((value) => value + 1)} className="min-h-[38px] rounded-lg border border-slate-700 px-3 text-xs text-slate-200">Variation seed: {seed}</button>
             <label className="min-h-[38px] cursor-pointer rounded-lg border border-cyan-700 px-3 text-xs text-cyan-200 flex items-center">
@@ -412,6 +448,21 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         </div>
         <div className="min-w-0 space-y-2">
           <canvas ref={canvasRef} className="h-[340px] w-full rounded-xl border border-slate-800 bg-[#101827]" aria-label="Generated humanoid 3D preview" />
+          {asset && <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-800 bg-[#080d16] p-2">
+            <label className="min-w-[180px] flex-1 text-[11px] text-slate-300">Animation preview
+              <select value={selectedAnimation} onChange={(event) => setSelectedAnimation(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#101827] p-2 text-xs text-white">
+                {asset.animations.map((clip) => <option key={clip.name} value={clip.name}>{clip.name} · {String(clip.userData.profile ?? 'gameplay')}</option>)}
+              </select>
+            </label>
+            <button type="button" onClick={() => setAnimationPlaying((value) => !value)} className="min-h-[36px] rounded-lg border border-cyan-700 px-3 text-xs text-cyan-200 flex items-center gap-1">
+              {animationPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {animationPlaying ? 'Pause' : 'Play'}
+            </button>
+            <label className="flex min-h-[36px] items-center gap-1 text-[11px] text-slate-300">
+              <input type="checkbox" checked={animationLoop} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-cyan-400" />
+              Loop
+            </label>
+          </div>}
           {previewError && <p className="text-xs text-amber-300">{previewError}</p>}
           {asset && <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-lg bg-slate-900 p-2"><div className="text-sm font-bold text-white">{asset.report.triangleCount.toLocaleString()}</div><div className="text-[10px] text-slate-400">Triangles</div></div>
