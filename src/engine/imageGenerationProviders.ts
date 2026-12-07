@@ -211,6 +211,7 @@ function buildNormalized(input: ImageGenerationOptions) {
 async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
   const root = safeBaseUrl(env.STABLE_DIFFUSION_WEBUI_URL, 'STABLE_DIFFUSION_WEBUI');
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (Boolean(env.STABLE_DIFFUSION_WEBUI_USERNAME) !== Boolean(env.STABLE_DIFFUSION_WEBUI_PASSWORD)) throw new Error('STABLE_DIFFUSION_WEBUI_AUTH_INCOMPLETE');
   if (env.STABLE_DIFFUSION_WEBUI_USERNAME && env.STABLE_DIFFUSION_WEBUI_PASSWORD) {
     headers.Authorization = 'Basic ' + Buffer.from(env.STABLE_DIFFUSION_WEBUI_USERNAME + ':' + env.STABLE_DIFFUSION_WEBUI_PASSWORD).toString('base64');
   }
@@ -419,7 +420,7 @@ export async function generateImageWithProvider(
     // Vercel functions cannot reach private LAN inference hosts and have a
     // bounded request lifetime. Prefer one configured hosted provider.
     const hosted = attempts.filter(attempt =>
-      (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim())) ||
+      (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim()) && (!env.CLOUDFLARE_IMAGE_MODEL?.trim() || ['@cf/black-forest-labs/flux-2-dev', '@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-2-klein-9b'].includes(env.CLOUDFLARE_IMAGE_MODEL.trim()))) ||
       (attempt.id === 'stability-ai' && Boolean(env.STABILITY_API_KEY?.trim()))
     );
     attempts.splice(0, attempts.length, ...hosted.slice(0, 1));
