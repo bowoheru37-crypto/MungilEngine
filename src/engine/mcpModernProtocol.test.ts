@@ -39,7 +39,7 @@ test('modern MCP discovery is stateless and advertises the implemented version a
   const message = request('server/discover');
   assert.equal(isModernMcpCandidate(message), true);
   const response = handleModernMcpHttpRequest(message, headers('server/discover'));
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(response.body));
   const result = response.body?.result as Record<string, unknown>;
   assert.equal(result.resultType, 'complete');
   assert.deepEqual(result.supportedVersions, [
@@ -112,7 +112,7 @@ test('modern MCP accepts canonical Base64 sentinel for a non-ASCII tool name the
 
 test('modern MCP tools/list and tools/call stamp complete results and server identity', () => {
   const list = handleModernMcpHttpRequest(request('tools/list'), headers('tools/list'));
-  assert.equal(list.status, 200);
+  assert.equal(list.status, 200, JSON.stringify(list.body));
   const listResult = list.body?.result as Record<string, unknown>;
   assert.equal(listResult.resultType, 'complete');
   assert.ok(Array.isArray(listResult.tools));
@@ -124,7 +124,7 @@ test('modern MCP tools/list and tools/call stamp complete results and server ide
     arguments: { topic: 'physics' },
   });
   const call = handleModernMcpHttpRequest(callMessage, headers('tools/call', 'mungil.explain_engine'));
-  assert.equal(call.status, 200);
+  assert.equal(call.status, 200, JSON.stringify(call.body));
   const callResult = call.body?.result as Record<string, unknown>;
   assert.equal(callResult.resultType, 'complete');
   assert.equal(callResult.isError, false);
