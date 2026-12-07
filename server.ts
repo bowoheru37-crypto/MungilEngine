@@ -111,14 +111,17 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   const hairStyle = boundedString(ctx.HairStyle, 'windswept_short', 128);
   const dimensionMode = boundedString(ctx.DimensionMode, '2.5D', 128);
   const seed = normalizeFiniteSeed(body.seed, 2026);
-  const salt = typeof body.variationSalt === 'number' && Number.isFinite(body.variationSalt)
-    ? (Math.floor(body.variationSalt) >>> 0)
+  const rawSalt = typeof body.variationSalt === 'number' ? body.variationSalt : body.salt;
+  const salt = typeof rawSalt === 'number' && Number.isFinite(rawSalt)
+    ? (Math.floor(rawSalt) >>> 0)
     : undefined;
 
   const diversification = diversifyConceptPrompt({
     prompt,
     seed,
     variationSalt: salt ?? 0,
+    context: ctx as never,
+    avoidRecentRepeat: true,
   });
 
   const descriptivePrompt = [
