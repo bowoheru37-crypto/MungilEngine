@@ -321,3 +321,80 @@ test('every nested and optional MCP schema leaf rejects deterministic type-confu
 
   assert.ok(mutationCount >= 40, 'expected adversarial coverage across nested schema properties');
 });
+
+
+function nextDeterministicValue(state: { value: number }): number {
+  let value = state.value >>> 0;
+  value ^= value << 13;
+  value ^= value >>> 17;
+  value ^= value << 5;
+  state.value = value >>> 0;
+  return state.value / 0x1_0000_0000;
+}
+
+function collectSchemaMutationTargets(
+  schema: Record<string, unknown>,
+  path: Array<string | number> = [],
+): Array<{ path: Array<string | number>; schema: Record<string, unknown> }> {
+  if (Array.isArray(schema.anyOf)) {
+    // Mutate against the complete union contract, not one branch in isolation.
+    return [{ path, schema }];
+  }
+  if (schema.type === 'object') {
+    const properties = schema.properties as Record<string, Record<string, unknown>> | undefined;
+    return Object.entries(properties ?? {}).flatMap(([key, child]) =>
+      collectSchemaMutationTargets(child, [...path, key]),
+    );
+  }
+  if (schema.type === 'array' && schema.items && typeof schema.items === 'object') {
+    return collectSchemaMutationTargets(schema.items as Record<string, unknown>, [...path, 0]);
+  }
+  return [{ path, schema }];
+}
+
+function seededInvalidValue(schema: Record<string, unknown>, random: number): unknown {
+  const index = Math.floor(random * 5);
+  if (Array.isArray(schema.anyOf)) return [undefined, {}, true, 1.5, []][index];
+  switch (schema.type) {
+    case 'null': return false;
+    case 'string': return [null, 42, false, [], {}][index];
+    case 'number': return [null, 'Infinity', Number.NaN, [], {}][index];
+    case 'integer': return [null, 1.5, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, '1'][index];
+    case 'boolean': return [null, 0, 'true', [], {}][index];
+    case 'array': return [null, {}, '[]', 1, false][index];
+    case 'object': return [null, [], '{}', 1, false][index];
+    default: return null;
+  }
+}
+
+test('seeded adversarial mutation fuzz rejects malformed fields across the complete MCP catalog', () => {
+  const fixtures = validToolFixtures();
+  const targets = MCP_TOOL_CATALOG.flatMap((tool) =>
+    collectSchemaMutationTargets(tool.inputSchema).map((target) => ({
+      tool,
+      path: target.path,
+      schema: target.schema,
+    })),
+  );
+  assert.ok(targets.length >= 40);
+  const randomState = { value: 0x6d756e67 };
+  const iterations = Math.max(320, targets.length * 8);
+
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
+    const targetIndex = Math.floor(nextDeterministicValue(randomState) * targets.length);
+    const target = targets[targetIndex]!;
+    const args = structuredClone(fixtures[target.tool.name]!());
+    setNestedValue(args, target.path, seededInvalidValue(
+      target.schema,
+      nextDeterministicValue(randomState),
+    ));
+    const snapshot = structuredClone(args);
+
+    assert.throws(
+      () => dispatchMcpToolCall(target.tool.name, args),
+      TypeError,
+      `seed=0x6d756e67 iteration=${iteration} tool=${target.tool.name} path=${target.path.map(String).join('.')}`,
+    );
+    assert.deepEqual(args, snapshot, 'invalid fuzz input must not be mutated');
+  }
+});
