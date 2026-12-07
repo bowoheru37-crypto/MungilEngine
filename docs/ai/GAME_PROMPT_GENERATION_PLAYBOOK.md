@@ -134,6 +134,14 @@ Image generation is a separate capability. Prompt Director output is not an imag
 ### Image generation adapters
 16. ComfyUI, *Server and API Workflows*. https://docs.comfy.org/
 17. Stability AI, *Developer Platform API Reference*. https://platform.stability.ai/docs/api-reference
-18. Cloudflare Workers AI, *Image Generation*. https://developers.cloudflare.com/workers-ai/models/\n19. Hunicke, LeBlanc & Zubek (2004), *MDA: A Formal Approach to Game Design and Game Research*. https://aaai.org/papers/ws04-04-001-mda-a-formal-approach-to-game-design-and-game-research/\n20. Togelius, Yannakakis, Stanley & Browne (2011), *Search-Based Procedural Content Generation: A Taxonomy and Survey*. https://doi.org/10.1109/TCIAIG.2011.2148116\n21. Summerville et al. (2018), *Procedural Content Generation via Machine Learning (PCGML)*. https://doi.org/10.1109/TG.2018.2846639\n22. Game Accessibility Guidelines, *Full List*. https://gameaccessibilityguidelines.com/full-list/\n23. Microsoft Game Development Kit, *Accessibility Overview*. https://learn.microsoft.com/en-us/gaming/gdk/docs/gdk-dev/game-principles/accessibility/accessibility-overview\n24. IGDA Game Accessibility SIG, *Developer Guidelines*. https://igda-gasig.org/get-involved/sig-initiatives/resources-for-game-developers/sig-guidelines/\n25. Cloudflare Workers AI, *OpenAI-compatible API endpoints*. https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/\n26. Cloudflare Workers AI, *Model deprecations and active variants*. https://developers.cloudflare.com/changelog/product/workers-ai/
+18. Cloudflare Workers AI, *Image Generation*. https://developers.cloudflare.com/workers-ai/models/
+19. Hunicke, LeBlanc & Zubek (2004), *MDA: A Formal Approach to Game Design and Game Research*. https://aaai.org/papers/ws04-04-001-mda-a-formal-approach-to-game-design-and-game-research/
+20. Togelius, Yannakakis, Stanley & Browne (2011), *Search-Based Procedural Content Generation: A Taxonomy and Survey*. https://doi.org/10.1109/TCIAIG.2011.2148116
+21. Summerville et al. (2018), *Procedural Content Generation via Machine Learning (PCGML)*. https://doi.org/10.1109/TG.2018.2846639
+22. Game Accessibility Guidelines, *Full List*. https://gameaccessibilityguidelines.com/full-list/
+23. Microsoft Game Development Kit, *Accessibility Overview*. https://learn.microsoft.com/en-us/gaming/gdk/docs/gdk-dev/game-principles/accessibility/accessibility-overview
+24. IGDA Game Accessibility SIG, *Developer Guidelines*. https://igda-gasig.org/get-involved/sig-initiatives/resources-for-game-developers/sig-guidelines/
+25. Cloudflare Workers AI, *OpenAI-compatible API endpoints*. https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/
+26. Cloudflare Workers AI, *Model deprecations and active variants*. https://developers.cloudflare.com/changelog/product/workers-ai/
 
 References are starting points, not blanket capability claims. Re-check each provider's current model catalogue, supported JSON Schema subset, rate limits, pricing and data-retention terms before enabling a model in production.
