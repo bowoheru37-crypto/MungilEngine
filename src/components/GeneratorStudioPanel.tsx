@@ -200,6 +200,9 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const handleGenerateImage = async () => {
     const salt = allocateVariationSalt();
     setVariationSalt(salt);
+    const [ratioW, ratioH] = imageAspectRatio.split(':').map(Number);
+    const width = ratioW >= ratioH ? imageResolution : Math.round(imageResolution * ratioW / ratioH);
+    const height = ratioH >= ratioW ? imageResolution : Math.round(imageResolution * ratioH / ratioW);
     setServerStatus(`Generating ${imageProvider} image variant...`);
     if (imageProvider === 'local-fast-raster') {
       const created = createForgedImageFromPrompt({ prompt, context, seed, salt, size: imageSize });
@@ -215,7 +218,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt, seed, variationSalt: salt, provider: imageProvider,
-          width: imageResolution, height: imageResolution,
+          width, height,
           steps: imageSteps, cfgScale: imageCfgScale,
           guidanceScale: imageGuidanceScale, denoise: imageDenoise,
           sampler: imageSampler, scheduler: imageScheduler,
