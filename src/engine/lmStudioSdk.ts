@@ -26,7 +26,7 @@ export interface LmStudioProbeResult {
 
 function parseIpv4(host: string): number[] | null {
   const parts = host.split('.');
-  if (parts.length !== 4 || !parts.every((part) => /^\\d{1,3}$/.test(part))) return null;
+  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return null;
   const values = parts.map(Number);
   return values.every((value) => Number.isInteger(value) && value >= 0 && value <= 255) ? values : null;
 }
@@ -41,7 +41,7 @@ function isPrivateIpv4(host: string): boolean {
 }
 
 function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const values = parseIpv4(host);
   return host === 'localhost' || host.endsWith('.localhost') || host === '::1' ||
     Boolean(values && values[0] === 127);
@@ -49,7 +49,7 @@ function isLoopbackHost(hostname: string): boolean {
 
 /** Reject non-routable, metadata, multicast and unspecified targets even with LAN opt-in. */
 function isBlockedSpecialHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (!host || host === '0.0.0.0' || host === '::' || host === '::0' ||
       host.startsWith('fe80:') || host.startsWith('ff') || host.startsWith('::ffff:')) return true;
   const values = parseIpv4(host);
@@ -61,7 +61,7 @@ function isBlockedSpecialHost(hostname: string): boolean {
 }
 
 function isPrivateNetworkHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (isPrivateIpv4(host)) return true;
   return host.endsWith('.local') || /^(fc|fd)/i.test(host);
 }
