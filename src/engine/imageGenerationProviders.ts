@@ -122,6 +122,42 @@ async function readBoundedText(response: Response, limit: number): Promise<strin
   const bytes = await readBoundedBytes(response, limit);
   return new TextDecoder().decode(bytes);
 }
+function inspectImageDimensions(bytes: Uint8Array, mime: string, fallbackWidth: number, fallbackHeight: number): { width: number; height: number } {
+  const data = Buffer.from(bytes);
+  let width = fallbackWidth;
+  let height = fallbackHeight;
+  if (mime === 'image/png') {
+    if (data.length < 24 || data.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
+    width = data.readUInt32BE(16);
+    height = data.readUInt32BE(20);
+  } else if (mime === 'image/jpeg') {
+    if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8) throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
+    let offset = 2;
+    while (offset + 4 < data.length) {
+      if (data[offset] !== 0xff) { offset += 1; continue; }
+      const marker = data[offset + 1]!;
+      const segmentLength = data.readUInt16BE(offset + 2);
+      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+        height = data.readUInt16BE(offset + 5);
+        width = data.readUInt16BE(offset + 7);
+        break;
+      }
+      if (segmentLength < 2) break;
+      offset += 2 + segmentLength;
+    }
+  } else if (mime === 'image/webp') {
+    if (data.length < 30 || data.toString('ascii', 0, 4) !== 'RIFF' || data.toString('ascii', 8, 12) !== 'WEBP') throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
+    if (data.toString('ascii', 12, 16) === 'VP8X') {
+      width = 1 + data.readUIntLE(24, 3);
+      height = 1 + data.readUIntLE(27, 3);
+    }
+  }
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 67_108_864) {
+    throw new Error('IMAGE_OUTPUT_DIMENSIONS_INVALID');
+  }
+  return { width, height };
+}
+
 function boundedDataUrl(bytes: Uint8Array, mime: string): string {
   if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
   if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new Error('IMAGE_OUTPUT_MIME_UNSUPPORTED');
@@ -146,7 +182,8 @@ async function readImageResponse(response: Response, provider: ImageGenerationRe
   }
   const mime = (response.headers.get('content-type') || 'image/png').split(';')[0]!.trim().toLowerCase();
   const bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES);
-  return { provider, model, seed, variationSalt: salt, width, height, mimeType: mime, dataUrl: boundedDataUrl(bytes, mime), appliedParameters, ignoredParameters };
+  const dimensions = inspectImageDimensions(bytes, mime, width, height);
+  return { provider, model, seed, variationSalt: salt, ...dimensions, mimeType: mime, dataUrl: boundedDataUrl(bytes, mime), appliedParameters, ignoredParameters };
 }
 function buildNormalized(input: ImageGenerationOptions) {
   if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8_192) throw new Error('IMAGE_PROMPT_INVALID');
