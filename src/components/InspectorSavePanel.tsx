@@ -180,7 +180,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
       setStatusMsg(`Tersimpan ke ${slotId} (FNV-1a ${res.record.checksum})`);
       setSlotRefresh((v) => v + 1);
     } else {
-      setStatusMsg(`Gagal menyimpan: ${res.reason || 'Unknown error'}`);
+      setStatusMsg(`Gagal menyimpan: ${res.reason || 'Kesalahan tidak diketahui'}`);
     }
   };
 
@@ -425,7 +425,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
             <span>Editor game</span>
           </h2>
           <p className="text-sm text-slate-400">
-            Configure Physics Presets (Bouncy, Heavy, Ghost, Slippery), collision shapes, and FNV-1a verified Simpan/Buka slots
+            Atur gerakan, bentuk tabrakan, serta slot untuk menyimpan dan membuka game.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
