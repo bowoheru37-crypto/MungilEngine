@@ -813,7 +813,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       dataUrl: forged.dataUrl,
       mimeType: forged.dataUrl.slice(5, forged.dataUrl.indexOf(';')) || 'image/png',
       mpak7Key: forged.mpak7Key,
-      provider: forged.provider,
+      provider: 'local-fast-raster',
       model: 'loomis-v7-procedural',
       editsApplied: forged.editsApplied,
       paletteHex: forged.paletteHex,
