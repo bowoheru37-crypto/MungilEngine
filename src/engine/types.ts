@@ -136,6 +136,36 @@ export type BehavioralStyle =
   | 'feral_hunter'
   | 'mystic_sage';
 
+export type CameraAnglePreset =
+  | 'eye_level_hero'
+  | 'low_angle_dramatic'
+  | 'high_three_quarter'
+  | 'dutch_action_tilt'
+  | 'over_shoulder_dynamic'
+  | 'wide_establishing';
+
+export type LightingBiasPreset =
+  | 'golden_rim_chiaroscuro'
+  | 'cool_moonlit_backlight'
+  | 'emerald_canopy_dappled'
+  | 'neon_cyber_keylight'
+  | 'amber_lantern_underlight'
+  | 'overcast_soft_ambient';
+
+export type BrushTechniquePreset =
+  | 'crisp_pixel_dither'
+  | 'cel_ink_halftone'
+  | 'painterly_impasto'
+  | 'gouache_wash_grain'
+  | 'etched_crosshatch'
+  | 'faceted_lowpoly_bake';
+
+export interface MultiPassPromptStep {
+  pass: number;
+  stage: string;
+  directive: string;
+}
+
 export interface GenerationContext {
   CameraPerspective: CameraPerspective;
   ArtStyle: ArtStyle;
@@ -145,6 +175,11 @@ export interface GenerationContext {
   HairStyle: string;
   DimensionMode: '2D' | '2.5D' | '3D';
   ColorMood?: string;
+  CameraAngle?: CameraAnglePreset;
+  LightingBias?: LightingBiasPreset;
+  BrushTechnique?: BrushTechniquePreset;
+  StylisticSalt?: number;
+  PromptPassTrace?: MultiPassPromptStep[];
 }
 
 export interface AgentRoleLog {

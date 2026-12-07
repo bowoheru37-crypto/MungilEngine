@@ -9,14 +9,88 @@ import type {
   ArtStyle,
   ArtStyleId,
   BehavioralStyle,
+  BrushTechniquePreset,
+  CameraAnglePreset,
   CameraPerspective,
   CharacterAnimState,
   EventSheetRule,
   GameBlueprint,
   GenerationContext,
+  LightingBiasPreset,
+  MultiPassPromptStep,
   SceneEntityNode,
   SkillMovement,
 } from './types.js';
+
+export const CAMERA_ANGLE_OPTIONS: ReadonlyArray<{
+  id: CameraAnglePreset;
+  label: string;
+  directive: string;
+}> = [
+  { id: 'eye_level_hero', label: 'Eye-Level Hero Framing', directive: 'eye-level heroic stance with balanced silhouette spacing' },
+  { id: 'low_angle_dramatic', label: 'Low-Angle Dramatic Heroic', directive: 'low-angle upward perspective accentuating cape & weapon reach' },
+  { id: 'high_three_quarter', label: 'High Three-Quarter Tactical', directive: 'elevated three-quarter tactical angle with crisp ground shadow' },
+  { id: 'dutch_action_tilt', label: 'Dutch Action Tilt', directive: 'dynamic tilted action framing emphasizing kinetic slash arc' },
+  { id: 'over_shoulder_dynamic', label: 'Over-Shoulder Dynamic', directive: 'angled three-quarter turn highlighting foreground catalyst & cloak' },
+  { id: 'wide_establishing', label: 'Wide Establishing Depth', directive: 'grounded wide establishing framing with anchored cast shadow' },
+];
+
+export const LIGHTING_BIAS_OPTIONS: ReadonlyArray<{
+  id: LightingBiasPreset;
+  label: string;
+  moodSuffix: string;
+  directive: string;
+}> = [
+  {
+    id: 'golden_rim_chiaroscuro',
+    label: 'Golden Rim Chiaroscuro',
+    moodSuffix: 'Warm Amber Rim & Deep Shadow',
+    directive: 'warm top-left key light with high-contrast chiaroscuro rim gleam',
+  },
+  {
+    id: 'cool_moonlit_backlight',
+    label: 'Moonlit Cool Backlight',
+    moodSuffix: 'Silver-Cyan Nocturnal Backlight',
+    directive: 'crisp nocturnal cyan backlight tracing hair, shoulders, and steel edges',
+  },
+  {
+    id: 'emerald_canopy_dappled',
+    label: 'Emerald Canopy Dapple',
+    moodSuffix: 'Filtered Jade Sunlight',
+    directive: 'dappled forest sunlight shafts filtering across foliage & garments',
+  },
+  {
+    id: 'neon_cyber_keylight',
+    label: 'Dual Neon Rim Keylight',
+    moodSuffix: 'Electric Cyan & Magenta Split',
+    directive: 'split dual-tone rim illumination contrasting cool cyan and warm magenta',
+  },
+  {
+    id: 'amber_lantern_underlight',
+    label: 'Lantern Embers Underlight',
+    moodSuffix: 'Radiant Hearth & Lantern Glow',
+    directive: 'warm bottom-up lantern bounce illuminating cloak folds and faces',
+  },
+  {
+    id: 'overcast_soft_ambient',
+    label: 'Soft Overcast Skylight',
+    moodSuffix: 'Painterly Diffused Daylight',
+    directive: 'soft diffused zenith light preserving clean readable material values',
+  },
+];
+
+export const BRUSH_TECHNIQUE_OPTIONS: ReadonlyArray<{
+  id: BrushTechniquePreset;
+  label: string;
+  directive: string;
+}> = [
+  { id: 'crisp_pixel_dither', label: 'Crisp Bayer Pixel Dither', directive: '2x2 Bayer ordered dither transitions & razor-sharp 1px outline' },
+  { id: 'cel_ink_halftone', label: 'Cel Ink + Halftone Ramp', directive: 'clean 3-step cel shading bands with subtle halftone shadow accents' },
+  { id: 'painterly_impasto', label: 'Painterly Impasto Brush', directive: 'directional impasto brushwork texture along torso, cloak, and highlight ridges' },
+  { id: 'gouache_wash_grain', label: 'Gouache & Paper Grain', directive: 'textured cold-press paper grain with soft gouache pigment warmth' },
+  { id: 'etched_crosshatch', label: 'Etched Ink Crosshatch', directive: 'fine diagonal crosshatch engraving within deep ambient occlusion shadows' },
+  { id: 'faceted_lowpoly_bake', label: 'Faceted Planar Bake', directive: 'crisp faceted planar lighting slabs suited for mobile GLES3 vertex tinting' },
+];
 
 export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   CameraPerspective: 'orthographic_2_5d',
@@ -27,6 +101,10 @@ export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   HairStyle: 'Windswept Dark Ponytail',
   DimensionMode: '2.5D',
   ColorMood: 'Warm Amber & Indigo',
+  CameraAngle: 'eye_level_hero',
+  LightingBias: 'golden_rim_chiaroscuro',
+  BrushTechnique: 'crisp_pixel_dither',
+  StylisticSalt: 0,
 };
 
 const ART_STYLE_TO_ID: Record<ArtStyle, ArtStyleId> = {
@@ -68,6 +146,164 @@ export function mapArtStyleToEngineId(style: ArtStyle): ArtStyleId {
   return ART_STYLE_TO_ID[style] ?? 'pixel';
 }
 
+function mixU32(x: number): number {
+  let z = (x >>> 0) + 0x9e3779b9;
+  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
+  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
+  return (z ^ (z >>> 16)) >>> 0;
+}
+
+/**
+ * Injects randomized seed+salt-based stylistic parameters (camera angle, lighting bias,
+ * brush technique, mood modulation) directly into a fresh GenerationContext clone.
+ * When `variationSalt === 0` or `pinStylisticParams === true`, preserves explicit/canonical baseline fields.
+ */
+export function injectSeededStylisticContext(
+  baseContext: GenerationContext,
+  seed: number,
+  variationSalt?: number,
+  opts: {
+    basePrompt?: string;
+    pinStylisticParams?: boolean;
+  } = {}
+): GenerationContext {
+  const salt = variationSalt !== undefined ? (variationSalt >>> 0) : allocateVariationSalt();
+  if (salt === 0 || opts.pinStylisticParams) {
+    return {
+      ...baseContext,
+      CameraAngle: baseContext.CameraAngle ?? CAMERA_ANGLE_OPTIONS[0]!.id,
+      LightingBias: baseContext.LightingBias ?? LIGHTING_BIAS_OPTIONS[0]!.id,
+      BrushTechnique: baseContext.BrushTechnique ?? BRUSH_TECHNIQUE_OPTIONS[0]!.id,
+      StylisticSalt: salt,
+    };
+  }
+
+  const promptHash = parseInt(computeChecksum(opts.basePrompt || baseContext.DressStyle || 'mungil'), 16) >>> 0;
+  const rootMix = mixU32((seed >>> 0) ^ promptHash ^ Math.imul(salt, 0x9e3779b1));
+  const hCam = mixU32(rootMix ^ 0x114477aa);
+  const hLight = mixU32(rootMix ^ 0x336699cc);
+  const hBrush = mixU32(rootMix ^ 0x5588bbee);
+
+  const angleSpec = CAMERA_ANGLE_OPTIONS[(hCam + salt) % CAMERA_ANGLE_OPTIONS.length]!;
+  const lightSpec = LIGHTING_BIAS_OPTIONS[(hLight + salt * 3) % LIGHTING_BIAS_OPTIONS.length]!;
+  const brushSpec = BRUSH_TECHNIQUE_OPTIONS[(hBrush + salt * 5) % BRUSH_TECHNIQUE_OPTIONS.length]!;
+
+  return {
+    ...baseContext,
+    CameraAngle: angleSpec.id,
+    LightingBias: lightSpec.id,
+    BrushTechnique: brushSpec.id,
+    ColorMood: lightSpec.moodSuffix,
+    StylisticSalt: salt,
+  };
+}
+
+export interface MultiPassPromptResult {
+  context: GenerationContext;
+  diversification: ConceptDiversificationPackage;
+  passTrace: MultiPassPromptStep[];
+  descriptivePrompt: string;
+  variationSalt: number;
+  effectiveSeed: number;
+}
+
+/**
+ * 5-Pass Multi-Pass Prompt Construction Algorithm:
+ *   Pass 1 — Boundary & Subject Lock (explicit colors, dimensions, sacred gear)
+ *   Pass 2 — Camera Angle & Perspective Framing Injection
+ *   Pass 3 — Lighting Bias & Color Mood Harmony Injection
+ *   Pass 4 — Brush Technique & Looming Silhouette Craft Injection
+ *   Pass 5 — Gameplay Mechanic, Biome Storyplot & Itel A70 Budget Synthesis
+ */
+export function constructMultiPassContext(input: {
+  basePrompt: string;
+  seed: number;
+  context?: Partial<GenerationContext>;
+  variationSalt?: number;
+  diversification?: ConceptDiversificationPackage;
+  pinStylisticParams?: boolean;
+}): MultiPassPromptResult {
+  const cleanPrompt = input.basePrompt.trim() || 'Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail';
+  const mergedBase: GenerationContext = {
+    ...DEFAULT_GENERATION_CONTEXT,
+    ...input.context,
+  };
+  const variationSalt =
+    input.variationSalt !== undefined ? (input.variationSalt >>> 0) : allocateVariationSalt();
+  const effectiveSeed = ((input.seed >>> 0) ^ Math.imul(variationSalt, 2654435761)) >>> 0;
+
+  const styledContext = injectSeededStylisticContext(mergedBase, input.seed, variationSalt, {
+    basePrompt: cleanPrompt,
+    pinStylisticParams: input.pinStylisticParams,
+  });
+
+  const diversification =
+    input.diversification ??
+    diversifyConceptPrompt({
+      prompt: cleanPrompt,
+      seed: input.seed,
+      variationSalt,
+      context: styledContext,
+      avoidRecentRepeat: variationSalt > 0,
+    });
+
+  const angleMeta =
+    CAMERA_ANGLE_OPTIONS.find((c) => c.id === styledContext.CameraAngle) ?? CAMERA_ANGLE_OPTIONS[0]!;
+  const lightMeta =
+    LIGHTING_BIAS_OPTIONS.find((l) => l.id === styledContext.LightingBias) ?? LIGHTING_BIAS_OPTIONS[0]!;
+  const brushMeta =
+    BRUSH_TECHNIQUE_OPTIONS.find((b) => b.id === styledContext.BrushTechnique) ?? BRUSH_TECHNIQUE_OPTIONS[0]!;
+
+  const boundariesText =
+    diversification.boundaries.summaryBadges.length > 0
+      ? diversification.boundaries.summaryBadges.join(', ')
+      : `${styledContext.DressStyle}, ${styledContext.HairStyle}`;
+
+  const passTrace: MultiPassPromptStep[] = [
+    {
+      pass: 1,
+      stage: 'Boundary & Anchor Lock',
+      directive: `Lock "${cleanPrompt}" anchors (${boundariesText}) without drift.`,
+    },
+    {
+      pass: 2,
+      stage: 'Camera Angle & Framing',
+      directive: `${angleMeta.label} (${styledContext.DimensionMode} ${PERSPECTIVE_TO_CAMERA_LABEL[styledContext.CameraPerspective]}): ${angleMeta.directive}.`,
+    },
+    {
+      pass: 3,
+      stage: 'Lighting Bias & Harmonic Mood',
+      directive: `${lightMeta.label} + ${diversification.harmonicTriad.label}: ${lightMeta.directive}.`,
+    },
+    {
+      pass: 4,
+      stage: 'Brush Technique & Silhouette',
+      directive: `${brushMeta.label} + ${diversification.silhouette.label}: ${brushMeta.directive}.`,
+    },
+    {
+      pass: 5,
+      stage: 'World Law, Storyplot & Itel A70 Budget',
+      directive: `${diversification.environmentTwist.biomeName} · ${diversification.mechanicTwist.name} · <=35 DC / 300MB RAM.`,
+    },
+  ];
+
+  const finalContext: GenerationContext = {
+    ...styledContext,
+    PromptPassTrace: passTrace,
+  };
+
+  const descriptivePrompt = buildDescriptivePromptFromContext(cleanPrompt, finalContext, diversification);
+
+  return {
+    context: finalContext,
+    diversification,
+    passTrace,
+    descriptivePrompt,
+    variationSalt,
+    effectiveSeed,
+  };
+}
+
 export function buildDescriptivePromptFromContext(
   basePrompt: string,
   context: GenerationContext,
@@ -75,6 +311,13 @@ export function buildDescriptivePromptFromContext(
 ): string {
   const cleanSubject = basePrompt.trim() || 'Bowo Lantern Guardian';
   const perspectiveLabel = PERSPECTIVE_TO_CAMERA_LABEL[context.CameraPerspective] ?? context.CameraPerspective;
+  const angleLabel =
+    CAMERA_ANGLE_OPTIONS.find((a) => a.id === context.CameraAngle)?.label ?? context.CameraAngle ?? 'Eye-Level Hero Framing';
+  const lightLabel =
+    LIGHTING_BIAS_OPTIONS.find((l) => l.id === context.LightingBias)?.label ?? context.LightingBias ?? 'Golden Rim Chiaroscuro';
+  const brushLabel =
+    BRUSH_TECHNIQUE_OPTIONS.find((b) => b.id === context.BrushTechnique)?.label ?? context.BrushTechnique ?? 'Crisp Bayer Pixel Dither';
+
   const poseHint =
     context.SkillMovement === 'dash_slash'
       ? 'serang pedang dash action pose'
@@ -105,6 +348,9 @@ export function buildDescriptivePromptFromContext(
     `Hair: ${context.HairStyle}`,
     `Action: ${context.SkillMovement} (${poseHint})`,
     `Behavior: ${context.BehavioralStyle} (${behaviorTone})`,
+    `CameraAngle: ${angleLabel}`,
+    `LightingBias: ${lightLabel}`,
+    `BrushTechnique: ${brushLabel}`,
     context.ColorMood ? `Mood: ${context.ColorMood}` : '',
     diversification ? `Lens: ${diversification.creativeLens.lensName}` : '',
     diversification ? `Silhouette: ${diversification.silhouette.label}` : '',
@@ -129,7 +375,8 @@ export interface LoomisCharacterAsset {
 }
 
 /**
- * ProceduralSpriteDrawingEngine — 5-stage Loomis synthesis diversified by GenerationContext & ConceptDiversifier.
+ * ProceduralSpriteDrawingEngine — 5-pass Multi-Pass Prompt + 5-stage Loomis Sprite Engine.
+ * Guarantees unique visual sprites even with identical base prompt unless explicitly pinned with variationSalt = 0.
  */
 export class ProceduralSpriteDrawingEngine {
   generate(
@@ -140,33 +387,51 @@ export class ProceduralSpriteDrawingEngine {
       lowFpsMode?: boolean;
       framePhase?: number;
       diversification?: ConceptDiversificationPackage;
+      variationSalt?: number;
+      pinStylisticParams?: boolean;
     } = {}
   ): LoomisCharacterAsset {
-    const styleId = mapArtStyleToEngineId(context.ArtStyle);
-    const pose = SKILL_TO_POSE[context.SkillMovement] ?? 'idle';
-    const descriptivePrompt = buildDescriptivePromptFromContext(basePrompt, context, opts.diversification);
+    const multiPass = constructMultiPassContext({
+      basePrompt,
+      seed,
+      context,
+      variationSalt: opts.variationSalt,
+      diversification: opts.diversification,
+      pinStylisticParams: opts.pinStylisticParams,
+    });
+    const enrichedContext = multiPass.context;
+    const styleId = mapArtStyleToEngineId(enrichedContext.ArtStyle);
+    const pose = SKILL_TO_POSE[enrichedContext.SkillMovement] ?? 'idle';
     const contextSeed = Number(
-      `0x${computeChecksum(`${seed}:${descriptivePrompt}:${context.DimensionMode}:${opts.diversification?.variantSignature ?? ''}`).slice(0, 7)}`
+      `0x${computeChecksum(
+        `${seed}:${multiPass.descriptivePrompt}:${enrichedContext.DimensionMode}:${enrichedContext.CameraAngle}:${enrichedContext.LightingBias}:${enrichedContext.BrushTechnique}:${multiPass.variationSalt}:${multiPass.diversification.variantSignature}`
+      ).slice(0, 7)}`
     );
-    const sprite = renderPixelSpriteFromPrompt(contextSeed, descriptivePrompt, styleId, {
+    const sprite = renderPixelSpriteFromPrompt(contextSeed, multiPass.descriptivePrompt, styleId, {
       poseOverride: pose,
       lowFpsMode: opts.lowFpsMode,
       framePhase: opts.framePhase,
-      silhouette: opts.diversification?.silhouette,
-      harmonicTriad: opts.diversification?.harmonicTriad,
-      lockedColorRgb: opts.diversification?.boundaries.lockedColorRgb,
+      silhouette: multiPass.diversification.silhouette,
+      harmonicTriad: multiPass.diversification.harmonicTriad,
+      lockedColorRgb: multiPass.diversification.boundaries.lockedColorRgb,
+      cameraAngle: enrichedContext.CameraAngle,
+      lightingBias: enrichedContext.LightingBias,
+      brushTechnique: enrichedContext.BrushTechnique,
+      stylisticSalt: multiPass.variationSalt,
     });
 
     return {
       seed: contextSeed,
-      checksum: computeChecksum(`${contextSeed}:${styleId}:${pose}:${opts.diversification?.variantSignature ?? ''}`),
-      descriptivePrompt,
-      context,
+      checksum: computeChecksum(
+        `${contextSeed}:${styleId}:${pose}:${enrichedContext.CameraAngle}:${enrichedContext.LightingBias}:${enrichedContext.BrushTechnique}:${multiPass.diversification.variantSignature}`
+      ),
+      descriptivePrompt: multiPass.descriptivePrompt,
+      context: enrichedContext,
       styleId,
       pose,
       sprite,
       pipelineStages: ['Gesture', 'Volume', 'Siluet', 'Loomis Wajah', 'Detail'],
-      variantSignature: opts.diversification?.variantSignature,
+      variantSignature: multiPass.diversification.variantSignature,
     };
   }
 }
@@ -232,17 +497,17 @@ export function generateCompleteGameBlueprint(
   variationSalt?: number
 ): GameBlueprint {
   const salt = variationSalt !== undefined ? (variationSalt >>> 0) : allocateVariationSalt();
-  const effectiveSeed = ((seed >>> 0) ^ (salt * 2654435761)) >>> 0;
-  const mergedContext: GenerationContext = {
-    ...DEFAULT_GENERATION_CONTEXT,
-    ...context,
-  };
-  const diversification = diversifyConceptPrompt({
-    prompt,
+  const multiPass = constructMultiPassContext({
+    basePrompt: prompt,
     seed,
+    context,
     variationSalt: salt,
-    context: mergedContext,
+    pinStylisticParams: salt === 0,
   });
+  const effectiveSeed = multiPass.effectiveSeed;
+  const mergedContext = multiPass.context;
+  const diversification = multiPass.diversification;
+
   const { spec: specV2, protocol } = parsePromptToGameSpecV2(prompt, seed, salt);
   const lower = prompt.toLowerCase();
   const inferredGenre = /rpg|quest|dungeon|petualang/.test(lower)
@@ -371,7 +636,7 @@ export function generateCompleteGameBlueprint(
     title: resolvedTitle,
     genreId: inferredGenre,
     styleId: styleSpec.id,
-    cameraPreset: mergedContext.CameraPerspective,
+    cameraPreset: `${mergedContext.CameraPerspective} (${mergedContext.CameraAngle})`,
     levelQuests: [...diversification.chapterQuests],
     rules,
     prefabs,
@@ -383,7 +648,7 @@ export function generateCompleteGameBlueprint(
     },
     customVariation: {
       variationIndex: (effectiveSeed % 997) + 1,
-      mechanicTwist: `${twistName} · ${diversification.creativeLens.lensName} · ${coreHook} · ${preferredRepoId || fusion.activeEngines[0] || 'Mungil Core'}`,
+      mechanicTwist: `${twistName} · ${diversification.creativeLens.lensName} · ${mergedContext.LightingBias} · ${mergedContext.BrushTechnique} · ${coreHook} · ${preferredRepoId || fusion.activeEngines[0] || 'Mungil Core'}`,
     },
     gameSpecV2: specV2,
     fusedEngines: fusion.activeEngines,
