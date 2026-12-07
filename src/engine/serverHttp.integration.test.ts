@@ -230,8 +230,8 @@ test('image generation API keeps the procedural renderer explicit and returns ca
     variationSalt?: number; seed?: number; variantSignature?: string;
   };
   assert.equal(body.provider, 'local-fast-raster');
-  assert.match(body.dataUrl ?? '', /^data:image\\/(png|svg\\+xml);base64,/);
-  assert.match(body.mpak7Key ?? '', /^forge\\//);
+  assert.ok(body.dataUrl?.startsWith('data:image/png;base64,') || body.dataUrl?.startsWith('data:image/svg+xml;base64,'));
+  assert.ok(body.mpak7Key?.startsWith('forge/'));
   assert.equal(body.variationSalt, 101);
   assert.ok(body.seed !== undefined);
   assert.ok(body.variantSignature);
