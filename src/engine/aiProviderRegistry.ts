@@ -67,7 +67,7 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
   {
     id: 'meta-model-api',
     label: 'Meta Model API',
-    envKeys: ['META_MODEL_API_KEY', 'MODEL_API_KEY'],
+    envKeys: ['META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY'],
     capabilities: ['text', 'coding'],
     implementedTasks: ['text'],
     routingPriority: 50,
