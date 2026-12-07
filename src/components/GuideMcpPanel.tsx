@@ -76,7 +76,7 @@ export const GuideMcpPanel: React.FC = () => {
             <span>{loading ? 'Thinking...' : 'Ask Qolbu AI'}</span>
           </button>
         </form>
-        <div className="rounded-xl bg-[#080c14] border border-slate-800 p-3 text-sm text-slate-200 leading-relaxed">
+        <div className="rounded-xl bg-[#080c14] border border-slate-800 p-3 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
           {answer}
         </div>
         {evidence.length > 0 && (
