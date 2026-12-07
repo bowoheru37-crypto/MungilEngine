@@ -54,7 +54,7 @@ export interface ImageProviderEnvironment {
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const responseTimeouts = new WeakMap<Response, ReturnType<typeof setTimeout>>();
-const DEFAULT_TIMEOUT_MS = 90_000;
+const DEFAULT_TIMEOUT_MS = process.env.VERCEL ? 25_000 : 90_000;
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -343,6 +343,12 @@ export async function generateImageWithProvider(
   }
   if (requested === 'auto' || requested === 'cloudflare-workers-ai') attempts.push({ id: 'cloudflare-workers-ai', run: () => runCloudflare(input, env, fetchImpl) });
   if (requested === 'auto' || requested === 'stability-ai') attempts.push({ id: 'stability-ai', run: () => runStability(input, env, fetchImpl) });
+  if (requested === 'auto' && process.env.VERCEL) {
+    // Vercel functions cannot reach private LAN inference hosts and have a
+    // bounded request lifetime. Prefer one configured hosted provider.
+    const hosted = attempts.filter(attempt => attempt.id === 'cloudflare-workers-ai' || attempt.id === 'stability-ai');
+    attempts.splice(0, attempts.length, ...hosted.slice(0, 1));
+  }
   if (!attempts.length) throw new Error('IMAGE_PROVIDER_UNSUPPORTED');
   const failures: string[] = [];
   for (const attempt of attempts) {
