@@ -232,3 +232,92 @@ test('MCP tool output serializer accepts the exact byte limit and rejects overfl
   cyclic.self = cyclic;
   assert.throws(() => serializeBoundedMcpToolOutput(cyclic), TypeError);
 });
+
+function schemaAtPath(
+  root: Record<string, unknown>,
+  path: Array<string | number>,
+): Record<string, unknown> {
+  let schema = root;
+  for (const part of path) {
+    if (typeof part === 'number') {
+      schema = schema.items as Record<string, unknown>;
+    } else {
+      schema = (schema.properties as Record<string, Record<string, unknown>>)[part]!;
+    }
+  }
+  return schema;
+}
+
+
+function collectSchemaLeafPaths(
+  schema: Record<string, unknown>,
+  path: Array<string | number> = [],
+): Array<Array<string | number>> {
+  if (schema.type === 'object') {
+    const properties = schema.properties as Record<string, Record<string, unknown>> | undefined;
+    return Object.entries(properties ?? {}).flatMap(([key, child]) =>
+      collectSchemaLeafPaths(child, [...path, key]),
+    );
+  }
+  if (schema.type === 'array' && schema.items && typeof schema.items === 'object') {
+    return collectSchemaLeafPaths(schema.items as Record<string, unknown>, [...path, 0]);
+  }
+  return [path];
+}
+
+function setNestedValue(
+  target: Record<string, unknown>,
+  path: Array<string | number>,
+  value: unknown,
+): void {
+  let current: Record<string, unknown> | unknown[] = target;
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const key = path[index]!;
+    const nextKey = path[index + 1]!;
+    let next = (current as Record<string | number, unknown>)[key];
+    if (next === undefined) {
+      next = typeof nextKey === 'number' ? [] : {};
+      (current as Record<string | number, unknown>)[key] = next;
+    }
+    current = next as Record<string, unknown> | unknown[];
+  }
+  const last = path[path.length - 1];
+  if (last !== undefined) (current as Record<string | number, unknown>)[last] = value;
+}
+
+function hostileValueForLeaf(schema: Record<string, unknown>): unknown {
+  switch (schema.type) {
+    case 'object': return [];
+    case 'array': return {};
+    case 'string': return 42;
+    case 'number': return Number.POSITIVE_INFINITY;
+    case 'integer': return Number.MAX_SAFE_INTEGER + 1;
+    case 'boolean': return 'false';
+    default: return Symbol('hostile-mcp-leaf');
+  }
+}
+
+test('every nested and optional MCP schema leaf rejects deterministic type-confusion mutations', () => {
+  const fixtures = validToolFixtures();
+  let mutationCount = 0;
+
+  for (const tool of MCP_TOOL_CATALOG) {
+    const schema = tool.inputSchema;
+    for (const path of collectSchemaLeafPaths(schema)) {
+      const args = structuredClone(fixtures[tool.name]!());
+      setNestedValue(args, path, hostileValueForLeaf(
+        schemaAtPath(schema, path),
+      ));
+      const snapshot = structuredClone(args);
+      assert.throws(
+        () => dispatchMcpToolCall(tool.name, args),
+        TypeError,
+        tool.name + '.' + path.map(String).join('.'),
+      );
+      assert.deepEqual(args, snapshot, tool.name + ' must not mutate rejected input');
+      mutationCount += 1;
+    }
+  }
+
+  assert.ok(mutationCount >= 40, 'expected adversarial coverage across nested schema properties');
+});
