@@ -344,6 +344,10 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
 
 async function runStability(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
   const key = env.STABILITY_API_KEY?.trim();
+  const allowedRatios = new Set(['16:9', '1:1', '21:9', '2:3', '3:2', '4:5', '5:4', '9:16', '9:21']);
+  const allowedStyles = new Set(['3d-model', 'analog-film', 'anime', 'cinematic', 'comic-book', 'digital-art', 'enhance', 'fantasy-art', 'isometric', 'line-art', 'low-poly', 'modeling-compound', 'neon-punk', 'origami', 'photographic', 'pixel-art', 'tile-texture']);
+  if (!allowedRatios.has(input.aspectRatio)) throw new Error('STABILITY_ASPECT_RATIO_UNSUPPORTED');
+  if (input.stylePreset && !allowedStyles.has(input.stylePreset)) throw new Error('STABILITY_STYLE_PRESET_UNSUPPORTED');
   if (!key) throw new Error('STABILITY_IMAGE_NOT_CONFIGURED');
   const form = new FormData();
   form.set('prompt', input.prompt);
