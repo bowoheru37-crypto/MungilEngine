@@ -152,3 +152,8 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - Typed .mg/MBIN2 is not native machine-code/JIT or a full WASM compiler.
 - Procedural animation preview is not proof of root-motion consumption by gameplay runtime.
 - The generic Godot source archives are not the missing Universal Animation Library.
+
+
+## 11. Continuation audit — 7 December 2026, 17:05 WIB
+
+The detailed stage checklist is maintained in [Continuation Audit](CONTINUATION_AUDIT_2026-12-07.md). Current verified blockers: browser-facing API routes accept an allow-listed Origin/Referer without bearer authentication (the HTTP integration suite explicitly codifies this behavior); this is not authenticated user identity. `package.json` and `bun.lock` are materially out of sync and no npm package-lock is present. PR #164 remains draft and its Base44 PAT/authentication and per-user/project authorization are unverified. No local test/build execution or production/device smoke test is claimed in this audit checkpoint. Keep release HOLD and do not change main branch protection.
