@@ -15,12 +15,11 @@ function generateSessionUuid(): string {
 }
 
 export const MCP_LEGACY_PROTOCOL_VERSION = '2024-11-05';
-export const MCP_LATEST_PROTOCOL_VERSION = '2026-07-28';
+export const MCP_LATEST_PROTOCOL_VERSION = '2025-11-25';
 export const MCP_SUPPORTED_PROTOCOL_VERSIONS = [
   '2024-11-05',
   '2025-03-26',
   '2025-11-25',
-  '2026-07-28',
 ] as const;
 
 export type McpSupportedProtocolVersion = (typeof MCP_SUPPORTED_PROTOCOL_VERSIONS)[number];
@@ -37,7 +36,8 @@ export interface McpSessionRecord {
  * Negotiate MCP protocol version during `initialize`.
  * - Preserves legacy `'2024-11-05'` when `requestedVersion` is omitted.
  * - Echoes `requestedVersion` when supported.
- * - Proposes `MCP_LATEST_PROTOCOL_VERSION` when `requestedVersion` is a valid non-supported string.
+ * - Rejects the 2026 stateless protocol on this legacy initialize/session endpoint.
+ * - Proposes the latest implemented legacy revision for other valid non-supported strings.
  */
 export function negotiateMcpProtocolVersion(
   requestedVersion: unknown
@@ -49,6 +49,9 @@ export function negotiateMcpProtocolVersion(
     return { ok: false, reason: 'protocolVersion must be a non-empty bounded string.' };
   }
   const trimmed = requestedVersion.trim();
+  if (trimmed === '2026-07-28') {
+    return { ok: false, reason: 'MCP 2026-07-28 uses server/discover and is not supported by the legacy initialize endpoint.' };
+  }
   if (MCP_SUPPORTED_VERSION_SET.has(trimmed)) {
     return { ok: true, version: trimmed as McpSupportedProtocolVersion };
   }
