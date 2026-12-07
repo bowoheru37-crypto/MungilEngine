@@ -39,7 +39,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 | Issue | Current disposition |
 |---:|---|
 | #110 | P1 security blocker: Origin/Referer allow-list is still an API-token bypass. PR #164 adds a separate token-gated server-to-server Base44 route but does not fix browser-route auth; per-user identity, distributed quotas and spend ceilings remain. |
-| #106 | Quality governance: AssetRegistry metadata/on-demand tests are now added; runtime collision/lifecycle/physics/WebAudio coverage and physical-device performance evidence remain incomplete. |
+| #106 | Quality governance: AssetRegistry metadata/on-demand tests and a new bounded Android Runtime Diagnostics layer are present on PR #170; runtime collision/lifecycle/physics/WebAudio coverage, telemetry overhead comparison and physical-device performance evidence remain incomplete. |
 | #113 | Canonical contracts: partial TS/C99/Kotlin contracts exist; no single cross-domain schema and full cross-target conformance set. |
 | #114 | Typed language/compiler: frontend, Typed IR, MBIN2 and bounded VM foundations exist; richer language semantics, fuzzing and duplicate Kotlin VM consolidation remain. |
 | #121 | MCP protocol: PR #162 merged the legacy-version correction; modern stateless request semantics and full transport conformance remain unimplemented. |
@@ -152,3 +152,21 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - Typed .mg/MBIN2 is not native machine-code/JIT or a full WASM compiler.
 - Procedural animation preview is not proof of root-motion consumption by gameplay runtime.
 - The generic Godot source archives are not the missing Universal Animation Library.
+
+
+## 11. Continuation audit — 7 December 2026, 17:05 WIB
+
+The detailed stage checklist is maintained in [Continuation Audit](CONTINUATION_AUDIT_2026-12-07.md). Current verified blockers: browser-facing API routes accept an allow-listed Origin/Referer without bearer authentication (the HTTP integration suite explicitly codifies this behavior); this is not authenticated user identity. `package.json` and `bun.lock` are materially out of sync and no npm package-lock is present. PR #164 remains draft and its Base44 PAT/authentication and per-user/project authorization are unverified. No local test/build execution or production/device smoke test is claimed in this audit checkpoint. Keep release HOLD and do not change main branch protection.
+
+
+## 12. Android runtime diagnostics — implementation on PR #170
+
+PR #170 extends the previous documentation checkpoint with an Android-local observability baseline:
+
+- Fixed-size frame histogram and approximate p50/p95 buckets; no per-frame event objects or file IO.
+- Background sampling every 30 seconds for process PSS / native / Dalvik PSS, Java heap, CPU time ratio, available RAM/storage, battery, charging, thermal status, power-save mode, coarse network transport, device tier and reported GLES version.
+- Lifecycle and memory-trim events in a 128-entry ring; atomic JSON persistence under app-private storage and explicit JSON export from Studio Services.
+- Timings and failure counters for level start, blueprint launch, save, load and save import, with a bounded generic API for future subsystem spans.
+- Unit tests cover frame aggregation, slow-work budgets, event caps, JSON parseability, operation failure categories and concurrent samples.
+
+The frame values are Android window render-work timings, not actual GPU execution or proof of presented FPS. The existing app minimum remains API 24; thermal detail is unavailable before API 29. Exact-head PR #170 commit `bba855da1fe17562f6ef80ebdb62828e63a9abc0` passed Android JVM tests, debug/release APK assembly, R8 mapping, GLES3 instrumentation API 36, Web Node 22/24, all four CodeQL language/action jobs and Dependency Review (Android run `47799675344`; Web run `47799675367`). Vercel preview contexts still fail because of the deployment build-rate limit; that is separate from source CI. No physical Itel A70 benchmark or telemetry-overhead result is claimed. Physical low-end device soak and profiling remain NEEDS VERIFICATION. See [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md).

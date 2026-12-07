@@ -10,6 +10,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Features and assets](FEATURES_AND_ASSETS.md) | Studio workflow, prompt/AI, gameplay, NPCs, humanoids, asset formats and Asset Workshop |
 | [Technical contracts](ENGINE_TECHNICAL_CONTRACTS.md) | Mungil language/VM, save/container formats, C99 core, math, scene graph, renderer and WASM ABI |
 | [Development and quality](DEVELOPMENT_AND_QUALITY.md) | Build commands, CI, Android toolchain, security controls, testing and performance evidence |
+| [Android runtime diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) | Local bounded frame, memory, CPU, thermal, battery, network and operation telemetry with export and evidence limits |
 | [Roadmap and status](ROADMAP_AND_STATUS.md) | Current baseline, open PRs, blockers, ordered work packages and acceptance criteria |
 | [Research and provenance](RESEARCH_AND_PROVENANCE.md) | Engine comparisons, external references, archive/Godot reviews and historical engineering decisions |
 | [Repository maintenance](REPOSITORY_MAINTENANCE.md) | Source-document migration map, cleanup rules and safe merged-branch retirement |
@@ -19,6 +20,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 - [AI evaluation fixtures](ai/eval/README.md) describes the JSONL prompt corpus and its use in regression tests.
 - [Portable-core WASM adapter](../portable-core/README-WASM.md) describes the CMake/Emscripten build and narrow browser ABI.
 - [Vercel backend deployment](BACKEND_PROVIDER_VERCEL.md) describes the serverless Express adapter, public backend URL switching and production deployment controls.
+- [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) defines the mobile telemetry schema, local retention, privacy boundary and low-end-device acceptance plan.
 - [Meta Muse Prompt Director](ai/META_PROMPT_DIRECTOR.md) describes the optional Meta Model API provider, bounded prompt package, MCP route, server-only credentials and validation.
 
 ## Source of truth

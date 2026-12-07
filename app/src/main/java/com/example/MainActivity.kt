@@ -23,7 +23,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ai.mungil.engine.AndroidRuntimeMonitor
 import ai.mungil.engine.GameShellState
+import ai.mungil.engine.RuntimeDiagnostics
+import ai.mungil.engine.RuntimeEventCode
 import ai.mungil.engine.SaveImportGuard
 import ai.mungil.engine.SoundEngine
 import com.example.ui.MainViewModel
@@ -34,6 +37,7 @@ import com.example.ui.theme.MungilEngineTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private lateinit var runtimeMonitor: AndroidRuntimeMonitor
 
     private var pendingExportMime = "application/octet-stream"
     private var pendingExportBytes: ByteArray = ByteArray(0)
@@ -85,6 +89,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runtimeMonitor = AndroidRuntimeMonitor(applicationContext, window)
+        RuntimeDiagnostics.recordEvent(RuntimeEventCode.APP_STARTED)
 
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
@@ -164,5 +170,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::runtimeMonitor.isInitialized) runtimeMonitor.start()
+    }
+
+    override fun onPause() {
+        if (::runtimeMonitor.isInitialized) runtimeMonitor.stop()
+        super.onPause()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::runtimeMonitor.isInitialized) runtimeMonitor.recordMemoryTrim(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::runtimeMonitor.isInitialized) runtimeMonitor.recordLowMemory()
+    }
+
+    override fun onDestroy() {
+        if (::runtimeMonitor.isInitialized) runtimeMonitor.close()
+        super.onDestroy()
     }
 }
