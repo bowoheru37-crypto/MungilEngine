@@ -142,6 +142,7 @@ class HttpMultimediaGeneratorProvider(
         val seed = o["seed"]?.jsonPrimitive?.content ?: "n/a"
         val salt = o["variationSalt"]?.jsonPrimitive?.content ?: "n/a"
         val mpak7Key = o["mpak7Key"]?.jsonPrimitive?.content
+        val cacheWarning = o["cacheWarning"]?.jsonPrimitive?.content
         val ignored = o["ignoredParameters"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
         val applied = o["appliedParameters"]?.jsonObject?.keys?.joinToString(", ").orEmpty()
         val finishReason = o["finishReason"]?.jsonPrimitive?.content
@@ -152,6 +153,7 @@ class HttpMultimediaGeneratorProvider(
             if (ignored.isNotEmpty()) append(" · unsupported: ").append(ignored.joinToString(", "))
             if (!finishReason.isNullOrBlank()) append(" · finish: ").append(finishReason)
             if (!mpak7Key.isNullOrBlank()) append(" · MPAK7: ").append(mpak7Key)
+            if (!cacheWarning.isNullOrBlank()) append(" · cache warning: ").append(cacheWarning)
         }
         return GenerationState.Completed(id, dataUrl, mime, diagnostics)
     }
