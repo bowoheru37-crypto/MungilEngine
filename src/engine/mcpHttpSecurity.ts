@@ -50,7 +50,7 @@ export function negotiateMcpProtocolVersion(
   }
   const trimmed = requestedVersion.trim();
   if (trimmed === '2026-07-28') {
-    return { ok: false, reason: 'MCP 2026-07-28 uses server/discover and is not supported by the legacy initialize endpoint.' };
+    return { ok: false, reason: 'MCP 2026-07-28 is stateless and has no initialize/session handshake; it is not supported by this legacy endpoint.' };
   }
   if (MCP_SUPPORTED_VERSION_SET.has(trimmed)) {
     return { ok: true, version: trimmed as McpSupportedProtocolVersion };
