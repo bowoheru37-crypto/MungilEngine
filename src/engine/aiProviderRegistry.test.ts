@@ -60,3 +60,24 @@ test('Meta provider registry rejects empty, undersized and oversized credentials
   assert.equal(getAiProviderRegistry({ META_MODEL_API_KEY: 'short' }).find((item) => item.id === 'meta-model-api')?.configured, false);
   assert.equal(getAiProviderRegistry({ META_MODEL_API_KEY: 'x'.repeat(513) }).find((item) => item.id === 'meta-model-api')?.configured, false);
 });
+
+
+test('image-generation routing includes only adapters with their complete server-side configuration', () => {
+  const configured = getConfiguredProvidersForTask('image-generation', {
+    CLOUDFLARE_API_TOKEN: 'cf-token',
+    CLOUDFLARE_ACCOUNT_ID: 'cf-account',
+    STABILITY_API_KEY: 'stability-secret',
+    STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860',
+    COMFYUI_BASE_URL: 'http://127.0.0.1:8188',
+    COMFYUI_WORKFLOW_JSON: '{}',
+    COMFYUI_NODE_MAP_JSON: '{}',
+  });
+  assert.deepEqual(configured.map((item) => item.id), [
+    'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai-image',
+  ]);
+  assert.equal(JSON.stringify(configured).includes('stability-secret'), false);
+  assert.deepEqual(
+    getConfiguredProvidersForTask('image-generation', { CLOUDFLARE_API_TOKEN: 'token-only' }),
+    [],
+  );
+});
