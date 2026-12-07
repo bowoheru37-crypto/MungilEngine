@@ -465,9 +465,10 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     setDirectorStatus('Production brief and recommended GenerationContext applied. Review the settings, then use Forge & Apply to build the local game blueprint.');
   };
 
-  const loadPromptIntoGenerator = (nextPrompt: string, label: string) => {
+  const loadPromptIntoGenerator = (nextPrompt: string, label: string, negativePrompt?: string) => {
     const bounded = Array.from(nextPrompt.trim()).slice(0, 4_000).join('');
     setPrompt(bounded);
+    if (negativePrompt !== undefined) setImageNegativePrompt(Array.from(negativePrompt.trim()).slice(0, 8_192).join(''));
     setDirectorStatus(label + ' prompt loaded into the Generator Studio prompt editor.');
   };
 
@@ -613,7 +614,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               )}
             </div>
             <p className="text-[10px] text-slate-400 break-words">{textProviderRegistryStatus}</p>
-            <p className="text-[10px] text-slate-500">The API key is sent only in a request header to this Mungil backend (use HTTPS for deployed environments) and is used for this generation request. It is not written to localStorage, project data, or the API response. A successful result means the selected upstream returned a complete package that passed Mungil's local schema validator.</p>
+            <p className="text-[10px] text-slate-500">The API key stays only in this panel's in-memory state until cleared or the provider changes. It is sent in request headers over HTTPS to this Mungil backend and is never written to localStorage, project data, or API responses. A successful result means the selected upstream returned a complete package that passed Mungil's local schema validator.</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
@@ -679,7 +680,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                         <p className="text-[10px] text-slate-500 mt-1">Avoid: {asset.negativePrompt} · Export: {asset.exportTarget}</p>
                         <button
                           type="button"
-                          onClick={() => loadPromptIntoGenerator(asset.positivePrompt, asset.name)}
+                          onClick={() => loadPromptIntoGenerator(asset.positivePrompt, asset.name, asset.negativePrompt)}
                           className="mt-2 min-h-[32px] px-2.5 rounded-lg border border-cyan-800 text-[10px] font-semibold text-cyan-200"
                         >
                           Use prompt in Image Forge
@@ -703,7 +704,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                       </div>
                     ))}
                   </div>
-                  <div className="mt-2 text-[10px] text-slate-500"><strong>Negative direction:</strong> {directorResult.visual.negativePrompt}</div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-500"><span><strong>Negative direction:</strong> {directorResult.visual.negativePrompt}</span><button type="button" onClick={() => setImageNegativePrompt(Array.from(directorResult.visual.negativePrompt.trim()).slice(0, 8_192).join(''))} className="min-h-[28px] px-2 rounded border border-slate-700 text-cyan-200">Use as negative prompt</button></div>
                 </details>
                 <details className="rounded-lg bg-slate-900/70 p-2.5">
                   <summary className="cursor-pointer text-xs font-semibold text-emerald-200">Audio direction · music, ambience, voice and SFX</summary>
