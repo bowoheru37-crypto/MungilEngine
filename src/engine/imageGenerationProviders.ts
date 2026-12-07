@@ -81,10 +81,42 @@ function safeBaseUrl(value: string | undefined, label: string): URL {
     (octets[0] === 10 || (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
       (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254));
   const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host === '10.0.2.2' || privateIpv4;
-  if (url.username || url.password || url.search || url.hash || !(url.protocol === 'https:' || (url.protocol === 'http:' && local))) {
+  if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '') || !(url.protocol === 'https:' || (url.protocol === 'http:' && local))) {
     throw new Error(label + '_URL_UNSAFE');
   }
   return url;
+}
+async function readBoundedBytes(response: Response, limit: number): Promise<Uint8Array> {
+  const declared = Number(response.headers.get('content-length') || 0);
+  if (declared > limit) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
+  if (!response.body) {
+    const bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES);
+    if (bytes.byteLength > limit) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel('response size limit exceeded').catch(() => undefined);
+        throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+async function readBoundedText(response: Response, limit: number): Promise<string> {
+  const bytes = await readBoundedBytes(response, limit);
+  return new TextDecoder().decode(bytes);
 }
 function boundedDataUrl(bytes: Uint8Array, mime: string): string {
   if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
@@ -143,8 +175,8 @@ async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>
     batch_size: 1, n_iter: 1, override_settings: input.model ? { sd_model_checkpoint: input.model } : {},
   };
   const response = await fetchWithTimeout(fetchImpl, new URL('/sdapi/v1/txt2img', root), { method: 'POST', headers, body: JSON.stringify(body) });
-  if (!response.ok) throw new Error('STABLE_DIFFUSION_WEBUI_HTTP_' + response.status + ':' + (await response.text()).slice(0, 500));
-  const json = await response.json() as { images?: string[]; info?: string };
+  if (!response.ok) throw new Error('STABLE_DIFFUSION_WEBUI_HTTP_' + response.status + ':' + (await readBoundedText(response, 2_048)).slice(0, 500));
+  const json = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as { images?: string[]; info?: string };
   const encoded = json.images?.[0];
   if (typeof encoded !== 'string' || encoded.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256) throw new Error('STABLE_DIFFUSION_WEBUI_IMAGE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
@@ -198,7 +230,7 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
     await new Promise(resolve => setTimeout(resolve, 750));
     const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, 12_000);
     if (!response.ok) continue;
-    const payload = await response.json() as Record<string, unknown>;
+    const payload = JSON.parse(await readBoundedText(response, 2 * 1024 * 1024)) as Record<string, unknown>;
     const job = payload[promptId] as Record<string, unknown> | undefined;
     if (!job) continue;
     const status = job.status as Record<string, unknown> | undefined;
@@ -231,10 +263,10 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'image/png' },
     body: JSON.stringify({ prompt: input.prompt, width: input.width, height: input.height, steps: input.steps, guidance: input.guidanceScale, seed: input.seed }),
   });
-  if (!response.ok) throw new Error('CLOUDFLARE_IMAGE_HTTP_' + response.status + ':' + (await response.text()).slice(0, 500));
+  if (!response.ok) throw new Error('CLOUDFLARE_IMAGE_HTTP_' + response.status + ':' + (await readBoundedText(response, 2_048)).slice(0, 500));
   const mime = (response.headers.get('content-type') || '').toLowerCase();
   if (mime.startsWith('image/')) return readImageResponse(response, 'cloudflare-workers-ai', model, input.seed, input.salt, input.width, input.height, { seed: input.seed, width: input.width, height: input.height, steps: input.steps, guidanceScale: input.guidanceScale }, ['negativePrompt', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'stylePreset']);
-  const json = await response.json() as { result?: { image?: string }; image?: string };
+  const json = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as { result?: { image?: string }; image?: string };
   const encoded = json.result?.image || json.image;
   if (typeof encoded !== 'string') throw new Error('CLOUDFLARE_IMAGE_RESPONSE_INVALID');
   const bytes = Buffer.from(encoded, 'base64');
