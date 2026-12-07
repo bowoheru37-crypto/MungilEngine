@@ -11,7 +11,7 @@ import {
   HardDrive,
   Play,
   RotateCcw,
-  Simpan,
+  Save,
   Search,
   Sliders,
   Smartphone,
@@ -25,7 +25,7 @@ import {
   OPEN_CC0_REFERENCE_HUBS,
   getReferencePreviewSvgDataUrl,
   searchAssetReferences,
-  synthesizeAndTerapkanReferenceAsset,
+  synthesizeAndApplyReferenceAsset,
   type AssetReferenceCategory,
 } from '../engine/assetReferences';
 import { PHYSICS_PRESETS, applyPhysicsPreset } from '../engine/engineCore';
@@ -39,7 +39,7 @@ import {
 import {
   OPTIMIZED_ARCHIVE_CATALOG,
   OPTIMIZED_ARCHIVE_REPORT_SUMMARY,
-  fetchAndTerapkanOptimizedArchiveItem,
+  fetchAndApplyOptimizedArchiveItem,
 } from '../engine/optimizedAssetRuntime';
 import {
   SAMPLE_ENGINE_PROJECT_TEMPLATES,
@@ -258,7 +258,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
 
   const handleApplyReference = async (refId: string) => {
     setTerapkaningRefId(refId);
-    const res = await synthesizeAndTerapkanReferenceAsset(refId);
+    const res = await synthesizeAndApplyReferenceAsset(refId);
     setTerapkaningRefId(null);
     if (!res.ok) {
       setStatusMsg(`Reference apply failed: ${res.error}`);
@@ -277,7 +277,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
 
   const handleApplyOptimizedPack = async (packId: string) => {
     setTerapkaningRefId(packId);
-    const res = await fetchAndTerapkanOptimizedArchiveItem(packId);
+    const res = await fetchAndApplyOptimizedArchiveItem(packId);
     setTerapkaningRefId(null);
     if (!res.ok) {
       setStatusMsg(`Optimized pack load failed: ${res.error}`);
