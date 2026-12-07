@@ -47,7 +47,7 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     label: 'Cloudflare Workers AI',
     envKeys: ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'],
     capabilities: ['text', 'coding', 'vision', 'image-generation', 'speech-to-text', 'text-to-speech'],
-    implementedTasks: ['text'],
+    implementedTasks: ['text', 'image-generation'],
     routingPriority: 40,
     freeTier: 'recurring',
     quotaUnit: 'neurons',
@@ -63,6 +63,39 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     freeTier: 'conditional',
     quotaUnit: 'requests-and-tokens',
     privacyNote: 'Free model availability, upstream limits and data policies vary by model/provider.',
+  },
+  {
+    id: 'stability-ai-image',
+    label: 'Stability AI Image API',
+    envKeys: ['STABILITY_API_KEY'],
+    capabilities: ['image-generation'],
+    implementedTasks: ['image-generation'],
+    routingPriority: 55,
+    freeTier: 'conditional',
+    quotaUnit: 'provider-defined',
+    privacyNote: 'Image generation is processed by Stability AI; account pricing and retention terms apply.',
+  },
+  {
+    id: 'stable-diffusion-webui',
+    label: 'Local Stable Diffusion WebUI / Forge',
+    envKeys: ['STABLE_DIFFUSION_WEBUI_URL'],
+    capabilities: ['image-generation'],
+    implementedTasks: ['image-generation'],
+    routingPriority: 5,
+    freeTier: 'unknown',
+    quotaUnit: 'none',
+    privacyNote: 'Requests are sent to the locally configured WebUI endpoint.',
+  },
+  {
+    id: 'comfyui',
+    label: 'Local ComfyUI',
+    envKeys: ['COMFYUI_BASE_URL', 'COMFYUI_WORKFLOW_JSON', 'COMFYUI_NODE_MAP_JSON'],
+    capabilities: ['image-generation'],
+    implementedTasks: ['image-generation'],
+    routingPriority: 6,
+    freeTier: 'unknown',
+    quotaUnit: 'none',
+    privacyNote: 'Requests are sent to the locally configured ComfyUI workflow endpoint.',
   },
   {
     id: 'meta-model-api',
@@ -83,7 +116,7 @@ function hasEnvValue(env: Record<string, string | undefined>, key: string): bool
 
 export function getAiProviderRegistry(env: Record<string, string | undefined> = process.env) {
   return DEFINITIONS.map((provider) => {
-    const configured = provider.id === 'cloudflare-workers-ai'
+    const configured = provider.id === 'cloudflare-workers-ai' || provider.id === 'comfyui'
       ? provider.envKeys.every((key) => hasEnvValue(env, key))
       : provider.id === 'meta-model-api'
         ? provider.envKeys.some((key) => {
