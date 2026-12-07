@@ -293,7 +293,7 @@ function hostileValueForLeaf(schema: Record<string, unknown>): unknown {
     case 'number': return Number.POSITIVE_INFINITY;
     case 'integer': return Number.MAX_SAFE_INTEGER + 1;
     case 'boolean': return 'false';
-    default: return Symbol('hostile-mcp-leaf');
+    default: return undefined;
   }
 }
 
