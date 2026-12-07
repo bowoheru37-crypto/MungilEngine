@@ -3,14 +3,20 @@ import assert from 'node:assert/strict';
 import { deriveImageVariationSeed, generateImageWithProvider } from './imageGenerationProviders';
 
 const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1]);
-const pngResponse = () => new Response(png, { status: 200, headers: { 'content-type': 'image/png' } });
+const pngResponse = (bytes: Uint8Array = png) => new Response(bytes, { status: 200, headers: { 'content-type': 'image/png' } });
+const pngForSeed = (seed: number) => {
+  const bytes = new Uint8Array(png);
+  bytes[19] = (seed % 250) + 1;
+  bytes[23] = (Math.floor(seed / 250) % 250) + 1;
+  return bytes;
+};
 
 test('variation salt changes the actual sampler seed while exact replay remains deterministic', async () => {
   const seeds: number[] = [];
   const fetchMock: typeof fetch = async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as { seed: number };
     seeds.push(body.seed);
-    return new Response(JSON.stringify({ images: [Buffer.from(png).toString('base64')] }), {
+    return new Response(JSON.stringify({ images: [Buffer.from(pngForSeed(body.seed)).toString('base64')] }),
       status: 200, headers: { 'content-type': 'application/json' },
     });
   };
@@ -25,6 +31,7 @@ test('variation salt changes the actual sampler seed while exact replay remains 
   assert.equal(seeds[1], replay.seed);
   assert.equal(seeds[2], remix.seed);
   assert.equal(first.dataUrl, replay.dataUrl);
+  assert.notEqual(first.dataUrl, remix.dataUrl);
   assert.notEqual(deriveImageVariationSeed(42, 1), deriveImageVariationSeed(42, 2));
 });
 
