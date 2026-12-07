@@ -288,3 +288,22 @@ test('image generation rejects malformed account IDs and control-char credential
   assert.equal(body.code, 'IMAGE_ACCOUNT_ID_INVALID');
 });
 
+
+
+test('Vercel edge client IP separates process-local rate-limit buckets', async () => {
+  const requestForIp = (ip: string) => fetch(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: {
+      Origin: 'https://studio.example.com',
+      'X-Forwarded-For': ip,
+    },
+  });
+
+  let lastResponse: Response | undefined;
+  for (let i = 0; i < 61; i += 1) {
+    lastResponse = await requestForIp('198.51.100.10');
+  }
+  assert.equal(lastResponse?.status, 429, 'the 61st request from one client IP must be rate limited');
+
+  const independentClient = await requestForIp('198.51.100.11');
+  assert.equal(independentClient.status, 200, 'a second client IP must use an independent rate-limit bucket');
+});
