@@ -202,7 +202,7 @@ export async function generateStructuredPrompt(
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) break;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), Math.min(12_000, remainingMs));
+    const timeout = setTimeout(() => controller.abort(), Math.min(20_000, remainingMs));
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
