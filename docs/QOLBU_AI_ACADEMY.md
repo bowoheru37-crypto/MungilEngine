@@ -60,7 +60,7 @@ The local fallback must not fabricate an answer when no curated evidence matches
 
 ## 6. MCP boundary
 
-MungilEngine's existing MCP JSON-RPC router and authenticated HTTP boundary are reused. Qolbu does not create a parallel MCP server. The current router supports its implemented JSON-RPC methods and tool catalog; this documentation does not claim full Streamable HTTP/SSE conformance or the modern stateless MCP lifecycle. Track protocol compatibility separately in issue #121 and tool-schema hardening in issue #123.
+Qolbu reuses the existing MCP tool dispatcher and knowledge corpus for local in-process retrieval. The authenticated `/api/mcp` JSON-RPC endpoint remains a separate transport boundary; the guide endpoint does not create an MCP session or expose a browser-held gateway secret. Qolbu does not create a parallel MCP server. The current router supports its implemented JSON-RPC methods and tool catalog; this documentation does not claim full Streamable HTTP/SSE conformance or the modern stateless MCP lifecycle. Track protocol compatibility separately in issue #121 and tool-schema hardening in issue #123.
 
 MCP tools are capabilities, not unrestricted shell access. All arguments must be validated server-side, outputs bounded, and any state-changing action explicit and auditable.
 
