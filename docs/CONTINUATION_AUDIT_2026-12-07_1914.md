@@ -22,7 +22,8 @@
 
 ## Checklist
 
-### DONE — inspection only
+### DONE — inspection and scoped implementation
+
 
 - [x] Rechecked the open PR and issue inventory.
 - [x] Read the live package manifest and lockfile.
@@ -31,6 +32,10 @@
 - [x] Confirmed the tested browser-origin route behavior is explicitly encoded in `serverHttp.integration.test.ts`.
 - [x] Confirmed `bun.lock` root identity/dependency versions do not match `package.json`.
 - [x] Preserved `main` branch protection; no branch protection mutation was made.
+- [x] Configured Express `trust proxy` to one verified Vercel edge hop; other deployments default to zero trusted hops.
+- [x] Added bounded `MUNGIL_TRUST_PROXY_HOPS` parsing (0–8) with invalid values rejected at startup.
+- [x] Added unit coverage for proxy-hop resolution and HTTP integration coverage showing per-client IP rate-limit bucket isolation.
+- [x] Documented the setting and proxy trust boundary in `.env.example`, Development & Quality and Engine Technical Contracts.
 
 ### PARTIAL
 
@@ -60,7 +65,11 @@
 
 ### NEEDS VERIFICATION
 
-- [ ] No local source test suite was run in this audit session; GitHub file inspection is not a substitute for executing tests.
+- [ ] No local source test suite was run in this audit session; GitHub Actions is the execution evidence for this remote branch.
+- [x] Exact-head Web Node 22 and Node 24 jobs passed on commit `698f9794a499285fbdcb3ac27904356ea3b6705e`.
+- [x] Exact-head Dependency Review passed on commit `698f9794a499285fbdcb3ac27904356ea3b6705e`.
+- [ ] Exact-head CodeQL C++, Java/Kotlin and JavaScript/TypeScript; Actions CodeQL is still required to finish before merge.
+- [ ] Exact-head Android optimized release APK and API 36 GLES3 instrumentation must finish before merge.
 - [ ] Re-run Web Node 22/24, type-check, production build, Android JVM/debug/release/R8/GLES3, CodeQL and Dependency Review on the exact candidate head.
 - [ ] Verify clean frozen dependency installation and full audit after lockfile repair.
 - [ ] Verify physical low-end Android metrics and diagnostics overhead.
@@ -88,4 +97,4 @@
 
 ## Exit criteria
 
-This audit checkpoint is documentation and triage only. No code fix, successful test run, production deployment or issue closure is claimed. Release remains **HOLD** until the security identity model, dependency reproducibility, exact-head CI, Base44 authorization, and physical-device evidence are satisfied.
+This checkpoint includes a scoped backend source fix for Vercel client-IP resolution, bounded proxy-hop configuration, regression tests and documentation. Web Node 22/24 plus Dependency Review passed on the recorded exact head; CodeQL and Android jobs were still running at the last verification. No browser user authentication, distributed quota, Base44 live authorization, reproducible dependency lockfile, production smoke test or physical-device performance result is claimed. Release remains **HOLD**.
