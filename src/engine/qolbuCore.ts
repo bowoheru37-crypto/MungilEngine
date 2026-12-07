@@ -18,3 +18,21 @@ export const LAYER_ARCHITECTURE_12: readonly EngineLayerSpec[] = [
   { layer: 10, name: 'Accessibility & Eco Scaling', purpose: '44px+ touch targets, 30 FPS cap, 0.85x render scale' },
   { layer: 11, name: 'Ecosystem Fusion & MCP Bridge', purpose: '12-engine pattern fusion & Qolbu MCP assistant' },
 ];
+
+
+export interface QolbuLearningLevel {
+  level: number;
+  title: string;
+  objective: string;
+}
+
+export const QOLBU_LEARNING_LEVELS: readonly QolbuLearningLevel[] = [
+  { level: 1, title: 'Engineering Fundamentals', objective: 'Game engine architecture, runtime, ECS, AI and software boundaries.' },
+  { level: 2, title: 'Runtime Engineering', objective: 'Fixed timestep, SoA, pooling, deterministic simulation and allocation profiling.' },
+  { level: 3, title: 'Binary Asset Engineering', objective: 'MPAK7 packets, validation, caching, serialization and streaming.' },
+  { level: 4, title: 'Rendering and Audio', objective: '2D/3D rendering, batching, WebGL, audio lifecycles and mobile budgets.' },
+  { level: 5, title: 'AI and MCP', objective: 'Provider boundaries, knowledge retrieval, MCP tools, validation and protocol limits.' },
+  { level: 6, title: 'Compiler and Virtual Machine', objective: 'Typed language, AST, IR, assembler, bytecode, VM and sandbox contracts.' },
+  { level: 7, title: 'Ecosystem Engineering', objective: 'Engine adapters, canonical contracts, interoperability and platform boundaries.' },
+  { level: 8, title: 'Research and Quality', objective: 'Benchmarks, security, profiling, reproducible tests and technical publication.' },
+];
