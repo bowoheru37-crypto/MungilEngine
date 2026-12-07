@@ -554,7 +554,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           `Repository-grounded explanation for: ${question.slice(0, 160)}`,
           ...evidence.slice(0, 3).map((entry, index) => `${index + 1}. ${entry.title}: ${entry.content.slice(0, 700)}`),
           'These are curated implementation notes, not benchmark results. Use the source links below and verify performance claims against tests and device measurements.',
-        ].join('\\n')
+        ].join('\n')
       : 'No curated repository entry matched this question. The local guide will not invent implementation details; add verified source-backed knowledge or retry with a specific subsystem name.';
     res.json({
       provider: 'local-qolbu-knowledge',
