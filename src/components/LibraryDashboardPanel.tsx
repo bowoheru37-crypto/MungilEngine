@@ -60,7 +60,7 @@ function loadProject(entry: ProjectEntry): MungilProjectDocument | null {
 
 function formatDate(value: string): string {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return 'Unknown date';
+  if (!Number.isFinite(date.getTime())) return 'Tanggal tidak diketahui';
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
@@ -82,7 +82,7 @@ export function LibraryDashboardPanel({ view, onOpenAssets, onOpenProject }: Lib
       return;
     }
     const id = 'proj_' + Date.now().toString(36);
-    const doc = createProjectDocument({ projectId: id, title: 'Untitled Game' });
+    const doc = createProjectDocument({ projectId: id, title: 'Game Baru' });
     const savedDoc = safeJsonStorageWrite('mungil_project_' + id, doc);
     if (!savedDoc.ok) {
       setNotice('Proyek tidak dapat disimpan. Periksa ruang penyimpanan browser.');
