@@ -72,7 +72,9 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   const b = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   assert.equal(a.seed, b.seed);
   assert.equal(a.skeleton.bones.length, 29);
-  assert.deepEqual(a.report.animationNames, ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Fall', 'Land', 'AttackCombo', 'Dodge', 'Block', 'Interact', 'EmoteWave']);
+  assert.deepEqual(a.report.animationNames.slice(0, 19), ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Fall', 'Land', 'AttackCombo', 'Dodge', 'Block', 'Interact', 'EmoteWave']);
+  assert.equal(a.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').length, 43);
+  assert.equal(a.report.animationNames.length, 62);
   assert.equal(validateHumanoidAsset(a).valid, true);
   assert.equal(a.report.normalizedWeightVertices, a.report.vertexCount);
   assert.ok(a.report.triangleCount > 1000);
@@ -251,4 +253,26 @@ test('all gameplay clips keep sampled skinned vertices finite and inside conserv
     mixer.uncacheRoot(asset.root);
     asset.dispose();
   }
+});
+
+test('adds a deterministic 43-clip universal library with opt-in root motion tracks', () => {
+  const inPlace = generateHumanoidAsset({ prompt: 'Universal animation test', seed: 42, qualityTier: 'mobile' });
+  const withRootMotion = generateHumanoidAsset({ prompt: 'Universal animation test', seed: 42, qualityTier: 'mobile', rootMotion: true });
+  const walkInPlace = inPlace.animations.find((clip) => clip.name === 'Walk_Loop');
+  const walkRootMotion = withRootMotion.animations.find((clip) => clip.name === 'Walk_Loop');
+  assert.ok(walkInPlace);
+  assert.ok(walkRootMotion);
+  assert.equal(walkInPlace.userData.rootMotion, false);
+  assert.equal(walkInPlace.tracks.some((track) => track.name === 'Root.position'), false);
+  assert.equal(walkRootMotion.userData.rootMotion, true);
+  const rootTrack = walkRootMotion.tracks.find((track) => track.name === 'Root.position');
+  assert.ok(rootTrack);
+  assert.ok(rootTrack!.values[rootTrack!.values.length - 1]! > 1.3);
+  assert.equal(withRootMotion.report.valid, true);
+  assert.deepEqual(
+    withRootMotion.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').map((clip) => clip.name),
+    inPlace.animations.filter((clip) => clip.userData.generator === 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY').map((clip) => clip.name)
+  );
+  inPlace.dispose();
+  withRootMotion.dispose();
 });

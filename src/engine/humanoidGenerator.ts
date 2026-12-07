@@ -3,6 +3,7 @@ import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { preflightGltf } from './gltfPreflight';
+import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
 export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
@@ -16,6 +17,8 @@ export interface HumanoidGenerationOptions {
   bodyType?: HumanoidBodyType;
   includeArmor?: boolean;
   includeCape?: boolean;
+  /** Adds explicit Root translation tracks to supported locomotion clips. Defaults to in-place. */
+  rootMotion?: boolean;
 }
 
 export interface HumanoidQualityReport {
@@ -668,7 +671,10 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   mesh.userData.humanoid = true;
   mesh.userData.skinningInfluences = 4;
 
-  const animations = createAnimationClips();
+  const animations = [
+    ...createAnimationClips(),
+    ...createUniversalAnimationLibrary(rig.map, { seed, rootMotion: options.rootMotion }),
+  ];
   const bones = new Map(rig.map);
   const partial = { mesh, skeleton, bones, animations };
   const report = validateHumanoidAsset(partial);
@@ -859,7 +865,10 @@ export function autoRigHumanoidMesh(source: THREE.Mesh, prompt = 'Imported human
   mesh.bind(skeleton, mesh.matrixWorld);
   mesh.normalizeSkinWeights();
 
-  const animations = createAnimationClips();
+  const animations = [
+    ...createAnimationClips(),
+    ...createUniversalAnimationLibrary(rig.map, { seed: hashSeed(prompt, 0) }),
+  ];
   const bones = new Map(rig.map);
   const report = validateHumanoidAsset({ mesh, skeleton, bones, animations });
   if (!report.valid) {

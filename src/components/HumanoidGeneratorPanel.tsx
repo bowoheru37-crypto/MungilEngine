@@ -58,6 +58,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [qualityTier, setQualityTier] = useState<HumanoidQualityTier>('hero');
   const [artStyle, setArtStyle] = useState<HumanoidArtStyle>('stylized');
   const [bodyType, setBodyType] = useState<HumanoidBodyType>('athletic');
+  const [rootMotion, setRootMotion] = useState(false);
   const [slot, setSlot] = useState<LiveGameplaySlotId>('3d_hero');
   const [asset, setAsset] = useState<HumanoidAsset | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,7 +77,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
 
   const generate = () => {
     try {
-      const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType });
+      const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType, rootMotion });
       setAsset(next);
       setStatus(`Validated ${next.report.vertexCount.toLocaleString()} vertices · ${next.report.triangleCount.toLocaleString()} triangles · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips`);
       setPreviewError('');
@@ -267,7 +268,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     setStatus('Generating compatible LOD0 / LOD1 / LOD2 variants...');
     let variants: ReturnType<typeof generateHumanoidLodSet> | null = null;
     try {
-      variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType });
+      variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType, rootMotion });
       const entries = [
         { level: 0, key: 'lod0' as const, asset: variants.lod0 },
         { level: 1, key: 'lod1' as const, asset: variants.lod1 },
@@ -336,7 +337,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-extrabold text-cyan-100 flex items-center gap-2"><Sparkles className="h-4 w-4" /> Professional Humanoid Generator</h3>
-          <p className="text-xs text-slate-400 mt-1">Deterministic procedural humanoid · 29-bone rig · skin weights · gameplay animation clips · GLB 2.0</p>
+          <p className="text-xs text-slate-400 mt-1">Deterministic procedural humanoid · 29-bone rig · 62 animation clips · optional root motion · GLB 2.0</p>
         </div>
         <button type="button" onClick={generate} className="min-h-[42px] rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 flex items-center gap-2">
           <RefreshCw className="h-4 w-4" /> Generate humanoid
@@ -391,6 +392,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
               </select>
             </label>
           </div>
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input type="checkbox" checked={rootMotion} onChange={(event) => setRootMotion(event.target.checked)} className="accent-cyan-400" />
+            Export locomotion with root motion
+          </label>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setSeed((value) => value + 1)} className="min-h-[38px] rounded-lg border border-slate-700 px-3 text-xs text-slate-200">Variation seed: {seed}</button>
             <label className="min-h-[38px] cursor-pointer rounded-lg border border-cyan-700 px-3 text-xs text-cyan-200 flex items-center">
