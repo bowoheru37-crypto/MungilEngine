@@ -51,6 +51,7 @@ export function App() {
   });
   const [systemDark, setSystemDark] = useState(() => typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : true);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [assetsMounted, setAssetsMounted] = useState(false);
   const resolvedTheme = themePreference === 'system' ? (systemDark ? 'dark' : 'light') : themePreference;
 
   const worldRef = useRef<BowoWorldState>(
@@ -68,9 +69,12 @@ export function App() {
   const assetsPrePooledRef = useRef(false);
 
   useEffect(() => {
-    if (activeTab === 'assets' && !assetsPrePooledRef.current) {
-      assetsPrePooledRef.current = true;
-      assetManager.ensurePrePooled();
+    if (activeTab === 'assets') {
+      setAssetsMounted(true);
+      if (!assetsPrePooledRef.current) {
+        assetsPrePooledRef.current = true;
+        assetManager.ensurePrePooled();
+      }
     }
   }, [activeTab]);
 
@@ -334,7 +338,7 @@ export function App() {
             {activeTab === 'inspector' && <InspectorSavePanel entities={entities} selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId} onUpdateEntity={handleUpdateEntity} onApplyPreset={handleApplyPreset} currentSnapshot={{ title: w.title, level: w.level, score: w.score, hp: w.player.hp, maxHp: w.player.maxHp, shards: w.shardsCollected, styleId: w.styleId, payload: { level: w.level, score: w.score, hp: w.player.hp, shardsCollected: w.shardsCollected } }} onLoadSnapshot={handleLoadSnapshot} onImportEngineProject={handleImportEngineProject} />}
             {activeTab === 'library' && <GuideMcpPanel />}
             {activeTab === 'developer' && <DeveloperToolsPanel />}
-            {activeTab === 'assets' && <AssetWorkshopPanel active />}
+            {assetsMounted && <div hidden={activeTab !== 'assets'}><AssetWorkshopPanel active={activeTab === 'assets'} /></div>}
           </React.Suspense>
         </main>
       </div>
