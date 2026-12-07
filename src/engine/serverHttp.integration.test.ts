@@ -99,6 +99,36 @@ test('trusted browser origin can use public app routes without exposing the serv
   assert.equal(nonBrowserRequest.status, 503);
 });
 
+test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge base', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'MPAK7 payload checksum integrity' }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as {
+    provider?: string;
+    answer?: string;
+    evidence?: Array<{ id: string; title: string; sourceUrl?: string }>;
+  };
+  assert.equal(body.provider, 'local-qolbu-knowledge');
+  assert.ok(body.answer?.length);
+  assert.ok(body.evidence?.some((entry) => entry.id === 'qolbu-l1-mpak7' || entry.id === 'qolbu-mpak7-integrity'));
+  assert.ok(body.evidence?.every((entry) => entry.sourceUrl?.startsWith('https://github.com/')));
+});
+
+test('Qolbu local fallback states when curated evidence is unavailable', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'qzxv blorf flarnix unknown subsystem' }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { answer?: string; evidence?: unknown[] };
+  assert.match(body.answer ?? '', /No curated repository entry matched/);
+  assert.deepEqual(body.evidence, []);
+});
+
 test('same-origin browser GETs use the exact Referer origin when Origin is omitted', async () => {
   const browserRead = await fetch(`${baseUrl}/v1/generations/not-a-valid-id`, {
     headers: { Referer: 'https://studio.example.com/editor' },
