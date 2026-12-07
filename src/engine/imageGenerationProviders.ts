@@ -249,8 +249,9 @@ async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>
   const encoded = json.images?.[0];
   if (typeof encoded !== 'string' || encoded.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256) throw new Error('STABLE_DIFFUSION_WEBUI_IMAGE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
+  const dimensions = inspectImageDimensions(bytes, 'image/png', input.width, input.height);
   const dataUrl = boundedDataUrl(bytes, 'image/png');
-  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: input.width, height: input.height, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: input.width, height: input.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset'] };
+  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, ...dimensions, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: dimensions.width, height: dimensions.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, negativePrompt: Boolean(input.negativePrompt), ...(input.model ? { model: input.model } : {}) }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset'] };
 }
 
 function normalizeComfySampler(value: string): string {
@@ -413,7 +414,7 @@ async function runStability(input: ReturnType<typeof buildNormalized>, env: Imag
     method: 'POST', headers: { Authorization: 'Bearer ' + key, Accept: 'image/*' }, body: form,
   });
   return readImageResponse(response, 'stability-ai', 'stable-image-core', seed, input.salt, input.width, input.height,
-    { seed, aspectRatio: input.aspectRatio, outputFormat: 'png', ...(input.stylePreset ? { stylePreset: input.stylePreset } : {}) },
+    { seed, aspectRatio: input.aspectRatio, outputFormat: 'png', negativePrompt: Boolean(input.negativePrompt), ...(input.stylePreset ? { stylePreset: input.stylePreset } : {}) },
     ['width', 'height', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale', ...(input.model ? ['model'] : [])]);
 }
 
