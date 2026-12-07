@@ -78,7 +78,7 @@ async function readBoundedResponse(response: Response, maxBytes: number): Promis
 function buildAttempts(input: unknown, env: Record<string, string | undefined>): ProviderAttempt[] {
   const serialized = JSON.stringify(input) ?? 'null';
   const attempts: ProviderAttempt[] = [];
-  const metaKey = env.META_MODEL_API_KEY?.trim() || env.MODEL_API_KEY?.trim();
+  const metaKey = env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim();
   if (metaKey) {
     attempts.push({
       provider: 'meta-model-api',
