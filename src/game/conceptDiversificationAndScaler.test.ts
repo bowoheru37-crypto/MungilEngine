@@ -204,3 +204,18 @@ test('prompt-analysis and sprite generation cap untrusted prompt lengths determi
   assert.equal(longSprite.pose, boundedSprite.pose);
   assert.deepEqual(longSprite.rgba, boundedSprite.rgba);
 });
+
+
+test('interactive concept synthesis keeps recent variant identities distinct and exposes the salt', () => {
+  const prompt = 'A lantern guardian explores a rain-soaked clockwork city';
+  resetConceptDiversifierHistory();
+  const variants = Array.from({ length: 12 }, (_, index) =>
+    diversifyConceptPrompt({ prompt, seed: 2026, variationSalt: index + 1, avoidRecentRepeat: true })
+  );
+  assert.equal(new Set(variants.map((variant) => variant.variantSignature)).size, variants.length);
+  assert.equal(new Set(variants.map((variant) => variant.variationSalt)).size, variants.length);
+  assert.ok(variants.every((variant) => variant.variantSignature.endsWith(variant.variationSalt.toString(36))));
+  const prompts = variants.map((variant) => buildDescriptivePromptFromContext(prompt, DEFAULT_GENERATION_CONTEXT, variant));
+  assert.equal(new Set(prompts).size, variants.length);
+  resetConceptDiversifierHistory();
+});
