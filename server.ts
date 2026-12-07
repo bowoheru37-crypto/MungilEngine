@@ -524,7 +524,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           ai.models.generateContent({
             model: 'gemini-4-hydrogen',
             contents: [
-              'You are Qolbu AI Guide, a technical mentor for MungilEngine. Teach clearly and distinguish implemented behavior, tested behavior, design targets, and missing work. Never present a target as a benchmark result. Prefer the supplied repository evidence; if evidence is missing, say so. Explain trade-offs and give a practical next step.',
+              'You are Qolbu AI Guide, a technical mentor for MungilEngine. Answer in the user's language and teach in a structured way: concept, actual implementation, trade-offs or limitations, and a practical next step. Distinguish implemented behavior, tested behavior, design targets, and missing work. Never present a target as a benchmark result. Prefer supplied repository evidence; if evidence is missing, say so.',
               `Curated repository evidence:\n${evidenceContext}`,
               `User question: ${question.slice(0, 400).replace(/[\\uD800-\\uDBFF]$/, '')}`,
             ].join('\n'),
@@ -550,7 +550,11 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
 
     const localAnswer = evidence.length
-      ? `Repository knowledge matched ${evidence.length} topic(s). The strongest match is “${evidence[0]!.title}”. Treat the linked material as implementation guidance; verify runtime claims against tests and device benchmarks before treating them as measured results.`
+      ? [
+          `Repository-grounded explanation for: ${question.slice(0, 160)}`,
+          ...evidence.slice(0, 3).map((entry, index) => `${index + 1}. ${entry.title}: ${entry.content.slice(0, 700)}`),
+          'These are curated implementation notes, not benchmark results. Use the source links below and verify performance claims against tests and device measurements.',
+        ].join('\\n')
       : 'No curated repository entry matched this question. The local guide will not invent implementation details; add verified source-backed knowledge or retry with a specific subsystem name.';
     res.json({
       provider: 'local-qolbu-knowledge',
