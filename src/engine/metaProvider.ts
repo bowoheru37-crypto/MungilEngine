@@ -10,6 +10,37 @@ import { extractMetaResponseText } from './promptDirector';
  * - null on any failure so callers can fall back to local deterministic forge
  */
 
+async function readBoundedText(response: Response, maxBytes: number): Promise<string | null> {
+  if (!response.body) {
+    const text = await response.text();
+    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel('response size limit exceeded').catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
 const META_API_URL = 'https://api.meta.ai/v1/responses';
 const DEFAULT_MODEL = 'muse-wonder-1.0';
 
@@ -66,8 +97,8 @@ export async function callMetaMuse(
 
     if (!resp.ok) return null;
 
-    const responseText = await resp.text();
-    if (new TextEncoder().encode(responseText).byteLength > 256 * 1024) return null;
+    const responseText = await readBoundedText(resp, 256 * 1024);
+    if (responseText === null) return null;
     let data: unknown;
     try { data = JSON.parse(responseText) as unknown; } catch { return null; }
     const rawText = extractMetaResponseText(data);
