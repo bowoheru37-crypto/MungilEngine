@@ -559,7 +559,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     scene.add(natureWorld.group);
 
     const styleSpec = getStyleSpec(styleId);
-    const skyColor = new THREE.Color(styleSpec.palette[0] || '#0b1220');
     // The atmospheric sky dome and nature-world layer own the outdoor horizon.
 
     const camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 140);
