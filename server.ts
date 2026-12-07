@@ -11,6 +11,7 @@ import { generateStructuredPrompt } from './src/engine/aiPromptRouter.js';
 import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.js';
 import { handleMetaMcpMessage } from './src/engine/metaMcp.js';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.js';
+import { createSeededAgentKnowledgeBase } from './src/engine/knowledgeBase.js';
 import type { ForgedImageAsset } from './src/engine/imageForge.js';
 import {
   isMcpOriginAllowed,
@@ -69,6 +70,7 @@ interface GenerationJobRecord {
 }
 
 const generationStore = new Map<string, GenerationJobRecord>();
+const qolbuKnowledgeBase = createSeededAgentKnowledgeBase();
 
 function createInFlightMiddleware(maxInFlight: number): RequestHandler {
   const gate = createInFlightGate(maxInFlight);
@@ -500,6 +502,17 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const question = validation.question;
+    const evidence = qolbuKnowledgeBase.search(question, [], 6).map((entry) => ({
+      id: entry.id,
+      kind: entry.kind,
+      title: entry.title,
+      content: entry.content,
+      sourceUrl: entry.sourceUrl,
+      confidence: entry.confidence,
+    }));
+    const evidenceContext = evidence.length
+      ? evidence.map((entry) => `[${entry.id}] ${entry.title}: ${entry.content} Source: ${entry.sourceUrl ?? 'repository knowledge'}`).join('\\n')
+      : 'No matching curated repository knowledge was found. State uncertainty and do not invent implementation details.';
 
     const ai = getGeminiClient();
     if (ai) {
@@ -514,7 +527,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           ai.models.generateContent({
             model: 'gemini-4-hydrogen',
             contents: [
-              'You are Qolbu AI Guide inside Mungil Engine (Zero-GC SoA ECS, MPAK7 300MB LRU, 15Hz AI, Itel A70 <=35 draw calls, Physics Presets Bouncy/Heavy/Ghost/Slippery, GenerationContext 2D/2.5D/3D). Answer concisely in 2-4 practical sentences.',
+              'You are Qolbu AI Guide, a technical mentor for MungilEngine. Teach clearly and distinguish implemented behavior, tested behavior, design targets, and missing work. Never present a target as a benchmark result. Prefer the supplied repository evidence; if evidence is missing, say so. Explain trade-offs and give a practical next step.',
+              `Curated repository evidence:\\n${evidenceContext}`,
               `User question: ${question.slice(0, 400)}`,
             ].join('\n'),
           }),
@@ -527,6 +541,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
             provider: 'google-genai',
             model: 'gemini-4-hydrogen',
             answer: text,
+            evidence,
           });
           return;
         }
@@ -537,11 +552,14 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
 
+    const localAnswer = evidence.length
+      ? `Repository knowledge matched ${evidence.length} topic(s). The strongest match is “${evidence[0]!.title}”. Treat the linked material as implementation guidance; verify runtime claims against tests and device benchmarks before treating them as measured results.`
+      : 'No curated repository entry matched this question. The local guide will not invent implementation details; add verified source-backed knowledge or retry with a specific subsystem name.';
     res.json({
-      provider: 'local-qolbu-mcp',
-      model: 'mungil-mcp-guide-v7',
-      answer:
-        'Mungil Engine runs a fixed-timestep Zero-GC loop (15Hz AI decimation, UniformSpatialGrid broadphase, MPAK7 280MB/300MB LRU cache) tuned for Itel A70 (30 FPS, <=35 draw calls). Use Forge AI to diversify sprites via GenerationContext, or open Inspector & Save to apply Bouncy/Heavy/Ghost/Slippery presets.',
+      provider: 'local-qolbu-knowledge',
+      model: 'mungil-knowledge-v1',
+      answer: localAnswer,
+      evidence,
     });
   });
 
