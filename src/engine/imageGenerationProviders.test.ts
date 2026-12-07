@@ -58,19 +58,22 @@ test('Stable Diffusion WebUI receives real prompt, negative prompt, dimensions a
   assert.match(result.dataUrl, /^data:image\/png;base64,/);
 });
 
-test('Cloudflare Workers AI image adapter sends effective seed and supported dimensions', async () => {
-  let payload: Record<string, unknown> | undefined;
+test('Cloudflare Workers AI FLUX.2 adapter sends multipart controls and the effective seed', async () => {
+  let form: FormData | undefined;
   const fetchMock: typeof fetch = async (_input, init) => {
-    payload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    form = init?.body as FormData;
     return pngResponse();
   };
   const result = await generateImageWithProvider({
     provider: 'cloudflare-workers-ai', prompt: 'An isometric moon garden', seed: 9, variationSalt: 77,
     width: 1024, height: 768, steps: 8, guidanceScale: 4,
   }, { CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: 'test-account' }, fetchMock);
-  assert.equal(payload?.seed, result.seed);
-  assert.equal(payload?.width, 1024);
-  assert.equal(payload?.height, 768);
+  assert.equal(form?.get('prompt'), 'An isometric moon garden');
+  assert.equal(form?.get('seed'), String(result.seed));
+  assert.equal(form?.get('width'), '1024');
+  assert.equal(form?.get('height'), '768');
+  assert.equal(form?.get('steps'), '8');
+  assert.equal(form?.get('guidance'), '4');
   assert.equal(result.provider, 'cloudflare-workers-ai');
   assert.ok(result.ignoredParameters.includes('negativePrompt'));
 });
