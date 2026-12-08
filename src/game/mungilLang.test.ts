@@ -216,6 +216,58 @@ test('verifyTypedIr rejects malformed untrusted IR structures without throwing',
   }
 });
 
+test('verifyTypedIr checks register typing, calls, and static/dynamic memory intrinsics', () => {
+  const source = [
+    'module verifier.type_safety',
+    'capability emit, mem',
+    'fn add(a: i32, b: i32, fraction: q8) -> i32 { return a + b }',
+    'fn main() -> void {',
+    '  let fraction: q8 = 0.5q',
+    '  let sum: i32 = add(1, 2, fraction)',
+    '  mem_store(0, sum)',
+    '  let immediate: i32 = mem_load(0)',
+    '  let slot: i32 = 1',
+    '  mem_store(slot, immediate)',
+    '  let dynamic: i32 = mem_load(slot)',
+    '  emit(dynamic)',
+    '}'
+  ].join('\n');
+  const compiled = compileMungilSource(source, { optimize: false });
+  assert.equal(compiled.ok, true, formatMungilDiagnostics(compiled.diagnostics));
+  assert.ok(compiled.ir);
+  assert.equal(verifyTypedIr(compiled.ir).valid, true);
+
+  const clone = (): TypedIrProgram => JSON.parse(JSON.stringify(compiled.ir)) as TypedIrProgram;
+
+  const badBinary = clone();
+  const addFn = badBinary.functions.find((fn) => fn.name === 'add');
+  const binary = addFn?.instrs.find((ins) => ins.op === 'binop');
+  assert.ok(binary && binary.op === 'binop');
+  if (binary && binary.op === 'binop') binary.type = 'bool';
+  assert.equal(verifyTypedIr(badBinary).valid, false, 'arithmetic result type mismatch must be rejected');
+
+  const badCall = clone();
+  const mainFn = badCall.functions.find((fn) => fn.name === 'main');
+  const call = mainFn?.instrs.find((ins) => ins.op === 'call');
+  const q8Constant = mainFn?.instrs.find((ins) => ins.op === 'const' && ins.type === 'q8');
+  assert.ok(call && call.op === 'call' && q8Constant && q8Constant.op === 'const');
+  if (call && call.op === 'call' && q8Constant && q8Constant.op === 'const') call.args[0] = q8Constant.dst;
+  assert.equal(verifyTypedIr(badCall).valid, false, 'call argument types must match callee parameters');
+
+  const badReturn = clone();
+  const returnFn = badReturn.functions.find((fn) => fn.name === 'add');
+  const returnInstruction = returnFn?.instrs.find((ins) => ins.op === 'ret');
+  const q8Parameter = returnFn?.params.find((param) => param.type === 'q8');
+  assert.ok(returnInstruction && returnInstruction.op === 'ret' && q8Parameter);
+  if (returnInstruction && returnInstruction.op === 'ret' && q8Parameter) returnInstruction.value = q8Parameter.reg;
+  assert.equal(verifyTypedIr(badReturn).valid, false, 'return register type must match function signature');
+
+  const badBranch = clone();
+  const branchFn = badBranch.functions.find((fn) => fn.name === 'main');
+  if (branchFn) branchFn.instrs.push({ op: 'jz', cond: 0, target: 'missing_label' });
+  assert.equal(verifyTypedIr(badBranch).valid, false, 'branch conditions and targets must be verified');
+});
+
 test('Typed IR optimizer reduces instruction count on constant expressions', () => {
   const source = `
     module fold.check
