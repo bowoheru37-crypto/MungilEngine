@@ -160,7 +160,7 @@ test('compileAndRunMungilSource achieves bit-for-bit parity between Typed IR ora
   const decodedVm = runRegisterVm(decoded.instructions, 512);
 
   assert.equal(runRes.vm.halted, true);
-  assert.equal(runRes.vm.verified, true);
+  assert.equal(runRes.vm.verified, true, JSON.stringify(runRes.vm.log));
   assert.equal(runRes.vm.trap, 'OK', JSON.stringify({ trap: runRes.vm.trap, verified: runRes.vm.verified, log: runRes.vm.log, steps: runRes.vm.steps }));
   assert.deepEqual(decodedVm, runRes.vm);
 
