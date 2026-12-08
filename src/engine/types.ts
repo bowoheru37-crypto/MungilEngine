@@ -308,5 +308,6 @@ export interface MultiAgentRunResult {
     adjustments: string[];
   }>;
   gameSpecV2?: GameSpecV2;
+  productionCompile?: import('./gameProductionCompiler.ts').GameProductionCompileResult;
   fusedEngines?: string[];
 }
