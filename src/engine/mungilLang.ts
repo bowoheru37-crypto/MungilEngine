@@ -2212,24 +2212,38 @@ export function checkAndLowerAstToIr(
     }
     callGraph.set(fn.name, edges);
   }
+  // Iterative DFS avoids consuming the JavaScript/native call stack on hostile
+  // generated projects. The same bound is enforced again by verifyTypedIr.
+  const MAX_MUNGIL_CALL_DEPTH = 64;
   const color = new Map<string, number>();
-  const hasCycle = (node: string): boolean => {
-    const c = color.get(node) ?? 0;
-    if (c === 1) return true;
-    if (c === 2) return false;
-    color.set(node, 1);
-    for (const next of callGraph.get(node) ?? []) {
-      if (hasCycle(next)) return true;
-    }
-    color.set(node, 2);
-    return false;
-  };
-  for (const fn of irFunctions) {
-    if (hasCycle(fn.name)) {
-      diagnostics.push(diag('MGL041', 'error', `Mutual recursion cycle involving "${fn.name}" is disallowed.`, { line: 1, col: 1, offset: 0 }));
-      break;
+  let callGraphError: string | null = null;
+  for (const root of callGraph.keys()) {
+    if ((color.get(root) ?? 0) === 2 || callGraphError) continue;
+    const stack: Array<{ name: string; edges: string[]; next: number }> = [];
+    color.set(root, 1);
+    stack.push({ name: root, edges: [...(callGraph.get(root) ?? [])].sort(), next: 0 });
+    while (stack.length > 0 && !callGraphError) {
+      if (stack.length > MAX_MUNGIL_CALL_DEPTH) {
+        callGraphError = `Call depth exceeds the ${MAX_MUNGIL_CALL_DEPTH}-function compiler limit.`;
+        break;
+      }
+      const frame = stack[stack.length - 1]!;
+      if (frame.next >= frame.edges.length) {
+        color.set(frame.name, 2);
+        stack.pop();
+        continue;
+      }
+      const next = frame.edges[frame.next++]!;
+      const state = color.get(next) ?? 0;
+      if (state === 1) {
+        callGraphError = `Mutual recursion cycle involving "${next}" is disallowed.`;
+      } else if (state === 0 && callGraph.has(next)) {
+        color.set(next, 1);
+        stack.push({ name: next, edges: [...(callGraph.get(next) ?? [])].sort(), next: 0 });
+      }
     }
   }
+  if (callGraphError) diagnostics.push(diag('MGL041', 'error', callGraphError, { line: 1, col: 1, offset: 0 }));
 
   if (diagnostics.some((d) => d.severity === 'error')) {
     return { ir: null, diagnostics };
@@ -3174,27 +3188,44 @@ export function verifyTypedIr(
       }
     }
 
+    // Verify call graph iteratively: externally supplied IR must never be able
+    // to exhaust the host stack. Keep the compiler and verifier depth policy equal.
+    const maxCallDepth = 64;
     const color = new Map<string, number>();
-    const hasCycle = (name: string): boolean => {
-      const state = color.get(name) ?? 0;
-      if (state === 1) return true;
-      if (state === 2) return false;
-      color.set(name, 1);
-      const fn = fnMap.get(name);
-      if (fn) {
-        for (const ins of fn.instrs) {
-          if (ins.op === "call" && fnMap.has(ins.callee) && hasCycle(ins.callee)) return true;
+    let callGraphFailure: string | null = null;
+    for (const root of fnMap.keys()) {
+      if ((color.get(root) ?? 0) === 2 || callGraphFailure) continue;
+      const edgesFor = (name: string): string[] => {
+        const fn = fnMap.get(name);
+        if (!fn) return [];
+        return fn.instrs.filter((ins): ins is Extract<IrInstr, { op: "call" }> => ins.op === "call")
+          .map((ins) => ins.callee).filter((callee) => fnMap.has(callee)).sort();
+      };
+      const stack: Array<{ name: string; edges: string[]; next: number }> = [];
+      color.set(root, 1);
+      stack.push({ name: root, edges: edgesFor(root), next: 0 });
+      while (stack.length > 0 && !callGraphFailure) {
+        if (stack.length > maxCallDepth) {
+          callGraphFailure = "Call depth exceeds the " + maxCallDepth + "-function verifier limit.";
+          break;
+        }
+        const frame = stack[stack.length - 1]!;
+        if (frame.next >= frame.edges.length) {
+          color.set(frame.name, 2);
+          stack.pop();
+          continue;
+        }
+        const next = frame.edges[frame.next++]!;
+        const state = color.get(next) ?? 0;
+        if (state === 1) {
+          callGraphFailure = "Call cycle involving \"" + next + "\" disallowed by Typed IR verifier.";
+        } else if (state === 0) {
+          color.set(next, 1);
+          stack.push({ name: next, edges: edgesFor(next), next: 0 });
         }
       }
-      color.set(name, 2);
-      return false;
-    };
-    for (const fn of fnMap.values()) {
-      if (hasCycle(fn.name)) {
-        fail("Call cycle involving \"" + fn.name + "\" disallowed by Typed IR verifier.");
-        break;
-      }
     }
+    if (callGraphFailure) fail(callGraphFailure);
   } catch {
     return { valid: false, errors: ["Malformed Typed IR input could not be safely verified."] };
   }
