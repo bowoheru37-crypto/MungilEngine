@@ -2284,89 +2284,94 @@ export function verifyTypedIr(
     if (errors.length < 128) errors.push(message);
   };
   const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);
+    typeof value === "object" && value !== null && !Array.isArray(value);
   const isName = (value: unknown): value is string =>
-    typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(value);
+    typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(value);
   const isI32 = (value: unknown): value is number =>
-    typeof value === 'number' && Number.isInteger(value) && value >= -0x80000000 && value <= 0x7fffffff;
-  const isValueType = (value: unknown): value is Exclude<MungilType, 'void'> =>
-    value === 'i32' || value === 'q8' || value === 'bool';
-  const isMungilType = (value: unknown): value is MungilType => isValueType(value) || value === 'void';
+    typeof value === "number" && Number.isInteger(value) && value >= -0x80000000 && value <= 0x7fffffff;
+  const isValueType = (value: unknown): value is Exclude<MungilType, "void"> =>
+    value === "i32" || value === "q8" || value === "bool";
+  const isNumericType = (value: MungilType | null): value is "i32" | "q8" =>
+    value === "i32" || value === "q8";
+  const isMungilType = (value: unknown): value is MungilType => isValueType(value) || value === "void";
   const isSpan = (value: unknown): boolean =>
     isRecord(value) &&
     Number.isInteger(value.line) && (value.line as number) >= 1 &&
     Number.isInteger(value.col) && (value.col as number) >= 1 &&
     Number.isInteger(value.offset) && (value.offset as number) >= 0;
-  const checkReg = (value: unknown, regCap: number, role: string, fnName: string, allowNull = false) => {
-    if (allowNull && (value === null || value === undefined)) return;
+  const checkReg = (value: unknown, regCap: number, role: string, fnName: string): value is number => {
     if (!Number.isInteger(value) || (value as number) < 0 || (value as number) >= regCap) {
-      fail(`Function "${fnName}" ${role} register ${String(value)} out of bounds (0..${regCap - 1}).`);
+      fail("Function \"" + fnName + "\" " + role + " register " + String(value) +
+        " out of bounds (0.." + (regCap - 1) + ").");
+      return false;
     }
+    return true;
   };
   const validBinaryOps = new Set<BinaryOp>([
-    '+', '-', '*', '*q', '/', '%', '&', '|', '^', '<<', '>>',
-    '==', '!=', '<', '<=', '>', '>=', '&&', '||',
+    "+", "-", "*", "*q", "/", "%", "&", "|", "^", "<<", ">>",
+    "==", "!=", "<", "<=", ">", ">=", "&&", "||",
   ]);
-  const validUnaryOps = new Set<UnaryOp>(['-', '!', '~']);
+  const validUnaryOps = new Set<UnaryOp>(["-", "!", "~"]);
   const validIntrinsics = new Set<MungilIntrinsicName>([
-    'sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs',
-    'to_q8', 'from_q8', 'roty', 'mem_load', 'mem_store', 'emit', 'spawn3d',
+    "sinq", "cosq", "mulq", "lerpq", "min", "max", "clamp", "abs",
+    "to_q8", "from_q8", "roty", "mem_load", "mem_store", "emit", "spawn3d",
   ]);
-  const intrinsicArities: Record<MungilIntrinsicName, number> = {
-    sinq: 1, cosq: 1, mulq: 2, lerpq: 3, min: 2, max: 2, clamp: 3, abs: 1,
-    to_q8: 1, from_q8: 1, roty: 1, mem_load: 1, mem_store: 2, emit: 1, spawn3d: 3,
+  const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
+    emit: "emit", spawn3d: "spawn3d", roty: "roty", mem_load: "mem", mem_store: "mem",
   };
-  const voidIntrinsics = new Set<MungilIntrinsicName>(['mem_store', 'emit', 'spawn3d']);
 
   try {
-    if (!isRecord(program) || program.irVersion !== 'mungil-ir-v1') {
-      return { valid: false, errors: ['Invalid or unsupported Typed IR version.'] };
+    if (!isRecord(program) || program.irVersion !== "mungil-ir-v1") {
+      return { valid: false, errors: ["Invalid or unsupported Typed IR version."] };
     }
     if (
-      typeof program.moduleName !== 'string' || program.moduleName.length > 128 ||
+      typeof program.moduleName !== "string" || program.moduleName.length === 0 ||
+      program.moduleName.length > 128 ||
       !/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(program.moduleName)
     ) {
-      fail('Typed IR has an invalid module name.');
+      fail("Typed IR has an invalid module name.");
     }
     if (!Array.isArray(program.functions) || program.functions.length === 0 || program.functions.length > 128) {
-      return { valid: false, errors: ['Typed IR must declare between 1 and 128 functions.'] };
+      return { valid: false, errors: ["Typed IR must declare between 1 and 128 functions."] };
     }
     if (!Array.isArray(program.capabilitiesUsed) || program.capabilitiesUsed.length > ALL_MUNGIL_CAPABILITIES.length) {
-      return { valid: false, errors: ['Typed IR capabilitiesUsed must be a bounded array.'] };
+      return { valid: false, errors: ["Typed IR capabilitiesUsed must be a bounded array."] };
     }
     if (!isRecord(program.consts)) {
-      return { valid: false, errors: ['Typed IR consts must be an object.'] };
+      return { valid: false, errors: ["Typed IR consts must be an object."] };
     }
     const constNames = Object.keys(program.consts);
     if (constNames.length > 256) {
-      return { valid: false, errors: ['Typed IR const count exceeds structural bound.'] };
+      return { valid: false, errors: ["Typed IR const count exceeds structural bound."] };
     }
-    {
-      for (const [name, raw] of Object.entries(program.consts)) {
-        if (!isName(name) || !isRecord(raw) || !isValueType(raw.type) || !isI32(raw.value)) {
-          fail(`Typed IR constant "${name}" has an invalid name, type, or value.`);
-        } else if (raw.type === 'bool' && raw.value !== 0 && raw.value !== 1) {
-          fail(`Typed IR boolean constant "${name}" must be 0 or 1.`);
-        }
+    for (const [name, raw] of Object.entries(program.consts)) {
+      if (!isName(name) || !isRecord(raw) || !isValueType(raw.type) || !isI32(raw.value)) {
+        fail("Typed IR constant \"" + name + "\" has an invalid name, type, or value.");
+      } else if (raw.type === "bool" && raw.value !== 0 && raw.value !== 1) {
+        fail("Typed IR boolean constant \"" + name + "\" must be 0 or 1.");
       }
     }
 
     const allowedValues = options.allowedCapabilities ?? ALL_MUNGIL_CAPABILITIES;
+    if (!Array.isArray(allowedValues) || allowedValues.length > ALL_MUNGIL_CAPABILITIES.length) {
+      return { valid: false, errors: ["Verifier capability policy must be a bounded array."] };
+    }
     const allowed = new Set<MungilCapability>();
     for (const cap of allowedValues) {
-      if (!CAPABILITY_SET.has(cap)) fail(`Unknown verifier capability "${String(cap)}".`);
-      else allowed.add(cap);
+      if (typeof cap !== "string" || !CAPABILITY_SET.has(cap)) {
+        fail("Unknown verifier capability \"" + String(cap) + "\".");
+      } else {
+        allowed.add(cap);
+      }
     }
     const declaredUsed = new Set<MungilCapability>();
-    if (Array.isArray(program.capabilitiesUsed)) {
-      for (const rawCap of program.capabilitiesUsed) {
-        if (typeof rawCap !== 'string' || !CAPABILITY_SET.has(rawCap)) {
-          fail(`Unknown declared capability "${String(rawCap)}".`);
-        } else {
-          if (declaredUsed.has(rawCap)) fail(`Duplicate declared capability "${rawCap}".`);
-          declaredUsed.add(rawCap);
-          if (!allowed.has(rawCap)) fail(`Capability "${rawCap}" is denied by verifier policy.`);
-        }
+    for (const rawCap of program.capabilitiesUsed) {
+      if (typeof rawCap !== "string" || !CAPABILITY_SET.has(rawCap)) {
+        fail("Unknown declared capability \"" + String(rawCap) + "\".");
+      } else {
+        if (declaredUsed.has(rawCap)) fail("Duplicate declared capability \"" + rawCap + "\".");
+        declaredUsed.add(rawCap);
+        if (!allowed.has(rawCap)) fail("Capability \"" + rawCap + "\" is denied by verifier policy.");
       }
     }
 
@@ -2374,76 +2379,94 @@ export function verifyTypedIr(
     let totalInstrs = 0;
     for (const rawFn of program.functions) {
       if (!isRecord(rawFn)) {
-        fail('Typed IR contains a malformed function record.');
+        fail("Typed IR contains a malformed function record.");
         continue;
       }
       const fn = rawFn as unknown as TypedIrFunction;
       if (!isName(fn.name)) {
-        fail('Typed IR contains a function with an invalid name.');
+        fail("Typed IR contains a function with an invalid name.");
         continue;
       }
       if (fnMap.has(fn.name)) {
-        fail(`Duplicate function "${fn.name}" in Typed IR.`);
+        fail("Duplicate function \"" + fn.name + "\" in Typed IR.");
         continue;
       }
       if (
         !Array.isArray(fn.params) || fn.params.length > 64 ||
         !Array.isArray(fn.instrs) || fn.instrs.length > MAX_MUNGIL_AST_NODES * 4
       ) {
-        fail(`Function "${fn.name}" has malformed or oversized params/instructions.`);
+        fail("Function \"" + fn.name + "\" has malformed or oversized params/instructions.");
         continue;
       }
       totalInstrs += fn.instrs.length;
       if (totalInstrs > MAX_MUNGIL_AST_NODES * 4) {
-        return { valid: false, errors: ['Typed IR total instruction count exceeds structural bound.'] };
+        return { valid: false, errors: ["Typed IR total instruction count exceeds structural bound."] };
       }
       if (!Number.isInteger(fn.tempCount) || fn.tempCount < 0 || fn.tempCount > 4092) {
-        fail(`Function "${fn.name}" has out-of-range tempCount (${String(fn.tempCount)}).`);
+        fail("Function \"" + fn.name + "\" has out-of-range tempCount (" + String(fn.tempCount) + ").");
         continue;
       }
-      if (!isMungilType(fn.returnType)) fail(`Function "${fn.name}" has invalid return type.`);
+      if (!isMungilType(fn.returnType)) fail("Function \"" + fn.name + "\" has invalid return type.");
       fnMap.set(fn.name, fn);
     }
-    if (totalInstrs > MAX_MUNGIL_AST_NODES * 4) {
-      fail(`Typed IR instruction count (${totalInstrs}) exceeds structural bound.`);
+    if (options.requireMain !== false && !fnMap.has("main")) {
+      fail("Typed IR missing required \"main\" entrypoint.");
     }
-    if (options.requireMain !== false && !fnMap.has('main')) {
-      fail('Typed IR missing required "main" entrypoint.');
-    }
-
-    const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
-      emit: 'emit', spawn3d: 'spawn3d', roty: 'roty', mem_load: 'mem', mem_store: 'mem',
-    };
 
     for (const fn of fnMap.values()) {
       const regCap = Math.max(16, fn.tempCount + 4);
+      const regTypes = new Map<number, Exclude<MungilType, "void">>();
+      const checkRead = (value: unknown, role: string): Exclude<MungilType, "void"> | null => {
+        if (!checkReg(value, regCap, role, fn.name)) return null;
+        const valueType = regTypes.get(value);
+        if (!valueType) {
+          fail("Function \"" + fn.name + "\" reads undefined " + role + " register r" + String(value) + ".");
+          return null;
+        }
+        return valueType;
+      };
+      const checkWrite = (value: unknown, valueType: unknown, role: string) => {
+        if (!isValueType(valueType)) {
+          fail("Function \"" + fn.name + "\" " + role + " cannot write a void or invalid register type.");
+          return;
+        }
+        if (!checkReg(value, regCap, role, fn.name)) return;
+        const previous = regTypes.get(value);
+        if (previous && previous !== valueType) {
+          fail("Function \"" + fn.name + "\" " + role + " changes register r" + String(value) +
+            " from " + previous + " to " + valueType + ".");
+        }
+        regTypes.set(value, valueType);
+      };
       const paramNames = new Set<string>();
       const paramRegs = new Set<number>();
       for (const rawParam of fn.params) {
         if (!isRecord(rawParam) || !isName(rawParam.name) || !isValueType(rawParam.type)) {
-          fail(`Function "${fn.name}" contains a malformed parameter.`);
+          fail("Function \"" + fn.name + "\" contains a malformed parameter.");
           continue;
         }
-        if (paramNames.has(rawParam.name)) fail(`Function "${fn.name}" has duplicate parameter "${rawParam.name}".`);
+        if (paramNames.has(rawParam.name)) {
+          fail("Function \"" + fn.name + "\" has duplicate parameter \"" + rawParam.name + "\".");
+        }
         paramNames.add(rawParam.name);
         if (Number.isInteger(rawParam.reg)) {
-          if (paramRegs.has(rawParam.reg as number)) fail(`Function "${fn.name}" has duplicate parameter register.`);
+          if (paramRegs.has(rawParam.reg as number)) fail("Function \"" + fn.name + "\" has duplicate parameter register.");
           paramRegs.add(rawParam.reg as number);
         }
-        checkReg(rawParam.reg, regCap, `param "${rawParam.name}"`, fn.name);
+        checkWrite(rawParam.reg, rawParam.type, "parameter \"" + rawParam.name + "\"");
       }
 
       const labels = new Set<string>();
       for (const rawIns of fn.instrs) {
-        if (!isRecord(rawIns) || typeof rawIns.op !== 'string') {
-          fail(`Function "${fn.name}" contains a malformed instruction.`);
+        if (!isRecord(rawIns) || typeof rawIns.op !== "string") {
+          fail("Function \"" + fn.name + "\" contains a malformed instruction.");
           continue;
         }
-        if (rawIns.op === 'label') {
-          if (typeof rawIns.id !== 'string' || rawIns.id.length === 0 || rawIns.id.length > 128) {
-            fail(`Function "${fn.name}" contains an invalid label.`);
+        if (rawIns.op === "label") {
+          if (typeof rawIns.id !== "string" || rawIns.id.length === 0 || rawIns.id.length > 128) {
+            fail("Function \"" + fn.name + "\" contains an invalid label.");
           } else if (labels.has(rawIns.id)) {
-            fail(`Function "${fn.name}" has duplicate label "${rawIns.id}".`);
+            fail("Function \"" + fn.name + "\" has duplicate label \"" + rawIns.id + "\".");
           } else {
             labels.add(rawIns.id);
           }
@@ -2451,116 +2474,230 @@ export function verifyTypedIr(
       }
 
       for (const rawIns of fn.instrs) {
-        if (!isRecord(rawIns) || typeof rawIns.op !== 'string') continue;
+        if (!isRecord(rawIns) || typeof rawIns.op !== "string") continue;
         const ins = rawIns as unknown as IrInstr;
-        const spanRequired = ins.op !== 'label' && ins.op !== 'jmp' && ins.op !== 'jz' && ins.op !== 'jnz';
+        const spanRequired = ins.op !== "label" && ins.op !== "jmp" && ins.op !== "jz" && ins.op !== "jnz";
         if (spanRequired && !isSpan((rawIns as Record<string, unknown>).span)) {
-          fail(`Function "${fn.name}" instruction "${ins.op}" has an invalid source span.`);
+          fail("Function \"" + fn.name + "\" instruction \"" + ins.op + "\" has an invalid source span.");
         }
         switch (ins.op) {
-          case 'const':
-            checkReg(ins.dst, regCap, 'const.dst', fn.name);
-            if (!isValueType(ins.type) || !isI32(ins.value)) fail(`Function "${fn.name}" has invalid const type/value.`);
-            if (ins.type === 'bool' && ins.value !== 0 && ins.value !== 1) fail(`Function "${fn.name}" has invalid bool constant.`);
+          case "const":
+            if (!isValueType(ins.type) || !isI32(ins.value)) {
+              fail("Function \"" + fn.name + "\" has invalid const type/value.");
+            }
+            if (ins.type === "bool" && ins.value !== 0 && ins.value !== 1) {
+              fail("Function \"" + fn.name + "\" has invalid bool constant.");
+            }
+            checkWrite(ins.dst, ins.type, "const.dst");
             break;
-          case 'copy':
-            checkReg(ins.dst, regCap, 'copy.dst', fn.name);
-            checkReg(ins.src, regCap, 'copy.src', fn.name);
-            if (!isValueType(ins.type)) fail(`Function "${fn.name}" has invalid copy type.`);
+          case "copy": {
+            const sourceType = checkRead(ins.src, "copy.src");
+            if (!isValueType(ins.type) || sourceType !== ins.type) {
+              fail("Function \"" + fn.name + "\" copy type does not match its source register.");
+            }
+            checkWrite(ins.dst, ins.type, "copy.dst");
             break;
-          case 'unary':
-            checkReg(ins.dst, regCap, 'unary.dst', fn.name);
-            checkReg(ins.src, regCap, 'unary.src', fn.name);
-            if (!validUnaryOps.has(ins.unaryOp) || !isValueType(ins.type)) fail(`Function "${fn.name}" has invalid unary operation/type.`);
+          }
+          case "unary": {
+            const sourceType = checkRead(ins.src, "unary.src");
+            const expectedType = ins.unaryOp === "!" ? "bool" : sourceType;
+            if (!validUnaryOps.has(ins.unaryOp)) {
+              fail("Function \"" + fn.name + "\" has unsupported unary operation.");
+            }
+            if (
+              (ins.unaryOp === "!" && sourceType !== "bool") ||
+              ((ins.unaryOp === "-" || ins.unaryOp === "~") && !isNumericType(sourceType)) ||
+              !isValueType(ins.type) || ins.type !== expectedType
+            ) {
+              fail("Function \"" + fn.name + "\" unary operation has incompatible operand/result types.");
+            }
+            checkWrite(ins.dst, ins.type, "unary.dst");
             break;
-          case 'binop':
-            checkReg(ins.dst, regCap, 'binop.dst', fn.name);
-            checkReg(ins.left, regCap, 'binop.left', fn.name);
-            checkReg(ins.right, regCap, 'binop.right', fn.name);
-            if (!validBinaryOps.has(ins.binop) || !isValueType(ins.type)) fail(`Function "${fn.name}" has invalid binary operation/type.`);
+          }
+          case "binop": {
+            const leftType = checkRead(ins.left, "binop.left");
+            const rightType = checkRead(ins.right, "binop.right");
+            if (!validBinaryOps.has(ins.binop)) fail("Function \"" + fn.name + "\" has unsupported binary operation.");
+            let expectedType: MungilType | null = null;
+            if (ins.binop === "&&" || ins.binop === "||") {
+              if (leftType === "bool" && rightType === "bool") expectedType = "bool";
+            } else if (
+              ins.binop === "==" || ins.binop === "!=" ||
+              ins.binop === "<" || ins.binop === "<=" || ins.binop === ">" || ins.binop === ">="
+            ) {
+              if (leftType !== null && leftType === rightType) expectedType = "bool";
+            } else if (ins.binop === "<<" || ins.binop === ">>") {
+              if (isNumericType(leftType) && rightType === "i32") expectedType = leftType;
+            } else if (isNumericType(leftType) && leftType === rightType) {
+              expectedType = leftType;
+            }
+            if (!expectedType || ins.type !== expectedType) {
+              fail("Function \"" + fn.name + "\" binary operation has incompatible operand/result types.");
+            }
+            checkWrite(ins.dst, ins.type, "binop.dst");
             break;
-          case 'intrinsic': {
-            checkReg(ins.dst, regCap, `intrinsic.${String(ins.name)}.dst`, fn.name, true);
+          }
+          case "intrinsic": {
             if (!validIntrinsics.has(ins.name) || !Array.isArray(ins.args) || ins.args.length > 4) {
-              fail(`Function "${fn.name}" has an invalid intrinsic or argument list.`);
+              fail("Function \"" + fn.name + "\" has an invalid intrinsic or argument list.");
               break;
             }
-            if (ins.args.length !== intrinsicArities[ins.name]) {
-              fail(`Function "${fn.name}" intrinsic "${ins.name}" has invalid arity.`);
+            const argTypes: Array<Exclude<MungilType, "void"> | null> = [];
+            for (let index = 0; index < ins.args.length; index += 1) {
+              argTypes.push(checkRead(ins.args[index], "intrinsic." + ins.name + ".arg" + index));
             }
-            for (const arg of ins.args) checkReg(arg, regCap, `intrinsic.${ins.name}.arg`, fn.name);
-            if (voidIntrinsics.has(ins.name)) {
-              if (ins.type !== 'void' || ins.dst !== null) fail(`Function "${fn.name}" void intrinsic "${ins.name}" has invalid result contract.`);
-            } else if (!isValueType(ins.type) || !Number.isInteger(ins.dst)) {
-              fail(`Function "${fn.name}" value intrinsic "${ins.name}" has invalid result contract.`);
+            const hasImmediateSlot = ins.immSlot !== undefined;
+            if (hasImmediateSlot && (
+              !Number.isInteger(ins.immSlot) || (ins.immSlot as number) < 0 ||
+              (ins.immSlot as number) >= ASM_SANDBOX_MEM_WORDS
+            )) {
+              fail("Function \"" + fn.name + "\" " + ins.name + " immediate slot is out of sandbox bounds.");
             }
-            const reqCap = intrinsicCapMap[ins.name];
-            if (reqCap) {
-              if (!declaredUsed.has(reqCap)) fail(`Function "${fn.name}" uses "${ins.name}" without declaring capability "${reqCap}".`);
-              if (!allowed.has(reqCap)) fail(`Function "${fn.name}" uses "${ins.name}" denied by capability "${reqCap}".`);
+            let expectedResult: MungilType | null = null;
+            let validArgs = false;
+            if (ins.name === "sinq" || ins.name === "cosq") {
+              validArgs = argTypes.length === 1 && argTypes[0] === "i32";
+              expectedResult = "q8";
+            } else if (ins.name === "abs") {
+              validArgs = argTypes.length === 1 && isNumericType(argTypes[0]);
+              expectedResult = argTypes[0];
+            } else if (ins.name === "mulq" || ins.name === "min" || ins.name === "max") {
+              validArgs = argTypes.length === 2 && isNumericType(argTypes[0]) && argTypes[0] === argTypes[1];
+              expectedResult = argTypes[0];
+            } else if (ins.name === "clamp") {
+              validArgs = argTypes.length === 3 && isNumericType(argTypes[0]) &&
+                argTypes[0] === argTypes[1] && argTypes[1] === argTypes[2];
+              expectedResult = argTypes[0];
+            } else if (ins.name === "lerpq") {
+              validArgs = argTypes.length === 3 && argTypes.every((valueType) => valueType === "q8");
+              expectedResult = "q8";
+            } else if (ins.name === "to_q8") {
+              validArgs = argTypes.length === 1 && argTypes[0] === "i32";
+              expectedResult = "q8";
+            } else if (ins.name === "from_q8") {
+              validArgs = argTypes.length === 1 && argTypes[0] === "q8";
+              expectedResult = "i32";
+            } else if (ins.name === "roty") {
+              validArgs = argTypes.length === 1 && argTypes[0] === "i32";
+              expectedResult = "i32";
+            } else if (ins.name === "mem_load") {
+              validArgs = hasImmediateSlot
+                ? argTypes.length === 0
+                : argTypes.length === 1 && argTypes[0] === "i32";
+              expectedResult = "i32";
+            } else if (ins.name === "mem_store") {
+              validArgs = hasImmediateSlot
+                ? argTypes.length === 1 && isValueType(argTypes[0])
+                : argTypes.length === 2 && isValueType(argTypes[0]) && argTypes[1] === "i32";
+              expectedResult = "void";
+            } else if (ins.name === "emit") {
+              validArgs = argTypes.length === 1 && isValueType(argTypes[0]);
+              expectedResult = "void";
+            } else if (ins.name === "spawn3d") {
+              validArgs = argTypes.length === 3 && argTypes.every((valueType) => isNumericType(valueType));
+              expectedResult = "void";
             }
-            if ((ins.name === 'mem_load' || ins.name === 'mem_store') && ins.immSlot !== undefined &&
-              (!Number.isInteger(ins.immSlot) || ins.immSlot < 0 || ins.immSlot >= ASM_SANDBOX_MEM_WORDS)) {
-              fail(`Function "${fn.name}" ${ins.name} immSlot ${String(ins.immSlot)} out of sandbox bounds.`);
+            if (!validArgs) {
+              fail("Function \"" + fn.name + "\" intrinsic \"" + ins.name + "\" has incompatible argument types or slot form.");
+            }
+            if (expectedResult === "void") {
+              if (ins.type !== "void" || ins.dst !== null) {
+                fail("Function \"" + fn.name + "\" void intrinsic \"" + ins.name + "\" has invalid result contract.");
+              }
+            } else if (expectedResult) {
+              if (ins.type !== expectedResult) {
+                fail("Function \"" + fn.name + "\" intrinsic \"" + ins.name + "\" has incompatible result type.");
+              }
+              checkWrite(ins.dst, expectedResult, "intrinsic." + ins.name + ".dst");
+            } else {
+              fail("Function \"" + fn.name + "\" intrinsic result could not be verified.");
+            }
+            const requiredCapability = intrinsicCapMap[ins.name];
+            if (requiredCapability) {
+              if (!declaredUsed.has(requiredCapability)) {
+                fail("Function \"" + fn.name + "\" uses \"" + ins.name + "\" without declaring capability \"" + requiredCapability + "\".");
+              }
+              if (!allowed.has(requiredCapability)) {
+                fail("Function \"" + fn.name + "\" uses \"" + ins.name + "\" denied by capability \"" + requiredCapability + "\".");
+              }
             }
             break;
           }
-          case 'call':
-            checkReg(ins.dst, regCap, 'call.dst', fn.name, true);
-            if (typeof ins.callee !== 'string' || !Array.isArray(ins.args) || ins.args.length > 64) {
-              fail(`Function "${fn.name}" has an invalid call target or argument list.`);
+          case "call": {
+            if (typeof ins.callee !== "string" || !Array.isArray(ins.args) || ins.args.length > 64) {
+              fail("Function \"" + fn.name + "\" has an invalid call target or argument list.");
               break;
             }
-            for (const arg of ins.args) checkReg(arg, regCap, 'call.arg', fn.name);
-            if (!isMungilType(ins.type)) fail(`Function "${fn.name}" call has invalid result type.`);
+            const callee = fnMap.get(ins.callee);
+            if (!callee) {
+              fail("Function \"" + fn.name + "\" calls undeclared \"" + ins.callee + "\".");
+              for (let index = 0; index < ins.args.length; index += 1) {
+                checkRead(ins.args[index], "call.arg" + index);
+              }
+              break;
+            }
+            if (callee.params.length !== ins.args.length) {
+              fail("Call to \"" + ins.callee + "\" arity mismatch (" + ins.args.length + " != " + callee.params.length + ").");
+            }
+            for (let index = 0; index < ins.args.length; index += 1) {
+              const argumentType = checkRead(ins.args[index], "call.arg" + index);
+              const expectedType = callee.params[index]?.type;
+              if (expectedType && argumentType !== expectedType) {
+                fail("Call to \"" + ins.callee + "\" argument " + index + " type does not match parameter \"" +
+                  callee.params[index]!.name + "\".");
+              }
+            }
+            if (ins.type !== callee.returnType) {
+              fail("Call to \"" + ins.callee + "\" has result type mismatch.");
+            }
+            if (callee.returnType === "void") {
+              if (ins.dst !== null) fail("Call to void function \"" + ins.callee + "\" must not have a destination register.");
+            } else {
+              checkWrite(ins.dst, callee.returnType, "call.dst");
+            }
             break;
-          case 'jmp':
-            if (typeof ins.target !== 'string' || !labels.has(ins.target)) fail(`Function "${fn.name}" jumps to undefined/invalid label.`);
+          }
+          case "jmp":
+            if (typeof ins.target !== "string" || !labels.has(ins.target)) {
+              fail("Function \"" + fn.name + "\" jumps to undefined/invalid label.");
+            }
             break;
-          case 'jz':
-          case 'jnz':
-            checkReg(ins.cond, regCap, `${ins.op}.cond`, fn.name);
-            if (typeof ins.target !== 'string' || !labels.has(ins.target)) fail(`Function "${fn.name}" branches to undefined/invalid label.`);
+          case "jz":
+          case "jnz": {
+            const conditionType = checkRead(ins.cond, ins.op + ".cond");
+            if (conditionType !== "bool") fail("Function \"" + fn.name + " " + ins.op + " condition must be bool.");
+            if (typeof ins.target !== "string" || !labels.has(ins.target)) {
+              fail("Function \"" + fn.name + "\" branches to undefined/invalid label.");
+            }
             break;
-          case 'label':
-            // Labels are structural control-flow markers, not executable operations.
-            // Their identifier and uniqueness were validated in the bounded label pass above.
+          }
+          case "label":
             break;
-          case 'ret':
-            checkReg(ins.value, regCap, 'ret.value', fn.name, true);
-            if (fn.returnType === 'void' && ins.value !== null) fail(`Function "${fn.name}" void return cannot carry a value register.`);
-            if (fn.returnType !== 'void' && !Number.isInteger(ins.value)) fail(`Function "${fn.name}" non-void return requires a value register.`);
+          case "ret":
+            if (fn.returnType === "void") {
+              if (ins.value !== null) fail("Function \"" + fn.name + "\" void return cannot carry a value register.");
+            } else {
+              const returnedType = checkRead(ins.value, "ret.value");
+              if (returnedType !== fn.returnType) fail("Function \"" + fn.name + "\" return type does not match its signature.");
+            }
             break;
           default:
-            fail(`Function "${fn.name}" contains unsupported opcode "${String((rawIns as Record<string, unknown>).op)}".`);
-        }
-      }
-    }
-
-    for (const fn of fnMap.values()) {
-      for (const ins of fn.instrs) {
-        if (ins.op !== 'call') continue;
-        const callee = fnMap.get(ins.callee);
-        if (!callee) fail(`Function "${fn.name}" calls undeclared "${ins.callee}".`);
-        else {
-          if (callee.params.length !== ins.args.length) fail(`Call to "${ins.callee}" arity mismatch (${ins.args.length} != ${callee.params.length}).`);
-          if (ins.type !== callee.returnType) fail(`Call to "${ins.callee}" has result type mismatch.`);
-          if (callee.returnType === 'void' && ins.dst !== null) fail(`Call to void function "${ins.callee}" must not have a destination register.`);
-          if (callee.returnType !== 'void' && !Number.isInteger(ins.dst)) fail(`Call to value function "${ins.callee}" requires a destination register.`);
+            fail("Function \"" + fn.name + "\" contains unsupported opcode \"" +
+              String((rawIns as Record<string, unknown>).op) + "\".");
         }
       }
     }
 
     const color = new Map<string, number>();
     const hasCycle = (name: string): boolean => {
-      const c = color.get(name) ?? 0;
-      if (c === 1) return true;
-      if (c === 2) return false;
+      const state = color.get(name) ?? 0;
+      if (state === 1) return true;
+      if (state === 2) return false;
       color.set(name, 1);
       const fn = fnMap.get(name);
       if (fn) {
         for (const ins of fn.instrs) {
-          if (ins.op === 'call' && hasCycle(ins.callee)) return true;
+          if (ins.op === "call" && fnMap.has(ins.callee) && hasCycle(ins.callee)) return true;
         }
       }
       color.set(name, 2);
@@ -2568,17 +2705,16 @@ export function verifyTypedIr(
     };
     for (const fn of fnMap.values()) {
       if (hasCycle(fn.name)) {
-        fail(`Call cycle involving "${fn.name}" disallowed by Typed IR verifier.`);
+        fail("Call cycle involving \"" + fn.name + "\" disallowed by Typed IR verifier.");
         break;
       }
     }
   } catch {
-    return { valid: false, errors: ['Malformed Typed IR input could not be safely verified.'] };
+    return { valid: false, errors: ["Malformed Typed IR input could not be safely verified."] };
   }
 
   return { valid: errors.length === 0, errors };
 }
-
 /**
  * Deterministic Typed IR Reference Evaluator (oracle for cross-backend equivalence).
  */
