@@ -288,6 +288,16 @@ function isHexDigit(ch: string): boolean {
   return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
 }
 
+function hasValidNumericSeparators(raw: string, isDigitChar: (ch: string) => boolean): boolean {
+  if (raw.length === 0) return false;
+  for (let i = 0; i < raw.length; i += 1) {
+    if (raw[i] !== '_') continue;
+    if (i === 0 || i === raw.length - 1) return false;
+    if (!isDigitChar(raw[i - 1]!) || !isDigitChar(raw[i + 1]!)) return false;
+  }
+  return true;
+}
+
 const THREE_CHAR_OPS = new Set(['<<=', '>>=']);
 const TWO_CHAR_OPS = new Set([
   '->', '==', '!=', '<=', '>=', '&&', '||', '*q',
@@ -417,8 +427,13 @@ export function lexMungilSource(source: string): {
           if (source[end] !== '_') digits += source[end];
           end += 1;
         }
-        if (digits.length === 0 || (end < source.length && isIdentStart(source[end]!))) {
-          diagnostics.push(diag('MGL003', 'error', 'Malformed hexadecimal literal.', span));
+        const rawDigits = source.slice(i + 2, end);
+        if (
+          digits.length === 0 ||
+          !hasValidNumericSeparators(rawDigits, isHexDigit) ||
+          (end < source.length && isIdentStart(source[end]!))
+        ) {
+          diagnostics.push(diag('MGL003', 'error', 'Malformed hexadecimal literal or digit separator.', span));
           break;
         }
         const parsed = Number.parseInt(digits, 16);
@@ -438,8 +453,13 @@ export function lexMungilSource(source: string): {
           if (source[end] !== '_') digits += source[end];
           end += 1;
         }
-        if (digits.length === 0 || (end < source.length && (isDigit(source[end]!) || isIdentStart(source[end]!)))) {
-          diagnostics.push(diag('MGL003', 'error', 'Malformed binary literal.', span));
+        const rawDigits = source.slice(i + 2, end);
+        if (
+          digits.length === 0 ||
+          !hasValidNumericSeparators(rawDigits, (value) => value === '0' || value === '1') ||
+          (end < source.length && (isDigit(source[end]!) || isIdentStart(source[end]!)))
+        ) {
+          diagnostics.push(diag('MGL003', 'error', 'Malformed binary literal or digit separator.', span));
           break;
         }
         const parsed = Number.parseInt(digits, 2);
@@ -459,6 +479,11 @@ export function lexMungilSource(source: string): {
         if (source[end] !== '_') cleanInt += source[end];
         end += 1;
       }
+      const rawInteger = source.slice(i, end);
+      if (!hasValidNumericSeparators(rawInteger, isDigit)) {
+        diagnostics.push(diag('MGL003', 'error', 'Malformed decimal literal or digit separator.', span));
+        break;
+      }
       // Check optional fixed-point fractional Q8.8 suffix: e.g. 1.5q or 2q
       if (source[end] === '.' && end + 1 < source.length && isDigit(source[end + 1]!)) {
         let fracEnd = end + 1;
@@ -467,7 +492,12 @@ export function lexMungilSource(source: string): {
           if (source[fracEnd] !== '_') fracStr += source[fracEnd];
           fracEnd += 1;
         }
-        if (source[fracEnd] !== 'q' || (fracEnd + 1 < source.length && isIdentCont(source[fracEnd + 1]!))) {
+        const rawFraction = source.slice(end + 1, fracEnd);
+        if (
+          !hasValidNumericSeparators(rawFraction, isDigit) ||
+          source[fracEnd] !== 'q' ||
+          (fracEnd + 1 < source.length && isIdentCont(source[fracEnd + 1]!))
+        ) {
           diagnostics.push(diag('MGL003', 'error', 'Malformed numeric literal (only decimal integers or q8 literals like 1.5q are supported).', span));
           break;
         }
