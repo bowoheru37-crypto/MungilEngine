@@ -2332,11 +2332,16 @@ export function verifyTypedIr(
       return { valid: false, errors: ['Typed IR must declare between 1 and 128 functions.'] };
     }
     if (!Array.isArray(program.capabilitiesUsed) || program.capabilitiesUsed.length > ALL_MUNGIL_CAPABILITIES.length) {
-      fail('Typed IR capabilitiesUsed must be a bounded array.');
+      return { valid: false, errors: ['Typed IR capabilitiesUsed must be a bounded array.'] };
     }
-    if (!isRecord(program.consts) || Object.keys(program.consts).length > 256) {
-      fail('Typed IR consts must be a bounded object.');
-    } else {
+    if (!isRecord(program.consts)) {
+      return { valid: false, errors: ['Typed IR consts must be an object.'] };
+    }
+    const constNames = Object.keys(program.consts);
+    if (constNames.length > 256) {
+      return { valid: false, errors: ['Typed IR const count exceeds structural bound.'] };
+    }
+    {
       for (const [name, raw] of Object.entries(program.consts)) {
         if (!isName(name) || !isRecord(raw) || !isValueType(raw.type) || !isI32(raw.value)) {
           fail(`Typed IR constant "${name}" has an invalid name, type, or value.`);
