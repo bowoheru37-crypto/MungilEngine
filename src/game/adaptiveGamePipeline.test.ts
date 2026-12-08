@@ -102,3 +102,13 @@ test('preserves the Android-first default while allowing explicit target overrid
   assert.equal(desktop.technicalReality.targetFps, 120);
   assert.equal(desktop.technicalReality.performanceTier, 'high');
 });
+
+test('supports cross-platform plans and retains long-prompt provenance safely', () => {
+  const crossPlatform = createAdaptiveGamePlan('Build an Android and web cross-platform puzzle game');
+  assert.equal(crossPlatform.decisions.platform, 'cross_platform');
+  assert.ok(crossPlatform.decisions.targetFps >= 15);
+  const longPrompt = 'Create a pixel adventure game with unusual mechanics. '.repeat(110);
+  const longPlan = createAdaptiveGamePlan(longPrompt);
+  assert.equal(longPlan.analysis.sourceTruncated, true);
+  assert.deepEqual(validateAdaptiveGamePlan(longPlan), []);
+});
