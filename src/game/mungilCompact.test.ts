@@ -82,7 +82,7 @@ test('MGC1 rejects checksum mutations, truncation, trailing bytes and invalid si
   );
   assert.equal(decodeCompactProgramMGC1(withTrailingPayload).reason, 'MGC1_TRAILING_PAYLOAD');
 
-  const reservedBits = encodeCompactProgramMGC1(compileAssembly('NOP\\nHALT').instructions);
+  const reservedBits = encodeCompactProgramMGC1(compileAssembly('NOP\nHALT').instructions);
   reservedBits[6] = (reservedBits[6] ?? 0) | 0x01;
   const reservedChecksumOffset = reservedBits.length - 4;
   new DataView(reservedBits.buffer).setUint32(
