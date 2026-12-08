@@ -206,7 +206,15 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     scope: 'vertical_slice',
   }), [prompt, context.DimensionMode, context.CameraPerspective, context.ArtStyle, lockAdaptiveSettings]);
   const adaptivePlanErrors = useMemo(() => validateAdaptiveGamePlan(adaptiveGamePlan), [adaptiveGamePlan]);
-  const builtInAssetMatches = useMemo(() => adaptiveGamePlan.assets.flatMap(request => searchBuiltInAssetsForRequest(request).slice(0, 1).map(item => ({ request, item }))), [adaptiveGamePlan]);
+  const builtInAssetMatches = useMemo(() => {
+    const seenIds = new Set<string>();
+    return adaptiveGamePlan.assets.flatMap((request) => {
+      const next = searchBuiltInAssetsForRequest(request).find((item) => !seenIds.has(item.id));
+      if (!next) return [];
+      seenIds.add(next.id);
+      return [{ request, item: next }];
+    });
+  }, [adaptiveGamePlan]);
   const effectiveContext = useMemo<GenerationContext>(() => {
     if (lockAdaptiveSettings) return context;
     const artStyleMap: Record<string, ArtStyle> = {
@@ -956,11 +964,11 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     <div className="h-full overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-6 max-w-6xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
-            <Wand2 className="w-5 h-5 text-amber-400 shrink-0" />
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <Wand2 className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>AI Forge &amp; Diversified GenerationContext</span>
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             5-Stage Loomis Character Pipeline (Gesture, Volume, Siluet, Loomis Wajah, Detail) + 12-Layer Multi-Agent Forge
           </p>
         </div>
@@ -969,7 +977,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             type="button"
             onClick={handleRemixVariation}
             data-testid="remix-concept-btn"
-            className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-xs font-semibold text-cyan-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] px-3 sm:px-4 rounded-xl bg-cyan-600/10 hover:bg-cyan-600/20 border border-cyan-600/40 text-xs font-semibold text-cyan-800 dark:bg-cyan-500/15 dark:hover:bg-cyan-500/25 dark:border-cyan-500/40 dark:text-cyan-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             <span>Remix Variation</span>
@@ -1659,7 +1667,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             <div className="space-y-1">
               <div className="text-[11px] text-slate-300">Built-in compatible assets: {builtInAssetMatches.length}</div>
               {builtInAssetMatches.slice(0, 3).map(({ request, item }) => (
-                <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
+                <div key={`${request.id}-${item.id}`} className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="truncate text-slate-400">{item.title} · {request.targetSlot}</span>
                   <button type="button" onClick={async () => {
                     setBuiltInAssetStatus('Applying ' + item.title + '...');

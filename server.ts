@@ -39,6 +39,13 @@ import {
 import { stripUnsafeKeysDeep } from './src/engine/runtime/core.ts';
 import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.ts';
 import {
+  CANONICAL_CONTRACT_VERSION,
+  verifyCanonicalContractInvariants,
+  type DeploymentPlatformId,
+  type RuntimeReadinessChecks,
+} from './src/engine/canonicalContracts.ts';
+import { compileAndRunMungilSource, MUNGIL_PRESET_PROGRAMS } from './src/engine/mungilLang.ts';
+import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
   BoundedUpstreamAiBudget,
@@ -164,10 +171,17 @@ function getGeminiClient(): GoogleGenAI | null {
 
 export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const app = express();
-  // Vercel overwrites X-Forwarded-For with the client IP. Trust only the
-  // single Vercel edge hop; all other deployments default to no proxy trust.
-  // Explicit hop counts are accepted only through the documented environment setting.
-  app.set('trust proxy', resolveTrustedProxyHops(process.env.VERCEL, process.env.MUNGIL_TRUST_PROXY_HOPS));
+  const serverStartedAtMs = Date.now();
+  let isDraining = false;
+
+  app.locals.setDraining = (draining: boolean) => {
+    isDraining = draining;
+  };
+
+  // Vercel & Cloud Run overwrite/prepend edge client IPs. Trust 1 edge proxy hop
+  // automatically on VERCEL=1 or Cloud Run (K_SERVICE), and 0 hops otherwise unless
+  // explicitly configured via MUNGIL_TRUST_PROXY_HOPS=0..8.
+  app.set('trust proxy', resolveTrustedProxyHops(process.env.VERCEL, process.env.MUNGIL_TRUST_PROXY_HOPS, process.env.K_SERVICE));
   app.disable('x-powered-by');
 
   const secHeaders = buildApiSecurityHeaders();
@@ -272,6 +286,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const trustedDeploymentOrigins = [
     ...(process.env.BACKEND_ALLOWED_ORIGINS ?? '').split(','),
     process.env.PUBLIC_APP_ORIGIN,
+    process.env.APP_URL,
     process.env.VERCEL_URL,
     process.env.VERCEL_BRANCH_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
@@ -282,6 +297,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const mcpAllowedOrigins = buildDeploymentOriginAllowList([
     ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
     process.env.PUBLIC_APP_ORIGIN,
+    process.env.APP_URL,
     process.env.VERCEL_URL,
     process.env.VERCEL_BRANCH_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
@@ -378,12 +394,149 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
 
+  const resolvePlatform = (): DeploymentPlatformId => {
+    if (process.env.VERCEL === '1') return 'vercel';
+    if (process.env.K_SERVICE?.trim()) return 'cloud-run';
+    return 'node';
+  };
+
+  let cachedMungilCheck: { checkedAt: number; ok: boolean; trap: string; steps: number } | null = null;
+  let cachedRedisCheck: { checkedAt: number; ok: boolean } | null = null;
+
+  const evaluateReadiness = async (): Promise<{ ready: boolean; checks: RuntimeReadinessChecks }> => {
+    const now = Date.now();
+    const isProdRuntime = process.env.NODE_ENV === 'production';
+
+    let frontendBundle: RuntimeReadinessChecks['frontendBundle'];
+    if (options.serveFrontend === false) {
+      frontendBundle = { ok: true, status: 'api-only' };
+    } else if (isProdRuntime) {
+      if (!fs.existsSync(DIST_DIR)) {
+        frontendBundle = { ok: true, status: 'api-only' };
+      } else {
+        const distIndex = path.join(DIST_DIR, 'index.html');
+        let readable = false;
+        try {
+          fs.accessSync(distIndex, fs.constants.R_OK);
+          readable = true;
+        } catch {
+          readable = false;
+        }
+        frontendBundle = { ok: readable, status: readable ? 'ready' : 'missing' };
+      }
+    } else {
+      frontendBundle = { ok: true, status: 'dev-middleware' };
+    }
+
+    const contractRes = verifyCanonicalContractInvariants();
+
+    if (!cachedMungilCheck || now - cachedMungilCheck.checkedAt > 15_000) {
+      try {
+        const preset = MUNGIL_PRESET_PROGRAMS[0];
+        const run = preset
+          ? compileAndRunMungilSource(preset.source, { optimize: true, maxSteps: 128 })
+          : null;
+        const ok = Boolean(run && run.compile.ok && run.vm?.trap === 'OK' && run.irOracle?.trap === 'OK');
+        cachedMungilCheck = {
+          checkedAt: now,
+          ok,
+          trap: run?.vm?.trap ?? 'ERR',
+          steps: run?.vm?.steps ?? 0,
+        };
+      } catch {
+        cachedMungilCheck = { checkedAt: now, ok: false, trap: 'EXCEPTION', steps: 0 };
+      }
+    }
+
+    let quotaOk = true;
+    if (sharedUpstreamAiBudget) {
+      if (!cachedRedisCheck || now - cachedRedisCheck.checkedAt > 5_000) {
+        const pong = await sharedUpstreamAiBudget.ping();
+        cachedRedisCheck = { checkedAt: now, ok: pong };
+      }
+      quotaOk = cachedRedisCheck.ok;
+    }
+
+    const tokenConfigured = isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV);
+    const apiAuth: RuntimeReadinessChecks['apiAuth'] = {
+      ok: true,
+      mode: tokenConfigured ? 'bearer-configured' : (isProdRuntime ? 'fail-closed-unset' : 'dev-open'),
+      tokenConfigured: Boolean(process.env.MUNGIL_API_TOKEN?.trim()),
+    };
+
+    const providers = getAiProviderRegistry();
+    const configuredProviders = providers.filter((p) => p.configured);
+    const mem = process.memoryUsage();
+
+    const checks: RuntimeReadinessChecks = {
+      frontendBundle,
+      canonicalContracts: {
+        ok: contractRes.ok,
+        clockStepSec: Number(contractRes.clockStepSec.toFixed(6)),
+      },
+      mungilCompiler: {
+        ok: cachedMungilCheck.ok,
+        trap: cachedMungilCheck.trap,
+        steps: cachedMungilCheck.steps,
+      },
+      quotaStore: {
+        ok: quotaOk,
+        mode: sharedQuotaConfigured ? 'upstash-redis' : 'process-local',
+      },
+      apiAuth,
+      aiProviders: {
+        ok: true,
+        configuredCount: configuredProviders.length,
+        configuredIds: configuredProviders.map((p) => p.id),
+      },
+      memory: {
+        rssMb: Number((mem.rss / (1024 * 1024)).toFixed(1)),
+        heapUsedMb: Number((mem.heapUsed / (1024 * 1024)).toFixed(1)),
+        heapTotalMb: Number((mem.heapTotal / (1024 * 1024)).toFixed(1)),
+      },
+    };
+
+    const ready =
+      !isDraining &&
+      checks.frontendBundle.ok &&
+      checks.canonicalContracts.ok &&
+      checks.mungilCompiler.ok &&
+      checks.quotaStore.ok;
+
+    return { ready, checks };
+  };
+
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       ok: true,
+      ready: !isDraining,
       engine: 'Mungil Engine V7',
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      platform: resolvePlatform(),
+      storageMode: sharedQuotaConfigured ? 'upstash-redis' : 'process-local',
+      uptimeSec: Math.max(0, Math.floor((Date.now() - serverStartedAtMs) / 1000)),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/health/ready', async (_req: Request, res: Response) => {
+    const { ready, checks } = await evaluateReadiness();
+    const payload = {
+      ok: ready,
+      ready,
+      engine: 'Mungil Engine V7' as const,
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      platform: resolvePlatform(),
+      storageMode: sharedQuotaConfigured ? 'upstash-redis' : 'process-local',
+      uptimeSec: Math.max(0, Math.floor((Date.now() - serverStartedAtMs) / 1000)),
+      timestamp: new Date().toISOString(),
+      checks,
+    };
+    if (!ready) {
+      res.status(503).json(payload);
+      return;
+    }
+    res.json(payload);
   });
   app.get('/api/ai/providers', (req: Request, res: Response) => {
     const taskRaw = typeof req.query.task === 'string' ? req.query.task : '';
@@ -1610,9 +1763,28 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 async function startServer(): Promise<void> {
   const app = await createApp();
   const host = process.env.HOST?.trim() || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
-  app.listen(PORT, host, () => {
+  const server = app.listen(PORT, host, () => {
     console.log(`[Mungil Engine] Server listening on http://${host}:${PORT}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const setDraining = app.locals.setDraining as ((draining: boolean) => void) | undefined;
+    setDraining?.(true);
+    console.log(`[Mungil Engine] Received ${signal}, draining connections...`);
+    const forceTimer = setTimeout(() => {
+      process.exit(0);
+    }, 5_000);
+    forceTimer.unref();
+    server.close(() => {
+      clearTimeout(forceTimer);
+      process.exit(0);
+    });
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 if (!process.env.VERCEL) {

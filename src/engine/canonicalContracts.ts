@@ -344,31 +344,50 @@ export function buildUnifiedAssetContract(
 
 export type DeploymentPlatformId = 'vercel' | 'cloud-run' | 'node';
 
+export interface RuntimeReadinessChecks {
+  frontendBundle: { ok: boolean; status: 'ready' | 'dev-middleware' | 'api-only' | 'missing' };
+  canonicalContracts: { ok: boolean; clockStepSec: number };
+  mungilCompiler: { ok: boolean; trap: string; steps: number };
+  quotaStore: { ok: boolean; mode: 'upstash-redis' | 'process-local' };
+  apiAuth: { ok: boolean; mode: 'bearer-configured' | 'fail-closed-unset' | 'dev-open'; tokenConfigured: boolean };
+  aiProviders: { ok: boolean; configuredCount: number; configuredIds: string[] };
+  memory: { rssMb: number; heapUsedMb: number; heapTotalMb: number };
+}
+
 export interface RuntimeHealthContract {
   ok: true;
   ready: boolean;
   engine: 'Mungil Engine V7';
   contractVersion: typeof CANONICAL_CONTRACT_VERSION;
   platform: DeploymentPlatformId;
-  storageMode: 'process-local';
+  storageMode: 'process-local' | 'upstash-redis';
   uptimeSec: number;
   timestamp: string;
+  checks?: RuntimeReadinessChecks;
 }
 
 export function validateRuntimeHealthContract(value: unknown): value is RuntimeHealthContract {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
+  const validChecks =
+    v.checks === undefined ||
+    (typeof v.checks === 'object' &&
+      v.checks !== null &&
+      !Array.isArray(v.checks) &&
+      typeof (v.checks as Record<string, unknown>).canonicalContracts === 'object' &&
+      typeof (v.checks as Record<string, unknown>).mungilCompiler === 'object');
   return (
     v.ok === true &&
     typeof v.ready === 'boolean' &&
     v.engine === 'Mungil Engine V7' &&
     v.contractVersion === CANONICAL_CONTRACT_VERSION &&
     (v.platform === 'vercel' || v.platform === 'cloud-run' || v.platform === 'node') &&
-    v.storageMode === 'process-local' &&
+    (v.storageMode === 'process-local' || v.storageMode === 'upstash-redis') &&
     typeof v.uptimeSec === 'number' &&
     Number.isFinite(v.uptimeSec) &&
     v.uptimeSec >= 0 &&
     typeof v.timestamp === 'string' &&
-    v.timestamp.length >= 10
+    v.timestamp.length >= 10 &&
+    validChecks
   );
 }

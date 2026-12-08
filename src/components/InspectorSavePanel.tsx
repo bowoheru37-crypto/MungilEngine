@@ -838,23 +838,37 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
             </div>
 
             <div className="bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Database className="w-4 h-4 text-cyan-500" />
-                  <span>MPAK7 Pool</span>
+                  <span>MPAK7 & Texture Pool (T{cacheStats.tier})</span>
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => setCacheStats(assetManager.getStats())}
-                  className="min-h-[36px] px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-                >
-                  Verify
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      assetManager.unloadUnused();
+                      setCacheStats(assetManager.getStats());
+                    }}
+                    className="min-h-[36px] px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    Trim
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCacheStats(assetManager.getStats())}
+                    className="min-h-[36px] px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    Verify
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-3">
-                  <div className="text-slate-500 dark:text-slate-400">Entries</div>
-                  <div className="font-mono text-base font-bold text-slate-900 dark:text-white mt-0.5">{cacheStats.totalCount}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Loaded / Lazy</div>
+                  <div className="font-mono text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                    {cacheStats.totalCount} / {cacheStats.lazyRegisteredCount}
+                  </div>
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-3">
                   <div className="text-slate-500 dark:text-slate-400">Cap</div>
@@ -869,8 +883,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                   </div>
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-3">
-                  <div className="text-slate-500 dark:text-slate-400">Pinned</div>
-                  <div className="font-mono text-sm font-bold text-amber-600 dark:text-amber-300 mt-0.5">{cacheStats.pinnedCount}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Tex Pool (Hits)</div>
+                  <div className="font-mono text-sm font-bold text-amber-600 dark:text-amber-300 mt-0.5">
+                    {(cacheStats.texturePoolUsedBytes / 1024).toFixed(0)} KB ({cacheStats.texturePoolHits})
+                  </div>
                 </div>
               </div>
             </div>

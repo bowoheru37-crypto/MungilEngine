@@ -1082,6 +1082,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       anisotropy: 4,
       normalStrength: 2.0,
       seed: 4207,
+      respectTierCap: true,
     });
     const terrainTex = terrainPbr.albedoMap;
     const shadowTex = createContactShadowTexture();

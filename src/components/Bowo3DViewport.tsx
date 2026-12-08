@@ -644,6 +644,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       anisotropy: 4,
       normalStrength: 1.8,
       seed: 184,
+      respectTierCap: eco30Fps,
     });
 
     // Static arena container disposed cleanly on unmount

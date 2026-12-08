@@ -151,6 +151,15 @@ export class UpstashQuotaStore implements Store {
     return (payload as { result: T }).result;
   }
 
+  async ping(): Promise<boolean> {
+    try {
+      const reply = await this.command<string>(['PING']);
+      return String(reply).toUpperCase() === 'PONG';
+    } catch {
+      return false;
+    }
+  }
+
   private async consumeWindow(key: string, windowMs: number, limit: number, prefix: string): Promise<QuotaDecision> {
     const safeKey = hashKey(prefix, key.slice(0, 256));
     const result = await this.command<unknown>([

@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { assetManager } from './assetManager.ts';
 
 export interface NaturePbrTextureBundle {
   albedoMap: THREE.DataTexture;
@@ -21,6 +22,7 @@ export interface ProceduralTextureOptions {
   anisotropy?: number;
   normalStrength?: number;
   seed?: number;
+  respectTierCap?: boolean;
 }
 
 function tileHash2D(ix: number, iz: number, size: number, seed: number): number {
@@ -48,9 +50,10 @@ function tileValueNoise(x: number, y: number, period: number, seed: number): num
 /**
  * Generates seamless tileable grayscale micro-relief height field [0..1] for terrain/stone PBR.
  */
-export function sampleTileableReliefField(size: number, seed = 4207): Float32Array {
+export function sampleTileableReliefField(size: number, seed = 4207, out?: Float32Array): Float32Array {
   const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
-  const field = new Float32Array(safeSize * safeSize);
+  const total = safeSize * safeSize;
+  const field = out && out.length >= total ? out : new Float32Array(total);
   for (let y = 0; y < safeSize; y++) {
     for (let x = 0; x < safeSize; x++) {
       const n1 = tileValueNoise((x / safeSize) * 8, (y / safeSize) * 8, 8, seed);
@@ -65,10 +68,16 @@ export function sampleTileableReliefField(size: number, seed = 4207): Float32Arr
 /**
  * Builds seamless RGBA albedo pixel buffer (SRGB intended) from micro-relief & speckle variation.
  */
-export function buildProceduralNatureAlbedoBytes(size = 128, seed = 4207): Uint8Array {
+export function buildProceduralNatureAlbedoBytes(
+  size = 128,
+  seed = 4207,
+  outBuffer?: Uint8Array,
+  sharedRelief?: Float32Array,
+): Uint8Array {
   const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
-  const relief = sampleTileableReliefField(safeSize, seed);
-  const out = new Uint8Array(safeSize * safeSize * 4);
+  const relief = sharedRelief ?? sampleTileableReliefField(safeSize, seed);
+  const needed = safeSize * safeSize * 4;
+  const out = outBuffer && outBuffer.length >= needed ? outBuffer : new Uint8Array(needed);
   for (let i = 0; i < safeSize * safeSize; i++) {
     const v = relief[i]!;
     const lum = Math.max(150, Math.min(248, Math.round(192 + (v - 0.5) * 78)));
@@ -88,11 +97,14 @@ export function buildProceduralNatureAlbedoBytes(size = 128, seed = 4207): Uint8
 export function buildProceduralTangentNormalBytes(
   size = 128,
   strength = 1.9,
-  seed = 4207
+  seed = 4207,
+  outBuffer?: Uint8Array,
+  sharedRelief?: Float32Array,
 ): Uint8Array {
   const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
-  const relief = sampleTileableReliefField(safeSize, seed);
-  const out = new Uint8Array(safeSize * safeSize * 4);
+  const relief = sharedRelief ?? sampleTileableReliefField(safeSize, seed);
+  const needed = safeSize * safeSize * 4;
+  const out = outBuffer && outBuffer.length >= needed ? outBuffer : new Uint8Array(needed);
   const sample = (x: number, y: number): number => {
     const wx = ((x % safeSize) + safeSize) % safeSize;
     const wy = ((y % safeSize) + safeSize) % safeSize;
@@ -125,10 +137,16 @@ export function buildProceduralTangentNormalBytes(
  * Builds linear roughness map RGBA bytes (peaks smoother, crevices rougher).
  * Intended for THREE.NoColorSpace.
  */
-export function buildProceduralRoughnessBytes(size = 128, seed = 4207): Uint8Array {
+export function buildProceduralRoughnessBytes(
+  size = 128,
+  seed = 4207,
+  outBuffer?: Uint8Array,
+  sharedRelief?: Float32Array,
+): Uint8Array {
   const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
-  const relief = sampleTileableReliefField(safeSize, seed);
-  const out = new Uint8Array(safeSize * safeSize * 4);
+  const relief = sharedRelief ?? sampleTileableReliefField(safeSize, seed);
+  const needed = safeSize * safeSize * 4;
+  const out = outBuffer && outBuffer.length >= needed ? outBuffer : new Uint8Array(needed);
   for (let i = 0; i < safeSize * safeSize; i++) {
     const rough = Math.max(150, Math.min(250, Math.round(236 - relief[i]! * 62)));
     const p = i * 4;
@@ -141,56 +159,73 @@ export function buildProceduralRoughnessBytes(size = 128, seed = 4207): Uint8Arr
 }
 
 /**
- * Allocates calibrated Three.js PBR DataTexture set (albedo SRGB + tangent normal/roughness linear).
+ * Allocates calibrated Three.js PBR DataTexture set using assetManager TexturePool
+ * (albedo SRGB + tangent normal/roughness linear) for Zero-GC reuse across scene mounts.
  */
 export function createGroundNaturePbrTextureSet(
   renderer: THREE.WebGLRenderer,
   options: ProceduralTextureOptions = {}
 ): NaturePbrTextureBundle {
-  const size = Math.max(32, Math.min(256, Math.floor(options.size ?? 128)));
+  const tierPolicy = assetManager.getPolicy();
+  const maxAllowed = options.respectTierCap ? Math.min(256, tierPolicy.maxTextureDimension) : 256;
+  const size = Math.max(32, Math.min(maxAllowed, Math.floor(options.size ?? (options.respectTierCap && tierPolicy.tier === 0 ? 64 : 128))));
   const repeat = Math.max(1, options.repeat ?? 14);
   const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? 1;
-  const anisotropy = Math.max(1, Math.min(options.anisotropy ?? 4, maxAniso));
+  const anisoCeiling = options.respectTierCap ? Math.min(maxAniso, tierPolicy.maxAnisotropy) : maxAniso;
+  const anisotropy = Math.max(1, Math.min(options.anisotropy ?? 4, anisoCeiling));
   const seed = options.seed ?? 4207;
+  const normalStrength = options.normalStrength ?? 2.1;
 
-  const configureTex = (
-    bytes: Uint8Array,
-    colorSpace: THREE.ColorSpace
-  ): THREE.DataTexture => {
-    const tex = new THREE.DataTexture(bytes, size, size, THREE.RGBAFormat);
-    tex.colorSpace = colorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeat, repeat);
-    tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true;
-    tex.anisotropy = anisotropy;
-    tex.needsUpdate = true;
-    return tex;
-  };
+  const sharedRelief = sampleTileableReliefField(size, seed);
+  const exactDimensions = !options.respectTierCap;
 
-  const albedoMap = configureTex(
-    buildProceduralNatureAlbedoBytes(size, seed),
-    THREE.SRGBColorSpace
-  );
-  const normalMap = configureTex(
-    buildProceduralTangentNormalBytes(size, options.normalStrength ?? 2.1, seed),
-    THREE.NoColorSpace
-  );
-  const roughnessMap = configureTex(
-    buildProceduralRoughnessBytes(size, seed),
-    THREE.NoColorSpace
-  );
+  const albedoHandle = assetManager.acquireDataTexture({
+    width: size,
+    height: size,
+    colorSpace: THREE.SRGBColorSpace,
+    kind: 'albedo',
+    repeat,
+    anisotropy,
+    exactDimensions,
+    fillPixels: (buf, w) => {
+      buildProceduralNatureAlbedoBytes(w, seed, buf, sharedRelief);
+    },
+  });
+
+  const normalHandle = assetManager.acquireDataTexture({
+    width: size,
+    height: size,
+    colorSpace: THREE.NoColorSpace,
+    kind: 'normal',
+    repeat,
+    anisotropy,
+    exactDimensions,
+    fillPixels: (buf, w) => {
+      buildProceduralTangentNormalBytes(w, normalStrength, seed, buf, sharedRelief);
+    },
+  });
+
+  const roughnessHandle = assetManager.acquireDataTexture({
+    width: size,
+    height: size,
+    colorSpace: THREE.NoColorSpace,
+    kind: 'roughness',
+    repeat,
+    anisotropy,
+    exactDimensions,
+    fillPixels: (buf, w) => {
+      buildProceduralRoughnessBytes(w, seed, buf, sharedRelief);
+    },
+  });
 
   return {
-    albedoMap,
-    normalMap,
-    roughnessMap,
+    albedoMap: albedoHandle.texture,
+    normalMap: normalHandle.texture,
+    roughnessMap: roughnessHandle.texture,
     dispose: () => {
-      albedoMap.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
+      albedoHandle.release();
+      normalHandle.release();
+      roughnessHandle.release();
     },
   };
 }

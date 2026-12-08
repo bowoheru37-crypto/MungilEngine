@@ -8,7 +8,7 @@
  * and structured `$pc` + `br_table` control-flow dispatch.
  */
 
-import { ASM_SANDBOX_MEM_WORDS } from './bytecode';
+import { ASM_SANDBOX_MEM_WORDS } from './bytecode.ts';
 import {
   ALL_MUNGIL_CAPABILITIES,
   MAX_MUNGIL_IR_STEPS,
@@ -24,7 +24,7 @@ import {
   type MungilIrExecutionResult,
   type TypedIrFunction,
   type TypedIrProgram,
-} from './mungilLang';
+} from './mungilLang.ts';
 
 export const MUNGIL_WAT_SANDBOX_BASE_BYTES = 0;
 export const MUNGIL_WAT_SANDBOX_BYTES = ASM_SANDBOX_MEM_WORDS * 4; // 256 bytes (64 x i32 slots)

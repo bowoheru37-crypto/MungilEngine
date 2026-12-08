@@ -20,7 +20,7 @@ import {
   runRegisterVm,
   type CompiledAssemblyProgram,
   type RegisterVmResult,
-} from './bytecode';
+} from './bytecode.ts';
 
 export const MUNGIL_LANG_VERSION = '0.2.0' as const;
 export const MAX_MUNGIL_SOURCE_CHARS = 65_536;
@@ -3735,6 +3735,27 @@ fn main() -> void {
   emit(out)
 }`,
   },
+  {
+    id: 'sprite_fsm',
+    title: 'Sprite & Movement State FSM',
+    source: `module game.sprite_fsm
+capability emit, roty, mem
+
+const ROLE_CHAR: i32 = 1
+const STATE_ATTACK: i32 = 8
+const FPS: i32 = 12
+
+fn main() -> void {
+  let bob: i32 = from_q8(sinq(16) *q 2.0q)
+  let yaw: i32 = roty(12)
+  mem_store(0, ROLE_CHAR)
+  mem_store(1, STATE_ATTACK)
+  mem_store(2, FPS)
+  mem_store(3, bob)
+  mem_store(4, yaw)
+  emit(STATE_ATTACK)
+}`,
+  },
 ];
 
 export {
@@ -3743,5 +3764,5 @@ export {
   lowerTypedIrToWat,
   type MungilWatCompileResult,
   type MungilWatLowerResult,
-} from './mungilWatBackend';
+} from './mungilWatBackend.ts';
 

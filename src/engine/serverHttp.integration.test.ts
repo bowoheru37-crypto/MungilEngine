@@ -631,6 +631,12 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
       platform?: string;
       contractVersion?: string;
       storageMode?: string;
+      checks?: {
+        canonicalContracts?: { ok?: boolean };
+        mungilCompiler?: { ok?: boolean; trap?: string };
+        quotaStore?: { ok?: boolean; mode?: string };
+        memory?: { rssMb?: number };
+      };
     };
     assert.equal(body.ok, true);
     assert.equal(body.ready, true);
@@ -638,6 +644,11 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
     assert.equal(body.platform, 'cloud-run');
     assert.equal(body.contractVersion, '7.1.0');
     assert.equal(body.storageMode, 'process-local');
+    assert.equal(body.checks?.canonicalContracts?.ok, true);
+    assert.equal(body.checks?.mungilCompiler?.ok, true);
+    assert.equal(body.checks?.mungilCompiler?.trap, 'OK');
+    assert.equal(body.checks?.quotaStore?.ok, true);
+    assert.ok((body.checks?.memory?.rssMb ?? 0) > 0);
 
     if (fs.existsSync(path.join(process.cwd(), 'dist', 'index.html'))) {
       const rootRes = await fetch(`http://127.0.0.1:${port}/`);
@@ -660,5 +671,28 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
       });
     }
   }
+});
+
+test('/api/health/ready returns 503 while draining and reports dependency checks', async () => {
+  const readyBefore = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(readyBefore.status, 200);
+  const beforeJson = await readyBefore.json() as { ready?: boolean; checks?: { mungilCompiler?: { ok?: boolean } } };
+  assert.equal(beforeJson.ready, true);
+  assert.equal(beforeJson.checks?.mungilCompiler?.ok, true);
+
+  const setDraining = app.locals.setDraining as (draining: boolean) => void;
+  setDraining(true);
+  try {
+    const drainingRes = await fetch(`${baseUrl}/api/health/ready`);
+    assert.equal(drainingRes.status, 503);
+    const drainingJson = await drainingRes.json() as { ok?: boolean; ready?: boolean };
+    assert.equal(drainingJson.ok, false);
+    assert.equal(drainingJson.ready, false);
+  } finally {
+    setDraining(false);
+  }
+
+  const readyAfter = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(readyAfter.status, 200);
 });
 

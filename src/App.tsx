@@ -79,8 +79,21 @@ export function App() {
         assetsPrePooledRef.current = true;
         assetManager.ensurePrePooled();
       }
+    } else {
+      assetManager.trimIdleTextures();
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        assetManager.trimIdleTextures(0);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;

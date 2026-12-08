@@ -31,13 +31,22 @@ import {
   type TypedIrProgram,
 } from '../engine/mungilLang';
 import {
+  buildSampleSvgAssetBytes,
+  compileImageToMungilAsset,
+  MUNGIL_IMAGE_ROLES,
+  type MungilCompiledImagePackage,
+  type MungilImageAssetRole,
+} from '../engine/mungilImageCompiler';
+import { liveAssetBridge } from '../engine/liveAssetBridge';
+import type { AssetDeviceTier } from '../engine/assetManager';
+import {
   Binary, Bot, CheckCircle2, Copy, Cpu, Download,
-  FileCode2, FileUp, Play, Search, Terminal,
+  FileCode2, FileUp, Image as ImageIcon, Play, Search, Sparkles, Terminal,
 } from 'lucide-react';
 
 const GuideMcpPanel = React.lazy(() => import('./GuideMcpPanel').then((m) => ({ default: m.GuideMcpPanel })));
 
-type ToolMode = 'binary' | 'wasm' | 'mungil' | 'guide';
+type ToolMode = 'binary' | 'wasm' | 'mungil' | 'image_asset' | 'guide';
 type MungilDialect = 'mg' | 'mgasm';
 type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -121,8 +130,105 @@ export function DeveloperToolsPanel() {
   const [mungilIrRes, setMungilIrRes] = useState<MungilIrExecutionResult | null>(null);
   const [asmCompileRes, setAsmCompileRes] = useState<CompiledAssemblyProgram | null>(null);
   const [mungilDiagText, setMungilDiagText] = useState('');
+  const [imgRole, setImgRole] = useState<MungilImageAssetRole>('character');
+  const [imgIncludeStates, setImgIncludeStates] = useState(true);
+  const [imgFriendlyNpc, setImgFriendlyNpc] = useState(false);
+  const [imgTierOverride, setImgTierOverride] = useState<'auto' | AssetDeviceTier>(0);
+  const [imgSourceBytes, setImgSourceBytes] = useState<Uint8Array | null>(null);
+  const [imgSourceName, setImgSourceName] = useState('');
+  const [imgPreviewUrl, setImgPreviewUrl] = useState('');
+  const [imgCompiledPkg, setImgCompiledPkg] = useState<MungilCompiledImagePackage | null>(null);
+  const imgFileInputRef = useRef<HTMLInputElement>(null);
   const vmScratchRef = useRef<RegisterVmScratchState | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (imgPreviewUrl) URL.revokeObjectURL(imgPreviewUrl);
+    };
+  }, [imgPreviewUrl]);
+
+  const compileImageBytesWithMungil = (
+    rawBytes: Uint8Array,
+    rawName: string,
+    roleOverride = imgRole,
+    includeStates = imgIncludeStates,
+    friendly = imgFriendlyNpc,
+    tierMode = imgTierOverride
+  ) => {
+    setError('');
+    setNotice('');
+    const result = compileImageToMungilAsset(rawBytes, {
+      role: roleOverride,
+      fileName: rawName,
+      includeMovementStates: includeStates,
+      friendlyNpc: friendly,
+      ...(tierMode === 'auto' ? {} : { tier: tierMode }),
+    });
+    if (!result.ok) {
+      setImgCompiledPkg(null);
+      setError(`Image compile failed: ${result.error}`);
+      return;
+    }
+    setImgCompiledPkg(result);
+    setImgSourceBytes(rawBytes);
+    setImgSourceName(rawName);
+    const blob = new Blob([rawBytes.slice().buffer as ArrayBuffer], { type: result.sourceAsset.mime });
+    setImgPreviewUrl(URL.createObjectURL(blob));
+    setNotice(
+      `Compiled ${rawName} (${result.sourceFormat.toUpperCase()}) -> ${result.role} · ${result.movementAnimations.length} states · VM=${result.vmResult.trap}`
+    );
+  };
+
+  const handleImageAssetUpload = async (file?: File) => {
+    if (!file) return;
+    if (file.size === 0 || file.size > MAX_FILE_BYTES) {
+      setError('Image size must be between 1 B and ' + formatBytes(MAX_FILE_BYTES) + '.');
+      return;
+    }
+    try {
+      const nextBytes = new Uint8Array(await file.arrayBuffer());
+      compileImageBytesWithMungil(nextBytes, file.name);
+    } catch {
+      setError('Unable to read image file.');
+    }
+  };
+
+  const generateSampleForRole = (roleTarget = imgRole) => {
+    const sample = buildSampleSvgAssetBytes(roleTarget);
+    compileImageBytesWithMungil(sample.bytes, sample.fileName, roleTarget);
+  };
+
+  const applyCompiledImageToRuntime = async () => {
+    if (!imgCompiledPkg || !imgSourceBytes) return;
+    setError('');
+    setNotice('');
+    try {
+      const file = new File([imgSourceBytes.slice().buffer as ArrayBuffer], imgSourceName || `${imgCompiledPkg.assetId}.${imgCompiledPkg.sourceFormat}`, {
+        type: imgCompiledPkg.sourceAsset.mime,
+      });
+      const res = await liveAssetBridge.importAndBindFile(file, imgCompiledPkg.recommendedSlot);
+      if (!res.ok) {
+        setError(`Live bind failed: ${res.error}`);
+        return;
+      }
+      setNotice(`Applied ${imgCompiledPkg.role} asset to live slot "${res.slotApplied ?? imgCompiledPkg.recommendedSlot}".`);
+    } catch {
+      setError('Failed to bind compiled asset to live runtime.');
+    }
+  };
+
+  const loadCompiledImageScriptIntoMungil = () => {
+    if (!imgCompiledPkg) return;
+    setMungilDialect('mg');
+    setMungilSource(imgCompiledPkg.mungilSource);
+    setMungilCompileRes(imgCompiledPkg.mungilCompile);
+    setMungilVmRes(imgCompiledPkg.vmResult);
+    setMungilIrRes(imgCompiledPkg.irOracleResult);
+    setMungilIrSnapshot(imgCompiledPkg.mungilCompile.ir);
+    setMode('mungil');
+    setNotice(`Loaded generated .mg controller for ${imgCompiledPkg.assetId}.`);
+  };
 
   const visibleBytes = useMemo(() => {
     if (!bytes) return [];
@@ -342,6 +448,10 @@ export function DeveloperToolsPanel() {
               className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'mungil' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
               <Terminal className="w-4 h-4" /> Mungil
             </button>
+            <button type="button" role="tab" aria-selected={mode === 'image_asset'} onClick={() => { setMode('image_asset'); setError(''); setNotice(''); }}
+              className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'image_asset' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
+              <ImageIcon className="w-4 h-4" /> Image &rarr; Asset
+            </button>
             <button type="button" role="tab" aria-selected={mode === 'binary'} onClick={() => { setMode('binary'); setError(''); setNotice(''); }}
               className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'binary' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
               <Binary className="w-4 h-4" /> Binary
@@ -361,6 +471,215 @@ export function DeveloperToolsPanel() {
           <Suspense fallback={<div className="p-6 text-xs text-slate-500">Loading Qolbu AI...</div>}>
             <GuideMcpPanel />
           </Suspense>
+        ) : mode === 'image_asset' ? (
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
+            <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ImageIcon className="h-4 w-4 text-emerald-500" />
+                  <h2 className="text-sm font-bold">MungilLang Image &rarr; Game Asset Compiler</h2>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => generateSampleForRole()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Sample SVG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => imgFileInputRef.current?.click()}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-bold text-slate-950 cursor-pointer hover:bg-amber-400"
+                  >
+                    <FileUp className="h-3.5 w-3.5" /> Upload PNG / WEBP / SVG
+                  </button>
+                  <input
+                    ref={imgFileInputRef}
+                    className="sr-only"
+                    type="file"
+                    accept=".png,.webp,.svg,image/png,image/webp,image/svg+xml"
+                    onChange={(event) => { void handleImageAssetUpload(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-slate-600 dark:text-slate-400">Target Asset Role</span>
+                  <select
+                    aria-label="Target Asset Role"
+                    value={imgRole}
+                    onChange={(event) => {
+                      const nextRole = event.target.value as MungilImageAssetRole;
+                      setImgRole(nextRole);
+                      if (imgSourceBytes && imgSourceName) {
+                        compileImageBytesWithMungil(imgSourceBytes, imgSourceName, nextRole);
+                      }
+                    }}
+                    className="min-h-[38px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] px-2.5 text-xs"
+                  >
+                    {MUNGIL_IMAGE_ROLES.map((r) => (
+                      <option key={r} value={r}>{r.toUpperCase()}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-slate-600 dark:text-slate-400">Device Tier Cap</span>
+                  <select
+                    aria-label="Device Tier Cap"
+                    value={String(imgTierOverride)}
+                    onChange={(event) => {
+                      const v = event.target.value === 'auto' ? 'auto' : (Number(event.target.value) as AssetDeviceTier);
+                      setImgTierOverride(v);
+                      if (imgSourceBytes && imgSourceName) {
+                        compileImageBytesWithMungil(imgSourceBytes, imgSourceName, imgRole, imgIncludeStates, imgFriendlyNpc, v);
+                      }
+                    }}
+                    className="min-h-[38px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] px-2.5 text-xs"
+                  >
+                    <option value="0">Tier 0 (256px / 8MB Pool)</option>
+                    <option value="1">Tier 1 (512px)</option>
+                    <option value="2">Tier 2 (1024px)</option>
+                    <option value="auto">Auto Detect</option>
+                  </select>
+                </label>
+
+                <div className="flex flex-col justify-end gap-1.5 text-xs">
+                  <label className="inline-flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={imgIncludeStates}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setImgIncludeStates(checked);
+                        if (imgSourceBytes && imgSourceName) {
+                          compileImageBytesWithMungil(imgSourceBytes, imgSourceName, imgRole, checked, imgFriendlyNpc);
+                        }
+                      }}
+                      className="h-4 w-4 accent-emerald-500"
+                    />
+                    <span>Movement States</span>
+                  </label>
+                  {imgRole === 'npc' && (
+                    <label className="inline-flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={imgFriendlyNpc}
+                        onChange={(event) => {
+                          const friendly = event.target.checked;
+                          setImgFriendlyNpc(friendly);
+                          if (imgSourceBytes && imgSourceName) {
+                            compileImageBytesWithMungil(imgSourceBytes, imgSourceName, imgRole, imgIncludeStates, friendly);
+                          }
+                        }}
+                        className="h-4 w-4 accent-cyan-500"
+                      />
+                      <span>Friendly Companion</span>
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              {imgCompiledPkg ? (
+                <div className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090d16] p-3">
+                  <div className="flex flex-wrap items-center gap-4">
+                    {imgPreviewUrl && (
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-300 dark:border-slate-700 bg-[#070b12]">
+                        <img src={imgPreviewUrl} alt={imgCompiledPkg.assetId} className="max-h-full max-w-full object-contain" />
+                      </div>
+                    )}
+                    <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3">
+                      <div><dt className="text-[10px] text-slate-500">FORMAT / TIER</dt><dd className="font-mono font-semibold">{imgCompiledPkg.sourceFormat.toUpperCase()} · T{imgCompiledPkg.tier}</dd></div>
+                      <div><dt className="text-[10px] text-slate-500">TARGET SIZE</dt><dd className="font-mono font-semibold">{imgCompiledPkg.targetDimensions.width}x{imgCompiledPkg.targetDimensions.height}</dd></div>
+                      <div><dt className="text-[10px] text-slate-500">SLICE GRID</dt><dd className="font-mono font-semibold">{imgCompiledPkg.sliceGrid.columns}x{imgCompiledPkg.sliceGrid.rows} ({imgCompiledPkg.sliceGrid.frameWidth}px)</dd></div>
+                      <div><dt className="text-[10px] text-slate-500">LIVE SLOT</dt><dd className="font-mono font-semibold text-cyan-600 dark:text-cyan-300">{imgCompiledPkg.recommendedSlot}</dd></div>
+                      <div><dt className="text-[10px] text-slate-500">MOBILE BUDGET</dt><dd className="font-mono font-semibold text-emerald-600 dark:text-emerald-300">{imgCompiledPkg.unifiedContract.passesMobileBudget ? 'PASS' : 'OVER'}</dd></div>
+                      <div><dt className="text-[10px] text-slate-500">VM STATUS</dt><dd className="font-mono font-semibold">{imgCompiledPkg.vmResult.trap} ({imgCompiledPkg.vmResult.steps}s)</dd></div>
+                    </dl>
+                  </div>
+
+                  {imgCompiledPkg.movementAnimations.length > 0 && (
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                        Compiled Movement State Clips ({imgCompiledPkg.movementAnimations.length})
+                      </div>
+                      <div className="grid max-h-48 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                        {imgCompiledPkg.movementAnimations.map((clip) => (
+                          <div key={clip.state} className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] px-2.5 py-1.5 text-[11px]">
+                            <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{clip.state}</span>
+                            <span className="font-mono text-slate-500">{clip.frameCount}f · {clip.fps}fps · {clip.loop ? 'loop' : `${clip.durationSec}s`}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => { void applyCompiledImageToRuntime(); }}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white cursor-pointer hover:bg-emerald-500"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Apply to Live Slot
+                    </button>
+                    <button
+                      type="button"
+                      onClick={loadCompiledImageScriptIntoMungil}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <Terminal className="h-3.5 w-3.5 text-emerald-500" /> Open in Mungil
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadText(`${imgCompiledPkg.assetId}_${imgCompiledPkg.role}.mg`, imgCompiledPkg.mungilSource)}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" /> .mg
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadText(`${imgCompiledPkg.assetId}_${imgCompiledPkg.role}.mungil.json`, JSON.stringify({
+                        schemaVersion: imgCompiledPkg.schemaVersion,
+                        role: imgCompiledPkg.role,
+                        recommendedSlot: imgCompiledPkg.recommendedSlot,
+                        targetDimensions: imgCompiledPkg.targetDimensions,
+                        sliceGrid: imgCompiledPkg.sliceGrid,
+                        atlas: imgCompiledPkg.atlas,
+                        runtimeHints: imgCompiledPkg.runtimeHints,
+                        movementAnimations: imgCompiledPkg.movementAnimations,
+                        unifiedContract: imgCompiledPkg.unifiedContract,
+                        packageChecksum: imgCompiledPkg.packageChecksum,
+                      }, null, 2), 'application/json')}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Spec JSON
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex min-h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center">
+                  <ImageIcon className="h-8 w-8 text-slate-400" />
+                  <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Upload PNG, WEBP, or SVG — or click Sample SVG to compile via MungilLang.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <aside className="flex flex-col gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Generated Mungil (.mg)</h3>
+                <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-300">
+                  {imgCompiledPkg ? `${imgCompiledPkg.mungilCompile.assembly?.instructions.length ?? 0}w MBIN2` : 'READY'}
+                </span>
+              </div>
+              <pre className="min-h-[320px] flex-1 overflow-auto rounded-xl bg-[#070b12] p-3 font-mono text-[11px] leading-5 text-slate-200">
+                {imgCompiledPkg?.mungilSource ?? '// Compiled MungilLang (.mg) asset & movement state controller will appear here.'}
+              </pre>
+            </aside>
+          </div>
         ) : mode === 'binary' ? (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
             <div className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725]">
