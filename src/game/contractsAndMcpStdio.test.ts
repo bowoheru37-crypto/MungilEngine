@@ -422,3 +422,12 @@ test('issue #113 canonical v1 schema and golden fixture cover every requested do
   assert.equal(invalid.reason, 'DUPLICATE_ENTITY_ID');
   assert.equal(invalid.scene.entities[0].entityId, invalid.scene.entities[1].entityId);
 });
+
+test('canonical GameSpec reuses explicit Genre and Camera definitions', async () => {
+  const schema = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/engine-contracts.schema.json', import.meta.url), 'utf8')) as { $defs: Record<string, any> };
+  assert.ok(schema.$defs.genre);
+  assert.ok(schema.$defs.camera);
+  assert.ok(schema.$defs.cameraPerspective);
+  assert.deepEqual(schema.$defs.gameSpec.properties.genre, { $ref: '#/$defs/genre' });
+  assert.deepEqual(schema.$defs.gameSpec.properties.camera, { $ref: '#/$defs/camera' });
+});
