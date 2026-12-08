@@ -1,6 +1,7 @@
 import { getStyleSpec } from './artStyles';
 import { assetManager } from './assetManager';
 import { createAdaptiveGamePlan, type AdaptiveGamePlan } from './adaptiveGamePipeline';
+import { compileGameProductionRequest } from './gameProductionCompiler.ts';
 import { computeChecksum, MungilEngineApi } from './bytecode';
 import { MAX_DRAW_CALLS_ECO, MAX_HEAP_MB_HARD_CAP } from './engineCore';
 import { generateCompleteGameBlueprint, generateStateMachineSpec } from './generators';
@@ -190,6 +191,13 @@ export function runMultiAgentGamePipeline(input: {
       : blueprint.generationContext,
     adaptiveGamePlan,
   };
+  const productionCompile = compileGameProductionRequest({
+    prompt: cleanPrompt,
+    seed: input.seed,
+    variationSalt: input.variationSalt,
+    platform: adaptiveGamePlan.decisions.platform,
+    adaptiveGamePlan,
+  });
   const gddAdjustments: string[] = [];
   if (blueprint.levelQuests.length < 3) {
     gddAdjustments.push('Expanded quests to 3 chapters');
@@ -329,6 +337,7 @@ export function runMultiAgentGamePipeline(input: {
     layerAssignments,
     feedbackLoops,
     gameSpecV2: blueprint.gameSpecV2,
+    productionCompile,
     fusedEngines: blueprint.fusedEngines,
   };
 }
