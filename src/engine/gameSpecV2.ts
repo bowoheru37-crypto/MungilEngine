@@ -317,9 +317,10 @@ export function parsePromptToGameSpecV2(
       ? clauses[0]
       : originalPrompt.trim().slice(0, 42) || null;
 
+  const mentionsIos = /\bios\b|\biphone\b|\bipad\b/i.test(lower);
   const requestedPlatforms = [
-    ...( /\bandroid\b|\bmobile\b|\bphone\b/i.test(lower) ? ['android'] : []),
-    ...( /\bios\b|\biphone\b|\bipad\b/i.test(lower) ? ['ios'] : []),
+    ...( /\bandroid\b/i.test(lower) || (!mentionsIos && /\bmobile\b|\bphone\b/i.test(lower)) ? ['android'] : []),
+    ...(mentionsIos ? ['ios'] : []),
     ...( /\bweb\b|\bbrowser\b|\bpwa\b/i.test(lower) ? ['web'] : []),
     ...( /\bdesktop\b|\bwindows\b|\blinux\b|\bmacos\b/i.test(lower) ? ['desktop'] : []),
     ...( /\bconsole\b|\bplaystation\b|\bxbox\b|\bswitch\b/i.test(lower) ? ['console'] : []),
