@@ -10,7 +10,7 @@ MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and run
 
 **Status release: HOLD — versi 7.1.0 belum disetujui untuk produksi.** Audit dependency menemukan `vite-plugin-pwa@2.0.0` → `workbox-build@7.4.1` dengan `glob@11.1.0` dan rentang `minimatch` terdampak advisory; `bun.lock` juga tidak sinkron dengan `package.json`, sementara CI saat ini melakukan instalasi npm tanpa lockfile dan menonaktifkan npm audit. Perbaikan kompatibel upstream dan lockfile reproducible masih diperlukan. Issue #110 juga masih mencatat bypass autentikasi browser melalui Origin/Referer serta belum adanya distributed quota/spend control. PR #164 masih menunggu validasi kontrak autentikasi Base44 dan otorisasi per-user/per-project. Pengujian kredensial provider nyata, production smoke test, dan soak/performance pada perangkat fisik kelas rendah belum tersedia. Hasil CodeQL nol dan custom scan bersih tidak berarti semua risiko dependency atau deployment telah dihilangkan.
 
-**Snapshot main terverifikasi pada audit lanjutan:** `78797f49432d6961406d1f8c4141fcd6bf3905b9` (8 Desember 2026, sebelum perubahan batch audit ini). Status PR/issue dan bukti CI terbaru dicatat di [Master product and engineering roadmap](docs/MASTER_PRODUCT_ROADMAP.md). Daftar branch yang aman dipangkas dan branch yang harus dipertahankan dicatat di [Repository maintenance](docs/REPOSITORY_MAINTENANCE.md).
+**Snapshot historis main (audit sebelumnya):** `78797f49432d6961406d1f8c4141fcd6bf3905b9`; snapshot tersebut telah digantikan oleh audit 8 Desember 2026 di bawah. Status PR/issue dan bukti CI terbaru dicatat di [Master product and engineering roadmap](docs/MASTER_PRODUCT_ROADMAP.md). Daftar branch yang aman dipangkas dan branch yang harus dipertahankan dicatat di [Repository maintenance](docs/REPOSITORY_MAINTENANCE.md).
 
 ## Qolbu AI Academy
 
@@ -97,10 +97,23 @@ Android and portable-core build instructions are in [Development and quality](do
 - Absolute zero-crash, zero-OOM or zero-vulnerability claims are not made.
 
 
-**Execution update — 8 December 2026:** PR #201 has merged to `main` as `d2889d25f0bd9cf96e12c082ac74abd0890866db`. PR #202 remains open while the corrected ISO-9660 regression fixture runs exact-head CI; PR #203 tracks this roadmap/README update; PR #164 remains draft. The LM Studio SDK dependency still resolves affected Zod 3.25.76, and production backend identity/tenant controls are not accepted. Release remains on hold. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md) for the current checklist and evidence.
+**Execution update (superseded):** The earlier PR #201/#202 inventory below records a prior checkpoint and is not the current PR disposition. See the live audit block at the end of this README.
 
 
 **Vercel security update — 8 December 2026:** Both linked projects now have Firewall enabled, Bot Protection challenge, and an aggregate 300 requests/minute/IP edge guard for `/api` and `/v1`. Both production deployments target the same `main` commit; environment secrets remain unverified and were not decrypted. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md). Release remains on hold pending production identity, Redis and live API acceptance.
 
 
 **Latest merge — 8 December 2026:** PR #202 (bounded read-only ISO-9660 inspector) merged as `17accfb534084e4babc9d89b274514caeecb43e1` after Web Node 22/24, Android JVM/GLES3, CodeQL, Dependency Review and Cloud Run checks passed. Current main's Vercel production deployment is blocked by both linked projects' daily deployment quota; production still points to `d2889d25f0bd9cf96e12c082ac74abd0890866db`. Release remains on hold. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md).
+
+
+## Live repository status — 8 December 2026 (Asia/Jakarta)
+
+**Verified main baseline:** `e7eb9caca390daf73edcc071f414da3e2227f3f2` (after PR #204 and #206; PR #201 and #202 are also merged).
+
+**Merged in the current continuation:** PR #201 (shared cross-platform conformance fixture), #202 (bounded read-only ISO-9660 inspector), #204 (Node.js 26 CI/runtime compatibility), and #206 (Canvas2D sprite, camera, animation and tilemap path). PR #203 remains the documentation reconciliation under review; it is not yet merged.
+
+**Open pull requests at this audit:** #164 (draft Base44 gateway), #203 (README/master roadmap refresh), #205 (adaptive game production and asset acquisition planning), #207 (compiler/MBIN2 conformance), #210 (Typed IR verifier hardening), #211 (autonomous game production compiler and asset graph), and #213 (live repository status documentation). These branches have separate scopes and must be reviewed against current main and exact-head CI before merge.
+
+**Active engineering issues:** #106, #110, #113, #114, #121, #134 and #183. Security identity/tenant authorization, distributed quota and provider spend controls, reproducible dependency installation/advisory remediation, full canonical-contract parity, and compiler/VM differential acceptance remain release gates.
+
+**Release disposition: HOLD.** Green source CI or a ready preview does not establish production readiness. Production identity, live API/provider smoke tests, distributed controls, dependency remediation and physical low-end device profiling remain unverified or incomplete. Main branch protection was not changed.
