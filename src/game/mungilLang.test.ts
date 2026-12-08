@@ -161,7 +161,7 @@ test('compileAndRunMungilSource achieves bit-for-bit parity between Typed IR ora
 
   assert.equal(runRes.vm.halted, true);
   assert.equal(runRes.vm.verified, true);
-  assert.equal(runRes.vm.trap, 'OK');
+  assert.equal(runRes.vm.trap, 'OK', JSON.stringify({ trap: runRes.vm.trap, verified: runRes.vm.verified, log: runRes.vm.log, steps: runRes.vm.steps }));
   assert.deepEqual(decodedVm, runRes.vm);
 
   // Differential equivalence between Typed IR oracle and Register VM
