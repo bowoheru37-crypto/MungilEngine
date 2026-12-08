@@ -127,7 +127,7 @@ test('adaptive planner decisions and canonical asset requests compile into one r
   assert.equal(result.request.constraints.platforms[0], 'web');
   assert.equal(result.request.constraints.dimensions[0], '2D');
   assert.equal(result.request.constraints.targetFps, adaptiveGamePlan.decisions.targetFps);
-  assert.equal(result.gameSpec.meta.technicalProfile.primaryTarget, 'modern mobile and desktop browsers');
+  assert.equal(result.gameSpec.technicalReality.primaryTarget, 'modern mobile and desktop browsers');
   assert.ok(result.promptTasks.some((task) => task.kind === 'gameplay'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'sprite' && task.target === '2d_hero'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'audio' && task.target === 'audio_bgm'));
