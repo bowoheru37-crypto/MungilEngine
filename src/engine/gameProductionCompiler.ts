@@ -66,6 +66,7 @@ export interface ProductionPromptTask {
   prompt: string;
   negativePrompt: string;
   dependsOn: string[];
+  outputNodeId?: string;
   requiredForVerticalSlice: boolean;
   status: 'planned';
 }
@@ -179,32 +180,32 @@ function buildPromptTasks(
       id: taskId, kind: mapped.taskKind, target: mapped.slot ?? (isPromotional ? 'promotional_art' : mapped.assetClass),
       prompt: asset.positivePrompt + ' Export: ' + asset.exportTarget,
       negativePrompt: [asset.negativePrompt, director.visual.negativePrompt].filter(Boolean).join('; '),
-      dependsOn: [], requiredForVerticalSlice: !isPromotional && /player|hero|character|environment|background|terrain/i.test(asset.name + ' ' + asset.purpose),
+      dependsOn: [], outputNodeId: id, requiredForVerticalSlice: !isPromotional && /player|hero|character|environment|background|terrain/i.test(asset.name + ' ' + asset.purpose),
       status: 'planned',
     });
   });
 
-  const addAudioTask = (name: string, kind: 'audio' | 'voice', promptText: string, index: number) => {
+  const addAudioTask = (name: string, kind: 'audio' | 'voice', promptText: string, index: number, slot?: LiveGameplaySlotId) => {
     if (tasks.length >= GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks) return;
     const id = stableId('asset', name, index);
     const taskId = stableId('task', name, index);
     nodes.push({
       id, kind: 'asset', label: name, status: 'planned', assetClass: 'audio',
-      targetSlot: kind === 'audio' ? 'audio_bgm' : undefined,
+      targetSlot: slot,
       sourcePrompt: promptText, sourceType: 'prompt_director',
     });
     tasks.push({
       id: taskId, kind, target: kind === 'audio' ? 'audio_bgm' : 'voice',
       prompt: promptText, negativePrompt: 'No copyrighted melodies, unlicensed samples, or imitation of a living artist.',
-      dependsOn: [], requiredForVerticalSlice: name === 'Gameplay BGM' || name === 'Essential SFX',
+      dependsOn: [], outputNodeId: id, requiredForVerticalSlice: name === 'Gameplay BGM' || name === 'Essential SFX',
       status: 'planned',
     });
   };
-  addAudioTask('Gameplay BGM', 'audio', director.audio.musicPrompt, 0);
+  addAudioTask('Gameplay BGM', 'audio', director.audio.musicPrompt, 0, 'audio_bgm');
   addAudioTask('Environment ambience', 'audio', director.audio.ambiencePrompt, 1);
   addAudioTask('Character voice', 'voice', director.audio.voiceDirection, 2);
   director.audio.soundEffects.forEach((effect, index) => {
-    addAudioTask('SFX ' + effect.event, 'audio', effect.prompt, index + 3);
+    addAudioTask('SFX ' + effect.event, 'audio', effect.prompt, index + 3, 'audio_sfx');
   });
 
   director.visual.animationPrompts.forEach((animation, index) => {
@@ -224,6 +225,25 @@ function buildPromptTasks(
     const id = stableId('scene', scene.name, index);
     sceneNodes.push({ id, kind: 'scene', label: scene.name, status: 'planned', sourcePrompt: scene.visualPrompt, sourceType: 'prompt_director' });
   });
+  // Add only explainable relationships: scene-name tokens must overlap asset name/purpose tokens.
+  const meaningful = (value: string) => new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length >= 4));
+  for (const scene of director.scenes) {
+    const sceneId = stableId('scene', scene.name, director.scenes.indexOf(scene));
+    const sceneTokens = meaningful(scene.name + ' ' + scene.visualPrompt);
+    for (const node of nodes) {
+      if (node.kind !== 'asset') continue;
+      const assetTokens = meaningful(node.label + ' ' + (node.sourcePrompt ?? ''));
+      if ([...assetTokens].some((token) => sceneTokens.has(token))) {
+        edges.push({ from: sceneId, to: node.id, kind: 'requires' });
+      }
+    }
+  }
+  const characterNode = nodes.find((node) => node.kind === 'asset' && (node.targetSlot === '2d_hero' || node.targetSlot === '3d_humanoid'));
+  if (characterNode) {
+    for (const animation of nodes.filter((node) => node.kind === 'animation')) {
+      edges.push({ from: animation.id, to: characterNode.id, kind: 'requires' });
+    }
+  }
   return { tasks, nodes, edges, sceneNodes };
 }
 
