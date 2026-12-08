@@ -78,6 +78,8 @@ import {
 
 const rawPort = Number(process.env.PORT || 3000);
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
+let runtimeInitialized = false;
+let isDraining = false;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
 interface GenerationJobRecord {
@@ -379,9 +381,38 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
 
   app.get('/api/health', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
     res.json({
       ok: true,
       engine: 'Mungil Engine V7',
+      timestamp: new Date().toISOString(),
+    });
+  });
+  app.get('/api/health/ready', (_req: Request, res: Response) => {
+    let providerRegistryReady = false;
+    try {
+      providerRegistryReady = Array.isArray(getAiProviderRegistry());
+    } catch {
+      providerRegistryReady = false;
+    }
+    const checks = {
+      runtimeInitialized,
+      providerRegistry: providerRegistryReady,
+      acceptingRequests: !isDraining,
+    };
+    const ready = Object.values(checks).every(Boolean);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.status(ready ? 200 : 503).json({
+      ok: ready,
+      ready,
+      engine: 'Mungil Engine V7',
+      platform: process.env.K_SERVICE ? 'cloud-run' : process.env.VERCEL ? 'vercel' : 'local',
+      contractVersion: '7.1.0',
+      storageMode: 'process-local',
+      checks,
+      optionalExternalProviders: 'not-probed',
       timestamp: new Date().toISOString(),
     });
   });
@@ -1610,9 +1641,34 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 async function startServer(): Promise<void> {
   const app = await createApp();
   const host = process.env.HOST?.trim() || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
-  app.listen(PORT, host, () => {
+  const server = app.listen(PORT, host, () => {
+    runtimeInitialized = true;
     console.log(`[Mungil Engine] Server listening on http://${host}:${PORT}`);
   });
+
+  let shutdownStarted = false;
+  const shutdown = (signal: 'SIGTERM' | 'SIGINT') => {
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+    isDraining = true;
+    console.log(`[Mungil Engine] ${signal} received; readiness disabled and HTTP drain started.`);
+    const forceCloseTimer = setTimeout(() => {
+      server.closeAllConnections();
+    }, 9_000);
+    forceCloseTimer.unref();
+    server.close((error) => {
+      clearTimeout(forceCloseTimer);
+      if (error) {
+        console.error('[Mungil Engine] HTTP drain failed:', error);
+        process.exitCode = 1;
+      } else {
+        console.log('[Mungil Engine] HTTP drain completed.');
+      }
+    });
+  };
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 if (!process.env.VERCEL) {
