@@ -48,15 +48,17 @@ export function encodeCompactProgramMGC1(instructions: Uint32Array): Uint8Array 
   if (!(instructions instanceof Uint32Array)) {
     throw new TypeError('MGC1 instructions must be a Uint32Array.');
   }
-  const verification = verifyAssemblyBytecode(instructions);
-  if (!verification.valid) {
-    throw new RangeError(`MGC1 refuses unverified instructions: ${verification.errors.join('; ')}`);
+  if (instructions.length > ASM_MAX_PROGRAM_WORDS) {
+    throw new RangeError(`MGC1 program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction limit.`);
   }
+  // Report the container's explicit terminal invariant before the verifier's
+  // equivalent diagnostic so callers receive a stable, format-specific error.
   if (((instructions[instructions.length - 1] ?? 0) >>> 24) !== AsmOpcodes.HALT) {
     throw new RangeError('MGC1 requires HALT as the final instruction.');
   }
-  if (instructions.length > ASM_MAX_PROGRAM_WORDS) {
-    throw new RangeError(`MGC1 program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction limit.`);
+  const verification = verifyAssemblyBytecode(instructions);
+  if (!verification.valid) {
+    throw new RangeError(`MGC1 refuses unverified instructions: ${verification.errors.join('; ')}`);
   }
 
   const payload = new Uint8Array(instructions.length * 3);
