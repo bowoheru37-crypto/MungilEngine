@@ -856,7 +856,7 @@ test('seeded Typed IR verifier mutation fuzzing rejects malformed IR determinist
         (main as unknown as { instrs: unknown }).instrs = next(2) ? null : [null];
         break;
       case 'instructionOpcode':
-        if (main.instrs.length === 0) main.instrs.push({ op: 'ret', span: { line: 1, col: 1, offset: 0 } });
+        if (main.instrs.length === 0) main.instrs.push({ op: 'ret', value: null, span: { line: 1, col: 1, offset: 0 } });
         (main.instrs[0] as unknown as { op: unknown }).op = '__unknown_opcode__';
         break;
       case 'instructionDestination': {
@@ -866,7 +866,7 @@ test('seeded Typed IR verifier mutation fuzzing rejects malformed IR determinist
         break;
       }
       case 'branchTarget':
-        main.instrs.push({ op: 'jz', cond: Number.MAX_SAFE_INTEGER, target: '__missing_label__', span: { line: 1, col: 1, offset: 0 } });
+        main.instrs.push({ op: 'jz', cond: Number.MAX_SAFE_INTEGER, target: '__missing_label__' });
         break;
       case 'constPool':
         (ir as unknown as { consts: unknown }).consts = null;
