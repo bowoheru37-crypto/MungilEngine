@@ -52,6 +52,9 @@ export function encodeCompactProgramMGC1(instructions: Uint32Array): Uint8Array 
   if (!verification.valid) {
     throw new RangeError(`MGC1 refuses unverified instructions: ${verification.errors.join('; ')}`);
   }
+  if (((instructions[instructions.length - 1] ?? 0) >>> 24) !== AsmOpcodes.HALT) {
+    throw new RangeError('MGC1 requires HALT as the final instruction.');
+  }
   if (instructions.length > ASM_MAX_PROGRAM_WORDS) {
     throw new RangeError(`MGC1 program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction limit.`);
   }
@@ -221,6 +224,9 @@ export function decodeCompactProgramMGC1(bytes: Uint8Array): Mgc1DecodeResult {
   if (cursor !== checksumOffset) return failure('MGC1_TRAILING_PAYLOAD');
   const verification = verifyAssemblyBytecode(instructions);
   if (!verification.valid) return failure(`MGC1_BYTECODE_REJECTED: ${verification.errors.join('; ')}`);
+  if (((instructions[instructions.length - 1] ?? 0) >>> 24) !== AsmOpcodes.HALT) {
+    return failure('MGC1_TERMINAL_HALT_REQUIRED');
+  }
   return { ok: true, instructions, reason: 'Verified MGC1' };
 }
 
