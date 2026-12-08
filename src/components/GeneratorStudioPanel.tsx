@@ -197,17 +197,16 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   );
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const [lockAdaptiveSettings, setLockAdaptiveSettings] = useState(false);
   const conceptAnalysis = useMemo(() => analyzeConceptPrompt(prompt), [prompt]);
   const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
   const adaptiveGamePlan = useMemo(() => createAdaptiveGamePlan(prompt, {
-    preferredDimension: context.DimensionMode,
-    preferredCamera: context.CameraPerspective,
-    preferredArtStyle: context.ArtStyle,
+    ...(lockAdaptiveSettings ? { preferredDimension: context.DimensionMode, preferredCamera: context.CameraPerspective, preferredArtStyle: context.ArtStyle } : {}),
     platform: 'android',
     targetFps: 30,
     offlineRequired: true,
     scope: 'vertical_slice',
-  }), [prompt, context.DimensionMode, context.CameraPerspective, context.ArtStyle]);
+  }), [prompt, context.DimensionMode, context.CameraPerspective, context.ArtStyle, lockAdaptiveSettings]);
   const adaptivePlanErrors = useMemo(() => validateAdaptiveGamePlan(adaptiveGamePlan), [adaptiveGamePlan]);
   const diversification = useMemo(
     () =>
@@ -1621,7 +1620,12 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           <div className="rounded-xl bg-[#080c14] border border-emerald-900/60 p-3 space-y-2" data-testid="adaptive-game-plan">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[11px] uppercase tracking-wider text-emerald-300">Adaptive Game Plan</div>
-              <div className="text-[10px] font-mono text-slate-400">{adaptiveGamePlan.decisions.gameplayMode} · {adaptiveGamePlan.decisions.dimension} · {adaptiveGamePlan.decisions.camera.preset}</div>
+              <div className="flex items-center gap-2">
+                <div className="text-[10px] font-mono text-slate-400">{adaptiveGamePlan.decisions.gameplayMode} · {adaptiveGamePlan.decisions.dimension} · {adaptiveGamePlan.decisions.camera.preset}</div>
+                <button type="button" onClick={() => setLockAdaptiveSettings(value => !value)} className="min-h-[30px] rounded-md border border-emerald-800 px-2 text-[10px] text-emerald-200">
+                  {lockAdaptiveSettings ? 'Use prompt adaptation' : 'Lock Studio settings'}
+                </button>
+              </div>
             </div>
             <p className="text-xs text-slate-300">{adaptiveGamePlan.decisions.gameplayReason} · {adaptiveGamePlan.decisions.dimensionReason}</p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-300">
