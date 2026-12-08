@@ -4,7 +4,7 @@ import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
 import { selectFusedEngineStack } from './engineFusion.ts';
-import { parsePromptToGameSpecV2 } from './gameSpecV2.ts';
+import { parsePromptToGameSpecV2, type GameSpecGenerationOptions } from './gameSpecV2.ts';
 import { renderPixelSpriteFromPrompt, type RenderedPixelSprite } from './pixelSpriteEngine.ts';
 import type {
   ArtStyle,
@@ -500,7 +500,8 @@ export function generateCompleteGameBlueprint(
   prompt: string,
   preferredRepoId?: string,
   context?: Partial<GenerationContext>,
-  variationSalt?: number
+  variationSalt?: number,
+  gameSpecOptions?: GameSpecGenerationOptions
 ): GameBlueprint {
   const salt = variationSalt !== undefined ? (variationSalt >>> 0) : allocateVariationSalt();
   const multiPass = constructMultiPassContext({
@@ -514,7 +515,7 @@ export function generateCompleteGameBlueprint(
   const mergedContext = multiPass.context;
   const diversification = multiPass.diversification;
 
-  const { spec: specV2, protocol } = parsePromptToGameSpecV2(prompt, seed, salt);
+  const { spec: specV2, protocol } = parsePromptToGameSpecV2(prompt, seed, salt, gameSpecOptions);
   const lower = prompt.toLowerCase();
   const inferredGenre = /rpg|quest|dungeon|petualang/.test(lower)
     ? 'action_rpg'
