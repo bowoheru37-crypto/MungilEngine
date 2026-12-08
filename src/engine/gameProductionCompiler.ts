@@ -146,8 +146,7 @@ function mapAsset(asset: PromptDirectorAssetPrompt, dimension: string): {
 
 function buildPromptTasks(
   prompt: string,
-  director: PromptDirectorPackage | undefined,
-  verticalSlice: boolean
+  director: PromptDirectorPackage | undefined
 ): { tasks: ProductionPromptTask[]; nodes: ProductionGraphNode[]; edges: ProductionGraphEdge[]; sceneNodes: ProductionGraphNode[] } {
   const tasks: ProductionPromptTask[] = [];
   const nodes: ProductionGraphNode[] = [];
@@ -325,7 +324,7 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
     },
   };
 
-  const production = buildPromptTasks(input.prompt, input.promptDirector, true);
+  const production = buildPromptTasks(input.prompt, input.promptDirector);
   const graph: ExecutableAssetGraph = {
     schemaVersion: '1.0',
     graphId: stableId('graph', requestId),
@@ -336,7 +335,7 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
   if (production.tasks.length === 0) diagnostics.push('NO_PRODUCTION_TASKS');
   const status = diagnostics.some((item) => item.startsWith('UNSUPPORTED_PLATFORM') || item.startsWith('PROMPT_CONFLICT'))
     ? 'blocked'
-    : production.nodes.some((node) => node.kind === 'asset') || production.tasks.length > 0
+    : production.nodes.some((node) => node.kind === 'asset')
       ? 'assets_pending'
       : 'design_ready';
 
