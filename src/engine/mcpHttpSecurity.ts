@@ -105,7 +105,7 @@ export function validateMcpAcceptHeader(acceptHeader: string | undefined): boole
       if (!tokenPattern.test(name) || !value) return false;
       if (name === 'q') {
         // RFC quality values have at most three decimal places.
-        if (hasQuality || !/^(?:0(?:\.\\d{0,3})?|1(?:\.0{0,3})?)$/.test(value)) return false;
+        if (hasQuality || !/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(value)) return false;
         quality = Number(value);
         hasQuality = true;
       }
