@@ -40,6 +40,8 @@ export {
   type CommandSceneEntity,
   type CommandSceneMode,
   type CommandSpriteSheet,
+  type CommandSpriteAnimation,
+  resolveSpriteAnimationFrame,
   type RenderCommandScene,
 } from '../runtime/canvas2dAdapter';
 export {
