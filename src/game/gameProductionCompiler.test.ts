@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileGameProductionRequest, validateExecutableAssetGraph, validateProductionAssetBinding } from '../engine/gameProductionCompiler.ts';
 import { buildUnifiedAssetContract } from '../engine/canonicalContracts.ts';
+import { createAdaptiveGamePlan } from '../engine/adaptiveGamePipeline.ts';
+import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio.ts';
 
 const director = {
   title: 'Tiny Planet',
@@ -113,4 +115,35 @@ test('requires real canonical asset metadata before graph binding', () => {
     mime: 'image/png', bytes: 1024, checksum: 'sha256:example',
   });
   assert.deepEqual(validateProductionAssetBinding(result.assetGraph, wrong), { ok: false, reason: 'ASSET_CLASS_MISMATCH' });
+});
+
+
+test('adaptive planner decisions and canonical asset requests compile into one runtime graph', () => {
+  const prompt = 'Build a web 2D side-scrolling platformer about a small robot, with enemy drones, a forest backdrop, music and collectible energy.';
+  const adaptiveGamePlan = createAdaptiveGamePlan(prompt, { platform: 'web', preferredDimension: '2D', scope: 'vertical_slice' });
+  const result = compileGameProductionRequest({ prompt, seed: 42, adaptiveGamePlan });
+
+  assert.equal(result.adaptiveGamePlan, adaptiveGamePlan);
+  assert.equal(result.request.constraints.platforms[0], 'web');
+  assert.equal(result.request.constraints.dimensions[0], '2D');
+  assert.equal(result.request.constraints.targetFps, adaptiveGamePlan.decisions.targetFps);
+  assert.equal(result.gameSpec.meta.technicalProfile.primaryTarget, 'modern mobile and desktop browsers');
+  assert.ok(result.promptTasks.some((task) => task.kind === 'gameplay'));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'sprite' && task.target === '2d_hero'));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'audio' && task.target === 'audio_bgm'));
+  assert.ok(result.assetGraph.nodes.some((node) => node.kind === 'asset' && node.targetSlot === '2d_hero'));
+  assert.ok(result.assetGraph.nodes.some((node) => node.kind === 'asset' && node.targetSlot === 'ui_hud'));
+  assert.deepEqual(validateExecutableAssetGraph(result.assetGraph), []);
+});
+
+test('multi-agent studio publishes the same adaptive decision and compiled graph', () => {
+  const run = runMultiAgentGamePipeline({
+    seed: 20261208,
+    prompt: 'Buat game platformer 2D robot kecil untuk web, menjelajah hutan dan mengumpulkan energi.',
+  });
+  assert.ok(run.blueprint.adaptiveGamePlan);
+  assert.ok(run.productionCompile);
+  assert.equal(run.productionCompile.adaptiveGamePlan.decisions.platform, run.blueprint.adaptiveGamePlan.decisions.platform);
+  assert.equal(run.productionCompile.adaptiveGamePlan.decisions.dimension, run.blueprint.adaptiveGamePlan.decisions.dimension);
+  assert.deepEqual(validateExecutableAssetGraph(run.productionCompile.assetGraph), []);
 });
