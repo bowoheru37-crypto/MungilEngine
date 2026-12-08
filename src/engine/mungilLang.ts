@@ -2318,7 +2318,7 @@ export function verifyTypedIr(
     }
     if (
       typeof program.moduleName !== 'string' || program.moduleName.length > 128 ||
-      !/^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(program.moduleName)
+      !/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(program.moduleName)
     ) {
       fail('Typed IR has an invalid module name.');
     }
