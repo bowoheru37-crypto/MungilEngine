@@ -125,3 +125,13 @@ Android and portable-core build instructions are in [Development and quality](do
 - **Unverified outside this Node container:** Android Gradle/GLES3 JVM & APK suites, native C99 sanitizers, live Upstash Redis atomic quota coordination, live paid Gemini/LM Studio endpoints, and physical Itel A70 profiling.
 
 **Release disposition: HOLD.** Green source CI or a ready preview does not establish production readiness. Production identity, live API/provider smoke tests, distributed controls, dependency remediation and physical low-end device profiling remain unverified or incomplete. Main branch protection was not changed.
+
+
+## Live continuation audit — 8 December 2026, 22:45 WIB
+
+- **Repository baseline:** `main` at `35389fdb8533185dde87547a4b542293bf9fcb5e`. Main branch protection was not modified.
+- **Open PRs:** #229 canonical contracts v1 (draft; exact-head GitHub CI green, cross-platform acceptance partial); #228 Cloud Run readiness/drain (draft; CI green, branch not mergeable); #227 MungilLang image compiler (draft; Web Node 22/24/26 suite fails one readiness integration test); #225 MCP Accept negotiation (draft; CI green, branch not mergeable); #164 Base44 gateway (draft; authentication/tenant/live CRUD unverified).
+- **Vercel:** the `mungil-engine` production deployment for the main baseline is READY. A Preview for exact PR #229 head `c7b1a6a` is READY at https://mungil-engine-lvdtui9vt-saung4.vercel.app. Its build still emits TS2688 (missing Node type definitions) and a >500 kB chunk warning; Vite build itself completed. This is Preview evidence, not a production release.
+- **Security:** #110 remains PARTIAL/BLOCKED pending production identity, tenant authorization, server-only Redis secrets, multi-instance quota proof, provider spend limits and live security smoke. #183 remains a dependency security blocker: the LM Studio SDK path resolves Zod 3.25.76; do not force an incompatible Zod 4 override.
+- **Engineering:** #113 canonical schemas/fixtures are an initial milestone, not full TypeScript/Kotlin/C99/WASM conformance. #114 extends the existing typed compiler/IR/MBIN2 VM; imports, structs/vectors, deeper CFG/fuel proof and backend parity remain open. #121 modern MCP JSON core remains distinct from complete Streamable HTTP/SSE/task conformance.
+- **Release disposition: HOLD.** Physical low-end Android profiling, live provider/Redis tests, full runtime smoke, and exact cross-platform conformance remain unverified. See the master roadmap and live status document for the detailed checklist.
