@@ -1211,7 +1211,7 @@ test('WASM backend emits versioned Mungil host ABI v1 and preserves explicit leg
 
   const v1 = compileMungilToWat(source);
   assert.equal(v1.ok, true, JSON.stringify(v1.diagnostics));
-  assert.match(v1.watSource, /import "mungil\\.v1" "emit"/);
+  assert.match(v1.watSource, /import "mungil[.]v1" "emit"/);
   assert.match(v1.watSource, /host_abi_version/);
   const v1Result = await executeMungilWasmBytes(assemble(v1.watSource));
   assert.equal(v1Result.trap, 'OK');
@@ -1278,9 +1278,13 @@ test('WASM executor rejects untrusted, mixed, unknown and mismatched host import
   assert.equal(unknownFunction.trap, 'RUNTIME_ERROR');
   assert.match(unknownFunction.log.join(' '), /Unknown WASM host import "eval"/);
 
-  const memoryImport = await executeMungilWasmBytes(assemble(moduleSource(
+  const memoryImport = await executeMungilWasmBytes(assemble([
+    '(module',
     '  (import "mungil.v1" "memory" (memory 1))',
-  )));
+    '  (global (export "host_abi_version") i32 (i32.const 1))',
+    '  (func (export "main") (param i32) (result i32) (i32.const 0))',
+    ')',
+  ].join('\n')));
   assert.equal(memoryImport.trap, 'RUNTIME_ERROR');
   assert.match(memoryImport.log.join(' '), /Unsupported WASM import kind "memory"/);
 
