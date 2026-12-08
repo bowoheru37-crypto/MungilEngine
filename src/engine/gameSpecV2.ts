@@ -74,10 +74,16 @@ export interface GameSpecV2 {
     unspokenTruths: string[];
   };
   technicalReality: {
-    primaryTarget: 'low-end Android';
-    nonNegotiables: ['must run offline', 'must feel responsive', ...string[]];
+    primaryTarget: string;
+    nonNegotiables: string[];
     acceptableCompromises: string[];
     forbiddenCompromises: string[];
+    platformTargets?: string[];
+    targetFps?: number;
+    offlineRequired?: boolean;
+    inputMethods?: string[];
+    performanceTier?: 'low' | 'balanced' | 'high' | 'cinematic';
+    budgets?: { maxDrawCalls: number; assetCacheMb: number; maxTextureEdgePx: number };
   };
   customDimensions: Record<string, unknown>;
   generationGuidance: {
@@ -267,10 +273,22 @@ export function runThinkingProtocolV2(rawPrompt: string): ThinkingProtocolResult
  * Translates any user prompt into a Run32 GameSpec v2 document that protects the soul of the idea
  * while transparently documenting mobile technical compromises for low-end Android (Itel A70).
  */
+export interface GameSpecGenerationOptions {
+  platform?: 'android' | 'ios' | 'web' | 'desktop' | 'console' | 'cross_platform';
+  targetDevice?: string;
+  targetFps?: number;
+  offlineRequired?: boolean;
+  performanceTier?: 'low' | 'balanced' | 'high' | 'cinematic';
+  maxDrawCalls?: number;
+  assetCacheMb?: number;
+  maxTextureEdgePx?: number;
+}
+
 export function parsePromptToGameSpecV2(
   originalPrompt: string,
   seed = 3201,
-  variationSalt = 0
+  variationSalt = 0,
+  options: GameSpecGenerationOptions = {}
 ): { spec: GameSpecV2; protocol: ThinkingProtocolResult } {
   const protocol = runThinkingProtocolV2(originalPrompt);
   const lower = originalPrompt.toLowerCase();
@@ -299,12 +317,40 @@ export function parsePromptToGameSpecV2(
       ? clauses[0]
       : originalPrompt.trim().slice(0, 42) || null;
 
+  const mentionsIos = /\bios\b|\biphone\b|\bipad\b/i.test(lower);
+  const requestedPlatforms = [
+    ...( /\bandroid\b/i.test(lower) || (!mentionsIos && /\bmobile\b|\bphone\b/i.test(lower)) ? ['android'] : []),
+    ...(mentionsIos ? ['ios'] : []),
+    ...( /\bweb\b|\bbrowser\b|\bpwa\b/i.test(lower) ? ['web'] : []),
+    ...( /\bdesktop\b|\bwindows\b|\blinux\b|\bmacos\b/i.test(lower) ? ['desktop'] : []),
+    ...( /\bconsole\b|\bplaystation\b|\bxbox\b|\bswitch\b/i.test(lower) ? ['console'] : []),
+  ];
+  const inferredPlatform = requestedPlatforms.length > 1 ? 'cross_platform' : requestedPlatforms[0] || 'android';
+  const platform = options.platform ?? inferredPlatform;
+  const fpsMatch = lower.match(/\b(24|30|60|90|120|144|165|240)\s*fps\b/i);
+  const targetFps = Math.max(15, Math.min(240, Math.round(options.targetFps ?? (fpsMatch ? Number(fpsMatch[1]) : platform === 'android' || platform === 'ios' ? 30 : 60))));
+  const offlineMatch = /\boffline\b|tanpa internet|tanpa koneksi/i.test(lower)
+    ? true
+    : /\bonline only\b|wajib online|always online/i.test(lower) ? false : null;
+  const offlineRequired = options.offlineRequired ?? offlineMatch ?? (platform === 'android' || platform === 'ios');
+  const performanceTier = options.performanceTier ?? (platform === 'android' || platform === 'ios' ? 'low' : platform === 'desktop' || platform === 'console' ? 'high' : 'balanced');
+  const aiUpdateHz = performanceTier === 'low' ? 15 : performanceTier === 'balanced' ? 20 : 30;
+  const targetDevice = options.targetDevice ?? (platform === 'android' ? 'low-end Android' : platform === 'ios' ? 'iPhone/iPad' : platform === 'web' ? 'modern mobile and desktop browsers' : platform === 'desktop' ? 'desktop PC' : platform === 'console' ? 'supported game console' : 'cross-platform target devices');
+  const maxDrawCalls = Math.max(1, Math.min(1_000, Math.floor(options.maxDrawCalls ?? (performanceTier === 'low' ? 35 : performanceTier === 'balanced' ? 100 : performanceTier === 'high' ? 200 : 250))));
+  const assetCacheMb = Math.max(16, Math.min(16_384, Math.floor(options.assetCacheMb ?? (performanceTier === 'low' ? 300 : performanceTier === 'balanced' ? 512 : performanceTier === 'high' ? 1024 : 2048))));
+  const maxTextureEdgePx = Math.max(64, Math.min(8_192, Math.floor(options.maxTextureEdgePx ?? (performanceTier === 'low' ? 1024 : performanceTier === 'balanced' ? 2048 : 4096))));
   const isMassive3D = /unreal|open world|ray tracing|4k|ultra|mmorpg|photoreal/i.test(lower);
   const acceptableCompromises = [
-    'Use 30 FPS lock, 0.72-0.85 dynamic resolution scale, and <=35 draw calls on Itel A70.',
+    platform === 'android' || platform === 'ios'
+      ? `Target ${targetFps} FPS, <=${maxDrawCalls} draw calls, ${maxTextureEdgePx}px texture edge and a ${assetCacheMb}MB bounded cache on ${targetDevice}.`
+      : platform === 'web'
+        ? `Use progressive asset loading, browser-safe memory budgets, WebGL capability checks and responsive input/UI for ${targetDevice}.`
+        : platform === 'desktop' || platform === 'console'
+          ? `Use scalable quality tiers, asynchronous streaming, GPU profiling and platform-specific input/render backends for ${targetDevice}.`
+          : `Ship scalable asset and performance tiers with feature detection across ${targetDevice}.`,
     isMassive3D
-      ? 'Translate Unreal-scale worlds into QolbuSpace3D low-poly LOD0-LOD2 + Forward Mobile lighting + baked 1024px atlases without shrinking world rules.'
-      : 'Bake pixel/PNG/WebP sprites into MPAK7 pre-pooled offscreen canvases for zero-GC rendering.',
+      ? 'Preserve the requested world rules while scaling geometry, LOD, lighting and texture detail to the selected performance tier.'
+      : 'Preserve source masters and generate platform-specific sprite, texture and audio derivatives without changing the authored look.',
   ];
 
   const diversification = diversifyConceptPrompt({
@@ -358,9 +404,9 @@ export function parsePromptToGameSpecV2(
           relationshipToPlayer: 'Mirrors player choices without breaking the core fantasy',
         },
         {
-          name: `Adaptive 15Hz ${diversification.companionChemistry.companionTitle}`,
+          name: `Adaptive ${aiUpdateHz}Hz ${diversification.companionChemistry.companionTitle}`,
           behavior: diversification.companionChemistry.tacticalRole,
-          relationshipToPlayer: `Balances tension against ${diversification.companionChemistry.enemyFoilTitle} within Itel A70 CPU limits`,
+          relationshipToPlayer: `Balances tension against ${diversification.companionChemistry.enemyFoilTitle} within the ${performanceTier} performance profile for ${targetDevice}`,
         },
       ],
     },
@@ -404,13 +450,23 @@ export function parsePromptToGameSpecV2(
       unspokenTruths: protocol.stage1DeepListening.unusualOrContradictoryTokens,
     },
     technicalReality: {
-      primaryTarget: 'low-end Android',
-      nonNegotiables: ['must run offline', 'must feel responsive', 'hard <=300MB memory cap via MPAK7 LRU'],
+      primaryTarget: targetDevice,
+      nonNegotiables: [
+        ...(offlineRequired ? ['must run offline'] : []),
+        'must feel responsive',
+        'preserve the original creative constraints',
+      ],
       acceptableCompromises,
       forbiddenCompromises: [
         'Silently deleting the weirdest/most personal rule of the prompt',
         'Replacing the core idea with a generic template clone',
       ],
+      platformTargets: platform === 'cross_platform' ? ['android', 'ios', 'web', 'desktop', 'console'] : [platform],
+      targetFps,
+      offlineRequired,
+      inputMethods: platform === 'android' || platform === 'ios' ? ['touch', 'gamepad', 'keyboard_mouse_optional'] : platform === 'web' || platform === 'cross_platform' ? ['keyboard_mouse', 'touch', 'gamepad'] : platform === 'console' ? ['gamepad'] : ['keyboard_mouse', 'gamepad'],
+      performanceTier,
+      budgets: { maxDrawCalls, assetCacheMb, maxTextureEdgePx },
     },
     customDimensions: {
       rawMotifAnchors: protocol.stage1DeepListening.unusualOrContradictoryTokens,
@@ -423,10 +479,23 @@ export function parsePromptToGameSpecV2(
         biome: diversification.environmentTwist.biomeName,
         preservedBoundaries: diversification.boundaries.summaryBadges,
       },
-      mobileExecutionNotes: {
-        itelA70TargetFps: 30,
-        maxDrawCalls: 35,
-        mpak7PrePooledCache: true,
+      ...(platform === 'android' || platform === 'ios' ? {
+        mobileExecutionNotes: {
+          itelA70TargetFps: targetFps,
+          maxDrawCalls,
+          assetCacheMb,
+          mpak7PrePooledCache: true,
+        },
+      } : {}),
+      executionProfile: {
+        platform,
+        targetDevice,
+        targetFps,
+        maxDrawCalls,
+        assetCacheMb,
+        maxTextureEdgePx,
+        offlineRequired,
+        mpak7PrePooledCache: platform === 'android' || platform === 'ios',
       },
     },
     generationGuidance: {
@@ -440,7 +509,8 @@ export function parsePromptToGameSpecV2(
       ],
       successCriteria: [
         'User immediately recognizes their original wild idea intact in play',
-        'Runs smoothly offline at >=30 FPS with <35 draw calls on Itel A70',
+        `Runs at the ${targetFps} FPS target within ${maxDrawCalls} draw calls and ${assetCacheMb}MB cache on ${targetDevice}`,
+        ...(offlineRequired ? ['Core gameplay remains playable without a network connection'] : []),
       ],
     },
   };
