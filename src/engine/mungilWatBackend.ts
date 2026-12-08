@@ -832,6 +832,9 @@ export async function executeMungilWasmBytes(
     if (reportedAbi !== 0 && reportedAbi !== MUNGIL_WASM_HOST_ABI_VERSION) {
       return failure('Unsupported Mungil WASM host ABI version ' + reportedAbi);
     }
+    if (reportedAbi === 0 && options.allowLegacyEnv === false) {
+      return failure('Legacy WASM host ABI v0 is disabled by policy');
+    }
     if (importedAbi !== null && reportedAbi !== importedAbi) {
       return failure('WASM import namespace and exported host ABI version do not match');
     }

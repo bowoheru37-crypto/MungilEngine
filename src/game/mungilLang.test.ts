@@ -1226,6 +1226,17 @@ test('WASM backend emits versioned Mungil host ABI v1 and preserves explicit leg
   assert.equal(legacyDenied.trap, 'RUNTIME_ERROR');
   assert.match(legacyDenied.log.join(' '), /Legacy unversioned WASM host imports are disabled/);
 
+  const v0NoHostCalls = compileMungilToWat([
+    'module wasm.host_abi_legacy_empty',
+    'fn main() -> void {}',
+  ].join('\\n'), { hostAbiVersion: 0 });
+  assert.equal(v0NoHostCalls.ok, true, JSON.stringify(v0NoHostCalls.diagnostics));
+  const v0NoHostBytes = assemble(v0NoHostCalls.watSource);
+  assert.equal((await executeMungilWasmBytes(v0NoHostBytes)).trap, 'OK');
+  const v0NoHostDenied = await executeMungilWasmBytes(v0NoHostBytes, { allowLegacyEnv: false });
+  assert.equal(v0NoHostDenied.trap, 'RUNTIME_ERROR');
+  assert.match(v0NoHostDenied.log.join(' '), /Legacy WASM host ABI v0 is disabled/);
+
   const capabilityDenied = await executeMungilWasmBytes(assemble(v1.watSource), { allowedCapabilities: [] });
   assert.equal(capabilityDenied.trap, 'RUNTIME_ERROR');
   assert.match(capabilityDenied.log.join(' '), /capability "emit" is denied/);
