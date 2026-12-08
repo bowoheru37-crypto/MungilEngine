@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { renderCommandScene2D, type RenderCommandScene } from './canvas2dAdapter';
+
+function createContext() {
+  const calls: Array<{ kind: string; args: unknown[]; alpha: number; fillStyle: unknown }> = [];
+  const state = { alpha: 1, fillStyle: '' as unknown };
+  const stack: Array<{ alpha: number; fillStyle: unknown }> = [];
+  const ctx = {
+    globalAlpha: 1,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: 'left',
+    save() { stack.push({ alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+    restore() { const s = stack.pop(); if (s) { this.globalAlpha = s.alpha; this.fillStyle = s.fillStyle as string; } },
+    fillRect(...args: number[]) { calls.push({ kind: 'fillRect', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+    drawImage(...args: unknown[]) { calls.push({ kind: 'drawImage', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+    translate(...args: number[]) { calls.push({ kind: 'translate', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+    rotate(...args: number[]) { calls.push({ kind: 'rotate', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+    scale(...args: number[]) { calls.push({ kind: 'scale', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    fillText(...args: unknown[]) { calls.push({ kind: 'fillText', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+  } as unknown as CanvasRenderingContext2D;
+  return { ctx, calls, state };
+}
+
+test('2D command renderer draws sprite-sheet frame with opacity and flips', () => {
+  const { ctx, calls } = createContext();
+  const image = {} as CanvasImageSource;
+  const scene: RenderCommandScene = {
+    width: 320, height: 180, mode: '2D', zoom: 2,
+    entities: [{
+      id: 'hero', x: 40, y: 30, width: 16, height: 24, color: '#fff',
+      image, spriteSheet: { frameWidth: 16, frameHeight: 24, columns: 4, rows: 2, frameIndex: 5 },
+      opacity: 0.5, flipX: true,
+    }],
+  };
+  const metrics = renderCommandScene2D(ctx, scene);
+  const sprite = calls.find((call) => call.kind === 'drawImage');
+  assert.ok(sprite);
+  assert.equal(sprite.args[1], 16);
+  assert.equal(sprite.args[2], 24);
+  assert.equal(sprite.args[3], 16);
+  assert.equal(sprite.args[4], 24);
+  assert.equal(sprite.alpha, 0.5);
+  assert.ok(calls.some((call) => call.kind === 'scale' && call.args[0] === -1));
+  assert.equal(metrics.renderedCount, 1);
+  assert.equal(metrics.culledCount, 0);
+});
+
+test('2D command renderer preserves stable layer ordering and culls offscreen entities', () => {
+  const { ctx, calls } = createContext();
+  const scene: RenderCommandScene = {
+    width: 100, height: 100, mode: '2D',
+    entities: [
+      { id: 'front', x: 20, y: 20, width: 10, height: 10, color: 'red', layer: 2 },
+      { id: 'back', x: 20, y: 20, width: 10, height: 10, color: 'blue', layer: 0 },
+      { id: 'outside', x: 500, y: 500, width: 10, height: 10, color: 'green' },
+    ],
+  };
+  const metrics = renderCommandScene2D(ctx, scene);
+  const fills = calls.filter((call) => call.kind === 'fillRect');
+  assert.equal(fills.length, 3); // background plus two visible entities
+  assert.equal(fills[1]?.fillStyle, 'blue');
+  assert.equal(fills[2]?.fillStyle, 'red');
+  assert.equal(metrics.renderedCount, 2);
+  assert.equal(metrics.culledCount, 1);
+});
+
+test('invalid sprite-sheet metadata safely falls back to a colored primitive', () => {
+  const { ctx, calls } = createContext();
+  const metrics = renderCommandScene2D(ctx, {
+    width: 80, height: 80, mode: '2D',
+    entities: [{
+      id: 'invalid-sheet', x: 10, y: 10, width: 12, height: 12, color: 'purple',
+      image: {} as CanvasImageSource,
+      spriteSheet: { frameWidth: 8, frameHeight: 8, columns: 2, rows: 2, frameIndex: 9 },
+    }],
+  });
+  assert.equal(metrics.renderedCount, 1);
+  assert.equal(calls.filter((call) => call.kind === 'drawImage').length, 0);
+  assert.equal(calls.filter((call) => call.kind === 'fillRect').length, 2);
+});
+
+test('invalid zoom and opacity are bounded to safe defaults', () => {
+  const { ctx, calls } = createContext();
+  const metrics = renderCommandScene2D(ctx, {
+    width: 64, height: 64, mode: '2D', zoom: Number.NaN,
+    entities: [{ id: 'sprite', x: 10, y: 10, width: 8, height: 8, color: 'white', opacity: Number.NaN }],
+  });
+  assert.equal(metrics.renderedCount, 1);
+  assert.ok(calls.some((call) => call.kind === 'fillRect' && call.alpha === 1));
+});
