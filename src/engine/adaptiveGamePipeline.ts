@@ -260,7 +260,7 @@ export interface AssetAcquisitionPolicy {
   requireCommercialUse?: boolean;
 }
 
-function sniffAssetMime(bytes: Uint8Array, declaredMime: string): string | null {
+function sniffAssetMime(bytes: Uint8Array, _declaredMime: string): string | null {
   const ascii = (start: number, length: number) => String.fromCharCode(...bytes.slice(start, start + length));
   if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 3) === 'PNG') return 'image/png';
   if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'image/webp';
@@ -268,20 +268,27 @@ function sniffAssetMime(bytes: Uint8Array, declaredMime: string): string | null 
   if (bytes.length >= 4 && ascii(0, 4) === 'OggS') return 'audio/ogg';
   if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE') return 'audio/wav';
   if (bytes.length >= 3 && ascii(0, 3) === 'ID3') return 'audio/mpeg';
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return 'audio/mpeg';
+  if (bytes.length >= 4 && bytes[0] === 0xa5 && bytes[1] === 0x1e) return 'application/x-aseprite';
   const head = new TextDecoder().decode(bytes.slice(0, Math.min(bytes.length, 2048))).trimStart();
-  if (/^<\?xml[\s\S]*?<svg\b/i.test(head) || /^<svg\b/i.test(head)) {
+  if (/^(?:<\?xml[\s\S]*?)?<svg\b/i.test(head)) {
     if (/<script\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:)/i.test(head)) return null;
     return 'image/svg+xml';
   }
+  if (/^(?:<\?xml[\s\S]*?)?<(?:map|tileset)\b/i.test(head)) return 'application/x-tiled-map';
+  if (/^(?:; FBX|Kaydara FBX Binary)/i.test(head)) return 'application/x-fbx';
+  if (/^(?:v|vn|vt|f)\s+[-+0-9.]/m.test(head)) return 'model/obj';
   if (/^[\[{]/.test(head)) {
-    try { JSON.parse(new TextDecoder().decode(bytes)); return 'application/json'; } catch { return null; }
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { asset?: { version?: string } };
+      return parsed && typeof parsed === 'object' && parsed.asset?.version ? 'model/gltf+json' : 'application/json';
+    } catch { return null; }
   }
-  return declaredMime.toLowerCase().split(';')[0].trim() || null;
+  return null;
 }
-
 const MIME_TO_FORMATS: Record<string, string[]> = {
   'image/png': ['png'], 'image/webp': ['webp'], 'image/svg+xml': ['svg'],
-  'model/gltf-binary': ['glb'], 'model/gltf+json': ['gltf'],
+  'model/gltf-binary': ['glb'], 'model/gltf+json': ['gltf'], 'model/obj': ['obj'], 'application/x-fbx': ['fbx'], 'application/x-aseprite': ['aseprite'], 'application/x-tiled-map': ['tmx', 'tsx'],
   'audio/ogg': ['ogg', 'opus'], 'audio/wav': ['wav'], 'audio/mpeg': ['mp3'],
   'application/json': ['json'],
 };
