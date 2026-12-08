@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as imageCompilerModule from './imageAssetCompiler.ts';
 import {
   buildImageAssetAtlas,
   compileImageAsset,
@@ -142,3 +143,20 @@ test('RGBA slicing rejects malformed dimensions and enforces copied-output memor
   assert.equal(sliceRgbaSpriteSheet(rgba, 4, 2, { columns: 3, rows: 1 }).ok, false);
   assert.equal(sliceRgbaSpriteSheet(new Uint8Array(3), 4, 2, { columns: 2, rows: 1 }).ok, false);
 });
+
+
+test('rejects MIME mismatches, truncated RIFF containers, and non-fragment SVG references', () => {
+  const { compileImageAsset: compile } = requireImageCompilerForSync();
+  assert.equal(compile({ id: 'asset', fileName: 'asset.png', mimeType: 'image/webp', bytes: png(8, 8) }, { kind: 'sprite' }).ok, false);
+  const truncated = webpVp8x(8, 8).slice(0, 28);
+  assert.equal(compile(source('asset', 'asset.webp', truncated), { kind: 'sprite' }).ok, false);
+  const relativeSvg = new TextEncoder().encode('<svg width="10" height="10"><image href="../outside.png"/></svg>');
+  assert.equal(compile(source('asset', 'asset.svg', relativeSvg), { kind: 'sprite' }).ok, false);
+  const stylesheet = new TextEncoder().encode('<?xml version="1.0"?><?xml-stylesheet href="evil.css"?><svg width="10" height="10"/>');
+  assert.equal(compile(source('asset', 'asset.svg', stylesheet), { kind: 'sprite' }).ok, false);
+});
+
+function requireImageCompilerForSync(): typeof import('./imageAssetCompiler.ts') {
+  // Static module namespace is available synchronously in this ESM test file.
+  return imageCompilerModule;
+}
