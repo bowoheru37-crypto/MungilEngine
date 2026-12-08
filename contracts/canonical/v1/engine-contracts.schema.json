@@ -343,12 +343,10 @@
           "const": [
             "input",
             "ai",
-            "navigation",
             "physics",
-            "gameplay",
-            "animation",
-            "audiovisual",
-            "render-extraction"
+            "scripts",
+            "events",
+            "render"
           ]
         },
         "authoritative": {
@@ -798,11 +796,24 @@
     },
     "cameraPerspective": {
       "enum": [
-        "side_scrolling",
+        "auto",
+        "side_scroll_2d",
+        "2d_side_h",
+        "2d_side_v",
         "top_down",
         "isometric",
+        "hexagonal",
+        "2_5d_parallax",
+        "parallax_2_5d",
+        "pseudo_3d_zstack",
+        "fake_3d_raycast",
         "first_person",
         "third_person",
+        "third_person_orbit",
+        "three_quarter",
+        "portrait_bust",
+        "dynamic_action",
+        "side_scrolling",
         "chase",
         "orbit",
         "fixed",
