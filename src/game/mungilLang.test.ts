@@ -989,3 +989,75 @@ test('enum declarations, counted for-range loops, break/continue, sign(), and MG
   assert.ok(badMember.diagnostics.some((d) => d.code === 'MGL030'));
 });
 
+
+
+test('compiler and Typed IR verifier enforce bounded call depth without recursive host-stack traversal', () => {
+  const depth = 66;
+  const functions = Array.from({ length: depth }, (_, index) => {
+    const next = index + 1;
+    return index === depth - 1
+      ? `fn chain${index}() -> i32 { return 1 }`
+      : `fn chain${index}() -> i32 { return chain${next}() }`;
+  });
+  const source = [`module mungil.call_depth`, ...functions, 'fn main() -> i32 { return chain0() }'].join('\n');
+  const compiled = compileMungilSource(source);
+  assert.equal(compiled.ok, false);
+  assert.ok(compiled.diagnostics.some((diagnostic) => diagnostic.code === 'MGL041' && diagnostic.message.includes('depth')));
+
+  const allowedDepth = Array.from({ length: 63 }, (_, index) => {
+    const next = index + 1;
+    return index === 62
+      ? `fn safe${index}() -> i32 { return 1 }`
+      : `fn safe${index}() -> i32 { return safe${next}() }`;
+  });
+  const accepted = compileMungilSource([`module mungil.call_depth_ok`, ...allowedDepth, 'fn main() -> i32 { return safe0() }'].join('\n'));
+  assert.equal(accepted.ok, true, formatMungilDiagnostics(accepted.diagnostics));
+
+  const span = { line: 1, col: 1, offset: 0 };
+  const forgedFunctions: TypedIrProgram['functions'] = [];
+  for (let index = 0; index < 64; index += 1) {
+    forgedFunctions.push({
+      name: `forged${index}`,
+      params: [],
+      returnType: 'i32',
+      tempCount: 1,
+      instrs: index === 63
+        ? [{ op: 'const', dst: 0, type: 'i32', value: 1, span }, { op: 'ret', value: 0, span }]
+        : [{ op: 'call', dst: 0, callee: `forged${index + 1}`, args: [], type: 'i32', span }, { op: 'ret', value: 0, span }],
+    });
+  }
+  forgedFunctions.push({
+    name: 'main',
+    params: [],
+    returnType: 'i32',
+    tempCount: 1,
+    instrs: [
+      { op: 'call', dst: 0, callee: 'forged0', args: [], type: 'i32', span },
+      { op: 'ret', value: 0, span },
+    ],
+  });
+  const forged = {
+    irVersion: 'mungil-ir-v1' as const,
+    moduleName: 'forged.call_depth',
+    capabilitiesUsed: [],
+    consts: {},
+    functions: forgedFunctions,
+  } satisfies TypedIrProgram;
+  // A shared completed subgraph still counts toward the caller's depth.
+  // This boundary program contains exactly 64 functions including main.
+  const boundaryFunctions = forgedFunctions.slice(1, 64);
+  boundaryFunctions.push({
+    ...forgedFunctions[64]!,
+    name: "main",
+    instrs: [
+      { op: "call", dst: 0, callee: "forged1", args: [], type: "i32", span },
+      { op: "ret", value: 0, span },
+    ],
+  });
+  const boundaryVerification = verifyTypedIr({ ...forged, functions: boundaryFunctions });
+  assert.equal(boundaryVerification.valid, true, boundaryVerification.errors.join("\\n"));
+
+  const verification = verifyTypedIr(forged);
+  assert.equal(verification.valid, false);
+  assert.ok(verification.errors.some((error) => error.includes('depth')));
+});
