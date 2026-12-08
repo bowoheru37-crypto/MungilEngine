@@ -255,6 +255,12 @@ test('Multi-Agent 12-Layer Forge, GameSpecV2, and AI Arena modes run cleanly', (
     buttonSize: 48,
   });
   assert.equal(run.validation.readyForRelease, true);
+  assert.ok(run.productionCompile, 'multi-agent run must publish the compiled production graph');
+  assert.ok(run.blueprint.productionCompile, 'blueprint must preserve the same production compilation');
+  assert.equal(run.productionCompile.adaptiveGamePlan.decisions.platform, run.blueprint.adaptiveGamePlan?.decisions.platform);
+  assert.equal(run.productionCompile.adaptiveGamePlan.decisions.dimension, run.blueprint.adaptiveGamePlan?.decisions.dimension);
+  assert.ok(run.productionCompile.promptTasks.some((task) => task.kind === 'gameplay'));
+  assert.ok(run.productionCompile.promptTasks.length > 1, 'adaptive asset requests must become production tasks without Prompt Director');
   assert.equal(run.layerAssignments?.length, 12);
   assert.ok(run.blueprint.budgetReport.drawCallsEst <= 35);
 
