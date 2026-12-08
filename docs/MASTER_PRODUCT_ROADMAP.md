@@ -393,3 +393,54 @@ For every execution batch:
 - [ ] Physical low-end Android performance, thermal, memory, audio and long-session soak.
 
 **Disposition: RELEASE HOLD.** The edge firewall changes are active and verified, but production security and all-project acceptance remain incomplete.
+
+## Merge and deployment update — 8 December 2026, 08:22 WIB
+
+### PR #202 merged
+- PR #202 merged successfully by squash as `17accfb534084e4babc9d89b274514caeecb43e1`.
+- Exact-head CI on `52616eea23ec21b72af0a996c5f2e5ddbec190b8` passed: Web Node 22/24 unit tests, type-check, production build, security policy scan, static analysis; CodeQL Actions, C++, JavaScript/TypeScript and Java/Kotlin; Dependency Review; Android JVM and GLES3 instrumentation; Cloud Run container build/smoke.
+- The two test-fixture corrections are in the merged commit. No file extraction or content execution was added; the ISO-9660 inspector remains bounded metadata-only.
+
+### Current main and production deployment mismatch
+- Current main is `17accfb534084e4babc9d89b274514caeecb43e1`.
+- Main merge-commit CI was triggered; its exact-head workflows are queued/in progress at this snapshot.
+- Both Vercel production status contexts failed with `Deployment rate limited — retry in 24 hours`. Latest READY production deployments in both projects still point to previous main `d2889d25f0bd9cf96e12c082ac74abd0890866db`; no production deployment for `17accfb` is present.
+- PR #202's preview is READY, but it was not promoted. Do not claim the newly merged main is live in production.
+
+### PR #203 branch synchronization
+- Documentation branch was merged with current main using a two-parent merge commit `dc83d18fe4cb0a211a24d252400cbb64d2f4fab7`; compare now reports 0 commits behind and only README/roadmap files changed relative to main.
+- PR #203 is documentation-only and remains open pending exact-head Android instrumentation CI after the latest audit additions.
+
+### Updated checklist
+#### DONE
+- [x] PR #201 canonical TS/Android fixture merged.
+- [x] PR #202 bounded read-only ISO-9660 inspector merged after all exact-head checks passed.
+- [x] Main `17accfb` received successful exact-head PR CI before merge; main post-merge workflows have been started.
+- [x] Vercel Firewall, Bot Protection challenge and aggregate 300 requests/minute/IP `/api` + `/v1` edge rule are active and read-back verified on both projects.
+- [x] Production Vercel deployment quota blocker was rechecked for current main and recorded in issue #110.
+
+#### PARTIAL
+- [ ] PR #203 documentation refresh: branch is synchronized with current main; exact-head Android instrumentation still pending.
+- [ ] Backend security: edge WAF mitigations active; identity/session, tenant ACL, shared Redis/API secrets, live multi-instance tests and provider billing caps remain incomplete.
+- [ ] Vercel runtime parity: production projects currently use Node 24.x and Node 26.x; same main SHA was deployed before latest merge, but runtime parity is not yet normalized/tested.
+
+#### IN PROGRESS
+- [ ] Verify all post-merge workflows for main commit `17accfb534084e4babc9d89b274514caeecb43e1`.
+- [ ] Finish PR #203 exact-head Android instrumentation; merge documentation only after its checks pass.
+- [ ] Reconcile production deployment after Vercel quota resets; verify health and API behavior before claiming live.
+
+#### BLOCKED
+- [ ] Vercel production rollout of current main: both projects report deployment rate limit and still serve previous production SHA `d2889d25f0bd9cf96e12c082ac74abd0890866db`.
+- [ ] Issue #183: affected Zod 3.25.76 remains under @lmstudio/sdk 2.1.0; no compatible upstream SDK release verified.
+- [ ] Production backend identity/tenant authorization and Redis/API secret provisioning: no required project-specific variables are listed; shared env attachment remains uninspectable.
+- [ ] Base44 PR #164 remains draft pending external auth and live CRUD evidence.
+
+#### NEEDS VERIFICATION
+- [ ] Main post-merge Node 22/24, Android JVM/GLES3, CodeQL, Dependency Review and Cloud Run completion.
+- [ ] PR #203 latest Android GLES3 instrumentation result.
+- [ ] Current-main production deployment after Vercel quota reset and post-deploy `/api/health`/authenticated API smoke.
+- [ ] Vercel shared env attachment, live Redis quotas, identity/CSRF, cross-tenant ACL and provider spend caps.
+- [ ] GitHub Code Scanning/Dependabot and Vercel Security Review alert inventories; endpoints were unavailable in this connection.
+- [ ] Physical low-end Android performance, thermal, memory, audio and long-session soak.
+
+**Disposition remains RELEASE HOLD.** PR #202 is merged, but current main is not yet deployed to production due the Vercel quota gate; remaining P0 security and full-engine acceptance items remain open.
