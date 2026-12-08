@@ -52,6 +52,82 @@ export interface ImportedEngineStats {
   total: number;
 }
 
+export type EngineImportFidelity = 'native_subset' | 'approximate_scene_subset' | 'descriptor_scaffold';
+
+export interface EngineImportConversionReport {
+  schemaVersion: '1.0';
+  fidelity: EngineImportFidelity;
+  reviewRequired: true;
+  /** Adapter-emitted nodes before Mungil normalization; may include documented starter scaffolding. */
+  adapterNodeCount: number;
+  finalEntityCount: number;
+  normalizationAddedEntityCount: number;
+  truncatedAdapterNodeCount: number;
+  preservedFields: string[];
+  normalizationNotes: string[];
+  omittedFeatures: string[];
+}
+
+function buildConversionReport(params: {
+  engineId: SupportedExternalEngine;
+  sourceFormat: string;
+  adapterNodes: SceneEntityNode[];
+  finalEntities: SceneEntityNode[];
+}): EngineImportConversionReport {
+  const format = params.sourceFormat.toLowerCase();
+  const fidelity: EngineImportFidelity =
+    params.engineId === 'mungil'
+      ? 'native_subset'
+      : params.engineId === 'love2d' || params.engineId === 'renpy' ||
+          format === 'project.godot' || format.includes('.uproject')
+        ? 'descriptor_scaffold'
+        : 'approximate_scene_subset';
+  const boundedNodes = params.adapterNodes.slice(0, MAX_IMPORT_ENTITIES);
+  const normalizationAddedEntityCount = boundedNodes.some((node) => node.kind === 'player') ? 0 : 1;
+  const omittedByEngine: Record<SupportedExternalEngine, string[]> = {
+    mungil: ['External asset byte payloads and live slot bindings absent from the imported MPAK7 JSON payload.'],
+    godot: ['Node parent paths, inherited scenes, subresources, external resource resolution, signals, groups, animation tracks and script behavior.'],
+    unity: ['Transform hierarchy, component property graphs, prefab overrides, GUID-backed asset references, animation controllers and script behavior.'],
+    unreal: ['Blueprint graphs, actor component hierarchies, material graphs, mesh/texture/audio package payloads and opaque .uasset/.umap data.'],
+    rpgmaker: ['Event command execution, plugin behavior, tileset binaries, battle/database semantics and script extensions.'],
+    gdevelop: ['Event-sheet execution, extension behavior, external resource payloads and complete layer/effect configuration.'],
+    construct3: ['Event sheets, behavior/plugin state, layout/layer hierarchy and external project resources.'],
+    tiled: ['Tile-layer cell data, tileset image payloads, object templates, custom property types and Wang/terrain metadata.'],
+    renpy: ['Dialogue flow, branching labels, screens, image/audio resources, Python statements and runtime script behavior.'],
+    love2d: ['Lua module behavior, callbacks, physics-world state, asset bytes and arbitrary game logic.'],
+    phaser: ['Scene lifecycle, runtime systems, plugin behavior, physics-world state and external asset payloads.'],
+  };
+  return {
+    schemaVersion: '1.0',
+    fidelity,
+    reviewRequired: true,
+    adapterNodeCount: params.adapterNodes.length,
+    finalEntityCount: params.finalEntities.length,
+    normalizationAddedEntityCount: Math.min(normalizationAddedEntityCount, params.finalEntities.length),
+    truncatedAdapterNodeCount: Math.max(0, params.adapterNodes.length - MAX_IMPORT_ENTITIES),
+    preservedFields: [
+      'Sanitized project title and detected source engine/format.',
+      'Adapter-emitted entity names and coarse gameplay kinds, where exposed by the source adapter.',
+      'Normalized Mungil positions and generated physics presets for entities represented in the target project.',
+      'Selected project descriptor metadata explicitly surfaced by the adapter.',
+    ],
+    normalizationNotes: [
+      'Entity IDs are regenerated for the target project; source GUIDs and native identifiers are not retained as identity contracts.',
+      'Coordinates are clamped to the Mungil 960x540 logical playfield; source scale, rotation, depth and coordinate conventions may be approximated.',
+      'Physics shapes and body properties use Mungil presets unless a source adapter explicitly maps a supported subset.',
+      'A starter player may be synthesized when the adapter output contains no player entity.',
+      'This report describes the selected parser subset; it is not a native-engine round-trip guarantee.',
+    ],
+    omittedFeatures: [
+      'Native scene hierarchy and parent-child relationships.',
+      'Source scripts, shaders, plugins, visual graphs and executable event logic are never imported or executed.',
+      'Native renderer/material settings and referenced mesh, texture, animation, audio and font bytes are not automatically registered.',
+      'Complete input/action maps, save-state semantics, collision layers and gameplay rules.',
+      ...omittedByEngine[params.engineId],
+    ],
+  };
+}
+
 export type EngineImportResult =
   | {
       ok: true;
@@ -63,6 +139,7 @@ export type EngineImportResult =
       stats: ImportedEngineStats;
       warnings: string[];
       summary: string;
+      conversionReport: EngineImportConversionReport;
       snapshotOverride?: {
         level?: number;
         score?: number;
@@ -278,6 +355,7 @@ function buildSuccessResult(params: {
     projectDocument: doc,
     stats,
     warnings,
+    conversionReport: buildConversionReport({ engineId: params.engineId, sourceFormat: params.sourceFormat, adapterNodes: params.entities, finalEntities }),
     summary: `${params.engineLabel} (${params.sourceFormat}) imported: "${doc.title}" · ${stats.total} entities (${stats.enemies} enemies, ${stats.platforms} platforms)`,
     ...(params.snapshotOverride ? { snapshotOverride: params.snapshotOverride } : {}),
   };
