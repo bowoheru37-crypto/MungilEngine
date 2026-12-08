@@ -129,3 +129,64 @@ test('sprite animation rejects invalid frame ranges and timing without throwing'
   };
   assert.equal(resolveSpriteAnimationFrame(invalid, 100), 1);
 });
+
+import { MungilAssetManager } from '../assetManager.ts';
+import { buildSampleSvgAssetBytes, compileImageToMungilAsset } from '../mungilImageCompiler.ts';
+import { registerCompiledImagePackage, releaseRegisteredImageBundle } from '../unifiedAssetPipeline.ts';
+import { SpriteMovementAnimator2D } from './canvas2dAdapter';
+
+test('non-uniform scaleX/scaleY and tintFlash overlay render cleanly', () => {
+  const { ctx, calls } = createContext();
+  const metrics = renderCommandScene2D(ctx, {
+    width: 100,
+    height: 100,
+    mode: '2D',
+    entities: [
+      {
+        id: 'squashed',
+        x: 50,
+        y: 50,
+        width: 20,
+        height: 20,
+        color: '#22c55e',
+        scaleX: 1.5,
+        scaleY: 0.5,
+        tintFlashColor: '#ffffff',
+        tintFlashAlpha: 0.4,
+      },
+    ],
+  });
+  assert.equal(metrics.renderedCount, 1);
+  assert.equal(metrics.drawCalls, 3); // bg + body + tint flash
+  const entityBody = calls.find((c) => c.kind === 'fillRect' && c.fillStyle === '#22c55e');
+  const flash = calls.find((c) => c.kind === 'fillRect' && c.fillStyle === '#ffffff');
+  assert.deepEqual(entityBody?.args, [-15, -5, 30, 10]);
+  assert.equal(flash?.alpha, 0.4);
+});
+
+test('SpriteMovementAnimator2D resolves poses and combat windows from compiled bundle', () => {
+  const svg = buildSampleSvgAssetBytes('character');
+  const pkg = compileImageToMungilAsset(svg.bytes, {
+    role: 'character',
+    fileName: svg.fileName,
+    includeMovementStates: true,
+    tier: 1,
+  });
+  assert.equal(pkg.ok, true);
+  if (!pkg.ok) return;
+
+  const manager = new MungilAssetManager(1);
+  const reg = registerCompiledImagePackage(pkg, { assetManager: manager });
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+
+  const animator = new SpriteMovementAnimator2D({ bundle: reg.bundle });
+  const dodgePose = animator.resolvePose('dodge_roll', 0.16, true);
+  assert.equal(dodgePose.state, 'dodge_roll');
+  assert.equal(dodgePose.flipX, true);
+  assert.equal(dodgePose.invulnerable, true);
+  assert.ok(dodgePose.sourceRect && dodgePose.sourceRect.width > 0);
+
+  releaseRegisteredImageBundle(reg.bundle, { unloadUnused: true });
+});
+

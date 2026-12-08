@@ -200,6 +200,36 @@ export interface RegisterVmResult {
   binaryChecksum: string;
 }
 
+export interface RegisterVmTraceEntry {
+  step: number;
+  pc: number;
+  opcode: string;
+  wordHex: string;
+  rd: number;
+  rdValue: number;
+}
+
+export interface RegisterVmDiagnostics {
+  trapPc: number | null;
+  trapWordHex: string | null;
+  trapOpcode: string | null;
+  gasUsed: number;
+  gasBudget: number;
+  gasUtilizationPct: number;
+  memoryReads: number;
+  memoryWrites: number;
+  branchCount: number;
+  backwardJumps: number;
+  opcodeHistogram: Record<string, number>;
+  trace: RegisterVmTraceEntry[];
+  traceTruncated: boolean;
+}
+
+export interface RegisterVmDiagnosticRun {
+  result: RegisterVmResult;
+  diagnostics: RegisterVmDiagnostics;
+}
+
 export const ASM_PRESET_PROGRAMS: readonly { id: string; title: string; source: string }[] = [
   {
     id: 'orbit_3d',
@@ -887,6 +917,311 @@ export function runRegisterVmReuse(
 
 export function runRegisterVm(instructions: Uint32Array, maxSteps = 512): RegisterVmResult {
   return runRegisterVmReuse(instructions, createRegisterVmScratch(), maxSteps);
+}
+
+/**
+ * Builds a deterministic PC-to-source-line map matching `compileAssembly` normalization.
+ */
+export function buildAssemblySourceMap(source: string): {
+  lineByPc: number[];
+  textByPc: string[];
+  labels: Record<string, number>;
+} {
+  if (typeof source !== 'string' || source.length > MAX_SOURCE_CHARS) {
+    return { lineByPc: [], textByPc: [], labels: {} };
+  }
+  const lineByPc: number[] = [];
+  const textByPc: string[] = [];
+  const labels = Object.create(null) as Record<string, number>;
+  const rawLines = source.split(/\r?\n/);
+
+  rawLines.forEach((raw, idx) => {
+    const trimmedRaw = raw.trim();
+    if (!trimmedRaw || trimmedRaw.startsWith('#')) return;
+    const noComment = (trimmedRaw.split(/;|\/\//)[0] ?? '').trim();
+    if (!noComment) return;
+    let rest = noComment;
+    if (rest.includes(':')) {
+      const colonIdx = rest.indexOf(':');
+      const label = rest.slice(0, colonIdx).trim();
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(label) && !(label in labels)) {
+        labels[label] = textByPc.length;
+      }
+      rest = rest.slice(colonIdx + 1).trim();
+      if (!rest) return;
+    }
+    lineByPc.push(idx + 1);
+    textByPc.push(rest);
+  });
+
+  return { lineByPc, textByPc, labels };
+}
+
+/**
+ * Executes the Register VM with deterministic execution diagnostics:
+ * trap PC/opcode, gas utilization, RAM read/write counters, branch/loop telemetry,
+ * opcode histogram, and a bounded instruction trace buffer.
+ */
+export function runRegisterVmWithDiagnostics(
+  instructions: Uint32Array,
+  maxSteps = 512,
+  options: { traceLimit?: number; scratch?: RegisterVmScratchState } = {}
+): RegisterVmDiagnosticRun {
+  const safeInstructions = instructions instanceof Uint32Array ? instructions : new Uint32Array(0);
+  const safeMaxSteps = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
+  const traceLimit = Number.isFinite(options.traceLimit)
+    ? Math.max(0, Math.min(256, Math.floor(options.traceLimit!)))
+    : 64;
+  const scratch = options.scratch ?? createRegisterVmScratch();
+  const regs = scratch.regs;
+  const mem = scratch.mem;
+  regs.fill(0);
+  mem.fill(0);
+  scratch.log.length = 0;
+  scratch.spawned3d.length = 0;
+
+  const verification = verifyAssemblyBytecode(safeInstructions);
+  const binaryChecksum = computeWordsChecksumHex(safeInstructions);
+  const opcodeHistogram: Record<string, number> = {};
+  const trace: RegisterVmTraceEntry[] = [];
+
+  if (!verification.valid && verification.errors.some((e) => !e.includes('Missing terminal HALT'))) {
+    return {
+      result: {
+        halted: false,
+        verified: false,
+        trap: 'VERIFIER_BLOCKED',
+        steps: 0,
+        gasRemaining: safeMaxSteps,
+        registers: Array.from(regs),
+        memoryNonZero: [],
+        spawned3d: [],
+        yawDeg: 0,
+        log: verification.errors.map((e) => `[VERIFIER BLOCKED] ${e}`),
+        binaryChecksum,
+      },
+      diagnostics: {
+        trapPc: 0,
+        trapWordHex: safeInstructions.length > 0 ? `0x${(safeInstructions[0]! >>> 0).toString(16).padStart(8, '0')}` : null,
+        trapOpcode: 'VERIFIER_BLOCKED',
+        gasUsed: 0,
+        gasBudget: safeMaxSteps,
+        gasUtilizationPct: 0,
+        memoryReads: 0,
+        memoryWrites: 0,
+        branchCount: 0,
+        backwardJumps: 0,
+        opcodeHistogram,
+        trace,
+        traceTruncated: false,
+      },
+    };
+  }
+
+  let pc = 0;
+  let steps = 0;
+  let halted = false;
+  let trap: RegisterVmResult['trap'] = 'OK';
+  let yawDeg = 0;
+  let trapPc: number | null = null;
+  let trapWordHex: string | null = null;
+  let trapOpcode: string | null = null;
+  let memoryReads = 0;
+  let memoryWrites = 0;
+  let branchCount = 0;
+  let backwardJumps = 0;
+  let traceTruncated = false;
+  const spawned3d = scratch.spawned3d;
+  const log = scratch.log;
+
+  while (pc < safeInstructions.length && steps < safeMaxSteps) {
+    const execPc = pc;
+    const word = (safeInstructions[execPc] ?? 0) >>> 0;
+    const op = (word >>> 24) & 0xff;
+    const opName = ASM_OP_NAMES[op] ?? `OP_0x${op.toString(16)}`;
+    const a = (word >>> 16) & 0xff;
+    const b = (word >>> 8) & 0xff;
+    const c = word & 0xff;
+    const imm16 = ((word & 0xffff) << 16) >> 16;
+    const target = word & 0xffff;
+    pc += 1;
+    steps += 1;
+    opcodeHistogram[opName] = (opcodeHistogram[opName] ?? 0) + 1;
+
+    switch (op) {
+      case AsmOpcodes.NOP:
+        break;
+      case AsmOpcodes.LOADI:
+        regs[a] = imm16;
+        break;
+      case AsmOpcodes.MOV:
+        regs[a] = regs[b] ?? 0;
+        break;
+      case AsmOpcodes.ADD:
+        regs[a] = ((regs[b] ?? 0) + (regs[c] ?? 0)) | 0;
+        break;
+      case AsmOpcodes.SUB:
+        regs[a] = ((regs[b] ?? 0) - (regs[c] ?? 0)) | 0;
+        break;
+      case AsmOpcodes.MULQ:
+        regs[a] = Math.imul(regs[b] ?? 0, regs[c] ?? 0) >> 8;
+        break;
+      case AsmOpcodes.SINQ:
+        regs[a] = SIN_Q8_LUT[(((regs[b] ?? 0) % 64) + 64) % 64] ?? 0;
+        break;
+      case AsmOpcodes.LOADM:
+        if (c >= ASM_SANDBOX_MEM_WORDS) {
+          trap = 'TRAP_MEM_OOB';
+          trapPc = execPc;
+          trapWordHex = `0x${word.toString(16).padStart(8, '0')}`;
+          trapOpcode = opName;
+          pc = safeInstructions.length;
+        } else {
+          regs[a] = mem[c] ?? 0;
+          memoryReads += 1;
+        }
+        break;
+      case AsmOpcodes.STOREM:
+        if (c >= ASM_SANDBOX_MEM_WORDS) {
+          trap = 'TRAP_MEM_OOB';
+          trapPc = execPc;
+          trapWordHex = `0x${word.toString(16).padStart(8, '0')}`;
+          trapOpcode = opName;
+          pc = safeInstructions.length;
+        } else {
+          mem[c] = regs[a] ?? 0;
+          memoryWrites += 1;
+        }
+        break;
+      case AsmOpcodes.JMP:
+        branchCount += 1;
+        if (target >= safeInstructions.length) {
+          trap = 'TRAP_BAD_JUMP';
+          trapPc = execPc;
+          trapWordHex = `0x${word.toString(16).padStart(8, '0')}`;
+          trapOpcode = opName;
+          pc = safeInstructions.length;
+        } else {
+          if (target <= execPc) backwardJumps += 1;
+          pc = target;
+        }
+        break;
+      case AsmOpcodes.JNZ:
+        if ((regs[a] ?? 0) !== 0) {
+          branchCount += 1;
+          if (target >= safeInstructions.length) {
+            trap = 'TRAP_BAD_JUMP';
+            trapPc = execPc;
+            trapWordHex = `0x${word.toString(16).padStart(8, '0')}`;
+            trapOpcode = opName;
+            pc = safeInstructions.length;
+          } else {
+            if (target <= execPc) backwardJumps += 1;
+            pc = target;
+          }
+        }
+        break;
+      case AsmOpcodes.JZ:
+        if ((regs[a] ?? 0) === 0) {
+          branchCount += 1;
+          if (target >= safeInstructions.length) {
+            trap = 'TRAP_BAD_JUMP';
+            trapPc = execPc;
+            trapWordHex = `0x${word.toString(16).padStart(8, '0')}`;
+            trapOpcode = opName;
+            pc = safeInstructions.length;
+          } else {
+            if (target <= execPc) backwardJumps += 1;
+            pc = target;
+          }
+        }
+        break;
+      case AsmOpcodes.SPAWN3D:
+        if (spawned3d.length < 32) {
+          spawned3d.push({ x: regs[a] ?? 0, y: regs[b] ?? 0, z: regs[c] ?? 0 });
+        }
+        log.push(`SPAWN3D (${regs[a]}, ${regs[b]}, ${regs[c]})`);
+        break;
+      case AsmOpcodes.ROTY:
+        yawDeg = (Math.imul(regs[b] ?? 0, 360) >> 6) % 360;
+        regs[a] = yawDeg;
+        log.push(`ROTY yaw=${yawDeg}°`);
+        break;
+      case AsmOpcodes.EMIT:
+        log.push(`EMIT R${a}=${regs[a]}`);
+        break;
+      case AsmOpcodes.HALT:
+        halted = true;
+        pc = safeInstructions.length;
+        break;
+      default:
+        trap = 'TRAP_ILLEGAL_OP';
+        trapPc = execPc;
+        trapWordHex = `0x${word.toString(16).padStart(8, '0')}`;
+        trapOpcode = opName;
+        pc = safeInstructions.length;
+        break;
+    }
+
+    if (trace.length < traceLimit) {
+      trace.push({
+        step: steps,
+        pc: execPc,
+        opcode: opName,
+        wordHex: `0x${word.toString(16).padStart(8, '0')}`,
+        rd: a < ASM_REGISTER_COUNT ? a : 0,
+        rdValue: a < ASM_REGISTER_COUNT ? (regs[a] ?? 0) : 0,
+      });
+    } else if (traceLimit > 0) {
+      traceTruncated = true;
+    }
+  }
+
+  if (!halted && trap === 'OK' && steps >= safeMaxSteps) {
+    trap = 'GAS_LIMIT';
+    trapPc = Math.min(pc, Math.max(0, safeInstructions.length - 1));
+    const w = (safeInstructions[trapPc] ?? 0) >>> 0;
+    trapWordHex = `0x${w.toString(16).padStart(8, '0')}`;
+    trapOpcode = ASM_OP_NAMES[(w >>> 24) & 0xff] ?? 'OP';
+    log.push(`[GAS GUARD] Halted cleanly at ${safeMaxSteps} step budget`);
+  }
+
+  const memoryNonZero: { slot: number; value: number }[] = [];
+  for (let i = 0; i < ASM_SANDBOX_MEM_WORDS; i += 1) {
+    const val = mem[i] ?? 0;
+    if (val !== 0) memoryNonZero.push({ slot: i, value: val });
+  }
+
+  return {
+    result: {
+      halted,
+      verified: verification.valid,
+      trap,
+      steps,
+      gasRemaining: Math.max(0, safeMaxSteps - steps),
+      registers: Array.from(regs),
+      memoryNonZero,
+      spawned3d: spawned3d.slice(),
+      yawDeg,
+      log: log.slice(),
+      binaryChecksum,
+    },
+    diagnostics: {
+      trapPc,
+      trapWordHex,
+      trapOpcode,
+      gasUsed: steps,
+      gasBudget: safeMaxSteps,
+      gasUtilizationPct: Number(((steps / safeMaxSteps) * 100).toFixed(1)),
+      memoryReads,
+      memoryWrites,
+      branchCount,
+      backwardJumps,
+      opcodeHistogram,
+      trace,
+      traceTruncated,
+    },
+  };
 }
 
 export function verifyBytecode(instructions: number[]): BytecodeVerificationResult {

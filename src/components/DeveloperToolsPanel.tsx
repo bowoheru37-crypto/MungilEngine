@@ -9,11 +9,13 @@ import {
 } from '../engine/binarySearch';
 import {
   ASM_PRESET_PROGRAMS,
+  buildAssemblySourceMap,
   compileAssembly,
   createRegisterVmScratch,
   disassembleAssemblyBytecode,
-  runRegisterVmReuse,
+  runRegisterVmWithDiagnostics,
   type CompiledAssemblyProgram,
+  type RegisterVmDiagnostics,
   type RegisterVmResult,
   type RegisterVmScratchState,
 } from '../engine/bytecode';
@@ -37,6 +39,11 @@ import {
   type MungilCompiledImagePackage,
   type MungilImageAssetRole,
 } from '../engine/mungilImageCompiler';
+import {
+  registerCompiledImagePackage,
+  releaseRegisteredImageBundle,
+  type RegisteredImageAssetBundle,
+} from '../engine/unifiedAssetPipeline';
 import { liveAssetBridge } from '../engine/liveAssetBridge';
 import type { AssetDeviceTier } from '../engine/assetManager';
 import {
@@ -127,6 +134,8 @@ export function DeveloperToolsPanel() {
   const [mungilIrSnapshot, setMungilIrSnapshot] = useState<TypedIrProgram | null>(null);
   const [mungilWatText, setMungilWatText] = useState('');
   const [mungilVmRes, setMungilVmRes] = useState<RegisterVmResult | null>(null);
+  const [mungilVmDiag, setMungilVmDiag] = useState<RegisterVmDiagnostics | null>(null);
+  const [mungilTrapLoc, setMungilTrapLoc] = useState<string>('');
   const [mungilIrRes, setMungilIrRes] = useState<MungilIrExecutionResult | null>(null);
   const [asmCompileRes, setAsmCompileRes] = useState<CompiledAssemblyProgram | null>(null);
   const [mungilDiagText, setMungilDiagText] = useState('');
@@ -138,7 +147,9 @@ export function DeveloperToolsPanel() {
   const [imgSourceName, setImgSourceName] = useState('');
   const [imgPreviewUrl, setImgPreviewUrl] = useState('');
   const [imgCompiledPkg, setImgCompiledPkg] = useState<MungilCompiledImagePackage | null>(null);
+  const [imgBundleInfo, setImgBundleInfo] = useState<{ assetKey: string; atlasFrames: number } | null>(null);
   const imgFileInputRef = useRef<HTMLInputElement>(null);
+  const registeredBundleRef = useRef<RegisteredImageAssetBundle | null>(null);
   const vmScratchRef = useRef<RegisterVmScratchState | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -147,6 +158,15 @@ export function DeveloperToolsPanel() {
       if (imgPreviewUrl) URL.revokeObjectURL(imgPreviewUrl);
     };
   }, [imgPreviewUrl]);
+
+  React.useEffect(() => {
+    return () => {
+      if (registeredBundleRef.current) {
+        releaseRegisteredImageBundle(registeredBundleRef.current, { unloadUnused: true });
+        registeredBundleRef.current = null;
+      }
+    };
+  }, []);
 
   const compileImageBytesWithMungil = (
     rawBytes: Uint8Array,
@@ -158,6 +178,10 @@ export function DeveloperToolsPanel() {
   ) => {
     setError('');
     setNotice('');
+    if (registeredBundleRef.current) {
+      releaseRegisteredImageBundle(registeredBundleRef.current, { unloadUnused: true });
+      registeredBundleRef.current = null;
+    }
     const result = compileImageToMungilAsset(rawBytes, {
       role: roleOverride,
       fileName: rawName,
@@ -167,8 +191,19 @@ export function DeveloperToolsPanel() {
     });
     if (!result.ok) {
       setImgCompiledPkg(null);
+      setImgBundleInfo(null);
       setError(`Image compile failed: ${result.error}`);
       return;
+    }
+    const reg = registerCompiledImagePackage(result);
+    if (reg.ok) {
+      registeredBundleRef.current = reg.bundle;
+      setImgBundleInfo({
+        assetKey: reg.bundle.assetKey,
+        atlasFrames: reg.bundle.atlasFrames.size,
+      });
+    } else {
+      setImgBundleInfo(null);
     }
     setImgCompiledPkg(result);
     setImgSourceBytes(rawBytes);
@@ -347,6 +382,7 @@ export function DeveloperToolsPanel() {
   const compileAndRunMungil = () => {
     setError('');
     setNotice('');
+    setMungilTrapLoc('');
     if (!vmScratchRef.current) {
       vmScratchRef.current = createRegisterVmScratch();
     }
@@ -359,14 +395,27 @@ export function DeveloperToolsPanel() {
       setMungilIrRes(null);
       if (compiled.errors.length > 0) {
         setMungilVmRes(null);
+        setMungilVmDiag(null);
         setMungilDiagText(compiled.errors.join('\n'));
         setError(`Assembly error: ${compiled.errors[0]}`);
         return;
       }
-      const vmRes = runRegisterVmReuse(compiled.instructions, vmScratchRef.current, clampedSteps);
-      setMungilVmRes(vmRes);
+      const vmRun = runRegisterVmWithDiagnostics(compiled.instructions, clampedSteps, {
+        scratch: vmScratchRef.current,
+        traceLimit: 64,
+      });
+      setMungilVmRes(vmRun.result);
+      setMungilVmDiag(vmRun.diagnostics);
+      if (vmRun.diagnostics.trapPc !== null) {
+        const sMap = buildAssemblySourceMap(mungilSource);
+        const line = sMap.lineByPc[vmRun.diagnostics.trapPc];
+        const text = sMap.textByPc[vmRun.diagnostics.trapPc];
+        if (line !== undefined) {
+          setMungilTrapLoc(`ASM line ${line}: ${text ?? ''}`);
+        }
+      }
       setMungilDiagText('');
-      setNotice(`ASM (${compiled.instructions.length} words) · trap=${vmRes.trap} · ${vmRes.steps} steps`);
+      setNotice(`ASM (${compiled.instructions.length} words) · trap=${vmRun.result.trap} · ${vmRun.result.steps} steps`);
       return;
     }
 
@@ -378,6 +427,7 @@ export function DeveloperToolsPanel() {
 
     if (!compiled.ok && !watCompiled.ok) {
       setMungilVmRes(null);
+      setMungilVmDiag(null);
       setMungilIrRes(null);
       setMungilIrSnapshot(null);
       setMungilDiagText(formatMungilDiagnostics(compiled.diagnostics));
@@ -391,12 +441,25 @@ export function DeveloperToolsPanel() {
     setMungilIrRes(irExec);
 
     if (compiled.ok && compiled.assembly) {
-      const vmRes = runRegisterVmReuse(compiled.assembly.instructions, vmScratchRef.current, clampedSteps);
-      setMungilVmRes(vmRes);
+      const vmRun = runRegisterVmWithDiagnostics(compiled.assembly.instructions, clampedSteps, {
+        scratch: vmScratchRef.current,
+        traceLimit: 64,
+      });
+      setMungilVmRes(vmRun.result);
+      setMungilVmDiag(vmRun.diagnostics);
+      if (vmRun.diagnostics.trapPc !== null) {
+        const sMap = buildAssemblySourceMap(compiled.asmSource);
+        const line = sMap.lineByPc[vmRun.diagnostics.trapPc];
+        const text = sMap.textByPc[vmRun.diagnostics.trapPc];
+        if (line !== undefined) {
+          setMungilTrapLoc(`ASM line ${line}: ${text ?? ''}`);
+        }
+      }
       setMungilDiagText(compiled.diagnostics.length ? formatMungilDiagnostics(compiled.diagnostics) : '');
-      setNotice(`Mungil v${MUNGIL_LANG_VERSION} · trap=${vmRes.trap} · ${vmRes.steps} steps`);
+      setNotice(`Mungil v${MUNGIL_LANG_VERSION} · trap=${vmRun.result.trap} · ${vmRun.result.steps} steps`);
     } else {
       setMungilVmRes(null);
+      setMungilVmDiag(null);
       setMungilDiagText(formatMungilDiagnostics(compiled.diagnostics));
       setNotice(`Typed IR + WAT · IR trap=${irExec?.trap ?? 'OK'} · ${irExec?.steps ?? 0} steps`);
     }
@@ -597,6 +660,16 @@ export function DeveloperToolsPanel() {
                       <div><dt className="text-[10px] text-slate-500">LIVE SLOT</dt><dd className="font-mono font-semibold text-cyan-600 dark:text-cyan-300">{imgCompiledPkg.recommendedSlot}</dd></div>
                       <div><dt className="text-[10px] text-slate-500">MOBILE BUDGET</dt><dd className="font-mono font-semibold text-emerald-600 dark:text-emerald-300">{imgCompiledPkg.unifiedContract.passesMobileBudget ? 'PASS' : 'OVER'}</dd></div>
                       <div><dt className="text-[10px] text-slate-500">VM STATUS</dt><dd className="font-mono font-semibold">{imgCompiledPkg.vmResult.trap} ({imgCompiledPkg.vmResult.steps}s)</dd></div>
+                      {imgBundleInfo && (
+                        <>
+                          <div className="col-span-2 sm:col-span-3">
+                            <dt className="text-[10px] text-slate-500">LAZY ASSET KEY / ATLAS</dt>
+                            <dd className="truncate font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                              {imgBundleInfo.assetKey} · {imgBundleInfo.atlasFrames} atlas frame{imgBundleInfo.atlasFrames === 1 ? '' : 's'}
+                            </dd>
+                          </div>
+                        </>
+                      )}
                     </dl>
                   </div>
 
@@ -890,7 +963,7 @@ export function DeveloperToolsPanel() {
                 </div>
               </div>
               {mungilDiagText && (
-                <pre className="max-h-36 overflow-auto border-t border-slate-200 dark:border-slate-800 bg-rose-950/80 p-3 font-mono text-[11px] text-rose-200">
+                <pre className={'max-h-36 overflow-auto border-t border-slate-200 dark:border-slate-800 p-3 font-mono text-[11px] ' + (mungilCompileRes?.ok ? 'bg-amber-950/80 text-amber-200' : 'bg-rose-950/80 text-rose-200')}>
                   {mungilDiagText}
                 </pre>
               )}
@@ -925,8 +998,11 @@ export function DeveloperToolsPanel() {
                     <>
                       <dl className="grid grid-cols-2 gap-2 text-xs">
                         <div className="rounded bg-slate-50 dark:bg-slate-950 p-2">
-                          <dt className="text-[10px] text-slate-500">STEPS</dt>
-                          <dd className="font-mono font-semibold">{mungilVmRes?.steps ?? mungilIrRes?.steps ?? 0}</dd>
+                          <dt className="text-[10px] text-slate-500">STEPS / GAS</dt>
+                          <dd className="font-mono font-semibold">
+                            {mungilVmRes?.steps ?? mungilIrRes?.steps ?? 0}
+                            {mungilVmDiag ? ` (${mungilVmDiag.gasUtilizationPct}%)` : ''}
+                          </dd>
                         </div>
                         <div className="rounded bg-slate-50 dark:bg-slate-950 p-2">
                           <dt className="text-[10px] text-slate-500">YAW / RET</dt>
@@ -936,7 +1012,28 @@ export function DeveloperToolsPanel() {
                               : `${mungilVmRes?.yawDeg ?? mungilIrRes?.yawDeg ?? 0}°`}
                           </dd>
                         </div>
+                        {mungilVmDiag && (
+                          <>
+                            <div className="rounded bg-slate-50 dark:bg-slate-950 p-2">
+                              <dt className="text-[10px] text-slate-500">MEM R / W</dt>
+                              <dd className="font-mono font-semibold">
+                                {mungilVmDiag.memoryReads} / {mungilVmDiag.memoryWrites}
+                              </dd>
+                            </div>
+                            <div className="rounded bg-slate-50 dark:bg-slate-950 p-2">
+                              <dt className="text-[10px] text-slate-500">BRANCH / LOOP</dt>
+                              <dd className="font-mono font-semibold">
+                                {mungilVmDiag.branchCount} / {mungilVmDiag.backwardJumps}
+                              </dd>
+                            </div>
+                          </>
+                        )}
                       </dl>
+                      {mungilTrapLoc && (
+                        <div className="rounded bg-rose-950/60 px-2.5 py-1.5 font-mono text-[11px] text-rose-200">
+                          {mungilTrapLoc}
+                        </div>
+                      )}
                       {mungilVmRes && (
                         <div className="grid grid-cols-4 gap-1 font-mono text-[10px]">
                           {mungilVmRes.registers.map((val, idx) => (

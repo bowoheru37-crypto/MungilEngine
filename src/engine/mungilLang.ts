@@ -16,10 +16,15 @@ import {
   ASM_MAX_PROGRAM_WORDS,
   ASM_REGISTER_COUNT,
   ASM_SANDBOX_MEM_WORDS,
+  buildAssemblySourceMap,
   compileAssembly,
   runRegisterVm,
+  runRegisterVmWithDiagnostics,
   type CompiledAssemblyProgram,
+  type RegisterVmDiagnosticRun,
+  type RegisterVmDiagnostics,
   type RegisterVmResult,
+  type RegisterVmTraceEntry,
 } from './bytecode.ts';
 
 export const MUNGIL_LANG_VERSION = '0.2.0' as const;
@@ -1751,11 +1756,29 @@ export function checkAndLowerAstToIr(
       }
     };
 
+    const lowerStmtSequence = (stmts: readonly AstStmt[]): void => {
+      let terminated = false;
+      let warnedUnreachable = false;
+      for (const stmt of stmts) {
+        if (terminated) {
+          if (!warnedUnreachable) {
+            diagnostics.push(
+              diag('MGLW001', 'warning', 'Unreachable statement after control-flow terminator.', stmt.span)
+            );
+            warnedUnreachable = true;
+          }
+          continue;
+        }
+        lowerStmt(stmt);
+        if (stmt.kind === 'return' || stmt.kind === 'break' || stmt.kind === 'continue') {
+          terminated = true;
+        }
+      }
+    };
+
     const lowerBlock = (stmts: readonly AstStmt[]): void => {
       scopes.push(new Map());
-      for (const stmt of stmts) {
-        lowerStmt(stmt);
-      }
+      lowerStmtSequence(stmts);
       scopes.pop();
     };
 
@@ -1886,9 +1909,7 @@ export function checkAndLowerAstToIr(
       }
     };
 
-    for (const s of fn.body) {
-      lowerStmt(s);
-    }
+    lowerStmtSequence(fn.body);
     if (fn.returnType === 'void' && (instrs.length === 0 || instrs[instrs.length - 1]!.op !== 'ret')) {
       instrs.push({ op: 'ret', value: null, span: fn.span });
     }
@@ -3428,10 +3449,18 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
       asmLines.push(`LOADI ${reg}, #${v32}`);
       return true;
     }
-    diagnostics.push(
-      diag('MGL051', 'error', `Integer constant ${v32} exceeds 16-bit LOADI range (-32768..32767) on MBIN2 target.`, { line: 1, col: 1, offset: 0 })
-    );
-    return false;
+    // Materialize arbitrary signed 32-bit constant via 16-bit high half + left-shift 16 + low half.
+    const lo16 = (v32 << 16) >> 16;
+    const hi16 = ((v32 - lo16) | 0) >> 16;
+    asmLines.push(`LOADI ${reg}, #${hi16}`);
+    for (let shift = 0; shift < 16; shift += 1) {
+      asmLines.push(`ADD ${reg}, ${reg}, ${reg}`);
+    }
+    if (lo16 !== 0) {
+      asmLines.push(`LOADI R14, #${lo16}`);
+      asmLines.push(`ADD ${reg}, ${reg}, R14`);
+    }
+    return true;
   };
 
   for (const ins of loweredFlat) {
@@ -3757,6 +3786,90 @@ fn main() -> void {
 }`,
   },
 ];
+
+export interface MungilDiagnosticRunResult {
+  compile: MungilCompileResult;
+  irOracle: MungilIrExecutionResult | null;
+  vmRun: RegisterVmDiagnosticRun | null;
+  sourceMap: { lineByPc: number[]; textByPc: string[]; labels: Record<string, number> } | null;
+  trapAsmLine: number | null;
+  trapAsmText: string | null;
+  irVmParity: boolean | null;
+}
+
+/**
+ * Compiles `.mg` source, runs both the deterministic Typed IR Oracle and the sandboxed
+ * Register VM with execution diagnostics + PC-to-ASM source mapping, and verifies observable parity.
+ */
+export function diagnoseMungilExecution(
+  source: string,
+  options: MungilCompileOptions & { maxSteps?: number; traceLimit?: number } = {}
+): MungilDiagnosticRunResult {
+  const compile = compileMungilSource(source, options);
+  if (!compile.ok || !compile.assembly || !compile.ir) {
+    return {
+      compile,
+      irOracle: null,
+      vmRun: null,
+      sourceMap: null,
+      trapAsmLine: null,
+      trapAsmText: null,
+      irVmParity: null,
+    };
+  }
+
+  const maxSteps = options.maxSteps ?? 512;
+  const vmRun = runRegisterVmWithDiagnostics(compile.assembly.instructions, maxSteps, {
+    traceLimit: options.traceLimit,
+  });
+  const irOracle = evaluateTypedIr(compile.ir, {
+    maxSteps,
+    allowedCapabilities: options.allowedCapabilities,
+  });
+  const sourceMap = buildAssemblySourceMap(compile.asmSource);
+  const trapPc = vmRun.diagnostics.trapPc;
+  const trapAsmLine = trapPc !== null ? (sourceMap.lineByPc[trapPc] ?? null) : null;
+  const trapAsmText = trapPc !== null ? (sourceMap.textByPc[trapPc] ?? null) : null;
+
+  const sameMemory =
+    vmRun.result.memoryNonZero.length === irOracle.memoryNonZero.length &&
+    vmRun.result.memoryNonZero.every(
+      (entry, i) =>
+        irOracle.memoryNonZero[i]?.slot === entry.slot &&
+        irOracle.memoryNonZero[i]?.value === entry.value
+    );
+  const sameSpawn =
+    vmRun.result.spawned3d.length === irOracle.spawned3d.length &&
+    vmRun.result.spawned3d.every(
+      (pt, i) =>
+        irOracle.spawned3d[i]?.x === pt.x &&
+        irOracle.spawned3d[i]?.y === pt.y &&
+        irOracle.spawned3d[i]?.z === pt.z
+    );
+  const irVmParity =
+    vmRun.result.trap === irOracle.trap &&
+    vmRun.result.yawDeg === irOracle.yawDeg &&
+    sameMemory &&
+    sameSpawn;
+
+  return {
+    compile,
+    irOracle,
+    vmRun,
+    sourceMap,
+    trapAsmLine,
+    trapAsmText,
+    irVmParity,
+  };
+}
+
+export {
+  buildAssemblySourceMap,
+  runRegisterVmWithDiagnostics,
+  type RegisterVmDiagnosticRun,
+  type RegisterVmDiagnostics,
+  type RegisterVmTraceEntry,
+};
 
 export {
   compileMungilToWat,

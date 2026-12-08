@@ -40,6 +40,8 @@ export class InputActionHub {
   private readonly heldGamepad = new Set<string>();
   private readonly heldActions = new Set<string>();
   private readonly justPressedActions = new Set<string>();
+  private readonly bufferedActions = new Map<string, number>();
+  private defaultBufferWindowMs = 130;
   private touchAxisX = 0;
   private touchAxisY = 0;
 
@@ -58,11 +60,17 @@ export class InputActionHub {
     return true;
   }
 
-  pressCode(device: InputDevice, code: string): void {
+  setBufferWindow(windowMs: number): void {
+    this.defaultBufferWindowMs = Number.isFinite(windowMs)
+      ? Math.max(0, Math.min(500, windowMs))
+      : 130;
+  }
+
+  pressCode(device: InputDevice, code: string, nowMs = Date.now()): void {
     const set = this.setForDevice(device);
     if (!set.has(code)) {
       set.add(code);
-      this.recomputeActions(true);
+      this.recomputeActions(true, nowMs);
     }
   }
 
@@ -96,6 +104,41 @@ export class InputActionHub {
   consumePressed(action: string): boolean {
     if (!this.justPressedActions.has(action)) return false;
     this.justPressedActions.delete(action);
+    this.bufferedActions.delete(action);
+    return true;
+  }
+
+  /**
+   * Returns true if `action` has an unexpired press inside `windowMs` without consuming it.
+   */
+  hasBufferedPressed(
+    action: string,
+    nowMs = Date.now(),
+    windowMs = this.defaultBufferWindowMs
+  ): boolean {
+    const safeWindow = Number.isFinite(windowMs) ? Math.max(0, windowMs) : this.defaultBufferWindowMs;
+    const bufferedAt = this.bufferedActions.get(action);
+    if (bufferedAt === undefined) {
+      return this.justPressedActions.has(action);
+    }
+    const age = nowMs - bufferedAt;
+    if (age >= 0 && age <= safeWindow) return true;
+    this.bufferedActions.delete(action);
+    this.justPressedActions.delete(action);
+    return false;
+  }
+
+  /**
+   * Consumes a press buffered within `windowMs` (e.g. jump buffering).
+   */
+  consumeBufferedPressed(
+    action: string,
+    nowMs = Date.now(),
+    windowMs = this.defaultBufferWindowMs
+  ): boolean {
+    if (!this.hasBufferedPressed(action, nowMs, windowMs)) return false;
+    this.justPressedActions.delete(action);
+    this.bufferedActions.delete(action);
     return true;
   }
 
@@ -126,6 +169,7 @@ export class InputActionHub {
     this.heldGamepad.clear();
     this.heldActions.clear();
     this.justPressedActions.clear();
+    this.bufferedActions.clear();
     this.touchAxisX = 0;
     this.touchAxisY = 0;
   }
@@ -136,7 +180,7 @@ export class InputActionHub {
     return this.heldKeyboard;
   }
 
-  private recomputeActions(markEdge: boolean): void {
+  private recomputeActions(markEdge: boolean, nowMs = Date.now()): void {
     const prev = markEdge ? new Set(this.heldActions) : null;
     this.heldActions.clear();
 
@@ -158,6 +202,7 @@ export class InputActionHub {
         this.heldActions.add(entry.action);
         if (markEdge && prev && !prev.has(entry.action)) {
           this.justPressedActions.add(entry.action);
+          this.bufferedActions.set(entry.action, nowMs);
         }
       }
     }
