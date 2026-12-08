@@ -2475,7 +2475,7 @@ export function verifyTypedIr(
             if (!validBinaryOps.has(ins.binop) || !isValueType(ins.type)) fail(`Function "${fn.name}" has invalid binary operation/type.`);
             break;
           case 'intrinsic': {
-            checkReg(ins.dst, regCap, `intrinsic.${String(ins.name)}.dst`, fn.name);
+            checkReg(ins.dst, regCap, `intrinsic.${String(ins.name)}.dst`, fn.name, true);
             if (!validIntrinsics.has(ins.name) || !Array.isArray(ins.args) || ins.args.length > 4) {
               fail(`Function "${fn.name}" has an invalid intrinsic or argument list.`);
               break;
