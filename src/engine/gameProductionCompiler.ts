@@ -12,6 +12,7 @@ import { parsePromptToGameSpecV2, type GameSpecV2 } from './gameSpecV2.ts';
 import {
   createAdaptiveGamePlan,
   validateAdaptiveGamePlan,
+  type AdaptiveAssetRequest,
   type AdaptiveGameOptions,
   type AdaptiveGamePlan,
 } from './adaptiveGamePipeline.ts';
@@ -85,6 +86,8 @@ export interface GameProductionCompileInput {
   seed?: number;
   variationSalt?: number;
   platform?: string;
+  adaptiveOptions?: AdaptiveGameOptions;
+  adaptiveGamePlan?: AdaptiveGamePlan;
   promptDirector?: PromptDirectorPackage;
 }
 
@@ -94,6 +97,7 @@ export interface GameProductionCompileResult {
   concept: ConceptAnalysis;
   gameSpec: GameSpecV2;
   adaptivePlan: AdaptiveGamePlan;
+  adaptiveGamePlan: AdaptiveGamePlan;
   promptTasks: ProductionPromptTask[];
   assetGraph: ExecutableAssetGraph;
   assumptions: string[];
@@ -155,7 +159,8 @@ function mapAsset(asset: PromptDirectorAssetPrompt, dimension: string): {
 
 function buildPromptTasks(
   prompt: string,
-  director: PromptDirectorPackage | undefined
+  director: PromptDirectorPackage | undefined,
+  adaptivePlan: AdaptiveGamePlan
 ): { tasks: ProductionPromptTask[]; nodes: ProductionGraphNode[]; edges: ProductionGraphEdge[]; sceneNodes: ProductionGraphNode[] } {
   const tasks: ProductionPromptTask[] = [];
   const nodes: ProductionGraphNode[] = [];
@@ -192,9 +197,96 @@ function buildPromptTasks(
     dependsOn: [], requiredForVerticalSlice: true, status: 'planned',
   });
 
-  if (!director) return { tasks, nodes, edges, sceneNodes };
+  if (!director) {
+    const canonicalClassFor = (request: AdaptiveAssetRequest): UnifiedAssetClass => {
+      if (request.kind === 'sprite') return 'sprite';
+      if (request.kind === 'model') return 'glb';
+      if (request.kind === 'rig') return 'humanoid';
+      if (request.kind === 'audio') return 'audio';
+      if (request.kind === 'ui') return 'hud';
+      if (request.kind === 'vfx') return 'vfx';
+      return 'image';
+    };
+    const taskKindFor = (request: AdaptiveAssetRequest): ProductionTaskKind => {
+      if (request.role === 'voice') return 'voice';
+      if (request.kind === 'audio') return 'audio';
+      if (request.kind === 'animation') return 'animation';
+      if (request.kind === 'sprite') return 'sprite';
+      if (request.kind === 'vfx') return 'vfx';
+      return 'image';
+    };
 
-  const dimension = director.recommendedSettings.dimensionMode;
+    adaptivePlan.assets.slice(0, GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks - tasks.length).forEach((request, index) => {
+      const assetClass = canonicalClassFor(request);
+      const targetSlot = LIVE_GAMEPLAY_SLOTS.some((slot) => slot.id === request.targetSlot)
+        ? request.targetSlot as LiveGameplaySlotId
+        : undefined;
+      const audioNeedsEvent = request.kind === 'audio' && targetSlot !== undefined;
+      if (!canAdd(audioNeedsEvent ? 2 : 1, audioNeedsEvent ? 2 : 1, audioNeedsEvent ? 1 : 0)) return;
+
+      const assetId = stableId('asset', request.id, index);
+      const taskId = stableId('task', request.id, index);
+      const sourcePrompt = [
+        request.description,
+        'Search queries: ' + request.searchQueries.join(' | '),
+        'Accepted formats: ' + request.acceptedFormats.join(', '),
+        'Preferred format: ' + request.preferredFormat,
+        'Required capabilities: ' + request.requiredCapabilities.join(', '),
+        'Quality gates: ' + request.qualityGates.join('; '),
+        'License: require known license provenance and commercial-use permission.',
+        'Fallback: ' + request.generationFallback,
+      ].join('\n').slice(0, 8_000);
+      nodes.push({
+        id: assetId,
+        kind: 'asset',
+        label: (request.role + ': ' + request.description).slice(0, 240),
+        status: 'planned',
+        assetClass,
+        targetSlot,
+        sourcePrompt,
+        sourceType: 'deterministic_planner',
+      });
+      tasks.push({
+        id: taskId,
+        kind: taskKindFor(request),
+        target: targetSlot ?? request.targetSlot,
+        prompt: sourcePrompt,
+        negativePrompt: 'Do not use unknown-license assets, active scripts, executable shaders, or unsupported runtime formats.',
+        dependsOn: [],
+        outputNodeId: assetId,
+        requiredForVerticalSlice: ['player', 'environment', 'hud', 'music', 'sfx'].includes(request.role),
+        status: 'planned',
+      });
+
+      if (audioNeedsEvent) {
+        const eventId = stableId('event', request.id, index);
+        const eventTaskId = stableId('task_event', request.id, index);
+        nodes.push({
+          id: eventId,
+          kind: 'audio_event',
+          label: (request.role + ' event binding').slice(0, 240),
+          status: 'planned',
+          sourcePrompt: request.description,
+          sourceType: 'deterministic_planner',
+        });
+        edges.push({ from: eventId, to: assetId, kind: 'requires' });
+        tasks.push({
+          id: eventTaskId,
+          kind: 'audio_event',
+          target: 'audio_event_binding',
+          prompt: 'Bind the validated audio asset to its gameplay trigger. Define event ID, concurrency, priority, cooldown and fallback.',
+          negativePrompt: 'Do not execute imported scripts or untrusted event handlers.',
+          dependsOn: [],
+          outputNodeId: eventId,
+          requiredForVerticalSlice: true,
+          status: 'planned',
+        });
+      }
+    });
+    return { tasks, nodes, edges, sceneNodes };
+  }
+
+  const dimension = adaptivePlan.decisions.dimension;
   director.visual.assetPrompts.forEach((asset, index) => {
     if (!canAdd()) return;
     const mapped = mapAsset(asset, dimension);
@@ -447,14 +539,34 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
   if (!Number.isSafeInteger(variationSalt) || variationSalt < 0 || variationSalt > 0xffffffff) throw new RangeError('INVALID_GAME_PRODUCTION_VARIATION_SALT');
 
   const concept = analyzeConceptPrompt(input.prompt);
-  const requestedPlatform = (typeof input.platform === 'string' && input.platform.trim()) || concept.constraints.platforms[0] || 'android';
+  const directorValid = input.promptDirector === undefined || validatePromptDirectorPackage(input.promptDirector);
+  const suppliedPlanErrors = input.adaptiveGamePlan ? validateAdaptiveGamePlan(input.adaptiveGamePlan) : [];
+  const suppliedPlanValid = Boolean(input.adaptiveGamePlan && suppliedPlanErrors.length === 0);
+  const explicitPlatform = (typeof input.platform === 'string' && input.platform.trim())
+    ? input.platform.trim()
+    : input.adaptiveOptions?.platform;
+  const inferredPlan = suppliedPlanValid && input.adaptiveGamePlan
+    ? input.adaptiveGamePlan
+    : createAdaptiveGamePlan(input.prompt, {
+        ...input.adaptiveOptions,
+        platform: VALID_PLATFORMS.has(String(explicitPlatform)) ? explicitPlatform as NonNullable<AdaptiveGameOptions['platform']> : undefined,
+        preferredDimension: directorValid
+          ? input.promptDirector?.recommendedSettings.dimensionMode ?? input.adaptiveOptions?.preferredDimension
+          : input.adaptiveOptions?.preferredDimension,
+      });
+  const requestedPlatform = explicitPlatform ?? inferredPlan.decisions.platform;
   const platformValid = VALID_PLATFORMS.has(requestedPlatform);
   const platform = (platformValid ? requestedPlatform : 'android') as NonNullable<AdaptiveGameOptions['platform']>;
-  const directorValid = input.promptDirector === undefined || validatePromptDirectorPackage(input.promptDirector);
-  const adaptivePlan = createAdaptiveGamePlan(input.prompt, {
-    platform,
-    preferredDimension: directorValid ? input.promptDirector?.recommendedSettings.dimensionMode : undefined,
-  });
+  const adaptivePlan = suppliedPlanValid && input.adaptiveGamePlan &&
+      input.adaptiveGamePlan.decisions.platform === platform
+    ? input.adaptiveGamePlan
+    : createAdaptiveGamePlan(input.prompt, {
+        ...input.adaptiveOptions,
+        platform,
+        preferredDimension: directorValid
+          ? input.promptDirector?.recommendedSettings.dimensionMode ?? input.adaptiveOptions?.preferredDimension
+          : input.adaptiveOptions?.preferredDimension,
+      });
   const adaptiveErrors = validateAdaptiveGamePlan(adaptivePlan);
   const performanceTier: 'low' | 'balanced' | 'high' =
     platform === 'android' || platform === 'ios' ? 'low' :
@@ -474,6 +586,7 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
   if (concept.ambiguities.length) diagnostics.push(...concept.ambiguities.map((item) => 'PROMPT_AMBIGUITY:' + item));
   diagnostics.push(...adaptiveErrors.map((error) => 'ADAPTIVE_PLAN:' + error));
   if (!directorValid) diagnostics.push('INVALID_PROMPT_DIRECTOR_PACKAGE');
+  if (input.adaptiveGamePlan && !suppliedPlanValid) diagnostics.push('INVALID_ADAPTIVE_PLAN:' + suppliedPlanErrors.join('; '));
 
   const requestId = input.requestId ?? stableId('request', concept.checksum);
   if (!SAFE_ID.test(requestId)) throw new TypeError('INVALID_GAME_PRODUCTION_REQUEST_ID');
@@ -503,7 +616,7 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
     },
   };
 
-  const production = buildPromptTasks(input.prompt, directorValid ? input.promptDirector : undefined);
+  const production = buildPromptTasks(input.prompt, directorValid ? input.promptDirector : undefined, adaptivePlan);
   const graph: ExecutableAssetGraph = {
     schemaVersion: '1.0',
     graphId: stableId('graph', requestId),
@@ -518,6 +631,7 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
     item.startsWith('UNSUPPORTED_PLATFORM') ||
     item.startsWith('PROMPT_CONFLICT') ||
     item === 'INVALID_PROMPT_DIRECTOR_PACKAGE' ||
+    item.startsWith('INVALID_ADAPTIVE_PLAN:') ||
     item.startsWith('ADAPTIVE_PLAN:')
   )
     ? 'blocked'
@@ -527,7 +641,7 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
 
   return {
     schemaVersion: GAME_PRODUCTION_COMPILER_VERSION,
-    request, concept, gameSpec, adaptivePlan,
+    request, concept, gameSpec, adaptivePlan, adaptiveGamePlan: adaptivePlan,
     promptTasks: production.tasks, assetGraph: graph,
     assumptions: unique(assumptions), diagnostics: unique(diagnostics), status,
   };
