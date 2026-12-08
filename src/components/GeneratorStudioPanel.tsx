@@ -18,7 +18,7 @@ import {
 } from '../engine/imageForge';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio';
 import { analyzeConceptPrompt } from '../engine/conceptIntelligence';
-import { createAdaptiveGamePlan, validateAdaptiveGamePlan } from '../engine/adaptiveGamePipeline';
+import { applyBuiltInAssetReference, createAdaptiveGamePlan, searchBuiltInAssetsForRequest, validateAdaptiveGamePlan } from '../engine/adaptiveGamePipeline';
 import { createSeededAgentKnowledgeBase } from '../engine/knowledgeBase';
 import {
   buildPromptDirectorBrief,
@@ -127,6 +127,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [isCallingServer, setIsCallingServer] = useState(false);
   const [directorResult, setDirectorResult] = useState<PromptDirectorPackage | null>(null);
   const [isCallingDirector, setIsCallingDirector] = useState(false);
+  const [builtInAssetStatus, setBuiltInAssetStatus] = useState('');
   const [directorStatus, setDirectorStatus] = useState('');
   const [textAiProvider, setTextAiProvider] = useState('auto');
   const [textAiApiKey, setTextAiApiKey] = useState('');
@@ -208,6 +209,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     scope: 'vertical_slice',
   }), [prompt, context.DimensionMode, context.CameraPerspective, context.ArtStyle, lockAdaptiveSettings]);
   const adaptivePlanErrors = useMemo(() => validateAdaptiveGamePlan(adaptiveGamePlan), [adaptiveGamePlan]);
+  const builtInAssetMatches = useMemo(() => adaptiveGamePlan.assets.flatMap(request => searchBuiltInAssetsForRequest(request).slice(0, 1).map(item => ({ request, item }))), [adaptiveGamePlan]);
   const effectiveContext = useMemo<GenerationContext>(() => {
     if (lockAdaptiveSettings) return context;
     const artStyleMap: Record<string, ArtStyle> = {
@@ -1656,6 +1658,20 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             </div>
             <div className="text-[11px] text-slate-400">
               Asset pipeline: {adaptiveGamePlan.decisions.art.rendering}. Formats: {adaptiveGamePlan.assets.slice(0, 5).map(asset => asset.preferredFormat.toUpperCase()).join(' · ')}.
+            </div>
+            <div className="space-y-1">
+              <div className="text-[11px] text-slate-300">Built-in compatible assets: {builtInAssetMatches.length}</div>
+              {builtInAssetMatches.slice(0, 3).map(({ request, item }) => (
+                <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="truncate text-slate-400">{item.title} · {request.targetSlot}</span>
+                  <button type="button" onClick={async () => {
+                    setBuiltInAssetStatus('Applying ' + item.title + '...');
+                    const result = await applyBuiltInAssetReference(request, item.id);
+                    setBuiltInAssetStatus(result.ok ? 'Applied ' + item.title + ' to ' + result.slotApplied : 'Could not apply ' + item.title + ': ' + result.error);
+                  }} className="shrink-0 rounded-md border border-cyan-800 px-2 py-1 text-cyan-200">Apply</button>
+                </div>
+              ))}
+              {builtInAssetStatus && <div className="text-[10px] text-emerald-300">{builtInAssetStatus}</div>}
             </div>
             {adaptiveGamePlan.assumptions.length > 0 && <ul className="list-disc pl-4 text-[11px] text-amber-300">{adaptiveGamePlan.assumptions.map(item => <li key={item}>{item}</li>)}</ul>}
           </div>
