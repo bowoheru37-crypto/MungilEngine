@@ -1665,6 +1665,7 @@ async function startServer(): Promise<void> {
         console.log('[Mungil Engine] HTTP drain completed.');
       }
     });
+    server.closeIdleConnections();
   };
 
   process.once('SIGTERM', () => shutdown('SIGTERM'));
