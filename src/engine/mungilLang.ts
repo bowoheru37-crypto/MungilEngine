@@ -2690,6 +2690,138 @@ export function verifyTypedIr(
               String((rawIns as Record<string, unknown>).op) + "\".");
         }
       }
+
+      // Forward must-analysis: a register read is accepted only when every reachable
+      // control-flow path reaching the instruction defines it with the same type.
+      if (fn.instrs.length > 0) {
+        type RegisterTypes = Map<number, Exclude<MungilType, "void">>;
+        const labelPositions = new Map<string, number>();
+        for (let index = 0; index < fn.instrs.length; index += 1) {
+          const raw = fn.instrs[index] as unknown;
+          if (isRecord(raw) && raw.op === "label" && typeof raw.id === "string" && !labelPositions.has(raw.id)) {
+            labelPositions.set(raw.id, index);
+          }
+        }
+
+        const entryState: RegisterTypes = new Map();
+        for (const rawParam of fn.params) {
+          if (isRecord(rawParam) && isValueType(rawParam.type) &&
+              Number.isInteger(rawParam.reg) && (rawParam.reg as number) >= 0 &&
+              (rawParam.reg as number) < regCap) {
+            entryState.set(rawParam.reg as number, rawParam.type);
+          }
+        }
+
+        const incoming: Array<RegisterTypes | undefined> = new Array(fn.instrs.length);
+        incoming[0] = entryState;
+        const worklist: number[] = [0];
+        const reportedReads = new Set<string>();
+        let workIndex = 0;
+
+        const mergeIncoming = (target: number, candidate: RegisterTypes): boolean => {
+          const current = incoming[target];
+          if (!current) {
+            incoming[target] = new Map(candidate);
+            return true;
+          }
+          let changed = false;
+          const merged = new Map(current);
+          for (const [register, valueType] of current) {
+            if (candidate.get(register) !== valueType) {
+              merged.delete(register);
+              changed = true;
+            }
+          }
+          if (changed) incoming[target] = merged;
+          return changed;
+        };
+
+        while (workIndex < worklist.length) {
+          const index = worklist[workIndex++]!;
+          const input = incoming[index];
+          if (!input) continue;
+          const raw = fn.instrs[index] as unknown;
+          if (!isRecord(raw) || typeof raw.op !== "string") continue;
+
+          const readRegisters: unknown[] = [];
+          switch (raw.op) {
+            case "copy":
+            case "unary":
+              readRegisters.push(raw.src);
+              break;
+            case "binop":
+              readRegisters.push(raw.left, raw.right);
+              break;
+            case "intrinsic":
+            case "call":
+              if (Array.isArray(raw.args)) readRegisters.push(...raw.args);
+              break;
+            case "jz":
+            case "jnz":
+              readRegisters.push(raw.cond);
+              break;
+            case "ret":
+              if (raw.value !== null) readRegisters.push(raw.value);
+              break;
+          }
+          for (const register of readRegisters) {
+            if (!Number.isInteger(register) || (register as number) < 0 || (register as number) >= regCap) continue;
+            if (!input.has(register as number)) {
+              const key = index + ":" + String(register);
+              if (!reportedReads.has(key)) {
+                reportedReads.add(key);
+                fail("Function \"" + fn.name + "\" may read uninitialized register r" + String(register) +
+                  " at instruction " + index + " on at least one control-flow path.");
+              }
+            }
+          }
+
+          const output = new Map(input);
+          const define = (register: unknown, valueType: unknown) => {
+            if (isValueType(valueType) && Number.isInteger(register) &&
+                (register as number) >= 0 && (register as number) < regCap) {
+              output.set(register as number, valueType);
+            }
+          };
+          switch (raw.op) {
+            case "const":
+            case "copy":
+            case "unary":
+            case "binop":
+              define(raw.dst, raw.type);
+              break;
+            case "intrinsic":
+              if (raw.type !== "void") define(raw.dst, raw.type);
+              break;
+            case "call": {
+              const callee = typeof raw.callee === "string" ? fnMap.get(raw.callee) : undefined;
+              if (callee && callee.returnType !== "void") define(raw.dst, callee.returnType);
+              break;
+            }
+          }
+
+          const successors: number[] = [];
+          if (raw.op === "ret") {
+            // Return terminates this path.
+          } else if (raw.op === "jmp") {
+            const target = typeof raw.target === "string" ? labelPositions.get(raw.target) : undefined;
+            if (target !== undefined) successors.push(target);
+          } else if (raw.op === "jz" || raw.op === "jnz") {
+            const target = typeof raw.target === "string" ? labelPositions.get(raw.target) : undefined;
+            if (target !== undefined) successors.push(target);
+            if (index + 1 < fn.instrs.length) successors.push(index + 1);
+            else fail("Function \"" + fn.name + "\" has a reachable conditional fallthrough without return.");
+          } else if (index + 1 < fn.instrs.length) {
+            successors.push(index + 1);
+          } else {
+            fail("Function \"" + fn.name + "\" has a reachable fallthrough without return.");
+          }
+
+          for (const target of successors) {
+            if (mergeIncoming(target, output)) worklist.push(target);
+          }
+        }
+      }
     }
 
     const color = new Map<string, number>();
