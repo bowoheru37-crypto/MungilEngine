@@ -1660,9 +1660,12 @@ async function startServer(): Promise<void> {
       clearTimeout(forceCloseTimer);
       if (error) {
         console.error('[Mungil Engine] HTTP drain failed:', error);
-        process.exitCode = 1;
+        process.exit(1);
       } else {
         console.log('[Mungil Engine] HTTP drain completed.');
+        // The close callback confirms all in-flight HTTP requests have finished.
+        // Exit explicitly so unrelated keep-alive handles cannot stall Cloud Run termination.
+        process.exit(0);
       }
     });
     server.closeIdleConnections();
