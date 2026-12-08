@@ -203,9 +203,6 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
   const adaptiveGamePlan = useMemo(() => createAdaptiveGamePlan(prompt, {
     ...(lockAdaptiveSettings ? { preferredDimension: context.DimensionMode, preferredCamera: context.CameraPerspective, preferredArtStyle: context.ArtStyle } : {}),
-    platform: 'android',
-    targetFps: 30,
-    offlineRequired: true,
     scope: 'vertical_slice',
   }), [prompt, context.DimensionMode, context.CameraPerspective, context.ArtStyle, lockAdaptiveSettings]);
   const adaptivePlanErrors = useMemo(() => validateAdaptiveGamePlan(adaptiveGamePlan), [adaptiveGamePlan]);
