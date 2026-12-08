@@ -215,3 +215,145 @@ export function validateAdaptiveGamePlan(plan: AdaptiveGamePlan): string[] {
   }
   return errors;
 }
+
+
+export interface AssetSearchCandidate {
+  id: string;
+  title: string;
+  sourceUrl: string;
+  downloadUrl: string;
+  creator: string;
+  licenseId: string;
+  attributionText?: string;
+  commercialUseAllowed: boolean;
+  fileFormat: string;
+  declaredBytes?: number;
+}
+
+export interface AssetDownloadPayload {
+  bytes: Uint8Array;
+  mimeType: string;
+  filename: string;
+}
+
+export interface AssetAcquisitionProvider {
+  id: string;
+  search(request: AdaptiveAssetRequest, signal?: AbortSignal): Promise<AssetSearchCandidate[]>;
+  download(candidate: AssetSearchCandidate, maxBytes: number, signal?: AbortSignal): Promise<AssetDownloadPayload>;
+}
+
+export interface AcquiredAssetCandidate {
+  candidate: AssetSearchCandidate;
+  providerId: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  filename: string;
+  checksum: string;
+  state: 'downloaded_pending_inspection';
+  warnings: string[];
+}
+
+export interface AssetAcquisitionPolicy {
+  maxCandidates?: number;
+  maxBytesPerAsset?: number;
+  allowHttp?: boolean;
+  requireCommercialUse?: boolean;
+}
+
+function sniffAssetMime(bytes: Uint8Array, declaredMime: string): string | null {
+  const ascii = (start: number, length: number) => String.fromCharCode(...bytes.slice(start, start + length));
+  if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 3) === 'PNG') return 'image/png';
+  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'image/webp';
+  if (bytes.length >= 4 && ascii(0, 4) === 'glTF') return 'model/gltf-binary';
+  if (bytes.length >= 4 && ascii(0, 4) === 'OggS') return 'audio/ogg';
+  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE') return 'audio/wav';
+  if (bytes.length >= 3 && ascii(0, 3) === 'ID3') return 'audio/mpeg';
+  const head = new TextDecoder().decode(bytes.slice(0, Math.min(bytes.length, 2048))).trimStart();
+  if (/^<\?xml[\s\S]*?<svg\b/i.test(head) || /^<svg\b/i.test(head)) {
+    if (/<script\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:)/i.test(head)) return null;
+    return 'image/svg+xml';
+  }
+  if (/^[\[{]/.test(head)) {
+    try { JSON.parse(new TextDecoder().decode(bytes)); return 'application/json'; } catch { return null; }
+  }
+  return declaredMime.toLowerCase().split(';')[0].trim() || null;
+}
+
+const MIME_TO_FORMATS: Record<string, string[]> = {
+  'image/png': ['png'], 'image/webp': ['webp'], 'image/svg+xml': ['svg'],
+  'model/gltf-binary': ['glb'], 'model/gltf+json': ['gltf'],
+  'audio/ogg': ['ogg', 'opus'], 'audio/wav': ['wav'], 'audio/mpeg': ['mp3'],
+  'application/json': ['json'],
+};
+
+export async function discoverAndDownloadAssets(
+  request: AdaptiveAssetRequest,
+  provider: AssetAcquisitionProvider,
+  policy: AssetAcquisitionPolicy = {},
+  signal?: AbortSignal,
+): Promise<{ acquired: AcquiredAssetCandidate[]; rejected: Array<{ candidateId: string; reason: string }> }> {
+  const maxCandidates = Math.max(1, Math.min(20, Math.floor(policy.maxCandidates ?? 8)));
+  const maxBytes = Math.max(1_024, Math.min(25 * 1024 * 1024, Math.floor(policy.maxBytesPerAsset ?? 12 * 1024 * 1024)));
+  const candidates = (await provider.search(request, signal)).slice(0, maxCandidates);
+  const acquired: AcquiredAssetCandidate[] = [];
+  const rejected: Array<{ candidateId: string; reason: string }> = [];
+  for (const candidate of candidates) {
+    if (signal?.aborted) throw new Error('Asset acquisition cancelled');
+    let source: URL;
+    let download: URL;
+    try {
+      source = new URL(candidate.sourceUrl);
+      download = new URL(candidate.downloadUrl);
+    } catch {
+      rejected.push({ candidateId: candidate.id, reason: 'Invalid source or download URL' });
+      continue;
+    }
+    if ((!policy.allowHttp && (source.protocol !== 'https:' || download.protocol !== 'https:')) ||
+        (policy.allowHttp && !['https:', 'http:'].includes(source.protocol)) ||
+        (policy.allowHttp && !['https:', 'http:'].includes(download.protocol))) {
+      rejected.push({ candidateId: candidate.id, reason: 'Only approved HTTPS sources are accepted by default' });
+      continue;
+    }
+    if (!candidate.licenseId.trim() || (policy.requireCommercialUse !== false && !candidate.commercialUseAllowed)) {
+      rejected.push({ candidateId: candidate.id, reason: 'License is missing or does not permit the requested commercial use' });
+      continue;
+    }
+    if (!request.acceptedFormats.includes(candidate.fileFormat.toLowerCase())) {
+      rejected.push({ candidateId: candidate.id, reason: 'Candidate format is not accepted by this asset slot' });
+      continue;
+    }
+    if (candidate.declaredBytes !== undefined && (candidate.declaredBytes < 1 || candidate.declaredBytes > maxBytes)) {
+      rejected.push({ candidateId: candidate.id, reason: 'Declared download size exceeds policy' });
+      continue;
+    }
+    try {
+      const payload = await provider.download(candidate, maxBytes, signal);
+      if (!(payload.bytes instanceof Uint8Array) || payload.bytes.byteLength < 1 || payload.bytes.byteLength > maxBytes) {
+        rejected.push({ candidateId: candidate.id, reason: 'Downloaded bytes are empty or exceed the size limit' });
+        continue;
+      }
+      const mimeType = sniffAssetMime(payload.bytes, payload.mimeType);
+      const formats = mimeType ? MIME_TO_FORMATS[mimeType] || [] : [];
+      if (!mimeType || !formats.some(format => request.acceptedFormats.includes(format))) {
+        rejected.push({ candidateId: candidate.id, reason: 'File signature or MIME does not match accepted asset formats' });
+        continue;
+      }
+      if (mimeType === 'image/svg+xml') {
+        const svg = new TextDecoder().decode(payload.bytes);
+        if (/<script\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:)/i.test(svg)) {
+          rejected.push({ candidateId: candidate.id, reason: 'SVG contains active script or external references' });
+          continue;
+        }
+      }
+      const checksum = Array.from(payload.bytes).reduce((hash, byte) => Math.imul(hash ^ byte, 16777619) >>> 0, 2166136261).toString(16).padStart(8, '0');
+      acquired.push({
+        candidate, providerId: provider.id, bytes: payload.bytes, mimeType, filename: payload.filename,
+        checksum, state: 'downloaded_pending_inspection',
+        warnings: ['Downloaded only; run full asset preflight, malware scanning, adaptation and gameplay slot QA before use.'],
+      });
+    } catch (error) {
+      rejected.push({ candidateId: candidate.id, reason: error instanceof Error ? error.message.slice(0, 240) : 'Provider download failed' });
+    }
+  }
+  return { acquired, rejected };
+}
