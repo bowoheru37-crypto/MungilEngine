@@ -257,3 +257,38 @@ test('GLTF byte preflight blocks remote resources and active image data URIs for
   });
   assert.equal(preflightGltf(activeContent, { requireEmbeddedResources: true }).ok, false);
 });
+
+
+test('cross-engine imports expose an explicit, review-required conversion loss report', () => {
+  const source = '<map version="1.10" orientation="orthogonal" width="30" height="17" tilewidth="32" tileheight="32">' +
+    '<objectgroup name="Spawns">' +
+    '<object id="1" name="PlayerSpawn" type="player" x="120" y="250" width="32" height="40"/>' +
+    '<object id="2" name="GoblinScout" type="enemy" x="510" y="280" width="32" height="32"/>' +
+    '</objectgroup></map>';
+  const result = importExternalEngineProjectBytes(encoder.encode(source), 'Ruins.tmx');
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+
+  const report = result.conversionReport;
+  assert.equal(report.schemaVersion, '1.0');
+  assert.equal(report.fidelity, 'approximate_scene_subset');
+  assert.equal(report.reviewRequired, true);
+  assert.equal(report.adapterNodeCount, 2);
+  assert.equal(report.finalEntityCount, result.projectDocument.entities.length);
+  assert.equal(report.normalizationAddedEntityCount, 0);
+  assert.equal(report.truncatedAdapterNodeCount, 0);
+  assert.ok(report.preservedFields.some((field) => field.includes('entity names')));
+  assert.ok(report.normalizationNotes.some((note) => note.includes('960x540')));
+  assert.ok(report.omittedFeatures.some((feature) => feature.includes('Tile-layer')));
+  assert.ok(report.omittedFeatures.some((feature) => feature.includes('never imported or executed')));
+
+  const descriptor = 'function love.conf(t)\n  t.window.title = "Love2D Micro Quest"\n  t.window.width = 960\n  t.window.height = 540\nend';
+  const descriptorResult = importExternalEngineProjectBytes(encoder.encode(descriptor), 'conf.lua');
+  assert.equal(descriptorResult.ok, true);
+  if (descriptorResult.ok) {
+    assert.equal(descriptorResult.conversionReport.fidelity, 'descriptor_scaffold');
+    assert.equal(descriptorResult.conversionReport.reviewRequired, true);
+    assert.ok(descriptorResult.conversionReport.normalizationAddedEntityCount >= 0);
+    assert.ok(descriptorResult.conversionReport.omittedFeatures.some((feature) => feature.includes('Lua module behavior')));
+  }
+});
