@@ -104,7 +104,11 @@ function readU32BE(bytes: Uint8Array, offset: number): number {
     (bytes[offset + 3] ?? 0)) >>> 0;
 }
 
-function readU32LE(bytes: Uint8Array, offset: number): number {\n  return ((bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8) | ((bytes[offset + 2] ?? 0) << 16) | ((bytes[offset + 3] ?? 0) << 24)) >>> 0;\n}\n\nfunction readU16LE(bytes: Uint8Array, offset: number): number {
+function readU32LE(bytes: Uint8Array, offset: number): number {
+  return ((bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8) | ((bytes[offset + 2] ?? 0) << 16) | ((bytes[offset + 3] ?? 0) << 24)) >>> 0;
+}
+
+function readU16LE(bytes: Uint8Array, offset: number): number {
   return (bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8);
 }
 
