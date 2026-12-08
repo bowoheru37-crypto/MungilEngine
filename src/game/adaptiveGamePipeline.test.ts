@@ -1,41 +1,65 @@
-import { describe, expect, it } from 'vitest';
-import { createAdaptiveGamePlan, validateAdaptiveGamePlan } from '../engine/adaptiveGamePipeline.ts';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAdaptiveGamePlan, discoverAndDownloadAssets, validateAdaptiveGamePlan, type AssetAcquisitionProvider } from '../engine/adaptiveGamePipeline.ts';
 
-describe('adaptive game production planning', () => {
-  it('selects a sprite platformer from Indonesian prompt cues', () => {
-    const plan = createAdaptiveGamePlan('Buat game platformer 2D pixel art, karakter melompat dan mengumpulkan koin');
-    expect(plan.decisions.dimension).toBe('2D');
-    expect(plan.decisions.gameplayMode).toBe('platformer');
-    expect(plan.decisions.camera.preset).toBe('side_scrolling');
-    expect(plan.assets.find(x => x.role === 'player')?.acceptedFormats).toContain('png');
-    expect(validateAdaptiveGamePlan(plan)).toEqual([]);
-  });
+test('selects a sprite platformer from Indonesian prompt cues', () => {
+  const plan = createAdaptiveGamePlan('Buat game platformer 2D pixel art, karakter melompat dan mengumpulkan koin');
+  assert.equal(plan.decisions.dimension, '2D');
+  assert.equal(plan.decisions.gameplayMode, 'platformer');
+  assert.equal(plan.decisions.camera.preset, 'side_scrolling');
+  assert.ok(plan.assets.find(x => x.role === 'player')?.acceptedFormats.includes('png'));
+  assert.deepEqual(validateAdaptiveGamePlan(plan), []);
+});
 
-  it('selects 3D first person shooter and model formats', () => {
-    const plan = createAdaptiveGamePlan('Create a 3D first person shooter with GLB enemies');
-    expect(plan.decisions.dimension).toBe('3D');
-    expect(plan.decisions.gameplayMode).toBe('shooter');
-    expect(plan.decisions.camera.preset).toBe('first_person');
-    expect(plan.assets.find(x => x.role === 'player')?.acceptedFormats).toContain('glb');
-  });
+test('selects 3D first person shooter and model formats', () => {
+  const plan = createAdaptiveGamePlan('Create a 3D first person shooter with GLB enemies');
+  assert.equal(plan.decisions.dimension, '3D');
+  assert.equal(plan.decisions.gameplayMode, 'shooter');
+  assert.equal(plan.decisions.camera.preset, 'first_person');
+  assert.ok(plan.assets.find(x => x.role === 'player')?.acceptedFormats.includes('glb'));
+});
 
-  it('keeps explicit settings authoritative', () => {
-    const plan = createAdaptiveGamePlan('pixel platformer', { preferredDimension: '3D', preferredCamera: 'third_person', platform: 'web' });
-    expect(plan.decisions.dimension).toBe('3D');
-    expect(plan.decisions.camera.preset).toBe('third_person');
-    expect(plan.decisions.platform).toBe('web');
-  });
+test('keeps explicit settings authoritative', () => {
+  const plan = createAdaptiveGamePlan('pixel platformer', { preferredDimension: '3D', preferredCamera: 'third_person', platform: 'web' });
+  assert.equal(plan.decisions.dimension, '3D');
+  assert.equal(plan.decisions.camera.preset, 'third_person');
+  assert.equal(plan.decisions.platform, 'web');
+});
 
-  it('does not invent a gameplay mode for an underspecified prompt', () => {
-    const plan = createAdaptiveGamePlan('A quiet world made of glass');
-    expect(plan.decisions.gameplayMode).toBe('unknown');
-    expect(plan.assumptions.length).toBeGreaterThan(0);
-  });
+test('does not invent a gameplay mode for an underspecified prompt', () => {
+  const plan = createAdaptiveGamePlan('A quiet world made of glass');
+  assert.equal(plan.decisions.gameplayMode, 'unknown');
+  assert.ok(plan.assumptions.length > 0);
+});
 
-  it('records provenance and rejects mutated prompt identity', () => {
-    const plan = createAdaptiveGamePlan('Harvest herbs in a cozy village');
-    expect(validateAdaptiveGamePlan(plan)).toEqual([]);
-    plan.sourcePrompt = 'changed';
-    expect(validateAdaptiveGamePlan(plan)).toContain('Prompt provenance mismatch');
-  });
+test('records provenance and rejects mutated prompt identity', () => {
+  const plan = createAdaptiveGamePlan('Harvest herbs in a cozy village');
+  assert.deepEqual(validateAdaptiveGamePlan(plan), []);
+  plan.sourcePrompt = 'changed';
+  assert.ok(validateAdaptiveGamePlan(plan).includes('Prompt provenance mismatch'));
+});
+
+test('downloads only license-cleared candidates with bounded bytes and matching signatures', async () => {
+  const request = createAdaptiveGamePlan('2D pixel platformer').assets.find(x => x.role === 'player')!;
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  let downloads = 0;
+  const provider: AssetAcquisitionProvider = {
+    id: 'test-provider',
+    async search() {
+      return [
+        { id: 'ok', title: 'CC0 sprite', sourceUrl: 'https://assets.example/source', downloadUrl: 'https://assets.example/file.png', creator: 'test', licenseId: 'CC0-1.0', commercialUseAllowed: true, fileFormat: 'png' },
+        { id: 'unknown-license', title: 'Unknown license', sourceUrl: 'https://assets.example/source2', downloadUrl: 'https://assets.example/file2.png', creator: 'test', licenseId: '', commercialUseAllowed: true, fileFormat: 'png' },
+        { id: 'bad-signature', title: 'Bad bytes', sourceUrl: 'https://assets.example/source3', downloadUrl: 'https://assets.example/file3.png', creator: 'test', licenseId: 'CC0-1.0', commercialUseAllowed: true, fileFormat: 'png' },
+      ];
+    },
+    async download(candidate) {
+      downloads += 1;
+      return { bytes: candidate.id === 'bad-signature' ? new Uint8Array([1, 2, 3]) : png, mimeType: 'image/png', filename: 'sprite.png' };
+    },
+  };
+  const result = await discoverAndDownloadAssets(request, provider);
+  assert.equal(result.acquired.length, 1);
+  assert.equal(result.acquired[0].state, 'downloaded_pending_inspection');
+  assert.equal(result.rejected.length, 2);
+  assert.equal(downloads, 2);
 });
