@@ -39,6 +39,7 @@ export {
   type CommandRenderMetrics,
   type CommandSceneEntity,
   type CommandSceneMode,
+  type CommandSpriteSheet,
   type RenderCommandScene,
 } from '../runtime/canvas2dAdapter';
 export {
