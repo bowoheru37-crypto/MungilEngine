@@ -162,6 +162,7 @@ function sanitizeSvg(source: string): { ok: true; svg: string; width: number; he
   }
   if (/\bon[a-z]+\s*=|\b(?:href|xlink:href)\s*=\s*['"](?!\s*#)[^'"]*['"]/i.test(source)) {
     return { ok: false, reason: 'SVG contains event handlers or external resource references.' };
+  }
   if (/@import|url\s*\(|expression\s*\(/i.test(source)) {
     return { ok: false, reason: 'SVG contains external CSS or executable CSS expressions.' };
   }
