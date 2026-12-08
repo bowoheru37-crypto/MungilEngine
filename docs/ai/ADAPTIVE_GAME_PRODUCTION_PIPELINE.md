@@ -15,6 +15,10 @@ This is an additive planning contract layered beside `GameSpecV2`, `GameBlueprin
 | Asset references / LiveAssetBridge | Curated references, inspect files, bind compatible slots | Search -> license review -> bounded download -> inspect -> transform -> bind -> QA |
 | Generator QA | Deterministic replay, asset contract, simulation and budgets | Add golden prompt matrix across gameplay, camera, dimensions and media formats |
 
+## Adaptive GameSpec and Blueprint contract
+
+GameSpec v2 remains the creative-intent contract, but its technical profile is now generated from prompt/platform options rather than permanently requiring low-end Android. It records platform targets, target FPS, offline requirement, input methods, performance tier and bounded draw-call/cache/texture budgets. Existing three-argument callers retain the Android-first defaults; new callers can pass a fourth `GameSpecGenerationOptions` object. `GameBlueprint.adaptiveGamePlan` carries the additive production plan without replacing the existing `gameSpecV2`, `generationContext` or scene fields. Multi-agent generation applies the selected dimension and camera to the blueprint and forwards the same platform profile to GameSpec.
+
 ## Adaptive decision model
 
 Do not conflate these independent axes:
