@@ -489,3 +489,62 @@ This addendum is authoritative for current PR/issue disposition and supersedes e
 7. Keep the release on HOLD until production smoke tests, real provider credentials, multi-instance controls and low-end physical-device profiling are verified.
 
 **Current disposition: RELEASE HOLD.** This roadmap records verified work and remaining gates; it does not certify production readiness. Main branch protection remains unchanged.
+
+
+## Late continuation audit — 8 December 2026, 22:45 WIB
+
+This addendum supersedes earlier deployment/PR snapshots in this file where they conflict.
+
+### Verified repository and CI state
+- Main baseline: `35389fdb8533185dde87547a4b542293bf9fcb5e`; production deployment for this commit is READY on Vercel project `mungil-engine`.
+- Open PRs: #229 (canonical contracts v1), #228 (Cloud Run readiness/drain), #227 (PNG/WebP/SVG image compiler), #225 (MCP Accept negotiation), #164 (Base44 gateway). All remain drafts. #229, #228 and #225 have green observed exact-head CI; #227 has a failing Web test on Node 22/24/26; #164 is stale and its live security acceptance is incomplete.
+- #229 head `c7b1a6a1bd7cdf562a9bf60a65fb90be28d49fd3`: nine observed GitHub Actions jobs passed (Web Node 22/24/26, Android, Cloud Run container, Dependency Review and CodeQL analyzers). It remains intentionally partial and draft.
+- #228: Web, Android and Cloud Run checks passed, but GitHub reports the branch is not mergeable. #227: Cloud Run, Android, Dependency Review and CodeQL passed; Web tests report 437 pass, 1 fail, 1 skipped. The failing test is the readiness integration check: the #227 branch lacks the `/api/health/ready` handler present in #228, so #227 must be reconciled after the readiness implementation is integrated. #225's observed Web/Android/Cloud Run checks passed, but its branch is also not mergeable.
+- Do not merge a draft or conflict-marked PR solely because some CI jobs are green. Reconcile branches, re-run exact-head checks and review the stated acceptance scope first.
+
+### Vercel verification
+- The primary `mungil-engine` project is Vite on Node 24.x in `sin1`. Its current main production deployment is READY.
+- A Preview deployment was created for exact PR #229 head `c7b1a6a` and reached READY: https://mungil-engine-lvdtui9vt-saung4.vercel.app
+- The Vercel build completed, but logs still emit `TS2688: Cannot find type definition file for 'node'` and a chunk-size warning (main JS 566.56 kB; WAT worker 808.51 kB). Do not mark TypeScript build diagnostics clean. Investigate dependency installation/type resolution and split heavy browser/compiler modules before production acceptance.
+- The prior Preview at `c4e30f9` was one commit behind the PR head and is not the exact-head acceptance artifact. The new `c7b1a6a` Preview supersedes it for this PR's build verification.
+- Avoid redundant deployment attempts. Current Preview readiness proves build/deployment only; browser/API runtime, auth, provider and production smoke remain NEEDS VERIFICATION.
+
+### Updated execution checklist
+
+#### DONE
+- [x] Reconciled the live open PR and issue inventory from GitHub.
+- [x] Verified the primary Vercel project, current main production deployment and exact-head #229 Preview.
+- [x] Verified observed GitHub CI results for PRs #229, #228, #227, #225 and #164.
+- [x] Preserved main branch protection settings; no branch protection mutation was performed.
+
+#### PARTIAL
+- [ ] #229 canonical v1 schema, valid/invalid fixtures and initial TS/Android fixture coverage exist; full JSON Schema runtime validation, cross-field/reference checks, typed Kotlin projection, C99/WASM parity, deterministic phase parity and atomic save/load migration are not accepted.
+- [ ] #110 backend bounds, IP throttling and Redis quota code exist; production identity/session, tenant/project ACL, server-only Redis configuration, multi-instance behavior and provider billing caps remain unverified.
+- [ ] #114 lexer/parser, typed subset, deterministic IR, evaluator and MBIN2 lowering exist; broader types, module resolution, CFG/fuel proof, WASM ABI and native backend acceptance remain open.
+- [ ] #121 stateless JSON protocol core exists; full Streamable HTTP GET/SSE, resumability, task lifecycle/cancellation and external interoperability remain unaccepted.
+- [ ] #227 image container validation and RGBA slicing implementation exists; full suite is blocked by readiness-route branch dependency and runtime integration/decoder/device validation remains separate.
+
+#### IN PROGRESS
+- [ ] Resolve PR dependency order: reconcile and validate #228 readiness/drain; then rebase/reconcile #227 and rerun Node 22/24/26 Web tests.
+- [ ] Resolve branch mergeability for #228 and #225 without bypassing review or branch rules.
+- [ ] Extend #229 with real schema validation and cross-field/reference conformance, then Kotlin/C99/WASM projections and atomic migration fixtures.
+- [ ] Investigate Vercel TS2688 diagnostic and large JS/WAT worker bundles using the exact-head Preview before any further deployment.
+- [ ] Continue MungilLang compiler/VM work by extending existing frontend, Typed IR, assembler and MBIN2 VM; do not create duplicate compiler/VM owners.
+
+#### BLOCKED
+- [ ] #183: LM Studio SDK dependency still resolves affected Zod 3.25.76. Advisory GHSA-mrhx-c7xc-m3w5 identifies versions below 4.6.6 as affected; the prior Zod 4 override broke SDK runtime compatibility. Require a compatible upstream SDK or a tested adapter migration.
+- [ ] #110 production acceptance: identity, tenant ACL, live Redis secrets/multi-instance tests, edge abuse controls and provider billing/spend limits are not evidenced.
+- [ ] #164 Base44: external authentication contract, per-user/project authorization and live CRUD remain unverified; keep draft.
+- [ ] #227 exact-head Web suite remains failing until readiness route integration and branch reconciliation.
+
+#### NEEDS VERIFICATION
+- [ ] Live browser/API smoke on the exact Preview, including health/readiness, protected routes, auth/CSRF and negative authorization cases.
+- [ ] Verify Vercel TypeScript type resolution after the Node 24 change; the current Preview still emits TS2688 despite reaching READY.
+- [ ] Vercel bundle splitting and WAT worker loading/performance on mobile.
+- [ ] Live Upstash Redis two-instance atomic quota, expiry, exhaustion, 429/Retry-After and fail-closed outage behavior.
+- [ ] Real provider connectivity, cancellation, cost ceilings and billing alerts.
+- [ ] Android JVM/GLES3 on the exact latest heads, native C99 sanitizers, WASM differential fixtures and physical low-end Android thermal/memory/audio soak.
+- [ ] MCP official conformance and external client interoperability.
+- [ ] Complete code-scanning/Dependabot alert inventory where the connector exposes it.
+
+**Release disposition: HOLD.** No full-engine or production-readiness claim is made.
