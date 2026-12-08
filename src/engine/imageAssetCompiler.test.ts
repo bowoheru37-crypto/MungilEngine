@@ -116,3 +116,29 @@ test('atlas builder reuses the canonical bounded sprite atlas packer', () => {
   assert.equal(atlas.ok, true);
   if (atlas.ok) assert.equal(atlas.atlas.frames.length, 2);
 });
+
+
+test('slices decoded RGBA frames, trims transparent margins, and preserves bottom-center pivots', async () => {
+  const { sliceRgbaSpriteSheet } = await import('./imageAssetCompiler.ts');
+  const rgba = new Uint8Array(4 * 2 * 4);
+  // Frame 0 has one opaque pixel at (1, 0); frame 1 remains fully transparent.
+  rgba.set([255, 0, 0, 255], (0 * 4 + 1) * 4);
+  const sliced = sliceRgbaSpriteSheet(rgba, 4, 2, { columns: 2, rows: 1 });
+  assert.equal(sliced.ok, true);
+  if (!sliced.ok) return;
+  assert.equal(sliced.frames.length, 2);
+  assert.deepEqual([sliced.frames[0]?.width, sliced.frames[0]?.height], [1, 1]);
+  assert.deepEqual(sliced.frames[0]?.pivot, { x: 0, y: 2 });
+  assert.equal(sliced.frames[0]?.rgba.byteLength, 4);
+  assert.equal(sliced.frames[1]?.empty, true);
+  assert.equal(sliced.outputBytes, 4);
+});
+
+test('RGBA slicing rejects malformed dimensions and enforces copied-output memory budget', async () => {
+  const { sliceRgbaSpriteSheet } = await import('./imageAssetCompiler.ts');
+  const rgba = new Uint8Array(4 * 2 * 4);
+  rgba.fill(255);
+  assert.equal(sliceRgbaSpriteSheet(rgba, 4, 2, { columns: 2, rows: 1 }, { trimTransparent: false, maxOutputBytes: 1 }).ok, false);
+  assert.equal(sliceRgbaSpriteSheet(rgba, 4, 2, { columns: 3, rows: 1 }).ok, false);
+  assert.equal(sliceRgbaSpriteSheet(new Uint8Array(3), 4, 2, { columns: 2, rows: 1 }).ok, false);
+});
