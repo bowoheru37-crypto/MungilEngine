@@ -333,6 +333,7 @@ export function parsePromptToGameSpecV2(
     : /\bonline only\b|wajib online|always online/i.test(lower) ? false : null;
   const offlineRequired = options.offlineRequired ?? offlineMatch ?? (platform === 'android' || platform === 'ios');
   const performanceTier = options.performanceTier ?? (platform === 'android' || platform === 'ios' ? 'low' : platform === 'desktop' || platform === 'console' ? 'high' : 'balanced');
+  const aiUpdateHz = performanceTier === 'low' ? 15 : performanceTier === 'balanced' ? 20 : 30;
   const targetDevice = options.targetDevice ?? (platform === 'android' ? 'low-end Android' : platform === 'ios' ? 'iPhone/iPad' : platform === 'web' ? 'modern mobile and desktop browsers' : platform === 'desktop' ? 'desktop PC' : platform === 'console' ? 'supported game console' : 'cross-platform target devices');
   const maxDrawCalls = options.maxDrawCalls ?? (performanceTier === 'low' ? 35 : performanceTier === 'balanced' ? 100 : performanceTier === 'high' ? 200 : 250);
   const assetCacheMb = options.assetCacheMb ?? (performanceTier === 'low' ? 300 : performanceTier === 'balanced' ? 512 : performanceTier === 'high' ? 1024 : 2048);
@@ -402,7 +403,7 @@ export function parsePromptToGameSpecV2(
           relationshipToPlayer: 'Mirrors player choices without breaking the core fantasy',
         },
         {
-          name: `Adaptive 15Hz ${diversification.companionChemistry.companionTitle}`,
+          name: `Adaptive ${aiUpdateHz}Hz ${diversification.companionChemistry.companionTitle}`,
           behavior: diversification.companionChemistry.tacticalRole,
           relationshipToPlayer: `Balances tension against ${diversification.companionChemistry.enemyFoilTitle} within the ${performanceTier} performance profile for ${targetDevice}`,
         },
@@ -477,12 +478,14 @@ export function parsePromptToGameSpecV2(
         biome: diversification.environmentTwist.biomeName,
         preservedBoundaries: diversification.boundaries.summaryBadges,
       },
-      mobileExecutionNotes: {
-        itelA70TargetFps: targetFps,
-        maxDrawCalls,
-        assetCacheMb,
-        mpak7PrePooledCache: platform === 'android' || platform === 'ios',
-      },
+      ...(platform === 'android' || platform === 'ios' ? {
+        mobileExecutionNotes: {
+          itelA70TargetFps: targetFps,
+          maxDrawCalls,
+          assetCacheMb,
+          mpak7PrePooledCache: true,
+        },
+      } : {}),
       executionProfile: {
         platform,
         targetDevice,
