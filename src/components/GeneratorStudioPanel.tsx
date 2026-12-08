@@ -18,6 +18,7 @@ import {
 } from '../engine/imageForge';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio';
 import { analyzeConceptPrompt } from '../engine/conceptIntelligence';
+import { applyBuiltInAssetReference, createAdaptiveGamePlan, searchBuiltInAssetsForRequest, validateAdaptiveGamePlan } from '../engine/adaptiveGamePipeline';
 import { createSeededAgentKnowledgeBase } from '../engine/knowledgeBase';
 import {
   buildPromptDirectorBrief,
@@ -128,6 +129,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const [isCallingServer, setIsCallingServer] = useState(false);
   const [directorResult, setDirectorResult] = useState<PromptDirectorPackage | null>(null);
   const [isCallingDirector, setIsCallingDirector] = useState(false);
+  const [builtInAssetStatus, setBuiltInAssetStatus] = useState('');
   const [directorStatus, setDirectorStatus] = useState('');
   const [textAiProvider, setTextAiProvider] = useState('auto');
   const [textAiApiKey, setTextAiApiKey] = useState('');
@@ -195,7 +197,40 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   );
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const [lockAdaptiveSettings, setLockAdaptiveSettings] = useState(false);
   const conceptAnalysis = useMemo(() => analyzeConceptPrompt(prompt), [prompt]);
+  const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
+  const adaptiveGamePlan = useMemo(() => createAdaptiveGamePlan(prompt, {
+    ...(lockAdaptiveSettings ? {
+      preferredDimension: context.DimensionMode,
+      preferredCamera: context.CameraPerspective,
+      preferredArtStyle: context.ArtStyle,
+    } : {}),
+    scope: 'vertical_slice',
+  }), [prompt, context.DimensionMode, context.CameraPerspective, context.ArtStyle, lockAdaptiveSettings]);
+  const adaptivePlanErrors = useMemo(() => validateAdaptiveGamePlan(adaptiveGamePlan), [adaptiveGamePlan]);
+  const builtInAssetMatches = useMemo(
+    () => adaptiveGamePlan.assets.flatMap((request) => searchBuiltInAssetsForRequest(request).slice(0, 1).map((item) => ({ request, item }))),
+    [adaptiveGamePlan],
+  );
+  const effectiveContext = useMemo<GenerationContext>(() => {
+    if (lockAdaptiveSettings) return context;
+    const artStyleMap: Record<string, ArtStyle> = {
+      pixel_art: 'pixel_art',
+      anime: 'anime_cel',
+      low_poly: 'lowpoly_3d',
+      realistic: 'semi_realistic_pbr',
+      watercolor: 'watercolor_hand',
+      cyberpunk: 'cyberpunk_neon',
+      stylized: 'flat_vector',
+    };
+    return {
+      ...context,
+      DimensionMode: adaptiveGamePlan.decisions.dimension,
+      CameraPerspective: adaptiveGamePlan.decisions.camera.preset,
+      ArtStyle: artStyleMap[adaptiveGamePlan.decisions.art.style] ?? context.ArtStyle,
+    };
+  }, [context, adaptiveGamePlan, lockAdaptiveSettings]);
   const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
   const diversification = useMemo(
     () =>
@@ -203,24 +238,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         prompt,
         seed,
         variationSalt,
-        context,
+        context: effectiveContext,
         analysis: conceptAnalysis,
         avoidRecentRepeat: true,
       }),
-    [prompt, seed, variationSalt, context, conceptAnalysis]
+    [prompt, seed, variationSalt, effectiveContext, conceptAnalysis]
   );
 
   const spriteAsset = useMemo(() => {
-    return proceduralSpriteEngine.generate(prompt, diversification.effectiveSeed, context, {
+    return proceduralSpriteEngine.generate(prompt, diversification.effectiveSeed, effectiveContext, {
       lowFpsMode: false,
       framePhase: 0,
       diversification,
     });
-  }, [prompt, seed, variationSalt, context, diversification]);
+  }, [prompt, seed, variationSalt, effectiveContext, diversification]);
 
   const descriptivePrompt = useMemo(() => {
-    return buildDescriptivePromptFromContext(prompt, context, diversification);
-  }, [prompt, context, diversification]);
+    return buildDescriptivePromptFromContext(prompt, effectiveContext, diversification);
+  }, [prompt, effectiveContext, diversification]);
 
   useEffect(() => {
     let active = true;
@@ -266,7 +301,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     setVariationSalt(nextSalt);
     const created = createForgedImageFromPrompt({
       prompt,
-      context,
+      context: effectiveContext,
       seed,
       salt: nextSalt,
       size: imageSize,
@@ -287,7 +322,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     const height = ratioH >= ratioW ? imageResolution : Math.round(imageResolution * ratioH / ratioW);
     setServerStatus(`Generating (${imageProvider})…`);
     if (imageProvider === 'local-fast-raster') {
-      const created = createForgedImageFromPrompt({ prompt, context, seed, salt, size: imageSize });
+      const created = createForgedImageFromPrompt({ prompt, context: effectiveContext, seed, salt, size: imageSize });
       setForgedImage(created);
       setGeneratedImageDataUrl(created.dataUrl);
       setGeneratedImageMimeType(created.dataUrl.slice(5, created.dataUrl.indexOf(';')) || 'image/png');
@@ -315,7 +350,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           aspectRatio: imageAspectRatio, stylePreset: imageStylePreset,
           model: imageModel || undefined,
           negativePrompt: imageNegativePrompt,
-          generationContext: context,
+          generationContext: effectiveContext,
         }),
       });
       const data = await resp.json() as {
@@ -368,14 +403,16 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       seed,
       prompt: prompt.trim() || descriptivePrompt,
       buttonSize: 48,
-      context,
+      context: effectiveContext,
+      adaptiveGamePlan,
       variationSalt: nextSalt,
     });
     const patchedBlueprint: GameBlueprint = {
       ...res.blueprint,
       styleId: spriteAsset.styleId,
-      cameraPreset: context.CameraPerspective,
-      generationContext: context,
+      cameraPreset: effectiveContext.CameraPerspective,
+      generationContext: effectiveContext,
+      adaptiveGamePlan,
     };
     setForgeResult({ ...res, blueprint: patchedBlueprint });
     onApplyBlueprint(patchedBlueprint);
@@ -388,7 +425,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       const resp = await backendFetch('/v1/generations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'sprite', prompt, seed, variationSalt, generationContext: context }),
+        body: JSON.stringify({ kind: 'sprite', prompt, seed, variationSalt, generationContext: effectiveContext }),
       });
       const json = (await resp.json()) as {
         provider?: string; model?: string; result?: { aiNotes?: string }; error?: string;
@@ -641,7 +678,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
         if (!lmStudioModelId.trim()) throw new Error('Select a model first.');
         const sdk = await import('../engine/lmStudioSdk');
         const creativeVariation = diversifyConceptPrompt({
-          prompt, seed, variationSalt: requestVariationSalt, context, analysis: conceptAnalysis, avoidRecentRepeat: true,
+          prompt, seed, variationSalt: requestVariationSalt, context: effectiveContext, analysis: conceptAnalysis, avoidRecentRepeat: true,
         });
         const inputContext = {
           project: 'Mungil Engine',
@@ -717,6 +754,14 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             ambiguities: conceptAnalysis.ambiguities,
             conflicts: conceptAnalysis.conflicts,
           },
+          adaptiveProductionPlan: {
+            decisions: adaptiveGamePlan.decisions,
+            gameplay: adaptiveGamePlan.gameplay,
+            assets: adaptiveGamePlan.assets,
+            optimization: adaptiveGamePlan.optimization,
+            assumptions: adaptiveGamePlan.assumptions,
+            unresolvedConflicts: adaptiveGamePlan.unresolvedConflicts,
+          },
           localKnowledge: relevantKnowledge.map((entry) => ({ title: entry.title, content: entry.content, tags: entry.tags })),
         }),
       });
@@ -735,6 +780,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
   const handleApplyDirectorPlan = () => {
     if (!directorResult) return;
     setPrompt(buildPromptDirectorBrief(directorResult));
+    setLockAdaptiveSettings(true);
     setContext((current) => ({
       ...current,
       DimensionMode: directorResult.recommendedSettings.dimensionMode,
@@ -886,6 +932,41 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                 />
               </div>
 
+              <div className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 p-3 space-y-2" data-testid="adaptive-game-plan">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Adaptive Game Plan</div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono text-slate-500">{adaptiveGamePlan.decisions.gameplayMode} · {adaptiveGamePlan.decisions.dimension} · {adaptiveGamePlan.decisions.camera.preset}</span>
+                    <button type="button" onClick={() => setLockAdaptiveSettings((value) => !value)} className="min-h-8 rounded-lg border border-emerald-800 px-2 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200">
+                      {lockAdaptiveSettings ? 'Use prompt adaptation' : 'Lock Studio settings'}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{adaptiveGamePlan.decisions.gameplayReason} · {adaptiveGamePlan.decisions.dimensionReason}</p>
+                <div className="grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+                  <div><span className="text-slate-500">Asset roles</span><div className="font-semibold">{adaptiveGamePlan.assets.length}</div></div>
+                  <div><span className="text-slate-500">Target FPS</span><div className="font-semibold">{adaptiveGamePlan.decisions.targetFps}</div></div>
+                  <div><span className="text-slate-500">Parallax</span><div className="font-semibold">{adaptiveGamePlan.optimization.parallaxLayers} layers</div></div>
+                  <div><span className="text-slate-500">Plan QA</span><div className={adaptivePlanErrors.length ? 'font-semibold text-rose-600' : 'font-semibold text-emerald-700 dark:text-emerald-300'}>{adaptivePlanErrors.length ? 'Needs review' : 'Valid'}</div></div>
+                </div>
+                <div className="text-[11px] text-slate-500">Asset pipeline: {adaptiveGamePlan.decisions.art.rendering}. Preferred formats: {adaptiveGamePlan.assets.slice(0, 5).map((asset) => asset.preferredFormat.toUpperCase()).join(' · ')}.</div>
+                <div className="space-y-1">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300">Built-in compatible assets: {builtInAssetMatches.length}</div>
+                  {builtInAssetMatches.slice(0, 3).map(({ request, item }) => (
+                    <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate text-slate-500">{item.title} · {request.targetSlot}</span>
+                      <button type="button" onClick={async () => {
+                        setBuiltInAssetStatus('Applying ' + item.title + '…');
+                        const result = await applyBuiltInAssetReference(request, item.id);
+                        setBuiltInAssetStatus(result.ok ? 'Applied ' + item.title + ' to ' + result.slotApplied : 'Could not apply ' + item.title + ': ' + result.error);
+                      }} className="shrink-0 rounded-md border border-cyan-800 px-2 py-1 text-cyan-800 dark:text-cyan-200">Apply</button>
+                    </div>
+                  ))}
+                  {builtInAssetStatus && <div role="status" className="text-[10px] text-emerald-700 dark:text-emerald-300">{builtInAssetStatus}</div>}
+                </div>
+                {adaptiveGamePlan.assumptions.length > 0 && <ul className="list-disc pl-4 text-[11px] text-amber-700 dark:text-amber-300">{adaptiveGamePlan.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>}
+              </div>
+
               <div className="grid grid-cols-3 gap-2">
                 {(['2D', '2.5D', '3D'] as const).map((dim) => (
                   <button
@@ -947,7 +1028,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                         setPrompt(twist);
                         const nextSalt = allocateVariationSalt();
                         setVariationSalt(nextSalt);
-                        setForgedImage(createForgedImageFromPrompt({ prompt: twist, context, seed, salt: nextSalt, size: imageSize }));
+                        setForgedImage(createForgedImageFromPrompt({ prompt: twist, context: effectiveContext, seed, salt: nextSalt, size: imageSize }));
                       }}
                       className="max-w-full truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] text-slate-700 hover:border-amber-500 dark:border-slate-800 dark:bg-[#101725] dark:text-slate-300 cursor-pointer"
                     >
