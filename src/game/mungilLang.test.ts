@@ -226,7 +226,7 @@ test('verifyTypedIr checks register typing, calls, and static/dynamic memory int
     '  let sum: i32 = add(1, 2, fraction)',
     '  let slot: i32 = 7',
     '  mem_store(0, sum)',
-    '  let immediate: i32 = mem_load(0)'
+    '  let immediate: i32 = mem_load(0)',
     '  emit(immediate)',
     '}'
   ].join('\n');
