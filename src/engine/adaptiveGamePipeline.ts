@@ -141,12 +141,20 @@ function buildAssetRequests(prompt: string, dimension: GameDimension, mode: Game
     add('boss', dimension === '3D' ? 'model' : 'sprite', 'Boss with phase-specific silhouette, telegraphs, hit reactions and defeat state', dimension === '3D' ? '3d_npc' : '2d_enemy', dimension === '3D' ? ['glb','gltf','fbx'] : ['png','webp','aseprite','json'], dimension === '3D' ? 'glb' : 'png', dimension === '3D' ? 'model_generation' : 'image_generation');
   }
   add('environment', dimension === '3D' ? 'model' : 'tileset', 'Reusable environment kit, terrain, collision-aware modular pieces and landmarks', dimension === '3D' ? '3d_prop' : '2d_backdrop', dimension === '3D' ? ['glb','gltf','obj','fbx'] : ['png','webp','svg','tmx','tsx','ldtk'], dimension === '3D' ? 'glb' : 'png', dimension === '3D' ? 'procedural' : 'built_in');
+  if (dimension === '3D') {
+    add('environment', 'texture', 'PBR environment texture set with albedo, normal, roughness and ambient-occlusion maps', '3d_texture', ['png','webp','jpg','jpeg','ktx2'], 'webp', 'procedural', ['map convention metadata','resolution variants','runtime decoder support']);
+  } else {
+    add('environment', 'background', 'Layered scene background with foreground, midground and distant parallax planes', '2d_backdrop', ['png','webp','svg'], 'png', 'image_generation', ['separate layer exports','parallax depth metadata','seamless tiling where required']);
+  }
   add('prop', dimension === '3D' ? 'model' : 'sprite', 'Interactive props with pivot, bounds, interaction point and state variants', dimension === '3D' ? '3d_prop' : '2d_backdrop', dimension === '3D' ? ['glb','gltf','obj'] : ['png','webp','svg'], dimension === '3D' ? 'glb' : 'webp', 'procedural');
   add('hud', 'ui', 'Readable HUD, menus, icons, prompts and scalable nine-slice panels', 'ui_hud', ['svg','png','webp','json'], 'svg', 'built_in');
   add('animation', 'animation', 'Gameplay animation set for idle, locomotion, action, reaction, interaction and transitions', 'animation_library', dimension === '3D' ? ['glb','gltf','json'] : ['json','png','webp'], dimension === '3D' ? 'glb' : 'json', 'procedural', ['loop/one-shot metadata','timing and state mapping']);
   add('vfx', 'vfx', 'Gameplay-readable impact, feedback and ambient effects', 'vfx_effect', ['json','png','webp'], 'json', 'procedural');
   add('music', 'audio', 'Adaptive background music with loop points and state transitions', 'audio_bgm', ['ogg','opus','mp3','wav','webm'], 'ogg', 'audio_generation');
   add('sfx', 'audio', 'Event-bound UI, movement, interaction, combat and reward sound effects', 'audio_sfx', ['ogg','opus','wav','mp3'], 'ogg', 'audio_generation');
+  if (/voice|dialogue|dialog|narration|narrator|speech|subtitle|cerita|percakapan/i.test(prompt)) {
+    add('voice', 'audio', 'Localized dialogue and narration with speaker identity, language, emotion and subtitle timing', 'audio_sfx', ['ogg','opus','wav','mp3'], 'ogg', 'audio_generation', ['speaker metadata','locale metadata','timed transcript','consent and usage rights']);
+  }
   return requests;
 }
 
