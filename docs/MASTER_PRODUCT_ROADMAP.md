@@ -1,6 +1,6 @@
 # MungilEngine Master Product & Engineering Roadmap
 
-**Baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175`  
+**Historical baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175` (superseded by the live reconciliation addendum below)  
 **Audit date:** 8 December 2026 (Asia/Jakarta)  
 **Purpose:** one dependency-ordered execution plan for security, engine/runtime, compiler, platform performance, AI creation and publishing.
 
@@ -444,3 +444,48 @@ For every execution batch:
 - [ ] Physical low-end Android performance, thermal, memory, audio and long-session soak.
 
 **Disposition remains RELEASE HOLD.** PR #202 is merged, but current main is not yet deployed to production due the Vercel quota gate; remaining P0 security and full-engine acceptance items remain open.
+
+
+## Live reconciliation addendum — 8 December 2026 (Asia/Jakarta)
+
+This addendum is authoritative for current PR/issue disposition and supersedes earlier status snapshots and inventories in this document. The earlier roadmap sections remain the technical plan; their dated status observations are historical unless reverified below.
+
+### Verified mainline baseline
+
+- `main`: `e7eb9caca390daf73edcc071f414da3e2227f3f2`.
+- Merged since the earlier snapshot: PR #201 (shared conformance fixture), #202 (bounded read-only ISO-9660 inspector), #204 (Node.js 26 CI/runtime compatibility), and #206 (Canvas2D sprite/camera/animation/tilemap path).
+- PR #203 is the present README/roadmap reconciliation and remains open pending current-head validation; it must not be described as merged until GitHub confirms it.
+
+### Live open pull-request inventory
+
+| PR | Scope | Disposition / merge gate |
+|---:|---|---|
+| #164 | Base44 server-to-server gateway | DRAFT; authentication contract, per-user/project authorization and live CRUD remain unverified. |
+| #203 | README and master roadmap reconciliation | This PR; documentation-only relative to current main. Exact-head Web/Android/security checks required. |
+| #205 | Adaptive game production and asset acquisition planning | Open draft; reconcile planner ownership with #211 and preserve trusted asset-ingestion boundaries. |
+| #207 | Mungil compiler and MBIN2 conformance | Open draft; exact-head Node 22/24/26, type-check, build and Android/security checks required. |
+| #210 | Typed IR verifier hardening | Open; verify malformed-input rejection and compiler-generated IR compatibility on exact head. |
+| #211 | Autonomous game production compiler and executable asset graph | Open draft; reconcile adaptive planning with #205 and reuse canonical asset/storage/runtime owners. |
+| #213 | Live repository status documentation | Open draft; separate status-document scope. Keep its inventory synchronized with this audit. |
+
+### Active engineering issues
+
+- #106 — quality governance and runtime/performance acceptance.
+- #110 — backend identity, tenant authorization, distributed quotas, spend controls and production abuse protection.
+- #113 — canonical contract ownership and cross-target conformance.
+- #114 — typed language, compiler, IR, assembler, bytecode and VM completeness.
+- #121 — MCP protocol compatibility.
+- #134 — import interoperability and asset pipeline coverage.
+- #183 — LM Studio SDK / Zod dependency advisory compatibility.
+
+### Acceptance and release controls
+
+1. Treat the exact PR head as the validation target; historical green checks do not validate a moved branch.
+2. Require applicable Web Node 22/24/26 tests, TypeScript checks, production build, Android JVM/GLES3 checks, CodeQL and Dependency Review before merging implementation changes.
+3. Treat Vercel daily deployment quota failures as deployment-environment blockers, not source-test failures; do not claim a production deployment from a preview.
+4. Do not treat Origin/Referer or CORS as caller identity. Production acceptance still requires a documented identity/abuse model, tenant authorization, distributed quotas and provider spend ceilings.
+5. Resolve dependency/lockfile reproducibility and the affected LM Studio SDK dependency through a compatible, tested path; do not force an incompatible Zod override.
+6. Keep compiler, VM, renderer, asset registry, storage and planner contracts under their existing canonical owners. Merge additive work only after overlap and regression tests are resolved.
+7. Keep the release on HOLD until production smoke tests, real provider credentials, multi-instance controls and low-end physical-device profiling are verified.
+
+**Current disposition: RELEASE HOLD.** This roadmap records verified work and remaining gates; it does not certify production readiness. Main branch protection remains unchanged.
