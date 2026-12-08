@@ -43,7 +43,11 @@ const director = {
     ambiencePrompt: 'Quiet alien wind and distant wildlife.',
     voiceDirection: 'Soft synthetic robot voice, Indonesian.',
     mixDirection: 'Keep UI and gameplay cues clear.',
-    soundEffects: [{ event: 'energy_pickup', prompt: 'Short bright energy chime.', priority: 'critical' }],
+    soundEffects: [
+      { event: 'energy_pickup', prompt: 'Short bright energy chime.', priority: 'critical' },
+      { event: 'jump', prompt: 'Soft mechanical jump cue.', priority: 'high' },
+      { event: 'repair', prompt: 'Warm confirmation repair tone.', priority: 'normal' },
+    ],
   },
   scenes: [
     { name: 'Planet Landing', narrativePurpose: 'Introduce the world.', gameplayBeats: ['Move', 'Jump'], visualPrompt: 'Alien landing site.', lighting: 'Soft daylight', audioCues: ['Wind'] },
@@ -91,6 +95,13 @@ test('requires real canonical asset metadata before graph binding', () => {
     mime: 'image/png', bytes: 1024, checksum: 'sha256:example',
   });
   assert.equal(validateProductionAssetBinding(result.assetGraph, contract).ok, true);
+  const cover = result.assetGraph.nodes.find((node) => node.kind === 'asset' && node.label === 'Store Cover Key Art');
+  assert.ok(cover);
+  const coverContract = buildUnifiedAssetContract({
+    assetClass: 'image', assetId: cover!.id, slotId: '2d_backdrop',
+    mime: 'image/png', bytes: 1024, checksum: 'sha256:cover',
+  });
+  assert.deepEqual(validateProductionAssetBinding(result.assetGraph, coverContract), { ok: false, reason: 'ASSET_NOT_RUNTIME_BINDABLE' });
   const wrong = buildUnifiedAssetContract({
     assetClass: 'image', assetId: asset!.id, slotId: '2d_backdrop',
     mime: 'image/png', bytes: 1024, checksum: 'sha256:example',
