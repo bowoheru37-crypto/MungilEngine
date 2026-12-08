@@ -1,0 +1,70 @@
+# Adaptive Game Production Pipeline
+
+## Status and compatibility
+
+This is an additive planning contract layered beside `GameSpecV2`, `GameBlueprint`, `ConceptAnalysis`, Prompt Director and the existing unified asset contract. It does not replace those contracts or change existing persisted project payloads. Existing deterministic analyzers remain the offline Tier-0 path; LLM output remains an untrusted proposal and local validation remains authoritative.
+
+## Pipeline comparison
+
+| Existing stage | Existing responsibility | Extension |
+|---|---|---|
+| ConceptIntelligence | Detect game/character intent, genre/style/mechanics, dimensions, conflicts | Add explicit gameplay-mode, camera/projection, production-profile and asset-discovery decisions |
+| GameSpecV2 | Preserve creative intent, emotional design and constraints | Keep it as the creative source; do not overload it with import/download execution state |
+| Prompt Director | Produce structured playable design, art/audio/scene prompts | Generate a complete, role-specific asset manifest and acquisition plan |
+| GameBlueprint | Seed, genre/style/camera, rules, quests, prefabs, budgets | Adapt through a versioned adapter after plan validation |
+| Asset references / LiveAssetBridge | Curated references, inspect files, bind compatible slots | Search -> license review -> bounded download -> inspect -> transform -> bind -> QA |
+| Generator QA | Deterministic replay, asset contract, simulation and budgets | Add golden prompt matrix across gameplay, camera, dimensions and media formats |
+
+## Adaptive decision model
+
+Do not conflate these independent axes:
+- Genre (theme/market convention), gameplay mode (verbs and rules), mechanics (atomic interactions), and session structure.
+- Dimension (2D/2.5D/3D), projection, camera rig, framing and follow behavior.
+- Art direction, rendering technique, asset source, asset format and runtime representation.
+- Target platform, input devices, accessibility, offline requirements and performance tier.
+
+Unspecified choices are reversible recommendations, not inferred user requirements. Explicit user choices always win. Conflicts are surfaced; the system must not silently convert a prompt's unusual rules into conventional genre mechanics.
+
+## Asset acquisition and adaptation
+
+For each player, NPC, enemy, companion, boss, prop, environment, HUD, VFX, animation, music, SFX and voice asset, create a typed request with:
+1. Semantic description, in-game role, scene usage and target slot.
+2. Search queries and accepted formats.
+3. License/creator/source metadata requirements and commercial-use decision.
+4. Bounded download policy, content hash, MIME/signature validation and archive/path traversal protection.
+5. Technical preflight: image dimensions/alpha/color space; sprite frame metadata/pivots; vector feature subset; model hierarchy/scale/axes/rig/materials/animation; audio duration/sample rate/channels/loop points.
+6. Adaptation: crop/trim, sprite-sheet slicing, atlas packing, vector rasterization, texture conversion, model normalization/retargeting/LOD/collision proxies, audio transcode/loop metadata, HUD nine-slice and VFX parameterization.
+7. Slot compatibility, visual preview, runtime smoke test, budget check and provenance manifest.
+
+Search and download must be separate operations. A search result is not a downloadable asset and a downloaded file is not a validated runtime asset. Never scrape sites that prohibit it, bypass paywalls, or accept unknown licensing for commercial projects. Prefer explicit provider APIs and curated CC0/appropriately licensed packs. Never execute scripts, shaders or project files from untrusted asset archives.
+
+## Media and template coverage
+
+### 2D
+Pixel art (single sprites, sprite sheets, tilemaps, palette-indexed), hand-painted, anime/cel, vector/SVG, cut-out/rigged 2D, top-down, side-scroller, platformer, beat-em-up, puzzle, tactics, metroidvania and UI-heavy narrative. Preserve pixel edges; use PNG for lossless masters, WebP only when decoder/alpha behavior is tested, SVG for supported vector UI, and explicit atlas metadata.
+
+### 2.5D
+Layered 2D, isometric/oblique projection, parallax backgrounds, billboard characters, depth sorting, normal maps and 2D/3D hybrid props. Parallax is a scene-depth technique, not an image format or a substitute for camera/projection design.
+
+### 3D
+Procedural meshes and imported assets. Prefer GLB/glTF 2.0 for interoperable scenes with materials, rigs and animation. OBJ is a static-mesh interchange path; FBX, DAE and BLEND require explicit converter/importer support. Validate skeleton naming, bind pose, animation clips, texture references, scale, axes, materials, polygon budgets and LODs. Keep original files and derived runtime artifacts separate.
+
+## Compression and performance
+- Keep source masters immutable; generated optimized assets are reproducible derivatives.
+- Select compression per use: lossless PNG for pixel art; WebP for suitable raster content; SVG as source for vector UI; KTX2/Basis only where the renderer supports it; OGG/Opus for streamed music where decoder support is confirmed; short SFX may need lower-latency PCM/ADPCM.
+- Measure both transfer size and decoded/GPU memory. A small compressed file can expand dramatically at runtime.
+- Use atlases for small related sprites, streaming for large assets, mipmaps/LOD where appropriate, bounded decompression and content-addressed cache.
+- Make all budgets profile-driven; do not hard-code low-end Android limits into every platform target.
+
+## Search, reference and provider policy
+Search providers must return source URL, author, license identifier, attribution, file formats, dimensions/technical metadata and a stable download URL or provider-owned download action. Download workers must enforce host allowlists, redirect revalidation, byte/time limits, MIME sniffing, archive extraction limits and malware/content scanning where available. If licensing or integrity cannot be established, mark the asset as review-required and do not auto-include it in commercial builds.
+
+## Acceptance
+- Existing GameSpecV2 and GameBlueprint consumers remain compatible.
+- Explicit dimension/camera/platform overrides are never overwritten.
+- Ambiguous mode remains unknown and is visible as an assumption.
+- Golden prompts cover Indonesian/English/mixed language, all dimensions, cameras, modes and art pipelines.
+- Every asset request has a role, slot, formats, search terms, license policy and QA gates.
+- Search, download, inspect, transform, bind and runtime QA are separate auditable steps.
+- Imported assets cannot execute code or bypass runtime budgets.
+- Offline deterministic generation still works with no AI provider or internet.
