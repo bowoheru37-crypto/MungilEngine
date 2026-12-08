@@ -10,7 +10,7 @@ MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and run
 
 **Status release: HOLD — versi 7.1.0 belum disetujui untuk produksi.** Audit dependency menemukan `vite-plugin-pwa@2.0.0` → `workbox-build@7.4.1` dengan `glob@11.1.0` dan rentang `minimatch` terdampak advisory; `bun.lock` juga tidak sinkron dengan `package.json`, sementara CI saat ini melakukan instalasi npm tanpa lockfile dan menonaktifkan npm audit. Perbaikan kompatibel upstream dan lockfile reproducible masih diperlukan. Issue #110 juga masih mencatat bypass autentikasi browser melalui Origin/Referer serta belum adanya distributed quota/spend control. PR #164 masih menunggu validasi kontrak autentikasi Base44 dan otorisasi per-user/per-project. Pengujian kredensial provider nyata, production smoke test, dan soak/performance pada perangkat fisik kelas rendah belum tersedia. Hasil CodeQL nol dan custom scan bersih tidak berarti semua risiko dependency atau deployment telah dihilangkan.
 
-**Snapshot main terverifikasi:** `784ea5842a57e72cf7c67da99113b501a88d8004` (7 Desember 2026, setelah PR #168 dan #169). Daftar branch yang aman dipangkas dan branch yang harus dipertahankan dicatat di [Repository maintenance](docs/REPOSITORY_MAINTENANCE.md).
+**Snapshot main terverifikasi pada audit lanjutan:** `78797f49432d6961406d1f8c4141fcd6bf3905b9` (8 Desember 2026, sebelum perubahan batch audit ini). Status PR/issue dan bukti CI terbaru dicatat di [Master product and engineering roadmap](docs/MASTER_PRODUCT_ROADMAP.md). Daftar branch yang aman dipangkas dan branch yang harus dipertahankan dicatat di [Repository maintenance](docs/REPOSITORY_MAINTENANCE.md).
 
 ## Qolbu AI Academy
 
