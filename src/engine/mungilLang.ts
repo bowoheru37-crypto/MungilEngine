@@ -2297,7 +2297,8 @@ export function verifyTypedIr(
     Number.isInteger(value.line) && (value.line as number) >= 1 &&
     Number.isInteger(value.col) && (value.col as number) >= 1 &&
     Number.isInteger(value.offset) && (value.offset as number) >= 0;
-  const checkReg = (value: unknown, regCap: number, role: string, fnName: string) => {
+  const checkReg = (value: unknown, regCap: number, role: string, fnName: string, allowNull = false) => {
+    if (allowNull && (value === null || value === undefined)) return;
     if (!Number.isInteger(value) || (value as number) < 0 || (value as number) >= regCap) {
       fail(`Function "${fnName}" ${role} register ${String(value)} out of bounds (0..${regCap - 1}).`);
     }
@@ -2500,7 +2501,7 @@ export function verifyTypedIr(
             break;
           }
           case 'call':
-            checkReg(ins.dst, regCap, 'call.dst', fn.name);
+            checkReg(ins.dst, regCap, 'call.dst', fn.name, true);
             if (typeof ins.callee !== 'string' || !Array.isArray(ins.args) || ins.args.length > 64) {
               fail(`Function "${fn.name}" has an invalid call target or argument list.`);
               break;
@@ -2517,7 +2518,7 @@ export function verifyTypedIr(
             if (typeof ins.target !== 'string' || !labels.has(ins.target)) fail(`Function "${fn.name}" branches to undefined/invalid label.`);
             break;
           case 'ret':
-            checkReg(ins.value, regCap, 'ret.value', fn.name);
+            checkReg(ins.value, regCap, 'ret.value', fn.name, true);
             if (fn.returnType === 'void' && ins.value !== null) fail(`Function "${fn.name}" void return cannot carry a value register.`);
             if (fn.returnType !== 'void' && ins.value === null) fail(`Function "${fn.name}" non-void return requires a value register.`);
             break;
