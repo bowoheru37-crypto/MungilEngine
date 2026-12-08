@@ -1012,4 +1012,35 @@ test('compiler and Typed IR verifier enforce bounded call depth without recursiv
   });
   const accepted = compileMungilSource([`module mungil.call_depth_ok`, ...allowedDepth, 'fn main() -> i32 { return safe0() }'].join('\\n'));
   assert.equal(accepted.ok, true, formatMungilDiagnostics(accepted.diagnostics));
+
+  const span = { line: 1, col: 1, offset: 0 };
+  const forgedFunctions = Array.from({ length: 64 }, (_, index) => ({
+    name: `forged${index}`,
+    params: [],
+    returnType: 'i32' as const,
+    tempCount: 1,
+    instrs: index === 63
+      ? [{ op: 'const' as const, dst: 0, type: 'i32' as const, value: 1, span }, { op: 'ret' as const, value: 0, span }]
+      : [{ op: 'call' as const, dst: 0, callee: `forged${index + 1}`, args: [], type: 'i32' as const, span }, { op: 'ret' as const, value: 0, span }],
+  }));
+  forgedFunctions.push({
+    name: 'main',
+    params: [],
+    returnType: 'i32',
+    tempCount: 1,
+    instrs: [
+      { op: 'call', dst: 0, callee: 'forged0', args: [], type: 'i32', span },
+      { op: 'ret', value: 0, span },
+    ],
+  });
+  const forged = {
+    irVersion: 'mungil-ir-v1' as const,
+    moduleName: 'forged.call_depth',
+    capabilitiesUsed: [],
+    consts: {},
+    functions: forgedFunctions,
+  } satisfies TypedIrProgram;
+  const verification = verifyTypedIr(forged);
+  assert.equal(verification.valid, false);
+  assert.ok(verification.errors.some((error) => error.includes('depth')));
 });
