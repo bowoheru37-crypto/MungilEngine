@@ -26,6 +26,14 @@ The instruction count is capped at 512. Assembly source is bounded to 65,536 UTF
 
 The legacy 16-bit path is retained as a separately versioned compatibility format. Compilation is atomic: malformed source must not expose a partial executable stream. Do not silently reinterpret legacy opcodes through MBIN2.
 
+### WebAssembly target and versioned host ABI
+
+- The WAT backend emits Mungil Host ABI v1 by default, using the `mungil.v1` import namespace and an immutable `host_abi_version` global set to `1`. Imported functions are restricted to `emit`, `spawn3d`, and `roty`.
+- The runtime preflights `WebAssembly.Module.imports()` before linking. It rejects unknown namespaces, unknown names, non-function imports, mixed v0/v1 imports, denied capabilities, and namespace/version mismatches.
+- Generated linear memory is fixed at one 64 KiB page, covering the 64-word sandbox and the embedded Q8 lookup table. Runtime binary input is bounded to 2 MiB.
+- ABI v0 (`env`) remains an explicit compatibility target. The runtime accepts it by default for existing binaries; production callers can disable it with `allowLegacyEnv: false` and narrow imports with `allowedCapabilities`.
+- WAT call-graph validation delegates to the Typed IR verifier's iterative bounded traversal; no recursive host-stack walk runs on untrusted Typed IR.
+
 ### Typed .mg status and future work
 
 #### Deterministic arithmetic and evaluation contract — `mungil-semantics-v1`
