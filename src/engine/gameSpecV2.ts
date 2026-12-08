@@ -335,9 +335,9 @@ export function parsePromptToGameSpecV2(
   const performanceTier = options.performanceTier ?? (platform === 'android' || platform === 'ios' ? 'low' : platform === 'desktop' || platform === 'console' ? 'high' : 'balanced');
   const aiUpdateHz = performanceTier === 'low' ? 15 : performanceTier === 'balanced' ? 20 : 30;
   const targetDevice = options.targetDevice ?? (platform === 'android' ? 'low-end Android' : platform === 'ios' ? 'iPhone/iPad' : platform === 'web' ? 'modern mobile and desktop browsers' : platform === 'desktop' ? 'desktop PC' : platform === 'console' ? 'supported game console' : 'cross-platform target devices');
-  const maxDrawCalls = options.maxDrawCalls ?? (performanceTier === 'low' ? 35 : performanceTier === 'balanced' ? 100 : performanceTier === 'high' ? 200 : 250);
-  const assetCacheMb = options.assetCacheMb ?? (performanceTier === 'low' ? 300 : performanceTier === 'balanced' ? 512 : performanceTier === 'high' ? 1024 : 2048);
-  const maxTextureEdgePx = options.maxTextureEdgePx ?? (performanceTier === 'low' ? 1024 : performanceTier === 'balanced' ? 2048 : 4096);
+  const maxDrawCalls = Math.max(1, Math.min(1_000, Math.floor(options.maxDrawCalls ?? (performanceTier === 'low' ? 35 : performanceTier === 'balanced' ? 100 : performanceTier === 'high' ? 200 : 250))));
+  const assetCacheMb = Math.max(16, Math.min(16_384, Math.floor(options.assetCacheMb ?? (performanceTier === 'low' ? 300 : performanceTier === 'balanced' ? 512 : performanceTier === 'high' ? 1024 : 2048))));
+  const maxTextureEdgePx = Math.max(64, Math.min(8_192, Math.floor(options.maxTextureEdgePx ?? (performanceTier === 'low' ? 1024 : performanceTier === 'balanced' ? 2048 : 4096))));
   const isMassive3D = /unreal|open world|ray tracing|4k|ultra|mmorpg|photoreal/i.test(lower);
   const acceptableCompromises = [
     platform === 'android' || platform === 'ios'
