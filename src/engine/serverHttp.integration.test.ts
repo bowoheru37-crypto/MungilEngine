@@ -643,6 +643,7 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
     const livenessRes = await fetch(`http://127.0.0.1:${port}/api/health`);
     assert.equal(livenessRes.status, 200);
     assert.equal(livenessRes.headers.get('cache-control'), 'no-store');
+    await livenessRes.arrayBuffer();
 
     if (fs.existsSync(path.join(process.cwd(), 'dist', 'index.html'))) {
       const rootRes = await fetch(`http://127.0.0.1:${port}/`);
