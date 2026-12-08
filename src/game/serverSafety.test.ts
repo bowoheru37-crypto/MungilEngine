@@ -324,8 +324,11 @@ test('BoundedUpstreamAiBudget enforces hourly ceilings and error sanitizer strip
 
 test('trusted proxy hops are deployment-specific, bounded and fail closed', () => {
   assert.equal(resolveTrustedProxyHops('1', undefined), 1);
+  assert.equal(resolveTrustedProxyHops(undefined, undefined, 'mungil-cloudrun'), 1);
+  assert.equal(resolveTrustedProxyHops(undefined, undefined, true), 1);
   assert.equal(resolveTrustedProxyHops(undefined, undefined), 0);
   assert.equal(resolveTrustedProxyHops('1', '0'), 0);
+  assert.equal(resolveTrustedProxyHops(undefined, '0', 'mungil-cloudrun'), 0);
   assert.equal(resolveTrustedProxyHops(undefined, '2'), 2);
   for (const invalid of ['true', '-1', '9', '1.5', '1,2', 'NaN']) {
     assert.throws(() => resolveTrustedProxyHops('1', invalid), RangeError);

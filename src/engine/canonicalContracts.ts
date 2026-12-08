@@ -342,3 +342,33 @@ export function buildUnifiedAssetContract(
   return draft;
 }
 
+export type DeploymentPlatformId = 'vercel' | 'cloud-run' | 'node';
+
+export interface RuntimeHealthContract {
+  ok: true;
+  ready: boolean;
+  engine: 'Mungil Engine V7';
+  contractVersion: typeof CANONICAL_CONTRACT_VERSION;
+  platform: DeploymentPlatformId;
+  storageMode: 'process-local';
+  uptimeSec: number;
+  timestamp: string;
+}
+
+export function validateRuntimeHealthContract(value: unknown): value is RuntimeHealthContract {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    v.ok === true &&
+    typeof v.ready === 'boolean' &&
+    v.engine === 'Mungil Engine V7' &&
+    v.contractVersion === CANONICAL_CONTRACT_VERSION &&
+    (v.platform === 'vercel' || v.platform === 'cloud-run' || v.platform === 'node') &&
+    v.storageMode === 'process-local' &&
+    typeof v.uptimeSec === 'number' &&
+    Number.isFinite(v.uptimeSec) &&
+    v.uptimeSec >= 0 &&
+    typeof v.timestamp === 'string' &&
+    v.timestamp.length >= 10
+  );
+}

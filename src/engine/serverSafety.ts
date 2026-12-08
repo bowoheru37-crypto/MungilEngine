@@ -487,15 +487,22 @@ export function sanitizeSafeErrorMessage(
 
 /**
  * Resolve the exact reverse-proxy hop count used for client-IP derivation.
- * Vercel overwrites X-Forwarded-For with the public client IP, and this app
- * receives one trusted edge hop. Other hosts remain direct/untrusted by default.
+ * Vercel and Google Cloud Run strip/overwrite edge X-Forwarded-For with one
+ * trusted edge hop. Other hosts remain direct/untrusted by default unless
+ * MUNGIL_TRUST_PROXY_HOPS is explicitly configured.
  */
 export function resolveTrustedProxyHops(
   vercelEnv: string | undefined,
   configuredHops: string | undefined,
+  cloudRunService?: string | boolean,
 ): number {
   const raw = configuredHops?.trim();
-  if (raw === undefined || raw === '') return vercelEnv === '1' ? 1 : 0;
+  if (raw === undefined || raw === '') {
+    const isTrustedCloudRun = typeof cloudRunService === 'boolean'
+      ? cloudRunService
+      : Boolean(cloudRunService?.trim());
+    return vercelEnv === '1' || isTrustedCloudRun ? 1 : 0;
+  }
   if (!/^(?:0|[1-8])$/.test(raw)) {
     throw new RangeError('MUNGIL_TRUST_PROXY_HOPS must be an integer between 0 and 8.');
   }

@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  BoundedAudioVoicePool,
+  MAX_AUDIO_VOICES,
   MAX_MIDI_BYTES,
   MAX_MIDI_NOTES,
+  createMungilAudioBus,
   decodeAdpcmBytecode,
   encodeAdpcmBytecode,
   normalizeAudioSampleRate,
   parseMidiToBytecode,
+  parseWavPcm,
 } from '../engine/audio';
 
 function makeSingleNoteMidi(): Uint8Array {
@@ -45,3 +49,134 @@ test('MIDI parser uses a bounded fallback for invalid note limits', () => {
   const result = parseMidiToBytecode(makeSingleNoteMidi(), Number.NaN);
   assert.equal(result.noteCount, 1);
 });
+
+test('BoundedAudioVoicePool caps concurrent voices at MAX_AUDIO_VOICES and tracks drops', () => {
+  const pool = new BoundedAudioVoicePool(MAX_AUDIO_VOICES);
+  for (let i = 0; i < MAX_AUDIO_VOICES; i++) {
+    assert.equal(pool.tryAcquire(), true);
+  }
+  assert.equal(pool.activeVoices, MAX_AUDIO_VOICES);
+  assert.equal(pool.tryAcquire(), false);
+  assert.equal(pool.droppedVoices, 1);
+  pool.release();
+  assert.equal(pool.activeVoices, MAX_AUDIO_VOICES - 1);
+  pool.reset();
+  assert.equal(pool.activeVoices, 0);
+});
+
+test('parseWavPcm decodes 16-bit RIFF WAVE cleanly and rejects invalid buffers', () => {
+  assert.equal(parseWavPcm(new Uint8Array(10)), null);
+  const wav = new Uint8Array(48);
+  const view = new DataView(wav.buffer);
+  wav.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
+  view.setUint32(4, 40, true);
+  wav.set([0x57, 0x41, 0x56, 0x45], 8); // WAVE
+  wav.set([0x66, 0x6d, 0x74, 0x20], 12); // fmt
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, 22050, true);
+  view.setUint16(34, 16, true);
+  wav.set([0x64, 0x61, 0x74, 0x61], 36); // data
+  view.setUint32(40, 4, true);
+  view.setInt16(44, 1234, true);
+  view.setInt16(46, -1234, true);
+
+  const parsed = parseWavPcm(wav);
+  assert.ok(parsed);
+  assert.equal(parsed.sampleRate, 22050);
+  assert.deepEqual(Array.from(parsed.samples), [1234, -1234]);
+});
+
+test('createMungilAudioBus manages WebAudio lifecycle, voice pooling, compressor, mute/chapter/style, and dispose', () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const createdOscillators: Array<{ onended: (() => void) | null; disconnected: boolean }> = [];
+  let closedCount = 0;
+
+  const makeParam = (initial = 0) => ({
+    value: initial,
+    setValueAtTime: () => undefined,
+    exponentialRampToValueAtTime: () => undefined,
+    setTargetAtTime: () => undefined,
+  });
+
+  class FakeAudioContext {
+    state: AudioContextState = 'running';
+    currentTime = 0;
+    sampleRate = 48_000;
+    destination = {};
+    createGain = () => ({ gain: makeParam(1), connect: () => undefined, disconnect: () => undefined });
+    createDynamicsCompressor = () => ({
+      threshold: makeParam(),
+      knee: makeParam(),
+      ratio: makeParam(),
+      attack: makeParam(),
+      release: makeParam(),
+      connect: () => undefined,
+      disconnect: () => undefined,
+    });
+    createStereoPanner = () => ({ pan: makeParam(), connect: () => undefined, disconnect: () => undefined });
+    createOscillator = () => {
+      const osc = {
+        type: 'sine' as OscillatorType,
+        frequency: makeParam(440),
+        connect: () => undefined,
+        disconnect: () => { osc.disconnected = true; },
+        start: () => undefined,
+        stop: () => undefined,
+        onended: null as (() => void) | null,
+        disconnected: false,
+      };
+      createdOscillators.push(osc);
+      return osc;
+    };
+    resume = async () => { this.state = 'running'; };
+    suspend = async () => { this.state = 'suspended'; };
+    close = async () => { closedCount += 1; this.state = 'closed'; };
+  }
+
+  (globalThis as { window?: unknown }).window = {
+    AudioContext: FakeAudioContext,
+    setInterval: () => 1,
+    clearInterval: () => undefined,
+  };
+
+  try {
+    const bus = createMungilAudioBus();
+    bus.unlock();
+    assert.equal(bus.getStats().compressorActive, true);
+    assert.equal(bus.getStats().state, 'running');
+
+    bus.setStyleTheme('cyberpunk');
+    assert.equal(bus.getStyleTheme(), 'cyberpunk');
+    bus.setChapter(3);
+
+    // Exhaust voice pool deterministically (16 active max)
+    for (let i = 0; i < MAX_AUDIO_VOICES + 3; i++) {
+      bus.playGateOpen();
+    }
+    assert.equal(bus.getStats().activeVoices, MAX_AUDIO_VOICES);
+    assert.equal(bus.getStats().droppedVoices, 3);
+
+    // Finish one oscillator -> releases voice & disconnects nodes cleanly
+    createdOscillators[0]?.onended?.();
+    assert.equal(createdOscillators[0]?.disconnected, true);
+    assert.equal(bus.getStats().activeVoices, MAX_AUDIO_VOICES - 1);
+
+    assert.equal(bus.toggleMuted(), true);
+    assert.equal(bus.isMuted(), true);
+    bus.suspend();
+    bus.resume();
+    bus.dispose();
+    bus.dispose(); // idempotent
+    assert.equal(closedCount, 1);
+    assert.equal(bus.getStats().state, 'uninitialized');
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+

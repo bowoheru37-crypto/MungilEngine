@@ -23,22 +23,27 @@ The Express application is the single route implementation for local and hosted 
 | `MCP_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact additional browser origins allowed to call MCP. |
 | `BACKEND_ALLOWED_ORIGINS` | Server only | Optional comma-separated exact browser origins allowed to call `/api/*` and `/v1/*` from a separately hosted frontend. |
 | `MODEL_API_KEY`, `GEMINI_API_KEY`, etc. | Server only | Provider credentials. Keep all provider keys out of `VITE_*`. |
-| `VITE_BACKEND_URL` | Public build-time config | Optional backend base URL. Empty means same-origin API paths. |
+| `VITE_BACKEND_URL` | Public build-time config | Optional primary backend base URL. Empty means same-origin API paths. |
+| `VITE_FAILOVER_BACKEND_URL` | Public build-time config | Optional warm backup HTTPS backend base URL (e.g., Google Cloud Run service URL) used automatically on network/timeout or `502`/`503`/`504`/`52x` outages. |
 
-Vercel's trusted deployment URL variables are added to the MCP origin allow-list. The server does not infer trust from incoming `Host` or forwarded-host headers. Use exact origins, not wildcard origins.
+Vercel's trusted deployment URL variables are added to the MCP origin allow-list. Express trusts `1` edge proxy hop automatically when `VERCEL=1` or Google Cloud Run `K_SERVICE` is set (overridable via `MUNGIL_TRUST_PROXY_HOPS=0..8`). The server does not infer trust from incoming `Host` or forwarded-host headers. Use exact origins, not wildcard origins.
 
-## Backend switching
+## Backend switching and multi-platform failover
 
-The shared URL resolver is `src/engine/backendConfig.ts`.
+The shared URL resolver and failover coordinator is `src/engine/backendConfig.ts`.
 
 - **Default Vercel mode:** leave `VITE_BACKEND_URL` empty; calls use same-origin relative paths.
 - **External backend:** set `VITE_BACKEND_URL` to an absolute HTTPS base URL, for example `https://api.example.com/mungil`.
+- **Warm backup failover (Cloud Run / AI Studio):** set `VITE_FAILOVER_BACKEND_URL` to the warm backup HTTPS service URL. `fetchWithBackendFailover()` automatically retries on network errors, request timeouts, or `502`/`503`/`504`/`52x` gateway failures, caches warm backup routing during cooldown (`30_000` ms), and recovers to primary via `probeBackendFailoverHealth()`. Client/auth/origin `4xx` rejections never trigger failover.
+- **Readiness & graceful shutdown:** `GET /api/health` and `GET /api/health/ready` (`Cache-Control: no-store`) expose `RuntimeHealthContract` (`platform: 'vercel' | 'cloud-run' | 'node'`, `contractVersion`, `ready`), and `server.ts` drains active HTTP connections cleanly on `SIGTERM`/`SIGINT`.
 - **Local development:** HTTP is accepted only for loopback/private-network hosts.
-- **Return to same-origin:** clear `VITE_BACKEND_URL` and rebuild/redeploy.
+- **Return to same-origin:** clear `VITE_BACKEND_URL` / `VITE_FAILOVER_BACKEND_URL` and rebuild/redeploy.
 
-The resolver rejects URL credentials, query/fragment in the base URL, unsafe schemes, path traversal, encoded separators and remote HTTP. The adapter is currently used by Generator Studio's image/generation requests and the Guide panel; new browser backend calls should use `backendFetch` rather than hard-coded `fetch('/api/...')`.
+See [Multi-Platform Deployment & Disaster Recovery](MULTI_PLATFORM_FAILOVER_DR.md) for the full env parity matrix and outage playbook.
 
-An external backend must implement the same route contracts, set `BACKEND_ALLOWED_ORIGINS` to exact frontend origins, and configure production machine-client authentication. CORS preflights are handled without cookies/credentials; unknown browser origins are rejected. Origin checks are not user authentication: non-browser clients can forge Origin headers, so keep per-IP limits, edge/WAF controls and provider quotas enabled. Public frontend configuration is not a place for secrets.
+The resolver rejects URL credentials, query/fragment in the base URL, unsafe schemes, path traversal, encoded separators and remote HTTP. New browser backend calls should use `backendFetch` rather than hard-coded `fetch('/api/...')`.
+
+An external backend or warm backup must implement the same route contracts, set `BACKEND_ALLOWED_ORIGINS` to exact frontend origins, and configure production machine-client authentication. CORS preflights are handled without cookies/credentials; unknown browser origins are rejected. Origin checks are not user authentication: non-browser clients can forge Origin headers, so keep per-IP limits, edge/WAF controls and provider quotas enabled. Public frontend configuration is not a place for secrets.
 
 ## Production controls and limitations
 

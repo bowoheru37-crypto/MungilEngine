@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
+import path from 'node:path';
 import { after, test } from 'node:test';
 
 process.env.NODE_ENV = 'production';
@@ -574,6 +577,88 @@ test('LM Studio HTTP routes proxy probe, completion, SSE streaming, and prompt-d
     if (prevNodeEnv !== undefined) process.env.NODE_ENV = prevNodeEnv;
     else delete process.env.NODE_ENV;
     await new Promise<void>((resolve, reject) => mockLmServer.close((err) => (err ? reject(err) : resolve())));
+  }
+});
+
+test('node server.ts starts cleanly in production mode without tsx and answers health checks', async () => {
+  const port = await new Promise<number>((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const assigned = (probe.address() as AddressInfo).port;
+      probe.close((err) => (err ? reject(err) : resolve(assigned)));
+    });
+  });
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NODE_ENV: 'production',
+    PORT: String(port),
+    HOST: '127.0.0.1',
+    K_SERVICE: 'mungil-cloudrun-backup',
+  };
+  delete env.VERCEL;
+
+  const child = spawn(process.execPath, ['server.ts'], {
+    cwd: process.cwd(),
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+
+  try {
+    const deadline = Date.now() + 10_000;
+    let healthRes: Response | undefined;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) {
+        assert.fail(`node server.ts exited prematurely with code ${child.exitCode}: ${stderr}`);
+      }
+      try {
+        healthRes = await fetch(`http://127.0.0.1:${port}/api/health/ready`);
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    assert.ok(healthRes, `Timed out waiting for node server.ts to answer /api/health/ready. stderr=${stderr}`);
+    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.headers.get('cache-control'), 'no-store');
+    const body = await healthRes.json() as {
+      ok?: boolean;
+      ready?: boolean;
+      engine?: string;
+      platform?: string;
+      contractVersion?: string;
+      storageMode?: string;
+    };
+    assert.equal(body.ok, true);
+    assert.equal(body.ready, true);
+    assert.equal(body.engine, 'Mungil Engine V7');
+    assert.equal(body.platform, 'cloud-run');
+    assert.equal(body.contractVersion, '7.1.0');
+    assert.equal(body.storageMode, 'process-local');
+
+    if (fs.existsSync(path.join(process.cwd(), 'dist', 'index.html'))) {
+      const rootRes = await fetch(`http://127.0.0.1:${port}/`);
+      assert.equal(rootRes.status, 200);
+      const html = await rootRes.text();
+      assert.match(html, /<html/i);
+    }
+  } finally {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          if (child.exitCode === null) child.kill('SIGKILL');
+          resolve();
+        }, 2_000);
+        child.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
   }
 });
 
