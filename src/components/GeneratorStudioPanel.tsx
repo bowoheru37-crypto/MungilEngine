@@ -208,30 +208,48 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     scope: 'vertical_slice',
   }), [prompt, context.DimensionMode, context.CameraPerspective, context.ArtStyle, lockAdaptiveSettings]);
   const adaptivePlanErrors = useMemo(() => validateAdaptiveGamePlan(adaptiveGamePlan), [adaptiveGamePlan]);
+  const effectiveContext = useMemo<GenerationContext>(() => {
+    if (lockAdaptiveSettings) return context;
+    const artStyleMap: Record<string, ArtStyle> = {
+      pixel_art: 'pixel_art',
+      anime: 'anime_cel',
+      low_poly: 'lowpoly_3d',
+      realistic: 'semi_realistic_pbr',
+      watercolor: 'watercolor_hand',
+      cyberpunk: 'cyberpunk_neon',
+      stylized: 'flat_vector',
+    };
+    return {
+      ...context,
+      DimensionMode: adaptiveGamePlan.decisions.dimension,
+      CameraPerspective: adaptiveGamePlan.decisions.camera.preset as CameraPerspective,
+      ArtStyle: artStyleMap[adaptiveGamePlan.decisions.art.style] ?? context.ArtStyle,
+    };
+  }, [context, adaptiveGamePlan, lockAdaptiveSettings]);
   const diversification = useMemo(
     () =>
       diversifyConceptPrompt({
         prompt,
         seed,
         variationSalt,
-        context,
+        context: effectiveContext,
         analysis: conceptAnalysis,
         avoidRecentRepeat: true,
       }),
-    [prompt, seed, variationSalt, context, conceptAnalysis]
+    [prompt, seed, variationSalt, effectiveContext, conceptAnalysis]
   );
 
   const spriteAsset = useMemo(() => {
-    return proceduralSpriteEngine.generate(prompt, diversification.effectiveSeed, context, {
+    return proceduralSpriteEngine.generate(prompt, diversification.effectiveSeed, effectiveContext, {
       lowFpsMode: false,
       framePhase: 0,
       diversification,
     });
-  }, [prompt, seed, variationSalt, context, diversification]);
+  }, [prompt, seed, variationSalt, effectiveContext, diversification]);
 
   const descriptivePrompt = useMemo(() => {
-    return buildDescriptivePromptFromContext(prompt, context, diversification);
-  }, [prompt, context, diversification]);
+    return buildDescriptivePromptFromContext(prompt, effectiveContext, diversification);
+  }, [prompt, effectiveContext, diversification]);
 
   useEffect(() => {
     let active = true;
@@ -405,14 +423,16 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       seed,
       prompt: prompt.trim() || descriptivePrompt,
       buttonSize: 48,
-      context,
+      context: effectiveContext,
+      adaptiveGamePlan,
       variationSalt: nextSalt,
     });
     const patchedBlueprint: GameBlueprint = {
       ...res.blueprint,
       styleId: spriteAsset.styleId,
-      cameraPreset: context.CameraPerspective,
-      generationContext: context,
+      cameraPreset: effectiveContext.CameraPerspective,
+      generationContext: effectiveContext,
+      adaptiveGamePlan,
     };
     setForgeResult({ ...res, blueprint: patchedBlueprint });
     onApplyBlueprint(patchedBlueprint);
