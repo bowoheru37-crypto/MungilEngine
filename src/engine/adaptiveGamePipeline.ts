@@ -1,5 +1,7 @@
 import { analyzeConceptPrompt, type ConceptAnalysis } from './conceptIntelligence.ts';
 import type { CameraPerspective } from './types.ts';
+import { searchAssetReferences, synthesizeAndApplyReferenceAsset, type AssetReferenceItem } from './assetReferences.ts';
+import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
 
 export type GameDimension = '2D' | '2.5D' | '3D';
 export type GameplayMode =
@@ -377,4 +379,45 @@ export async function discoverAndDownloadAssets(
     }
   }
   return { acquired, rejected };
+}
+
+
+const BUILT_IN_ROLE_TERMS: Record<AssetRole, string[]> = {
+  player: ['hero', 'character'],
+  npc: ['npc', 'villager', 'character'],
+  enemy: ['enemy', 'monster'],
+  companion: ['companion', 'ally'],
+  boss: ['boss', 'enemy'],
+  prop: ['prop', 'object', 'item'],
+  environment: ['background', 'environment', 'terrain', 'backdrop'],
+  hud: ['hud', 'ui'],
+  icon: ['icon', 'ui'],
+  vfx: ['effect', 'vfx'],
+  music: ['music', 'bgm'],
+  sfx: ['sfx', 'sound', 'audio'],
+  voice: ['voice', 'dialogue'],
+  animation: ['animation', 'motion'],
+};
+
+export function searchBuiltInAssetsForRequest(request: AdaptiveAssetRequest): AssetReferenceItem[] {
+  const category = request.kind === 'audio' ? 'audio' : request.kind === 'model' || request.kind === 'rig' ? '3d' : '2d';
+  const formats = request.acceptedFormats.map(value => value.toLowerCase());
+  const matches = BUILT_IN_ROLE_TERMS[request.role].flatMap(term => searchAssetReferences(term, category));
+  const seen = new Set<string>();
+  return matches.filter(item => {
+    if (item.slotId !== request.targetSlot || seen.has(item.id)) return false;
+    const format = item.formatLabel.toLowerCase().startsWith('glb') ? 'glb' : item.formatLabel.toLowerCase().startsWith('wav') ? 'wav' : item.formatLabel.toLowerCase();
+    if (!formats.includes(format)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
+export async function applyBuiltInAssetReference(
+  request: AdaptiveAssetRequest,
+  referenceId: string,
+): Promise<Awaited<ReturnType<typeof synthesizeAndApplyReferenceAsset>> | { ok: false; error: string }> {
+  const match = searchBuiltInAssetsForRequest(request).find(item => item.id === referenceId);
+  if (!match) return { ok: false, error: 'REFERENCE_NOT_COMPATIBLE_WITH_ASSET_REQUEST' };
+  return synthesizeAndApplyReferenceAsset(match.id, request.targetSlot as LiveGameplaySlotId);
 }
