@@ -308,7 +308,7 @@ function sniffAssetMime(bytes: Uint8Array, _declaredMime: string): string | null
   if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 3) === 'PNG') return 'image/png';
   if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'image/webp';
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
-  if (bytes.length >= 12 && bytes[0] === 0xab && ascii(1, 3) === 'KTX' && ascii(4, 4) === ' 20\\xbb') return 'image/ktx2';
+  if (bytes.length >= 12 && bytes[0] === 0xab && bytes[1] === 0x4b && bytes[2] === 0x54 && bytes[3] === 0x58 && bytes[4] === 0x20 && bytes[5] === 0x32 && bytes[6] === 0x30 && bytes[7] === 0xbb) return 'image/ktx2';
   if (bytes.length >= 4 && ascii(0, 4) === 'glTF') return 'model/gltf-binary';
   if (bytes.length >= 4 && ascii(0, 4) === 'OggS') return 'audio/ogg';
   if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE') return 'audio/wav';
