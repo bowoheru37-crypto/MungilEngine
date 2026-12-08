@@ -119,7 +119,7 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
 }
 
 function inspectPng(bytes: Uint8Array): { width: number; height: number } | null {
-  if (bytes.length < 24 || bytes[0] !== 0x89 || ascii(bytes, 1, 3) !== 'PNG' || ascii(bytes, 4, 4) !== '\\r\\n\\x1a\\n' || ascii(bytes, 12, 4) !== 'IHDR' || readU32BE(bytes, 8) !== 13) return null;
+  if (bytes.length < 24 || bytes[0] !== 0x89 || ascii(bytes, 1, 3) !== 'PNG' || ascii(bytes, 4, 4) !== '\r\n\x1a\n' || ascii(bytes, 12, 4) !== 'IHDR' || readU32BE(bytes, 8) !== 13) return null;
   return { width: readU32BE(bytes, 16), height: readU32BE(bytes, 20) };
 }
 
