@@ -768,6 +768,14 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             ambiguities: conceptAnalysis.ambiguities,
             conflicts: conceptAnalysis.conflicts,
           },
+          adaptiveProductionPlan: {
+            decisions: adaptiveGamePlan.decisions,
+            gameplay: adaptiveGamePlan.gameplay,
+            assets: adaptiveGamePlan.assets,
+            optimization: adaptiveGamePlan.optimization,
+            assumptions: adaptiveGamePlan.assumptions,
+            unresolvedConflicts: adaptiveGamePlan.unresolvedConflicts,
+          },
           relevantLocalKnowledge: relevantKnowledge.map((entry) => ({
             title: entry.title,
             content: entry.content,
