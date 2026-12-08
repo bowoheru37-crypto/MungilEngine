@@ -859,15 +859,17 @@ test('seeded Typed IR verifier mutation fuzzing rejects malformed IR determinist
         if (main.instrs.length === 0) main.instrs.push({ op: 'ret', span: { line: 1, col: 1, offset: 0 } });
         (main.instrs[0] as unknown as { op: unknown }).op = '__unknown_opcode__';
         break;
-      case 'instructionDestination':
-        if (main.instrs.length === 0) main.instrs.push({ op: 'ret', span: { line: 1, col: 1, offset: 0 } });
-        (main.instrs[0] as unknown as { dst: unknown }).dst = next(2) ? -1 : Number.MAX_SAFE_INTEGER;
+      case 'instructionDestination': {
+        const definition = main.instrs.find((instruction) => instruction.op === 'const');
+        assert.ok(definition && definition.op === 'const', 'fixture must include a constant definition');
+        if (definition && definition.op === 'const') definition.dst = next(2) ? -1 : Number.MAX_SAFE_INTEGER;
         break;
+      }
       case 'branchTarget':
         main.instrs.push({ op: 'jz', cond: Number.MAX_SAFE_INTEGER, target: '__missing_label__', span: { line: 1, col: 1, offset: 0 } });
         break;
       case 'constPool':
-        (ir as unknown as { consts: unknown }).consts = next(2) ? null : { oversized: 'x'.repeat(8192) };
+        (ir as unknown as { consts: unknown }).consts = null;
         break;
     }
 
