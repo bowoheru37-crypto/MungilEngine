@@ -206,3 +206,9 @@ The base seed and variation salt are separate inputs. A fresh salt is allocated 
 ### Security boundary and unresolved work
 
 The browser-facing AI and image routes still use the existing Origin/Referer allow-list path in `requireBrowserOrApiToken`. Origin and Referer are not authentication; non-browser clients can forge them. This remains tracked by issue #110 and is not solved by request-scoped provider keys or per-process rate limits. Never place server provider keys or `MUNGIL_API_TOKEN` in browser code. Production deployment still requires real user/session authentication or an explicitly designed public-abuse-control model, distributed quotas and spend ceilings.
+
+## MBIN2 deterministic conformance tests
+
+The canonical Web test command includes `src/game/mungilBytecodeProperty.test.ts`. Its seeded source fixtures compare the reference Typed IR evaluator with both unoptimized and optimized assembly after a real MBIN2 encode/decode round trip. This verifies the full lowering and container boundary rather than executing only the in-memory assembler instruction array.
+
+The conformance suite also verifies bounded typed-array subviews, checksum rejection, wrong magic, truncated and trailing payloads, plus deterministic disassemble/reassemble byte identity. These checks establish format integrity and deterministic compatibility; they do not establish cryptographic authenticity or code-signing provenance.
