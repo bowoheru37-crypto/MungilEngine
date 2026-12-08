@@ -204,12 +204,18 @@ export class BoundedLiveAssetBridge {
   private readonly loadingImages = new Set<string>();
   private readonly unifiedRegistry = new Map<string, UnifiedAssetContract>();
   private hydrated = false;
+  private readonly maxBytesEntries: number;
+  private readonly maxBytesTotal: number;
+  private readonly maxImageEntries: number;
 
   constructor(
-    private readonly maxBytesEntries = LIVE_BRIDGE_MAX_BYTES_ENTRIES,
-    private readonly maxBytesTotal = LIVE_BRIDGE_MAX_BYTES_TOTAL,
-    private readonly maxImageEntries = LIVE_BRIDGE_MAX_IMAGE2D_ENTRIES
+    maxBytesEntries = LIVE_BRIDGE_MAX_BYTES_ENTRIES,
+    maxBytesTotal = LIVE_BRIDGE_MAX_BYTES_TOTAL,
+    maxImageEntries = LIVE_BRIDGE_MAX_IMAGE2D_ENTRIES
   ) {
+    this.maxBytesEntries = maxBytesEntries;
+    this.maxBytesTotal = maxBytesTotal;
+    this.maxImageEntries = maxImageEntries;
     this.loadBindingsFromStorage();
   }
 
