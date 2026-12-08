@@ -69,12 +69,9 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
             <circle cx="24" cy="11" r="3" fill="#fbbf24" />
           </svg>
           <div className="min-w-0">
-            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
               MUNGIL Sandbox
             </h1>
-            <p className="text-[11px] sm:text-xs text-amber-300 font-semibold truncate">
-              3D Island Survival & Village Homestead
-            </p>
           </div>
         </div>
 
@@ -157,10 +154,6 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
           </button>
         </div>
       </div>
-
-      <p className="hidden sm:block mt-2 text-xs text-slate-300 font-medium drop-shadow">
-        WASD Move · Drag Look · Space Jump · E Talk · Left Click Gather/Build · Tab Bag · Esc Pause
-      </p>
     </div>
   );
 };

@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Download, Pause, Play, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
-import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, validateHumanoidAsset, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { preflightGltf } from '../engine/gltfPreflight';
@@ -10,24 +10,24 @@ import { disposeThreeTree } from '../engine/glbRuntime';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
-  { value: 'mobile', label: 'Mobile · efficient topology' },
-  { value: 'hero', label: 'Hero · balanced detail' },
-  { value: 'cinematic', label: 'Cinematic · high geometry' },
+  { value: 'mobile', label: 'Mobile' },
+  { value: 'hero', label: 'Hero' },
+  { value: 'cinematic', label: 'Cinematic' },
 ];
 const STYLE_OPTIONS: Array<{ value: HumanoidArtStyle; label: string }> = [
-  { value: 'stylized', label: 'Stylized sculptural' },
-  { value: 'anime', label: 'Anime-inspired' },
+  { value: 'stylized', label: 'Stylized' },
+  { value: 'anime', label: 'Anime' },
   { value: 'cyberpunk', label: 'Cyberpunk' },
   { value: 'lowpoly', label: 'Low-poly' },
   { value: 'semi_realistic', label: 'Semi-realistic' },
-  { value: 'realistic', label: 'Realistic material response' },
+  { value: 'realistic', label: 'Realistic' },
 ];
 const BODY_OPTIONS: Array<{ value: HumanoidBodyType; label: string }> = [
   { value: 'athletic', label: 'Athletic' },
   { value: 'slender', label: 'Slender' },
-  { value: 'broad', label: 'Broad / armored' },
-  { value: 'heavy', label: 'Heavy / brute' },
-  { value: 'chibi', label: 'Chibi proportions' },
+  { value: 'broad', label: 'Broad' },
+  { value: 'heavy', label: 'Heavy' },
+  { value: 'chibi', label: 'Chibi' },
 ];
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -65,7 +65,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [slot, setSlot] = useState<LiveGameplaySlotId>('3d_hero');
   const [asset, setAsset] = useState<HumanoidAsset | null>(null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('Generate a rigged humanoid, validate it, then export or bind the GLB to gameplay.');
+  const [status, setStatus] = useState('');
   const [previewError, setPreviewError] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
@@ -73,16 +73,14 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
+    return () => { mountedRef.current = false; };
   }, []);
 
   const generate = () => {
     try {
       const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType, rootMotion });
       setAsset(next);
-      setStatus(`Validated ${next.report.vertexCount.toLocaleString()} vertices · ${next.report.triangleCount.toLocaleString()} triangles · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips`);
+      setStatus(`${next.report.triangleCount.toLocaleString()} tris · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips`);
       setPreviewError('');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'HUMANOID_GENERATION_FAILED');
@@ -96,7 +94,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     } catch {
-      setPreviewError('WebGL preview is unavailable on this device. GLB generation and export remain available.');
+      setPreviewError('WebGL preview unavailable. GLB export remains active.');
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -131,15 +129,11 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     const onContextLost = (event: Event) => {
       event.preventDefault();
       contextLost = true;
-      if (mountedRef.current) {
-        setPreviewError('WebGL context lost — waiting for GPU recovery.');
-      }
+      if (mountedRef.current) setPreviewError('WebGL context lost.');
     };
     const onContextRestored = () => {
       contextLost = false;
-      if (mountedRef.current) {
-        setPreviewError('');
-      }
+      if (mountedRef.current) setPreviewError('');
     };
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
@@ -211,7 +205,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const handleAutoRigUpload = async (file?: File) => {
     if (!file || busy) return;
     setBusy(true);
-    setStatus('Inspecting source GLB and preparing automatic humanoid rig...');
+    setStatus('Auto-rigging GLB…');
     let importedScene: THREE.Group | null = null;
     try {
       if (file.size < 20 || file.size > 32 * 1024 * 1024) throw new Error('HUMANOID_SOURCE_SIZE_OUT_OF_RANGE');
@@ -233,12 +227,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         return;
       }
       setAsset(rigged);
-      setStatus(`Auto-rig complete · ${rigged.report.vertexCount.toLocaleString()} vertices · ${rigged.report.boneCount} bones · 4-weight skinning · ${rigged.report.animationNames.length} clips. Review deformation before production use.`);
+      setStatus(`Auto-rigged · ${rigged.report.boneCount} bones · ${rigged.report.animationNames.length} clips`);
       setPreviewError('');
     } catch (error) {
-      if (mountedRef.current) {
-        setStatus(error instanceof Error ? error.message : 'HUMANOID_AUTO_RIG_FAILED');
-      }
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_AUTO_RIG_FAILED');
     } finally {
       if (importedScene) disposeThreeTree(importedScene);
       if (mountedRef.current) setBusy(false);
@@ -248,7 +240,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const handleRetargetUpload = async (file?: File) => {
     if (!file || !asset || busy) return;
     setBusy(true);
-    setStatus('Inspecting animated GLB and mapping its humanoid skeleton...');
+    setStatus('Retargeting animation…');
     let importedScene: THREE.Group | null = null;
     const previousAnimations = [...asset.animations];
     const previousReport = asset.report;
@@ -268,9 +260,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const clips = parsed.animations.map((clip) =>
         retargetHumanoidClip(asset, importedScene!, sourceMesh!.skeleton, clip)
       );
-      if (mountedRef.current) {
-        setStatus(`Retargeted ${clips.length} clip(s) · ${asset.report.boneCount} target bones · ${asset.animations.length} total actions`);
-      }
+      if (mountedRef.current) setStatus(`Retargeted ${clips.length} clip(s)`);
     } catch (error) {
       asset.animations.splice(0, asset.animations.length, ...previousAnimations);
       asset.report = previousReport;
@@ -279,9 +269,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const previousRetargetedNames = previousAnimations.filter((clip) => clip.name.startsWith('Retargeted_')).map((clip) => clip.name);
       asset.root.userData.retargetedClipNames = previousRetargetedNames;
       asset.mesh.userData.retargetedClipNames = previousRetargetedNames;
-      if (mountedRef.current) {
-        setStatus(error instanceof Error ? error.message : 'HUMANOID_RETARGET_FAILED');
-      }
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_RETARGET_FAILED');
     } finally {
       if (importedScene) disposeThreeTree(importedScene);
       if (mountedRef.current) setBusy(false);
@@ -291,7 +279,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const exportLodSet = async () => {
     if (busy) return;
     setBusy(true);
-    setStatus('Generating compatible LOD0 / LOD1 / LOD2 variants...');
+    setStatus('Exporting LOD0–LOD2…');
     let variants: ReturnType<typeof generateHumanoidLodSet> | null = null;
     try {
       variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType, rootMotion });
@@ -313,13 +301,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         if (!result.ok) throw new Error(result.error);
         triggerBlobDownload(filename, bytesBuffer, 'model/gltf-binary', 1500);
       }
-      if (mountedRef.current) {
-        setStatus(`LOD set exported and validated · ${exported.map((entry) => `LOD${entry.level}: ${entry.asset.report.triangleCount.toLocaleString()} tris`).join(' · ')} · LOD${preferredLevel} bound to ${slot}`);
-      }
+      if (mountedRef.current) setStatus(`Exported LOD0–LOD2 · bound LOD${preferredLevel} to ${slot}`);
     } catch (error) {
-      if (mountedRef.current) {
-        setStatus(error instanceof Error ? error.message : 'HUMANOID_LOD_EXPORT_FAILED');
-      }
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_LOD_EXPORT_FAILED');
     } finally {
       variants?.lod0.dispose();
       variants?.lod1.dispose();
@@ -331,7 +315,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const exportAndBind = async () => {
     if (!asset || busy) return;
     setBusy(true);
-    setStatus('Exporting and validating GLB 2.0...');
+    setStatus('Exporting GLB…');
     mixerRef.current?.stopAllAction();
     try {
       const bytes = await exportHumanoidGlb(asset);
@@ -341,13 +325,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const bound = await liveAssetBridge.importAndBindFile(file, slot);
       if (!bound.ok) throw new Error(bound.error);
       triggerBlobDownload(filename, bytesBuffer, 'model/gltf-binary', 1000);
-      if (mountedRef.current) {
-        setStatus(`GLB validated · ${bound.triangleCount?.toLocaleString() ?? asset.report.triangleCount.toLocaleString()} triangles · saved to vault and bound to ${slot}`);
-      }
+      if (mountedRef.current) setStatus(`Exported ${filename} · bound to ${slot}`);
     } catch (error) {
-      if (mountedRef.current) {
-        setStatus(error instanceof Error ? error.message : 'HUMANOID_EXPORT_FAILED');
-      }
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_EXPORT_FAILED');
     } finally {
       if (mountedRef.current && asset) {
         resetHumanoidRestPose(asset);
@@ -363,25 +343,15 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     }
   };
 
+  const inputCls = 'mt-1 w-full min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white';
+
   return (
-    <section className="rounded-2xl border border-cyan-800/60 bg-[#0b1421] p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-extrabold text-cyan-100 flex items-center gap-2"><Sparkles className="h-4 w-4" /> Professional Humanoid Generator</h3>
-          <p className="text-xs text-slate-400 mt-1">Deterministic procedural humanoid · 29-bone rig · 61 animation clips · optional root motion · GLB 2.0</p>
-        </div>
-        <button type="button" onClick={generate} className="min-h-[42px] rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 flex items-center gap-2">
-          <RefreshCw className="h-4 w-4" /> Generate humanoid
-        </button>
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="space-y-3">
-          <label className="block text-xs text-slate-300">Character design prompt
-            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={3} maxLength={4000} className="mt-1 w-full rounded-xl border border-slate-700 bg-[#080d16] p-3 text-sm text-white outline-none focus:border-cyan-400" />
-          </label>
-          {conceptDraft && (conceptDraft.intent === 'character' || conceptDraft.intent === 'hybrid') && (
-            <div className="rounded-lg border border-cyan-900/70 bg-cyan-950/20 p-3 space-y-2">
-              <div className="text-[11px] text-cyan-200">Studio concept · {conceptDraft.sourceChecksum.slice(0, 12)}</div>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 lg:col-span-6 dark:border-slate-800 dark:bg-[#101725]">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">3D Humanoid</h2>
+          <div className="flex items-center gap-2">
+            {conceptDraft && (conceptDraft.intent === 'character' || conceptDraft.intent === 'hybrid') && (
               <button
                 type="button"
                 onClick={() => {
@@ -390,88 +360,145 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
                   if (options.artStyle) setArtStyle(options.artStyle);
                   if (options.bodyType) setBodyType(options.bodyType);
                   if (options.qualityTier) setQualityTier(options.qualityTier);
-                  setStatus('Applied the Studio prompt and explicit humanoid hints. Unspecified settings were left unchanged.');
                 }}
-                className="min-h-[36px] rounded-lg bg-cyan-500 px-3 text-xs font-bold text-slate-950"
+                className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
               >
-                Apply Studio concept
+                Sync Concept
               </button>
-              {conceptDraft.sourceTruncated && <div className="text-[11px] text-amber-300">The analyzed prompt was truncated; verify the source before generation.</div>}
-              {conceptDraft.warnings.length > 0 && <ul className="list-disc pl-4 text-[11px] text-amber-300">{conceptDraft.warnings.map((item) => <li key={item}>{item}</li>)}</ul>}
+            )}
+            <button
+              type="button"
+              onClick={generate}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Generate</span>
+            </button>
+          </div>
+        </div>
+
+        <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+          Character prompt
+          <textarea
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            rows={3}
+            maxLength={4000}
+            className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Quality
+            <select value={qualityTier} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className={inputCls}>
+              {QUALITY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Style
+            <select value={artStyle} onChange={(event) => setArtStyle(event.target.value as HumanoidArtStyle)} className={inputCls}>
+              {STYLE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Proportions
+            <select value={bodyType} onChange={(event) => setBodyType(event.target.value as HumanoidBodyType)} className={inputCls}>
+              {BODY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Slot
+            <select value={slot} onChange={(event) => setSlot(event.target.value as LiveGameplaySlotId)} className={inputCls}>
+              <option value="3d_hero">3D Hero</option>
+              <option value="3d_npc">3D NPC / Boss</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input type="checkbox" checked={rootMotion} onChange={(event) => setRootMotion(event.target.checked)} className="accent-amber-500" />
+            Root motion
+          </label>
+          <button
+            type="button"
+            onClick={() => setSeed((value) => value + 1)}
+            className="min-h-9 rounded-lg border border-slate-200 px-2.5 font-mono text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300 cursor-pointer"
+          >
+            Seed {seed}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2 pt-1">
+          <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+            Auto-rig GLB
+            <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={busy} onChange={(event) => { void handleAutoRigUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+          </label>
+          <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+            Retarget GLB
+            <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={!asset || busy} onChange={(event) => { void handleRetargetUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+          </label>
+          <button
+            type="button"
+            onClick={exportAndBind}
+            disabled={!asset || busy}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-950 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export GLB</span>
+          </button>
+          <button
+            type="button"
+            onClick={exportLodSet}
+            disabled={busy}
+            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+          >
+            LOD0–LOD2
+          </button>
+        </div>
+
+        {status && <p role="status" className="font-mono text-xs text-slate-500 dark:text-slate-400">{status}</p>}
+      </div>
+
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 lg:col-span-6 dark:border-slate-800 dark:bg-[#101725]">
+        <div className="relative h-[340px] w-full overflow-hidden rounded-xl border border-slate-200 bg-[#101827] dark:border-slate-800">
+          <canvas ref={canvasRef} className="h-full w-full block" aria-label="Generated humanoid 3D preview" />
+          {!asset && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
+              <Sparkles className="h-6 w-6 opacity-50" />
+              <span>Click Generate to preview 3D rig</span>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-xs text-slate-300">Quality tier
-              <select value={qualityTier} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
-                {QUALITY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
-            <label className="text-xs text-slate-300">Art style
-              <select value={artStyle} onChange={(event) => setArtStyle(event.target.value as HumanoidArtStyle)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
-                {STYLE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
-            <label className="text-xs text-slate-300">Body proportions
-              <select value={bodyType} onChange={(event) => setBodyType(event.target.value as HumanoidBodyType)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
-                {BODY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
-            <label className="text-xs text-slate-300">Gameplay slot
-              <select value={slot} onChange={(event) => setSlot(event.target.value as LiveGameplaySlotId)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d16] p-2 text-xs text-white">
-                <option value="3d_hero">3D Hero</option>
-                <option value="3d_npc">3D NPC / Boss</option>
-              </select>
-            </label>
-          </div>
-          <label className="flex items-center gap-2 text-xs text-slate-300">
-            <input type="checkbox" checked={rootMotion} onChange={(event) => setRootMotion(event.target.checked)} className="accent-cyan-400" />
-            Export locomotion with root motion
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setSeed((value) => value + 1)} className="min-h-[38px] rounded-lg border border-slate-700 px-3 text-xs text-slate-200">Variation seed: {seed}</button>
-            <label className="min-h-[38px] cursor-pointer rounded-lg border border-cyan-700 px-3 text-xs text-cyan-200 flex items-center">
-              Auto-rig static GLB
-              <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={busy} onChange={(event) => { void handleAutoRigUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
-            </label>
-            <label className="min-h-[38px] cursor-pointer rounded-lg border border-violet-700 px-3 text-xs text-violet-200 flex items-center">
-              Retarget animated GLB
-              <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={!asset || busy} onChange={(event) => { void handleRetargetUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
-            </label>
-            <button type="button" onClick={exportAndBind} disabled={!asset || busy} className="min-h-[38px] rounded-lg bg-emerald-500 px-3 text-xs font-bold text-slate-950 disabled:opacity-40 flex items-center gap-2">
-              <Download className="h-4 w-4" /> Export GLB &amp; bind
-            </button>
-            <button type="button" onClick={exportLodSet} disabled={busy} className="min-h-[38px] rounded-lg border border-emerald-700 px-3 text-xs font-semibold text-emerald-200 disabled:opacity-40">
-              Export LOD0–LOD2
-            </button>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-[#080d16] p-3 text-xs text-slate-300 flex items-start gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />{status}</div>
         </div>
-        <div className="min-w-0 space-y-2">
-          <canvas ref={canvasRef} className="h-[340px] w-full rounded-xl border border-slate-800 bg-[#101827]" aria-label="Generated humanoid 3D preview" />
-          {asset && <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-800 bg-[#080d16] p-2">
-            <label className="min-w-[180px] flex-1 text-[11px] text-slate-300">Animation preview
-              <select value={selectedAnimation} onChange={(event) => setSelectedAnimation(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#101827] p-2 text-xs text-white">
-                {asset.animations.map((clip) => <option key={clip.name} value={clip.name}>{clip.name} · {String(clip.userData.profile ?? 'gameplay')}</option>)}
-              </select>
-            </label>
-            <button type="button" onClick={() => setAnimationPlaying((value) => !value)} className="min-h-[36px] rounded-lg border border-cyan-700 px-3 text-xs text-cyan-200 flex items-center gap-1">
+        {asset && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Animation clip"
+              value={selectedAnimation}
+              onChange={(event) => setSelectedAnimation(event.target.value)}
+              className="min-h-10 min-w-[160px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
+            >
+              {asset.animations.map((clip) => (
+                <option key={clip.name} value={clip.name}>{clip.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setAnimationPlaying((value) => !value)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+            >
               {animationPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              {animationPlaying ? 'Pause' : 'Play'}
+              <span>{animationPlaying ? 'Pause' : 'Play'}</span>
             </button>
-            <label className="flex min-h-[36px] items-center gap-1 text-[11px] text-slate-300">
-              <input type="checkbox" checked={animationLoop} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-cyan-400" />
+            <label className="flex min-h-10 items-center gap-1.5 px-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" checked={animationLoop} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-amber-500" />
               Loop
             </label>
-          </div>}
-          {previewError && <p className="text-xs text-amber-300">{previewError}</p>}
-          {asset && <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-lg bg-slate-900 p-2"><div className="text-sm font-bold text-white">{asset.report.triangleCount.toLocaleString()}</div><div className="text-[10px] text-slate-400">Triangles</div></div>
-            <div className="rounded-lg bg-slate-900 p-2"><div className="text-sm font-bold text-white">{asset.report.boneCount}</div><div className="text-[10px] text-slate-400">Bones</div></div>
-            <div className="rounded-lg bg-slate-900 p-2"><div className="text-sm font-bold text-white">{asset.report.animationNames.length}</div><div className="text-[10px] text-slate-400">Clips</div></div>
-          </div>}
-          <p className="text-[11px] leading-relaxed text-slate-500">Procedural output is a rigged stylized base mesh. Cinematic skin detail, facial blendshapes, cloth simulation, manual deformation-aware retopology and scanned anatomy require a dedicated sculpting or external generative-3D stage; the generator does not claim those features are synthesized here.</p>
-        </div>
+          </div>
+        )}
+        {previewError && <p className="text-xs text-amber-600 dark:text-amber-300">{previewError}</p>}
       </div>
-    </section>
+    </div>
   );
 };

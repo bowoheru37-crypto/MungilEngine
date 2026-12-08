@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Archive, Download, FileAudio, FileImage, FileText, FolderOpen, Layers3, LoaderCircle, RotateCcw, ShieldCheck, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { Archive, Download, FileAudio, FileImage, FileText, Layers3, LoaderCircle, RotateCcw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import {
   loadStandardizedGlbFromBytes,
   type StandardizedGlbModel,
@@ -104,43 +104,15 @@ function getDeviceZipLimits(): ZipImportLimits {
   return {};
 }
 
-const baseButton = 'min-h-10 rounded-lg border px-3 text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed';
-const secondaryButton = baseButton + ' border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800';
-
 export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [assets, setAssets] = useState<WorkshopAsset[]>([]);
   const [ephemeralAssets, setEphemeralAssets] = useState<Map<string, Uint8Array>>(() => new Map());
   const [persistedPaths, setPersistedPaths] = useState<Set<string>>(() => new Set());
   const [selectedAssetPayload, setSelectedAssetPayload] = useState<{ path: string; updatedAt: string; bytes: Uint8Array } | null>(null);
   const [assetBytesLoading, setAssetBytesLoading] = useState(false);
-  const [registryLoading, setRegistryLoading] = useState(false);
-  const [registryCount, setRegistryCount] = useState(0);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-
-  useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    setRegistryLoading(true);
-    void listRegisteredAssetMetadata().then((records) => {
-      if (cancelled) return;
-      setRegistryCount(records.length);
-      setPersistedPaths(new Set(records.map((record) => record.path)));
-      setAssets((current) => {
-        const byPath = new Map(records.map((record) => [record.path, record]));
-        for (const asset of current) if (ephemeralAssets.has(asset.path)) byPath.set(asset.path, asset);
-        return [...byPath.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      });
-    }).catch(() => {
-      if (!cancelled) setNotice('Penyimpanan permanen tidak tersedia. Aset hanya berada di sesi ini.');
-    }).finally(() => {
-      if (!cancelled) setRegistryLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [active, ephemeralAssets]);
-
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [selectedModelPath, setSelectedModelPath] = useState('');
-  const [archiveName, setArchiveName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -148,9 +120,25 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [triangleCount, setTriangleCount] = useState(0);
   const [animationCount, setAnimationCount] = useState(0);
   const [meshStats, setMeshStats] = useState({ meshCount: 0, vertexCount: 0, materialCount: 0 });
-  const [modelDimensions, setModelDimensions] = useState<[number, number, number] | null>(null);
   const [objectUrl, setObjectUrl] = useState('');
   const viewportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    void listRegisteredAssetMetadata().then((records) => {
+      if (cancelled) return;
+      setPersistedPaths(new Set(records.map((record) => record.path)));
+      setAssets((current) => {
+        const byPath = new Map(records.map((record) => [record.path, record]));
+        for (const asset of current) if (ephemeralAssets.has(asset.path)) byPath.set(asset.path, asset);
+        return [...byPath.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
+    }).catch(() => {
+      if (!cancelled) setNotice('Session-only asset storage active.');
+    });
+    return () => { cancelled = true; };
+  }, [active, ephemeralAssets]);
 
   const selectedAsset = useMemo(
     () => assets.find((asset) => asset.path === selectedModelPath) ?? null,
@@ -164,10 +152,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     ? selectedAssetPayload.bytes
     : null;
   const selectedCount = selectedPaths.size;
-  const selectedBytes = assets.reduce(
-    (sum, asset) => selectedPaths.has(asset.path) ? sum + asset.size : sum,
-    0
-  );
+  const selectedBytes = assets.reduce((sum, asset) => selectedPaths.has(asset.path) ? sum + asset.size : sum, 0);
   const displayLimits = getDeviceZipLimits();
 
   useEffect(() => {
@@ -180,7 +165,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     if (selectedAsset.size > previewLimit) {
       setSelectedAssetPayload(null);
       setAssetBytesLoading(false);
-      setPreviewError('Aset melebihi batas preview perangkat ini (' + formatBytes(previewLimit) + ').');
+      setPreviewError(`Exceeds preview limit (${formatBytes(previewLimit)}).`);
       return;
     }
     let cancelled = false;
@@ -232,7 +217,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     const onContextLost = (event: Event) => {
       event.preventDefault();
       contextLost = true;
-      setPreviewError('Konteks WebGL terputus. Pilih ulang model untuk membuat preview baru.');
+      setPreviewError('WebGL context lost. Re-select the model.');
     };
 
     try {
@@ -252,7 +237,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
       host.replaceChildren(renderer.domElement);
     } catch {
-      setPreviewError('WebGL tidak tersedia pada browser atau perangkat ini.');
+      setPreviewError('WebGL unavailable on this device.');
       return () => {
         disposed = true;
         renderer?.dispose();
@@ -276,7 +261,6 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         setTriangleCount(0);
         setAnimationCount(0);
         setMeshStats({ meshCount: 0, vertexCount: 0, materialCount: 0 });
-        setModelDimensions(null);
         model = await loadStandardizedGlbFromBytes(selectedAssetBytes, {
           targetHeight: 2,
           castShadow: false,
@@ -292,8 +276,6 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         box.getBoundingSphere(sphere);
         const radius = Math.max(0.25, sphere.radius);
         const center = sphere.center;
-        const dimensions = box.getSize(new THREE.Vector3());
-        setModelDimensions([dimensions.x, dimensions.y, dimensions.z]);
         let meshCount = 0;
         let vertexCount = 0;
         const uniqueMaterials = new Set<THREE.Material>();
@@ -367,13 +349,13 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     setError('');
     setNotice('');
     if (!file.name.toLowerCase().endsWith('.zip')) {
-      setError('Pilih arsip .zip. Format yang didukung: ZIP standar single-disk, tanpa ZIP64 atau enkripsi.');
+      setError('Select a standard .zip archive.');
       return;
     }
     const limits = getDeviceZipLimits();
     const archiveLimit = limits.maxArchiveBytes ?? ZIP_IMPORT_LIMITS.maxArchiveBytes;
     if (file.size < 22 || file.size > archiveLimit) {
-      setError('Ukuran ZIP harus antara 22 B dan ' + formatBytes(archiveLimit) + ' pada perangkat ini.');
+      setError(`ZIP size must be within ${formatBytes(archiveLimit)}.`);
       return;
     }
     setBusy(true);
@@ -391,7 +373,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         accepted.push({ ...asset, ...classifyAsset(asset.path, asset.bytes) });
       }
       if (accepted.length === 0) {
-        setError('Arsip valid, tetapi tidak berisi aset yang dapat ditambahkan ke Asset Workshop.');
+        setError('No supported asset files found in archive.');
         return;
       }
       let persistedSaveCompleted = false;
@@ -406,7 +388,6 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         persistedSaveCompleted = true;
         const records = await listRegisteredAssetMetadata();
         setAssets(records);
-        setRegistryCount(records.length);
         setPersistedPaths(new Set(records.map((record) => record.path)));
         setEphemeralAssets(new Map());
       } catch {
@@ -424,11 +405,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
           for (const asset of metadata) byPath.set(asset.path, asset);
           return [...byPath.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         });
-        setNotice(persistedSaveCompleted
-          ? 'Aset tersimpan, tetapi daftar metadata gagal dimuat. Buka ulang panel untuk menyegarkan daftar.'
-          : 'Aset berhasil dimuat, tetapi penyimpanan permanen gagal atau kuota lokal tidak mencukupi. Aset hanya berada di sesi ini.');
       }
-      setArchiveName(file.name);
       setSelectedPaths(new Set(accepted.map((asset) => asset.path)));
       const firstModel = accepted.find((asset) => asset.category === '3D');
       setSelectedModelPath(firstModel?.path ?? '');
@@ -436,13 +413,10 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       setTriangleCount(0);
       setAnimationCount(0);
       const total = accepted.reduce((sum, asset) => sum + asset.bytes.byteLength, 0);
-      setNotice(
-        accepted.length + ' aset dimuat (' + formatBytes(total) + '). ' +
-        (blockedCount > 0 ? blockedCount + ' file executable/active content diabaikan.' : 'File non-aset tidak dieksekusi.')
-      );
+      setNotice(`Loaded ${accepted.length} files (${formatBytes(total)})${blockedCount ? ` · ${blockedCount} blocked` : ''}`);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'ZIP_IMPORT_FAILED';
-      setError('Import dibatalkan: ' + message.slice(0, 180) + '. Tidak ada aset yang diganti.');
+      setError(`Import aborted: ${message.slice(0, 140)}`);
     } finally {
       setBusy(false);
     }
@@ -460,14 +434,11 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const downloadSelected = async () => {
     setError('');
     const selected = assets.filter((asset) => selectedPaths.has(asset.path));
-    if (selected.length === 0) {
-      setError('Pilih minimal satu aset untuk diunduh.');
-      return;
-    }
+    if (selected.length === 0) return;
     const exportLimit = Math.floor((displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes) / 2);
     const selectedTotal = selected.reduce((sum, asset) => sum + asset.size, 0);
     if (selectedTotal > exportLimit) {
-      setError('Ukuran aset terpilih melebihi batas export perangkat (' + formatBytes(exportLimit) + ').');
+      setError(`Export exceeds device limit (${formatBytes(exportLimit)}).`);
       return;
     }
     setBusy(true);
@@ -476,10 +447,10 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       for (const asset of selected) files.push({ path: asset.path, bytes: await loadWorkshopAssetBytes(asset, ephemeralAssets) });
       const archive = createZipArchive(files, exportLimit);
       triggerBlobDownload('mungil-game-assets.zip', archive.buffer as ArrayBuffer, 'application/zip');
-      setNotice(selected.length + ' aset disiapkan sebagai ZIP (' + formatBytes(archive.byteLength) + ').');
+      setNotice(`Exported ${selected.length} files (${formatBytes(archive.byteLength)}).`);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'ZIP_EXPORT_FAILED';
-      setError('Export gagal: ' + message.slice(0, 160));
+      setError(message.slice(0, 140));
     } finally {
       setBusy(false);
     }
@@ -488,11 +459,9 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const removeSelected = async () => {
     const selected = assets.filter((asset) => selectedPaths.has(asset.path));
     if (selected.length === 0) {
-      setError('Pilih minimal satu aset untuk dihapus.');
       setConfirmDeleteOpen(false);
       return;
     }
-
     setError('');
     setBusy(true);
     try {
@@ -504,17 +473,11 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       setAssets((current) => current.filter((asset) => !removedPaths.has(asset.path)));
       setSelectedPaths((current) => new Set([...current].filter((path) => !removedPaths.has(path))));
       if (removedPaths.has(selectedModelPath)) setSelectedModelPath('');
-
-      try {
-        setRegistryCount((await listRegisteredAssetMetadata()).length);
-      } catch {
-        setRegistryCount((count) => Math.max(0, count - persistedIds.length));
-      }
-      setNotice(selected.length + ' aset dihapus dari penyimpanan perangkat.');
+      setNotice(`Removed ${selected.length} files.`);
       setConfirmDeleteOpen(false);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'ASSET_DELETE_FAILED';
-      setError('Penghapusan gagal: ' + message.slice(0, 160));
+      setError(message.slice(0, 140));
     } finally {
       setBusy(false);
     }
@@ -523,7 +486,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const downloadOne = async (asset: WorkshopAsset) => {
     const singleLimit = displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
     if (asset.size > singleLimit) {
-      setError('File melebihi batas download langsung perangkat ini (' + formatBytes(singleLimit) + ').');
+      setError(`Exceeds direct download limit (${formatBytes(singleLimit)}).`);
       return;
     }
     setBusy(true);
@@ -533,101 +496,147 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
       triggerBlobDownload(filename, bytes.slice().buffer as ArrayBuffer, asset.mime);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'ASSET_DOWNLOAD_FAILED';
-      setError('Download gagal: ' + message.slice(0, 160));
+      setError(message.slice(0, 140));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <section className={active ? 'h-full min-h-0 overflow-y-auto bg-[#080c14] p-3 text-slate-100 sm:p-5' : 'hidden'} aria-label="Asset Workshop">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 text-amber-300">
-              <Layers3 className="h-5 w-5" />
-              <span className="text-xs font-bold uppercase tracking-[0.18em]">MungilEngine</span>
-            </div>
-            <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">Asset Workshop</h1>
-            <p className="mt-1 max-w-2xl text-sm text-slate-400">Impor aset game dari ZIP, periksa model GLB, lalu unduh aset yang dipilih.</p>
+    <section className={active ? 'h-full min-h-0 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8' : 'hidden'} aria-label="Asset Workshop">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-baseline gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Assets</h1>
+            <span className="font-mono text-xs text-slate-500 tabular-nums">
+              {assets.length} files{selectedCount > 0 ? ` · ${selectedCount} (${formatBytes(selectedBytes)})` : ''}
+            </span>
           </div>
-          <label className={baseButton + ' cursor-pointer border-amber-400/60 bg-amber-400 text-slate-950 hover:bg-amber-300'}>
+          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400">
             {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            {busy ? 'Memeriksa ZIP…' : 'Upload ZIP'}
+            <span>{busy ? 'Importing…' : 'Upload ZIP'}</span>
             <input className="sr-only" type="file" accept=".zip,application/zip" disabled={busy} onChange={onUpload} />
           </label>
-        </header>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div className="text-xs text-slate-400">Aset dimuat</div>
-            <div className="mt-1 text-[10px] text-slate-500">{registryLoading ? 'Memuat registry…' : registryCount + ' tersimpan di perangkat'}</div>
-            <div className="mt-1 text-xl font-bold tabular-nums">{assets.length}</div>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div className="text-xs text-slate-400">Dipilih untuk export</div>
-            <div className="mt-1 text-xl font-bold tabular-nums">{selectedCount} <span className="text-sm font-normal text-slate-500">· {formatBytes(selectedBytes)}</span></div>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <div className="text-xs text-slate-400">Arsip sumber</div>
-            <div className="mt-1 truncate text-sm font-semibold">{archiveName || 'Belum ada ZIP'}</div>
-          </div>
         </div>
 
-        <div className="grid min-h-[380px] gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 p-3">
-              <div className="flex items-center gap-2 text-sm font-bold"><FolderOpen className="h-4 w-4 text-amber-300" /> File aset</div>
-              <div className="flex flex-wrap gap-2">
-                <button className={secondaryButton} type="button" disabled={!assets.length} onClick={() => setSelectedPaths(new Set(assets.map((asset) => asset.path)))}>Pilih semua</button>
-                <button className={secondaryButton} type="button" disabled={!assets.length || busy} onClick={() => { setSelectedPaths(new Set()); setConfirmDeleteOpen(false); }}>Hapus pilihan</button>
+        {(error || notice) && (
+          <div
+            role={error ? 'alert' : 'status'}
+            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
+              error
+                ? 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-200'
+                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
+            }`}
+          >
+            {error && <TriangleAlert className="h-4 w-4 shrink-0" />}
+            <span>{error || notice}</span>
+          </div>
+        )}
+
+        <div className="grid min-h-[420px] gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#101725]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2.5 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!assets.length}
+                  onClick={() => setSelectedPaths(new Set(assets.map((asset) => asset.path)))}
+                  className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedCount || busy}
+                  onClick={() => { setSelectedPaths(new Set()); setConfirmDeleteOpen(false); }}
+                  className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
                 {confirmDeleteOpen && selectedCount > 0 ? (
-                  <div className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1">
-                    <span className="text-xs font-medium text-rose-200">Hapus {selectedCount} aset?</span>
-                    <button className="rounded bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-500" type="button" disabled={busy} onClick={() => { void removeSelected(); }}>Ya, Hapus</button>
-                    <button className="rounded border border-slate-600 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800" type="button" disabled={busy} onClick={() => setConfirmDeleteOpen(false)}>Batal</button>
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => { void removeSelected(); }}
+                      className="min-h-9 rounded-lg bg-rose-600 px-2.5 text-xs font-semibold text-white hover:bg-rose-500 cursor-pointer"
+                    >
+                      Confirm ({selectedCount})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmDeleteOpen(false)}
+                      className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
                   </div>
                 ) : (
-                  <button className={baseButton + ' border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'} type="button" disabled={selectedCount === 0 || busy} onClick={() => setConfirmDeleteOpen(true)}>
-                    <Trash2 className="h-4 w-4" /> Hapus tersimpan
+                  <button
+                    type="button"
+                    disabled={selectedCount === 0 || busy}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 text-xs font-semibold text-rose-600 disabled:opacity-40 dark:text-rose-300 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete</span>
                   </button>
                 )}
-                <button className={baseButton + ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'} type="button" disabled={selectedCount === 0 || busy} onClick={() => { void downloadSelected(); }}>
-                  <Download className="h-4 w-4" /> Download ZIP
+                <button
+                  type="button"
+                  disabled={selectedCount === 0 || busy}
+                  onClick={() => { void downloadSelected(); }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-950 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>ZIP</span>
                 </button>
               </div>
             </div>
+
             {assets.length === 0 ? (
-              <div className="flex min-h-[250px] flex-1 flex-col items-center justify-center p-6 text-center">
-                <Archive className="h-10 w-10 text-slate-600" />
-                <div className="mt-3 text-sm font-semibold text-slate-300">Belum ada aset</div>
-                <p className="mt-1 max-w-sm text-xs text-slate-500">Upload ZIP berisi GLB, gambar, audio, mesh, material, atau metadata game.</p>
+              <div className="flex min-h-[280px] flex-1 flex-col items-center justify-center p-6 text-center">
+                <Archive className="h-8 w-8 text-slate-400 dark:text-slate-600" />
+                <p className="mt-2.5 text-sm font-medium text-slate-600 dark:text-slate-300">No assets loaded</p>
               </div>
             ) : (
-              <div className="max-h-[540px] divide-y divide-slate-800/80 overflow-y-auto">
+              <div className="max-h-[540px] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
                 {assets.map((asset) => {
                   const Icon = asset.category === '3D' ? Layers3 : asset.category === 'Image' ? FileImage : asset.category === 'Audio' ? FileAudio : FileText;
                   const isPreview = selectedModelPath === asset.path;
                   return (
-                    <div key={asset.path} className={'flex items-center gap-3 px-3 py-2.5 ' + (isPreview ? 'bg-amber-500/10' : '')}>
+                    <div
+                      key={asset.path}
+                      className={`flex items-center gap-3 px-3 py-2.5 transition ${isPreview ? 'bg-amber-500/10' : ''}`}
+                    >
                       <input
-                        aria-label={'Pilih ' + asset.path}
+                        aria-label={'Select ' + asset.path}
                         type="checkbox"
                         checked={selectedPaths.has(asset.path)}
                         onChange={(event) => toggleSelected(asset.path, event.currentTarget.checked)}
-                        className="h-4 w-4 shrink-0 accent-amber-400"
+                        className="h-4 w-4 shrink-0 accent-amber-500"
                       />
                       <Icon className="h-4 w-4 shrink-0 text-slate-400" />
                       <button
                         type="button"
-                        className="min-w-0 flex-1 text-left"
+                        className="min-w-0 flex-1 text-left cursor-pointer"
                         onClick={() => setSelectedModelPath(asset.path)}
                         title={asset.path}
                       >
-                        <span className="block truncate text-sm font-medium text-slate-100">{asset.path}</span>
-                        <span className="text-[11px] text-slate-500">{asset.category} · {formatBytes(asset.size)}</span>
+                        <span className="block truncate text-sm font-medium text-slate-900 dark:text-slate-100">{asset.path}</span>
+                        <span className="text-[11px] text-slate-500 tabular-nums">{asset.category} · {formatBytes(asset.size)}</span>
                       </button>
-                      <button className="rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Download file" type="button" disabled={busy} onClick={() => { void downloadOne(asset); }}>
+                      <button
+                        className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+                        title="Download"
+                        aria-label={'Download ' + asset.name}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => { void downloadOne(asset); }}
+                      >
                         <Download className="h-4 w-4" />
                       </button>
                     </div>
@@ -637,72 +646,65 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
             )}
           </div>
 
-          <div className="flex min-h-0 flex-col gap-3">
-            <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50">
-              <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2.5">
-                <div className="flex items-center gap-2 text-sm font-bold"><Layers3 className="h-4 w-4 text-amber-300" /> 3D Preview</div>
-                <span className="text-[11px] text-slate-500">On-demand render</span>
-              </div>
-              {selectedModel ? (
-                <>
-                  <div className="relative">
-                    <div ref={viewportRef} className="h-[300px] min-h-[240px] w-full touch-pan-y sm:h-[360px]" />
-                    {assetBytesLoading && <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70 text-xs text-slate-300">Memuat aset dari penyimpanan…</div>}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800 px-3 py-2 text-xs text-slate-400">
-                    <span>{formatBytes(selectedModel.size)}</span>
-                    <span>{meshStats.meshCount.toLocaleString('id-ID')} mesh</span>
-                    <span>{meshStats.vertexCount.toLocaleString('id-ID')} vertex</span>
-                    <span>{triangleCount.toLocaleString('id-ID')} tris</span>
-                    <span>{meshStats.materialCount} material</span>
-                    <span>{animationCount} animasi</span>
-                    {modelDimensions && <span>{modelDimensions.map((value) => value.toFixed(2)).join(' × ')} unit</span>}
-                    <button type="button" className="ml-auto inline-flex items-center gap-1 text-slate-300 hover:text-white" onClick={() => setSelectedModelPath('')}>
-                      <RotateCcw className="h-3.5 w-3.5" /> Tutup preview
-                    </button>
-                  </div>
-                </>
-              ) : selectedMedia && assetBytesLoading ? (
-                <div className="flex min-h-[300px] items-center justify-center p-6 text-xs text-slate-400">Memuat media dari penyimpanan…</div>
-              ) : selectedMedia && objectUrl ? (
-                <div className="flex min-h-[300px] items-center justify-center bg-slate-950 p-4">
-                  {selectedMedia.category === 'Image' ? (
-                    <img src={objectUrl} alt={selectedMedia.path} className="max-h-[320px] max-w-full object-contain" />
-                  ) : (
-                    <div className="w-full max-w-sm">
-                      <div className="mb-3 text-sm font-medium">{selectedMedia.path}</div>
-                      <audio className="w-full" controls preload="none" src={objectUrl} />
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#101725]">
+            <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2.5 dark:border-slate-800">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Preview</span>
+              {selectedAsset && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+                  onClick={() => setSelectedModelPath('')}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Close</span>
+                </button>
+              )}
+            </div>
+
+            {selectedModel ? (
+              <>
+                <div className="relative flex-1">
+                  <div ref={viewportRef} className="h-[320px] min-h-[240px] w-full touch-pan-y sm:h-[380px]" />
+                  {assetBytesLoading && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70 text-xs text-slate-200">
+                      Loading…
                     </div>
                   )}
                 </div>
-              ) : (
-                <div className="flex min-h-[300px] flex-col items-center justify-center p-6 text-center text-sm text-slate-500">
-                  <Layers3 className="h-8 w-8 text-slate-700" />
-                  <span className="mt-2">Pilih file GLB, gambar, atau audio untuk preview.</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 px-3 py-2 font-mono text-[11px] text-slate-500 tabular-nums dark:border-slate-800 dark:text-slate-400">
+                  <span>{formatBytes(selectedModel.size)}</span>
+                  <span>{meshStats.meshCount} mesh</span>
+                  <span>{triangleCount.toLocaleString()} tris</span>
+                  <span>{animationCount} anim</span>
                 </div>
-              )}
-              {previewError && (
-                <div className="border-t border-rose-500/30 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">{previewError}</div>
-              )}
-            </div>
+              </>
+            ) : selectedMedia && assetBytesLoading ? (
+              <div className="flex min-h-[320px] items-center justify-center p-6 text-xs text-slate-500">Loading…</div>
+            ) : selectedMedia && objectUrl ? (
+              <div className="flex min-h-[320px] items-center justify-center bg-slate-100 p-4 dark:bg-[#080c14]">
+                {selectedMedia.category === 'Image' ? (
+                  <img src={objectUrl} alt={selectedMedia.path} className="max-h-[340px] max-w-full object-contain" />
+                ) : (
+                  <div className="w-full max-w-sm space-y-2">
+                    <div className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">{selectedMedia.path}</div>
+                    <audio className="w-full" controls preload="none" src={objectUrl} />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex min-h-[320px] flex-1 flex-col items-center justify-center p-6 text-center text-xs text-slate-400 dark:text-slate-500">
+                <Layers3 className="h-7 w-7 opacity-60" />
+                <span className="mt-2">Select a file to preview</span>
+              </div>
+            )}
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-100"><ShieldCheck className="h-4 w-4 text-emerald-400" /> Import guard</div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                ZIP maks {formatBytes(displayLimits.maxArchiveBytes ?? ZIP_IMPORT_LIMITS.maxArchiveBytes)}, {displayLimits.maxEntries ?? ZIP_IMPORT_LIMITS.maxEntries} entry, {formatBytes(displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes)} per file, {formatBytes(displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes)} hasil ekstrak, rasio maksimum 120:1. Path traversal, duplikat, symlink, enkripsi, CRC rusak, ZIP64, dan format kompresi lain ditolak.
-              </p>
-              <p className="mt-2 text-xs text-slate-500">GLB diverifikasi lagi oleh preflight glTF engine sebelum diparse. File script/binary executable tidak ditampilkan atau diekspor.</p>
-            </div>
+            {previewError && (
+              <div className="border-t border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-600 dark:text-rose-200">
+                {previewError}
+              </div>
+            )}
           </div>
         </div>
-
-        {(error || notice) && (
-          <div role={error ? 'alert' : 'status'} className={'flex items-start gap-2 rounded-lg border p-3 text-xs ' + (error ? 'border-rose-500/30 bg-rose-950/30 text-rose-200' : 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200')}>
-            {error ? <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> : <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />}
-            <span>{error || notice}</span>
-          </div>
-        )}
-        <p className="text-[11px] text-slate-600">Import berlangsung lokal di browser. Arsip tidak dikirim ke backend. Preview model hanya berjalan saat tab aktif dan dirender ulang saat interaksi atau ukuran viewport berubah.</p>
       </div>
     </section>
   );

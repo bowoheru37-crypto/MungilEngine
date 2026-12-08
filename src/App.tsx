@@ -1,10 +1,9 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { Bot, Code2, FolderOpen, Gamepad2, Home, Moon, Monitor, Play, Sliders, Sun, Wand2 } from 'lucide-react';
+import { Code2, FolderOpen, Gamepad2, Home, Monitor, Moon, Play, Sliders, Sun, Wand2 } from 'lucide-react';
 const AssetWorkshopPanel = React.lazy(() => import('./components/AssetWorkshopPanel').then((m) => ({ default: m.AssetWorkshopPanel })));
 const GameViewport = React.lazy(() => import('./components/GameViewport').then((m) => ({ default: m.GameViewport })));
 const GeneratorStudioPanel = React.lazy(() => import('./components/GeneratorStudioPanel').then((m) => ({ default: m.GeneratorStudioPanel })));
 const DeveloperToolsPanel = React.lazy(() => import('./components/DeveloperToolsPanel').then((m) => ({ default: m.DeveloperToolsPanel })));
-const GuideMcpPanel = React.lazy(() => import('./components/GuideMcpPanel').then((m) => ({ default: m.GuideMcpPanel })));
 const InspectorSavePanel = React.lazy(() => import('./components/InspectorSavePanel').then((m) => ({ default: m.InspectorSavePanel })));
 const LibraryDashboardPanel = React.lazy(() => import('./components/LibraryDashboardPanel').then((m) => ({ default: m.LibraryDashboardPanel })));
 const SandboxViewport = React.lazy(() => import('./components/SandboxViewport').then((m) => ({ default: m.SandboxViewport })));
@@ -17,7 +16,6 @@ import type {
   GameBlueprint,
   PhysicsPresetId,
   SceneEntityNode,
-  StudioTab,
 } from './engine/types';
 import {
   applyPresetToWorldEntity,
@@ -26,13 +24,13 @@ import {
   type BowoWorldState,
 } from './game/bowoSim';
 
-type WorkspaceTab = StudioTab | 'home' | 'projects' | 'developer';
+type WorkspaceTab = 'home' | 'assets' | 'play' | 'forge' | 'inspector' | 'developer';
 
 export function App() {
   const autoStart =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1';
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('home');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(autoStart ? 'play' : 'home');
   const [gameTitle, setGameTitle] = useState('Bowo: Penjaga Cahaya');
   const [styleId, setStyleId] = useState<ArtStyleId>('pixel');
   const [preferredDimension, setPreferredDimension] = useState<'2D' | '2.5D' | '3D'>(() =>
@@ -102,7 +100,7 @@ export function App() {
     root.style.colorScheme = resolvedTheme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute(
       'content',
-      resolvedTheme === 'dark' ? '#080c14' : '#f1f5f9',
+      resolvedTheme === 'dark' ? '#090d16' : '#f8fafc',
     );
     try {
       window.localStorage.setItem('mungil-theme-preference', themePreference);
@@ -265,136 +263,157 @@ export function App() {
     setActiveTab('inspector');
   };
 
-  const navItems: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode; group: 'library' | 'studio' }> = [
-    { id: 'home', label: 'Home', icon: <Home className="h-4 w-4" />, group: 'library' },
-    { id: 'projects', label: 'Game Library', icon: <Gamepad2 className="h-4 w-4" />, group: 'library' },
-    { id: 'assets', label: 'Assets Library', icon: <FolderOpen className="h-4 w-4" />, group: 'library' },
-    { id: 'play', label: 'Play', icon: <Play className="h-4 w-4" />, group: 'studio' },
-    { id: 'forge', label: 'AI Generator', icon: <Wand2 className="h-4 w-4" />, group: 'studio' },
-    { id: 'inspector', label: 'Scene Editor', icon: <Sliders className="h-4 w-4" />, group: 'studio' },
-    { id: 'library', label: 'Guide & MCP', icon: <Bot className="h-4 w-4" />, group: 'studio' },
-    { id: 'developer', label: 'Binary & WASM', icon: <Code2 className="h-4 w-4" />, group: 'studio' },
+  const navItems: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode }> = [
+    { id: 'home', label: 'Projects', icon: <Home className="h-4 w-4" /> },
+    { id: 'assets', label: 'Assets', icon: <FolderOpen className="h-4 w-4" /> },
+    { id: 'play', label: 'Play', icon: <Play className="h-4 w-4" /> },
+    { id: 'forge', label: 'Forge', icon: <Wand2 className="h-4 w-4" /> },
+    { id: 'inspector', label: 'Scene', icon: <Sliders className="h-4 w-4" /> },
+    { id: 'developer', label: 'Tools', icon: <Code2 className="h-4 w-4" /> },
   ];
 
-  const renderWorkspaceNavigation = (mobile = false) => (
-    <nav aria-label={mobile ? 'Mobile workspace navigation' : 'Workspace navigation'}
-      className={mobile ? 'flex w-full items-center gap-1 overflow-x-auto px-2 py-2' : 'flex flex-col gap-1'}>
-      {navItems.map((item) => {
-        const active = activeTab === item.id;
-        return (
-          <button key={item.id} type="button" aria-current={active ? 'page' : undefined}
-            onClick={() => {
-              if (item.id === 'inspector') syncWorldToInspector();
-              setActiveTab(item.id);
-            }}
-            className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-left text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${
-              mobile ? 'min-w-[76px] flex-1 flex-col justify-center gap-1 px-2 py-1 text-[10px]' : 'w-full'
-            } ${active ? 'bg-blue-600 text-white shadow-sm shadow-blue-950/30' : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100'}`}>
-            {item.icon}
-            <span className="truncate">{item.label}</span>
-          </button>
-        );
-      })}
-    </nav>
-  );
+  const handleSelectTab = (id: WorkspaceTab) => {
+    if (id === 'inspector') syncWorldToInspector();
+    setActiveTab(id);
+  };
 
   const w = worldRef.current;
 
   return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#080d18] text-slate-100">
-      <header className="z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-800/90 bg-[#0d1422] px-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white"><Gamepad2 className="h-5 w-5" /></span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold tracking-tight text-white">MungilEngine</p>
-            <p className="hidden text-[10px] text-slate-500 sm:block">Game development studio</p>
-          </div>
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
+      <header className="z-30 flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-5 dark:border-slate-800/80 dark:bg-[#0d1320]">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-slate-950">
+            <Gamepad2 className="h-4 w-4" />
+          </span>
+          <span className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">MungilEngine</span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="hidden max-w-48 truncate text-xs text-slate-400 lg:block">{gameTitle}</span>
+
+        <div className="flex items-center gap-1.5">
+          <span className="hidden max-w-52 truncate text-xs font-medium text-slate-500 md:block dark:text-slate-400">
+            {gameTitle}
+          </span>
           <button
             type="button"
             onClick={() => setThemePreference((value) => value === 'system' ? 'light' : value === 'light' ? 'dark' : 'system')}
-            aria-label={`Current theme ${themePreference}. Cycle theme preference.`}
-            title={`Theme: ${themePreference === 'system' ? 'System' : themePreference === 'light' ? 'Light' : 'Dark'}`}
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 text-slate-300 transition hover:bg-slate-800"
+            aria-label={`Theme: ${themePreference}`}
+            title={`Theme: ${themePreference}`}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             {themePreference === 'system' ? <Monitor className="h-4 w-4" /> : resolvedTheme === 'light' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
-          <button type="button" onClick={() => setSunlightContrast((value) => !value)}
+          <button
+            type="button"
+            onClick={() => setSunlightContrast((value) => !value)}
             aria-pressed={sunlightContrast}
-            aria-label="Toggle high contrast mode" title="High contrast mode"
-            className={`flex h-10 w-10 items-center justify-center rounded-lg border transition ${
-              sunlightContrast ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white'
-            }`}>
+            aria-label="High contrast"
+            title="High contrast"
+            className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
+              sunlightContrast
+                ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
+            }`}
+          >
             <Sun className="h-4 w-4" />
           </button>
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-800/90 bg-[#0d1422] p-3 md:flex">
-          <div className="mb-3 px-3 pt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600">Library</div>
-          <div className="flex flex-col gap-1">
-            {navItems.filter((item) => item.group === 'library').map((item) => {
+        <aside className="hidden w-48 shrink-0 flex-col border-r border-slate-200 bg-white p-2.5 md:flex dark:border-slate-800/80 dark:bg-[#0d1320]">
+          <nav aria-label="Workspace navigation" className="flex flex-col gap-1">
+            {navItems.map((item) => {
               const active = activeTab === item.id;
-              return <button key={item.id} type="button" aria-current={active ? 'page' : undefined} onClick={() => setActiveTab(item.id)}
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${
-                  active ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white'
-                }`}>{item.icon}<span>{item.label}</span></button>;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => handleSelectTab(item.id)}
+                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-semibold'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
             })}
-          </div>
-          <div className="mb-3 mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600">Studio</div>
-          <div className="flex flex-col gap-1">
-            {navItems.filter((item) => item.group === 'studio').map((item) => {
-              const active = activeTab === item.id;
-              return <button key={item.id} type="button" aria-current={active ? 'page' : undefined} onClick={() => {
-                if (item.id === 'inspector') syncWorldToInspector();
-                setActiveTab(item.id);
-              }} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${
-                active ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white'
-              }`}>{item.icon}<span>{item.label}</span></button>;
-            })}
-          </div>
-          <div className="mt-auto rounded-xl border border-slate-800 bg-[#111a2a] p-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-200"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Workspace ready</div>
-            <p className="mt-1 text-[11px] text-slate-500">Projects and assets stay in your local workspace.</p>
-          </div>
+          </nav>
         </aside>
 
         <main className="relative min-h-0 min-w-0 flex-1">
-          <Suspense fallback={<div className="flex h-full min-h-48 items-center justify-center text-sm text-slate-400" role="status" aria-live="polite">Loading workspace module…</div>}>
-          {activeTab === 'home' && <LibraryDashboardPanel view="home" onOpenAssets={() => setActiveTab('assets')} onOpenProject={handleOpenLibraryProject} />}
-          {activeTab === 'projects' && <LibraryDashboardPanel view="projects" onOpenAssets={() => setActiveTab('assets')} onOpenProject={handleOpenLibraryProject} />}
-          {activeTab === 'play' && playExperience === 'sandbox' && (
-            <SandboxViewport autoStart={autoStart} styleId={styleId} onSwitchToClassicModes={() => setPlayExperience('classic')} />
-          )}
-          {activeTab === 'play' && playExperience === 'classic' && (
-            <GameViewport worldRef={worldRef} styleId={styleId} gameTitle={gameTitle} eco30Fps={eco30Fps}
-              onToggleEco30Fps={() => setEco30Fps((value) => !value)} onSyncHud={syncWorldToInspector}
-              autoStart={autoStart} preferredDimension={preferredDimension} />
-          )}
-          {activeTab === 'forge' && <GeneratorStudioPanel activeStyleId={styleId} onApplyBlueprint={handleApplyBlueprint} />}
-          {activeTab === 'inspector' && (
-            <InspectorSavePanel entities={entities} selectedEntityId={selectedEntityId} onSelectEntity={setSelectedEntityId}
-              onUpdateEntity={handleUpdateEntity} onApplyPreset={handleApplyPreset}
-              currentSnapshot={{
-                title: w.title, level: w.level, score: w.score, hp: w.player.hp, maxHp: w.player.maxHp,
-                shards: w.shardsCollected, styleId: w.styleId,
-                payload: { level: w.level, score: w.score, hp: w.player.hp, shardsCollected: w.shardsCollected },
-              }}
-              onLoadSnapshot={handleLoadSnapshot} onImportEngineProject={handleImportEngineProject} />
-          )}
-          {activeTab === 'library' && <GuideMcpPanel />}
-          {activeTab === 'developer' && <DeveloperToolsPanel />}
-          {assetsMounted && <AssetWorkshopPanel active={activeTab === 'assets'} />}
+          <Suspense fallback={<div className="flex h-full min-h-48 items-center justify-center text-sm text-slate-500 dark:text-slate-400" role="status" aria-live="polite">Loading…</div>}>
+            {activeTab === 'home' && <LibraryDashboardPanel view="home" onOpenAssets={() => setActiveTab('assets')} onOpenProject={handleOpenLibraryProject} />}
+            {activeTab === 'play' && playExperience === 'sandbox' && (
+              <SandboxViewport autoStart={autoStart} styleId={styleId} onSwitchToClassicModes={() => setPlayExperience('classic')} />
+            )}
+            {activeTab === 'play' && playExperience === 'classic' && (
+              <GameViewport
+                worldRef={worldRef}
+                styleId={styleId}
+                gameTitle={gameTitle}
+                eco30Fps={eco30Fps}
+                onToggleEco30Fps={() => setEco30Fps((value) => !value)}
+                onSyncHud={syncWorldToInspector}
+                autoStart={autoStart}
+                preferredDimension={preferredDimension}
+              />
+            )}
+            {activeTab === 'forge' && <GeneratorStudioPanel activeStyleId={styleId} onApplyBlueprint={handleApplyBlueprint} />}
+            {activeTab === 'inspector' && (
+              <InspectorSavePanel
+                entities={entities}
+                selectedEntityId={selectedEntityId}
+                onSelectEntity={setSelectedEntityId}
+                onUpdateEntity={handleUpdateEntity}
+                onApplyPreset={handleApplyPreset}
+                currentSnapshot={{
+                  title: w.title,
+                  level: w.level,
+                  score: w.score,
+                  hp: w.player.hp,
+                  maxHp: w.player.maxHp,
+                  shards: w.shardsCollected,
+                  styleId: w.styleId,
+                  payload: { level: w.level, score: w.score, hp: w.player.hp, shardsCollected: w.shardsCollected },
+                }}
+                onLoadSnapshot={handleLoadSnapshot}
+                onImportEngineProject={handleImportEngineProject}
+              />
+            )}
+            {activeTab === 'developer' && <DeveloperToolsPanel />}
+            {assetsMounted && <AssetWorkshopPanel active={activeTab === 'assets'} />}
           </Suspense>
         </main>
       </div>
 
-      <div className="shrink-0 border-t border-slate-800 bg-[#0d1422] md:hidden">
-        {renderWorkspaceNavigation(true)}
-      </div>
+      <nav
+        aria-label="Mobile workspace navigation"
+        className="grid h-14 shrink-0 grid-cols-6 border-t border-slate-200 bg-white px-1 md:hidden dark:border-slate-800 dark:bg-[#0d1320]"
+      >
+        {navItems.map((item) => {
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => handleSelectTab(item.id)}
+              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] font-medium transition ${
+                active
+                  ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {item.icon}
+              <span className="truncate max-w-full px-0.5">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

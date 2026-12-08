@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import { validateWasmInWorker } from '../engine/wasm/validateInWorker';
 import { compileWatInWorker } from '../engine/wasm/compileWatInWorker';
 import type { WasmSectionSummary } from '../engine/wasm/moduleInspector';
@@ -31,11 +31,13 @@ import {
   type TypedIrProgram,
 } from '../engine/mungilLang';
 import {
-  AlertTriangle, Binary, CheckCircle2, Code2, Copy, Cpu, Download,
-  FileCode2, FileUp, Play, Search, ShieldCheck, Terminal,
+  Binary, Bot, CheckCircle2, Copy, Cpu, Download,
+  FileCode2, FileUp, Play, Search, Terminal,
 } from 'lucide-react';
 
-type ToolMode = 'binary' | 'wasm' | 'mungil';
+const GuideMcpPanel = React.lazy(() => import('./GuideMcpPanel').then((m) => ({ default: m.GuideMcpPanel })));
+
+type ToolMode = 'binary' | 'wasm' | 'mungil' | 'guide';
 type MungilDialect = 'mg' | 'mgasm';
 type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -93,7 +95,7 @@ int32_t mungil_add(int32_t a, int32_t b) {
 `;
 
 export function DeveloperToolsPanel() {
-  const [mode, setMode] = useState<ToolMode>('binary');
+  const [mode, setMode] = useState<ToolMode>('mungil');
   const [fileName, setFileName] = useState('');
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [offset, setOffset] = useState(0);
@@ -128,7 +130,7 @@ export function DeveloperToolsPanel() {
     return Array.from(bytes.slice(start, start + HEX_PAGE_BYTES));
   }, [bytes, offset]);
 
-  const wasmHeaderError = useMemo(() => bytes ? describeWasm(bytes) : null, [bytes]);
+  const wasmHeaderError = useMemo(() => (bytes ? describeWasm(bytes) : null), [bytes]);
 
   const handleFile = async (file?: File) => {
     if (!file) return;
@@ -160,16 +162,16 @@ export function DeveloperToolsPanel() {
           setWasmExports(result.exports);
           setWasmSections(result.sections);
           setWasmStatus('valid');
-          setNotice('Modul berhasil divalidasi di Web Worker. Modul tidak di-instantiate atau dijalankan.');
+          setNotice('WASM module validated.');
         } catch (caught) {
           setWasmStatus('invalid');
-          setError('Validasi modul gagal: ' + (caught instanceof Error ? caught.message.slice(0, 180) : 'WASM_COMPILE_FAILED'));
+          setError('Validation failed: ' + (caught instanceof Error ? caught.message.slice(0, 180) : 'WASM_COMPILE_FAILED'));
         }
       } else {
-        setNotice('File dimuat secara lokal. Konten tidak dikirim ke server atau dieksekusi.');
+        setNotice(`Loaded ${file.name}`);
       }
     } catch {
-      setError('File tidak dapat dibaca oleh browser.');
+      setError('Unable to read file.');
     }
   };
 
@@ -177,37 +179,42 @@ export function DeveloperToolsPanel() {
     if (!bytes || !searchTerm.trim()) return;
     const pattern = parseHexBytePattern(searchTerm);
     if (!pattern) {
-      setError('Format hexadecimal tidak valid. Gunakan byte berpasangan, misalnya DE AD BE EF (maksimal 256 byte).');
+      setError('Invalid hex pattern (e.g. DE AD BE EF).');
       return;
     }
     const found = findBytePattern(bytes, pattern);
     if (found < 0) {
-      setError('Pola tidak ditemukan.');
+      setError('Pattern not found.');
       return;
     }
     setError('');
     setOffset(Math.floor(found / HEX_PAGE_BYTES) * HEX_PAGE_BYTES);
-    setNotice('Pola ditemukan pada offset 0x' + found.toString(16).toUpperCase() + '.');
+    setNotice('Match at 0x' + found.toString(16).toUpperCase());
   };
 
   const changeLanguage = (next: 'wat' | 'c' | 'rust') => {
     setLanguage(next);
-    setSource(next === 'wat' ? DEFAULT_WAT : next === 'c' ? DEFAULT_C :
-      '/// Portable Rust source for a future WASM build target\n#[no_mangle]\npub extern "C" fn mungil_add(a: i32, b: i32) -> i32 {\n    a + b\n}\n');
+    setSource(
+      next === 'wat'
+        ? DEFAULT_WAT
+        : next === 'c'
+          ? DEFAULT_C
+          : '/// Portable Rust source\n#[no_mangle]\npub extern "C" fn mungil_add(a: i32, b: i32) -> i32 {\n    a + b\n}\n'
+    );
   };
 
   const copySource = async () => {
     try {
       await navigator.clipboard.writeText(source);
-      setNotice('Source disalin ke clipboard.');
+      setNotice('Copied to clipboard.');
     } catch {
-      setError('Clipboard tidak tersedia. Pilih dan salin source secara manual.');
+      setError('Clipboard unavailable.');
     }
   };
 
   const compileWat = async () => {
     if (language !== 'wat') {
-      setError('Compiler saat ini hanya tersedia untuk WAT. Source C dan Rust tetap dapat disunting dan disimpan.');
+      setError('Compiler supports WAT only.');
       return;
     }
     setError('');
@@ -223,7 +230,7 @@ export function DeveloperToolsPanel() {
       setWasmSections(result.sections);
       setWasmStatus('valid');
       downloadBytes('module.wasm', result.bytes);
-      setNotice('WAT berhasil dikompilasi menjadi module.wasm (' + formatBytes(result.bytes.byteLength) + '). File disimpan lokal dan tidak dijalankan.');
+      setNotice('Compiled module.wasm (' + formatBytes(result.bytes.byteLength) + ').');
     } catch (caught) {
       setError('WAT compile failed: ' + (caught instanceof Error ? caught.message.slice(0, 220) : 'WAT_COMPILE_FAILED'));
     } finally {
@@ -253,9 +260,7 @@ export function DeveloperToolsPanel() {
       const vmRes = runRegisterVmReuse(compiled.instructions, vmScratchRef.current, clampedSteps);
       setMungilVmRes(vmRes);
       setMungilDiagText('');
-      setNotice(
-        `ASM compiled (${compiled.instructions.length} words, ${compiled.binaryBytes.byteLength} B MBIN2) · trap=${vmRes.trap} · ${vmRes.steps} steps.`
-      );
+      setNotice(`ASM (${compiled.instructions.length} words) · trap=${vmRes.trap} · ${vmRes.steps} steps`);
       return;
     }
 
@@ -270,7 +275,7 @@ export function DeveloperToolsPanel() {
       setMungilIrRes(null);
       setMungilIrSnapshot(null);
       setMungilDiagText(formatMungilDiagnostics(compiled.diagnostics));
-      setError(compiled.diagnostics[0]?.message ?? 'Mungil compilation failed.');
+      setError(compiled.diagnostics[0]?.message ?? 'Compilation failed.');
       return;
     }
 
@@ -283,16 +288,11 @@ export function DeveloperToolsPanel() {
       const vmRes = runRegisterVmReuse(compiled.assembly.instructions, vmScratchRef.current, clampedSteps);
       setMungilVmRes(vmRes);
       setMungilDiagText(compiled.diagnostics.length ? formatMungilDiagnostics(compiled.diagnostics) : '');
-      setNotice(
-        `Compiled Mungil v${MUNGIL_LANG_VERSION} (${compiled.assembly.instructions.length} MBIN2 words) · trap=${vmRes.trap} · ${vmRes.steps} steps.`
-      );
+      setNotice(`Mungil v${MUNGIL_LANG_VERSION} · trap=${vmRes.trap} · ${vmRes.steps} steps`);
     } else {
-      // Program uses WAT-only runtime features (e.g. runtime division or dynamic RAM indexing)
       setMungilVmRes(null);
       setMungilDiagText(formatMungilDiagnostics(compiled.diagnostics));
-      setNotice(
-        `Compiled to Typed IR + WAT target (${watCompiled.watSource.split('\n').length} WAT lines) · IR trap=${irExec?.trap ?? 'OK'} · ${irExec?.steps ?? 0} steps.`
-      );
+      setNotice(`Typed IR + WAT · IR trap=${irExec?.trap ?? 'OK'} · ${irExec?.steps ?? 0} steps`);
     }
   };
 
@@ -310,7 +310,7 @@ export function DeveloperToolsPanel() {
     setOffset(0);
     setMode('binary');
     setError('');
-    setNotice(`Loaded ${name} (${formatBytes(compiledBytes.byteLength)}) into Web Binary inspector.`);
+    setNotice(`Loaded ${name} (${formatBytes(compiledBytes.byteLength)})`);
   };
 
   const openWatInWasmTab = () => {
@@ -319,7 +319,7 @@ export function DeveloperToolsPanel() {
     setSource(mungilWatText);
     setMode('wasm');
     setError('');
-    setNotice('Loaded generated WAT into the WebAssembly workbench.');
+    setNotice('Loaded generated WAT.');
   };
 
   const activeMbin2Assembly = mungilCompileRes?.assembly ?? asmCompileRes;
@@ -333,169 +333,161 @@ export function DeveloperToolsPanel() {
   const previousOffset = Math.max(0, offset - HEX_PAGE_BYTES);
 
   return (
-    <section className="h-full min-h-0 overflow-y-auto bg-[#080c14] p-3 text-slate-100 sm:p-5" aria-label="Web Binary and WebAssembly tools">
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
+    <section className="h-full min-h-0 overflow-y-auto bg-slate-50 dark:bg-[#090d16] p-3 text-slate-900 dark:text-slate-100 sm:p-5" aria-label="Developer tools">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 text-blue-300"><Code2 className="h-4 w-4" /><span className="text-[11px] font-bold uppercase tracking-[0.18em]">Developer Tools</span></div>
-            <h1 className="mt-1 text-xl font-bold sm:text-2xl">Binary & WebAssembly</h1>
-            <p className="mt-1 text-sm text-slate-400">Inspect binary data and prepare portable WebAssembly source in one workspace.</p>
-          </div>
-          <div className="flex flex-wrap rounded-xl border border-slate-800 bg-slate-900 p-1" role="tablist" aria-label="Developer tool">
+          <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">Tools</h1>
+          <div className="flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-1" role="tablist" aria-label="Developer tool">
+            <button type="button" role="tab" aria-selected={mode === 'mungil'} onClick={() => { setMode('mungil'); setError(''); setNotice(''); }}
+              className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'mungil' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
+              <Terminal className="w-4 h-4" /> Mungil
+            </button>
             <button type="button" role="tab" aria-selected={mode === 'binary'} onClick={() => { setMode('binary'); setError(''); setNotice(''); }}
-              className={'flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ' + (mode === 'binary' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white')}>
-              <Binary className="h-4 w-4" /> Web Binary
+              className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'binary' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
+              <Binary className="w-4 h-4" /> Binary
             </button>
             <button type="button" role="tab" aria-selected={mode === 'wasm'} onClick={() => { setMode('wasm'); setError(''); setNotice(''); }}
-              className={'flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ' + (mode === 'wasm' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white')}>
-              <Cpu className="h-4 w-4" /> WebAssembly
+              className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'wasm' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
+              <Cpu className="w-4 h-4" /> WASM
             </button>
-            <button type="button" role="tab" aria-selected={mode === 'mungil'} onClick={() => { setMode('mungil'); setError(''); setNotice(''); }}
-              className={'flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ' + (mode === 'mungil' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white')}>
-              <Terminal className="h-4 w-4" /> Mungil Lang
+            <button type="button" role="tab" aria-selected={mode === 'guide'} onClick={() => { setMode('guide'); setError(''); setNotice(''); }}
+              className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'guide' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
+              <Bot className="w-4 h-4" /> Qolbu AI
             </button>
           </div>
         </header>
 
-        {mode === 'binary' ? (
+        {mode === 'guide' ? (
+          <Suspense fallback={<div className="p-6 text-xs text-slate-500">Loading Qolbu AI...</div>}>
+            <GuideMcpPanel />
+          </Suspense>
+        ) : mode === 'binary' ? (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
-            <div className="flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 p-3">
-                <div className="flex min-w-0 items-center gap-2"><Binary className="h-4 w-4 text-blue-300" /><span className="truncate text-sm font-semibold">{fileName || 'Binary inspector'}</span></div>
-                <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-500"><FileUp className="h-4 w-4" /> Open binary</button>
+            <div className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 p-3">
+                <div className="flex min-w-0 items-center gap-2"><Binary className="h-4 w-4 text-cyan-500" /><span className="truncate text-sm font-semibold">{fileName || 'Binary Inspector'}</span></div>
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-amber-500 px-3 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"><FileUp className="h-4 w-4" /> Open</button>
                 <input ref={fileInputRef} className="sr-only" type="file" accept=".bin,.dat,.rom,.wasm,.bytes,application/octet-stream" onChange={(event) => { void handleFile(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
               </div>
               {bytes ? (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 text-[11px] text-slate-400">
-                    <span>{formatBytes(bytes.length)} · {bytes.length.toLocaleString('id-ID')} bytes</span>
-                    <span>Offset 0x{offset.toString(16).toUpperCase().padStart(8, '0')}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>{formatBytes(bytes.length)}</span>
+                    <span>0x{offset.toString(16).toUpperCase().padStart(8, '0')}</span>
                   </div>
-                  <div className="min-h-[300px] flex-1 overflow-auto bg-[#070b12] p-3 font-mono text-[11px] leading-6">
+                  <div className="min-h-[300px] flex-1 overflow-auto bg-[#070b12] p-3 font-mono text-[11px] leading-6 text-slate-200">
                     <div className="grid min-w-[560px] grid-cols-[88px_1fr_150px] gap-3 border-b border-slate-800 pb-2 text-slate-500">
-                      <span>OFFSET</span><span>HEX BYTES</span><span>ASCII</span>
+                      <span>OFFSET</span><span>HEX</span><span>ASCII</span>
                     </div>
                     {Array.from({ length: Math.ceil(visibleBytes.length / 16) }, (_, row) => {
                       const line = visibleBytes.slice(row * 16, row * 16 + 16);
                       const hex = line.map((value) => value.toString(16).padStart(2, '0')).join(' ');
-                      const ascii = line.map((value) => value >= 32 && value <= 126 ? String.fromCharCode(value) : '·').join('');
-                      return <div key={row} className="grid min-w-[560px] grid-cols-[88px_1fr_150px] gap-3 border-b border-slate-800/40 py-0.5">
-                        <span className="text-blue-300">{(offset + row * 16).toString(16).toUpperCase().padStart(8, '0')}</span>
-                        <span className="whitespace-pre text-slate-200">{hex}</span>
-                        <span className="whitespace-pre text-emerald-300">{ascii}</span>
-                      </div>;
+                      const ascii = line.map((value) => (value >= 32 && value <= 126 ? String.fromCharCode(value) : '·')).join('');
+                      return (
+                        <div key={row} className="grid min-w-[560px] grid-cols-[88px_1fr_150px] gap-3 border-b border-slate-800/40 py-0.5">
+                          <span className="text-blue-300">{(offset + row * 16).toString(16).toUpperCase().padStart(8, '0')}</span>
+                          <span className="whitespace-pre text-slate-200">{hex}</span>
+                          <span className="whitespace-pre text-emerald-300">{ascii}</span>
+                        </div>
+                      );
                     })}
                   </div>
-                  <div className="flex items-center justify-between border-t border-slate-800 p-3">
-                    <button type="button" disabled={offset === 0} onClick={() => setOffset(previousOffset)} className="min-h-10 rounded-lg border border-slate-700 px-3 text-xs disabled:opacity-40">Previous</button>
-                    <span className="text-[11px] text-slate-500">{Math.min(offset + HEX_PAGE_BYTES, bytes.length).toLocaleString('id-ID')} / {bytes.length.toLocaleString('id-ID')}</span>
-                    <button type="button" disabled={offset + HEX_PAGE_BYTES >= bytes.length} onClick={() => setOffset(nextOffset)} className="min-h-10 rounded-lg border border-slate-700 px-3 text-xs disabled:opacity-40">Next</button>
+                  <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 p-3">
+                    <button type="button" disabled={offset === 0} onClick={() => setOffset(previousOffset)} className="min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs disabled:opacity-40 cursor-pointer">Prev</button>
+                    <span className="text-[11px] text-slate-500">{Math.min(offset + HEX_PAGE_BYTES, bytes.length)} / {bytes.length}</span>
+                    <button type="button" disabled={offset + HEX_PAGE_BYTES >= bytes.length} onClick={() => setOffset(nextOffset)} className="min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs disabled:opacity-40 cursor-pointer">Next</button>
                   </div>
                 </>
               ) : (
                 <div className="flex min-h-[340px] flex-1 flex-col items-center justify-center p-6 text-center">
-                  <Binary className="h-10 w-10 text-slate-600" />
+                  <Binary className="h-9 w-9 text-slate-400" />
                   <p className="mt-3 text-sm font-semibold">Open a binary file</p>
-                  <p className="mt-1 max-w-sm text-xs text-slate-500">Inspect bytes, offsets and printable characters. Reads are bounded to 8 MB and processed locally.</p>
                 </div>
               )}
             </div>
             <aside className="flex flex-col gap-3">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-                <h2 className="text-sm font-semibold">Binary search</h2>
-                <p className="mt-1 text-xs text-slate-500">Find a byte sequence using hexadecimal notation.</p>
-                <div className="mt-3 flex gap-2">
-                  <input aria-label="Hexadecimal search pattern" value={searchTerm} maxLength={MAX_BINARY_SEARCH_INPUT_CHARS} onChange={(event) => setSearchTerm(event.target.value)} placeholder="DE AD BE EF" className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs outline-none focus:border-blue-500" />
-                  <button type="button" disabled={!bytes} onClick={searchBytes} aria-label="Search bytes" className="min-h-10 rounded-lg bg-slate-800 px-3 text-slate-200 disabled:opacity-40"><Search className="h-4 w-4" /></button>
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
+                <h2 className="text-sm font-semibold">Hex Search</h2>
+                <div className="mt-2 flex gap-2">
+                  <input aria-label="Hexadecimal search pattern" value={searchTerm} maxLength={MAX_BINARY_SEARCH_INPUT_CHARS} onChange={(event) => setSearchTerm(event.target.value)} placeholder="DE AD BE EF" className="min-w-0 flex-1 min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] px-3 text-xs outline-none focus:border-cyan-500" />
+                  <button type="button" disabled={!bytes} onClick={searchBytes} aria-label="Search bytes" className="min-h-[40px] rounded-lg bg-slate-200 dark:bg-slate-800 px-3 text-slate-800 dark:text-slate-200 disabled:opacity-40 cursor-pointer"><Search className="h-4 w-4" /></button>
                 </div>
-                <button type="button" disabled={!bytes} onClick={() => bytes && downloadText(fileName || 'binary-dump.txt', Array.from(bytes).map((value) => value.toString(16).padStart(2, '0')).join(' '))} className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-700 text-xs disabled:opacity-40"><Download className="h-4 w-4" /> Export hex dump</button>
+                <button type="button" disabled={!bytes} onClick={() => bytes && downloadText(fileName || 'binary-dump.txt', Array.from(bytes).map((value) => value.toString(16).padStart(2, '0')).join(' '))} className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs disabled:opacity-40 cursor-pointer"><Download className="h-4 w-4" /> Export Hex</button>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-                <h2 className="text-sm font-semibold">File information</h2>
-                <dl className="mt-3 space-y-2 text-xs">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
+                <h2 className="text-sm font-semibold">Info</h2>
+                <dl className="mt-2 space-y-1.5 text-xs">
                   <div className="flex justify-between gap-2"><dt className="text-slate-500">Name</dt><dd className="max-w-[65%] truncate text-right">{fileName || '—'}</dd></div>
                   <div className="flex justify-between gap-2"><dt className="text-slate-500">Size</dt><dd>{bytes ? formatBytes(bytes.length) : '—'}</dd></div>
-                  <div className="flex justify-between gap-2"><dt className="text-slate-500">Bytes</dt><dd>{bytes?.length.toLocaleString('id-ID') ?? '—'}</dd></div>
-                  <div className="flex justify-between gap-2"><dt className="text-slate-500">WebAssembly</dt><dd>{wasmHeaderError ? 'No' : bytes ? 'Header valid' : '—'}</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="text-slate-500">WASM</dt><dd>{wasmHeaderError ? 'No' : bytes ? 'Valid' : '—'}</dd></div>
                 </dl>
-              </div>
-              <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><ShieldCheck className="h-4 w-4" /> Safe inspection</div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-400">Binary content is read as data only. No ROM, executable, script or firmware is launched, patched or reconstructed.</p>
               </div>
             </aside>
           </div>
         ) : mode === 'wasm' ? (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
-            <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 p-3">
-                <div className="flex items-center gap-2"><FileCode2 className="h-4 w-4 text-blue-300" /><span className="text-sm font-semibold">Source editor</span></div>
-                <select aria-label="Source language" value={language} onChange={(event) => changeLanguage(event.target.value as 'wat' | 'c' | 'rust')} className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs">
-                  <option value="wat">WebAssembly Text (WAT)</option><option value="c">C</option><option value="rust">Rust</option>
+            <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 p-3">
+                <div className="flex items-center gap-2"><FileCode2 className="h-4 w-4 text-cyan-500" /><span className="text-sm font-semibold">Source</span></div>
+                <select aria-label="Source language" value={language} onChange={(event) => changeLanguage(event.target.value as 'wat' | 'c' | 'rust')} className="min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] px-3 text-xs">
+                  <option value="wat">WAT</option><option value="c">C</option><option value="rust">Rust</option>
                 </select>
               </div>
-              <textarea aria-label="WebAssembly source editor" spellCheck={false} value={source} onChange={(event) => setSource(event.target.value)} className="min-h-[360px] flex-1 resize-y bg-[#070b12] p-4 font-mono text-xs leading-6 text-slate-200 outline-none focus:ring-1 focus:ring-inset focus:ring-blue-500" />
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 p-3">
-                <span className="text-[11px] text-slate-500">{source.length.toLocaleString('id-ID')} characters · local draft</span>
+              <textarea aria-label="WebAssembly source editor" spellCheck={false} value={source} onChange={(event) => setSource(event.target.value)} className="min-h-[340px] flex-1 resize-y bg-[#070b12] p-4 font-mono text-xs leading-6 text-slate-200 outline-none focus:ring-1 focus:ring-inset focus:ring-cyan-500" />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800 p-3">
+                <span className="text-[11px] text-slate-500">{source.length} chars</span>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={language !== 'wat' || isCompilingWat} onClick={() => { void compileWat(); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"><Cpu className="h-4 w-4" /> {isCompilingWat ? 'Compiling…' : 'Compile WAT'}</button>
-                  <button type="button" onClick={() => { void copySource(); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs"><Copy className="h-4 w-4" /> Copy</button>
-                  <button type="button" onClick={() => downloadText(language === 'wat' ? 'module.wat' : language === 'c' ? 'module.c' : 'module.rs', source, 'text/plain')} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white"><Download className="h-4 w-4" /> Save source</button>
+                  <button type="button" disabled={language !== 'wat' || isCompilingWat} onClick={() => { void compileWat(); }} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"><Cpu className="h-4 w-4" /> {isCompilingWat ? 'Compiling…' : 'Compile WAT'}</button>
+                  <button type="button" onClick={() => { void copySource(); }} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs cursor-pointer"><Copy className="h-4 w-4" /> Copy</button>
+                  <button type="button" onClick={() => downloadText(language === 'wat' ? 'module.wat' : language === 'c' ? 'module.c' : 'module.rs', source, 'text/plain')} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-amber-500 px-3 text-xs font-bold text-slate-950 cursor-pointer"><Download className="h-4 w-4" /> Save</button>
                 </div>
               </div>
             </div>
             <aside className="flex flex-col gap-3">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-                <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Module validation</h2>{wasmStatus === 'valid' ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <Cpu className="h-4 w-4 text-slate-400" />}</div>
-                <p className="mt-1 text-xs text-slate-500">Validate a compiled module in a dedicated worker with a bounded timeout; inspect its sections, imports and exports.</p>
-                <button type="button" onClick={() => fileInputRef.current?.click()} className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white"><FileUp className="h-4 w-4" /> Load .wasm module</button>
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
+                <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Validate .wasm</h2>{wasmStatus === 'valid' ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <Cpu className="h-4 w-4 text-slate-400" />}</div>
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-3 text-xs font-bold text-slate-950 cursor-pointer"><FileUp className="h-4 w-4" /> Load .wasm</button>
                 <input ref={fileInputRef} className="sr-only" type="file" accept=".wasm,application/wasm" onChange={(event) => { void handleFile(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
-                {fileName && <div className="mt-2 truncate text-[11px] text-slate-400">{fileName}</div>}
-                {wasmStatus === 'valid' && <div className="mt-2 text-xs text-emerald-300">Valid module · worker validation only</div>}
-                {wasmStatus === 'invalid' && <div className="mt-2 text-xs text-rose-300">Module validation failed</div>}
+                {fileName && <div className="mt-2 truncate text-[11px] text-slate-500">{fileName}</div>}
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
                 <h2 className="text-sm font-semibold">Exports</h2>
-                <ul className="mt-2 space-y-1 text-xs text-slate-300">{wasmExports.length ? wasmExports.map((item) => <li key={item} className="rounded bg-slate-950 px-2 py-1 font-mono">{item}</li>) : <li className="text-slate-500">No module loaded</li>}</ul>
+                <ul className="mt-2 space-y-1 text-xs">{wasmExports.length ? wasmExports.map((item) => <li key={item} className="rounded bg-slate-100 dark:bg-slate-950 px-2 py-1 font-mono">{item}</li>) : <li className="text-slate-500">None</li>}</ul>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
                 <h2 className="text-sm font-semibold">Imports</h2>
-                <ul className="mt-2 space-y-1 text-xs text-slate-300">{wasmImports.length ? wasmImports.map((item) => <li key={item} className="rounded bg-slate-950 px-2 py-1 font-mono break-all">{item}</li>) : <li className="text-slate-500">No imports required or module not loaded</li>}</ul>
+                <ul className="mt-2 space-y-1 text-xs">{wasmImports.length ? wasmImports.map((item) => <li key={item} className="rounded bg-slate-100 dark:bg-slate-950 px-2 py-1 font-mono break-all">{item}</li>) : <li className="text-slate-500">None</li>}</ul>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
                 <h2 className="text-sm font-semibold">Sections ({wasmSections.length})</h2>
-                <ul className="mt-2 max-h-52 space-y-1 overflow-y-auto text-xs text-slate-300">
+                <ul className="mt-2 max-h-44 space-y-1 overflow-y-auto text-xs">
                   {wasmSections.length ? wasmSections.map((section) => (
-                    <li key={section.offset} className="flex items-center justify-between gap-2 rounded bg-slate-950 px-2 py-1.5">
+                    <li key={section.offset} className="flex items-center justify-between gap-2 rounded bg-slate-100 dark:bg-slate-950 px-2 py-1">
                       <span className="min-w-0 truncate font-mono">{section.customName || section.name}</span>
-                      <span className="shrink-0 text-[10px] text-slate-500">0x{section.offset.toString(16).toUpperCase()} · {formatBytes(section.size)}</span>
+                      <span className="shrink-0 text-[10px] text-slate-500">{formatBytes(section.size)}</span>
                     </li>
-                  )) : <li className="text-slate-500">No sections inspected</li>}
+                  )) : <li className="text-slate-500">None</li>}
                 </ul>
-              </div>
-              <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><AlertTriangle className="h-4 w-4" /> Build boundary</div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-400">WAT compilation uses the local WABT toolchain in a short-lived Web Worker with a source-size cap and timeout. The generated module is validated and saved locally, never instantiated or run. C/Rust remain editable source drafts until their native toolchains can be isolated separately.</p>
               </div>
             </aside>
           </div>
         ) : (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)]">
-            <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 p-3">
+            <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 p-3">
                 <div className="flex items-center gap-2">
-                  <Terminal className="h-4 w-4 text-emerald-400" />
-                  <span className="text-sm font-semibold">Mungil v{MUNGIL_LANG_VERSION} Workbench</span>
+                  <Terminal className="h-4 w-4 text-emerald-500" />
+                  <span className="text-sm font-semibold">Mungil v{MUNGIL_LANG_VERSION}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     aria-label="Mungil dialect"
                     value={mungilDialect}
                     onChange={(event) => switchMungilDialect(event.target.value as MungilDialect)}
-                    className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs"
+                    className="min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] px-3 text-xs"
                   >
                     <option value="mg">Mungil (.mg)</option>
-                    <option value="mgasm">Mungil ASM (.mgasm)</option>
+                    <option value="mgasm">ASM (.mgasm)</option>
                   </select>
                   <select
                     aria-label="Mungil preset"
@@ -507,9 +499,9 @@ export function DeveloperToolsPanel() {
                       const found = list.find((item) => item.id === id);
                       if (found) setMungilSource(found.source);
                     }}
-                    className="min-h-10 max-w-[200px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs"
+                    className="min-h-[40px] max-w-[180px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] px-3 text-xs"
                   >
-                    <option value="">Load preset…</option>
+                    <option value="">Preset…</option>
                     {(mungilDialect === 'mg' ? MUNGIL_PRESET_PROGRAMS : ASM_PRESET_PROGRAMS).map((preset) => (
                       <option key={preset.id} value={preset.id}>{preset.title}</option>
                     ))}
@@ -522,19 +514,19 @@ export function DeveloperToolsPanel() {
                 maxLength={MAX_MUNGIL_SOURCE_CHARS}
                 value={mungilSource}
                 onChange={(event) => setMungilSource(event.target.value)}
-                className="min-h-[340px] flex-1 resize-y bg-[#070b12] p-4 font-mono text-xs leading-6 text-slate-200 outline-none focus:ring-1 focus:ring-inset focus:ring-emerald-500"
+                className="min-h-[320px] flex-1 resize-y bg-[#070b12] p-4 font-mono text-xs leading-6 text-slate-200 outline-none focus:ring-1 focus:ring-inset focus:ring-emerald-500"
               />
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 p-3">
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800 p-3">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
                   {mungilDialect === 'mg' && (
                     <label className="inline-flex cursor-pointer items-center gap-1.5">
                       <input
                         type="checkbox"
                         checked={mungilOptimize}
                         onChange={(event) => setMungilOptimize(event.target.checked)}
-                        className="h-4 w-4 rounded border-slate-700 bg-slate-950 accent-emerald-500"
+                        className="h-4 w-4 accent-emerald-500"
                       />
-                      Optimize IR
+                      Optimize
                     </label>
                   )}
                   <label className="inline-flex items-center gap-1.5">
@@ -546,7 +538,7 @@ export function DeveloperToolsPanel() {
                       max={MAX_MUNGIL_IR_STEPS}
                       value={mungilMaxSteps}
                       onChange={(event) => setMungilMaxSteps(Number(event.target.value) || 512)}
-                      className="h-8 w-20 rounded border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200"
+                      className="h-9 w-20 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] px-2 text-xs text-slate-900 dark:text-slate-200"
                     />
                   </label>
                 </div>
@@ -554,23 +546,23 @@ export function DeveloperToolsPanel() {
                   <button
                     type="button"
                     onClick={compileAndRunMungil}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500"
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 cursor-pointer"
                   >
-                    <Play className="h-4 w-4" /> Compile & Run
+                    <Play className="h-4 w-4" /> Run
                   </button>
                   {activeMbin2Assembly && activeMbin2Assembly.binaryBytes.byteLength > 0 && (
                     <>
                       <button
                         type="button"
                         onClick={() => downloadBytes('program.mbin2', activeMbin2Assembly.binaryBytes)}
-                        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs hover:border-slate-500"
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs cursor-pointer"
                       >
                         <Download className="h-4 w-4" /> .mbin2
                       </button>
                       <button
                         type="button"
                         onClick={() => inspectCompiledBinary(activeMbin2Assembly.binaryBytes, 'program.mbin2')}
-                        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs hover:border-slate-500"
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs cursor-pointer"
                       >
                         <Binary className="h-4 w-4" /> Inspect
                       </button>
@@ -579,14 +571,14 @@ export function DeveloperToolsPanel() {
                 </div>
               </div>
               {mungilDiagText && (
-                <pre className="max-h-36 overflow-auto border-t border-slate-800 bg-rose-950/25 p-3 font-mono text-[11px] text-rose-200">
+                <pre className="max-h-36 overflow-auto border-t border-slate-200 dark:border-slate-800 bg-rose-950/80 p-3 font-mono text-[11px] text-rose-200">
                   {mungilDiagText}
                 </pre>
               )}
             </div>
 
             <aside className="flex flex-col gap-3">
-              <div className="flex flex-wrap rounded-xl border border-slate-800 bg-slate-900 p-1" role="tablist" aria-label="Compiler output view">
+              <div className="flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-1" role="tablist" aria-label="Compiler output view">
                 {(['exec', 'ir', 'asm', 'wat'] as const).map((tab) => (
                   <button
                     key={tab}
@@ -594,8 +586,8 @@ export function DeveloperToolsPanel() {
                     role="tab"
                     aria-selected={mungilOutputTab === tab}
                     onClick={() => setMungilOutputTab(tab)}
-                    className={'flex min-h-9 flex-1 items-center justify-center rounded-lg px-2 text-xs font-semibold uppercase ' +
-                      (mungilOutputTab === tab ? 'bg-slate-800 text-emerald-300' : 'text-slate-400 hover:text-white')}
+                    className={'flex min-h-[38px] flex-1 items-center justify-center rounded-lg px-2 text-xs font-semibold uppercase cursor-pointer ' +
+                      (mungilOutputTab === tab ? 'bg-slate-200 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400')}
                   >
                     {tab}
                   </button>
@@ -603,23 +595,23 @@ export function DeveloperToolsPanel() {
               </div>
 
               {mungilOutputTab === 'exec' && (
-                <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold">Sandboxed Execution</h2>
-                    <span className="rounded bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                    <h2 className="text-sm font-semibold">Output</h2>
+                    <span className="rounded bg-slate-100 dark:bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
                       {mungilVmRes?.trap ?? mungilIrRes?.trap ?? 'IDLE'}
                     </span>
                   </div>
                   {(mungilVmRes || mungilIrRes) ? (
                     <>
                       <dl className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="rounded bg-slate-950 p-2">
+                        <div className="rounded bg-slate-50 dark:bg-slate-950 p-2">
                           <dt className="text-[10px] text-slate-500">STEPS</dt>
-                          <dd className="font-mono font-semibold text-slate-100">{mungilVmRes?.steps ?? mungilIrRes?.steps ?? 0}</dd>
+                          <dd className="font-mono font-semibold">{mungilVmRes?.steps ?? mungilIrRes?.steps ?? 0}</dd>
                         </div>
-                        <div className="rounded bg-slate-950 p-2">
+                        <div className="rounded bg-slate-50 dark:bg-slate-950 p-2">
                           <dt className="text-[10px] text-slate-500">YAW / RET</dt>
-                          <dd className="font-mono font-semibold text-slate-100">
+                          <dd className="font-mono font-semibold">
                             {mungilIrRes?.returnValue !== null && mungilIrRes?.returnValue !== undefined
                               ? `${mungilIrRes.returnValue} (${mungilIrRes.yawDeg}°)`
                               : `${mungilVmRes?.yawDeg ?? mungilIrRes?.yawDeg ?? 0}°`}
@@ -627,112 +619,75 @@ export function DeveloperToolsPanel() {
                         </div>
                       </dl>
                       {mungilVmRes && (
-                        <div>
-                          <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
-                            <span>Registers (R0..R15)</span>
-                            <span className="font-mono">{mungilVmRes.binaryChecksum}</span>
-                          </div>
-                          <div className="grid grid-cols-4 gap-1 font-mono text-[10px]">
-                            {mungilVmRes.registers.map((val, idx) => (
-                              <div key={idx} className={'rounded px-1.5 py-1 ' + (val !== 0 ? 'bg-emerald-950/60 text-emerald-200' : 'bg-slate-950 text-slate-500')}>
-                                R{idx}:{val}
-                              </div>
-                            ))}
-                          </div>
+                        <div className="grid grid-cols-4 gap-1 font-mono text-[10px]">
+                          {mungilVmRes.registers.map((val, idx) => (
+                            <div key={idx} className={'rounded px-1.5 py-1 ' + (val !== 0 ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200' : 'bg-slate-100 dark:bg-slate-950 text-slate-500')}>
+                              R{idx}:{val}
+                            </div>
+                          ))}
                         </div>
                       )}
-                      <div>
-                        <div className="mb-1 text-[11px] text-slate-400">Sandbox RAM (Non-zero slots)</div>
-                        <div className="flex flex-wrap gap-1 font-mono text-[11px]">
-                          {(mungilVmRes?.memoryNonZero ?? mungilIrRes?.memoryNonZero ?? []).length > 0 ? (
-                            (mungilVmRes?.memoryNonZero ?? mungilIrRes?.memoryNonZero ?? []).map((cell) => (
-                              <span key={cell.slot} className="rounded bg-blue-950/60 px-2 py-0.5 text-blue-200">
-                                M{cell.slot}={cell.value}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-xs text-slate-500">All 64 slots zero</span>
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="mb-1 text-[11px] text-slate-400">Runtime & Spawn Log</div>
-                        <pre className="max-h-36 overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
-                          {(mungilVmRes?.log ?? mungilIrRes?.log ?? []).join('\n') || 'No host events emitted'}
-                        </pre>
-                      </div>
+                      <pre className="max-h-36 overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
+                        {(mungilVmRes?.log ?? mungilIrRes?.log ?? []).join('\n') || 'No events'}
+                      </pre>
                     </>
                   ) : (
-                    <p className="text-xs text-slate-500">Click "Compile & Run" to compile source and execute inside the capability-isolated gas sandbox.</p>
+                    <p className="text-xs text-slate-500">Run a program to inspect registers and output.</p>
                   )}
                 </div>
               )}
 
               {mungilOutputTab === 'ir' && (
-                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-                  <h2 className="text-sm font-semibold">Verified Typed IR ({mungilIrSnapshot?.irVersion ?? 'mungil-ir-v1'})</h2>
-                  {mungilIrSnapshot ? (
-                    <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
-                      {mungilIrSnapshot.functions
-                        .map(
-                          (fn) =>
-                            `fn ${fn.name}(${fn.params.map((p) => `${p.name}: ${p.type}`).join(', ')}) -> ${fn.returnType}\n` +
-                            fn.instrs.map((ins) => `  ${JSON.stringify(ins)}`).join('\n')
-                        )
-                        .join('\n\n')}
-                    </pre>
-                  ) : (
-                    <p className="mt-2 text-xs text-slate-500">Compile a `.mg` module to inspect its Typed IR.</p>
-                  )}
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
+                  <h2 className="text-sm font-semibold">Typed IR ({mungilIrSnapshot?.irVersion ?? 'v1'})</h2>
+                  <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
+                    {mungilIrSnapshot
+                      ? mungilIrSnapshot.functions
+                          .map((fn) => `fn ${fn.name}(${fn.params.map((p) => `${p.name}: ${p.type}`).join(', ')}) -> ${fn.returnType}\n` + fn.instrs.map((ins) => `  ${JSON.stringify(ins)}`).join('\n'))
+                          .join('\n\n')
+                      : 'Compile to inspect Typed IR.'}
+                  </pre>
                 </div>
               )}
 
               {mungilOutputTab === 'asm' && (
-                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold">MBIN2 Assembly</h2>
+                    <h2 className="text-sm font-semibold">MBIN2 ASM</h2>
                     {activeMbin2Assembly && (
-                      <span className="font-mono text-[11px] text-slate-400">
-                        {activeMbin2Assembly.instructions.length} words · {activeMbin2Assembly.binaryBytes.byteLength} B
-                      </span>
+                      <span className="font-mono text-[11px] text-slate-500">{activeMbin2Assembly.instructions.length}w</span>
                     )}
                   </div>
                   <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
-                    {activeDisassembly || mungilCompileRes?.asmSource || 'Compile to MBIN2 to view verified disassembly.'}
+                    {activeDisassembly || mungilCompileRes?.asmSource || 'Compile to view disassembly.'}
                   </pre>
                 </div>
               )}
 
               {mungilOutputTab === 'wat' && (
-                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold">Generated WAT</h2>
                     {mungilWatText && (
-                      <button
-                        type="button"
-                        onClick={openWatInWasmTab}
-                        className="rounded border border-slate-700 px-2 py-1 text-[11px] text-blue-300 hover:border-blue-500"
-                      >
-                        Open in WASM tab
+                      <button type="button" onClick={openWatInWasmTab} className="rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] text-cyan-600 dark:text-blue-300 cursor-pointer">
+                        Open in WASM
                       </button>
                     )}
                   </div>
                   <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
-                    {mungilWatText || 'Compile a `.mg` module to generate sandboxed WAT.'}
+                    {mungilWatText || 'Compile to generate WAT.'}
                   </pre>
                 </div>
               )}
-
-              <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><ShieldCheck className="h-4 w-4" /> Sandbox contract</div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-400">Mungil execution enforces capability headers, 64-word isolated RAM, cycle-free static call depth, and strict gas step caps with zero per-run heap churn.</p>
-              </div>
             </aside>
           </div>
         )}
 
-        {(error || notice) && <div role={error ? 'alert' : 'status'} className={'rounded-lg border p-3 text-xs ' + (error ? 'border-rose-500/30 bg-rose-950/30 text-rose-200' : 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200')}>{error || notice}</div>}
-        <p className="text-[11px] text-slate-600">Local-first tooling · bounded source and binary inputs · worker timeouts · no module execution · no automatic ROM modification · no remote upload.</p>
+        {(error || notice) && (
+          <div role={error ? 'alert' : 'status'} className={'rounded-xl border p-3 text-xs ' + (error ? 'border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200' : 'border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-200')}>
+            {error || notice}
+          </div>
+        )}
       </div>
     </section>
   );

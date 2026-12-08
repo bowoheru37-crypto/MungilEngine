@@ -1037,9 +1037,6 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
               {gameTitle}
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-300">
-              2D Action-RPG, AI Arena &amp; 3D Three.js Sanctum · Optimized for Low-End Android
-            </p>
 
             {/* Play Mode Selector */}
             <div className="mt-3 sm:mt-4 grid grid-cols-2 gap-1.5 sm:gap-2 text-left">
