@@ -245,6 +245,7 @@ export interface GameBlueprint {
   };
   gameSpecV2?: GameSpecV2;
   adaptiveGamePlan?: import('./adaptiveGamePipeline.ts').AdaptiveGamePlan;
+  productionCompile?: import('./gameProductionCompiler.ts').GameProductionCompileResult;
   fusedEngines?: string[];
   generationContext?: GenerationContext;
   conceptDiversification?: import('./conceptDiversifier.ts').ConceptDiversificationPackage;
@@ -271,6 +272,7 @@ export interface MultiAgentRunResult {
     maxDrawCalls: number;
   };
   blueprint: GameBlueprint;
+  productionCompile?: import('./gameProductionCompiler.ts').GameProductionCompileResult;
   fsmMovement: {
     id: string;
     kind: 'movement' | 'behavior';
