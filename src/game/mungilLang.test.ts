@@ -787,3 +787,102 @@ test('bytecode VM supports hex immediates, disassembleMungilBinary round-trip, z
   }
 });
 
+
+
+test('seeded Typed IR verifier mutation fuzzing rejects malformed IR deterministically without throwing', () => {
+  const source = [
+    'module verifier.fuzz_seeded',
+    'capability emit, mem',
+    'fn main() -> void {',
+    '  let value: i32 = 17',
+    '  mem_store(0, value)',
+    '  emit(mem_load(0))',
+    '}',
+  ].join('\n');
+  const compiled = compileMungilSource(source, { optimize: false });
+  assert.equal(compiled.ok, true, formatMungilDiagnostics(compiled.diagnostics));
+  assert.ok(compiled.ir);
+
+  let state = 0x114f2026;
+  const next = (max: number) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state % max;
+  };
+  const cases = [
+    'irVersion',
+    'moduleName',
+    'capabilities',
+    'functionName',
+    'parameters',
+    'returnType',
+    'tempCount',
+    'instructions',
+    'instructionOpcode',
+    'instructionDestination',
+    'branchTarget',
+    'constPool',
+  ] as const;
+
+  for (let sample = 0; sample < 192; sample += 1) {
+    const ir = JSON.parse(JSON.stringify(compiled.ir)) as TypedIrProgram;
+    const target = cases[next(cases.length)]!;
+    const main = ir.functions.find((fn) => fn.name === 'main');
+    assert.ok(main, 'seeded fuzz fixture must retain main');
+
+    switch (target) {
+      case 'irVersion':
+        (ir as unknown as { irVersion: unknown }).irVersion = 'unrecognized-ir-v' + next(10);
+        break;
+      case 'moduleName':
+        (ir as unknown as { moduleName: unknown }).moduleName = next(2) ? '' : null;
+        break;
+      case 'capabilities':
+        (ir as unknown as { capabilitiesUsed: unknown }).capabilitiesUsed =
+          next(2) ? ['emit', 'emit'] : ['__unregistered_capability__'];
+        break;
+      case 'functionName':
+        (main as unknown as { name: unknown }).name = next(2) ? '' : 7;
+        break;
+      case 'parameters':
+        (main as unknown as { params: unknown }).params = next(2) ? null : [{ reg: -1, type: 'i32' }];
+        break;
+      case 'returnType':
+        (main as unknown as { returnType: unknown }).returnType = '__invalid_type__';
+        break;
+      case 'tempCount':
+        (main as unknown as { tempCount: unknown }).tempCount = next(2) ? -1 : Number.MAX_SAFE_INTEGER;
+        break;
+      case 'instructions':
+        (main as unknown as { instrs: unknown }).instrs = next(2) ? null : [null];
+        break;
+      case 'instructionOpcode':
+        if (main.instrs.length === 0) main.instrs.push({ op: 'ret', value: null, span: { line: 1, col: 1, offset: 0 } });
+        (main.instrs[0] as unknown as { op: unknown }).op = '__unknown_opcode__';
+        break;
+      case 'instructionDestination': {
+        const definition = main.instrs.find((instruction) => instruction.op === 'const');
+        assert.ok(definition && definition.op === 'const', 'fixture must include a constant definition');
+        if (definition && definition.op === 'const') definition.dst = next(2) ? -1 : Number.MAX_SAFE_INTEGER;
+        break;
+      }
+      case 'branchTarget':
+        main.instrs.push({ op: 'jz', cond: Number.MAX_SAFE_INTEGER, target: '__missing_label__' });
+        break;
+      case 'constPool':
+        (ir as unknown as { consts: unknown }).consts = null;
+        break;
+    }
+
+    let first: ReturnType<typeof verifyTypedIr> | undefined;
+    assert.doesNotThrow(() => {
+      first = verifyTypedIr(ir);
+    }, 'verifier must not throw for ' + target + ' mutation at sample ' + sample);
+    assert.ok(first);
+    assert.equal(first.valid, false, target + ' mutation at sample ' + sample + ' must be rejected');
+    assert.ok(first.errors.length > 0);
+    assert.ok(first.errors.every((error) => typeof error === 'string' && error.length <= 2000));
+
+    const second = verifyTypedIr(ir);
+    assert.deepEqual(second, first, 'verification must be deterministic for ' + target + ' mutation at sample ' + sample);
+  }
+});
