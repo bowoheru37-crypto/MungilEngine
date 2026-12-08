@@ -27,6 +27,8 @@ Unspecified choices are reversible recommendations, not inferred user requiremen
 
 ## Asset acquisition and adaptation
 
+The first integrated discovery source is Mungil's existing offline `ASSET_REFERENCE_CATALOG`: compatible built-in SVG/GLB/WAV references can be searched by role and slot, previewed and explicitly applied through `synthesizeAndApplyReferenceAsset`. External provider search/download uses the separate provider port and is not considered enabled until a trusted backend adapter is configured.
+
 For each player, NPC, enemy, companion, boss, prop, environment, HUD, VFX, animation, music, SFX and voice asset, create a typed request with:
 1. Semantic description, in-game role, scene usage and target slot.
 2. Search queries and accepted formats.
