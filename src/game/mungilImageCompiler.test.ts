@@ -4,6 +4,7 @@ import {
   buildSampleSvgAssetBytes,
   compileImageToMungilAsset,
   MUNGIL_IMAGE_ROLES,
+  sliceRgbaSpriteSheet,
 } from '../engine/mungilImageCompiler.ts';
 
 function makePngHeaderBytes(width: number, height: number): Uint8Array {
@@ -118,4 +119,31 @@ test('rejects spoofed binaries, non-image formats, and unsafe XSS SVG payloads',
   if (!badSvg.ok) {
     assert.equal(badSvg.error, 'SVG_UNSAFE_CONTENT');
   }
+});
+
+
+test('bounded RGBA slicer trims transparent borders, preserves source rectangles and bottom-center pivots', () => {
+  const rgba = new Uint8ClampedArray(4 * 2 * 4);
+  rgba.set([255, 0, 0, 255], (0 * 4 + 1) * 4);
+  const sliced = sliceRgbaSpriteSheet(rgba, 4, 2, { columns: 2, rows: 1 });
+  assert.equal(sliced.ok, true);
+  if (!sliced.ok) return;
+  assert.equal(sliced.frames.length, 2);
+  assert.deepEqual([sliced.frames[0]?.width, sliced.frames[0]?.height], [1, 1]);
+  assert.deepEqual(sliced.frames[0]?.sourceRect, { x: 0, y: 0, width: 2, height: 2 });
+  assert.deepEqual(sliced.frames[0]?.trimRect, { x: 1, y: 0, width: 1, height: 1 });
+  assert.deepEqual(sliced.frames[0]?.pivot, { x: 0, y: 2 });
+  assert.equal(sliced.frames[0]?.rgba.byteLength, 4);
+  assert.equal(sliced.frames[1]?.empty, true);
+  assert.equal(sliced.outputBytes, 4);
+  assert.equal(rgba[(0 * 4 + 1) * 4 + 3], 255, 'source pixels must remain unchanged');
+});
+
+test('bounded RGBA slicer rejects invalid geometry, oversized input and copied-output budget overflow', () => {
+  const rgba = new Uint8Array(4 * 2 * 4);
+  rgba.fill(255);
+  assert.equal(sliceRgbaSpriteSheet(rgba, 4, 2, { columns: 3, rows: 1 }).ok, false);
+  assert.equal(sliceRgbaSpriteSheet(new Uint8Array(3), 4, 2, { columns: 2, rows: 1 }).ok, false);
+  assert.equal(sliceRgbaSpriteSheet(rgba, 4, 2, { columns: 2, rows: 1 }, { maxOutputBytes: 1 }).ok, false);
+  assert.equal(sliceRgbaSpriteSheet(rgba, 4, 2, { columns: 2, rows: 1 }, null as never).ok, false);
 });
