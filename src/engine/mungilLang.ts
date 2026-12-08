@@ -46,6 +46,11 @@ export const MAX_MUNGIL_TOKENS = 4_096;
 export const MAX_MUNGIL_AST_DEPTH = 32;
 export const MAX_MUNGIL_AST_NODES = 2_048;
 export const MAX_MUNGIL_IR_STEPS = 4_096;
+export const MAX_MUNGIL_PROJECT_MODULES = 64;
+export const MAX_MUNGIL_PROJECT_SOURCE_CHARS = 1_048_576;
+export const MAX_MUNGIL_PROJECT_IMPORTS_PER_MODULE = 32;
+export const MAX_MUNGIL_PROJECT_AST_OBJECTS = 8_192;
+
 
 export type MungilType = 'i32' | 'q8' | 'bool' | 'void';
 export type MungilCapability = 'emit' | 'spawn3d' | 'roty' | 'mem';
@@ -173,8 +178,14 @@ export interface AstFnDecl {
   readonly span: SourceSpan;
 }
 
+export interface AstModuleImport {
+  readonly path: string;
+  readonly span: SourceSpan;
+}
+
 export interface MungilAstModule {
   readonly moduleName: string;
+  readonly imports?: readonly AstModuleImport[];
   readonly declaredCapabilities: readonly MungilCapability[] | null;
   readonly enums?: readonly AstEnumDecl[];
   readonly consts: readonly AstConstDecl[];
@@ -272,6 +283,7 @@ export interface MungilCompileResult {
 
 const KEYWORDS = new Set([
   'module',
+  'import',
   'capability',
   'enum',
   'const',
@@ -1128,8 +1140,9 @@ export function parseMungilSource(source: string): {
 
   let moduleName = 'game.main';
   let declaredCapabilities: MungilCapability[] | null = null;
-  const enums: AstEnumDecl[] = [];
+  const imports: AstModuleImport[] = [];
   const consts: AstConstDecl[] = [];
+  const enums: AstEnumDecl[] = [];
   const functions: AstFnDecl[] = [];
 
   skipSemis();
@@ -1175,6 +1188,45 @@ export function parseMungilSource(source: string): {
 
   while (peek().kind !== 'eof') {
     const tok = peek();
+    if (tok.kind === 'kw' && tok.value === 'import') {
+      advance();
+      const parts: string[] = [];
+      const first = peek();
+      if (first.kind !== 'ident') {
+        diagnostics.push(diag('MGL020', 'error', 'Expected module path after "import".', first.span));
+        return { ast: null, diagnostics };
+      }
+      parts.push(advance().value);
+      while (match('punct', '.')) {
+        const segment = peek();
+        if (segment.kind !== 'ident') {
+          diagnostics.push(diag('MGL020', 'error', 'Expected identifier after "." in import path.', segment.span));
+          return { ast: null, diagnostics };
+        }
+        parts.push(advance().value);
+        if (parts.length > 16) {
+          diagnostics.push(diag('MGL020', 'error', 'Import path exceeds 16-segment limit.', segment.span));
+          return { ast: null, diagnostics };
+        }
+      }
+      const path = parts.join('.');
+      if (path.length > 128 || !/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,15}$/.test(path)) {
+        diagnostics.push(diag('MGL020', 'error', 'Import path is not a valid bounded module identifier.', tok.span));
+        return { ast: null, diagnostics };
+      }
+      if (imports.some((entry) => entry.path === path)) {
+        diagnostics.push(diag('MGL020', 'error', 'Duplicate module import "' + path + '".', tok.span));
+        return { ast: null, diagnostics };
+      }
+      if (imports.length >= MAX_MUNGIL_PROJECT_IMPORTS_PER_MODULE) {
+        diagnostics.push(diag('MGL020', 'error', 'Module exceeds the 32-import compiler limit.', tok.span));
+        return { ast: null, diagnostics };
+      }
+      imports.push({ path, span: tok.span });
+      skipSemis();
+      continue;
+    }
+
     if (tok.kind === 'kw' && tok.value === 'enum') {
       advance();
       const nameTok = peek();
@@ -1291,7 +1343,7 @@ export function parseMungilSource(source: string): {
     return { ast: null, diagnostics };
   }
 
-  const ast: MungilAstModule = { moduleName, declaredCapabilities, enums, consts, functions };
+  const ast: MungilAstModule = { moduleName, imports, declaredCapabilities, enums, consts, functions };
   return { ast: freezeMungilAst(ast), diagnostics: [] };
 }
 
@@ -4018,24 +4070,14 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
   };
 }
 
-export function compileMungilSource(
-  source: string,
-  options: MungilCompileOptions = {}
+function compileMungilAst(
+  ast: MungilAstModule,
+  options: MungilCompileOptions = {},
+  emitAssembly = true,
+  rejectUnsupportedUserCalls = false
 ): MungilCompileResult {
-  const parsed = parseMungilSource(source);
-  if (!parsed.ast || parsed.diagnostics.some((d) => d.severity === 'error')) {
-    return {
-      ok: false,
-      diagnostics: parsed.diagnostics,
-      ast: null,
-      ir: null,
-      asmSource: '',
-      assembly: null,
-    };
-  }
-
-  const checked = checkAndLowerAstToIr(parsed.ast, options);
-  if (!checked.ir || checked.diagnostics.some((d) => d.severity === 'error')) {
+  const checked = checkAndLowerAstToIr(ast, options);
+  if (!checked.ir || checked.diagnostics.some((diagnostic) => diagnostic.severity === 'error')) {
     return {
       ok: false,
       diagnostics: checked.diagnostics,
@@ -4047,11 +4089,22 @@ export function compileMungilSource(
   }
 
   const ir = options.optimize === false ? checked.ir : optimizeTypedIr(checked.ir);
-  if (options.requireMain === false && !parsed.ast.functions.some((f) => f.name === 'main')) {
+  if (emitAssembly && rejectUnsupportedUserCalls && ir.functions.some((fn) => fn.instrs.some((instruction) => instruction.op === 'call'))) {
+    return {
+      ok: false,
+      diagnostics: [...checked.diagnostics, diag('MGL060', 'error', 'MBIN2 assembly does not encode user-function call/ret instructions; use the linked Typed IR/WASM target.')],
+      ast: null,
+      ir: null,
+      asmSource: '',
+      assembly: null,
+    };
+  }
+
+  if (!emitAssembly || (options.requireMain === false && !ast.functions.some((fn) => fn.name === 'main'))) {
     return {
       ok: true,
       diagnostics: checked.diagnostics,
-      ast: parsed.ast,
+      ast,
       ir,
       asmSource: '',
       assembly: null,
@@ -4073,10 +4126,327 @@ export function compileMungilSource(
   return {
     ok: true,
     diagnostics: [...checked.diagnostics, ...lowered.diagnostics],
-    ast: parsed.ast,
+    ast,
     ir,
     asmSource: lowered.asmSource,
     assembly: lowered.assembly,
+  };
+}
+
+export function compileMungilSource(
+  source: string,
+  options: MungilCompileOptions = {}
+): MungilCompileResult {
+  const parsed = parseMungilSource(source);
+  if (!parsed.ast || parsed.diagnostics.some((diagnostic) => diagnostic.severity === 'error')) {
+    return {
+      ok: false,
+      diagnostics: parsed.diagnostics,
+      ast: null,
+      ir: null,
+      asmSource: '',
+      assembly: null,
+    };
+  }
+  if ((parsed.ast.imports?.length ?? 0) > 0) {
+    return {
+      ok: false,
+      diagnostics: [diag('MGL081', 'error', 'Module imports require compileMungilProject() so import policy and dependencies are resolved.')],
+      ast: null,
+      ir: null,
+      asmSource: '',
+      assembly: null,
+    };
+  }
+  return compileMungilAst(parsed.ast, options);
+}
+
+export interface MungilProjectModuleSource {
+  readonly moduleName: string;
+  readonly source: string;
+}
+
+export interface MungilProjectCompileOptions extends MungilCompileOptions {
+  /** Exact module names the caller permits the project to import. Default: no imports. */
+  readonly allowedImports?: readonly string[];
+  /** Emit MBIN2 assembly only when the linked IR uses no user-function call instructions. Default: false. */
+  readonly emitAssembly?: boolean;
+}
+
+export interface MungilProjectCompileResult extends MungilCompileResult {
+  /** Deterministic dependency-first order, with the entry module last. */
+  readonly resolvedModules: readonly string[];
+}
+
+const MUNGIL_MODULE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,15}$/;
+
+function collectAstModuleCapabilities(ast: MungilAstModule): Set<MungilCapability> {
+  const capabilityByIntrinsic: Readonly<Record<string, MungilCapability>> = {
+    emit: 'emit',
+    spawn3d: 'spawn3d',
+    roty: 'roty',
+    mem_load: 'mem',
+    mem_store: 'mem',
+  };
+  const used = new Set<MungilCapability>();
+  const pending: object[] = [...ast.functions, ...ast.consts, ...(ast.enums ?? [])];
+  const visited = new Set<object>();
+
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    const record = current as Record<string, unknown>;
+    if (record.kind === 'call' && typeof record.callee === 'string') {
+      const capability = capabilityByIntrinsic[record.callee];
+      if (capability) used.add(capability);
+    }
+    for (const [key, value] of Object.entries(record)) {
+      if (key === 'span' || value === null || typeof value !== 'object') continue;
+      if (Array.isArray(value)) {
+        for (const child of value) {
+          if (child !== null && typeof child === 'object') pending.push(child as object);
+        }
+      } else {
+        pending.push(value as object);
+      }
+    }
+  }
+  return used;
+}
+
+function countAstObjects(ast: MungilAstModule): number {
+  const pending: object[] = [ast];
+  const visited = new Set<object>();
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    if (visited.size > MAX_MUNGIL_PROJECT_AST_OBJECTS) return visited.size;
+    for (const [key, value] of Object.entries(current)) {
+      if (key === 'span' || value === null || typeof value !== 'object') continue;
+      if (Array.isArray(value)) {
+        for (const child of value) {
+          if (child !== null && typeof child === 'object') pending.push(child as object);
+        }
+      } else {
+        pending.push(value as object);
+      }
+    }
+  }
+  return visited.size;
+}
+
+function projectFailure(diagnostics: MungilDiagnostic[]): MungilProjectCompileResult {
+  return {
+    ok: false,
+    diagnostics,
+    ast: null,
+    ir: null,
+    asmSource: '',
+    assembly: null,
+    resolvedModules: [],
+  };
+}
+
+/**
+ * Parses, resolves and links a bounded multi-module project.
+ *
+ * Imports are explicit open-imports: every top-level declaration in an imported
+ * module is visible by its unqualified name. Symbol collisions are rejected.
+ * Transitive dependencies are resolved in deterministic dependency-first order.
+ */
+export function compileMungilProject(
+  moduleSources: readonly MungilProjectModuleSource[],
+  entryModule: string,
+  options: MungilProjectCompileOptions = {}
+): MungilProjectCompileResult {
+  const diagnostics: MungilDiagnostic[] = [];
+  if (!Array.isArray(moduleSources) || moduleSources.length === 0 || moduleSources.length > MAX_MUNGIL_PROJECT_MODULES) {
+    return projectFailure([diag('MGL080', 'error', 'Project must contain between 1 and 64 module sources.')]);
+  }
+  if (!MUNGIL_MODULE_NAME_PATTERN.test(entryModule)) {
+    return projectFailure([diag('MGL080', 'error', 'Entry module name is invalid or exceeds 16 path segments.')]);
+  }
+
+  let totalChars = 0;
+  const sourceByModule = new Map<string, string>();
+  for (const item of moduleSources) {
+    if (!item || typeof item.moduleName !== 'string' || !MUNGIL_MODULE_NAME_PATTERN.test(item.moduleName)) {
+      diagnostics.push(diag('MGL080', 'error', 'Project contains an invalid module source identifier.'));
+      continue;
+    }
+    if (typeof item.source !== 'string') {
+      diagnostics.push(diag('MGL080', 'error', 'Project module "' + item.moduleName + '" has no source text.'));
+      continue;
+    }
+    totalChars += item.source.length;
+    if (totalChars > MAX_MUNGIL_PROJECT_SOURCE_CHARS) {
+      diagnostics.push(diag('MGL080', 'error', 'Project source exceeds the 1 MiB aggregate limit.'));
+      break;
+    }
+    if (sourceByModule.has(item.moduleName)) {
+      diagnostics.push(diag('MGL080', 'error', 'Duplicate project module source "' + item.moduleName + '".'));
+      continue;
+    }
+    sourceByModule.set(item.moduleName, item.source);
+  }
+  if (diagnostics.length > 0) return projectFailure(diagnostics);
+
+  const astByModule = new Map<string, MungilAstModule>();
+  for (const [moduleName, sourceText] of sourceByModule) {
+    const parsed = parseMungilSource(sourceText);
+    if (!parsed.ast || parsed.diagnostics.some((diagnostic) => diagnostic.severity === 'error')) {
+      diagnostics.push(...parsed.diagnostics.map((diagnostic) => ({
+        ...diagnostic,
+        message: '[' + moduleName + '] ' + diagnostic.message,
+      })));
+      continue;
+    }
+    if (parsed.ast.moduleName !== moduleName) {
+      diagnostics.push(diag(
+        'MGL081',
+        'error',
+        'Source module "' + parsed.ast.moduleName + '" does not match supplied module key "' + moduleName + '".'
+      ));
+      continue;
+    }
+    if (countAstObjects(parsed.ast) > MAX_MUNGIL_PROJECT_AST_OBJECTS) {
+      diagnostics.push(diag('MGL080', 'error', 'Module "' + moduleName + '" exceeds the project AST object budget.'));
+      continue;
+    }
+    astByModule.set(moduleName, parsed.ast);
+  }
+  if (diagnostics.length > 0) return projectFailure(diagnostics);
+  if (!astByModule.has(entryModule)) {
+    return projectFailure([diag('MGL081', 'error', 'Entry module "' + entryModule + '" was not supplied.')]);
+  }
+
+  const allowedImports = new Set(options.allowedImports ?? []);
+  for (const importName of allowedImports) {
+    if (!MUNGIL_MODULE_NAME_PATTERN.test(importName)) {
+      diagnostics.push(diag('MGL082', 'error', 'Import policy contains invalid module name "' + importName + '".'));
+    }
+  }
+  if (allowedImports.size > MAX_MUNGIL_PROJECT_MODULES) {
+    diagnostics.push(diag('MGL082', 'error', 'Import policy exceeds the 64-module allowlist limit.'));
+  }
+  if (diagnostics.length > 0) return projectFailure(diagnostics);
+
+  // Resolve the entry's transitive dependency closure without recursion.
+  const reachable = new Set<string>();
+  const pending = [entryModule];
+  while (pending.length > 0) {
+    const moduleName = pending.pop()!;
+    if (reachable.has(moduleName)) continue;
+    const ast = astByModule.get(moduleName);
+    if (!ast) {
+      diagnostics.push(diag('MGL083', 'error', 'Imported module "' + moduleName + '" is missing from the project source set.'));
+      continue;
+    }
+    reachable.add(moduleName);
+    for (const imported of ast.imports ?? []) {
+      if (!allowedImports.has(imported.path)) {
+        diagnostics.push(diag('MGL082', 'error', 'Module "' + moduleName + '" imports "' + imported.path + '" which is not permitted by policy.', imported.span));
+        continue;
+      }
+      pending.push(imported.path);
+    }
+  }
+  if (diagnostics.length > 0) return projectFailure(diagnostics);
+
+  // Kahn topological order, with alphabetical tie-breaking for reproducible linking.
+  const dependencyCount = new Map<string, number>();
+  const importersByDependency = new Map<string, string[]>();
+  for (const moduleName of reachable) {
+    const dependencies = Array.from(new Set((astByModule.get(moduleName)?.imports ?? []).map((entry) => entry.path))).sort();
+    dependencyCount.set(moduleName, dependencies.length);
+    for (const dependency of dependencies) {
+      const importers = importersByDependency.get(dependency) ?? [];
+      importers.push(moduleName);
+      importersByDependency.set(dependency, importers);
+    }
+  }
+  for (const importers of importersByDependency.values()) importers.sort();
+  const ready = Array.from(reachable).filter((name) => dependencyCount.get(name) === 0).sort();
+  const order: string[] = [];
+  while (ready.length > 0) {
+    const current = ready.shift()!;
+    order.push(current);
+    for (const importer of importersByDependency.get(current) ?? []) {
+      const count = (dependencyCount.get(importer) ?? 1) - 1;
+      dependencyCount.set(importer, count);
+      if (count === 0) {
+        ready.push(importer);
+        ready.sort();
+      }
+    }
+  }
+  if (order.length !== reachable.size) {
+    const cycleMembers = Array.from(reachable).filter((name) => (dependencyCount.get(name) ?? 0) > 0).sort();
+    return projectFailure([diag('MGL084', 'error', 'Module import cycle contains: ' + cycleMembers.join(', ') + '.')]);
+  }
+
+  // Each module must separately declare the capabilities used by its own code.
+  const declaredCapabilityUnion = new Set<MungilCapability>();
+  for (const moduleName of order) {
+    const ast = astByModule.get(moduleName)!;
+    for (const cap of ast.declaredCapabilities ?? []) declaredCapabilityUnion.add(cap);
+    const used = collectAstModuleCapabilities(ast);
+    for (const cap of used) {
+      if (!ast.declaredCapabilities?.includes(cap)) {
+        diagnostics.push(diag('MGL086', 'error', 'Module "' + moduleName + '" uses capability "' + cap + '" without declaring it.'));
+      }
+      if (options.allowedCapabilities && !options.allowedCapabilities.includes(cap)) {
+        diagnostics.push(diag('MGL087', 'error', 'Project policy denies capability "' + cap + '" used by module "' + moduleName + '".'));
+      }
+    }
+  }
+  if (diagnostics.length > 0) return projectFailure(diagnostics);
+
+  // Imported declarations share an unqualified namespace; collisions fail before lowering.
+  const symbols = new Map<string, { moduleName: string; kind: string }>();
+  const registerSymbol = (name: string, kind: string, moduleName: string, span: SourceSpan): void => {
+    const previous = symbols.get(name);
+    if (previous) {
+      diagnostics.push(diag(
+        'MGL085',
+        'error',
+        'Symbol "' + name + '" from module "' + moduleName + '" conflicts with ' + previous.kind + ' in module "' + previous.moduleName + '".',
+        span
+      ));
+      return;
+    }
+    symbols.set(name, { moduleName, kind });
+  };
+  for (const moduleName of order) {
+    const ast = astByModule.get(moduleName)!;
+    for (const item of ast.enums ?? []) registerSymbol(item.name, 'enum', moduleName, item.span);
+    for (const item of ast.consts) registerSymbol(item.name, 'constant', moduleName, item.span);
+    for (const item of ast.functions) registerSymbol(item.name, 'function', moduleName, item.span);
+  }
+  if (diagnostics.length > 0) return projectFailure(diagnostics);
+
+  const entryAst = astByModule.get(entryModule)!;
+  const importedModules = order.filter((name) => name !== entryModule);
+  const mergedAst: MungilAstModule = freezeMungilAst({
+    moduleName: entryModule,
+    imports: entryAst.imports ?? [],
+    declaredCapabilities: ALL_MUNGIL_CAPABILITIES.filter((capability) => declaredCapabilityUnion.has(capability)),
+    enums: order.flatMap((name) => astByModule.get(name)?.enums ?? []),
+    consts: order.flatMap((name) => astByModule.get(name)?.consts ?? []),
+    functions: order.flatMap((name) => astByModule.get(name)?.functions ?? []),
+  });
+
+  const compiled = compileMungilAst(
+    mergedAst,
+    options,
+    options.emitAssembly === true,
+    options.emitAssembly === true
+  );
+  return {
+    ...compiled,
+    resolvedModules: Object.freeze([...order]),
   };
 }
 
