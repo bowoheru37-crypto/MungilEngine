@@ -126,7 +126,7 @@ test('ISO-9660 rejects non-ISO signatures and missing descriptor terminators', (
   badSignature[16 * BLOCK + 1] = 0;
   assert.deepEqual(inspectIso9660(badSignature), {
     ok: false,
-    error: 'ISO_PRIMARY_VOLUME_DESCRIPTOR_NOT_FOUND',
+    error: 'ISO_INVALID_VOLUME_DESCRIPTOR',
   });
 
   const missingTerminator = createMinimalIso();
