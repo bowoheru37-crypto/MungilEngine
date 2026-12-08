@@ -310,3 +310,42 @@ Source code passing CI is not evidence that production secrets are configured or
 - [ ] **NEEDS VERIFICATION** — Safe branch retirement after a complete paginated branch inventory, current open-PR protection and merged-ancestry checks. Do not delete branches solely by name or age.
 
 **Release disposition: HOLD.** The evidence above is limited to the fetched GitHub metadata and workflow runs at the stated audit time. No local checkout, local test execution, live production credential test, physical-device benchmark or production deployment was performed in this audit pass.
+
+
+## Authoritative mainline reconciliation — 8 December 2026 (latest)
+
+This section supersedes earlier PR/issue inventories and point-in-time implementation summaries above. Baseline: `main` at `37e2ebbbcf9e4f3c60ed89faa422c000d361ec13`.
+
+### Merged implementation
+
+- **PR #210** — Typed IR verifier structural and semantic hardening: bounded malformed-input checks, capability policy, register types, intrinsic signatures, call arguments/results and return contracts.
+- **PR #216** — bounded control-flow definite-assignment verification; reject register reads not initialized on every reachable predecessor path and reject reachable fallthrough without return.
+- **PR #218** — seeded Typed IR / assembler / MBIN2 v2 round-trip conformance; execute VM programs after MBIN2 encode/decode for optimized and unoptimized compiler output.
+- **PR #220** — unified adaptive game production planner and executable asset graph. A single validated adaptive plan is propagated to GameSpecV2, EngineGenerationRequest, GameBlueprint and Multi-Agent results. Prompt Director and deterministic planner asset requests compile into typed gameplay/asset/animation/VFX/scene/audio tasks. Generator Studio exposes prompt adaptation vs locked settings and compatible built-in asset apply. External network asset acquisition remains disabled pending a trusted SSRF-safe, bounded and malware-scanning backend adapter.
+- **PR #220** — cross-engine project importer adapters with explicit conversion-fidelity and omitted-feature reports; issue #134 closed as completed. This is a read-only approximate import subset, not native round-trip conversion.
+- **PR #220** — modern stateless MCP JSON request path now covers `server/discover`, tools, resources/list/read and prompts/list/get while preserving the legacy route. Full Streamable HTTP transport acceptance remains open.
+- **PR #222** — 192 deterministic malformed Typed IR verifier cases covering adversarial structural/type/capability/register/opcode mutations.
+
+### Current PR inventory
+
+- **#164 — OPEN / DRAFT / BLOCKED.** Base44 gateway production authentication contract, project/user authorization and live CRUD remain unverified. Do not merge based on a global gateway token or Origin/CORS checks.
+- No other engineering PR is currently open. Superseded drafts/branches were closed after the corresponding unified changes were merged.
+
+### Active issue disposition
+
+- **#106 — PARTIAL / RELEASE GOVERNANCE HOLD.** `GET /branches/main` reports `protected:false`. The connected GitHub integration cannot manage branch protection/rulesets; repository owner must enable and verify required PR reviews and exact-check rules. Physical low-end Android performance/thermal/memory/audio soak remains unverified.
+- **#110 — PARTIAL / PRODUCTION SECURITY HOLD.** PR #187's independent server-managed provider spend ceiling and PR #189's shared Upstash Redis quota implementation are merged. Still unverified: production server-only Redis secret injection; live two-instance atomicity, exhaustion/expiry/429 and fail-closed outage tests; browser identity/session/JWT, CSRF/rotation/revocation; tenant/project ownership; provider billing caps; final deployment topology and authenticated production smoke.
+- **#113 — PARTIAL.** Adaptive/GameSpec/request/production graph alignment is merged. Full versioned cross-domain schemas, shared TS/Kotlin/C99/WASM golden fixtures, deterministic fixed-step event phase parity and save/load/rollback conformance remain.
+- **#114 — PARTIAL.** Typed .mg frontend/IR/optimizer/assembler/MBIN2/WAT foundations, verifier hardening, control-flow definite assignment and property/conformance tests are merged. Module/import resolution, structs/enums/vectors, expanded semantic rules, cross-target host capability integration, full WASM host ABI and native sanitizer/fuzzer evidence remain.
+- **#121 — PARTIAL.** Stateless discovery/tools/resources/prompts methods are merged. MRTR/input_required retries, task lifecycle/cancellation, GET/SSE framing/resumability/Last-Event-ID, client-disconnect cancellation and official full Streamable HTTP interoperability tests remain.
+- **#183 — SECURITY BLOCKER.** Current manifest uses `@lmstudio/sdk@^2.1.0`; the lock still resolves affected Zod 3.25.76. A forced Zod 4 override previously broke SDK runtime compatibility. Do not suppress the advisory or force an incompatible major override; resolve through a patched compatible SDK or a separately tested adapter migration.
+- **#134 — CLOSED / COMPLETED.** Import adapters and explicit conversion-fidelity/loss reports merged. The report explicitly disclaims round-trip preservation and execution of source scripts/shaders/plugins.
+- **#164 — BLOCKED** remains associated with the draft PR above until deployment-owner-provided authentication and authorization evidence exists.
+
+### Exact-head validation and deployment boundary
+
+- PR #216 and PR #218 passed Node 22/24/26, TypeScript/build/security, Android JVM/APK/GLES3, applicable CodeQL, Dependency Review and Cloud Run container smoke before merge.
+- PR #220 passed the applicable web, Android, static/security and dependency checks before merge; its post-merge dependency-submission context was separately retried.
+- PR #222 passed Node 22/24/26 tests, type-check/build/security, Android JVM/APK/GLES3, CodeQL, Dependency Review, Gradle dependency submission and Cloud Run container smoke before merge.
+- Container smoke/build is not a production deployment. No claim of current production rollout, live provider credentials, multi-instance Redis behavior or physical-device performance is made here.
+- Release disposition remains **HOLD** until branch governance, production identity/tenant authorization, production quota/secret verification, dependency advisory remediation, and hardware/deployment smoke evidence are complete.
