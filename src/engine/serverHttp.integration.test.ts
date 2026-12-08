@@ -631,6 +631,7 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
       platform?: string;
       contractVersion?: string;
       storageMode?: string;
+      uptimeSec?: number;
       checks?: { runtimeInitialized?: boolean; providerRegistry?: boolean; acceptingRequests?: boolean };
     };
     assert.equal(body.ok, true);
@@ -639,6 +640,8 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
     assert.equal(body.platform, 'cloud-run');
     assert.equal(body.contractVersion, '7.1.0');
     assert.equal(body.storageMode, 'process-local');
+    assert.equal(typeof body.uptimeSec, 'number');
+    assert.ok((body.uptimeSec ?? -1) >= 0);
     assert.deepEqual(body.checks, { runtimeInitialized: true, providerRegistry: true, acceptingRequests: true });
     const livenessRes = await fetch(`http://127.0.0.1:${port}/api/health`);
     assert.equal(livenessRes.status, 200);
