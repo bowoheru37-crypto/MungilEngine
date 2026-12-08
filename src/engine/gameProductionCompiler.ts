@@ -15,7 +15,7 @@ import {
   type EngineGenerationTarget,
   type EngineGenerationModule,
 } from './generationContracts.ts';
-import type { PromptDirectorPackage, PromptDirectorAssetPrompt } from './promptDirector.ts';
+import { validatePromptDirectorPackage, type PromptDirectorPackage, type PromptDirectorAssetPrompt } from './promptDirector.ts';
 import {
   validateUnifiedAssetContract,
   type UnifiedAssetContract,
@@ -193,6 +193,9 @@ function buildPromptTasks(
       targetSlot: slot,
       sourcePrompt: promptText, sourceType: 'prompt_director',
     });
+    const eventId = stableId('event', name, index);
+    nodes.push({ id: eventId, kind: 'audio_event', label: name, status: 'planned', sourcePrompt: promptText, sourceType: 'prompt_director' });
+    edges.push({ from: eventId, to: id, kind: 'requires' });
     tasks.push({
       id: taskId, kind, target: kind === 'audio' ? 'audio_bgm' : 'voice',
       prompt: promptText, negativePrompt: 'No copyrighted melodies, unlicensed samples, or imitation of a living artist.',
@@ -248,19 +251,34 @@ function buildPromptTasks(
 
 export function validateExecutableAssetGraph(graph: ExecutableAssetGraph): string[] {
   const errors: string[] = [];
-  if (!graph || graph.schemaVersion !== '1.0' || !SAFE_ID.test(graph.graphId)) return ['INVALID_GRAPH_ENVELOPE'];
+  if (!graph || typeof graph !== 'object' || graph.schemaVersion !== '1.0' || typeof graph.graphId !== 'string' || !SAFE_ID.test(graph.graphId)) return ['INVALID_GRAPH_ENVELOPE'];
   if (!Array.isArray(graph.nodes) || graph.nodes.length > GAME_PRODUCTION_GRAPH_LIMITS.maxNodes) return ['GRAPH_NODE_LIMIT_EXCEEDED'];
   if (!Array.isArray(graph.edges) || graph.edges.length > GAME_PRODUCTION_GRAPH_LIMITS.maxEdges) return ['GRAPH_EDGE_LIMIT_EXCEEDED'];
   const ids = new Set<string>();
   for (const node of graph.nodes) {
-    if (!node || !SAFE_ID.test(node.id) || ids.has(node.id)) errors.push('INVALID_OR_DUPLICATE_NODE_ID');
-    else ids.add(node.id);
+    if (!node || typeof node !== 'object' || typeof node.id !== 'string' || !SAFE_ID.test(node.id) || ids.has(node.id)) {
+      errors.push('INVALID_OR_DUPLICATE_NODE_ID');
+      continue;
+    }
+    ids.add(node.id);
     if (!['asset', 'scene', 'animation', 'audio_event'].includes(node.kind)) errors.push('INVALID_NODE_KIND');
+    if (typeof node.label !== 'string' || node.label.length < 1 || node.label.length > 240) errors.push('INVALID_NODE_LABEL');
+    if (!['planned', 'pending_asset', 'validated'].includes(node.status)) errors.push('INVALID_NODE_STATUS');
+    if (!['prompt_director', 'deterministic_planner'].includes(node.sourceType)) errors.push('INVALID_NODE_SOURCE');
+    if (node.targetSlot !== undefined && typeof node.targetSlot !== 'string') errors.push('INVALID_NODE_SLOT');
   }
   const adjacency = new Map<string, string[]>();
+  const edgeKeys = new Set<string>();
   for (const edge of graph.edges) {
+    if (!edge || typeof edge !== 'object' || typeof edge.from !== 'string' || typeof edge.to !== 'string') {
+      errors.push('INVALID_GRAPH_EDGE');
+      continue;
+    }
     if (!ids.has(edge.from) || !ids.has(edge.to)) errors.push('DANGLING_GRAPH_EDGE');
     if (!['requires', 'bound_to', 'plays_in'].includes(edge.kind)) errors.push('INVALID_EDGE_KIND');
+    const key = edge.from + ':' + edge.kind + ':' + edge.to;
+    if (edgeKeys.has(key)) errors.push('DUPLICATE_GRAPH_EDGE');
+    edgeKeys.add(key);
     if (edge.kind === 'requires') adjacency.set(edge.from, [...(adjacency.get(edge.from) ?? []), edge.to]);
   }
   const visiting = new Set<string>();
@@ -285,14 +303,18 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
   if (Array.from(input.prompt).length > MAX_CONCEPT_PROMPT_LENGTH) throw new RangeError('GAME_PRODUCTION_PROMPT_TOO_LARGE');
   const seed = input.seed ?? 3201;
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('INVALID_GAME_PRODUCTION_SEED');
+  const variationSalt = input.variationSalt ?? 0;
+  if (!Number.isSafeInteger(variationSalt) || variationSalt < 0 || variationSalt > 0xffffffff) throw new RangeError('INVALID_GAME_PRODUCTION_VARIATION_SALT');
 
   const concept = analyzeConceptPrompt(input.prompt);
-  const gameSpec = parsePromptToGameSpecV2(input.prompt, seed, input.variationSalt ?? 0).spec;
-  const platform = input.platform ?? concept.constraints.platforms[0] ?? 'android';
+  const gameSpec = parsePromptToGameSpecV2(input.prompt, seed, variationSalt).spec;
+  const requestedPlatform = (typeof input.platform === 'string' && input.platform.trim()) || concept.constraints.platforms[0] || 'android';
+  const platformValid = VALID_PLATFORMS.has(requestedPlatform);
+  const platform = platformValid ? requestedPlatform : 'android';
   const diagnostics: string[] = [];
   const assumptions: string[] = [];
   if (!input.platform && concept.constraints.platforms.length === 0) assumptions.push('Target platform defaults to Android using the existing Mungil mobile-first profile.');
-  if (!VALID_PLATFORMS.has(platform)) diagnostics.push('UNSUPPORTED_PLATFORM:' + platform);
+  if (!platformValid) diagnostics.push('UNSUPPORTED_PLATFORM:' + requestedPlatform);
   if (concept.conflicts.length) diagnostics.push(...concept.conflicts.map((item) => 'PROMPT_CONFLICT:' + item));
   if (concept.ambiguities.length) diagnostics.push(...concept.ambiguities.map((item) => 'PROMPT_AMBIGUITY:' + item));
 
@@ -324,7 +346,9 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
     },
   };
 
-  const production = buildPromptTasks(input.prompt, input.promptDirector);
+  const directorValid = input.promptDirector === undefined || validatePromptDirectorPackage(input.promptDirector);
+  if (!directorValid) diagnostics.push('INVALID_PROMPT_DIRECTOR_PACKAGE');
+  const production = buildPromptTasks(input.prompt, directorValid ? input.promptDirector : undefined);
   const graph: ExecutableAssetGraph = {
     schemaVersion: '1.0',
     graphId: stableId('graph', requestId),
@@ -333,7 +357,7 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
   };
   diagnostics.push(...validateExecutableAssetGraph(graph));
   if (production.tasks.length === 0) diagnostics.push('NO_PRODUCTION_TASKS');
-  const status = diagnostics.some((item) => item.startsWith('UNSUPPORTED_PLATFORM') || item.startsWith('PROMPT_CONFLICT'))
+  const status = diagnostics.some((item) => item.startsWith('UNSUPPORTED_PLATFORM') || item.startsWith('PROMPT_CONFLICT') || item === 'INVALID_PROMPT_DIRECTOR_PACKAGE')
     ? 'blocked'
     : production.nodes.some((node) => node.kind === 'asset')
       ? 'assets_pending'
