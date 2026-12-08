@@ -999,7 +999,7 @@ test('compiler and Typed IR verifier enforce bounded call depth without recursiv
       ? `fn chain${index}() -> i32 { return 1 }`
       : `fn chain${index}() -> i32 { return chain${next}() }`;
   });
-  const source = [`module mungil.call_depth`, ...functions, 'fn main() -> i32 { return chain0() }'].join('\\n');
+  const source = [`module mungil.call_depth`, ...functions, 'fn main() -> i32 { return chain0() }'].join('\n');
   const compiled = compileMungilSource(source);
   assert.equal(compiled.ok, false);
   assert.ok(compiled.diagnostics.some((diagnostic) => diagnostic.code === 'MGL041' && diagnostic.message.includes('depth')));
@@ -1010,7 +1010,7 @@ test('compiler and Typed IR verifier enforce bounded call depth without recursiv
       ? `fn safe${index}() -> i32 { return 1 }`
       : `fn safe${index}() -> i32 { return safe${next}() }`;
   });
-  const accepted = compileMungilSource([`module mungil.call_depth_ok`, ...allowedDepth, 'fn main() -> i32 { return safe0() }'].join('\\n'));
+  const accepted = compileMungilSource([`module mungil.call_depth_ok`, ...allowedDepth, 'fn main() -> i32 { return safe0() }'].join('\n'));
   assert.equal(accepted.ok, true, formatMungilDiagnostics(accepted.diagnostics));
 
   const span = { line: 1, col: 1, offset: 0 };
