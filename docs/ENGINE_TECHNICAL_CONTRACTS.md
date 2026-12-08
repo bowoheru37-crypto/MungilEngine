@@ -206,3 +206,24 @@ The base seed and variation salt are separate inputs. A fresh salt is allocated 
 ### Security boundary and unresolved work
 
 The browser-facing AI and image routes still use the existing Origin/Referer allow-list path in `requireBrowserOrApiToken`. Origin and Referer are not authentication; non-browser clients can forge them. This remains tracked by issue #110 and is not solved by request-scoped provider keys or per-process rate limits. Never place server provider keys or `MUNGIL_API_TOKEN` in browser code. Production deployment still requires real user/session authentication or an explicitly designed public-abuse-control model, distributed quotas and spend ceilings.
+
+
+## 11. Compiler and bytecode conformance gates
+
+The existing execution chain is authoritative: bounded `.mg` frontend → typed and verified IR → deterministic optimizer → register assembly → MBIN2 v2 → verified bounded Register VM. The legacy 16-bit bytecode remains a separate compatibility format. MPAK7 remains an asset package format; neither asset compression nor save serialization may share the executable opcode decoder.
+
+The MBIN2 v2 wire layout is frozen: five-byte `MBIN2` magic, big-endian 16-bit instruction count, little-endian 32-bit instruction words, then a little-endian FNV-1a checksum over the preceding bytes. The current maximum is 512 instructions. The checksum detects accidental corruption only; it is not a signature, authentication tag or proof of publisher identity. Any incompatible header, metadata, ISA or signing change requires a separately versioned format and explicit migration policy. Never silently reinterpret v2 bytes.
+
+Assembly compilation and typed lowering must fail closed: any parse, type, capability, register, opcode, operand, label, memory or verifier error yields no executable instruction stream. VM entry points must independently verify untrusted words and enforce the gas and memory budgets; successful source compilation is not a substitute for runtime verification.
+
+The deterministic conformance suite uses fixed seeds and bounded generated programs to compare optimized and unoptimized Typed IR execution, compare the verified Register VM with the reference evaluator, and assert MBIN2 decode plus disassemble/reassemble byte stability. Generated inputs are deliberately small and deterministic so failures reproduce across supported Node versions. Extend this suite when changing arithmetic, fixed-point rounding, opcode encoding, optimizer rules, branch lowering, verifier policy or binary layout.
+
+Required release gates:
+- preserve frozen legacy 16-bit and MBIN2 v2 golden fixtures;
+- source → AST/Typed IR → assembly → MBIN2 → VM parity for each supported operation;
+- negative tests for malformed headers, exact-length mismatch, checksum mismatch, invalid opcodes/reserved bits, invalid branches, out-of-range memory and gas exhaustion;
+- deterministic seeded property tests with no runtime-dependent randomness;
+- exact-head Node 22/24/26 test, type-check, production build, Android JVM/Gradle and relevant security workflows;
+- document unverified device/runtime checks explicitly; never infer mobile FPS, allocation or thermal performance from desktop CI.
+
+The current language and ISA remain intentionally small. Add structs, enums, vectors, module imports, richer host APIs or new execution backends only through explicit versioned contracts, verifier support, cross-target fixtures and bounded resource accounting. Native code generation and JIT execution are not implied by the assembly DSL and are not enabled by this contract.
