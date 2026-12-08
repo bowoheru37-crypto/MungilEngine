@@ -1398,6 +1398,63 @@ const BUILTIN_NAMES = new Set([
   'mem_store',
 ]);
 
+
+const MAX_MUNGIL_STATIC_CALL_DEPTH = 64;
+
+/**
+ * Iteratively validates the static call graph and computes the longest path.
+ * A global visited/color map alone is insufficient for depth checks: a shared
+ * completed subgraph must still contribute its cached depth to every caller.
+ */
+function analyzeMungilCallGraph(graph: ReadonlyMap<string, Iterable<string>>): string | null {
+  const state = new Map<string, 0 | 1 | 2>();
+  const depthByFunction = new Map<string, number>();
+  type Frame = { name: string; edges: string[]; next: number; maxChildDepth: number };
+
+  const edgesFor = (name: string): string[] =>
+    Array.from(graph.get(name) ?? []).filter((next) => graph.has(next)).sort();
+
+  for (const root of graph.keys()) {
+    if (state.get(root) === 2) continue;
+    const stack: Frame[] = [{ name: root, edges: edgesFor(root), next: 0, maxChildDepth: 0 }];
+    state.set(root, 1);
+
+    while (stack.length > 0) {
+      // The stack itself is bounded even for adversarial externally supplied IR.
+      if (stack.length > MAX_MUNGIL_STATIC_CALL_DEPTH) {
+        return "Call depth exceeds the " + MAX_MUNGIL_STATIC_CALL_DEPTH + "-function limit.";
+      }
+
+      const frame = stack[stack.length - 1]!;
+      if (frame.next < frame.edges.length) {
+        const next = frame.edges[frame.next++]!;
+        const nextState = state.get(next) ?? 0;
+        if (nextState === 1) {
+          return 'Call cycle involving "' + next + '" is disallowed.';
+        }
+        if (nextState === 2) {
+          frame.maxChildDepth = Math.max(frame.maxChildDepth, depthByFunction.get(next) ?? 0);
+        } else {
+          state.set(next, 1);
+          stack.push({ name: next, edges: edgesFor(next), next: 0, maxChildDepth: 0 });
+        }
+        continue;
+      }
+
+      const depth = frame.maxChildDepth + 1;
+      if (depth > MAX_MUNGIL_STATIC_CALL_DEPTH) {
+        return "Call depth exceeds the " + MAX_MUNGIL_STATIC_CALL_DEPTH + "-function limit.";
+      }
+      depthByFunction.set(frame.name, depth);
+      state.set(frame.name, 2);
+      stack.pop();
+      const parent = stack[stack.length - 1];
+      if (parent) parent.maxChildDepth = Math.max(parent.maxChildDepth, depth);
+    }
+  }
+  return null;
+}
+
 export function checkAndLowerAstToIr(
   ast: MungilAstModule,
   options: MungilCompileOptions = {}
@@ -2203,7 +2260,7 @@ export function checkAndLowerAstToIr(
     });
   }
 
-  // Detect mutual call cycles conservatively so deterministic inline/stack limits cannot cycle
+  // Enforce cycle and longest-path limits using an iterative, shared analysis.
   const callGraph = new Map<string, Set<string>>();
   for (const fn of irFunctions) {
     const edges = new Set<string>();
@@ -2212,37 +2269,7 @@ export function checkAndLowerAstToIr(
     }
     callGraph.set(fn.name, edges);
   }
-  // Iterative DFS avoids consuming the JavaScript/native call stack on hostile
-  // generated projects. The same bound is enforced again by verifyTypedIr.
-  const MAX_MUNGIL_CALL_DEPTH = 64;
-  const color = new Map<string, number>();
-  let callGraphError: string | null = null;
-  for (const root of callGraph.keys()) {
-    if ((color.get(root) ?? 0) === 2 || callGraphError) continue;
-    const stack: Array<{ name: string; edges: string[]; next: number }> = [];
-    color.set(root, 1);
-    stack.push({ name: root, edges: [...(callGraph.get(root) ?? [])].sort(), next: 0 });
-    while (stack.length > 0 && !callGraphError) {
-      if (stack.length > MAX_MUNGIL_CALL_DEPTH) {
-        callGraphError = `Call depth exceeds the ${MAX_MUNGIL_CALL_DEPTH}-function compiler limit.`;
-        break;
-      }
-      const frame = stack[stack.length - 1]!;
-      if (frame.next >= frame.edges.length) {
-        color.set(frame.name, 2);
-        stack.pop();
-        continue;
-      }
-      const next = frame.edges[frame.next++]!;
-      const state = color.get(next) ?? 0;
-      if (state === 1) {
-        callGraphError = `Mutual recursion cycle involving "${next}" is disallowed.`;
-      } else if (state === 0 && callGraph.has(next)) {
-        color.set(next, 1);
-        stack.push({ name: next, edges: [...(callGraph.get(next) ?? [])].sort(), next: 0 });
-      }
-    }
-  }
+  const callGraphError = analyzeMungilCallGraph(callGraph);
   if (callGraphError) diagnostics.push(diag('MGL041', 'error', callGraphError, { line: 1, col: 1, offset: 0 }));
 
   if (diagnostics.some((d) => d.severity === 'error')) {
@@ -3188,43 +3215,18 @@ export function verifyTypedIr(
       }
     }
 
-    // Verify call graph iteratively: externally supplied IR must never be able
-    // to exhaust the host stack. Keep the compiler and verifier depth policy equal.
-    const maxCallDepth = 64;
-    const color = new Map<string, number>();
-    let callGraphFailure: string | null = null;
-    for (const root of fnMap.keys()) {
-      if ((color.get(root) ?? 0) === 2 || callGraphFailure) continue;
-      const edgesFor = (name: string): string[] => {
-        const fn = fnMap.get(name);
-        if (!fn) return [];
-        return fn.instrs.filter((ins): ins is Extract<IrInstr, { op: "call" }> => ins.op === "call")
-          .map((ins) => ins.callee).filter((callee) => fnMap.has(callee)).sort();
-      };
-      const stack: Array<{ name: string; edges: string[]; next: number }> = [];
-      color.set(root, 1);
-      stack.push({ name: root, edges: edgesFor(root), next: 0 });
-      while (stack.length > 0 && !callGraphFailure) {
-        if (stack.length > maxCallDepth) {
-          callGraphFailure = "Call depth exceeds the " + maxCallDepth + "-function verifier limit.";
-          break;
-        }
-        const frame = stack[stack.length - 1]!;
-        if (frame.next >= frame.edges.length) {
-          color.set(frame.name, 2);
-          stack.pop();
-          continue;
-        }
-        const next = frame.edges[frame.next++]!;
-        const state = color.get(next) ?? 0;
-        if (state === 1) {
-          callGraphFailure = "Call cycle involving \"" + next + "\" disallowed by Typed IR verifier.";
-        } else if (state === 0) {
-          color.set(next, 1);
-          stack.push({ name: next, edges: edgesFor(next), next: 0 });
-        }
-      }
+    // Apply the same iterative longest-path policy to untrusted Typed IR.
+    const callGraph = new Map<string, string[]>();
+    for (const [name, fn] of fnMap) {
+      callGraph.set(
+        name,
+        fn.instrs
+          .filter((ins): ins is Extract<IrInstr, { op: "call" }> => ins.op === "call")
+          .map((ins) => ins.callee)
+          .filter((callee) => fnMap.has(callee))
+      );
     }
+    const callGraphFailure = analyzeMungilCallGraph(callGraph);
     if (callGraphFailure) fail(callGraphFailure);
   } catch {
     return { valid: false, errors: ["Malformed Typed IR input could not be safely verified."] };

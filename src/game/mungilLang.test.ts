@@ -1043,6 +1043,20 @@ test('compiler and Typed IR verifier enforce bounded call depth without recursiv
     consts: {},
     functions: forgedFunctions,
   } satisfies TypedIrProgram;
+  // A shared completed subgraph still counts toward the caller's depth.
+  // This boundary program contains exactly 64 functions including main.
+  const boundaryFunctions = forgedFunctions.slice(1, 64);
+  boundaryFunctions.push({
+    ...forgedFunctions[64]!,
+    name: "main",
+    instrs: [
+      { op: "call", dst: 0, callee: "forged1", args: [], type: "i32", span },
+      { op: "ret", value: 0, span },
+    ],
+  });
+  const boundaryVerification = verifyTypedIr({ ...forged, functions: boundaryFunctions });
+  assert.equal(boundaryVerification.valid, true, boundaryVerification.errors.join("\\n"));
+
   const verification = verifyTypedIr(forged);
   assert.equal(verification.valid, false);
   assert.ok(verification.errors.some((error) => error.includes('depth')));
