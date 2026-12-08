@@ -98,3 +98,6 @@ Android and portable-core build instructions are in [Development and quality](do
 
 
 **Execution update — 8 December 2026:** PR #201 has merged to `main` as `d2889d25f0bd9cf96e12c082ac74abd0890866db`. PR #202 remains open while the corrected ISO-9660 regression fixture runs exact-head CI; PR #203 tracks this roadmap/README update; PR #164 remains draft. The LM Studio SDK dependency still resolves affected Zod 3.25.76, and production backend identity/tenant controls are not accepted. Release remains on hold. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md) for the current checklist and evidence.
+
+
+**Vercel security update — 8 December 2026:** Both linked projects now have Firewall enabled, Bot Protection challenge, and an aggregate 300 requests/minute/IP edge guard for `/api` and `/v1`. Both production deployments target the same `main` commit; environment secrets remain unverified and were not decrypted. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md). Release remains on hold pending production identity, Redis and live API acceptance.
