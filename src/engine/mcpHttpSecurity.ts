@@ -75,8 +75,57 @@ export function validateMcpProtocolHeader(
 /** Validate Streamable HTTP `Accept` header for JSON-RPC POST requests. */
 export function validateMcpAcceptHeader(acceptHeader: string | undefined): boolean {
   if (acceptHeader === undefined || !acceptHeader.trim()) return true;
-  const lower = acceptHeader.toLowerCase();
-  return lower.includes('application/json') || lower.includes('*/*');
+  // Bound parsing work even when this helper is called outside the HTTP server.
+  if (acceptHeader.length > 8_192) return false;
+
+  const tokenPattern = /^[!#$%&'*+.^_`|~0-9a-z-]+$/i;
+  let bestSpecificity = -1;
+  let bestQuality = 0;
+
+  for (const rawRange of acceptHeader.split(',')) {
+    const [rawMediaType, ...parameters] = rawRange.split(';');
+    const mediaType = rawMediaType?.trim().toLowerCase();
+    if (!mediaType) return false;
+
+    const slash = mediaType.indexOf('/');
+    if (slash <= 0 || slash !== mediaType.lastIndexOf('/')) return false;
+    const type = mediaType.slice(0, slash);
+    const subtype = mediaType.slice(slash + 1);
+    if (!tokenPattern.test(type) || !tokenPattern.test(subtype) ||
+      (type === '*' && subtype !== '*')) return false;
+
+    let quality = 1;
+    let hasQuality = false;
+    for (const rawParameter of parameters) {
+      const parameter = rawParameter.trim();
+      const equals = parameter.indexOf('=');
+      if (equals <= 0 || equals === parameter.length - 1) return false;
+      const name = parameter.slice(0, equals).trim().toLowerCase();
+      const value = parameter.slice(equals + 1).trim();
+      if (!tokenPattern.test(name) || !value) return false;
+      if (name === 'q') {
+        // RFC quality values have at most three decimal places.
+        if (hasQuality || !/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(value)) return false;
+        quality = Number(value);
+        hasQuality = true;
+      }
+    }
+
+    let specificity = -1;
+    if (type === 'application' && subtype === 'json') specificity = 2;
+    else if (type === 'application' && subtype === '*') specificity = 1;
+    else if (type === '*' && subtype === '*') specificity = 0;
+
+    // A more-specific exclusion (q=0) overrides a permissive wildcard.
+    if (specificity > bestSpecificity) {
+      bestSpecificity = specificity;
+      bestQuality = quality;
+    } else if (specificity === bestSpecificity) {
+      bestQuality = Math.max(bestQuality, quality);
+    }
+  }
+
+  return bestSpecificity >= 0 && bestQuality > 0;
 }
 
 /** Bounded LRU + TTL cryptographic session store for MCP Streamable HTTP (`Mcp-Session-Id`). */

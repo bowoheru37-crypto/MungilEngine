@@ -171,7 +171,21 @@ test('MCP HTTP protocol negotiation, headers, and bounded session store behave s
 
   assert.equal(validateMcpAcceptHeader(undefined), true);
   assert.equal(validateMcpAcceptHeader('application/json, text/event-stream'), true);
+  assert.equal(validateMcpAcceptHeader('APPLICATION/JSON; charset=utf-8'), true);
+  assert.equal(validateMcpAcceptHeader('application/*'), true);
+  assert.equal(validateMcpAcceptHeader('*/*'), true);
+  assert.equal(validateMcpAcceptHeader('text/html, application/json;q=0.8'), true);
   assert.equal(validateMcpAcceptHeader('text/html'), false);
+  assert.equal(validateMcpAcceptHeader('notapplication/json'), false);
+  assert.equal(validateMcpAcceptHeader('application/jsonp'), false);
+  assert.equal(validateMcpAcceptHeader('application/json;q=0'), false);
+  assert.equal(validateMcpAcceptHeader('application/json;q=0, */*;q=1'), false);
+  assert.equal(validateMcpAcceptHeader('text/html, */*;q=0'), false);
+  assert.equal(validateMcpAcceptHeader('application/json;q=1.001'), false);
+  assert.equal(validateMcpAcceptHeader('application/json;q=0.1234'), false);
+  assert.equal(validateMcpAcceptHeader('application/json;q=0.5;q=0.8'), false);
+  assert.equal(validateMcpAcceptHeader('application/json,'), false);
+  assert.equal(validateMcpAcceptHeader('a'.repeat(8_193)), false);
 
   const store = new McpSessionStore({ maxSessions: 2, ttlMs: 5_000 });
   const s1 = store.create('2025-11-25', 1000);
