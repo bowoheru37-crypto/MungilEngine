@@ -125,6 +125,26 @@ test('rejects slot and canonical asset-class mismatches in graph nodes', () => {
   assert.ok(validateExecutableAssetGraph(mutable).includes('NODE_SLOT_ASSET_CLASS_MISMATCH'));
 });
 
+test('adaptive asset requests compile into tasks without a Prompt Director package', () => {
+  const prompt = 'Build a web 2D side-scrolling platformer about a small robot, with enemy drones, a forest backdrop, music and collectible energy.';
+  const adaptiveGamePlan = createAdaptiveGamePlan(prompt, { platform: 'web', preferredDimension: '2D', scope: 'vertical_slice' });
+  const result = compileGameProductionRequest({ prompt, seed: 42, adaptiveGamePlan });
+
+  assert.equal(result.adaptivePlan, adaptiveGamePlan);
+  assert.equal(result.adaptiveGamePlan, adaptiveGamePlan);
+  assert.equal(result.request.constraints.platforms[0], 'web');
+  assert.equal(result.request.constraints.dimensions[0], '2D');
+  assert.equal(result.request.constraints.targetFps, adaptiveGamePlan.decisions.targetFps);
+  assert.equal(result.gameSpec.technicalReality.primaryTarget, 'modern mobile and desktop browsers');
+  assert.ok(result.promptTasks.some((task) => task.kind === 'gameplay'));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'sprite' && task.target === '2d_hero'));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'audio' && task.target === 'audio_bgm'));
+  assert.ok(result.assetGraph.nodes.some((node) => node.kind === 'asset' && node.targetSlot === '2d_hero'));
+  assert.ok(result.assetGraph.nodes.some((node) => node.kind === 'asset' && node.targetSlot === 'ui_hud'));
+  assert.deepEqual(validateExecutableAssetGraph(result.assetGraph), []);
+  assert.deepEqual(validateProductionPromptTasks(result.promptTasks, result.assetGraph), []);
+});
+
 test('rejects malformed graph identifiers and dangling dependencies', () => {
   const errors = validateExecutableAssetGraph({
     schemaVersion: '1.0', graphId: 'graph_1',
