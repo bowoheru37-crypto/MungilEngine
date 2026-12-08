@@ -18,6 +18,7 @@ import {
 } from '../engine/imageForge';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio';
 import { analyzeConceptPrompt } from '../engine/conceptIntelligence';
+import { createAdaptiveGamePlan, validateAdaptiveGamePlan } from '../engine/adaptiveGamePipeline';
 import { createSeededAgentKnowledgeBase } from '../engine/knowledgeBase';
 import {
   buildPromptDirectorBrief,
@@ -198,6 +199,16 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
 
   const conceptAnalysis = useMemo(() => analyzeConceptPrompt(prompt), [prompt]);
   const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
+  const adaptiveGamePlan = useMemo(() => createAdaptiveGamePlan(prompt, {
+    preferredDimension: context.DimensionMode,
+    preferredCamera: context.CameraPerspective,
+    preferredArtStyle: context.ArtStyle,
+    platform: 'android',
+    targetFps: 30,
+    offlineRequired: true,
+    scope: 'vertical_slice',
+  }), [prompt, context.DimensionMode, context.CameraPerspective, context.ArtStyle]);
+  const adaptivePlanErrors = useMemo(() => validateAdaptiveGamePlan(adaptiveGamePlan), [adaptiveGamePlan]);
   const diversification = useMemo(
     () =>
       diversifyConceptPrompt({
@@ -1597,6 +1608,24 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
               <ul className="list-disc pl-4 text-[11px] text-amber-300">{conceptDraft.warnings.map((item) => <li key={item}>{item}</li>)}</ul>
             )}
             <div className="text-[10px] font-mono text-slate-500">Deterministic offline analysis · {conceptAnalysis.checksum}</div>
+          </div>
+
+          <div className="rounded-xl bg-[#080c14] border border-emerald-900/60 p-3 space-y-2" data-testid="adaptive-game-plan">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] uppercase tracking-wider text-emerald-300">Adaptive Game Plan</div>
+              <div className="text-[10px] font-mono text-slate-400">{adaptiveGamePlan.decisions.gameplayMode} · {adaptiveGamePlan.decisions.dimension} · {adaptiveGamePlan.decisions.camera.preset}</div>
+            </div>
+            <p className="text-xs text-slate-300">{adaptiveGamePlan.decisions.gameplayReason} · {adaptiveGamePlan.decisions.dimensionReason}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-300">
+              <div><span className="text-slate-500">Asset roles</span><div className="font-semibold">{adaptiveGamePlan.assets.length}</div></div>
+              <div><span className="text-slate-500">Target FPS</span><div className="font-semibold">{adaptiveGamePlan.decisions.targetFps}</div></div>
+              <div><span className="text-slate-500">Parallax</span><div className="font-semibold">{adaptiveGamePlan.optimization.parallaxLayers} layers</div></div>
+              <div><span className="text-slate-500">Plan QA</span><div className={adaptivePlanErrors.length ? "font-semibold text-rose-300" : "font-semibold text-emerald-300"}>{adaptivePlanErrors.length ? "Needs review" : "Valid"}</div></div>
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Asset pipeline: {adaptiveGamePlan.decisions.art.rendering}. Formats: {adaptiveGamePlan.assets.slice(0, 5).map(asset => asset.preferredFormat.toUpperCase()).join(' · ')}.
+            </div>
+            {adaptiveGamePlan.assumptions.length > 0 && <ul className="list-disc pl-4 text-[11px] text-amber-300">{adaptiveGamePlan.assumptions.map(item => <li key={item}>{item}</li>)}</ul>}
           </div>
 
           <div className="rounded-xl bg-[#080c14] border border-amber-500/25 p-3 space-y-2.5">
