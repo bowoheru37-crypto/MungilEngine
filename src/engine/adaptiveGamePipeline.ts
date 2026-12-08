@@ -223,12 +223,22 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
 }
 
 export function validateAdaptiveGamePlan(plan: AdaptiveGamePlan): string[] {
+  if (!plan || typeof plan !== 'object' || plan.schemaVersion !== '1.0') return ['Unsupported adaptive plan schema'];
   const errors: string[] = [];
-  if (!plan || plan.schemaVersion !== '1.0') return ['Unsupported adaptive plan schema'];
-  const expectedAnalyzerSource = Array.from(plan.sourcePrompt).slice(0, MAX_CONCEPT_PROMPT_LENGTH).join('');
-  if (typeof plan.sourcePrompt !== 'string' || expectedAnalyzerSource !== plan.analysis.sourcePrompt) errors.push('Prompt provenance mismatch');
+  if (!plan.analysis || !plan.provenance || !plan.decisions || !Array.isArray(plan.assets)) {
+    return ['Adaptive plan is missing required structural sections'];
+  }
+  if (typeof plan.sourcePrompt !== 'string' || typeof plan.analysis.sourcePrompt !== 'string') {
+    errors.push('Prompt provenance is invalid');
+  } else {
+    const expectedAnalyzerSource = Array.from(plan.sourcePrompt).slice(0, MAX_CONCEPT_PROMPT_LENGTH).join('');
+    if (expectedAnalyzerSource !== plan.analysis.sourcePrompt) errors.push('Prompt provenance mismatch');
+  }
   if (!plan.provenance.deterministic || plan.provenance.promptChecksum !== plan.analysis.checksum) errors.push('Deterministic provenance mismatch');
-  if (!plan.decisions.targetFps || plan.decisions.targetFps < 15 || plan.decisions.targetFps > 120) errors.push('Target FPS out of bounds');
+  if (!Number.isFinite(plan.decisions.targetFps) || plan.decisions.targetFps < 15 || plan.decisions.targetFps > 240) errors.push('Target FPS out of bounds');
+  if (!['android', 'ios', 'web', 'desktop', 'console', 'cross_platform'].includes(plan.decisions.platform)) errors.push('Unsupported target platform');
+  if (!['side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person', 'orthographic_2_5d', 'portrait_bust'].includes(plan.decisions.camera.preset)) errors.push('Unsupported camera preset');
+  if (typeof plan.decisions.offlineRequired !== 'boolean') errors.push('Offline requirement must be explicit');
   if (plan.assets.length < 5) errors.push('Asset plan is incomplete');
   const ids = new Set<string>();
   for (const asset of plan.assets) {
@@ -239,7 +249,6 @@ export function validateAdaptiveGamePlan(plan: AdaptiveGamePlan): string[] {
   }
   return errors;
 }
-
 
 export interface AssetSearchCandidate {
   id: string;
