@@ -15,7 +15,8 @@ The current `src/engine/imageAssetCompiler.ts` stage:
 - applies a 16,384-pixel dimension ceiling by default;
 - rejects SVG active content, event handlers, non-fragment resource references, processing instructions other than the XML declaration, external CSS and entity declarations;
 - validates asset IDs, source file names, MIME declarations and asset categories;
-- compiles optional uniform sprite grids into frame rectangles;\n- slices caller-decoded RGBA buffers into bounded frame buffers, trims transparent margins, preserves source rectangles and bottom-center pivots, and enforces a 64 MiB decoded-input / 32 MiB copied-output ceiling;
+- compiles optional uniform sprite grids into frame rectangles;
+- slices caller-decoded RGBA buffers into bounded frame buffers, trims transparent margins, preserves source rectangles and bottom-center pivots, and enforces a 64 MiB decoded-input / 32 MiB copied-output ceiling;
 - validates explicit movement-state ranges (idle, walk, run, jump, fall, attack, hurt, death);
 - emits deterministic metadata/checksum and delegates atlas packing to the existing bounded `buildSpriteAtlas` implementation.
 
