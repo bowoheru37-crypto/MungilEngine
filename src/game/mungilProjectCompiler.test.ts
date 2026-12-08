@@ -54,7 +54,8 @@ test('Mungil parser records immutable imports and single-file compilation refuse
 
   const legacy = parseMungilSource('fn main() -> void {}');
   assert.ok(legacy.ast, formatMungilDiagnostics(legacy.diagnostics));
-  assert.deepEqual(legacy.ast.imports, []);
+  assert.equal(legacy.ast.imports, undefined);
+  assert.equal(Object.hasOwn(legacy.ast, 'imports'), false);
 
   const singleFile = compileMungilSource([
     'module game.main',

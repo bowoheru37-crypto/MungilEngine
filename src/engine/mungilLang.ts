@@ -50,6 +50,7 @@ export const MAX_MUNGIL_PROJECT_MODULES = 64;
 export const MAX_MUNGIL_PROJECT_SOURCE_CHARS = 1_048_576;
 export const MAX_MUNGIL_PROJECT_IMPORTS_PER_MODULE = 32;
 export const MAX_MUNGIL_PROJECT_AST_OBJECTS = 8_192;
+export const MAX_MUNGIL_PROJECT_TOTAL_AST_OBJECTS = 65_536;
 
 
 export type MungilType = 'i32' | 'q8' | 'bool' | 'void';
@@ -1164,6 +1165,10 @@ export function parseMungilSource(source: string): {
       parts.push(advance().value);
     }
     moduleName = parts.join('.');
+    if (parts.length > 16 || moduleName.length > 128) {
+      diagnostics.push(diag('MGL017', 'error', 'Module path exceeds the 16-segment or 128-character compiler limit.', first.span));
+      return { ast: null, diagnostics };
+    }
     skipSemis();
   }
 
@@ -1343,7 +1348,7 @@ export function parseMungilSource(source: string): {
     return { ast: null, diagnostics };
   }
 
-  const ast: MungilAstModule = { moduleName, imports, declaredCapabilities, enums, consts, functions };
+  const ast: MungilAstModule = { moduleName, ...(imports.length > 0 ? { imports } : {}), declaredCapabilities, enums, consts, functions };
   return { ast: freezeMungilAst(ast), diagnostics: [] };
 }
 
@@ -4179,6 +4184,9 @@ export interface MungilProjectCompileResult extends MungilCompileResult {
 }
 
 const MUNGIL_MODULE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,15}$/;
+function isValidMungilModuleName(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 128 && MUNGIL_MODULE_NAME_PATTERN.test(value);
+}
 
 function collectAstModuleCapabilities(ast: MungilAstModule): Set<MungilCapability> {
   const capabilityByIntrinsic: Readonly<Record<string, MungilCapability>> = {
@@ -4265,14 +4273,14 @@ export function compileMungilProject(
   if (!Array.isArray(moduleSources) || moduleSources.length === 0 || moduleSources.length > MAX_MUNGIL_PROJECT_MODULES) {
     return projectFailure([diag('MGL080', 'error', 'Project must contain between 1 and 64 module sources.')]);
   }
-  if (!MUNGIL_MODULE_NAME_PATTERN.test(entryModule)) {
+  if (!isValidMungilModuleName(entryModule)) {
     return projectFailure([diag('MGL080', 'error', 'Entry module name is invalid or exceeds 16 path segments.')]);
   }
 
   let totalChars = 0;
   const sourceByModule = new Map<string, string>();
   for (const item of moduleSources) {
-    if (!item || typeof item.moduleName !== 'string' || !MUNGIL_MODULE_NAME_PATTERN.test(item.moduleName)) {
+    if (!item || !isValidMungilModuleName(item.moduleName)) {
       diagnostics.push(diag('MGL080', 'error', 'Project contains an invalid module source identifier.'));
       continue;
     }
@@ -4294,6 +4302,7 @@ export function compileMungilProject(
   if (diagnostics.length > 0) return projectFailure(diagnostics);
 
   const astByModule = new Map<string, MungilAstModule>();
+  let totalAstObjects = 0;
   for (const [moduleName, sourceText] of sourceByModule) {
     const parsed = parseMungilSource(sourceText);
     if (!parsed.ast || parsed.diagnostics.some((diagnostic) => diagnostic.severity === 'error')) {
@@ -4311,9 +4320,15 @@ export function compileMungilProject(
       ));
       continue;
     }
-    if (countAstObjects(parsed.ast) > MAX_MUNGIL_PROJECT_AST_OBJECTS) {
-      diagnostics.push(diag('MGL080', 'error', 'Module "' + moduleName + '" exceeds the project AST object budget.'));
+    const moduleAstObjects = countAstObjects(parsed.ast);
+    if (moduleAstObjects > MAX_MUNGIL_PROJECT_AST_OBJECTS) {
+      diagnostics.push(diag('MGL080', 'error', 'Module "' + moduleName + '" exceeds the 8,192-object AST budget.'));
       continue;
+    }
+    totalAstObjects += moduleAstObjects;
+    if (totalAstObjects > MAX_MUNGIL_PROJECT_TOTAL_AST_OBJECTS) {
+      diagnostics.push(diag('MGL080', 'error', 'Project exceeds the 65,536-object aggregate AST budget.'));
+      break;
     }
     astByModule.set(moduleName, parsed.ast);
   }
@@ -4324,7 +4339,7 @@ export function compileMungilProject(
 
   const allowedImports = new Set(options.allowedImports ?? []);
   for (const importName of allowedImports) {
-    if (!MUNGIL_MODULE_NAME_PATTERN.test(importName)) {
+    if (!isValidMungilModuleName(importName)) {
       diagnostics.push(diag('MGL082', 'error', 'Import policy contains invalid module name "' + importName + '".'));
     }
   }
