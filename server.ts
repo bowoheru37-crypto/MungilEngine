@@ -38,6 +38,7 @@ import {
 } from './src/engine/mcpHttpSecurity.ts';
 import { stripUnsafeKeysDeep } from './src/engine/runtime/core.ts';
 import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.ts';
+import { CANONICAL_CONTRACT_VERSION } from './src/engine/canonicalContracts.ts';
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
@@ -78,6 +79,7 @@ import {
 
 const rawPort = Number(process.env.PORT || 3000);
 const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
+const SERVER_STARTED_AT = Date.now();
 let runtimeInitialized = false;
 let isDraining = false;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -405,12 +407,13 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
     res.status(ready ? 200 : 503).json({
-      ok: ready,
+      ok: true,
       ready,
       engine: 'Mungil Engine V7',
-      platform: process.env.K_SERVICE ? 'cloud-run' : process.env.VERCEL ? 'vercel' : 'local',
-      contractVersion: '7.1.0',
+      platform: process.env.K_SERVICE ? 'cloud-run' : process.env.VERCEL ? 'vercel' : 'node',
+      contractVersion: CANONICAL_CONTRACT_VERSION,
       storageMode: 'process-local',
+      uptimeSec: Math.max(0, Math.floor((Date.now() - SERVER_STARTED_AT) / 1000)),
       checks,
       optionalExternalProviders: 'not-probed',
       timestamp: new Date().toISOString(),
