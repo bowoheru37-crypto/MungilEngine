@@ -167,11 +167,11 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
   const projection: Projection = camera === 'isometric' ? 'isometric' : camera === 'first_person' || camera === 'third_person' ? 'perspective' : camera === 'side_scrolling' || camera === 'top_down' ? 'orthographic' : 'oblique';
   const artStyle = options.preferredArtStyle || analysis.signals.visualStyle[0]?.id || (dimension.dimension === '3D' ? 'stylized_3d' : 'pixel_art');
   const requestedPlatforms = [
-    ...(/\\bandroid\\b|\\bmobile\\b|\\bphone\\b/i.test(p) ? ['android'] : []),
-    ...(/\\bios\\b|\\biphone\\b|\\bipad\\b/i.test(p) ? ['ios'] : []),
-    ...(/\\bweb\\b|\\bbrowser\\b|\\bpwa\\b/i.test(p) ? ['web'] : []),
-    ...(/\\bdesktop\\b|\\bwindows\\b|\\blinux\\b|\\bmacos\\b/i.test(p) ? ['desktop'] : []),
-    ...(/\\bconsole\\b|\\bplaystation\\b|\\bxbox\\b|\\bswitch\\b/i.test(p) ? ['console'] : []),
+    ...(/\bandroid\b|\bmobile\b|\bphone\b/i.test(p) ? ['android'] : []),
+    ...(/\bios\b|\biphone\b|\bipad\b/i.test(p) ? ['ios'] : []),
+    ...(/\bweb\b|\bbrowser\b|\bpwa\b/i.test(p) ? ['web'] : []),
+    ...(/\bdesktop\b|\bwindows\b|\blinux\b|\bmacos\b/i.test(p) ? ['desktop'] : []),
+    ...(/\bconsole\b|\bplaystation\b|\bxbox\b|\bswitch\b/i.test(p) ? ['console'] : []),
   ];
   const inferredPlatform: NonNullable<AdaptiveGameOptions['platform']> =
     requestedPlatforms.length > 1 ? 'cross_platform' : (requestedPlatforms[0] as NonNullable<AdaptiveGameOptions['platform']> | undefined) ?? 'android';
