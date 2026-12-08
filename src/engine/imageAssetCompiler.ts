@@ -372,11 +372,12 @@ export function sliceRgbaSpriteSheet(
   if (!Number.isSafeInteger(expectedBytes) || expectedBytes > MAX_DECODED_RGBA_BYTES || rgba.byteLength !== expectedBytes) {
     return { ok: false, error: 'RGBA_SOURCE_BUDGET_OR_LENGTH' };
   }
-  const columns = grid?.columns;
-  const rows = grid?.rows;
-  const frameWidth = grid?.frameWidth ?? Math.floor(width / columns);
-  const frameHeight = grid?.frameHeight ?? Math.floor(height / rows);
-  const frameCount = grid?.frameCount ?? columns * rows;
+  if (!grid || typeof grid !== 'object') return { ok: false, error: 'INVALID_RGBA_GRID_OR_OPTIONS' };
+  const columns = grid.columns;
+  const rows = grid.rows;
+  const frameWidth = grid.frameWidth ?? Math.floor(width / columns);
+  const frameHeight = grid.frameHeight ?? Math.floor(height / rows);
+  const frameCount = grid.frameCount ?? columns * rows;
   const maxOutputBytes = options.maxOutputBytes ?? DEFAULT_SPRITE_OUTPUT_BYTES;
   const alphaThreshold = options.alphaThreshold ?? 0;
   if (!Number.isSafeInteger(columns) || !Number.isSafeInteger(rows) || columns < 1 || rows < 1 ||
