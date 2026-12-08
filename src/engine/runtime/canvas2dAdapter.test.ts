@@ -4,7 +4,6 @@ import { renderCommandScene2D, type RenderCommandScene } from './canvas2dAdapter
 
 function createContext() {
   const calls: Array<{ kind: string; args: unknown[]; alpha: number; fillStyle: unknown }> = [];
-  const state = { alpha: 1, fillStyle: '' as unknown };
   const stack: Array<{ alpha: number; fillStyle: unknown }> = [];
   const ctx = {
     globalAlpha: 1,
@@ -23,7 +22,7 @@ function createContext() {
     beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
     fillText(...args: unknown[]) { calls.push({ kind: 'fillText', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
   } as unknown as CanvasRenderingContext2D;
-  return { ctx, calls, state };
+  return { ctx, calls };
 }
 
 test('2D command renderer draws sprite-sheet frame with opacity and flips', () => {
