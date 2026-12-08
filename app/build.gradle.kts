@@ -7,6 +7,7 @@ plugins {
 android {
     sourceSets {
         getByName("test").resources.srcDir("../portable-core/tests")
+        getByName("test").resources.srcDir("../contracts/canonical/v1/fixtures")
     }
 
     namespace = "com.example"
