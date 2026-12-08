@@ -5,24 +5,33 @@ import { renderCommandScene2D, type RenderCommandScene } from './canvas2dAdapter
 function createContext() {
   const calls: Array<{ kind: string; args: unknown[]; alpha: number; fillStyle: unknown }> = [];
   const stack: Array<{ alpha: number; fillStyle: unknown }> = [];
-  const ctx = {
+  type MockContext = {
+    globalAlpha: number; fillStyle: string; strokeStyle: string; lineWidth: number;
+    font: string; textAlign: string;
+    save(): void; restore(): void; fillRect(...args: number[]): void;
+    drawImage(...args: unknown[]): void; translate(...args: number[]): void;
+    rotate(...args: number[]): void; scale(...args: number[]): void;
+    beginPath(): void; moveTo(...args: number[]): void; lineTo(...args: number[]): void;
+    stroke(): void; fillText(...args: unknown[]): void;
+  };
+  const raw: MockContext = {
     globalAlpha: 1,
     fillStyle: '',
     strokeStyle: '',
     lineWidth: 1,
     font: '',
     textAlign: 'left',
-    save() { stack.push({ alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
-    restore() { const s = stack.pop(); if (s) { this.globalAlpha = s.alpha; this.fillStyle = s.fillStyle as string; } },
-    fillRect(...args: number[]) { calls.push({ kind: 'fillRect', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
-    drawImage(...args: unknown[]) { calls.push({ kind: 'drawImage', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
-    translate(...args: number[]) { calls.push({ kind: 'translate', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
-    rotate(...args: number[]) { calls.push({ kind: 'rotate', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
-    scale(...args: number[]) { calls.push({ kind: 'scale', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+    save() { stack.push({ alpha: raw.globalAlpha, fillStyle: raw.fillStyle }); },
+    restore() { const saved = stack.pop(); if (saved) { raw.globalAlpha = saved.alpha; raw.fillStyle = saved.fillStyle as string; } },
+    fillRect(...args: number[]) { calls.push({ kind: 'fillRect', args, alpha: raw.globalAlpha, fillStyle: raw.fillStyle }); },
+    drawImage(...args: unknown[]) { calls.push({ kind: 'drawImage', args, alpha: raw.globalAlpha, fillStyle: raw.fillStyle }); },
+    translate(...args: number[]) { calls.push({ kind: 'translate', args, alpha: raw.globalAlpha, fillStyle: raw.fillStyle }); },
+    rotate(...args: number[]) { calls.push({ kind: 'rotate', args, alpha: raw.globalAlpha, fillStyle: raw.fillStyle }); },
+    scale(...args: number[]) { calls.push({ kind: 'scale', args, alpha: raw.globalAlpha, fillStyle: raw.fillStyle }); },
     beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
-    fillText(...args: unknown[]) { calls.push({ kind: 'fillText', args, alpha: this.globalAlpha, fillStyle: this.fillStyle }); },
-  } as unknown as CanvasRenderingContext2D;
-  return { ctx, calls };
+    fillText(...args: unknown[]) { calls.push({ kind: 'fillText', args, alpha: raw.globalAlpha, fillStyle: raw.fillStyle }); },
+  };
+  return { ctx: raw as unknown as CanvasRenderingContext2D, calls };
 }
 
 test('2D command renderer draws sprite-sheet frame with opacity and flips', () => {
