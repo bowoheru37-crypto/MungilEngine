@@ -158,13 +158,23 @@ export function lowerTypedIrToWat(
 ): MungilWatLowerResult {
   const diagnostics: MungilDiagnostic[] = [];
   const hostAbiVersion = options.hostAbiVersion ?? MUNGIL_WASM_HOST_ABI_VERSION;
+  if (hostAbiVersion !== 0 && hostAbiVersion !== 1) {
+    diagnostics.push(diag('MGL071', 'error', 'Unsupported Mungil WASM host ABI version.'));
+    return { ok: false, watSource: '', diagnostics };
+  }
   const hostModule = hostAbiVersion === 1 ? MUNGIL_WASM_HOST_ABI_MODULE : 'env';
-  const allowed = new Set<MungilCapability>(options.allowedCapabilities ?? ALL_MUNGIL_CAPABILITIES);
-  for (const cap of program.capabilitiesUsed) {
-    if (!allowed.has(cap)) {
-      diagnostics.push(diag('MGL042', 'error', `Capability "${cap}" is denied by WAT compiler policy.`));
-      return { ok: false, watSource: '', diagnostics };
+
+  // Validate externally supplied IR before reading any of its nested fields.
+  // The verifier owns all structural checks and its call-graph walk is iterative.
+  const verified = verifyTypedIr(program, {
+    allowedCapabilities: options.allowedCapabilities,
+    requireMain: false,
+  });
+  if (!verified.valid) {
+    for (const err of verified.errors) {
+      diagnostics.push(diag(err.includes('Capability') ? 'MGL042' : 'MGL071', 'error', err));
     }
+    return { ok: false, watSource: '', diagnostics };
   }
 
   const fnMap = new Map<string, TypedIrFunction>();
@@ -178,17 +188,6 @@ export function lowerTypedIrToWat(
   }
   if (mainFn.params.length > 0) {
     diagnostics.push(diag('MGL046', 'error', '"fn main()" must take zero parameters for WAT target.'));
-    return { ok: false, watSource: '', diagnostics };
-  }
-
-  const verified = verifyTypedIr(program, {
-    allowedCapabilities: options.allowedCapabilities,
-    requireMain: true,
-  });
-  if (!verified.valid) {
-    for (const err of verified.errors) {
-      diagnostics.push(diag(err.includes('Capability') ? 'MGL042' : 'MGL071', 'error', err));
-    }
     return { ok: false, watSource: '', diagnostics };
   }
 
