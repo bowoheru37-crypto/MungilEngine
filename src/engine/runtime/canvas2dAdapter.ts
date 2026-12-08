@@ -7,12 +7,20 @@
 
 export type CommandSceneMode = '2D' | '2.5D' | 'Isometric' | 'Pseudo3D';
 
+export interface CommandSpriteAnimation {
+  frameCount: number;
+  frameDurationTicks: number;
+  startTick: number;
+  mode?: 'loop' | 'once' | 'pingpong';
+}
+
 export interface CommandSpriteSheet {
   frameWidth: number;
   frameHeight: number;
   columns: number;
   rows: number;
   frameIndex: number;
+  animation?: CommandSpriteAnimation;
 }
 
 export interface CommandSceneEntity {
@@ -49,6 +57,8 @@ export interface RenderCommandScene {
   cameraX?: number;
   cameraY?: number;
   zoom?: number;
+  /** Deterministic simulation tick; animation never depends on render-frame timing. */
+  simulationTick?: number;
   entities: readonly CommandSceneEntity[];
 }
 
@@ -81,7 +91,43 @@ function validPositive(value: number | undefined, fallback: number): number {
   return Number.isFinite(value) && (value as number) > 0 ? value as number : fallback;
 }
 
-function getSourceRect(entity: CommandSceneEntity): Readonly<{ x: number; y: number; width: number; height: number }> | null {
+export function resolveSpriteAnimationFrame(
+  sheet: CommandSpriteSheet,
+  simulationTick: number
+): number {
+  const animation = sheet.animation;
+  const totalFrames = sheet.columns * sheet.rows;
+  if (!animation) return sheet.frameIndex;
+  if (!Number.isSafeInteger(totalFrames) || totalFrames < 1 ||
+      !Number.isSafeInteger(animation.frameCount) || animation.frameCount < 1 ||
+      !Number.isSafeInteger(animation.frameDurationTicks) || animation.frameDurationTicks < 1 ||
+      !Number.isSafeInteger(animation.startTick) || !Number.isSafeInteger(simulationTick) ||
+      !Number.isSafeInteger(sheet.frameIndex) || sheet.frameIndex < 0 ||
+      sheet.frameIndex >= totalFrames || animation.frameCount > totalFrames - sheet.frameIndex) {
+    return sheet.frameIndex;
+  }
+  const elapsedTicks = Math.max(0, simulationTick - animation.startTick);
+  const step = Math.floor(elapsedTicks / animation.frameDurationTicks);
+  const mode = animation.mode ?? 'loop';
+  let offset: number;
+  if (mode === 'once') {
+    offset = Math.min(step, animation.frameCount - 1);
+  } else if (mode === 'pingpong') {
+    if (animation.frameCount === 1) offset = 0;
+    else {
+      const period = animation.frameCount * 2 - 2;
+      const phase = step % period;
+      offset = phase < animation.frameCount ? phase : period - phase;
+    }
+  } else if (mode === 'loop') {
+    offset = step % animation.frameCount;
+  } else {
+    return sheet.frameIndex;
+  }
+  return sheet.frameIndex + offset;
+}
+
+function getSourceRect(entity: CommandSceneEntity, simulationTick: number): Readonly<{ x: number; y: number; width: number; height: number }> | null {
   if (entity.sourceRect) {
     const r = entity.sourceRect;
     return Number.isFinite(r.x) && Number.isFinite(r.y) &&
@@ -93,9 +139,10 @@ function getSourceRect(entity: CommandSceneEntity): Readonly<{ x: number; y: num
   if (![sheet.frameWidth, sheet.frameHeight, sheet.columns, sheet.rows, sheet.frameIndex].every(Number.isSafeInteger) ||
       sheet.frameWidth < 1 || sheet.frameHeight < 1 || sheet.columns < 1 || sheet.rows < 1 ||
       sheet.frameIndex < 0 || sheet.frameIndex >= sheet.columns * sheet.rows) return null;
+  const frameIndex = resolveSpriteAnimationFrame(sheet, simulationTick);
   return {
-    x: (sheet.frameIndex % sheet.columns) * sheet.frameWidth,
-    y: Math.floor(sheet.frameIndex / sheet.columns) * sheet.frameHeight,
+    x: (frameIndex % sheet.columns) * sheet.frameWidth,
+    y: Math.floor(frameIndex / sheet.columns) * sheet.frameHeight,
     width: sheet.frameWidth,
     height: sheet.frameHeight,
   };
@@ -108,6 +155,8 @@ export function renderCommandScene2D(
   const w = Math.max(1, Number.isFinite(scene.width) ? scene.width : 1);
   const h = Math.max(1, Number.isFinite(scene.height) ? scene.height : 1);
   const zoom = validPositive(scene.zoom, 1);
+  const simulationTick = Number.isSafeInteger(scene.simulationTick) && (scene.simulationTick as number) >= 0
+    ? scene.simulationTick as number : 0;
   const camX = Number.isFinite(scene.cameraX) ? scene.cameraX as number : 0;
   const camY = Number.isFinite(scene.cameraY) ? scene.cameraY as number : 0;
   let drawCalls = 0;
@@ -149,14 +198,16 @@ export function renderCommandScene2D(
     const worldX = ent.x - camX * px;
     const worldY = ent.y - camY * py;
     if (scene.mode === 'Isometric') {
-      const iso = projectIsoPoint(worldX, worldY, z * zoom, w * 0.5, h * 0.22);
+      const iso = projectIsoPoint(worldX * zoom, worldY * zoom, z * zoom, w * 0.5, h * 0.22);
       return { ent, order, sx: iso.x, sy: iso.y, ew, eh, depth: iso.depthKey + (ent.layer ?? 0) * 1e6 };
     }
     if (scene.mode === 'Pseudo3D') {
-      const depth = Math.max(20, 260 + (worldY - h * 0.5) * 0.5);
+      const zoomedX = worldX * zoom;
+      const zoomedY = worldY * zoom;
+      const depth = Math.max(20, 260 + (zoomedY - h * 0.5) * 0.5);
       const persp = 200 / depth;
-      const sx = w * 0.5 + (worldX - w * 0.5) * persp;
-      const sy = h * 0.42 + (worldY - h * 0.42) * persp - z * persp;
+      const sx = w * 0.5 + (zoomedX - w * 0.5) * persp;
+      const sy = h * 0.42 + (zoomedY - h * 0.42) * persp - z * zoom * persp;
       return { ent, order, sx, sy, ew: ew * persp, eh: eh * persp, depth: -depth + (ent.layer ?? 0) * 1e6 };
     }
     const sx = worldX * zoom;
@@ -187,7 +238,7 @@ export function renderCommandScene2D(
     ctx.globalAlpha = Number.isFinite(item.ent.opacity)
       ? Math.max(0, Math.min(1, item.ent.opacity as number)) : 1;
 
-    const rect = getSourceRect(item.ent);
+    const rect = getSourceRect(item.ent, simulationTick);
     if (item.ent.image && rect) {
       ctx.drawImage(item.ent.image, rect.x, rect.y, rect.width, rect.height, -item.ew * 0.5, -item.eh * 0.5, item.ew, item.eh);
       drawCalls += 1;
