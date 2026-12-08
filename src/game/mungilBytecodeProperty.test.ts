@@ -69,7 +69,7 @@ test('seeded MBIN2-compatible Mungil expressions preserve semantics through opti
     assert.equal(optimizedVm.trap, 'OK', `optimized VM trap sample ${sample}`);
     // IR and bytecode VM include different register annotations in diagnostics.
     // Normalize only that presentation detail; emitted values must remain identical.
-    const normalizeOutput = (log: string[]) => log.map((entry) => entry.replace(/^EMIT R\\d+=/, 'EMIT='));
+    const normalizeOutput = (log: string[]) => log.map((entry) => entry.replace(/^EMIT R\d+=/, 'EMIT='));
     assert.deepEqual(normalizeOutput(optimizedReference.log), normalizeOutput(reference.log), `optimizer parity sample ${sample}`);
     assert.deepEqual(normalizeOutput(plainVm.log), normalizeOutput(reference.log), `plain MBIN2 VM parity sample ${sample}`);
     assert.deepEqual(normalizeOutput(optimizedVm.log), normalizeOutput(reference.log), `optimized MBIN2 VM parity sample ${sample}`);
