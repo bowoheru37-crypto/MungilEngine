@@ -28,6 +28,20 @@ The legacy 16-bit path is retained as a separately versioned compatibility forma
 
 ### Typed .mg status and future work
 
+#### Deterministic arithmetic and evaluation contract — `mungil-semantics-v1`
+
+This contract freezes the behavior already shared by the source compiler and execution targets:
+
+- `i32` values use signed two's-complement 32-bit wraparound for addition, subtraction, multiplication, unary negation and left shifts. Bitwise shift counts use the low five bits.
+- Signed division truncates toward zero; remainder follows the dividend's sign. Division or remainder by zero traps (`TRAP_DIV_ZERO`). The `INT_MIN / -1` edge wraps to `INT_MIN`, and `INT_MIN % -1` is zero.
+- Positive decimal Q8.8 literals round to the nearest raw 1/256 unit, with exact half-way cases rounding up; unary negation is applied after literal conversion, giving ties away from zero for negative literals. Parsing uses decimal integer arithmetic over a nine-digit fractional prefix rather than binary floating-point.
+- Q8.8 `*q` computes the signed 32-bit product followed by an arithmetic right shift of eight bits. It is not nearest rounding; negative fractional products therefore round toward negative infinity. `from_q8` uses the same signed arithmetic-shift interpretation.
+- Expression operands, function arguments and statements evaluate left to right. Boolean `&&` and `||` are eager (not short-circuiting); both operands are evaluated in source order.
+- No ambient random source is provided by this semantics version. Deterministic random behavior requires a future explicit, seed-locked capability.
+
+Any change to these rules requires a new semantics version and matching Typed IR, MBIN2 and WASM golden tests. Legacy 16-bit and MBIN2 v2 wire contracts remain unchanged.
+
+
 Implemented foundations (`MUNGIL_LANG_VERSION = '0.2.0'` in `src/engine/mungilLang.ts`) include:
 - **Frontend & Lexer/Parser**: source bound 65,536 characters, token bound 4,096, AST depth 32, AST node bound 2,048; parser outputs are deeply runtime-frozen with readonly TypeScript node/array/span contracts; line (`//`, `#`) and multi-line (`/* ... */`, `MGL006`) comments; top-level `enum` declarations with qualified `Enum.Member` constant access (`MGL019`/`MGL020`/`MGL030`) and range operators (`..`, `..=`); decimal, hex (`0x..`), binary (`0b..`), numeric underscore separators (`1_000`), and Q8.8 fixed-point literals (`1.5q`, `-0.25q`); unary (`-`, `!`, `~`), full arithmetic/bitwise/shift/comparison/logical operators (`+`, `-`, `*`, `*q`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, comparisons, `&&`, `||`), compound assignments (`+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`), and counted `for ..` / `..=` loops (with `stepLabel` `continue` and constant-bound MBIN2 countdown lowering) alongside `while`/`loop`/`break`/`continue` (`MGL037` outside loop) plus compile-time zero-divisor rejection (`MGL036`) and non-`_` unused local variable warnings (`MGLW002`).
 - **Intrinsics & Capability Sandbox**: `sinq`, `cosq`, `mulq`, `lerpq`, `min`, `max`, `clamp`, `abs`, `sign` (lowered identically across Typed IR, WASM, and 32-bit MBIN2 via arithmetic `MULQ` shifts), `to_q8`, `from_q8`, plus capability-gated `emit`, `spawn3d`, `roty`, and `mem_load`/`mem_store` (constant 0..63 slots for both MBIN2/WAT; dynamic `i32` slots checked at runtime on Typed IR/WAT with `TRAP_MEM_OOB`).

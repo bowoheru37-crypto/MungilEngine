@@ -20,6 +20,7 @@ import {
   lowerTypedIrToAssembly,
   lowerTypedIrToWat,
   MAX_MUNGIL_SOURCE_CHARS,
+  MUNGIL_SEMANTICS_V1,
   MUNGIL_PRESET_PROGRAMS,
   optimizeTypedIr,
   parseMungilSource,
@@ -1087,4 +1088,96 @@ test('compiler and Typed IR verifier enforce bounded call depth without recursiv
   const verification = verifyTypedIr(forged);
   assert.equal(verification.valid, false);
   assert.ok(verification.errors.some((error) => error.includes('depth')));
+});
+
+
+test('Mungil semantics v1 fixes decimal Q8 rounding exactly without floating-point conversion', () => {
+  assert.equal(MUNGIL_SEMANTICS_V1.id, 'mungil-semantics-v1');
+  assert.equal(MUNGIL_SEMANTICS_V1.q8LiteralRounding, 'nearest-ties-away-from-zero');
+  const rounded = lexMungilSource([
+    '0.001953124999999999999q',
+    '0.001953125q',
+    '0.005859375q',
+    '8388607.99609375q',
+  ].join(' '));
+  assert.deepEqual(rounded.diagnostics, []);
+  assert.deepEqual(rounded.tokens.filter((token) => token.kind === 'q8lit').map((token) => token.numericValue), [0, 1, 2, 2_147_483_647]);
+  const overflow = lexMungilSource('8388607.998046875q');
+  assert.equal(overflow.diagnostics[0]?.code, 'MGL005');
+  assert.equal(overflow.tokens.filter((token) => token.kind === 'q8lit').length, 0);
+});
+
+test('Mungil integer wrap, signed divide, Q8 floor-shift and evaluation order match IR, MBIN2 and WASM', async () => {
+  const arithmeticSource = `
+    module mungil.semantics_arithmetic
+    capability mem
+    const WRAPPED: i32 = 2147483647 + 1
+    fn main() -> void {
+      let minimum: i32 = WRAPPED
+      let quotient: i32 = minimum / -1
+      let remainder: i32 = minimum % -1
+      let negative_unit: q8 = -0.00390625q
+      let half: q8 = 0.5q
+      let fixed_product: q8 = negative_unit *q half
+      mem_store(0, quotient)
+      mem_store(1, remainder)
+      mem_store(2, fixed_product)
+    }
+  `;
+  const run = compileAndRunMungilSource(arithmeticSource, { optimize: true, maxSteps: 512 });
+  assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+  assert.ok(run.vm && run.irOracle && run.compile.ir);
+  assert.equal(run.vm.trap, 'OK');
+  const expectedMemory = [{ slot: 0, value: -2_147_483_648 }, { slot: 2, value: -1 }];
+  assert.deepEqual(run.vm.memoryNonZero, expectedMemory);
+  assert.deepEqual(run.irOracle.memoryNonZero, expectedMemory);
+
+  const { default: wabtFactory } = await import('wabt');
+  const { compileMungilToWat, executeMungilWasmBytes } = await import('../engine/mungilLang');
+  const wabt = await wabtFactory();
+  const wat = compileMungilToWat(arithmeticSource, { optimize: true });
+  assert.equal(wat.ok, true, formatMungilDiagnostics(wat.diagnostics));
+  const parsed = wabt.parseWat('mungil-semantics-v1.wat', wat.watSource);
+  try {
+    parsed.resolveNames();
+    parsed.validate();
+    const binary = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+    const bytes = new Uint8Array(binary.buffer.byteLength);
+    bytes.set(binary.buffer);
+    const wasm = await executeMungilWasmBytes(bytes, { maxSteps: 512 });
+    assert.equal(wasm.trap, 'OK');
+    assert.deepEqual(wasm.memoryNonZero, expectedMemory);
+    assert.deepEqual(wasm.memoryNonZero, run.irOracle.memoryNonZero);
+  } finally { parsed.destroy(); }
+});
+
+test('Mungil binary logical operators and user-function arguments evaluate eagerly from left to right', () => {
+  const fixtures = [
+    { name: 'eager-and', first: false, second: true, operator: '&&' },
+    { name: 'eager-or', first: true, second: false, operator: '||' },
+  ] as const;
+  for (const fixture of fixtures) {
+    const source = `
+      module mungil.${fixture.name.replace('-', '_')}
+      capability roty
+      fn first() -> bool { roty(1); return ${fixture.first} }
+      fn second() -> bool { roty(2); return ${fixture.second} }
+      fn main() -> void { let _result: bool = first() ${fixture.operator} second() }
+    `;
+    const compiled = compileMungilSource(source);
+    assert.equal(compiled.ok, true, formatMungilDiagnostics(compiled.diagnostics));
+    assert.ok(compiled.ir);
+    assert.equal(evaluateTypedIr(compiled.ir).yawDeg, 11, fixture.name);
+  }
+  const argumentOrder = compileMungilSource(`
+    module mungil.argument_order
+    capability roty
+    fn left() -> i32 { roty(1); return 10 }
+    fn right() -> i32 { roty(2); return 20 }
+    fn pair(a: i32, b: i32) -> i32 { return a + b }
+    fn main() -> void { let _result: i32 = pair(left(), right()) }
+  `);
+  assert.equal(argumentOrder.ok, true, formatMungilDiagnostics(argumentOrder.diagnostics));
+  assert.ok(argumentOrder.ir);
+  assert.equal(evaluateTypedIr(argumentOrder.ir).yawDeg, 11);
 });

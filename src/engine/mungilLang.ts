@@ -28,6 +28,19 @@ import {
 } from './bytecode.ts';
 
 export const MUNGIL_LANG_VERSION = '0.2.0' as const;
+
+/**
+ * Stable arithmetic and evaluation contract for the existing Mungil Typed IR.
+ * Changing any field requires a new semantics version and cross-target fixtures.
+ */
+export const MUNGIL_SEMANTICS_V1 = Object.freeze({
+  id: 'mungil-semantics-v1',
+  i32Overflow: 'two-complement-wrap',
+  signedDivision: 'truncate-toward-zero; INT_MIN / -1 wraps to INT_MIN',
+  q8LiteralRounding: 'nearest-ties-away-from-zero',
+  q8Multiply: 'signed-product-arithmetic-shift-right-8',
+  evaluationOrder: 'left-to-right; logical operators are eager',
+} as const);
 export const MAX_MUNGIL_SOURCE_CHARS = 65_536;
 export const MAX_MUNGIL_TOKENS = 4_096;
 export const MAX_MUNGIL_AST_DEPTH = 32;
@@ -332,6 +345,23 @@ function hasValidNumericSeparators(raw: string, isDigitChar: (ch: string) => boo
   return true;
 }
 
+/**
+ * Convert a non-negative decimal Q8.8 literal without binary floating-point.
+ * Every half-step of 1/256 is an exact decimal with at most 9 fractional
+ * digits because 512 divides 1,000,000,000. Thus the first nine decimal
+ * digits are sufficient for nearest/ties-up rounding.
+ */
+function parsePositiveQ8Decimal(wholeDigits: string, fractionalDigits: string): number | null {
+  const whole = Number(wholeDigits);
+  if (!Number.isSafeInteger(whole) || whole < 0) return null;
+  const fractionPrefix = fractionalDigits.slice(0, 9).padEnd(9, '0');
+  const fractionNumerator = fractionPrefix.length > 0 ? Number(fractionPrefix) : 0;
+  if (!Number.isSafeInteger(fractionNumerator) || fractionNumerator < 0 || fractionNumerator >= 1_000_000_000) return null;
+  const roundedFraction = Math.floor((fractionNumerator * 256 + 500_000_000) / 1_000_000_000);
+  const raw = whole * 256 + roundedFraction;
+  return Number.isSafeInteger(raw) && raw >= 0 && raw <= 0x7fffffff ? raw : null;
+}
+
 const THREE_CHAR_OPS = new Set(['<<=', '>>=', '..=']);
 const TWO_CHAR_OPS = new Set([
   '->', '==', '!=', '<=', '>=', '&&', '||', '*q', '..',
@@ -535,25 +565,23 @@ export function lexMungilSource(source: string): {
           diagnostics.push(diag('MGL003', 'error', 'Malformed numeric literal (only decimal integers or q8 literals like 1.5q are supported).', span));
           break;
         }
-        const rawFloat = Number(`${cleanInt}.${fracStr}`);
-        const q8Val = Math.round(rawFloat * 256);
-        if (!Number.isFinite(rawFloat) || q8Val < -0x80000000 || q8Val > 0x7fffffff) {
+        const q8Val = parsePositiveQ8Decimal(cleanInt, fracStr);
+        if (q8Val === null) {
           diagnostics.push(diag('MGL005', 'error', `Q8 literal "${source.slice(i, fracEnd + 1)}" exceeds signed 32-bit range.`, span));
           break;
         }
-        if (!pushTok('q8lit', source.slice(i, fracEnd + 1), span, q8Val | 0)) break;
+        if (!pushTok('q8lit', source.slice(i, fracEnd + 1), span, q8Val)) break;
         col += fracEnd + 1 - i;
         i = fracEnd + 1;
         continue;
       }
       if (source[end] === 'q' && !(end + 1 < source.length && isIdentCont(source[end + 1]!))) {
-        const parsed = Number(cleanInt);
-        const q8Val = parsed * 256;
-        if (!Number.isSafeInteger(parsed) || q8Val > 0x7fffffff) {
+        const q8Val = parsePositiveQ8Decimal(cleanInt, '');
+        if (q8Val === null) {
           diagnostics.push(diag('MGL005', 'error', `Q8 literal "${cleanInt}q" exceeds signed 32-bit range.`, span));
           break;
         }
-        if (!pushTok('q8lit', source.slice(i, end + 1), span, q8Val | 0)) break;
+        if (!pushTok('q8lit', source.slice(i, end + 1), span, q8Val)) break;
         col += end + 1 - i;
         i = end + 1;
         continue;
