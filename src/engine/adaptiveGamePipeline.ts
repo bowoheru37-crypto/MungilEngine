@@ -1,4 +1,4 @@
-import { analyzeConceptPrompt, type ConceptAnalysis } from './conceptIntelligence.ts';
+import { analyzeConceptPrompt, MAX_CONCEPT_PROMPT_LENGTH, type ConceptAnalysis } from './conceptIntelligence.ts';
 import type { CameraPerspective } from './types.ts';
 import { searchAssetReferences, synthesizeAndApplyReferenceAsset, type AssetReferenceItem } from './assetReferences.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
@@ -151,11 +151,12 @@ function buildAssetRequests(prompt: string, dimension: GameDimension, mode: Game
 }
 
 export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameOptions = {}): AdaptiveGamePlan {
-  const prompt = typeof rawPrompt === 'string' ? rawPrompt : '';
+  const prompt = (typeof rawPrompt === 'string' ? rawPrompt : '').slice(0, 16_384);
   const analysis = analyzeConceptPrompt(prompt);
-  const dimension = chooseDimension(prompt, analysis, options);
-  const mode = chooseMode(prompt, analysis);
-  const p = prompt.toLowerCase();
+  const decisionPrompt = analysis.normalizedPrompt;
+  const dimension = chooseDimension(decisionPrompt, analysis, options);
+  const mode = chooseMode(decisionPrompt, analysis);
+  const p = decisionPrompt.toLowerCase();
   const camera: CameraPerspective = options.preferredCamera || (
     /first.?person|fps/.test(p) ? 'first_person' :
     /third.?person|over.?shoulder/.test(p) ? 'third_person' :
@@ -176,7 +177,7 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
   const inferredPlatform: NonNullable<AdaptiveGameOptions['platform']> =
     requestedPlatforms.length > 1 ? 'cross_platform' : (requestedPlatforms[0] as NonNullable<AdaptiveGameOptions['platform']> | undefined) ?? 'android';
   const platform = options.platform ?? inferredPlatform;
-  const assets = buildAssetRequests(prompt, dimension.dimension, mode.mode, artStyle);
+  const assets = buildAssetRequests(decisionPrompt, dimension.dimension, mode.mode, artStyle);
   const conflicts = [...analysis.conflicts];
   const assumptions: string[] = [];
   if (mode.mode === 'unknown') assumptions.push('Gameplay mode is unresolved; keep this decision editable before scene generation.');
@@ -216,7 +217,7 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
       parallaxLayers: dimension.dimension === '2D' || dimension.dimension === '2.5D' ? 3 : 0,
       streamingPolicy: ['Bound download size, decompressed size, dimensions, duration, vertex count and memory', 'Verify checksums and content signatures', 'Cache by content hash; evict by explicit LRU budget', 'Never execute imported scripts or shaders from downloaded assets'],
     },
-    assumptions, unresolvedConflicts: conflicts,
+    assumptions: analysis.sourceTruncated ? [...assumptions, 'Prompt exceeded the local analyzer limit; decisions use the first 4,000 Unicode code points while the bounded source prompt is retained.'] : assumptions, unresolvedConflicts: conflicts,
     provenance: { analyzer: 'conceptIntelligence', promptChecksum: analysis.checksum, deterministic: true },
   };
 }
@@ -224,7 +225,8 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
 export function validateAdaptiveGamePlan(plan: AdaptiveGamePlan): string[] {
   const errors: string[] = [];
   if (!plan || plan.schemaVersion !== '1.0') return ['Unsupported adaptive plan schema'];
-  if (typeof plan.sourcePrompt !== 'string' || plan.sourcePrompt !== plan.analysis.sourcePrompt) errors.push('Prompt provenance mismatch');
+  const expectedAnalyzerSource = Array.from(plan.sourcePrompt).slice(0, MAX_CONCEPT_PROMPT_LENGTH).join('');
+  if (typeof plan.sourcePrompt !== 'string' || expectedAnalyzerSource !== plan.analysis.sourcePrompt) errors.push('Prompt provenance mismatch');
   if (!plan.provenance.deterministic || plan.provenance.promptChecksum !== plan.analysis.checksum) errors.push('Deterministic provenance mismatch');
   if (!plan.decisions.targetFps || plan.decisions.targetFps < 15 || plan.decisions.targetFps > 120) errors.push('Target FPS out of bounds');
   if (plan.assets.length < 5) errors.push('Asset plan is incomplete');
