@@ -1,6 +1,7 @@
 import { getStyleSpec } from './artStyles';
 import { assetManager } from './assetManager';
-import { createAdaptiveGamePlan, type AdaptiveGamePlan } from './adaptiveGamePipeline';
+import { createAdaptiveGamePlan, validateAdaptiveGamePlan, type AdaptiveGamePlan } from './adaptiveGamePipeline';
+import { compileGameProductionRequest } from './gameProductionCompiler.ts';
 import { computeChecksum, MungilEngineApi } from './bytecode';
 import { MAX_DRAW_CALLS_ECO, MAX_HEAP_MB_HARD_CAP } from './engineCore';
 import { generateCompleteGameBlueprint, generateStateMachineSpec } from './generators';
@@ -109,6 +110,7 @@ export function runMultiAgentGamePipeline(input: {
   context?: Partial<import('./types').GenerationContext>;
   adaptiveGamePlan?: AdaptiveGamePlan;
   variationSalt?: number;
+  promptDirector?: import('./promptDirector.ts').PromptDirectorPackage;
 }): MultiAgentRunResult {
   const cleanPrompt = input.prompt.trim() || 'Cyber Isometric Guardian Quest with AI Co-Op';
   const localRoute = routeWithLocalKnowledgeAi(cleanPrompt);
@@ -154,11 +156,30 @@ export function runMultiAgentGamePipeline(input: {
   });
 
   // 1. Creative Director (Layers 2 & 7)
+  let suppliedPlanErrors: string[] = [];
+  if (input.adaptiveGamePlan) {
+    try {
+      suppliedPlanErrors = validateAdaptiveGamePlan(input.adaptiveGamePlan);
+    } catch {
+      suppliedPlanErrors = ['Malformed adaptive plan'];
+    }
+  }
+  if (input.adaptiveGamePlan && suppliedPlanErrors.length > 0) {
+    throw new TypeError('INVALID_ADAPTIVE_GAME_PLAN:' + suppliedPlanErrors.join('; '));
+  }
   const adaptiveGamePlan = input.adaptiveGamePlan ?? createAdaptiveGamePlan(cleanPrompt, {
     preferredDimension: input.context?.DimensionMode,
     preferredCamera: input.context?.CameraPerspective,
     preferredArtStyle: input.context?.ArtStyle,
     scope: 'vertical_slice',
+  });
+  const productionCompile = compileGameProductionRequest({
+    prompt: cleanPrompt,
+    seed: input.seed,
+    variationSalt: input.variationSalt,
+    platform: adaptiveGamePlan.decisions.platform,
+    adaptiveGamePlan,
+    promptDirector: input.promptDirector,
   });
   const performanceTier = adaptiveGamePlan.decisions.platform === 'android' || adaptiveGamePlan.decisions.platform === 'ios'
     ? 'low'
@@ -189,6 +210,7 @@ export function runMultiAgentGamePipeline(input: {
         }
       : blueprint.generationContext,
     adaptiveGamePlan,
+    productionCompile,
   };
   const gddAdjustments: string[] = [];
   if (blueprint.levelQuests.length < 3) {
@@ -330,6 +352,7 @@ export function runMultiAgentGamePipeline(input: {
     feedbackLoops,
     gameSpecV2: blueprint.gameSpecV2,
     fusedEngines: blueprint.fusedEngines,
+    productionCompile,
   };
 }
 
