@@ -1,4 +1,5 @@
 import { analyzeConceptPrompt, type ConceptAnalysis } from './conceptIntelligence.ts';
+import type { CameraPerspective } from './types.ts';
 
 export type GameDimension = '2D' | '2.5D' | '3D';
 export type GameplayMode =
@@ -13,7 +14,7 @@ export type AssetRole = 'player' | 'npc' | 'enemy' | 'companion' | 'boss' | 'pro
 export interface AdaptiveGameOptions {
   platform?: 'android' | 'web' | 'desktop' | 'cross_platform';
   preferredDimension?: GameDimension;
-  preferredCamera?: string;
+  preferredCamera?: CameraPerspective;
   preferredArtStyle?: string;
   targetFps?: number;
   offlineRequired?: boolean;
@@ -44,7 +45,7 @@ export interface AdaptiveGamePlan {
     dimensionReason: string;
     gameplayMode: GameplayMode;
     gameplayReason: string;
-    camera: { preset: string; projection: Projection; follow: string; framing: string };
+    camera: { preset: CameraPerspective; projection: Projection; follow: string; framing: string };
     art: { style: string; rendering: string; spritePipeline: string; modelPipeline: string };
     audiovisual: { musicStrategy: string; sfxStrategy: string; voiceStrategy: string; animationStrategy: string; vfxStrategy: string };
     platform: string;
@@ -153,7 +154,7 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
   const dimension = chooseDimension(prompt, analysis, options);
   const mode = chooseMode(prompt, analysis);
   const p = prompt.toLowerCase();
-  const camera = options.preferredCamera || (
+  const camera: CameraPerspective = options.preferredCamera || (
     /first.?person|fps/.test(p) ? 'first_person' :
     /third.?person|over.?shoulder/.test(p) ? 'third_person' :
     /isometric/.test(p) ? 'isometric' :
