@@ -6,7 +6,7 @@
  * - 3-Chapter pentatonic chiptune sequencer + custom OGG/WebM asset playback + visibility lifecycle
  */
 
-import type { ArtStyleId } from './types';
+import type { ArtStyleId } from './types.ts';
 
 export const MAX_AUDIO_VOICES = 16;
 export const MAX_CUSTOM_AUDIO_BYTES = 16 * 1024 * 1024;
