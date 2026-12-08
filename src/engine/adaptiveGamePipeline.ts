@@ -14,7 +14,7 @@ export type AssetKind = 'sprite' | 'tileset' | 'background' | 'vector' | 'textur
 export type AssetRole = 'player' | 'npc' | 'enemy' | 'companion' | 'boss' | 'prop' | 'environment' | 'hud' | 'icon' | 'vfx' | 'music' | 'sfx' | 'voice' | 'animation';
 
 export interface AdaptiveGameOptions {
-  platform?: 'android' | 'web' | 'desktop' | 'cross_platform';
+  platform?: 'android' | 'ios' | 'web' | 'desktop' | 'console' | 'cross_platform';
   preferredDimension?: GameDimension;
   preferredCamera?: CameraPerspective;
   preferredArtStyle?: string;
@@ -50,7 +50,7 @@ export interface AdaptiveGamePlan {
     camera: { preset: CameraPerspective; projection: Projection; follow: string; framing: string };
     art: { style: string; rendering: string; spritePipeline: string; modelPipeline: string };
     audiovisual: { musicStrategy: string; sfxStrategy: string; voiceStrategy: string; animationStrategy: string; vfxStrategy: string };
-    platform: string;
+    platform: NonNullable<AdaptiveGameOptions['platform']>;
     targetFps: number;
     offlineRequired: boolean;
     scope: string;
@@ -166,6 +166,16 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
   );
   const projection: Projection = camera === 'isometric' ? 'isometric' : camera === 'first_person' || camera === 'third_person' ? 'perspective' : camera === 'side_scrolling' || camera === 'top_down' ? 'orthographic' : 'oblique';
   const artStyle = options.preferredArtStyle || analysis.signals.visualStyle[0]?.id || (dimension.dimension === '3D' ? 'stylized_3d' : 'pixel_art');
+  const requestedPlatforms = [
+    ...(/\\bandroid\\b|\\bmobile\\b|\\bphone\\b/i.test(p) ? ['android'] : []),
+    ...(/\\bios\\b|\\biphone\\b|\\bipad\\b/i.test(p) ? ['ios'] : []),
+    ...(/\\bweb\\b|\\bbrowser\\b|\\bpwa\\b/i.test(p) ? ['web'] : []),
+    ...(/\\bdesktop\\b|\\bwindows\\b|\\blinux\\b|\\bmacos\\b/i.test(p) ? ['desktop'] : []),
+    ...(/\\bconsole\\b|\\bplaystation\\b|\\bxbox\\b|\\bswitch\\b/i.test(p) ? ['console'] : []),
+  ];
+  const inferredPlatform: NonNullable<AdaptiveGameOptions['platform']> =
+    requestedPlatforms.length > 1 ? 'cross_platform' : (requestedPlatforms[0] as NonNullable<AdaptiveGameOptions['platform']> | undefined) ?? 'android';
+  const platform = options.platform ?? inferredPlatform;
   const assets = buildAssetRequests(prompt, dimension.dimension, mode.mode, artStyle);
   const conflicts = [...analysis.conflicts];
   const assumptions: string[] = [];
@@ -188,8 +198,8 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
       camera: { preset: camera, projection, follow: camera === 'first_person' ? 'camera_pitch_yaw_player_body_split' : 'damped_target_follow', framing: camera === 'side_scrolling' ? 'horizontal_playfield_with_forward_look_ahead' : 'keep_player_and_interaction_space_visible' },
       art: { style: artStyle, rendering: dimension.dimension === '3D' ? 'mesh_material_lighting_lod' : dimension.dimension === '2.5D' ? 'layered_2d_with_depth_and_parallax' : 'sprite_tile_vector_compositing', spritePipeline: 'source_asset -> inspect -> trim -> pivot -> atlas -> mip/scale variants -> runtime import', modelPipeline: 'source_asset -> sandboxed preflight -> normalize axes/scale -> rig/material validation -> LOD/collision -> runtime import' },
       audiovisual: { musicStrategy: 'state-driven adaptive loops with explicit loop points and crossfade', sfxStrategy: 'event-to-cue mapping with priority, concurrency and cooldown', voiceStrategy: 'optional localized dialogue; subtitle-first fallback', animationStrategy: 'state-machine clips with root-motion opt-in and deterministic fallback', vfxStrategy: 'event-driven bounded effects with overdraw and lifetime budgets' },
-      platform: options.platform || 'android', targetFps: Math.max(15, Math.min(120, Math.round(options.targetFps || analysis.constraints.targetFps || 30))),
-      offlineRequired: options.offlineRequired ?? analysis.constraints.offlineRequired ?? true, scope: options.scope || 'vertical_slice',
+      platform, targetFps: Math.max(15, Math.min(240, Math.round(options.targetFps ?? analysis.constraints.targetFps ?? (platform === 'android' || platform === 'ios' ? 30 : 60)))),
+      offlineRequired: options.offlineRequired ?? analysis.constraints.offlineRequired ?? (platform === 'android' || platform === 'ios'), scope: options.scope || 'vertical_slice',
     },
     gameplay: {
       playerVerbs: verbs.length ? verbs : ['move or navigate', 'interact with the world', 'make a meaningful choice'],
