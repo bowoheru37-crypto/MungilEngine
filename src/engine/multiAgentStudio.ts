@@ -198,6 +198,7 @@ export function runMultiAgentGamePipeline(input: {
     platform: adaptiveGamePlan.decisions.platform,
     adaptiveGamePlan,
   });
+  blueprint = { ...blueprint, productionCompile };
   const gddAdjustments: string[] = [];
   if (blueprint.levelQuests.length < 3) {
     gddAdjustments.push('Expanded quests to 3 chapters');
