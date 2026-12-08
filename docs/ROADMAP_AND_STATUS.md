@@ -375,3 +375,38 @@ This section supersedes earlier PR/issue inventories and point-in-time implement
 - **Verified in Web Node container**: `npm run lint` (0 errors), `npm test` (458 total: 457 passed, 0 failed, 1 skipped optional live `LM_STUDIO` check), `npm run build` (`vite build` 1770 modules), and `npm run validate:cloudrun` (`LOCAL_CLOUD_RUN_PRODUCTION_RUNTIME` readiness, security, 45/45 load, `mungilImagePipeline`, and `configRegression` passed).
 - **NEEDS VERIFICATION / BLOCKED**: Android Gradle/GLES3 JVM & APK suites, native C99 sanitizers, live Upstash Redis two-instance atomic quota verification, live Gemini/LM Studio endpoints, physical Itel A70 benchmarks, `#106` branch protection, `#110` hosted user/session auth, `#164` Base44 authorization, and `#183` upstream Zod advisory remediation remain open. Release disposition remains **HOLD**.
 
+
+
+## Late audit — 8 December 2026, 22:45 WIB (authoritative current snapshot)
+
+### Current main / Vercel
+- Main baseline: `35389fdb8533185dde87547a4b542293bf9fcb5e`.
+- The `mungil-engine` production deployment for that main commit is READY. A Preview built from exact PR #229 head `c7b1a6a1bd7cdf562a9bf60a65fb90be28d49fd3` is also READY at https://mungil-engine-lvdtui9vt-saung4.vercel.app.
+- The exact-head Preview build completed but emitted `TS2688: Cannot find type definition file for 'node'`; Vite also warned that the main JS chunk is 566.56 kB and the WAT worker is 808.51 kB. READY is not equivalent to clean diagnostics or runtime acceptance.
+- The previously available Preview used parent commit `c4e30f9`; it was one commit behind PR #229 and is superseded for exact-head build checks.
+
+### Open PR inventory
+| PR | Current evidence | Disposition |
+|---:|---|---|
+| #229 | Nine observed exact-head CI jobs green; Vercel exact-head Preview READY | DRAFT / PARTIAL: cross-target contract acceptance incomplete |
+| #228 | Web, Android and Cloud Run CI green | DRAFT / NEEDS BRANCH RECONCILIATION: not mergeable |
+| #227 | Android, Cloud Run, Dependency Review and CodeQL green; Web Node 22/24/26 each fail the same readiness integration test | DRAFT / BLOCKED: branch lacks the readiness handler expected by its test; reconcile after #228 |
+| #225 | Observed Web, Android and Cloud Run checks green | DRAFT / NEEDS BRANCH RECONCILIATION: not mergeable |
+| #164 | Old branch; no live auth/tenant/CRUD evidence | DRAFT / BLOCKED |
+
+### Issue priorities
+1. **P0 security — #110 and #183:** finish identity/session and tenant/project authorization; verify server-only Redis configuration and multi-instance quota; retain fail-closed spend controls; remediate the affected LM Studio SDK/Zod dependency through a compatible vendor release or tested migration. Do not force Zod 4 into the current SDK.
+2. **P1 canonical contracts — #113:** treat PR #229 as a schema/fixture milestone only. Complete schema validation, cross-field references, Kotlin/C99/WASM projections, deterministic event ordering and atomic save/load conformance.
+3. **P1 compiler/runtime — #114:** extend existing typed frontend, IR, assembler and MBIN2 VM. Prioritize module/name resolution, broader types, explicit overflow/fuel/stack budgets and differential/fuzz tests.
+4. **P1 MCP — #121:** finish official conformance and transport/cancellation semantics without overstating the implemented stateless JSON subset.
+5. **P1 quality — #106:** exact-head regression, reliability, security and performance evidence; physical low-end Android soak remains mandatory.
+6. **P2 image pipeline — #227:** resolve readiness dependency and branch conflict before accepting compiler code; then verify decode worker, memory bounds, SVG safety and renderer/Android lifecycle integration.
+
+### Checklist
+- **DONE:** repository inventory; exact-head #229 GitHub CI inspection; primary Vercel project/main/Preview inspection; exact-head #229 Preview build; main branch protection left unchanged.
+- **PARTIAL:** canonical contracts, security controls, typed compiler/VM, modern MCP JSON protocol, image compiler.
+- **IN PROGRESS:** #228/#227 dependency reconciliation; #229 conformance expansion; Vercel TS2688 and bundle diagnostics.
+- **BLOCKED:** #183 incompatible SDK dependency; #110 production identity/tenant/Redis evidence; #164 Base44 authorization/live CRUD; #227 failing readiness integration test.
+- **NEEDS VERIFICATION:** live Preview browser/API smoke; production auth/provider/Redis tests; Android physical-device soak; C99/WASM parity; MCP external conformance; Vercel TypeScript and bundle clean-up.
+
+**Release remains HOLD.** This snapshot supersedes earlier PR/issue and Vercel deployment observations in this document where they conflict.
