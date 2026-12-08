@@ -631,6 +631,7 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
       platform?: string;
       contractVersion?: string;
       storageMode?: string;
+      checks?: { runtimeInitialized?: boolean; providerRegistry?: boolean; acceptingRequests?: boolean };
     };
     assert.equal(body.ok, true);
     assert.equal(body.ready, true);
@@ -638,6 +639,10 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
     assert.equal(body.platform, 'cloud-run');
     assert.equal(body.contractVersion, '7.1.0');
     assert.equal(body.storageMode, 'process-local');
+    assert.deepEqual(body.checks, { runtimeInitialized: true, providerRegistry: true, acceptingRequests: true });
+    const livenessRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(livenessRes.status, 200);
+    assert.equal(livenessRes.headers.get('cache-control'), 'no-store');
 
     if (fs.existsSync(path.join(process.cwd(), 'dist', 'index.html'))) {
       const rootRes = await fetch(`http://127.0.0.1:${port}/`);
@@ -658,6 +663,7 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
           resolve();
         });
       });
+      assert.equal(child.exitCode, 0, `Expected graceful SIGTERM exit; stderr=${stderr}`);
     }
   }
 });
