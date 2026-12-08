@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   compileAssembly,
+  computeBytesChecksumUint32,
   decodeBinaryProgramMBIN2,
   encodeBinaryProgramMBIN2,
   runRegisterVm,
@@ -70,7 +71,26 @@ test('MGC1 rejects checksum mutations, truncation, trailing bytes and invalid si
   assert.equal(decodeCompactProgramMGC1(mutated).ok, false);
 
   assert.equal(decodeCompactProgramMGC1(encoded.subarray(0, encoded.length - 1)).ok, false);
-  assert.equal(decodeCompactProgramMGC1(new Uint8Array([...encoded, 0])).ok, false);
+  const withTrailingPayload = new Uint8Array(encoded.length + 1);
+  withTrailingPayload.set(encoded.subarray(0, encoded.length - 4));
+  withTrailingPayload[encoded.length - 4] = 0xaa;
+  const trailingChecksumOffset = withTrailingPayload.length - 4;
+  new DataView(withTrailingPayload.buffer).setUint32(
+    trailingChecksumOffset,
+    computeBytesChecksumUint32(withTrailingPayload, trailingChecksumOffset),
+    true,
+  );
+  assert.equal(decodeCompactProgramMGC1(withTrailingPayload).reason, 'MGC1_TRAILING_PAYLOAD');
+
+  const reservedBits = encodeCompactProgramMGC1(compileAssembly('NOP\\nHALT').instructions);
+  reservedBits[6] = (reservedBits[6] ?? 0) | 0x01;
+  const reservedChecksumOffset = reservedBits.length - 4;
+  new DataView(reservedBits.buffer).setUint32(
+    reservedChecksumOffset,
+    computeBytesChecksumUint32(reservedBits, reservedChecksumOffset),
+    true,
+  );
+  assert.equal(decodeCompactProgramMGC1(reservedBits).reason, 'MGC1_RESERVED_BITS_NONZERO');
 
   const badMagic = encoded.slice();
   badMagic[0] = 0;
@@ -82,6 +102,9 @@ test('MGC1 refuses invalid source and never returns partial executable bytes', (
   assert.equal(invalid.ok, false);
   assert.equal(invalid.bytes.byteLength, 0);
   assert.equal(invalid.instructionCount, 0);
+
+  const noHalt = compileAssembly('LOADI R0, 1');
+  assert.throws(() => encodeCompactProgramMGC1(noHalt.instructions), /HALT as the final instruction/);
 
   const valid = compileMungilSourceToMGC1('fn main() -> void { let x: i32 = 3 }');
   assert.equal(valid.ok, true, JSON.stringify(valid.diagnostics));
