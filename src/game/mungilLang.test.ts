@@ -199,6 +199,16 @@ test('verifyTypedIr rejects malformed untrusted IR structures without throwing',
       consts: {},
       functions: [{ name: 'main', params: [], returnType: 'void', tempCount: 0, instrs: [{ op: 'intrinsic', name: 'emit', dst: null, args: null, type: 'void' }] }],
     },
+    {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'game.main',
+      capabilitiesUsed: [],
+      consts: {},
+      functions: [{
+        name: 'main', params: [], returnType: 'void', tempCount: 0,
+        instrs: [{ op: 'intrinsic', name: 'emit', dst: null, args: [], type: 'void', span: { line: 1, col: 1, offset: 0 } }],
+      }],
+    },
   ];
 
   for (const value of malformed) {
