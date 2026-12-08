@@ -104,7 +104,7 @@ function readU32BE(bytes: Uint8Array, offset: number): number {
     (bytes[offset + 3] ?? 0)) >>> 0;
 }
 
-function readU16LE(bytes: Uint8Array, offset: number): number {
+function readU32LE(bytes: Uint8Array, offset: number): number {\n  return ((bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8) | ((bytes[offset + 2] ?? 0) << 16) | ((bytes[offset + 3] ?? 0) << 24)) >>> 0;\n}\n\nfunction readU16LE(bytes: Uint8Array, offset: number): number {
   return (bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8);
 }
 
@@ -115,7 +115,7 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
 }
 
 function inspectPng(bytes: Uint8Array): { width: number; height: number } | null {
-  if (bytes.length < 24 || ascii(bytes, 1, 3) !== 'PNG' || ascii(bytes, 12, 4) !== 'IHDR') return null;
+  if (bytes.length < 24 || bytes[0] !== 0x89 || ascii(bytes, 1, 3) !== 'PNG' || ascii(bytes, 4, 4) !== '\\r\\n\\x1a\\n' || ascii(bytes, 12, 4) !== 'IHDR' || readU32BE(bytes, 8) !== 13) return null;
   return { width: readU32BE(bytes, 16), height: readU32BE(bytes, 20) };
 }
 
