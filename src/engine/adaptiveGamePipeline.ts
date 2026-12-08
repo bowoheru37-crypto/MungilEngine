@@ -237,6 +237,7 @@ export interface AssetDownloadPayload {
 }
 
 export interface AssetAcquisitionProvider {
+  /** Trusted backend adapter only: enforce host allowlists, DNS/IP checks, redirect revalidation, timeouts and archive safety. */
   id: string;
   search(request: AdaptiveAssetRequest, signal?: AbortSignal): Promise<AssetSearchCandidate[]>;
   download(candidate: AssetSearchCandidate, maxBytes: number, signal?: AbortSignal): Promise<AssetDownloadPayload>;
@@ -286,6 +287,8 @@ function sniffAssetMime(bytes: Uint8Array, _declaredMime: string): string | null
   }
   return null;
 }
+const KNOWN_COMMERCIAL_LICENSES = new Set(['CC0-1.0', 'CC-BY-4.0', 'CC-BY-3.0', 'CC-BY-SA-4.0', 'CC-BY-SA-3.0', 'MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'OFL-1.1']);
+
 const MIME_TO_FORMATS: Record<string, string[]> = {
   'image/png': ['png'], 'image/webp': ['webp'], 'image/svg+xml': ['svg'],
   'model/gltf-binary': ['glb'], 'model/gltf+json': ['gltf'], 'model/obj': ['obj'], 'application/x-fbx': ['fbx'], 'application/x-aseprite': ['aseprite'], 'application/x-tiled-map': ['tmx', 'tsx'],
@@ -321,7 +324,7 @@ export async function discoverAndDownloadAssets(
       rejected.push({ candidateId: candidate.id, reason: 'Only approved HTTPS sources are accepted by default' });
       continue;
     }
-    if (!candidate.licenseId.trim() || (policy.requireCommercialUse !== false && !candidate.commercialUseAllowed)) {
+    if (!KNOWN_COMMERCIAL_LICENSES.has(candidate.licenseId) || (policy.requireCommercialUse !== false && !candidate.commercialUseAllowed)) {
       rejected.push({ candidateId: candidate.id, reason: 'License is missing or does not permit the requested commercial use' });
       continue;
     }
@@ -352,7 +355,8 @@ export async function discoverAndDownloadAssets(
           continue;
         }
       }
-      const checksum = Array.from(payload.bytes).reduce((hash, byte) => Math.imul(hash ^ byte, 16777619) >>> 0, 2166136261).toString(16).padStart(8, '0');
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(payload.bytes).buffer);
+      const checksum = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
       acquired.push({
         candidate, providerId: provider.id, bytes: payload.bytes, mimeType, filename: payload.filename,
         checksum, state: 'downloaded_pending_inspection',
