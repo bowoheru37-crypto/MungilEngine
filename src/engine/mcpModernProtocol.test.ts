@@ -43,7 +43,7 @@ test('modern MCP discovery is stateless and advertises the implemented version a
   const result = response.body?.result as Record<string, unknown>;
   assert.equal(result.resultType, 'complete');
   assert.deepEqual(result.supportedVersions, ['2026-07-28']);
-  assert.deepEqual(result.capabilities, { tools: {} });
+  assert.deepEqual(result.capabilities, { tools: {}, resources: {}, prompts: {} });
   assert.equal(result.ttlMs, 0);
   assert.equal(result.cacheScope, 'private');
   assert.deepEqual((result._meta as Record<string, unknown>)[serverInfoKey], {
