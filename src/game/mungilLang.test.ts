@@ -185,8 +185,7 @@ test('compileAndRunMungilSource achieves bit-for-bit parity between Typed IR ora
   const decodedVm = runRegisterVm(decoded.instructions, 512);
 
   assert.equal(runRes.vm.halted, true);
-  assert.equal(runRes.vm.verified, true);
-  assert.equal(runRes.vm.trap, 'OK');
+  assert.ok(runRes.vm.verified && runRes.vm.trap === 'OK', 'MBIN2 VM verification/runtime diagnostics: ' + JSON.stringify(runRes.vm));
   assert.deepEqual(decodedVm, runRes.vm);
 
   // Differential equivalence between Typed IR oracle and Register VM
@@ -195,6 +194,119 @@ test('compileAndRunMungilSource achieves bit-for-bit parity between Typed IR ora
   assert.deepEqual(runRes.vm.memoryNonZero, runRes.irOracle.memoryNonZero);
   assert.deepEqual(runRes.vm.memoryNonZero, [{ slot: 0, value: 20 }]);
   assert.equal(runRes.vm.yawDeg, 90);
+});
+
+test('verifyTypedIr rejects malformed untrusted IR structures without throwing', () => {
+  const malformed: unknown[] = [
+    null,
+    {},
+    { irVersion: 'mungil-ir-v1', moduleName: 'game.main', capabilitiesUsed: [], consts: {}, functions: [{}] },
+    { irVersion: 'mungil-ir-v1', moduleName: 'game.main', capabilitiesUsed: null, consts: {}, functions: [] },
+    {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'game.main',
+      capabilitiesUsed: [],
+      consts: {},
+      functions: [{ name: 'main', params: null, returnType: 'void', tempCount: 0, instrs: [] }],
+    },
+    {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'game.main',
+      capabilitiesUsed: [],
+      consts: {},
+      functions: [{ name: 'main', params: [], returnType: 'void', tempCount: 0, instrs: [{ op: 'unknown' }] }],
+    },
+    {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'game.main',
+      capabilitiesUsed: [],
+      consts: {},
+      functions: [{ name: 'main', params: [], returnType: 'void', tempCount: 0, instrs: [{ op: 'intrinsic', name: 'emit', dst: null, args: null, type: 'void' }] }],
+    },
+    {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'game.main',
+      capabilitiesUsed: [],
+      consts: {},
+      functions: [{
+        name: 'main', params: [], returnType: 'void', tempCount: 0,
+        instrs: [{ op: 'intrinsic', name: 'emit', dst: null, args: [], type: 'void', span: { line: 1, col: 1, offset: 0 } }],
+      }],
+    },
+  ];
+
+  for (const value of malformed) {
+    assert.doesNotThrow(() => verifyTypedIr(value as TypedIrProgram));
+    assert.equal(verifyTypedIr(value as TypedIrProgram).valid, false);
+  }
+});
+
+test('verifyTypedIr checks register typing, calls, and static/dynamic memory intrinsics', () => {
+  const source = [
+    'module verifier.type_safety',
+    'capability emit, mem',
+    'fn add(a: i32, b: i32, fraction: q8) -> i32 { return a + b }',
+    'fn main() -> void {',
+    '  let fraction: q8 = 0.5q',
+    '  let sum: i32 = add(1, 2, fraction)',
+    '  let slot: i32 = 7',
+    '  mem_store(0, sum)',
+    '  let immediate: i32 = mem_load(0)',
+    '  emit(immediate)',
+    '}'
+  ].join('\n');
+  const compiled = compileMungilSource(source, { optimize: false });
+  assert.equal(compiled.ok, true, formatMungilDiagnostics(compiled.diagnostics));
+  assert.ok(compiled.ir);
+  assert.equal(verifyTypedIr(compiled.ir).valid, true);
+
+  const clone = (): TypedIrProgram => JSON.parse(JSON.stringify(compiled.ir)) as TypedIrProgram;
+
+  const dynamicMemory = clone();
+  const dynamicMain = dynamicMemory.functions.find((fn) => fn.name === 'main');
+  const slotRegister = dynamicMain?.instrs.find((ins) => ins.op === 'const' && ins.type === 'i32' && ins.value === 7);
+  const sumCall = dynamicMain?.instrs.find((ins) => ins.op === 'call');
+  const dynamicLoad = dynamicMain?.instrs.find((ins) => ins.op === 'intrinsic' && ins.name === 'mem_load');
+  const dynamicStore = dynamicMain?.instrs.find((ins) => ins.op === 'intrinsic' && ins.name === 'mem_store');
+  assert.ok(slotRegister && slotRegister.op === 'const' && sumCall && sumCall.op === 'call');
+  assert.ok(dynamicLoad && dynamicLoad.op === 'intrinsic' && dynamicStore && dynamicStore.op === 'intrinsic');
+  if (slotRegister && slotRegister.op === 'const' && sumCall && sumCall.op === 'call' &&
+      dynamicLoad && dynamicLoad.op === 'intrinsic' && dynamicStore && dynamicStore.op === 'intrinsic') {
+    delete dynamicLoad.immSlot;
+    dynamicLoad.args = [slotRegister.dst];
+    delete dynamicStore.immSlot;
+    dynamicStore.args = [sumCall.dst as number, slotRegister.dst];
+  }
+  const dynamicVerification = verifyTypedIr(dynamicMemory);
+  assert.equal(dynamicVerification.valid, true, 'dynamic memory forms must remain valid alongside static slots: ' + JSON.stringify(dynamicVerification.errors));
+
+  const badBinary = clone();
+  const addFn = badBinary.functions.find((fn) => fn.name === 'add');
+  const binary = addFn?.instrs.find((ins) => ins.op === 'binop');
+  assert.ok(binary && binary.op === 'binop');
+  if (binary && binary.op === 'binop') binary.type = 'bool';
+  assert.equal(verifyTypedIr(badBinary).valid, false, 'arithmetic result type mismatch must be rejected');
+
+  const badCall = clone();
+  const mainFn = badCall.functions.find((fn) => fn.name === 'main');
+  const call = mainFn?.instrs.find((ins) => ins.op === 'call');
+  const q8Constant = mainFn?.instrs.find((ins) => ins.op === 'const' && ins.type === 'q8');
+  assert.ok(call && call.op === 'call' && q8Constant && q8Constant.op === 'const');
+  if (call && call.op === 'call' && q8Constant && q8Constant.op === 'const') call.args[0] = q8Constant.dst;
+  assert.equal(verifyTypedIr(badCall).valid, false, 'call argument types must match callee parameters');
+
+  const badReturn = clone();
+  const returnFn = badReturn.functions.find((fn) => fn.name === 'add');
+  const returnInstruction = returnFn?.instrs.find((ins) => ins.op === 'ret');
+  const q8Parameter = returnFn?.params.find((param) => param.type === 'q8');
+  assert.ok(returnInstruction && returnInstruction.op === 'ret' && q8Parameter);
+  if (returnInstruction && returnInstruction.op === 'ret' && q8Parameter) returnInstruction.value = q8Parameter.reg;
+  assert.equal(verifyTypedIr(badReturn).valid, false, 'return register type must match function signature');
+
+  const badBranch = clone();
+  const branchFn = badBranch.functions.find((fn) => fn.name === 'main');
+  if (branchFn) branchFn.instrs.push({ op: 'jz', cond: 0, target: 'missing_label' });
+  assert.equal(verifyTypedIr(badBranch).valid, false, 'branch conditions and targets must be verified');
 });
 
 test('Typed IR optimizer reduces instruction count on constant expressions', () => {
