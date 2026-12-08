@@ -1205,6 +1205,10 @@ test('WASM backend emits versioned Mungil host ABI v1 and preserves explicit leg
     } finally { parsed.destroy(); }
   };
 
+  const invalidAbi = compileMungilToWat(source, { hostAbiVersion: 2 as 0 | 1 });
+  assert.equal(invalidAbi.ok, false);
+  assert.ok(invalidAbi.diagnostics.some((diagnostic) => diagnostic.code === 'MGL071'));
+
   const v1 = compileMungilToWat(source);
   assert.equal(v1.ok, true, JSON.stringify(v1.diagnostics));
   assert.match(v1.watSource, /import "mungil\\.v1" "emit"/);
@@ -1322,6 +1326,11 @@ test('WAT lowering uses the bounded Typed IR verifier instead of recursive host-
       functions,
     };
   };
+
+  assert.doesNotThrow(() => {
+    const malformed = lowerTypedIrToWat(null as unknown as TypedIrProgram);
+    assert.equal(malformed.ok, false);
+  });
 
   const overDepth = lowerTypedIrToWat(makeForgedCallChain(65));
   assert.equal(overDepth.ok, false);
