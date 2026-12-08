@@ -30,7 +30,7 @@ The legacy 16-bit path is retained as a separately versioned compatibility forma
 
 - The WAT backend emits Mungil Host ABI v1 by default, using the `mungil.v1` import namespace and an immutable `host_abi_version` global set to `1`. Imported functions are restricted to `emit`, `spawn3d`, and `roty`.
 - The runtime preflights `WebAssembly.Module.imports()` before linking. It rejects unknown namespaces, unknown names, non-function imports, mixed v0/v1 imports, denied capabilities, and namespace/version mismatches.
-- Generated linear memory is fixed at one 64 KiB page, covering the 64-word sandbox and the embedded Q8 lookup table. Runtime binary input is bounded to 2 MiB.
+- Generated linear memory is fixed at one 64 KiB page, covering the 64-word sandbox and the embedded Q8 lookup table. The runtime checks the memory section before instantiation, rejects shared/memory64/multiple/oversized memories, and bounds binary input to 2 MiB; only ABI v0 compatibility mode may accept a legacy one-page memory without a declared maximum.
 - ABI v0 (`env`) remains an explicit compatibility target. The runtime accepts it by default for existing binaries; production callers can disable it with `allowLegacyEnv: false` and narrow imports with `allowedCapabilities`.
 - WAT call-graph validation delegates to the Typed IR verifier's iterative bounded traversal; no recursive host-stack walk runs on untrusted Typed IR.
 

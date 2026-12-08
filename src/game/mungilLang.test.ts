@@ -1298,6 +1298,16 @@ test('WASM executor rejects untrusted, mixed, unknown and mismatched host import
   assert.equal(mismatch.trap, 'RUNTIME_ERROR');
   assert.match(mismatch.log.join(' '), /namespace and exported host ABI version do not match/);
 
+  const oversizedMemory = await executeMungilWasmBytes(assemble([
+    '(module',
+    '  (memory (export "mem") 1 2)',
+    '  (global (export "host_abi_version") i32 (i32.const 1))',
+    '  (func (export "main") (param i32) (result i32) (i32.const 0))',
+    ')',
+  ].join('\\n')));
+  assert.equal(oversizedMemory.trap, 'RUNTIME_ERROR');
+  assert.match(oversizedMemory.log.join(' '), /bounded 64 KiB page/);
+
   const abi2 = await executeMungilWasmBytes(assemble(moduleSource('', 2)));
   assert.equal(abi2.trap, 'RUNTIME_ERROR');
   assert.match(abi2.log.join(' '), /Unsupported Mungil WASM host ABI version 2/);
