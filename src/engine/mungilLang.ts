@@ -2522,6 +2522,10 @@ export function verifyTypedIr(
             checkReg(ins.cond, regCap, `${ins.op}.cond`, fn.name);
             if (typeof ins.target !== 'string' || !labels.has(ins.target)) fail(`Function "${fn.name}" branches to undefined/invalid label.`);
             break;
+          case 'label':
+            // Labels are structural control-flow markers, not executable operations.
+            // Their identifier and uniqueness were validated in the bounded label pass above.
+            break;
           case 'ret':
             checkReg(ins.value, regCap, 'ret.value', fn.name, true);
             if (fn.returnType === 'void' && ins.value !== null) fail(`Function "${fn.name}" void return cannot carry a value register.`);
