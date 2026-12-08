@@ -2717,6 +2717,8 @@ export function verifyTypedIr(
         const worklist: number[] = [0];
         const reportedReads = new Set<string>();
         let workIndex = 0;
+        let flowSteps = 0;
+        const maxFlowSteps = Math.max(256, Math.min(32_768, fn.instrs.length * 8 + 128));
 
         const mergeIncoming = (target: number, candidate: RegisterTypes): boolean => {
           const current = incoming[target];
@@ -2737,6 +2739,11 @@ export function verifyTypedIr(
         };
 
         while (workIndex < worklist.length) {
+          flowSteps += 1;
+          if (flowSteps > maxFlowSteps) {
+            fail("Function \"" + fn.name + "\" exceeds the control-flow verifier work budget.");
+            break;
+          }
           const index = worklist[workIndex++]!;
           const input = incoming[index];
           if (!input) continue;
