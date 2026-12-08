@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileGameProductionRequest, validateExecutableAssetGraph, validateProductionAssetBinding } from '../engine/gameProductionCompiler.ts';
+import {
+  compileGameProductionRequest,
+  validateExecutableAssetGraph,
+  validateProductionAssetBinding,
+  validateProductionPromptTasks,
+} from '../engine/gameProductionCompiler.ts';
 import { buildUnifiedAssetContract } from '../engine/canonicalContracts.ts';
 
 const director = {
@@ -76,8 +81,48 @@ test('compiles one brief into existing GameSpec and generation contracts', () =>
   assert.ok(result.request.targets.includes('game_blueprint'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'sprite'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'audio'));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'gameplay' && task.requiredForVerticalSlice));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'vfx'));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'scene' && task.outputNodeId));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'audio_event' && task.dependsOn.length === 1));
   assert.ok(result.assetGraph.nodes.some((node) => node.label === 'Store Cover Key Art' && !node.targetSlot));
+  assert.equal(result.request.constraints.platforms[0], result.adaptivePlan.decisions.platform);
+  assert.equal(result.gameSpec.technicalReality.platformTargets?.[0], result.adaptivePlan.decisions.platform);
+  assert.equal(result.request.constraints.targetFps, result.adaptivePlan.decisions.targetFps);
+  assert.equal(result.gameSpec.technicalReality.targetFps, result.adaptivePlan.decisions.targetFps);
+  const playerNode = result.assetGraph.nodes.find((node) => node.kind === 'asset' && node.targetSlot === '2d_hero');
+  const playerTask = result.promptTasks.find((task) => task.outputNodeId === playerNode?.id);
+  const animationTask = result.promptTasks.find((task) => task.kind === 'animation');
+  assert.ok(playerTask && animationTask?.outputNodeId);
+  assert.ok(animationTask.dependsOn.includes(playerTask.id), 'animation task must depend on its bound character asset');
   assert.deepEqual(validateExecutableAssetGraph(result.assetGraph), []);
+  assert.deepEqual(validateProductionPromptTasks(result.promptTasks, result.assetGraph), []);
+});
+
+test('keeps explicit platform, dimensions, FPS and offline policy aligned across all canonical plans', () => {
+  const result = compileGameProductionRequest({
+    prompt: 'Create a web browser puzzle game with 3D scenes at 60 FPS.',
+    platform: 'web',
+  });
+  assert.equal(result.adaptivePlan.decisions.platform, 'web');
+  assert.equal(result.adaptivePlan.decisions.dimension, '3D');
+  assert.equal(result.gameSpec.technicalReality.primaryTarget, 'modern mobile and desktop browsers');
+  assert.ok(result.gameSpec.technicalReality.platformTargets?.includes('web'));
+  assert.deepEqual(result.request.constraints.platforms, ['web']);
+  assert.deepEqual(result.request.constraints.dimensions, ['3D']);
+  assert.equal(result.request.constraints.targetFps, 60);
+  assert.equal(result.request.constraints.offlineRequired, false);
+  assert.equal(result.gameSpec.technicalReality.offlineRequired, false);
+});
+
+test('rejects slot and canonical asset-class mismatches in graph nodes', () => {
+  const result = compileGameProductionRequest({ prompt: 'Create a 2D pixel game' });
+  const mutable = JSON.parse(JSON.stringify(result.assetGraph)) as typeof result.assetGraph;
+  mutable.nodes.push({
+    id: 'bad_vfx_slot', kind: 'asset', label: 'Bad slot', status: 'planned',
+    assetClass: 'image', targetSlot: 'vfx_effect', sourceType: 'deterministic_planner',
+  });
+  assert.ok(validateExecutableAssetGraph(mutable).includes('NODE_SLOT_ASSET_CLASS_MISMATCH'));
 });
 
 test('rejects malformed graph identifiers and dangling dependencies', () => {
