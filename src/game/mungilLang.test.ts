@@ -42,6 +42,33 @@ test('lexMungilSource and parseMungilSource enforce safety limits and report spa
   assert.equal(deepParsed.diagnostics[0]?.code, 'MGL010');
 });
 
+test('parseMungilSource publishes a deeply immutable AST snapshot', () => {
+  const parsed = parseMungilSource(`
+    module immutable.snapshot
+    enum Direction { NORTH, SOUTH }
+    const BASE: i32 = 4
+    fn main() -> void { let value: i32 = BASE + Direction.NORTH }
+  `);
+  assert.ok(parsed.ast, formatMungilDiagnostics(parsed.diagnostics));
+  const ast = parsed.ast!;
+  assert.equal(Object.isFrozen(ast), true);
+  assert.equal(Object.isFrozen(ast.declaredCapabilities), true);
+  assert.equal(Object.isFrozen(ast.enums), true);
+  assert.equal(Object.isFrozen(ast.enums![0]!.members), true);
+  assert.equal(Object.isFrozen(ast.consts[0]!.span), true);
+  assert.equal(Object.isFrozen(ast.functions[0]!.params), true);
+  assert.equal(Object.isFrozen(ast.functions[0]!.body), true);
+  const statement = ast.functions[0]!.body[0]!;
+  assert.equal(statement.kind, 'let');
+  if (statement.kind === 'let') {
+    assert.equal(Object.isFrozen(statement.init), true);
+    assert.equal(Object.isFrozen(statement.init.span), true);
+  }
+  assert.throws(() => { (ast as unknown as { moduleName: string }).moduleName = 'mutated'; }, TypeError);
+  assert.throws(() => { (ast.functions as unknown as unknown[]).push({}); }, TypeError);
+  assert.throws(() => { (ast.functions[0] as unknown as { name: string }).name = 'mutated'; }, TypeError);
+});
+
 test('numeric separators are accepted only between digits in decimal, hexadecimal, binary, and Q8 literals', () => {
   const valid = lexMungilSource('0x0f_ff 0b1010_0101 1_000 12_3.4_5q 2_000q');
   assert.deepEqual(valid.diagnostics, []);

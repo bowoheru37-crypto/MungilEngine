@@ -40,9 +40,9 @@ export type MungilCapability = 'emit' | 'spawn3d' | 'roty' | 'mem';
 export const ALL_MUNGIL_CAPABILITIES: readonly MungilCapability[] = ['emit', 'spawn3d', 'roty', 'mem'] as const;
 
 export interface SourceSpan {
-  line: number;
-  col: number;
-  offset: number;
+  readonly line: number;
+  readonly col: number;
+  readonly offset: number;
 }
 
 export interface MungilDiagnostic {
@@ -92,80 +92,80 @@ export type BinaryOp =
 export type UnaryOp = '-' | '!' | '~';
 
 export type AstExpr =
-  | { kind: 'int'; value: number; span: SourceSpan; inferredType?: MungilType }
-  | { kind: 'q8'; value: number; span: SourceSpan; inferredType?: MungilType }
-  | { kind: 'bool'; value: boolean; span: SourceSpan; inferredType?: MungilType }
-  | { kind: 'var'; name: string; span: SourceSpan; inferredType?: MungilType }
-  | { kind: 'enum_access'; enumName: string; member: string; span: SourceSpan; inferredType?: MungilType }
-  | { kind: 'unary'; op: UnaryOp; operand: AstExpr; span: SourceSpan; inferredType?: MungilType }
+  | { readonly kind: 'int'; readonly value: number; readonly span: SourceSpan; readonly inferredType?: MungilType }
+  | { readonly kind: 'q8'; readonly value: number; readonly span: SourceSpan; readonly inferredType?: MungilType }
+  | { readonly kind: 'bool'; readonly value: boolean; readonly span: SourceSpan; readonly inferredType?: MungilType }
+  | { readonly kind: 'var'; readonly name: string; readonly span: SourceSpan; readonly inferredType?: MungilType }
+  | { readonly kind: 'enum_access'; readonly enumName: string; readonly member: string; readonly span: SourceSpan; readonly inferredType?: MungilType }
+  | { readonly kind: 'unary'; readonly op: UnaryOp; readonly operand: AstExpr; readonly span: SourceSpan; readonly inferredType?: MungilType }
   | {
-      kind: 'binary';
-      op: BinaryOp;
-      left: AstExpr;
-      right: AstExpr;
-      span: SourceSpan;
-      inferredType?: MungilType;
+      readonly kind: 'binary';
+      readonly op: BinaryOp;
+      readonly left: AstExpr;
+      readonly right: AstExpr;
+      readonly span: SourceSpan;
+      readonly inferredType?: MungilType;
     }
-  | { kind: 'call'; callee: string; args: AstExpr[]; span: SourceSpan; inferredType?: MungilType };
+  | { readonly kind: 'call'; readonly callee: string; readonly args: readonly AstExpr[]; readonly span: SourceSpan; readonly inferredType?: MungilType };
 
 export type AstStmt =
-  | { kind: 'let'; name: string; declaredType: MungilType | null; init: AstExpr; span: SourceSpan }
-  | { kind: 'assign'; name: string; value: AstExpr; span: SourceSpan }
-  | { kind: 'if'; cond: AstExpr; thenBody: AstStmt[]; elseBody: AstStmt[]; span: SourceSpan }
-  | { kind: 'while'; cond: AstExpr; body: AstStmt[]; span: SourceSpan }
+  | { readonly kind: 'let'; readonly name: string; readonly declaredType: MungilType | null; readonly init: AstExpr; readonly span: SourceSpan }
+  | { readonly kind: 'assign'; readonly name: string; readonly value: AstExpr; readonly span: SourceSpan }
+  | { readonly kind: 'if'; readonly cond: AstExpr; readonly thenBody: readonly AstStmt[]; readonly elseBody: readonly AstStmt[]; readonly span: SourceSpan }
+  | { readonly kind: 'while'; readonly cond: AstExpr; readonly body: readonly AstStmt[]; readonly span: SourceSpan }
   | {
-      kind: 'for';
-      varName: string;
-      start: AstExpr;
-      end: AstExpr;
-      inclusive: boolean;
-      body: AstStmt[];
-      span: SourceSpan;
+      readonly kind: 'for';
+      readonly varName: string;
+      readonly start: AstExpr;
+      readonly end: AstExpr;
+      readonly inclusive: boolean;
+      readonly body: readonly AstStmt[];
+      readonly span: SourceSpan;
     }
-  | { kind: 'break'; span: SourceSpan }
-  | { kind: 'continue'; span: SourceSpan }
-  | { kind: 'return'; value: AstExpr | null; span: SourceSpan }
-  | { kind: 'expr'; expr: AstExpr; span: SourceSpan };
+  | { readonly kind: 'break'; readonly span: SourceSpan }
+  | { readonly kind: 'continue'; readonly span: SourceSpan }
+  | { readonly kind: 'return'; readonly value: AstExpr | null; readonly span: SourceSpan }
+  | { readonly kind: 'expr'; readonly expr: AstExpr; readonly span: SourceSpan };
 
 export interface AstConstDecl {
-  name: string;
-  type: Exclude<MungilType, 'void'>;
-  value: AstExpr;
-  span: SourceSpan;
+  readonly name: string;
+  readonly type: Exclude<MungilType, 'void'>;
+  readonly value: AstExpr;
+  readonly span: SourceSpan;
 }
 
 export interface AstEnumMember {
-  name: string;
-  value: AstExpr | null;
-  span: SourceSpan;
+  readonly name: string;
+  readonly value: AstExpr | null;
+  readonly span: SourceSpan;
 }
 
 export interface AstEnumDecl {
-  name: string;
-  members: AstEnumMember[];
-  span: SourceSpan;
+  readonly name: string;
+  readonly members: readonly AstEnumMember[];
+  readonly span: SourceSpan;
 }
 
 export interface AstParamDecl {
-  name: string;
-  type: Exclude<MungilType, 'void'>;
-  span: SourceSpan;
+  readonly name: string;
+  readonly type: Exclude<MungilType, 'void'>;
+  readonly span: SourceSpan;
 }
 
 export interface AstFnDecl {
-  name: string;
-  params: AstParamDecl[];
-  returnType: MungilType;
-  body: AstStmt[];
-  span: SourceSpan;
+  readonly name: string;
+  readonly params: readonly AstParamDecl[];
+  readonly returnType: MungilType;
+  readonly body: readonly AstStmt[];
+  readonly span: SourceSpan;
 }
 
 export interface MungilAstModule {
-  moduleName: string;
-  declaredCapabilities: MungilCapability[] | null;
-  enums?: AstEnumDecl[];
-  consts: AstConstDecl[];
-  functions: AstFnDecl[];
+  readonly moduleName: string;
+  readonly declaredCapabilities: readonly MungilCapability[] | null;
+  readonly enums?: readonly AstEnumDecl[];
+  readonly consts: readonly AstConstDecl[];
+  readonly functions: readonly AstFnDecl[];
 }
 
 export type MungilIntrinsicName =
@@ -609,6 +609,27 @@ export function lexMungilSource(source: string): {
 
   tokens.push({ kind: 'eof', value: '', span: { line, col, offset: i } });
   return { tokens, diagnostics };
+}
+
+/**
+ * Deep-freeze the compiler-owned AST snapshot before exposing it to callers.
+ * The iterative walk avoids depending on the JS call stack and freezes arrays,
+ * nodes and SourceSpan objects alike. Parser limits bound the reachable graph.
+ */
+function freezeMungilAst<T extends object>(root: T): T {
+  const pending: object[] = [root];
+  const visited = new Set<object>();
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    for (const key of Object.keys(current)) {
+      const child = (current as Record<string, unknown>)[key];
+      if (child !== null && typeof child === 'object') pending.push(child as object);
+    }
+    Object.freeze(current);
+  }
+  return root;
 }
 
 export function parseMungilSource(source: string): {
@@ -1242,16 +1263,8 @@ export function parseMungilSource(source: string): {
     return { ast: null, diagnostics };
   }
 
-  return {
-    ast: {
-      moduleName,
-      declaredCapabilities,
-      enums,
-      consts,
-      functions,
-    },
-    diagnostics: [],
-  };
+  const ast: MungilAstModule = { moduleName, declaredCapabilities, enums, consts, functions };
+  return { ast: freezeMungilAst(ast), diagnostics: [] };
 }
 
 function evalConstExpr(
