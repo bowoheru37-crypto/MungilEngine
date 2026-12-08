@@ -2296,6 +2296,8 @@ export function verifyTypedIr(
   const isNumericType = (value: MungilType | null): value is "i32" | "q8" =>
     value === "i32" || value === "q8";
   const isMungilType = (value: unknown): value is MungilType => isValueType(value) || value === "void";
+  const isCapability = (value: unknown): value is MungilCapability =>
+    typeof value === "string" && CAPABILITY_SET.has(value as MungilCapability);
   const isSpan = (value: unknown): boolean =>
     isRecord(value) &&
     Number.isInteger(value.line) && (value.line as number) >= 1 &&
