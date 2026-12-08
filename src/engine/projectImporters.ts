@@ -680,6 +680,12 @@ function parseJsonProject(raw: Record<string, unknown>, filename: string): Engin
         stats: computeStats(res.doc.entities),
         warnings: res.migrated ? ['Migrated project schema to v7.1.0.'] : [],
         summary: `Mungil Project "${res.doc.title}" loaded (${res.doc.entities.length} entities).`,
+        conversionReport: buildConversionReport({
+          engineId: 'mungil',
+          sourceFormat: 'MungilProjectDocument .json',
+          adapterNodes: res.doc.entities,
+          finalEntities: res.doc.entities,
+        }),
       };
     }
   }
