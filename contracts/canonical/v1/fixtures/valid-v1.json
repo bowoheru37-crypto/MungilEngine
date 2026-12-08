@@ -76,12 +76,10 @@
     "phaseOrder": [
       "input",
       "ai",
-      "navigation",
       "physics",
-      "gameplay",
-      "animation",
-      "audiovisual",
-      "render-extraction"
+      "scripts",
+      "events",
+      "render"
     ],
     "authoritative": true
   },
