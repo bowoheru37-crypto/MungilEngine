@@ -5,6 +5,10 @@ plugins {
 }
 
 android {
+    sourceSets {
+        getByName("test").resources.srcDir("../portable-core/tests")
+    }
+
     namespace = "com.example"
     compileSdk = 36
 
