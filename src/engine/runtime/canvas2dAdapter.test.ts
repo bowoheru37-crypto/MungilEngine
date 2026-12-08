@@ -93,3 +93,31 @@ test('invalid zoom and opacity are bounded to safe defaults', () => {
   assert.equal(metrics.renderedCount, 1);
   assert.ok(calls.some((call) => call.kind === 'fillRect' && call.alpha === 1));
 });
+
+import { resolveSpriteAnimationFrame } from './canvas2dAdapter';
+
+test('sprite animation resolves loop, once and pingpong from deterministic simulation ticks', () => {
+  const base = {
+    frameWidth: 8, frameHeight: 8, columns: 4, rows: 1, frameIndex: 1,
+    animation: { frameCount: 3, frameDurationTicks: 2, startTick: 10 },
+  };
+  assert.equal(resolveSpriteAnimationFrame(base, 9), 1);
+  assert.equal(resolveSpriteAnimationFrame(base, 10), 1);
+  assert.equal(resolveSpriteAnimationFrame(base, 12), 2);
+  assert.equal(resolveSpriteAnimationFrame(base, 16), 1);
+  assert.equal(resolveSpriteAnimationFrame({ ...base, animation: { ...base.animation, mode: 'once' } }, 99), 3);
+  assert.deepEqual(
+    [10, 12, 14, 16, 18, 20].map((tick) =>
+      resolveSpriteAnimationFrame({ ...base, animation: { ...base.animation, mode: 'pingpong' } }, tick)
+    ),
+    [1, 2, 3, 2, 1, 2]
+  );
+});
+
+test('sprite animation rejects invalid frame ranges and timing without throwing', () => {
+  const invalid = {
+    frameWidth: 8, frameHeight: 8, columns: 2, rows: 1, frameIndex: 1,
+    animation: { frameCount: 2, frameDurationTicks: 0, startTick: 0 },
+  };
+  assert.equal(resolveSpriteAnimationFrame(invalid, 100), 1);
+});
