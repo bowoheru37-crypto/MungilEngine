@@ -244,6 +244,7 @@ export interface GameBlueprint {
     mechanicTwist: string;
   };
   gameSpecV2?: GameSpecV2;
+  adaptiveGamePlan?: import('./adaptiveGamePipeline.ts').AdaptiveGamePlan;
   fusedEngines?: string[];
   generationContext?: GenerationContext;
   conceptDiversification?: import('./conceptDiversifier.ts').ConceptDiversificationPackage;
