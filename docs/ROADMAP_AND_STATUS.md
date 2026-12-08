@@ -1,10 +1,10 @@
 # Roadmap and Live Repository Status
 
-**Audit date:** 7 December 2026, post-merge update (Asia/Jakarta)  
+**Audit date:** 8 December 2026, live GitHub audit (Asia/Jakarta)
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified source merge:** `7517892c8d4e6d471925da848b70e34923ed0dfc`  
-**Open PRs:** 1 (#164 draft Base44 gateway; PR #171 merged)  
-**Open issues:** 7  
+**Verified main baseline:** `5ab312f0fd8ab937490ea023ab28a08f0a7fda04`
+**Open PRs:** 6 (#164, #203, #205, #207, #210, #211)
+**Open issues:** 7 (#106, #110, #113, #114, #121, #134, #183)
 **Main branch protection:** `protected=false` (observed; intentionally not modified)
 
 This is the single live status record. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
@@ -247,3 +247,66 @@ PR #189 is now merged into `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175`.
 - [ ] Confirm production provider billing alerts/spend caps and deployment topology.
 
 Source code passing CI is not evidence that production secrets are configured or the live Redis service is reachable. Issue #110 remains OPEN until identity/tenant authorization, edge protection and deployed verification also pass.
+
+
+## Live continuation audit — 8 December 2026, 11:25 WIB
+
+**This section supersedes older PR/issue counts and status snapshots above.** Main branch protection was not changed.
+
+### Current GitHub inventory
+
+- Default branch: `main`; repository is public and writable by the connected account.
+- Open pull requests: #164, #203, #205, #207, #210 and #211.
+- Open non-PR issues: #106, #110, #113, #114, #121, #134 and #183.
+- Main baseline used by the current compiler/game-production PRs: `5ab312f0fd8ab937490ea023ab28a08f0a7fda04`.
+- The repository contains more than 200 branch refs. The branch listing is paginated; no branch deletion is authorized by this audit. Open PR heads and bases, divergent branches, and backup/pre-cleanup refs must be protected from cleanup until ancestry, PR usage and workflow references are verified.
+
+### Compiler and production pipeline
+
+| Work | State | Evidence / next gate |
+|---|---|---|
+| Existing .mg frontend, Typed IR, MBIN2 v2 assembler/VM, WAT backend | PARTIAL / existing foundation | Preserve current contracts and compatibility fixtures. Do not create a second language, IR, assembler, VM or binary format. |
+| PR #210 Typed IR verifier hardening | BLOCKED | Exact head `a10e75a89843894d831cb31dedda76920f71bafb`: Android and Cloud Run pass; CodeQL and Dependency Review pass; Web tests fail on Node 22/24. Failures include all ten .mg generator QA differential fixtures, Typed IR/MBIN2 parity, WAT parity, language literal/loop diagnostics and preset `orbit_q8`. Type-check/build/security steps are skipped after the test failure. Fix semantics; do not weaken conformance assertions. |
+| PR #207 MBIN2/property conformance | NEEDS VERIFICATION | Draft; no workflow runs were returned for the current head. Its package.json test-list edit overlaps PR #211 and must be reconciled once, not applied as competing replacements. |
+| PR #205 adaptive production and asset acquisition | IN PROGRESS / NEEDS VERIFICATION | Draft; no workflow runs returned. Overlaps PR #211 in prompt director, asset requests/references, LiveAssetBridge and planner orchestration. Choose one canonical planner and make the other an adapter/consumer. External downloads remain disabled until backend SSRF, redirect, archive, MIME/signature and malware controls are proven. |
+| PR #211 autonomous production compiler and Executable Asset Graph | PARTIAL / NEEDS VERIFICATION | Exact head `3866dc6647b5b3b8a25390069f44ca4b295210e5`: Web/TypeScript CI, Android CI and Cloud Run smoke completed successfully. PR is currently mergeable=false; no CodeQL or Dependency Review run was present in the fetched run set. Planning graph metadata is not generated media, registered bytes, bound runtime assets, assembled scenes or a playable build. Reconcile with #205 and #207 before merge. |
+
+### Security and backend protection
+
+**DONE (source-level, not production acceptance):**
+- Proxy-aware IP derivation and bounded request/concurrency controls are present.
+- PR #187/#189 changes are documented as merged in prior roadmap records; shared Redis provider-spend quotas are fail-closed when configured for production.
+
+**PARTIAL / BLOCKED:**
+- Issue #110 remains open. Production server-only Upstash secrets, two-instance live quota behavior, authenticated user identity, CSRF/session policy, tenant/project authorization, WAF/DDoS and production smoke evidence remain unverified.
+- Issue #183 remains a security blocker: `@lmstudio/sdk@2.1.0` currently resolves Zod 3.25.76 in the affected dependency range. A prior Zod 4.6.6 override broke the SDK. Do not force an incompatible override or close the advisory based on endpoint hardening.
+- PR #164 remains draft: Base44 PAT/Bearer compatibility, real credentials, per-user/per-project authorization, route-level tests and live CRUD are not verified.
+- Branch protection on `main` remains intentionally unchanged.
+
+### Canonical contracts and runtime
+
+- Issue #113 remains PARTIAL: TypeScript/C99/Kotlin contracts and a conformance fixture exist, but the full canonical Project/GameSpec/Scene/Entity/Transform/Simulation/Asset/Audio/Save/Build contract set and deterministic cross-target lifecycle/event parity are incomplete.
+- Issue #114 remains PARTIAL: bounded lexer/parser, typed .mg subset, Typed IR, optimizer, evaluator, MBIN2 lowering/VM and WAT/WASM foundations exist. Imports, structs/enums/vector types, complete module semantics, expanded CFG/stack/fuel guarantees, capability-mediated gameplay integration and cross-target fuzz/property evidence remain.
+- Issue #121 remains PARTIAL: modern stateless MCP JSON request handling was merged in PR #200 per issue history, but full Streamable HTTP transport and remaining modern lifecycle/task/resource/prompt/SSE semantics are not complete.
+- Existing rendering, physics, animation, audio, storage, atlas, asset registry and live slot systems remain canonical owners. Further work must extend them through adapters and tests rather than creating parallel state owners.
+
+### Documentation and repository cleanup
+
+- `docs/README.md` and `docs/REPOSITORY_MAINTENANCE.md` already define canonical documentation categories and safe branch-retirement rules. Continue consolidating into those existing category files; do not create another competing roadmap or status document.
+- PR #203 is titled documentation-only but its actual changed-file inventory includes Android build/test changes, ISO-9660 source/tests, package.json and contract tests in addition to README/roadmap. It must be split or accurately re-scoped before merge.
+- Documentation must distinguish merged mainline behavior, open PR work, design-only plans, tested behavior and production/device evidence.
+
+### Current execution checklist
+
+- [x] **DONE** — Refresh live PR/issue inventory from GitHub.
+- [x] **DONE** — Inspect exact-head workflow runs for #211, #210 and #203; inspect changed-file inventories for #205/#207/#210/#211/#203.
+- [x] **DONE** — Record compiler/game-production overlap and issue-level blockers in the corresponding PR discussions.
+- [ ] **IN PROGRESS** — Reconcile #205/#211 into one canonical production planner and unify package.json test registration with #207.
+- [ ] **BLOCKED** — Repair #210 semantic regressions; all .mg generator differential fixtures and compiler/VM/WAT/preset tests must pass before type-check/build/security reruns.
+- [ ] **PARTIAL** — Finish canonical cross-subsystem contracts and deterministic TypeScript/Kotlin/C99/WASM conformance.
+- [ ] **PARTIAL** — Complete runtime gameplay integration for scenes, states, mechanics, UI, loading, animation, audio/BGM/SFX, sprite/atlas, compression and asset lifecycle.
+- [ ] **BLOCKED** — Production backend acceptance pending identity, tenant authorization, live Redis, edge protection and Zod advisory remediation.
+- [ ] **NEEDS VERIFICATION** — Android physical low-end profiling, browser/WebGL2 soak, memory/audio/physics performance and production smoke.
+- [ ] **NEEDS VERIFICATION** — Safe branch retirement after a complete paginated branch inventory, current open-PR protection and merged-ancestry checks. Do not delete branches solely by name or age.
+
+**Release disposition: HOLD.** The evidence above is limited to the fetched GitHub metadata and workflow runs at the stated audit time. No local checkout, local test execution, live production credential test, physical-device benchmark or production deployment was performed in this audit pass.
