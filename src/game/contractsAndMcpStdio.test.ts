@@ -431,3 +431,8 @@ test('canonical GameSpec reuses explicit Genre and Camera definitions', async ()
   assert.deepEqual(schema.$defs.gameSpec.properties.genre, { $ref: '#/$defs/genre' });
   assert.deepEqual(schema.$defs.gameSpec.properties.camera, { $ref: '#/$defs/camera' });
 });
+
+test('canonical simulation fixture stays aligned with the existing runtime phase owner', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/fixtures/valid-v1.json', import.meta.url), 'utf8')) as { simulation: { phaseOrder: string[] } };
+  assert.deepEqual(fixture.simulation.phaseOrder, CANONICAL_SIMULATION_PHASES);
+});
