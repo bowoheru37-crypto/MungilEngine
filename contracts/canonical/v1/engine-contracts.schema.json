@@ -1,0 +1,832 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mungil.engine/contracts/v1/engine-contracts.schema.json",
+  "title": "MungilEngine Canonical Domain Contracts v1",
+  "description": "Platform-neutral interchange envelope; adapters map to existing authoritative domain owners.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "engineContractVersion",
+    "project",
+    "gameSpec",
+    "scene",
+    "simulation",
+    "physics",
+    "gameplay",
+    "animation",
+    "audio",
+    "assetRegistry",
+    "saveGame",
+    "runtime",
+    "aiTask",
+    "buildManifest"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "engineContractVersion": {
+      "const": "7.1.0"
+    },
+    "project": {
+      "$ref": "#/$defs/project"
+    },
+    "gameSpec": {
+      "$ref": "#/$defs/gameSpec"
+    },
+    "scene": {
+      "$ref": "#/$defs/scene"
+    },
+    "simulation": {
+      "$ref": "#/$defs/simulation"
+    },
+    "physics": {
+      "$ref": "#/$defs/physics"
+    },
+    "gameplay": {
+      "$ref": "#/$defs/gameplay"
+    },
+    "animation": {
+      "$ref": "#/$defs/animation"
+    },
+    "audio": {
+      "$ref": "#/$defs/audio"
+    },
+    "assetRegistry": {
+      "$ref": "#/$defs/assetRegistry"
+    },
+    "saveGame": {
+      "$ref": "#/$defs/saveGame"
+    },
+    "runtime": {
+      "$ref": "#/$defs/runtime"
+    },
+    "aiTask": {
+      "$ref": "#/$defs/aiTask"
+    },
+    "buildManifest": {
+      "$ref": "#/$defs/buildManifest"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "vec3": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "z"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        }
+      }
+    },
+    "quat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "z",
+        "w"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number"
+        }
+      }
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "rotation",
+        "scale"
+      ],
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/quat"
+        },
+        "scale": {
+          "$ref": "#/$defs/vec3"
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "name",
+        "gameSpecId",
+        "sceneIds",
+        "defaultSceneId",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "gameSpecId": {
+          "$ref": "#/$defs/id"
+        },
+        "sceneIds": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "defaultSceneId": {
+          "$ref": "#/$defs/id"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "gameSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gameSpecId",
+        "projectId",
+        "title",
+        "genre",
+        "camera",
+        "dimension",
+        "targetPlatforms",
+        "offlineFirst"
+      ],
+      "properties": {
+        "gameSpecId": {
+          "$ref": "#/$defs/id"
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "genre": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primary",
+            "tags"
+          ],
+          "properties": {
+            "primary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48
+            },
+            "tags": {
+              "type": "array",
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "maxLength": 48
+              }
+            }
+          }
+        },
+        "camera": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "projection",
+            "perspective"
+          ],
+          "properties": {
+            "projection": {
+              "enum": [
+                "perspective",
+                "orthographic"
+              ]
+            },
+            "perspective": {
+              "enum": [
+                "side_scrolling",
+                "top_down",
+                "isometric",
+                "first_person",
+                "third_person",
+                "chase",
+                "orbit",
+                "fixed",
+                "free"
+              ]
+            },
+            "fieldOfViewDegrees": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 179
+            },
+            "orthographicSize": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "dimension": {
+          "enum": [
+            "2d",
+            "2.5d",
+            "3d"
+          ]
+        },
+        "targetPlatforms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "web",
+              "android",
+              "wasm",
+              "desktop"
+            ]
+          }
+        },
+        "offlineFirst": {
+          "type": "boolean"
+        }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entityId",
+        "kind",
+        "transform",
+        "enabled"
+      ],
+      "properties": {
+        "entityId": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "player",
+            "npc",
+            "enemy",
+            "prop",
+            "terrain",
+            "trigger",
+            "light",
+            "camera",
+            "ui"
+          ]
+        },
+        "parentEntityId": {
+          "$ref": "#/$defs/id"
+        },
+        "transform": {
+          "$ref": "#/$defs/transform"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "componentIds": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sceneId",
+        "projectId",
+        "dimension",
+        "entities"
+      ],
+      "properties": {
+        "sceneId": {
+          "$ref": "#/$defs/id"
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "dimension": {
+          "enum": [
+            "2d",
+            "2.5d",
+            "3d"
+          ]
+        },
+        "entities": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/entity"
+          }
+        }
+      }
+    },
+    "simulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tick",
+        "fixedStepHz",
+        "maxSubsteps",
+        "phaseOrder",
+        "authoritative"
+      ],
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "fixedStepHz": {
+          "const": 30
+        },
+        "maxSubsteps": {
+          "const": 3
+        },
+        "phaseOrder": {
+          "const": [
+            "input",
+            "ai",
+            "navigation",
+            "physics",
+            "gameplay",
+            "animation",
+            "audiovisual",
+            "render-extraction"
+          ]
+        },
+        "authoritative": {
+          "type": "boolean"
+        }
+      }
+    },
+    "physics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "mode",
+        "gravity",
+        "maxBodies"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "enum": [
+            "arcade",
+            "realistic",
+            "zero_g"
+          ]
+        },
+        "gravity": {
+          "$ref": "#/$defs/vec3"
+        },
+        "maxBodies": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        }
+      }
+    },
+    "gameplay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rulesetId",
+        "maxActiveRules",
+        "deterministic"
+      ],
+      "properties": {
+        "rulesetId": {
+          "$ref": "#/$defs/id"
+        },
+        "maxActiveRules": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 512
+        },
+        "deterministic": {
+          "type": "boolean"
+        },
+        "questIds": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "inventorySlots": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        }
+      }
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxActiveClips",
+        "clips"
+      ],
+      "properties": {
+        "maxActiveClips": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "clips": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "clipId",
+              "assetId",
+              "durationMs",
+              "loop"
+            ],
+            "properties": {
+              "clipId": {
+                "$ref": "#/$defs/id"
+              },
+              "assetId": {
+                "$ref": "#/$defs/id"
+              },
+              "durationMs": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3600000
+              },
+              "loop": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sampleRateHz",
+        "maxConcurrentVoices",
+        "bgmVoices",
+        "sfxVoices",
+        "voiceOverVoices",
+        "decodedBufferBytes"
+      ],
+      "properties": {
+        "sampleRateHz": {
+          "enum": [
+            22050,
+            44100,
+            48000
+          ]
+        },
+        "maxConcurrentVoices": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "bgmVoices": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "sfxVoices": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "voiceOverVoices": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "decodedBufferBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assetId",
+        "assetClass",
+        "mime",
+        "byteLength",
+        "sha256"
+      ],
+      "properties": {
+        "assetId": {
+          "$ref": "#/$defs/id"
+        },
+        "assetClass": {
+          "enum": [
+            "image",
+            "sprite",
+            "glb",
+            "humanoid",
+            "hud",
+            "audio",
+            "vfx"
+          ]
+        },
+        "mime": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        }
+      }
+    },
+    "assetRegistry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "registryVersion",
+        "assets"
+      ],
+      "properties": {
+        "registryVersion": {
+          "const": 1
+        },
+        "assets": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/asset"
+          }
+        }
+      }
+    },
+    "saveGame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "saveId",
+        "projectId",
+        "sceneId",
+        "tick",
+        "format",
+        "payloadSha256",
+        "payloadBytes"
+      ],
+      "properties": {
+        "saveId": {
+          "$ref": "#/$defs/id"
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "sceneId": {
+          "$ref": "#/$defs/id"
+        },
+        "tick": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "format": {
+          "enum": [
+            "MNG1-v2",
+            "JSON-v1"
+          ]
+        },
+        "payloadSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "payloadBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform",
+        "capabilities",
+        "maxEntities",
+        "fixedStepHz"
+      ],
+      "properties": {
+        "platform": {
+          "enum": [
+            "web",
+            "android",
+            "wasm",
+            "desktop"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "maxEntities": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "fixedStepHz": {
+          "const": 30
+        }
+      }
+    },
+    "aiTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId",
+        "taskType",
+        "projectId",
+        "requestedCapabilities",
+        "maxInputBytes",
+        "maxOutputBytes",
+        "maxCostMicros",
+        "idempotencyKey"
+      ],
+      "properties": {
+        "taskId": {
+          "$ref": "#/$defs/id"
+        },
+        "taskType": {
+          "enum": [
+            "concept",
+            "scene",
+            "asset",
+            "code",
+            "qa",
+            "build"
+          ]
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "requestedCapabilities": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "maxInputBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "maxOutputBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "maxCostMicros": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        }
+      }
+    },
+    "buildManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "buildId",
+        "projectId",
+        "contractVersion",
+        "targetPlatform",
+        "artifactIds",
+        "sourceRevision",
+        "reproducible"
+      ],
+      "properties": {
+        "buildId": {
+          "$ref": "#/$defs/id"
+        },
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "contractVersion": {
+          "const": "7.1.0"
+        },
+        "targetPlatform": {
+          "enum": [
+            "web",
+            "android",
+            "wasm",
+            "desktop"
+          ]
+        },
+        "artifactIds": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "sourceRevision": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "reproducible": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
