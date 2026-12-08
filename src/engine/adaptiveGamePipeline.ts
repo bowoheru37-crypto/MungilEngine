@@ -282,7 +282,7 @@ function sniffAssetMime(bytes: Uint8Array, _declaredMime: string): string | null
   if (bytes.length >= 4 && bytes[0] === 0xa5 && bytes[1] === 0x1e) return 'application/x-aseprite';
   const head = new TextDecoder().decode(bytes.slice(0, Math.min(bytes.length, 2048))).trimStart();
   if (/^(?:<\?xml[\s\S]*?)?<svg\b/i.test(head)) {
-    if (/<script\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:)/i.test(head)) return null;
+    if (/<script\b|<foreignObject\b|<!DOCTYPE|<!ENTITY|@import|url\s*\(|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:|data:|file:)/i.test(head)) return null;
     return 'image/svg+xml';
   }
   if (/^(?:<\?xml[\s\S]*?)?<(?:map|tileset)\b/i.test(head)) return 'application/x-tiled-map';
