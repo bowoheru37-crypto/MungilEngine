@@ -68,3 +68,10 @@ Search providers must return source URL, author, license identifier, attribution
 - Search, download, inspect, transform, bind and runtime QA are separate auditable steps.
 - Imported assets cannot execute code or bypass runtime budgets.
 - Offline deterministic generation still works with no AI provider or internet.
+
+## External format and licensing references
+
+- [Godot supported 3D scene formats](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html) — glTF 2.0 recommendation and format limitations.
+- [Khronos KTX 2.0 specification](https://registry.khronos.org/KTX/specs/2.0/ktxspec.v2.html) — GPU texture containers, Basis Universal and supercompression.
+- [Khronos KTX Artist Guide](https://github.com/KhronosGroup/3D-Formats-Guidelines/blob/main/KTXArtistGuide.md) — texture memory and streaming considerations.
+- [Kenney asset licensing FAQ](https://kenney.nl/support) — Kenney's own CC0/public-domain licensing statement; verify the individual pack's included license before use.
