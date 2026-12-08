@@ -307,6 +307,27 @@ test('verifyTypedIr checks register typing, calls, and static/dynamic memory int
   const branchFn = badBranch.functions.find((fn) => fn.name === 'main');
   if (branchFn) branchFn.instrs.push({ op: 'jz', cond: 0, target: 'missing_label' });
   assert.equal(verifyTypedIr(badBranch).valid, false, 'branch conditions and targets must be verified');
+
+  const badDefiniteAssignment = clone();
+  const assignmentMain = badDefiniteAssignment.functions.find((fn) => fn.name === 'main');
+  assert.ok(assignmentMain);
+  if (assignmentMain) {
+    const branchRegister = assignmentMain.tempCount;
+    const conditionalValueRegister = assignmentMain.tempCount + 1;
+    const insertAt = assignmentMain.instrs.length > 0 && assignmentMain.instrs[assignmentMain.instrs.length - 1]?.op === 'ret'
+      ? assignmentMain.instrs.length - 1
+      : assignmentMain.instrs.length;
+    assignmentMain.instrs.splice(insertAt, 0,
+      { op: 'const', dst: branchRegister, type: 'bool', value: 0, span: { line: 1, col: 1, offset: 0 } },
+      { op: 'jz', cond: branchRegister, target: 'skip_conditional_definition' },
+      { op: 'const', dst: conditionalValueRegister, type: 'i32', value: 42, span: { line: 1, col: 1, offset: 0 } },
+      { op: 'label', id: 'skip_conditional_definition' },
+      { op: 'intrinsic', name: 'emit', dst: null, args: [conditionalValueRegister], type: 'void', span: { line: 1, col: 1, offset: 0 } },
+    );
+  }
+  const definiteAssignmentVerification = verifyTypedIr(badDefiniteAssignment);
+  assert.equal(definiteAssignmentVerification.valid, false, 'a register initialized on only one branch must be rejected');
+  assert.ok(definiteAssignmentVerification.errors.some((error) => error.includes('uninitialized register')));
 });
 
 test('Typed IR optimizer reduces instruction count on constant expressions', () => {
