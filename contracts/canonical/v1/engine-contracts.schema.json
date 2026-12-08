@@ -209,66 +209,10 @@
           "maxLength": 120
         },
         "genre": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "primary",
-            "tags"
-          ],
-          "properties": {
-            "primary": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 48
-            },
-            "tags": {
-              "type": "array",
-              "maxItems": 16,
-              "uniqueItems": true,
-              "items": {
-                "type": "string",
-                "maxLength": 48
-              }
-            }
-          }
+          "$ref": "#/$defs/genre"
         },
         "camera": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "projection",
-            "perspective"
-          ],
-          "properties": {
-            "projection": {
-              "enum": [
-                "perspective",
-                "orthographic"
-              ]
-            },
-            "perspective": {
-              "enum": [
-                "side_scrolling",
-                "top_down",
-                "isometric",
-                "first_person",
-                "third_person",
-                "chase",
-                "orbit",
-                "fixed",
-                "free"
-              ]
-            },
-            "fieldOfViewDegrees": {
-              "type": "number",
-              "minimum": 1,
-              "maximum": 179
-            },
-            "orthographicSize": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            }
-          }
+          "$ref": "#/$defs/camera"
         },
         "dimension": {
           "enum": [
@@ -825,6 +769,71 @@
         },
         "reproducible": {
           "type": "boolean"
+        }
+      }
+    },
+    "genre": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "primary",
+        "tags"
+      ],
+      "properties": {
+        "primary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 48
+          }
+        }
+      }
+    },
+    "cameraPerspective": {
+      "enum": [
+        "side_scrolling",
+        "top_down",
+        "isometric",
+        "first_person",
+        "third_person",
+        "chase",
+        "orbit",
+        "fixed",
+        "free"
+      ]
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projection",
+        "perspective"
+      ],
+      "properties": {
+        "projection": {
+          "enum": [
+            "perspective",
+            "orthographic"
+          ]
+        },
+        "perspective": {
+          "$ref": "#/$defs/cameraPerspective"
+        },
+        "fieldOfViewDegrees": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 179
+        },
+        "orthographicSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       }
     }
