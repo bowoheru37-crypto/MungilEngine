@@ -125,12 +125,14 @@ function inspectPng(bytes: Uint8Array): { width: number; height: number } | null
 
 function inspectWebp(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.length < 30 || ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'WEBP') return null;
+  const riffEnd = readU32LE(bytes, 4) + 8;
+  if (riffEnd > bytes.length || riffEnd < 30) return null;
   let offset = 12;
-  while (offset + 8 <= bytes.length) {
+  while (offset + 8 <= riffEnd) {
     const chunk = ascii(bytes, offset, 4);
     const size = readU32LE(bytes, offset + 4);
     const data = offset + 8;
-    if (data + size > bytes.length) return null;
+    if (data + size > riffEnd) return null;
     if (chunk === 'VP8X' && size >= 10) {
       return { width: readU24LE(bytes, data + 4) + 1, height: readU24LE(bytes, data + 7) + 1 };
     }
@@ -155,7 +157,7 @@ function inspectWebp(bytes: Uint8Array): { width: number; height: number } | nul
 function sanitizeSvg(source: string): { ok: true; svg: string; width: number; height: number } | { ok: false; reason: string } {
   if (source.length > 2 * 1024 * 1024) return { ok: false, reason: 'SVG exceeds the 2 MiB text limit.' };
   if (!/^\s*<svg(?:\s|>)/i.test(source)) return { ok: false, reason: 'SVG root element is missing.' };
-  if (/<!DOCTYPE|<!ENTITY|<\\s*(?:script|foreignObject|iframe|object|embed|audio|video)\\b|<\\?(?!xml\\s)[\\s\\S]*?\\?>/i.test(source)) {
+  if (/<!DOCTYPE|<!ENTITY|<\\s*(?:script|foreignObject|iframe|object|embed|audio|video|animate|animateMotion|animateTransform|set)\\b|<\\?(?!xml\\s)[\\s\\S]*?\\?>/i.test(source)) {
     return { ok: false, reason: 'SVG contains a forbidden active or external document feature.' };
   }
   if (/\\bon[a-z]+\\s*=|\\b(?:href|xlink:href)\\s*=\\s*['\"](?!\\s*#)[^'\"]*['\"]/i.test(source)) {
@@ -206,6 +208,10 @@ export function compileImageAsset(
   }
 
   const ext = source.fileName.toLowerCase().split('.').pop();
+  const expectedMime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/svg+xml';
+  if (source.mimeType && source.mimeType.toLowerCase() !== expectedMime) {
+    return { ok: false, diagnostics: [error('MIA012', 'Declared MIME type does not match the file extension.')] };
+  }
   let format: ImageAssetFormat;
   let mimeType: string;
   let width = 0;
