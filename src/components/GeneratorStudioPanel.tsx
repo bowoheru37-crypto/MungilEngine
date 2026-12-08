@@ -231,7 +231,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
       ArtStyle: artStyleMap[adaptiveGamePlan.decisions.art.style] ?? context.ArtStyle,
     };
   }, [context, adaptiveGamePlan, lockAdaptiveSettings]);
-  const conceptDraft = useMemo(() => buildConceptGenerationDraft(conceptAnalysis), [conceptAnalysis]);
+
   const diversification = useMemo(
     () =>
       diversifyConceptPrompt({
@@ -389,7 +389,7 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
     setVariationSalt(nextSalt);
     const created = createForgedImageFromPrompt({
       prompt,
-      context,
+      context: effectiveContext,
       seed,
       salt: nextSalt,
       size: imageSize,
@@ -692,7 +692,15 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
             environmentDirection: creativeVariation.environmentTwist.biomeName,
             moodDirection: creativeVariation.harmonicTriad.label,
           },
-          generationContext: context,
+          generationContext: effectiveContext,
+          adaptiveProductionPlan: {
+            decisions: adaptiveGamePlan.decisions,
+            gameplay: adaptiveGamePlan.gameplay,
+            assets: adaptiveGamePlan.assets,
+            optimization: adaptiveGamePlan.optimization,
+            assumptions: adaptiveGamePlan.assumptions,
+            unresolvedConflicts: adaptiveGamePlan.unresolvedConflicts,
+          },
           localAnalysis: {
             intent: conceptAnalysis.intent,
             qualityScore: conceptAnalysis.qualityScore,
@@ -746,7 +754,15 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
           prompt: prompt.trim(),
           variationSalt: requestVariationSalt,
           ...(textAiProvider === 'lm-studio' ? { allowPrivateNetwork: lmAllowPrivateNetwork } : {}),
-          generationContext: context,
+          generationContext: effectiveContext,
+          adaptiveProductionPlan: {
+            decisions: adaptiveGamePlan.decisions,
+            gameplay: adaptiveGamePlan.gameplay,
+            assets: adaptiveGamePlan.assets,
+            optimization: adaptiveGamePlan.optimization,
+            assumptions: adaptiveGamePlan.assumptions,
+            unresolvedConflicts: adaptiveGamePlan.unresolvedConflicts,
+          },
           localAnalysis: {
             intent: conceptAnalysis.intent,
             qualityScore: conceptAnalysis.qualityScore,
@@ -957,8 +973,12 @@ export const GeneratorStudioPanel: React.FC<GeneratorStudioPanelProps> = ({
                       <span className="truncate text-slate-500">{item.title} · {request.targetSlot}</span>
                       <button type="button" onClick={async () => {
                         setBuiltInAssetStatus('Applying ' + item.title + '…');
-                        const result = await applyBuiltInAssetReference(request, item.id);
-                        setBuiltInAssetStatus(result.ok ? 'Applied ' + item.title + ' to ' + result.slotApplied : 'Could not apply ' + item.title + ': ' + result.error);
+                        try {
+                          const result = await applyBuiltInAssetReference(request, item.id);
+                          setBuiltInAssetStatus(result.ok ? 'Applied ' + item.title + ' to ' + result.slotApplied : 'Could not apply ' + item.title + ': ' + result.error);
+                        } catch (error) {
+                          setBuiltInAssetStatus('Could not apply ' + item.title + ': ' + (error instanceof Error ? error.message : 'Unknown error'));
+                        }
                       }} className="shrink-0 rounded-md border border-cyan-800 px-2 py-1 text-cyan-800 dark:text-cyan-200">Apply</button>
                     </div>
                   ))}
