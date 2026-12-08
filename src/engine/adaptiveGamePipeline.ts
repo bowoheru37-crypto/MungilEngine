@@ -76,6 +76,7 @@ export interface AdaptiveGamePlan {
 }
 
 const has = (s: string, re: RegExp) => re.test(s);
+const isPlainRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const unique = (items: string[]) => [...new Set(items)];
 
 function chooseMode(prompt: string, analysis: ConceptAnalysis): { mode: GameplayMode; reason: string } {
@@ -231,30 +232,113 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
   };
 }
 
-export function validateAdaptiveGamePlan(plan: AdaptiveGamePlan): string[] {
-  if (!plan || typeof plan !== 'object' || plan.schemaVersion !== '1.0') return ['Unsupported adaptive plan schema'];
+export function validateAdaptiveGamePlan(value: unknown): string[] {
+  if (!isPlainRecord(value) || value.schemaVersion !== '1.0') return ['Unsupported adaptive plan schema'];
+  if (
+    !isPlainRecord(value.analysis) ||
+    !isPlainRecord(value.provenance) ||
+    !isPlainRecord(value.decisions) ||
+    !isPlainRecord(value.gameplay) ||
+    !isPlainRecord(value.optimization) ||
+    !Array.isArray(value.assets)
+  ) return ['Adaptive plan is missing required structural sections'];
+
+  const plan = value as unknown as AdaptiveGamePlan;
   const errors: string[] = [];
-  if (!plan.analysis || !plan.provenance || !plan.decisions || !Array.isArray(plan.assets)) {
-    return ['Adaptive plan is missing required structural sections'];
-  }
-  if (typeof plan.sourcePrompt !== 'string' || typeof plan.analysis.sourcePrompt !== 'string') {
+  const decisions = value.decisions as Record<string, unknown>;
+  const analysis = value.analysis as Record<string, unknown>;
+  const provenance = value.provenance as Record<string, unknown>;
+  const gameplay = value.gameplay as Record<string, unknown>;
+  const optimization = value.optimization as Record<string, unknown>;
+
+  if (typeof value.sourcePrompt !== 'string' || value.sourcePrompt.length > 16_384 || typeof analysis.sourcePrompt !== 'string') {
     errors.push('Prompt provenance is invalid');
   } else {
-    const expectedAnalyzerSource = Array.from(plan.sourcePrompt).slice(0, MAX_CONCEPT_PROMPT_LENGTH).join('');
-    if (expectedAnalyzerSource !== plan.analysis.sourcePrompt) errors.push('Prompt provenance mismatch');
+    const expectedAnalyzerSource = Array.from(value.sourcePrompt).slice(0, MAX_CONCEPT_PROMPT_LENGTH).join('');
+    if (expectedAnalyzerSource !== analysis.sourcePrompt) errors.push('Prompt provenance mismatch');
   }
-  if (!plan.provenance.deterministic || plan.provenance.promptChecksum !== plan.analysis.checksum) errors.push('Deterministic provenance mismatch');
-  if (!Number.isFinite(plan.decisions.targetFps) || plan.decisions.targetFps < 15 || plan.decisions.targetFps > 240) errors.push('Target FPS out of bounds');
-  if (!['android', 'ios', 'web', 'desktop', 'console', 'cross_platform'].includes(plan.decisions.platform)) errors.push('Unsupported target platform');
-  if (!['side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person', 'orthographic_2_5d', 'portrait_bust'].includes(plan.decisions.camera.preset)) errors.push('Unsupported camera preset');
-  if (typeof plan.decisions.offlineRequired !== 'boolean') errors.push('Offline requirement must be explicit');
-  if (plan.assets.length < 5) errors.push('Asset plan is incomplete');
+  if (provenance.analyzer !== 'conceptIntelligence' || provenance.deterministic !== true ||
+      typeof provenance.promptChecksum !== 'string' || provenance.promptChecksum !== analysis.checksum ||
+      typeof analysis.checksum !== 'string') errors.push('Deterministic provenance mismatch');
+
+  if (!['2D', '2.5D', '3D'].includes(String(decisions.dimension))) errors.push('Unsupported game dimension');
+  if (typeof decisions.dimensionReason !== 'string' || typeof decisions.gameplayReason !== 'string') errors.push('Decision rationale is invalid');
+  if (!['platformer', 'top_down_action', 'arena_brawler', 'shooter', 'rpg', 'roguelite', 'metroidvania', 'puzzle', 'stealth', 'survival', 'simulation', 'management', 'strategy', 'tower_defense', 'racing', 'rhythm', 'narrative', 'sandbox', 'harvest', 'unknown'].includes(String(decisions.gameplayMode))) {
+    errors.push('Unsupported gameplay mode');
+  }
+  if (!isPlainRecord(decisions.camera) || !isPlainRecord(decisions.art) || !isPlainRecord(decisions.audiovisual)) {
+    errors.push('Camera, art or audiovisual decision is malformed');
+  } else {
+    const camera = decisions.camera;
+    if (!['side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person', 'orthographic_2_5d', 'portrait_bust'].includes(String(camera.preset))) errors.push('Unsupported camera preset');
+    if (!['orthographic', 'perspective', 'isometric', 'oblique', 'raycast'].includes(String(camera.projection))) errors.push('Unsupported camera projection');
+  }
+  if (!Number.isFinite(decisions.targetFps) || Number(decisions.targetFps) < 15 || Number(decisions.targetFps) > 240) errors.push('Target FPS out of bounds');
+  if (!['android', 'ios', 'web', 'desktop', 'console', 'cross_platform'].includes(String(decisions.platform))) errors.push('Unsupported target platform');
+  if (typeof decisions.offlineRequired !== 'boolean') errors.push('Offline requirement must be explicit');
+  if (typeof decisions.scope !== 'string' || !['prototype', 'vertical_slice', 'full_game'].includes(decisions.scope)) errors.push('Unsupported production scope');
+
+  for (const key of ['playerVerbs', 'coreLoop', 'rulesToDefine', 'acceptanceChecks']) {
+    if (!Array.isArray(gameplay[key]) || !(gameplay[key] as unknown[]).every((item) => typeof item === 'string' && item.length <= 500)) {
+      errors.push('Gameplay section is malformed: ' + key);
+    }
+  }
+  for (const key of ['textureStrategy', 'imageCompression', 'audioCompression', 'geometryStrategy', 'streamingPolicy']) {
+    if (!Array.isArray(optimization[key]) || !(optimization[key] as unknown[]).every((item) => typeof item === 'string' && item.length <= 500)) {
+      errors.push('Optimization section is malformed: ' + key);
+    }
+  }
+  if (!Number.isInteger(optimization.parallaxLayers) || Number(optimization.parallaxLayers) < 0 || Number(optimization.parallaxLayers) > 12) {
+    errors.push('Parallax layer count out of bounds');
+  }
+  if (plan.assets.length < 5 || plan.assets.length > 64) errors.push('Asset plan count is out of bounds');
+
   const ids = new Set<string>();
-  for (const asset of plan.assets) {
-    if (ids.has(asset.id)) errors.push(`Duplicate asset request id: ${asset.id}`);
-    ids.add(asset.id);
-    if (!asset.searchQueries.length || !asset.acceptedFormats.length) errors.push(`Asset request ${asset.id} lacks discovery or format constraints`);
-    if (asset.licensing.requireKnownLicense !== true) errors.push(`Asset request ${asset.id} must require license provenance`);
+  for (const [index, rawAsset] of (value.assets as unknown[]).entries()) {
+    if (!isPlainRecord(rawAsset)) {
+      errors.push('Asset request is malformed at index ' + index);
+      continue;
+    }
+    const asset = rawAsset as unknown as AdaptiveAssetRequest;
+    if (typeof asset.id !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/i.test(asset.id)) {
+      errors.push('Asset request id is invalid at index ' + index);
+    } else {
+      if (ids.has(asset.id)) errors.push('Duplicate asset request id: ' + asset.id);
+      ids.add(asset.id);
+    }
+    if (!['player', 'npc', 'enemy', 'companion', 'boss', 'prop', 'environment', 'hud', 'icon', 'vfx', 'music', 'sfx', 'voice', 'animation'].includes(String(asset.role))) {
+      errors.push('Asset request role is invalid at index ' + index);
+    }
+    if (!['sprite', 'tileset', 'background', 'vector', 'texture', 'model', 'rig', 'animation', 'audio', 'font', 'ui', 'vfx', 'data'].includes(String(asset.kind))) {
+      errors.push('Asset request kind is invalid at index ' + index);
+    }
+    if (typeof asset.description !== 'string' || asset.description.length < 1 || asset.description.length > 1000 ||
+        typeof asset.targetSlot !== 'string' || asset.targetSlot.length > 64) errors.push('Asset request description or slot is invalid at index ' + index);
+    if (!Array.isArray(asset.searchQueries) || asset.searchQueries.length < 1 || asset.searchQueries.length > 8 ||
+        !asset.searchQueries.every((query) => typeof query === 'string' && query.length > 0 && query.length <= 400)) {
+      errors.push('Asset request ' + (typeof asset.id === 'string' ? asset.id : index) + ' lacks bounded search queries');
+    }
+    if (!Array.isArray(asset.acceptedFormats) || asset.acceptedFormats.length < 1 || asset.acceptedFormats.length > 12 ||
+        !asset.acceptedFormats.every((format) => typeof format === 'string' && /^[a-z0-9.+-]{1,24}$/i.test(format))) {
+      errors.push('Asset request ' + (typeof asset.id === 'string' ? asset.id : index) + ' lacks bounded format constraints');
+    }
+    if (!Array.isArray(asset.requiredCapabilities) || !Array.isArray(asset.qualityGates) ||
+        !asset.qualityGates.every((gate) => typeof gate === 'string' && gate.length <= 500)) {
+      errors.push('Asset request capability or quality gates are malformed at index ' + index);
+    }
+    if (!['procedural', 'image_generation', 'model_generation', 'audio_generation', 'built_in', 'none'].includes(String(asset.generationFallback))) {
+      errors.push('Asset request fallback is invalid at index ' + index);
+    }
+    if (!isPlainRecord(asset.licensing) || asset.licensing.requireKnownLicense !== true ||
+        typeof asset.licensing.allowCommercial !== 'boolean' ||
+        !(asset.licensing.attributionRequired === null || typeof asset.licensing.attributionRequired === 'boolean')) {
+      errors.push('Asset request ' + (typeof asset.id === 'string' ? asset.id : index) + ' must require license provenance');
+    }
+  }
+  if (!Array.isArray(plan.assumptions) || !Array.isArray(plan.unresolvedConflicts) ||
+      !plan.assumptions.every((item) => typeof item === 'string') ||
+      !plan.unresolvedConflicts.every((item) => typeof item === 'string')) {
+    errors.push('Adaptive plan assumptions or conflicts are malformed');
   }
   return errors;
 }
