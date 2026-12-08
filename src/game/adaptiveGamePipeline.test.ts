@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAdaptiveGamePlan, discoverAndDownloadAssets, validateAdaptiveGamePlan, type AssetAcquisitionProvider } from '../engine/adaptiveGamePipeline.ts';
+import { createAdaptiveGamePlan, discoverAndDownloadAssets, searchBuiltInAssetsForRequest, validateAdaptiveGamePlan, type AssetAcquisitionProvider } from '../engine/adaptiveGamePipeline.ts';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio.ts';
 
 test('selects a sprite platformer from Indonesian prompt cues', () => {
@@ -70,4 +70,12 @@ test('multi-agent generation carries the adaptive plan into the canonical bluepr
   assert.equal(run.blueprint.adaptiveGamePlan?.decisions.gameplayMode, 'platformer');
   assert.equal(run.blueprint.generationContext?.DimensionMode, '2D');
   assert.equal(run.blueprint.cameraPreset, 'side_scrolling');
+});
+
+test('finds compatible ready-to-apply built-in assets for an adaptive request', () => {
+  const plan = createAdaptiveGamePlan('Create a 2D pixel RPG hero');
+  const playerRequest = plan.assets.find(asset => asset.role === 'player')!;
+  const matches = searchBuiltInAssetsForRequest(playerRequest);
+  assert.ok(matches.some(item => item.id === 'ref_2d_lantern_paladin'));
+  assert.ok(matches.every(item => item.slotId === playerRequest.targetSlot));
 });
