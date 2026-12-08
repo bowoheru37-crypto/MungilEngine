@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAdaptiveGamePlan, discoverAndDownloadAssets, validateAdaptiveGamePlan, type AssetAcquisitionProvider } from '../engine/adaptiveGamePipeline.ts';
+import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio.ts';
 
 test('selects a sprite platformer from Indonesian prompt cues', () => {
   const plan = createAdaptiveGamePlan('Buat game platformer 2D pixel art, karakter melompat dan mengumpulkan koin');
@@ -62,4 +63,11 @@ test('downloads only license-cleared candidates with bounded bytes and matching 
   assert.equal(result.acquired[0].state, 'downloaded_pending_inspection');
   assert.equal(result.rejected.length, 2);
   assert.equal(downloads, 2);
+});
+
+test('multi-agent generation carries the adaptive plan into the canonical blueprint', () => {
+  const run = runMultiAgentGamePipeline({ seed: 731, prompt: 'Create a 2D pixel platformer with precise jumping' });
+  assert.equal(run.blueprint.adaptiveGamePlan?.decisions.gameplayMode, 'platformer');
+  assert.equal(run.blueprint.generationContext?.DimensionMode, '2D');
+  assert.equal(run.blueprint.cameraPreset, 'side_scrolling');
 });
