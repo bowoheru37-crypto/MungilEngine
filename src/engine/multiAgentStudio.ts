@@ -1,5 +1,6 @@
 import { getStyleSpec } from './artStyles';
 import { assetManager } from './assetManager';
+import { createAdaptiveGamePlan, type AdaptiveGamePlan } from './adaptiveGamePipeline';
 import { computeChecksum, MungilEngineApi } from './bytecode';
 import { MAX_DRAW_CALLS_ECO, MAX_HEAP_MB_HARD_CAP } from './engineCore';
 import { generateCompleteGameBlueprint, generateStateMachineSpec } from './generators';
@@ -106,6 +107,7 @@ export function runMultiAgentGamePipeline(input: {
   buttonSize?: number;
   preferredRepoId?: string;
   context?: Partial<import('./types').GenerationContext>;
+  adaptiveGamePlan?: AdaptiveGamePlan;
   variationSalt?: number;
 }): MultiAgentRunResult {
   const cleanPrompt = input.prompt.trim() || 'Cyber Isometric Guardian Quest with AI Co-Op';
@@ -159,6 +161,27 @@ export function runMultiAgentGamePipeline(input: {
     input.context,
     input.variationSalt
   );
+  const adaptiveGamePlan = input.adaptiveGamePlan ?? createAdaptiveGamePlan(cleanPrompt, {
+    preferredDimension: input.context?.DimensionMode,
+    preferredCamera: input.context?.CameraPerspective,
+    preferredArtStyle: input.context?.ArtStyle,
+    platform: 'android',
+    targetFps: 30,
+    offlineRequired: true,
+    scope: 'vertical_slice',
+  });
+  blueprint = {
+    ...blueprint,
+    cameraPreset: adaptiveGamePlan.decisions.camera.preset,
+    generationContext: blueprint.generationContext
+      ? {
+          ...blueprint.generationContext,
+          DimensionMode: adaptiveGamePlan.decisions.dimension,
+          CameraPerspective: adaptiveGamePlan.decisions.camera.preset as import('./types').CameraPerspective,
+        }
+      : blueprint.generationContext,
+    adaptiveGamePlan,
+  };
   const gddAdjustments: string[] = [];
   if (blueprint.levelQuests.length < 3) {
     gddAdjustments.push('Expanded quests to 3 chapters');
