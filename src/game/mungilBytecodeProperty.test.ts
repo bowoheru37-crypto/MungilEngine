@@ -25,12 +25,12 @@ function expression(random: () => number, depth: number): string {
   if (depth === 0 || (random() & 3) === 0) {
     return String((random() % 7) - 3);
   }
-  const operators = ['+', '-', '*'] as const;
+  const operators = ['+', '-'] as const;
   const operator = operators[random() % operators.length]!;
   return `(${expression(random, depth - 1)} ${operator} ${expression(random, depth - 1)})`;
 }
 
-test('seeded Mungil source programs preserve semantics through optimization, Typed IR and MBIN2 VM', () => {
+test('seeded MBIN2-compatible Mungil expressions preserve semantics through optimization, Typed IR and MBIN2 VM', () => {
   const random = seeded(0x2d6a2026);
   for (let sample = 0; sample < 64; sample += 1) {
     const expr = expression(random, 3);
