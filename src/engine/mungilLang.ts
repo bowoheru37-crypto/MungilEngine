@@ -2486,7 +2486,7 @@ export function verifyTypedIr(
             for (const arg of ins.args) checkReg(arg, regCap, `intrinsic.${ins.name}.arg`, fn.name);
             if (voidIntrinsics.has(ins.name)) {
               if (ins.type !== 'void' || ins.dst !== null) fail(`Function "${fn.name}" void intrinsic "${ins.name}" has invalid result contract.`);
-            } else if (!isValueType(ins.type) || ins.dst === null) {
+            } else if (!isValueType(ins.type) || !Number.isInteger(ins.dst)) {
               fail(`Function "${fn.name}" value intrinsic "${ins.name}" has invalid result contract.`);
             }
             const reqCap = intrinsicCapMap[ins.name];
@@ -2520,7 +2520,7 @@ export function verifyTypedIr(
           case 'ret':
             checkReg(ins.value, regCap, 'ret.value', fn.name, true);
             if (fn.returnType === 'void' && ins.value !== null) fail(`Function "${fn.name}" void return cannot carry a value register.`);
-            if (fn.returnType !== 'void' && ins.value === null) fail(`Function "${fn.name}" non-void return requires a value register.`);
+            if (fn.returnType !== 'void' && !Number.isInteger(ins.value)) fail(`Function "${fn.name}" non-void return requires a value register.`);
             break;
           default:
             fail(`Function "${fn.name}" contains unsupported opcode "${String((rawIns as Record<string, unknown>).op)}".`);
@@ -2536,6 +2536,8 @@ export function verifyTypedIr(
         else {
           if (callee.params.length !== ins.args.length) fail(`Call to "${ins.callee}" arity mismatch (${ins.args.length} != ${callee.params.length}).`);
           if (ins.type !== callee.returnType) fail(`Call to "${ins.callee}" has result type mismatch.`);
+          if (callee.returnType === 'void' && ins.dst !== null) fail(`Call to void function "${ins.callee}" must not have a destination register.`);
+          if (callee.returnType !== 'void' && !Number.isInteger(ins.dst)) fail(`Call to value function "${ins.callee}" requires a destination register.`);
         }
       }
     }
