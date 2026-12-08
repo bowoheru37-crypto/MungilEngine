@@ -332,3 +332,111 @@ export function buildImageAssetAtlas(
   }));
   return buildSpriteAtlas(sources, options);
 }
+
+
+export const MAX_DECODED_RGBA_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_SPRITE_OUTPUT_BYTES = 32 * 1024 * 1024;
+
+export type RgbaSpriteFrame = Readonly<{
+  index: number;
+  sourceRect: Readonly<{ x: number; y: number; width: number; height: number }>;
+  trimRect: Readonly<{ x: number; y: number; width: number; height: number }>;
+  /** Pivot in the trimmed frame's pixel coordinate space; defaults to source-frame bottom center. */
+  pivot: Readonly<{ x: number; y: number }>;
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+  empty: boolean;
+}>;
+
+export type RgbaSpriteSliceResult =
+  | Readonly<{ ok: true; frames: readonly RgbaSpriteFrame[]; outputBytes: number }>
+  | Readonly<{ ok: false; error: string }>;
+
+/**
+ * Slice an already-decoded RGBA sprite sheet. The caller owns decoding and must
+ * release its source buffer; this function bounds both input and copied output.
+ */
+export function sliceRgbaSpriteSheet(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  grid: SpriteGridOptions,
+  options: { trimTransparent?: boolean; alphaThreshold?: number; maxOutputBytes?: number } = {},
+): RgbaSpriteSliceResult {
+  if (!(rgba instanceof Uint8Array) || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+      width < 1 || height < 1 || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+    return { ok: false, error: 'INVALID_RGBA_SOURCE' };
+  }
+  const expectedBytes = width * height * 4;
+  if (!Number.isSafeInteger(expectedBytes) || expectedBytes > MAX_DECODED_RGBA_BYTES || rgba.byteLength !== expectedBytes) {
+    return { ok: false, error: 'RGBA_SOURCE_BUDGET_OR_LENGTH' };
+  }
+  const columns = grid?.columns;
+  const rows = grid?.rows;
+  const frameWidth = grid?.frameWidth ?? Math.floor(width / columns);
+  const frameHeight = grid?.frameHeight ?? Math.floor(height / rows);
+  const frameCount = grid?.frameCount ?? columns * rows;
+  const maxOutputBytes = options.maxOutputBytes ?? DEFAULT_SPRITE_OUTPUT_BYTES;
+  const alphaThreshold = options.alphaThreshold ?? 0;
+  if (!Number.isSafeInteger(columns) || !Number.isSafeInteger(rows) || columns < 1 || rows < 1 ||
+      columns * rows > MAX_ANIMATION_FRAMES || !Number.isSafeInteger(frameCount) || frameCount < 1 ||
+      frameCount > columns * rows || !Number.isSafeInteger(frameWidth) || !Number.isSafeInteger(frameHeight) ||
+      frameWidth < 1 || frameHeight < 1 || frameWidth * columns !== width || frameHeight * rows !== height ||
+      !Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0 || maxOutputBytes > MAX_DECODED_RGBA_BYTES ||
+      !Number.isInteger(alphaThreshold) || alphaThreshold < 0 || alphaThreshold > 255) {
+    return { ok: false, error: 'INVALID_RGBA_GRID_OR_OPTIONS' };
+  }
+
+  const frames: RgbaSpriteFrame[] = [];
+  let outputBytes = 0;
+  const trim = options.trimTransparent ?? true;
+  for (let index = 0; index < frameCount; index++) {
+    const sourceX = (index % columns) * frameWidth;
+    const sourceY = Math.floor(index / columns) * frameHeight;
+    let minX = 0;
+    let minY = 0;
+    let maxX = frameWidth - 1;
+    let maxY = frameHeight - 1;
+    let empty = false;
+    if (trim) {
+      minX = frameWidth;
+      minY = frameHeight;
+      maxX = -1;
+      maxY = -1;
+      for (let y = 0; y < frameHeight; y++) {
+        for (let x = 0; x < frameWidth; x++) {
+          const alpha = rgba[((sourceY + y) * width + sourceX + x) * 4 + 3]!;
+          if (alpha > alphaThreshold) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      empty = maxX < minX || maxY < minY;
+    }
+    const cropWidth = empty ? 0 : maxX - minX + 1;
+    const cropHeight = empty ? 0 : maxY - minY + 1;
+    const byteLength = cropWidth * cropHeight * 4;
+    if (outputBytes + byteLength > maxOutputBytes) return { ok: false, error: 'RGBA_OUTPUT_BUDGET_EXCEEDED' };
+    const frameBytes = new Uint8Array(byteLength);
+    for (let y = 0; y < cropHeight; y++) {
+      const sourceStart = ((sourceY + minY + y) * width + sourceX + minX) * 4;
+      frameBytes.set(rgba.subarray(sourceStart, sourceStart + cropWidth * 4), y * cropWidth * 4);
+    }
+    outputBytes += byteLength;
+    frames.push({
+      index,
+      sourceRect: { x: sourceX, y: sourceY, width: frameWidth, height: frameHeight },
+      trimRect: { x: empty ? 0 : minX, y: empty ? 0 : minY, width: cropWidth, height: cropHeight },
+      pivot: { x: empty ? 0 : frameWidth / 2 - minX, y: empty ? 0 : frameHeight - minY },
+      width: cropWidth,
+      height: cropHeight,
+      rgba: frameBytes,
+      empty,
+    });
+  }
+  return { ok: true, frames, outputBytes };
+}
