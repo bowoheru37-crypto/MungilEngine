@@ -17,10 +17,12 @@ import {
 } from './generationContracts.ts';
 import { validatePromptDirectorPackage, type PromptDirectorPackage, type PromptDirectorAssetPrompt } from './promptDirector.ts';
 import {
+  UNIFIED_ASSET_CLASSES,
   validateUnifiedAssetContract,
   type UnifiedAssetContract,
   type UnifiedAssetClass,
 } from './canonicalContracts.ts';
+import { LIVE_GAMEPLAY_SLOTS } from './liveAssetBridge.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
 
 export const GAME_PRODUCTION_COMPILER_VERSION = '1.0.0' as const;
@@ -265,7 +267,8 @@ export function validateExecutableAssetGraph(graph: ExecutableAssetGraph): strin
     if (typeof node.label !== 'string' || node.label.length < 1 || node.label.length > 240) errors.push('INVALID_NODE_LABEL');
     if (!['planned', 'pending_asset', 'validated'].includes(node.status)) errors.push('INVALID_NODE_STATUS');
     if (!['prompt_director', 'deterministic_planner'].includes(node.sourceType)) errors.push('INVALID_NODE_SOURCE');
-    if (node.targetSlot !== undefined && typeof node.targetSlot !== 'string') errors.push('INVALID_NODE_SLOT');
+    if (node.targetSlot !== undefined && !LIVE_GAMEPLAY_SLOTS.some((slot) => slot.id === node.targetSlot)) errors.push('INVALID_NODE_SLOT');
+    if (node.assetClass !== undefined && !UNIFIED_ASSET_CLASSES.includes(node.assetClass)) errors.push('INVALID_NODE_ASSET_CLASS');
   }
   const adjacency = new Map<string, string[]>();
   const edgeKeys = new Set<string>();
@@ -379,6 +382,7 @@ export function validateProductionAssetBinding(
   if (!canonical.ok) return canonical;
   const node = graph.nodes.find((item) => item.kind === 'asset' && item.id === contract.assetId);
   if (!node) return { ok: false, reason: 'ASSET_NOT_DECLARED_IN_PRODUCTION_GRAPH' };
+  if (!node.targetSlot) return { ok: false, reason: 'ASSET_NOT_RUNTIME_BINDABLE' };
   if (node.assetClass && node.assetClass !== contract.assetClass) return { ok: false, reason: 'ASSET_CLASS_MISMATCH' };
   if (node.targetSlot && node.targetSlot !== contract.slotId) return { ok: false, reason: 'ASSET_SLOT_MISMATCH' };
   return { ok: true };
