@@ -252,7 +252,8 @@ test('verifyTypedIr checks register typing, calls, and static/dynamic memory int
     delete dynamicStore.immSlot;
     dynamicStore.args = [sumCall.dst as number, slotRegister.dst];
   }
-  assert.equal(verifyTypedIr(dynamicMemory).valid, true, 'dynamic memory forms must remain valid alongside static slots');
+  const dynamicVerification = verifyTypedIr(dynamicMemory);
+  assert.equal(dynamicVerification.valid, true, 'dynamic memory forms must remain valid alongside static slots: ' + JSON.stringify(dynamicVerification.errors));
 
   const badBinary = clone();
   const addFn = badBinary.functions.find((fn) => fn.name === 'add');
