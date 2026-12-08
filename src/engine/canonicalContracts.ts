@@ -6,7 +6,7 @@
  * - C99 `MNG1` v2 full-slot binary save codec (`portable-core/src/mungil.c` parity)
  */
 
-import { FixedStepClock } from './runtime/core';
+import { FixedStepClock } from './runtime/core.ts';
 import {
   computeCrc32,
   MNG1_MAGIC,
@@ -14,8 +14,8 @@ import {
   MNG1_RECORD_BYTES,
   MPAK7_EVICT_THRESHOLD_BYTES,
   MPAK7_HARD_LIMIT_BYTES,
-} from './storage';
-import { MCP_TOOL_CATALOG } from './mcpRouter';
+} from './storage.ts';
+import { MCP_TOOL_CATALOG } from './mcpRouter.ts';
 
 export const CANONICAL_CONTRACT_VERSION = '7.1.0' as const;
 export const CANONICAL_FIXED_STEP_HZ = 30;
