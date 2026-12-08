@@ -1191,7 +1191,7 @@ test('WASM backend emits versioned Mungil host ABI v1 and preserves explicit leg
     'module wasm.host_abi',
     'capability emit',
     'fn main() -> void { emit(17) }',
-  ].join('\\n');
+  ].join('\n');
 
   const assemble = (watSource: string): Uint8Array => {
     const parsed = wabt.parseWat('mungil-host-abi.wat', watSource);
@@ -1249,7 +1249,7 @@ test('WASM executor rejects untrusted, mixed, unknown and mismatched host import
     '  (global (export "host_abi_version") i32 (i32.const ' + abi + '))',
     '  (func (export "main") (param i32) (result i32) (i32.const 0))',
     ')',
-  ].join('\\n');
+  ].join('\n');
 
   const unknownNamespace = await executeMungilWasmBytes(assemble(moduleSource(
     '  (import "evil" "emit" (func $emit (param i32)))',
@@ -1272,7 +1272,7 @@ test('WASM executor rejects untrusted, mixed, unknown and mismatched host import
   const mixed = await executeMungilWasmBytes(assemble(moduleSource([
     '  (import "mungil.v1" "emit" (func $emit_v1 (param i32)))',
     '  (import "env" "emit" (func $emit_v0 (param i32)))',
-  ].join('\\n'))));
+  ].join('\n'))));
   assert.equal(mixed.trap, 'RUNTIME_ERROR');
   assert.match(mixed.log.join(' '), /Mixed legacy and versioned/);
 
