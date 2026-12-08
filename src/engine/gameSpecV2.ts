@@ -318,22 +318,22 @@ export function parsePromptToGameSpecV2(
       : originalPrompt.trim().slice(0, 42) || null;
 
   const requestedPlatforms = [
-    ...( /\\bandroid\\b|\\bmobile\\b|\\bphone\\b/i.test(lower) ? ['android'] : []),
-    ...( /\\bios\\b|\\biphone\\b|\\bipad\\b/i.test(lower) ? ['ios'] : []),
-    ...( /\\bweb\\b|\\bbrowser\\b|\\bpwa\\b/i.test(lower) ? ['web'] : []),
-    ...( /\\bdesktop\\b|\\bwindows\\b|\\blinux\\b|\\bmacos\\b/i.test(lower) ? ['desktop'] : []),
-    ...( /\\bconsole\\b|\\bplaystation\\b|\\bxbox\\b|\\bswitch\\b/i.test(lower) ? ['console'] : []),
+    ...( /\bandroid\b|\bmobile\b|\bphone\b/i.test(lower) ? ['android'] : []),
+    ...( /\bios\b|\biphone\b|\bipad\b/i.test(lower) ? ['ios'] : []),
+    ...( /\bweb\b|\bbrowser\b|\bpwa\b/i.test(lower) ? ['web'] : []),
+    ...( /\bdesktop\b|\bwindows\b|\blinux\b|\bmacos\b/i.test(lower) ? ['desktop'] : []),
+    ...( /\bconsole\b|\bplaystation\b|\bxbox\b|\bswitch\b/i.test(lower) ? ['console'] : []),
   ];
   const inferredPlatform = requestedPlatforms.length > 1 ? 'cross_platform' : requestedPlatforms[0] || 'android';
   const platform = options.platform ?? inferredPlatform;
-  const fpsMatch = lower.match(/\\b(24|30|60|90|120|144|165|240)\\s*fps\\b/i);
+  const fpsMatch = lower.match(/\b(24|30|60|90|120|144|165|240)\s*fps\b/i);
   const targetFps = Math.max(15, Math.min(240, Math.round(options.targetFps ?? (fpsMatch ? Number(fpsMatch[1]) : platform === 'android' || platform === 'ios' ? 30 : 60))));
-  const offlineMatch = /\\boffline\\b|tanpa internet|tanpa koneksi/i.test(lower)
+  const offlineMatch = /\boffline\b|tanpa internet|tanpa koneksi/i.test(lower)
     ? true
-    : /\\bonline only\\b|wajib online|always online/i.test(lower) ? false : null;
+    : /\bonline only\b|wajib online|always online/i.test(lower) ? false : null;
   const offlineRequired = options.offlineRequired ?? offlineMatch ?? (platform === 'android' || platform === 'ios');
   const performanceTier = options.performanceTier ?? (platform === 'android' || platform === 'ios' ? 'low' : platform === 'desktop' || platform === 'console' ? 'high' : 'balanced');
-  const targetDevice = options.targetDevice ?? (platform === 'android' ? 'low-end Android device' : platform === 'ios' ? 'iPhone/iPad' : platform === 'web' ? 'modern mobile and desktop browsers' : platform === 'desktop' ? 'desktop PC' : platform === 'console' ? 'supported game console' : 'cross-platform target devices');
+  const targetDevice = options.targetDevice ?? (platform === 'android' ? 'low-end Android' : platform === 'ios' ? 'iPhone/iPad' : platform === 'web' ? 'modern mobile and desktop browsers' : platform === 'desktop' ? 'desktop PC' : platform === 'console' ? 'supported game console' : 'cross-platform target devices');
   const maxDrawCalls = options.maxDrawCalls ?? (performanceTier === 'low' ? 35 : performanceTier === 'balanced' ? 100 : performanceTier === 'high' ? 200 : 250);
   const assetCacheMb = options.assetCacheMb ?? (performanceTier === 'low' ? 300 : performanceTier === 'balanced' ? 512 : performanceTier === 'high' ? 1024 : 2048);
   const maxTextureEdgePx = options.maxTextureEdgePx ?? (performanceTier === 'low' ? 1024 : performanceTier === 'balanced' ? 2048 : 4096);
@@ -476,6 +476,12 @@ export function parsePromptToGameSpecV2(
         harmonicTriad: diversification.harmonicTriad.label,
         biome: diversification.environmentTwist.biomeName,
         preservedBoundaries: diversification.boundaries.summaryBadges,
+      },
+      mobileExecutionNotes: {
+        itelA70TargetFps: targetFps,
+        maxDrawCalls,
+        assetCacheMb,
+        mpak7PrePooledCache: platform === 'android' || platform === 'ios',
       },
       executionProfile: {
         platform,
