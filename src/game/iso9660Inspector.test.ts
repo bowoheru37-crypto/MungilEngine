@@ -129,8 +129,10 @@ test('ISO-9660 rejects non-ISO signatures and missing descriptor terminators', (
     error: 'ISO_INVALID_VOLUME_DESCRIPTOR',
   });
 
-  const missingTerminator = createMinimalIso();
-  missingTerminator[17 * BLOCK] = 1;
+  // End the supplied image immediately after the PVD: the descriptor
+  // sequence is incomplete, rather than containing an invalid zero-filled
+  // descriptor sector.
+  const missingTerminator = createMinimalIso().slice(0, 17 * BLOCK);
   assert.deepEqual(inspectIso9660(missingTerminator), {
     ok: false,
     error: 'ISO_PRIMARY_VOLUME_DESCRIPTOR_NOT_FOUND',
