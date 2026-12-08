@@ -1,5 +1,6 @@
 import { getStyleSpec } from './artStyles';
 import { assetManager } from './assetManager';
+import { createAdaptiveGamePlan, type AdaptiveGamePlan } from './adaptiveGamePipeline';
 import { computeChecksum, MungilEngineApi } from './bytecode';
 import { MAX_DRAW_CALLS_ECO, MAX_HEAP_MB_HARD_CAP } from './engineCore';
 import { generateCompleteGameBlueprint, generateStateMachineSpec } from './generators';
@@ -106,6 +107,7 @@ export function runMultiAgentGamePipeline(input: {
   buttonSize?: number;
   preferredRepoId?: string;
   context?: Partial<import('./types').GenerationContext>;
+  adaptiveGamePlan?: AdaptiveGamePlan;
   variationSalt?: number;
 }): MultiAgentRunResult {
   const cleanPrompt = input.prompt.trim() || 'Cyber Isometric Guardian Quest with AI Co-Op';
@@ -152,13 +154,42 @@ export function runMultiAgentGamePipeline(input: {
   });
 
   // 1. Creative Director (Layers 2 & 7)
+  const adaptiveGamePlan = input.adaptiveGamePlan ?? createAdaptiveGamePlan(cleanPrompt, {
+    preferredDimension: input.context?.DimensionMode,
+    preferredCamera: input.context?.CameraPerspective,
+    preferredArtStyle: input.context?.ArtStyle,
+    scope: 'vertical_slice',
+  });
+  const performanceTier = adaptiveGamePlan.decisions.platform === 'android' || adaptiveGamePlan.decisions.platform === 'ios'
+    ? 'low'
+    : adaptiveGamePlan.decisions.platform === 'web' || adaptiveGamePlan.decisions.platform === 'cross_platform'
+      ? 'balanced'
+      : 'high';
   let blueprint = generateCompleteGameBlueprint(
     input.seed,
     cleanPrompt,
     input.preferredRepoId,
     input.context,
-    input.variationSalt
+    input.variationSalt,
+    {
+      platform: adaptiveGamePlan.decisions.platform,
+      targetFps: adaptiveGamePlan.decisions.targetFps,
+      offlineRequired: adaptiveGamePlan.decisions.offlineRequired,
+      performanceTier,
+    }
   );
+  blueprint = {
+    ...blueprint,
+    cameraPreset: adaptiveGamePlan.decisions.camera.preset,
+    generationContext: blueprint.generationContext
+      ? {
+          ...blueprint.generationContext,
+          DimensionMode: adaptiveGamePlan.decisions.dimension,
+          CameraPerspective: adaptiveGamePlan.decisions.camera.preset as import('./types').CameraPerspective,
+        }
+      : blueprint.generationContext,
+    adaptiveGamePlan,
+  };
   const gddAdjustments: string[] = [];
   if (blueprint.levelQuests.length < 3) {
     gddAdjustments.push('Expanded quests to 3 chapters');
