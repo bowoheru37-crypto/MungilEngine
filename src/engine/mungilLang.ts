@@ -252,6 +252,8 @@ const KEYWORDS = new Set([
 const VALUE_TYPES = new Set<string>(['i32', 'q8', 'bool']);
 const ALL_TYPES = new Set<string>(['i32', 'q8', 'bool', 'void']);
 const CAPABILITY_SET = new Set<string>(ALL_MUNGIL_CAPABILITIES);
+const isMungilCapability = (value: unknown): value is MungilCapability =>
+  typeof value === "string" && CAPABILITY_SET.has(value as MungilCapability);
 
 // Match bytecode.ts SIN_Q8_LUT identically so IR oracle and Register VM agree bit-for-bit.
 const SIN_Q8_LUT = new Int16Array(64);
@@ -2358,7 +2360,7 @@ export function verifyTypedIr(
     }
     const allowed = new Set<MungilCapability>();
     for (const cap of allowedValues) {
-      if (typeof cap !== "string" || !CAPABILITY_SET.has(cap)) {
+      if (!isMungilCapability(cap)) {
         fail("Unknown verifier capability \"" + String(cap) + "\".");
       } else {
         allowed.add(cap);
@@ -2366,7 +2368,7 @@ export function verifyTypedIr(
     }
     const declaredUsed = new Set<MungilCapability>();
     for (const rawCap of program.capabilitiesUsed) {
-      if (typeof rawCap !== "string" || !CAPABILITY_SET.has(rawCap)) {
+      if (!isMungilCapability(rawCap)) {
         fail("Unknown declared capability \"" + String(rawCap) + "\".");
       } else {
         if (declaredUsed.has(rawCap)) fail("Duplicate declared capability \"" + rawCap + "\".");
