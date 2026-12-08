@@ -101,3 +101,6 @@ Android and portable-core build instructions are in [Development and quality](do
 
 
 **Vercel security update — 8 December 2026:** Both linked projects now have Firewall enabled, Bot Protection challenge, and an aggregate 300 requests/minute/IP edge guard for `/api` and `/v1`. Both production deployments target the same `main` commit; environment secrets remain unverified and were not decrypted. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md). Release remains on hold pending production identity, Redis and live API acceptance.
+
+
+**Latest merge — 8 December 2026:** PR #202 (bounded read-only ISO-9660 inspector) merged as `17accfb534084e4babc9d89b274514caeecb43e1` after Web Node 22/24, Android JVM/GLES3, CodeQL, Dependency Review and Cloud Run checks passed. Current main's Vercel production deployment is blocked by both linked projects' daily deployment quota; production still points to `d2889d25f0bd9cf96e12c082ac74abd0890866db`. Release remains on hold. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md).
