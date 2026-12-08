@@ -1181,3 +1181,200 @@ test('Mungil binary logical operators and user-function arguments evaluate eager
   assert.ok(argumentOrder.ir);
   assert.equal(evaluateTypedIr(argumentOrder.ir).yawDeg, 11);
 });
+
+
+test('WASM backend emits versioned Mungil host ABI v1 and preserves explicit legacy ABI v0', async () => {
+  const { default: wabtFactory } = await import('wabt');
+  const { compileMungilToWat, executeMungilWasmBytes } = await import('../engine/mungilWatBackend');
+  const wabt = await wabtFactory();
+  const source = [
+    'module wasm.host_abi',
+    'capability emit',
+    'fn main() -> void { emit(17) }',
+  ].join('\n');
+
+  const assemble = (watSource: string): Uint8Array => {
+    const parsed = wabt.parseWat('mungil-host-abi.wat', watSource);
+    try {
+      parsed.resolveNames();
+      parsed.validate();
+      const binary = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+      const bytes = new Uint8Array(binary.buffer.byteLength);
+      bytes.set(binary.buffer);
+      return bytes;
+    } finally { parsed.destroy(); }
+  };
+
+  const invalidAbi = compileMungilToWat(source, { hostAbiVersion: 2 as 0 | 1 });
+  assert.equal(invalidAbi.ok, false);
+  assert.ok(invalidAbi.diagnostics.some((diagnostic) => diagnostic.code === 'MGL071'));
+
+  const v1 = compileMungilToWat(source);
+  assert.equal(v1.ok, true, JSON.stringify(v1.diagnostics));
+  assert.match(v1.watSource, /import "mungil[.]v1" "emit"/);
+  assert.match(v1.watSource, /host_abi_version/);
+  const v1Result = await executeMungilWasmBytes(assemble(v1.watSource));
+  assert.equal(v1Result.trap, 'OK');
+  assert.deepEqual(v1Result.log, ['EMIT=17']);
+
+  const v0 = compileMungilToWat(source, { hostAbiVersion: 0 });
+  assert.equal(v0.ok, true, JSON.stringify(v0.diagnostics));
+  assert.match(v0.watSource, /import "env" "emit"/);
+  const v0Bytes = assemble(v0.watSource);
+  assert.equal((await executeMungilWasmBytes(v0Bytes)).trap, 'OK');
+  const legacyDenied = await executeMungilWasmBytes(v0Bytes, { allowLegacyEnv: false });
+  assert.equal(legacyDenied.trap, 'RUNTIME_ERROR');
+  assert.match(legacyDenied.log.join(' '), /Legacy unversioned WASM host imports are disabled/);
+
+  const v0NoHostCalls = compileMungilToWat([
+    'module wasm.host_abi_legacy_empty',
+    'fn main() -> void {}',
+  ].join('\n'), { hostAbiVersion: 0 });
+  assert.equal(v0NoHostCalls.ok, true, JSON.stringify(v0NoHostCalls.diagnostics));
+  const v0NoHostBytes = assemble(v0NoHostCalls.watSource);
+  assert.equal((await executeMungilWasmBytes(v0NoHostBytes)).trap, 'OK');
+  const v0NoHostDenied = await executeMungilWasmBytes(v0NoHostBytes, { allowLegacyEnv: false });
+  assert.equal(v0NoHostDenied.trap, 'RUNTIME_ERROR');
+  assert.match(v0NoHostDenied.log.join(' '), /Legacy WASM host ABI v0 is disabled/);
+
+  const capabilityDenied = await executeMungilWasmBytes(assemble(v1.watSource), { allowedCapabilities: [] });
+  assert.equal(capabilityDenied.trap, 'RUNTIME_ERROR');
+  assert.match(capabilityDenied.log.join(' '), /capability "emit" is denied/);
+});
+
+test('WASM executor rejects untrusted, mixed, unknown and mismatched host imports before entrypoint execution', async () => {
+  const { default: wabtFactory } = await import('wabt');
+  const { executeMungilWasmBytes } = await import('../engine/mungilWatBackend');
+  const wabt = await wabtFactory();
+  const assemble = (source: string): Uint8Array => {
+    const parsed = wabt.parseWat('mungil-untrusted-import.wat', source);
+    try {
+      parsed.resolveNames();
+      parsed.validate();
+      const binary = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+      const bytes = new Uint8Array(binary.buffer.byteLength);
+      bytes.set(binary.buffer);
+      return bytes;
+    } finally { parsed.destroy(); }
+  };
+  const moduleSource = (imports: string, abi = 1) => [
+    '(module',
+    imports,
+    '  (memory (export "mem") 1 1)',
+    '  (global (export "host_abi_version") i32 (i32.const ' + abi + '))',
+    '  (func (export "main") (param i32) (result i32) (i32.const 0))',
+    ')',
+  ].join('\n');
+
+  const unknownNamespace = await executeMungilWasmBytes(assemble(moduleSource(
+    '  (import "evil" "emit" (func $emit (param i32)))',
+  )));
+  assert.equal(unknownNamespace.trap, 'RUNTIME_ERROR');
+  assert.match(unknownNamespace.log.join(' '), /namespace "evil" is not allowed/);
+
+  const unknownFunction = await executeMungilWasmBytes(assemble(moduleSource(
+    '  (import "mungil.v1" "eval" (func $eval))',
+  )));
+  assert.equal(unknownFunction.trap, 'RUNTIME_ERROR');
+  assert.match(unknownFunction.log.join(' '), /Unknown WASM host import "eval"/);
+
+  const memoryImport = await executeMungilWasmBytes(assemble([
+    '(module',
+    '  (import "mungil.v1" "memory" (memory 1))',
+    '  (global (export "host_abi_version") i32 (i32.const 1))',
+    '  (func (export "main") (param i32) (result i32) (i32.const 0))',
+    ')',
+  ].join('\n')));
+  assert.equal(memoryImport.trap, 'RUNTIME_ERROR');
+  assert.match(memoryImport.log.join(' '), /Unsupported WASM import kind "memory"/);
+
+  const mixed = await executeMungilWasmBytes(assemble(moduleSource([
+    '  (import "mungil.v1" "emit" (func $emit_v1 (param i32)))',
+    '  (import "env" "emit" (func $emit_v0 (param i32)))',
+  ].join('\n'))));
+  assert.equal(mixed.trap, 'RUNTIME_ERROR');
+  assert.match(mixed.log.join(' '), /Mixed legacy and versioned/);
+
+  const mismatch = await executeMungilWasmBytes(assemble(moduleSource(
+    '  (import "mungil.v1" "emit" (func $emit (param i32)))',
+    0,
+  )));
+  assert.equal(mismatch.trap, 'RUNTIME_ERROR');
+  assert.match(mismatch.log.join(' '), /namespace and exported host ABI version do not match/);
+
+  const oversizedMemory = await executeMungilWasmBytes(assemble([
+    '(module',
+    '  (memory (export "mem") 1 2)',
+    '  (global (export "host_abi_version") i32 (i32.const 1))',
+    '  (func (export "main") (param i32) (result i32) (i32.const 0))',
+    ')',
+  ].join('\n')));
+  assert.equal(oversizedMemory.trap, 'RUNTIME_ERROR');
+  assert.match(oversizedMemory.log.join(' '), /bounded 64 KiB page/);
+
+  const autoStartLoop = await executeMungilWasmBytes(assemble([
+    '(module',
+    '  (memory (export "mem") 1 1)',
+    '  (global (export "host_abi_version") i32 (i32.const 1))',
+    '  (func $start (loop $forever (br $forever)))',
+    '  (start $start)',
+    '  (func (export "main") (param i32) (result i32) (i32.const 0))',
+    ')',
+  ].join('\n')));
+  assert.equal(autoStartLoop.trap, 'RUNTIME_ERROR');
+  assert.match(autoStartLoop.log.join(' '), /WASM start sections are not allowed/);
+
+  const abi2 = await executeMungilWasmBytes(assemble(moduleSource('', 2)));
+  assert.equal(abi2.trap, 'RUNTIME_ERROR');
+  assert.match(abi2.log.join(' '), /Unsupported Mungil WASM host ABI version 2/);
+});
+
+test('WAT lowering uses the bounded Typed IR verifier instead of recursive host-stack call traversal', async () => {
+  const { lowerTypedIrToWat } = await import('../engine/mungilWatBackend');
+  const span = { line: 1, col: 1, offset: 0 };
+  const makeForgedCallChain = (count: number): TypedIrProgram => {
+    const functions: TypedIrProgram['functions'] = [];
+    for (let index = count - 1; index >= 0; index -= 1) {
+      const name = index === count - 1 ? 'main' : 'f' + index;
+      const callee = index === count - 1 ? 'f' + (count - 2) : index > 0 ? 'f' + (index - 1) : null;
+      functions.push({
+        name,
+        params: [],
+        returnType: 'void',
+        tempCount: 0,
+        instrs: [
+          ...(callee === null ? [] : [{
+            op: 'call' as const,
+            dst: null,
+            callee,
+            args: [],
+            type: 'void' as const,
+            span,
+          }]),
+          { op: 'ret', value: null, span },
+        ],
+      });
+    }
+    return {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'forged.deep_call_graph',
+      capabilitiesUsed: [],
+      consts: {},
+      functions,
+    };
+  };
+
+  assert.doesNotThrow(() => {
+    const malformed = lowerTypedIrToWat(null as unknown as TypedIrProgram);
+    assert.equal(malformed.ok, false);
+  });
+
+  const overDepth = lowerTypedIrToWat(makeForgedCallChain(65));
+  assert.equal(overDepth.ok, false);
+  assert.ok(overDepth.diagnostics.some((diagnostic) => /64-function limit/.test(diagnostic.message)));
+
+  const adversarial = makeForgedCallChain(10_000);
+  let result: ReturnType<typeof lowerTypedIrToWat> | undefined;
+  assert.doesNotThrow(() => { result = lowerTypedIrToWat(adversarial); });
+  assert.equal(result?.ok, false);
+});

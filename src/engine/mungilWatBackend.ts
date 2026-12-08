@@ -26,6 +26,11 @@ import {
   type TypedIrProgram,
 } from './mungilLang.ts';
 
+export const MUNGIL_WASM_HOST_ABI_VERSION = 1 as const;
+export const MUNGIL_WASM_HOST_ABI_MODULE = 'mungil.v1' as const;
+export type MungilWasmHostAbiVersion = 0 | 1;
+export const MAX_MUNGIL_WASM_BINARY_BYTES = 2 * 1024 * 1024;
+
 export const MUNGIL_WAT_SANDBOX_BASE_BYTES = 0;
 export const MUNGIL_WAT_SANDBOX_BYTES = ASM_SANDBOX_MEM_WORDS * 4; // 256 bytes (64 x i32 slots)
 export const MUNGIL_WAT_SIN_LUT_OFFSET = 256; // 64 x i16 entries (128 bytes: 256..383)
@@ -146,15 +151,30 @@ function computeMaxRegIndex(fn: TypedIrFunction): number {
  */
 export function lowerTypedIrToWat(
   program: TypedIrProgram,
-  options: { allowedCapabilities?: readonly MungilCapability[] } = {}
+  options: {
+    allowedCapabilities?: readonly MungilCapability[];
+    hostAbiVersion?: MungilWasmHostAbiVersion;
+  } = {}
 ): MungilWatLowerResult {
   const diagnostics: MungilDiagnostic[] = [];
-  const allowed = new Set<MungilCapability>(options.allowedCapabilities ?? ALL_MUNGIL_CAPABILITIES);
-  for (const cap of program.capabilitiesUsed) {
-    if (!allowed.has(cap)) {
-      diagnostics.push(diag('MGL042', 'error', `Capability "${cap}" is denied by WAT compiler policy.`));
-      return { ok: false, watSource: '', diagnostics };
+  const hostAbiVersion = options.hostAbiVersion ?? MUNGIL_WASM_HOST_ABI_VERSION;
+  if (hostAbiVersion !== 0 && hostAbiVersion !== 1) {
+    diagnostics.push(diag('MGL071', 'error', 'Unsupported Mungil WASM host ABI version.'));
+    return { ok: false, watSource: '', diagnostics };
+  }
+  const hostModule = hostAbiVersion === 1 ? MUNGIL_WASM_HOST_ABI_MODULE : 'env';
+
+  // Validate externally supplied IR before reading any of its nested fields.
+  // The verifier owns all structural checks and its call-graph walk is iterative.
+  const verified = verifyTypedIr(program, {
+    allowedCapabilities: options.allowedCapabilities,
+    requireMain: false,
+  });
+  if (!verified.valid) {
+    for (const err of verified.errors) {
+      diagnostics.push(diag(err.includes('Capability') ? 'MGL042' : 'MGL071', 'error', err));
     }
+    return { ok: false, watSource: '', diagnostics };
   }
 
   const fnMap = new Map<string, TypedIrFunction>();
@@ -171,58 +191,25 @@ export function lowerTypedIrToWat(
     return { ok: false, watSource: '', diagnostics };
   }
 
-  // Detect any call cycles defensively even on manually constructed IR
-  const color = new Map<string, number>();
-  const hasCycle = (name: string): boolean => {
-    const c = color.get(name) ?? 0;
-    if (c === 1) return true;
-    if (c === 2) return false;
-    color.set(name, 1);
-    const fn = fnMap.get(name);
-    if (fn) {
-      for (const ins of fn.instrs) {
-        if (ins.op === 'call' && hasCycle(ins.callee)) return true;
-      }
-    }
-    color.set(name, 2);
-    return false;
-  };
-  for (const fn of program.functions) {
-    if (hasCycle(fn.name)) {
-      diagnostics.push(diag('MGL041', 'error', `Mutual recursion cycle involving "${fn.name}" is disallowed on WAT target.`));
-      return { ok: false, watSource: '', diagnostics };
-    }
-  }
-
-  const verified = verifyTypedIr(program, {
-    allowedCapabilities: options.allowedCapabilities,
-    requireMain: true,
-  });
-  if (!verified.valid) {
-    for (const err of verified.errors) {
-      diagnostics.push(diag(err.includes('Capability') ? 'MGL042' : 'MGL071', 'error', err));
-    }
-    return { ok: false, watSource: '', diagnostics };
-  }
-
   const caps = new Set<MungilCapability>(program.capabilitiesUsed);
   const safeModName = program.moduleName.replace(/[\r\n]/g, ' ');
   const lines: string[] = [
-    `(module ;; MUNGIL-WAT (${program.irVersion}) module="${safeModName}"`,
+    `(module ;; MUNGIL-WAT (${program.irVersion}) host_abi=${hostAbiVersion} module="${safeModName}"`,
   ];
 
   // Minimal capability-scoped host imports
   if (caps.has('emit')) {
-    lines.push('  (import "env" "emit" (func $host_emit (param i32)))');
+    lines.push(`  (import "${hostModule}" "emit" (func $host_emit (param i32)))`);
   }
   if (caps.has('spawn3d')) {
-    lines.push('  (import "env" "spawn3d" (func $host_spawn3d (param i32 i32 i32)))');
+    lines.push(`  (import "${hostModule}" "spawn3d" (func $host_spawn3d (param i32 i32 i32)))`);
   }
   if (caps.has('roty')) {
-    lines.push('  (import "env" "roty" (func $host_roty (param i32) (result i32)))');
+    lines.push(`  (import "${hostModule}" "roty" (func $host_roty (param i32) (result i32)))`);
   }
 
-  lines.push('  (memory (export "mem") 1)');
+  // One fixed 64 KiB page bounds the sandbox memory and embedded lookup table.
+  lines.push('  (memory (export "mem") 1 1)');
   lines.push(`  (data (i32.const ${MUNGIL_WAT_SIN_LUT_OFFSET}) "${encodeI16LutAsWatData(SIN_Q8_LUT_I16)}")`);
   lines.push('');
   lines.push('  (global $max_steps (mut i32) (i32.const 512))');
@@ -642,6 +629,7 @@ export function lowerTypedIrToWat(
   lines.push('  (func (export "get_trap") (result i32) (global.get $trap_code))');
   lines.push('  (func (export "get_return_value") (result i32) (global.get $return_value))');
   lines.push('  (func (export "get_has_return") (result i32) (global.get $has_return))');
+  lines.push(`  (global (export "host_abi_version") i32 (i32.const ${hostAbiVersion}))`);
   lines.push(')');
 
   return {
@@ -656,7 +644,7 @@ export function lowerTypedIrToWat(
  */
 export function compileMungilToWat(
   source: string,
-  options: MungilCompileOptions = {}
+  options: MungilCompileOptions & { hostAbiVersion?: MungilWasmHostAbiVersion } = {}
 ): MungilWatCompileResult {
   const parsed = parseMungilSource(source);
   if (!parsed.ast || parsed.diagnostics.some((d) => d.severity === 'error')) {
@@ -681,7 +669,10 @@ export function compileMungilToWat(
   }
 
   const ir = options.optimize === false ? checked.ir : optimizeTypedIr(checked.ir);
-  const lowered = lowerTypedIrToWat(ir, { allowedCapabilities: options.allowedCapabilities });
+  const lowered = lowerTypedIrToWat(ir, {
+    allowedCapabilities: options.allowedCapabilities,
+    hostAbiVersion: options.hostAbiVersion,
+  });
   if (!lowered.ok) {
     return {
       ok: false,
@@ -713,51 +704,195 @@ const TRAP_CODE_MAP: Record<number, MungilIrExecutionResult['trap']> = {
  * Instantiates and executes compiled Mungil WASM bytes in a capability-isolated
  * linear memory sandbox, producing the exact `MungilIrExecutionResult` contract for differential checks.
  */
+const MUNGIL_WASM_PAGE_BYTES = 64 * 1024;
+
+function readWasmU32Leb(bytes: Uint8Array, offset: number): { value: number; next: number } | null {
+  let value = 0;
+  let cursor = offset;
+  for (let index = 0; index < 5; index += 1) {
+    if (cursor >= bytes.length) return null;
+    const byte = bytes[cursor++]!;
+    if (index === 4 && (byte & 0xf0) !== 0) return null;
+    value |= (byte & 0x7f) << (index * 7);
+    if ((byte & 0x80) === 0) return { value: value >>> 0, next: cursor };
+  }
+  return null;
+}
+
+/**
+ * Inspect the bounded WebAssembly memory and start sections without instantiating.
+ * A start section is rejected because the runtime invokes it automatically,
+ * before the Mungil metered main() function can enforce its instruction budget.
+ * WebAssembly.validate() must run before this function.
+ */
+function inspectWasmModulePolicy(
+  bytes: Uint8Array
+): { minimumPages: number; maximumPages: number | null; hasStartSection: boolean } | null {
+  if (bytes.length < 8) return null;
+  let cursor = 8;
+  let memoryLimits: { minimumPages: number; maximumPages: number | null } | null = null;
+  let hasStartSection = false;
+
+  while (cursor < bytes.length) {
+    const sectionId = bytes[cursor++]!;
+    const sectionLength = readWasmU32Leb(bytes, cursor);
+    if (!sectionLength) return null;
+    cursor = sectionLength.next;
+    const sectionEnd = cursor + sectionLength.value;
+    if (sectionEnd > bytes.length) return null;
+
+    if (sectionId === 5) {
+      if (memoryLimits !== null) return null;
+      const count = readWasmU32Leb(bytes, cursor);
+      if (!count || count.value !== 1) return null;
+      const flags = readWasmU32Leb(bytes, count.next);
+      if (!flags || (flags.value !== 0 && flags.value !== 1)) return null;
+      const minimum = readWasmU32Leb(bytes, flags.next);
+      if (!minimum) return null;
+      let maximumPages: number | null = null;
+      let next = minimum.next;
+      if (flags.value === 1) {
+        const maximum = readWasmU32Leb(bytes, next);
+        if (!maximum) return null;
+        maximumPages = maximum.value;
+        next = maximum.next;
+      }
+      if (next !== sectionEnd) return null;
+      memoryLimits = { minimumPages: minimum.value, maximumPages };
+    } else if (sectionId === 8) {
+      // Validated Wasm start payload is one function-index LEB.
+      const startFunction = readWasmU32Leb(bytes, cursor);
+      if (!startFunction || startFunction.next !== sectionEnd) return null;
+      hasStartSection = true;
+    }
+
+    cursor = sectionEnd;
+  }
+
+  if (!memoryLimits) return null;
+  return { ...memoryLimits, hasStartSection };
+}
+
 export async function executeMungilWasmBytes(
   wasmBytes: Uint8Array,
-  options: { maxSteps?: number } = {}
+  options: {
+    maxSteps?: number;
+    allowedCapabilities?: readonly MungilCapability[];
+    allowLegacyEnv?: boolean;
+  } = {}
 ): Promise<MungilIrExecutionResult> {
   const maxSteps = Number.isFinite(options.maxSteps)
     ? Math.max(1, Math.min(MAX_MUNGIL_IR_STEPS, Math.floor(options.maxSteps!)))
     : 512;
+  const spawned3d: Array<{ x: number; y: number; z: number }> = [];
+  const log: string[] = [];
+  let yawDeg = 0;
+  const failure = (message: string): MungilIrExecutionResult => ({
+    halted: false,
+    trap: 'RUNTIME_ERROR',
+    steps: 0,
+    returnValue: null,
+    memoryNonZero: [],
+    spawned3d,
+    yawDeg,
+    log: ['[RUNTIME ERROR] ' + message],
+  });
+
+  if (!(wasmBytes instanceof Uint8Array) || wasmBytes.byteLength === 0 || wasmBytes.byteLength > MAX_MUNGIL_WASM_BINARY_BYTES) {
+    return failure('WASM binary size is invalid or exceeds the bounded 2 MiB limit');
+  }
 
   const owned = new Uint8Array(wasmBytes.byteLength);
   owned.set(wasmBytes);
   if (!WebAssembly.validate(owned.buffer)) {
-    return {
-      halted: false,
-      trap: 'RUNTIME_ERROR',
-      steps: 0,
-      returnValue: null,
-      memoryNonZero: [],
-      spawned3d: [],
-      yawDeg: 0,
-      log: ['[RUNTIME ERROR] Invalid WebAssembly binary'],
-    };
+    return failure('Invalid WebAssembly binary');
   }
 
-  const spawned3d: Array<{ x: number; y: number; z: number }> = [];
-  const log: string[] = [];
-  let yawDeg = 0;
+  let module: WebAssembly.Module;
+  try {
+    module = await WebAssembly.compile(owned.buffer);
+  } catch {
+    return failure('WebAssembly module compilation failed');
+  }
 
-  const { instance } = await WebAssembly.instantiate(owned.buffer, {
-    env: {
-      emit: (val: number) => {
-        log.push(`EMIT=${val | 0}`);
-      },
-      spawn3d: (x: number, y: number, z: number) => {
-        if (spawned3d.length < 32) {
-          spawned3d.push({ x: x | 0, y: y | 0, z: z | 0 });
-        }
-        log.push(`SPAWN3D (${x | 0}, ${y | 0}, ${z | 0})`);
-      },
-      roty: (angle: number) => {
-        yawDeg = (Math.imul(angle | 0, 360) >> 6) % 360;
-        log.push(`ROTY yaw=${yawDeg}°`);
-        return yawDeg | 0;
-      },
+  // Only the versioned Mungil ABI or the explicitly permitted legacy env
+  // namespace may be linked. Memory/table/global imports are never accepted.
+  const allowedCapabilities = new Set<MungilCapability>(
+    options.allowedCapabilities ?? ALL_MUNGIL_CAPABILITIES
+  );
+  const capabilityByImport = new Map<string, MungilCapability>([
+    ['emit', 'emit'],
+    ['spawn3d', 'spawn3d'],
+    ['roty', 'roty'],
+  ]);
+  let importedAbi: MungilWasmHostAbiVersion | null = null;
+  for (const imported of WebAssembly.Module.imports(module)) {
+    if (imported.kind !== 'function') {
+      return failure('Unsupported WASM import kind "' + imported.kind + '"');
+    }
+    const abi = imported.module === MUNGIL_WASM_HOST_ABI_MODULE
+      ? 1
+      : imported.module === 'env'
+        ? 0
+        : null;
+    if (abi === null) {
+      return failure('Untrusted WASM import namespace "' + imported.module + '" is not allowed');
+    }
+    if (abi === 0 && options.allowLegacyEnv === false) {
+      return failure('Legacy unversioned WASM host imports are disabled by policy');
+    }
+    if (importedAbi !== null && importedAbi !== abi) {
+      return failure('Mixed legacy and versioned WASM host ABI imports are not allowed');
+    }
+    importedAbi = abi;
+    const capability = capabilityByImport.get(imported.name);
+    if (!capability) {
+      return failure('Unknown WASM host import "' + imported.name + '"');
+    }
+    if (!allowedCapabilities.has(capability)) {
+      return failure('WASM host capability "' + capability + '" is denied by policy');
+    }
+  }
+
+  const modulePolicy = inspectWasmModulePolicy(owned);
+  if (!modulePolicy) {
+    return failure('WASM module must define exactly one Mungil linear memory');
+  }
+  if (modulePolicy.hasStartSection) {
+    return failure('WASM start sections are not allowed; execution must begin at the metered Mungil main() export');
+  }
+  const allowLegacyUnboundedMemory = importedAbi === 0 && options.allowLegacyEnv !== false;
+  if (
+    modulePolicy.minimumPages !== 1 ||
+    (modulePolicy.maximumPages !== 1 && !(modulePolicy.maximumPages === null && allowLegacyUnboundedMemory))
+  ) {
+    return failure('WASM linear memory must be one bounded 64 KiB page');
+  }
+
+  const hostImports = {
+    emit: (value: number) => {
+      if (log.length < MAX_MUNGIL_IR_STEPS) log.push('EMIT=' + (value | 0));
     },
-  });
+    spawn3d: (x: number, y: number, z: number) => {
+      if (spawned3d.length < 32) spawned3d.push({ x: x | 0, y: y | 0, z: z | 0 });
+      if (log.length < MAX_MUNGIL_IR_STEPS) log.push('SPAWN3D (' + (x | 0) + ', ' + (y | 0) + ', ' + (z | 0) + ')');
+    },
+    roty: (angle: number) => {
+      yawDeg = (Math.imul(angle | 0, 360) >> 6) % 360;
+      if (log.length < MAX_MUNGIL_IR_STEPS) log.push('ROTY yaw=' + yawDeg + '°');
+      return yawDeg | 0;
+    },
+  };
+
+  let instance: WebAssembly.Instance;
+  try {
+    instance = await WebAssembly.instantiate(module, {
+      env: hostImports,
+      [MUNGIL_WASM_HOST_ABI_MODULE]: hostImports,
+    });
+  } catch {
+    return failure('WASM import linking failed');
+  }
 
   const exports = instance.exports as {
     mem?: WebAssembly.Memory;
@@ -766,22 +901,37 @@ export async function executeMungilWasmBytes(
     get_trap?: () => number;
     get_return_value?: () => number;
     get_has_return?: () => number;
+    host_abi_version?: WebAssembly.Global;
   };
 
   if (typeof exports.main !== 'function' || !(exports.mem instanceof WebAssembly.Memory)) {
-    return {
-      halted: false,
-      trap: 'RUNTIME_ERROR',
-      steps: 0,
-      returnValue: null,
-      memoryNonZero: [],
-      spawned3d,
-      yawDeg,
-      log: ['[RUNTIME ERROR] Missing Mungil WASM ABI exports (main/mem)'],
-    };
+    return failure('Missing Mungil WASM ABI exports (main/mem)');
+  }
+  if (exports.mem.buffer.byteLength !== MUNGIL_WASM_PAGE_BYTES) {
+    return failure('WASM linear memory size changed after instantiation');
   }
 
-  const trapCode = exports.main(maxSteps) | 0;
+  if (exports.host_abi_version instanceof WebAssembly.Global) {
+    const reportedAbi = Number(exports.host_abi_version.value) | 0;
+    if (reportedAbi !== 0 && reportedAbi !== MUNGIL_WASM_HOST_ABI_VERSION) {
+      return failure('Unsupported Mungil WASM host ABI version ' + reportedAbi);
+    }
+    if (reportedAbi === 0 && options.allowLegacyEnv === false) {
+      return failure('Legacy WASM host ABI v0 is disabled by policy');
+    }
+    if (importedAbi !== null && reportedAbi !== importedAbi) {
+      return failure('WASM import namespace and exported host ABI version do not match');
+    }
+  } else if (options.allowLegacyEnv === false || importedAbi !== 0) {
+    return failure('WASM module is missing the required versioned host ABI export');
+  }
+
+  let trapCode: number;
+  try {
+    trapCode = exports.main(maxSteps) | 0;
+  } catch {
+    return failure('WASM entrypoint trapped outside the Mungil deterministic trap contract');
+  }
   const steps = typeof exports.get_steps === 'function' ? exports.get_steps() | 0 : 0;
   const hasRet = typeof exports.get_has_return === 'function' ? (exports.get_has_return() | 0) !== 0 : false;
   const returnValue = hasRet && typeof exports.get_return_value === 'function' ? exports.get_return_value() | 0 : null;
@@ -790,9 +940,7 @@ export async function executeMungilWasmBytes(
   const memView = new Int32Array(exports.mem.buffer, 0, ASM_SANDBOX_MEM_WORDS);
   const memoryNonZero: Array<{ slot: number; value: number }> = [];
   for (let i = 0; i < ASM_SANDBOX_MEM_WORDS; i += 1) {
-    if (memView[i] !== 0) {
-      memoryNonZero.push({ slot: i, value: memView[i]! });
-    }
+    if (memView[i] !== 0) memoryNonZero.push({ slot: i, value: memView[i]! });
   }
 
   return {
