@@ -325,11 +325,13 @@ export function buildImageAssetAtlas(
   options: { maxSize?: number; maxPages?: number; padding?: number; maxTextureBytes?: number } = {},
 ): ReturnType<typeof buildSpriteAtlas> {
   if (!Array.isArray(assets) || assets.length > 8192) return { ok: false, error: 'ATLAS_SOURCE_LIMIT' };
-  const sources: SpriteSource[] = assets.map((asset) => ({
-    id: asset.id,
-    width: asset.width,
-    height: asset.height,
-  }));
+  const sources: SpriteSource[] = assets.flatMap((asset) =>
+    asset.frames.map((frame) => ({
+      id: frame.id,
+      width: frame.width,
+      height: frame.height,
+    }))
+  );
   return buildSpriteAtlas(sources, options);
 }
 
