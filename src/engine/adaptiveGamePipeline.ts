@@ -333,7 +333,7 @@ export async function discoverAndDownloadAssets(
       rejected.push({ candidateId: candidate.id, reason: 'Only approved HTTPS sources are accepted by default' });
       continue;
     }
-    if (!KNOWN_COMMERCIAL_LICENSES.has(candidate.licenseId) || (policy.requireCommercialUse !== false && !candidate.commercialUseAllowed)) {
+    if (!KNOWN_COMMERCIAL_LICENSES.has(candidate.licenseId) || (policy.requireCommercialUse !== false && !candidate.commercialUseAllowed) || (candidate.licenseId.startsWith('CC-BY') && !candidate.attributionText?.trim())) {
       rejected.push({ candidateId: candidate.id, reason: 'License is missing or does not permit the requested commercial use' });
       continue;
     }
