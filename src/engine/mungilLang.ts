@@ -2311,6 +2311,11 @@ export function verifyTypedIr(
     'sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs',
     'to_q8', 'from_q8', 'roty', 'mem_load', 'mem_store', 'emit', 'spawn3d',
   ]);
+  const intrinsicArities: Record<MungilIntrinsicName, number> = {
+    sinq: 1, cosq: 1, mulq: 2, lerpq: 3, min: 2, max: 2, clamp: 3, abs: 1,
+    to_q8: 1, from_q8: 1, roty: 1, mem_load: 1, mem_store: 2, emit: 1, spawn3d: 3,
+  };
+  const voidIntrinsics = new Set<MungilIntrinsicName>(['mem_store', 'emit', 'spawn3d']);
 
   try {
     if (!isRecord(program) || program.irVersion !== 'mungil-ir-v1') {
@@ -2375,16 +2380,22 @@ export function verifyTypedIr(
         fail(`Duplicate function "${fn.name}" in Typed IR.`);
         continue;
       }
-      if (!Array.isArray(fn.params) || fn.params.length > 64 || !Array.isArray(fn.instrs)) {
+      if (
+        !Array.isArray(fn.params) || fn.params.length > 64 ||
+        !Array.isArray(fn.instrs) || fn.instrs.length > MAX_MUNGIL_AST_NODES * 4
+      ) {
         fail(`Function "${fn.name}" has malformed or oversized params/instructions.`);
         continue;
+      }
+      totalInstrs += fn.instrs.length;
+      if (totalInstrs > MAX_MUNGIL_AST_NODES * 4) {
+        return { valid: false, errors: ['Typed IR total instruction count exceeds structural bound.'] };
       }
       if (!Number.isInteger(fn.tempCount) || fn.tempCount < 0 || fn.tempCount > 4092) {
         fail(`Function "${fn.name}" has out-of-range tempCount (${String(fn.tempCount)}).`);
         continue;
       }
       if (!isMungilType(fn.returnType)) fail(`Function "${fn.name}" has invalid return type.`);
-      totalInstrs += fn.instrs.length;
       fnMap.set(fn.name, fn);
     }
     if (totalInstrs > MAX_MUNGIL_AST_NODES * 4) {
@@ -2468,8 +2479,15 @@ export function verifyTypedIr(
               fail(`Function "${fn.name}" has an invalid intrinsic or argument list.`);
               break;
             }
+            if (ins.args.length !== intrinsicArities[ins.name]) {
+              fail(`Function "${fn.name}" intrinsic "${ins.name}" has invalid arity.`);
+            }
             for (const arg of ins.args) checkReg(arg, regCap, `intrinsic.${ins.name}.arg`, fn.name);
-            if (ins.type !== 'void' && !isValueType(ins.type)) fail(`Function "${fn.name}" intrinsic has invalid result type.`);
+            if (voidIntrinsics.has(ins.name)) {
+              if (ins.type !== 'void' || ins.dst !== null) fail(`Function "${fn.name}" void intrinsic "${ins.name}" has invalid result contract.`);
+            } else if (!isValueType(ins.type) || ins.dst === null) {
+              fail(`Function "${fn.name}" value intrinsic "${ins.name}" has invalid result contract.`);
+            }
             const reqCap = intrinsicCapMap[ins.name];
             if (reqCap) {
               if (!declaredUsed.has(reqCap)) fail(`Function "${fn.name}" uses "${ins.name}" without declaring capability "${reqCap}".`);
@@ -2500,6 +2518,8 @@ export function verifyTypedIr(
             break;
           case 'ret':
             checkReg(ins.value, regCap, 'ret.value', fn.name);
+            if (fn.returnType === 'void' && ins.value !== null) fail(`Function "${fn.name}" void return cannot carry a value register.`);
+            if (fn.returnType !== 'void' && ins.value === null) fail(`Function "${fn.name}" non-void return requires a value register.`);
             break;
           default:
             fail(`Function "${fn.name}" contains unsupported opcode "${String((rawIns as Record<string, unknown>).op)}".`);
