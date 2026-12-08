@@ -74,6 +74,8 @@ test('multi-agent generation carries the adaptive plan into the canonical bluepr
   assert.equal(run.blueprint.cameraPreset, 'side_scrolling');
   assert.ok(run.productionCompile);
   assert.deepEqual(validateExecutableAssetGraph(run.productionCompile.assetGraph), []);
+  assert.ok(run.blueprint.productionCompile);
+  assert.equal(run.blueprint.productionCompile.assetGraph.graphId, run.productionCompile.assetGraph.graphId);
 });
 
 test('finds compatible ready-to-apply built-in assets for an adaptive request', () => {
