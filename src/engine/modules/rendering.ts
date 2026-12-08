@@ -34,11 +34,28 @@ export {
   type SelectedRenderBackend,
 } from '../runtime/profiles';
 export {
+  updateCamera2D,
+  type Camera2DBounds,
+  type Camera2DOptions,
+  type Camera2DState,
+  type Camera2DTarget,
+} from '../runtime/camera2d';
+export {
+  renderTilemap2D,
+  type TileLayer2D,
+  type Tilemap2D,
+  type TilemapRenderMetrics2D,
+  type TilemapRenderOptions2D,
+} from '../runtime/tilemap2d';
+export {
   projectIsoPoint,
   renderCommandScene2D,
   type CommandRenderMetrics,
   type CommandSceneEntity,
   type CommandSceneMode,
+  type CommandSpriteSheet,
+  type CommandSpriteAnimation,
+  resolveSpriteAnimationFrame,
   type RenderCommandScene,
 } from '../runtime/canvas2dAdapter';
 export {
