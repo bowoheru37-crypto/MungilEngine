@@ -1229,7 +1229,7 @@ test('WASM backend emits versioned Mungil host ABI v1 and preserves explicit leg
   const v0NoHostCalls = compileMungilToWat([
     'module wasm.host_abi_legacy_empty',
     'fn main() -> void {}',
-  ].join('\\n'), { hostAbiVersion: 0 });
+  ].join('\n'), { hostAbiVersion: 0 });
   assert.equal(v0NoHostCalls.ok, true, JSON.stringify(v0NoHostCalls.diagnostics));
   const v0NoHostBytes = assemble(v0NoHostCalls.watSource);
   assert.equal((await executeMungilWasmBytes(v0NoHostBytes)).trap, 'OK');
