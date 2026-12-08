@@ -2280,146 +2280,268 @@ export function verifyTypedIr(
   options: { allowedCapabilities?: readonly MungilCapability[]; requireMain?: boolean } = {}
 ): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
-  if (!program || typeof program !== 'object' || program.irVersion !== 'mungil-ir-v1') {
-    return { valid: false, errors: ['Invalid or unsupported Typed IR version.'] };
-  }
-  if (!Array.isArray(program.functions) || program.functions.length === 0 || program.functions.length > 128) {
-    return { valid: false, errors: ['Typed IR must declare between 1 and 128 functions.'] };
-  }
-
-  const allowed = new Set<MungilCapability>(options.allowedCapabilities ?? ALL_MUNGIL_CAPABILITIES);
-  const declaredUsed = new Set<MungilCapability>(program.capabilitiesUsed ?? []);
-  for (const cap of declaredUsed) {
-    if (!CAPABILITY_SET.has(cap)) errors.push(`Unknown declared capability "${String(cap)}".`);
-    else if (!allowed.has(cap)) errors.push(`Capability "${cap}" is denied by verifier policy.`);
-  }
-
-  const fnMap = new Map<string, TypedIrFunction>();
-  let totalInstrs = 0;
-  for (const fn of program.functions) {
-    if (fnMap.has(fn.name)) {
-      errors.push(`Duplicate function "${fn.name}" in Typed IR.`);
-      continue;
-    }
-    fnMap.set(fn.name, fn);
-    totalInstrs += fn.instrs.length;
-  }
-  if (totalInstrs > MAX_MUNGIL_AST_NODES * 4) {
-    errors.push(`Typed IR instruction count (${totalInstrs}) exceeds structural bound.`);
-  }
-  if (options.requireMain !== false && !fnMap.has('main')) {
-    errors.push('Typed IR missing required "main" entrypoint.');
-  }
-
-  const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
-    emit: 'emit',
-    spawn3d: 'spawn3d',
-    roty: 'roty',
-    mem_load: 'mem',
-    mem_store: 'mem',
+  const fail = (message: string) => {
+    if (errors.length < 128) errors.push(message);
   };
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  const isName = (value: unknown): value is string =>
+    typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(value);
+  const isI32 = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= -0x80000000 && value <= 0x7fffffff;
+  const isValueType = (value: unknown): value is Exclude<MungilType, 'void'> =>
+    value === 'i32' || value === 'q8' || value === 'bool';
+  const isMungilType = (value: unknown): value is MungilType => isValueType(value) || value === 'void';
+  const isSpan = (value: unknown): boolean =>
+    isRecord(value) &&
+    Number.isInteger(value.line) && (value.line as number) >= 1 &&
+    Number.isInteger(value.col) && (value.col as number) >= 1 &&
+    Number.isInteger(value.offset) && (value.offset as number) >= 0;
+  const checkReg = (value: unknown, regCap: number, role: string, fnName: string) => {
+    if (!Number.isInteger(value) || (value as number) < 0 || (value as number) >= regCap) {
+      fail(`Function "${fnName}" ${role} register ${String(value)} out of bounds (0..${regCap - 1}).`);
+    }
+  };
+  const validBinaryOps = new Set<BinaryOp>([
+    '+', '-', '*', '*q', '/', '%', '&', '|', '^', '<<', '>>',
+    '==', '!=', '<', '<=', '>', '>=', '&&', '||',
+  ]);
+  const validUnaryOps = new Set<UnaryOp>(['-', '!', '~']);
+  const validIntrinsics = new Set<MungilIntrinsicName>([
+    'sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs',
+    'to_q8', 'from_q8', 'roty', 'mem_load', 'mem_store', 'emit', 'spawn3d',
+  ]);
 
-  for (const fn of program.functions) {
-    const regCap = Math.max(16, (fn.tempCount | 0) + 4);
-    if (!Number.isInteger(fn.tempCount) || fn.tempCount < 0 || regCap > 4096) {
-      errors.push(`Function "${fn.name}" has out-of-range tempCount (${fn.tempCount}).`);
-      continue;
+  try {
+    if (!isRecord(program) || program.irVersion !== 'mungil-ir-v1') {
+      return { valid: false, errors: ['Invalid or unsupported Typed IR version.'] };
     }
-    const labels = new Set<string>();
-    for (const ins of fn.instrs) {
-      if (ins.op === 'label') {
-        if (labels.has(ins.id)) errors.push(`Function "${fn.name}" has duplicate label "${ins.id}".`);
-        labels.add(ins.id);
+    if (
+      typeof program.moduleName !== 'string' || program.moduleName.length > 128 ||
+      !/^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(program.moduleName)
+    ) {
+      fail('Typed IR has an invalid module name.');
+    }
+    if (!Array.isArray(program.functions) || program.functions.length === 0 || program.functions.length > 128) {
+      return { valid: false, errors: ['Typed IR must declare between 1 and 128 functions.'] };
+    }
+    if (!Array.isArray(program.capabilitiesUsed) || program.capabilitiesUsed.length > ALL_MUNGIL_CAPABILITIES.length) {
+      fail('Typed IR capabilitiesUsed must be a bounded array.');
+    }
+    if (!isRecord(program.consts) || Object.keys(program.consts).length > 256) {
+      fail('Typed IR consts must be a bounded object.');
+    } else {
+      for (const [name, raw] of Object.entries(program.consts)) {
+        if (!isName(name) || !isRecord(raw) || !isValueType(raw.type) || !isI32(raw.value)) {
+          fail(`Typed IR constant "${name}" has an invalid name, type, or value.`);
+        } else if (raw.type === 'bool' && raw.value !== 0 && raw.value !== 1) {
+          fail(`Typed IR boolean constant "${name}" must be 0 or 1.`);
+        }
       }
     }
-    const checkReg = (r: number | null | undefined, role: string) => {
-      if (r === null || r === undefined) return;
-      if (!Number.isInteger(r) || r < 0 || r >= regCap) {
-        errors.push(`Function "${fn.name}" ${role} register r${String(r)} out of bounds (0..${regCap - 1}).`);
+
+    const allowedValues = options.allowedCapabilities ?? ALL_MUNGIL_CAPABILITIES;
+    const allowed = new Set<MungilCapability>();
+    for (const cap of allowedValues) {
+      if (!CAPABILITY_SET.has(cap)) fail(`Unknown verifier capability "${String(cap)}".`);
+      else allowed.add(cap);
+    }
+    const declaredUsed = new Set<MungilCapability>();
+    if (Array.isArray(program.capabilitiesUsed)) {
+      for (const rawCap of program.capabilitiesUsed) {
+        if (typeof rawCap !== 'string' || !CAPABILITY_SET.has(rawCap)) {
+          fail(`Unknown declared capability "${String(rawCap)}".`);
+        } else {
+          if (declaredUsed.has(rawCap)) fail(`Duplicate declared capability "${rawCap}".`);
+          declaredUsed.add(rawCap);
+          if (!allowed.has(rawCap)) fail(`Capability "${rawCap}" is denied by verifier policy.`);
+        }
       }
+    }
+
+    const fnMap = new Map<string, TypedIrFunction>();
+    let totalInstrs = 0;
+    for (const rawFn of program.functions) {
+      if (!isRecord(rawFn)) {
+        fail('Typed IR contains a malformed function record.');
+        continue;
+      }
+      const fn = rawFn as unknown as TypedIrFunction;
+      if (!isName(fn.name)) {
+        fail('Typed IR contains a function with an invalid name.');
+        continue;
+      }
+      if (fnMap.has(fn.name)) {
+        fail(`Duplicate function "${fn.name}" in Typed IR.`);
+        continue;
+      }
+      if (!Array.isArray(fn.params) || fn.params.length > 64 || !Array.isArray(fn.instrs)) {
+        fail(`Function "${fn.name}" has malformed or oversized params/instructions.`);
+        continue;
+      }
+      if (!Number.isInteger(fn.tempCount) || fn.tempCount < 0 || fn.tempCount > 4092) {
+        fail(`Function "${fn.name}" has out-of-range tempCount (${String(fn.tempCount)}).`);
+        continue;
+      }
+      if (!isMungilType(fn.returnType)) fail(`Function "${fn.name}" has invalid return type.`);
+      totalInstrs += fn.instrs.length;
+      fnMap.set(fn.name, fn);
+    }
+    if (totalInstrs > MAX_MUNGIL_AST_NODES * 4) {
+      fail(`Typed IR instruction count (${totalInstrs}) exceeds structural bound.`);
+    }
+    if (options.requireMain !== false && !fnMap.has('main')) {
+      fail('Typed IR missing required "main" entrypoint.');
+    }
+
+    const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
+      emit: 'emit', spawn3d: 'spawn3d', roty: 'roty', mem_load: 'mem', mem_store: 'mem',
     };
 
-    for (const p of fn.params) {
-      checkReg(p.reg, `param "${p.name}"`);
-    }
+    for (const fn of fnMap.values()) {
+      const regCap = Math.max(16, fn.tempCount + 4);
+      const paramNames = new Set<string>();
+      const paramRegs = new Set<number>();
+      for (const rawParam of fn.params) {
+        if (!isRecord(rawParam) || !isName(rawParam.name) || !isValueType(rawParam.type)) {
+          fail(`Function "${fn.name}" contains a malformed parameter.`);
+          continue;
+        }
+        if (paramNames.has(rawParam.name)) fail(`Function "${fn.name}" has duplicate parameter "${rawParam.name}".`);
+        paramNames.add(rawParam.name);
+        if (Number.isInteger(rawParam.reg)) {
+          if (paramRegs.has(rawParam.reg as number)) fail(`Function "${fn.name}" has duplicate parameter register.`);
+          paramRegs.add(rawParam.reg as number);
+        }
+        checkReg(rawParam.reg, regCap, `param "${rawParam.name}"`, fn.name);
+      }
 
-    for (const ins of fn.instrs) {
-      switch (ins.op) {
-        case 'const':
-          checkReg(ins.dst, 'const.dst');
-          break;
-        case 'copy':
-        case 'unary':
-          checkReg(ins.dst, `${ins.op}.dst`);
-          checkReg(ins.src, `${ins.op}.src`);
-          break;
-        case 'binop':
-          checkReg(ins.dst, 'binop.dst');
-          checkReg(ins.left, 'binop.left');
-          checkReg(ins.right, 'binop.right');
-          break;
-        case 'intrinsic': {
-          checkReg(ins.dst, `intrinsic.${ins.name}.dst`);
-          for (const a of ins.args) checkReg(a, `intrinsic.${ins.name}.arg`);
-          const reqCap = intrinsicCapMap[ins.name];
-          if (reqCap) {
-            if (!declaredUsed.has(reqCap)) errors.push(`Function "${fn.name}" uses "${ins.name}" without declaring capability "${reqCap}".`);
-            if (!allowed.has(reqCap)) errors.push(`Function "${fn.name}" uses "${ins.name}" denied by capability "${reqCap}".`);
+      const labels = new Set<string>();
+      for (const rawIns of fn.instrs) {
+        if (!isRecord(rawIns) || typeof rawIns.op !== 'string') {
+          fail(`Function "${fn.name}" contains a malformed instruction.`);
+          continue;
+        }
+        if (rawIns.op === 'label') {
+          if (typeof rawIns.id !== 'string' || rawIns.id.length === 0 || rawIns.id.length > 128) {
+            fail(`Function "${fn.name}" contains an invalid label.`);
+          } else if (labels.has(rawIns.id)) {
+            fail(`Function "${fn.name}" has duplicate label "${rawIns.id}".`);
+          } else {
+            labels.add(rawIns.id);
           }
-          if ((ins.name === 'mem_load' || ins.name === 'mem_store') && ins.immSlot !== undefined) {
-            if (!Number.isInteger(ins.immSlot) || ins.immSlot < 0 || ins.immSlot >= ASM_SANDBOX_MEM_WORDS) {
-              errors.push(`Function "${fn.name}" ${ins.name} immSlot ${ins.immSlot} out of sandbox bounds.`);
+        }
+      }
+
+      for (const rawIns of fn.instrs) {
+        if (!isRecord(rawIns) || typeof rawIns.op !== 'string') continue;
+        const ins = rawIns as unknown as IrInstr;
+        const spanRequired = ins.op !== 'label' && ins.op !== 'jmp' && ins.op !== 'jz' && ins.op !== 'jnz';
+        if (spanRequired && !isSpan((rawIns as Record<string, unknown>).span)) {
+          fail(`Function "${fn.name}" instruction "${ins.op}" has an invalid source span.`);
+        }
+        switch (ins.op) {
+          case 'const':
+            checkReg(ins.dst, regCap, 'const.dst', fn.name);
+            if (!isValueType(ins.type) || !isI32(ins.value)) fail(`Function "${fn.name}" has invalid const type/value.`);
+            if (ins.type === 'bool' && ins.value !== 0 && ins.value !== 1) fail(`Function "${fn.name}" has invalid bool constant.`);
+            break;
+          case 'copy':
+            checkReg(ins.dst, regCap, 'copy.dst', fn.name);
+            checkReg(ins.src, regCap, 'copy.src', fn.name);
+            if (!isValueType(ins.type)) fail(`Function "${fn.name}" has invalid copy type.`);
+            break;
+          case 'unary':
+            checkReg(ins.dst, regCap, 'unary.dst', fn.name);
+            checkReg(ins.src, regCap, 'unary.src', fn.name);
+            if (!validUnaryOps.has(ins.unaryOp) || !isValueType(ins.type)) fail(`Function "${fn.name}" has invalid unary operation/type.`);
+            break;
+          case 'binop':
+            checkReg(ins.dst, regCap, 'binop.dst', fn.name);
+            checkReg(ins.left, regCap, 'binop.left', fn.name);
+            checkReg(ins.right, regCap, 'binop.right', fn.name);
+            if (!validBinaryOps.has(ins.binop) || !isValueType(ins.type)) fail(`Function "${fn.name}" has invalid binary operation/type.`);
+            break;
+          case 'intrinsic': {
+            checkReg(ins.dst, regCap, `intrinsic.${String(ins.name)}.dst`, fn.name);
+            if (!validIntrinsics.has(ins.name) || !Array.isArray(ins.args) || ins.args.length > 4) {
+              fail(`Function "${fn.name}" has an invalid intrinsic or argument list.`);
+              break;
             }
+            for (const arg of ins.args) checkReg(arg, regCap, `intrinsic.${ins.name}.arg`, fn.name);
+            if (ins.type !== 'void' && !isValueType(ins.type)) fail(`Function "${fn.name}" intrinsic has invalid result type.`);
+            const reqCap = intrinsicCapMap[ins.name];
+            if (reqCap) {
+              if (!declaredUsed.has(reqCap)) fail(`Function "${fn.name}" uses "${ins.name}" without declaring capability "${reqCap}".`);
+              if (!allowed.has(reqCap)) fail(`Function "${fn.name}" uses "${ins.name}" denied by capability "${reqCap}".`);
+            }
+            if ((ins.name === 'mem_load' || ins.name === 'mem_store') && ins.immSlot !== undefined &&
+              (!Number.isInteger(ins.immSlot) || ins.immSlot < 0 || ins.immSlot >= ASM_SANDBOX_MEM_WORDS)) {
+              fail(`Function "${fn.name}" ${ins.name} immSlot ${String(ins.immSlot)} out of sandbox bounds.`);
+            }
+            break;
           }
-          break;
+          case 'call':
+            checkReg(ins.dst, regCap, 'call.dst', fn.name);
+            if (typeof ins.callee !== 'string' || !Array.isArray(ins.args) || ins.args.length > 64) {
+              fail(`Function "${fn.name}" has an invalid call target or argument list.`);
+              break;
+            }
+            for (const arg of ins.args) checkReg(arg, regCap, 'call.arg', fn.name);
+            if (!isMungilType(ins.type)) fail(`Function "${fn.name}" call has invalid result type.`);
+            break;
+          case 'jmp':
+            if (typeof ins.target !== 'string' || !labels.has(ins.target)) fail(`Function "${fn.name}" jumps to undefined/invalid label.`);
+            break;
+          case 'jz':
+          case 'jnz':
+            checkReg(ins.cond, regCap, `${ins.op}.cond`, fn.name);
+            if (typeof ins.target !== 'string' || !labels.has(ins.target)) fail(`Function "${fn.name}" branches to undefined/invalid label.`);
+            break;
+          case 'ret':
+            checkReg(ins.value, regCap, 'ret.value', fn.name);
+            break;
+          default:
+            fail(`Function "${fn.name}" contains unsupported opcode "${String((rawIns as Record<string, unknown>).op)}".`);
         }
-        case 'call': {
-          checkReg(ins.dst, 'call.dst');
-          for (const a of ins.args) checkReg(a, 'call.arg');
-          const callee = fnMap.get(ins.callee);
-          if (!callee) {
-            errors.push(`Function "${fn.name}" calls undeclared "${ins.callee}".`);
-          } else if (callee.params.length !== ins.args.length) {
-            errors.push(`Call to "${ins.callee}" arity mismatch (${ins.args.length} != ${callee.params.length}).`);
-          }
-          break;
-        }
-        case 'jmp':
-          if (!labels.has(ins.target)) errors.push(`Function "${fn.name}" jumps to undefined label "${ins.target}".`);
-          break;
-        case 'jz':
-        case 'jnz':
-          checkReg(ins.cond, `${ins.op}.cond`);
-          if (!labels.has(ins.target)) errors.push(`Function "${fn.name}" branches to undefined label "${ins.target}".`);
-          break;
-        case 'ret':
-          checkReg(ins.value, 'ret.value');
-          break;
       }
     }
-  }
 
-  // Call acyclicity verification
-  const color = new Map<string, number>();
-  const hasCycle = (name: string): boolean => {
-    const c = color.get(name) ?? 0;
-    if (c === 1) return true;
-    if (c === 2) return false;
-    color.set(name, 1);
-    const fn = fnMap.get(name);
-    if (fn) {
+    for (const fn of fnMap.values()) {
       for (const ins of fn.instrs) {
-        if (ins.op === 'call' && hasCycle(ins.callee)) return true;
+        if (ins.op !== 'call') continue;
+        const callee = fnMap.get(ins.callee);
+        if (!callee) fail(`Function "${fn.name}" calls undeclared "${ins.callee}".`);
+        else {
+          if (callee.params.length !== ins.args.length) fail(`Call to "${ins.callee}" arity mismatch (${ins.args.length} != ${callee.params.length}).`);
+          if (ins.type !== callee.returnType) fail(`Call to "${ins.callee}" has result type mismatch.`);
+        }
       }
     }
-    color.set(name, 2);
-    return false;
-  };
-  for (const fn of program.functions) {
-    if (hasCycle(fn.name)) {
-      errors.push(`Call cycle involving "${fn.name}" disallowed by Typed IR verifier.`);
-      break;
+
+    const color = new Map<string, number>();
+    const hasCycle = (name: string): boolean => {
+      const c = color.get(name) ?? 0;
+      if (c === 1) return true;
+      if (c === 2) return false;
+      color.set(name, 1);
+      const fn = fnMap.get(name);
+      if (fn) {
+        for (const ins of fn.instrs) {
+          if (ins.op === 'call' && hasCycle(ins.callee)) return true;
+        }
+      }
+      color.set(name, 2);
+      return false;
+    };
+    for (const fn of fnMap.values()) {
+      if (hasCycle(fn.name)) {
+        fail(`Call cycle involving "${fn.name}" disallowed by Typed IR verifier.`);
+        break;
+      }
     }
+  } catch {
+    return { valid: false, errors: ['Malformed Typed IR input could not be safely verified.'] };
   }
 
   return { valid: errors.length === 0, errors };
