@@ -224,9 +224,9 @@ test('verifyTypedIr checks register typing, calls, and static/dynamic memory int
     'fn main() -> void {',
     '  let fraction: q8 = 0.5q',
     '  let sum: i32 = add(1, 2, fraction)',
-    '  mem_store(0, sum)',
-    '  let immediate: i32 = mem_load(0)',
     '  let slot: i32 = 7',
+    '  mem_store(0, sum)',
+    '  let immediate: i32 = mem_load(0)'
     '  emit(immediate)',
     '}'
   ].join('\n');
