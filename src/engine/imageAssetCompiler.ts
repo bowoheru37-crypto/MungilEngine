@@ -128,9 +128,7 @@ function inspectWebp(bytes: Uint8Array): { width: number; height: number } | nul
   let offset = 12;
   while (offset + 8 <= bytes.length) {
     const chunk = ascii(bytes, offset, 4);
-    const size = readU32BE(new Uint8Array([
-      bytes[offset + 7]!, bytes[offset + 6]!, bytes[offset + 5]!, bytes[offset + 4]!,
-    ]), 0);
+    const size = readU32LE(bytes, offset + 4);
     const data = offset + 8;
     if (data + size > bytes.length) return null;
     if (chunk === 'VP8X' && size >= 10) {
