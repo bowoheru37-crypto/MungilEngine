@@ -359,8 +359,8 @@ export async function discoverAndDownloadAssets(
       }
       if (mimeType === 'image/svg+xml') {
         const svg = new TextDecoder().decode(payload.bytes);
-        if (/<script\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:)/i.test(svg)) {
-          rejected.push({ candidateId: candidate.id, reason: 'SVG contains active script or external references' });
+        if (/<script\b|<foreignObject\b|<!DOCTYPE|<!ENTITY|@import|url\s*\(|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|javascript:|data:|file:)/i.test(svg)) {
+          rejected.push({ candidateId: candidate.id, reason: 'SVG contains active content or external references' });
           continue;
         }
       }
