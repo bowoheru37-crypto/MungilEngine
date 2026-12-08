@@ -1304,7 +1304,7 @@ test('WASM executor rejects untrusted, mixed, unknown and mismatched host import
     '  (global (export "host_abi_version") i32 (i32.const 1))',
     '  (func (export "main") (param i32) (result i32) (i32.const 0))',
     ')',
-  ].join('\\n')));
+  ].join('\n')));
   assert.equal(oversizedMemory.trap, 'RUNTIME_ERROR');
   assert.match(oversizedMemory.log.join(' '), /bounded 64 KiB page/);
 
