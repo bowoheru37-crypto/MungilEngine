@@ -463,7 +463,7 @@ export function parsePromptToGameSpecV2(
       platformTargets: platform === 'cross_platform' ? ['android', 'ios', 'web', 'desktop', 'console'] : [platform],
       targetFps,
       offlineRequired,
-      inputMethods: platform === 'android' || platform === 'ios' ? ['touch', 'gamepad', 'keyboard_mouse_optional'] : platform === 'web' ? ['keyboard_mouse', 'touch', 'gamepad'] : platform === 'console' ? ['gamepad'] : ['keyboard_mouse', 'gamepad'],
+      inputMethods: platform === 'android' || platform === 'ios' ? ['touch', 'gamepad', 'keyboard_mouse_optional'] : platform === 'web' || platform === 'cross_platform' ? ['keyboard_mouse', 'touch', 'gamepad'] : platform === 'console' ? ['gamepad'] : ['keyboard_mouse', 'gamepad'],
       performanceTier,
       budgets: { maxDrawCalls, assetCacheMb, maxTextureEdgePx },
     },
