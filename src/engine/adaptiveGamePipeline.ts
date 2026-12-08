@@ -1,0 +1,217 @@
+import { analyzeConceptPrompt, type ConceptAnalysis } from './conceptIntelligence.ts';
+
+export type GameDimension = '2D' | '2.5D' | '3D';
+export type GameplayMode =
+  | 'platformer' | 'top_down_action' | 'arena_brawler' | 'shooter' | 'rpg'
+  | 'roguelite' | 'metroidvania' | 'puzzle' | 'stealth' | 'survival'
+  | 'simulation' | 'management' | 'strategy' | 'tower_defense'
+  | 'racing' | 'rhythm' | 'narrative' | 'sandbox' | 'harvest' | 'unknown';
+export type Projection = 'orthographic' | 'perspective' | 'isometric' | 'oblique' | 'raycast';
+export type AssetKind = 'sprite' | 'tileset' | 'background' | 'vector' | 'texture' | 'model' | 'rig' | 'animation' | 'audio' | 'font' | 'ui' | 'vfx' | 'data';
+export type AssetRole = 'player' | 'npc' | 'enemy' | 'companion' | 'boss' | 'prop' | 'environment' | 'hud' | 'icon' | 'vfx' | 'music' | 'sfx' | 'voice' | 'animation';
+
+export interface AdaptiveGameOptions {
+  platform?: 'android' | 'web' | 'desktop' | 'cross_platform';
+  preferredDimension?: GameDimension;
+  preferredCamera?: string;
+  preferredArtStyle?: string;
+  targetFps?: number;
+  offlineRequired?: boolean;
+  scope?: 'prototype' | 'vertical_slice' | 'full_game';
+}
+
+export interface AdaptiveAssetRequest {
+  id: string;
+  role: AssetRole;
+  kind: AssetKind;
+  description: string;
+  searchQueries: string[];
+  acceptedFormats: string[];
+  preferredFormat: string;
+  requiredCapabilities: string[];
+  targetSlot: string;
+  generationFallback: 'procedural' | 'image_generation' | 'model_generation' | 'audio_generation' | 'built_in' | 'none';
+  licensing: { requireKnownLicense: true; allowCommercial: boolean; attributionRequired: boolean | null };
+  qualityGates: string[];
+}
+
+export interface AdaptiveGamePlan {
+  schemaVersion: '1.0';
+  sourcePrompt: string;
+  analysis: ConceptAnalysis;
+  decisions: {
+    dimension: GameDimension;
+    dimensionReason: string;
+    gameplayMode: GameplayMode;
+    gameplayReason: string;
+    camera: { preset: string; projection: Projection; follow: string; framing: string };
+    art: { style: string; rendering: string; spritePipeline: string; modelPipeline: string };
+    audiovisual: { musicStrategy: string; sfxStrategy: string; voiceStrategy: string; animationStrategy: string; vfxStrategy: string };
+    platform: string;
+    targetFps: number;
+    offlineRequired: boolean;
+    scope: string;
+  };
+  gameplay: {
+    playerVerbs: string[];
+    coreLoop: string[];
+    rulesToDefine: string[];
+    acceptanceChecks: string[];
+  };
+  assets: AdaptiveAssetRequest[];
+  optimization: {
+    textureStrategy: string[];
+    imageCompression: string[];
+    audioCompression: string[];
+    geometryStrategy: string[];
+    parallaxLayers: number;
+    streamingPolicy: string[];
+  };
+  assumptions: string[];
+  unresolvedConflicts: string[];
+  provenance: { analyzer: 'conceptIntelligence'; promptChecksum: string; deterministic: true };
+}
+
+const has = (s: string, re: RegExp) => re.test(s);
+const unique = (items: string[]) => [...new Set(items)];
+
+function chooseMode(prompt: string, analysis: ConceptAnalysis): { mode: GameplayMode; reason: string } {
+  const p = prompt.toLowerCase();
+  const ordered: Array<[RegExp, GameplayMode, string]> = [
+    [/tower defense|tower defence|menara.*(bertahan|serang)|pertahanan menara/, 'tower_defense', 'Explicit tower-defense signals'],
+    [/rhythm|ritme|musik.*(game|permainan)|beat.?match/, 'rhythm', 'Explicit rhythm/music interaction'],
+    [/racing|balap|kendaraan|drift|kart/, 'racing', 'Explicit racing/vehicle verbs'],
+    [/stealth|menyelinap|infiltrat/, 'stealth', 'Explicit stealth intent'],
+    [/roguelike|rogue.?lite|procedural run|permadeath/, 'roguelite', 'Run-based procedural progression'],
+    [/metroidvania/, 'metroidvania', 'Explicit interconnected ability-gated exploration'],
+    [/platformer|platform|melompat|jump.?and.?run/, 'platformer', 'Traversal and platforming signals'],
+    [/first.?person shooter|fps|shooter|tembak|menembak/, 'shooter', 'Ranged aiming and shooting signals'],
+    [/arena|wave|gelombang|brawler|beat.?em.?up/, 'arena_brawler', 'Arena combat / wave structure'],
+    [/harvest|panen|berkebun|farming/, 'harvest', 'Harvest and cultivation loop'],
+    [/city.?builder|management|tycoon|mengelola|membangun kota/, 'management', 'Resource and system management'],
+    [/strategy|strategi|tactical|taktik|turn.?based/, 'strategy', 'Strategic planning and tactical decisions'],
+    [/survival|bertahan hidup|hunger|thirst|crafting/, 'survival', 'Survival pressure and resource loop'],
+    [/simulation|simulasi/, 'simulation', 'Simulation intent'],
+    [/puzzle|teka.?teki|logika|matching/, 'puzzle', 'Problem-solving is the primary verb'],
+    [/dialogue|dialog|visual novel|naratif|cerita bercabang|branching story/, 'narrative', 'Narrative and dialogue-led intent'],
+    [/sandbox|open world|dunia terbuka|bebas membangun/, 'sandbox', 'Open-ended systemic play'],
+    [/rpg|role.?playing|level.?up|skill tree|quest/, 'rpg', 'Character progression and quest signals'],
+    [/top.?down|dungeon|isometric|eksplorasi|exploration/, 'top_down_action', 'Exploration/action signals'],
+  ];
+  for (const [re, mode, reason] of ordered) if (re.test(p)) return { mode, reason };
+  if (analysis.signals.mechanics.some(x => x.id === 'cooperative')) return { mode: 'sandbox', reason: 'Cooperative play detected; mode remains a reversible proposal' };
+  return { mode: 'unknown', reason: 'Insufficient evidence; preserve user choice and request a reversible mode proposal' };
+}
+
+function chooseDimension(prompt: string, analysis: ConceptAnalysis, options: AdaptiveGameOptions): { dimension: GameDimension; reason: string } {
+  if (options.preferredDimension) return { dimension: options.preferredDimension, reason: 'Explicit project setting takes precedence' };
+  const p = prompt.toLowerCase();
+  if (analysis.constraints.dimensions.length === 1) return { dimension: analysis.constraints.dimensions[0], reason: 'Explicit dimension detected in prompt' };
+  if (has(p, /isometric|parallax|2\.5d|2,5d|2½d/)) return { dimension: '2.5D', reason: 'Isometric/parallax/2.5D cues' };
+  if (has(p, /first.?person|third.?person|3d|three.?dimensional|glb|gltf|fbx|obj/)) return { dimension: '3D', reason: '3D camera or model-format cues' };
+  if (has(p, /pixel|sprite|spritesheet|tile.?map|side.?scroll|top.?down/)) return { dimension: '2D', reason: 'Sprite/tile-based cues' };
+  return { dimension: '2D', reason: 'Conservative low-cost default; can be changed without losing concept data' };
+}
+
+function buildAssetRequests(prompt: string, dimension: GameDimension, mode: GameplayMode, artStyle: string): AdaptiveAssetRequest[] {
+  const requests: AdaptiveAssetRequest[] = [];
+  const add = (role: AssetRole, kind: AssetKind, description: string, slot: string, formats: string[], preferred: string, fallback: AdaptiveAssetRequest['generationFallback'], caps: string[] = []) => {
+    const id = `${role}_${requests.length + 1}`;
+    requests.push({
+      id, role, kind, description,
+      searchQueries: unique([`${description} game asset ${artStyle}`, `${role} ${kind} ${dimension} ${mode} game asset`]),
+      acceptedFormats: formats, preferredFormat: preferred, requiredCapabilities: caps, targetSlot: slot,
+      generationFallback: fallback,
+      licensing: { requireKnownLicense: true, allowCommercial: true, attributionRequired: null },
+      qualityGates: ['Verify file signature and MIME; do not trust extension', 'Record source URL, creator, license and attribution', 'Validate dimensions/geometry/duration and size limits', 'Preview in target camera and lighting', 'Check visual consistency and gameplay readability', 'Hash, deduplicate and retain provenance'],
+    });
+  };
+  add('player', dimension === '3D' ? 'model' : 'sprite', 'Playable character with consistent silhouette, facing directions and locomotion states', dimension === '3D' ? '3d_hero' : '2d_hero', dimension === '3D' ? ['glb','gltf','fbx','obj'] : ['png','webp','svg','aseprite','json'], dimension === '3D' ? 'glb' : 'png', dimension === '3D' ? 'model_generation' : 'image_generation', dimension === '3D' ? ['rig compatibility','skeleton','animation clips','LOD'] : ['transparent background','sprite sheet metadata','consistent frame bounds']);
+  add('npc', dimension === '3D' ? 'model' : 'sprite', 'NPC and enemy variants with role-readable silhouettes and state variants', dimension === '3D' ? '3d_npc' : '2d_enemy', dimension === '3D' ? ['glb','gltf','fbx','obj'] : ['png','webp','svg','aseprite','json'], dimension === '3D' ? 'glb' : 'png', dimension === '3D' ? 'model_generation' : 'image_generation');
+  add('environment', dimension === '3D' ? 'model' : 'tileset', 'Reusable environment kit, terrain, collision-aware modular pieces and landmarks', dimension === '3D' ? '3d_prop' : '2d_backdrop', dimension === '3D' ? ['glb','gltf','obj','fbx'] : ['png','webp','svg','tmx','tsx','ldtk'], dimension === '3D' ? 'glb' : 'png', dimension === '3D' ? 'procedural' : 'built_in');
+  add('prop', dimension === '3D' ? 'model' : 'sprite', 'Interactive props with pivot, bounds, interaction point and state variants', dimension === '3D' ? '3d_prop' : '2d_backdrop', dimension === '3D' ? ['glb','gltf','obj'] : ['png','webp','svg'], dimension === '3D' ? 'glb' : 'webp', 'procedural');
+  add('hud', 'ui', 'Readable HUD, menus, icons, prompts and scalable nine-slice panels', 'ui_hud', ['svg','png','webp','json'], 'svg', 'built_in');
+  add('animation', 'animation', 'Gameplay animation set for idle, locomotion, action, reaction, interaction and transitions', 'animation_library', dimension === '3D' ? ['glb','gltf','json'] : ['json','png','webp'], dimension === '3D' ? 'glb' : 'json', 'procedural', ['loop/one-shot metadata','timing and state mapping']);
+  add('vfx', 'vfx', 'Gameplay-readable impact, feedback and ambient effects', 'vfx_effect', ['json','png','webp'], 'json', 'procedural');
+  add('music', 'audio', 'Adaptive background music with loop points and state transitions', 'audio_bgm', ['ogg','opus','mp3','wav','webm'], 'ogg', 'audio_generation');
+  add('sfx', 'audio', 'Event-bound UI, movement, interaction, combat and reward sound effects', 'audio_sfx', ['ogg','opus','wav','mp3'], 'ogg', 'audio_generation');
+  return requests;
+}
+
+export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameOptions = {}): AdaptiveGamePlan {
+  const prompt = typeof rawPrompt === 'string' ? rawPrompt : '';
+  const analysis = analyzeConceptPrompt(prompt);
+  const dimension = chooseDimension(prompt, analysis, options);
+  const mode = chooseMode(prompt, analysis);
+  const p = prompt.toLowerCase();
+  const camera = options.preferredCamera || (
+    /first.?person|fps/.test(p) ? 'first_person' :
+    /third.?person|over.?shoulder/.test(p) ? 'third_person' :
+    /isometric/.test(p) ? 'isometric' :
+    /side.?scroll|platformer/.test(p) ? 'side_scrolling' :
+    /top.?down|tactical|strategy/.test(p) ? 'top_down' :
+    dimension.dimension === '3D' ? 'third_person' : 'top_down'
+  );
+  const projection: Projection = camera === 'isometric' ? 'isometric' : camera === 'first_person' || camera === 'third_person' ? 'perspective' : camera === 'side_scrolling' || camera === 'top_down' ? 'orthographic' : 'oblique';
+  const artStyle = options.preferredArtStyle || analysis.signals.visualStyle[0]?.id || (dimension.dimension === '3D' ? 'stylized_3d' : 'pixel_art');
+  const assets = buildAssetRequests(prompt, dimension.dimension, mode.mode, artStyle);
+  const conflicts = [...analysis.conflicts];
+  const assumptions: string[] = [];
+  if (mode.mode === 'unknown') assumptions.push('Gameplay mode is unresolved; keep this decision editable before scene generation.');
+  if (!options.preferredDimension && analysis.constraints.dimensions.length > 1) assumptions.push('Multiple dimensions detected; selected a conservative reversible default.');
+  if (!options.platform) assumptions.push('Platform not stated; Android-compatible budgets remain the default Mungil profile.');
+  const verbs = unique([
+    ...(analysis.signals.mechanics.some(x => x.id === 'movement') ? ['move'] : []),
+    ...(analysis.signals.mechanics.some(x => x.id === 'combat') ? ['attack or defend'] : []),
+    ...(analysis.signals.mechanics.some(x => x.id === 'exploration') ? ['explore'] : []),
+    ...(analysis.signals.mechanics.some(x => x.id === 'interaction') ? ['interact'] : []),
+    ...(mode.mode === 'harvest' ? ['plant','tend','harvest','trade'] : []),
+    ...(mode.mode === 'puzzle' ? ['observe','manipulate','solve'] : []),
+  ]);
+  return {
+    schemaVersion: '1.0', sourcePrompt: prompt, analysis,
+    decisions: {
+      dimension: dimension.dimension, dimensionReason: dimension.reason,
+      gameplayMode: mode.mode, gameplayReason: mode.reason,
+      camera: { preset: camera, projection, follow: camera === 'first_person' ? 'camera_pitch_yaw_player_body_split' : 'damped_target_follow', framing: camera === 'side_scrolling' ? 'horizontal_playfield_with_forward_look_ahead' : 'keep_player_and_interaction_space_visible' },
+      art: { style: artStyle, rendering: dimension.dimension === '3D' ? 'mesh_material_lighting_lod' : dimension.dimension === '2.5D' ? 'layered_2d_with_depth_and_parallax' : 'sprite_tile_vector_compositing', spritePipeline: 'source_asset -> inspect -> trim -> pivot -> atlas -> mip/scale variants -> runtime import', modelPipeline: 'source_asset -> sandboxed preflight -> normalize axes/scale -> rig/material validation -> LOD/collision -> runtime import' },
+      audiovisual: { musicStrategy: 'state-driven adaptive loops with explicit loop points and crossfade', sfxStrategy: 'event-to-cue mapping with priority, concurrency and cooldown', voiceStrategy: 'optional localized dialogue; subtitle-first fallback', animationStrategy: 'state-machine clips with root-motion opt-in and deterministic fallback', vfxStrategy: 'event-driven bounded effects with overdraw and lifetime budgets' },
+      platform: options.platform || 'android', targetFps: Math.max(15, Math.min(120, Math.round(options.targetFps || analysis.constraints.targetFps || 30))),
+      offlineRequired: options.offlineRequired ?? analysis.constraints.offlineRequired ?? true, scope: options.scope || 'vertical_slice',
+    },
+    gameplay: {
+      playerVerbs: verbs.length ? verbs : ['move or navigate', 'interact with the world', 'make a meaningful choice'],
+      coreLoop: ['Player observes a readable opportunity or threat', 'Player performs a meaningful verb', 'World state changes and gives immediate feedback', 'Consequence creates a new decision, reward or risk'],
+      rulesToDefine: ['Win, loss and fail-forward conditions', 'Input mapping and accessibility', 'Movement, collision and interaction ranges', 'Resource costs, cooldowns and state transitions', 'Enemy/NPC perception, intent and response', 'Save, pause, restart and offline behavior'],
+      acceptanceChecks: ['A first-time player can identify the primary goal', 'Every core verb changes game state and provides readable feedback', 'Win/loss conditions are reachable and testable', 'All controls work on the selected input device', 'No required asset is missing or silently substituted'],
+    },
+    assets,
+    optimization: {
+      textureStrategy: ['Atlas small related sprites; preserve standalone textures for streaming/large assets', 'Use mipmaps only where scale and filtering benefit', 'Keep source masters and deterministic derived variants'],
+      imageCompression: ['PNG for lossless pixel art/alpha masters', 'WebP for photographic or painted raster delivery where decoder support is verified', 'SVG for scalable UI/vector source; rasterize unsupported SVG features during import', 'KTX2/Basis Universal for GPU texture delivery only when runtime support is verified'],
+      audioCompression: ['OGG/Opus for streamed music and ambience when supported', 'Short low-latency SFX may use PCM/ADPCM according to decoder and memory budget', 'Keep loop metadata and source masters'],
+      geometryStrategy: ['Prefer GLB/glTF 2.0 for rigged/animated PBR assets', 'OBJ for static geometry only; do not expect skeleton or animation preservation', 'FBX/DAE/BLEND require explicit converter/importer capability checks', 'Generate LODs, collision proxies and bounds as separate validated artifacts'],
+      parallaxLayers: dimension.dimension === '2D' || dimension.dimension === '2.5D' ? 3 : 0,
+      streamingPolicy: ['Bound download size, decompressed size, dimensions, duration, vertex count and memory', 'Verify checksums and content signatures', 'Cache by content hash; evict by explicit LRU budget', 'Never execute imported scripts or shaders from downloaded assets'],
+    },
+    assumptions, unresolvedConflicts: conflicts,
+    provenance: { analyzer: 'conceptIntelligence', promptChecksum: analysis.checksum, deterministic: true },
+  };
+}
+
+export function validateAdaptiveGamePlan(plan: AdaptiveGamePlan): string[] {
+  const errors: string[] = [];
+  if (!plan || plan.schemaVersion !== '1.0') return ['Unsupported adaptive plan schema'];
+  if (typeof plan.sourcePrompt !== 'string' || plan.sourcePrompt !== plan.analysis.sourcePrompt) errors.push('Prompt provenance mismatch');
+  if (!plan.provenance.deterministic || plan.provenance.promptChecksum !== plan.analysis.checksum) errors.push('Deterministic provenance mismatch');
+  if (!plan.decisions.targetFps || plan.decisions.targetFps < 15 || plan.decisions.targetFps > 120) errors.push('Target FPS out of bounds');
+  if (plan.assets.length < 5) errors.push('Asset plan is incomplete');
+  const ids = new Set<string>();
+  for (const asset of plan.assets) {
+    if (ids.has(asset.id)) errors.push(`Duplicate asset request id: ${asset.id}`);
+    ids.add(asset.id);
+    if (!asset.searchQueries.length || !asset.acceptedFormats.length) errors.push(`Asset request ${asset.id} lacks discovery or format constraints`);
+    if (asset.licensing.requireKnownLicense !== true) errors.push(`Asset request ${asset.id} must require license provenance`);
+  }
+  return errors;
+}
