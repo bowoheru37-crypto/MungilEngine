@@ -143,3 +143,69 @@ test('modern MCP legacy ping and initialize remain unsupported on modern request
     assert.equal((response.body?.error as { code: number }).code, -32601);
   }
 });
+
+
+test('modern MCP exposes only the bounded static capability resource', () => {
+  const list = handleModernMcpHttpRequest(request('resources/list'), headers('resources/list'));
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  const listed = list.body?.result as Record<string, unknown>;
+  assert.equal(listed.resultType, 'complete');
+  assert.equal(listed.ttlMs, 300000);
+  assert.equal(listed.cacheScope, 'public');
+  const resources = listed.resources as Array<Record<string, unknown>>;
+  assert.equal(resources.length, 1);
+  assert.equal(resources[0]?.uri, 'mungil://engine/capabilities');
+
+  const readMessage = request('resources/read', { uri: 'mungil://engine/capabilities' });
+  const read = handleModernMcpHttpRequest(readMessage, headers('resources/read', 'mungil://engine/capabilities'));
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  const readResult = read.body?.result as Record<string, unknown>;
+  assert.equal(readResult.resultType, 'complete');
+  const contents = readResult.contents as Array<Record<string, unknown>>;
+  assert.equal(contents.length, 1);
+  assert.equal(contents[0]?.mimeType, 'application/json');
+  const capabilityText = JSON.parse(String(contents[0]?.text)) as Record<string, unknown>;
+  assert.equal(capabilityText.protocolVersion, '2026-07-28');
+  assert.ok(Array.isArray(capabilityText.tools));
+
+  const missing = handleModernMcpHttpRequest(
+    request('resources/read', { uri: 'file:///etc/passwd' }),
+    headers('resources/read', 'file:///etc/passwd'),
+  );
+  assert.equal((missing.body?.error as { code: number }).code, -32602);
+});
+
+test('modern MCP exposes validated game production prompt templates', () => {
+  const list = handleModernMcpHttpRequest(request('prompts/list'), headers('prompts/list'));
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  const listResult = list.body?.result as Record<string, unknown>;
+  assert.equal(listResult.resultType, 'complete');
+  assert.equal(listResult.ttlMs, 300000);
+  assert.equal(listResult.cacheScope, 'public');
+  const prompts = listResult.prompts as Array<Record<string, unknown>>;
+  assert.equal(prompts[0]?.name, 'game_production_brief');
+
+  const getMessage = request('prompts/get', {
+    name: 'game_production_brief',
+    arguments: { brief: '2D platformer about a small robot exploring a forest', targetPlatform: 'android' },
+  });
+  const get = handleModernMcpHttpRequest(getMessage, headers('prompts/get', 'game_production_brief'));
+  assert.equal(get.status, 200, JSON.stringify(get.body));
+  const result = get.body?.result as Record<string, unknown>;
+  assert.equal(result.resultType, 'complete');
+  const messages = result.messages as Array<{ role: string; content: { type: string; text: string } }>;
+  assert.equal(messages[0]?.role, 'user');
+  assert.match(messages[0]?.content.text ?? '', /Target platform: android/);
+
+  const oversized = handleModernMcpHttpRequest(
+    request('prompts/get', { name: 'game_production_brief', arguments: { brief: 'x'.repeat(3001) } }),
+    headers('prompts/get', 'game_production_brief'),
+  );
+  assert.equal((oversized.body?.error as { code: number }).code, -32602);
+
+  const unknownArgument = handleModernMcpHttpRequest(
+    request('prompts/get', { name: 'game_production_brief', arguments: { brief: 'ok', filePath: '/etc/passwd' } }),
+    headers('prompts/get', 'game_production_brief'),
+  );
+  assert.equal((unknownArgument.body?.error as { code: number }).code, -32602);
+});
