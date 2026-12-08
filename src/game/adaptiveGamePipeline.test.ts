@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAdaptiveGamePlan, discoverAndDownloadAssets, searchBuiltInAssetsForRequest, validateAdaptiveGamePlan, type AssetAcquisitionProvider } from '../engine/adaptiveGamePipeline.ts';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio.ts';
+import { parsePromptToGameSpecV2 } from '../engine/gameSpecV2.ts';
 
 test('selects a sprite platformer from Indonesian prompt cues', () => {
   const plan = createAdaptiveGamePlan('Buat game platformer 2D pixel art, karakter melompat dan mengumpulkan koin');
@@ -78,4 +79,26 @@ test('finds compatible ready-to-apply built-in assets for an adaptive request', 
   const matches = searchBuiltInAssetsForRequest(playerRequest);
   assert.ok(matches.some(item => item.id === 'ref_2d_lantern_paladin'));
   assert.ok(matches.every(item => item.slotId === playerRequest.targetSlot));
+});
+
+test('selects web platform defaults without imposing Android offline constraints', () => {
+  const plan = createAdaptiveGamePlan('Create a web browser puzzle game');
+  assert.equal(plan.decisions.platform, 'web');
+  assert.equal(plan.decisions.targetFps, 60);
+  assert.equal(plan.decisions.offlineRequired, false);
+  const { spec } = parsePromptToGameSpecV2('Create a web browser puzzle game');
+  assert.equal(spec.technicalReality.primaryTarget, 'modern mobile and desktop browsers');
+  assert.equal(spec.technicalReality.offlineRequired, false);
+  assert.ok(!spec.technicalReality.nonNegotiables.includes('must run offline'));
+});
+
+test('preserves the Android-first default while allowing explicit target overrides', () => {
+  const { spec } = parsePromptToGameSpecV2('Buat game pixel RPG offline');
+  assert.equal(spec.technicalReality.primaryTarget, 'low-end Android');
+  assert.equal(spec.technicalReality.targetFps, 30);
+  assert.equal(spec.technicalReality.offlineRequired, true);
+  const desktop = parsePromptToGameSpecV2('Create a desktop 3D action game at 120 FPS', 3201, 0, { performanceTier: 'high' }).spec;
+  assert.equal(desktop.technicalReality.primaryTarget, 'desktop PC');
+  assert.equal(desktop.technicalReality.targetFps, 120);
+  assert.equal(desktop.technicalReality.performanceTier, 'high');
 });
