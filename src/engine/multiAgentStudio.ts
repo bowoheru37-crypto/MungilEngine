@@ -162,7 +162,7 @@ export function runMultiAgentGamePipeline(input: {
   });
   const performanceTier = adaptiveGamePlan.decisions.platform === 'android' || adaptiveGamePlan.decisions.platform === 'ios'
     ? 'low'
-    : adaptiveGamePlan.decisions.platform === 'web'
+    : adaptiveGamePlan.decisions.platform === 'web' || adaptiveGamePlan.decisions.platform === 'cross_platform'
       ? 'balanced'
       : 'high';
   let blueprint = generateCompleteGameBlueprint(
