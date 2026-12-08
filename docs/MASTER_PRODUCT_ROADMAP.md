@@ -217,3 +217,74 @@ For every execution batch:
 8. Keep `main` branch protection unchanged unless the user explicitly changes that instruction.
 
 **Current disposition: RELEASE HOLD.** This roadmap does not mark production readiness, and this documentation-only planning change does not close any engineering issue or replace code-level acceptance.
+
+## Continuation audit delta — 8 December 2026, 08:03 WIB
+
+**Verified base:** main at 78797f49432d6961406d1f8c4141fcd6bf3905b9. This addendum supersedes only the stale PR/issue/head snapshot above; earlier technical findings remain subject to source re-verification.
+
+### Current GitHub inventory
+
+- Open PRs: #202 (bounded read-only ISO-9660 inspector), #201 (shared TypeScript/Android conformance fixture), and #164 (draft Base44 gateway).
+- Active non-PR issues: #183 (LM Studio SDK/Zod advisory), #134 (cross-engine import), #121 (MCP protocol compatibility), #114 (typed language/compiler), #113 (canonical contracts), #110 (backend security), and #106 (quality governance).
+- Repository reports 10 open items total; the 3 PRs plus 7 non-PR issues account for that count.
+- Main protection was not changed. No branch-protection endpoint was modified.
+
+### Exact-head workflow evidence
+
+- PR #201 head 98b460d9fc2a3a217c1b5c2b0d329606d42cf849: Mungil Web & TypeScript CI, MUNGIL Android CI and Cloud Run container smoke all completed successfully in the observed run set. This is CI evidence for that head only.
+- PR #202 head 5525a9889fe48866f282af23dd2aea970eccca0a: Android CI, CodeQL analyzers, Dependency Review and Cloud Run container smoke succeeded. The Web & TypeScript workflow failed in its unit-test step; type-check, production build and repository security scan were skipped as dependent steps. Available job metadata did not expose the failing assertion/log, so root cause is NEEDS VERIFICATION.
+- Vercel status contexts for PR #202 explicitly report the connected account's daily deployment limit. This is an external deployment quota blocker, not evidence of a source-code test failure or successful production deployment.
+- PR #164 remains draft and explicitly states that its external Base44 PAT flow, per-user/project authorization and live CRUD behavior are not validated. Do not enable or merge it on the basis of source-level token checks alone.
+
+### Verified dependency and security blockers
+
+- Issue #183 remains OPEN / SECURITY BLOCKER. Its recorded dependency path resolves @lmstudio/sdk@2.1.0 to affected Zod 3.25.76; the previously attempted Zod 4 override broke SDK runtime behavior. Do not force an incompatible override or mark this advisory remediated without an upstream-compatible SDK/dependency tree and capability regression tests.
+- Issue #110 remains OPEN / production acceptance BLOCKED. The issue records merged shared Upstash quota/spend-control implementation from PR #189, with fail-closed behavior for server-managed production credentials when Redis is configured but unavailable. Production acceptance still requires actual server-only Redis secrets, multi-instance live verification, explicit browser identity/CSRF, per-user/project authorization, edge WAF/bot/DDoS controls, vendor billing caps and production smoke evidence.
+- Origin/Referer and CORS remain browser-origin/CSRF signals, not authenticated identity. The backend URL validator enforces HTTPS for remote hosts and rejects unsafe route/base URL segments; this does not establish caller identity.
+- GitHub public code-scanning and Dependabot alert endpoints were not accessible through the connected read-only repository fetch path during this audit. Their alert counts are NEEDS VERIFICATION, not zero.
+
+### Source inventory confirmed
+
+- The repository already contains .mg language tests, TypeScript bytecode module, MBIN2 register VM tests, Kotlin BytecodeVm.kt, a legacy Kotlin VM adapter, C99 portable core, WebAssembly adapter, Android GLES3 renderer/tests, physics/collision tests, audio safety tests, runtime diagnostics and canonical-contract test suites.
+- Shared fixture PR #201 consumes portable-core/tests/conformance_v1.json directly from TypeScript and Android rather than introducing a copied fixture. Preserve this single fixture source.
+- ISO-9660 PR #202 adds a separate bounded metadata-only inspector. It does not extract files or execute image contents; do not duplicate existing ZIP/GLB/project importers.
+- No source-level security, compiler or runtime implementation change is claimed in this documentation-only continuation batch.
+
+### Updated execution checklist
+
+#### DONE
+- [x] Re-fetched repository metadata, default branch, current main SHA, open PRs, open issues, branch inventory, recent Actions runs and recursive source tree.
+- [x] Inspected PR #201/#202/#164 metadata and the #202 patch/test source.
+- [x] Confirmed #202 Web CI failure and isolated the failing job step; exact failing assertion remains unavailable.
+- [x] Inspected current backend URL validation, MCP origin/session policy and the #110/#183 security issue records.
+- [x] Created a separate audit branch from the observed main SHA; did not write to main or change branch protection.
+
+#### PARTIAL
+- [ ] Security hardening: code-level bounds, proxy-aware IP derivation and shared quota/spend implementation exist; production identity, tenant authorization, edge controls and live multi-instance proof remain incomplete.
+- [ ] Canonical contracts: shared fixture parity is proposed in PR #201 and has successful observed checks; full domain schema ownership and all-target round trips remain incomplete.
+- [ ] Compiler/VM: typed frontend, IR, bytecode verifier and bounded VM foundations exist; full language specification, single Kotlin VM ownership, assembler/lowering parity, fuzzing and differential acceptance remain incomplete.
+- [ ] Android/browser/rendering/physics/AI/audio/memory: many bounded subsystems and tests exist; physical-device profiling, renderer parity, live provider tests and long-session soak remain incomplete.
+- [ ] Documentation: this audit delta corrects the active inventory and observed evidence; README/roadmap still require a full consistency pass after PR dispositions change.
+
+#### IN PROGRESS
+- [ ] Diagnose PR #202 unit-test failure from exact runner output; rerun Node 22/24, type-check, build and security scan after the fix.
+- [ ] Review PR #201 against the latest main SHA and verify required checks remain green before merge.
+- [ ] Resolve issue #183 through a compatible upstream SDK or tested SDK replacement; retain all LM Studio capability tests.
+- [ ] Continue issue #110 production identity/authorization and deployment acceptance in dependency order.
+
+#### BLOCKED
+- [ ] PR #202 Vercel previews: connected account daily deployment quota reached; do not claim deployment verification.
+- [ ] Production backend security acceptance: requires deployment secret/config access, identity-provider contract, edge protection and multi-instance evidence.
+- [ ] LM Studio advisory closure: affected SDK dependency remains; incompatible override is not an acceptable fix.
+- [ ] Base44 production gateway: external authentication and per-user/project authorization remain unproven.
+
+#### NEEDS VERIFICATION
+- [ ] Root cause and exact failing assertion for PR #202 Web unit tests.
+- [ ] Latest-head exact CI for all open PRs after any branch movement/rebase.
+- [ ] GitHub code-scanning and Dependabot alert inventory; fetch endpoints were unavailable through this connection.
+- [ ] Lockfile/manifest reproducibility and audit-enabled clean install.
+- [ ] Physical low-end Android performance, thermal, memory, audio and long-session soak.
+- [ ] Live production TLS, identity/CSRF, Redis distributed quotas, provider billing caps and WAF/DDoS.
+- [ ] Complete cross-target fixture coverage and compiler/VM differential/fuzz suites.
+
+**Disposition: RELEASE HOLD.** This continuation is an evidence/documentation checkpoint only. It does not close issues, merge PRs, certify production security, or claim full acceptance.
