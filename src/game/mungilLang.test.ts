@@ -1014,15 +1014,18 @@ test('compiler and Typed IR verifier enforce bounded call depth without recursiv
   assert.equal(accepted.ok, true, formatMungilDiagnostics(accepted.diagnostics));
 
   const span = { line: 1, col: 1, offset: 0 };
-  const forgedFunctions = Array.from({ length: 64 }, (_, index) => ({
-    name: `forged${index}`,
-    params: [],
-    returnType: 'i32' as const,
-    tempCount: 1,
-    instrs: index === 63
-      ? [{ op: 'const' as const, dst: 0, type: 'i32' as const, value: 1, span }, { op: 'ret' as const, value: 0, span }]
-      : [{ op: 'call' as const, dst: 0, callee: `forged${index + 1}`, args: [], type: 'i32' as const, span }, { op: 'ret' as const, value: 0, span }],
-  }));
+  const forgedFunctions: TypedIrProgram['functions'] = [];
+  for (let index = 0; index < 64; index += 1) {
+    forgedFunctions.push({
+      name: `forged${index}`,
+      params: [],
+      returnType: 'i32',
+      tempCount: 1,
+      instrs: index === 63
+        ? [{ op: 'const', dst: 0, type: 'i32', value: 1, span }, { op: 'ret', value: 0, span }]
+        : [{ op: 'call', dst: 0, callee: `forged${index + 1}`, args: [], type: 'i32', span }, { op: 'ret', value: 0, span }],
+    });
+  }
   forgedFunctions.push({
     name: 'main',
     params: [],
