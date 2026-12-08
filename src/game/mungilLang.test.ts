@@ -42,6 +42,31 @@ test('lexMungilSource and parseMungilSource enforce safety limits and report spa
   assert.equal(deepParsed.diagnostics[0]?.code, 'MGL010');
 });
 
+test('numeric separators are accepted only between digits in decimal, hexadecimal, binary, and Q8 literals', () => {
+  const valid = lexMungilSource('0x0f_ff 0b1010_0101 1_000 12_3.4_5q 2_000q');
+  assert.deepEqual(valid.diagnostics, []);
+  assert.deepEqual(
+    valid.tokens.filter((token) => token.kind !== 'eof').map((token) => token.numericValue),
+    [4095, 165, 1000, 3150, 512000]
+  );
+
+  const malformed = [
+    '0x_FF',
+    '0xFF_',
+    '0b_10',
+    '0b10_',
+    '1__0',
+    '1_',
+    '1_.5q',
+    '1.2_q',
+    '1.2__3q',
+  ];
+  for (const literal of malformed) {
+    const result = lexMungilSource(literal);
+    assert.equal(result.diagnostics[0]?.code, 'MGL003', literal);
+  }
+});
+
 test('compileMungilSource rejects type mismatches, recursion cycles, denied capabilities, and missing returns cleanly with zero partial output', () => {
   const cases: Array<{ name: string; src: string; expectedCode: string; allowedCaps?: ('emit' | 'spawn3d' | 'roty' | 'mem')[] }> = [
     {
