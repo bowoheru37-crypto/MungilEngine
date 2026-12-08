@@ -15,6 +15,23 @@ The JSON Schema is the normative v1 interchange field/enum/range definition. Exi
 | Save / Runtime | existing persistence and lifecycle | MNG1 v2, JSON adapter, platform storage |
 | AI Task / Build Manifest | generation planner and build pipeline | provider adapters, compiler and exporter |
 
+## Platform projection boundaries
+
+The envelope is a shared interchange model, not a mandate to embed every domain in every binary:
+
+| Contract group | TypeScript Studio/backend | Kotlin Android | C99 / WASM |
+|---|---|---|---|
+| Project, GameSpec, Genre, Camera, AI Task, Build Manifest | Full authoring/control-plane ownership and validation | Typed host adapter; no provider credentials or build orchestration in the simulation loop | Not authoritative; receive only validated runtime projections |
+| Scene, Entity, Transform | Authoring graph and adapter | Existing scene hierarchy/transform owner | Fixed-capacity scene handles and transform math |
+| Simulation, Physics, Gameplay | Existing deterministic runtime and gameplay owners | Existing simulation/physics owners | Portable fixed-capacity simulation primitives; unsupported mechanics stay host-side |
+| Animation, Audio | Existing animation and audio owners | Existing animation/audio lifecycle | Capability descriptors and bounded event/data projection; no second mixer |
+| Asset, AssetRegistry | Existing AssetRegistry and import/compiler | Existing Android asset/cache adapter | Bounded byte/handle operations; registry ownership remains host-side |
+| Save, Runtime | Persistence/runtime lifecycle | Platform storage/runtime adapter | MNG1 v2 and narrow WASM ABI; no direct platform storage |
+
+C99/WASM are portable runtime targets, not AI planners, project databases, provider clients or build orchestrators. Kotlin is an Android host adapter, not a second simulation authority. The TypeScript Studio may own authoring/control-plane orchestration, but must submit validated commands to the existing runtime/domain owners.
+
+Camera values are normalized at adapter boundaries. Preserve legacy identifiers such as `2d_side_h`, `side_scroll_2d`, `third_person_orbit` and `three_quarter`; never silently reinterpret a legacy camera ID. Unknown values fail validation or require an explicit versioned migration.
+
 ## Compatibility and safety
 
 - schemaVersion versions this envelope; engineContractVersion identifies engine semantics.
