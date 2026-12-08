@@ -1,4 +1,4 @@
-import { parseObjMesh } from './gltfPreflight';
+import { parseObjMesh } from './gltfPreflight.ts';
 
 const MAX_OBJ_VERTICES = 200_000;
 const MAX_OBJ_TRIANGLES = 400_000;
