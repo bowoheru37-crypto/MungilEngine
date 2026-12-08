@@ -1,0 +1,179 @@
+{
+  "schemaVersion": "1.0.0",
+  "engineContractVersion": "7.1.0",
+  "project": {
+    "projectId": "project_demo",
+    "name": "Canonical Demo",
+    "gameSpecId": "gamespec_demo",
+    "sceneIds": [
+      "scene_main"
+    ],
+    "defaultSceneId": "scene_main",
+    "createdAt": "2026-12-08T00:00:00Z",
+    "updatedAt": "2026-12-08T00:00:00Z"
+  },
+  "gameSpec": {
+    "gameSpecId": "gamespec_demo",
+    "projectId": "project_demo",
+    "title": "Demo Adventure",
+    "genre": {
+      "primary": "adventure",
+      "tags": [
+        "action",
+        "exploration"
+      ]
+    },
+    "camera": {
+      "projection": "perspective",
+      "perspective": "third_person",
+      "fieldOfViewDegrees": 60
+    },
+    "dimension": "3d",
+    "targetPlatforms": [
+      "web",
+      "android",
+      "wasm"
+    ],
+    "offlineFirst": true
+  },
+  "scene": {
+    "sceneId": "scene_main",
+    "projectId": "project_demo",
+    "dimension": "3d",
+    "entities": [
+      {
+        "entityId": "entity_player",
+        "kind": "player",
+        "transform": {
+          "position": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "enabled": true,
+        "componentIds": [
+          "component_controller"
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "tick": 42,
+    "fixedStepHz": 30,
+    "maxSubsteps": 3,
+    "phaseOrder": [
+      "input",
+      "ai",
+      "navigation",
+      "physics",
+      "gameplay",
+      "animation",
+      "audiovisual",
+      "render-extraction"
+    ],
+    "authoritative": true
+  },
+  "physics": {
+    "enabled": true,
+    "mode": "arcade",
+    "gravity": {
+      "x": 0,
+      "y": -9.81,
+      "z": 0
+    },
+    "maxBodies": 128
+  },
+  "gameplay": {
+    "rulesetId": "rules_demo",
+    "maxActiveRules": 64,
+    "deterministic": true,
+    "questIds": [],
+    "inventorySlots": 24
+  },
+  "animation": {
+    "maxActiveClips": 16,
+    "clips": [
+      {
+        "clipId": "clip_idle",
+        "assetId": "asset_idle",
+        "durationMs": 1000,
+        "loop": true
+      }
+    ]
+  },
+  "audio": {
+    "sampleRateHz": 44100,
+    "maxConcurrentVoices": 16,
+    "bgmVoices": 1,
+    "sfxVoices": 12,
+    "voiceOverVoices": 2,
+    "decodedBufferBytes": 4194304
+  },
+  "assetRegistry": {
+    "registryVersion": 1,
+    "assets": [
+      {
+        "assetId": "asset_idle",
+        "assetClass": "humanoid",
+        "mime": "model/gltf-binary",
+        "byteLength": 1024,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  },
+  "saveGame": {
+    "saveId": "save_demo",
+    "projectId": "project_demo",
+    "sceneId": "scene_main",
+    "tick": 42,
+    "format": "MNG1-v2",
+    "payloadSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "payloadBytes": 6164
+  },
+  "runtime": {
+    "platform": "wasm",
+    "capabilities": [
+      "fixed-step",
+      "audio",
+      "asset-streaming"
+    ],
+    "maxEntities": 256,
+    "fixedStepHz": 30
+  },
+  "aiTask": {
+    "taskId": "task_demo",
+    "taskType": "build",
+    "projectId": "project_demo",
+    "requestedCapabilities": [
+      "scene.read",
+      "asset.read"
+    ],
+    "maxInputBytes": 65536,
+    "maxOutputBytes": 1048576,
+    "maxCostMicros": 1000000,
+    "idempotencyKey": "idem_demo_1234567890"
+  },
+  "buildManifest": {
+    "buildId": "build_demo",
+    "projectId": "project_demo",
+    "contractVersion": "7.1.0",
+    "targetPlatform": "wasm",
+    "artifactIds": [
+      "artifact_wasm"
+    ],
+    "sourceRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reproducible": true
+  }
+}
