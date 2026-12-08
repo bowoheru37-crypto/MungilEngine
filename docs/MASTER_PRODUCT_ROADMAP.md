@@ -343,3 +343,53 @@ For every execution batch:
 - [ ] Physical low-end Android performance, thermal, memory, audio and long-session soak.
 
 **Disposition remains RELEASE HOLD.** PR #201 is the only engineering PR merged in this batch. No production security acceptance or full-engine acceptance is claimed.
+
+## Production edge and CI evidence — 8 December 2026, 08:18 WIB
+
+### Vercel live configuration (read-only inspection, then bounded WAF changes)
+- Both linked projects (`mungil-engine` and `mungil-engine-nf8k`) have READY production deployments for main commit `d2889d25f0bd9cf96e12c082ac74abd0890866db` in `sin1`. Runtime selections differ: Node 24.x and Node 26.x respectively. This proves both deployments target the same source commit, not runtime equivalence or live API correctness.
+- Project-specific environment inventory: `mungil-engine` has no listed project environment variables; `mungil-engine-nf8k` lists sensitive `mungil_production_meta` for production/preview/development and `mungil_3ngine_game_gen_01` for development. Values were not decrypted. Neither project lists `MUNGIL_REDIS_REST_URL`, `MUNGIL_REDIS_REST_TOKEN` or `MUNGIL_API_TOKEN`. The connection cannot enumerate team-shared environment variables, so absence from project-scoped lists is not proof that no shared variable is attached.
+- Both projects initially had no custom firewall configuration. Applied and read back the following on both: Firewall enabled; Bot Protection managed ruleset active with `challenge`; one active custom edge rule matching `/api` OR `/v1`, fixed-window 300 requests per 60 seconds per IP, deny on excess. The rule is `valid:true`; application route quotas remain stricter.
+- Built-in CRS groups `gen`, `rce`, `sqli`, and `xss` remain active in `log` mode; no broad deny rules were enabled to avoid unreviewed false positives. Team plan is Hobby; official Vercel documentation states OWASP Core Ruleset requires Enterprise or Pro with Priority project. References: https://vercel.com/docs/vercel-firewall/vercel-waf/managed-rulesets and https://vercel.com/docs/cli/firewall.
+- SSO protection is enabled except on custom domains; trusted-IP protection is disabled. Direct health URL fetch was not accessible through the web fetch path; no temporary share/bypass link was created. Live post-WAF browser/API smoke remains NEEDS VERIFICATION.
+- Vercel Security Review findings endpoint returned HTTP 404 for this team/repository; this is not evidence of zero findings.
+
+### Updated exact-head workflow evidence
+- PR #202 latest head `52616eea23ec21b72af0a996c5f2e5ddbec190b8`: Node 22/24 tests, type-check, production build, repository security scan, cross-platform static analysis, CodeQL C++, CodeQL JavaScript/TypeScript, CodeQL Actions, Dependency Review, Cloud Run container build/smoke, Android JVM tests and Android GLES3 instrumentation all passed. CodeQL Java/Kotlin was still in progress at this snapshot; do not merge until it passes.
+- Main merge commit `d2889d25f0bd9cf96e12c082ac74abd0890866db`: Web Node 22/24, TypeScript/build/security/static analysis, CodeQL analyzers, Android JVM and GLES3 instrumentation, Dependency Review, and Cloud Run container smoke all completed successfully in the observed run set.
+- PR #203 exact head `a84ed5201fcf588ec3f1d42ddf1ce4571c588583`: Android JVM and dependency submission passed; Android GLES3 instrumentation was still running. This PR is documentation-only.
+
+### Revised checklist
+#### DONE
+- [x] Merge PR #201 after exact-head Web, Android and Cloud Run checks passed.
+- [x] Diagnose and correct both PR #202 ISO-9660 regression fixture issues; latest Node 22/24 and Android JVM/GLES3 checks passed.
+- [x] Verify main merge commit CI across Web, Android, CodeQL, Dependency Review and Cloud Run.
+- [x] Inspect both Vercel project deployment heads and environment-variable metadata without decrypting secrets.
+- [x] Enable and verify Vercel Firewall + Bot Protection challenge and aggregate `/api`/`/v1` edge rate guard on both linked projects.
+
+#### PARTIAL
+- [ ] PR #202: CodeQL Java/Kotlin still pending at snapshot; merge only after green exact-head result.
+- [ ] Security: Vercel edge bot challenge and 300/min/IP aggregate guard are active. Production identity, tenant ACL, server-only Redis/API secrets, live multi-instance quotas, provider billing caps and post-WAF live smoke remain incomplete.
+- [ ] Vercel parity: both production deployments serve the same main SHA, but Node 24 vs Node 26 must be normalized or explicitly tested as a supported matrix.
+- [ ] Canonical contracts: shared TS/Android fixture is merged; broader schema ownership and cross-target round trips remain incomplete.
+
+#### IN PROGRESS
+- [ ] Complete CodeQL Java/Kotlin for PR #202, then merge if the PR remains conflict-free and every exact-head check is green.
+- [ ] Complete Android GLES3 instrumentation for PR #203, then merge the documentation refresh.
+- [ ] Continue identity/tenant and shared quota configuration work only with a confirmed deployment-owner contract and secret provisioning.
+
+#### BLOCKED
+- [ ] LM Studio SDK Zod advisory: official npm listing still reports SDK 2.1.0; lock resolves Zod 3.25.76. Zod fixed boundary is 4.6.6; no compatible SDK release or safe replacement adapter has been verified.
+- [ ] Production identity/tenant authorization and server-only Redis/API secret provisioning: project-specific environment inventory does not show required keys; team-shared env attachment is not inspectable here.
+- [ ] OWASP managed ruleset: Vercel team is Hobby; official docs require Enterprise or Pro with Priority project for OWASP Core Ruleset.
+- [ ] Base44 PR #164: external authentication, project ACL and live authorized CRUD remain unverified.
+
+#### NEEDS VERIFICATION
+- [ ] PR #202 CodeQL Java/Kotlin exact-head completion.
+- [ ] PR #203 Android GLES3 instrumentation exact-head completion.
+- [ ] Live health/API/browser smoke after the new Vercel edge challenge/rate-limit rules; direct web fetch was inaccessible and no SSO bypass link was created.
+- [ ] Vercel team-shared env variable attachment, live Redis multi-instance quota behavior, user identity/CSRF and cross-tenant ACL.
+- [ ] Code-scanning/Dependabot alert inventory; GitHub alert endpoints were inaccessible via repository connector and Vercel Security Review endpoint returned 404.
+- [ ] Physical low-end Android performance, thermal, memory, audio and long-session soak.
+
+**Disposition: RELEASE HOLD.** The edge firewall changes are active and verified, but production security and all-project acceptance remain incomplete.
