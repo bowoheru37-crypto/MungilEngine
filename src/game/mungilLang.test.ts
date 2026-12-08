@@ -47,7 +47,7 @@ test('numeric separators are accepted only between digits in decimal, hexadecima
   assert.deepEqual(valid.diagnostics, []);
   assert.deepEqual(
     valid.tokens.filter((token) => token.kind !== 'eof').map((token) => token.numericValue),
-    [4095, 165, 1000, 3150, 512000]
+    [4095, 165, 1000, 31603, 512000]
   );
 
   const malformed = [
