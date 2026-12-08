@@ -63,6 +63,12 @@ Procedural meshes and imported assets. Prefer GLB/glTF 2.0 for interoperable sce
 - Make all budgets profile-driven; do not hard-code low-end Android limits into every platform target.
 
 ## Search, reference and provider policy
+
+Recommended external discovery adapters:
+- Poly Haven Public API for 3D models, PBR textures and HDRI. Its API exposes asset metadata and file-download links; asset files are CC0, while an application using the live API must visibly credit Poly Haven and send a unique application User-Agent.
+- ambientCG API v3 for CC0 materials, textures and related PBR downloads. Keep API versioning explicit; the old v2 docs state that v2 no longer receives updates.
+- Kenney asset packs for curated 2D/3D sprites, props, UI and audio; verify the license file for each pack, although Kenney states its asset-page packs are CC0.
+
 Search providers must return source URL, author, license identifier, attribution, file formats, dimensions/technical metadata and a stable download URL or provider-owned download action. Download workers must enforce host allowlists, redirect revalidation, byte/time limits, MIME sniffing, archive extraction limits and malware/content scanning where available. If licensing or integrity cannot be established, mark the asset as review-required and do not auto-include it in commercial builds.
 
 ## Acceptance
