@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createAdaptiveGamePlan, discoverAndDownloadAssets, searchBuiltInAssetsForRequest, validateAdaptiveGamePlan, type AssetAcquisitionProvider } from '../engine/adaptiveGamePipeline.ts';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio.ts';
 import { parsePromptToGameSpecV2 } from '../engine/gameSpecV2.ts';
+import { validateExecutableAssetGraph } from '../engine/gameProductionCompiler.ts';
 
 test('selects a sprite platformer from Indonesian prompt cues', () => {
   const plan = createAdaptiveGamePlan('Buat game platformer 2D pixel art, karakter melompat dan mengumpulkan koin');
@@ -71,6 +72,8 @@ test('multi-agent generation carries the adaptive plan into the canonical bluepr
   assert.equal(run.blueprint.adaptiveGamePlan?.decisions.gameplayMode, 'platformer');
   assert.equal(run.blueprint.generationContext?.DimensionMode, '2D');
   assert.equal(run.blueprint.cameraPreset, 'side_scrolling');
+  assert.ok(run.productionCompile);
+  assert.deepEqual(validateExecutableAssetGraph(run.productionCompile.assetGraph), []);
 });
 
 test('finds compatible ready-to-apply built-in assets for an adaptive request', () => {
@@ -111,4 +114,20 @@ test('supports cross-platform plans and retains long-prompt provenance safely', 
   const longPlan = createAdaptiveGamePlan(longPrompt);
   assert.equal(longPlan.analysis.sourceTruncated, true);
   assert.deepEqual(validateAdaptiveGamePlan(longPlan), []);
+});
+
+
+test('rejects malformed nested adaptive plans without throwing', () => {
+  const plan = createAdaptiveGamePlan('Create a 2D pixel platformer');
+  const malformedCamera = {
+    ...plan,
+    decisions: { ...plan.decisions, camera: null },
+  };
+  const cameraErrors = validateAdaptiveGamePlan(malformedCamera);
+  assert.ok(cameraErrors.includes('Camera, art or audiovisual decision is malformed'));
+
+  const malformedAsset = { ...plan, assets: [null] };
+  const assetErrors = validateAdaptiveGamePlan(malformedAsset);
+  assert.ok(assetErrors.includes('Asset plan count is out of bounds'));
+  assert.ok(assetErrors.includes('Asset request is malformed at index 0'));
 });
