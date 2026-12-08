@@ -4428,7 +4428,6 @@ export function compileMungilProject(
   if (diagnostics.length > 0) return projectFailure(diagnostics);
 
   const entryAst = astByModule.get(entryModule)!;
-  const importedModules = order.filter((name) => name !== entryModule);
   const mergedAst: MungilAstModule = freezeMungilAst({
     moduleName: entryModule,
     imports: entryAst.imports ?? [],
