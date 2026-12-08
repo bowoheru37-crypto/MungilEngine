@@ -720,13 +720,19 @@ function readWasmU32Leb(bytes: Uint8Array, offset: number): { value: number; nex
 }
 
 /**
- * Reads the bounded WebAssembly memory section without instantiating the module.
- * WebAssembly.validate() runs first, so this parser only extracts u32 section
- * lengths and the single memory limits record; it never interprets code bodies.
+ * Inspect the bounded WebAssembly memory and start sections without instantiating.
+ * A start section is rejected because the runtime invokes it automatically,
+ * before the Mungil metered main() function can enforce its instruction budget.
+ * WebAssembly.validate() must run before this function.
  */
-function inspectWasmLinearMemory(bytes: Uint8Array): { minimumPages: number; maximumPages: number | null } | null {
+function inspectWasmModulePolicy(
+  bytes: Uint8Array
+): { minimumPages: number; maximumPages: number | null; hasStartSection: boolean } | null {
   if (bytes.length < 8) return null;
   let cursor = 8;
+  let memoryLimits: { minimumPages: number; maximumPages: number | null } | null = null;
+  let hasStartSection = false;
+
   while (cursor < bytes.length) {
     const sectionId = bytes[cursor++]!;
     const sectionLength = readWasmU32Leb(bytes, cursor);
@@ -736,6 +742,7 @@ function inspectWasmLinearMemory(bytes: Uint8Array): { minimumPages: number; max
     if (sectionEnd > bytes.length) return null;
 
     if (sectionId === 5) {
+      if (memoryLimits !== null) return null;
       const count = readWasmU32Leb(bytes, cursor);
       if (!count || count.value !== 1) return null;
       const flags = readWasmU32Leb(bytes, count.next);
@@ -751,11 +758,19 @@ function inspectWasmLinearMemory(bytes: Uint8Array): { minimumPages: number; max
         next = maximum.next;
       }
       if (next !== sectionEnd) return null;
-      return { minimumPages: minimum.value, maximumPages };
+      memoryLimits = { minimumPages: minimum.value, maximumPages };
+    } else if (sectionId === 8) {
+      // Validated Wasm start payload is one function-index LEB.
+      const startFunction = readWasmU32Leb(bytes, cursor);
+      if (!startFunction || startFunction.next !== sectionEnd) return null;
+      hasStartSection = true;
     }
+
     cursor = sectionEnd;
   }
-  return null;
+
+  if (!memoryLimits) return null;
+  return { ...memoryLimits, hasStartSection };
 }
 
 export async function executeMungilWasmBytes(
@@ -839,12 +854,17 @@ export async function executeMungilWasmBytes(
     }
   }
 
-  const memoryLimits = inspectWasmLinearMemory(owned);
+  const modulePolicy = inspectWasmModulePolicy(owned);
+  if (!modulePolicy) {
+    return failure('WASM module must define exactly one Mungil linear memory');
+  }
+  if (modulePolicy.hasStartSection) {
+    return failure('WASM start sections are not allowed; execution must begin at the metered Mungil main() export');
+  }
   const allowLegacyUnboundedMemory = importedAbi === 0 && options.allowLegacyEnv !== false;
   if (
-    !memoryLimits ||
-    memoryLimits.minimumPages !== 1 ||
-    (memoryLimits.maximumPages !== 1 && !(memoryLimits.maximumPages === null && allowLegacyUnboundedMemory))
+    modulePolicy.minimumPages !== 1 ||
+    (modulePolicy.maximumPages !== 1 && !(modulePolicy.maximumPages === null && allowLegacyUnboundedMemory))
   ) {
     return failure('WASM linear memory must be one bounded 64 KiB page');
   }
