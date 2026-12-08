@@ -378,6 +378,8 @@ export function validateProductionAssetBinding(
   graph: ExecutableAssetGraph,
   contract: UnifiedAssetContract
 ): { ok: true } | { ok: false; reason: string } {
+  const graphErrors = validateExecutableAssetGraph(graph);
+  if (graphErrors.length > 0) return { ok: false, reason: 'INVALID_PRODUCTION_GRAPH:' + graphErrors[0] };
   const canonical = validateUnifiedAssetContract(contract);
   if (!canonical.ok) return canonical;
   const node = graph.nodes.find((item) => item.kind === 'asset' && item.id === contract.assetId);
