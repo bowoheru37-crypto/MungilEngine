@@ -307,6 +307,8 @@ function sniffAssetMime(bytes: Uint8Array, _declaredMime: string): string | null
   const ascii = (start: number, length: number) => String.fromCharCode(...bytes.slice(start, start + length));
   if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 3) === 'PNG') return 'image/png';
   if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'image/webp';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length >= 12 && bytes[0] === 0xab && ascii(1, 3) === 'KTX' && ascii(4, 4) === ' 20\\xbb') return 'image/ktx2';
   if (bytes.length >= 4 && ascii(0, 4) === 'glTF') return 'model/gltf-binary';
   if (bytes.length >= 4 && ascii(0, 4) === 'OggS') return 'audio/ogg';
   if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE') return 'audio/wav';
@@ -332,7 +334,7 @@ function sniffAssetMime(bytes: Uint8Array, _declaredMime: string): string | null
 const KNOWN_COMMERCIAL_LICENSES = new Set(['CC0-1.0', 'CC-BY-4.0', 'CC-BY-3.0', 'CC-BY-SA-4.0', 'CC-BY-SA-3.0', 'MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'OFL-1.1']);
 
 const MIME_TO_FORMATS: Record<string, string[]> = {
-  'image/png': ['png'], 'image/webp': ['webp'], 'image/svg+xml': ['svg'],
+  'image/png': ['png'], 'image/webp': ['webp'], 'image/jpeg': ['jpg', 'jpeg'], 'image/ktx2': ['ktx2'], 'image/svg+xml': ['svg'],
   'model/gltf-binary': ['glb'], 'model/gltf+json': ['gltf'], 'model/obj': ['obj'], 'application/x-fbx': ['fbx'], 'application/x-aseprite': ['aseprite'], 'application/x-tiled-map': ['tmx', 'tsx'],
   'audio/ogg': ['ogg', 'opus'], 'audio/wav': ['wav'], 'audio/mpeg': ['mp3'],
   'application/json': ['json'],
