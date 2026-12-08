@@ -244,6 +244,8 @@ export interface GameBlueprint {
     mechanicTwist: string;
   };
   gameSpecV2?: GameSpecV2;
+  adaptiveGamePlan?: import('./adaptiveGamePipeline.ts').AdaptiveGamePlan;
+  productionCompile?: import('./gameProductionCompiler.ts').GameProductionCompileResult;
   fusedEngines?: string[];
   generationContext?: GenerationContext;
   conceptDiversification?: import('./conceptDiversifier.ts').ConceptDiversificationPackage;
@@ -307,5 +309,6 @@ export interface MultiAgentRunResult {
     adjustments: string[];
   }>;
   gameSpecV2?: GameSpecV2;
+  productionCompile?: import('./gameProductionCompiler.ts').GameProductionCompileResult;
   fusedEngines?: string[];
 }

@@ -4,9 +4,9 @@
  * so any reference can be applied directly to live 2D, 3D, Sandbox, and Audio gameplay slots.
  */
 
-import { preflightGltf, type GltfPreflightReport } from './gltfPreflight';
-import { liveAssetBridge, type LiveGameplaySlotId } from './liveAssetBridge';
-import { inspectAssetBytes, type InspectedAssetMeta } from './storage';
+import { preflightGltf, type GltfPreflightReport } from './gltfPreflight.ts';
+import { liveAssetBridge, type LiveGameplaySlotId } from './liveAssetBridge.ts';
+import { inspectAssetBytes, type InspectedAssetMeta } from './storage.ts';
 
 export type AssetReferenceCategory = 'all' | '2d' | '3d' | 'audio';
 
