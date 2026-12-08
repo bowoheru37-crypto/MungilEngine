@@ -94,12 +94,151 @@ function jsonRpcError(
   };
 }
 
+const ACCEPT_TOKEN_PATTERN = /^[!#$%&'*+.^_\x60|~0-9a-z-]+$/i;
+const ACCEPT_QUALITY_PATTERN = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
+
+function splitAcceptHeader(value: string, separator: ',' | ';'): string[] | null {
+  const parts: string[] = [];
+  let current = '';
+  let quoted = false;
+  let escaped = false;
+
+  for (const character of value) {
+    if (escaped) {
+      current += character;
+      escaped = false;
+      continue;
+    }
+    if (quoted && character === '\\') {
+      current += character;
+      escaped = true;
+      continue;
+    }
+    if (character === '"') quoted = !quoted;
+    if (!quoted && character === separator) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += character;
+  }
+
+  if (quoted || escaped) return null;
+  parts.push(current);
+  return parts;
+}
+
+function isValidAcceptParameterValue(value: string): boolean {
+  if (ACCEPT_TOKEN_PATTERN.test(value)) return true;
+  if (value.length < 2 || value[0] !== '"' || value[value.length - 1] !== '"') return false;
+
+  for (let index = 1; index < value.length - 1; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 0x5c) {
+      index += 1;
+      const escaped = value.charCodeAt(index);
+      if (index >= value.length - 1 || escaped < 0x20 || escaped > 0x7e) return false;
+      continue;
+    }
+    if (code === 0x22 || code < 0x20 || code > 0x7e) return false;
+  }
+  return true;
+}
+
+interface ParsedAcceptRange {
+  type: string;
+  subtype: string;
+  quality: number;
+}
+
+function parseAcceptRanges(value: string | undefined): ParsedAcceptRange[] | null {
+  if (typeof value !== 'string' || !value.trim() || value.length > 8_192 ||
+    /[\r\n\0]/.test(value)) return null;
+
+  const rawRanges = splitAcceptHeader(value, ',');
+  if (!rawRanges) return null;
+
+  const parsed: ParsedAcceptRange[] = [];
+  const seenMediaRanges = new Set<string>();
+
+  for (const rawRange of rawRanges) {
+    const parts = splitAcceptHeader(rawRange, ';');
+    if (!parts || parts.length === 0) return null;
+
+    const mediaType = (parts.shift() ?? '').trim().toLowerCase();
+    const slash = mediaType.indexOf('/');
+    if (slash <= 0 || slash !== mediaType.lastIndexOf('/')) return null;
+
+    const type = mediaType.slice(0, slash);
+    const subtype = mediaType.slice(slash + 1);
+    if (!ACCEPT_TOKEN_PATTERN.test(type) || !ACCEPT_TOKEN_PATTERN.test(subtype) ||
+      (type.includes('*') && type !== '*') ||
+      (subtype.includes('*') && subtype !== '*') ||
+      (type === '*' && subtype !== '*')) return null;
+
+    const normalizedRange = type + '/' + subtype;
+    if (seenMediaRanges.has(normalizedRange)) return null;
+    seenMediaRanges.add(normalizedRange);
+
+    const parameterNames = new Set<string>();
+    let quality = 1;
+    for (const rawParameter of parts) {
+      const parameter = rawParameter.trim();
+      const equals = parameter.indexOf('=');
+      if (equals <= 0 || equals === parameter.length - 1) return null;
+
+      const name = parameter.slice(0, equals).trim().toLowerCase();
+      const parameterValue = parameter.slice(equals + 1).trim();
+      if (!ACCEPT_TOKEN_PATTERN.test(name) || !parameterValue || parameterNames.has(name)) return null;
+      parameterNames.add(name);
+
+      if (name === 'q') {
+        if (!ACCEPT_QUALITY_PATTERN.test(parameterValue)) return null;
+        quality = Number(parameterValue);
+      } else if (!isValidAcceptParameterValue(parameterValue)) {
+        return null;
+      }
+    }
+
+    parsed.push({ type, subtype, quality });
+  }
+
+  return parsed;
+}
+
+function acceptedQuality(
+  ranges: ParsedAcceptRange[],
+  targetType: string,
+  targetSubtype: string,
+): number {
+  let bestSpecificity = -1;
+  let bestQuality = 0;
+
+  for (const range of ranges) {
+    let specificity = -1;
+    if (range.type === targetType && range.subtype === targetSubtype) specificity = 2;
+    else if (range.type === targetType && range.subtype === '*') specificity = 1;
+    else if (range.type === '*' && range.subtype === '*') specificity = 0;
+
+    if (specificity > bestSpecificity) {
+      bestSpecificity = specificity;
+      bestQuality = range.quality;
+    } else if (specificity === bestSpecificity) {
+      bestQuality = Math.max(bestQuality, range.quality);
+    }
+  }
+
+  return bestSpecificity < 0 ? 0 : bestQuality;
+}
+
 function hasBothModernAcceptTypes(value: string | undefined): boolean {
-  if (!value) return false;
-  const mediaTypes = value.split(',').map((entry) =>
-    entry.split(';', 1)[0]?.trim().toLowerCase(),
-  );
-  return mediaTypes.includes('application/json') && mediaTypes.includes('text/event-stream');
+  const ranges = parseAcceptRanges(value);
+  if (!ranges) return false;
+
+  // The most-specific matching media range controls q, so q=0 cannot be
+  // bypassed by a less-specific wildcard such as */*;q=1.
+  return acceptedQuality(ranges, 'application', 'json') > 0 &&
+    acceptedQuality(ranges, 'text', 'event-stream') > 0;
 }
 
 function decodeHeaderValue(value: string | undefined): string | null {
