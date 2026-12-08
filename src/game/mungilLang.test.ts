@@ -197,6 +197,41 @@ test('compileAndRunMungilSource achieves bit-for-bit parity between Typed IR ora
   assert.equal(runRes.vm.yawDeg, 90);
 });
 
+test('verifyTypedIr rejects malformed untrusted IR structures without throwing', () => {
+  const malformed: unknown[] = [
+    null,
+    {},
+    { irVersion: 'mungil-ir-v1', moduleName: 'game.main', capabilitiesUsed: [], consts: {}, functions: [{}] },
+    { irVersion: 'mungil-ir-v1', moduleName: 'game.main', capabilitiesUsed: null, consts: {}, functions: [] },
+    {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'game.main',
+      capabilitiesUsed: [],
+      consts: {},
+      functions: [{ name: 'main', params: null, returnType: 'void', tempCount: 0, instrs: [] }],
+    },
+    {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'game.main',
+      capabilitiesUsed: [],
+      consts: {},
+      functions: [{ name: 'main', params: [], returnType: 'void', tempCount: 0, instrs: [{ op: 'unknown' }] }],
+    },
+    {
+      irVersion: 'mungil-ir-v1',
+      moduleName: 'game.main',
+      capabilitiesUsed: [],
+      consts: {},
+      functions: [{ name: 'main', params: [], returnType: 'void', tempCount: 0, instrs: [{ op: 'intrinsic', name: 'emit', dst: null, args: null, type: 'void' }] }],
+    },
+  ];
+
+  for (const value of malformed) {
+    assert.doesNotThrow(() => verifyTypedIr(value as TypedIrProgram));
+    assert.equal(verifyTypedIr(value as TypedIrProgram).valid, false);
+  }
+});
+
 test('Typed IR optimizer reduces instruction count on constant expressions', () => {
   const source = `
     module fold.check
