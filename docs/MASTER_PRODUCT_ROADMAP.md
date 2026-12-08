@@ -288,3 +288,58 @@ For every execution batch:
 - [ ] Complete cross-target fixture coverage and compiler/VM differential/fuzz suites.
 
 **Disposition: RELEASE HOLD.** This continuation is an evidence/documentation checkpoint only. It does not close issues, merge PRs, certify production security, or claim full acceptance.
+
+## Execution delta — 8 December 2026, 08:15 WIB
+
+**Current main:** `d2889d25f0bd9cf96e12c082ac74abd0890866db` (PR #201 merged).
+
+### Updated PR dispositions
+- PR #201 is MERGED as `d2889d25f0bd9cf96e12c082ac74abd0890866db`. Exact-head Web/TypeScript, Android and Cloud Run checks were green before merge. Shared fixture remains canonical at `portable-core/tests/conformance_v1.json`.
+- PR #202 remains OPEN. The Actions log exposed a malformed-PVD expected-error mismatch; the first test correction revealed a second fixture defect: replacing the terminator with a zero-filled descriptor tests an invalid descriptor, not a descriptor sequence that ends without a terminator. The fixture now truncates the image immediately after its PVD. Fix commits: `a66ffc8e7607af5b6bc50c969b48c5395a8795d2` and `52616eea23ec21b72af0a996c5f2e5ddbec190b8`. Exact-head Web/Android/Cloud Run workflows for the latest commit are pending; an earlier retry on `a66ffc8` still failed the combined test and must not be counted as fixed.
+- PR #203 remains OPEN and documentation-only. It must be refreshed against current main and pass applicable exact-head checks before merge.
+- PR #164 remains DRAFT / BLOCKED pending Base44 authentication and authorized live CRUD proof.
+
+### Merged work and CI
+- PR #201 has been merged after its three exact-head workflows passed. New main CI was triggered for merge commit `d2889d25f0bd9cf96e12c082ac74abd0890866db`; Web and Android were still running at this snapshot, while Cloud Run container smoke succeeded.
+- The main branch protection was not modified.
+
+### Zod advisory verification
+- Current `package.json` declares `@lmstudio/sdk: ^2.1.0`; `bun.lock` resolves SDK 2.1.0 and Zod 3.25.76. SDK metadata declares Zod `^3.22.4`.
+- Official npm package listing identifies SDK 2.1.0 as the latest published release checked on 8 Dec 2026. GitHub Advisory Database fixes GHSA-mrhx-c7xc-m3w5 at Zod 4.6.6; the existing Zod 4 override breaks SDK runtime compatibility.
+- No dependency or lockfile mutation was made. Issue #183 remains an actual dependency blocker pending upstream compatible release or a complete replacement adapter with parity tests.
+
+### Latest checklist
+#### DONE
+- [x] Merge PR #201 after exact-head Web, Android and Cloud Run checks passed.
+- [x] Retrieve exact GitHub Actions logs for the PR #202 failing unit-test job and identify the incorrect malformed-PVD expectation.
+- [x] Correct malformed PVD expectation and then correct the missing-terminator fixture to model a truncated descriptor sequence.
+- [x] Re-verify the current LM Studio SDK and Zod lock resolution against the official package listing and GitHub advisory.
+- [x] Preserve main branch protection unchanged.
+
+#### PARTIAL
+- [ ] PR #202 ISO-9660 inspector: code and tests exist; final exact-head CI still pending.
+- [ ] Security: shared quotas/spend control are merged, but Origin allow-listing is not authentication; production session/identity, tenant ACL, WAF/DDoS and multi-instance proof remain outstanding.
+- [ ] Canonical contracts: shared TypeScript/Android fixture PR merged; broader domain contracts and all-target parity remain incomplete.
+- [ ] Compiler/runtime: existing typed frontend, IR, bytecode, verifier, VM and WASM parity foundations; full spec, Kotlin ownership consolidation and extended fuzz/differential acceptance remain incomplete.
+- [ ] Android/browser/rendering/physics/AI/audio/memory: source tests exist; physical device profiling and production provider/long-session verification remain incomplete.
+
+#### IN PROGRESS
+- [ ] Wait for exact-head CI on PR #202 commit `52616eea23ec21b72af0a996c5f2e5ddbec190b8`; inspect failures and repair before merge.
+- [ ] Refresh PR #203 against current main and update README/roadmap inventory to reflect PR #201 merge.
+- [ ] Continue security issue #110 only where code changes can be made without inventing a production identity contract or deployment topology.
+
+#### BLOCKED
+- [ ] Issue #183 Zod dependency remediation: no compatible upstream SDK release verified; incompatible major override rejected.
+- [ ] Production backend security acceptance: requires deployment owner-provided identity, secret, edge and multi-instance evidence.
+- [ ] Base44 PR #164: external PAT/session and per-user/project authorization/live CRUD unverified.
+- [ ] Vercel live deployment verification: daily deployment quota was reported on prior attempts; no production deployment success claimed.
+
+#### NEEDS VERIFICATION
+- [ ] Latest exact-head PR #202 Node 22/24 tests, type-check, build, security/static scan, CodeQL, Android and Cloud Run.
+- [ ] PR #203 exact-head CI and mergeability after current-main refresh.
+- [ ] Main merge commit `d2889d25f0bd9cf96e12c082ac74abd0890866db` full CI completion.
+- [ ] Code-scanning/Dependabot alert inventory; alert endpoints remain unavailable through the current integration.
+- [ ] Production session/CSRF, cross-tenant ACL, distributed Redis multi-instance, provider spend caps, WAF/DDoS, TLS and live deployment.
+- [ ] Physical low-end Android performance, thermal, memory, audio and long-session soak.
+
+**Disposition remains RELEASE HOLD.** PR #201 is the only engineering PR merged in this batch. No production security acceptance or full-engine acceptance is claimed.
