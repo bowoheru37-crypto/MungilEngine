@@ -157,12 +157,11 @@ function inspectWebp(bytes: Uint8Array): { width: number; height: number } | nul
 function sanitizeSvg(source: string): { ok: true; svg: string; width: number; height: number } | { ok: false; reason: string } {
   if (source.length > 2 * 1024 * 1024) return { ok: false, reason: 'SVG exceeds the 2 MiB text limit.' };
   if (!/^\s*<svg(?:\s|>)/i.test(source)) return { ok: false, reason: 'SVG root element is missing.' };
-  if (/<!DOCTYPE|<!ENTITY|<\\s*(?:script|foreignObject|iframe|object|embed|audio|video|animate|animateMotion|animateTransform|set)\\b|<\\?(?!xml\\s)[\\s\\S]*?\\?>/i.test(source)) {
+  if (/<!DOCTYPE|<!ENTITY|<\s*(?:script|foreignObject|iframe|object|embed|audio|video|animate|animateMotion|animateTransform|set)\b|<\?(?!xml\s)[\s\S]*?\?>/i.test(source)) {
     return { ok: false, reason: 'SVG contains a forbidden active or external document feature.' };
   }
-  if (/\\bon[a-z]+\\s*=|\\b(?:href|xlink:href)\\s*=\\s*['\"](?!\\s*#)[^'\"]*['\"]/i.test(source)) {
+  if (/\bon[a-z]+\s*=|\b(?:href|xlink:href)\s*=\s*['"](?!\s*#)[^'"]*['"]/i.test(source)) {
     return { ok: false, reason: 'SVG contains event handlers or external resource references.' };
-  }
   if (/@import|url\s*\(|expression\s*\(/i.test(source)) {
     return { ok: false, reason: 'SVG contains external CSS or executable CSS expressions.' };
   }
