@@ -128,3 +128,77 @@ test('seeded register-assembly fixtures round-trip without opcode or binary drif
     assert.equal(runRegisterVm(decoded.instructions, 64).trap, 'OK');
   }
 });
+
+test('seeded differential fuzz across unoptimized IR, optimized IR, MBIN2 VM, and WASM matches identically', async () => {
+  const { default: wabtFactory } = await import('wabt');
+  const { compileMungilToWat, executeMungilWasmBytes } = await import('../engine/mungilLang');
+  const wabt = await wabtFactory();
+  const random = seeded(0x6d756e37);
+
+  for (let sample = 0; sample < 64; sample += 1) {
+    const a = (random() % 11) - 5;
+    const b = (random() % 9) - 4;
+    const endIter = 2 + (random() % 5);
+    const angle = random() % 64;
+    const src = `
+      module diff.fuzz_${sample}
+      capability emit, mem
+
+      enum Step { BASE = 1, END = ${endIter} }
+
+      fn main() -> void {
+        let total: i32 = ${a}
+        for i in Step.BASE..=Step.END {
+          if i == 3 {
+            continue
+          }
+          total = total + i - (${b})
+        }
+        let wave: i32 = from_q8(sinq(${angle}) *q 8.0q)
+        let res: i32 = total + wave + sign(${a - b})
+        mem_store(0, res)
+        emit(res)
+      }
+    `;
+
+    const plain = compileMungilSource(src, { optimize: false });
+    const opt = compileMungilSource(src, { optimize: true });
+    assert.equal(plain.ok, true, `plain sample ${sample}`);
+    assert.equal(opt.ok, true, `opt sample ${sample}`);
+    const irPlain = evaluateTypedIr(plain.ir!, { maxSteps: 512 });
+    const irOpt = evaluateTypedIr(opt.ir!, { maxSteps: 512 });
+    const vmRes = runRegisterVm(opt.assembly!.instructions, 512);
+
+    const wat = compileMungilToWat(src, { optimize: true });
+    assert.equal(wat.ok, true, `wat sample ${sample}`);
+    const parsed = wabt.parseWat(`diff_${sample}.wat`, wat.watSource);
+    let wasmMem: Array<{ slot: number; value: number }> = [];
+    let wasmLog: string[] = [];
+    let wasmTrap = '';
+    try {
+      parsed.resolveNames();
+      parsed.validate();
+      const bin = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+      const bytes = new Uint8Array(bin.buffer.byteLength);
+      bytes.set(bin.buffer);
+      const wasmRes = await executeMungilWasmBytes(bytes, { maxSteps: 512 });
+      wasmMem = wasmRes.memoryNonZero;
+      wasmLog = wasmRes.log;
+      wasmTrap = wasmRes.trap;
+    } finally {
+      parsed.destroy();
+    }
+
+    const norm = (log: string[]) => log.map((entry) => entry.replace(/^EMIT R\d+=/, 'EMIT='));
+    assert.equal(irPlain.trap, 'OK');
+    assert.equal(irOpt.trap, 'OK');
+    assert.equal(vmRes.trap, 'OK');
+    assert.equal(wasmTrap, 'OK');
+    assert.deepEqual(irOpt.memoryNonZero, irPlain.memoryNonZero, `ir opt parity ${sample}`);
+    assert.deepEqual(vmRes.memoryNonZero, irPlain.memoryNonZero, `vm mem parity ${sample}`);
+    assert.deepEqual(wasmMem, irPlain.memoryNonZero, `wasm mem parity ${sample}`);
+    assert.deepEqual(norm(vmRes.log), norm(irPlain.log), `vm log parity ${sample}`);
+    assert.deepEqual(wasmLog, irPlain.log, `wasm log parity ${sample}`);
+  }
+});
+

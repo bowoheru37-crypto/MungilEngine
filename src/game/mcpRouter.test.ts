@@ -161,6 +161,22 @@ function validToolFixtures(): Record<string, () => Record<string, unknown>> {
     'mungil.forge_game_blueprint': () => ({ prompt: 'A small offline puzzle platformer', seed: 7 }),
     'mungil.world_rebase': () => ({ x: 1, y: 2, z: 3 }),
     'mungil.gameplay_ai_action': () => ({ board: fullBoard() }),
+    'mungil.verify_canonical_contract': () => ({
+      fixedStepHz: 30,
+      drawCalls: 18,
+      triangles: 22_000,
+      audioVoices: 6,
+      audioSampleRateHz: 44100,
+      sceneNodes: 12,
+      mbin2Words: 40,
+      ramWordsUsed: 4,
+    }),
+    'mungil.compile_and_run_mungil': () => ({
+      source: 'module test.mcp\ncapability emit\nfn main() -> void {\n  emit(7)\n}',
+      optimize: true,
+      maxSteps: 128,
+      allowedCapabilities: ['emit'],
+    }),
   };
 }
 
@@ -398,3 +414,59 @@ test('seeded adversarial mutation fuzz rejects malformed fields across the compl
     assert.deepEqual(args, snapshot, 'invalid fuzz input must not be mutated');
   }
 });
+
+test('mungil.verify_canonical_contract and mungil.compile_and_run_mungil enforce budgets, gas limits, and capabilities', () => {
+  const budgetFail = dispatchMcpToolCall('mungil.verify_canonical_contract', {
+    fixedStepHz: 60,
+    drawCalls: 48,
+    triangles: 60_000,
+    sceneNodes: 200,
+    mbin2Words: 4096,
+    ramWordsUsed: 99,
+  }) as { ok: boolean; violations: string[] };
+  assert.equal(budgetFail.ok, false);
+  assert.ok(budgetFail.violations.some((v) => v.includes('SIMULATION_STEP_CADENCE_MISMATCH')));
+  assert.ok(budgetFail.violations.some((v) => v.includes('SCENE_NODE_COUNT_EXCEEDS_MOBILE_BUDGET')));
+  assert.ok(budgetFail.violations.some((v) => v.includes('MBIN2_PROGRAM_EXCEEDS_WORD_CAP')));
+
+  const runOk = dispatchMcpToolCall('mungil.compile_and_run_mungil', {
+    source: [
+      'module mcp.enum_loop',
+      'capability emit, mem',
+      'enum Mode { A = 2, B = 4 }',
+      'fn main() -> void {',
+      '  let acc: i32 = 0',
+      '  for k in Mode.A..=Mode.B {',
+      '    acc += k',
+      '  }',
+      '  mem_store(0, acc)',
+      '  emit(acc)',
+      '}',
+    ].join('\n'),
+    optimize: true,
+    maxSteps: 256,
+  }) as {
+    ok: boolean;
+    irVmParity: boolean;
+    vm: { trap: string; memoryNonZero: Array<{ slot: number; value: number }> };
+  };
+  assert.equal(runOk.ok, true);
+  assert.equal(runOk.irVmParity, true);
+  assert.equal(runOk.vm.trap, 'OK');
+  assert.deepEqual(runOk.vm.memoryNonZero, [{ slot: 0, value: 9 }]);
+
+  const capDenied = dispatchMcpToolCall('mungil.compile_and_run_mungil', {
+    source: 'module cap.test\ncapability spawn3d\nfn main() -> void { spawn3d(1, 2, 3) }',
+    allowedCapabilities: ['emit'],
+  }) as { ok: boolean; diagnostics: Array<{ code: string }> };
+  assert.equal(capDenied.ok, false);
+  assert.ok(capDenied.diagnostics.some((d) => d.code === 'MGL042'));
+
+  const gasTrap = dispatchMcpToolCall('mungil.compile_and_run_mungil', {
+    source: 'module gas.test\nfn main() -> void { loop { } }',
+    maxSteps: 32,
+  }) as { ok: boolean; vm: { trap: string } };
+  assert.equal(gasTrap.ok, true);
+  assert.equal(gasTrap.vm.trap, 'GAS_LIMIT');
+});
+

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Archive, Download, FileAudio, FileImage, FileText, Layers3, LoaderCircle, RotateCcw, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { Archive, Download, FileAudio, FileImage, FileText, Film, Layers3, LoaderCircle, RotateCcw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import {
   loadStandardizedGlbFromBytes,
   type StandardizedGlbModel,
@@ -10,7 +10,7 @@ import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
 
-type AssetCategory = '3D' | 'Image' | 'Audio' | 'Other';
+type AssetCategory = '3D' | 'Image' | 'Audio' | 'Video' | 'Other';
 type WorkshopAsset = AssetRegistryMetadata;
 interface ImportedWorkshopAsset extends ZipAssetFile {
   category: AssetCategory;
@@ -65,6 +65,8 @@ function classifyAsset(path: string, bytes: Uint8Array): { category: AssetCatego
     if (ext === 'ogg' || ext === 'oga') return { category: 'Audio' as const, mime: 'audio/ogg' };
     if (ext === 'mp3') return { category: 'Audio' as const, mime: 'audio/mpeg' };
     if (ext === 'm4a') return { category: 'Audio' as const, mime: 'audio/mp4' };
+    if (ext === 'mp4') return { category: 'Video' as const, mime: 'video/mp4' };
+    if (ext === 'webm') return { category: 'Video' as const, mime: 'video/webm' };
     return null;
   })();
   if (candidate && hasImageOrAudioSignature(ext, bytes)) return candidate;
@@ -145,7 +147,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     [assets, selectedModelPath]
   );
   const selectedModel = selectedAsset?.category === '3D' ? selectedAsset : null;
-  const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio')
+  const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio' || selectedAsset.category === 'Video')
     ? selectedAsset
     : null;
   const selectedAssetBytes = selectedAsset && selectedAssetPayload && selectedAssetPayload.path === selectedAsset.path && selectedAssetPayload.updatedAt === selectedAsset.updatedAt
@@ -605,7 +607,7 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
             ) : (
               <div className="max-h-[540px] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
                 {assets.map((asset) => {
-                  const Icon = asset.category === '3D' ? Layers3 : asset.category === 'Image' ? FileImage : asset.category === 'Audio' ? FileAudio : FileText;
+                  const Icon = asset.category === '3D' ? Layers3 : asset.category === 'Image' ? FileImage : asset.category === 'Audio' ? FileAudio : asset.category === 'Video' ? Film : FileText;
                   const isPreview = selectedModelPath === asset.path;
                   return (
                     <div
@@ -684,6 +686,8 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
               <div className="flex min-h-[320px] items-center justify-center bg-slate-100 p-4 dark:bg-[#080c14]">
                 {selectedMedia.category === 'Image' ? (
                   <img src={objectUrl} alt={selectedMedia.path} className="max-h-[340px] max-w-full object-contain" />
+                ) : selectedMedia.category === 'Video' ? (
+                  <video className="max-h-[340px] w-full rounded-lg bg-black" controls loop playsInline src={objectUrl} />
                 ) : (
                   <div className="w-full max-w-sm space-y-2">
                     <div className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">{selectedMedia.path}</div>

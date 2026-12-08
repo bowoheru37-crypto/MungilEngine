@@ -654,11 +654,12 @@ export class MungilAssetManager {
   private cacheHits = 0;
   private tierEvictions = 0;
 
-  constructor(options: MungilAssetManagerOptions = {}) {
-    const initialTier = options.tier ?? detectDefaultAssetTier();
+  constructor(options: MungilAssetManagerOptions | AssetDeviceTier = {}) {
+    const resolvedOpts = typeof options === 'number' ? { tier: options } : options;
+    const initialTier = resolvedOpts.tier ?? detectDefaultAssetTier();
     this.policy = ASSET_TIER_POLICIES[initialTier];
-    this.cache = options.cache ?? mpak7AssetCache;
-    this.texturePool = new TexturePool(this.policy, options.nowMs);
+    this.cache = resolvedOpts.cache ?? mpak7AssetCache;
+    this.texturePool = new TexturePool(this.policy, resolvedOpts.nowMs);
   }
 
   getTier(): AssetDeviceTier {
@@ -733,6 +734,15 @@ export class MungilAssetManager {
   hasLazyAsset(key: string): boolean {
     const normalized = normalizeAssetKey(key);
     return this.lazyRegistry.has(normalized) || this.cache.has(normalized);
+  }
+
+  hasAsset(key: string): boolean {
+    return this.hasLazyAsset(key);
+  }
+
+  getRefCount(key: string): number {
+    const normalized = normalizeAssetKey(key);
+    return this.refCounts.get(normalized) ?? 0;
   }
 
   private getEffectiveBudgetBytes(): number {
@@ -1010,7 +1020,7 @@ export class MungilAssetManager {
   }
 }
 
-export function createAssetManager(options?: MungilAssetManagerOptions): MungilAssetManager {
+export function createAssetManager(options?: MungilAssetManagerOptions | AssetDeviceTier): MungilAssetManager {
   return new MungilAssetManager(options);
 }
 

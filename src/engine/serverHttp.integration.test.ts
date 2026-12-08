@@ -696,3 +696,191 @@ test('/api/health/ready returns 503 while draining and reports dependency checks
   assert.equal(readyAfter.status, 200);
 });
 
+test('Gemini fast image & video routes validate payloads, enforce origin protection, and fail closed without key', async () => {
+  const noPromptImg = await fetch(`${baseUrl}/api/images/gemini`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'create', prompt: '' }),
+  });
+  assert.equal(noPromptImg.status, 400);
+
+  const noSourceEdit = await fetch(`${baseUrl}/api/images/gemini`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'edit', prompt: 'Add golden armor trim' }),
+  });
+  assert.equal(noSourceEdit.status, 400);
+
+  const missingKeyImg = await fetch(`${baseUrl}/api/images/gemini`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'create', prompt: 'Lantern fox hero icon', aspectRatio: '1:1', imageSize: '512' }),
+  });
+  assert.equal(missingKeyImg.status, 503);
+  const imgBody = await missingKeyImg.json() as { code?: string };
+  assert.equal(imgBody.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+
+  const noPromptVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contentKind: 'blog_post', prompt: '   ' }),
+  });
+  assert.equal(noPromptVid.status, 400);
+
+  const missingKeyVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contentKind: 'product_desc',
+      prompt: 'A rugged handheld retro game console with luminous obsidian casing.',
+      aspectRatio: '16:9',
+      durationSec: 5,
+      resolution: '720p',
+    }),
+  });
+  assert.equal(missingKeyVid.status, 503);
+  const vidBody = await missingKeyVid.json() as { code?: string };
+  assert.equal(vidBody.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+
+  // Non-browser caller without bearer token must fail closed
+  const machineVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Test' }),
+  });
+  assert.equal(machineVid.status, 503);
+});
+
+test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 and legacy MCP flows over HTTP', async () => {
+  const unconfigured = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  });
+  assert.equal(unconfigured.status, 503);
+
+  const prevToken = process.env.MUNGIL_API_TOKEN;
+  process.env.MUNGIL_API_TOKEN = 'test-mungil-mcp-token-2026-minimum-32-bytes';
+  try {
+    const unauthorized = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+    });
+    assert.equal(unauthorized.status, 401);
+
+    // 1. Modern 2026-07-28 server/discover
+    const modernMeta = (method: string) => ({
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': {},
+      },
+      ...(method === 'tools/call' ? {} : {}),
+    });
+    const discover = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': 'server/discover',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'server/discover', params: modernMeta('server/discover') }),
+    });
+    assert.equal(discover.status, 200);
+    assert.equal(discover.headers.get('mcp-protocol-version'), '2026-07-28');
+
+    // 2. Modern 2026-07-28 tools/call compiling enum + counted for-loop .mg source
+    const compileCall = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': 'tools/call',
+        'Mcp-Name': 'mungil.compile_and_run_mungil',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: {
+          ...modernMeta('tools/call'),
+          name: 'mungil.compile_and_run_mungil',
+          arguments: {
+            source: 'module http.test\ncapability emit, mem\nenum E { LO = 1, HI = 3 }\nfn main() -> void {\n  let s: i32 = 0\n  for i in E.LO..=E.HI { s += i }\n  mem_store(0, s)\n  emit(s)\n}',
+          },
+        },
+      }),
+    });
+    assert.equal(compileCall.status, 200);
+    const compilePayload = await compileCall.json() as {
+      result?: { content?: Array<{ text?: string }>; isError?: boolean };
+    };
+    assert.equal(compilePayload.result?.isError, false);
+    const parsedToolOut = JSON.parse(compilePayload.result?.content?.[0]?.text ?? '{}') as {
+      ok?: boolean;
+      irVmParity?: boolean;
+      vm?: { memoryNonZero?: Array<{ slot: number; value: number }> };
+    };
+    assert.equal(parsedToolOut.ok, true);
+    assert.equal(parsedToolOut.irVmParity, true);
+    assert.deepEqual(parsedToolOut.vm?.memoryNonZero, [{ slot: 0, value: 6 }]);
+
+    // 3. Reject JSON-RPC batch array cleanly
+    const batchRes = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify([{ jsonrpc: '2.0', id: 1, method: 'ping' }]),
+    });
+    assert.equal(batchRes.status, 400);
+
+    // 4. Legacy session initialize -> tools/list -> DELETE /api/mcp
+    const legacyInit = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 20, method: 'initialize', params: { protocolVersion: '2025-11-25' } }),
+    });
+    assert.equal(legacyInit.status, 200);
+    const sessionId = legacyInit.headers.get('mcp-session-id');
+    assert.ok(sessionId);
+
+    const legacyList = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 21, method: 'tools/list' }),
+    });
+    assert.equal(legacyList.status, 200);
+
+    const legacyDelete = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Mcp-Session-Id': sessionId,
+      },
+    });
+    assert.equal(legacyDelete.status, 200);
+  } finally {
+    if (prevToken !== undefined) process.env.MUNGIL_API_TOKEN = prevToken;
+    else delete process.env.MUNGIL_API_TOKEN;
+  }
+});
+
+
+

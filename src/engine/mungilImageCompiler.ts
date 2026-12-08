@@ -104,6 +104,7 @@ export interface MungilCompiledImagePackage {
   role: MungilImageAssetRole;
   sourceFormat: SupportedSourceImageFormat;
   sourceAsset: InspectedAssetMeta;
+  sourceBytes: Uint8Array;
   tier: AssetDeviceTier;
   targetDimensions: { width: number; height: number; scaledForTier: boolean };
   sliceGrid: {
@@ -598,6 +599,7 @@ export function compileImageToMungilAsset(
     role: options.role,
     sourceFormat,
     sourceAsset,
+    sourceBytes: bytes.slice(),
     tier,
     targetDimensions,
     sliceGrid,

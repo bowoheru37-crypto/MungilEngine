@@ -1,8 +1,8 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { Code2, FolderOpen, Gamepad2, Home, Monitor, Moon, Play, Sliders, Sun, Wand2 } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 const AssetWorkshopPanel = React.lazy(() => import('./components/AssetWorkshopPanel').then((m) => ({ default: m.AssetWorkshopPanel })));
 const GameViewport = React.lazy(() => import('./components/GameViewport').then((m) => ({ default: m.GameViewport })));
-const GeneratorStudioPanel = React.lazy(() => import('./components/GeneratorStudioPanel').then((m) => ({ default: m.GeneratorStudioPanel })));
+const UnifiedMediaStudio = React.lazy(() => import('./components/UnifiedMediaStudio').then((m) => ({ default: m.UnifiedMediaStudio })));
 const DeveloperToolsPanel = React.lazy(() => import('./components/DeveloperToolsPanel').then((m) => ({ default: m.DeveloperToolsPanel })));
 const InspectorSavePanel = React.lazy(() => import('./components/InspectorSavePanel').then((m) => ({ default: m.InspectorSavePanel })));
 const LibraryDashboardPanel = React.lazy(() => import('./components/LibraryDashboardPanel').then((m) => ({ default: m.LibraryDashboardPanel })));
@@ -24,13 +24,15 @@ import {
   type BowoWorldState,
 } from './game/bowoSim';
 
-type WorkspaceTab = 'home' | 'assets' | 'play' | 'forge' | 'inspector' | 'developer';
+type WorkspaceMode = 'play' | 'studio' | 'vault';
+type VaultSection = 'assets' | 'projects' | 'scene' | 'tools';
 
 export function App() {
   const autoStart =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1';
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(autoStart ? 'play' : 'home');
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('play');
+  const [vaultSection, setVaultSection] = useState<VaultSection>('assets');
   const [gameTitle, setGameTitle] = useState('Bowo: Penjaga Cahaya');
   const [styleId, setStyleId] = useState<ArtStyleId>('pixel');
   const [preferredDimension, setPreferredDimension] = useState<'2D' | '2.5D' | '3D'>(() =>
@@ -72,8 +74,10 @@ export function App() {
   const [, setActiveProjectDoc] = useState<MungilProjectDocument | null>(null);
   const [, setHudVersion] = useState(0);
 
+  const assetsActive = workspaceMode === 'vault' && vaultSection === 'assets';
+
   useEffect(() => {
-    if (activeTab === 'assets') {
+    if (assetsActive) {
       setAssetsMounted(true);
       if (!assetsPrePooledRef.current) {
         assetsPrePooledRef.current = true;
@@ -82,7 +86,7 @@ export function App() {
     } else {
       assetManager.trimIdleTextures();
     }
-  }, [activeTab]);
+  }, [assetsActive]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -128,16 +132,19 @@ export function App() {
   const handleApplyBlueprint = (bp: GameBlueprint) => {
     setGameTitle(bp.title);
     setStyleId(bp.styleId);
-    if (bp.generationContext?.DimensionMode) {
-      setPreferredDimension(bp.generationContext.DimensionMode);
+    const dim = bp.generationContext?.DimensionMode;
+    if (dim) {
+      setPreferredDimension(dim);
+      setPlayExperience(dim === '3D' ? 'sandbox' : 'classic');
     }
     worldRef.current.title = bp.title;
     worldRef.current.styleId = bp.styleId;
+    worldRef.current.status = 'playing';
     if (bp.prefabs.length > 0) {
       setEntities(bp.prefabs);
       setSelectedEntityId(bp.prefabs[0].id);
     }
-    setActiveTab('play');
+    setWorkspaceMode('play');
   };
 
   const handleUpdateEntity = (updated: SceneEntityNode) => {
@@ -147,7 +154,7 @@ export function App() {
       const next = createProjectDocument({
         ...current,
         updatedAt: new Date().toISOString(),
-        entities: current.entities.map((entity) => entity.id === updated.id ? updated : entity),
+        entities: current.entities.map((entity) => (entity.id === updated.id ? updated : entity)),
       });
       safeJsonStorageWrite('mungil_project_' + next.projectId, next);
       return next;
@@ -176,7 +183,7 @@ export function App() {
     if (typeof payload.shardsCollected === 'number') w.shardsCollected = Math.max(0, payload.shardsCollected);
     w.status = 'playing';
     syncWorldToInspector();
-    setActiveTab('play');
+    setWorkspaceMode('play');
   };
 
   const handleImportEngineProject = (result: Extract<EngineImportResult, { ok: true }>, switchToPlay = false) => {
@@ -258,7 +265,7 @@ export function App() {
     if (switchToPlay) {
       w.status = 'playing';
       setPlayExperience('classic');
-      setActiveTab('play');
+      setWorkspaceMode('play');
     }
   };
 
@@ -273,97 +280,143 @@ export function App() {
     setEntities(doc.entities);
     setSelectedEntityId(doc.entities[0]?.id ?? 'player_bowo');
     setHudVersion((v) => v + 1);
-    setActiveTab('inspector');
+    setVaultSection('scene');
+    setWorkspaceMode('vault');
   };
 
-  const navItems: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode }> = [
-    { id: 'home', label: 'Projects', icon: <Home className="h-4 w-4" /> },
-    { id: 'assets', label: 'Assets', icon: <FolderOpen className="h-4 w-4" /> },
-    { id: 'play', label: 'Play', icon: <Play className="h-4 w-4" /> },
-    { id: 'forge', label: 'Forge', icon: <Wand2 className="h-4 w-4" /> },
-    { id: 'inspector', label: 'Scene', icon: <Sliders className="h-4 w-4" /> },
-    { id: 'developer', label: 'Tools', icon: <Code2 className="h-4 w-4" /> },
-  ];
+  const handleSelectWorkspace = (mode: WorkspaceMode) => {
+    if (mode === 'vault' && vaultSection === 'scene') {
+      syncWorldToInspector();
+    }
+    setWorkspaceMode(mode);
+  };
 
-  const handleSelectTab = (id: WorkspaceTab) => {
-    if (id === 'inspector') syncWorldToInspector();
-    setActiveTab(id);
+  const handlePrimaryHeaderAction = () => {
+    if (workspaceMode === 'play') {
+      setWorkspaceMode('studio');
+    } else {
+      setWorkspaceMode('play');
+    }
   };
 
   const w = worldRef.current;
 
   return (
     <div className="flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
-      <header className="z-30 flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-5 dark:border-slate-800/80 dark:bg-[#0d1320]">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-slate-950">
-            <Gamepad2 className="h-4 w-4" />
-          </span>
-          <span className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">MungilEngine</span>
-        </div>
+      <header className="z-30 flex h-12 shrink-0 items-center justify-between gap-2 sm:gap-8 border-b border-slate-200 bg-white px-3 sm:px-6 dark:border-slate-800/80 dark:bg-[#0d1320]">
+        <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
+          MungilEngine
+        </span>
 
-        <div className="flex items-center gap-1.5">
-          <span className="hidden max-w-52 truncate text-xs font-medium text-slate-500 md:block dark:text-slate-400">
-            {gameTitle}
-          </span>
+        <nav aria-label="Primary navigation" className="flex items-center gap-3 sm:gap-6">
+          {(
+            [
+              { id: 'play', label: 'Play' },
+              { id: 'studio', label: 'Studio' },
+              { id: 'vault', label: 'Vault' },
+            ] as const
+          ).map((item) => {
+            const active = workspaceMode === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => handleSelectWorkspace(item.id)}
+                className={`min-h-11 px-1 text-xs sm:text-sm font-medium transition whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
+                  active
+                    ? 'border-amber-500 text-slate-950 dark:text-white font-semibold'
+                    : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setThemePreference((value) => value === 'system' ? 'light' : value === 'light' ? 'dark' : 'system')}
-            aria-label={`Theme: ${themePreference}`}
-            title={`Theme: ${themePreference}`}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+            onClick={handlePrimaryHeaderAction}
+            className="min-h-9 rounded-lg bg-amber-500 px-2.5 sm:px-3.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {themePreference === 'system' ? <Monitor className="h-4 w-4" /> : resolvedTheme === 'light' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSunlightContrast((value) => !value)}
-            aria-pressed={sunlightContrast}
-            aria-label="High contrast"
-            title="High contrast"
-            className={`flex h-9 w-9 items-center justify-center rounded-lg border transition ${
-              sunlightContrast
-                ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                : 'border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Sun className="h-4 w-4" />
+            <span className="sm:hidden">{workspaceMode === 'play' ? 'Create' : 'Play'}</span>
+            <span className="hidden sm:inline">{workspaceMode === 'play' ? 'Create Media' : 'Open Play'}</span>
           </button>
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-48 shrink-0 flex-col border-r border-slate-200 bg-white p-2.5 md:flex dark:border-slate-800/80 dark:bg-[#0d1320]">
-          <nav aria-label="Workspace navigation" className="flex flex-col gap-1">
-            {navItems.map((item) => {
-              const active = activeTab === item.id;
-              return (
+      <main className="relative min-h-0 min-w-0 flex-1 flex flex-col">
+        {workspaceMode === 'vault' && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 sm:px-6 dark:border-slate-800/80 dark:bg-[#0d1320]">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-[#090d16]" role="tablist" aria-label="Vault sections">
+              {(
+                [
+                  { id: 'assets', label: 'Assets' },
+                  { id: 'projects', label: 'Projects' },
+                  { id: 'scene', label: 'Scene & Saves' },
+                  { id: 'tools', label: 'Tools' },
+                ] as const
+              ).map((tab) => (
                 <button
-                  key={item.id}
+                  key={tab.id}
                   type="button"
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => handleSelectTab(item.id)}
-                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition cursor-pointer ${
-                    active
-                      ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                  role="tab"
+                  aria-selected={vaultSection === tab.id}
+                  onClick={() => {
+                    if (tab.id === 'scene') syncWorldToInspector();
+                    setVaultSection(tab.id);
+                  }}
+                  className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                    vaultSection === tab.id
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
-                  {item.icon}
-                  <span className="truncate">{item.label}</span>
+                  {tab.label}
                 </button>
-              );
-            })}
-          </nav>
-        </aside>
+              ))}
+            </div>
 
-        <main className="relative min-h-0 min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setThemePreference((value) => (value === 'system' ? 'light' : value === 'light' ? 'dark' : 'system'))}
+                aria-label={`Theme: ${themePreference}`}
+                title={`Theme: ${themePreference}`}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                {themePreference === 'system' ? <Monitor className="h-3.5 w-3.5" /> : resolvedTheme === 'light' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                <span className="capitalize">{themePreference}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSunlightContrast((value) => !value)}
+                aria-pressed={sunlightContrast}
+                aria-label="High contrast"
+                className={`min-h-9 rounded-lg border px-2.5 text-xs font-medium transition cursor-pointer ${
+                  sunlightContrast
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800'
+                }`}
+              >
+                Contrast
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="relative min-h-0 flex-1">
           <Suspense fallback={<div className="flex h-full min-h-48 items-center justify-center text-sm text-slate-500 dark:text-slate-400" role="status" aria-live="polite">Loading…</div>}>
-            {activeTab === 'home' && <LibraryDashboardPanel view="home" onOpenAssets={() => setActiveTab('assets')} onOpenProject={handleOpenLibraryProject} />}
-            {activeTab === 'play' && playExperience === 'sandbox' && (
-              <SandboxViewport autoStart={autoStart} styleId={styleId} onSwitchToClassicModes={() => setPlayExperience('classic')} />
+            {workspaceMode === 'play' && playExperience === 'sandbox' && (
+              <SandboxViewport
+                autoStart={autoStart}
+                styleId={styleId}
+                onSwitchToClassicModes={() => setPlayExperience('classic')}
+              />
             )}
-            {activeTab === 'play' && playExperience === 'classic' && (
+            {workspaceMode === 'play' && playExperience === 'classic' && (
               <GameViewport
                 worldRef={worldRef}
                 styleId={styleId}
@@ -375,8 +428,22 @@ export function App() {
                 preferredDimension={preferredDimension}
               />
             )}
-            {activeTab === 'forge' && <GeneratorStudioPanel activeStyleId={styleId} onApplyBlueprint={handleApplyBlueprint} />}
-            {activeTab === 'inspector' && (
+            {workspaceMode === 'studio' && (
+              <UnifiedMediaStudio
+                activeStyleId={styleId}
+                preferredDimension={preferredDimension}
+                onApplyBlueprint={handleApplyBlueprint}
+                onAssetApplied={() => setHudVersion((v) => v + 1)}
+              />
+            )}
+            {workspaceMode === 'vault' && vaultSection === 'projects' && (
+              <LibraryDashboardPanel
+                view="home"
+                onOpenAssets={() => setVaultSection('assets')}
+                onOpenProject={handleOpenLibraryProject}
+              />
+            )}
+            {workspaceMode === 'vault' && vaultSection === 'scene' && (
               <InspectorSavePanel
                 entities={entities}
                 selectedEntityId={selectedEntityId}
@@ -397,36 +464,11 @@ export function App() {
                 onImportEngineProject={handleImportEngineProject}
               />
             )}
-            {activeTab === 'developer' && <DeveloperToolsPanel />}
-            {assetsMounted && <AssetWorkshopPanel active={activeTab === 'assets'} />}
+            {workspaceMode === 'vault' && vaultSection === 'tools' && <DeveloperToolsPanel />}
+            {assetsMounted && <AssetWorkshopPanel active={assetsActive} />}
           </Suspense>
-        </main>
-      </div>
-
-      <nav
-        aria-label="Mobile workspace navigation"
-        className="grid h-14 shrink-0 grid-cols-6 border-t border-slate-200 bg-white px-1 md:hidden dark:border-slate-800 dark:bg-[#0d1320]"
-      >
-        {navItems.map((item) => {
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={active ? 'page' : undefined}
-              onClick={() => handleSelectTab(item.id)}
-              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] font-medium transition ${
-                active
-                  ? 'text-amber-600 dark:text-amber-400 font-semibold'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              {item.icon}
-              <span className="truncate max-w-full px-0.5">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+        </div>
+      </main>
     </div>
   );
 }

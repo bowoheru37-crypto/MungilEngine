@@ -8,6 +8,12 @@ import { preflightGltf } from './gltfPreflight.ts';
 import { convertObjToGlb } from './objToGlb.ts';
 import { safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
 import {
+  getRegisteredAssetBytes,
+  isAssetRegistryAvailable,
+  saveRegisteredAssets,
+  type AssetRegistryCategory,
+} from './runtime/assetRegistry.ts';
+import {
   inspectAssetFile,
   inspectAssetBytes,
   localAssetVault,
@@ -448,9 +454,24 @@ export class BoundedLiveAssetBridge {
       return { bytes: cached };
     }
     const entry = await localAssetVault.getEntry(assetId);
-    if (!entry || !(entry.bytesData instanceof Uint8Array)) return null;
-    this.cacheBytes(assetId, entry.bytesData);
-    return { bytes: entry.bytesData, meta: entry };
+    if (entry && entry.bytesData instanceof Uint8Array) {
+      this.cacheBytes(assetId, entry.bytesData);
+      return { bytes: entry.bytesData, meta: entry };
+    }
+    if (isAssetRegistryAvailable()) {
+      const boundPath = Object.values(this.bindings).find((b) => b?.assetId === assetId)?.path;
+      const candidateId = boundPath || assetId;
+      try {
+        const regBytes = await getRegisteredAssetBytes(candidateId);
+        if (regBytes) {
+          this.cacheBytes(assetId, regBytes);
+          return { bytes: regBytes };
+        }
+      } catch {
+        // ignore IndexedDB read errors cleanly
+      }
+    }
+    return null;
   }
 
   private async ensureImageLoaded(assetId: string, mime: string): Promise<HTMLImageElement | null> {
@@ -598,6 +619,28 @@ export class BoundedLiveAssetBridge {
     this.cacheBytes(assetMeta.id, runtimeBytes);
     await localAssetVault.put(assetMeta, runtimeBytes, false);
 
+    // Mirror into IndexedDB AssetRegistry when available so studio/runtime share one registry
+    if (isAssetRegistryAvailable()) {
+      const category: AssetRegistryCategory =
+        assetMeta.kind === 'model'
+          ? '3D'
+          : assetMeta.kind === 'image' || assetMeta.kind === 'texture'
+            ? 'Image'
+            : assetMeta.kind === 'audio'
+              ? 'Audio'
+              : 'Other';
+      const safePath = (assetMeta.path || `studio/${assetMeta.id}`).replace(/^\/+/, '');
+      void saveRegisteredAssets([
+        {
+          path: safePath,
+          category,
+          mime: assetMeta.mime,
+          size: runtimeBytes.byteLength,
+          bytes: runtimeBytes,
+        },
+      ]).catch(() => undefined);
+    }
+
     // Mirror into MPAK7 cache so mobile pool stats stay accurate
     if (assetMeta.kind === 'image' || assetMeta.kind === 'texture') {
       mpak7AssetCache.put(
@@ -659,6 +702,116 @@ export class BoundedLiveAssetBridge {
       bytes: runtimeBytes,
       slotApplied: resolvedSlot,
       triangleCount,
+    };
+  }
+
+  /**
+   * Registers raw validated bytes (from Image Studio, Cutouts, Auto-Animator, or Video Export)
+   * directly into localAssetVault, AssetRegistry, MPAK7 cache, and optional LiveGameplaySlot.
+   */
+  async importBytesAndBind(input: {
+    bytes: Uint8Array;
+    fileName: string;
+    targetSlot?: LiveGameplaySlotId | 'auto' | 'none';
+  }): Promise<
+    | {
+        ok: true;
+        asset: InspectedAssetMeta;
+        bytes: Uint8Array;
+        slotApplied: LiveGameplaySlotId | null;
+      }
+    | { ok: false; error: string }
+  > {
+    const inspected = inspectAssetBytes(input.bytes, input.fileName);
+    if (!inspected.ok) return inspected;
+
+    const assetMeta = inspected.asset;
+    const runtimeBytes = input.bytes.slice();
+    const targetSlot = input.targetSlot ?? 'auto';
+    let resolvedSlot: LiveGameplaySlotId | null = null;
+    if (targetSlot === 'auto') {
+      resolvedSlot = suggestGameplaySlot(assetMeta);
+    } else if (targetSlot !== 'none') {
+      if (!isAssetCompatibleWithSlot(assetMeta, targetSlot)) {
+        return { ok: false, error: `INCOMPATIBLE_SLOT_${targetSlot.toUpperCase()}` };
+      }
+      resolvedSlot = targetSlot;
+    }
+
+    this.cacheBytes(assetMeta.id, runtimeBytes);
+    await localAssetVault.put(assetMeta, runtimeBytes, false);
+
+    if (isAssetRegistryAvailable()) {
+      const category: AssetRegistryCategory =
+        assetMeta.kind === 'model'
+          ? '3D'
+          : assetMeta.kind === 'image' || assetMeta.kind === 'texture'
+            ? 'Image'
+            : assetMeta.kind === 'audio'
+              ? 'Audio'
+              : 'Other';
+      const safePath = (assetMeta.path || `studio/${assetMeta.id}`).replace(/^\/+/, '');
+      await saveRegisteredAssets([
+        {
+          path: safePath,
+          category,
+          mime: assetMeta.mime,
+          size: runtimeBytes.byteLength,
+          bytes: runtimeBytes,
+        },
+      ]).catch(() => undefined);
+    }
+
+    if (assetMeta.kind === 'image' || assetMeta.kind === 'texture') {
+      mpak7AssetCache.put(
+        `vault/${assetMeta.id}`,
+        assetMeta.kind === 'texture' ? 'texture' : 'sprite',
+        runtimeBytes.subarray(0, Math.min(runtimeBytes.byteLength, 32768)),
+        {
+          width: assetMeta.width ?? 128,
+          height: assetMeta.height ?? 128,
+          declaredSizeBytes: assetMeta.bytes,
+        }
+      );
+    }
+
+    if (resolvedSlot) {
+      const unified = buildUnifiedAssetContract({
+        assetClass: SLOT_TO_UNIFIED_CLASS[resolvedSlot],
+        assetId: assetMeta.id,
+        slotId: resolvedSlot,
+        mime: assetMeta.mime,
+        bytes: assetMeta.bytes,
+        checksum: assetMeta.checksum,
+        width: assetMeta.width,
+        height: assetMeta.height,
+      });
+      if (!unified.passesMobileBudget) {
+        return { ok: false, error: 'UNIFIED_MOBILE_BUDGET_EXCEEDED' };
+      }
+      this.bindings[resolvedSlot] = {
+        slotId: resolvedSlot,
+        assetId: assetMeta.id,
+        path: assetMeta.path,
+        mime: assetMeta.mime,
+        bytes: assetMeta.bytes,
+        checksum: assetMeta.checksum,
+        width: assetMeta.width,
+        height: assetMeta.height,
+        assignedAt: new Date().toISOString(),
+      };
+      this.persistBindings();
+      if (resolvedSlot.startsWith('2d_')) {
+        await this.ensureImageLoaded(assetMeta.id, assetMeta.mime);
+      }
+      this.notify();
+    }
+
+    return {
+      ok: true,
+      asset: assetMeta,
+      bytes: runtimeBytes,
+      slotApplied: resolvedSlot,
     };
   }
 

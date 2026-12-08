@@ -96,6 +96,7 @@ export type AstExpr =
   | { kind: 'q8'; value: number; span: SourceSpan; inferredType?: MungilType }
   | { kind: 'bool'; value: boolean; span: SourceSpan; inferredType?: MungilType }
   | { kind: 'var'; name: string; span: SourceSpan; inferredType?: MungilType }
+  | { kind: 'enum_access'; enumName: string; member: string; span: SourceSpan; inferredType?: MungilType }
   | { kind: 'unary'; op: UnaryOp; operand: AstExpr; span: SourceSpan; inferredType?: MungilType }
   | {
       kind: 'binary';
@@ -112,6 +113,15 @@ export type AstStmt =
   | { kind: 'assign'; name: string; value: AstExpr; span: SourceSpan }
   | { kind: 'if'; cond: AstExpr; thenBody: AstStmt[]; elseBody: AstStmt[]; span: SourceSpan }
   | { kind: 'while'; cond: AstExpr; body: AstStmt[]; span: SourceSpan }
+  | {
+      kind: 'for';
+      varName: string;
+      start: AstExpr;
+      end: AstExpr;
+      inclusive: boolean;
+      body: AstStmt[];
+      span: SourceSpan;
+    }
   | { kind: 'break'; span: SourceSpan }
   | { kind: 'continue'; span: SourceSpan }
   | { kind: 'return'; value: AstExpr | null; span: SourceSpan }
@@ -121,6 +131,18 @@ export interface AstConstDecl {
   name: string;
   type: Exclude<MungilType, 'void'>;
   value: AstExpr;
+  span: SourceSpan;
+}
+
+export interface AstEnumMember {
+  name: string;
+  value: AstExpr | null;
+  span: SourceSpan;
+}
+
+export interface AstEnumDecl {
+  name: string;
+  members: AstEnumMember[];
   span: SourceSpan;
 }
 
@@ -141,6 +163,7 @@ export interface AstFnDecl {
 export interface MungilAstModule {
   moduleName: string;
   declaredCapabilities: MungilCapability[] | null;
+  enums?: AstEnumDecl[];
   consts: AstConstDecl[];
   functions: AstFnDecl[];
 }
@@ -154,6 +177,7 @@ export type MungilIntrinsicName =
   | 'max'
   | 'clamp'
   | 'abs'
+  | 'sign'
   | 'to_q8'
   | 'from_q8'
   | 'roty'
@@ -236,6 +260,7 @@ export interface MungilCompileResult {
 const KEYWORDS = new Set([
   'module',
   'capability',
+  'enum',
   'const',
   'fn',
   'let',
@@ -243,6 +268,8 @@ const KEYWORDS = new Set([
   'if',
   'else',
   'while',
+  'for',
+  'in',
   'loop',
   'break',
   'continue',
@@ -305,9 +332,9 @@ function hasValidNumericSeparators(raw: string, isDigitChar: (ch: string) => boo
   return true;
 }
 
-const THREE_CHAR_OPS = new Set(['<<=', '>>=']);
+const THREE_CHAR_OPS = new Set(['<<=', '>>=', '..=']);
 const TWO_CHAR_OPS = new Set([
-  '->', '==', '!=', '<=', '>=', '&&', '||', '*q',
+  '->', '==', '!=', '<=', '>=', '&&', '||', '*q', '..',
   '<<', '>>', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=',
 ]);
 
@@ -531,7 +558,7 @@ export function lexMungilSource(source: string): {
         i = end + 1;
         continue;
       }
-      if (end < source.length && (isIdentStart(source[end]!) || source[end] === '.')) {
+      if (end < source.length && (isIdentStart(source[end]!) || (source[end] === '.' && source[end + 1] !== '.'))) {
         diagnostics.push(diag('MGL003', 'error', 'Malformed numeric literal (only decimal integers are supported).', span));
         break;
       }
@@ -828,6 +855,15 @@ export function parseMungilSource(source: string): {
     }
     if (tok.kind === 'ident') {
       advance();
+      if (match('punct', '.')) {
+        const memTok = peek();
+        if (memTok.kind !== 'ident') {
+          diagnostics.push(diag('MGL015', 'error', `Expected member identifier after "${tok.value}."`, memTok.span));
+          return null;
+        }
+        advance();
+        return { kind: 'enum_access', enumName: tok.value, member: memTok.value, span: tok.span };
+      }
       if (match('punct', '(')) {
         if (!enterDepth(tok.span)) return null;
         const args: AstExpr[] = [];
@@ -942,6 +978,30 @@ export function parseMungilSource(source: string): {
       return { kind: 'while', cond, body, span: tok.span };
     }
 
+    if (tok.kind === 'kw' && tok.value === 'for') {
+      advance();
+      const varTok = peek();
+      if (varTok.kind !== 'ident') {
+        diagnostics.push(diag('MGL016', 'error', 'Expected loop variable identifier after "for".', varTok.span));
+        return null;
+      }
+      advance();
+      if (!expect('kw', 'in', 'Expected "in" in for-range loop')) return null;
+      const start = parseExpr();
+      if (!start) return null;
+      let inclusive = false;
+      if (match('op', '..=')) {
+        inclusive = true;
+      } else if (!expect('op', '..', 'Expected ".." or "..=" in for-range loop')) {
+        return null;
+      }
+      const end = parseExpr();
+      if (!end) return null;
+      const body = parseBlock();
+      if (!body) return null;
+      return { kind: 'for', varName: varTok.value, start, end, inclusive, body, span: tok.span };
+    }
+
     if (tok.kind === 'kw' && tok.value === 'loop') {
       advance();
       const body = parseBlock();
@@ -1019,6 +1079,7 @@ export function parseMungilSource(source: string): {
 
   let moduleName = 'game.main';
   let declaredCapabilities: MungilCapability[] | null = null;
+  const enums: AstEnumDecl[] = [];
   const consts: AstConstDecl[] = [];
   const functions: AstFnDecl[] = [];
 
@@ -1065,6 +1126,50 @@ export function parseMungilSource(source: string): {
 
   while (peek().kind !== 'eof') {
     const tok = peek();
+    if (tok.kind === 'kw' && tok.value === 'enum') {
+      advance();
+      const nameTok = peek();
+      if (nameTok.kind !== 'ident') {
+        diagnostics.push(diag('MGL019', 'error', 'Expected identifier after "enum".', nameTok.span));
+        return { ast: null, diagnostics };
+      }
+      advance();
+      if (!expect('punct', '{', 'Expected "{" after enumeration name')) return { ast: null, diagnostics };
+      const members: AstEnumMember[] = [];
+      skipSemis();
+      while (peek().kind !== 'eof' && !(peek().kind === 'punct' && peek().value === '}')) {
+        const memTok = peek();
+        if (memTok.kind !== 'ident') {
+          diagnostics.push(diag('MGL019', 'error', 'Expected enumeration member identifier.', memTok.span));
+          return { ast: null, diagnostics };
+        }
+        advance();
+        let value: AstExpr | null = null;
+        if (match('op', '=')) {
+          value = parseExpr();
+          if (!value) return { ast: null, diagnostics };
+        }
+        members.push({ name: memTok.value, value, span: memTok.span });
+        if (members.length > 64) {
+          diagnostics.push(diag('MGL019', 'error', 'Enumeration exceeds 64-member compiler limit.', memTok.span));
+          return { ast: null, diagnostics };
+        }
+        if (!match('punct', ',')) {
+          skipSemis();
+          break;
+        }
+        skipSemis();
+      }
+      if (members.length === 0) {
+        diagnostics.push(diag('MGL019', 'error', `Enum "${nameTok.value}" must declare at least one member.`, tok.span));
+        return { ast: null, diagnostics };
+      }
+      if (!expect('punct', '}', 'Expected "}" after enumeration members')) return { ast: null, diagnostics };
+      enums.push({ name: nameTok.value, members, span: tok.span });
+      skipSemis();
+      continue;
+    }
+
     if (tok.kind === 'kw' && tok.value === 'const') {
       advance();
       const nameTok = peek();
@@ -1128,7 +1233,7 @@ export function parseMungilSource(source: string): {
     }
 
     diagnostics.push(
-      diag('MGL019', 'error', `Expected top-level "const" or "fn", found "${tok.value || tok.kind}"`, tok.span)
+      diag('MGL019', 'error', `Expected top-level "enum", "const", or "fn", found "${tok.value || tok.kind}"`, tok.span)
     );
     return { ast: null, diagnostics };
   }
@@ -1141,6 +1246,7 @@ export function parseMungilSource(source: string): {
     ast: {
       moduleName,
       declaredCapabilities,
+      enums,
       consts,
       functions,
     },
@@ -1150,7 +1256,8 @@ export function parseMungilSource(source: string): {
 
 function evalConstExpr(
   expr: AstExpr,
-  consts: ReadonlyMap<string, { type: Exclude<MungilType, 'void'>; value: number }>
+  consts: ReadonlyMap<string, { type: Exclude<MungilType, 'void'>; value: number }>,
+  enums?: ReadonlyMap<string, ReadonlyMap<string, number>>
 ): { ok: true; type: Exclude<MungilType, 'void'>; value: number } | { ok: false; message: string; span: SourceSpan } {
   switch (expr.kind) {
     case 'int':
@@ -1164,8 +1271,17 @@ function evalConstExpr(
       if (!found) return { ok: false, message: `Unknown or non-constant identifier "${expr.name}"`, span: expr.span };
       return { ok: true, ...found };
     }
+    case 'enum_access': {
+      const enumEntry = enums?.get(expr.enumName);
+      if (!enumEntry) return { ok: false, message: `Unknown enum "${expr.enumName}".`, span: expr.span };
+      const val = enumEntry.get(expr.member);
+      if (val === undefined) {
+        return { ok: false, message: `Unknown member "${expr.member}" on enum "${expr.enumName}".`, span: expr.span };
+      }
+      return { ok: true, type: 'i32', value: val };
+    }
     case 'unary': {
-      const sub = evalConstExpr(expr.operand, consts);
+      const sub = evalConstExpr(expr.operand, consts, enums);
       if (!sub.ok) return sub;
       if (expr.op === '-') {
         if (sub.type === 'bool') return { ok: false, message: 'Cannot negate bool literal.', span: expr.span };
@@ -1179,9 +1295,9 @@ function evalConstExpr(
       return { ok: true, type: 'bool', value: sub.value === 0 ? 1 : 0 };
     }
     case 'binary': {
-      const l = evalConstExpr(expr.left, consts);
+      const l = evalConstExpr(expr.left, consts, enums);
       if (!l.ok) return l;
-      const r = evalConstExpr(expr.right, consts);
+      const r = evalConstExpr(expr.right, consts, enums);
       if (!r.ok) return r;
       if (expr.op === '<<' || expr.op === '>>') {
         if (l.type === 'bool' || r.type !== 'i32') {
@@ -1272,6 +1388,7 @@ const BUILTIN_NAMES = new Set([
   'max',
   'clamp',
   'abs',
+  'sign',
   'to_q8',
   'from_q8',
   'emit',
@@ -1286,14 +1403,46 @@ export function checkAndLowerAstToIr(
   options: MungilCompileOptions = {}
 ): { ir: TypedIrProgram | null; diagnostics: MungilDiagnostic[] } {
   const diagnostics: MungilDiagnostic[] = [];
+  const enumMap = new Map<string, Map<string, number>>();
   const constMap = new Map<string, { type: Exclude<MungilType, 'void'>; value: number }>();
 
+  for (const en of ast.enums ?? []) {
+    if (enumMap.has(en.name) || BUILTIN_NAMES.has(en.name)) {
+      diagnostics.push(diag('MGL020', 'error', `Duplicate or reserved enumeration name "${en.name}".`, en.span));
+      continue;
+    }
+    const members = new Map<string, number>();
+    let nextVal = 0;
+    for (const m of en.members) {
+      if (members.has(m.name)) {
+        diagnostics.push(diag('MGL020', 'error', `Duplicate enumeration member "${en.name}.${m.name}".`, m.span));
+        continue;
+      }
+      let resolved = nextVal | 0;
+      if (m.value !== null) {
+        const evaluated = evalConstExpr(m.value, constMap, enumMap);
+        if (!evaluated.ok) {
+          diagnostics.push(diag('MGL021', 'error', evaluated.message, evaluated.span));
+          continue;
+        }
+        if (evaluated.type !== 'i32') {
+          diagnostics.push(diag('MGL022', 'error', `Enum member "${en.name}.${m.name}" requires i32 value, got ${evaluated.type}.`, m.span));
+          continue;
+        }
+        resolved = evaluated.value | 0;
+      }
+      members.set(m.name, resolved);
+      nextVal = (resolved + 1) | 0;
+    }
+    enumMap.set(en.name, members);
+  }
+
   for (const c of ast.consts) {
-    if (constMap.has(c.name)) {
+    if (constMap.has(c.name) || enumMap.has(c.name)) {
       diagnostics.push(diag('MGL020', 'error', `Duplicate constant "${c.name}".`, c.span));
       continue;
     }
-    const evaluated = evalConstExpr(c.value, constMap);
+    const evaluated = evalConstExpr(c.value, constMap, enumMap);
     if (!evaluated.ok) {
       diagnostics.push(diag('MGL021', 'error', evaluated.message, evaluated.span));
       continue;
@@ -1314,7 +1463,7 @@ export function checkAndLowerAstToIr(
       diagnostics.push(diag('MGL023', 'error', `Cannot redefine builtin intrinsic "${fn.name}".`, fn.span));
       continue;
     }
-    if (constMap.has(fn.name) || fnSignatures.has(fn.name)) {
+    if (constMap.has(fn.name) || enumMap.has(fn.name) || fnSignatures.has(fn.name)) {
       diagnostics.push(diag('MGL024', 'error', `Duplicate symbol "${fn.name}".`, fn.span));
       continue;
     }
@@ -1354,7 +1503,15 @@ export function checkAndLowerAstToIr(
       diagnostics.push(diag('MGL040', 'error', `Function "${fn.name}" missing return on at least one path.`, fn.span));
     }
 
-    const scopes: Array<Map<string, { reg: number; type: Exclude<MungilType, 'void'> }>> = [new Map()];
+    type LocalSlot = {
+      reg: number;
+      type: Exclude<MungilType, 'void'>;
+      used: boolean;
+      name: string;
+      span: SourceSpan;
+      isParam?: boolean;
+    };
+    const scopes: Array<Map<string, LocalSlot>> = [new Map()];
     let nextReg = 0;
     const labelCounter = { n: 0 };
     const instrs: IrInstr[] = [];
@@ -1364,16 +1521,16 @@ export function checkAndLowerAstToIr(
 
     const paramRecords: Array<{ name: string; reg: number; type: Exclude<MungilType, 'void'> }> = [];
     for (const p of fn.params) {
-      if (constMap.has(p.name) || scopes[0]!.has(p.name)) {
+      if (constMap.has(p.name) || enumMap.has(p.name) || scopes[0]!.has(p.name)) {
         diagnostics.push(diag('MGL025', 'error', `Duplicate parameter "${p.name}".`, p.span));
         continue;
       }
       const reg = allocReg();
-      scopes[0]!.set(p.name, { reg, type: p.type });
+      scopes[0]!.set(p.name, { reg, type: p.type, used: false, name: p.name, span: p.span, isParam: true });
       paramRecords.push({ name: p.name, reg, type: p.type });
     }
 
-    const lookupVar = (name: string): { reg: number; type: Exclude<MungilType, 'void'> } | null => {
+    const lookupVar = (name: string): LocalSlot | null => {
       for (let i = scopes.length - 1; i >= 0; i -= 1) {
         const hit = scopes[i]!.get(name);
         if (hit) return hit;
@@ -1381,7 +1538,17 @@ export function checkAndLowerAstToIr(
       return null;
     };
 
-    const loopStack: Array<{ headLabel: string; endLabel: string }> = [];
+    const warnUnusedInScope = (scope: ReadonlyMap<string, LocalSlot>) => {
+      for (const entry of scope.values()) {
+        if (!entry.isParam && !entry.used && !entry.name.startsWith('_')) {
+          diagnostics.push(
+            diag('MGLW002', 'warning', `Unused local variable "${entry.name}".`, entry.span)
+          );
+        }
+      }
+    };
+
+    const loopStack: Array<{ continueLabel: string; endLabel: string }> = [];
 
     const lowerExpr = (
       expr: AstExpr,
@@ -1406,7 +1573,10 @@ export function checkAndLowerAstToIr(
         }
         case 'var': {
           const local = lookupVar(expr.name);
-          if (local) return local;
+          if (local) {
+            local.used = true;
+            return { reg: local.reg, type: local.type };
+          }
           const k = constMap.get(expr.name);
           if (k) {
             const dst = allocReg();
@@ -1415,6 +1585,21 @@ export function checkAndLowerAstToIr(
           }
           diagnostics.push(diag('MGL030', 'error', `Undeclared identifier "${expr.name}".`, expr.span));
           return null;
+        }
+        case 'enum_access': {
+          const enumMembers = enumMap.get(expr.enumName);
+          if (!enumMembers) {
+            diagnostics.push(diag('MGL030', 'error', `Undeclared enum "${expr.enumName}".`, expr.span));
+            return null;
+          }
+          const memberVal = enumMembers.get(expr.member);
+          if (memberVal === undefined) {
+            diagnostics.push(diag('MGL030', 'error', `Unknown member "${expr.member}" on enum "${expr.enumName}".`, expr.span));
+            return null;
+          }
+          const dst = allocReg();
+          instrs.push({ op: 'const', dst, type: 'i32', value: memberVal, span: expr.span });
+          return { reg: dst, type: 'i32' };
         }
         case 'unary': {
           const inner = lowerExpr(expr.operand, expectedHint);
@@ -1499,7 +1684,7 @@ export function checkAndLowerAstToIr(
             return null;
           }
           if (expr.op === '/' || expr.op === '%') {
-            const rConst = evalConstExpr(expr.right, constMap);
+            const rConst = evalConstExpr(expr.right, constMap, enumMap);
             if (rConst.ok && rConst.value === 0) {
               diagnostics.push(diag('MGL036', 'error', `Compile-time division/modulo by zero for "${expr.op}".`, expr.span));
               return null;
@@ -1538,6 +1723,20 @@ export function checkAndLowerAstToIr(
             const dst = allocReg();
             instrs.push({ op: 'intrinsic', name: 'abs', dst, args: [a0.reg], type: a0.type, span: expr.span });
             return { reg: dst, type: a0.type };
+          }
+          if (name === 'sign') {
+            if (expr.args.length !== 1) {
+              diagnostics.push(diag('MGL033', 'error', 'sign(v) expects 1 numeric argument.', expr.span));
+              return null;
+            }
+            const a0 = lowerExpr(expr.args[0]!);
+            if (!a0 || a0.type === 'bool' || a0.type === 'void') {
+              diagnostics.push(diag('MGL033', 'error', 'sign(v) requires an i32 or q8 argument.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'sign', dst, args: [a0.reg], type: 'i32', span: expr.span });
+            return { reg: dst, type: 'i32' };
           }
           if (name === 'mulq') {
             if (expr.args.length !== 2) {
@@ -1669,7 +1868,7 @@ export function checkAndLowerAstToIr(
               diagnostics.push(diag('MGL033', 'error', 'mem_load(slot) expects 1 slot argument (0..63).', expr.span));
               return null;
             }
-            const slotEval = evalConstExpr(expr.args[0]!, constMap);
+            const slotEval = evalConstExpr(expr.args[0]!, constMap, enumMap);
             if (slotEval.ok) {
               if (slotEval.type !== 'i32' || slotEval.value < 0 || slotEval.value >= ASM_SANDBOX_MEM_WORDS) {
                 diagnostics.push(diag('MGL034', 'error', `mem_load slot must be in 0..${ASM_SANDBOX_MEM_WORDS - 1}.`, expr.span));
@@ -1694,7 +1893,7 @@ export function checkAndLowerAstToIr(
               diagnostics.push(diag('MGL033', 'error', 'mem_store(slot, value) expects 2 arguments.', expr.span));
               return null;
             }
-            const slotEval = evalConstExpr(expr.args[0]!, constMap);
+            const slotEval = evalConstExpr(expr.args[0]!, constMap, enumMap);
             if (slotEval.ok) {
               if (slotEval.type !== 'i32' || slotEval.value < 0 || slotEval.value >= ASM_SANDBOX_MEM_WORDS) {
                 diagnostics.push(diag('MGL034', 'error', `mem_store slot must be in 0..${ASM_SANDBOX_MEM_WORDS - 1}.`, expr.span));
@@ -1779,14 +1978,15 @@ export function checkAndLowerAstToIr(
     const lowerBlock = (stmts: readonly AstStmt[]): void => {
       scopes.push(new Map());
       lowerStmtSequence(stmts);
-      scopes.pop();
+      const popped = scopes.pop();
+      if (popped) warnUnusedInScope(popped);
     };
 
     const lowerStmt = (stmt: AstStmt): void => {
       switch (stmt.kind) {
         case 'let': {
           const curScope = scopes[scopes.length - 1]!;
-          if (curScope.has(stmt.name) || constMap.has(stmt.name)) {
+          if (curScope.has(stmt.name) || constMap.has(stmt.name) || enumMap.has(stmt.name)) {
             diagnostics.push(diag('MGL025', 'error', `Duplicate variable "${stmt.name}" in current scope.`, stmt.span));
             return;
           }
@@ -1804,7 +2004,7 @@ export function checkAndLowerAstToIr(
           }
           const reg = allocReg();
           instrs.push({ op: 'copy', dst: reg, src: initVal.reg, type: initVal.type, span: stmt.span });
-          curScope.set(stmt.name, { reg, type: initVal.type });
+          curScope.set(stmt.name, { reg, type: initVal.type, used: false, name: stmt.name, span: stmt.span });
           return;
         }
         case 'assign': {
@@ -1854,17 +2054,95 @@ export function checkAndLowerAstToIr(
             return;
           }
           instrs.push({ op: 'jz', cond: cond.reg, target: loopEnd });
-          loopStack.push({ headLabel: loopHead, endLabel: loopEnd });
+          loopStack.push({ continueLabel: loopHead, endLabel: loopEnd });
           lowerBlock(stmt.body);
           loopStack.pop();
           instrs.push({ op: 'jmp', target: loopHead });
           instrs.push({ op: 'label', id: loopEnd });
           return;
         }
+        case 'for': {
+          const startConst = evalConstExpr(stmt.start, constMap, enumMap);
+          const endConst = evalConstExpr(stmt.end, constMap, enumMap);
+          const startVal = lowerExpr(stmt.start, 'i32');
+          const endVal = lowerExpr(stmt.end, 'i32');
+          if (!startVal || startVal.type !== 'i32' || !endVal || endVal.type !== 'i32') {
+            diagnostics.push(diag('MGL032', 'error', '"for" range bounds must have type i32.', stmt.span));
+            return;
+          }
+          if (constMap.has(stmt.varName) || enumMap.has(stmt.varName)) {
+            diagnostics.push(diag('MGL025', 'error', `Loop variable "${stmt.varName}" conflicts with constant or enum.`, stmt.span));
+            return;
+          }
+
+          scopes.push(new Map());
+          const idxReg = allocReg();
+          instrs.push({ op: 'copy', dst: idxReg, src: startVal.reg, type: 'i32', span: stmt.span });
+          scopes[scopes.length - 1]!.set(stmt.varName, {
+            reg: idxReg,
+            type: 'i32',
+            used: true,
+            name: stmt.varName,
+            span: stmt.span,
+          });
+
+          const loopHead = newLabel('for_head');
+          const loopStep = newLabel('for_step');
+          const loopEnd = newLabel('for_end');
+          const oneReg = allocReg();
+          instrs.push({ op: 'const', dst: oneReg, type: 'i32', value: 1, span: stmt.span });
+
+          if (startConst.ok && endConst.ok && startConst.type === 'i32' && endConst.type === 'i32') {
+            // Compile-time constant bounds lower via != countdown so counted for-loops run identically on BOTH MBIN2 & WAT/WASM.
+            const rawDiff = endConst.value - startConst.value + (stmt.inclusive ? 1 : 0);
+            const iterations = rawDiff > 0 ? Math.min(rawDiff, 0x7fffffff) | 0 : 0;
+            const remReg = allocReg();
+            const zeroReg = allocReg();
+            instrs.push({ op: 'const', dst: remReg, type: 'i32', value: iterations, span: stmt.span });
+            instrs.push({ op: 'const', dst: zeroReg, type: 'i32', value: 0, span: stmt.span });
+            instrs.push({ op: 'label', id: loopHead });
+            const condReg = allocReg();
+            instrs.push({ op: 'binop', binop: '!=', dst: condReg, left: remReg, right: zeroReg, type: 'bool', span: stmt.span });
+            instrs.push({ op: 'jz', cond: condReg, target: loopEnd });
+            loopStack.push({ continueLabel: loopStep, endLabel: loopEnd });
+            lowerStmtSequence(stmt.body);
+            loopStack.pop();
+            instrs.push({ op: 'label', id: loopStep });
+            instrs.push({ op: 'binop', binop: '+', dst: idxReg, left: idxReg, right: oneReg, type: 'i32', span: stmt.span });
+            instrs.push({ op: 'binop', binop: '-', dst: remReg, left: remReg, right: oneReg, type: 'i32', span: stmt.span });
+            instrs.push({ op: 'jmp', target: loopHead });
+            instrs.push({ op: 'label', id: loopEnd });
+          } else {
+            const boundReg = allocReg();
+            instrs.push({ op: 'copy', dst: boundReg, src: endVal.reg, type: 'i32', span: stmt.span });
+            instrs.push({ op: 'label', id: loopHead });
+            const condReg = allocReg();
+            instrs.push({
+              op: 'binop',
+              binop: stmt.inclusive ? '<=' : '<',
+              dst: condReg,
+              left: idxReg,
+              right: boundReg,
+              type: 'bool',
+              span: stmt.span,
+            });
+            instrs.push({ op: 'jz', cond: condReg, target: loopEnd });
+            loopStack.push({ continueLabel: loopStep, endLabel: loopEnd });
+            lowerStmtSequence(stmt.body);
+            loopStack.pop();
+            instrs.push({ op: 'label', id: loopStep });
+            instrs.push({ op: 'binop', binop: '+', dst: idxReg, left: idxReg, right: oneReg, type: 'i32', span: stmt.span });
+            instrs.push({ op: 'jmp', target: loopHead });
+            instrs.push({ op: 'label', id: loopEnd });
+          }
+          const popped = scopes.pop();
+          if (popped) warnUnusedInScope(popped);
+          return;
+        }
         case 'break': {
           const active = loopStack[loopStack.length - 1];
           if (!active) {
-            diagnostics.push(diag('MGL037', 'error', '"break" may only appear inside a while/loop block.', stmt.span));
+            diagnostics.push(diag('MGL037', 'error', '"break" may only appear inside a while/for/loop block.', stmt.span));
             return;
           }
           instrs.push({ op: 'jmp', target: active.endLabel });
@@ -1873,10 +2151,10 @@ export function checkAndLowerAstToIr(
         case 'continue': {
           const active = loopStack[loopStack.length - 1];
           if (!active) {
-            diagnostics.push(diag('MGL037', 'error', '"continue" may only appear inside a while/loop block.', stmt.span));
+            diagnostics.push(diag('MGL037', 'error', '"continue" may only appear inside a while/for/loop block.', stmt.span));
             return;
           }
-          instrs.push({ op: 'jmp', target: active.headLabel });
+          instrs.push({ op: 'jmp', target: active.continueLabel });
           return;
         }
         case 'return': {
@@ -1910,6 +2188,8 @@ export function checkAndLowerAstToIr(
     };
 
     lowerStmtSequence(fn.body);
+    const rootScope = scopes.pop();
+    if (rootScope) warnUnusedInScope(rootScope);
     if (fn.returnType === 'void' && (instrs.length === 0 || instrs[instrs.length - 1]!.op !== 'ret')) {
       instrs.push({ op: 'ret', value: null, span: fn.span });
     }
@@ -2164,6 +2444,16 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
             continue;
           }
         }
+        if (rawIns.name === 'sign' && resolvedArgs.length === 1) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
+          if (ka) {
+            const val = ka.value > 0 ? 1 : ka.value < 0 ? -1 : 0;
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: 'i32', value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: 'i32', value: val, span: rawIns.span });
+            continue;
+          }
+        }
         if (rawIns.name === 'mulq' && resolvedArgs.length === 2) {
           const ka = knownConsts.get(resolvedArgs[0]!);
           const kb = knownConsts.get(resolvedArgs[1]!);
@@ -2284,7 +2574,7 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
     let cleaned = noFallthroughJumps.filter((ins) => ins.op !== 'label' || referencedLabels.has(ins.id));
 
     // Fixed-point dead pure-instruction elimination (zero observable effect removed)
-    const pureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'to_q8', 'from_q8']);
+    const pureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
     for (let pass = 0; pass < 8; pass += 1) {
       const readRegs = new Set<number>();
       for (const ins of cleaned) {
@@ -2368,7 +2658,7 @@ export function verifyTypedIr(
   ]);
   const validUnaryOps = new Set<UnaryOp>(["-", "!", "~"]);
   const validIntrinsics = new Set<MungilIntrinsicName>([
-    "sinq", "cosq", "mulq", "lerpq", "min", "max", "clamp", "abs",
+    "sinq", "cosq", "mulq", "lerpq", "min", "max", "clamp", "abs", "sign",
     "to_q8", "from_q8", "roty", "mem_load", "mem_store", "emit", "spawn3d",
   ]);
   const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
@@ -2616,6 +2906,9 @@ export function verifyTypedIr(
             } else if (ins.name === "abs") {
               validArgs = argTypes.length === 1 && isNumericType(argTypes[0]);
               expectedResult = argTypes[0];
+            } else if (ins.name === "sign") {
+              validArgs = argTypes.length === 1 && isNumericType(argTypes[0]);
+              expectedResult = "i32";
             } else if (ins.name === "mulq" || ins.name === "min" || ins.name === "max") {
               validArgs = argTypes.length === 2 && isNumericType(argTypes[0]) && argTypes[0] === argTypes[1];
               expectedResult = argTypes[0];
@@ -3053,6 +3346,9 @@ export function evaluateTypedIr(
             case 'abs':
               regs[ins.dst!] = (a0 < 0 ? -a0 : a0) | 0;
               break;
+            case 'sign':
+              regs[ins.dst!] = a0 > 0 ? 1 : a0 < 0 ? -1 : 0;
+              break;
             case 'min':
               regs[ins.dst!] = Math.min(a0, a1);
               break;
@@ -3354,7 +3650,7 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
   }
 
   // Eliminate dead pure definitions inside flattened stream
-  const flatPureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'to_q8', 'from_q8']);
+  const flatPureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
   let loweredFlat = compactedFlat;
   for (let pass = 0; pass < 4; pass += 1) {
     const readV = new Set<number>();
@@ -3576,6 +3872,23 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
         } else if (ins.name === 'from_q8') {
           asmLines.push('LOADI R14, #1');
           asmLines.push(`MULQ ${phys(ins.dst!)}, ${phys(ins.args[0]!)}, R14`);
+        } else if (ins.name === 'sign') {
+          const d = phys(ins.dst!);
+          const s = phys(ins.args[0]!);
+          const zLbl = `sign_z_${cmpSeq}`;
+          const endLbl = `sign_e_${cmpSeq++}`;
+          asmLines.push(`JZ ${s}, ${zLbl}`);
+          asmLines.push('LOADI R14, #1');
+          asmLines.push(`MULQ R15, ${s}, R14`);
+          asmLines.push('MULQ R15, R15, R14');
+          asmLines.push('MULQ R15, R15, R14');
+          asmLines.push('MULQ R15, R15, R14');
+          asmLines.push('ADD R14, R15, R14');
+          asmLines.push(`ADD ${d}, R15, R14`);
+          asmLines.push(`JMP ${endLbl}`);
+          asmLines.push(`${zLbl}:`);
+          asmLines.push(`LOADI ${d}, #0`);
+          asmLines.push(`${endLbl}:`);
         } else if (ins.name === 'roty') {
           asmLines.push(`ROTY ${phys(ins.dst!)}, ${phys(ins.args[0]!)}`);
         } else if (ins.name === 'emit') {
@@ -3784,6 +4097,33 @@ fn main() -> void {
   mem_store(4, yaw)
   emit(STATE_ATTACK)
 }`,
+  },
+  {
+    id: 'enum_for_patrol',
+    title: 'Enum + Counted For-Range Loop',
+    source: [
+      'module game.patrol',
+      'capability emit, spawn3d, mem',
+      '',
+      'enum' + ' Waypoint {',
+      '  START = 1,',
+      '  END = 4',
+      '}',
+      '',
+      'fn main() -> void {',
+      '  let sum: i32 = 0',
+      '  for step in Waypoint.START..=Waypoint.END {',
+      '    if step == 2 {',
+      '      continue',
+      '    }',
+      '    sum += step',
+      '  }',
+      '  let dir: i32 = sign(12)',
+      '  mem_store(0, sum)',
+      '  spawn3d(sum, dir, 4)',
+      '  emit(sum)',
+      '}',
+    ].join('\n'),
   },
 ];
 

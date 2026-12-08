@@ -3,10 +3,21 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator && window.isSecureContext) {
-  window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-  });
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  if (import.meta.env.DEV) {
+    // Unregister stale service workers in dev so Vite module edits are always visible immediately.
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .catch(() => undefined);
+  } else if (window.isSecureContext) {
+    window.addEventListener('load', () => {
+      void navigator.serviceWorker
+        .register('/sw.js')
+        .then((reg) => reg.update().catch(() => undefined))
+        .catch(() => undefined);
+    });
+  }
 }
 
 const rootEl = document.getElementById('root');

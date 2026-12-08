@@ -1,9 +1,19 @@
 /**
  * Software Canvas2D command-scene adapter.
  * Deterministic 2D/2.5D/isometric/pseudo-3D drawing with camera zoom,
- * stable layer ordering, parallax, sprite-sheet frames and conservative culling.
+ * stable layer ordering, parallax, sprite-sheet frames, squash/stretch scaling,
+ * tint flash overlays, and SpriteMovementAnimator2D pose bridging.
  * This remains a renderer adapter; simulation and canonical scene ownership live elsewhere.
  */
+
+import {
+  resolveCompiledBundleFrame,
+  type RegisteredImageAssetBundle,
+} from '../unifiedAssetPipeline.ts';
+import {
+  UNIVERSAL_STATE_TABLE,
+  type UniversalStateName,
+} from '../universalMovementSystem.ts';
 
 export type CommandSceneMode = '2D' | '2.5D' | 'Isometric' | 'Pseudo3D';
 
@@ -35,6 +45,10 @@ export interface CommandSceneEntity {
   kind?: string;
   rotationDeg?: number;
   scale?: number;
+  scaleX?: number;
+  scaleY?: number;
+  tintFlashColor?: string;
+  tintFlashAlpha?: number;
   /** Higher layers are rendered later. Equal layers preserve input order. */
   layer?: number;
   opacity?: number;
@@ -69,6 +83,85 @@ export interface CommandRenderMetrics {
   mode: CommandSceneMode;
 }
 
+export interface SpriteMovementPose2D {
+  state: UniversalStateName;
+  offsetX: number;
+  offsetY: number;
+  scaleX: number;
+  scaleY: number;
+  rotationDeg: number;
+  flipX: boolean;
+  hitboxActive: boolean;
+  invulnerable: boolean;
+  sourceRect?: Readonly<{ x: number; y: number; width: number; height: number }>;
+  spriteSheet?: CommandSpriteSheet;
+}
+
+export class SpriteMovementAnimator2D {
+  private readonly bundle: RegisteredImageAssetBundle | null;
+
+  constructor(options: { bundle?: RegisteredImageAssetBundle | null } = {}) {
+    this.bundle = options.bundle ?? null;
+  }
+
+  resolvePose(
+    state: UniversalStateName,
+    elapsedSec: number,
+    flipX = false
+  ): SpriteMovementPose2D {
+    const safeElapsed = Number.isFinite(elapsedSec) ? Math.max(0, elapsedSec) : 0;
+    const cfg = UNIVERSAL_STATE_TABLE[state] ?? UNIVERSAL_STATE_TABLE.idle;
+    const duration = Math.max(0.05, cfg.durationSec);
+    const normalizedTime = cfg.loop
+      ? (safeElapsed / duration) % 1
+      : Math.min(1, safeElapsed / duration);
+
+    if (this.bundle) {
+      const resolved = resolveCompiledBundleFrame(this.bundle, state, normalizedTime);
+      const kf = resolved.keyframe;
+      const pkg = this.bundle.pkg;
+      const spriteSheet: CommandSpriteSheet | undefined =
+        pkg.sliceGrid.columns > 0 && pkg.sliceGrid.rows > 0
+          ? {
+              frameWidth: pkg.sliceGrid.frameWidth,
+              frameHeight: pkg.sliceGrid.frameHeight,
+              columns: pkg.sliceGrid.columns,
+              rows: pkg.sliceGrid.rows,
+              frameIndex: resolved.sliceIndex,
+            }
+          : undefined;
+      return {
+        state: resolved.state,
+        offsetX: flipX ? -kf.offsetX : kf.offsetX,
+        offsetY: kf.offsetY,
+        scaleX: kf.scaleX,
+        scaleY: kf.scaleY,
+        rotationDeg: flipX ? -kf.tiltDeg : kf.tiltDeg,
+        flipX,
+        hitboxActive: kf.hitboxActive,
+        invulnerable: kf.invulnerable,
+        sourceRect: resolved.sourceRect,
+        spriteSheet,
+      };
+    }
+
+    const inside = (w?: readonly [number, number]) =>
+      Boolean(w && normalizedTime >= w[0] && normalizedTime <= w[1]);
+
+    return {
+      state,
+      offsetX: 0,
+      offsetY: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotationDeg: 0,
+      flipX,
+      hitboxActive: inside(cfg.activeHitboxWindow),
+      invulnerable: inside(cfg.invulnerableWindow),
+    };
+  }
+}
+
 export function projectIsoPoint(
   x: number,
   y: number,
@@ -88,7 +181,7 @@ export function projectIsoPoint(
 }
 
 function validPositive(value: number | undefined, fallback: number): number {
-  return Number.isFinite(value) && (value as number) > 0 ? value as number : fallback;
+  return Number.isFinite(value) && (value as number) > 0 ? (value as number) : fallback;
 }
 
 export function resolveSpriteAnimationFrame(
@@ -98,12 +191,20 @@ export function resolveSpriteAnimationFrame(
   const animation = sheet.animation;
   const totalFrames = sheet.columns * sheet.rows;
   if (!animation) return sheet.frameIndex;
-  if (!Number.isSafeInteger(totalFrames) || totalFrames < 1 ||
-      !Number.isSafeInteger(animation.frameCount) || animation.frameCount < 1 ||
-      !Number.isSafeInteger(animation.frameDurationTicks) || animation.frameDurationTicks < 1 ||
-      !Number.isSafeInteger(animation.startTick) || !Number.isSafeInteger(simulationTick) ||
-      !Number.isSafeInteger(sheet.frameIndex) || sheet.frameIndex < 0 ||
-      sheet.frameIndex >= totalFrames || animation.frameCount > totalFrames - sheet.frameIndex) {
+  if (
+    !Number.isSafeInteger(totalFrames) ||
+    totalFrames < 1 ||
+    !Number.isSafeInteger(animation.frameCount) ||
+    animation.frameCount < 1 ||
+    !Number.isSafeInteger(animation.frameDurationTicks) ||
+    animation.frameDurationTicks < 1 ||
+    !Number.isSafeInteger(animation.startTick) ||
+    !Number.isSafeInteger(simulationTick) ||
+    !Number.isSafeInteger(sheet.frameIndex) ||
+    sheet.frameIndex < 0 ||
+    sheet.frameIndex >= totalFrames ||
+    animation.frameCount > totalFrames - sheet.frameIndex
+  ) {
     return sheet.frameIndex;
   }
   const elapsedTicks = Math.max(0, simulationTick - animation.startTick);
@@ -127,18 +228,38 @@ export function resolveSpriteAnimationFrame(
   return sheet.frameIndex + offset;
 }
 
-function getSourceRect(entity: CommandSceneEntity, simulationTick: number): Readonly<{ x: number; y: number; width: number; height: number }> | null {
+function getSourceRect(
+  entity: CommandSceneEntity,
+  simulationTick: number
+): Readonly<{ x: number; y: number; width: number; height: number }> | null {
   if (entity.sourceRect) {
     const r = entity.sourceRect;
-    return Number.isFinite(r.x) && Number.isFinite(r.y) &&
-      Number.isFinite(r.width) && Number.isFinite(r.height) && r.x >= 0 && r.y >= 0 &&
-      r.width > 0 && r.height > 0 ? r : null;
+    return Number.isFinite(r.x) &&
+      Number.isFinite(r.y) &&
+      Number.isFinite(r.width) &&
+      Number.isFinite(r.height) &&
+      r.x >= 0 &&
+      r.y >= 0 &&
+      r.width > 0 &&
+      r.height > 0
+      ? r
+      : null;
   }
   const sheet = entity.spriteSheet;
   if (!sheet) return null;
-  if (![sheet.frameWidth, sheet.frameHeight, sheet.columns, sheet.rows, sheet.frameIndex].every(Number.isSafeInteger) ||
-      sheet.frameWidth < 1 || sheet.frameHeight < 1 || sheet.columns < 1 || sheet.rows < 1 ||
-      sheet.frameIndex < 0 || sheet.frameIndex >= sheet.columns * sheet.rows) return null;
+  if (
+    ![sheet.frameWidth, sheet.frameHeight, sheet.columns, sheet.rows, sheet.frameIndex].every(
+      Number.isSafeInteger
+    ) ||
+    sheet.frameWidth < 1 ||
+    sheet.frameHeight < 1 ||
+    sheet.columns < 1 ||
+    sheet.rows < 1 ||
+    sheet.frameIndex < 0 ||
+    sheet.frameIndex >= sheet.columns * sheet.rows
+  ) {
+    return null;
+  }
   const frameIndex = resolveSpriteAnimationFrame(sheet, simulationTick);
   return {
     x: (frameIndex % sheet.columns) * sheet.frameWidth,
@@ -155,10 +276,12 @@ export function renderCommandScene2D(
   const w = Math.max(1, Number.isFinite(scene.width) ? scene.width : 1);
   const h = Math.max(1, Number.isFinite(scene.height) ? scene.height : 1);
   const zoom = validPositive(scene.zoom, 1);
-  const simulationTick = Number.isSafeInteger(scene.simulationTick) && (scene.simulationTick as number) >= 0
-    ? scene.simulationTick as number : 0;
-  const camX = Number.isFinite(scene.cameraX) ? scene.cameraX as number : 0;
-  const camY = Number.isFinite(scene.cameraY) ? scene.cameraY as number : 0;
+  const simulationTick =
+    Number.isSafeInteger(scene.simulationTick) && (scene.simulationTick as number) >= 0
+      ? (scene.simulationTick as number)
+      : 0;
+  const camX = Number.isFinite(scene.cameraX) ? (scene.cameraX as number) : 0;
+  const camY = Number.isFinite(scene.cameraY) ? (scene.cameraY as number) : 0;
   let drawCalls = 0;
   let culledCount = 0;
   let renderedCount = 0;
@@ -189,17 +312,27 @@ export function renderCommandScene2D(
   }
 
   const projected = scene.entities.map((ent, order) => {
-    const scale = validPositive(ent.scale, 1) * zoom;
-    const ew = Math.max(1, ent.width * scale);
-    const eh = Math.max(1, ent.height * scale);
-    const z = Number.isFinite(ent.z) ? ent.z as number : 0;
-    const px = Number.isFinite(ent.parallaxX) ? ent.parallaxX as number : 1;
-    const py = Number.isFinite(ent.parallaxY) ? ent.parallaxY as number : 1;
+    const baseScale = validPositive(ent.scale, 1) * zoom;
+    const scaleX = validPositive(ent.scaleX, 1) * baseScale;
+    const scaleY = validPositive(ent.scaleY, 1) * baseScale;
+    const ew = Math.max(1, ent.width * scaleX);
+    const eh = Math.max(1, ent.height * scaleY);
+    const z = Number.isFinite(ent.z) ? (ent.z as number) : 0;
+    const px = Number.isFinite(ent.parallaxX) ? (ent.parallaxX as number) : 1;
+    const py = Number.isFinite(ent.parallaxY) ? (ent.parallaxY as number) : 1;
     const worldX = ent.x - camX * px;
     const worldY = ent.y - camY * py;
     if (scene.mode === 'Isometric') {
       const iso = projectIsoPoint(worldX * zoom, worldY * zoom, z * zoom, w * 0.5, h * 0.22);
-      return { ent, order, sx: iso.x, sy: iso.y, ew, eh, depth: iso.depthKey + (ent.layer ?? 0) * 1e6 };
+      return {
+        ent,
+        order,
+        sx: iso.x,
+        sy: iso.y,
+        ew,
+        eh,
+        depth: iso.depthKey + (ent.layer ?? 0) * 1e6,
+      };
     }
     if (scene.mode === 'Pseudo3D') {
       const zoomedX = worldX * zoom;
@@ -208,7 +341,15 @@ export function renderCommandScene2D(
       const persp = 200 / depth;
       const sx = w * 0.5 + (zoomedX - w * 0.5) * persp;
       const sy = h * 0.42 + (zoomedY - h * 0.42) * persp - z * zoom * persp;
-      return { ent, order, sx, sy, ew: ew * persp, eh: eh * persp, depth: -depth + (ent.layer ?? 0) * 1e6 };
+      return {
+        ent,
+        order,
+        sx,
+        sy,
+        ew: ew * persp,
+        eh: eh * persp,
+        depth: -depth + (ent.layer ?? 0) * 1e6,
+      };
     }
     const sx = worldX * zoom;
     const sy = (worldY - (scene.mode === '2.5D' ? z * 0.65 : 0)) * zoom;
@@ -218,13 +359,19 @@ export function renderCommandScene2D(
   projected.sort((a, b) => a.depth - b.depth || a.order - b.order);
 
   for (const item of projected) {
-    const angle = (Number.isFinite(item.ent.rotationDeg) ? item.ent.rotationDeg as number : 0) * Math.PI / 180;
+    const angle =
+      ((Number.isFinite(item.ent.rotationDeg) ? (item.ent.rotationDeg as number) : 0) * Math.PI) /
+      180;
     const cos = Math.abs(Math.cos(angle));
     const sin = Math.abs(Math.sin(angle));
     const boundW = item.ew * cos + item.eh * sin;
     const boundH = item.ew * sin + item.eh * cos;
-    if (item.sx + boundW * 0.5 < 0 || item.sx - boundW * 0.5 > w ||
-        item.sy + boundH * 0.5 < 0 || item.sy - boundH * 0.5 > h) {
+    if (
+      item.sx + boundW * 0.5 < 0 ||
+      item.sx - boundW * 0.5 > w ||
+      item.sy + boundH * 0.5 < 0 ||
+      item.sy - boundH * 0.5 > h
+    ) {
       culledCount += 1;
       continue;
     }
@@ -236,17 +383,40 @@ export function renderCommandScene2D(
       ctx.scale(item.ent.flipX ? -1 : 1, item.ent.flipY ? -1 : 1);
     }
     ctx.globalAlpha = Number.isFinite(item.ent.opacity)
-      ? Math.max(0, Math.min(1, item.ent.opacity as number)) : 1;
+      ? Math.max(0, Math.min(1, item.ent.opacity as number))
+      : 1;
 
     const rect = getSourceRect(item.ent, simulationTick);
     if (item.ent.image && rect) {
-      ctx.drawImage(item.ent.image, rect.x, rect.y, rect.width, rect.height, -item.ew * 0.5, -item.eh * 0.5, item.ew, item.eh);
+      ctx.drawImage(
+        item.ent.image,
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+        -item.ew * 0.5,
+        -item.eh * 0.5,
+        item.ew,
+        item.eh
+      );
       drawCalls += 1;
     } else {
       ctx.fillStyle = item.ent.color;
       ctx.fillRect(-item.ew * 0.5, -item.eh * 0.5, item.ew, item.eh);
       drawCalls += 1;
     }
+
+    if (
+      item.ent.tintFlashColor &&
+      Number.isFinite(item.ent.tintFlashAlpha) &&
+      (item.ent.tintFlashAlpha as number) > 0
+    ) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, item.ent.tintFlashAlpha as number));
+      ctx.fillStyle = item.ent.tintFlashColor;
+      ctx.fillRect(-item.ew * 0.5, -item.eh * 0.5, item.ew, item.eh);
+      drawCalls += 1;
+    }
+
     if (item.ent.label) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#f8fafc';

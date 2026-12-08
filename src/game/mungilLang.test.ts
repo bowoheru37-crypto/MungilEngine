@@ -886,3 +886,106 @@ test('seeded Typed IR verifier mutation fuzzing rejects malformed IR determinist
     assert.deepEqual(second, first, 'verification must be deterministic for ' + target + ' mutation at sample ' + sample);
   }
 });
+
+test('enum declarations, counted for-range loops, break/continue, sign(), and MGLW002 warnings maintain IR/MBIN2/WAT parity', async () => {
+  const { default: wabtFactory } = await import('wabt');
+  const { compileMungilToWat, executeMungilWasmBytes } = await import('../engine/mungilLang');
+  const wabt = await wabtFactory();
+
+  const src = `
+    module game.enum_for
+    capability emit, mem
+
+    enum Phase {
+      IDLE,
+      MOVE = 3,
+      JUMP,
+      LAND
+    }
+
+    const BONUS: i32 = Phase.JUMP + 1
+
+    fn main() -> void {
+      let unused_temp: i32 = 99
+      let _ignored: i32 = 1
+      let sum: i32 = 0
+      for idx in Phase.MOVE..=Phase.LAND {
+        if idx == Phase.JUMP {
+          continue
+        }
+        sum += idx
+      }
+      // Also verify empty reversed constant range executes 0 iterations
+      for rev in 10..2 {
+        sum += rev
+      }
+      let s_pos: i32 = sign(15)
+      let s_neg: i32 = sign(-4.5q)
+      let s_zero: i32 = sign(0)
+      let out: i32 = sum + BONUS + s_pos + s_neg + s_zero
+      mem_store(0, out)
+      emit(out)
+    }
+  `;
+
+  const run = compileAndRunMungilSource(src, { optimize: true, maxSteps: 512 });
+  assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+  assert.ok(run.compile.diagnostics.some((d) => d.code === 'MGLW002' && d.message.includes('unused_temp')));
+  assert.equal(run.compile.diagnostics.some((d) => d.code === 'MGLW002' && d.message.includes('_ignored')), false);
+  assert.ok(run.vm && run.irOracle);
+  assert.equal(run.vm.trap, 'OK');
+  // MOVE(3) + LAND(5) = 8; BONUS = JUMP(4)+1 = 5; s_pos(1)+s_neg(-1)+s_zero(0) = 0 -> out = 13
+  assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: 13 }]);
+  assert.deepEqual(run.irOracle.memoryNonZero, [{ slot: 0, value: 13 }]);
+
+  // Verify dynamic for-range + runtime sign() on WAT/WASM + IR Oracle
+  const dynSrc = `
+    module game.dyn_for_sign
+    capability emit, mem
+
+    fn score(lo: i32, hi: i32) -> i32 {
+      let acc: i32 = 0
+      for k in lo..hi {
+        if k == 2 {
+          continue
+        }
+        acc += k * sign(k - 1)
+      }
+      return acc
+    }
+
+    fn main() -> void {
+      let r: i32 = score(-1, 5)
+      mem_store(1, r)
+      emit(r)
+    }
+  `;
+  const wat = compileMungilToWat(dynSrc, { optimize: true });
+  assert.equal(wat.ok, true, formatMungilDiagnostics(wat.diagnostics));
+  const parsed = wabt.parseWat('mungil-for-sign.wat', wat.watSource);
+  try {
+    parsed.resolveNames();
+    parsed.validate();
+    const bin = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+    const bytes = new Uint8Array(bin.buffer.byteLength);
+    bytes.set(bin.buffer);
+    const wasmRes = await executeMungilWasmBytes(bytes, { maxSteps: 512 });
+    const oracleRes = evaluateTypedIr(wat.ir!, { maxSteps: 512 });
+    assert.equal(wasmRes.trap, 'OK');
+    assert.equal(wasmRes.trap, oracleRes.trap);
+    assert.deepEqual(wasmRes.memoryNonZero, oracleRes.memoryNonZero);
+    assert.deepEqual(wasmRes.log, oracleRes.log);
+  } finally {
+    parsed.destroy();
+  }
+
+  // Reject duplicate enum member and bad enum access
+  const dupEnum = compileMungilSource('enum Dup { A, A }\nfn main() -> void {}');
+  assert.equal(dupEnum.ok, false);
+  assert.ok(dupEnum.diagnostics.some((d) => d.code === 'MGL020'));
+
+  const badMember = compileMungilSource('enum Axis { X }\nfn main() -> void { let v: i32 = Axis.Y }');
+  assert.equal(badMember.ok, false);
+  assert.ok(badMember.diagnostics.some((d) => d.code === 'MGL030'));
+});
+

@@ -36,7 +36,7 @@ export const CANONICAL_MOBILE_BUDGETS = Object.freeze({
   maxPortableEntities: MNG1_MAX_ENTITIES,
   maxImportEntities: 128,
   maxSaveSlotBytes: 1024 * 1024,
-  mcpToolCount: MCP_TOOL_CATALOG.length,
+  mcpToolCount: 10,
 });
 
 // C99 `portable-core/include/mungil/mungil.h` MNG1 v2 constants:
@@ -225,7 +225,8 @@ export function verifyCanonicalContractInvariants(): {
     Math.abs(clock.stepSec - CANONICAL_FIXED_STEP_SEC) < 1e-6 &&
     clock.maxSubsteps === CANONICAL_MAX_SUBSTEPS &&
     CANONICAL_MOBILE_BUDGETS.mpak7EvictBytes < CANONICAL_MOBILE_BUDGETS.mpak7HardLimitBytes &&
-    CANONICAL_MOBILE_BUDGETS.mcpToolCount === 8;
+    CANONICAL_MOBILE_BUDGETS.mcpToolCount === MCP_TOOL_CATALOG.length &&
+    CANONICAL_MOBILE_BUDGETS.mcpToolCount >= 8;
 
   return {
     ok,
@@ -391,3 +392,324 @@ export function validateRuntimeHealthContract(value: unknown): value is RuntimeH
     validChecks
   );
 }
+
+// ============================================================================
+// Unified Cross-Domain Canonical Subsystem Contracts (Issue #113)
+// ============================================================================
+
+export const CANONICAL_SIMULATION_PHASES = [
+  'input',
+  'ai',
+  'physics',
+  'scripts',
+  'events',
+  'render',
+] as const;
+
+export type CanonicalSimulationPhase = (typeof CANONICAL_SIMULATION_PHASES)[number];
+
+export interface CanonicalSimulationStepContract {
+  contractVersion: typeof CANONICAL_CONTRACT_VERSION;
+  tick: number;
+  fixedStepHz: number;
+  maxSubsteps: number;
+  phaseOrder: readonly CanonicalSimulationPhase[];
+  activeEntities: number;
+  rollbackWindowTicks: number;
+}
+
+export function validateCanonicalSimulationStepContract(
+  contract: CanonicalSimulationStepContract
+): { ok: true } | { ok: false; reason: string } {
+  if (!contract || contract.contractVersion !== CANONICAL_CONTRACT_VERSION) {
+    return { ok: false, reason: 'CONTRACT_VERSION_MISMATCH' };
+  }
+  if (!Number.isInteger(contract.tick) || contract.tick < 0 || contract.tick > 0xffffffff) {
+    return { ok: false, reason: 'INVALID_SIMULATION_TICK' };
+  }
+  if (contract.fixedStepHz !== CANONICAL_FIXED_STEP_HZ || contract.maxSubsteps !== CANONICAL_MAX_SUBSTEPS) {
+    return { ok: false, reason: 'SIMULATION_STEP_CADENCE_MISMATCH' };
+  }
+  if (
+    !Array.isArray(contract.phaseOrder) ||
+    contract.phaseOrder.length !== CANONICAL_SIMULATION_PHASES.length ||
+    CANONICAL_SIMULATION_PHASES.some((phase, idx) => contract.phaseOrder[idx] !== phase)
+  ) {
+    return { ok: false, reason: 'SIMULATION_PHASE_ORDER_MISMATCH' };
+  }
+  if (
+    !Number.isInteger(contract.activeEntities) ||
+    contract.activeEntities < 0 ||
+    contract.activeEntities > CANONICAL_MOBILE_BUDGETS.maxPortableEntities
+  ) {
+    return { ok: false, reason: 'SIMULATION_ENTITY_COUNT_EXCEEDS_PORTABLE_BUDGET' };
+  }
+  if (!Number.isInteger(contract.rollbackWindowTicks) || contract.rollbackWindowTicks < 0 || contract.rollbackWindowTicks > 180) {
+    return { ok: false, reason: 'INVALID_ROLLBACK_WINDOW_TICKS' };
+  }
+  return { ok: true };
+}
+
+export const CANONICAL_AUDIO_SAMPLE_RATES = [22050, 44100, 48000] as const;
+export const CANONICAL_MAX_AUDIO_BUFFER_BYTES = 16 * 1024 * 1024;
+export const CANONICAL_MAX_CONCURRENT_AUDIO_VOICES = 16;
+
+export interface CanonicalAudioBusContract {
+  contractVersion: typeof CANONICAL_CONTRACT_VERSION;
+  bgmVoices: number;
+  sfxVoices: number;
+  voiceOverVoices: number;
+  maxConcurrentVoices: number;
+  sampleRateHz: number;
+  decodedBufferBytes: number;
+}
+
+export function validateCanonicalAudioBusContract(
+  contract: CanonicalAudioBusContract
+): { ok: true } | { ok: false; reason: string } {
+  if (!contract || contract.contractVersion !== CANONICAL_CONTRACT_VERSION) {
+    return { ok: false, reason: 'CONTRACT_VERSION_MISMATCH' };
+  }
+  if (
+    !Number.isInteger(contract.bgmVoices) ||
+    !Number.isInteger(contract.sfxVoices) ||
+    !Number.isInteger(contract.voiceOverVoices) ||
+    contract.bgmVoices < 0 ||
+    contract.sfxVoices < 0 ||
+    contract.voiceOverVoices < 0
+  ) {
+    return { ok: false, reason: 'INVALID_AUDIO_VOICE_COUNTS' };
+  }
+  if (contract.bgmVoices > 2 || contract.sfxVoices > 12 || contract.voiceOverVoices > 2) {
+    return { ok: false, reason: 'AUDIO_BUS_VOICE_CAP_EXCEEDED' };
+  }
+  if (
+    !Number.isInteger(contract.maxConcurrentVoices) ||
+    contract.maxConcurrentVoices < 1 ||
+    contract.maxConcurrentVoices > CANONICAL_MAX_CONCURRENT_AUDIO_VOICES
+  ) {
+    return { ok: false, reason: 'INVALID_MAX_CONCURRENT_AUDIO_VOICES' };
+  }
+  if (contract.bgmVoices + contract.sfxVoices + contract.voiceOverVoices > contract.maxConcurrentVoices) {
+    return { ok: false, reason: 'AUDIO_TOTAL_VOICES_EXCEED_CAP' };
+  }
+  if (!CANONICAL_AUDIO_SAMPLE_RATES.includes(contract.sampleRateHz as (typeof CANONICAL_AUDIO_SAMPLE_RATES)[number])) {
+    return { ok: false, reason: 'UNSUPPORTED_AUDIO_SAMPLE_RATE' };
+  }
+  if (
+    !Number.isFinite(contract.decodedBufferBytes) ||
+    contract.decodedBufferBytes < 0 ||
+    contract.decodedBufferBytes > CANONICAL_MAX_AUDIO_BUFFER_BYTES
+  ) {
+    return { ok: false, reason: 'AUDIO_DECODED_MEMORY_EXCEEDS_MOBILE_CAP' };
+  }
+  return { ok: true };
+}
+
+export const CANONICAL_MAX_SCENE_NODES = 128;
+
+export interface CanonicalSceneEntityContract {
+  id: string;
+  kind: 'player' | 'npc' | 'enemy' | 'prop' | 'terrain' | 'trigger' | 'light' | 'camera';
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  parentId?: string;
+  drawCallsEst: number;
+  triangleCount: number;
+}
+
+export interface CanonicalSceneGraphContract {
+  contractVersion: typeof CANONICAL_CONTRACT_VERSION;
+  sceneId: string;
+  sceneType: '2d' | '3d' | 'hybrid';
+  nodes: readonly CanonicalSceneEntityContract[];
+}
+
+export function validateCanonicalSceneGraphContract(
+  contract: CanonicalSceneGraphContract
+): { ok: true; totalDrawCallsEst: number; totalTrianglesEst: number } | { ok: false; reason: string } {
+  if (!contract || contract.contractVersion !== CANONICAL_CONTRACT_VERSION) {
+    return { ok: false, reason: 'CONTRACT_VERSION_MISMATCH' };
+  }
+  if (typeof contract.sceneId !== 'string' || !SAFE_UNIFIED_ID_RE.test(contract.sceneId)) {
+    return { ok: false, reason: 'INVALID_SCENE_IDENTIFIER' };
+  }
+  if (contract.sceneType !== '2d' && contract.sceneType !== '3d' && contract.sceneType !== 'hybrid') {
+    return { ok: false, reason: 'INVALID_SCENE_TYPE' };
+  }
+  if (!Array.isArray(contract.nodes) || contract.nodes.length > CANONICAL_MAX_SCENE_NODES) {
+    return { ok: false, reason: 'SCENE_NODE_COUNT_EXCEEDS_MOBILE_BUDGET' };
+  }
+  const byId = new Map<string, CanonicalSceneEntityContract>();
+  let totalDrawCallsEst = 0;
+  let totalTrianglesEst = 0;
+
+  for (const node of contract.nodes) {
+    if (!node || typeof node.id !== 'string' || !SAFE_UNIFIED_ID_RE.test(node.id) || byId.has(node.id)) {
+      return { ok: false, reason: 'INVALID_OR_DUPLICATE_SCENE_NODE_ID' };
+    }
+    if (
+      !Number.isFinite(node.x) ||
+      !Number.isFinite(node.y) ||
+      !Number.isFinite(node.z) ||
+      !Number.isFinite(node.scale) ||
+      node.scale <= 0 ||
+      node.scale > 1024
+    ) {
+      return { ok: false, reason: 'INVALID_SCENE_NODE_TRANSFORM' };
+    }
+    if (!Number.isInteger(node.drawCallsEst) || node.drawCallsEst < 0 || !Number.isInteger(node.triangleCount) || node.triangleCount < 0) {
+      return { ok: false, reason: 'INVALID_SCENE_NODE_METRICS' };
+    }
+    totalDrawCallsEst += node.drawCallsEst;
+    totalTrianglesEst += node.triangleCount;
+    byId.set(node.id, node);
+  }
+
+  // Verify parent references resolve and graph is acyclic.
+  for (const node of contract.nodes) {
+    if (node.parentId === undefined) continue;
+    if (!byId.has(node.parentId)) {
+      return { ok: false, reason: 'ORPHAN_SCENE_NODE_PARENT' };
+    }
+    const visited = new Set<string>([node.id]);
+    let cursor: string | undefined = node.parentId;
+    while (cursor !== undefined) {
+      if (visited.has(cursor)) {
+        return { ok: false, reason: 'CYCLIC_SCENE_GRAPH_PARENT' };
+      }
+      visited.add(cursor);
+      cursor = byId.get(cursor)?.parentId;
+    }
+  }
+
+  if (totalDrawCallsEst > CANONICAL_MOBILE_BUDGETS.maxDrawCalls) {
+    return { ok: false, reason: 'SCENE_EXCEEDS_MOBILE_DRAW_CALL_BUDGET' };
+  }
+  if (totalTrianglesEst > CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame) {
+    return { ok: false, reason: 'SCENE_EXCEEDS_MOBILE_TRIANGLE_BUDGET' };
+  }
+
+  return { ok: true, totalDrawCallsEst, totalTrianglesEst };
+}
+
+export interface CanonicalMungilProgramContract {
+  contractVersion: typeof CANONICAL_CONTRACT_VERSION;
+  moduleName: string;
+  irVersion: 'mungil-ir-v1';
+  capabilitiesUsed: readonly ('emit' | 'spawn3d' | 'roty' | 'mem')[];
+  instructionCount: number;
+  tempCount: number;
+  mbin2Words: number;
+  ramWordsUsed: number;
+  maxGasSteps: number;
+}
+
+const VALID_MUNGIL_CAPS = new Set(['emit', 'spawn3d', 'roty', 'mem']);
+
+export function validateCanonicalMungilProgramContract(
+  contract: CanonicalMungilProgramContract
+): { ok: true } | { ok: false; reason: string } {
+  if (!contract || contract.contractVersion !== CANONICAL_CONTRACT_VERSION) {
+    return { ok: false, reason: 'CONTRACT_VERSION_MISMATCH' };
+  }
+  if (
+    typeof contract.moduleName !== 'string' ||
+    !/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(contract.moduleName)
+  ) {
+    return { ok: false, reason: 'INVALID_MUNGIL_MODULE_NAME' };
+  }
+  if (contract.irVersion !== 'mungil-ir-v1') {
+    return { ok: false, reason: 'UNSUPPORTED_MUNGIL_IR_VERSION' };
+  }
+  if (
+    !Array.isArray(contract.capabilitiesUsed) ||
+    contract.capabilitiesUsed.some((cap) => !VALID_MUNGIL_CAPS.has(cap))
+  ) {
+    return { ok: false, reason: 'INVALID_MUNGIL_CAPABILITY' };
+  }
+  if (!Number.isInteger(contract.instructionCount) || contract.instructionCount < 1 || contract.instructionCount > 4096) {
+    return { ok: false, reason: 'MUNGIL_IR_INSTRUCTION_COUNT_OUT_OF_RANGE' };
+  }
+  if (!Number.isInteger(contract.tempCount) || contract.tempCount < 0 || contract.tempCount > 4092) {
+    return { ok: false, reason: 'MUNGIL_TEMP_COUNT_OUT_OF_RANGE' };
+  }
+  if (!Number.isInteger(contract.mbin2Words) || contract.mbin2Words < 0 || contract.mbin2Words > 2048) {
+    return { ok: false, reason: 'MBIN2_PROGRAM_EXCEEDS_WORD_CAP' };
+  }
+  if (!Number.isInteger(contract.ramWordsUsed) || contract.ramWordsUsed < 0 || contract.ramWordsUsed > 64) {
+    return { ok: false, reason: 'MBIN2_RAM_EXCEEDS_SANDBOX_WORDS' };
+  }
+  if (!Number.isInteger(contract.maxGasSteps) || contract.maxGasSteps < 1 || contract.maxGasSteps > 16384) {
+    return { ok: false, reason: 'MUNGIL_GAS_BUDGET_OUT_OF_RANGE' };
+  }
+  return { ok: true };
+}
+
+export interface CrossSubsystemConformanceInput {
+  simulation?: CanonicalSimulationStepContract;
+  audio?: CanonicalAudioBusContract;
+  scene?: CanonicalSceneGraphContract;
+  mungilProgram?: CanonicalMungilProgramContract;
+  assets?: readonly UnifiedAssetContract[];
+}
+
+export interface CrossSubsystemConformanceReport {
+  ok: boolean;
+  contractVersion: typeof CANONICAL_CONTRACT_VERSION;
+  checkedSubsystems: string[];
+  violations: string[];
+  budgets: typeof CANONICAL_MOBILE_BUDGETS;
+}
+
+export function verifyCrossSubsystemConformance(
+  input: CrossSubsystemConformanceInput
+): CrossSubsystemConformanceReport {
+  const checkedSubsystems: string[] = [];
+  const violations: string[] = [];
+
+  const invariants = verifyCanonicalContractInvariants();
+  checkedSubsystems.push('invariants');
+  if (!invariants.ok) {
+    violations.push('invariants:CANONICAL_INVARIANT_MISMATCH');
+  }
+
+  if (input.simulation) {
+    checkedSubsystems.push('simulation');
+    const res = validateCanonicalSimulationStepContract(input.simulation);
+    if (!res.ok) violations.push(`simulation:${res.reason}`);
+  }
+  if (input.audio) {
+    checkedSubsystems.push('audio');
+    const res = validateCanonicalAudioBusContract(input.audio);
+    if (!res.ok) violations.push(`audio:${res.reason}`);
+  }
+  if (input.scene) {
+    checkedSubsystems.push('scene');
+    const res = validateCanonicalSceneGraphContract(input.scene);
+    if (!res.ok) violations.push(`scene:${res.reason}`);
+  }
+  if (input.mungilProgram) {
+    checkedSubsystems.push('mungilProgram');
+    const res = validateCanonicalMungilProgramContract(input.mungilProgram);
+    if (!res.ok) violations.push(`mungilProgram:${res.reason}`);
+  }
+  if (input.assets) {
+    checkedSubsystems.push('assets');
+    for (let i = 0; i < input.assets.length; i += 1) {
+      const check = validateUnifiedAssetContract(input.assets[i]!);
+      if (!check.ok) violations.push(`assets[${i}]:${check.reason}`);
+    }
+  }
+
+  return {
+    ok: violations.length === 0,
+    contractVersion: CANONICAL_CONTRACT_VERSION,
+    checkedSubsystems,
+    violations,
+    budgets: CANONICAL_MOBILE_BUDGETS,
+  };
+}
+

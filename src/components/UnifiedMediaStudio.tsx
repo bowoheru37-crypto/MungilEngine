@@ -1,0 +1,1378 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Clapperboard,
+  Download,
+  Eraser,
+  Film,
+  FlipHorizontal2,
+  Gamepad2,
+  Image as ImageIcon,
+  Layers,
+  LoaderCircle,
+  Palette,
+  Play,
+  RefreshCw,
+  Scissors,
+  Sparkles,
+  Upload,
+  Wand2,
+} from 'lucide-react';
+import { ART_STYLES } from '../engine/artStyles';
+import { backendFetch } from '../engine/backendConfig';
+import {
+  decodeImageBytesToRgba,
+  encodeRgbaToPngBytes,
+  generateAutoCharacterSpriteSheet,
+  removeImageBackgroundRgba,
+  segmentImageObjects,
+  type AutoCharacterSpriteSheetResult,
+  type SegmentedObjectRegion,
+} from '../engine/browserMediaDecoder';
+import {
+  DEFAULT_GENERATION_CONTEXT,
+  allocateVariationSalt,
+  generateCompleteGameBlueprint,
+} from '../engine/generators';
+import {
+  createForgedImageFromPrompt,
+  editForgedImage,
+  encodeRgbaToCrispDataUrl,
+  nextForgeSalt,
+  type ForgedImageAsset,
+  type ImageForgeEditOp,
+} from '../engine/imageForge';
+import {
+  LIVE_GAMEPLAY_SLOTS,
+  liveAssetBridge,
+  type LiveGameplaySlotId,
+} from '../engine/liveAssetBridge';
+import { compileImageToMungilAsset, type MungilImageAssetRole } from '../engine/mungilImageCompiler';
+import { isAssetRegistryAvailable, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
+import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import type { ArtStyle, ArtStyleId, GameBlueprint, GenerationContext } from '../engine/types';
+import type { UniversalStateName } from '../engine/universalMovementSystem';
+import {
+  persistCompiledBundleToAssetRegistry,
+  registerCompiledImagePackage,
+} from '../engine/unifiedAssetPipeline';
+
+type StudioSection = 'images' | 'video' | 'concept';
+type ImageModelChoice = 'local-fast-raster' | 'gemini-3.1-flash-lite-image' | 'gemini-nano-banana-2.1';
+type VideoContentKind = 'prompt' | 'blog_post' | 'script' | 'product_desc' | 'game_trailer';
+
+interface ActiveRasterState {
+  id: string;
+  label: string;
+  prompt: string;
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray;
+  dataUrl: string;
+  sourceLabel: string;
+  forgedAsset?: ForgedImageAsset;
+}
+
+interface GeneratedVideoState {
+  id: string;
+  mimeType: string;
+  dataUrl: string | null;
+  videoUri: string | null;
+  byteLength: number;
+  aspectRatio: '16:9' | '9:16';
+  duration: string;
+  resolution: '360p' | '720p';
+  contentKind: VideoContentKind;
+  notes: string;
+  savedToRegistry: boolean;
+}
+
+interface UnifiedMediaStudioProps {
+  activeStyleId: ArtStyleId;
+  preferredDimension: '2D' | '2.5D' | '3D';
+  onApplyBlueprint: (blueprint: GameBlueprint) => void;
+  onAssetApplied?: (slotId: LiveGameplaySlotId) => void;
+}
+
+const IMAGE_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  prompt: string;
+  slot: LiveGameplaySlotId;
+  role: MungilImageAssetRole;
+  aspect: '1:1' | '16:9' | '4:3';
+  transparent: boolean;
+}> = [
+  {
+    id: 'hero',
+    label: 'Hero Sprite',
+    prompt: 'Lantern guardian girl warrior with crimson cloak and glowing brass lantern, crisp game sprite',
+    slot: '2d_hero',
+    role: 'character',
+    aspect: '1:1',
+    transparent: true,
+  },
+  {
+    id: 'enemy',
+    label: 'Boss Monster',
+    prompt: 'Obsidian stone sentinel golem with amber rune core, side-view game enemy',
+    slot: '2d_enemy',
+    role: 'npc',
+    aspect: '1:1',
+    transparent: true,
+  },
+  {
+    id: 'tile',
+    label: 'Tile Texture',
+    prompt: 'Seamless mossy cobblestone sanctum floor texture, flat top-down orthographic view',
+    slot: '3d_texture',
+    role: 'tile',
+    aspect: '1:1',
+    transparent: false,
+  },
+  {
+    id: 'hud',
+    label: 'HUD Relic',
+    prompt: 'Golden sunshard medallion game HUD icon, centered clean silhouette',
+    slot: 'ui_hud',
+    role: 'hud',
+    aspect: '1:1',
+    transparent: true,
+  },
+  {
+    id: 'backdrop',
+    label: 'Arena Backdrop',
+    prompt: 'Misty emerald bamboo valley and ancient stone torii gate at sunset, game backdrop',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+];
+
+const VIDEO_KINDS: ReadonlyArray<{ id: VideoContentKind; label: string; placeholder: string; sample: string }> = [
+  {
+    id: 'prompt',
+    label: 'Prompt',
+    placeholder: 'Describe a scene, mood, camera move, and lighting...',
+    sample: 'A lone lantern guardian leaps across misty bamboo rooftops at twilight, trailing warm amber sparks while the camera tracks smoothly.',
+  },
+  {
+    id: 'blog_post',
+    label: 'Blog Post',
+    placeholder: 'Paste a blog post or devlog article to turn into a visual clip...',
+    sample: 'How we built a 60fps mobile terrain shader for entry-level Android phones: blending wind-swept grass tufts, sunlit cobblestone plazas, and reflective river water under strict 35 draw-call budgets.',
+  },
+  {
+    id: 'script',
+    label: 'Script',
+    placeholder: 'Paste screenplay beats or dialogue lines...',
+    sample: 'EXT. SANCTUM COURTYARD - DUSK\nBOWO raises the brass lantern. Shadows peel back from the mossy pillars as golden motes swirl skyward.\nCLOSE ON: The ancient gate unlocks.',
+  },
+  {
+    id: 'product_desc',
+    label: 'Product',
+    placeholder: 'Paste a product or feature description...',
+    sample: 'MungilEngine V7 Studio: instant sprite animation, clean background removal, procedural 3D worlds, and lightweight mobile gameplay in one compact web app.',
+  },
+  {
+    id: 'game_trailer',
+    label: 'Trailer',
+    placeholder: 'Describe key gameplay highlights for a short teaser...',
+    sample: 'Fast-paced 2.5D action-RPG combat, agile dash parries, glowing shard pickups, and sunlit exploration across mystical archipelago ruins.',
+  },
+];
+
+const ART_STYLE_LIST: ReadonlyArray<{ id: ArtStyle; label: string }> = [
+  { id: 'pixel_art', label: 'Pixel Art' },
+  { id: 'anime_cel', label: 'Anime Cel' },
+  { id: 'cyberpunk_neon', label: 'Cyberpunk Neon' },
+  { id: 'watercolor_hand', label: 'Watercolor' },
+  { id: 'clay_pastel', label: 'Clay Pastel' },
+  { id: 'dark_gothic', label: 'Dark Gothic' },
+  { id: 'isometric_tactical', label: 'Isometric' },
+  { id: 'semi_realistic_pbr', label: 'Nature PBR' },
+];
+
+const ENGINE_TO_ART_STYLE: Partial<Record<ArtStyleId, ArtStyle>> = {
+  pixel: 'pixel_art',
+  retro: 'retro_8bit',
+  anime: 'anime_cel',
+  clay: 'clay_pastel',
+  cyberpunk: 'cyberpunk_neon',
+  dark: 'dark_gothic',
+  flat: 'flat_vector',
+  watercolor: 'watercolor_hand',
+  isometric: 'isometric_tactical',
+  realistis: 'semi_realistic_pbr',
+  raycast: 'retro_raycast',
+};
+
+const SLOT_CHOICES = LIVE_GAMEPLAY_SLOTS.filter((s) => s.category === '2d' || s.id === '3d_texture');
+
+const ANIM_STATE_LABELS: Partial<Record<UniversalStateName, string>> = {
+  idle: 'Idle',
+  walk: 'Walk',
+  run: 'Run',
+  jump_start: 'Jump',
+  dodge_roll: 'Dodge',
+  attack_light_1: 'Attack',
+  stagger_hit: 'Hit',
+  death: 'KO',
+};
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8(base64: string): Uint8Array {
+  const bin = atob(base64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+function slotToRole(slot: LiveGameplaySlotId): MungilImageAssetRole {
+  if (slot === '2d_hero') return 'character';
+  if (slot === '2d_enemy' || slot === '2d_companion') return 'npc';
+  if (slot === '2d_backdrop') return 'background';
+  if (slot === '3d_texture') return 'tile';
+  if (slot === 'ui_hud') return 'hud';
+  return 'sprite';
+}
+
+export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
+  activeStyleId,
+  preferredDimension,
+  onApplyBlueprint,
+  onAssetApplied,
+}) => {
+  const [section, setSection] = useState<StudioSection>('images');
+
+  // --- Image Studio State ---
+  const [imagePrompt, setImagePrompt] = useState(IMAGE_PRESETS[0]!.prompt);
+  const [imageModel, setImageModel] = useState<ImageModelChoice>('local-fast-raster');
+  const [aspectRatio, setAspectRatio] = useState<'1:1' | '16:9' | '9:16' | '4:3' | '3:4'>('1:1');
+  const [geminiSize, setGeminiSize] = useState<'512' | '1K' | '2K'>('512');
+  const [localSize, setLocalSize] = useState<64 | 128>(64);
+  const [transparentBg, setTransparentBg] = useState(true);
+  const [targetSlot, setTargetSlot] = useState<LiveGameplaySlotId>('2d_hero');
+  const [seed, setSeed] = useState(2026);
+  const [salt, setSalt] = useState(() => nextForgeSalt());
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageNotice, setImageNotice] = useState<{ tone: 'info' | 'ok' | 'err'; text: string } | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [activeRaster, setActiveRaster] = useState<ActiveRasterState>(() => {
+    const initial = createForgedImageFromPrompt({
+      prompt: IMAGE_PRESETS[0]!.prompt,
+      context: { ...DEFAULT_GENERATION_CONTEXT, ArtStyle: ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art' },
+      seed: 2026,
+      salt: 17,
+      size: 64,
+    });
+    return {
+      id: initial.id,
+      label: initial.variantSignature || 'Hero Sprite',
+      prompt: initial.prompt,
+      width: initial.width,
+      height: initial.height,
+      rgba: initial.rgba,
+      dataUrl: initial.dataUrl,
+      sourceLabel: 'Instant Pixel Forge',
+      forgedAsset: initial,
+    };
+  });
+
+  const [segments, setSegments] = useState<SegmentedObjectRegion[]>([]);
+  const [segmentPreviewUrls, setSegmentPreviewUrls] = useState<Record<string, string>>({});
+  const [autoSheet, setAutoSheet] = useState<AutoCharacterSpriteSheetResult | null>(null);
+  const [activeAnimState, setActiveAnimState] = useState<UniversalStateName>('idle');
+  const animCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // --- Video Studio State ---
+  const [videoKind, setVideoKind] = useState<VideoContentKind>('prompt');
+  const [videoText, setVideoText] = useState(VIDEO_KINDS[0]!.sample);
+  const [videoAspect, setVideoAspect] = useState<'16:9' | '9:16'>('16:9');
+  const [videoDuration, setVideoDuration] = useState<5 | 8 | 12>(5);
+  const [videoResolution, setVideoResolution] = useState<'720p' | '360p'>('720p');
+  const [attachImageFrame, setAttachImageFrame] = useState(false);
+  const [videoBusy, setVideoBusy] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [generatedVideo, setGeneratedVideo] = useState<GeneratedVideoState | null>(null);
+
+  // --- Game Concept Studio State ---
+  const [conceptPrompt, setConceptPrompt] = useState('Lantern Guardian defending misty bamboo sanctum');
+  const [conceptStyle, setConceptStyle] = useState<ArtStyle>(() => ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art');
+  const [conceptDim, setConceptDim] = useState<'2D' | '2.5D' | '3D'>(preferredDimension);
+  const [conceptSeed, setConceptSeed] = useState(2026);
+  const [conceptSalt, setConceptSalt] = useState(() => allocateVariationSalt());
+
+  const contextForStyle = useMemo<GenerationContext>(
+    () => ({
+      ...DEFAULT_GENERATION_CONTEXT,
+      ArtStyle: ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art',
+      DimensionMode: preferredDimension,
+    }),
+    [activeStyleId, preferredDimension]
+  );
+
+  // Animate Auto-Character Sprite Sheet preview cleanly at ~8fps without React state churn
+  useEffect(() => {
+    if (!autoSheet) return;
+    const canvas = animCanvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+
+    const clip = autoSheet.clips.find((c) => c.state === activeAnimState) ?? autoSheet.clips[0];
+    if (!clip) return;
+
+    const fw = autoSheet.frameWidth;
+    const fh = autoSheet.frameHeight;
+    canvas.width = fw;
+    canvas.height = fh;
+    const sheetWidth = autoSheet.width;
+    const sheetRgba = autoSheet.rgba;
+    const frameBuf = new Uint8ClampedArray(fw * fh * 4);
+    let frameIdx = 0;
+
+    const drawFrame = () => {
+      const col = frameIdx % clip.frameCount;
+      const row = clip.rowIndex;
+      const sx0 = col * fw;
+      const sy0 = row * fh;
+      for (let y = 0; y < fh; y += 1) {
+        const srcStart = ((sy0 + y) * sheetWidth + sx0) * 4;
+        const dstStart = y * fw * 4;
+        frameBuf.set(sheetRgba.subarray(srcStart, srcStart + fw * 4), dstStart);
+      }
+      ctx.clearRect(0, 0, fw, fh);
+      ctx.putImageData(new ImageData(frameBuf, fw, fh), 0, 0);
+      frameIdx = (frameIdx + 1) % clip.frameCount;
+    };
+
+    drawFrame();
+    const intervalMs = activeAnimState === 'run' || activeAnimState === 'attack_light_1' ? 110 : 165;
+    const timer = window.setInterval(drawFrame, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [autoSheet, activeAnimState]);
+
+  const setRasterAndResetDerived = (next: ActiveRasterState) => {
+    setActiveRaster(next);
+    setSegments([]);
+    setSegmentPreviewUrls({});
+    setAutoSheet(null);
+  };
+
+  const applyPreset = (preset: (typeof IMAGE_PRESETS)[number]) => {
+    setImagePrompt(preset.prompt);
+    setTargetSlot(preset.slot);
+    setAspectRatio(preset.aspect);
+    setTransparentBg(preset.transparent);
+    const nextSalt = nextForgeSalt();
+    setSalt(nextSalt);
+    const created = createForgedImageFromPrompt({
+      prompt: preset.prompt,
+      context: contextForStyle,
+      seed,
+      salt: nextSalt,
+      size: localSize,
+    });
+    setRasterAndResetDerived({
+      id: created.id,
+      label: preset.label,
+      prompt: preset.prompt,
+      width: created.width,
+      height: created.height,
+      rgba: created.rgba,
+      dataUrl: created.dataUrl,
+      sourceLabel: 'Instant Pixel Forge',
+      forgedAsset: created,
+    });
+    setImageNotice({ tone: 'ok', text: `${preset.label} ready.` });
+  };
+
+  const handleGenerateImage = async (mode: 'create' | 'edit' | 'remove_bg' = 'create', remix = false) => {
+    const cleanPrompt = imagePrompt.trim();
+    if (!cleanPrompt && mode !== 'remove_bg') {
+      setImageNotice({ tone: 'err', text: 'Enter an image prompt first.' });
+      return;
+    }
+
+    const nextSalt = remix ? allocateVariationSalt() : salt;
+    if (remix) setSalt(nextSalt);
+
+    if (imageModel === 'local-fast-raster' && mode === 'create') {
+      const created = createForgedImageFromPrompt({
+        prompt: cleanPrompt,
+        context: contextForStyle,
+        seed,
+        salt: nextSalt,
+        size: localSize,
+      });
+      setRasterAndResetDerived({
+        id: created.id,
+        label: created.variantSignature || 'Generated Sprite',
+        prompt: cleanPrompt,
+        width: created.width,
+        height: created.height,
+        rgba: created.rgba,
+        dataUrl: created.dataUrl,
+        sourceLabel: 'Instant Pixel Forge',
+        forgedAsset: created,
+      });
+      setImageNotice({ tone: 'ok', text: `Generated ${created.width}x${created.height} sprite.` });
+      return;
+    }
+
+    setImageBusy(true);
+    setImageNotice(null);
+    try {
+      const sourcePng = mode === 'edit' || mode === 'remove_bg'
+        ? encodeRgbaToPngBytes(activeRaster.width, activeRaster.height, activeRaster.rgba)
+        : null;
+      const resp = await backendFetch('/api/images/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: cleanPrompt || activeRaster.prompt,
+          mode,
+          model: imageModel === 'local-fast-raster' ? 'gemini-3.1-flash-lite-image' : imageModel,
+          aspectRatio,
+          imageSize: geminiSize,
+          transparentBackground: transparentBg || mode === 'remove_bg',
+          seed,
+          ...(sourcePng ? { sourceImageBase64: uint8ToBase64(sourcePng), sourceMimeType: 'image/png' } : {}),
+        }),
+      });
+      const payload = (await resp.json()) as {
+        id?: string;
+        dataUrl?: string;
+        model?: string;
+        error?: string;
+        code?: string;
+      };
+      if (!resp.ok || !payload.dataUrl) {
+        throw new Error(payload.error || `Request failed (${resp.status}).`);
+      }
+
+      const b64 = payload.dataUrl.includes(',') ? payload.dataUrl.split(',')[1]! : payload.dataUrl;
+      const bytes = base64ToUint8(b64);
+      const decoded = await decodeImageBytesToRgba(bytes, { fileName: 'gemini_output.png', maxDimension: 512 });
+
+      setRasterAndResetDerived({
+        id: payload.id || `gem_${Date.now().toString(36)}`,
+        label: mode === 'edit' ? 'Gemini Edit' : mode === 'remove_bg' ? 'AI Cutout' : 'Gemini Image',
+        prompt: cleanPrompt,
+        width: decoded.width,
+        height: decoded.height,
+        rgba: decoded.rgba,
+        dataUrl: encodeRgbaToCrispDataUrl(decoded.width, decoded.height, decoded.rgba),
+        sourceLabel: payload.model || 'Gemini',
+      });
+      setImageNotice({ tone: 'ok', text: `${mode === 'edit' ? 'Edited' : 'Generated'} with ${payload.model}.` });
+    } catch (err) {
+      setImageNotice({
+        tone: 'err',
+        text: err instanceof Error ? err.message : 'Image request failed.',
+      });
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImageBusy(true);
+    setImageNotice(null);
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const decoded = await decodeImageBytesToRgba(buf, { fileName: file.name, maxDimension: 512 });
+      const dataUrl = encodeRgbaToCrispDataUrl(decoded.width, decoded.height, decoded.rgba);
+      setRasterAndResetDerived({
+        id: `upload_${Date.now().toString(36)}`,
+        label: file.name.replace(/\.[^.]+$/, ''),
+        prompt: imagePrompt,
+        width: decoded.width,
+        height: decoded.height,
+        rgba: decoded.rgba,
+        dataUrl,
+        sourceLabel: `${decoded.mime.replace('image/', '').toUpperCase()} · ${decoded.width}x${decoded.height}`,
+      });
+      setImageNotice({ tone: 'ok', text: `Decoded ${file.name} (${decoded.width}x${decoded.height}).` });
+    } catch (err) {
+      setImageNotice({
+        tone: 'err',
+        text: err instanceof Error ? err.message : 'Could not decode uploaded image.',
+      });
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  const handleRemoveBackground = () => {
+    const stripped = removeImageBackgroundRgba(activeRaster.width, activeRaster.height, activeRaster.rgba, {
+      tolerance: 42,
+      feather: 14,
+    });
+    const nextUrl = encodeRgbaToCrispDataUrl(stripped.width, stripped.height, stripped.rgba);
+    setRasterAndResetDerived({
+      ...activeRaster,
+      rgba: stripped.rgba,
+      dataUrl: nextUrl,
+      sourceLabel: `Cutout (${Math.round(stripped.foregroundRatio * 100)}% fg)`,
+      forgedAsset: activeRaster.forgedAsset
+        ? { ...activeRaster.forgedAsset, rgba: stripped.rgba, dataUrl: nextUrl }
+        : undefined,
+    });
+    setImageNotice({
+      tone: 'ok',
+      text: `Removed ${stripped.removedPixelCount} backdrop pixels (${stripped.backgroundColorHex}).`,
+    });
+  };
+
+  const handleSegmentObjects = () => {
+    const res = segmentImageObjects(activeRaster.width, activeRaster.height, activeRaster.rgba, {
+      maxSegments: 6,
+      autoStripBackground: true,
+    });
+    if (res.segments.length === 0) {
+      setImageNotice({ tone: 'info', text: 'No distinct foreground objects detected.' });
+      setSegments([]);
+      return;
+    }
+    const urls: Record<string, string> = {};
+    for (const seg of res.segments) {
+      urls[seg.id] = encodeRgbaToCrispDataUrl(seg.bbox.width, seg.bbox.height, seg.rgba);
+    }
+    setSegments(res.segments);
+    setSegmentPreviewUrls(urls);
+    setImageNotice({ tone: 'ok', text: `Extracted ${res.segments.length} object cutout${res.segments.length > 1 ? 's' : ''}.` });
+  };
+
+  const handlePickSegment = (seg: SegmentedObjectRegion) => {
+    const dataUrl = segmentPreviewUrls[seg.id] || encodeRgbaToCrispDataUrl(seg.bbox.width, seg.bbox.height, seg.rgba);
+    setActiveRaster({
+      id: `${activeRaster.id}_${seg.id}`,
+      label: seg.roleGuess.replace('_', ' '),
+      prompt: activeRaster.prompt,
+      width: seg.bbox.width,
+      height: seg.bbox.height,
+      rgba: seg.rgba,
+      dataUrl,
+      sourceLabel: `${seg.roleGuess} (${seg.bbox.width}x${seg.bbox.height})`,
+    });
+    setAutoSheet(null);
+    setImageNotice({ tone: 'ok', text: `Selected ${seg.roleGuess} cutout.` });
+  };
+
+  const handleAutoAnimate = () => {
+    const role = slotToRole(targetSlot);
+    const compilerRole: 'character' | 'npc' | 'sprite' =
+      role === 'character' ? 'character' : role === 'npc' ? 'npc' : 'sprite';
+    const sheet = generateAutoCharacterSpriteSheet({
+      sourceWidth: activeRaster.width,
+      sourceHeight: activeRaster.height,
+      sourceRgba: activeRaster.rgba,
+      fileName: `${activeRaster.id}_sheet.png`,
+      role: compilerRole,
+      framesPerState: 4,
+      frameSize: 64,
+    });
+    setAutoSheet(sheet);
+    setActiveAnimState('idle');
+    setImageNotice({
+      tone: 'ok',
+      text: `Built ${sheet.columns}x${sheet.rows} sprite sheet (${sheet.width}x${sheet.height} PNG).`,
+    });
+  };
+
+  const handlePixelOp = (op: ImageForgeEditOp) => {
+    const baseAsset: ForgedImageAsset = activeRaster.forgedAsset ?? {
+      id: activeRaster.id,
+      prompt: activeRaster.prompt,
+      width: activeRaster.width,
+      height: activeRaster.height,
+      styleId: activeStyleId,
+      seed,
+      salt,
+      rgba: activeRaster.rgba,
+      dataUrl: activeRaster.dataUrl,
+      mpak7Key: `studio/${activeRaster.id}.mpak7`,
+      provider: 'local-fast-raster-forge',
+      editsApplied: [],
+      paletteHex: ART_STYLES[activeStyleId].palette.slice(0, 6),
+    };
+    const edited = editForgedImage(baseAsset, op, { tintHex: '#22d3ee' });
+    setRasterAndResetDerived({
+      ...activeRaster,
+      rgba: edited.rgba,
+      dataUrl: edited.dataUrl,
+      sourceLabel: `Edited (${op.replace('_', ' ')})`,
+      forgedAsset: edited,
+    });
+    setImageNotice({ tone: 'ok', text: `Applied ${op.replace('_', ' ')}.` });
+  };
+
+  const handleApplyToEngine = async (useSpriteSheet = false) => {
+    const bytes = useSpriteSheet && autoSheet
+      ? autoSheet.pngBytes
+      : encodeRgbaToPngBytes(activeRaster.width, activeRaster.height, activeRaster.rgba);
+    const fileName = useSpriteSheet && autoSheet
+      ? `${activeRaster.id}_sheet.png`
+      : `${activeRaster.id}.png`;
+
+    const res = await liveAssetBridge.importBytesAndBind({
+      bytes,
+      fileName,
+      targetSlot,
+    });
+    if (!res.ok) {
+      setImageNotice({ tone: 'err', text: `Apply failed: ${res.error}` });
+      return;
+    }
+
+    const compiled = compileImageToMungilAsset(bytes, {
+      role: slotToRole(targetSlot),
+      fileName,
+      includeMovementStates: Boolean(useSpriteSheet && autoSheet),
+      ...(useSpriteSheet && autoSheet
+        ? { frameWidth: autoSheet.frameWidth, frameHeight: autoSheet.frameHeight }
+        : {}),
+    });
+    if (compiled.ok) {
+      const reg = registerCompiledImagePackage(compiled, { materializeImmediately: true });
+      if (reg.ok) {
+        await persistCompiledBundleToAssetRegistry(reg.bundle, { pathPrefix: 'studio/applied' });
+      }
+    }
+
+    onAssetApplied?.(targetSlot);
+    const slotLabel = LIVE_GAMEPLAY_SLOTS.find((s) => s.id === targetSlot)?.label ?? targetSlot;
+    setImageNotice({ tone: 'ok', text: `Saved to AssetRegistry and applied to ${slotLabel}.` });
+  };
+
+  const handleDownloadPng = (useSpriteSheet = false) => {
+    const bytes = useSpriteSheet && autoSheet
+      ? autoSheet.pngBytes
+      : encodeRgbaToPngBytes(activeRaster.width, activeRaster.height, activeRaster.rgba);
+    const name = useSpriteSheet && autoSheet
+      ? `${activeRaster.id}_anim_sheet.png`
+      : `${activeRaster.id}.png`;
+    triggerBlobDownload(name, new Uint8Array(bytes), 'image/png');
+  };
+
+  const handleGenerateVideo = async () => {
+    const text = videoText.trim();
+    if (!text) {
+      setVideoError('Enter a prompt, blog post, script, or product description.');
+      return;
+    }
+    setVideoBusy(true);
+    setVideoError(null);
+    try {
+      const frameBytes = attachImageFrame
+        ? encodeRgbaToPngBytes(activeRaster.width, activeRaster.height, activeRaster.rgba)
+        : null;
+      const resp = await backendFetch('/api/ai/video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: text,
+          contentKind: videoKind,
+          aspectRatio: videoAspect,
+          durationSec: videoDuration,
+          resolution: videoResolution,
+          ...(frameBytes ? { sourceImageBase64: uint8ToBase64(frameBytes), sourceMimeType: 'image/png' } : {}),
+        }),
+      });
+      const payload = (await resp.json()) as {
+        id?: string;
+        mimeType?: string;
+        dataUrl?: string | null;
+        videoUri?: string | null;
+        byteLength?: number;
+        aspectRatio?: '16:9' | '9:16';
+        duration?: string;
+        resolution?: '360p' | '720p';
+        contentKind?: VideoContentKind;
+        notes?: string;
+        error?: string;
+      };
+      if (!resp.ok) {
+        throw new Error(payload.error || `Video generation failed (${resp.status}).`);
+      }
+
+      let saved = false;
+      if (payload.dataUrl && isAssetRegistryAvailable()) {
+        const b64 = payload.dataUrl.includes(',') ? payload.dataUrl.split(',')[1]! : payload.dataUrl;
+        const vidBytes = base64ToUint8(b64);
+        const path = `studio/videos/${payload.id || Date.now().toString(36)}.mp4`;
+        await saveRegisteredAssets([
+          {
+            path,
+            category: 'Video',
+            mime: payload.mimeType || 'video/mp4',
+            size: vidBytes.byteLength,
+            bytes: vidBytes,
+          },
+        ]).then((r) => { saved = r.saved > 0; }).catch(() => undefined);
+      }
+
+      setGeneratedVideo({
+        id: payload.id || `vid_${Date.now().toString(36)}`,
+        mimeType: payload.mimeType || 'video/mp4',
+        dataUrl: payload.dataUrl ?? null,
+        videoUri: payload.videoUri ?? null,
+        byteLength: payload.byteLength ?? 0,
+        aspectRatio: payload.aspectRatio ?? videoAspect,
+        duration: payload.duration ?? `${videoDuration}s`,
+        resolution: payload.resolution ?? videoResolution,
+        contentKind: payload.contentKind ?? videoKind,
+        notes: payload.notes ?? '',
+        savedToRegistry: saved,
+      });
+    } catch (err) {
+      setVideoError(err instanceof Error ? err.message : 'Video generation failed.');
+    } finally {
+      setVideoBusy(false);
+    }
+  };
+
+  const handleLaunchConcept = () => {
+    const nextSalt = allocateVariationSalt();
+    setConceptSalt(nextSalt);
+    const bp = generateCompleteGameBlueprint(
+      conceptSeed,
+      conceptPrompt.trim() || 'Lantern Guardian',
+      undefined,
+      { DimensionMode: conceptDim, ArtStyle: conceptStyle },
+      nextSalt
+    );
+    onApplyBlueprint(bp);
+  };
+
+  const videoSrc = generatedVideo?.dataUrl || generatedVideo?.videoUri || '';
+
+  return (
+    <section className="h-full min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+          <div role="tablist" aria-label="Studio workspace" className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-[#101725]">
+            {(
+              [
+                { id: 'images', label: 'Images', icon: <ImageIcon className="h-4 w-4" /> },
+                { id: 'video', label: 'Video', icon: <Film className="h-4 w-4" /> },
+                { id: 'concept', label: 'Game Concept', icon: <Gamepad2 className="h-4 w-4" /> },
+              ] as const
+            ).map((tab) => {
+              const active = section === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSection(tab.id)}
+                  className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                    active
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {section === 'images'
+              ? 'Create, edit, segment, animate'
+              : section === 'video'
+                ? 'Prompt, blog, script to clip'
+                : 'Prompt to playable scene'}
+          </span>
+        </div>
+
+        {section === 'images' && (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="flex flex-wrap gap-1.5">
+                {IMAGE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 transition hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={imagePrompt}
+                  onChange={(e) => setImagePrompt(e.target.value)}
+                  aria-label="Image prompt"
+                  placeholder="Describe character, prop, edit instruction, or tile..."
+                  className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-800 dark:bg-[#090d16] dark:text-white dark:placeholder:text-slate-500"
+                />
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={imageBusy}
+                    onClick={() => void handleGenerateImage('create', false)}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                  >
+                    {imageBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
+                    <span>Generate</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={imageBusy}
+                    onClick={() => void handleGenerateImage('edit', false)}
+                    aria-label="AI Edit"
+                    title="Edit current image with Gemini"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 whitespace-nowrap cursor-pointer"
+                  >
+                    <Sparkles className="h-4 w-4 text-amber-500" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={imageBusy}
+                    onClick={() => void handleGenerateImage('create', true)}
+                    aria-label="Remix seed"
+                    title="Remix variation"
+                    className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </button>
+                  <input
+                    ref={uploadInputRef}
+                    type="file"
+                    accept="image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg"
+                    onChange={(e) => void handleUploadImage(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={imageBusy}
+                    onClick={() => uploadInputRef.current?.click()}
+                    aria-label="Upload PNG, WebP, or SVG"
+                    title="Upload PNG, WebP, or SVG"
+                    className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer"
+                  >
+                    <Upload className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  aria-label="Image model"
+                  value={imageModel}
+                  onChange={(e) => setImageModel(e.target.value as ImageModelChoice)}
+                  className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                >
+                  <option value="local-fast-raster">Instant Pixel Forge (Offline)</option>
+                  <option value="gemini-3.1-flash-lite-image">Gemini 3.1 Flash Lite Image</option>
+                  <option value="gemini-nano-banana-2.1">Gemini Nano Banana 2.1</option>
+                </select>
+
+                <select
+                  aria-label="Aspect ratio"
+                  value={aspectRatio}
+                  onChange={(e) => setAspectRatio(e.target.value as typeof aspectRatio)}
+                  className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                >
+                  <option value="1:1">1:1 Square</option>
+                  <option value="16:9">16:9 Wide</option>
+                  <option value="9:16">9:16 Portrait</option>
+                  <option value="4:3">4:3 Card</option>
+                  <option value="3:4">3:4 Tall</option>
+                </select>
+
+                {imageModel === 'local-fast-raster' ? (
+                  <select
+                    aria-label="Sprite size"
+                    value={localSize}
+                    onChange={(e) => setLocalSize(Number(e.target.value) === 128 ? 128 : 64)}
+                    className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                  >
+                    <option value={64}>64px Sprite</option>
+                    <option value={128}>128px Sprite</option>
+                  </select>
+                ) : (
+                  <select
+                    aria-label="Output resolution"
+                    value={geminiSize}
+                    onChange={(e) => setGeminiSize(e.target.value as typeof geminiSize)}
+                    className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                  >
+                    <option value="512">512px</option>
+                    <option value="1K">1K</option>
+                    <option value="2K">2K</option>
+                  </select>
+                )}
+
+                <label className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={transparentBg}
+                    onChange={(e) => setTransparentBg(e.target.checked)}
+                    className="h-4 w-4 accent-amber-500"
+                  />
+                  <span>Transparent</span>
+                </label>
+              </div>
+
+              <div className="relative flex min-h-[260px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)] bg-[length:20px_20px] p-4 dark:border-slate-800">
+                <img
+                  src={activeRaster.dataUrl}
+                  alt={activeRaster.label}
+                  className={`pixel-crisp object-contain ${
+                    activeRaster.width <= 128 && activeRaster.height <= 128
+                      ? 'h-48 w-48 sm:h-52 sm:w-52'
+                      : 'max-h-64 max-w-full'
+                  }`}
+                />
+                <div className="absolute bottom-2.5 left-3 rounded-lg bg-slate-950/75 px-2.5 py-1 text-[11px] font-mono text-slate-200 tabular-nums">
+                  {activeRaster.width}x{activeRaster.height} · {activeRaster.sourceLabel}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleRemoveBackground}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 hover:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                >
+                  <Eraser className="h-3.5 w-3.5" />
+                  <span>Remove BG</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSegmentObjects}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 hover:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                >
+                  <Scissors className="h-3.5 w-3.5" />
+                  <span>Segment</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAutoAnimate}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
+                >
+                  <Clapperboard className="h-3.5 w-3.5" />
+                  <span>Auto-Animate</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePixelOp('outline_boost')}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Outline</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePixelOp('palette_swap')}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Palette className="h-3.5 w-3.5" />
+                  <span>Recolor</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePixelOp('flip_x')}
+                  aria-label="Flip horizontal"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <FlipHorizontal2 className="h-3.5 w-3.5" />
+                  <span>Flip</span>
+                </button>
+                {imageModel !== 'local-fast-raster' && (
+                  <button
+                    type="button"
+                    disabled={imageBusy}
+                    onClick={() => void handleGenerateImage('remove_bg', false)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-700 dark:text-cyan-300 cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>AI Cutout</span>
+                  </button>
+                )}
+              </div>
+
+              {imageNotice && (
+                <div
+                  role={imageNotice.tone === 'err' ? 'alert' : 'status'}
+                  className={`rounded-xl border px-3 py-2 text-xs ${
+                    imageNotice.tone === 'err'
+                      ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-200'
+                      : imageNotice.tone === 'ok'
+                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
+                        : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  {imageNotice.text}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Engine Binding</h2>
+                <span className="text-xs text-slate-500 tabular-nums">Registry + Slots</span>
+              </div>
+
+              <label className="block text-xs text-slate-600 dark:text-slate-400">
+                <span className="mb-1 block font-medium">Target slot</span>
+                <select
+                  value={targetSlot}
+                  onChange={(e) => setTargetSlot(e.target.value as LiveGameplaySlotId)}
+                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                >
+                  {SLOT_CHOICES.map((slot) => (
+                    <option key={slot.id} value={slot.id}>
+                      {slot.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleApplyToEngine(false)}
+                  className="min-h-11 flex-1 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white transition hover:bg-emerald-500 cursor-pointer"
+                >
+                  Save &amp; Apply
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadPng(false)}
+                  aria-label="Download PNG"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>PNG</span>
+                </button>
+              </div>
+
+              {segments.length > 0 && (
+                <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+                  <div className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Segmented Parts ({segments.length})
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {segments.map((seg) => (
+                      <button
+                        key={seg.id}
+                        type="button"
+                        onClick={() => handlePickSegment(seg)}
+                        className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-2 text-center hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] cursor-pointer"
+                      >
+                        <img
+                          src={segmentPreviewUrls[seg.id]}
+                          alt={seg.roleGuess}
+                          className="pixel-crisp h-12 w-12 object-contain"
+                        />
+                        <span className="max-w-full truncate text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                          {seg.roleGuess.replace('_', ' ')}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {autoSheet ? (
+                <div className="space-y-2.5 border-t border-slate-200 pt-3 dark:border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Animated Sheet ({autoSheet.clips.length} states)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPng(true)}
+                      className="text-xs font-semibold text-amber-600 hover:underline dark:text-amber-400 cursor-pointer"
+                    >
+                      Download Sheet
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)] bg-[length:16px_16px] p-4 dark:border-slate-800">
+                    <canvas ref={animCanvasRef} className="pixel-crisp h-24 w-24" aria-label="Animated character preview" />
+                  </div>
+
+                  <div className="flex flex-wrap gap-1">
+                    {autoSheet.clips.map((clip) => (
+                      <button
+                        key={clip.state}
+                        type="button"
+                        onClick={() => setActiveAnimState(clip.state)}
+                        className={`min-h-8 rounded-md px-2 text-[11px] font-semibold transition cursor-pointer ${
+                          activeAnimState === clip.state
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#090d16] dark:text-slate-300'
+                        }`}
+                      >
+                        {ANIM_STATE_LABELS[clip.state] ?? clip.state}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleApplyToEngine(true)}
+                    className="min-h-10 w-full rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                  >
+                    Apply Sprite Sheet to Engine
+                  </button>
+                </div>
+              ) : (
+                <div className="border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  Use <strong className="text-slate-700 dark:text-slate-200">Auto-Animate</strong> to generate idle, walk, run, jump, dodge, and attack frames from the active image.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {section === 'video' && (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Source text type">
+                {VIDEO_KINDS.map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    onClick={() => {
+                      setVideoKind(k.id);
+                      if (!videoText.trim() || VIDEO_KINDS.some((v) => v.sample === videoText)) {
+                        setVideoText(k.sample);
+                      }
+                    }}
+                    className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition cursor-pointer ${
+                      videoKind === k.id
+                        ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                        : 'border border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300'
+                    }`}
+                  >
+                    {k.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={5}
+                value={videoText}
+                onChange={(e) => setVideoText(e.target.value)}
+                aria-label="Video prompt or script"
+                placeholder={VIDEO_KINDS.find((k) => k.id === videoKind)?.placeholder}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 dark:border-slate-800 dark:bg-[#090d16] dark:text-white dark:placeholder:text-slate-500"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Video aspect ratio"
+                    value={videoAspect}
+                    onChange={(e) => setVideoAspect(e.target.value === '9:16' ? '9:16' : '16:9')}
+                    className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                  >
+                    <option value="16:9">16:9 Landscape</option>
+                    <option value="9:16">9:16 Vertical</option>
+                  </select>
+
+                  <select
+                    aria-label="Video duration"
+                    value={videoDuration}
+                    onChange={(e) => setVideoDuration(Number(e.target.value) as 5 | 8 | 12)}
+                    className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                  >
+                    <option value={5}>5 sec</option>
+                    <option value={8}>8 sec</option>
+                    <option value={12}>12 sec</option>
+                  </select>
+
+                  <select
+                    aria-label="Video resolution"
+                    value={videoResolution}
+                    onChange={(e) => setVideoResolution(e.target.value === '360p' ? '360p' : '720p')}
+                    className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                  >
+                    <option value="720p">720p HD</option>
+                    <option value="360p">360p Fast</option>
+                  </select>
+
+                  <label className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={attachImageFrame}
+                      onChange={(e) => setAttachImageFrame(e.target.checked)}
+                      className="h-4 w-4 accent-amber-500"
+                    />
+                    <span>Keyframe</span>
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={videoBusy}
+                  onClick={() => void handleGenerateVideo()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                >
+                  {videoBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
+                  <span>{videoBusy ? 'Rendering Clip…' : 'Generate Video'}</span>
+                </button>
+              </div>
+
+              {videoError && (
+                <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                  {videoError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              {videoSrc ? (
+                <>
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-black dark:border-slate-800">
+                    <video
+                      src={videoSrc}
+                      controls
+                      loop
+                      playsInline
+                      className="max-h-72 w-full object-contain"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span>
+                      {generatedVideo?.aspectRatio} · {generatedVideo?.duration} · {generatedVideo?.resolution}
+                      {generatedVideo?.savedToRegistry ? ' · Saved' : ''}
+                    </span>
+                    {generatedVideo?.dataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const b64 = generatedVideo.dataUrl!.split(',')[1]!;
+                          triggerBlobDownload(`${generatedVideo.id}.mp4`, new Uint8Array(base64ToUint8(b64)), generatedVideo.mimeType);
+                        }}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>MP4</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="flex min-h-60 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-800 dark:bg-[#090d16]">
+                  <Film className="h-8 w-8 text-slate-400 dark:text-slate-600" />
+                  <p className="mt-2.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Generated video clips appear here and save to your Asset Registry.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {section === 'concept' && (
+          <div className="mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#101725]">
+            <div className="flex flex-col gap-3">
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                <span className="mb-1.5 block">Game world &amp; hero concept</span>
+                <input
+                  type="text"
+                  value={conceptPrompt}
+                  onChange={(e) => setConceptPrompt(e.target.value)}
+                  placeholder="Describe the hero, setting, and action..."
+                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label className="block text-xs text-slate-600 dark:text-slate-400">
+                  <span className="mb-1 block font-medium">Art style</span>
+                  <select
+                    value={conceptStyle}
+                    onChange={(e) => setConceptStyle(e.target.value as ArtStyle)}
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                  >
+                    {ART_STYLE_LIST.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block text-xs text-slate-600 dark:text-slate-400">
+                  <span className="mb-1 block font-medium">Dimension</span>
+                  <select
+                    value={conceptDim}
+                    onChange={(e) => setConceptDim(e.target.value as '2D' | '2.5D' | '3D')}
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                  >
+                    <option value="2.5D">2.5D Parallax</option>
+                    <option value="2D">2D Action</option>
+                    <option value="3D">3D Sanctum</option>
+                  </select>
+                </label>
+
+                <label className="block text-xs text-slate-600 dark:text-slate-400">
+                  <span className="mb-1 block font-medium">Seed</span>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      value={conceptSeed}
+                      onChange={(e) => setConceptSeed(Number(e.target.value) || 2026)}
+                      className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-xs text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setConceptSeed((s) => (s * 37 + conceptSalt + 13) % 99991)}
+                      aria-label="Randomize seed"
+                      className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </button>
+                  </div>
+                </label>
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={handleLaunchConcept}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 cursor-pointer"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>Build &amp; Play</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
+
+export default UnifiedMediaStudio;

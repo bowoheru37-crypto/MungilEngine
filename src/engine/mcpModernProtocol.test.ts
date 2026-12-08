@@ -145,7 +145,7 @@ test('modern MCP legacy ping and initialize remain unsupported on modern request
 });
 
 
-test('modern MCP exposes only the bounded static capability resource', () => {
+test('modern MCP exposes bounded read-only engine, canonical-contract, and language-spec resources', () => {
   const list = handleModernMcpHttpRequest(request('resources/list'), headers('resources/list'));
   assert.equal(list.status, 200, JSON.stringify(list.body));
   const listed = list.body?.result as Record<string, unknown>;
@@ -153,8 +153,10 @@ test('modern MCP exposes only the bounded static capability resource', () => {
   assert.equal(listed.ttlMs, 300000);
   assert.equal(listed.cacheScope, 'public');
   const resources = listed.resources as Array<Record<string, unknown>>;
-  assert.equal(resources.length, 1);
+  assert.equal(resources.length, 3);
   assert.equal(resources[0]?.uri, 'mungil://engine/capabilities');
+  assert.equal(resources[1]?.uri, 'mungil://engine/canonical-contracts');
+  assert.equal(resources[2]?.uri, 'mungil://engine/mungil-lang-spec');
 
   const readMessage = request('resources/read', { uri: 'mungil://engine/capabilities' });
   const read = handleModernMcpHttpRequest(readMessage, headers('resources/read', 'mungil://engine/capabilities'));
@@ -168,6 +170,29 @@ test('modern MCP exposes only the bounded static capability resource', () => {
   assert.equal(capabilityText.protocolVersion, '2026-07-28');
   assert.ok(Array.isArray(capabilityText.tools));
 
+  const readContracts = handleModernMcpHttpRequest(
+    request('resources/read', { uri: 'mungil://engine/canonical-contracts' }),
+    headers('resources/read', 'mungil://engine/canonical-contracts'),
+  );
+  assert.equal(readContracts.status, 200);
+  const contractPayload = JSON.parse(
+    String(((readContracts.body?.result as { contents: Array<{ text: string }> }).contents[0])?.text),
+  ) as { contractVersion: string; mobileBudgets: { fixedStepHz: number } };
+  assert.equal(contractPayload.contractVersion, '7.1.0');
+  assert.equal(contractPayload.mobileBudgets.fixedStepHz, 30);
+
+  const readLang = handleModernMcpHttpRequest(
+    request('resources/read', { uri: 'mungil://engine/mungil-lang-spec' }),
+    headers('resources/read', 'mungil://engine/mungil-lang-spec'),
+  );
+  assert.equal(readLang.status, 200);
+  const langPayload = JSON.parse(
+    String(((readLang.body?.result as { contents: Array<{ text: string }> }).contents[0])?.text),
+  ) as { keywords: string[]; intrinsics: string[] };
+  assert.ok(langPayload.keywords.includes('enum'));
+  assert.ok(langPayload.keywords.includes('for'));
+  assert.ok(langPayload.intrinsics.includes('sign'));
+
   const missing = handleModernMcpHttpRequest(
     request('resources/read', { uri: 'file:///etc/passwd' }),
     headers('resources/read', 'file:///etc/passwd'),
@@ -175,7 +200,7 @@ test('modern MCP exposes only the bounded static capability resource', () => {
   assert.equal((missing.body?.error as { code: number }).code, -32602);
 });
 
-test('modern MCP exposes validated game production prompt templates', () => {
+test('modern MCP exposes validated game production and mungil_script_authoring prompt templates', () => {
   const list = handleModernMcpHttpRequest(request('prompts/list'), headers('prompts/list'));
   assert.equal(list.status, 200, JSON.stringify(list.body));
   const listResult = list.body?.result as Record<string, unknown>;
@@ -183,7 +208,9 @@ test('modern MCP exposes validated game production prompt templates', () => {
   assert.equal(listResult.ttlMs, 300000);
   assert.equal(listResult.cacheScope, 'public');
   const prompts = listResult.prompts as Array<Record<string, unknown>>;
+  assert.equal(prompts.length, 2);
   assert.equal(prompts[0]?.name, 'game_production_brief');
+  assert.equal(prompts[1]?.name, 'mungil_script_authoring');
 
   const getMessage = request('prompts/get', {
     name: 'game_production_brief',
@@ -197,6 +224,17 @@ test('modern MCP exposes validated game production prompt templates', () => {
   assert.equal(messages[0]?.role, 'user');
   assert.match(messages[0]?.content.text ?? '', /Target platform: android/);
 
+  const scriptPrompt = handleModernMcpHttpRequest(
+    request('prompts/get', {
+      name: 'mungil_script_authoring',
+      arguments: { goal: 'Patrol waypoints 1..4 in Q8.8', profile: '3d' },
+    }),
+    headers('prompts/get', 'mungil_script_authoring'),
+  );
+  assert.equal(scriptPrompt.status, 200);
+  const scriptMessages = (scriptPrompt.body?.result as { messages: Array<{ content: { text: string } }> }).messages;
+  assert.match(scriptMessages[0]?.content.text ?? '', /spawn3d/);
+
   const oversized = handleModernMcpHttpRequest(
     request('prompts/get', { name: 'game_production_brief', arguments: { brief: 'x'.repeat(3001) } }),
     headers('prompts/get', 'game_production_brief'),
@@ -208,4 +246,15 @@ test('modern MCP exposes validated game production prompt templates', () => {
     headers('prompts/get', 'game_production_brief'),
   );
   assert.equal((unknownArgument.body?.error as { code: number }).code, -32602);
+
+  // Reject excessive nesting depth or accessor properties on modern requests
+  let deep: Record<string, unknown> = { leaf: 1 };
+  for (let i = 0; i < 16; i += 1) deep = { child: deep };
+  const deepRes = handleModernMcpHttpRequest(
+    request('server/discover', { extra: deep }),
+    headers('server/discover'),
+  );
+  assert.equal(deepRes.status, 400);
+  assert.equal((deepRes.body?.error as { code: number }).code, -32600);
 });
+

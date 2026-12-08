@@ -398,6 +398,12 @@ export function lowerTypedIrToWat(
                   `${stmtPad}(local.set $r${ins.dst!} (select (i32.sub (i32.const 0) (local.get $tmp0)) (local.get $tmp0) (i32.lt_s (local.get $tmp0) (i32.const 0))))`
                 );
                 break;
+              case 'sign':
+                lines.push(`${stmtPad}(local.set $tmp0 ${a0})`);
+                lines.push(
+                  `${stmtPad}(local.set $r${ins.dst!} (i32.sub (i32.gt_s (local.get $tmp0) (i32.const 0)) (i32.lt_s (local.get $tmp0) (i32.const 0))))`
+                );
+                break;
               case 'mulq':
                 lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.shr_s (i32.mul ${a0} ${a1}) (i32.const 8)))`);
                 break;

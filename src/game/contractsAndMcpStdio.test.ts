@@ -9,11 +9,13 @@ import {
   CANONICAL_FIXED_STEP_HZ,
   CANONICAL_MAX_SUBSTEPS,
   CANONICAL_MOBILE_BUDGETS,
+  CANONICAL_SIMULATION_PHASES,
   C99_SAVE_RECORD_BYTES,
   C99_SAVE_TOTAL_BYTES,
   decodePortableC99WorldSave,
   encodePortableC99WorldSave,
   verifyCanonicalContractInvariants,
+  verifyCrossSubsystemConformance,
 } from '../engine/canonicalContracts';
 import { MAX_OBJ_TEXT_CHARS, parseObjMesh } from '../engine/gltfPreflight';
 import {
@@ -118,7 +120,8 @@ test('canonical contracts satisfy Itel A70 budgets and round-trip C99 MNG1 v2 sn
   assert.equal(invariants.ok, true);
   assert.equal(invariants.budgets.maxDrawCalls, 35);
   assert.equal(invariants.budgets.maxTrianglesPerFrame, 44_000);
-  assert.equal(invariants.budgets.mcpToolCount, 8);
+  assert.equal(invariants.budgets.mcpToolCount, MCP_TOOL_CATALOG.length);
+  assert.ok(invariants.budgets.mcpToolCount >= 10);
 
   const encoded = encodePortableC99WorldSave({
     tick: 42,
@@ -317,3 +320,86 @@ test('optimized audio, MIDI Note-IR phasor synth, and pixel sprite occupancy out
   }
   assert.ok(nonZeroSamples > 500);
 });
+
+test('verifyCrossSubsystemConformance validates aligned simulation, scene, audio, and Mungil VM budgets and catches cycles/overflows', () => {
+  const pass = verifyCrossSubsystemConformance({
+    simulation: {
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      tick: 120,
+      fixedStepHz: CANONICAL_FIXED_STEP_HZ,
+      maxSubsteps: CANONICAL_MAX_SUBSTEPS,
+      phaseOrder: CANONICAL_SIMULATION_PHASES,
+      activeEntities: 32,
+      rollbackWindowTicks: 8,
+    },
+    audio: {
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      bgmVoices: 1,
+      sfxVoices: 6,
+      voiceOverVoices: 1,
+      maxConcurrentVoices: 16,
+      sampleRateHz: 44100,
+      decodedBufferBytes: 2 * 1024 * 1024,
+    },
+    scene: {
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      sceneId: 'forest_arena',
+      sceneType: '3d',
+      nodes: [
+        { id: 'root', kind: 'terrain', x: 0, y: 0, z: 0, scale: 1, drawCallsEst: 8, triangleCount: 12_000 },
+        { id: 'hero', kind: 'player', x: 1, y: 0, z: 2, scale: 1, parentId: 'root', drawCallsEst: 6, triangleCount: 4_500 },
+      ],
+    },
+    mungilProgram: {
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      moduleName: 'game.hero_loop',
+      irVersion: 'mungil-ir-v1',
+      capabilitiesUsed: ['emit', 'mem'],
+      instructionCount: 18,
+      tempCount: 6,
+      mbin2Words: 14,
+      ramWordsUsed: 2,
+      maxGasSteps: 512,
+    },
+  });
+  assert.equal(pass.ok, true, JSON.stringify(pass.violations));
+  assert.deepEqual(pass.checkedSubsystems, ['invariants', 'simulation', 'audio', 'scene', 'mungilProgram']);
+
+  // Cyclic parent chain + phase reorder + excessive draw calls + RAM overflow
+  const fail = verifyCrossSubsystemConformance({
+    simulation: {
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      tick: 1,
+      fixedStepHz: CANONICAL_FIXED_STEP_HZ,
+      maxSubsteps: CANONICAL_MAX_SUBSTEPS,
+      phaseOrder: ['render', 'input', 'ai', 'physics', 'scripts', 'events'],
+      activeEntities: 10,
+      rollbackWindowTicks: 4,
+    },
+    scene: {
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      sceneId: 'cyclic_scene',
+      sceneType: '3d',
+      nodes: [
+        { id: 'a', kind: 'prop', x: 0, y: 0, z: 0, scale: 1, parentId: 'b', drawCallsEst: 10, triangleCount: 100 },
+        { id: 'b', kind: 'prop', x: 0, y: 0, z: 0, scale: 1, parentId: 'a', drawCallsEst: 10, triangleCount: 100 },
+      ],
+    },
+    mungilProgram: {
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      moduleName: 'bad_ram',
+      irVersion: 'mungil-ir-v1',
+      capabilitiesUsed: [],
+      instructionCount: 4,
+      tempCount: 1,
+      mbin2Words: 4,
+      ramWordsUsed: 128,
+      maxGasSteps: 256,
+    },
+  });
+  assert.equal(fail.ok, false);
+  assert.ok(fail.violations.includes('simulation:SIMULATION_PHASE_ORDER_MISMATCH'));
+  assert.ok(fail.violations.includes('scene:CYCLIC_SCENE_GRAPH_PARENT'));
+  assert.ok(fail.violations.includes('mungilProgram:MBIN2_RAM_EXCEEDS_SANDBOX_WORDS'));
+});
+

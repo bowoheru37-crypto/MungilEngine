@@ -14,6 +14,7 @@ export interface Mpak7BinaryEntry {
   width: number;
   height: number;
   bytes: Uint8Array;
+  byteLength: number;
   declaredSizeBytes: number;
   checksum: string;
   lastAccessTick: number;
@@ -190,6 +191,7 @@ export class Mpak7BinaryAssetCache {
       width: normalizedWidth,
       height: normalizedHeight,
       bytes: packet,
+      byteLength: payload.byteLength,
       declaredSizeBytes: sizeBytes,
       checksum: computeChecksum(`${key}:${sizeBytes}:${packet[6]}`),
       lastAccessTick: this.accessTick,

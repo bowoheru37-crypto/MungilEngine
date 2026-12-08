@@ -174,7 +174,7 @@ export function registerCompiledImagePackage(
     height: pkg.targetDimensions.height,
     declaredSizeBytes: pkg.sourceAsset.bytes,
     pinned: options.pinned ?? false,
-    syncLoad: () => pkg.sourceAsset.bytes,
+    syncLoad: () => pkg.sourceBytes,
   });
   manager.retainAsset(assetKey);
 
@@ -380,3 +380,85 @@ export function resolveCompiledBundleFrame(
     sliceIndex: safeSlice,
   };
 }
+
+export interface PersistedAssetRegistrySummary {
+  savedToRegistry: boolean;
+  path: string;
+  byteLength: number;
+  checksum: string;
+}
+
+/**
+ * Persists a registered compiled image bundle (e.g. PNG/SVG/sprite sheet)
+ * into IndexedDB `AssetRegistry` with deterministic path normalization.
+ */
+export async function persistCompiledBundleToAssetRegistry(
+  bundle: RegisteredImageAssetBundle,
+  options: {
+    pathPrefix?: string;
+    saveFn?: (records: Array<{
+      path: string;
+      category: 'Image';
+      mime: string;
+      size: number;
+      bytes: Uint8Array;
+    }>) => Promise<{ saved: number; totalBytes: number }>;
+  } = {}
+): Promise<PersistedAssetRegistrySummary> {
+  const safePrefix = (options.pathPrefix ?? 'studio/compiled').replace(/^\/+|\/+$/g, '');
+  const ext =
+    bundle.pkg.sourceFormat === 'png'
+      ? 'png'
+      : bundle.pkg.sourceFormat === 'webp'
+        ? 'webp'
+        : 'svg';
+  const safeId = bundle.assetId.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 80);
+  const path = `${safePrefix}/${bundle.pkg.role}_${safeId}.${ext}`;
+  const raw = bundle.pkg.sourceBytes;
+
+  if (options.saveFn) {
+    const res = await options.saveFn([
+      {
+        path,
+        category: 'Image',
+        mime: bundle.contract.mime,
+        size: raw.byteLength,
+        bytes: raw,
+      },
+    ]);
+    return {
+      savedToRegistry: res.saved > 0,
+      path,
+      byteLength: raw.byteLength,
+      checksum: bundle.pkg.packageChecksum,
+    };
+  }
+
+  const { isAssetRegistryAvailable, saveRegisteredAssets } = await import('./runtime/assetRegistry.ts');
+  if (!isAssetRegistryAvailable()) {
+    return {
+      savedToRegistry: false,
+      path,
+      byteLength: raw.byteLength,
+      checksum: bundle.pkg.packageChecksum,
+    };
+  }
+
+  const res = await saveRegisteredAssets([
+    {
+      path,
+      category: 'Image',
+      mime: bundle.contract.mime,
+      size: raw.byteLength,
+      bytes: raw,
+    },
+  ]);
+
+  return {
+    savedToRegistry: res.saved > 0,
+    path,
+    byteLength: raw.byteLength,
+    checksum: bundle.pkg.packageChecksum,
+  };
+}
+

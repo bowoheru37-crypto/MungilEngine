@@ -1,7 +1,5 @@
-const CACHE_NAME = 'mungil-engine-shell-v7';
+const CACHE_NAME = 'mungil-engine-shell-v8';
 const SHELL_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.webmanifest',
   '/apple-touch-icon.png',
   '/icons/mungil-192.png',
@@ -29,6 +27,8 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-first for HTML, JS, CSS, and same-origin requests so updated builds always appear immediately.
+// Falls back to cache only when offline.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -38,21 +38,24 @@ self.addEventListener('fetch', (event) => {
   } catch {
     return;
   }
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/')) {
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/v1/')
+  ) {
     return;
   }
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req)
-        .then((res) => {
-          if (res.ok && res.type === 'basic') {
-            const copy = res.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('/index.html'));
-    })
+    fetch(req)
+      .then((res) => {
+        if (res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          void caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req).then((cached) => cached || caches.match('/index.html'))
+      )
   );
 });

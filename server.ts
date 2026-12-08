@@ -156,11 +156,12 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   return { descriptivePrompt, variantSignature: diversification.variantSignature, creativeAngle: diversification.creativeAngle, context, variationSalt: effectiveSalt };
 }
 
-function getGeminiClient(): GoogleGenAI | null {
+function getGeminiClient(apiVersion?: 'v1' | 'v1beta'): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
+    ...(apiVersion ? { apiVersion } : {}),
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
@@ -212,6 +213,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const providerRegistryRateStore = createRateLimitStore('provider-registry', 60);
   const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
   const imageRateStore = createRateLimitStore('images', 120);
+  const geminiImageRateStore = createRateLimitStore('gemini-images', 30);
+  const videoRateStore = createRateLimitStore('ai-video', 12);
   const mcpRateStore = createRateLimitStore('mcp', 120);
   const staticAssetRateStore = createRateLimitStore('static-assets', 1_200);
   const staticAssetRateLimit = rateLimit({
@@ -390,6 +393,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.use('/api/ai/lm-studio', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: lmStudioRateStore, message: { error: 'LM Studio rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '64kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
   app.use('/api/meta/mcp', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: metaMcpRateStore, message: { error: 'Meta MCP rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
+  app.use('/api/images/gemini', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: geminiImageRateStore, message: { error: 'Gemini image rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/video', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoRateStore, message: { error: 'Video generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
@@ -1568,6 +1573,345 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     });
   });
 
+  app.post('/api/images/gemini', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const body = req.body;
+    const rawPrompt = boundedString(body.prompt, '', 4_000);
+    if (!rawPrompt.trim()) {
+      res.status(400).json({ error: 'A non-empty prompt is required.', code: 'IMAGE_PROMPT_REQUIRED' });
+      return;
+    }
+    const mode = body.mode === 'edit' || body.mode === 'remove_bg' ? body.mode : 'create';
+    const model = body.model === 'gemini-nano-banana-2.1'
+      ? 'gemini-nano-banana-2.1'
+      : 'gemini-3.1-flash-lite-image';
+    const allowedAspects = ['1:1', '16:9', '9:16', '4:3', '3:4'] as const;
+    const aspectRatio = allowedAspects.includes(body.aspectRatio as (typeof allowedAspects)[number])
+      ? (body.aspectRatio as (typeof allowedAspects)[number])
+      : '1:1';
+    const allowedSizes = ['512', '1K', '2K'] as const;
+    const imageSize = allowedSizes.includes(body.imageSize as (typeof allowedSizes)[number])
+      ? (body.imageSize as (typeof allowedSizes)[number])
+      : '512';
+    const transparentBackground = body.transparentBackground === true || mode === 'remove_bg';
+
+    const sourceImageBase64 = typeof body.sourceImageBase64 === 'string' ? body.sourceImageBase64.trim() : '';
+    const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
+      ? body.sourceMimeType
+      : 'image/png';
+    if (sourceImageBase64) {
+      if (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64)) {
+        res.status(400).json({ error: 'Source image payload must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
+        return;
+      }
+    } else if (mode !== 'create') {
+      res.status(400).json({ error: 'Edit/remove_bg mode requires a source image.', code: 'SOURCE_IMAGE_REQUIRED' });
+      return;
+    }
+
+    const ai = getGeminiClient('v1beta');
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured on the server. Configure GEMINI_API_KEY or select local-fast-raster.',
+        code: 'GEMINI_API_KEY_NOT_CONFIGURED',
+      });
+      return;
+    }
+
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({
+        error: 'Hourly server AI budget exceeded. Retry later or use local-fast-raster.',
+        code: 'IMAGE_UPSTREAM_BUDGET_EXCEEDED',
+      });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '3');
+      res.status(503).json({ error: 'Gemini image queue is busy.', code: 'IMAGE_QUEUE_BUSY' });
+      return;
+    }
+
+    try {
+      const seed = normalizeFiniteSeed(body.seed, 2026);
+      const salt = allocateVariationSalt();
+      const rawPromptWithBg = transparentBackground && mode !== 'remove_bg'
+        ? `${rawPrompt}. Isolate subject on a clean transparent background without backdrop clutter.`
+        : rawPrompt;
+
+      const instructionPrompt =
+        mode === 'remove_bg'
+          ? `Isolate the main game character or object cleanly on a crisp transparent background. Remove all backdrop clutter. Subject notes: ${rawPrompt}`
+          : mode === 'edit'
+            ? `Edit this image cleanly as requested, preserving identity and game silhouette sharpness: ${rawPromptWithBg}`
+            : rawPromptWithBg;
+
+      const inputPayload = sourceImageBase64
+        ? [
+            { type: 'image' as const, mime_type: sourceMimeType, data: sourceImageBase64 },
+            { type: 'text' as const, text: instructionPrompt },
+          ]
+        : instructionPrompt;
+
+      const interaction = await withTimeout(
+        ai.interactions.create({
+          model,
+          input: inputPayload,
+          store: false,
+          response_modalities: ['image', 'text'],
+          ...(mode === 'create'
+            ? {
+                generation_config: {
+                  image_config: {
+                    aspect_ratio: aspectRatio,
+                    image_size: imageSize,
+                  },
+                },
+              }
+            : {}),
+        }),
+        60_000,
+        'gemini-image'
+      );
+
+      let imgData = interaction.output_image?.data;
+      let imgMime = interaction.output_image?.mime_type || 'image/png';
+      if (!imgData && Array.isArray(interaction.steps)) {
+        for (let idx = interaction.steps.length - 1; idx >= 0; idx -= 1) {
+          const step = interaction.steps[idx] as { type?: string; content?: Array<{ type?: string; data?: string; mime_type?: string }> };
+          if (step.type === 'model_output' && Array.isArray(step.content)) {
+            const block = step.content.find((c) => c.type === 'image' && Boolean(c.data));
+            if (block?.data) {
+              imgData = block.data;
+              imgMime = block.mime_type || 'image/png';
+              break;
+            }
+          }
+        }
+      }
+
+      if (!imgData) {
+        res.status(502).json({
+          error: 'Gemini returned no image output bytes.',
+          code: 'GEMINI_EMPTY_IMAGE_OUTPUT',
+        });
+        return;
+      }
+
+      const dataUrl = `data:${imgMime};base64,${imgData}`;
+      const dim = imageSize === '2K' ? 2048 : imageSize === '1K' ? 1024 : 512;
+      let mpak7Key: string | null = null;
+      try {
+        mpak7Key = cacheExternalGeneratedImage({
+          dataUrl,
+          prompt: rawPrompt,
+          provider: 'gemini-interactions',
+          model,
+          seed,
+          variationSalt: salt,
+          width: dim,
+          height: dim,
+        });
+      } catch {
+        mpak7Key = null;
+      }
+
+      res.status(201).json({
+        id: `gem_img_${seed.toString(36)}_${salt.toString(36)}`,
+        mode,
+        prompt: rawPrompt,
+        model,
+        provider: 'gemini-interactions',
+        aspectRatio,
+        imageSize,
+        width: dim,
+        height: dim,
+        mimeType: imgMime,
+        dataUrl,
+        mpak7Key,
+        notes: interaction.output_text ?? '',
+      });
+    } catch (error) {
+      const rawMsg = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      const cleaned = sanitizeSafeErrorMessage(
+        rawMsg.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'),
+        'Gemini image request failed. Check your GEMINI_API_KEY tier/quota or use Instant Pixel Forge offline.',
+        240,
+      );
+      const isQuotaOrPaidTier = /PERMISSION_DENIED|RESOURCE_EXHAUSTED|billing|paid|quota|403|429/i.test(cleaned);
+      res.status(isQuotaOrPaidTier ? 403 : 502).json({
+        error: isQuotaOrPaidTier
+          ? 'Gemini image models require a billing-enabled GEMINI_API_KEY in Settings > Secrets (or switch to Instant Pixel Forge offline).'
+          : cleaned,
+        code: 'GEMINI_IMAGE_FAILED',
+      });
+    } finally {
+      release();
+    }
+  });
+
+  app.post('/api/ai/video', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const body = req.body;
+    const rawPrompt = boundedString(body.prompt ?? body.sourceText, '', 12_000);
+    if (!rawPrompt.trim()) {
+      res.status(400).json({ error: 'Provide a prompt, script, blog post, or product description for video generation.', code: 'VIDEO_PROMPT_REQUIRED' });
+      return;
+    }
+
+    const allowedKinds = ['prompt', 'blog_post', 'script', 'product_desc', 'game_trailer'] as const;
+    const contentKind = allowedKinds.includes(body.contentKind as (typeof allowedKinds)[number])
+      ? (body.contentKind as (typeof allowedKinds)[number])
+      : 'prompt';
+    const aspectRatio = body.aspectRatio === '9:16' ? '9:16' : '16:9';
+    const resolution = body.resolution === '360p' ? '360p' : '720p';
+    const durationNum = Math.max(3, Math.min(12, Math.round(clampFiniteNumber(body.durationSec, 3, 12, 5))));
+    const duration = `${durationNum}s`;
+
+    const sourceImageBase64 = typeof body.sourceImageBase64 === 'string' ? body.sourceImageBase64.trim() : '';
+    const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
+      ? body.sourceMimeType
+      : 'image/png';
+    if (sourceImageBase64 && (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64))) {
+      res.status(400).json({ error: 'Source frame must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
+      return;
+    }
+
+    const ai = getGeminiClient('v1beta');
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured on the server. Configure GEMINI_API_KEY to render video clips.',
+        code: 'GEMINI_API_KEY_NOT_CONFIGURED',
+      });
+      return;
+    }
+
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({
+        error: 'Hourly server AI budget exceeded. Please retry later.',
+        code: 'VIDEO_UPSTREAM_BUDGET_EXCEEDED',
+      });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '5');
+      res.status(503).json({ error: 'Video generation queue is busy. Retry shortly.', code: 'VIDEO_QUEUE_BUSY' });
+      return;
+    }
+
+    try {
+      const kindPrefix =
+        contentKind === 'blog_post'
+          ? 'Adapt this blog post into a cohesive, visually dynamic short cinematic story video with smooth camera pans and clear lighting:'
+          : contentKind === 'script'
+            ? 'Direct and animate this screenplay/script beat into a continuous cinematic scene:'
+            : contentKind === 'product_desc'
+              ? 'Create a crisp, high-craft studio showcase video highlighting the features described below:'
+              : contentKind === 'game_trailer'
+                ? 'Render a crisp, high-readability gameplay showcase / teaser clip matching this brief:'
+                : 'Generate a cohesive short video clip matching this prompt:';
+
+      const compiledPrompt = `${kindPrefix}\n${rawPrompt}`;
+      const inputPayload = sourceImageBase64
+        ? [
+            { type: 'image' as const, mime_type: sourceMimeType, data: sourceImageBase64 },
+            { type: 'text' as const, text: compiledPrompt },
+          ]
+        : compiledPrompt;
+
+      const interaction = await ai.interactions.create(
+        {
+          model: 'gemini-omni-1.2-flash',
+          input: inputPayload,
+          background: false,
+          store: false,
+          stream: false,
+          response_format: {
+            type: 'video',
+            aspect_ratio: aspectRatio,
+            duration,
+            resolution,
+          },
+        },
+        { timeout: 240_000 }
+      );
+
+      let videoData = interaction.output_video?.data;
+      let videoUri = interaction.output_video?.uri;
+      let videoMime = interaction.output_video?.mime_type || 'video/mp4';
+
+      if (!videoData && !videoUri && Array.isArray(interaction.steps)) {
+        for (let idx = interaction.steps.length - 1; idx >= 0; idx -= 1) {
+          const step = interaction.steps[idx] as { type?: string; content?: Array<{ type?: string; data?: string; uri?: string; mime_type?: string }> };
+          if (step.type === 'model_output' && Array.isArray(step.content)) {
+            const block = step.content.find((c) => c.type === 'video' && Boolean(c.data || c.uri));
+            if (block) {
+              videoData = block.data;
+              videoUri = block.uri;
+              videoMime = block.mime_type || 'video/mp4';
+              break;
+            }
+          }
+        }
+      }
+
+      if (!videoData && !videoUri) {
+        res.status(502).json({
+          error: 'Gemini returned no video stream or output URI.',
+          code: 'GEMINI_EMPTY_VIDEO_OUTPUT',
+        });
+        return;
+      }
+
+      const dataUrl = videoData ? `data:${videoMime};base64,${videoData}` : null;
+      const byteLength = videoData ? Buffer.byteLength(videoData, 'base64') : 0;
+
+      res.status(201).json({
+        id: `gem_vid_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`,
+        model: 'gemini-omni-1.2-flash',
+        provider: 'gemini-interactions',
+        contentKind,
+        aspectRatio,
+        duration,
+        resolution,
+        mimeType: videoMime,
+        dataUrl,
+        videoUri: videoUri ?? null,
+        byteLength,
+        notes: interaction.output_text ?? '',
+      });
+    } catch (error) {
+      const rawMsg = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      const cleaned = sanitizeSafeErrorMessage(
+        rawMsg.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'),
+        'Video generation failed. Check that GEMINI_API_KEY supports Gemini Omni video generation.',
+        240,
+      );
+      const isQuotaOrPaidTier = /PERMISSION_DENIED|RESOURCE_EXHAUSTED|billing|paid|quota|403|429/i.test(cleaned);
+      res.status(isQuotaOrPaidTier ? 403 : 502).json({
+        error: isQuotaOrPaidTier
+          ? 'Gemini video generation requires a billing-enabled GEMINI_API_KEY in Settings > Secrets.'
+          : cleaned,
+        code: 'GEMINI_VIDEO_FAILED',
+      });
+    } finally {
+      release();
+    }
+  });
+
   const mcpSessions = new McpSessionStore();
 
   app.post('/api/mcp', (req: Request, res: Response) => {
@@ -1586,6 +1930,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         name: req.get('mcp-name'),
         sessionId: req.get('mcp-session-id'),
       });
+      if (modern.status === 200 || modern.status === 202) {
+        res.setHeader('MCP-Protocol-Version', '2026-07-28');
+      }
       if (modern.status === 202) {
         res.status(202).end();
         return;

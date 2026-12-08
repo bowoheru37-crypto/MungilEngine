@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderTilemap2D, type Tilemap2D } from './tilemap2d';
+import {
+  getTileAtWorldPos,
+  renderTilemap2D,
+  resolveAabbVsTilemap,
+  resolveAnimatedTileId,
+  type Tilemap2D,
+} from './tilemap2d';
 
 function context() {
   const calls: Array<{ args: unknown[]; alpha: number }> = [];
@@ -60,13 +66,7 @@ test('tilemap skips invalid tile IDs and rejects oversized or malformed maps', (
   );
 });
 
-import {
-  getTileAtWorldPos,
-  renderTilemap2D,
-  resolveAabbVsTilemap,
-  resolveAnimatedTileId,
-  type Tilemap2D,
-} from './tilemap2d';
+
 
 test('hidden layers are not visited and malformed layer lengths are ignored', () => {
   const { ctx } = context();

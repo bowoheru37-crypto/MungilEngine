@@ -2,12 +2,23 @@
  * Unified JSON-RPC 2.0 MCP Server & In-App Tool Router (Mungil Engine V7).
  * Runtime validation is enforced here; advertised JSON Schemas are never trusted client-side.
  */
-import { computeChecksum } from './bytecode.ts';
+import { computeChecksum, computeWordsChecksumHex } from './bytecode.ts';
+import {
+  CANONICAL_CONTRACT_VERSION,
+  CANONICAL_MOBILE_BUDGETS,
+  CANONICAL_SIMULATION_PHASES,
+  verifyCrossSubsystemConformance,
+} from './canonicalContracts.ts';
 import { optimizeAssetForMobileHardware } from './engineFusion.ts';
 import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore.ts';
 import { generateCompleteGameBlueprint } from './generators.ts';
 import { createSeededAgentKnowledgeBase } from './knowledgeBase.ts';
 import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.ts';
+import {
+  ALL_MUNGIL_CAPABILITIES,
+  compileAndRunMungilSource,
+  type MungilCapability,
+} from './mungilLang.ts';
 import { translateWorldPoint, worldPointFromMeters } from './worldScale.ts';
 import type { PhysicsPresetId, SceneEntityNode } from './types.ts';
 
@@ -86,6 +97,29 @@ export const MCP_TOOL_CATALOG: readonly McpToolSpec[] = [
       board: { type: 'array', minItems: 7, maxItems: 7, items: { type: 'array', minItems: 7, maxItems: 7, items: { anyOf: [{ type: 'null' }, { type: 'string', maxLength: 16 }, { type: 'integer' }] } } },
       player: { type: 'string', maxLength: 32 },
     }, ['board']) },
+  { name: 'mungil.verify_canonical_contract', description: 'Validate simulation, scene, audio, or Mungil VM budgets against canonical mobile contracts.',
+    inputSchema: OBJECT_SCHEMA({
+      fixedStepHz: { type: 'integer', minimum: 1, maximum: 240 },
+      drawCalls: { type: 'integer', minimum: 0, maximum: 10000 },
+      triangles: { type: 'integer', minimum: 0, maximum: 10000000 },
+      audioVoices: { type: 'integer', minimum: 0, maximum: 128 },
+      audioSampleRateHz: { type: 'integer', enum: [22050, 44100, 48000] },
+      sceneNodes: { type: 'integer', minimum: 0, maximum: 10000 },
+      mbin2Words: { type: 'integer', minimum: 0, maximum: 65536 },
+      ramWordsUsed: { type: 'integer', minimum: 0, maximum: 1024 },
+    }, []) },
+  { name: 'mungil.compile_and_run_mungil', description: 'Compile and execute bounded .mg source through Typed IR verifier, optimizer, MBIN2 assembler, and Register VM.',
+    inputSchema: OBJECT_SCHEMA({
+      source: { type: 'string', minLength: 1, maxLength: 8192 },
+      optimize: { type: 'boolean' },
+      maxSteps: { type: 'integer', minimum: 1, maximum: 1024 },
+      allowedCapabilities: {
+        type: 'array',
+        minItems: 0,
+        maxItems: 4,
+        items: { type: 'string', enum: ALL_MUNGIL_CAPABILITIES },
+      },
+    }, ['source']) },
 ];
 
 const MAX_TOOL_ARGUMENT_BYTES = 64 * 1024;
@@ -102,12 +136,12 @@ export function serializeBoundedMcpToolOutput(value: unknown): string {
   return encoded;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
-function hasOnlyDataProperties(value: Record<string, unknown>): boolean {
+export function hasOnlyDataProperties(value: Record<string, unknown>): boolean {
   const descriptors = Object.getOwnPropertyDescriptors(value);
   return Reflect.ownKeys(value).every((key) =>
     typeof key === 'string' && Object.prototype.hasOwnProperty.call(descriptors, key) && 'value' in descriptors[key]!
@@ -168,7 +202,7 @@ function validateAgainstSchema(value: unknown, schema: Record<string, unknown>, 
   if (Array.isArray(schema.enum) && !schema.enum.some((entry) => entry === value)) return path + ': unsupported value';
   return null;
 }
-function isBoundedJsonData(value: unknown, depth = 0, ancestors = new Set<object>(), budget = { nodes: 0 }): boolean {
+export function isBoundedJsonData(value: unknown, depth = 0, ancestors = new Set<object>(), budget = { nodes: 0 }): boolean {
   budget.nodes += 1;
   if (budget.nodes > 20000 || depth > MAX_SCHEMA_DEPTH) return false;
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
@@ -206,6 +240,13 @@ function validateToolArguments(name: string, args: Record<string, unknown>): str
   if (error) return error;
   if (name === 'mungil.explain_engine' && !(args.topic as string).trim()) return 'arguments.topic: must not be empty';
   if (name === 'mungil.forge_game_blueprint' && !(args.prompt as string).trim()) return 'arguments.prompt: must not be empty';
+  if (name === 'mungil.compile_and_run_mungil') {
+    if (!(args.source as string).trim()) return 'arguments.source: must not be empty';
+    if (Array.isArray(args.allowedCapabilities)) {
+      const caps = args.allowedCapabilities as string[];
+      if (new Set(caps).size !== caps.length) return 'arguments.allowedCapabilities: duplicate capabilities are not allowed';
+    }
+  }
   let encoded: string;
   try { encoded = JSON.stringify(args); } catch { return 'Arguments must be JSON-serializable'; }
   if (typeof encoded !== 'string' || new TextEncoder().encode(encoded).byteLength > MAX_TOOL_ARGUMENT_BYTES) return 'Arguments exceed the 64 KiB limit';
@@ -291,6 +332,137 @@ export function dispatchMcpToolCall(name: string, args: Record<string, unknown> 
       return translateWorldPoint(point, (args.dx as number | undefined) ?? 0, (args.dy as number | undefined) ?? 0, (args.dz as number | undefined) ?? 0);
     }
     case 'mungil.gameplay_ai_action': return chooseBoardAction(args.board);
+    case 'mungil.verify_canonical_contract': {
+      const fixedStepHz = (args.fixedStepHz as number | undefined) ?? CANONICAL_MOBILE_BUDGETS.fixedStepHz;
+      const drawCalls = (args.drawCalls as number | undefined) ?? 0;
+      const triangles = (args.triangles as number | undefined) ?? 0;
+      const audioVoices = (args.audioVoices as number | undefined) ?? 0;
+      const audioSampleRateHz = (args.audioSampleRateHz as number | undefined) ?? 44100;
+      const sceneNodes = (args.sceneNodes as number | undefined) ?? 0;
+      const mbin2Words = (args.mbin2Words as number | undefined) ?? 0;
+      const ramWordsUsed = (args.ramWordsUsed as number | undefined) ?? 0;
+      const clampedNodeMetrics = sceneNodes > 128;
+      const report = verifyCrossSubsystemConformance({
+        simulation: {
+          contractVersion: CANONICAL_CONTRACT_VERSION,
+          tick: 0,
+          fixedStepHz,
+          maxSubsteps: CANONICAL_MOBILE_BUDGETS.maxSubsteps,
+          phaseOrder: CANONICAL_SIMULATION_PHASES,
+          activeEntities: Math.min(sceneNodes, CANONICAL_MOBILE_BUDGETS.maxPortableEntities),
+          rollbackWindowTicks: 8,
+        },
+        audio: {
+          contractVersion: CANONICAL_CONTRACT_VERSION,
+          bgmVoices: Math.min(2, audioVoices),
+          sfxVoices: Math.max(0, audioVoices - Math.min(2, audioVoices)),
+          voiceOverVoices: 0,
+          maxConcurrentVoices: 16,
+          sampleRateHz: audioSampleRateHz,
+          decodedBufferBytes: 0,
+        },
+        scene: {
+          contractVersion: CANONICAL_CONTRACT_VERSION,
+          sceneId: 'mcp_audit_scene',
+          sceneType: '3d',
+          nodes: Array.from({ length: Math.min(sceneNodes, 129) }, (_, idx) => ({
+            id: `n_${idx}`,
+            kind: 'prop' as const,
+            x: 0,
+            y: 0,
+            z: 0,
+            scale: 1,
+            drawCallsEst: idx === 0 ? drawCalls : 0,
+            triangleCount: idx === 0 ? triangles : 0,
+          })),
+        },
+        mungilProgram: {
+          contractVersion: CANONICAL_CONTRACT_VERSION,
+          moduleName: 'mcp.audit',
+          irVersion: 'mungil-ir-v1',
+          capabilitiesUsed: [],
+          instructionCount: Math.max(1, mbin2Words),
+          tempCount: 0,
+          mbin2Words,
+          ramWordsUsed,
+          maxGasSteps: 512,
+        },
+      });
+      if (clampedNodeMetrics && !report.violations.includes('scene:SCENE_NODE_COUNT_EXCEEDS_MOBILE_BUDGET')) {
+        report.violations.push('scene:SCENE_NODE_COUNT_EXCEEDS_MOBILE_BUDGET');
+        report.ok = false;
+      }
+      if (sceneNodes === 0 && drawCalls > CANONICAL_MOBILE_BUDGETS.maxDrawCalls) {
+        report.violations.push('scene:SCENE_EXCEEDS_MOBILE_DRAW_CALL_BUDGET');
+        report.ok = false;
+      }
+      if (sceneNodes === 0 && triangles > CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame) {
+        report.violations.push('scene:SCENE_EXCEEDS_MOBILE_TRIANGLE_BUDGET');
+        report.ok = false;
+      }
+      return report;
+    }
+    case 'mungil.compile_and_run_mungil': {
+      const source = args.source as string;
+      const optimize = args.optimize !== false;
+      const maxSteps = (args.maxSteps as number | undefined) ?? 512;
+      const allowedCapabilities = Array.isArray(args.allowedCapabilities)
+        ? (args.allowedCapabilities as MungilCapability[])
+        : undefined;
+      const run = compileAndRunMungilSource(source, { optimize, maxSteps, allowedCapabilities });
+      const normLog = (entries: string[]) => entries.map((entry) => entry.replace(/^EMIT R\d+=/, 'EMIT='));
+      const irVmParity =
+        run.compile.ok && run.vm !== null && run.irOracle !== null
+          ? run.vm.trap === run.irOracle.trap &&
+            JSON.stringify(run.vm.memoryNonZero) === JSON.stringify(run.irOracle.memoryNonZero) &&
+            JSON.stringify(run.vm.spawned3d) === JSON.stringify(run.irOracle.spawned3d) &&
+            run.vm.yawDeg === run.irOracle.yawDeg &&
+            JSON.stringify(normLog(run.vm.log)) === JSON.stringify(normLog(run.irOracle.log))
+          : null;
+      return {
+        ok: run.compile.ok,
+        irVmParity,
+        diagnostics: run.compile.diagnostics.slice(0, 24),
+        ir: run.compile.ir
+          ? {
+              moduleName: run.compile.ir.moduleName,
+              irVersion: run.compile.ir.irVersion,
+              capabilitiesUsed: run.compile.ir.capabilitiesUsed,
+              functionCount: run.compile.ir.functions.length,
+              totalInstructions: run.compile.ir.functions.reduce((sum, fn) => sum + fn.instrs.length, 0),
+            }
+          : null,
+        mbin2: run.compile.assembly
+          ? {
+              wordCount: run.compile.assembly.instructions.length,
+              checksum: computeWordsChecksumHex(run.compile.assembly.instructions),
+            }
+          : null,
+        vm: run.vm
+          ? {
+              halted: run.vm.halted,
+              trap: run.vm.trap,
+              steps: run.vm.steps,
+              yawDeg: run.vm.yawDeg,
+              memoryNonZero: run.vm.memoryNonZero,
+              spawned3d: run.vm.spawned3d,
+              log: run.vm.log.slice(0, 32),
+            }
+          : null,
+        irOracle: run.irOracle
+          ? {
+              halted: run.irOracle.halted,
+              trap: run.irOracle.trap,
+              steps: run.irOracle.steps,
+              returnValue: run.irOracle.returnValue,
+              yawDeg: run.irOracle.yawDeg,
+              memoryNonZero: run.irOracle.memoryNonZero,
+              spawned3d: run.irOracle.spawned3d,
+              log: run.irOracle.log.slice(0, 32),
+            }
+          : null,
+      };
+    }
     default: throw new Error('Unknown tool');
   }
 }

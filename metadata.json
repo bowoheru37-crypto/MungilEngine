@@ -1,5 +1,8 @@
 {
   "name": "Mungil Engine V7",
   "description": "Bowo: Penjaga Cahaya — Lightweight 2D/2.5D/3D-Stack game engine and interactive studio with 3-chapter Action RPG, 16 genre templates, 12 art styles, procedural generators, and Qolbu Arena AI.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

@@ -1,4 +1,4 @@
-export type AssetRegistryCategory = '3D' | 'Image' | 'Audio' | 'Other';
+export type AssetRegistryCategory = '3D' | 'Image' | 'Audio' | 'Video' | 'Other';
 
 export interface AssetRegistryRecord {
   id: string;
@@ -22,7 +22,11 @@ const MAX_BATCH_ENTRIES = 256;
 const MAX_SINGLE_ASSET_BYTES = 24 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
 const MIME_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
-const CATEGORIES = new Set<AssetRegistryCategory>(['3D', 'Image', 'Audio', 'Other']);
+const CATEGORIES = new Set<AssetRegistryCategory>(['3D', 'Image', 'Audio', 'Video', 'Other']);
+
+export function isAssetRegistryAvailable(): boolean {
+  return typeof indexedDB !== 'undefined';
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined') return Promise.reject(new Error('ASSET_REGISTRY_UNAVAILABLE'));
