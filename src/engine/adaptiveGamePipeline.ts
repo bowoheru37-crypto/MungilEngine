@@ -273,7 +273,7 @@ export function validateAdaptiveGamePlan(value: unknown): string[] {
     if (!['side_scrolling', 'top_down', 'isometric', 'first_person', 'third_person', 'orthographic_2_5d', 'portrait_bust'].includes(String(camera.preset))) errors.push('Unsupported camera preset');
     if (!['orthographic', 'perspective', 'isometric', 'oblique', 'raycast'].includes(String(camera.projection))) errors.push('Unsupported camera projection');
   }
-  if (!Number.isFinite(decisions.targetFps) || Number(decisions.targetFps) < 15 || Number(decisions.targetFps) > 240) errors.push('Target FPS out of bounds');
+  if (typeof decisions.targetFps !== 'number' || !Number.isFinite(decisions.targetFps) || decisions.targetFps < 15 || decisions.targetFps > 240) errors.push('Target FPS out of bounds');
   if (!['android', 'ios', 'web', 'desktop', 'console', 'cross_platform'].includes(String(decisions.platform))) errors.push('Unsupported target platform');
   if (typeof decisions.offlineRequired !== 'boolean') errors.push('Offline requirement must be explicit');
   if (typeof decisions.scope !== 'string' || !['prototype', 'vertical_slice', 'full_game'].includes(decisions.scope)) errors.push('Unsupported production scope');
@@ -288,7 +288,7 @@ export function validateAdaptiveGamePlan(value: unknown): string[] {
       errors.push('Optimization section is malformed: ' + key);
     }
   }
-  if (!Number.isInteger(optimization.parallaxLayers) || Number(optimization.parallaxLayers) < 0 || Number(optimization.parallaxLayers) > 12) {
+  if (typeof optimization.parallaxLayers !== 'number' || !Number.isInteger(optimization.parallaxLayers) || optimization.parallaxLayers < 0 || optimization.parallaxLayers > 12) {
     errors.push('Parallax layer count out of bounds');
   }
   if (plan.assets.length < 5 || plan.assets.length > 64) errors.push('Asset plan count is out of bounds');
