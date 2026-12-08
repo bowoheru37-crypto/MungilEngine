@@ -226,10 +226,8 @@ test('verifyTypedIr checks register typing, calls, and static/dynamic memory int
     '  let sum: i32 = add(1, 2, fraction)',
     '  mem_store(0, sum)',
     '  let immediate: i32 = mem_load(0)',
-    '  let slot: i32 = 1',
-    '  mem_store(slot, immediate)',
-    '  let dynamic: i32 = mem_load(slot)',
-    '  emit(dynamic)',
+    '  let slot: i32 = 7',
+    '  emit(immediate)',
     '}'
   ].join('\n');
   const compiled = compileMungilSource(source, { optimize: false });
@@ -238,6 +236,23 @@ test('verifyTypedIr checks register typing, calls, and static/dynamic memory int
   assert.equal(verifyTypedIr(compiled.ir).valid, true);
 
   const clone = (): TypedIrProgram => JSON.parse(JSON.stringify(compiled.ir)) as TypedIrProgram;
+
+  const dynamicMemory = clone();
+  const dynamicMain = dynamicMemory.functions.find((fn) => fn.name === 'main');
+  const slotRegister = dynamicMain?.instrs.find((ins) => ins.op === 'const' && ins.type === 'i32' && ins.value === 7);
+  const sumCall = dynamicMain?.instrs.find((ins) => ins.op === 'call');
+  const dynamicLoad = dynamicMain?.instrs.find((ins) => ins.op === 'intrinsic' && ins.name === 'mem_load');
+  const dynamicStore = dynamicMain?.instrs.find((ins) => ins.op === 'intrinsic' && ins.name === 'mem_store');
+  assert.ok(slotRegister && slotRegister.op === 'const' && sumCall && sumCall.op === 'call');
+  assert.ok(dynamicLoad && dynamicLoad.op === 'intrinsic' && dynamicStore && dynamicStore.op === 'intrinsic');
+  if (slotRegister && slotRegister.op === 'const' && sumCall && sumCall.op === 'call' &&
+      dynamicLoad && dynamicLoad.op === 'intrinsic' && dynamicStore && dynamicStore.op === 'intrinsic') {
+    delete dynamicLoad.immSlot;
+    dynamicLoad.args = [slotRegister.dst];
+    delete dynamicStore.immSlot;
+    dynamicStore.args = [sumCall.dst as number, slotRegister.dst];
+  }
+  assert.equal(verifyTypedIr(dynamicMemory).valid, true, 'dynamic memory forms must remain valid alongside static slots');
 
   const badBinary = clone();
   const addFn = badBinary.functions.find((fn) => fn.name === 'add');
