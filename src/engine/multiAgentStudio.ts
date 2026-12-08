@@ -154,22 +154,30 @@ export function runMultiAgentGamePipeline(input: {
   });
 
   // 1. Creative Director (Layers 2 & 7)
+  const adaptiveGamePlan = input.adaptiveGamePlan ?? createAdaptiveGamePlan(cleanPrompt, {
+    preferredDimension: input.context?.DimensionMode,
+    preferredCamera: input.context?.CameraPerspective,
+    preferredArtStyle: input.context?.ArtStyle,
+    scope: 'vertical_slice',
+  });
+  const performanceTier = adaptiveGamePlan.decisions.platform === 'android' || adaptiveGamePlan.decisions.platform === 'ios'
+    ? 'low'
+    : adaptiveGamePlan.decisions.platform === 'web'
+      ? 'balanced'
+      : 'high';
   let blueprint = generateCompleteGameBlueprint(
     input.seed,
     cleanPrompt,
     input.preferredRepoId,
     input.context,
-    input.variationSalt
+    input.variationSalt,
+    {
+      platform: adaptiveGamePlan.decisions.platform,
+      targetFps: adaptiveGamePlan.decisions.targetFps,
+      offlineRequired: adaptiveGamePlan.decisions.offlineRequired,
+      performanceTier,
+    }
   );
-  const adaptiveGamePlan = input.adaptiveGamePlan ?? createAdaptiveGamePlan(cleanPrompt, {
-    preferredDimension: input.context?.DimensionMode,
-    preferredCamera: input.context?.CameraPerspective,
-    preferredArtStyle: input.context?.ArtStyle,
-    platform: 'android',
-    targetFps: 30,
-    offlineRequired: true,
-    scope: 'vertical_slice',
-  });
   blueprint = {
     ...blueprint,
     cameraPreset: adaptiveGamePlan.decisions.camera.preset,
