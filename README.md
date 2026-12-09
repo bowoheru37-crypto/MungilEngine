@@ -81,6 +81,7 @@ Android and portable-core build instructions are in [Development and quality](do
 ## Documentation
 
 - [Documentation index](docs/README.md)
+- [Mungil AI Development Center](docs/ai/MUNGIL_AI_DEVELOPMENT_CENTER.md)
 - [Architecture and subsystem ownership](docs/ARCHITECTURE.md)
 - [Features, AI, gameplay and assets](docs/FEATURES_AND_ASSETS.md)
 - [Technical formats and runtime contracts](docs/ENGINE_TECHNICAL_CONTRACTS.md)
