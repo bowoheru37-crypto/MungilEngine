@@ -1,4 +1,4 @@
-package com.example
+package ai.mungil.engine
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -29,11 +29,11 @@ import ai.mungil.engine.RuntimeDiagnostics
 import ai.mungil.engine.RuntimeEventCode
 import ai.mungil.engine.SaveImportGuard
 import ai.mungil.engine.SoundEngine
-import com.example.ui.MainViewModel
-import com.example.ui.screens.GameShellScreen
-import com.example.ui.screens.LandingScreen
-import com.example.ui.screens.StudioWorkspaceScreen
-import com.example.ui.theme.MungilEngineTheme
+import ai.mungil.engine.ui.MainViewModel
+import ai.mungil.engine.ui.screens.GameShellScreen
+import ai.mungil.engine.ui.screens.LandingScreen
+import ai.mungil.engine.ui.screens.StudioWorkspaceScreen
+import ai.mungil.engine.ui.theme.MungilEngineTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
