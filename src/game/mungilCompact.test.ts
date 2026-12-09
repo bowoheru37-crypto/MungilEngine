@@ -11,6 +11,7 @@ import {
   compileMungilSourceToMGC1,
   decodeCompactProgramMGC1,
   encodeCompactProgramMGC1,
+  measureMgc1Size,
 } from '../engine/mungilCompact.ts';
 
 test('MGC1 round-trips all currently supported register opcodes losslessly', () => {
@@ -110,6 +111,19 @@ test('MGC1 refuses invalid source and never returns partial executable bytes', (
   assert.equal(valid.ok, true, JSON.stringify(valid.diagnostics));
   const decoded = decodeCompactProgramMGC1(valid.bytes);
   assert.equal(decoded.ok, true, decoded.reason);
+});
+
+test('MGC1 size report measures exact deterministic container bytes against MBIN2 v2', () => {
+  const assembly = compileAssembly('LOADI R0, 21\\nEMIT R0\\nHALT');
+  const report = measureMgc1Size(assembly.instructions);
+  assert.equal(report.instructionCount, assembly.instructions.length);
+  assert.equal(report.mbin2Bytes, encodeBinaryProgramMBIN2(assembly.instructions).byteLength);
+  assert.equal(report.mgc1Bytes, encodeCompactProgramMGC1(assembly.instructions).byteLength);
+  assert.equal(report.bytesSaved, report.mbin2Bytes - report.mgc1Bytes);
+  assert.equal(report.savingsPercent, Number(((report.bytesSaved / report.mbin2Bytes) * 100).toFixed(2)));
+  assert.ok(report.bytesSaved > 0);
+  assert.deepEqual(report, measureMgc1Size(assembly.instructions));
+  assert.equal(Object.isFrozen(report), true);
 });
 
 test('MGC1 keeps MBIN2 v2 decoding intact and both formats execute equivalently', () => {
