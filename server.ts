@@ -1839,7 +1839,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       const contentRange = upstream.headers.get('content-range');
       if (contentLength) res.setHeader('Content-Length', contentLength);
       if (contentRange) res.setHeader('Content-Range', contentRange);
-      await pipeline(Readable.fromWeb(upstream.body as ReadableStream<Uint8Array>), res);
+      await pipeline(Readable.from(upstream.body as unknown as AsyncIterable<Uint8Array>), res);
     } catch (error) {
       if (controller.signal.aborted) return;
       if (!res.headersSent) res.status(502).json({ error: 'Unable to stream the provider video.' });
