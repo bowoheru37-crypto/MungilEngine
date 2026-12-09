@@ -47,6 +47,7 @@ export interface DiagnosticOptions {
   readonly capacity?: number;
   readonly maxMessageLength?: number;
   readonly maxFields?: number;
+  readonly maxCounters?: number;
   readonly enabled?: boolean;
   readonly clock?: () => number;
 }
@@ -75,16 +76,27 @@ function boundedNumber(value: number, min: number, max: number): number | undefi
 function sanitizeFields(fields: DiagnosticFields | undefined, maxFields: number): DiagnosticFields {
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return Object.freeze({});
   const clean: Record<string, DiagnosticValue> = Object.create(null) as Record<string, DiagnosticValue>;
-  let count = 0;
-  for (const [rawKey, rawValue] of Object.entries(fields)) {
-    if (count >= maxFields) break;
-    const key = rawKey.slice(0, 48);
-    if (!key || SENSITIVE_KEY.test(key)) continue;
-    if (typeof rawValue === 'string') clean[key] = rawValue.slice(0, 160);
-    else if (typeof rawValue === 'number' && Number.isFinite(rawValue)) clean[key] = rawValue;
-    else if (typeof rawValue === 'boolean' || rawValue === null) clean[key] = rawValue;
-    else continue;
-    count += 1;
+  try {
+    const prototype = Object.getPrototypeOf(fields);
+    if (prototype !== Object.prototype && prototype !== null) return Object.freeze(clean);
+    const descriptors = Object.getOwnPropertyDescriptors(fields);
+    let count = 0;
+    for (const rawKey of Reflect.ownKeys(descriptors)) {
+      if (count >= maxFields) break;
+      if (typeof rawKey !== 'string') continue;
+      const descriptor = descriptors[rawKey];
+      if (!descriptor?.enumerable || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) continue;
+      const key = rawKey.slice(0, 48);
+      if (!key || SENSITIVE_KEY.test(key)) continue;
+      const rawValue: unknown = descriptor.value;
+      if (typeof rawValue === 'string') clean[key] = rawValue.slice(0, 160);
+      else if (typeof rawValue === 'number' && Number.isFinite(rawValue)) clean[key] = rawValue;
+      else if (typeof rawValue === 'boolean' || rawValue === null) clean[key] = rawValue;
+      else continue;
+      count += 1;
+    }
+  } catch {
+    return Object.freeze(Object.create(null) as Record<string, DiagnosticValue>);
   }
   return Object.freeze(clean);
 }
@@ -94,6 +106,7 @@ export class MungilDiagnostics {
   private readonly capacity: number;
   private readonly maxMessageLength: number;
   private readonly maxFields: number;
+  private readonly maxCounters: number;
   private readonly clock: () => number;
   private writeIndex = 0;
   private count = 0;
@@ -108,6 +121,7 @@ export class MungilDiagnostics {
     this.capacity = Math.floor(boundedNumber(options.capacity ?? 256, 16, 4096) ?? 256);
     this.maxMessageLength = Math.floor(boundedNumber(options.maxMessageLength ?? 240, 32, 512) ?? 240);
     this.maxFields = Math.floor(boundedNumber(options.maxFields ?? 16, 0, 32) ?? 16);
+    this.maxCounters = Math.floor(boundedNumber(options.maxCounters ?? 128, 0, 1024) ?? 128);
     this.clock = options.clock ?? (() => Date.now());
     this.enabled = options.enabled ?? true;
     this.ring = new Array(this.capacity);
@@ -133,10 +147,10 @@ export class MungilDiagnostics {
     const event: DiagnosticEvent = Object.freeze({
       sequence: ++this.sequence,
       timestamp,
-      severity: input.severity,
+      severity: (['debug', 'info', 'warning', 'error', 'fatal'] as const).includes(input.severity) ? input.severity : 'warning',
       category,
       code,
-      message: String(input.message ?? '').slice(0, this.maxMessageLength),
+      message: (typeof input.message === 'string' ? input.message : 'diagnostic.invalid_message').slice(0, this.maxMessageLength),
       ...(durationMs === undefined ? {} : { durationMs }),
       ...(correlationId ? { correlationId } : {}),
       fields: sanitizeFields(input.fields, this.maxFields),
@@ -151,9 +165,11 @@ export class MungilDiagnostics {
 
   increment(name: string, amount = 1): void {
     if (!this.enabled || !/^[a-zA-Z][a-zA-Z0-9_.:-]{0,63}$/.test(name)) return;
+    const existing = this.counters.get(name);
+    if (existing === undefined && this.counters.size >= this.maxCounters) return;
     const safeAmount = boundedNumber(amount, 0, 1_000_000);
     if (safeAmount === undefined) return;
-    this.counters.set(name, Math.min( Number.MAX_SAFE_INTEGER, (this.counters.get(name) ?? 0) + safeAmount));
+    this.counters.set(name, Math.min(Number.MAX_SAFE_INTEGER, (existing ?? 0) + safeAmount));
   }
 
   async measure<T>(
