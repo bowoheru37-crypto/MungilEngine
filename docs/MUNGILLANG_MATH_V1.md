@@ -48,6 +48,16 @@ Tests: src/engine/mungilStdMath.test.ts
 - Matrix operations have fixed-size O(1) work.
 - Typed arrays and small immutable objects allocate; this is a reference implementation, not yet a zero-allocation VM intrinsic implementation.
 
+## Extended host reference coverage (math-v2 slice)
+
+The dependency-free TypeScript reference module additionally provides:
+- Unit quaternions (normalization, multiplication, axis-angle, vector rotation and spherical interpolation).
+- Right-handed OpenGL perspective/orthographic projection and look-at matrices using column-major storage and NDC depth [-1,+1].
+- 2D finite segment intersection for a unique point; parallel and collinear overlap intentionally return null.
+- Bounded bisection root finding (maximum 128 iterations) with sign-change bracket validation.
+
+These remain host-side reference functions. They are not yet .mg intrinsics, Typed IR operations, MBIN2 opcodes, WASM ABI calls, or C99 backend guarantees. Floating-point analysis remains approximate and platform-dependent. The segment intersection epsilon is a numerical tolerance, not an exact robust-predicate guarantee.
+
 ## Next conformance gates
 
 1. Define the .mg syntax and type representation for vector/matrix and numeric values without changing existing i32/q8/bool/void semantics.
