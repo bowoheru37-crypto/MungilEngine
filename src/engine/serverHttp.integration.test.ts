@@ -798,6 +798,59 @@ test('Gemini fast image & video routes validate payloads, enforce origin protect
   assert.equal(machineVid.status, 503);
 });
 
+test('Gemini Lyria music route validates payloads, magic bytes, origin protection, and fails closed without key', async () => {
+  const noPromptMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'lyria-3-clip-preview', prompt: '   ' }),
+  });
+  assert.equal(noPromptMusic.status, 400);
+  const noPromptBody = await noPromptMusic.json() as { code?: string };
+  assert.equal(noPromptBody.code, 'MUSIC_PROMPT_REQUIRED');
+
+  const badModelMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'invalid-model', prompt: 'Upbeat track' }),
+  });
+  assert.equal(badModelMusic.status, 400);
+  const badModelBody = await badModelMusic.json() as { code?: string };
+  assert.equal(badModelBody.code, 'MUSIC_MODEL_UNSUPPORTED');
+
+  const mismatchedImageMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Music inspired by this art',
+      sourceImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      sourceMimeType: 'image/png',
+    }),
+  });
+  assert.equal(mismatchedImageMusic.status, 400);
+  const mismatchBody = await mismatchedImageMusic.json() as { code?: string };
+  assert.equal(mismatchBody.code, 'MUSIC_SOURCE_IMAGE_SIGNATURE_MISMATCH');
+
+  const missingKeyMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Warm marimba and bamboo flute sanctuary loop',
+      model: 'lyria-3-clip-preview',
+      mode: 'bgm',
+    }),
+  });
+  assert.equal(missingKeyMusic.status, 503);
+  const missingKeyBody = await missingKeyMusic.json() as { code?: string };
+  assert.equal(missingKeyBody.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+
+  const machineMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Test loop' }),
+  });
+  assert.equal(machineMusic.status, 503);
+});
+
 test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 and legacy MCP flows over HTTP', async () => {
   const unconfigured = await fetch(`${baseUrl}/api/mcp`, {
     method: 'POST',

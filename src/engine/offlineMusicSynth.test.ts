@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseWavPcm } from './audio.ts';
+import { inspectAssetBytes } from './storage.ts';
+import {
+  OFFLINE_MUSIC_MAX_BYTES,
+  OFFLINE_MUSIC_MODEL_ID,
+  extractImageMusicalMood,
+  planOfflineMusicComposition,
+  synthesizeOfflineMusicWav,
+} from './offlineMusicSynth.ts';
+
+test('offline music synthesizer produces valid deterministic PCM WAV accepted by audio bus & asset storage', () => {
+  const resA = synthesizeOfflineMusicWav({
+    prompt: 'Loopable acoustic bamboo flute and warm marimba at 96 BPM',
+    mode: 'bgm',
+  });
+  const resB = synthesizeOfflineMusicWav({
+    prompt: 'Loopable acoustic bamboo flute and warm marimba at 96 BPM',
+    mode: 'bgm',
+  });
+
+  assert.equal(resA.model, OFFLINE_MUSIC_MODEL_ID);
+  assert.equal(resA.mimeType, 'audio/wav');
+  assert.equal(resA.bpm, 96);
+  assert.equal(resA.timbre, 'flute');
+  assert.ok(resA.audioDataUrl.startsWith('data:audio/wav;base64,'));
+  assert.ok(resA.byteLength > 44_000 && resA.byteLength <= OFFLINE_MUSIC_MAX_BYTES);
+  assert.deepEqual(resA.audioBytes, resB.audioBytes, 'identical inputs must be deterministic');
+
+  const decoded = parseWavPcm(resA.audioBytes);
+  assert.ok(decoded, 'parseWavPcm must decode synthesized WAV');
+  assert.equal(decoded.sampleRate, resA.sampleRate);
+  assert.ok(decoded.samples.length > 20_000);
+
+  let nonZeroSamples = 0;
+  for (let i = 0; i < decoded.samples.length; i += 100) {
+    if (decoded.samples[i] !== 0) nonZeroSamples += 1;
+  }
+  assert.ok(nonZeroSamples > 50, 'synthesized waveform must contain musical signal');
+
+  const inspected = inspectAssetBytes(resA.audioBytes, `${resA.id}.wav`);
+  assert.equal(inspected.ok, true);
+  if (inspected.ok) {
+    assert.equal(inspected.asset.kind, 'audio');
+    assert.equal(inspected.asset.mime, 'audio/wav');
+  }
+});
+
+test('offline music synthesizer honors modes and visual mood modulation from reference image', () => {
+  const jingle = synthesizeOfflineMusicWav({
+    prompt: 'Bright triumphant brass fanfare in D major',
+    mode: 'jingle',
+  });
+  assert.equal(jingle.mode, 'jingle');
+  assert.equal(jingle.timbre, 'brass');
+  assert.ok(jingle.durationSec >= 2.2 && jingle.durationSec <= 4.5);
+
+  const brightWarmRgba = new Uint8ClampedArray(16 * 16 * 4);
+  const darkCoolRgba = new Uint8ClampedArray(16 * 16 * 4);
+  for (let i = 0; i < 16 * 16; i += 1) {
+    brightWarmRgba[i * 4] = 250;
+    brightWarmRgba[i * 4 + 1] = 200;
+    brightWarmRgba[i * 4 + 2] = 60;
+    brightWarmRgba[i * 4 + 3] = 255;
+
+    darkCoolRgba[i * 4] = 18;
+    darkCoolRgba[i * 4 + 1] = 28;
+    darkCoolRgba[i * 4 + 2] = i % 2 === 0 ? 120 : 25;
+    darkCoolRgba[i * 4 + 3] = 255;
+  }
+
+  const moodWarm = extractImageMusicalMood(16, 16, brightWarmRgba);
+  const moodCool = extractImageMusicalMood(16, 16, darkCoolRgba);
+  assert.ok(moodWarm.brightness > moodCool.brightness);
+  assert.ok(moodWarm.warmth > moodCool.warmth);
+
+  const planWarm = planOfflineMusicComposition({
+    prompt: 'Adventure archipelago theme',
+    mode: 'bgm',
+    sourceImage: { width: 16, height: 16, rgba: brightWarmRgba },
+  });
+  const planCool = planOfflineMusicComposition({
+    prompt: 'Adventure archipelago theme',
+    mode: 'bgm',
+    sourceImage: { width: 16, height: 16, rgba: darkCoolRgba },
+  });
+
+  assert.notEqual(planWarm.seed, planCool.seed);
+  assert.notEqual(planWarm.keyLabel, planCool.keyLabel);
+});

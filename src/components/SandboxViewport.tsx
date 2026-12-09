@@ -14,11 +14,25 @@ import {
   Hammer,
   MessageCircle,
   Pause,
+  RotateCcw,
   Save,
+  Sparkles,
   Trash2,
   Utensils,
+  Wind,
+  X,
+  Zap,
 } from 'lucide-react';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import {
+  ConfigurableParticleEmitter,
+  createParticlePresetConfig,
+  createThreeParticleRig,
+  normalizeParticleConfig,
+  type ParticleEmitterAnchor,
+  type ParticleEmitterConfig,
+  type ParticleEmitterPresetId,
+} from '../engine/vfxParticles';
 import {
   disposeThreeTree,
   loadStandardizedGlbFromBytes,
@@ -717,11 +731,45 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   });
 
   const [activeModal, setActiveModal] = useState<'none' | 'bag' | 'quest' | 'dialogue'>('none');
+  const [particlesOpen, setParticlesOpen] = useState(false);
+  const [particleConfig, setParticleConfig] = useState<ParticleEmitterConfig>(() =>
+    createParticlePresetConfig('magic_aura')
+  );
+  const [activeParticleCount, setActiveParticleCount] = useState(0);
+  const particleConfigRef = useRef<ParticleEmitterConfig>(particleConfig);
+  const particleBurstQueueRef = useRef<number>(0);
+  const particleClearQueueRef = useRef<boolean>(false);
+  const hearthCoordRef = useRef<{ x: number; y: number; z: number }>({ x: 0, y: 1.0, z: -2.0 });
   const [dialogueTurn, setDialogueTurn] = useState<NpcDialogueTurn | null>(null);
   const [aiEnhancing, setAiEnhancing] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState('');
   const [hasSaved, setHasSaved] = useState(savedInitially);
   const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
+
+  const updateParticleConfig = (updater: (prev: ParticleEmitterConfig) => ParticleEmitterConfig) => {
+    setParticleConfig((prev) => {
+      const next = normalizeParticleConfig(updater(prev));
+      particleConfigRef.current = next;
+      return next;
+    });
+  };
+
+  const handleSelectParticlePreset = (preset: ParticleEmitterPresetId) => {
+    const next = createParticlePresetConfig(preset, {
+      enabled: true,
+      anchor: preset === 'dust' ? 'ambient' : particleConfigRef.current.anchor,
+    });
+    particleConfigRef.current = next;
+    setParticleConfig(next);
+    particleClearQueueRef.current = true;
+    particleBurstQueueRef.current = 18;
+    audioRef.current?.playUi();
+  };
+
+  const handleTriggerParticleBurst = () => {
+    particleBurstQueueRef.current = Math.max(particleBurstQueueRef.current, 24);
+    audioRef.current?.playUi();
+  };
 
   const syncHudFromWorld = () => {
     const w = worldRef.current;
@@ -1171,6 +1219,10 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     customPropMount.position.set(-4.8, groundHeightAt(worldRef.current.seed, -4.8, 1.8), 1.8);
     scene.add(customPropMount);
 
+    const particleRig = createThreeParticleRig(160, particleConfigRef.current.pointSize);
+    const particleEmitter = new ConfigurableParticleEmitter();
+    scene.add(particleRig.points);
+
     let customHeroLoaded: StandardizedGlbModel | null = null;
     let customNpcLoaded: StandardizedGlbModel | null = null;
     let customPropLoaded: StandardizedGlbModel | null = null;
@@ -1181,6 +1233,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let lastNpcChk = '';
     let lastPropChk = '';
     let lastTexChk = '';
+    let lastVfxChk = '';
     let sceneAlive = true;
 
     const syncCustomSandboxAssets = async () => {
@@ -1310,6 +1363,21 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           terrainMat.needsUpdate = true;
         }
       }
+
+      const vfxSlot = liveAssetBridge.getBinding('vfx_effect');
+      const vChk = vfxSlot?.checksum ?? '';
+      if (vChk !== lastVfxChk) {
+        lastVfxChk = vChk;
+        const liveVfx = liveAssetBridge.getLiveVfxConfig();
+        if (liveVfx) {
+          updateParticleConfig((prev) => ({
+            ...prev,
+            colorHex: liveVfx.primaryHex,
+            secondaryColorHex: liveVfx.secondaryHex,
+            maxParticles: Math.max(16, Math.min(160, liveVfx.maxParticles)),
+          }));
+        }
+      }
     };
 
     const syncStructures = () => {
@@ -1351,6 +1419,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         worldGroup.add(lg);
         if (lm.kind === 'hearth') {
           hearthFlameRef = lg.getObjectByName('hearthFlame') ?? null;
+          hearthCoordRef.current = { x: lm.x, y: lm.y + 0.65, z: lm.z };
         }
       }
 
@@ -1621,6 +1690,44 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         hearthFlameRef.scale.set(s, 0.95 + Math.cos(now * 0.015) * 0.18, s);
       }
 
+      // Advance configurable Three.js particle emitter (Sparks / Dust / Magic Aura)
+      const pCfg = particleConfigRef.current;
+      const tierParticleCap =
+        isSoftwareGl || activeQuality === 'low' ? 64 : activeQuality === 'medium' ? 128 : 160;
+      const anchorOrigin =
+        w.status === 'title' || pCfg.anchor === 'hearth'
+          ? hearthCoordRef.current
+          : { x: w.player.x, y: w.player.y + 0.45, z: w.player.z };
+      if (particleClearQueueRef.current) {
+        particleRig.pool.clear();
+        particleEmitter.resetAccumulator();
+        particleClearQueueRef.current = false;
+      }
+      if (particleBurstQueueRef.current > 0) {
+        particleEmitter.triggerBurst(
+          particleRig.pool,
+          anchorOrigin.x,
+          anchorOrigin.y,
+          anchorOrigin.z,
+          pCfg,
+          particleBurstQueueRef.current,
+          tierParticleCap
+        );
+        particleBurstQueueRef.current = 0;
+      }
+      particleRig.material.size = pCfg.pointSize;
+      particleEmitter.step(
+        particleRig.pool,
+        dtSec,
+        anchorOrigin.x,
+        anchorOrigin.y,
+        anchorOrigin.z,
+        pCfg,
+        tierParticleCap
+      );
+      (particleRig.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      (particleRig.points.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+
       // Tiered World Streaming / Distance LOD & Frustum Culling per chunk/node
       camera.updateMatrixWorld();
       _projScreenMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -1788,6 +1895,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           renderScale: scaler.renderScale,
           powerMode: powerSnap.mode,
         });
+        setActiveParticleCount(particleRig.pool.getActiveCount());
         fpsCounter = 0;
         fpsTimer = now;
       }
@@ -1846,6 +1954,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       customTerrainTex?.dispose();
       disposeThreeTree(heroRig.group);
       disposeThreeTree(npcRig.group);
+      scene.remove(particleRig.points);
+      particleRig.dispose();
       disposeResourceBatchPool(resourcePool);
       previewMesh.geometry.dispose();
       (previewMesh.material as THREE.Material).dispose();
@@ -2069,7 +2179,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             </div>
 
             {/* Cluster 2: Objective + Quick Utility Actions */}
-            <div className="pointer-events-auto min-w-0 flex-1 flex flex-col items-end gap-1.5">
+            <div className="pointer-events-auto min-w-0 flex-1 flex flex-col items-end gap-1.5 relative">
               <div className="flex items-center justify-end gap-1 sm:gap-1.5 flex-nowrap">
                 <button
                   type="button"
@@ -2079,6 +2189,21 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                   <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
                   <span className="hidden sm:inline">{questGoalText[hud.questStage]}</span>
                   <span className="sm:hidden">Quest</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="sandbox-particles-toggle"
+                  aria-expanded={particlesOpen}
+                  aria-controls="sandbox-particles-overlay"
+                  onClick={() => setParticlesOpen((open) => !open)}
+                  className={`min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition ${
+                    particlesOpen
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-[#0b1520]/88 border-slate-700/75 text-cyan-300 hover:border-cyan-400/60'
+                  }`}
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Particles</span>
                 </button>
                 <button
                   type="button"
@@ -2104,6 +2229,312 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
               {hud.banner && (
                 <div className="max-w-[205px] sm:max-w-sm truncate rounded-lg bg-[#0b1520]/85 border border-slate-700/60 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] text-slate-200">
                   {hud.banner}
+                </div>
+              )}
+
+              {particlesOpen && (
+                <div
+                  id="sandbox-particles-overlay"
+                  data-testid="sandbox-particles-overlay"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="w-[312px] sm:w-[348px] max-w-[calc(100vw-20px)] max-h-[calc(100dvh-12rem)] overflow-y-auto rounded-2xl bg-[#0b1520]/94 border border-slate-700/85 p-3 shadow-2xl text-slate-100"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-400" />
+                      <h2 className="text-xs font-bold uppercase tracking-wider text-white">
+                        Particle FX
+                      </h2>
+                      <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                        {activeParticleCount} active
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-pressed={particleConfig.enabled}
+                        onClick={() =>
+                          updateParticleConfig((prev) => ({ ...prev, enabled: !prev.enabled }))
+                        }
+                        className={`min-h-8 rounded-lg px-2.5 text-[11px] font-bold cursor-pointer ${
+                          particleConfig.enabled
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-800 text-slate-300 border border-slate-700'
+                        }`}
+                      >
+                        {particleConfig.enabled ? 'On' : 'Paused'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Close Particle Settings"
+                        onClick={() => setParticlesOpen(false)}
+                        className="min-h-8 min-w-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-3 gap-1.5" role="group" aria-label="Particle effect preset">
+                    {(
+                      [
+                        { id: 'sparks', label: 'Sparks', icon: <Zap className="w-3.5 h-3.5" /> },
+                        { id: 'dust', label: 'Dust', icon: <Wind className="w-3.5 h-3.5" /> },
+                        { id: 'magic_aura', label: 'Magic Aura', icon: <Sparkles className="w-3.5 h-3.5" /> },
+                      ] as const
+                    ).map((presetOpt) => {
+                      const active = particleConfig.preset === presetOpt.id;
+                      return (
+                        <button
+                          key={presetOpt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleSelectParticlePreset(presetOpt.id)}
+                          className={`min-h-9 rounded-xl px-1.5 text-[11px] font-bold flex items-center justify-center gap-1 border transition whitespace-nowrap cursor-pointer ${
+                            active
+                              ? 'bg-amber-500 text-slate-950 border-amber-400'
+                              : 'bg-[#081018] text-slate-300 border-slate-700 hover:border-slate-500'
+                          }`}
+                        >
+                          {presetOpt.icon}
+                          <span>{presetOpt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-400 font-semibold">Emitter Anchor</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: 'player', label: 'Hero' },
+                          { id: 'hearth', label: 'Hearth' },
+                          { id: 'ambient', label: 'Area' },
+                        ] as const
+                      ).map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          aria-pressed={particleConfig.anchor === a.id}
+                          onClick={() =>
+                            updateParticleConfig((prev) => ({
+                              ...prev,
+                              anchor: a.id as ParticleEmitterAnchor,
+                            }))
+                          }
+                          className={`min-h-7 rounded-lg px-2 text-[11px] font-semibold border cursor-pointer ${
+                            particleConfig.anchor === a.id
+                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                              : 'bg-[#081018] border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {a.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 space-y-2 text-[11px]">
+                    <label className="block">
+                      <div className="flex justify-between text-slate-300 mb-0.5">
+                        <span>Emission Rate</span>
+                        <span className="font-mono tabular-nums text-amber-300">
+                          {Math.round(particleConfig.ratePerSec)}/s
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={60}
+                        step={1}
+                        value={particleConfig.ratePerSec}
+                        onChange={(e) =>
+                          updateParticleConfig((prev) => ({
+                            ...prev,
+                            ratePerSec: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full accent-amber-500 cursor-pointer"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <div className="flex justify-between text-slate-300 mb-0.5">
+                        <span>Speed</span>
+                        <span className="font-mono tabular-nums text-amber-300">
+                          {particleConfig.speed.toFixed(1)} m/s
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.2}
+                        max={5.5}
+                        step={0.1}
+                        value={particleConfig.speed}
+                        onChange={(e) =>
+                          updateParticleConfig((prev) => ({
+                            ...prev,
+                            speed: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full accent-amber-500 cursor-pointer"
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block">
+                        <div className="flex justify-between text-slate-300 mb-0.5">
+                          <span>Spread</span>
+                          <span className="font-mono tabular-nums text-amber-300">
+                            {particleConfig.spreadRadius.toFixed(1)}m
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.2}
+                          max={4.5}
+                          step={0.1}
+                          value={particleConfig.spreadRadius}
+                          onChange={(e) =>
+                            updateParticleConfig((prev) => ({
+                              ...prev,
+                              spreadRadius: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-amber-500 cursor-pointer"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <div className="flex justify-between text-slate-300 mb-0.5">
+                          <span>Size</span>
+                          <span className="font-mono tabular-nums text-amber-300">
+                            {particleConfig.pointSize.toFixed(2)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.14}
+                          max={1.15}
+                          step={0.02}
+                          value={particleConfig.pointSize}
+                          onChange={(e) =>
+                            updateParticleConfig((prev) => ({
+                              ...prev,
+                              pointSize: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-amber-500 cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block">
+                        <div className="flex justify-between text-slate-300 mb-0.5">
+                          <span>Gravity</span>
+                          <span className="font-mono tabular-nums text-amber-300">
+                            {particleConfig.gravity.toFixed(1)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-6.0}
+                          max={3.0}
+                          step={0.2}
+                          value={particleConfig.gravity}
+                          onChange={(e) =>
+                            updateParticleConfig((prev) => ({
+                              ...prev,
+                              gravity: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-amber-500 cursor-pointer"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <div className="flex justify-between text-slate-300 mb-0.5">
+                          <span>Swirl</span>
+                          <span className="font-mono tabular-nums text-amber-300">
+                            {particleConfig.swirl.toFixed(1)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={5.0}
+                          step={0.1}
+                          value={particleConfig.swirl}
+                          onChange={(e) =>
+                            updateParticleConfig((prev) => ({
+                              ...prev,
+                              swirl: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-amber-500 cursor-pointer"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <label className="flex items-center gap-1.5 text-slate-300">
+                        <span>Tint</span>
+                        <input
+                          type="color"
+                          aria-label="Particle tint color"
+                          value={particleConfig.colorHex}
+                          onChange={(e) =>
+                            updateParticleConfig((prev) => ({
+                              ...prev,
+                              colorHex: e.target.value,
+                            }))
+                          }
+                          className="h-7 w-8 rounded border border-slate-700 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                      <div className="flex items-center gap-1">
+                        {['#fbbf24', '#f97316', '#e7d7b1', '#38bdf8', '#c084fc', '#34d399'].map(
+                          (hex) => (
+                            <button
+                              key={hex}
+                              type="button"
+                              aria-label={`Color ${hex}`}
+                              onClick={() =>
+                                updateParticleConfig((prev) => ({ ...prev, colorHex: hex }))
+                              }
+                              className={`h-5 w-5 rounded border cursor-pointer ${
+                                particleConfig.colorHex === hex
+                                  ? 'border-white scale-110'
+                                  : 'border-slate-700'
+                              }`}
+                              style={{ backgroundColor: hex }}
+                            />
+                          )
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-2 pt-2 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={handleTriggerParticleBurst}
+                      className="min-h-9 flex-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                    >
+                      Trigger Burst
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectParticlePreset(particleConfig.preset)}
+                      aria-label="Reset particle preset"
+                      className="min-h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 text-xs font-semibold text-slate-200 flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

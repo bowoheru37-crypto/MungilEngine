@@ -14,6 +14,12 @@ import {
   MUNGIL_VIDEO_MODEL_ID,
 } from './src/engine/mungilVideo.ts';
 import {
+  normalizeMungilMusicRequest,
+  toLyriaMusicContents,
+  collectLyriaStreamResult,
+  type LyriaStreamChunkLike,
+} from './src/engine/mungilMusic.ts';
+import {
   isValidMungilVideoFileId,
   signMungilVideoFileId,
   verifyMungilVideoFileSignature,
@@ -229,6 +235,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
   const imageRateStore = createRateLimitStore('images', 120);
   const geminiImageRateStore = createRateLimitStore('gemini-images', 30);
+  const musicRateStore = createRateLimitStore('ai-music', 12);
   const videoRateStore = createRateLimitStore('ai-video', 12);
   const videoDownloadRateStore = createRateLimitStore('ai-video-download', 240);
   const videoJobPollRateStore = createRateLimitStore('ai-video-job-poll', 240);
@@ -412,6 +419,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
   app.use('/api/meta/mcp', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: metaMcpRateStore, message: { error: 'Meta MCP rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/images/gemini', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: geminiImageRateStore, message: { error: 'Gemini image rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/ai/music', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: musicRateStore, message: { error: 'Music generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
   app.post('/api/ai/video', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoRateStore, message: { error: 'Video generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
   app.get('/api/ai/video/files/:fileId/download', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoDownloadRateStore, message: { error: 'Video download rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
   app.get('/api/ai/video/jobs/:jobId', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobPollRateStore, message: { error: 'Video job polling rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
@@ -2022,6 +2030,108 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       const isQuotaOrPaidTier = /PERMISSION_DENIED|RESOURCE_EXHAUSTED|billing|paid|quota|403|429/i.test(cleaned);
       res.status(isQuotaOrPaidTier ? 403 : 502).json({ error: isQuotaOrPaidTier ? 'Gemini video generation requires a billing-enabled GEMINI_API_KEY in Settings > Secrets.' : cleaned, code: 'GEMINI_VIDEO_SUBMIT_FAILED' });
     } finally { release(); }
+  });
+
+  app.post('/api/ai/music', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'MUSIC_INVALID_BODY' });
+      return;
+    }
+    const validation = normalizeMungilMusicRequest(req.body);
+    if (!validation.ok) {
+      res.status(400).json({ error: validation.error, code: validation.code });
+      return;
+    }
+    const request = validation.value;
+    if (request.sourceImageBase64 && request.sourceMimeType) {
+      const prefix = Buffer.from(request.sourceImageBase64.slice(0, 40), 'base64');
+      const isPng = request.sourceMimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const isJpeg = request.sourceMimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
+      const isWebp = request.sourceMimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+      if (!isPng && !isJpeg && !isWebp) {
+        res.status(400).json({ error: 'Reference image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'MUSIC_SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+        return;
+      }
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({ error: 'Gemini API key is not configured on the server.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' });
+      return;
+    }
+
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({ error: 'Hourly server AI budget exceeded. Please retry later.', code: 'MUSIC_UPSTREAM_BUDGET_EXCEEDED' });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '5');
+      res.status(503).json({ error: 'Music generation queue is busy. Retry shortly.', code: 'MUSIC_QUEUE_BUSY' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 120_000);
+    timeoutId.unref?.();
+    const abortOnDisconnect = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.once('close', abortOnDisconnect);
+
+    try {
+      const responseStream = await ai.models.generateContentStream({
+        model: request.model,
+        contents: toLyriaMusicContents(request),
+        config: { abortSignal: controller.signal },
+      });
+
+      const collected = await collectLyriaStreamResult(responseStream as unknown as AsyncIterable<LyriaStreamChunkLike>);
+      if (!collected.ok) {
+        res.status(502).json({ error: collected.error, code: collected.code });
+        return;
+      }
+
+      const audioBase64 = Buffer.from(
+        collected.audioBytes.buffer,
+        collected.audioBytes.byteOffset,
+        collected.audioBytes.byteLength,
+      ).toString('base64');
+
+      res.status(201).json({
+        id: `lyria_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`,
+        model: request.model,
+        provider: 'google-genai',
+        mode: request.mode,
+        mimeType: collected.mimeType,
+        audioDataUrl: `data:${collected.mimeType};base64,${audioBase64}`,
+        byteLength: collected.audioBytes.byteLength,
+        lyrics: collected.lyrics,
+        prompt: request.prompt,
+      });
+    } catch (error) {
+      if (controller.signal.aborted && res.writableEnded) return;
+      const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      const cleaned = sanitizeSafeErrorMessage(
+        rawMessage.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'),
+        'Music generation failed. Check your GEMINI_API_KEY tier/quota and try again.',
+        240,
+      );
+      const isQuotaOrPaidTier = /PERMISSION_DENIED|RESOURCE_EXHAUSTED|billing|paid|quota|403|429/i.test(cleaned);
+      res.status(isQuotaOrPaidTier ? 403 : 502).json({
+        error: isQuotaOrPaidTier
+          ? 'Lyria music generation requires a billing-enabled GEMINI_API_KEY in Settings > Secrets.'
+          : cleaned,
+        code: 'GEMINI_MUSIC_FAILED',
+      });
+    } finally {
+      clearTimeout(timeoutId);
+      res.removeListener('close', abortOnDisconnect);
+      release();
+    }
   });
 
   const mcpSessions = new McpSessionStore();

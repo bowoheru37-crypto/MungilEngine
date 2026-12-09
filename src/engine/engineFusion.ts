@@ -5,7 +5,10 @@
  * and Unreal-class 3D models on low-entry Android devices (Itel A70).
  */
 
+import { MAX_AUDIO_VOICES } from './audio.ts';
+import { CANONICAL_MOBILE_BUDGETS, verifyCanonicalContractInvariants } from './canonicalContracts.ts';
 import { SPACE3D_CONSTANTS } from './qolbuSpace3d.ts';
+import { WORLD_CELL_METERS } from './worldScale.ts';
 
 export type FusedEngineId =
   | 'rpg_maker'
@@ -200,3 +203,149 @@ export function selectFusedEngineStack(prompt: string, simKind = 'platformer'): 
       .join(' + '),
   };
 }
+
+export type EngineLayerStatus = 'implemented' | 'bounded_mobile' | 'planned';
+
+export interface UnifiedEngineArchitectureLayer {
+  readonly layer: string;
+  readonly name: string;
+  readonly status: EngineLayerStatus;
+  readonly canonicalModules: readonly string[];
+  readonly mobileInvariant: string;
+}
+
+export const ENGINE_ARCHITECTURE_LAYERS: readonly UnifiedEngineArchitectureLayer[] = [
+  {
+    layer: '0.1',
+    name: 'Origin-Rebased World Scale & Precision',
+    status: 'implemented',
+    canonicalModules: ['worldScale.ts'],
+    mobileInvariant: '1000m cell rebasing prevents FP32 jitter on entry GPUs',
+  },
+  {
+    layer: '0.2',
+    name: 'Fixed-Step Deterministic Simulation Clock',
+    status: 'implemented',
+    canonicalModules: ['runtime/core.ts', 'canonicalContracts.ts', 'kernel.ts'],
+    mobileInvariant: '30Hz fixed-step <= 3 substeps',
+  },
+  {
+    layer: '1',
+    name: 'Lazy Asset Streaming & Texture Pooling',
+    status: 'implemented',
+    canonicalModules: ['assetManager.ts', 'storage.ts'],
+    mobileInvariant: 'MPAK7 LRU hard cap <= 300MB',
+  },
+  {
+    layer: '2',
+    name: 'Geometry, LOD0-LOD2, Sprites & GLES3 Shaders',
+    status: 'implemented',
+    canonicalModules: ['qolbuSpace3d.ts', 'browserMediaDecoder.ts', 'Gles3ShaderContract.kt'],
+    mobileInvariant: '<= 44000 tris & <= 35 draw calls/frame',
+  },
+  {
+    layer: '3',
+    name: 'Particles VFX & Offline Video Animator',
+    status: 'bounded_mobile',
+    canonicalModules: ['vfxParticles.ts', 'imageForge.ts', 'offlineVideoAnimator.ts'],
+    mobileInvariant: 'Deterministic pooled particle bursts & offline Canvas2D/WebM capture',
+  },
+  {
+    layer: '4',
+    name: 'Offline Music Synth & Bounded Audio Bus',
+    status: 'implemented',
+    canonicalModules: ['audio.ts', 'offlineMusicSynth.ts', 'SoundEngine.kt'],
+    mobileInvariant: '16-voice capped compressor + offline 22kHz PCM WAV synthesis',
+  },
+  {
+    layer: '5',
+    name: 'Universal Movement, Collision & 3D Navigation',
+    status: 'implemented',
+    canonicalModules: ['universalMovementSystem.ts', 'navigation3d.ts', 'crowdAvoidance3d.ts'],
+    mobileInvariant: 'Frame-exact AABB/CLSN boxes and deterministic crowd avoidance',
+  },
+  {
+    layer: '6',
+    name: 'Gameplay FSM, Enemy AI & Quest Narrative',
+    status: 'implemented',
+    canonicalModules: ['gameSimulation.ts', 'enemyAiSystem.ts'],
+    mobileInvariant: 'Zero-GC SoA state updates & compact rollback deltas',
+  },
+  {
+    layer: '7',
+    name: 'Failover Deployment & Quota Protection',
+    status: 'implemented',
+    canonicalModules: ['backendConfig.ts', 'deploymentOrigins.ts', 'boundedRateLimitStore.ts'],
+    mobileInvariant: 'Cloud Run failover readiness + bounded memory quota guards',
+  },
+  {
+    layer: '8',
+    name: 'Unified Asset Registry & Progressive Pipeline',
+    status: 'implemented',
+    canonicalModules: ['unifiedAssetPipeline.ts', 'runtime/assetRegistry.ts', 'adaptiveGamePipeline.ts'],
+    mobileInvariant: 'Single canonical IndexedDB + runtime slot binding bridge',
+  },
+  {
+    layer: '9',
+    name: 'Unified Media Studio, Sandbox & Live Slots',
+    status: 'implemented',
+    canonicalModules: ['UnifiedMediaStudio.tsx', 'SandboxViewport.tsx', 'liveAssetBridge.ts'],
+    mobileInvariant: 'Offline-first Image/Music/Video tools wired directly to gameplay slots',
+  },
+  {
+    layer: '10',
+    name: 'MungilLang Compiler, MBIN2 Register VM & C99/WASM',
+    status: 'implemented',
+    canonicalModules: ['mungilLang.ts', 'bytecode.ts', 'mungilC99Backend.ts', 'wasmWatCompiler.ts'],
+    mobileInvariant: 'Capability-sandboxed register VM with C99 & WASM parity fixtures',
+  },
+  {
+    layer: 'M',
+    name: 'Itel A70 / Android Release Profile',
+    status: 'implemented',
+    canonicalModules: ['DeviceProfiler.kt', 'RuntimeDiagnostics.kt', 'AndroidRuntimeMonitor.kt'],
+    mobileInvariant: 'Itel A70 (3GB RAM / Forward-Mobile) <= 300MB RAM',
+  },
+];
+
+export interface UnifiedEngineArchitectureAudit {
+  readonly ok: boolean;
+  readonly contractVersion: string;
+  readonly fusedEnginesCount: number;
+  readonly layerCount: number;
+  readonly maxDrawCalls: number;
+  readonly maxTrianglesPerFrame: number;
+  readonly maxManagedHeapMb: number;
+  readonly fixedStepHz: number;
+  readonly originCellMeters: number;
+  readonly maxAudioVoices: number;
+}
+
+export function auditUnifiedEngineArchitecture(): UnifiedEngineArchitectureAudit {
+  const canonical = verifyCanonicalContractInvariants();
+  const hasAllFused = ENGINE_FUSION_MATRIX.length === 8;
+  const hasAllLayers = ENGINE_ARCHITECTURE_LAYERS.length === 13;
+  const hasNoPlannedGaps = ENGINE_ARCHITECTURE_LAYERS.every((entry) => entry.canonicalModules.length > 0);
+  const ok =
+    canonical.ok &&
+    hasAllFused &&
+    hasAllLayers &&
+    hasNoPlannedGaps &&
+    CANONICAL_MOBILE_BUDGETS.maxDrawCalls <= 35 &&
+    CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame <= 44_000 &&
+    CANONICAL_MOBILE_BUDGETS.maxManagedHeapMb <= 300;
+
+  return {
+    ok,
+    contractVersion: CANONICAL_MOBILE_BUDGETS.contractVersion,
+    fusedEnginesCount: ENGINE_FUSION_MATRIX.length,
+    layerCount: ENGINE_ARCHITECTURE_LAYERS.length,
+    maxDrawCalls: CANONICAL_MOBILE_BUDGETS.maxDrawCalls,
+    maxTrianglesPerFrame: CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame,
+    maxManagedHeapMb: CANONICAL_MOBILE_BUDGETS.maxManagedHeapMb,
+    fixedStepHz: canonical.budgets.fixedStepHz,
+    originCellMeters: WORLD_CELL_METERS,
+    maxAudioVoices: MAX_AUDIO_VOICES,
+  };
+}
+

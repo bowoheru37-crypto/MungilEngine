@@ -9,17 +9,23 @@ import {
   Image as ImageIcon,
   Layers,
   LoaderCircle,
+  Music,
   Palette,
   Play,
   RefreshCw,
   Scissors,
   Sparkles,
   Upload,
+  Volume2,
   Wand2,
+  X,
 } from 'lucide-react';
 import { ART_STYLES } from '../engine/artStyles';
 import { backendFetch, backendFetchOnce, backendUrl } from '../engine/backendConfig';
 import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
+import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
+import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
+import { OFFLINE_VIDEO_MODEL_ID, generateOfflineAnimatedVideo } from '../engine/offlineVideoAnimator';
 import {
   decodeImageBytesToRgba,
   encodeRgbaToPngBytes,
@@ -57,9 +63,33 @@ import {
   registerCompiledImagePackage,
 } from '../engine/unifiedAssetPipeline';
 
-type StudioSection = 'images' | 'video' | 'concept';
+type StudioSection = 'images' | 'music' | 'video' | 'concept';
 type ImageModelChoice = 'local-fast-raster' | 'gemini-3.1-flash-lite-image' | 'gemini-nano-banana-2.1';
+type MusicModelChoice = typeof OFFLINE_MUSIC_MODEL_ID | MungilMusicModel;
+type VideoEngineChoice = typeof OFFLINE_VIDEO_MODEL_ID | 'gemini-omni-flash';
 type VideoContentKind = 'prompt' | 'blog_post' | 'script' | 'product_desc' | 'game_trailer';
+
+interface AttachedMediaImage {
+  dataUrl: string;
+  base64: string;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  label: string;
+  width: number;
+  height: number;
+  rgba?: Uint8ClampedArray;
+}
+
+interface GeneratedMusicState {
+  id: string;
+  model: MusicModelChoice;
+  mode: MungilMusicMode;
+  mimeType: string;
+  audioDataUrl: string;
+  byteLength: number;
+  lyrics: string;
+  prompt: string;
+  savedToSlot: LiveGameplaySlotId | null;
+}
 
 interface ActiveRasterState {
   id: string;
@@ -75,9 +105,10 @@ interface ActiveRasterState {
 
 interface GeneratedVideoState {
   id: string;
+  model: VideoEngineChoice;
   mimeType: string;
   dataUrl: string | null;
-  videoUri: string | null;
+  videoUri: string;
   byteLength: number;
   aspectRatio: '16:9' | '9:16';
   duration: string;
@@ -183,6 +214,58 @@ const VIDEO_KINDS: ReadonlyArray<{ id: VideoContentKind; label: string; placehol
   },
 ];
 
+const MUSIC_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  mode: MungilMusicMode;
+  prompt: string;
+}> = [
+  {
+    id: 'sanctum',
+    label: 'Sanctum BGM',
+    mode: 'bgm',
+    prompt: 'Loopable acoustic bamboo flute, warm marimba, and soft moss-garden percussion at 96 BPM',
+  },
+  {
+    id: 'boss',
+    label: 'Boss Battle',
+    mode: 'soundtrack',
+    prompt: 'High-energy taiko drums, heroic shamisen plucks, and driving synth bass at 138 BPM',
+  },
+  {
+    id: 'victory',
+    label: 'Victory Jingle',
+    mode: 'jingle',
+    prompt: 'Bright triumphant brass and crystal chime victory fanfare stinger in D major',
+  },
+  {
+    id: 'ambient',
+    label: 'Island Ambient',
+    mode: 'ambient',
+    prompt: 'Calm misty archipelago ocean waves, soft kalimba, and floating harmonic pads',
+  },
+];
+
+const VIDEO_IMAGE_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  kind: VideoContentKind;
+  prompt: string;
+}> = [
+  {
+    id: 'product_ad',
+    label: 'Product Ad',
+    kind: 'product_desc',
+    prompt: 'Dynamic studio product commercial: smooth turntable camera orbit around this featured product, crisp rim lighting, and floating golden dust motes.',
+  },
+  {
+    id: 'living_portrait',
+    label: 'Living Portrait',
+    kind: 'prompt',
+    prompt: 'Bring this character portrait to life with natural breathing, gentle cloak and hair sway, subtle lantern reflections, and a slow cinematic push-in.',
+  },
+];
+
 const ART_STYLE_LIST: ReadonlyArray<{ id: ArtStyle; label: string }> = [
   { id: 'pixel_art', label: 'Pixel Art' },
   { id: 'anime_cel', label: 'Anime Cel' },
@@ -237,6 +320,16 @@ function base64ToUint8(base64: string): Uint8Array {
     out[i] = bin.charCodeAt(i);
   }
   return out;
+}
+
+function extensionForMime(mimeType: string, fallback: 'wav' | 'mp3' | 'webm' | 'mp4'): string {
+  const clean = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (clean === 'audio/wav' || clean === 'audio/wave' || clean === 'audio/x-wav') return 'wav';
+  if (clean === 'audio/ogg') return 'ogg';
+  if (clean === 'audio/webm' || clean === 'video/webm') return 'webm';
+  if (clean === 'audio/mpeg' || clean === 'audio/mp3') return 'mp3';
+  if (clean === 'video/mp4') return 'mp4';
+  return fallback;
 }
 
 function slotToRole(slot: LiveGameplaySlotId): MungilImageAssetRole {
@@ -297,19 +390,33 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [activeAnimState, setActiveAnimState] = useState<UniversalStateName>('idle');
   const animCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // --- Video Studio State ---
+  // --- Music Studio State (Offline-First Synth + Lyria Online) ---
+  const [musicPrompt, setMusicPrompt] = useState(MUSIC_PRESETS[0]!.prompt);
+  const [musicModel, setMusicModel] = useState<MusicModelChoice>(OFFLINE_MUSIC_MODEL_ID);
+  const [musicMode, setMusicMode] = useState<MungilMusicMode>('bgm');
+  const [musicRefImage, setMusicRefImage] = useState<AttachedMediaImage | null>(null);
+  const [musicBusy, setMusicBusy] = useState(false);
+  const [musicError, setMusicError] = useState<string | null>(null);
+  const [musicNotice, setMusicNotice] = useState<string | null>(null);
+  const [generatedMusic, setGeneratedMusic] = useState<GeneratedMusicState | null>(null);
+  const musicUploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  // --- Video Studio State (Offline-First Animator + Gemini Omni Flash Online) ---
+  const [videoEngine, setVideoEngine] = useState<VideoEngineChoice>(OFFLINE_VIDEO_MODEL_ID);
   const [videoKind, setVideoKind] = useState<VideoContentKind>('prompt');
   const [videoText, setVideoText] = useState(VIDEO_KINDS[0]!.sample);
   const [videoAspect, setVideoAspect] = useState<'16:9' | '9:16'>('16:9');
   const [videoDuration, setVideoDuration] = useState<3 | 5 | 8 | 12 | 15>(5);
   const [videoResolution, setVideoResolution] = useState<MungilVideoResolution>('360p');
+  const [videoProgressPct, setVideoProgressPct] = useState<number>(0);
   const videoSdk = useMemo(() => createMungilVideoSdk({
     fetcher: (input, init) => typeof input === 'string'
       ? backendFetchOnce(input, init, { timeoutMs: 25_000 })
       : fetch(input, init),
     downloader: (route, init) => fetch(backendUrl(route), init),
   }), []);
-  const [attachImageFrame, setAttachImageFrame] = useState(false);
+  const [videoSourceImage, setVideoSourceImage] = useState<AttachedMediaImage | null>(null);
+  const videoUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [videoBusy, setVideoBusy] = useState(false);
   const videoAbortRef = useRef<AbortController | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -680,6 +787,182 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     triggerBlobDownload(name, new Uint8Array(bytes), 'image/png');
   };
 
+  const decodeFileToAttachedImage = async (file: File, maxDimension: number): Promise<AttachedMediaImage> => {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const decoded = await decodeImageBytesToRgba(buf, { fileName: file.name, maxDimension });
+    const pngBytes = encodeRgbaToPngBytes(decoded.width, decoded.height, decoded.rgba);
+    return {
+      dataUrl: encodeRgbaToCrispDataUrl(decoded.width, decoded.height, decoded.rgba),
+      base64: uint8ToBase64(pngBytes),
+      mimeType: 'image/png',
+      label: file.name.replace(/\.[^.]+$/, '') || 'Uploaded frame',
+      width: decoded.width,
+      height: decoded.height,
+      rgba: decoded.rgba,
+    };
+  };
+
+  const captureStudioRasterAsAttachedImage = (): AttachedMediaImage => {
+    const pngBytes = encodeRgbaToPngBytes(activeRaster.width, activeRaster.height, activeRaster.rgba);
+    return {
+      dataUrl: activeRaster.dataUrl,
+      base64: uint8ToBase64(pngBytes),
+      mimeType: 'image/png',
+      label: activeRaster.label || 'Studio image',
+      width: activeRaster.width,
+      height: activeRaster.height,
+      rgba: activeRaster.rgba,
+    };
+  };
+
+  const handleUploadMusicImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setMusicError(null);
+    try {
+      const attached = await decodeFileToAttachedImage(file, 512);
+      setMusicRefImage(attached);
+      setMusicNotice(`Attached ${attached.label} (${attached.width}x${attached.height}) for visual inspiration.`);
+    } catch (err) {
+      setMusicError(err instanceof Error ? err.message : 'Unable to decode reference image.');
+    }
+  };
+
+  const handleGenerateMusic = async () => {
+    const prompt = musicPrompt.trim();
+    if (!prompt) {
+      setMusicError('Enter a music prompt describing mood, instruments, or tempo.');
+      return;
+    }
+    setMusicBusy(true);
+    setMusicError(null);
+    setMusicNotice(null);
+    try {
+      if (musicModel === OFFLINE_MUSIC_MODEL_ID) {
+        const offline = synthesizeOfflineMusicWav({
+          prompt,
+          mode: musicMode,
+          sourceImage: musicRefImage?.rgba
+            ? { width: musicRefImage.width, height: musicRefImage.height, rgba: musicRefImage.rgba }
+            : null,
+        });
+        setGeneratedMusic({
+          id: offline.id,
+          model: OFFLINE_MUSIC_MODEL_ID,
+          mode: offline.mode,
+          mimeType: offline.mimeType,
+          audioDataUrl: offline.audioDataUrl,
+          byteLength: offline.byteLength,
+          lyrics: offline.notes,
+          prompt,
+          savedToSlot: null,
+        });
+        setMusicNotice(`Synthesized offline WAV track (${offline.bpm} BPM, ${offline.keyLabel}).`);
+        return;
+      }
+
+      const resp = await backendFetch('/api/ai/music', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          model: musicModel,
+          mode: musicMode,
+          ...(musicRefImage
+            ? {
+                sourceImageBase64: musicRefImage.base64,
+                sourceMimeType: musicRefImage.mimeType,
+              }
+            : {}),
+        }),
+      });
+      const payload = (await resp.json()) as {
+        id?: string;
+        model?: MungilMusicModel;
+        mode?: MungilMusicMode;
+        mimeType?: string;
+        audioDataUrl?: string;
+        byteLength?: number;
+        lyrics?: string;
+        prompt?: string;
+        error?: string;
+      };
+      if (!resp.ok || !payload.audioDataUrl) {
+        throw new Error(payload.error || `Music generation failed (${resp.status}).`);
+      }
+      setGeneratedMusic({
+        id: payload.id || `lyria_${Date.now().toString(36)}`,
+        model: payload.model || musicModel,
+        mode: payload.mode || musicMode,
+        mimeType: payload.mimeType || 'audio/mpeg',
+        audioDataUrl: payload.audioDataUrl,
+        byteLength: typeof payload.byteLength === 'number' ? payload.byteLength : 0,
+        lyrics: payload.lyrics ?? '',
+        prompt: payload.prompt || prompt,
+        savedToSlot: null,
+      });
+      setMusicNotice('Generated track with Lyria.');
+    } catch (err) {
+      setMusicError(err instanceof Error ? err.message : 'Music generation failed.');
+    } finally {
+      setMusicBusy(false);
+    }
+  };
+
+  const handleApplyMusicToSlot = async (slotId: 'audio_bgm' | 'audio_sfx') => {
+    if (!generatedMusic) return;
+    const b64 = generatedMusic.audioDataUrl.includes(',')
+      ? generatedMusic.audioDataUrl.split(',')[1]!
+      : generatedMusic.audioDataUrl;
+    const bytes = base64ToUint8(b64);
+    const ext = extensionForMime(generatedMusic.mimeType, 'wav');
+    const res = await liveAssetBridge.importBytesAndBind({
+      bytes,
+      fileName: `${generatedMusic.id}.${ext}`,
+      targetSlot: slotId,
+    });
+    if (!res.ok) {
+      setMusicError(`Apply failed: ${res.error}`);
+      return;
+    }
+    setGeneratedMusic((prev) => (prev ? { ...prev, savedToSlot: slotId } : prev));
+    onAssetApplied?.(slotId);
+    setMusicNotice(`Bound track to ${slotId === 'audio_bgm' ? 'Music Track (BGM)' : 'Action SFX'} slot.`);
+  };
+
+  const handleDownloadMusic = () => {
+    if (!generatedMusic) return;
+    const b64 = generatedMusic.audioDataUrl.includes(',')
+      ? generatedMusic.audioDataUrl.split(',')[1]!
+      : generatedMusic.audioDataUrl;
+    const bytes = base64ToUint8(b64);
+    const ext = extensionForMime(generatedMusic.mimeType, 'wav');
+    triggerBlobDownload(`${generatedMusic.id}.${ext}`, new Uint8Array(bytes), generatedMusic.mimeType || 'audio/wav');
+  };
+
+  const handleUploadVideoSourceImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setVideoError(null);
+    try {
+      const attached = await decodeFileToAttachedImage(file, 1024);
+      setVideoSourceImage(attached);
+    } catch (err) {
+      setVideoError(err instanceof Error ? err.message : 'Unable to decode uploaded photo or portrait.');
+    }
+  };
+
+  const handleSendActiveImageToVideo = () => {
+    setVideoSourceImage(captureStudioRasterAsAttachedImage());
+    if (!videoText.trim() || VIDEO_KINDS.some((v) => v.sample === videoText)) {
+      setVideoKind('prompt');
+      setVideoText(VIDEO_IMAGE_PRESETS[1]!.prompt);
+    }
+    setSection('video');
+  };
+
   const handleGenerateVideo = async () => {
     const text = videoText.trim();
     if (!text) {
@@ -689,18 +972,75 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     const controller = new AbortController();
     videoAbortRef.current = controller;
     setVideoBusy(true);
+    setVideoProgressPct(0);
     setVideoError(null);
     try {
-      const frameBytes = attachImageFrame
-        ? encodeRgbaToPngBytes(activeRaster.width, activeRaster.height, activeRaster.rgba)
-        : null;
+      if (videoEngine === OFFLINE_VIDEO_MODEL_ID) {
+        const offline = await generateOfflineAnimatedVideo(
+          {
+            prompt: text,
+            contentKind: videoKind,
+            aspectRatio: videoAspect,
+            durationSec: videoDuration,
+            resolution: videoResolution,
+            sourceImage: videoSourceImage?.rgba
+              ? {
+                  width: videoSourceImage.width,
+                  height: videoSourceImage.height,
+                  rgba: videoSourceImage.rgba,
+                  dataUrl: videoSourceImage.dataUrl,
+                  label: videoSourceImage.label,
+                }
+              : null,
+            onProgress: (ratio) => setVideoProgressPct(Math.round(ratio * 100)),
+          },
+          controller.signal
+        );
+
+        let saved = false;
+        if (isAssetRegistryAvailable() && offline.byteLength > 0 && offline.byteLength <= 24 * 1024 * 1024) {
+          try {
+            const bytes = new Uint8Array(await offline.blob.arrayBuffer());
+            const ext = extensionForMime(offline.mimeType, 'webm');
+            const result = await saveRegisteredAssets([{
+              path: `studio/videos/${offline.id}.${ext}`,
+              category: 'Video',
+              mime: offline.mimeType,
+              size: bytes.byteLength,
+              bytes,
+            }]);
+            saved = result.saved > 0;
+          } catch {
+            saved = false;
+          }
+        }
+
+        setGeneratedVideo({
+          id: offline.id,
+          model: OFFLINE_VIDEO_MODEL_ID,
+          mimeType: offline.mimeType,
+          dataUrl: offline.dataUrl,
+          videoUri: '',
+          byteLength: offline.byteLength,
+          aspectRatio: offline.aspectRatio,
+          duration: offline.duration,
+          resolution: offline.resolution,
+          contentKind: offline.contentKind,
+          notes: offline.notes,
+          savedToRegistry: saved,
+        });
+        return;
+      }
+
       const request: MungilVideoRequest = {
         prompt: text,
         contentKind: videoKind,
         aspectRatio: videoAspect,
         durationSec: videoDuration,
         resolution: videoResolution,
-        ...(frameBytes ? { sourceImageBase64: uint8ToBase64(frameBytes), sourceMimeType: 'image/png' as const } : {}),
+        ...(videoSourceImage
+          ? { sourceImageBase64: videoSourceImage.base64, sourceMimeType: videoSourceImage.mimeType }
+          : {}),
       };
       const generated = await videoSdk.generate(request, controller.signal);
 
@@ -720,12 +1060,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               })
             : await videoSdk.download(generated.videoUri);
           const bytes = new Uint8Array(await blob.arrayBuffer());
+          const mime = generated.mimeType || 'video/mp4';
+          const ext = extensionForMime(mime, 'mp4');
           if (bytes.byteLength <= 24 * 1024 * 1024) {
-            const path = `studio/videos/${generated.id}.mp4`;
+            const path = `studio/videos/${generated.id}.${ext}`;
             const result = await saveRegisteredAssets([{
               path,
               category: 'Video',
-              mime: generated.mimeType || 'video/mp4',
+              mime,
               size: bytes.byteLength,
               bytes,
             }]);
@@ -739,9 +1081,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
       setGeneratedVideo({
         id: generated.id,
+        model: 'gemini-omni-flash',
         mimeType: generated.mimeType || 'video/mp4',
         dataUrl: generated.dataUrl ?? null,
-        videoUri: generated.videoUri || null,
+        videoUri: generated.videoUri || '',
         byteLength: generated.byteLength,
         aspectRatio: generated.aspectRatio,
         duration: generated.duration,
@@ -752,7 +1095,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       });
     } catch (err) {
       setVideoError(controller.signal.aborted
-        ? 'Cancellation was requested from Gemini. A job that has already completed cannot be cancelled.'
+        ? videoEngine === OFFLINE_VIDEO_MODEL_ID
+          ? 'Offline video animation was cancelled.'
+          : 'Cancellation was requested from Gemini. A job that has already completed cannot be cancelled.'
         : err instanceof Error ? err.message : 'Video generation failed.');
     } finally {
       if (videoAbortRef.current === controller) videoAbortRef.current = null;
@@ -777,7 +1122,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           : null;
       if (!blob) throw new Error('No downloadable video media is available.');
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      triggerBlobDownload(`${generatedVideo.id}.mp4`, bytes, generatedVideo.mimeType || 'video/mp4');
+      const mime = generatedVideo.mimeType || 'video/webm';
+      const ext = extensionForMime(mime, 'webm');
+      triggerBlobDownload(`${generatedVideo.id}.${ext}`, bytes, mime);
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Video download failed.');
     }
@@ -802,10 +1149,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     <section className="h-full min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
-          <div role="tablist" aria-label="Studio workspace" className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-[#101725]">
+          <div role="tablist" aria-label="Studio workspace" className="flex max-w-full flex-wrap gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex dark:bg-[#101725]">
             {(
               [
                 { id: 'images', label: 'Images', icon: <ImageIcon className="h-4 w-4" /> },
+                { id: 'music', label: 'Music', icon: <Music className="h-4 w-4" /> },
                 { id: 'video', label: 'Video', icon: <Film className="h-4 w-4" /> },
                 { id: 'concept', label: 'Game Concept', icon: <Gamepad2 className="h-4 w-4" /> },
               ] as const
@@ -818,7 +1166,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(tab.id)}
-                  className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition sm:gap-2 sm:px-3.5 cursor-pointer ${
                     active
                       ? 'bg-white text-slate-900 shadow-sm dark:bg-amber-500 dark:text-slate-950'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -834,9 +1182,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           <span className="text-xs text-slate-500 dark:text-slate-400">
             {section === 'images'
               ? 'Create, edit, segment, animate'
-              : section === 'video'
-                ? 'Prompt, blog, script to clip'
-                : 'Prompt to playable scene'}
+              : section === 'music'
+                ? 'Soundtracks, jingles & BGM (Offline + Lyria)'
+                : section === 'video'
+                  ? 'Animate photos & prompts (Offline + Omni)'
+                  : 'Prompt to playable scene'}
           </span>
         </div>
 
@@ -1040,6 +1390,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <FlipHorizontal2 className="h-3.5 w-3.5" />
                   <span>Flip</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={handleSendActiveImageToVideo}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300 cursor-pointer"
+                >
+                  <Film className="h-3.5 w-3.5" />
+                  <span>Animate Video</span>
+                </button>
                 {imageModel !== 'local-fast-raster' && (
                   <button
                     type="button"
@@ -1189,6 +1547,214 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           </div>
         )}
 
+        {section === 'music' && (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Music presets">
+                {MUSIC_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setMusicMode(preset.mode);
+                      setMusicPrompt(preset.prompt);
+                    }}
+                    className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 transition hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={4}
+                value={musicPrompt}
+                onChange={(e) => setMusicPrompt(e.target.value)}
+                aria-label="Music generation prompt"
+                placeholder="Describe tempo, instruments, genre, or vocal/instrumental mood..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 dark:border-slate-800 dark:bg-[#090d16] dark:text-white dark:placeholder:text-slate-500"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Music model"
+                    value={musicModel}
+                    onChange={(e) => setMusicModel(e.target.value as MusicModelChoice)}
+                    className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                  >
+                    <option value={OFFLINE_MUSIC_MODEL_ID}>Offline Studio Synth (Instant WAV)</option>
+                    <option value="lyria-3-clip-preview">Lyria 3 Clip (30s Online)</option>
+                    <option value="lyria-3-pro-preview">Lyria 3 Pro (Online)</option>
+                  </select>
+
+                  <select
+                    aria-label="Music mode"
+                    value={musicMode}
+                    onChange={(e) => setMusicMode(e.target.value as MungilMusicMode)}
+                    className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                  >
+                    <option value="bgm">Game BGM Loop</option>
+                    <option value="soundtrack">Soundtrack Theme</option>
+                    <option value="jingle">Victory / Event Jingle</option>
+                    <option value="ambient">Ambient Soundscape</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={musicBusy}
+                  onClick={() => void handleGenerateMusic()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                >
+                  {musicBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Music className="h-4 w-4" />}
+                  <span>Generate Music</span>
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-[#090d16]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Image Inspiration (Optional)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      ref={musicUploadInputRef}
+                      type="file"
+                      accept="image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg"
+                      onChange={(e) => void handleUploadMusicImage(e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => musicUploadInputRef.current?.click()}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-amber-500 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Upload Image</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMusicRefImage(captureStudioRasterAsAttachedImage())}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-amber-500 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 cursor-pointer"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>Use Studio Image</span>
+                    </button>
+                  </div>
+                </div>
+
+                {musicRefImage && (
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-[#101725]">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <img
+                        src={musicRefImage.dataUrl}
+                        alt={musicRefImage.label}
+                        className="h-10 w-10 rounded-md object-contain bg-slate-900"
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                          {musicRefImage.label}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                          {musicRefImage.width}x{musicRefImage.height} · PNG
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMusicRefImage(null)}
+                      aria-label="Remove music reference image"
+                      className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {musicError && (
+                <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                  {musicError}
+                </div>
+              )}
+              {musicNotice && !musicError && (
+                <div role="status" className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-200">
+                  {musicNotice}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              {generatedMusic ? (
+                <>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                        <Volume2 className="h-4 w-4 text-amber-500" />
+                        <span>
+                          {generatedMusic.model === OFFLINE_MUSIC_MODEL_ID
+                            ? 'Offline Studio WAV'
+                            : generatedMusic.model === 'lyria-3-pro-preview'
+                              ? 'Lyria Pro Track'
+                              : 'Lyria 30s Clip'}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                        {generatedMusic.mode.toUpperCase()} · {Math.max(1, Math.round(generatedMusic.byteLength / 1024))} KB
+                      </span>
+                    </div>
+
+                    <audio
+                      controls
+                      src={generatedMusic.audioDataUrl}
+                      className="w-full"
+                    />
+
+                    {generatedMusic.lyrics && (
+                      <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300">
+                        {generatedMusic.lyrics}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleApplyMusicToSlot('audio_bgm')}
+                      className="min-h-10 flex-1 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white transition hover:bg-emerald-500 cursor-pointer"
+                    >
+                      Use as BGM
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleApplyMusicToSlot('audio_sfx')}
+                      className="min-h-10 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      Use as SFX
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadMusic}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{extensionForMime(generatedMusic.mimeType, 'wav').toUpperCase()}</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex min-h-60 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-800 dark:bg-[#090d16]">
+                  <Music className="h-8 w-8 text-slate-400 dark:text-slate-600" />
+                  <p className="mt-2.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    Generated WAV or MP3 soundtracks and jingles appear here for preview or BGM binding.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {section === 'video' && (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
             <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
@@ -1215,7 +1781,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               </div>
 
               <textarea
-                rows={5}
+                rows={4}
                 value={videoText}
                 onChange={(e) => setVideoText(e.target.value)}
                 aria-label="Video prompt or script"
@@ -1223,8 +1789,92 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 dark:border-slate-800 dark:bg-[#090d16] dark:text-white dark:placeholder:text-slate-500"
               />
 
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-[#090d16]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Animate Photo, Product, or Portrait (Offline / Online)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {VIDEO_IMAGE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setVideoKind(preset.kind);
+                          setVideoText(preset.prompt);
+                        }}
+                        className="min-h-8 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    <input
+                      ref={videoUploadInputRef}
+                      type="file"
+                      accept="image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg"
+                      onChange={(e) => void handleUploadVideoSourceImage(e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => videoUploadInputRef.current?.click()}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-amber-500 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Upload Photo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVideoSourceImage(captureStudioRasterAsAttachedImage())}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-amber-500 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 cursor-pointer"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>Use Studio Image</span>
+                    </button>
+                  </div>
+                </div>
+
+                {videoSourceImage && (
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-[#101725]">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <img
+                        src={videoSourceImage.dataUrl}
+                        alt={videoSourceImage.label}
+                        className="h-11 w-11 rounded-md object-contain bg-slate-900"
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                          {videoSourceImage.label}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                          {videoSourceImage.width}x{videoSourceImage.height} · Starting frame attached
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setVideoSourceImage(null)}
+                      aria-label="Remove source image"
+                      className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Video engine"
+                    value={videoEngine}
+                    onChange={(e) => setVideoEngine(e.target.value as VideoEngineChoice)}
+                    className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                  >
+                    <option value={OFFLINE_VIDEO_MODEL_ID}>Offline Animator (Instant WebM)</option>
+                    <option value="gemini-omni-flash">Gemini Omni Flash (Online)</option>
+                  </select>
+
                   <select
                     aria-label="Video aspect ratio"
                     value={videoAspect}
@@ -1259,25 +1909,20 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     <option value="1080p">1080p Full HD</option>
                     <option value="4k">4K · High-end</option>
                   </select>
-
-                  <label className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={attachImageFrame}
-                      onChange={(e) => setAttachImageFrame(e.target.checked)}
-                      className="h-4 w-4 accent-amber-500"
-                    />
-                    <span>Keyframe</span>
-                  </label>
                 </div>
 
                 {videoBusy ? (
                   <button
                     type="button"
                     onClick={cancelVideoGeneration}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 text-xs font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-200 whitespace-nowrap cursor-pointer"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 text-xs font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-200 whitespace-nowrap cursor-pointer tabular-nums"
                   >
-                    <span>Cancel generation</span>
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                    <span>
+                      {videoEngine === OFFLINE_VIDEO_MODEL_ID
+                        ? `Rendering ${videoProgressPct}% (Cancel)`
+                        : 'Cancel generation'}
+                    </span>
                   </button>
                 ) : (
                   <button
@@ -1286,7 +1931,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap cursor-pointer"
                   >
                     <Film className="h-4 w-4" />
-                    <span>Generate Video</span>
+                    <span>{videoSourceImage ? 'Animate Image' : 'Generate Video'}</span>
                   </button>
                 )}
               </div>
@@ -1313,6 +1958,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     <span>
                       {generatedVideo?.aspectRatio} · {generatedVideo?.duration} · {generatedVideo?.resolution}
+                      {generatedVideo?.notes ? ` · ${generatedVideo.notes}` : ''}
                       {generatedVideo?.savedToRegistry ? ' · Saved' : ''}
                     </span>
                     {(generatedVideo?.dataUrl || generatedVideo?.videoUri) && (
@@ -1322,7 +1968,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
                       >
                         <Download className="h-3.5 w-3.5" />
-                        <span>MP4</span>
+                        <span>{extensionForMime(generatedVideo?.mimeType || 'video/webm', 'webm').toUpperCase()}</span>
                       </button>
                     )}
                   </div>
