@@ -50,6 +50,8 @@ Verified active edge posture:
 - Valid fixed-window edge rule: 300 requests / 60 seconds / client IP for `/api` and `/v1`.
 - Authenticated MCP bypass requires an Authorization header at the edge; application Bearer validation still applies.
 - Generic/RCE/SQLi/XSS managed rules inspected in `log` mode, not `deny`.
+- Project-scoped Vercel environment listing returned no variables (`envs: []`, `hiddenProductionEnvCount: 0`); the required Upstash Redis variables are not present in the inspected project scope. Shared/team-level variables were not independently audited. No secret values were requested or decrypted.
+- PR #262's updated exact head `4e2323940849a00f430e00930c985c40092021b8` reached READY as a preview on the canonical project. Its build still emitted TS2688 for the Node type library, the `wabt` browser `fs` externalization warning and the existing 566.56 kB main / 808.51 kB WAT worker chunk warnings. This preview is not a production deployment; current `main` remains ahead of production.
 
 Still production blockers under #110:
 - No verified browser user/session identity issuer, audience validation, token rotation/revocation or CSRF contract.
