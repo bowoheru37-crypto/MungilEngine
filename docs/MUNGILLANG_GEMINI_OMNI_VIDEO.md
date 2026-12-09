@@ -28,7 +28,7 @@ For outputs larger than the JSON-friendly threshold, the server requests `delive
 - Gemini credentials are read only by the server and never sent in browser request bodies or returned provider metadata.
 - Request normalization rejects unknown content kind, invalid dimensions, non-integer/out-of-range duration, malformed base64, unsupported MIME types and oversized source images.
 - The video route reuses the existing exact-origin/Bearer auth, rate-limit, in-flight concurrency, upstream budget and no-store middleware.
-- File IDs are grammar-checked and signed with HMAC-SHA256. Signatures are compared with `timingSafeEqual`.
+- File IDs are grammar-checked and signed with HMAC-SHA256, with a 24-hour expiry bound into the signature. Expired or overlong references are rejected before any provider request. Signatures are compared with `timingSafeEqual`.
 - Download routes reject invalid signatures, proxy only the fixed Google Generative Language API host, and forward bounded single/multiple byte-range syntax to support seeking.
 - Configure `MUNGIL_VIDEO_PROXY_SECRET` as a stable random secret of at least 16 characters. If absent, the server falls back to `MUNGIL_API_TOKEN` and then `GEMINI_API_KEY`; a dedicated secret is preferred. Do not use a `VITE_*` variable for secrets.
 - Provider video resources are Google-hosted. The Mungil proxy does not copy the entire video into Node memory.
@@ -44,6 +44,7 @@ For outputs larger than the JSON-friendly threshold, the server requests `delive
 
 ## Known deployment considerations
 
+- Browser-to-server media downloads use a separate streaming fetch path without the short AI request timeout, and support HTTP byte ranges.
 - The current job sidecar schedules within the current process and the endpoint uses synchronous unary Interactions generation. AbortSignal stops the client-side wait/request path; it does not guarantee cancellation inside Google's service or prevent provider charges once generation has started. The Studio labels this action 'Stop waiting' for that reason. This is not a durable distributed job queue.
 - For horizontal scale or serverless deployments, Google-hosted signed references avoid local file affinity. For durable Mungil-owned history, thumbnails, retention control and offline playback, add an object-storage adapter and persistent job metadata store in a separate reviewed change.
 - Do not promise cross-device persistence from the in-memory runtime or browser-local AssetRegistry.
