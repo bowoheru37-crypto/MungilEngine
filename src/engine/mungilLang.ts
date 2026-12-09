@@ -646,7 +646,7 @@ export function lexMungilSource(source: string): {
     // control/bidi characters. Unicode code points are rejected outside comments.
     const codePoint = source.codePointAt(i) ?? ch.charCodeAt(0);
     const codePointWidth = codePoint > 0xffff ? 2 : 1;
-    const codePointHex = codePoint.toString(16).toUpperCase().padStart(codePoint > 0xffff ? 6 : 4, '0');
+    const codePointHex = codePoint.toString(16).toUpperCase().padStart(4, '0');
     if (codePoint > 0x7f) {
       diagnostics.push(diag(
         'MGL007',
