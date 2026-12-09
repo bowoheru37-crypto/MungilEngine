@@ -202,3 +202,34 @@ test('flushNow preserves gameplay progress recorded while an earlier snapshot is
     manager.dispose();
   });
 });
+
+
+test('local cloud saves are isolated between authenticated accounts', async () => {
+  await withMockBrowserEnv(async () => {
+    const transport: CloudSaveRemoteTransport = {
+      isConfigured: () => true,
+      fetchSaves: async () => [],
+      pushSave: async () => {},
+      subscribeSaves: () => () => {},
+    };
+    const manager = new OfflineFirstCloudSaveManager(transport);
+
+    // Anonymous progress is adopted by the first account exactly once.
+    manager.recordGameplayProgress({ mode: 'story', score: 777, level: 4 });
+    manager.setUser({ uid: 'account_a', displayName: 'A', photoUrl: null });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 777);
+
+    // Signing out returns to the anonymous namespace, not account A's save.
+    manager.setUser(null);
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 0);
+
+    // A different account must start from its own local namespace.
+    manager.setUser({ uid: 'account_b', displayName: 'B', photoUrl: null });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 0);
+
+    // Returning to account A restores A's own persisted save.
+    manager.setUser({ uid: 'account_a', displayName: 'A', photoUrl: null });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 777);
+    manager.dispose();
+  });
+});
