@@ -1,5 +1,8 @@
 # MungilEngine Master Product & Engineering Roadmap
 
+> **Authoritative live status — 9 December 2026:** This roadmap contains historical snapshots below. For current repository state, use [`CONTINUATION_AUDIT_2026-12-09.md`](CONTINUATION_AUDIT_2026-12-09.md) as the source of truth. Verified `main` is `0e8c765e9d1714b2e526811937aebb05b02d3f66`; merged PRs #238, #246–#251 are recorded there. Current open PRs are #252 (documentation, draft; latest head `19d0b6ae91edc7e8ccfeeeda8283596aa4488e5c`) and #164 (stale Base44 draft). Release remains **HOLD**. Do not use older PR inventories or main SHAs in the historical sections below as current status.
+
+
 **Historical baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175` (superseded by the live reconciliation addendum below)  
 **Audit date:** 8 December 2026 (Asia/Jakarta)  
 **Purpose:** one dependency-ordered execution plan for security, engine/runtime, compiler, platform performance, AI creation and publishing.
