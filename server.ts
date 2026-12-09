@@ -1772,11 +1772,13 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.get('/api/ai/video/files/:fileId/download', async (req: Request, res: Response) => {
     const fileId = req.params.fileId;
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
+    const expiresAt = typeof req.query.exp === 'string' && /^\\d{9,12}$/.test(req.query.exp)
+      ? Number(req.query.exp) : 0;
     const secret = process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
       process.env.MUNGIL_API_TOKEN?.trim() ||
       process.env.GEMINI_API_KEY?.trim() ||
       '';
-    if (!isValidMungilVideoFileId(fileId) || !verifyMungilVideoFileSignature(fileId, signature, secret)) {
+    if (!isValidMungilVideoFileId(fileId) || !verifyMungilVideoFileSignature(fileId, signature, secret, expiresAt)) {
       res.status(404).json({ error: 'Video asset not found.' });
       return;
     }
@@ -1948,8 +1950,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           process.env.GEMINI_API_KEY?.trim() ||
           '';
         if (fileId && isValidMungilVideoFileId(fileId)) {
-          const signature = signMungilVideoFileId(fileId, proxySecret);
-          if (!signature) {
+          const signedReference = signMungilVideoFileId(fileId, proxySecret);
+          if (!signedReference) {
             res.status(503).json({
               error: 'Video proxy signing is not configured. Set MUNGIL_VIDEO_PROXY_SECRET or configure GEMINI_API_KEY.',
               code: 'VIDEO_PROXY_SECRET_NOT_CONFIGURED',
@@ -1975,7 +1977,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
               ? Number(sizeValue)
               : 0;
           signedVideoUri = '/api/ai/video/files/' + encodeURIComponent(fileId) +
-            '/download?sig=' + encodeURIComponent(signature);
+            '/download?exp=' + String(signedReference.expiresAt) + '&sig=' + encodeURIComponent(signedReference.signature);
         }
       }
 
