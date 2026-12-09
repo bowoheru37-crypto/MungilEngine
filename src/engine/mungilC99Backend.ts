@@ -7,9 +7,13 @@
  */
 import {
   MAX_MUNGIL_IR_STEPS,
+  checkAndLowerAstToIr,
+  parseMungilSource,
   verifyTypedIr,
   type IrInstr,
   type MungilCapability,
+  type MungilCompileOptions,
+  type MungilAstModule,
   type MungilDiagnostic,
   type TypedIrFunction,
   type TypedIrProgram,
@@ -364,3 +368,56 @@ export function lowerTypedIrToC99(
 }
 
 export const MUNGIL_C99_CAPABILITY_BITS = CAP_BITS;
+
+export interface MungilC99CompileResult extends MungilC99LowerResult {
+  ast: MungilAstModule | null;
+  ir: TypedIrProgram | null;
+}
+
+/** Parse and type-check .mg source directly to C99 without routing through MBIN2 lowering. */
+export function compileMungilToC99(
+  source: string,
+  options: MungilCompileOptions = {}
+): MungilC99CompileResult {
+  const parsed = parseMungilSource(source);
+  if (!parsed.ast || parsed.diagnostics.some((item) => item.severity === 'error')) {
+    return {
+      ok: false,
+      cSource: '',
+      diagnostics: parsed.diagnostics,
+      requiredCapabilities: 0,
+      ast: null,
+      ir: null,
+    };
+  }
+  if ((parsed.ast.imports?.length ?? 0) > 0) {
+    return {
+      ok: false,
+      cSource: '',
+      diagnostics: [diagnostic('MGL095', 'C99 source compilation requires project imports to be linked before backend lowering.')],
+      requiredCapabilities: 0,
+      ast: null,
+      ir: null,
+    };
+  }
+  const checked = checkAndLowerAstToIr(parsed.ast, options);
+  if (!checked.ir) {
+    return {
+      ok: false,
+      cSource: '',
+      diagnostics: [...parsed.diagnostics, ...checked.diagnostics],
+      requiredCapabilities: 0,
+      ast: null,
+      ir: null,
+    };
+  }
+  const lowered = lowerTypedIrToC99(checked.ir, {
+    allowedCapabilities: options.allowedCapabilities,
+  });
+  return {
+    ...lowered,
+    diagnostics: [...parsed.diagnostics, ...checked.diagnostics, ...lowered.diagnostics],
+    ast: lowered.ok ? parsed.ast : null,
+    ir: lowered.ok ? checked.ir : null,
+  };
+}
