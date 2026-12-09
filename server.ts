@@ -1454,7 +1454,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       ? (Math.floor(rawSalt) >>> 0)
       : allocateVariationSalt();
     const providerRaw = typeof body.provider === 'string' ? body.provider : 'local-fast-raster';
-    const allowedProviders: ImageProviderId[] = ['auto', 'local-fast-raster', 'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai'];
+    const allowedProviders: ImageProviderId[] = ['auto', 'local-fast-raster', 'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai', 'pollinations-ai'];
     if (!allowedProviders.includes(providerRaw as ImageProviderId)) {
       res.status(400).json({ error: 'Unsupported image generation provider.', code: 'IMAGE_PROVIDER_UNSUPPORTED' });
       return;
