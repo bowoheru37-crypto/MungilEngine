@@ -1,4 +1,4 @@
-package com.example
+package ai.mungil.engine
 
 import ai.mungil.engine.*
 import ai.mungil.engine.legacy.BytecodeVm
