@@ -21,6 +21,7 @@ import {
 
 export const MUNGIL_C99_ABI_VERSION = 1 as const;
 export const MUNGIL_C99_MAX_SOURCE_CHARS = 1_048_576;
+export const MUNGIL_C99_MAX_REGISTERS_PER_FUNCTION = 128;
 export const MUNGIL_C99_MEMORY_WORDS = 64;
 export const MUNGIL_C99_MAX_SPAWNED = 32;
 export const MUNGIL_C99_MAX_EMITTED = MAX_MUNGIL_IR_STEPS;
@@ -253,6 +254,14 @@ export function lowerTypedIrToC99(
       ok: false,
       cSource: '',
       diagnostics: [diagnostic('MGL093', 'C99 target function count exceeds 128.')],
+      requiredCapabilities: 0,
+    };
+  }
+  if (program.functions.some((fn) => fn.tempCount + 4 > MUNGIL_C99_MAX_REGISTERS_PER_FUNCTION)) {
+    return {
+      ok: false,
+      cSource: '',
+      diagnostics: [diagnostic('MGL096', 'C99 target register frame exceeds 128 i32 slots per function.')],
       requiredCapabilities: 0,
     };
   }
