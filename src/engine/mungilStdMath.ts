@@ -272,3 +272,176 @@ export function integrateSimpson(
   const value = (h / 3) * sum;
   return finite(value) ? Object.freeze({ value, evaluations: steps + 1 }) : null;
 }
+
+
+/** Unit quaternion (x,y,z,w); right-handed active rotation. */
+export type Quat = Readonly<{ x: number; y: number; z: number; w: number }>;
+
+const finiteQuat = (q: Quat | null | undefined): q is Quat =>
+  q != null && finite(q.x) && finite(q.y) && finite(q.z) && finite(q.w);
+
+export function quat(x: number, y: number, z: number, w: number): Quat | null {
+  return [x, y, z, w].every(finite) ? Object.freeze({ x, y, z, w }) : null;
+}
+
+export function normalizeQuat(q: Quat | null, epsilon = MUNGIL_EPSILON): Quat | null {
+  if (!finiteQuat(q) || !finite(epsilon) || epsilon <= 0) return null;
+  const length = Math.hypot(q.x, q.y, q.z, q.w);
+  return finite(length) && length > epsilon
+    ? quat(q.x / length, q.y / length, q.z / length, q.w / length)
+    : null;
+}
+
+export function multiplyQuat(a: Quat | null, b: Quat | null): Quat | null {
+  if (!finiteQuat(a) || !finiteQuat(b)) return null;
+  return quat(
+    a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+    a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+    a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+  );
+}
+
+export function quatFromAxisAngle(axis: Vec3 | null, radians: number): Quat | null {
+  if (!finiteVec3(axis) || !finite(radians)) return null;
+  const unit = normalizeVec3(axis);
+  if (!unit) return null;
+  const half = radians * 0.5, s = Math.sin(half);
+  return normalizeQuat(quat(unit.x * s, unit.y * s, unit.z * s, Math.cos(half)));
+}
+
+export function rotateVec3ByQuat(value: Vec3 | null, rotation: Quat | null): Vec3 | null {
+  if (!finiteVec3(value)) return null;
+  const q = normalizeQuat(rotation);
+  if (!q) return null;
+  // Algebraically equivalent to q * (v,0) * conjugate(q), without temporary objects.
+  const tx = 2 * (q.y * value.z - q.z * value.y);
+  const ty = 2 * (q.z * value.x - q.x * value.z);
+  const tz = 2 * (q.x * value.y - q.y * value.x);
+  return vec3(
+    value.x + q.w * tx + q.y * tz - q.z * ty,
+    value.y + q.w * ty + q.z * tx - q.x * tz,
+    value.z + q.w * tz + q.x * ty - q.y * tx
+  );
+}
+
+/** Spherical interpolation; t is intentionally not clamped. */
+export function slerpQuat(a: Quat | null, b: Quat | null, t: number): Quat | null {
+  const qa = normalizeQuat(a), qb0 = normalizeQuat(b);
+  if (!qa || !qb0 || !finite(t)) return null;
+  let dot = qa.x * qb0.x + qa.y * qb0.y + qa.z * qb0.z + qa.w * qb0.w;
+  const qb = dot < 0 ? quat(-qb0.x, -qb0.y, -qb0.z, -qb0.w)! : qb0;
+  dot = Math.min(1, Math.max(-1, Math.abs(dot)));
+  if (dot > 0.9995) {
+    return normalizeQuat(quat(
+      qa.x + (qb.x - qa.x) * t, qa.y + (qb.y - qa.y) * t,
+      qa.z + (qb.z - qa.z) * t, qa.w + (qb.w - qa.w) * t
+    ));
+  }
+  const theta = Math.acos(dot), sinTheta = Math.sin(theta);
+  if (!finite(sinTheta) || Math.abs(sinTheta) <= MUNGIL_EPSILON) return qa;
+  const wa = Math.sin((1 - t) * theta) / sinTheta;
+  const wb = Math.sin(t * theta) / sinTheta;
+  return normalizeQuat(quat(
+    qa.x * wa + qb.x * wb, qa.y * wa + qb.y * wb,
+    qa.z * wa + qb.z * wb, qa.w * wa + qb.w * wb
+  ));
+}
+
+/** Right-handed OpenGL perspective projection, NDC depth [-1,+1]. */
+export function perspectiveMat4(fovYRadians: number, aspect: number, near: number, far: number): Mat4 | null {
+  if (![fovYRadians, aspect, near, far].every(finite) ||
+      fovYRadians <= 0 || fovYRadians >= MUNGIL_PI || aspect <= 0 || near <= 0 || far <= near) return null;
+  const f = 1 / Math.tan(fovYRadians / 2);
+  const nf = 1 / (near - far);
+  const out = new Float64Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0
+  ]);
+  return validMat4(out) ? out : null;
+}
+
+/** Right-handed orthographic projection, NDC depth [-1,+1]. */
+export function orthographicMat4(left: number, right: number, bottom: number, top: number, near: number, far: number): Mat4 | null {
+  if (![left, right, bottom, top, near, far].every(finite) ||
+      left === right || bottom === top || near === far) return null;
+  const out = new Float64Array([
+    2 / (right - left), 0, 0, 0,
+    0, 2 / (top - bottom), 0, 0,
+    0, 0, -2 / (far - near), 0,
+    -(right + left) / (right - left), -(top + bottom) / (top - bottom),
+    -(far + near) / (far - near), 1
+  ]);
+  return validMat4(out) ? out : null;
+}
+
+/** Right-handed view matrix; eye, target and up must define a non-degenerate frame. */
+export function lookAtMat4(eye: Vec3 | null, target: Vec3 | null, up: Vec3 | null): Mat4 | null {
+  if (!finiteVec3(eye) || !finiteVec3(target) || !finiteVec3(up)) return null;
+  const forward = normalizeVec3(vec3(target.x - eye.x, target.y - eye.y, target.z - eye.z));
+  if (!forward) return null;
+  const side = normalizeVec3(crossVec3(forward, up));
+  if (!side) return null;
+  const actualUp = crossVec3(side, forward);
+  if (!actualUp) return null;
+  const out = new Float64Array([
+    side.x, actualUp.x, -forward.x, 0,
+    side.y, actualUp.y, -forward.y, 0,
+    side.z, actualUp.z, -forward.z, 0,
+    -(side.x * eye.x + side.y * eye.y + side.z * eye.z),
+    -(actualUp.x * eye.x + actualUp.y * eye.y + actualUp.z * eye.z),
+    forward.x * eye.x + forward.y * eye.y + forward.z * eye.z, 1
+  ]);
+  return validMat4(out) ? out : null;
+}
+
+export type SegmentIntersection2 = Readonly<{ x: number; y: number; t: number; u: number }>;
+
+/** Returns the unique segment intersection; parallel/collinear overlap is reported as null. */
+export function intersectSegments2(
+  a: Vec2 | null, b: Vec2 | null, c: Vec2 | null, d: Vec2 | null,
+  epsilon = MUNGIL_EPSILON
+): SegmentIntersection2 | null {
+  if (![a, b, c, d].every(finiteVec2) || !finite(epsilon) || epsilon <= 0) return null;
+  const rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y;
+  const denominator = rx * sy - ry * sx;
+  if (!finite(denominator) || Math.abs(denominator) <= epsilon) return null;
+  const qx = c.x - a.x, qy = c.y - a.y;
+  const t = (qx * sy - qy * sx) / denominator;
+  const u = (qx * ry - qy * rx) / denominator;
+  if (![t, u].every(finite) || t < -epsilon || t > 1 + epsilon || u < -epsilon || u > 1 + epsilon) return null;
+  const x = a.x + t * rx, y = a.y + t * ry;
+  return [x, y].every(finite) ? Object.freeze({ x, y, t, u }) : null;
+}
+
+export type RootResult = Readonly<{ value: number; iterations: number }>;
+
+/** Bounded bisection root finder. The bracket must contain a sign change. */
+export function bisectRoot(
+  fn: (x: number) => number, start: number, end: number,
+  tolerance = 1e-10, maxIterations = 64
+): RootResult | null {
+  if (![start, end, tolerance].every(finite) || start >= end || tolerance <= 0 ||
+      !Number.isSafeInteger(maxIterations) || maxIterations < 1 || maxIterations > 128) return null;
+  try {
+    let lo = start, hi = end, flo = fn(lo), fhi = fn(hi);
+    if (![flo, fhi].every(finite)) return null;
+    if (flo === 0) return Object.freeze({ value: lo, iterations: 0 });
+    if (fhi === 0) return Object.freeze({ value: hi, iterations: 0 });
+    if ((flo < 0) === (fhi < 0)) return null;
+    for (let i = 1; i <= maxIterations; i += 1) {
+      const mid = lo + (hi - lo) * 0.5;
+      const fmid = fn(mid);
+      if (!finite(fmid)) return null;
+      if (fmid === 0 || Math.abs(hi - lo) <= tolerance) return Object.freeze({ value: mid, iterations: i });
+      if ((flo < 0) === (fmid < 0)) { lo = mid; flo = fmid; }
+      else { hi = mid; fhi = fmid; }
+    }
+    const value = lo + (hi - lo) * 0.5;
+    return finite(value) ? Object.freeze({ value, iterations: maxIterations }) : null;
+  } catch {
+    return null;
+  }
+}
