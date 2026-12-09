@@ -126,6 +126,16 @@ test('MGC1 size report measures exact deterministic container bytes against MBIN
   assert.equal(Object.isFrozen(report), true);
 });
 
+
+test('MGC1 size measurement rejects unverified streams without mutating input', () => {
+  const invalid = new Uint32Array([0x0f000001]);
+  const original = invalid.slice();
+  assert.throws(() => measureMgc1Size(invalid), /refuses unverified instructions/);
+  assert.deepEqual(invalid, original);
+
+  assert.throws(() => measureMgc1Size(new Uint32Array(0)), /HALT as the final instruction/);
+});
+
 test('MGC1 keeps MBIN2 v2 decoding intact and both formats execute equivalently', () => {
   const assembly = compileAssembly('LOADI R0, 21\nEMIT R0\nHALT');
   const compact = decodeCompactProgramMGC1(encodeCompactProgramMGC1(assembly.instructions));
