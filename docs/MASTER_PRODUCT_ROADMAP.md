@@ -1,5 +1,7 @@
 # MungilEngine Master Product & Engineering Roadmap
 
+> **Current verified status — 9 December 2026:** Main is `04c959e30667e39d68211d3feee2ca08216c32dd`; PR #259 is merged and its Web/TypeScript, Android and Cloud Run workflows passed. The corresponding production deployment on the canonical Vercel project `mungil-engine` is READY. For the live PR/issue/security/deployment inventory and DONE/PARTIAL/IN PROGRESS/BLOCKED/NEEDS VERIFICATION gates, use [Continuation audit](CONTINUATION_AUDIT_2026-12-09.md). Historical inventories below are not current status. PR #260 proposes pinning the Vercel runtime to Node 24.x but remains unmerged pending exact-head verification. Release remains HOLD.
+
 **Historical baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175` (superseded by the live reconciliation addendum below)  
 **Audit date:** 8 December 2026 (Asia/Jakarta)  
 **Purpose:** one dependency-ordered execution plan for security, engine/runtime, compiler, platform performance, AI creation and publishing.
