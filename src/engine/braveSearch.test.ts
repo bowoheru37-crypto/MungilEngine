@@ -55,9 +55,9 @@ test('Brave Search distinguishes retryable rate limiting from exhausted quota an
     await assert.rejects(
       () => searchBraveWeb('query', {
         apiKey: 'secret',
-        fetchImpl: (async () => Response.json({ error: { code } }, { status })) as typeof fetch,
+        fetchImpl: (async () => Response.json({ error: { code } }, { status, headers: status === 429 && code === 'RATE_LIMITED' ? { 'X-RateLimit-Reset': '7, 99' } : undefined })) as typeof fetch,
       }),
-      (error: unknown) => error instanceof BraveSearchError && error.retryable === retryable && error.code === code,
+      (error: unknown) => error instanceof BraveSearchError && error.retryable === retryable && error.code === code && (code !== 'RATE_LIMITED' || error.retryAfterSec === 7),
     );
   }
 });
