@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -29,10 +29,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
+import ai.mungil.engine.R
 import ai.mungil.engine.*
-import com.example.ui.AppUiState
-import com.example.ui.canvas.GameCanvasRenderers
+import ai.mungil.engine.ui.AppUiState
+import ai.mungil.engine.ui.canvas.GameCanvasRenderers
 import kotlinx.coroutines.delay
 import kotlin.math.sin
 
