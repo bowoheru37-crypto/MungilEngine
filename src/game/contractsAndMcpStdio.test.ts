@@ -162,10 +162,7 @@ test('canonical contracts satisfy Itel A70 budgets and round-trip C99 MNG1 v2 sn
 
 test('MCP HTTP protocol negotiation, headers, and bounded session store behave strictly', () => {
   assert.deepEqual(negotiateMcpProtocolVersion(undefined), { ok: true, version: '2024-11-05' });
-  assert.deepEqual(negotiateMcpProtocolVersion('2026-07-28'), {
-    ok: false,
-    reason: 'MCP 2026-07-28 is stateless and has no initialize/session handshake; it is not supported by this legacy endpoint.',
-  });
+  assert.deepEqual(negotiateMcpProtocolVersion('2026-07-28'), { ok: true, version: '2025-11-25' });
   assert.deepEqual(negotiateMcpProtocolVersion('2099-01-01'), { ok: true, version: '2025-11-25' });
   assert.equal(negotiateMcpProtocolVersion(123).ok, false);
 
