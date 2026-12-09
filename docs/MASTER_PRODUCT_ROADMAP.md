@@ -6,6 +6,17 @@
 
 This roadmap is an execution contract, not a claim that planned capabilities already exist. Code, exact-head tests, CI and deployment evidence remain authoritative. Preserve user changes and existing canonical subsystem owners. Do not rewrite parallel subsystems or change `main` branch protection.
 
+## Canonical hosting reconciliation — 9 December 2026
+
+This section supersedes earlier multi-project Vercel inventory below. The only supported deployment target for this repository is the Vercel project **`mungil-engine`** (project ID `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`), connected to `bowoheru37-crypto/MungilEngine`. Production branch is `main`; domains are `mungil-engine.vercel.app`, `mungil-engine-saung4.vercel.app`, and `mungil-engine-git-main-saung4.vercel.app`. Observed settings: Vite, Node 24.x, `sin1`.
+
+At this audit, GitHub `main` is `365b0df41396151a1763a72f2f3352e798e5a5cd`. The latest inspected production deployment for the canonical project is still `8ec819680a5c797c1f3cb312d612d8a234e50cdc`; Vercel returned no production deployment for current main. The latest diagnostics branch preview `1d73ab6c77097c75e079a902a0edcecaa08aee05` is READY on the canonical project, but preview readiness is not production deployment evidence. Vercel's GitHub bot reported the daily deployment quota limit during this work.
+
+The canonical project's active Firewall configuration was read back: Firewall enabled, Bot Protection challenge active, and one valid 300 requests/60 seconds/IP fixed-window edge rule for `/api` and `/v1`. The authenticated MCP bypass rule only skips the edge challenge when an Authorization header exists; application Bearer verification remains mandatory. Selected managed rules (`gen`, `rce`, `sqli`, `xss`) are in log mode, not deny mode. SSO protection is enabled for non-custom deployment URLs. Environment secret values were not decrypted; their presence and runtime usability remain NEEDS VERIFICATION. No changes were made to Firewall, project settings, domains, billing, production aliases, or branch protection in this reconciliation.
+
+Any older references below to two linked Vercel projects, matching dual production deployments, separate Node runtimes, or duplicated Firewall rules are historical audit records only. They are not current operating instructions. Do not use a mirror project for builds, tests, previews, or promotion; do not delete it without explicit approval.
+
+
 ## Product direction
 
 MungilEngine should become a mobile-first, AI-assisted game creation and runtime platform. Its differentiators are:
@@ -347,9 +358,9 @@ For every execution batch:
 ## Production edge and CI evidence — 8 December 2026, 08:18 WIB
 
 ### Vercel live configuration (read-only inspection, then bounded WAF changes)
-- Both linked projects (`mungil-engine` and `mungil-engine-nf8k`) have READY production deployments for main commit `d2889d25f0bd9cf96e12c082ac74abd0890866db` in `sin1`. Runtime selections differ: Node 24.x and Node 26.x respectively. This proves both deployments target the same source commit, not runtime equivalence or live API correctness.
-- Project-specific environment inventory: `mungil-engine` has no listed project environment variables; `mungil-engine-nf8k` lists sensitive `mungil_production_meta` for production/preview/development and `mungil_3ngine_game_gen_01` for development. Values were not decrypted. Neither project lists `MUNGIL_REDIS_REST_URL`, `MUNGIL_REDIS_REST_TOKEN` or `MUNGIL_API_TOKEN`. The connection cannot enumerate team-shared environment variables, so absence from project-scoped lists is not proof that no shared variable is attached.
-- Both projects initially had no custom firewall configuration. Applied and read back the following on both: Firewall enabled; Bot Protection managed ruleset active with `challenge`; one active custom edge rule matching `/api` OR `/v1`, fixed-window 300 requests per 60 seconds per IP, deny on excess. The rule is `valid:true`; application route quotas remain stricter.
+- Historical 8 December snapshot: two project configurations were observed with READY deployments. This dual-project arrangement is retired. Current canonical project and deployment heads are recorded in the reconciliation section above.
+- Historical environment inventory from 8 December is not authoritative for the current single-project setup. Current secret presence and runtime usability were not verified in this reconciliation; never infer secret absence from a partial project-scoped listing.
+- Historical dual-project firewall rollout is superseded. The canonical `mungil-engine` project was read back on 9 December: Firewall enabled, Bot Protection challenge active, and a valid fixed-window 300 requests/60 seconds/IP edge rule for `/api` and `/v1`; application route quotas remain stricter.
 - Built-in CRS groups `gen`, `rce`, `sqli`, and `xss` remain active in `log` mode; no broad deny rules were enabled to avoid unreviewed false positives. Team plan is Hobby; official Vercel documentation states OWASP Core Ruleset requires Enterprise or Pro with Priority project. References: https://vercel.com/docs/vercel-firewall/vercel-waf/managed-rulesets and https://vercel.com/docs/cli/firewall.
 - SSO protection is enabled except on custom domains; trusted-IP protection is disabled. Direct health URL fetch was not accessible through the web fetch path; no temporary share/bypass link was created. Live post-WAF browser/API smoke remains NEEDS VERIFICATION.
 - Vercel Security Review findings endpoint returned HTTP 404 for this team/repository; this is not evidence of zero findings.
@@ -365,12 +376,12 @@ For every execution batch:
 - [x] Diagnose and correct both PR #202 ISO-9660 regression fixture issues; latest Node 22/24 and Android JVM/GLES3 checks passed.
 - [x] Verify main merge commit CI across Web, Android, CodeQL, Dependency Review and Cloud Run.
 - [x] Inspect both Vercel project deployment heads and environment-variable metadata without decrypting secrets.
-- [x] Enable and verify Vercel Firewall + Bot Protection challenge and aggregate `/api`/`/v1` edge rate guard on both linked projects.
+- [x] Read back and verify Firewall, Bot Protection challenge and aggregate `/api`/`/v1` edge rate guard on canonical `mungil-engine`.
 
 #### PARTIAL
 - [ ] PR #202: CodeQL Java/Kotlin still pending at snapshot; merge only after green exact-head result.
 - [ ] Security: Vercel edge bot challenge and 300/min/IP aggregate guard are active. Production identity, tenant ACL, server-only Redis/API secrets, live multi-instance quotas, provider billing caps and post-WAF live smoke remain incomplete.
-- [ ] Vercel parity: both production deployments serve the same main SHA, but Node 24 vs Node 26 must be normalized or explicitly tested as a supported matrix.
+- [ ] Vercel release parity: deploy current `main` SHA to the canonical project after quota recovery, then verify production runtime and health endpoints.
 - [ ] Canonical contracts: shared TS/Android fixture is merged; broader schema ownership and cross-target round trips remain incomplete.
 
 #### IN PROGRESS
@@ -404,7 +415,7 @@ For every execution batch:
 ### Current main and production deployment mismatch
 - Current main is `17accfb534084e4babc9d89b274514caeecb43e1`.
 - Main merge-commit CI was triggered; its exact-head workflows are queued/in progress at this snapshot.
-- Both Vercel production status contexts failed with `Deployment rate limited — retry in 24 hours`. Latest READY production deployments in both projects still point to previous main `d2889d25f0bd9cf96e12c082ac74abd0890866db`; no production deployment for `17accfb` is present.
+- Historical 8 December deployment quota snapshot covered two project configurations. Current canonical project status is recorded at the top; no production deployment for main SHA `365b0df41396151a1763a72f2f3352e798e5a5cd` was found.
 - PR #202's preview is READY, but it was not promoted. Do not claim the newly merged main is live in production.
 
 ### PR #203 branch synchronization
@@ -416,13 +427,13 @@ For every execution batch:
 - [x] PR #201 canonical TS/Android fixture merged.
 - [x] PR #202 bounded read-only ISO-9660 inspector merged after all exact-head checks passed.
 - [x] Main `17accfb` received successful exact-head PR CI before merge; main post-merge workflows have been started.
-- [x] Vercel Firewall, Bot Protection challenge and aggregate 300 requests/minute/IP `/api` + `/v1` edge rule are active and read-back verified on both projects.
+- [x] Vercel Firewall, Bot Protection challenge and aggregate 300 requests/minute/IP `/api` + `/v1` edge rule are active and read-back verified on canonical `mungil-engine`.
 - [x] Production Vercel deployment quota blocker was rechecked for current main and recorded in issue #110.
 
 #### PARTIAL
 - [ ] PR #203 documentation refresh: branch is synchronized with current main; exact-head Android instrumentation still pending.
 - [ ] Backend security: edge WAF mitigations active; identity/session, tenant ACL, shared Redis/API secrets, live multi-instance tests and provider billing caps remain incomplete.
-- [ ] Vercel runtime parity: production projects currently use Node 24.x and Node 26.x; same main SHA was deployed before latest merge, but runtime parity is not yet normalized/tested.
+- [ ] Vercel runtime acceptance: canonical project uses Node 24.x; verify current-main production deployment and health after deployment quota recovers.
 
 #### IN PROGRESS
 - [ ] Verify all post-merge workflows for main commit `17accfb534084e4babc9d89b274514caeecb43e1`.
@@ -430,7 +441,7 @@ For every execution batch:
 - [ ] Reconcile production deployment after Vercel quota resets; verify health and API behavior before claiming live.
 
 #### BLOCKED
-- [ ] Vercel production rollout of current main: both projects report deployment rate limit and still serve previous production SHA `d2889d25f0bd9cf96e12c082ac74abd0890866db`.
+- [ ] Vercel production rollout of current main: canonical `mungil-engine` has no production deployment for main SHA `365b0df41396151a1763a72f2f3352e798e5a5cd`; latest inspected production deployment still serves `8ec819680a5c797c1f3cb312d612d8a234e50cdc`.
 - [ ] Issue #183: affected Zod 3.25.76 remains under @lmstudio/sdk 2.1.0; no compatible upstream SDK release verified.
 - [ ] Production backend identity/tenant authorization and Redis/API secret provisioning: no required project-specific variables are listed; shared env attachment remains uninspectable.
 - [ ] Base44 PR #164 remains draft pending external auth and live CRUD evidence.
