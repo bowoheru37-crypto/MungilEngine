@@ -15,7 +15,10 @@ The local Fast Forge now has explicit category-specific low-resolution drawing p
 - `comfyui`: local ComfyUI API workflow, using an exported API-format workflow and explicit node-ID mapping.
 - `cloudflare-workers-ai`: Cloudflare Workers AI image model adapter. Default model: `@cf/black-forest-labs/flux-2-dev`. Supported model overrides are FLUX.2 Dev, FLUX.2 Klein 4B, and FLUX.2 Klein 9B; the Klein variants use their fixed four-step process.
 - `stability-ai`: Stability AI Stable Image Core API.
+- `pollinations-ai`: Pollinations OpenAI-compatible image generation endpoint (`/v1/images/generations`), default model `black-forest-labs/flux.1-schnell`; uses the dedicated `MUNGIL_T2I_02_API_KEY` server-side key.
 - `auto`: tries configured executable providers without silently claiming that a text-only model generated an image. On Vercel it selects one configured reachable public HTTPS inference endpoint or hosted provider within the function time budget; on self-hosted deployments it can route to private local inference endpoints. Use `local-fast-raster` explicitly for the offline fallback.
+
+Pollinations model access and pricing are account-dependent; do not treat its API as a guaranteed recurring-free service. The model list and price fields returned by Pollinations are authoritative and can change.
 
 The provider registry's `implementedTasks` lists only adapters actually implemented here. `capabilities` may include upstream features not yet wired into Mungil.
 
@@ -26,6 +29,7 @@ Never put provider credentials in browser code, Android resources, or committed 
 | Provider | Environment |
 |---|---|
 | Stability AI | `STABILITY_API_KEY` |
+| Pollinations | `MUNGIL_T2I_02_API_KEY` (reserved T2I backup slot 02) |
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `CLOUDFLARE_IMAGE_MODEL` |
 | Stable Diffusion WebUI / Forge | `STABLE_DIFFUSION_WEBUI_URL`, optional `STABLE_DIFFUSION_WEBUI_USERNAME`, `STABLE_DIFFUSION_WEBUI_PASSWORD` |
 | ComfyUI | `COMFYUI_BASE_URL`, `COMFYUI_WORKFLOW_JSON`, `COMFYUI_NODE_MAP_JSON` |
