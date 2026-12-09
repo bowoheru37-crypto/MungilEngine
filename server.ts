@@ -432,6 +432,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   // Server-only Qolbu Core Base44 gateway; upstream PAT is never exposed to clients.
   app.use('/api/base44', noStoreMiddleware, rateLimit({
     windowMs: 60_000, limit: 40, standardHeaders: 'draft-8',
+    store: createRateLimitStore('base44-gateway', 40),
     legacyHeaders: false, ipv6Subnet: 56, message: { error: 'Base44 gateway rate limit exceeded.' },
   }), requireApiToken, handleBase44Gateway);
 
