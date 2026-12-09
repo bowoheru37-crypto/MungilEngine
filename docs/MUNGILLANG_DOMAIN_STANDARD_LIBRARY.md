@@ -1,7 +1,7 @@
 # MungilLang Domain Standard Library and Platform Contract
 
 **Status:** architecture contract and staged implementation plan. This document does not claim that planned modules are implemented.
-**Compatibility baseline:** preserve legacy 16-bit bytecode, MBIN2 v2, Typed IR v1 semantics, and existing project import policy. Android API 21+ is the requested product target; the current Android application still declares API 24 and must not be advertised as API 21 compatible until the dependency/API audit and API 21 instrumentation pass.
+**Compatibility baseline:** preserve legacy 16-bit bytecode, MBIN2 v2, Typed IR v1 semantics, and existing project import policy. Android minimum supported version remains the repository's current `minSdk 24` (Android 7.0). API 21 and API 23 are out of scope; do not lower `minSdk` as part of this roadmap. Validate Android API 24 and newer, including guarded use of APIs introduced after 24.
 
 ## 1. Design goals
 
@@ -103,16 +103,16 @@ A package manifest should carry language version, stdlib ABI, target features, r
 
 ## 7. Android low-entry profile
 
-Requested baseline is Android 5.0/API 21+, ARMv7 where available and ARM64, with graceful capability detection. Current app `minSdk=24` is a known mismatch.
+Supported baseline is Android 7.0/API 24+, ARMv7 where available and ARM64, with graceful capability detection. `minSdk 24` is a fixed product constraint for this roadmap; Android 5/API 21 and API 23 are not target platforms.
 
-Required work before changing minSdk:
+Required work while preserving `minSdk 24`:
 
-1. Inventory every direct/transitive AndroidX, Compose, Kotlin, AGP, NDK and native dependency against API 21.
-2. Identify API 21+ calls and isolate newer APIs behind SDK guards and fallbacks.
-3. Confirm TLS/provider, WebView, GLES2/GLES3, audio, storage and background execution behavior on API 21.
+1. Inventory every direct/transitive AndroidX, Compose, Kotlin, AGP, NDK and native dependency against API 24.
+2. Identify API 24+ calls and isolate newer APIs behind SDK guards and tested fallbacks.
+3. Confirm TLS/provider, WebView, GLES2/GLES3, audio, storage and background execution behavior on API 24.
 4. Keep GLES3 optional; provide a tested GLES2/Canvas fallback where the device lacks GLES3.
 5. Test ARMv7 and ARM64 packaging, ABI splits, 32-bit integer/pointer assumptions and native alignment.
-6. Run API 21 emulator/device tests plus API 24, 26, 29, 33 and current API coverage.
+6. Run API 24, 26, 29, 33 and current API emulator/device coverage.
 7. Measure cold start, APK/AAB size, peak PSS, allocations/frame, frame pacing, thermal behavior, audio underruns and long-session stability on physical low-end hardware.
 
 Low-memory profile requirements:
