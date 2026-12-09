@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,8 +12,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import ai.mungil.engine.*
-import com.example.ui.AppUiState
-import com.example.ui.MainViewModel
+import ai.mungil.engine.ui.AppUiState
+import ai.mungil.engine.ui.MainViewModel
 
 @Composable
 fun StudioServicesTab(
