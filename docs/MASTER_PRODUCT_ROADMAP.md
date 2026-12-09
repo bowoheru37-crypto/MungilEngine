@@ -8,11 +8,13 @@ This roadmap is an execution contract, not a claim that planned capabilities alr
 
 ## Canonical hosting reconciliation — 9 December 2026
 
-This section supersedes earlier multi-project Vercel inventory below. The only supported deployment target for this repository is the Vercel project **`mungil-engine`** (project ID `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`), connected to `bowoheru37-crypto/MungilEngine`. Production branch is `main`; domains are `mungil-engine.vercel.app`, `mungil-engine-saung4.vercel.app`, and `mungil-engine-git-main-saung4.vercel.app`. Observed settings: Vite, Node 24.x, `sin1`.
+This section supersedes earlier multi-project Vercel inventory below. The only supported deployment target for this repository is the Vercel project **`mungil-engine`** (project ID `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`), connected to `bowoheru37-crypto/MungilEngine`. Production branch is `main`; domains are `mungil-engine.vercel.app`, `mungil-engine-saung4.vercel.app`, and `mungil-engine-git-main-saung4.vercel.app`. Observed settings: Vite, project setting Node 24.x, `sin1`; effective build Node is 26.x because `package.json` declares `>=22 <27` and overrides the dashboard selection.
 
 At this audit, GitHub `main` is `365b0df41396151a1763a72f2f3352e798e5a5cd`. The latest inspected production deployment for the canonical project is still `8ec819680a5c797c1f3cb312d612d8a234e50cdc`; Vercel returned no production deployment for current main. A prior diagnostics-branch preview at `1d73ab6c77097c75e079a902a0edcecaa08aee05` is READY on the canonical project; current PR #256 HEAD is `9f0a2242c6a120670fcc7ed9b206e7d6aa187441`, and no exact-HEAD preview was found. Preview readiness is not production deployment evidence. Vercel's GitHub bot reported the daily deployment quota limit during this work.
 
 The canonical project's active Firewall configuration was read back: Firewall enabled, Bot Protection challenge active, and one valid 300 requests/60 seconds/IP fixed-window edge rule for `/api` and `/v1`. The authenticated MCP bypass rule only skips the edge challenge when an Authorization header exists; application Bearer verification remains mandatory. Selected managed rules (`gen`, `rce`, `sqli`, `xss`) are in log mode, not deny mode. SSO protection is enabled for non-custom deployment URLs. Environment secret values were not decrypted; their presence and runtime usability remain NEEDS VERIFICATION. No changes were made to Firewall, project settings, domains, billing, production aliases, or branch protection in this reconciliation.
+
+The READY documentation preview build (commit `b7adf835d0f50575b7cc8f882cd4bfb7558bbbd2`) also emitted a TypeScript diagnostic `TS2688` for missing `node` type definitions, a browser `fs` externalization warning from `wabt`, and oversized bundles (main entry 566.56 kB, WAT worker 808.51 kB). Vite itself transpiles TypeScript without type-checking; the repository's explicit type-check CI remains the source type-check gate. Treat the preview's final READY state as deployment evidence only, not proof these warnings are resolved. Investigate dependency/type resolution and split/lazy-load heavy compiler and rendering code before raising bundle budgets.
 
 Any older references below to two linked Vercel projects, matching dual production deployments, separate Node runtimes, or duplicated Firewall rules are historical audit records only. They are not current operating instructions. Do not use a mirror project for builds, tests, previews, or promotion; do not delete it without explicit approval.
 
@@ -433,7 +435,7 @@ For every execution batch:
 #### PARTIAL
 - [ ] PR #203 documentation refresh: branch is synchronized with current main; exact-head Android instrumentation still pending.
 - [ ] Backend security: edge WAF mitigations active; identity/session, tenant ACL, shared Redis/API secrets, live multi-instance tests and provider billing caps remain incomplete.
-- [ ] Vercel runtime acceptance: canonical project uses Node 24.x; verify current-main production deployment and health after deployment quota recovers.
+- [ ] Vercel runtime acceptance: canonical project setting is Node 24.x but current build selects Node 26.x from `engines.node`; explicitly choose and align the supported production runtime.
 
 #### IN PROGRESS
 - [ ] Verify all post-merge workflows for main commit `17accfb534084e4babc9d89b274514caeecb43e1`.
