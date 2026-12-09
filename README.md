@@ -2,9 +2,9 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-## Current engineering status — 9 December 2026, post-PR #259
+## Current engineering status — 9 December 2026, post-PR #260
 
-**Verified main:** `04c959e30667e39d68211d3feee2ca08216c32dd`. PR #259 corrected MCP legacy version counter-offers and is merged. On that exact merge commit, Web & TypeScript CI, Android CI and Cloud Run container build/smoke all completed successfully. The canonical Vercel production deployment for the same commit is READY.
+**Verified main:** `4c088df067d8c04825c91ef9bfc340861f1dfe29`. PR #259 corrected MCP legacy version counter-offers; PR #260 pinned `engines.node` to `24.x`. PR #259's exact merge commit passed Web/TypeScript, Android and Cloud Run workflows and is READY on canonical Vercel. PR #260's exact-head source checks also passed, but its merge commit has not yet deployed because of Vercel's daily deployment quota.
 
 - **Canonical source and hosting:** `bowoheru37-crypto/MungilEngine`, branch `main`; Vercel project `mungil-engine` (`prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`). Do not use `mungil-engine-nf8k` for work or tests. Its residual GitHub status context is historical integration noise.
 - **Runtime pin:** PR #260 is merged at `4c088df067d8c04825c91ef9bfc340861f1dfe29`, changing `engines.node` to `24.x`. Exact-head Web Node 22/24/26, Android, GLES3 instrumentation, CodeQL, Dependency Review and Cloud Run checks passed before merge. A deployment for the merge commit has not yet appeared on canonical Vercel because the account's daily deployment quota is exhausted; the `24.x` runtime selection still needs live build-log verification.
@@ -13,7 +13,7 @@ MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and run
 - **Contracts:** canonical JSON Schema v1, valid/invalid fixtures and TypeScript relational validation exist. Full Kotlin/C99/WASM projections, shared cross-target conformance and deterministic persistence/replay remain partial.
 - **MungilLang:** bounded frontend, scalar Typed IR, reference evaluator, MBIN2 v2 register assembler/verifier/VM and additive scalar C99 source backend exist. C99 source generation is not native ARM/x86 machine-code compilation; complete types, modules and cross-target semantics remain partial.
 - **Active issues:** #106, #110, #113, #114, #121, #134 and #183. #183 remains a security blocker because the LM Studio SDK path still resolves an affected Zod 3 release; do not force Zod 4 into the incompatible SDK.
-- **Open PRs:** #261 (current documentation and consolidation audit, exact-head source checks pending), #257/#255/#252 (older documentation branches superseded by the refreshed audit), and #164 (draft Base44 gateway; authentication and per-user/project authorization unverified). PR #260 is merged.
+- **Open PRs:** #262 (current documentation and consolidation audit; exact-head source checks pending) and #164 (draft Base44 gateway; authentication and per-user/project authorization unverified). PR #260 is merged. Earlier documentation PRs #261/#257/#255/#252 are superseded or closed after reconciliation.
 
 **Release disposition: HOLD.** Source CI plus a READY deployment do not complete production acceptance. Preserve Android `minSdk 24` and existing legacy formats. Main branch protection remains unchanged. See [Continuation audit](docs/CONTINUATION_AUDIT_2026-12-09.md).
 
