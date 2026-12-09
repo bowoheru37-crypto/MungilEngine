@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "tsx server.ts",
+    "token:generate": "node scripts/mungil-api-token.mjs",
+    "test:token": "node --test scripts/mungil-api-token.test.mjs",
     "build": "vite build",
     "start": "node server.ts",
     "lint": "tsc --noEmit",
