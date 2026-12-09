@@ -18,6 +18,7 @@ test('2D vector primitives are finite-safe and normalize correctly', () => {
   assert.equal(lengthVec2(a), 5);
   assert.deepEqual(normalizeVec2(a), { x: 0.6, y: 0.8 });
   assert.equal(normalizeVec2(vec2(0, 0)!), null);
+  assert.equal(addVec2(a, null), null);
 });
 
 test('vector operations preserve right-handed cross-product and reject invalid values', () => {
@@ -29,7 +30,8 @@ test('vector operations preserve right-handed cross-product and reject invalid v
   assert.deepEqual(normalizeVec3(vec3(0, 3, 4)!), { x: 0, y: 0.6, z: 0.8 });
   assert.equal(normalizeVec3(vec3(0, 0, 0)!), null);
   assert.equal(vec3(Number.NaN, 0, 0), null);
-  assert.equal(addVec3(x, vec3(Infinity, 0, 0)!), null);
+  assert.equal(addVec3(x, vec3(Infinity, 0, 0)), null);
+  assert.equal(addVec3(x, null), null);
   assert.deepEqual(subVec3(vec3(4, 5, 6)!, vec3(1, 2, 3)!), { x: 3, y: 3, z: 3 });
   assert.equal(distanceVec3(x, y), Math.SQRT2);
 });
