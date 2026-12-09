@@ -383,6 +383,12 @@ export class OfflineFirstCloudSaveManager {
       safeJsonStorageWrite(LOCAL_PRIMARY_KEY, createDefaultCloudSaveRecord());
       safeJsonStorageWrite(LOCAL_OUTBOX_KEY, { pending: false, updatedAtIso: new Date(0).toISOString() });
     } else {
+      // An existing account save takes precedence over stale anonymous data.
+      // Clear that namespace before another account can ever adopt it.
+      if (this.storageScope === 'anonymous') {
+        safeJsonStorageWrite(LOCAL_PRIMARY_KEY, createDefaultCloudSaveRecord());
+        safeJsonStorageWrite(LOCAL_OUTBOX_KEY, { pending: false, updatedAtIso: new Date(0).toISOString() });
+      }
       // Switching accounts loads only that account's namespace; never merge A into B.
       this.storageScope = user.uid;
       this.record = this.loadLocalRecord(user.uid);
