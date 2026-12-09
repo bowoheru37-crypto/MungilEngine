@@ -796,6 +796,9 @@ export async function executeMungilWasmBytes(
   const hostCommands: MungilHostCommand[] = [];
   let hostCommandOverflow = false;
   const stageHostCommand = (command: MungilHostCommand): void => {
+    // Preserve the historical no-sink execution path: staging and its new
+    // batch ceiling apply only when the caller opts into engine integration.
+    if (!options.hostCommandSink) return;
     if (hostCommands.length >= MAX_MUNGIL_HOST_COMMANDS_PER_BATCH) {
       hostCommandOverflow = true;
       return;
