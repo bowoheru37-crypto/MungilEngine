@@ -238,7 +238,16 @@ function inspectCentralDirectory(
     let localEnd = dataEnd;
     if ((flags & 0x0008) !== 0) {
       if (!inRange(bytes, dataEnd, 12)) return fail('ZIP_DATA_DESCRIPTOR_TRUNCATED');
-      const descriptorOffset = view.getUint32(dataEnd, true) === DESCRIPTOR ? dataEnd + 4 : dataEnd;
+      // The optional descriptor signature equals a valid CRC value in some archives.
+      // Treat it as a signature only when the complete signed descriptor matches;
+      // otherwise parse the first word as the CRC, as required for unsigned descriptors.
+      const hasDescriptorSignature =
+        inRange(bytes, dataEnd, 16) &&
+        view.getUint32(dataEnd, true) === DESCRIPTOR &&
+        view.getUint32(dataEnd + 4, true) === crc &&
+        view.getUint32(dataEnd + 8, true) === compressedSize &&
+        view.getUint32(dataEnd + 12, true) === uncompressedSize;
+      const descriptorOffset = hasDescriptorSignature ? dataEnd + 4 : dataEnd;
       if (!inRange(bytes, descriptorOffset, 12) || descriptorOffset + 12 > info.centralOffset ||
           view.getUint32(descriptorOffset, true) !== crc ||
           view.getUint32(descriptorOffset + 4, true) !== compressedSize ||
