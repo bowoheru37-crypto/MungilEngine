@@ -1,5 +1,8 @@
 # Roadmap and Live Repository Status
 
+> **Authoritative live status — 9 December 2026:** This file includes older dated snapshots. The current source of truth is [`CONTINUATION_AUDIT_2026-12-09.md`](CONTINUATION_AUDIT_2026-12-09.md). Verified `main` is `0e8c765e9d1714b2e526811937aebb05b02d3f66`. PRs #238, #246, #247, #248, #249, #250 and #251 are merged. Open PRs: #252 (documentation, draft; latest head `19d0b6ae91edc7e8ccfeeeda8283596aa4488e5c`) and #164 (stale Base44 draft). Release remains **HOLD** because production identity/tenant authorization, Redis configuration and multi-instance proof, Zod advisory remediation, and physical low-end device validation remain outstanding. Do not interpret historical inventories below as current.
+
+
 **Audit date:** 8 December 2026, live GitHub audit (Asia/Jakarta)
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Verified main baseline:** `5ab312f0fd8ab937490ea023ab28a08f0a7fda04`
