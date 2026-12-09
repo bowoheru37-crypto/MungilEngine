@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import {
   normalizeMungilVideoRequest,
   toGeminiOmniVideoInput,
@@ -16,6 +17,8 @@ import {
   isValidMungilVideoFileId,
   signMungilVideoFileId,
   verifyMungilVideoFileSignature,
+  signMungilVideoJobId,
+  verifyMungilVideoJobSignature,
 } from './src/engine/mungilVideoProxy.ts';
 import { GoogleGenAI } from '@google/genai';
 import { callMetaMuse } from './src/engine/metaProvider.ts';
@@ -1832,7 +1835,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       const contentRange = upstream.headers.get('content-range');
       if (contentLength) res.setHeader('Content-Length', contentLength);
       if (contentRange) res.setHeader('Content-Range', contentRange);
-      Readable.fromWeb(upstream.body as ReadableStream<Uint8Array>).pipe(res);
+      await pipeline(Readable.fromWeb(upstream.body as ReadableStream<Uint8Array>), res);
     } catch (error) {
       if (controller.signal.aborted) return;
       if (!res.headersSent) res.status(502).json({ error: 'Unable to stream the provider video.' });
