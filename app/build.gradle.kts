@@ -10,12 +10,12 @@ android {
         getByName("test").resources.srcDir("../contracts/canonical/v1/fixtures")
     }
 
-    namespace = "com.example"
+    namespace = "ai.mungil.engine"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "com.aistudio.mungilengine.kxqmzv"
-        minSdk = 24
+        minSdk = 21
         targetSdk = 36
         versionCode = 1
         versionName = "7.1.0"
