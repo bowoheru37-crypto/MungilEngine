@@ -80,19 +80,21 @@ Do not create a second schema, asset registry, scene graph, simulation clock, ph
 
 ## 5. Compiler, bytecode, VM and runtime (#114)
 
-Already implemented:
-- Bounded `.mg` lexer/parser, AST/semantic checks and scalar type set `i32`, `q8`, `bool`, `void`.
+Already implemented and covered by source tests:
+- Bounded `.mg` lexer/parser, deeply immutable AST snapshots and structured diagnostics; scalar types `i32`, `q8`, `bool`, `void`.
+- Enum declarations/access, counted `for ..` / `..=` ranges, `break`/`continue`, `sign()` and unused-local warnings.
 - Deterministic Typed IR, verifier/optimizer and reference evaluator.
-- Legacy 16-bit bytecode compatibility plus MBIN2 v2 32-bit register assembler, verifier and bounded VM.
-- Additive scalar Typed IR v1 to portable C99 source backend in `src/engine/mungilC99Backend.ts`.
-- Separate WAT/WASM backend and host ABI.
+- Bounded multi-module project compiler with deterministic dependency-first resolution, exact import allowlist, transitive import handling, missing-module/cycle/open-import collision checks, module-local capability policy, 64-module ceiling, 1 MiB aggregate source ceiling and 32 imports/module ceiling.
+- Legacy 16-bit compatibility plus MBIN2 v2 32-bit register assembler, verifier and bounded VM.
+- Scalar Typed IR v1 to portable C99 source backend in `src/engine/mungilC99Backend.ts`.
+- Separate WAT/WASM backend and versioned host ABI. Tests verify differential behavior for the supported enum/count-loop subset across Typed IR, MBIN2 and WAT/WASM.
 
 Not complete:
-- Full immutable AST guarantees and complete Unicode identifier policy.
-- Structs, vectors, richer type system and complete import/module semantics.
-- CFG/call-depth/stack/fuel proof and broader host capability conformance.
-- Differential golden replay across MBIN2/C99/WASM/Kotlin.
-- Property/fuzz campaigns, C99 sanitizers, compilation/allocation benchmarks and physical ARM profiling.
+- Structs, vector/matrix first-class language types and broader general-purpose type system.
+- External package/dependency resolution beyond caller-supplied bounded module sources and explicit allowlist.
+- MBIN2 assembly output for user-function call programs; the project compiler explicitly gates this and reports unsupported lowering.
+- Full C99/Kotlin/WASM feature parity for the entire language; the C99 backend is only the scalar Typed IR v1 subset.
+- Differential replay across every target, property/fuzz campaigns for all compiler stages, C99 sanitizers, compile/allocation benchmarks and physical ARM profiling.
 
 C99 output is portable C source, not native ARM/x86 machine code. The `.mgasm` DSL is the Mungil register-ISA assembly, not CPU assembly. No JIT or arbitrary native execution is claimed.
 
