@@ -155,7 +155,5 @@ test('Pollinations is exposed as image-generation only when its dedicated server
     MUNGIL_T2I_02_API_KEY: 'pollinations-secret',
   });
   assert.equal(JSON.stringify(configured).includes('pollinations-secret'), false);
-  assert.deepEqual(getConfiguredProvidersForTask('image-generation', {}), ['local-fast-raster'].map((id) =>
-    getConfiguredProvidersForTask('image-generation', {}).find((item) => item.id === id),
-  ));
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', {}).map((item) => item.id), ['local-fast-raster']);
 });
