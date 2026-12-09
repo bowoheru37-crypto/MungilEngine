@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { handleBase44Gateway } from './src/engine/base44Gateway.ts';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.ts';
@@ -427,6 +428,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
+
+  // Server-only Qolbu Core Base44 gateway; upstream PAT is never exposed to clients.
+  app.use('/api/base44', noStoreMiddleware, rateLimit({
+    windowMs: 60_000, limit: 40, standardHeaders: 'draft-8',
+    legacyHeaders: false, ipv6Subnet: 56, message: { error: 'Base44 gateway rate limit exceeded.' },
+  }), requireApiToken, handleBase44Gateway);
 
   const resolvePlatform = (): DeploymentPlatformId => {
     if (process.env.VERCEL === '1') return 'vercel';
