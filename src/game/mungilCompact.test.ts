@@ -114,7 +114,7 @@ test('MGC1 refuses invalid source and never returns partial executable bytes', (
 });
 
 test('MGC1 size report measures exact deterministic container bytes against MBIN2 v2', () => {
-  const assembly = compileAssembly('LOADI R0, 21\\nEMIT R0\\nHALT');
+  const assembly = compileAssembly('LOADI R0, 21\nEMIT R0\nHALT');
   const report = measureMgc1Size(assembly.instructions);
   assert.equal(report.instructionCount, assembly.instructions.length);
   assert.equal(report.mbin2Bytes, encodeBinaryProgramMBIN2(assembly.instructions).byteLength);
