@@ -33,7 +33,11 @@ test('C99 backend emits compilable C and matches the Typed IR scalar execution c
     '  emit(result)',
     '  spawn3d(result, 2, 3)',
     '  let yaw: i32 = roty(16)',
-    '  return result + yaw',
+    '  let q_product: q8 = 2q *q 3q',
+    '  let q_result: i32 = from_q8(q_product)',
+    '  let sine: i32 = from_q8(sinq(16))',
+    '  let cosine: i32 = from_q8(cosq(0))',
+    '  return result + yaw + q_result + sine + cosine',
     '}',
   ].join('\n');
 
@@ -45,13 +49,14 @@ test('C99 backend emits compilable C and matches the Typed IR scalar execution c
   assert.equal(lowered.requiredCapabilities, 15);
   assert.match(lowered.cSource, /MUNGIL_C99_ABI_VERSION 1u/);
   assert.match(lowered.cSource, /MUNGIL_C99_TRAP_DIV_ZERO/);
+  assert.match(lowered.cSource, /static const int16_t mungil_sin_q8/);
 
   const oracle = evaluateTypedIr(ir, {
     maxSteps: 512,
     allowedCapabilities: ['emit', 'spawn3d', 'roty', 'mem'],
   });
   assert.equal(oracle.halted, true);
-  assert.equal(oracle.returnValue, 132);
+  assert.equal(oracle.returnValue, 140);
   assert.equal(oracle.yawDeg, 90);
   assert.deepEqual(oracle.memoryNonZero, [{ slot: 7, value: 42 }]);
   assert.deepEqual(oracle.spawned3d, [{ x: 42, y: 2, z: 3 }]);
