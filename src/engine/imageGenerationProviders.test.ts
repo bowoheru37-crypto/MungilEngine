@@ -301,7 +301,7 @@ test('Pollinations T2I adapter sends a scoped server key and validates the retur
   assert.equal(payload.response_format, 'b64_json');
   assert.equal(payload.seed, result.seed);
   assert.equal(result.provider, 'pollinations-ai');
-  assert.match(result.dataUrl, /^data:image\\/png;base64,/);
+  assert.ok(result.dataUrl.startsWith('data:image/png;base64,'));
   assert.equal(JSON.stringify(result).includes('pollinations-test-secret'), false);
 });
 
