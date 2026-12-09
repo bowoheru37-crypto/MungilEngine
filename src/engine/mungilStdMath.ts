@@ -508,3 +508,176 @@ export function bisectRoot(
     return null;
   }
 }
+
+
+export const MAX_ADAPTIVE_INTEGRATION_EVALUATIONS = 16_384;
+
+export interface AdaptiveNumericResult {
+  readonly value: number;
+  readonly evaluations: number;
+  readonly estimatedError: number;
+  readonly acceptedIntervals: number;
+}
+
+interface AdaptiveSimpsonInterval {
+  readonly start: number;
+  readonly end: number;
+  readonly fStart: number;
+  readonly fMiddle: number;
+  readonly fEnd: number;
+  readonly whole: number;
+  readonly tolerance: number;
+  readonly depth: number;
+}
+
+function stableMidpoint(start: number, end: number): number {
+  return start < 0 && end > 0
+    ? start * 0.5 + end * 0.5
+    : start + (end - start) * 0.5;
+}
+
+function simpsonEstimate(
+  start: number,
+  end: number,
+  fStart: number,
+  fMiddle: number,
+  fEnd: number
+): number | null {
+  const width = end - start;
+  const weighted = fStart + 4 * fMiddle + fEnd;
+  if (!finite(width) || !finite(weighted)) return null;
+  const value = (width / 6) * weighted;
+  return finite(value) ? value : null;
+}
+
+/**
+ * Bounded adaptive Simpson 1/3 integration.
+ *
+ * The routine uses an explicit interval stack (no recursion), reuses sampled
+ * endpoints, and fails closed when the error tolerance cannot be met within
+ * the caller's evaluation/depth budget. The reported error is the sum of the
+ * accepted local Simpson error estimates; it is an estimate, not a proof.
+ */
+export function integrateAdaptiveSimpson(
+  fn: (x: number) => number,
+  start: number,
+  end: number,
+  tolerance = 1e-9,
+  maxEvaluations = 4096,
+  maxDepth = 20
+): AdaptiveNumericResult | null {
+  if (typeof fn !== 'function' || ![start, end, tolerance].every(finite) ||
+      tolerance <= 0 ||
+      !Number.isSafeInteger(maxEvaluations) ||
+      maxEvaluations < 5 ||
+      maxEvaluations > MAX_ADAPTIVE_INTEGRATION_EVALUATIONS ||
+      !Number.isSafeInteger(maxDepth) || maxDepth < 1 || maxDepth > 20) return null;
+
+  if (start === end) {
+    return Object.freeze({ value: 0, evaluations: 0, estimatedError: 0, acceptedIntervals: 0 });
+  }
+
+  const middle = stableMidpoint(start, end);
+  if (!finite(middle) || middle === start || middle === end) return null;
+
+  let evaluations = 0;
+  const evaluate = (x: number): number | null => {
+    if (evaluations >= maxEvaluations) return null;
+    evaluations += 1;
+    try {
+      const value = fn(x);
+      return finite(value) ? value : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const fStart = evaluate(start);
+  const fMiddle = evaluate(middle);
+  const fEnd = evaluate(end);
+  if (fStart === null || fMiddle === null || fEnd === null) return null;
+
+  const whole = simpsonEstimate(start, end, fStart, fMiddle, fEnd);
+  if (whole === null) return null;
+
+  const stack: AdaptiveSimpsonInterval[] = [{
+    start, end, fStart, fMiddle, fEnd, whole, tolerance, depth: 0
+  }];
+  let sum = 0;
+  let compensation = 0;
+  let estimatedError = 0;
+  let acceptedIntervals = 0;
+
+  while (stack.length > 0) {
+    const interval = stack.pop()!;
+    const center = stableMidpoint(interval.start, interval.end);
+    const leftMiddle = stableMidpoint(interval.start, center);
+    const rightMiddle = stableMidpoint(center, interval.end);
+    if (!finite(leftMiddle) || !finite(rightMiddle) ||
+        leftMiddle === interval.start || leftMiddle === center ||
+        rightMiddle === center || rightMiddle === interval.end) return null;
+
+    if (evaluations + 2 > maxEvaluations) return null;
+    const fLeftMiddle = evaluate(leftMiddle);
+    const fRightMiddle = evaluate(rightMiddle);
+    if (fLeftMiddle === null || fRightMiddle === null) return null;
+
+    const left = simpsonEstimate(
+      interval.start, center, interval.fStart, fLeftMiddle, interval.fMiddle
+    );
+    const right = simpsonEstimate(
+      center, interval.end, interval.fMiddle, fRightMiddle, interval.fEnd
+    );
+    if (left === null || right === null) return null;
+
+    const refined = left + right;
+    const delta = refined - interval.whole;
+    if (!finite(refined) || !finite(delta)) return null;
+    const localError = Math.abs(delta) / 15;
+    if (!finite(localError)) return null;
+
+    if (localError <= interval.tolerance) {
+      const corrected = refined + delta / 15;
+      if (!finite(corrected)) return null;
+      const adjusted = corrected - compensation;
+      const next = sum + adjusted;
+      if (!finite(adjusted) || !finite(next)) return null;
+      compensation = (next - sum) - adjusted;
+      sum = next;
+      estimatedError += localError;
+      if (!finite(estimatedError)) return null;
+      acceptedIntervals += 1;
+      continue;
+    }
+
+    if (interval.depth >= maxDepth) return null;
+    const childTolerance = interval.tolerance * 0.5;
+    if (!finite(childTolerance) || childTolerance <= 0) return null;
+
+    // Push right first so the bounded iterative traversal processes left-to-right.
+    stack.push({
+      start: center,
+      end: interval.end,
+      fStart: interval.fMiddle,
+      fMiddle: fRightMiddle,
+      fEnd: interval.fEnd,
+      whole: right,
+      tolerance: childTolerance,
+      depth: interval.depth + 1
+    });
+    stack.push({
+      start: interval.start,
+      end: center,
+      fStart: interval.fStart,
+      fMiddle: fLeftMiddle,
+      fEnd: interval.fMiddle,
+      whole: left,
+      tolerance: childTolerance,
+      depth: interval.depth + 1
+    });
+  }
+
+  return finite(sum) && finite(estimatedError)
+    ? Object.freeze({ value: sum, evaluations, estimatedError, acceptedIntervals })
+    : null;
+}
