@@ -427,22 +427,31 @@ export function bisectRoot(
       !Number.isSafeInteger(maxIterations) || maxIterations < 1 || maxIterations > 128) return null;
   try {
     let lo = start, hi = end, flo = fn(lo);
-    const fhi = fn(hi);
-    if (!finite(flo) || !finite(fhi)) return null;
+    const fhiInitial = fn(hi);
+    if (!finite(flo) || !finite(fhiInitial)) return null;
     if (flo === 0) return Object.freeze({ value: lo, iterations: 0 });
-    if (fhi === 0) return Object.freeze({ value: hi, iterations: 0 });
+    if (fhiInitial === 0) return Object.freeze({ value: hi, iterations: 0 });
     if ((flo < 0) === (fhi < 0)) return null;
+    let fhi = fhiInitial;
     for (let i = 1; i <= maxIterations; i += 1) {
-      const mid = lo * 0.5 + hi * 0.5;
-      if (!finite(mid)) return null;
+      // Avoid overflow for brackets spanning zero, and avoid subnormal underflow
+      // when both endpoints have the same sign.
+      const mid = lo < 0 && hi > 0 ? lo * 0.5 + hi * 0.5 : lo + (hi - lo) * 0.5;
+      if (!finite(mid) || mid < lo || mid > hi) return null;
+      if (mid === lo || mid === hi) {
+        const value = Math.abs(flo) <= Math.abs(fhi) ? lo : hi;
+        return Object.freeze({ value, iterations: i - 1 });
+      }
       const fmid = fn(mid);
       if (!finite(fmid)) return null;
       if (fmid === 0 || Math.abs(hi - lo) <= tolerance) return Object.freeze({ value: mid, iterations: i });
       if ((flo < 0) === (fmid < 0)) { lo = mid; flo = fmid; }
-      else { hi = mid; }
+      else { hi = mid; fhi = fmid; }
     }
-    const value = lo * 0.5 + hi * 0.5;
-    return finite(value) ? Object.freeze({ value, iterations: maxIterations }) : null;
+    const value = lo < 0 && hi > 0 ? lo * 0.5 + hi * 0.5 : lo + (hi - lo) * 0.5;
+    return finite(value) && value >= lo && value <= hi
+      ? Object.freeze({ value, iterations: maxIterations })
+      : null;
   } catch {
     return null;
   }
