@@ -145,3 +145,17 @@ test('Brave Search is registered only as a configured web-search adapter', () =>
   assert.deepEqual(configured.map((item) => item.id), ['brave-search']);
   assert.equal(JSON.stringify(configured).includes('brave-secret'), false);
 });
+
+
+test('Pollinations is exposed as image-generation only when its dedicated server key is present', () => {
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', {
+    MUNGIL_T2I_02_API_KEY: 'pollinations-secret',
+  }).map((item) => item.id), ['pollinations-ai']);
+  const configured = getConfiguredProvidersForTask('image-generation', {
+    MUNGIL_T2I_02_API_KEY: 'pollinations-secret',
+  });
+  assert.equal(JSON.stringify(configured).includes('pollinations-secret'), false);
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', {}), ['local-fast-raster'].map((id) =>
+    getConfiguredProvidersForTask('image-generation', {}).find((item) => item.id === id),
+  ));
+});
