@@ -147,28 +147,49 @@ export function App() {
     setWorkspaceMode('play');
   };
 
-  const handleUpdateEntity = (updated: SceneEntityNode) => {
-    setEntities((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+  const applyEntityChangesToWorld = (updatedList: SceneEntityNode[]) => {
+    const w = worldRef.current;
+    for (const updated of updatedList) {
+      if (updated.id === 'player_bowo') {
+        w.player.x = updated.x;
+        w.player.y = updated.y;
+        w.player.physics = { ...updated.physics };
+      } else if (updated.id.startsWith('enemy_')) {
+        const target = w.enemies.find((e) => `enemy_${e.id}` === updated.id);
+        if (target) {
+          target.x = updated.x;
+          target.y = updated.y;
+          target.physics = { ...updated.physics };
+        }
+      } else {
+        const zone = w.zones.find((z) => z.id === updated.id);
+        if (zone) {
+          zone.x = updated.x;
+          zone.y = updated.y;
+          zone.physics = { ...updated.physics };
+        }
+      }
+    }
+  };
+
+  const handleUpdateEntities = (updatedList: SceneEntityNode[]) => {
+    const byId = new Map(updatedList.map((e) => [e.id, e]));
+    setEntities((prev) => prev.map((e) => byId.get(e.id) ?? e));
     setActiveProjectDoc((current) => {
       if (!current) return current;
       const next = createProjectDocument({
         ...current,
         updatedAt: new Date().toISOString(),
-        entities: current.entities.map((entity) => (entity.id === updated.id ? updated : entity)),
+        entities: current.entities.map((entity) => byId.get(entity.id) ?? entity),
       });
       safeJsonStorageWrite('mungil_project_' + next.projectId, next);
       return next;
     });
-    const w = worldRef.current;
-    if (updated.id === 'player_bowo') {
-      w.player.physics = { ...updated.physics };
-    } else if (updated.id.startsWith('enemy_')) {
-      const target = w.enemies.find((e) => `enemy_${e.id}` === updated.id);
-      if (target) target.physics = { ...updated.physics };
-    } else {
-      const zone = w.zones.find((z) => z.id === updated.id);
-      if (zone) zone.physics = { ...updated.physics };
-    }
+    applyEntityChangesToWorld(updatedList);
+  };
+
+  const handleUpdateEntity = (updated: SceneEntityNode) => {
+    handleUpdateEntities([updated]);
   };
 
   const handleApplyPreset = (entityId: string, preset: PhysicsPresetId) => {
@@ -449,6 +470,7 @@ export function App() {
                 selectedEntityId={selectedEntityId}
                 onSelectEntity={setSelectedEntityId}
                 onUpdateEntity={handleUpdateEntity}
+                onUpdateEntities={handleUpdateEntities}
                 onApplyPreset={handleApplyPreset}
                 currentSnapshot={{
                   title: w.title,

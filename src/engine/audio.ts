@@ -353,6 +353,27 @@ export function computeThemeStepNotes(
   };
 }
 
+export interface BowoAudioDispatchInput {
+  slash: boolean;
+  hit: boolean;
+  heavyHit: boolean;
+  enemyHit?: boolean;
+  jump?: boolean;
+  dash: boolean;
+  heal: boolean;
+  shard: boolean;
+  coin?: boolean;
+  potion: boolean;
+  gateOpened: boolean;
+  levelUp: boolean;
+  victory: boolean;
+  gameover: boolean;
+}
+
+export interface MungilAudioBusOptions {
+  audioContextFactory?: () => AudioContext | null;
+}
+
 export interface MungilAudioBus {
   unlock: () => void;
   suspend: () => void;
@@ -364,7 +385,10 @@ export interface MungilAudioBus {
   setStyleTheme: (styleId: ArtStyleId | string) => void;
   getStyleTheme: () => ArtStyleId;
   playSlash: () => void;
+  playJump: () => void;
   playHit: (heavy?: boolean) => void;
+  playEnemyHit: (defeated?: boolean) => void;
+  playCoin: () => void;
   playDash: () => void;
   playHeal: () => void;
   playPickup: (isPotion?: boolean) => void;
@@ -404,7 +428,7 @@ export function normalizeDuration(raw: number): number {
   return Math.max(0.02, Math.min(4.0, raw));
 }
 
-export function createMungilAudioBus(): MungilAudioBus {
+export function createMungilAudioBus(options: MungilAudioBusOptions = {}): MungilAudioBus {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let compressor: DynamicsCompressorNode | null = null;
@@ -420,7 +444,7 @@ export function createMungilAudioBus(): MungilAudioBus {
   let stepIdx = 0;
   let seqTimer = 0;
   let appActive = true;
-  let lastSfxTimeMs = 0;
+  const lastSfxByChannel = new Map<string, number>();
   let customBgmBuffer: AudioBuffer | null = null;
   let customBgmSource: AudioBufferSourceNode | null = null;
   let customBgmElement: HTMLAudioElement | null = null;
@@ -432,13 +456,20 @@ export function createMungilAudioBus(): MungilAudioBus {
   function ensureContext(): AudioContext | null {
     if (disposed) return null;
     if (ctx) return ctx;
-    if (typeof window === 'undefined') return null;
-    const AudioCtor =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtor) return null;
     try {
-      ctx = new AudioCtor({ latencyHint: 'interactive' });
+      let created: AudioContext | null = null;
+      if (options.audioContextFactory) {
+        created = options.audioContextFactory();
+      } else if (typeof window !== 'undefined') {
+        const AudioCtor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtor) {
+          created = new AudioCtor({ latencyHint: 'interactive' });
+        }
+      }
+      if (!created) return null;
+      ctx = created;
       master = ctx.createGain();
       musicGain = ctx.createGain();
       sfxGain = ctx.createGain();
@@ -474,13 +505,15 @@ export function createMungilAudioBus(): MungilAudioBus {
     type: OscillatorType,
     peakGain: number,
     endFreq?: number,
-    pan = 0
+    pan = 0,
+    delaySec = 0
   ): void {
     if (disposed || !ctx || muted || !appActive) return;
     const bus = target === 'music' ? musicGain : sfxGain;
     if (!bus) return;
     if (!voicePool.tryAcquire()) return;
-    const now = ctx.currentTime;
+    const safeDelay = Number.isFinite(delaySec) ? Math.max(0, Math.min(1, delaySec)) : 0;
+    const now = ctx.currentTime + safeDelay;
     const safeStartFreq = normalizeFreq(freq);
     const safeDur = normalizeDuration(durSec);
     const safePeak = normalizeGain(peakGain);
@@ -608,10 +641,11 @@ export function createMungilAudioBus(): MungilAudioBus {
     stopCustomBgmPlayback();
   }
 
-  function canTriggerSfx(minGapMs = 45): boolean {
+  function canTriggerSfx(channel: string, minGapMs = 45): boolean {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (nowMs - lastSfxTimeMs < minGapMs) return false;
-    lastSfxTimeMs = nowMs;
+    const lastMs = lastSfxByChannel.get(channel) ?? -Infinity;
+    if (nowMs - lastMs < minGapMs) return false;
+    lastSfxByChannel.set(channel, nowMs);
     return true;
   }
 
@@ -700,27 +734,42 @@ export function createMungilAudioBus(): MungilAudioBus {
     },
     getStyleTheme: () => currentStyleId,
     playSlash() {
-      if (!canTriggerSfx(55)) return;
+      if (!canTriggerSfx('slash', 55)) return;
       scheduleTone('sfx', 420, 0.09, 'triangle', 0.14, 190);
     },
+    playJump() {
+      if (!canTriggerSfx('jump', 65)) return;
+      scheduleTone('sfx', 220, 0.13, 'triangle', 0.14, 540);
+      scheduleTone('sfx', 440, 0.09, 'sine', 0.07, 820, 0, 0.015);
+    },
     playHit(heavy = false) {
-      if (!canTriggerSfx(40)) return;
+      if (!canTriggerSfx('hit', 40)) return;
       scheduleTone('sfx', heavy ? 135 : 220, heavy ? 0.16 : 0.08, 'square', heavy ? 0.18 : 0.11, 70);
     },
+    playEnemyHit(defeated = false) {
+      if (!canTriggerSfx('enemyHit', 40)) return;
+      scheduleTone('sfx', defeated ? 165 : 280, defeated ? 0.16 : 0.09, 'sawtooth', defeated ? 0.18 : 0.15, 78);
+      scheduleTone('sfx', defeated ? 120 : 185, defeated ? 0.14 : 0.07, 'square', defeated ? 0.14 : 0.11, 58, 0, 0.012);
+    },
+    playCoin() {
+      if (!canTriggerSfx('coin', 40)) return;
+      scheduleTone('sfx', 659.25, 0.08, 'triangle', 0.13, 987.77);
+      scheduleTone('sfx', 987.77, 0.11, 'sine', 0.12, 1318.51, 0, 0.055);
+    },
     playDash() {
-      if (!canTriggerSfx(80)) return;
+      if (!canTriggerSfx('dash', 80)) return;
       scheduleTone('sfx', 240, 0.14, 'sawtooth', 0.1, 520);
     },
     playHeal() {
-      if (!canTriggerSfx(80)) return;
+      if (!canTriggerSfx('heal', 80)) return;
       scheduleTone('sfx', 523.25, 0.14, 'sine', 0.14, 783.99);
     },
     playPickup(isPotion = false) {
-      if (!canTriggerSfx(40)) return;
       if (isPotion) {
+        if (!canTriggerSfx('potion', 40)) return;
         scheduleTone('sfx', 587.33, 0.15, 'sine', 0.15, 880);
       } else {
-        scheduleTone('sfx', 659.25, 0.1, 'triangle', 0.13, 987.77);
+        this.playCoin();
       }
     },
     playGateOpen() {
@@ -737,11 +786,11 @@ export function createMungilAudioBus(): MungilAudioBus {
       }
     },
     playUi() {
-      if (!canTriggerSfx(40)) return;
+      if (!canTriggerSfx('ui', 40)) return;
       scheduleTone('sfx', 620, 0.05, 'sine', 0.08);
     },
     playSpatialTone(freq: number, durSec: number, wave: OscillatorType, peakGain: number, pan = 0) {
-      if (!canTriggerSfx(35)) return;
+      if (!canTriggerSfx('spatial', 35)) return;
       scheduleTone('sfx', freq, durSec, wave, peakGain, undefined, pan);
     },
     speakText(text: string, langCode = 'id', pitch = 1, rate = 1) {
@@ -896,7 +945,7 @@ export function createMungilAudioBus(): MungilAudioBus {
     },
     playCustomSfx() {
       if (disposed || muted || !appActive) return false;
-      if (!canTriggerSfx(45)) return false;
+      if (!canTriggerSfx('customSfx', 45)) return false;
       if (customSfxBuffer && ctx && sfxGain && ctx.state === 'running') {
         if (!voicePool.tryAcquire()) return false;
         let released = false;
@@ -987,6 +1036,53 @@ export function createMungilAudioBus(): MungilAudioBus {
       sfxGain = null;
     },
   };
+}
+
+export function dispatchBowoAudioEvents(
+  bus: Pick<
+    MungilAudioBus,
+    | 'playCustomSfx'
+    | 'playSlash'
+    | 'playJump'
+    | 'playHit'
+    | 'playEnemyHit'
+    | 'playCoin'
+    | 'playDash'
+    | 'playHeal'
+    | 'playPickup'
+    | 'playGateOpen'
+    | 'setChapter'
+    | 'playChapterClear'
+    | 'playEnd'
+  >,
+  ev: BowoAudioDispatchInput,
+  level: number
+): void {
+  if (ev.jump) bus.playJump();
+  if (ev.slash) {
+    if (!bus.playCustomSfx()) bus.playSlash();
+  }
+  if (ev.enemyHit) {
+    bus.playEnemyHit(ev.heavyHit);
+  } else if (ev.heavyHit) {
+    bus.playHit(true);
+  } else if (ev.hit) {
+    bus.playHit(false);
+  }
+  if (ev.dash) bus.playDash();
+  if (ev.heal) bus.playHeal();
+  if (ev.potion) {
+    bus.playPickup(true);
+  } else if (ev.coin || ev.shard) {
+    bus.playCoin();
+  }
+  if (ev.gateOpened) bus.playGateOpen();
+  if (ev.levelUp) {
+    bus.setChapter(level);
+    bus.playChapterClear();
+  }
+  if (ev.victory) bus.playEnd(true);
+  if (ev.gameover) bus.playEnd(false);
 }
 
 // ---------------------------------------------------------------------------

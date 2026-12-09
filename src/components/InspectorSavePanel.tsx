@@ -8,7 +8,9 @@ import {
   ExternalLink,
   Eye,
   FolderGit2,
+  Grid,
   HardDrive,
+  Magnet,
   Play,
   RotateCcw,
   Save,
@@ -20,6 +22,17 @@ import {
   Upload,
   Volume2,
 } from 'lucide-react';
+import {
+  GRID_PRESET_SIZES,
+  WORLD_SNAP_BOUNDS,
+  alignEntitiesToSelectedAxis,
+  alignEntityToStage,
+  distributeEntitiesHorizontally,
+  snapAllEntitiesToGrid,
+  snapEntityToGrid,
+  snapScalarToGrid,
+  type StageAlignmentAnchor,
+} from '../game/inspectorGrid';
 import { assetManager } from '../engine/assetManager';
 import {
   OPEN_CC0_REFERENCE_HUBS,
@@ -78,6 +91,7 @@ interface InspectorSavePanelProps {
   selectedEntityId: string;
   onSelectEntity: (id: string) => void;
   onUpdateEntity: (updated: SceneEntityNode) => void;
+  onUpdateEntities?: (updated: SceneEntityNode[]) => void;
   onApplyPreset: (entityId: string, preset: PhysicsPresetId) => void;
   currentSnapshot: {
     title: string;
@@ -107,12 +121,16 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   selectedEntityId,
   onSelectEntity,
   onUpdateEntity,
+  onUpdateEntities,
   onApplyPreset,
   currentSnapshot,
   onLoadSnapshot,
   onImportEngineProject,
 }) => {
   const [subTab, setSubTab] = useState<InspectorSubTab>('scene');
+  const [gridSnapEnabled, setGridSnapEnabled] = useState(true);
+  const [showVisualGrid, setShowVisualGrid] = useState(true);
+  const [gridSize, setGridSize] = useState<number>(32);
   const [slotRefresh, setSlotRefresh] = useState(0);
   const [statusMsg, setStatusMsg] = useState('');
   const [cacheStats, setCacheStats] = useState(() => assetManager.getStats());
@@ -195,6 +213,97 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     }
     onLoadSnapshot(rec.payload);
     setStatusMsg(`Loaded ${slotId} (${rec.title})`);
+  };
+
+  const commitBatchUpdate = (updatedList: SceneEntityNode[], message: string) => {
+    if (onUpdateEntities) {
+      onUpdateEntities(updatedList);
+    } else {
+      for (const item of updatedList) {
+        onUpdateEntity(item);
+      }
+    }
+    setStatusMsg(message);
+  };
+
+  const handleCoordChange = (axis: 'x' | 'y', rawVal: string) => {
+    if (!selectedEntity) return;
+    const parsed = Number(rawVal);
+    if (!Number.isFinite(parsed)) return;
+    const min = axis === 'x' ? WORLD_SNAP_BOUNDS.minX : WORLD_SNAP_BOUNDS.minY;
+    const max = axis === 'x' ? WORLD_SNAP_BOUNDS.maxX : WORLD_SNAP_BOUNDS.maxY;
+    const nextVal = gridSnapEnabled
+      ? snapScalarToGrid(parsed, gridSize, min, max)
+      : Math.max(min, Math.min(max, Math.round(parsed)));
+    onUpdateEntity({
+      ...selectedEntity,
+      [axis]: nextVal,
+    });
+  };
+
+  const handleSnapSelected = () => {
+    if (!selectedEntity) return;
+    const snapped = snapEntityToGrid(selectedEntity, gridSize);
+    onUpdateEntity(snapped);
+    setStatusMsg(`Snapped ${selectedEntity.name} -> (${snapped.x}, ${snapped.y}) on ${gridSize}px grid`);
+  };
+
+  const handleSnapAll = () => {
+    if (entities.length === 0) return;
+    const snapped = snapAllEntitiesToGrid(entities, gridSize);
+    commitBatchUpdate(snapped, `Snapped ${snapped.length} entities to ${gridSize}px grid`);
+  };
+
+  const handleAlignSelectedStage = (anchor: StageAlignmentAnchor, label: string) => {
+    if (!selectedEntity) return;
+    const aligned = alignEntityToStage(
+      selectedEntity,
+      anchor,
+      gridSnapEnabled ? gridSize : undefined
+    );
+    onUpdateEntity(aligned);
+    setStatusMsg(`Aligned ${selectedEntity.name} (${label}) -> (${aligned.x}, ${aligned.y})`);
+  };
+
+  const handleDistributeX = () => {
+    if (entities.length < 2) return;
+    const distributed = distributeEntitiesHorizontally(
+      entities,
+      gridSnapEnabled ? gridSize : undefined
+    );
+    commitBatchUpdate(distributed, `Distributed ${distributed.length} entities across stage`);
+  };
+
+  const handleAlignAllAxis = (axis: 'x' | 'y') => {
+    if (!selectedEntity || entities.length < 2) return;
+    const aligned = alignEntitiesToSelectedAxis(
+      entities,
+      selectedEntity.id,
+      axis,
+      gridSnapEnabled ? gridSize : undefined
+    );
+    commitBatchUpdate(
+      aligned,
+      `Aligned ${aligned.length} entities to ${axis.toUpperCase()} = ${axis === 'x' ? selectedEntity.x : selectedEntity.y}`
+    );
+  };
+
+  const handleGridStageClick = (ev: React.MouseEvent<SVGSVGElement>) => {
+    if (!selectedEntity) return;
+    const rect = ev.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const rawX = ((ev.clientX - rect.left) / rect.width) * WORLD_SNAP_BOUNDS.maxX;
+    const rawY = ((ev.clientY - rect.top) / rect.height) * WORLD_SNAP_BOUNDS.maxY;
+    const nextX = gridSnapEnabled
+      ? snapScalarToGrid(rawX, gridSize, WORLD_SNAP_BOUNDS.minX, WORLD_SNAP_BOUNDS.maxX)
+      : Math.max(WORLD_SNAP_BOUNDS.minX, Math.min(WORLD_SNAP_BOUNDS.maxX, Math.round(rawX)));
+    const nextY = gridSnapEnabled
+      ? snapScalarToGrid(rawY, gridSize, WORLD_SNAP_BOUNDS.minY, WORLD_SNAP_BOUNDS.maxY)
+      : Math.max(WORLD_SNAP_BOUNDS.minY, Math.min(WORLD_SNAP_BOUNDS.maxY, Math.round(rawY)));
+    onUpdateEntity({ ...selectedEntity, x: nextX, y: nextY });
+    setStatusMsg(
+      `${gridSnapEnabled ? 'Snapped' : 'Placed'} ${selectedEntity.name} at (${nextX}, ${nextY})`
+    );
   };
 
   const handleDeleteSlot = (slotId: string) => {
@@ -518,6 +627,269 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     />
                     <span>Trigger Only</span>
                   </label>
+                </div>
+
+                {/* Transform, Visual Grid Snapping & Alignment Tools */}
+                <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={gridSnapEnabled}
+                        data-testid="grid-snap-toggle"
+                        onClick={() => setGridSnapEnabled((v) => !v)}
+                        className={`min-h-[38px] px-3 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                          gridSnapEnabled
+                            ? 'bg-amber-500 border-amber-400 text-slate-950'
+                            : 'bg-white dark:bg-[#101725] border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        <Magnet className="w-3.5 h-3.5" />
+                        <span>Grid Snap: {gridSnapEnabled ? 'ON' : 'OFF'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-pressed={showVisualGrid}
+                        data-testid="visual-grid-toggle"
+                        onClick={() => setShowVisualGrid((v) => !v)}
+                        className={`min-h-[38px] px-2.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                          showVisualGrid
+                            ? 'bg-cyan-500/15 border-cyan-500/60 text-cyan-800 dark:text-cyan-200'
+                            : 'bg-white dark:bg-[#101725] border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        <Grid className="w-3.5 h-3.5" />
+                        <span>Visual Grid</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <label htmlFor="inspector-grid-size" className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        Step
+                      </label>
+                      <select
+                        id="inspector-grid-size"
+                        aria-label="Grid spacing in pixels"
+                        data-testid="grid-size-select"
+                        value={gridSize}
+                        onChange={(e) => setGridSize(Number(e.target.value) || 32)}
+                        className="min-h-[38px] rounded-lg bg-white dark:bg-[#101725] border border-slate-300 dark:border-slate-700 px-2.5 text-xs font-mono tabular-nums text-slate-900 dark:text-white"
+                      >
+                        {GRID_PRESET_SIZES.map((sz) => (
+                          <option key={sz} value={sz}>
+                            {sz}px
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
+                    <div className="xl:col-span-5 space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <label htmlFor="entity-pos-x" className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                            X (px)
+                          </label>
+                          <input
+                            id="entity-pos-x"
+                            data-testid="entity-x-input"
+                            type="number"
+                            min={0}
+                            max={960}
+                            step={gridSnapEnabled ? gridSize : 1}
+                            value={selectedEntity.x}
+                            onChange={(e) => handleCoordChange('x', e.target.value)}
+                            className="w-full min-h-[40px] rounded-lg bg-white dark:bg-[#101725] border border-slate-300 dark:border-slate-700 px-2.5 font-mono tabular-nums text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="entity-pos-y" className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                            Y (px)
+                          </label>
+                          <input
+                            id="entity-pos-y"
+                            data-testid="entity-y-input"
+                            type="number"
+                            min={0}
+                            max={540}
+                            step={gridSnapEnabled ? gridSize : 1}
+                            value={selectedEntity.y}
+                            onChange={(e) => handleCoordChange('y', e.target.value)}
+                            className="w-full min-h-[40px] rounded-lg bg-white dark:bg-[#101725] border border-slate-300 dark:border-slate-700 px-2.5 font-mono tabular-nums text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="snap-selected-btn"
+                          onClick={handleSnapSelected}
+                          className="min-h-[38px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
+                        >
+                          Snap Selected
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="snap-all-btn"
+                          onClick={handleSnapAll}
+                          className="min-h-[38px] px-2.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-xs font-semibold cursor-pointer"
+                        >
+                          Snap All ({entities.length})
+                        </button>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          Align &amp; Distribute
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(
+                            [
+                              { anchor: 'left', label: 'Left', short: '← Left' },
+                              { anchor: 'center-x', label: 'Center X', short: '↔ Ctr X' },
+                              { anchor: 'right', label: 'Right', short: '→ Right' },
+                              { anchor: 'top', label: 'Top', short: '↑ Top' },
+                              { anchor: 'middle-y', label: 'Middle Y', short: '↕ Mid Y' },
+                              { anchor: 'bottom', label: 'Bottom', short: '↓ Bottom' },
+                            ] as const
+                          ).map((item) => (
+                            <button
+                              key={item.anchor}
+                              type="button"
+                              data-testid={`align-${item.anchor}-btn`}
+                              onClick={() => handleAlignSelectedStage(item.anchor, item.label)}
+                              className="min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-700 hover:border-cyan-500 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                            >
+                              {item.short}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            data-testid="align-all-x-btn"
+                            onClick={() => handleAlignAllAxis('x')}
+                            className="min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-700 hover:border-amber-500 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            All X
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="align-all-y-btn"
+                            onClick={() => handleAlignAllAxis('y')}
+                            className="min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-700 hover:border-amber-500 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            All Y
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="distribute-x-btn"
+                            onClick={handleDistributeX}
+                            className="min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-700 hover:border-amber-500 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                          >
+                            Distribute X
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="xl:col-span-7 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                        <span>Stage Grid Preview (click to place)</span>
+                        <span className="font-mono tabular-nums">
+                          {selectedEntity.x}, {selectedEntity.y}
+                        </span>
+                      </div>
+                      <svg
+                        viewBox="0 0 960 540"
+                        data-testid="inspector-grid-canvas"
+                        onClick={handleGridStageClick}
+                        className="w-full aspect-video rounded-lg border border-slate-300 dark:border-slate-700 bg-[#0b1020] cursor-crosshair select-none"
+                      >
+                        <defs>
+                          <pattern
+                            id="inspector-grid-pattern"
+                            width={gridSize}
+                            height={gridSize}
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <path
+                              d={`M ${gridSize} 0 L 0 0 0 ${gridSize}`}
+                              fill="none"
+                              stroke="rgba(148,163,184,0.22)"
+                              strokeWidth="1"
+                            />
+                          </pattern>
+                        </defs>
+                        <rect x="0" y="0" width="960" height="540" fill="#0b1020" />
+                        {showVisualGrid && (
+                          <rect x="0" y="0" width="960" height="540" fill="url(#inspector-grid-pattern)" />
+                        )}
+                        <line x1="480" y1="0" x2="480" y2="540" stroke="rgba(56,189,248,0.24)" strokeDasharray="6 6" strokeWidth="1.5" />
+                        <line x1="0" y1="270" x2="960" y2="270" stroke="rgba(56,189,248,0.24)" strokeDasharray="6 6" strokeWidth="1.5" />
+
+                        {entities.map((ent) => {
+                          const isSel = ent.id === selectedEntity.id;
+                          const color = isSel
+                            ? '#22d3ee'
+                            : ent.kind === 'player'
+                              ? '#f59e0b'
+                              : ent.kind === 'enemy'
+                                ? '#f43f5e'
+                                : '#64748b';
+                          const halfW = Math.max(12, ent.physics.width / 2);
+                          const halfH = Math.max(12, ent.physics.height / 2);
+                          return (
+                            <g
+                              key={ent.id}
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                onSelectEntity(ent.id);
+                              }}
+                              className="cursor-pointer"
+                            >
+                              {ent.physics.shape === 'circle' ? (
+                                <circle
+                                  cx={ent.x}
+                                  cy={ent.y}
+                                  r={Math.max(12, ent.physics.radius)}
+                                  fill={isSel ? 'rgba(34,211,238,0.24)' : 'rgba(15,23,42,0.75)'}
+                                  stroke={color}
+                                  strokeWidth={isSel ? 3.5 : 2}
+                                />
+                              ) : (
+                                <rect
+                                  x={ent.x - halfW}
+                                  y={ent.y - halfH}
+                                  width={halfW * 2}
+                                  height={halfH * 2}
+                                  rx={ent.physics.shape === 'capsule' ? Math.min(12, halfW) : 3}
+                                  fill={isSel ? 'rgba(34,211,238,0.22)' : 'rgba(15,23,42,0.72)'}
+                                  stroke={color}
+                                  strokeWidth={isSel ? 3.5 : 2}
+                                />
+                              )}
+                              <circle cx={ent.x} cy={ent.y} r="3.5" fill={color} />
+                              <text
+                                x={ent.x}
+                                y={Math.max(18, ent.y - halfH - 6)}
+                                textAnchor="middle"
+                                fill={isSel ? '#a5f3fc' : '#cbd5e1'}
+                                fontSize="14"
+                                fontFamily="monospace"
+                              >
+                                {ent.name.split(' ')[0]}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  </div>
                 </div>
 
                 <div>

@@ -8,6 +8,7 @@
 import {
   MAX_MUNGIL_IR_STEPS,
   checkAndLowerAstToIr,
+  optimizeTypedIr,
   parseMungilSource,
   verifyTypedIr,
   type IrInstr,
@@ -420,13 +421,14 @@ export function compileMungilToC99(
       ir: null,
     };
   }
-  const lowered = lowerTypedIrToC99(checked.ir, {
+  const ir = options.optimize === true ? optimizeTypedIr(checked.ir) : checked.ir;
+  const lowered = lowerTypedIrToC99(ir, {
     allowedCapabilities: options.allowedCapabilities,
   });
   return {
     ...lowered,
     diagnostics: [...parsed.diagnostics, ...checked.diagnostics, ...lowered.diagnostics],
     ast: lowered.ok ? parsed.ast : null,
-    ir: lowered.ok ? checked.ir : null,
+    ir: lowered.ok ? ir : null,
   };
 }

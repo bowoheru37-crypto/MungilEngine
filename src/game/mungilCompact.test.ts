@@ -8,11 +8,21 @@ import {
   runRegisterVm,
 } from '../engine/bytecode.ts';
 import {
+  buildMungilCompilerManifest,
   compileMungilSourceToMGC1,
   decodeCompactProgramMGC1,
   encodeCompactProgramMGC1,
+  measureCanonicalCorpusBaseline,
   measureMgc1Size,
+  measureMungilMultiTargetSizes,
+  MUNGIL_TARGET_CAPABILITY_MANIFESTS,
 } from '../engine/mungilCompact.ts';
+import {
+  compileMungilSource,
+  compileMungilToWat,
+  evaluateTypedIr,
+} from '../engine/mungilLang.ts';
+import { compileMungilToC99 } from '../engine/mungilC99Backend.ts';
 
 test('MGC1 round-trips all currently supported register opcodes losslessly', () => {
   const source = `
@@ -144,3 +154,94 @@ test('MGC1 keeps MBIN2 v2 decoding intact and both formats execute equivalently'
   assert.equal(mbin2.ok, true);
   assert.deepEqual(Array.from(compact.instructions), Array.from(mbin2.instructions));
 });
+
+test('optimizeTypedIr eliminates unreachable functions without changing semantics or library modules', () => {
+  const sourceWithDeadHelpers = `
+    module opt.reachability
+    capability emit
+
+    fn dead_leaf(a: i32) -> i32 {
+      return a * 9 + 13
+    }
+
+    fn dead_chain(x: i32) -> i32 {
+      return dead_leaf(x) + 1
+    }
+
+    fn live_helper(v: i32) -> i32 {
+      return v + 5
+    }
+
+    fn main() -> i32 {
+      let out: i32 = live_helper(37)
+      emit(out)
+      return out
+    }
+  `;
+  const plainWat = compileMungilToWat(sourceWithDeadHelpers, { optimize: false, allowedCapabilities: ['emit'] });
+  const optWat = compileMungilToWat(sourceWithDeadHelpers, { optimize: true, allowedCapabilities: ['emit'] });
+  assert.equal(plainWat.ok, true);
+  assert.equal(optWat.ok, true);
+  assert.equal(plainWat.ir!.functions.length, 4);
+  assert.equal(optWat.ir!.functions.length, 2);
+  assert.deepEqual(
+    optWat.ir!.functions.map((f) => f.name),
+    ['live_helper', 'main']
+  );
+  assert.ok(optWat.watSource.length < plainWat.watSource.length);
+
+  const plainC99 = compileMungilToC99(sourceWithDeadHelpers, { optimize: false, allowedCapabilities: ['emit'] });
+  const optC99 = compileMungilToC99(sourceWithDeadHelpers, { optimize: true, allowedCapabilities: ['emit'] });
+  assert.equal(optC99.ok, true);
+  assert.ok(optC99.cSource.length < plainC99.cSource.length);
+
+  const plainOracle = evaluateTypedIr(plainWat.ir!, { allowedCapabilities: ['emit'] });
+  const optOracle = evaluateTypedIr(optWat.ir!, { allowedCapabilities: ['emit'] });
+  assert.equal(optOracle.returnValue, plainOracle.returnValue);
+  assert.equal(optOracle.returnValue, 42);
+
+  // Library modules without main keep all exported functions intact
+  const libraryOnly = compileMungilSource(
+    'fn add_one(x: i32) -> i32 { return x + 1 }\nfn add_two(x: i32) -> i32 { return x + 2 }',
+    { requireMain: false, optimize: true }
+  );
+  assert.equal(libraryOnly.ok, true);
+  assert.equal(libraryOnly.ir!.functions.length, 2);
+});
+
+test('buildMungilCompilerManifest produces comment/whitespace-invariant semanticHash and canonical target manifests', () => {
+  const srcA = 'module demo.hash\ncapability emit\nfn dead() -> i32 { return 9 }\nfn main() -> void { emit(42) }';
+  const srcB = [
+    '// leading comment',
+    'module demo.hash',
+    'capability emit',
+    'fn dead() -> i32 { return 9 }',
+    'fn main() -> void {',
+    '  emit( 42 ) // inline note',
+    '}',
+  ].join('\n');
+
+  const manifestA = buildMungilCompilerManifest(srcA, { allowedCapabilities: ['emit'], profile: 'tiny' });
+  const manifestB = buildMungilCompilerManifest(srcB, { allowedCapabilities: ['emit'], profile: 'tiny' });
+  assert.equal(manifestA.ok, true);
+  assert.equal(manifestB.ok, true);
+  assert.notEqual(manifestA.rawSourceHash, manifestB.rawSourceHash);
+  assert.equal(manifestA.semanticHash, manifestB.semanticHash);
+  assert.equal(manifestA.unreachableFunctionsEliminated, 1);
+  assert.deepEqual(manifestA.usedCapabilities, ['emit']);
+
+  const sizes = measureMungilMultiTargetSizes(srcA, { allowedCapabilities: ['emit'] });
+  assert.equal(sizes.ok, true);
+  assert.ok(sizes.mgc1Bytes !== null && sizes.mbin2Bytes !== null && sizes.mgc1Bytes < sizes.mbin2Bytes);
+  assert.ok(sizes.watBytes !== null && sizes.watBytes > 0);
+  assert.ok(sizes.c99Bytes !== null && sizes.c99Bytes > 0);
+
+  const baseline = measureCanonicalCorpusBaseline();
+  assert.equal(baseline.length, 3);
+  assert.ok(baseline.every((entry) => entry.report.ok && (entry.report.mgc1Bytes ?? 0) < (entry.report.mbin2Bytes ?? 0)));
+
+  assert.equal(MUNGIL_TARGET_CAPABILITY_MANIFESTS.mbin2_v2.deterministicGasLimit, true);
+  assert.equal(MUNGIL_TARGET_CAPABILITY_MANIFESTS.wasm_v1.supportsUserCalls, true);
+  assert.equal(MUNGIL_TARGET_CAPABILITY_MANIFESTS.c99_v1.supportsUserCalls, true);
+});
+

@@ -7,7 +7,7 @@ import {
   triggerArenaPlayerAction,
   type ArenaWorld,
 } from '../engine/aiArena';
-import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import { createMungilAudioBus, dispatchBowoAudioEvents, type MungilAudioBus } from '../engine/audio';
 import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
 import { BatterySaverUtility, type PowerModeState } from '../engine/powerScaler';
@@ -58,10 +58,11 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   const resolutionScalerRef = useRef<ResolutionScalerHandle | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const touchDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const pendingActionRef = useRef<{ attack: boolean; dash: boolean; heal: boolean }>({
+  const pendingActionRef = useRef<{ attack: boolean; dash: boolean; heal: boolean; jump: boolean }>({
     attack: false,
     dash: false,
     heal: false,
+    jump: false,
   });
   const audioRef = useRef<MungilAudioBus | null>(null);
   const mutedRef = useRef(false);
@@ -265,8 +266,11 @@ export const GameViewport: React.FC<GameViewportProps> = ({
         }
         return;
       }
-      if (key === 'j' || key === ' ') {
+      if (key === 'j') {
         pendingActionRef.current.attack = true;
+      } else if (key === ' ' || key === 'c') {
+        e.preventDefault();
+        pendingActionRef.current.jump = true;
       } else if (key === 'k' || key === 'shift') {
         pendingActionRef.current.dash = true;
       } else if (key === 'l' || key === 'e') {
@@ -353,10 +357,12 @@ export const GameViewport: React.FC<GameViewportProps> = ({
         attackPressed: pendingActionRef.current.attack,
         dashPressed: pendingActionRef.current.dash,
         healPressed: pendingActionRef.current.heal,
+        jumpPressed: pendingActionRef.current.jump,
       };
       pendingActionRef.current.attack = false;
       pendingActionRef.current.dash = false;
       pendingActionRef.current.heal = false;
+      pendingActionRef.current.jump = false;
 
       if (worldRef.current.status === 'playing') {
         clock.tick(now, (dtSec) => {
@@ -365,25 +371,13 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             const ev = worldRef.current.events;
             const bus = audioRef.current;
             if (bus) {
-              if (ev.slash) {
-                if (!bus.playCustomSfx()) bus.playSlash();
-              }
-              if (ev.heavyHit) bus.playHit(true);
-              else if (ev.hit) bus.playHit(false);
-              if (ev.dash) bus.playDash();
-              if (ev.heal) bus.playHeal();
-              if (ev.potion) bus.playPickup(true);
-              else if (ev.shard) bus.playPickup(false);
-              if (ev.gateOpened) bus.playGateOpen();
-              if (ev.levelUp) {
-                bus.setChapter(worldRef.current.level);
-                bus.playChapterClear();
-              }
-              if (ev.victory) bus.playEnd(true);
-              if (ev.gameover) bus.playEnd(false);
+              dispatchBowoAudioEvents(bus, ev, worldRef.current.level);
             }
             clearBowoEvents(ev);
           } else {
+            if (input.jumpPressed) {
+              audioRef.current?.playJump();
+            }
             if (input.attackPressed) {
               triggerArenaPlayerAction(arenaRef.current, 'attack');
               if (!audioRef.current?.playCustomSfx()) audioRef.current?.playSlash();
@@ -405,6 +399,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           input.attackPressed = false;
           input.dashPressed = false;
           input.healPressed = false;
+          input.jumpPressed = false;
         });
       }
 
@@ -552,12 +547,19 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             drawCalls += 3;
           }
 
-          // Player Bowo with subtle squash/stretch juice + Loomis pixel sprite
+          // Player Bowo with subtle squash/stretch juice, ground shadow & jump elevation
           const p = sim.player;
+          const jumpOffset = p.jumpZ || 0;
+          const shadowScale = Math.max(0.55, 1 - jumpOffset / 80);
+          ctx.fillStyle = 'rgba(0,0,0,0.42)';
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y + 18, 16 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.fillStyle = styleSpec.lightColor;
           ctx.globalAlpha = 0.18;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, 52, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y - jumpOffset, 52, 0, Math.PI * 2);
           ctx.fill();
           ctx.globalAlpha = 1;
 
@@ -566,13 +568,13 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             ctx.lineWidth = 6;
             ctx.beginPath();
             const startAng = p.facing > 0 ? -0.9 : Math.PI - 0.9;
-            ctx.arc(p.x, p.y, 44, startAng, startAng + 1.8);
+            ctx.arc(p.x, p.y - jumpOffset, 44, startAng, startAng + 1.8);
             ctx.stroke();
             drawCalls++;
           }
 
           ctx.save();
-          ctx.translate(p.x, p.y);
+          ctx.translate(p.x, p.y - jumpOffset);
           ctx.scale(p.facing * (2 - p.squash), p.squash);
           if (p.invulnSec > 0 && Math.floor(now / 70) % 2 === 0) {
             ctx.globalAlpha = 0.55;
@@ -920,8 +922,8 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       {/* Bottom Subtle Event Toast + Mobile Touch Controls */}
       {hud.status === 'playing' && (
         <>
-          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 hidden md:block max-w-[calc(100vw-420px)] truncate whitespace-nowrap bg-[#0f1623]/80 border border-slate-700/50 rounded-lg px-3 py-1 text-xs text-slate-300">
-            {hud.banner} · <span className="text-slate-400">WASD Move · J Attack · K Dash · L Heal</span>
+          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 hidden md:block max-w-[calc(100vw-460px)] truncate whitespace-nowrap bg-[#0f1623]/80 border border-slate-700/50 rounded-lg px-3 py-1 text-xs text-slate-300">
+            {hud.banner} · <span className="text-slate-400">WASD Move · Space Jump · J Attack · K Dash · L Heal</span>
           </div>
 
           {/* Mobile/Touch D-Pad (bottom-left) */}
@@ -987,6 +989,18 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             >
               <Shield className="w-4 h-4" />
               <span>Heal</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Jump"
+              onClick={() => {
+                audioRef.current?.unlock();
+                pendingActionRef.current.jump = true;
+              }}
+              className="min-w-[44px] min-h-[44px] sm:min-w-[48px] sm:min-h-[48px] flex flex-col items-center justify-center rounded-2xl bg-indigo-950/85 border border-indigo-400/50 text-indigo-200 text-[10px] sm:text-[11px] font-bold active:scale-95"
+            >
+              <span className="text-xs leading-none font-extrabold">▲</span>
+              <span>Jump</span>
             </button>
             <button
               type="button"

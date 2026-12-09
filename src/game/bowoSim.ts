@@ -77,9 +77,12 @@ export interface BowoAudioEvents {
   slash: boolean;
   hit: boolean;
   heavyHit: boolean;
+  enemyHit: boolean;
+  jump: boolean;
   dash: boolean;
   heal: boolean;
   shard: boolean;
+  coin: boolean;
   potion: boolean;
   gateOpened: boolean;
   levelUp: boolean;
@@ -93,6 +96,7 @@ export interface BowoInputState {
   attackPressed: boolean;
   dashPressed: boolean;
   healPressed: boolean;
+  jumpPressed?: boolean;
 }
 
 export interface BowoWorldState {
@@ -115,6 +119,9 @@ export interface BowoWorldState {
     y: number;
     vx: number;
     vy: number;
+    jumpZ: number;
+    jumpVz: number;
+    grounded: boolean;
     hp: number;
     maxHp: number;
     facing: 1 | -1;
@@ -177,9 +184,12 @@ function createEmptyEvents(): BowoAudioEvents {
     slash: false,
     hit: false,
     heavyHit: false,
+    enemyHit: false,
+    jump: false,
     dash: false,
     heal: false,
     shard: false,
+    coin: false,
     potion: false,
     gateOpened: false,
     levelUp: false,
@@ -192,9 +202,12 @@ export function clearBowoEvents(ev: BowoAudioEvents): void {
   ev.slash = false;
   ev.hit = false;
   ev.heavyHit = false;
+  ev.enemyHit = false;
+  ev.jump = false;
   ev.dash = false;
   ev.heal = false;
   ev.shard = false;
+  ev.coin = false;
   ev.potion = false;
   ev.gateOpened = false;
   ev.levelUp = false;
@@ -346,6 +359,9 @@ export function createInitialBowoWorld(opts: {
       y: WORLD_HEIGHT * 0.5,
       vx: 0,
       vy: 0,
+      jumpZ: 0,
+      jumpVz: 0,
+      grounded: true,
       hp: 100,
       maxHp: 100,
       facing: 1,
@@ -387,6 +403,9 @@ export function advanceToNextLevel(world: BowoWorldState): void {
   world.gateOpen = false;
   world.player.x = 110;
   world.player.y = WORLD_HEIGHT * 0.5;
+  world.player.jumpZ = 0;
+  world.player.jumpVz = 0;
+  world.player.grounded = true;
   world.player.hp = Math.min(world.player.maxHp, world.player.hp + 25);
   world.score += 200;
   spawnPooledPopup(world, world.player.x, world.player.y - 28, `CHAPTER ${world.level}!`, '#38bdf8', 0.95);
@@ -444,6 +463,28 @@ export function stepBowoWorld(
 
   if (Math.abs(nx) > 0.1) {
     p.facing = nx >= 0 ? 1 : -1;
+  }
+
+  // Jump hop physics (grounded state + gravity arc)
+  if (input.jumpPressed && p.grounded) {
+    p.grounded = false;
+    p.jumpVz = 295;
+    p.squash = 1.18;
+    world.events.jump = true;
+    world.lastEventText = 'Lantern Jump!';
+    for (let i = 0; i < 4; i++) {
+      spawnPooledParticle(world, p.x + (i - 1.5) * 6, p.y + 12, (i - 1.5) * 26, -18 - i * 6, '#e2e8f0', 3, 0.28);
+    }
+  }
+  if (!p.grounded || p.jumpZ > 0) {
+    p.jumpZ += p.jumpVz * dt;
+    p.jumpVz -= 860 * dt;
+    if (p.jumpZ <= 0) {
+      p.jumpZ = 0;
+      p.jumpVz = 0;
+      p.grounded = true;
+      p.squash = 0.84;
+    }
   }
 
   // Dash action
@@ -514,6 +555,7 @@ export function stepBowoWorld(
         hits++;
         world.score += 30;
         spawnPooledPopup(world, enemy.x, enemy.y - 22, '-26', '#fef08a', 0.55);
+        world.events.enemyHit = true;
         if (enemy.hp <= 0) {
           enemy.dead = true;
           world.events.heavyHit = true;
@@ -536,7 +578,7 @@ export function stepBowoWorld(
     }
   }
 
-  // Collect shards / potions
+  // Collect shards / coins / potions
   for (const shard of world.shards) {
     if (shard.collected) continue;
     if (Math.hypot(shard.x - p.x, shard.y - p.y) <= 32) {
@@ -551,6 +593,7 @@ export function stepBowoWorld(
         world.shardsCollected += 1;
         world.score += 75;
         world.events.shard = true;
+        world.events.coin = true;
         world.lastEventText = `Light Shard (${world.shardsCollected}/${world.shardsTarget})`;
         spawnPooledPopup(world, shard.x, shard.y - 16, '+75', '#fbbf24', 0.65);
       }
@@ -615,8 +658,8 @@ export function stepBowoWorld(
     e.x = boundedE.x;
     e.y = boundedE.y;
 
-    // Ghost trigger entities pass through without physical contact damage
-    if (!e.physics.isTrigger && dist < 34 && e.attackCd <= 0 && p.invulnSec <= 0) {
+    // Ghost trigger entities pass through without physical contact damage; jumping clears low contact
+    if (!e.physics.isTrigger && p.jumpZ < 16 && dist < 34 && e.attackCd <= 0 && p.invulnSec <= 0) {
       const dmg = e.kind === 'sentinel' ? 16 : 10;
       p.hp = Math.max(0, p.hp - dmg);
       p.invulnSec = 0.7;

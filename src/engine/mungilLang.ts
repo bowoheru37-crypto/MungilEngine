@@ -2762,9 +2762,31 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
     };
   });
 
+  // Whole-program reachability dead-function elimination: when an entry point
+  // (`main`) exists, strip functions provably unreachable via IR `call` edges.
+  // Library modules compiled with `requireMain: false` (no `main`) keep all exports.
+  const fnByName = new Map(optimizedFunctions.map((fn) => [fn.name, fn]));
+  let liveFunctions = optimizedFunctions;
+  if (fnByName.has('main') && optimizedFunctions.length > 1) {
+    const reachable = new Set<string>(['main']);
+    const queue: string[] = ['main'];
+    while (queue.length > 0) {
+      const currentName = queue.shift()!;
+      const currentFn = fnByName.get(currentName);
+      if (!currentFn) continue;
+      for (const ins of currentFn.instrs) {
+        if (ins.op === 'call' && fnByName.has(ins.callee) && !reachable.has(ins.callee)) {
+          reachable.add(ins.callee);
+          queue.push(ins.callee);
+        }
+      }
+    }
+    liveFunctions = optimizedFunctions.filter((fn) => reachable.has(fn.name));
+  }
+
   return {
     ...program,
-    functions: optimizedFunctions,
+    functions: liveFunctions,
   };
 }
 
