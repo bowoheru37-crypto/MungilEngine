@@ -1104,3 +1104,51 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
 
 
 
+
+test('Brave web search route authenticates browser origin, normalizes results and never returns credentials', async () => {
+  const previousKey = process.env.BRAVE_SEARCH_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let upstreamToken = '';
+  process.env.BRAVE_SEARCH_API_KEY = 'brave-integration-secret';
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).startsWith('https://api.search.brave.com/')) {
+      upstreamToken = new Headers(init?.headers).get('X-Subscription-Token') ?? '';
+      return Response.json({
+        web: { results: [
+          { title: 'Example result', url: 'https://example.com/page', description: 'Bounded snippet' },
+          { title: 'Unsafe result', url: 'javascript:alert(1)', description: 'Must be discarded' },
+        ] },
+        query: { more_results_available: false },
+      });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5 }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json() as {
+      ok: boolean; provider: string; results: Array<{ url: string }>;
+    };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.provider, 'brave-search');
+    assert.deepEqual(payload.results.map((item) => item.url), ['https://example.com/page']);
+    assert.equal(upstreamToken, 'brave-integration-secret');
+    assert.equal(JSON.stringify(payload).includes('brave-integration-secret'), false);
+
+    const invalid = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: '' }),
+    });
+    assert.equal(invalid.status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
+    else process.env.BRAVE_SEARCH_API_KEY = previousKey;
+  }
+});
