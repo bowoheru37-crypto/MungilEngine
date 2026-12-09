@@ -82,3 +82,23 @@ All functionality above is currently implemented only in the host-side TypeScrip
 - signedTriangleArea2 preserves vertex winding (positive counter-clockwise, negative clockwise).
 - These are host-side TypeScript reference functions only. They do not add .mg syntax, Typed IR operations, MBIN2 opcodes, WASM ABI calls, C99 or Kotlin support. The area function is a floating-point determinant, not an exact robust orientation predicate.
 
+
+
+## Adaptive numerical integration
+
+- integrateAdaptiveSimpson adds bounded adaptive Simpson 1/3 quadrature.
+- The implementation uses an explicit stack rather than recursion, reuses each interval's endpoint/midpoint samples, and applies compensated summation to accepted interval contributions.
+- The default absolute tolerance is 1e-9; the default maximum is 4096 callback evaluations and depth 20. Hard limits are 16,384 evaluations and depth 20.
+- The function returns the approximate value, actual callback evaluation count, summed local error estimate and accepted interval count.
+- It returns null for invalid/non-finite inputs, callback errors, unrepresentable subdivisions, exhausted budgets or failure to meet tolerance by the depth limit. It never silently returns a result after budget exhaustion.
+- The error is an adaptive Simpson estimate, not a formal proof or a substitute for analyzing discontinuities and singularities. Callbacks should be deterministic and side-effect-free.
+- This remains a host-side TypeScript reference implementation. It is not exposed to the Mungil source compiler, MBIN2, WASM, C99 or Kotlin until the versioned Typed IR and backend conformance gates pass.
+
+
+## Trigonometric and hyperbolic functions
+
+- Public trigonometric helpers accept radians; inverse trigonometric helpers return radians.
+- sin, cos, tan, asin, acos, atan and atan2 validate finite inputs and outputs. Inverse sine/cosine enforce the closed unit interval; atan2 returns null for the zero vector.
+- tanRadians rejects values whose computed cosine magnitude is at or below the caller's positive pole epsilon (default MUNGIL_EPSILON), rather than returning an unstable near-pole result.
+- sinh, cosh, tanh, asinh, acosh and atanh enforce finite results and their real-domain boundaries. Overflow and invalid domains return null.
+- These functions are host-side TypeScript reference helpers and are not yet callable from .mg or parity-verified on MBIN2, WASM, C99 and Kotlin.

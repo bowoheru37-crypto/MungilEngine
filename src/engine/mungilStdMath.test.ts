@@ -149,3 +149,98 @@ test('bounded 2D geometry handles AABB boundaries, segment projection and windin
   assert.equal(signedTriangleArea2(vec2(0, 0), vec2(0, 2), vec2(2, 0)), -2);
   assert.equal(signedTriangleArea2(vec2(0, 0), vec2(Number.MAX_VALUE, 0), vec2(0, Number.MAX_VALUE)), null);
 });
+
+
+test('bounded adaptive Simpson integration estimates smooth and reversed integrals', async () => {
+  const { integrateAdaptiveSimpson } = await import('./mungilStdMath.ts');
+
+  const quartic = integrateAdaptiveSimpson((x) => x ** 4, 0, 1, 1e-10);
+  assert.ok(quartic);
+  assert.ok(Math.abs(quartic.value - 0.2) <= 1e-10);
+  assert.ok(quartic.estimatedError <= 1e-10);
+  assert.ok(quartic.evaluations <= 4096);
+  assert.ok(quartic.acceptedIntervals > 0);
+  assert.equal(Object.isFrozen(quartic), true);
+
+  const sine = integrateAdaptiveSimpson(Math.sin, 0, Math.PI, 1e-10);
+  assert.ok(sine);
+  assert.ok(Math.abs(sine.value - 2) <= 1e-10);
+
+  const reversed = integrateAdaptiveSimpson((x) => x * x, 1, 0, 1e-10);
+  assert.ok(reversed);
+  assert.ok(Math.abs(reversed.value + 1 / 3) <= 1e-10);
+});
+
+test('adaptive Simpson integration reuses samples and reports exact evaluation counts', async () => {
+  const { integrateAdaptiveSimpson } = await import('./mungilStdMath.ts');
+  let calls = 0;
+  const result = integrateAdaptiveSimpson(() => { calls += 1; return 7; }, -2, 3);
+  assert.ok(result);
+  assert.equal(result.value, 35);
+  assert.equal(result.evaluations, 5);
+  assert.equal(calls, result.evaluations);
+  assert.equal(result.estimatedError, 0);
+
+  assert.deepEqual(
+    integrateAdaptiveSimpson(() => { throw new Error('must not run'); }, 4, 4),
+    { value: 0, evaluations: 0, estimatedError: 0, acceptedIntervals: 0 }
+  );
+});
+
+test('adaptive Simpson integration fails closed on invalid inputs and exhausted budgets', async () => {
+  const { integrateAdaptiveSimpson, MAX_ADAPTIVE_INTEGRATION_EVALUATIONS } =
+    await import('./mungilStdMath.ts');
+  assert.equal(integrateAdaptiveSimpson(() => 1, 0, 1, 0), null);
+  assert.equal(integrateAdaptiveSimpson(() => 1, 0, 1, 1e-9, 4), null);
+  assert.equal(integrateAdaptiveSimpson(() => 1, 0, 1, 1e-9, MAX_ADAPTIVE_INTEGRATION_EVALUATIONS + 1), null);
+  assert.equal(integrateAdaptiveSimpson(() => 1, 0, 1, 1e-9, 4096, 0), null);
+  assert.equal(integrateAdaptiveSimpson(() => 1, 0, 1, 1e-9, 4096, 21), null);
+  assert.equal(integrateAdaptiveSimpson(() => Number.NaN, 0, 1), null);
+  assert.equal(integrateAdaptiveSimpson(() => Infinity, 0, 1), null);
+  assert.equal(integrateAdaptiveSimpson(() => { throw new Error('expected'); }, 0, 1), null);
+  assert.equal(integrateAdaptiveSimpson(() => 1, Number.NaN, 1), null);
+  assert.equal(integrateAdaptiveSimpson(() => 1, Number.MIN_VALUE, 2 * Number.MIN_VALUE), null);
+  assert.equal(integrateAdaptiveSimpson((x) => x ** 4, 0, 1, 1e-14, 4096, 1), null);
+  assert.equal(integrateAdaptiveSimpson(Math.sin, 0, 100, 1e-14, 5, 20), null);
+});
+
+ 
+test('finite-safe trigonometric and hyperbolic primitives define units and domains', async () => {
+  const {
+    sinRadians, cosRadians, tanRadians, asinRadians, acosRadians, atanRadians,
+    atan2Radians, sinh, cosh, tanh, asinh, acosh, atanh
+  } = await import('./mungilStdMath.ts');
+
+  assert.ok(Math.abs((sinRadians(Math.PI / 2) ?? 0) - 1) < 1e-14);
+  assert.ok(Math.abs((cosRadians(Math.PI) ?? 0) + 1) < 1e-14);
+  assert.equal(tanRadians(0), 0);
+  assert.equal(tanRadians(Math.PI / 2), null);
+  assert.equal(tanRadians(0, 0), null);
+
+  assert.ok(Math.abs((asinRadians(0.5) ?? 0) - Math.PI / 6) < 1e-14);
+  assert.ok(Math.abs((acosRadians(0.5) ?? 0) - Math.PI / 3) < 1e-14);
+  assert.ok(Math.abs((atanRadians(1) ?? 0) - Math.PI / 4) < 1e-14);
+  assert.ok(Math.abs((atan2Radians(1, 0) ?? 0) - Math.PI / 2) < 1e-14);
+  assert.equal(atan2Radians(0, 0), null);
+
+  assert.ok(Math.abs((sinh(1) ?? 0) - Math.sinh(1)) < 1e-14);
+  assert.equal(cosh(0), 1);
+  assert.equal(tanh(0), 0);
+  assert.ok(Math.abs((asinh(1) ?? 0) - Math.asinh(1)) < 1e-14);
+  assert.equal(acosh(1), 0);
+  assert.equal(atanh(0), 0);
+
+  assert.equal(sinRadians(Number.NaN), null);
+  assert.equal(cosRadians(Infinity), null);
+  assert.equal(tanRadians(1, -1), null);
+  assert.equal(asinRadians(1.01), null);
+  assert.equal(acosRadians(-1.01), null);
+  assert.equal(atanRadians(Number.NEGATIVE_INFINITY), null);
+  assert.equal(atan2Radians(Number.NaN, 1), null);
+  assert.equal(sinh(1000), null);
+  assert.equal(cosh(1000), null);
+  assert.equal(tanh(Number.NaN), null);
+  assert.equal(asinh(Infinity), null);
+  assert.equal(acosh(0.99), null);
+  assert.equal(atanh(1), null);
+});
