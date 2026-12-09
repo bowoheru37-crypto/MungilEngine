@@ -416,6 +416,57 @@ export function intersectSegments2(
   return [x, y].every(finite) ? Object.freeze({ x, y, t, u }) : null;
 }
 
+export type Aabb2 = Readonly<{ min: Vec2; max: Vec2 }>;
+
+/** Constructs a finite, ordered 2D axis-aligned bounding box. */
+export function aabb2(min: Vec2 | null, max: Vec2 | null): Aabb2 | null {
+  if (!finiteVec2(min) || !finiteVec2(max) || min.x > max.x || min.y > max.y) return null;
+  return Object.freeze({ min, max });
+}
+
+/** Inclusive by default so touching edges and corners count as contained. */
+export function containsPointAabb2(bounds: Aabb2 | null, point: Vec2 | null, inclusive = true): boolean {
+  if (bounds == null || !finiteVec2(bounds.min) || !finiteVec2(bounds.max) ||
+      !finiteVec2(point) || bounds.min.x > bounds.max.x || bounds.min.y > bounds.max.y ||
+      typeof inclusive !== 'boolean') return false;
+  return inclusive
+    ? point.x >= bounds.min.x && point.x <= bounds.max.x && point.y >= bounds.min.y && point.y <= bounds.max.y
+    : point.x > bounds.min.x && point.x < bounds.max.x && point.y > bounds.min.y && point.y < bounds.max.y;
+}
+
+/** Returns the closed overlap; edge/corner contact is a valid zero-area box. */
+export function intersectAabb2(a: Aabb2 | null, b: Aabb2 | null): Aabb2 | null {
+  if (a == null || b == null || !finiteVec2(a.min) || !finiteVec2(a.max) ||
+      !finiteVec2(b.min) || !finiteVec2(b.max) ||
+      a.min.x > a.max.x || a.min.y > a.max.y || b.min.x > b.max.x || b.min.y > b.max.y) return null;
+  const minX = Math.max(a.min.x, b.min.x), minY = Math.max(a.min.y, b.min.y);
+  const maxX = Math.min(a.max.x, b.max.x), maxY = Math.min(a.max.y, b.max.y);
+  return minX <= maxX && minY <= maxY ? aabb2(vec2(minX, minY), vec2(maxX, maxY)) : null;
+}
+
+/** Closest point on a closed segment; a degenerate segment resolves to its endpoint. */
+export function closestPointOnSegment2(point: Vec2 | null, start: Vec2 | null, end: Vec2 | null): Vec2 | null {
+  if (!finiteVec2(point) || !finiteVec2(start) || !finiteVec2(end)) return null;
+  const dx = end.x - start.x, dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (!finite(lengthSquared)) return null;
+  if (lengthSquared === 0) return vec2(start.x, start.y);
+  const projection = ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared;
+  if (!finite(projection)) return null;
+  const t = Math.min(1, Math.max(0, projection));
+  return vec2(start.x + t * dx, start.y + t * dy);
+}
+
+/** Signed triangle area; positive means counter-clockwise vertex order. */
+export function signedTriangleArea2(a: Vec2 | null, b: Vec2 | null, c: Vec2 | null): number | null {
+  if (!finiteVec2(a) || !finiteVec2(b) || !finiteVec2(c)) return null;
+  const abx = b.x - a.x, aby = b.y - a.y;
+  const acx = c.x - a.x, acy = c.y - a.y;
+  const twiceArea = abx * acy - aby * acx;
+  const area = twiceArea * 0.5;
+  return finite(area) ? area : null;
+}
+
 export type RootResult = Readonly<{ value: number; iterations: number }>;
 
 /** Bounded bisection root finder. The bracket must contain a sign change. */
