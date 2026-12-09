@@ -101,6 +101,15 @@ test('C99 backend rejects malformed IR before generating partial source', () => 
   assert.equal(lowered.ok, false);
   assert.equal(lowered.cSource, '');
   assert.ok(lowered.diagnostics.length > 0);
+
+  const oversizedFrame = {
+    ...compiled.ir!,
+    functions: compiled.ir!.functions.map((fn) => ({ ...fn, tempCount: 125 })),
+  };
+  const frameResult = lowerTypedIrToC99(oversizedFrame);
+  assert.equal(frameResult.ok, false);
+  assert.equal(frameResult.cSource, '');
+  assert.ok(frameResult.diagnostics.some((item) => item.code === 'MGL096'));
 });
 
 test('C99 backend preserves capability denial and deterministic gas limits', (t) => {
