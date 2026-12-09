@@ -241,8 +241,10 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
     },
 
     async download(videoUri, signal) {
-      const isProxyUrl = videoUri.startsWith('/api/ai/video/files/') && videoUri.length <= 2_048;
-      const isDataUrl = /^data:video\/[a-z0-9.+-]+;base64,/.test(videoUri) && videoUri.length <= 48 * 1024 * 1024;
+      const isProxyUrl = typeof videoUri === 'string' && isValidProxyVideoUri(videoUri);
+      const isDataUrl = typeof videoUri === 'string' &&
+        /^data:video\/[a-z0-9.+-]+;base64,/.test(videoUri) &&
+        videoUri.length <= 48 * 1024 * 1024;
       if (!isProxyUrl && !isDataUrl) {
         throw new Error('Video download URL is not a trusted Mungil media endpoint.');
       }
