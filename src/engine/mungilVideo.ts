@@ -160,6 +160,7 @@ export interface MungilVideoGeneratedAsset {
   readonly model: string;
   readonly mimeType: string;
   readonly videoUri: string;
+  readonly dataUrl?: string | null;
   readonly byteLength: number;
   readonly aspectRatio: MungilVideoAspectRatio;
   readonly duration: string;
@@ -211,7 +212,10 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
 
       const videoUri = payload.videoUri;
       const id = payload.id;
-      if (typeof videoUri !== 'string' || !videoUri.startsWith('/api/ai/video/files/') || typeof id !== 'string') {
+      const dataUrl = payload.dataUrl;
+      const validVideoUri = typeof videoUri === 'string' && videoUri.startsWith('/api/ai/video/files/');
+      const validDataUrl = typeof dataUrl === 'string' && /^data:video\/[a-z0-9.+-]+;base64,/.test(dataUrl);
+      if ((!validVideoUri && !validDataUrl) || typeof id !== 'string') {
         throw new Error('Video provider returned an invalid or unavailable media reference.');
       }
 
@@ -219,7 +223,8 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
         id,
         model: typeof payload.model === 'string' ? payload.model : MUNGIL_VIDEO_MODEL_ID,
         mimeType: typeof payload.mimeType === 'string' ? payload.mimeType : 'video/mp4',
-        videoUri,
+        videoUri: validVideoUri ? videoUri as string : '',
+        dataUrl: validDataUrl ? dataUrl as string : null,
         byteLength: typeof payload.byteLength === 'number' && Number.isFinite(payload.byteLength)
           ? Math.max(0, Math.floor(payload.byteLength))
           : 0,
@@ -232,7 +237,9 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
     },
 
     async download(videoUri, signal) {
-      if (!videoUri.startsWith('/api/ai/video/files/') || videoUri.length > 2_048) {
+      const isProxyUrl = videoUri.startsWith('/api/ai/video/files/') && videoUri.length <= 2_048;
+      const isDataUrl = /^data:video\/[a-z0-9.+-]+;base64,/.test(videoUri) && videoUri.length <= 48 * 1024 * 1024;
+      if (!isProxyUrl && !isDataUrl) {
         throw new Error('Video download URL is not a trusted Mungil media endpoint.');
       }
       const response = await fetcher(videoUri, {
