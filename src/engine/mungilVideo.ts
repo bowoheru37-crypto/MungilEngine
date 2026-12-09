@@ -210,7 +210,7 @@ function waitForPoll(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 function parseSignedJobUri(value: string): { id: string; expires: string; signature: string; cancelUri: string } | null {
-  const match = value.match(/^\\/api\\/ai\\/video\\/jobs\\/([A-Za-z0-9_-]{1,160})\\?exp=(\\d{9,12})&sig=([a-f0-9]{64})$/i);
+  const match = value.match(/^\/api\/ai\/video\/jobs\/([A-Za-z0-9_-]{1,160})\?exp=(\d{9,12})&sig=([a-f0-9]{64})$/i);
   if (!match) return null;
   const id = match[1]!;
   const query = 'exp=' + match[2]! + '&sig=' + match[3]!;
@@ -221,7 +221,7 @@ function toGeneratedAsset(payload: Record<string, unknown>, request: NormalizedM
   const videoUri = payload.videoUri;
   const dataUrl = payload.dataUrl;
   const validVideoUri = typeof videoUri === 'string' && isValidProxyVideoUri(videoUri);
-  const validDataUrl = typeof dataUrl === 'string' && /^data:video\\/[a-z0-9.+-]+;base64,/.test(dataUrl);
+  const validDataUrl = typeof dataUrl === 'string' && /^data:video\/[a-z0-9.+-]+;base64,/.test(dataUrl);
   if ((!validVideoUri && !validDataUrl) || typeof payload.id !== 'string') {
     throw new Error('Video provider returned an invalid or unavailable media reference.');
   }
@@ -300,7 +300,7 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
 
     async download(videoUri, signal) {
       const isProxyUrl = typeof videoUri === 'string' && isValidProxyVideoUri(videoUri);
-      const isDataUrl = typeof videoUri === 'string' && /^data:video\\/[a-z0-9.+-]+;base64,/.test(videoUri) && videoUri.length <= 48 * 1024 * 1024;
+      const isDataUrl = typeof videoUri === 'string' && /^data:video\/[a-z0-9.+-]+;base64,/.test(videoUri) && videoUri.length <= 48 * 1024 * 1024;
       if (!isProxyUrl && !isDataUrl) throw new Error('Video download URL is not a trusted Mungil media endpoint.');
       const response = isDataUrl
         ? await fetch(videoUri, { method: 'GET', ...(signal ? { signal } : {}) })
