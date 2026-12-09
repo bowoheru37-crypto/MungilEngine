@@ -71,3 +71,31 @@ test('hardware capability samples are normalized and carry provenance', () => {
   assert.equal(hardware?.deviceMemoryGiB, 4);
   assert.equal(hardware?.source, 'platform-adapter');
 });
+
+
+test('counter cardinality is bounded even when callers supply unique names', () => {
+  const diagnostics = new MungilDiagnostics({ capacity: 16, maxCounters: 16 });
+  for (let index = 0; index < 100; index += 1) diagnostics.increment('dynamic.' + index);
+  const counters = diagnostics.snapshot().counters;
+  assert.equal(Object.keys(counters).length, 16);
+  assert.equal(counters['dynamic.0'], 1);
+  assert.equal(counters['dynamic.16'], undefined);
+});
+
+test('field sanitization never invokes accessor properties', () => {
+  const diagnostics = new MungilDiagnostics({ capacity: 16 });
+  let getterCalls = 0;
+  const fields = Object.defineProperty({}, 'credential', {
+    enumerable: true,
+    get() { getterCalls += 1; return 'must-not-be-read'; },
+  });
+  Object.defineProperty(fields, 'safeCount', { enumerable: true, value: 7 });
+  diagnostics.record({
+    severity: 'warning', category: 'security', code: 'SECURITY.ACCESSOR',
+    message: 'accessor fixture', fields,
+  });
+  const event = diagnostics.snapshot().events[0];
+  assert.equal(getterCalls, 0);
+  assert.equal(event.fields.safeCount, 7);
+  assert.equal('credential' in event.fields, false);
+});
