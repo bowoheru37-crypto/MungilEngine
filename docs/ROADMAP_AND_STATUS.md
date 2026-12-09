@@ -1,5 +1,7 @@
 # Roadmap and Live Repository Status
 
+> **Current verified status — 9 December 2026:** Main is `04c959e30667e39d68211d3feee2ca08216c32dd`; PR #259 is merged with Web/TypeScript, Android and Cloud Run checks passing, and its exact commit is READY on canonical Vercel project `mungil-engine`. Current open issues are #106, #110, #113, #114, #121, #134 and #183. Current open PRs include #260 (Node 24 runtime pin, not merged), stale documentation drafts #252/#255/#257 and draft Base44 #164. See [the latest continuation audit](CONTINUATION_AUDIT_2026-12-09.md); dated snapshots below are historical. Do not use `mungil-engine-nf8k`; main protection remains unchanged. Release stays HOLD.
+
 **Audit date:** 8 December 2026, live GitHub audit (Asia/Jakarta)
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Verified main baseline:** `5ab312f0fd8ab937490ea023ab28a08f0a7fda04`
