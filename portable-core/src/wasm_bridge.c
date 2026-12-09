@@ -1,5 +1,5 @@
 #include "mungil/mungil.h"
-#include "mungil/math3d.h"
+#include "mungil/math3d.h"\n#include "mungil/geometry2d.h"
 #include "mungil/scene3d.h"
 #include <stdlib.h>
 
@@ -201,4 +201,28 @@ MungilStatus mungil_wasm_scene3d_read_world(
         for (i = 0u; i < 16u; ++i) out_mat16[i] = world.m[i];
     }
     return status;
+}
+
+MungilStatus mungil_wasm_vec2_add(float ax,float ay,float bx,float by,float *out_x,float *out_y) {
+    MungilVec2 a={ax,ay},b={bx,by},out;
+    MungilStatus status;
+    if(!out_x||!out_y)return MUNGIL_ERR_ARGUMENT;
+    status=mungil_vec2_add(&a,&b,&out);
+    if(status==MUNGIL_OK){*out_x=out.x;*out_y=out.y;}
+    return status;
+}
+MungilStatus mungil_wasm_segment2_intersect(
+    float ax,float ay,float bx,float by,float cx,float cy,float dx,float dy,
+    uint8_t *out_hit,float *out_x,float *out_y,float *out_t,float *out_u) {
+    MungilSegment2 a={{ax,ay},{bx,by}},b={{cx,cy},{dx,dy}};
+    MungilVec2 point;uint8_t hit;float t,u;MungilStatus status;
+    if(!out_hit||!out_x||!out_y||!out_t||!out_u)return MUNGIL_ERR_ARGUMENT;
+    status=mungil_segment2_intersect(&a,&b,&hit,&point,&t,&u);
+    if(status==MUNGIL_OK){*out_hit=hit;*out_x=point.x;*out_y=point.y;*out_t=t;*out_u=u;}
+    return status;
+}
+MungilStatus mungil_wasm_polygon2_contains_point(
+    const float *xy,uint32_t vertex_count,float px,float py,uint8_t *out_contains) {
+    MungilVec2 point={px,py};
+    return mungil_polygon2_contains_point(xy,vertex_count,&point,out_contains);
 }
