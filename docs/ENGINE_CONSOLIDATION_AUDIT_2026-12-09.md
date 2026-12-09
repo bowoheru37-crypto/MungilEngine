@@ -41,7 +41,7 @@ The sibling repositories contain similarly named modules, but their imports, sta
 | Asset residency / GPU resources | `assetManager.ts` (tier policy, texture/buffer pools) | Runtime resource lifecycle and renderer | Keep separate from identity registry; this is cache/residency, not a second asset identity system |
 | Asset compilation / binding | `unifiedAssetPipeline.ts` | Image compiler, atlas, production graph, asset manager, resource registry | Keep as orchestration/transaction boundary; no duplicate cache or registry |
 | AI / generation | `aiProviderRegistry.ts`, `imageGenerationProviders.ts`, `generators.ts`, adaptive/game production pipelines | Server-side provider adapters | Provider-neutral request/response contract; credentials and quotas remain server-side |
-| Mungil language / execution | `mungilLang.ts`, `bytecode.ts`, `mungilEngineHost.ts`, `mungilWatBackend.ts` | Android VM and C99/WASM target | Keep one language/IR/verifier/bytecode specification; preserve MBIN2 v2 and legacy compatibility |
+| Mungil language / execution | `mungilLang.ts` (immutable AST, scalar Typed IR, enums/count-ranges, bounded project imports), `bytecode.ts`, `mungilEngineHost.ts`, `mungilWatBackend.ts` | Android VM and scalar C99/WASM target | Keep one language/IR/verifier/bytecode specification; preserve MBIN2 v2 and legacy compatibility; expand types only through versioned parity fixtures |
 | Cross-engine import | Existing bounded importer foundations and issue #134 | Explicit source-format adapters | Import/analysis, not embedded third-party runtime execution |
 
 ### Important distinction: Asset Registry versus Asset Manager
