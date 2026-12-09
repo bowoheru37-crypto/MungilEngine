@@ -1877,12 +1877,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         res.status(202).json(metadata);
         return;
       }
-      if (status === 'failed' || status === 'cancelled' || status === 'incomplete') {
+      if (status === 'failed' || status === 'cancelled' || status === 'incomplete' || status === 'budget_exceeded') {
         const errors = (interaction as unknown as { errors?: Array<{ message?: string; code?: string }> }).errors;
         const message = Array.isArray(errors) && errors.length
           ? sanitizeSafeErrorMessage(errors[0]?.message || errors[0]?.code || 'Gemini video generation did not complete.', 'Gemini video generation did not complete.', 200)
           : 'Gemini video generation did not complete.';
-        res.status(status === 'cancelled' ? 410 : 502).json({ ...metadata, error: message, code: 'GEMINI_VIDEO_' + status.toUpperCase() });
+        res.status(status === 'cancelled' ? 410 : status === 'budget_exceeded' ? 429 : 502).json({ ...metadata, error: message, code: 'GEMINI_VIDEO_' + status.toUpperCase() });
         return;
       }
 
@@ -1918,6 +1918,10 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
       if (!signedVideoUri && !videoData) {
         res.status(502).json({ ...metadata, error: 'Gemini returned no usable video media reference.', code: 'GEMINI_EMPTY_VIDEO_OUTPUT' });
+        return;
+      }
+      if (!signedVideoUri && typeof videoData === 'string' && videoData.length > 48 * 1024 * 1024) {
+        res.status(502).json({ ...metadata, error: 'Gemini returned inline video data above the bounded browser fallback limit; URI delivery is required for this output size.', code: 'GEMINI_VIDEO_INLINE_TOO_LARGE' });
         return;
       }
       res.status(200).json({
