@@ -58,7 +58,7 @@ test('video SDK keeps provider keys server-side and returns only a bounded same-
         id: 'gem_vid_test',
         model: MUNGIL_VIDEO_MODEL_ID,
         mimeType: 'video/mp4',
-        videoUri: '/api/ai/video/files/file-test/download?sig=abc',
+        videoUri: '/api/ai/video/files/file-test/download?sig=' + 'a'.repeat(64),
         byteLength: 3,
         duration: '10s',
         notes: 'generated',
@@ -116,7 +116,7 @@ test('video runtime executes sequentially and observes cancellation and dependen
   const dispatched: string[] = [];
   const asset: MungilVideoGeneratedAsset = {
     id: 'asset', model: MUNGIL_VIDEO_MODEL_ID, mimeType: 'video/mp4',
-    videoUri: '/api/ai/video/files/file-id/download?sig=abc', byteLength: 1,
+    videoUri: '/api/ai/video/files/file-id/download?sig=' + 'b'.repeat(64), byteLength: 1,
     aspectRatio: '16:9', duration: '10s', resolution: '720p', contentKind: 'product_desc',
   };
   const result = await executeMungilVideoJobs(compiled.jobs, {
