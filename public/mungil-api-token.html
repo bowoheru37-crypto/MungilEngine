@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>MungilEngine API Token Generator</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #0b1020; color: #e8edf7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    main { width: min(100%, 620px); border: 1px solid #27334c; border-radius: 18px; background: #111a2d; padding: 28px; box-shadow: 0 18px 60px #0005; }
+    h1 { margin: 0 0 8px; font-size: 1.55rem; }
+    p { color: #aebbd0; line-height: 1.55; }
+    label { display: block; margin: 20px 0 8px; font-size: .9rem; font-weight: 650; }
+    input { display: block; width: 100%; border: 1px solid #34445f; border-radius: 10px; background: #0a1222; color: #f4f7ff; padding: 13px; font: 500 .95rem ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    button { border: 1px solid #425675; border-radius: 10px; background: #1a2942; color: #f4f7ff; padding: 11px 14px; font-weight: 650; cursor: pointer; }
+    button.primary { background: #2563eb; border-color: #2563eb; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+    #status { min-height: 1.5em; margin: 12px 0 0; font-size: .9rem; }
+    .notice { margin-top: 22px; border-left: 3px solid #d69e36; padding: 10px 12px; background: #231e17; border-radius: 4px 9px 9px 4px; font-size: .9rem; }
+    .muted { font-size: .86rem; }
+    @media (max-width: 480px) { main { padding: 20px; } button { flex: 1 1 100%; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>MungilEngine API Token</h1>
+    <p>Buat token gateway secara lokal di perangkat ini. Token tidak dikirim ke server dan tidak disimpan oleh halaman ini.</p>
+
+    <label for="key">Key</label>
+    <input id="key" value="MUNGIL_API_TOKEN" readonly>
+    <div class="actions">
+      <button type="button" data-copy="key">Salin Key</button>
+    </div>
+
+    <label for="token">Value</label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false" readonly placeholder="Tekan Buat Token">
+    <div class="actions">
+      <button class="primary" id="generate" type="button">Buat Token</button>
+      <button id="toggle" type="button">Tampilkan</button>
+      <button type="button" data-copy="token">Salin Value</button>
+      <button type="button" data-copy="pair">Salin Key + Value</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+
+    <div class="notice">
+      Simpan token di Vercel → proyek <strong>mungil-engine</strong> → Settings → Environment Variables.
+      Pilih tipe Sensitive, lalu targetkan Production, Preview, dan Development sesuai kebutuhan.
+      Setelah disimpan, lakukan redeploy.
+    </div>
+    <p class="muted">Token dibuat dengan 48 byte acak kriptografis (384-bit), menghasilkan 64 karakter URL-safe. Jika halaman ditutup atau dimuat ulang, buat token baru. Jangan tempelkan token ke GitHub, log, frontend, atau percakapan.</p>
+  </main>
+  <script>
+    const tokenField = document.getElementById('token');
+    const status = document.getElementById('status');
+    const key = 'MUNGIL_API_TOKEN';
+
+    function createToken() {
+      const bytes = new Uint8Array(48);
+      crypto.getRandomValues(bytes);
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    }
+
+    document.getElementById('generate').addEventListener('click', () => {
+      if (!globalThis.crypto?.getRandomValues || !globalThis.isSecureContext) {
+        status.textContent = 'Browser harus mendukung Web Crypto pada koneksi HTTPS.';
+        return;
+      }
+      tokenField.value = createToken();
+      tokenField.type = 'text';
+      document.getElementById('toggle').textContent = 'Sembunyikan';
+      status.textContent = 'Token dibuat di perangkat ini. Salin Value lalu masukkan ke Vercel.';
+    });
+
+    document.getElementById('toggle').addEventListener('click', () => {
+      if (!tokenField.value) return;
+      const hidden = tokenField.type === 'password';
+      tokenField.type = hidden ? 'text' : 'password';
+      document.getElementById('toggle').textContent = hidden ? 'Sembunyikan' : 'Tampilkan';
+    });
+
+    async function copyText(value) {
+      if (!value) throw new Error('Buat token terlebih dahulu.');
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard tidak tersedia. Pilih teks lalu salin manual.');
+      await navigator.clipboard.writeText(value);
+    }
+
+    document.querySelectorAll('[data-copy]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        try {
+          const target = button.dataset.copy;
+          const value = target === 'key' ? key : target === 'pair' ? key + '=' + tokenField.value : tokenField.value;
+          await copyText(value);
+          status.textContent = target === 'key' ? 'Key disalin.' : target === 'pair' ? 'Key dan Value disalin.' : 'Value disalin.';
+        } catch (error) {
+          status.textContent = error instanceof Error ? error.message : 'Gagal menyalin.';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
