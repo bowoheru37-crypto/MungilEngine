@@ -5,7 +5,7 @@ import { validateLmStudioEndpoint } from './lmStudioAdapter.ts';
  * This is a capability/configuration registry, not a claim that a provider quota
  * is currently available. Provider limits are authoritative only at the upstream API.
  */
-export type AiTask = 'text' | 'coding' | 'vision' | 'image-generation' | 'speech-to-text' | 'text-to-speech' | 'realtime-audio';
+export type AiTask = 'text' | 'web-search' | 'coding' | 'vision' | 'image-generation' | 'speech-to-text' | 'text-to-speech' | 'realtime-audio';
 
 export interface AiProviderDefinition {
   id: string;
@@ -22,6 +22,17 @@ export interface AiProviderDefinition {
 }
 
 const DEFINITIONS: readonly AiProviderDefinition[] = [
+  {
+    id: 'brave-search',
+    label: 'Brave Search API',
+    envKeys: ['BRAVE_SEARCH_API_KEY', 'MUNGIL_WEB_01_API_KEY'],
+    capabilities: ['web-search'],
+    implementedTasks: ['web-search'],
+    routingPriority: 10,
+    freeTier: 'conditional',
+    quotaUnit: 'requests-and-tokens',
+    privacyNote: 'Search queries are sent to Brave Search; plan quotas, retention and terms apply.',
+  },
   {
     id: 'lm-studio',
     label: 'LM Studio (Local / SDK)',
@@ -241,5 +252,5 @@ export function getConfiguredProvidersForTask(
 
 export function isAiTask(value: unknown): value is AiTask {
   return typeof value === 'string' &&
-    ['text', 'coding', 'vision', 'image-generation', 'speech-to-text', 'text-to-speech', 'realtime-audio'].includes(value);
+    ['text', 'web-search', 'coding', 'vision', 'image-generation', 'speech-to-text', 'text-to-speech', 'realtime-audio'].includes(value);
 }
