@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
@@ -14,12 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.example.R
+import ai.mungil.engine.R
 import ai.mungil.engine.GameShellState
 import ai.mungil.engine.I18n
 import ai.mungil.engine.StudioTab
-import com.example.ui.AppUiState
-import com.example.ui.MainViewModel
+import ai.mungil.engine.ui.AppUiState
+import ai.mungil.engine.ui.MainViewModel
 
 @Composable
 fun StudioWorkspaceScreen(
