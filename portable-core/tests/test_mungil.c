@@ -1,5 +1,6 @@
 #include "mungil/mungil.h"
 #include "mungil/math3d.h"
+#include "mungil/geometry2d.h"
 #include "mungil/scene3d.h"
 #include <float.h>
 #include <math.h>
@@ -446,8 +447,9 @@ static void geometry_ray_aabb_contracts(void);
 static void geometry_ray_triangle_contracts(void);
 static void geometry_frustum_contracts(void);
 static void cross_platform_conformance(void);
+static void geometry2d_contracts(void);
 
-int main(void){cross_platform_conformance();geometry_frustum_contracts();geometry_ray_triangle_contracts();geometry_ray_aabb_contracts();scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+int main(void){geometry2d_contracts();cross_platform_conformance();geometry_frustum_contracts();geometry_ray_triangle_contracts();geometry_ray_aabb_contracts();scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
 
 
 static void geometry_ray_aabb_contracts(void) {
@@ -579,3 +581,43 @@ static void cross_platform_conformance(void) {
     assert(rle_written == 5u && rle_dst[0] == 170u && rle_dst[3] == 85u && rle_dst[4] == 85u);
 }
 
+
+
+static void geometry2d_contracts(void) {
+    MungilVec2 a={3.0f,4.0f},b={-1.0f,2.0f},out={77.0f,88.0f};
+    MungilSegment2 h={{0.0f,0.0f},{2.0f,2.0f}},v={{0.0f,2.0f},{2.0f,0.0f}};
+    MungilSegment2 col={{1.0f,1.0f},{3.0f,3.0f}},miss={{3.0f,0.0f},{4.0f,0.0f}};
+    MungilVec2 point={0.0f,0.0f},hitpoint={9.0f,9.0f};
+    MungilAabb2 box={{-1.0f,-1.0f},{1.0f,1.0f}},touch={{1.0f,0.0f},{2.0f,1.0f}};
+    MungilCircle2 circle={{0.0f,0.0f},2.0f},circle2={{3.0f,0.0f},1.0f};
+    const float polygon[10]={0.0f,0.0f,4.0f,0.0f,4.0f,3.0f,2.0f,4.0f,0.0f,3.0f};
+    uint8_t flag=0u;float scalar=0.0f,t=0.0f,u=0.0f;double area=0.0;
+    assert(mungil_vec2_add(&a,&b,&out)==MUNGIL_OK&&out.x==2.0f&&out.y==6.0f);
+    assert(mungil_vec2_dot(&a,&b,&scalar)==MUNGIL_OK&&scalar==5.0f);
+    assert(mungil_vec2_cross(&a,&b,&scalar)==MUNGIL_OK&&scalar==10.0f);
+    assert(mungil_vec2_length(&a,&scalar)==MUNGIL_OK&&fabsf(scalar-5.0f)<1e-6f);
+    assert(mungil_vec2_normalize(&a,&out)==MUNGIL_OK&&fabsf(out.x-0.6f)<1e-6f&&fabsf(out.y-0.8f)<1e-6f);
+    assert(mungil_vec2_normalize(&point,&out)==MUNGIL_ERR_RANGE);
+    assert(mungil_segment2_intersect(&h,&v,&flag,&hitpoint,&t,&u)==MUNGIL_OK);
+    assert(flag==1u&&fabsf(hitpoint.x-1.0f)<1e-6f&&fabsf(hitpoint.y-1.0f)<1e-6f);
+    assert(fabsf(t-0.5f)<1e-6f&&fabsf(u-0.5f)<1e-6f);
+    assert(mungil_segment2_intersect(&h,&col,&flag,&hitpoint,&t,&u)==MUNGIL_OK&&flag==1u);
+    assert(fabsf(hitpoint.x-1.0f)<1e-6f&&fabsf(t-0.5f)<1e-6f);
+    assert(mungil_segment2_intersect(&h,&miss,&flag,&hitpoint,&t,&u)==MUNGIL_OK&&flag==0u);
+    assert(mungil_segment2_closest_point(&h,&a,&out,&t)==MUNGIL_OK);
+    assert(fabsf(out.x-2.0f)<1e-6f&&fabsf(out.y-2.0f)<1e-6f&&fabsf(t-1.0f)<1e-6f);
+    assert(mungil_aabb2_overlaps(&box,&touch,&flag)==MUNGIL_OK&&flag==1u);
+    assert(mungil_circle2_contains(&circle,&a,&flag)==MUNGIL_OK&&flag==0u);
+    assert(mungil_circle2_overlaps(&circle,&circle2,&flag)==MUNGIL_OK&&flag==1u);
+    assert(mungil_polygon2_signed_area(polygon,5u,&area)==MUNGIL_OK&&fabs(area-14.0)<1e-9);
+    point.x=2.0f;point.y=2.0f;
+    assert(mungil_polygon2_contains_point(polygon,5u,&point,&flag)==MUNGIL_OK&&flag==1u);
+    point.x=5.0f;point.y=2.0f;
+    assert(mungil_polygon2_contains_point(polygon,5u,&point,&flag)==MUNGIL_OK&&flag==0u);
+    point.x=4.0f;point.y=1.0f;
+    assert(mungil_polygon2_contains_point(polygon,5u,&point,&flag)==MUNGIL_OK&&flag==1u);
+    out.x=123.0f;out.y=456.0f;
+    a.x=NAN;
+    assert(mungil_vec2_add(&a,&b,&out)==MUNGIL_ERR_RANGE&&out.x==123.0f&&out.y==456.0f);
+    assert(mungil_polygon2_contains_point(polygon,2u,&point,&flag)==MUNGIL_ERR_RANGE);
+}

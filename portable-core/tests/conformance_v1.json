@@ -26,6 +26,25 @@
     "expectedPayloadCrc32": 3600792366,
     "expectedPayloadCrc32Hex": "d69fbb2e"
   },
+  "geometry2d": {
+    "vec2NormalizeInput": { "x": 3.0, "y": 4.0 },
+    "vec2NormalizeExpected": { "x": 0.6, "y": 0.8 },
+    "segmentIntersection": {
+      "a": [[0.0, 0.0], [2.0, 2.0]],
+      "b": [[0.0, 2.0], [2.0, 0.0]],
+      "expectedHit": true,
+      "expectedPoint": [1.0, 1.0],
+      "expectedT": 0.5,
+      "expectedU": 0.5
+    },
+    "polygon": {
+      "vertices": [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [2.0, 4.0], [0.0, 3.0]],
+      "expectedSignedArea": 14.0,
+      "insidePoint": [2.0, 2.0],
+      "outsidePoint": [5.0, 2.0],
+      "boundaryPoint": [4.0, 1.0]
+    }
+  },
   "math3dVectors": {
     "vec3NormalizeInput": { "x": 3.0, "y": 4.0, "z": 0.0 },
     "vec3NormalizeExpected": { "x": 0.6, "y": 0.8, "z": 0.0 },
