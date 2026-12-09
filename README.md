@@ -2,18 +2,6 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
-# MungilEngine
-
-MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
-
-# MungilEngine
-
-MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
-
-# MungilEngine
-
-MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
-
 ## Current engineering status — 9 December 2026
 
 **Release disposition: HOLD.** Latest main commit: `0e8c765e9d1714b2e526811937aebb05b02d3f66`. Merged work includes #246 (Typed IR scalar-to-C99 backend), #238 (GitHub Actions updates), #248 (MCP Accept negotiation), #247 (transactional WASM host bridge), #251 (graceful shutdown/RGBA slicer), #250 (Gemini Omni video) and #249 (canonical v1 schema/relational validation). Video identity and complete cross-target contracts are not yet production-complete.
