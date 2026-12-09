@@ -1,16 +1,48 @@
-/** Signed, short-scope references for proxying provider-owned media without exposing API keys. */
+/** Time-limited HMAC references for provider-owned video files. */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const FILE_ID_PATTERN = /^[A-Za-z0-9_-]{1,160}$/;
+export const MUNGIL_VIDEO_PROXY_TTL_SECONDS = 24 * 60 * 60;
 
-export function signMungilVideoFileId(fileId: string, secret: string): string | null {
-  if (!FILE_ID_PATTERN.test(fileId) || typeof secret !== 'string' || secret.length < 16) return null;
-  return createHmac('sha256', secret).update('mungil-video-file:v1:').update(fileId).digest('hex');
+export interface SignedMungilVideoFileReference {
+  readonly expiresAt: number;
+  readonly signature: string;
 }
 
-export function verifyMungilVideoFileSignature(fileId: string, signature: string, secret: string): boolean {
-  const expected = signMungilVideoFileId(fileId, secret);
-  if (!expected || typeof signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signature)) return false;
+function signatureFor(fileId: string, expiresAt: number, secret: string): string {
+  return createHmac('sha256', secret)
+    .update('mungil-video-file:v2:')
+    .update(fileId)
+    .update(':')
+    .update(String(expiresAt))
+    .digest('hex');
+}
+
+export function signMungilVideoFileId(
+  fileId: string,
+  secret: string,
+  nowMs = Date.now(),
+): SignedMungilVideoFileReference | null {
+  if (!FILE_ID_PATTERN.test(fileId) || typeof secret !== 'string' || secret.length < 16 ||
+      !Number.isFinite(nowMs) || nowMs < 0) return null;
+  const issuedAt = Math.floor(nowMs / 1000);
+  const expiresAt = issuedAt + MUNGIL_VIDEO_PROXY_TTL_SECONDS;
+  return { expiresAt, signature: signatureFor(fileId, expiresAt, secret) };
+}
+
+export function verifyMungilVideoFileSignature(
+  fileId: string,
+  signature: string,
+  secret: string,
+  expiresAt: number,
+  nowMs = Date.now(),
+): boolean {
+  if (!FILE_ID_PATTERN.test(fileId) || typeof secret !== 'string' || secret.length < 16 ||
+      !Number.isSafeInteger(expiresAt) || !Number.isFinite(nowMs) || nowMs < 0 ||
+      typeof signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signature)) return false;
+  const nowSeconds = Math.floor(nowMs / 1000);
+  if (expiresAt <= nowSeconds || expiresAt > nowSeconds + MUNGIL_VIDEO_PROXY_TTL_SECONDS) return false;
+  const expected = signatureFor(fileId, expiresAt, secret);
   const expectedBytes = Buffer.from(expected, 'hex');
   const suppliedBytes = Buffer.from(signature, 'hex');
   return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
