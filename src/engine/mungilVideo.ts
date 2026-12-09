@@ -52,7 +52,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isValidProxyVideoUri(value: string): boolean {
-  return /^\/api\/ai\/video\/files\/[A-Za-z0-9_-]{1,160}\/download\?sig=[a-f0-9]{64}$/i.test(value);
+  return /^\/api\/ai\/video\/files\/[A-Za-z0-9_-]{1,160}\/download\?exp=\d{9,12}&sig=[a-f0-9]{64}$/i.test(value);
 }
 
 function isValidBase64(value: string): boolean {
