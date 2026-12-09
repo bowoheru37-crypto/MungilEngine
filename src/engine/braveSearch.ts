@@ -105,7 +105,7 @@ export async function searchBraveWeb(
     } catch { /* Do not expose upstream error bodies. */ }
     const retryable = response.status >= 500 || (response.status === 429 && code === 'RATE_LIMITED');
     const resetHeader = response.headers.get('X-RateLimit-Reset')?.split(',')[0]?.trim();
-    const resetSeconds = resetHeader && /^\\d+$/.test(resetHeader) ? Number(resetHeader) : 1;
+    const resetSeconds = resetHeader && /^[0-9]+$/.test(resetHeader) ? Number(resetHeader) : 1;
     const message = response.status === 401 || response.status === 403
       ? 'Brave Search credential is inactive or unauthorized.'
       : response.status === 429 && code === 'QUOTA_LIMITED'
