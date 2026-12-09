@@ -4,16 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkAndLowerAstToIr, evaluateTypedIr, parseMungilSource } from './mungilLang.ts';
+import { evaluateTypedIr } from './mungilLang.ts';
 
-function compileIr(source: string, capabilities: ('emit' | 'spawn3d' | 'roty' | 'mem')[] = []) {
-  const parsed = parseMungilSource(source);
-  assert.ok(parsed.ast, JSON.stringify(parsed.diagnostics));
-  const checked = checkAndLowerAstToIr(parsed.ast!, { allowedCapabilities: capabilities });
-  assert.ok(checked.ir, JSON.stringify(checked.diagnostics));
-  return checked.ir!;
-}
-import { lowerTypedIrToC99 } from './mungilC99Backend.ts';
+import { compileMungilToC99, lowerTypedIrToC99 } from './mungilC99Backend.ts';
 
 test('C99 backend emits compilable C and matches the Typed IR scalar execution contract', (t) => {
   const compiler = process.env.CC || 'cc';
@@ -41,17 +34,17 @@ test('C99 backend emits compilable C and matches the Typed IR scalar execution c
     '}',
   ].join('\n');
 
-  const ir = compileIr(source, ['emit', 'spawn3d', 'roty', 'mem']);
-  const lowered = lowerTypedIrToC99(ir, {
+  const lowered = compileMungilToC99(source, {
     allowedCapabilities: ['emit', 'spawn3d', 'roty', 'mem'],
   });
+  assert.ok(lowered.ir);
   assert.equal(lowered.ok, true, JSON.stringify(lowered.diagnostics));
   assert.equal(lowered.requiredCapabilities, 15);
   assert.match(lowered.cSource, /MUNGIL_C99_ABI_VERSION 1u/);
   assert.match(lowered.cSource, /MUNGIL_C99_TRAP_DIV_ZERO/);
   assert.match(lowered.cSource, /static const int16_t mungil_sin_q8/);
 
-  const oracle = evaluateTypedIr(ir, {
+  const oracle = evaluateTypedIr(lowered.ir!, {
     maxSteps: 512,
     allowedCapabilities: ['emit', 'spawn3d', 'roty', 'mem'],
   });
@@ -98,9 +91,10 @@ test('C99 backend emits compilable C and matches the Typed IR scalar execution c
 });
 
 test('C99 backend rejects malformed IR before generating partial source', () => {
-  const ir = compileIr('fn main() -> void { let value: i32 = 1 }');
+  const compiled = compileMungilToC99('fn main() -> void { let value: i32 = 1 }');
+  assert.ok(compiled.ir);
   const malformed = {
-    ...ir,
+    ...compiled.ir!,
     functions: [],
   };
   const lowered = lowerTypedIrToC99(malformed);
@@ -116,14 +110,14 @@ test('C99 backend preserves capability denial and deterministic gas limits', (t)
     t.skip('A C99 compiler is not available in this environment.');
     return;
   }
-  const ir = compileIr([
+  const lowered = compileMungilToC99([
     'module conformance.c99.limits',
     'capability emit',
     'fn main() -> void {',
     '  loop { emit(7) }',
     '}',
-  ].join('\n'), ['emit']);
-  const lowered = lowerTypedIrToC99(ir, { allowedCapabilities: ['emit'] });
+  ].join('\n'), { allowedCapabilities: ['emit'] });
+  assert.ok(lowered.ir);
   assert.equal(lowered.ok, true, JSON.stringify(lowered.diagnostics));
   const harness = [
     '#include <stdio.h>',
