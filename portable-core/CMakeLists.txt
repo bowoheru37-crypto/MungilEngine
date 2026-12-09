@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(mungil_portable_core C)
 option(MUNGIL_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 option(MUNGIL_BUILD_TESTS "Build host regression tests" ON)
-add_library(mungil_core STATIC src/mungil.c src/math3d.c src/scene3d.c)
+add_library(mungil_core STATIC src/mungil.c src/math3d.c src/geometry2d.c src/scene3d.c)
 target_include_directories(mungil_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(mungil_core PUBLIC c_std_99)
 if(MSVC)
@@ -48,7 +48,7 @@ if(MUNGIL_BUILD_WASM)
  if(NOT EMSCRIPTEN)
   message(FATAL_ERROR "MUNGIL_BUILD_WASM requires the Emscripten CMake toolchain")
  endif()
- add_executable(mungil_core_wasm src/mungil.c src/math3d.c src/scene3d.c src/wasm_bridge.c)
+ add_executable(mungil_core_wasm src/mungil.c src/math3d.c src/geometry2d.c src/scene3d.c src/wasm_bridge.c)
  target_include_directories(mungil_core_wasm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
  target_compile_features(mungil_core_wasm PRIVATE c_std_99)
  target_compile_options(mungil_core_wasm PRIVATE -O3 -flto -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
@@ -71,7 +71,7 @@ if(MUNGIL_BUILD_WASM)
   "-sINITIAL_MEMORY=16777216"
   "-sSTACK_SIZE=1048576"
   "-sMALLOC=emmalloc"
-  "-sEXPORTED_FUNCTIONS=['_malloc','_free','_mungil_wasm_abi_version','_mungil_wasm_save_max_size','_mungil_wasm_world_create','_mungil_wasm_world_destroy','_mungil_wasm_world_spawn','_mungil_wasm_world_destroy_entity','_mungil_wasm_world_set_velocity','_mungil_wasm_world_step','_mungil_wasm_world_read','_mungil_wasm_world_serialize','_mungil_wasm_world_deserialize','_mungil_wasm_crc32','_mungil_wasm_rle_decode','_mungil_wasm_ray3_intersect_aabb','_mungil_wasm_frustum3_intersects_aabb','_mungil_wasm_scene3d_create','_mungil_wasm_scene3d_destroy','_mungil_wasm_scene3d_spawn','_mungil_wasm_scene3d_destroy_node','_mungil_wasm_scene3d_set_parent','_mungil_wasm_scene3d_update_world','_mungil_wasm_scene3d_read_world']"
+  "-sEXPORTED_FUNCTIONS=['_malloc','_free','_mungil_wasm_abi_version','_mungil_wasm_save_max_size','_mungil_wasm_world_create','_mungil_wasm_world_destroy','_mungil_wasm_world_spawn','_mungil_wasm_world_destroy_entity','_mungil_wasm_world_set_velocity','_mungil_wasm_world_step','_mungil_wasm_world_read','_mungil_wasm_world_serialize','_mungil_wasm_world_deserialize','_mungil_wasm_crc32','_mungil_wasm_rle_decode','_mungil_wasm_vec2_add','_mungil_wasm_segment2_intersect','_mungil_wasm_polygon2_contains_point','_mungil_wasm_ray3_intersect_aabb','_mungil_wasm_frustum3_intersects_aabb','_mungil_wasm_scene3d_create','_mungil_wasm_scene3d_destroy','_mungil_wasm_scene3d_spawn','_mungil_wasm_scene3d_destroy_node','_mungil_wasm_scene3d_set_parent','_mungil_wasm_scene3d_update_world','_mungil_wasm_scene3d_read_world']"
  )
 endif()
 
