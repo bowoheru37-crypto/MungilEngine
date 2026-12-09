@@ -17,13 +17,15 @@ export class BraveSearchError extends Error {
   readonly status: number;
   readonly code: string;
   readonly retryable: boolean;
+  readonly retryAfterSec: number;
 
-  constructor(message: string, status: number, code: string, retryable: boolean) {
+  constructor(message: string, status: number, code: string, retryable: boolean, retryAfterSec = 1) {
     super(message);
     this.name = 'BraveSearchError';
     this.status = status;
     this.code = code;
     this.retryable = retryable;
+    this.retryAfterSec = Math.min(60, Math.max(1, Math.floor(retryAfterSec)));
   }
 }
 
@@ -102,6 +104,8 @@ export async function searchBraveWeb(
       if (typeof payload.error?.code === 'string') code = payload.error.code.slice(0, 80);
     } catch { /* Do not expose upstream error bodies. */ }
     const retryable = response.status >= 500 || (response.status === 429 && code === 'RATE_LIMITED');
+    const resetHeader = response.headers.get('X-RateLimit-Reset')?.split(',')[0]?.trim();
+    const resetSeconds = resetHeader && /^\\d+$/.test(resetHeader) ? Number(resetHeader) : 1;
     const message = response.status === 401 || response.status === 403
       ? 'Brave Search credential is inactive or unauthorized.'
       : response.status === 429 && code === 'QUOTA_LIMITED'
@@ -109,7 +113,7 @@ export async function searchBraveWeb(
         : retryable
           ? 'Brave Search is temporarily unavailable or rate limited.'
           : 'Brave Search rejected the request.';
-    throw new BraveSearchError(message, response.status, code, retryable);
+    throw new BraveSearchError(message, response.status, code, retryable, resetSeconds);
   }
 
   let payload: {
