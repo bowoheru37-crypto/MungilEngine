@@ -6,7 +6,6 @@
  * It does not emit native machine code and does not alter MBIN2 or WASM ABIs.
  */
 import {
-  ALL_MUNGIL_CAPABILITIES,
   MAX_MUNGIL_IR_STEPS,
   verifyTypedIr,
   type IrInstr,
