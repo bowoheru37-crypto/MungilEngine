@@ -52,6 +52,7 @@ import {
 } from './src/engine/mcpHttpSecurity.ts';
 import { stripUnsafeKeysDeep } from './src/engine/runtime/core.ts';
 import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.ts';
+import { resolveTrustedMungilVideoRedirect } from './src/engine/mungilVideoRedirect.ts';
 import {
   CANONICAL_CONTRACT_VERSION,
   verifyCanonicalContractInvariants,
@@ -1807,18 +1808,32 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     };
     res.once('close', abortOnDisconnect);
     try {
-      const upstream = await fetch(
+      const providerUrl = new URL(
         'https://generativelanguage.googleapis.com/v1beta/files/' + encodeURIComponent(fileId) + ':download?alt=media',
-        {
+      );
+      let requestUrl = providerUrl;
+      let upstream: Response;
+      for (let redirectCount = 0; ; redirectCount += 1) {
+        upstream = await fetch(requestUrl, {
           method: 'GET',
           headers: {
-            'x-goog-api-key': apiKey,
+            ...(requestUrl.origin === providerUrl.origin ? { 'x-goog-api-key': apiKey } : {}),
             ...(range ? { Range: range } : {}),
           },
-          redirect: 'follow',
+          // Never let fetch forward the provider API key across an unchecked redirect.
+          redirect: 'manual',
           signal: controller.signal,
-        },
-      );
+        });
+        if (![301, 302, 303, 307, 308].includes(upstream.status)) break;
+
+        const nextUrl = resolveTrustedMungilVideoRedirect(upstream.headers.get('location'), requestUrl.href);
+        await upstream.body?.cancel().catch(() => undefined);
+        if (!nextUrl || redirectCount >= 3) {
+          res.status(502).json({ error: 'The provider returned an unsafe or excessive video redirect.' });
+          return;
+        }
+        requestUrl = nextUrl;
+      }
       if (!upstream.ok) {
         res.status(upstream.status === 404 || upstream.status === 410 ? 404 : 502).json({
           error: 'The provider video is not available for download.',
