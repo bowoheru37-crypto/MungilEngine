@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,8 +18,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import ai.mungil.engine.*
-import com.example.ui.AppUiState
-import com.example.ui.MainViewModel
+import ai.mungil.engine.ui.AppUiState
+import ai.mungil.engine.ui.MainViewModel
 
 @Composable
 fun StudioAgentTab(
