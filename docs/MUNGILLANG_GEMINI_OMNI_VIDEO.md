@@ -12,7 +12,7 @@ The boundary is deliberate:
 2. `compileMungilVideoProject()` validates up to 16 video-job declarations, normalizes provider-independent settings, checks dependencies and returns stable topological order.
 3. `createMungilVideoSdk()` submits bounded JSON requests to the Mungil server. The API key remains server-side; the SDK polls short-lived signed job URLs and requests provider cancellation when the caller aborts.
 4. `executeMungilVideoJobs()` schedules the compiled sidecar sequentially by default, observes cancellation, and emits bounded lifecycle events.
-5. The server starts a stored background Interaction, returns immediately with a signed job URL, polls status through short API calls, signs the resulting file reference and streams provider media with HTTP range support. The Vercel API request therefore does not remain open for the model generation duration.
+5. The server starts a stored background Interaction, returns immediately with a signed job URL, polls status through short API calls (including queued, idle, in-progress, and file-processing states), signs the resulting file reference and streams provider media with HTTP range support. The Vercel API request therefore does not remain open for the model generation duration.
 6. Video Studio previews the media and optionally caches small outputs in the existing AssetRegistry.
 
 No existing binary format or VM capability is reinterpreted. A future first-class `video.generate` source-language construct would require a versioned AST/IR/effect design and backend conformance work; it is intentionally not implied by this sidecar API.
