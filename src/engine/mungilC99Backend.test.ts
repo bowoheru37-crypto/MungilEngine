@@ -167,7 +167,7 @@ test('C99 backend traps division by zero identically to the Typed IR evaluator',
     'module conformance.c99.division',
     'fn divide(value: i32) -> i32 { return 100 / value }',
     'fn main() -> i32 { return divide(0) }',
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(compiled.ok, true, JSON.stringify(compiled.diagnostics));
   assert.ok(compiled.ir);
   const oracle = evaluateTypedIr(compiled.ir!);
@@ -178,12 +178,12 @@ test('C99 backend traps division by zero identically to the Typed IR evaluator',
     '  int32_t status = mungil_c99_run(&ctx, 0u, 512u);',
     '  return status == MUNGIL_C99_TRAP_DIV_ZERO ? 0 : 1;',
     '}',
-  ].join('\\n');
+  ].join('\n');
   const directory = mkdtempSync(join(tmpdir(), 'mungil-c99-divzero-'));
   try {
     const cPath = join(directory, 'generated.c');
     const exePath = join(directory, 'generated');
-    writeFileSync(cPath, compiled.cSource + '\\n' + harness, 'utf8');
+    writeFileSync(cPath, compiled.cSource + '\n' + harness, 'utf8');
     const build = spawnSync(compiler, [
       '-std=c99', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
       cPath, '-o', exePath,
