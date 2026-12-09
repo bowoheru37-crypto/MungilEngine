@@ -61,3 +61,18 @@ Camera values are normalized at adapter boundaries. Preserve legacy identifiers 
 ## Required conformance
 
 TypeScript, Kotlin, C99 and WASM adapters must consume the same fixtures. Required tests: round-trip, unknown/missing fields, duplicate IDs, dangling references, non-finite numbers, integer overflow, invalid enums, byte limits and atomic failure.
+
+
+## Cross-domain semantic conformance
+
+The TypeScript relational validator also enforces invariants that span individually valid fields and therefore cannot be expressed by portable JSON Schema alone:
+
+- runtime and simulation fixed-step cadence must agree;
+- physics body capacity cannot exceed the selected runtime entity capacity;
+- gravity and entity position/scale values must be finite, and entity scale must be positive;
+- entity rotations must be finite, non-zero normalized quaternions (tolerance 1e-3);
+- audio sample rate, aggregate voice count and decoded-buffer budget must agree;
+- entity component identifiers must be unique and bounded;
+- project, scene, save, animation, asset and build references must resolve without duplicate identities or graph cycles.
+
+Run the normative JSON Schema validator first, then validateCanonicalV1References for these relational/semantic invariants. The latter is intentionally dependency-free and rejects accessor-bearing or non-plain objects before reading data. This validation still does not establish full Kotlin/C99/WASM conformance; each adapter must consume the shared fixtures and reproduce the same error outcomes.
