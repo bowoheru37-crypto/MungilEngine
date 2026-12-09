@@ -163,6 +163,8 @@ jobs:
           GEMINI_API_KEY=gemini-api-key
           GROQ_API_KEY=groq-api-key
           OPENROUTER_API_KEY=openrouter-api-key
+          NVIDIA_API_KEY=nvidia-api-key
+          COHERE_API_KEY=cohere-api-key
           META_MODEL_API_KEY=meta-model-api-key
           CLOUDFLARE_API_TOKEN=cloudflare-api-token
           CLOUDFLARE_ACCOUNT_ID=cloudflare-account-id
