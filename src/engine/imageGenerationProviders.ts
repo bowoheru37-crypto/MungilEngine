@@ -405,7 +405,7 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
 async function runPollinations(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
   const key = env.MUNGIL_T2I_02_API_KEY?.trim();
   if (!key) throw new Error('POLLINATIONS_IMAGE_NOT_CONFIGURED');
-  if (key.length > 512 || /[\\r\\n]/.test(key)) throw new Error('POLLINATIONS_IMAGE_KEY_INVALID');
+  if (key.length > 512 || key.includes(String.fromCharCode(13)) || key.includes(String.fromCharCode(10))) throw new Error('POLLINATIONS_IMAGE_KEY_INVALID');
   const model = input.model || 'black-forest-labs/flux.1-schnell';
   const supportedModels = new Set([
     'black-forest-labs/flux.1-schnell',
