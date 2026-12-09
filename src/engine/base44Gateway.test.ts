@@ -167,6 +167,60 @@ test('gateway validates create and update payloads before calling upstream', asy
   }
 });
 
+test('gateway forwards allowlisted GameProject create, read, update and delete operations', async () => {
+  const restore = setEnv({
+    NODE_ENV: 'test',
+    BASE44_PERSONAL_ACCESS_TOKEN: 'test-upstream-token',
+    BASE44_API_BASE_URL: 'https://qolbu-core-build.base44.app/api',
+  });
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method: string; body?: string }> = [];
+  globalThis.fetch = (async (input, init) => {
+    calls.push({
+      url: String(input),
+      method: init?.method ?? 'GET',
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    });
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const created = await invoke({
+      method: 'POST',
+      path: '/projects',
+      body: { title: 'Lantern Fox', idea: 'A compact puzzle adventure', genre: 'puzzle' },
+    });
+    assert.equal(created.status, 200);
+
+    const read = await invoke({ method: 'GET', path: '/projects/project-1' });
+    assert.equal(read.status, 200);
+
+    const updated = await invoke({
+      method: 'PUT',
+      path: '/projects/project-1',
+      body: { title: 'Lantern Fox: Revised' },
+    });
+    assert.equal(updated.status, 200);
+
+    const deleted = await invoke({ method: 'DELETE', path: '/projects/project-1' });
+    assert.equal(deleted.status, 200);
+
+    assert.deepEqual(calls.map((call) => call.method), ['POST', 'GET', 'PUT', 'DELETE']);
+    assert.equal(new URL(calls[0]!.url).pathname, '/api/entities/GameProject');
+    assert.equal(new URL(calls[1]!.url).pathname, '/api/entities/GameProject/project-1');
+    assert.equal(new URL(calls[2]!.url).pathname, '/api/entities/GameProject/project-1');
+    assert.equal(new URL(calls[3]!.url).pathname, '/api/entities/GameProject/project-1');
+    assert.deepEqual(JSON.parse(calls[0]!.body ?? '{}'), {
+      title: 'Lantern Fox',
+      idea: 'A compact puzzle adventure',
+      genre: 'puzzle',
+    });
+    assert.deepEqual(JSON.parse(calls[2]!.body ?? '{}'), { title: 'Lantern Fox: Revised' });
+  } finally {
+    globalThis.fetch = originalFetch;
+    restore();
+  }
+});
+
 test('gateway maps upstream failures and oversized responses to bounded errors', async () => {
   const restore = setEnv({
     NODE_ENV: 'test',
