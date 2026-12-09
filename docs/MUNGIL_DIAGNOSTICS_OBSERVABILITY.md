@@ -12,7 +12,7 @@ Provide one normalized diagnostics vocabulary across TypeScript/browser/server, 
 
 Each event has a monotonic process-local sequence, timestamp, severity, category, stable code, bounded message, optional duration/correlation ID, and allowlisted scalar fields. Adapters should map their native events to these fields without changing their native source of truth.
 
-Sensitive field names (credentials, tokens, prompts, payloads, personal contact data, device identifiers and network identifiers) are discarded. Error messages and stack traces are not retained by the core. Event buffers, fields, strings and counters are bounded.
+Sensitive field names (credentials, tokens, prompts, payloads, personal contact data, device identifiers and network identifiers) are discarded. Accessor-bearing field objects are rejected without invoking getters. Error messages and stack traces are not retained by the core. Event buffers, fields, strings and counters are bounded; counter cardinality defaults to 128 distinct names (configurable up to 1,024), and new names are ignored when the limit is reached.
 
 ## Signals and adapters
 
