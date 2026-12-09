@@ -1,4 +1,4 @@
-package com.example.ui
+package ai.mungil.engine.ui
 
 import android.app.Application
 import android.net.ConnectivityManager
