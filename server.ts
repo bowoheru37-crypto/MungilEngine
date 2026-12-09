@@ -1812,7 +1812,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         'https://generativelanguage.googleapis.com/v1beta/files/' + encodeURIComponent(fileId) + ':download?alt=media',
       );
       let requestUrl = providerUrl;
-      let upstream: Response;
+      let upstream: Awaited<ReturnType<typeof fetch>>;
       for (let redirectCount = 0; ; redirectCount += 1) {
         upstream = await fetch(requestUrl, {
           method: 'GET',
