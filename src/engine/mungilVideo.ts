@@ -175,6 +175,8 @@ export interface MungilVideoGeneratedAsset {
 
 export interface MungilVideoSdkOptions {
   readonly fetcher?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  /** Separate direct media transport so large downloads do not inherit short API request timeouts. */
+  readonly downloader?: (input: string, init?: RequestInit) => Promise<Response>;
   readonly endpoint?: string;
 }
 
@@ -195,6 +197,7 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
 /** Small browser SDK facade. Provider credentials remain exclusively on the server. */
 export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): MungilVideoSdk {
   const fetcher = options.fetcher ?? fetch;
+  const downloader = options.downloader ?? ((input: string, init?: RequestInit) => fetcher(input, init));
   const endpoint = options.endpoint ?? '/api/ai/video';
 
   return {
@@ -249,10 +252,9 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
         throw new Error('Video download URL is not a trusted Mungil media endpoint.');
       }
       const downloadFetch = isDataUrl ? fetch : fetcher;
-      const response = await downloadFetch(videoUri, {
-        method: 'GET',
-        ...(signal ? { signal } : {}),
-      });
+      const response = isDataUrl
+        ? await fetch(videoUri, { method: 'GET', ...(signal ? { signal } : {}) })
+        : await downloader(videoUri, { method: 'GET', ...(signal ? { signal } : {}) });
       if (!response.ok) throw new Error('Unable to download the generated video (' + response.status + ').');
       return response.blob();
     },
