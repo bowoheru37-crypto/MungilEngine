@@ -286,7 +286,8 @@ export interface Mgc1SizeReport {
 
 /**
  * Measure MGC1 against the canonical MBIN2 v2 container without changing either
- * format. Both encoders validate the same instruction stream before reporting.
+ * MBIN2 serializes the supplied words; MGC1 additionally requires the existing
+ * register-bytecode verifier to accept them before reporting a comparable size.
  */
 export function measureMgc1Size(instructions: Uint32Array): Mgc1SizeReport {
   const mbin2 = encodeBinaryProgramMBIN2(instructions);
