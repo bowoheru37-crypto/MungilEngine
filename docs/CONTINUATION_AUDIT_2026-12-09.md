@@ -1,11 +1,38 @@
-# Continuation audit — 9 December 2026 (post-PR #260)
+# Continuation audit — 9 December 2026 (refreshed after PR #268)
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Main:** `4c088df067d8c04825c91ef9bfc340861f1dfe29`  
+**Main:** `203b47dc738fe5a3b7a33e680bd0d5cd6301158c`  
 **Canonical Vercel project:** `mungil-engine` / `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`  
 **Release disposition:** **HOLD**
 
-This document is the current evidence-based checkpoint. It supersedes dated repository/PR/deployment snapshots in README and roadmap documents. It records what is verified, what remains incomplete and what is externally blocked. It does not claim production acceptance from source CI alone.
+This document is the current evidence-based checkpoint, refreshed after PR #268. Current SHA, merge/test evidence, Vercel state, API 21 status and GitHub inventory below supersede older snapshots in the historical sections. It records what is verified, what remains incomplete and what is externally blocked. It does not claim production acceptance from source CI alone.
+
+## Current checkpoint — 9 December 2026, after PR #268
+
+**Current main:** `203b47dc738fe5a3b7a33e680bd0d5cd6301158c` (PR #268 squash merge).
+
+### Latest merged work
+PR #268 (`feat(mungil): expand bounded trigonometry and calculus core`) added finite-safe trigonometric, inverse-trigonometric, hyperbolic and inverse-hyperbolic helpers plus bounded adaptive Simpson 1/3 integration to the existing host-side TypeScript math reference library. The integrator uses an explicit stack, sample reuse, compensated summation, a 16,384-evaluation hard ceiling and depth 20, and reports the callback count and estimated local error. Regression tests cover smooth/reversed integration, budgets, callback failures, trigonometric domains, tangent poles and non-finite results.
+
+**Support boundary:** these are TypeScript reference functions only. They are not yet callable from `.mg`; no corresponding Typed IR operation, MBIN2 opcode, WASM Host ABI call, C99 routine or Kotlin parity is claimed. Existing `sinq`/`cosq` Q8.8 intrinsics remain separate and unchanged.
+
+### Exact post-merge verification for `203b47d`
+- Web/TypeScript Node 22, 24 and 26: success (unit tests, type-check, production build, failover smoke, security policy scan and cross-platform static analysis).
+- Android JVM tests, debug APK, optimized Release APK/R8 and GLES3 instrumentation API 36: success.
+- Dependency Review: success.
+- CodeQL Java/Kotlin, C++, JavaScript/TypeScript and Actions: all success.
+- Cloud Run Backup Deployment workflow: container build and HTTP health/frontend smoke succeeded; actual Cloud Run deployment was skipped because deployment configuration is absent.
+- Canonical Vercel project `mungil-engine`: no deployment exists for this SHA. GitHub reports `build-rate-limit` / `api-deployments-free-per-day`; the deployment quota failure is external to source CI and is not a successful deployment.
+
+### Android API 21 target
+Issue #265 defines Android 5.0/API 21+ as the product target. The current application still declares `minSdk = 24`. PR #269 reconciles the domain-library contract and defines exact dependency-manifest, API-level source audit, emulator install/runtime/instrumentation, graphics/audio/network fallback and ARM/physical-device gates. API 21 compatibility is **not verified** and `minSdk` must remain 24 until a separate implementation change passes those gates.
+
+### Remaining release blockers
+- Backend identity, tenant/project authorization, CSRF and distributed quota/spend protection under #110.
+- LM Studio SDK/Zod advisory and compatible upstream remediation under #183.
+- Complete Mungil typed-language and backend parity under #114/#265; current TS reference math is not a cross-backend standard library.
+- C99 sanitizer and ARM benchmarking, low-end physical-device soak, and canonical Vercel deployment/production smoke evidence.
+
 
 ## 1. Verified merge and tests
 
@@ -29,11 +56,15 @@ PR #259 changed:
 
 The change corrects legacy `initialize` negotiation: supported handshake-era versions echo unchanged; modern/unknown versions receive the latest supported handshake-era counter-offer `2025-11-25`. The modern stateless `2026-07-28` lifecycle remains separately selected through `server/discover` plus per-request metadata. This does not complete full MCP Streamable HTTP transport support.
 
+### Latest merge: PR #268
+
+PR #268 merged at `203b47dc738fe5a3b7a33e680bd0d5cd6301158c`. Its exact-head source workflows passed before merge and all three post-merge GitHub workflows completed successfully on `main`: Web/TypeScript Node 22/24/26, Android JVM/APK/R8/GLES3 API 36, Cloud Run image build/HTTP smoke, Dependency Review and all four CodeQL analyzers. The new functions remain TypeScript reference-library code only; compiler/backend integration is explicitly pending.
+
 ## 2. Canonical Vercel and build findings
 
 The only supported Vercel project for this repository is `mungil-engine`. The similarly named `mungil-engine-nf8k` is not an execution or test target. A residual GitHub status context from it is historical integration noise; do not use it.
 
-The project setting is Node 24.x, but the production build for commit #259 selected Node 26.x because `package.json` used `engines.node: ">=22 <27"`. PR #260 is merged at `4c088df067d8c04825c91ef9bfc340861f1dfe29`, pinning `engines.node` to `24.x`. Exact-head Web Node 22/24/26, Android JVM/build, GLES3 instrumentation API 36, all CodeQL analyzers, Dependency Review and Cloud Run build/smoke passed before merge. No canonical Vercel deployment record exists yet for the merge SHA because the daily deployment quota is exhausted; live Node 24 selection therefore remains NEEDS VERIFICATION. Do not bypass that limit through another project or billing change.
+The project setting is Node 24.x, but the production build for commit #259 selected Node 26.x because `package.json` used `engines.node: ">=22 <27"`. PR #260 is merged at `4c088df067d8c04825c91ef9bfc340861f1dfe29`, pinning `engines.node` to `24.x`. Exact-head Web Node 22/24/26, Android JVM/build, GLES3 instrumentation API 36, all CodeQL analyzers, Dependency Review and Cloud Run build/smoke passed before merge. No canonical Vercel deployment record exists yet for the merge SHA because the daily deployment quota is exhausted; live Node 24 selection therefore remains NEEDS VERIFICATION. Do not bypass that limit through another project or billing change. The newer main merge SHA `203b47dc738fe5a3b7a33e680bd0d5cd6301158c` also has no canonical Vercel deployment record because the same daily quota is exhausted. Do not claim it is READY.
 
 The #259 READY build also logged:
 - `TS2688: Cannot find type definition file for 'node'`.
@@ -100,69 +131,68 @@ Not complete:
 
 C99 output is portable C source, not native ARM/x86 machine code. The `.mgasm` DSL is the Mungil register-ISA assembly, not CPU assembly. No JIT or arbitrary native execution is claimed.
 
+### Latest Mungil math reference update
+
+PR #268 expanded `src/engine/mungilStdMath.ts` with bounded adaptive Simpson integration and finite-safe trig/hyperbolic functions. `docs/MUNGILLANG_MATH_V1.md` records domains, units, limits and failure behavior. This is still host-side TypeScript, not a language-level standard library; .mg syntax, Typed IR/verifier changes, MBIN2/WASM/C99/Kotlin lowering and shared golden fixtures remain open work. Do not conflate it with the existing Q8.8 `sinq`/`cosq` intrinsics.
+
 ## 6. Other platform/system issues
 
-- Android minimum SDK is API 24. Keep it unchanged.
+- Current Android minimum SDK remains API 24. API 21+ is the requested product target under #265, but exact dependency/runtime and API 21 emulator/physical-device acceptance have not passed. Keep minSdk 24 until the separate API 21 compatibility implementation is fully verified; PR #269 documents the gate.
 - Android GLES3 renderer is a bounded slice; full browser/WebGL2 parity, full GLB materials/shader parity and physical device profiling remain incomplete.
 - Runtime diagnostics exist, but long-session memory, audio underrun, ANR/thermal, p50/p95/p99 frame time and low-entry device evidence remain NEEDS VERIFICATION.
 - Physics/lifecycle/audio test coverage and cross-target deterministic simulation require additional acceptance work.
 - Asset importers and ISO-9660 metadata inspection exist; full cross-engine conversion, loss reports, deterministic reversible import/export and arbitrary proprietary formats are not supported.
 
-## 7. Active GitHub inventory
+## 7. Active GitHub inventory — refreshed 9 December 2026
 
-Open issues at this audit:
+Open issues:
 - #106 — quality governance and feature maturity.
-- #110 — public backend security/identity/abuse protection.
-- #113 — canonical contracts/deterministic subsystem integration.
-- #114 — typed Mungil language and compiler completeness.
-- #121 — MCP protocol/transport compatibility.
-- #134 — project and optical-media import adapters.
-- #183 — Zod dependency advisory through LM Studio SDK.
+- #110 — public backend security, identity, tenant ownership and abuse controls.
+- #113 — canonical contracts and deterministic subsystem integration.
+- #114 — typed Mungil language, AST, semantics and deterministic IR.
+- #121 — MCP protocol and transport compatibility.
+- #134 — safe project and optical-media import adapters.
+- #183 — LM Studio SDK/Zod dependency advisory and compatible remediation.
+- #265 — versioned domain standard library and Android API 21+ product target.
 
-Open PRs:
-- #262 — current seven-file documentation and engine-consolidation audit, based on main after #260; exact-head source checks pending.
-- #164 — draft Base44 gateway; official authentication contract, per-user/project ACL and live CRUD acceptance are not proven.
+Open pull requests:
+- #269 — API 21 target and compatibility-gate documentation; implementation and API 21 runtime evidence remain pending.
+- #264 — deterministic ASCII identifier policy; draft, exact-head CI previously passed but it has not been reconciled/merged after subsequent mainline changes.
+- #263 — compact portability and size contract; draft, exact-head CI previously passed but it has not been reconciled/merged after subsequent mainline changes.
+- #164 — draft Base44 gateway; authentication contract, per-user/project authorization and live CRUD remain unverified.
 
-PR #260 is merged. PR #261 was closed as superseded after #260 advanced main; its refreshed seven-file content is preserved in #262. Older documentation PRs #252, #255 and #257 are also superseded by the single consolidated audit and should be closed after #262 passes. PR #164 remains non-production until its trust model and authorization tests are accepted.
+PR #268 is merged. An open PR, issue, passing old-head CI, or design document is not evidence that its feature is production-complete. Refresh exact-head checks and the merge base before considering older PRs for merge.
 
 ## 8. DONE / PARTIAL / IN PROGRESS / BLOCKED / NEEDS VERIFICATION
 
 ### DONE
-- [x] Confirmed canonical GitHub repository and Vercel project.
-- [x] Audited current main PR/issue inventory, source files, deployment and active Firewall.
-- [x] Merged PR #259.
-- [x] Verified exact-merge Web/TypeScript, Android and Cloud Run workflows.
-- [x] Verified canonical production deployment READY for exact merge commit.
-- [x] Recorded source-backed status comments on #106, #110, #113, #114, #121, #134 and #183.
-- [x] Confirmed main branch protection was not changed.
+- [x] PR #268 merged to main at `203b47dc738fe5a3b7a33e680bd0d5cd6301158c`.
+- [x] Exact-head and post-merge Web/TypeScript Node 22/24/26 source checks passed.
+- [x] Exact-head and post-merge Android JVM, debug/release APK, R8 and GLES3 API 36 instrumentation passed.
+- [x] Dependency Review and all four CodeQL analyzers passed for PR #268 and post-merge main.
+- [x] Cloud Run container build and HTTP/frontend smoke passed; actual deployment correctly remained skipped due missing deployment configuration.
+- [x] API 21 product target and staged compatibility gates documented in PR #269; current minSdk was not lowered.
 
 ### PARTIAL
-- [ ] Security hardening and backend identity/tenant protection.
-- [ ] Canonical v1 cross-target conformance.
-- [ ] Typed language, module semantics and complete backend parity.
-- [ ] MCP protocol compatibility beyond the implemented JSON core.
-- [ ] Android/browser rendering, physics, audio, AI and memory optimization.
-- [ ] Documentation/roadmap consolidation across stale PR branches.
-
-### IN PROGRESS
-- [x] PR #260 exact-head Web/Android/CodeQL/Dependency Review/Cloud Run checks passed and the runtime pin merged.
-- [ ] Verify the production build's TypeScript diagnostic and bundle warnings.
-- [ ] Merge PR #262 after exact-head Web/Android/security checks pass; close its superseded documentation PRs #252/#255/#257.
+- [ ] Mungil standard-library integration into .mg syntax, Typed IR, verifier, MBIN2, WASM, C99 and Kotlin.
+- [ ] Canonical cross-target contract projections, shared golden fixtures and deterministic replay.
+- [ ] Compact binary adoption, whole-program linking and reproducible size/performance benchmarks across representative workloads.
+- [ ] Full math/geometry/physics/audio/graphics/CAD/EDA/IDE/SDK modules; current APIs vary by implementation stage and backend.
+- [ ] Security hardening and backend identity/tenant authorization.
+- [ ] Physical low-end Android profiling, long-session soak, audio/thermal/ANR measurements and native C99 sanitizers.
 
 ### BLOCKED
-- [ ] Canonical Vercel deployment for merge commit `4c088df067d8c04825c91ef9bfc340861f1dfe29`: pending daily deployment quota; Node 24 runtime must be confirmed from build logs.
-- [ ] Live Redis multi-instance/identity acceptance: production credentials and controlled test setup are not evidenced.
-- [ ] LM Studio Zod remediation: current SDK dependency requires Zod 3; forced Zod 4 broke runtime compatibility; upstream compatible release not found.
-- [ ] Live external provider integration requiring owner credentials.
+- [ ] Canonical Vercel deployment for main SHA `203b47dc738fe5a3b7a33e680bd0d5cd6301158c`: no deployment record due account daily deployment quota (`build-rate-limit` / `api-deployments-free-per-day`). Do not substitute a mirror project.
+- [ ] Production identity, tenant/project ACL, CSRF and distributed quota/spend acceptance under #110.
+- [ ] Compatible LM Studio SDK/Zod remediation under #183.
+- [ ] Live external provider integration where owner credentials and production configuration are not available.
 
 ### NEEDS VERIFICATION
-- [ ] Production identity/tenant/CSRF smoke tests.
-- [ ] Low-entry physical Android device benchmark and soak.
-- [ ] Browser/WebGL2/GLES3 parity and context-loss testing.
-- [ ] Physics/audio lifecycle and memory leak/soak.
-- [ ] Complete MCP official conformance and external client interoperability.
-- [ ] C99 sanitizer and ARM performance tests.
-
+- [ ] API 21 dependency manifest audit, install/launch/instrumentation, lifecycle/network/TLS, graphics/audio fallback and physical ARM device acceptance.
+- [ ] Full Typed IR/MBIN2/WASM/C99/Kotlin parity for expanded standard-library features.
+- [ ] Reproducible binary-size budgets and low-end performance comparisons.
+- [ ] Authenticated production smoke tests, canonical Vercel deployment logs and runtime selection.
+- [ ] Browser/WebGL2/GLES3 parity, context loss, audio underrun, memory leak and soak tests.
 ## 9. Release acceptance
 
 Keep release on HOLD until:
