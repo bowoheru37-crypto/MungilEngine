@@ -1,0 +1,57 @@
+{
+  "id": "duplicate-entity-id",
+  "reason": "DUPLICATE_ENTITY_ID",
+  "scene": {
+    "sceneId": "scene_invalid",
+    "projectId": "project_demo",
+    "dimension": "3d",
+    "entities": [
+      {
+        "entityId": "same",
+        "kind": "prop",
+        "transform": {
+          "position": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "enabled": true
+      },
+      {
+        "entityId": "same",
+        "kind": "prop",
+        "transform": {
+          "position": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "enabled": true
+      }
+    ]
+  }
+}

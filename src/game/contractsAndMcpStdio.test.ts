@@ -17,6 +17,7 @@ import {
   verifyCanonicalContractInvariants,
   verifyCrossSubsystemConformance,
 } from '../engine/canonicalContracts';
+import { validateCanonicalV1References } from '../engine/canonicalContractV1';
 import { MAX_OBJ_TEXT_CHARS, parseObjMesh } from '../engine/gltfPreflight';
 import {
   McpSessionStore,
@@ -403,3 +404,82 @@ test('verifyCrossSubsystemConformance validates aligned simulation, scene, audio
   assert.ok(fail.violations.includes('mungilProgram:MBIN2_RAM_EXCEEDS_SANDBOX_WORDS'));
 });
 
+test('issue #113 canonical v1 schema and golden fixture cover every requested domain', async () => {
+  const schema = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/engine-contracts.schema.json', import.meta.url), 'utf8')) as { $schema: string; $defs: Record<string, unknown>; required: string[]; properties: Record<string, unknown> };
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/fixtures/valid-v1.json', import.meta.url), 'utf8')) as Record<string, any>;
+  const invalid = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/fixtures/invalid-v1.json', import.meta.url), 'utf8')) as Record<string, any>;
+  const domains = ['project','gameSpec','scene','simulation','physics','gameplay','animation','audio','assetRegistry','saveGame','runtime','aiTask','buildManifest'];
+  assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.equal(fixture.schemaVersion, '1.0.0');
+  assert.equal(fixture.engineContractVersion, CANONICAL_CONTRACT_VERSION);
+  for (const domain of domains) { assert.ok(schema.required.includes(domain)); assert.ok(domain in fixture); assert.ok(domain in schema.properties); }
+  for (const name of ['entity','transform','asset','buildManifest']) assert.ok(name in schema.$defs);
+  assert.equal(fixture.gameSpec.genre.primary, 'adventure');
+  assert.equal(fixture.gameSpec.camera.perspective, 'third_person');
+  assert.equal(fixture.simulation.fixedStepHz, CANONICAL_FIXED_STEP_HZ);
+  assert.equal(fixture.saveGame.format, 'MNG1-v2');
+  assert.equal(invalid.reason, 'DUPLICATE_ENTITY_ID');
+  assert.equal(invalid.scene.entities[0].entityId, invalid.scene.entities[1].entityId);
+});
+
+test('canonical GameSpec reuses explicit Genre and Camera definitions', async () => {
+  const schema = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/engine-contracts.schema.json', import.meta.url), 'utf8')) as { $defs: Record<string, any> };
+  assert.ok(schema.$defs.genre);
+  assert.ok(schema.$defs.camera);
+  assert.ok(schema.$defs.cameraPerspective);
+  assert.deepEqual(schema.$defs.gameSpec.properties.genre, { $ref: '#/$defs/genre' });
+  assert.deepEqual(schema.$defs.gameSpec.properties.camera, { $ref: '#/$defs/camera' });
+});
+
+test('canonical simulation fixture stays aligned with the existing runtime phase owner', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/fixtures/valid-v1.json', import.meta.url), 'utf8')) as { simulation: { phaseOrder: string[] } };
+  assert.deepEqual(fixture.simulation.phaseOrder, CANONICAL_SIMULATION_PHASES);
+});
+
+
+test('canonical v1 relational validation rejects duplicate IDs, dangling references and graph cycles', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/fixtures/valid-v1.json', import.meta.url), 'utf8')) as Record<string, any>;
+  assert.deepEqual(validateCanonicalV1References(fixture), { ok: true, errors: [] });
+
+  const duplicateEntity = structuredClone(fixture);
+  duplicateEntity.scene.entities.push(structuredClone(duplicateEntity.scene.entities[0]));
+  assert.ok(validateCanonicalV1References(duplicateEntity).errors.includes('DUPLICATE_ENTITY_ID'));
+
+  const danglingParent = structuredClone(fixture);
+  danglingParent.scene.entities[0].parentEntityId = 'missing_parent';
+  assert.ok(validateCanonicalV1References(danglingParent).errors.includes('DANGLING_PARENT_ENTITY_REFERENCE'));
+
+  const cyclicParents = structuredClone(fixture);
+  const parent = cyclicParents.scene.entities[0];
+  const child = { ...structuredClone(parent), entityId: 'entity_child', parentEntityId: parent.entityId };
+  parent.parentEntityId = child.entityId;
+  cyclicParents.scene.entities.push(child);
+  assert.ok(validateCanonicalV1References(cyclicParents).errors.includes('CYCLIC_PARENT_ENTITY_GRAPH'));
+
+  const danglingAsset = structuredClone(fixture);
+  danglingAsset.animation.clips[0].assetId = 'asset_missing';
+  assert.ok(validateCanonicalV1References(danglingAsset).errors.includes('ANIMATION_ASSET_REFERENCE_MISSING'));
+
+  const wrongOwner = structuredClone(fixture);
+  wrongOwner.saveGame.projectId = 'other_project';
+  assert.ok(validateCanonicalV1References(wrongOwner).errors.includes('SAVE_GAME_PROJECT_REFERENCE_MISMATCH'));
+
+  const wrongTarget = structuredClone(fixture);
+  wrongTarget.runtime.platform = 'desktop';
+  assert.ok(validateCanonicalV1References(wrongTarget).errors.includes('RUNTIME_PLATFORM_NOT_TARGETED'));
+
+  const wrongMng1Size = structuredClone(fixture);
+  wrongMng1Size.saveGame.payloadBytes = 6163;
+  assert.ok(validateCanonicalV1References(wrongMng1Size).errors.includes('MNG1_V2_PAYLOAD_SIZE_MISMATCH'));
+
+  let getterExecuted = false;
+  const hostile = Object.defineProperty({}, 'project', {
+    enumerable: true,
+    get() {
+      getterExecuted = true;
+      return fixture.project;
+    },
+  });
+  assert.equal(validateCanonicalV1References(hostile).ok, false);
+  assert.equal(getterExecuted, false);
+});
