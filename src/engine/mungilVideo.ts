@@ -282,7 +282,7 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
           const pollResponse = await fetcher(startPayload.jobUri, { method: 'GET', ...(signal ? { signal } : {}) });
           const pollPayload = await readJson(pollResponse);
           const state = typeof pollPayload.status === 'string' ? pollPayload.status.toLowerCase() : 'unknown';
-          if (pollResponse.status === 202 || state === 'queued' || state === 'in_progress' || state === 'processing_media' || state === 'requires_action' || state === 'requires_continuation') {
+          if (pollResponse.status === 202 || state === 'idle' || state === 'queued' || state === 'in_progress' || state === 'processing_media' || state === 'requires_action' || state === 'requires_continuation') {
             continue;
           }
           if (!pollResponse.ok) {
