@@ -1040,6 +1040,11 @@ test('compiler and Typed IR verifier enforce bounded call depth without recursiv
   });
   const accepted = compileMungilSource([`module mungil.call_depth_ok`, ...allowedDepth, 'fn main() -> i32 { return safe0() }'].join('\n'));
   assert.equal(accepted.ok, true, formatMungilDiagnostics(accepted.diagnostics));
+  // Static verifier accepts a 64-function path; the reference evaluator must
+  // execute that same verified boundary instead of imposing a smaller hidden limit.
+  const acceptedExecution = evaluateTypedIr(accepted.ir!);
+  assert.equal(acceptedExecution.trap, 'OK');
+  assert.equal(acceptedExecution.returnValue, 1);
 
   const span = { line: 1, col: 1, offset: 0 };
   const forgedFunctions: TypedIrProgram['functions'] = [];
