@@ -2121,14 +2121,36 @@ async function startServer(): Promise<void> {
     const setDraining = app.locals.setDraining as ((draining: boolean) => void) | undefined;
     setDraining?.(true);
     console.log(`[Mungil Engine] Received ${signal}, draining connections...`);
+
+    // Leave time for in-flight requests to finish before the platform's
+    // termination deadline. Only force-close sockets after the drain window.
+    let forcedClose = false;
     const forceTimer = setTimeout(() => {
-      process.exit(0);
-    }, 5_000);
+      forcedClose = true;
+      console.error('[Mungil Engine] HTTP drain timed out; force-closing remaining connections.');
+      server.closeAllConnections();
+    }, 8_000);
     forceTimer.unref();
-    server.close(() => {
+
+    server.close((error) => {
       clearTimeout(forceTimer);
+      if (error) {
+        console.error('[Mungil Engine] HTTP drain failed:', error);
+        process.exit(1);
+        return;
+      }
+      if (forcedClose) {
+        console.error('[Mungil Engine] Shutdown completed only after forced connection closure.');
+        process.exit(1);
+        return;
+      }
+      console.log('[Mungil Engine] HTTP drain completed.');
+      // Exit explicitly so unrelated SDK timers/handles cannot stall termination.
       process.exit(0);
     });
+
+    // Call after server.close() to avoid a race with newly accepted sockets.
+    server.closeIdleConnections();
   };
   process.once('SIGTERM', () => shutdown('SIGTERM'));
   process.once('SIGINT', () => shutdown('SIGINT'));

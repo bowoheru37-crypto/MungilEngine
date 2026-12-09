@@ -650,6 +650,11 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
     assert.equal(body.checks?.quotaStore?.ok, true);
     assert.ok((body.checks?.memory?.rssMb ?? 0) > 0);
 
+    const livenessRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(livenessRes.status, 200);
+    assert.equal(livenessRes.headers.get('cache-control'), 'no-store');
+    await livenessRes.arrayBuffer();
+
     if (fs.existsSync(path.join(process.cwd(), 'dist', 'index.html'))) {
       const rootRes = await fetch(`http://127.0.0.1:${port}/`);
       assert.equal(rootRes.status, 200);
@@ -669,6 +674,7 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
           resolve();
         });
       });
+      assert.equal(child.exitCode, 0, `Expected graceful SIGTERM exit; stderr=${stderr}`);
     }
   }
 });
