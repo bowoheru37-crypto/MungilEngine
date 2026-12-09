@@ -3384,7 +3384,7 @@ export function evaluateTypedIr(
   let trap: MungilIrExecutionResult['trap'] = 'OK';
 
   const runFn = (fn: TypedIrFunction, argVals: number[], depth: number): number | null => {
-    if (depth > 16) {
+    if (depth >= MAX_MUNGIL_STATIC_CALL_DEPTH) {
       trap = 'RUNTIME_ERROR';
       return null;
     }
