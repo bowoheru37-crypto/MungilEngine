@@ -20,7 +20,8 @@ export type Vec3 = Readonly<{ x: number; y: number; z: number }>;
 export type Mat4 = Float64Array;
 
 const finite = (value: number): boolean => Number.isFinite(value);
-const finiteVec3 = (v: Vec3): boolean => finite(v.x) && finite(v.y) && finite(v.z);
+const finiteVec2 = (v: Vec2 | null | undefined): v is Vec2 => v != null && finite(v.x) && finite(v.y);
+const finiteVec3 = (v: Vec3 | null | undefined): v is Vec3 => v != null && finite(v.x) && finite(v.y) && finite(v.z);
 const validMat4 = (m: ArrayLike<number>): boolean =>
   m.length === 16 && Array.from(m).every(finite);
 
@@ -32,55 +33,55 @@ export function vec3(x: number, y: number, z: number): Vec3 | null {
   return finite(x) && finite(y) && finite(z) ? Object.freeze({ x, y, z }) : null;
 }
 
-export function addVec2(a: Vec2, b: Vec2): Vec2 | null {
-  return finite(a.x) && finite(a.y) && finite(b.x) && finite(b.y) ? vec2(a.x + b.x, a.y + b.y) : null;
+export function addVec2(a: Vec2 | null, b: Vec2 | null): Vec2 | null {
+  return finiteVec2(a) && finiteVec2(b) ? vec2(a.x + b.x, a.y + b.y) : null;
 }
 
-export function subVec2(a: Vec2, b: Vec2): Vec2 | null {
-  return finite(a.x) && finite(a.y) && finite(b.x) && finite(b.y) ? vec2(a.x - b.x, a.y - b.y) : null;
+export function subVec2(a: Vec2 | null, b: Vec2 | null): Vec2 | null {
+  return finiteVec2(a) && finiteVec2(b) ? vec2(a.x - b.x, a.y - b.y) : null;
 }
 
-export function scaleVec2(v: Vec2, scalar: number): Vec2 | null {
-  return finite(v.x) && finite(v.y) && finite(scalar) ? vec2(v.x * scalar, v.y * scalar) : null;
+export function scaleVec2(v: Vec2 | null, scalar: number): Vec2 | null {
+  return finiteVec2(v) && finite(scalar) ? vec2(v.x * scalar, v.y * scalar) : null;
 }
 
-export function dotVec2(a: Vec2, b: Vec2): number | null {
-  if (![a.x, a.y, b.x, b.y].every(finite)) return null;
+export function dotVec2(a: Vec2 | null, b: Vec2 | null): number | null {
+  if (!finiteVec2(a) || !finiteVec2(b)) return null;
   const result = a.x * b.x + a.y * b.y;
   return finite(result) ? result : null;
 }
 
-export function lengthVec2(v: Vec2): number | null {
-  if (!finite(v.x) || !finite(v.y)) return null;
+export function lengthVec2(v: Vec2 | null): number | null {
+  if (!finiteVec2(v)) return null;
   const result = Math.hypot(v.x, v.y);
   return finite(result) ? result : null;
 }
 
-export function normalizeVec2(v: Vec2, epsilon = MUNGIL_EPSILON): Vec2 | null {
-  if (!finite(v.x) || !finite(v.y) || !finite(epsilon) || epsilon <= 0) return null;
+export function normalizeVec2(v: Vec2 | null, epsilon = MUNGIL_EPSILON): Vec2 | null {
+  if (!finiteVec2(v) || !finite(epsilon) || epsilon <= 0) return null;
   const length = Math.hypot(v.x, v.y);
   return finite(length) && length > epsilon ? vec2(v.x / length, v.y / length) : null;
 }
 
-export function addVec3(a: Vec3, b: Vec3): Vec3 | null {
+export function addVec3(a: Vec3 | null, b: Vec3 | null): Vec3 | null {
   return finiteVec3(a) && finiteVec3(b) ? vec3(a.x + b.x, a.y + b.y, a.z + b.z) : null;
 }
 
-export function subVec3(a: Vec3, b: Vec3): Vec3 | null {
+export function subVec3(a: Vec3 | null, b: Vec3 | null): Vec3 | null {
   return finiteVec3(a) && finiteVec3(b) ? vec3(a.x - b.x, a.y - b.y, a.z - b.z) : null;
 }
 
-export function scaleVec3(v: Vec3, scalar: number): Vec3 | null {
+export function scaleVec3(v: Vec3 | null, scalar: number): Vec3 | null {
   return finiteVec3(v) && finite(scalar) ? vec3(v.x * scalar, v.y * scalar, v.z * scalar) : null;
 }
 
-export function dotVec3(a: Vec3, b: Vec3): number | null {
+export function dotVec3(a: Vec3 | null, b: Vec3 | null): number | null {
   if (!finiteVec3(a) || !finiteVec3(b)) return null;
   const result = a.x * b.x + a.y * b.y + a.z * b.z;
   return finite(result) ? result : null;
 }
 
-export function crossVec3(a: Vec3, b: Vec3): Vec3 | null {
+export function crossVec3(a: Vec3 | null, b: Vec3 | null): Vec3 | null {
   if (!finiteVec3(a) || !finiteVec3(b)) return null;
   return vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
 }
@@ -91,13 +92,13 @@ export function lengthVec3(v: Vec3): number | null {
   return finite(result) ? result : null;
 }
 
-export function normalizeVec3(v: Vec3, epsilon = MUNGIL_EPSILON): Vec3 | null {
+export function normalizeVec3(v: Vec3 | null, epsilon = MUNGIL_EPSILON): Vec3 | null {
   if (!finiteVec3(v) || !finite(epsilon) || epsilon <= 0) return null;
   const length = Math.hypot(v.x, v.y, v.z);
   return finite(length) && length > epsilon ? vec3(v.x / length, v.y / length, v.z / length) : null;
 }
 
-export function distanceVec3(a: Vec3, b: Vec3): number | null {
+export function distanceVec3(a: Vec3 | null, b: Vec3 | null): number | null {
   if (!finiteVec3(a) || !finiteVec3(b)) return null;
   const result = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   return finite(result) ? result : null;
@@ -176,7 +177,7 @@ export function multiplyMat4(a: ArrayLike<number>, b: ArrayLike<number>): Mat4 |
 }
 
 /** Applies a homogeneous transform to a point (w=1), including perspective divide. */
-export function transformPointMat4(matrix: ArrayLike<number>, point: Vec3, epsilon = MUNGIL_EPSILON): Vec3 | null {
+export function transformPointMat4(matrix: ArrayLike<number>, point: Vec3 | null, epsilon = MUNGIL_EPSILON): Vec3 | null {
   if (!validMat4(matrix) || !finiteVec3(point) || !finite(epsilon) || epsilon <= 0) return null;
   const x = matrix[0]! * point.x + matrix[4]! * point.y + matrix[8]! * point.z + matrix[12]!;
   const y = matrix[1]! * point.x + matrix[5]! * point.y + matrix[9]! * point.z + matrix[13]!;
