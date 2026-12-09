@@ -44,7 +44,7 @@ function asDenseDataArray(value: unknown, maxItems: number): unknown[] | null {
   try {
     if (Object.getPrototypeOf(value) !== Array.prototype) return null;
     const descriptors = Object.getOwnPropertyDescriptors(value);
-    const lengthDescriptor = descriptors.length;
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
     if (!lengthDescriptor || !Object.prototype.hasOwnProperty.call(lengthDescriptor, 'value')) return null;
     const length = lengthDescriptor.value;
     if (!Number.isInteger(length) || length < 0 || length > maxItems) return null;
