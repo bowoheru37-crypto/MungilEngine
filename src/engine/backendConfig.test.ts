@@ -69,3 +69,21 @@ test('server.ts transitive dependency graph uses .ts specifiers compatible with 
   assert.deepEqual(unsupportedSyntax, []);
 });
 
+
+test('backendFetchOnce sends one non-retried request to the configured primary backend', async () => {
+  const { backendFetchOnce } = await import('./backendConfig');
+  const calls: string[] = [];
+  const result = await backendFetchOnce('/api/ai/video', {
+    method: 'POST',
+    body: JSON.stringify({ prompt: 'one paid generation' }),
+  }, {
+    baseUrl: 'https://primary.example.test',
+    timeoutMs: 2_000,
+    fetchImpl: async (input) => {
+      calls.push(String(input));
+      return new Response(JSON.stringify({ accepted: true }), { status: 503 });
+    },
+  });
+  assert.equal(result.status, 503);
+  assert.deepEqual(calls, ['https://primary.example.test/api/ai/video']);
+});

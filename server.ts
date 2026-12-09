@@ -6,6 +6,20 @@ import { UpstashQuotaStore } from './src/engine/upstashQuotaStore.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import {
+  normalizeMungilVideoRequest,
+  toGeminiOmniVideoInput,
+  MUNGIL_VIDEO_MODEL_ID,
+} from './src/engine/mungilVideo.ts';
+import {
+  isValidMungilVideoFileId,
+  signMungilVideoFileId,
+  verifyMungilVideoFileSignature,
+  signMungilVideoJobId,
+  verifyMungilVideoJobSignature,
+} from './src/engine/mungilVideoProxy.ts';
 import { GoogleGenAI } from '@google/genai';
 import { callMetaMuse } from './src/engine/metaProvider.ts';
 import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.ts';
@@ -215,6 +229,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const imageRateStore = createRateLimitStore('images', 120);
   const geminiImageRateStore = createRateLimitStore('gemini-images', 30);
   const videoRateStore = createRateLimitStore('ai-video', 12);
+  const videoDownloadRateStore = createRateLimitStore('ai-video-download', 240);
+  const videoJobPollRateStore = createRateLimitStore('ai-video-job-poll', 240);
+  const videoJobCancelRateStore = createRateLimitStore('ai-video-job-cancel', 60);
   const mcpRateStore = createRateLimitStore('mcp', 120);
   const staticAssetRateStore = createRateLimitStore('static-assets', 1_200);
   const staticAssetRateLimit = rateLimit({
@@ -394,7 +411,10 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
   app.use('/api/meta/mcp', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: metaMcpRateStore, message: { error: 'Meta MCP rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/images/gemini', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: geminiImageRateStore, message: { error: 'Gemini image rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
-  app.use('/api/ai/video', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoRateStore, message: { error: 'Video generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/ai/video', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoRateStore, message: { error: 'Video generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
+  app.get('/api/ai/video/files/:fileId/download', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoDownloadRateStore, message: { error: 'Video download rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
+  app.get('/api/ai/video/jobs/:jobId', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobPollRateStore, message: { error: 'Video job polling rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
+  app.post('/api/ai/video/jobs/:jobId/cancel', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobCancelRateStore, message: { error: 'Video job cancellation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2));
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
@@ -1756,160 +1776,237 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
   });
 
-  app.post('/api/ai/video', async (req: Request, res: Response) => {
-    if (!isPlainJsonObject(req.body)) {
-      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+  app.get('/api/ai/video/files/:fileId/download', async (req: Request, res: Response) => {
+    const fileId = req.params.fileId;
+    const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
+    const expiresAt = typeof req.query.exp === 'string' && /^\d{9,12}$/.test(req.query.exp)
+      ? Number(req.query.exp) : 0;
+    const secret = process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
+      process.env.MUNGIL_API_TOKEN?.trim() ||
+      process.env.GEMINI_API_KEY?.trim() ||
+      '';
+    if (!isValidMungilVideoFileId(fileId) || !verifyMungilVideoFileSignature(fileId, signature, secret, expiresAt)) {
+      res.status(404).json({ error: 'Video asset not found.' });
       return;
     }
-    const body = req.body;
-    const rawPrompt = boundedString(body.prompt ?? body.sourceText, '', 12_000);
-    if (!rawPrompt.trim()) {
-      res.status(400).json({ error: 'Provide a prompt, script, blog post, or product description for video generation.', code: 'VIDEO_PROMPT_REQUIRED' });
-      return;
-    }
-
-    const allowedKinds = ['prompt', 'blog_post', 'script', 'product_desc', 'game_trailer'] as const;
-    const contentKind = allowedKinds.includes(body.contentKind as (typeof allowedKinds)[number])
-      ? (body.contentKind as (typeof allowedKinds)[number])
-      : 'prompt';
-    const aspectRatio = body.aspectRatio === '9:16' ? '9:16' : '16:9';
-    const resolution = body.resolution === '360p' ? '360p' : '720p';
-    const durationNum = Math.max(3, Math.min(12, Math.round(clampFiniteNumber(body.durationSec, 3, 12, 5))));
-    const duration = `${durationNum}s`;
-
-    const sourceImageBase64 = typeof body.sourceImageBase64 === 'string' ? body.sourceImageBase64.trim() : '';
-    const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
-      ? body.sourceMimeType
-      : 'image/png';
-    if (sourceImageBase64 && (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64))) {
-      res.status(400).json({ error: 'Source frame must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(503).json({ error: 'Gemini video media access is not configured.' });
       return;
     }
 
+    const range = req.get('range');
+    if (range && (range.length > 128 || !/^bytes=\d*-\d*(?:,\d*-\d*)*$/.test(range))) {
+      res.status(416).end();
+      return;
+    }
+
+    const controller = new AbortController();
+    const abortOnDisconnect = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.once('close', abortOnDisconnect);
+    try {
+      const upstream = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/files/' + encodeURIComponent(fileId) + ':download?alt=media',
+        {
+          method: 'GET',
+          headers: {
+            'x-goog-api-key': apiKey,
+            ...(range ? { Range: range } : {}),
+          },
+          redirect: 'follow',
+          signal: controller.signal,
+        },
+      );
+      if (!upstream.ok) {
+        res.status(upstream.status === 404 || upstream.status === 410 ? 404 : 502).json({
+          error: 'The provider video is not available for download.',
+        });
+        return;
+      }
+      if (!upstream.body) {
+        res.status(502).json({ error: 'The provider returned an empty video stream.' });
+        return;
+      }
+
+      res.status(upstream.status);
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'video/mp4');
+      res.setHeader('Content-Disposition', 'inline; filename="mungil-video.mp4"');
+      res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      const contentLength = upstream.headers.get('content-length');
+      const contentRange = upstream.headers.get('content-range');
+      if (contentLength) res.setHeader('Content-Length', contentLength);
+      if (contentRange) res.setHeader('Content-Range', contentRange);
+      await pipeline(Readable.from(upstream.body as unknown as AsyncIterable<Uint8Array>), res);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (!res.headersSent) res.status(502).json({ error: 'Unable to stream the provider video.' });
+      else res.destroy(error instanceof Error ? error : undefined);
+    } finally {
+      res.removeListener('close', abortOnDisconnect);
+    }
+  });
+
+  const videoProxySecret = () =>
+    process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
+    process.env.MUNGIL_API_TOKEN?.trim() ||
+    process.env.GEMINI_API_KEY?.trim() ||
+    '';
+
+  app.get('/api/ai/video/jobs/:jobId', async (req: Request, res: Response) => {
+    const interactionId = req.params.jobId;
+    const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
+    const rawExpiry = typeof req.query.exp === 'string' ? req.query.exp : '';
+    const expiresAt = rawExpiry.length >= 9 && rawExpiry.length <= 12 && /^\d+$/.test(rawExpiry) ? Number(rawExpiry) : 0;
+    if (!isValidMungilVideoFileId(interactionId) || !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(), expiresAt)) {
+      res.status(404).json({ error: 'Video job not found.', code: 'VIDEO_JOB_NOT_FOUND' });
+      return;
+    }
     const ai = getGeminiClient('v1beta');
     if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is not configured on the server. Configure GEMINI_API_KEY to render video clips.',
-        code: 'GEMINI_API_KEY_NOT_CONFIGURED',
-      });
+      res.status(503).json({ error: 'Gemini API key is not configured.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' });
       return;
     }
-
-    const budget = await consumeServerUpstreamBudget(true);
-    if (!budget.allowed) {
-      res.setHeader('Retry-After', String(budget.retryAfterSec));
-      res.status(429).json({
-        error: 'Hourly server AI budget exceeded. Please retry later.',
-        code: 'VIDEO_UPSTREAM_BUDGET_EXCEEDED',
-      });
-      return;
-    }
-
-    const release = aiConcurrencyGuard.tryAcquire();
-    if (!release) {
-      res.setHeader('Retry-After', '5');
-      res.status(503).json({ error: 'Video generation queue is busy. Retry shortly.', code: 'VIDEO_QUEUE_BUSY' });
-      return;
-    }
-
     try {
-      const kindPrefix =
-        contentKind === 'blog_post'
-          ? 'Adapt this blog post into a cohesive, visually dynamic short cinematic story video with smooth camera pans and clear lighting:'
-          : contentKind === 'script'
-            ? 'Direct and animate this screenplay/script beat into a continuous cinematic scene:'
-            : contentKind === 'product_desc'
-              ? 'Create a crisp, high-craft studio showcase video highlighting the features described below:'
-              : contentKind === 'game_trailer'
-                ? 'Render a crisp, high-readability gameplay showcase / teaser clip matching this brief:'
-                : 'Generate a cohesive short video clip matching this prompt:';
-
-      const compiledPrompt = `${kindPrefix}\n${rawPrompt}`;
-      const inputPayload = sourceImageBase64
-        ? [
-            { type: 'image' as const, mime_type: sourceMimeType, data: sourceImageBase64 },
-            { type: 'text' as const, text: compiledPrompt },
-          ]
-        : compiledPrompt;
-
-      const interaction = await ai.interactions.create(
-        {
-          model: 'gemini-omni-1.2-flash',
-          input: inputPayload,
-          background: false,
-          store: false,
-          stream: false,
-          response_format: {
-            type: 'video',
-            aspect_ratio: aspectRatio,
-            duration,
-            resolution,
-          },
-        },
-        { timeout: 240_000 }
-      );
+      const interaction = await ai.interactions.get(interactionId);
+      const status = String(interaction.status ?? 'unknown').toLowerCase();
+      const metadata = { id: interactionId, model: MUNGIL_VIDEO_MODEL_ID, provider: 'gemini-interactions', status };
+      if (status === 'idle' || status === 'queued' || status === 'in_progress' || status === 'requires_action' || status === 'requires_continuation') {
+        res.status(202).json(metadata);
+        return;
+      }
+      if (status === 'failed' || status === 'cancelled' || status === 'incomplete' || status === 'budget_exceeded') {
+        const errors = (interaction as unknown as { errors?: Array<{ message?: string; code?: string }> }).errors;
+        const message = Array.isArray(errors) && errors.length
+          ? sanitizeSafeErrorMessage(errors[0]?.message || errors[0]?.code || 'Gemini video generation did not complete.', 'Gemini video generation did not complete.', 200)
+          : 'Gemini video generation did not complete.';
+        res.status(status === 'cancelled' ? 410 : status === 'budget_exceeded' ? 429 : 502).json({ ...metadata, error: message, code: 'GEMINI_VIDEO_' + status.toUpperCase() });
+        return;
+      }
 
       let videoData = interaction.output_video?.data;
       let videoUri = interaction.output_video?.uri;
       let videoMime = interaction.output_video?.mime_type || 'video/mp4';
-
       if (!videoData && !videoUri && Array.isArray(interaction.steps)) {
-        for (let idx = interaction.steps.length - 1; idx >= 0; idx -= 1) {
-          const step = interaction.steps[idx] as { type?: string; content?: Array<{ type?: string; data?: string; uri?: string; mime_type?: string }> };
-          if (step.type === 'model_output' && Array.isArray(step.content)) {
-            const block = step.content.find((c) => c.type === 'video' && Boolean(c.data || c.uri));
-            if (block) {
-              videoData = block.data;
-              videoUri = block.uri;
-              videoMime = block.mime_type || 'video/mp4';
-              break;
-            }
-          }
+        for (let index = interaction.steps.length - 1; index >= 0; index -= 1) {
+          const step = interaction.steps[index] as { type?: string; content?: Array<{ type?: string; data?: string; uri?: string; mime_type?: string }> };
+          if (step.type !== 'model_output' || !Array.isArray(step.content)) continue;
+          const block = step.content.find((item) => item.type === 'video' && Boolean(item.data || item.uri));
+          if (block) { videoData = block.data; videoUri = block.uri; videoMime = block.mime_type || 'video/mp4'; break; }
         }
       }
 
-      if (!videoData && !videoUri) {
-        res.status(502).json({
-          error: 'Gemini returned no video stream or output URI.',
-          code: 'GEMINI_EMPTY_VIDEO_OUTPUT',
-        });
+      let signedVideoUri: string | null = null;
+      let byteLength = videoData ? Buffer.byteLength(videoData, 'base64') : 0;
+      if (videoUri) {
+        const fileId = videoUri.split('/files/')[1]?.split(/[/:?#]/, 1)[0] ?? '';
+        if (isValidMungilVideoFileId(fileId)) {
+          const reference = signMungilVideoFileId(fileId, videoProxySecret());
+          if (!reference) { res.status(503).json({ ...metadata, error: 'Video media signing is not configured.', code: 'VIDEO_PROXY_SECRET_NOT_CONFIGURED' }); return; }
+          const info = await ai.files.get({ name: 'files/' + fileId });
+          const fileInfo = info as unknown as { state?: string; sizeBytes?: string | number; size_bytes?: string | number };
+          const fileState = String(fileInfo.state ?? '').toUpperCase();
+          if (fileState === 'FAILED') { res.status(502).json({ ...metadata, error: 'Gemini video file processing failed.', code: 'GEMINI_VIDEO_FILE_FAILED' }); return; }
+          if (fileState !== 'ACTIVE') { res.status(202).json({ ...metadata, status: 'processing_media' }); return; }
+          const sizeValue = fileInfo.sizeBytes ?? fileInfo.size_bytes;
+          byteLength = typeof sizeValue === 'number' ? Math.max(0, Math.floor(sizeValue))
+            : typeof sizeValue === 'string' && /^\d+$/.test(sizeValue) ? Number(sizeValue) : 0;
+          signedVideoUri = '/api/ai/video/files/' + encodeURIComponent(fileId) + '/download?exp=' + String(reference.expiresAt) + '&sig=' + encodeURIComponent(reference.signature);
+        }
+      }
+      if (!signedVideoUri && !videoData) {
+        res.status(502).json({ ...metadata, error: 'Gemini returned no usable video media reference.', code: 'GEMINI_EMPTY_VIDEO_OUTPUT' });
         return;
       }
-
-      const dataUrl = videoData ? `data:${videoMime};base64,${videoData}` : null;
-      const byteLength = videoData ? Buffer.byteLength(videoData, 'base64') : 0;
-
-      res.status(201).json({
-        id: `gem_vid_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`,
-        model: 'gemini-omni-1.2-flash',
-        provider: 'gemini-interactions',
-        contentKind,
-        aspectRatio,
-        duration,
-        resolution,
+      if (!signedVideoUri && typeof videoData === 'string' && videoData.length > 48 * 1024 * 1024) {
+        res.status(502).json({ ...metadata, error: 'Gemini returned inline video data above the bounded browser fallback limit; URI delivery is required for this output size.', code: 'GEMINI_VIDEO_INLINE_TOO_LARGE' });
+        return;
+      }
+      res.status(200).json({
+        ...metadata,
+        status: 'completed',
         mimeType: videoMime,
-        dataUrl,
-        videoUri: videoUri ?? null,
+        dataUrl: !signedVideoUri && videoData ? 'data:' + videoMime + ';base64,' + videoData : null,
+        videoUri: signedVideoUri,
         byteLength,
         notes: interaction.output_text ?? '',
       });
     } catch (error) {
-      const rawMsg = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-      const cleaned = sanitizeSafeErrorMessage(
-        rawMsg.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'),
-        'Video generation failed. Check that GEMINI_API_KEY supports Gemini Omni video generation.',
-        240,
-      );
-      const isQuotaOrPaidTier = /PERMISSION_DENIED|RESOURCE_EXHAUSTED|billing|paid|quota|403|429/i.test(cleaned);
-      res.status(isQuotaOrPaidTier ? 403 : 502).json({
-        error: isQuotaOrPaidTier
-          ? 'Gemini video generation requires a billing-enabled GEMINI_API_KEY in Settings > Secrets.'
-          : cleaned,
-        code: 'GEMINI_VIDEO_FAILED',
-      });
-    } finally {
-      release();
+      const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      const cleaned = sanitizeSafeErrorMessage(rawMessage.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'), 'Unable to retrieve Gemini video job status.', 220);
+      res.status(/404|NOT_FOUND/i.test(cleaned) ? 404 : 502).json({ error: cleaned, code: 'GEMINI_VIDEO_JOB_LOOKUP_FAILED' });
     }
+  });
+
+  app.post('/api/ai/video/jobs/:jobId/cancel', async (req: Request, res: Response) => {
+    const interactionId = req.params.jobId;
+    const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
+    const rawExpiry = typeof req.query.exp === 'string' ? req.query.exp : '';
+    const expiresAt = rawExpiry.length >= 9 && rawExpiry.length <= 12 && /^\d+$/.test(rawExpiry) ? Number(rawExpiry) : 0;
+    if (!isValidMungilVideoFileId(interactionId) || !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(), expiresAt)) {
+      res.status(404).json({ error: 'Video job not found.', code: 'VIDEO_JOB_NOT_FOUND' });
+      return;
+    }
+    const ai = getGeminiClient('v1beta');
+    if (!ai) { res.status(503).json({ error: 'Gemini API key is not configured.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' }); return; }
+    try {
+      const interaction = await ai.interactions.cancel(interactionId);
+      res.json({ id: interactionId, status: String(interaction.status ?? 'cancelled').toLowerCase() });
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      res.status(502).json({ error: sanitizeSafeErrorMessage(rawMessage, 'Gemini could not cancel this video job.', 180), code: 'GEMINI_VIDEO_CANCEL_FAILED' });
+    }
+  });
+
+  app.post('/api/ai/video', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) { res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' }); return; }
+    const body = req.body;
+    const validation = normalizeMungilVideoRequest({ ...body, prompt: body.prompt ?? body.sourceText });
+    if (!validation.ok) { res.status(400).json({ error: validation.error, code: validation.code }); return; }
+    const request = validation.value;
+    const duration = request.durationSec + 's';
+    if (request.sourceImageBase64 && request.sourceMimeType) {
+      const prefix = Buffer.from(request.sourceImageBase64.slice(0, 40), 'base64');
+      const isPng = request.sourceMimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const isJpeg = request.sourceMimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
+      const isWebp = request.sourceMimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+      if (!isPng && !isJpeg && !isWebp) {
+        res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+        return;
+      }
+    }
+    const ai = getGeminiClient('v1beta');
+    if (!ai) { res.status(503).json({ error: 'Gemini API key is not configured on the server.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' }); return; }
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) { res.setHeader('Retry-After', String(budget.retryAfterSec)); res.status(429).json({ error: 'Hourly server AI budget exceeded. Please retry later.', code: 'VIDEO_UPSTREAM_BUDGET_EXCEEDED' }); return; }
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) { res.setHeader('Retry-After', '5'); res.status(503).json({ error: 'Video generation queue is busy. Retry shortly.', code: 'VIDEO_QUEUE_BUSY' }); return; }
+    try {
+      const interaction = await ai.interactions.create({
+        model: MUNGIL_VIDEO_MODEL_ID,
+        input: toGeminiOmniVideoInput(request),
+        background: true,
+        store: true,
+        stream: false,
+        response_format: { type: 'video', delivery: 'uri', aspect_ratio: request.aspectRatio, duration, resolution: request.resolution },
+      }, { timeout: 25_000 });
+      if (typeof interaction.id !== 'string' || !interaction.id) { res.status(502).json({ error: 'Gemini did not return a trackable video job ID.', code: 'GEMINI_VIDEO_JOB_ID_MISSING' }); return; }
+      const reference = signMungilVideoJobId(interaction.id, videoProxySecret());
+      if (!reference) { res.status(503).json({ error: 'Video job signing is not configured.', code: 'VIDEO_JOB_SECRET_NOT_CONFIGURED' }); return; }
+      const jobUri = '/api/ai/video/jobs/' + encodeURIComponent(interaction.id) + '?exp=' + String(reference.expiresAt) + '&sig=' + encodeURIComponent(reference.signature);
+      res.status(202).json({
+        id: interaction.id, model: MUNGIL_VIDEO_MODEL_ID, provider: 'gemini-interactions',
+        status: String(interaction.status ?? 'in_progress').toLowerCase(), jobUri,
+        contentKind: request.contentKind, aspectRatio: request.aspectRatio, duration, resolution: request.resolution,
+      });
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      const cleaned = sanitizeSafeErrorMessage(rawMessage.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'), 'Video job could not be submitted. Check Gemini Omni access and project quota.', 240);
+      const isQuotaOrPaidTier = /PERMISSION_DENIED|RESOURCE_EXHAUSTED|billing|paid|quota|403|429/i.test(cleaned);
+      res.status(isQuotaOrPaidTier ? 403 : 502).json({ error: isQuotaOrPaidTier ? 'Gemini video generation requires a billing-enabled GEMINI_API_KEY in Settings > Secrets.' : cleaned, code: 'GEMINI_VIDEO_SUBMIT_FAILED' });
+    } finally { release(); }
   });
 
   const mcpSessions = new McpSessionStore();

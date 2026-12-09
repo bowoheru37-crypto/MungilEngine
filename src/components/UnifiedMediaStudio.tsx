@@ -18,7 +18,8 @@ import {
   Wand2,
 } from 'lucide-react';
 import { ART_STYLES } from '../engine/artStyles';
-import { backendFetch } from '../engine/backendConfig';
+import { backendFetch, backendFetchOnce, backendUrl } from '../engine/backendConfig';
+import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import {
   decodeImageBytesToRgba,
   encodeRgbaToPngBytes,
@@ -80,7 +81,7 @@ interface GeneratedVideoState {
   byteLength: number;
   aspectRatio: '16:9' | '9:16';
   duration: string;
-  resolution: '360p' | '720p';
+  resolution: MungilVideoResolution;
   contentKind: VideoContentKind;
   notes: string;
   savedToRegistry: boolean;
@@ -300,12 +301,21 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [videoKind, setVideoKind] = useState<VideoContentKind>('prompt');
   const [videoText, setVideoText] = useState(VIDEO_KINDS[0]!.sample);
   const [videoAspect, setVideoAspect] = useState<'16:9' | '9:16'>('16:9');
-  const [videoDuration, setVideoDuration] = useState<5 | 8 | 12>(5);
-  const [videoResolution, setVideoResolution] = useState<'720p' | '360p'>('720p');
+  const [videoDuration, setVideoDuration] = useState<3 | 5 | 8 | 12 | 15>(5);
+  const [videoResolution, setVideoResolution] = useState<MungilVideoResolution>('360p');
+  const videoSdk = useMemo(() => createMungilVideoSdk({
+    fetcher: (input, init) => typeof input === 'string'
+      ? backendFetchOnce(input, init, { timeoutMs: 25_000 })
+      : fetch(input, init),
+    downloader: (route, init) => fetch(backendUrl(route), init),
+  }), []);
   const [attachImageFrame, setAttachImageFrame] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);
+  const videoAbortRef = useRef<AbortController | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [generatedVideo, setGeneratedVideo] = useState<GeneratedVideoState | null>(null);
+
+  useEffect(() => () => { videoAbortRef.current?.abort(); }, []);
 
   // --- Game Concept Studio State ---
   const [conceptPrompt, setConceptPrompt] = useState('Lantern Guardian defending misty bamboo sanctum');
@@ -676,74 +686,100 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       setVideoError('Enter a prompt, blog post, script, or product description.');
       return;
     }
+    const controller = new AbortController();
+    videoAbortRef.current = controller;
     setVideoBusy(true);
     setVideoError(null);
     try {
       const frameBytes = attachImageFrame
         ? encodeRgbaToPngBytes(activeRaster.width, activeRaster.height, activeRaster.rgba)
         : null;
-      const resp = await backendFetch('/api/ai/video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: text,
-          contentKind: videoKind,
-          aspectRatio: videoAspect,
-          durationSec: videoDuration,
-          resolution: videoResolution,
-          ...(frameBytes ? { sourceImageBase64: uint8ToBase64(frameBytes), sourceMimeType: 'image/png' } : {}),
-        }),
-      });
-      const payload = (await resp.json()) as {
-        id?: string;
-        mimeType?: string;
-        dataUrl?: string | null;
-        videoUri?: string | null;
-        byteLength?: number;
-        aspectRatio?: '16:9' | '9:16';
-        duration?: string;
-        resolution?: '360p' | '720p';
-        contentKind?: VideoContentKind;
-        notes?: string;
-        error?: string;
+      const request: MungilVideoRequest = {
+        prompt: text,
+        contentKind: videoKind,
+        aspectRatio: videoAspect,
+        durationSec: videoDuration,
+        resolution: videoResolution,
+        ...(frameBytes ? { sourceImageBase64: uint8ToBase64(frameBytes), sourceMimeType: 'image/png' as const } : {}),
       };
-      if (!resp.ok) {
-        throw new Error(payload.error || `Video generation failed (${resp.status}).`);
-      }
+      const generated = await videoSdk.generate(request, controller.signal);
 
       let saved = false;
-      if (payload.dataUrl && isAssetRegistryAvailable()) {
-        const b64 = payload.dataUrl.includes(',') ? payload.dataUrl.split(',')[1]! : payload.dataUrl;
-        const vidBytes = base64ToUint8(b64);
-        const path = `studio/videos/${payload.id || Date.now().toString(36)}.mp4`;
-        await saveRegisteredAssets([
-          {
-            path,
-            category: 'Video',
-            mime: payload.mimeType || 'video/mp4',
-            size: vidBytes.byteLength,
-            bytes: vidBytes,
-          },
-        ]).then((r) => { saved = r.saved > 0; }).catch(() => undefined);
+      // Keep large 720p/1080p/4K media out of low-memory browser AssetRegistry.
+      // Preview and download remain streamed through the signed provider file URL.
+      if (
+        isAssetRegistryAvailable() &&
+        generated.byteLength > 0 &&
+        generated.byteLength <= 24 * 1024 * 1024
+      ) {
+        try {
+          const blob = generated.dataUrl
+            ? await fetch(generated.dataUrl).then((response) => {
+                if (!response.ok) throw new Error('Unable to read generated video data.');
+                return response.blob();
+              })
+            : await videoSdk.download(generated.videoUri);
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          if (bytes.byteLength <= 24 * 1024 * 1024) {
+            const path = `studio/videos/${generated.id}.mp4`;
+            const result = await saveRegisteredAssets([{
+              path,
+              category: 'Video',
+              mime: generated.mimeType || 'video/mp4',
+              size: bytes.byteLength,
+              bytes,
+            }]);
+            saved = result.saved > 0;
+          }
+        } catch {
+          // Media generation succeeds independently from optional local caching.
+          saved = false;
+        }
       }
 
       setGeneratedVideo({
-        id: payload.id || `vid_${Date.now().toString(36)}`,
-        mimeType: payload.mimeType || 'video/mp4',
-        dataUrl: payload.dataUrl ?? null,
-        videoUri: payload.videoUri ?? null,
-        byteLength: payload.byteLength ?? 0,
-        aspectRatio: payload.aspectRatio ?? videoAspect,
-        duration: payload.duration ?? `${videoDuration}s`,
-        resolution: payload.resolution ?? videoResolution,
-        contentKind: payload.contentKind ?? videoKind,
-        notes: payload.notes ?? '',
+        id: generated.id,
+        mimeType: generated.mimeType || 'video/mp4',
+        dataUrl: generated.dataUrl ?? null,
+        videoUri: generated.videoUri || null,
+        byteLength: generated.byteLength,
+        aspectRatio: generated.aspectRatio,
+        duration: generated.duration,
+        resolution: generated.resolution,
+        contentKind: generated.contentKind,
+        notes: generated.notes ?? '',
         savedToRegistry: saved,
       });
     } catch (err) {
-      setVideoError(err instanceof Error ? err.message : 'Video generation failed.');
+      setVideoError(controller.signal.aborted
+        ? 'Cancellation was requested from Gemini. A job that has already completed cannot be cancelled.'
+        : err instanceof Error ? err.message : 'Video generation failed.');
     } finally {
+      if (videoAbortRef.current === controller) videoAbortRef.current = null;
       setVideoBusy(false);
+    }
+  };
+
+  const cancelVideoGeneration = () => {
+    videoAbortRef.current?.abort();
+  };
+
+  const handleDownloadVideo = async () => {
+    if (!generatedVideo) return;
+    try {
+      const blob = generatedVideo.dataUrl
+        ? await fetch(generatedVideo.dataUrl).then((response) => {
+            if (!response.ok) throw new Error('Unable to read generated video data.');
+            return response.blob();
+          })
+        : generatedVideo.videoUri
+          ? await videoSdk.download(generatedVideo.videoUri)
+          : null;
+      if (!blob) throw new Error('No downloadable video media is available.');
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      triggerBlobDownload(`${generatedVideo.id}.mp4`, bytes, generatedVideo.mimeType || 'video/mp4');
+    } catch (err) {
+      setVideoError(err instanceof Error ? err.message : 'Video download failed.');
     }
   };
 
@@ -760,7 +796,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     onApplyBlueprint(bp);
   };
 
-  const videoSrc = generatedVideo?.dataUrl || generatedVideo?.videoUri || '';
+  const videoSrc = generatedVideo?.dataUrl || (generatedVideo?.videoUri ? backendUrl(generatedVideo.videoUri) : '');
 
   return (
     <section className="h-full min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
@@ -1202,22 +1238,26 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <select
                     aria-label="Video duration"
                     value={videoDuration}
-                    onChange={(e) => setVideoDuration(Number(e.target.value) as 5 | 8 | 12)}
+                    onChange={(e) => setVideoDuration(Number(e.target.value) as 3 | 5 | 8 | 12 | 15)}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
+                    <option value={3}>3 sec</option>
                     <option value={5}>5 sec</option>
                     <option value={8}>8 sec</option>
                     <option value={12}>12 sec</option>
+                    <option value={15}>15 sec</option>
                   </select>
 
                   <select
                     aria-label="Video resolution"
                     value={videoResolution}
-                    onChange={(e) => setVideoResolution(e.target.value === '360p' ? '360p' : '720p')}
+                    onChange={(e) => setVideoResolution(e.target.value as MungilVideoResolution)}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
+                    <option value="360p">360p · Low bandwidth</option>
                     <option value="720p">720p HD</option>
-                    <option value="360p">360p Fast</option>
+                    <option value="1080p">1080p Full HD</option>
+                    <option value="4k">4K · High-end</option>
                   </select>
 
                   <label className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer">
@@ -1231,15 +1271,24 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   </label>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={videoBusy}
-                  onClick={() => void handleGenerateVideo()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                >
-                  {videoBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
-                  <span>{videoBusy ? 'Rendering Clip…' : 'Generate Video'}</span>
-                </button>
+                {videoBusy ? (
+                  <button
+                    type="button"
+                    onClick={cancelVideoGeneration}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 text-xs font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-200 whitespace-nowrap cursor-pointer"
+                  >
+                    <span>Cancel generation</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateVideo()}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap cursor-pointer"
+                  >
+                    <Film className="h-4 w-4" />
+                    <span>Generate Video</span>
+                  </button>
+                )}
               </div>
 
               {videoError && (
@@ -1266,13 +1315,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                       {generatedVideo?.aspectRatio} · {generatedVideo?.duration} · {generatedVideo?.resolution}
                       {generatedVideo?.savedToRegistry ? ' · Saved' : ''}
                     </span>
-                    {generatedVideo?.dataUrl && (
+                    {(generatedVideo?.dataUrl || generatedVideo?.videoUri) && (
                       <button
                         type="button"
-                        onClick={() => {
-                          const b64 = generatedVideo.dataUrl!.split(',')[1]!;
-                          triggerBlobDownload(`${generatedVideo.id}.mp4`, new Uint8Array(base64ToUint8(b64)), generatedVideo.mimeType);
-                        }}
+                        onClick={() => void handleDownloadVideo()}
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
                       >
                         <Download className="h-3.5 w-3.5" />

@@ -228,6 +228,23 @@ export async function fetchWithBackendFailover(
   throw lastError instanceof Error ? lastError : new Error('All configured backend targets failed.');
 }
 
+/**
+ * Execute a non-idempotent or long-running request exactly once against the
+ * configured primary backend. It deliberately does not retry/fail over POST
+ * requests because a timeout cannot prove the upstream did not accept the job.
+ */
+export function backendFetchOnce(
+  route: string,
+  init?: RequestInit,
+  options: { timeoutMs?: number; fetchImpl?: typeof fetch; baseUrl?: string } = {},
+): Promise<Response> {
+  const fetchFn = options.fetchImpl ?? fetch;
+  const timeoutMs = Math.max(250, Math.min(60_000, Math.floor(options.timeoutMs ?? 25_000)));
+  const url = resolveBackendUrl(route, options.baseUrl ?? configuredBaseUrl, 'VITE_BACKEND_URL');
+  const timed = mergeSignalWithTimeout(init?.signal, timeoutMs);
+  return fetchFn(url, { ...init, signal: timed.signal }).finally(timed.cleanup);
+}
+
 /** Fetch wrapper used by browser-facing backend integrations with automatic failover when configured. */
 export function backendFetch(route: string, init?: RequestInit): Promise<Response> {
   return fetchWithBackendFailover(route, init);
