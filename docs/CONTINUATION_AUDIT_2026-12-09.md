@@ -1,7 +1,7 @@
-# Continuation audit — 9 December 2026 (post-PR #259)
+# Continuation audit — 9 December 2026 (post-PR #260)
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Main:** `04c959e30667e39d68211d3feee2ca08216c32dd`  
+**Main:** `4c088df067d8c04825c91ef9bfc340861f1dfe29`  
 **Canonical Vercel project:** `mungil-engine` / `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`  
 **Release disposition:** **HOLD**
 
@@ -116,13 +116,10 @@ Open issues at this audit:
 - #183 — Zod dependency advisory through LM Studio SDK.
 
 Open PRs:
-- #260 — Node 24 runtime pin; merged as `4c088df067d8c04825c91ef9bfc340861f1dfe29`; exact-head source checks passed, canonical Vercel deployment pending quota.
-- #257 — canonical Vercel/docs update based on stale main snapshot.
-- #255 — consolidation audit document based on an older snapshot.
-- #252 — README/roadmap refresh based on an older snapshot.
+- #262 — current seven-file documentation and engine-consolidation audit, based on main after #260; exact-head source checks pending.
 - #164 — draft Base44 gateway; official authentication contract, per-user/project ACL and live CRUD acceptance are not proven.
 
-Reconcile or supersede the stale documentation PRs; do not merge an old baseline merely because its files are documentation-only. PR #164 remains non-production until its trust model and authorization tests are accepted.
+PR #260 is merged. PR #261 was closed as superseded after #260 advanced main; its refreshed seven-file content is preserved in #262. Older documentation PRs #252, #255 and #257 are also superseded by the single consolidated audit and should be closed after #262 passes. PR #164 remains non-production until its trust model and authorization tests are accepted.
 
 ## 8. DONE / PARTIAL / IN PROGRESS / BLOCKED / NEEDS VERIFICATION
 
@@ -146,7 +143,7 @@ Reconcile or supersede the stale documentation PRs; do not merge an old baseline
 ### IN PROGRESS
 - [x] PR #260 exact-head Web/Android/CodeQL/Dependency Review/Cloud Run checks passed and the runtime pin merged.
 - [ ] Verify the production build's TypeScript diagnostic and bundle warnings.
-- [ ] Resolve stale documentation PRs using current main as the base.
+- [ ] Merge PR #262 after exact-head Web/Android/security checks pass; close its superseded documentation PRs #252/#255/#257.
 
 ### BLOCKED
 - [ ] Canonical Vercel deployment for merge commit `4c088df067d8c04825c91ef9bfc340861f1dfe29`: pending daily deployment quota; Node 24 runtime must be confirmed from build logs.
