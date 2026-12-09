@@ -58,7 +58,7 @@ test('video SDK keeps provider keys server-side and returns only a bounded same-
         id: 'gem_vid_test',
         model: MUNGIL_VIDEO_MODEL_ID,
         mimeType: 'video/mp4',
-        videoUri: '/api/ai/video/files/file-test/download?sig=' + 'a'.repeat(64),
+        videoUri: '/api/ai/video/files/file-test/download?exp=1796900000&sig=' + 'a'.repeat(64),
         byteLength: 3,
         duration: '10s',
         notes: 'generated',
@@ -73,7 +73,7 @@ test('video SDK keeps provider keys server-side and returns only a bounded same-
   const bytes = await (await sdk.download(result.videoUri)).arrayBuffer();
   assert.equal(bytes.byteLength, 3);
   await assert.rejects(() => sdk.download('https://attacker.example/video.mp4'));
-  await assert.rejects(() => sdk.download('/api/ai/video/files/file-test/download?sig=short'));
+  await assert.rejects(() => sdk.download('/api/ai/video/files/file-test/download?exp=1796900000&sig=short'));
 });
 
 test('video project compiler validates sidecar jobs and orders dependencies stably', () => {
@@ -117,7 +117,7 @@ test('video runtime executes sequentially and observes cancellation and dependen
   const dispatched: string[] = [];
   const asset: MungilVideoGeneratedAsset = {
     id: 'asset', model: MUNGIL_VIDEO_MODEL_ID, mimeType: 'video/mp4',
-    videoUri: '/api/ai/video/files/file-id/download?sig=' + 'b'.repeat(64), byteLength: 1,
+    videoUri: '/api/ai/video/files/file-id/download?exp=1796900000&sig=' + 'b'.repeat(64), byteLength: 1,
     aspectRatio: '16:9', duration: '10s', resolution: '720p', contentKind: 'product_desc',
   };
   const result = await executeMungilVideoJobs(compiled.jobs, {
@@ -129,13 +129,15 @@ test('video runtime executes sequentially and observes cancellation and dependen
   assert.equal(result.completed.length, 2);
 });
 
-test('signed media references reject malformed identifiers and forged signatures', () => {
+test('signed media references are time-limited and reject malformed identifiers and forged signatures', () => {
   const secret = 'a-test-secret-with-sufficient-entropy';
-  const signature = signMungilVideoFileId('file-123', secret);
-  assert.ok(signature);
-  assert.equal(verifyMungilVideoFileSignature('file-123', signature!, secret), true);
-  assert.equal(verifyMungilVideoFileSignature('file-999', signature!, secret), false);
-  assert.equal(verifyMungilVideoFileSignature('file-123', '00'.repeat(32), secret), false);
-  assert.equal(signMungilVideoFileId('https://example.com/file', secret), null);
-  assert.equal(signMungilVideoFileId('file-123', 'short'), null);
+  const nowMs = 1_800_000_000_000;
+  const signed = signMungilVideoFileId('file-123', secret, nowMs);
+  assert.ok(signed);
+  assert.equal(verifyMungilVideoFileSignature('file-123', signed!.signature, secret, signed!.expiresAt, nowMs), true);
+  assert.equal(verifyMungilVideoFileSignature('file-999', signed!.signature, secret, signed!.expiresAt, nowMs), false);
+  assert.equal(verifyMungilVideoFileSignature('file-123', '00'.repeat(32), secret, signed!.expiresAt, nowMs), false);
+  assert.equal(verifyMungilVideoFileSignature('file-123', signed!.signature, secret, signed!.expiresAt, nowMs + 25 * 60 * 60 * 1000), false);
+  assert.equal(signMungilVideoFileId('https://example.com/file', secret, nowMs), null);
+  assert.equal(signMungilVideoFileId('file-123', 'short', nowMs), null);
 });
