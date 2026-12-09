@@ -18,7 +18,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { ART_STYLES } from '../engine/artStyles';
-import { backendFetch, backendUrl } from '../engine/backendConfig';
+import { backendFetchOnce, backendUrl } from '../engine/backendConfig';
 import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import {
   decodeImageBytesToRgba,
@@ -305,7 +305,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [videoResolution, setVideoResolution] = useState<MungilVideoResolution>('360p');
   const videoSdk = useMemo(() => createMungilVideoSdk({
     fetcher: (input, init) => typeof input === 'string'
-      ? backendFetch(input, init)
+      ? backendFetchOnce(input, init, { timeoutMs: 25_000 })
       : fetch(input, init),
     downloader: (route, init) => fetch(backendUrl(route), init),
   }), []);
