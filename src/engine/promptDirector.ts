@@ -387,9 +387,9 @@ export function buildPromptDirectorPackageFallback(
   const prompt = rawPrompt.trim().slice(0, MAX_PROMPT_DIRECTOR_PROMPT_CHARS) || 'Lantern Keeper';
   const dimensionMode: GenerationContext['DimensionMode'] = context?.DimensionMode ?? '2.5D';
   const cameraPerspective: GenerationContext['CameraPerspective'] = context?.CameraPerspective ?? 'side_scrolling';
-  const artStyle: GenerationContext['ArtStyle'] = context?.ArtStyle ?? 'stylized_cel';
-  const skillMovement: GenerationContext['SkillMovement'] = context?.SkillMovement ?? 'agile_dash';
-  const behavioralStyle: GenerationContext['BehavioralStyle'] = context?.BehavioralStyle ?? 'tactical';
+  const artStyle: GenerationContext['ArtStyle'] = context?.ArtStyle ?? ART_STYLES[2];
+  const skillMovement: GenerationContext['SkillMovement'] = context?.SkillMovement ?? SKILL_MOVEMENTS[1];
+  const behavioralStyle: GenerationContext['BehavioralStyle'] = context?.BehavioralStyle ?? BEHAVIORAL_STYLES[3];
   const dressStyle = (context?.DressStyle?.trim() || 'Practical layered tunic with weathered trim').slice(0, 120);
   const hairStyle = (context?.HairStyle?.trim() || 'Wind-swept practical crop').slice(0, 120);
   const colorMood = (context?.ColorMood?.trim() || 'Warm amber and twilight teal').slice(0, 120);
