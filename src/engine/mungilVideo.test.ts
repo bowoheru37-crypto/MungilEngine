@@ -58,7 +58,7 @@ test('video SDK keeps provider keys server-side and returns only a bounded same-
         id: 'gem_vid_test',
         model: MUNGIL_VIDEO_MODEL_ID,
         mimeType: 'video/mp4',
-        videoUri: '/api/ai/video/files/file-test/download?exp=1796900000&sig=' + 'a'.repeat(64),
+        videoUri: '/api/ai/video/files/file-test/download?exp=1796839798&sig=' + 'a'.repeat(64),
         byteLength: 3,
         duration: '10s',
         notes: 'generated',
