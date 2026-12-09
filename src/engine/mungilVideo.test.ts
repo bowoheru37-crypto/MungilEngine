@@ -127,6 +127,24 @@ test('video runtime executes sequentially and observes cancellation and dependen
   assert.equal(result.ok, true);
   assert.deepEqual(dispatched, ['job-1', 'job-2']);
   assert.equal(result.completed.length, 2);
+
+  const alreadyCancelled = new AbortController();
+  alreadyCancelled.abort();
+  let cancelledDispatchCount = 0;
+  const cancelled = await executeMungilVideoJobs(compiled.jobs, {
+    async generate() { cancelledDispatchCount += 1; return asset; },
+    async download() { return new Blob(); },
+  }, { signal: alreadyCancelled.signal });
+  assert.equal(cancelled.ok, false);
+  assert.equal(cancelledDispatchCount, 0);
+  assert.match(cancelled.error ?? '', /cancelled/i);
+
+  const outOfOrder = await executeMungilVideoJobs([compiled.jobs[1]!], {
+    async generate() { throw new Error('must not dispatch an out-of-order job'); },
+    async download() { return new Blob(); },
+  });
+  assert.equal(outOfOrder.ok, false);
+  assert.match(outOfOrder.error ?? '', /dependency order/i);
 });
 
 test('signed media references are time-limited and reject malformed identifiers and forged signatures', () => {
