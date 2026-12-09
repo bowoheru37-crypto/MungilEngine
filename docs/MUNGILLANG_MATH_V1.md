@@ -25,7 +25,7 @@ Tests: `src/engine/mungilStdMath.test.ts`
 
 ## Quaternion conventions
 
-- Quaternion component order is `(x,y,z,w)).
+- Quaternion component order is `(x,y,z,w)`.
 - Rotations are right-handed active rotations.
 - `quatFromAxisAngle` normalizes the axis and rejects a degenerate axis.
 - `rotateVec3ByQuat` normalizes its input rotation before applying it.
