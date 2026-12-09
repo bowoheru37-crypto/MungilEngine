@@ -50,6 +50,15 @@ function duplicate(values: readonly string[]): boolean {
   return new Set(values).size !== values.length;
 }
 
+function finiteNumber(record: JsonRecord | null, key: string): number | null {
+  const value = record?.[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function hasFiniteVector3(record: JsonRecord | null): boolean {
+  return record !== null && finiteNumber(record, 'x') !== null && finiteNumber(record, 'y') !== null && finiteNumber(record, 'z') !== null;
+}
+
 function result(errors: string[]): CanonicalV1ReferenceValidation {
   return { ok: errors.length === 0, errors };
 }
@@ -66,7 +75,11 @@ export function validateCanonicalV1References(value: unknown): CanonicalV1Refere
   const project = readRecord(envelope, 'project');
   const gameSpec = readRecord(envelope, 'gameSpec');
   const scene = readRecord(envelope, 'scene');
+  const simulation = readRecord(envelope, 'simulation');
+  const physics = readRecord(envelope, 'physics');
+  const gameplay = readRecord(envelope, 'gameplay');
   const animation = readRecord(envelope, 'animation');
+  const audio = readRecord(envelope, 'audio');
   const assetRegistry = readRecord(envelope, 'assetRegistry');
   const saveGame = readRecord(envelope, 'saveGame');
   const runtime = readRecord(envelope, 'runtime');
@@ -76,14 +89,19 @@ export function validateCanonicalV1References(value: unknown): CanonicalV1Refere
   if (!project) errors.push('PROJECT_OBJECT_REQUIRED');
   if (!gameSpec) errors.push('GAME_SPEC_OBJECT_REQUIRED');
   if (!scene) errors.push('SCENE_OBJECT_REQUIRED');
+  if (!simulation) errors.push('SIMULATION_OBJECT_REQUIRED');
+  if (!physics) errors.push('PHYSICS_OBJECT_REQUIRED');
+  if (!gameplay) errors.push('GAMEPLAY_OBJECT_REQUIRED');
   if (!animation) errors.push('ANIMATION_OBJECT_REQUIRED');
+  if (!audio) errors.push('AUDIO_OBJECT_REQUIRED');
   if (!assetRegistry) errors.push('ASSET_REGISTRY_OBJECT_REQUIRED');
   if (!saveGame) errors.push('SAVE_GAME_OBJECT_REQUIRED');
   if (!runtime) errors.push('RUNTIME_OBJECT_REQUIRED');
   if (!aiTask) errors.push('AI_TASK_OBJECT_REQUIRED');
   if (!buildManifest) errors.push('BUILD_MANIFEST_OBJECT_REQUIRED');
-  if (errors.length > 0 || !project || !gameSpec || !scene || !animation ||
-      !assetRegistry || !saveGame || !runtime || !aiTask || !buildManifest) {
+  if (errors.length > 0 || !project || !gameSpec || !scene || !simulation || !physics ||
+      !gameplay || !animation || !audio || !assetRegistry || !saveGame || !runtime ||
+      !aiTask || !buildManifest) {
     return result(errors);
   }
 
@@ -136,6 +154,25 @@ export function validateCanonicalV1References(value: unknown): CanonicalV1Refere
     errors.push('GAME_SPEC_SCENE_DIMENSION_MISMATCH');
   }
 
+  // Cross-domain semantics that structural JSON Schema cannot express.
+  const simulationHz = finiteNumber(simulation, 'fixedStepHz');
+  const runtimeHz = finiteNumber(runtime, 'fixedStepHz');
+  if (simulationHz === null || runtimeHz === null || simulationHz !== runtimeHz) errors.push('RUNTIME_SIMULATION_CADENCE_MISMATCH');
+  const runtimeEntityCap = finiteNumber(runtime, 'maxEntities');
+  const physicsBodyCap = finiteNumber(physics, 'maxBodies');
+  if (runtimeEntityCap === null || physicsBodyCap === null || physicsBodyCap > runtimeEntityCap) errors.push('PHYSICS_BODY_CAP_EXCEEDS_RUNTIME_CAP');
+  if (!hasFiniteVector3(readRecord(physics, 'gravity'))) errors.push('PHYSICS_GRAVITY_NOT_FINITE_VEC3');
+  const audioRates = new Set([22050, 44100, 48000]);
+  const sampleRate = finiteNumber(audio, 'sampleRateHz');
+  const bgmVoices = finiteNumber(audio, 'bgmVoices');
+  const sfxVoices = finiteNumber(audio, 'sfxVoices');
+  const voiceOverVoices = finiteNumber(audio, 'voiceOverVoices');
+  const maxVoices = finiteNumber(audio, 'maxConcurrentVoices');
+  const decodedAudioBytes = finiteNumber(audio, 'decodedBufferBytes');
+  if (sampleRate === null || !audioRates.has(sampleRate)) errors.push('AUDIO_SAMPLE_RATE_UNSUPPORTED');
+  if (bgmVoices === null || sfxVoices === null || voiceOverVoices === null || maxVoices === null || bgmVoices + sfxVoices + voiceOverVoices > maxVoices) errors.push('AUDIO_VOICE_BUDGET_EXCEEDED');
+  if (decodedAudioBytes === null || decodedAudioBytes < 0 || decodedAudioBytes > 16 * 1024 * 1024) errors.push('AUDIO_DECODED_MEMORY_BUDGET_EXCEEDED');
+
   const sceneEntities = scene.entities;
   if (!Array.isArray(sceneEntities) || sceneEntities.length > 256) {
     errors.push('SCENE_ENTITY_CAP_EXCEEDED_OR_INVALID');
@@ -154,6 +191,24 @@ export function validateCanonicalV1References(value: unknown): CanonicalV1Refere
         continue;
       }
       entityIds.push(entityId);
+      const transform = readRecord(entity, 'transform');
+      const position = readRecord(transform ?? {}, 'position');
+      const rotation = readRecord(transform ?? {}, 'rotation');
+      const scale = readRecord(transform ?? {}, 'scale');
+      if (!hasFiniteVector3(position)) errors.push('ENTITY_POSITION_NOT_FINITE_VEC3');
+      if (!hasFiniteVector3(scale) || (finiteNumber(scale, 'x') ?? 0) <= 0 || (finiteNumber(scale, 'y') ?? 0) <= 0 || (finiteNumber(scale, 'z') ?? 0) <= 0) errors.push('ENTITY_SCALE_NOT_POSITIVE_FINITE_VEC3');
+      if (rotation === null || finiteNumber(rotation, 'x') === null || finiteNumber(rotation, 'y') === null || finiteNumber(rotation, 'z') === null || finiteNumber(rotation, 'w') === null) {
+        errors.push('ENTITY_ROTATION_NOT_FINITE_QUATERNION');
+      } else {
+        const qx = finiteNumber(rotation, 'x')!;
+        const qy = finiteNumber(rotation, 'y')!;
+        const qz = finiteNumber(rotation, 'z')!;
+        const qw = finiteNumber(rotation, 'w')!;
+        const norm = qx * qx + qy * qy + qz * qz + qw * qw;
+        if (!Number.isFinite(norm) || Math.abs(norm - 1) > 1e-3) errors.push('ENTITY_ROTATION_QUATERNION_NOT_NORMALIZED');
+      }
+      const componentIds = readStringArray(entity, 'componentIds', 64);
+      if (entity.componentIds !== undefined && (!componentIds || duplicate(componentIds))) errors.push('ENTITY_COMPONENT_IDS_INVALID');
       const parentId = entity.parentEntityId;
       if (parentId !== undefined) {
         if (typeof parentId !== 'string' || parentId.length === 0) errors.push('SCENE_PARENT_ENTITY_ID_INVALID');
