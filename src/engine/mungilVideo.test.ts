@@ -8,7 +8,7 @@ import {
 } from './mungilVideo.ts';
 import { compileMungilVideoProject } from './mungilVideoCompiler.ts';
 import { executeMungilVideoJobs } from './mungilVideoRuntime.ts';
-import { signMungilVideoFileId, verifyMungilVideoFileSignature } from './mungilVideoProxy.ts';
+import { signMungilVideoFileId, verifyMungilVideoFileSignature, signMungilVideoJobId, verifyMungilVideoJobSignature } from './mungilVideoProxy.ts';
 
 const validRequest = {
   prompt: 'A studio product shot with a slow camera orbit and subtle reflections.',
@@ -74,6 +74,67 @@ test('video SDK keeps provider keys server-side and returns only a bounded same-
   assert.equal(bytes.byteLength, 3);
   await assert.rejects(() => sdk.download('https://attacker.example/video.mp4'));
   await assert.rejects(() => sdk.download('/api/ai/video/files/file-test/download?exp=1796900000&sig=short'));
+});
+
+test('video SDK starts a background job, polls its signed status URL, and returns the streamed media reference', async () => {
+  const requests: Array<{ url: string; method: string }> = [];
+  const expires = String(Math.floor(Date.now() / 1000) + 3_600);
+  const signature = 'a'.repeat(64);
+  const jobUri = '/api/ai/video/jobs/job-test?exp=' + expires + '&sig=' + signature;
+  const videoUri = '/api/ai/video/files/file-test/download?exp=' + expires + '&sig=' + signature;
+  const sdk = createMungilVideoSdk({
+    pollIntervalMs: 50,
+    fetcher: async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      requests.push({ url, method });
+      if (url === '/api/ai/video' && method === 'POST') {
+        return new Response(JSON.stringify({ id: 'job-test', jobUri, status: 'in_progress' }), { status: 202 });
+      }
+      if (url === jobUri && method === 'GET') {
+        return new Response(JSON.stringify({
+          id: 'job-test', status: 'completed', model: MUNGIL_VIDEO_MODEL_ID,
+          mimeType: 'video/mp4', videoUri, byteLength: 3, notes: 'complete',
+        }), { status: 200 });
+      }
+      if (url === videoUri && method === 'GET') return new Response(new Uint8Array([0, 1, 2]), { status: 200 });
+      return new Response(JSON.stringify({ error: 'unexpected test request' }), { status: 500 });
+    },
+  });
+
+  const generated = await sdk.generate(validRequest);
+  assert.equal(generated.id, 'job-test');
+  assert.equal(generated.videoUri, videoUri);
+  assert.equal(requests.filter((request) => request.method === 'POST').length, 1);
+  assert.equal(requests.some((request) => request.url === jobUri && request.method === 'GET'), true);
+});
+
+test('aborting a background video job calls the signed provider cancellation endpoint', async () => {
+  const requests: Array<{ url: string; method: string }> = [];
+  const expires = String(Math.floor(Date.now() / 1000) + 3_600);
+  const signature = 'b'.repeat(64);
+  const jobUri = '/api/ai/video/jobs/job-cancel?exp=' + expires + '&sig=' + signature;
+  const controller = new AbortController();
+  const sdk = createMungilVideoSdk({
+    pollIntervalMs: 2_000,
+    fetcher: async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      requests.push({ url, method });
+      if (url === '/api/ai/video' && method === 'POST') {
+        return new Response(JSON.stringify({ id: 'job-cancel', jobUri, status: 'in_progress' }), { status: 202 });
+      }
+      if (method === 'POST' && url.includes('/cancel?')) {
+        return new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: 'in_progress' }), { status: 202 });
+    },
+  });
+  const generation = sdk.generate(validRequest, controller.signal);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  controller.abort();
+  await assert.rejects(generation, (error: unknown) => error instanceof Error && error.name === 'AbortError');
+  assert.equal(requests.some((request) => request.method === 'POST' && request.url.includes('/cancel?')), true);
 });
 
 test('video project compiler validates sidecar jobs and orders dependencies stably', () => {
