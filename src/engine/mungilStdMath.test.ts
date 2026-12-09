@@ -127,3 +127,23 @@ test('2D segment intersection and bounded root finding reject ambiguous or unsaf
   assert.ok(subnormal && subnormal.value >= Number.MIN_VALUE && subnormal.value <= 3 * Number.MIN_VALUE);
 
 });
+
+
+test('bounded 2D geometry handles AABB boundaries, segment projection and winding', async () => {
+  const { aabb2, containsPointAabb2, intersectAabb2, closestPointOnSegment2, signedTriangleArea2 } =
+    await import('./mungilStdMath.ts');
+  const a = aabb2(vec2(0, 0), vec2(4, 4));
+  const b = aabb2(vec2(4, 1), vec2(6, 3));
+  assert.ok(a && b);
+  assert.equal(containsPointAabb2(a, vec2(0, 2)), true);
+  assert.equal(containsPointAabb2(a, vec2(0, 2), false), false);
+  assert.deepEqual(intersectAabb2(a, b), { min: { x: 4, y: 1 }, max: { x: 4, y: 3 } });
+  assert.equal(intersectAabb2(a, aabb2(vec2(5, 5), vec2(6, 6))), null);
+  assert.equal(aabb2(vec2(2, 0), vec2(1, 1)), null);
+  assert.deepEqual(closestPointOnSegment2(vec2(2, 3), vec2(0, 0), vec2(4, 0)), { x: 2, y: 0 });
+  assert.deepEqual(closestPointOnSegment2(vec2(5, 1), vec2(1, 1), vec2(1, 1)), { x: 1, y: 1 });
+  assert.equal(closestPointOnSegment2(vec2(Number.NaN, 0), vec2(0, 0), vec2(1, 1)), null);
+  assert.equal(signedTriangleArea2(vec2(0, 0), vec2(2, 0), vec2(0, 2)), 2);
+  assert.equal(signedTriangleArea2(vec2(0, 0), vec2(0, 2), vec2(2, 0)), -2);
+  assert.equal(signedTriangleArea2(vec2(0, 0), vec2(Number.MAX_VALUE, 0), vec2(0, Number.MAX_VALUE)), null);
+});
