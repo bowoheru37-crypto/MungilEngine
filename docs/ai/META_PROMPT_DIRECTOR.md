@@ -25,6 +25,7 @@ If a credential-like value was ever committed in `.env.example` or another track
 All routes are served by the shared Express app. Vercel uses the catch-all function, while local development uses the same app factory.
 
 - `GET /api/ai/providers?task=text` — reports configured provider metadata and implemented task routing. It returns configuration booleans only, never secrets or guessed live quota.
+- `POST /api/ai/web/search` — authenticated, rate-limited Brave Search adapter. Accepts `{ query, count?, country?, searchLang? }`; credentials are read from `BRAVE_SEARCH_API_KEY` (or the reserved `MUNGIL_WEB_01_API_KEY`) on the server only. Results are normalized to safe HTTP(S) URLs and bounded snippets.
 - `POST /api/ai/prompt-director` — accepts a bounded prompt, GenerationContext, local analysis and up to six bounded local knowledge items. It returns a locally validated production package.
 - `POST /api/meta/mcp` — stateless JSON-RPC MCP endpoint exposing `mungil.meta_prompt_director`.
 
