@@ -727,6 +727,47 @@ test('Gemini fast image & video routes validate payloads, enforce origin protect
   });
   assert.equal(noPromptVid.status, 400);
 
+  const invalidDurationVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'A small product rotates on a studio plinth.', durationSec: 16 }),
+  });
+  assert.equal(invalidDurationVid.status, 400);
+  const invalidDurationBody = await invalidDurationVid.json() as { code?: string };
+  assert.equal(invalidDurationBody.code, 'VIDEO_DURATION_INVALID');
+
+  const invalidSourceImageVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Animate the source image with a smooth camera pan.',
+      sourceImageBase64: 'bm90IGEgcmVhbCBpbWFnZQ==',
+      sourceMimeType: 'image/gif',
+    }),
+  });
+  assert.equal(invalidSourceImageVid.status, 400);
+  const invalidSourceBody = await invalidSourceImageVid.json() as { code?: string };
+  assert.equal(invalidSourceBody.code, 'VIDEO_SOURCE_MIME_UNSUPPORTED');
+
+  const mismatchedSourceImageVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Animate this source image with a smooth camera pan.',
+      sourceImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      sourceMimeType: 'image/png',
+    }),
+  });
+  assert.equal(mismatchedSourceImageVid.status, 400);
+  const mismatchedSourceBody = await mismatchedSourceImageVid.json() as { code?: string };
+  assert.equal(mismatchedSourceBody.code, 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH');
+
+  const forgedVideoJob = await fetch(`${baseUrl}/api/ai/video/jobs/fake-interaction?exp=1796900000&sig=short`, {
+    method: 'GET',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(forgedVideoJob.status, 404);
+
   const missingKeyVid = await fetch(`${baseUrl}/api/ai/video`, {
     method: 'POST',
     headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
