@@ -35,9 +35,9 @@ export interface McpSessionRecord {
 /**
  * Negotiate MCP protocol version during `initialize`.
  * - Preserves legacy `'2024-11-05'` when `requestedVersion` is omitted.
- * - Echoes `requestedVersion` when supported.
- * - Rejects the 2026 stateless protocol on this legacy initialize/session endpoint.
- * - Proposes the latest implemented legacy revision for other valid non-supported strings.
+ * - Echoes `requestedVersion` when it is a supported handshake-era revision.
+ * - Counter-offers the latest supported handshake revision for modern or unknown versions.
+ * - The stateless modern lifecycle is selected separately through `server/discover` and per-request metadata.
  */
 export function negotiateMcpProtocolVersion(
   requestedVersion: unknown
@@ -49,9 +49,6 @@ export function negotiateMcpProtocolVersion(
     return { ok: false, reason: 'protocolVersion must be a non-empty bounded string.' };
   }
   const trimmed = requestedVersion.trim();
-  if (trimmed === '2026-07-28') {
-    return { ok: false, reason: 'MCP 2026-07-28 is stateless and has no initialize/session handshake; it is not supported by this legacy endpoint.' };
-  }
   if (MCP_SUPPORTED_VERSION_SET.has(trimmed)) {
     return { ok: true, version: trimmed as McpSupportedProtocolVersion };
   }
