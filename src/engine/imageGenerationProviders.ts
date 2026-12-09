@@ -538,10 +538,10 @@ export async function generateImageWithProvider(
     );
     hosted.sort((a, b) => {
       const priority = (attempt: typeof hosted[number]) =>
-        attempt.id === 'stability-ai' ? 0 :
-        attempt.id === 'pollinations-ai' ? 1 :
-        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 1 :
-        attempt.id === 'cloudflare-workers-ai' ? 2 : 3;
+        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 0 :
+        attempt.id === 'cloudflare-workers-ai' ? 1 :
+        attempt.id === 'pollinations-ai' ? 2 :
+        attempt.id === 'stability-ai' ? 3 : 4;
       return priority(a) - priority(b);
     });
     attempts.splice(0, attempts.length, ...hosted.slice(0, 1));
