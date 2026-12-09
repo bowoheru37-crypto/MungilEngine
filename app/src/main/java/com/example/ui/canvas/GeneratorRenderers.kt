@@ -1,4 +1,4 @@
-package com.example.ui.canvas
+package ai.mungil.engine.ui.canvas
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
