@@ -49,10 +49,7 @@ test('MCP legacy negotiation does not advertise the 2026 stateless protocol', ()
   assert.equal(MCP_LATEST_PROTOCOL_VERSION, '2025-11-25');
   assert.deepEqual(MCP_SUPPORTED_PROTOCOL_VERSIONS, ['2024-11-05', '2025-03-26', '2025-11-25']);
   assert.deepEqual(negotiateMcpProtocolVersion(undefined), { ok: true, version: '2024-11-05' });
-  assert.deepEqual(negotiateMcpProtocolVersion('2026-07-28'), {
-    ok: false,
-    reason: 'MCP 2026-07-28 is stateless and has no initialize/session handshake; it is not supported by this legacy endpoint.',
-  });
+  assert.deepEqual(negotiateMcpProtocolVersion('2026-07-28'), { ok: true, version: '2025-11-25' });
   assert.equal(validateMcpProtocolHeader('2026-07-28').ok, false);
   assert.deepEqual(validateMcpProtocolHeader('2025-11-25'), { ok: true, version: '2025-11-25' });
 });
