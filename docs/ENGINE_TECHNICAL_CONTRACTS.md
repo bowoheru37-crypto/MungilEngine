@@ -237,3 +237,14 @@ The browser-facing AI and image routes still use the existing Origin/Referer all
 The canonical Web test command includes `src/game/mungilBytecodeProperty.test.ts`. Its seeded source fixtures compare the reference Typed IR evaluator with both unoptimized and optimized assembly after a real MBIN2 encode/decode round trip. This verifies the full lowering and container boundary rather than executing only the in-memory assembler instruction array.
 
 The conformance suite also verifies bounded typed-array subviews, checksum rejection, wrong magic, truncated and trailing payloads, plus deterministic disassemble/reassemble byte identity. These checks establish format integrity and deterministic compatibility; they do not establish cryptographic authenticity or code-signing provenance.
+
+
+## Mungil bounded multi-module resolution
+
+The typed compiler accepts explicit top-level `import path.to.module` declarations after the optional `capability` declaration. Imports are open imports: declarations from the entry module's reachable dependency closure are linked into a shared unqualified symbol table. Duplicate function, constant or enum names across that closure are rejected rather than resolved by source order.
+
+Use `compileMungilProject(moduleSources, entryModule, options)` for any source that declares imports. `compileMungilSource()` rejects imported modules so a single-file compile cannot silently skip dependency resolution. `allowedImports` is an exact module-name allowlist and defaults to deny all imports. Missing modules, disallowed imports, cycles, duplicate symbols, undeclared module-local capabilities and globally denied capabilities have distinct diagnostic codes.
+
+The resolver uses iterative graph traversal and deterministic Kahn topological ordering (alphabetical tie-breaking), so module source order cannot change the linked function order. It applies fixed budgets: 64 module sources, 1 MiB aggregate source, 32 imports per module, 16 path segments, 128 characters per module identifier, 8,192 AST objects per module, and 65,536 AST objects across the whole project. The default project output is deterministic Typed IR; MBIN2 assembly is opt-in and is refused when the IR contains user-function call instructions because the legacy register assembler does not encode the call/return ABI. Intrinsics already supported by MBIN2 remain available.
+
+The project linker reuses the existing parser, symbol/type checker, Typed IR lowering, optimizer, evaluator and WASM/MBIN2 backends. It does not alter the MBIN2 v2 wire format or legacy 16-bit bytecode.
