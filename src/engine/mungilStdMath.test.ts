@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3,
+  dotVec3, identityMat4, integrateSimpson, inverseMat4, lerp, lengthVec3,
+  multiplyMat4, normalizeVec3, radToDeg, rotationZMat4, scalingMat4,
+  smoothstep, subVec3, transformPointMat4, translationMat4, vec3, wrapRadians,
+  MAX_NUMERICAL_INTEGRATION_STEPS,
+} from './mungilStdMath.ts';
+
+test('vector operations preserve right-handed cross-product and reject invalid values', () => {
+  const x = vec3(1, 0, 0)!;
+  const y = vec3(0, 1, 0)!;
+  assert.deepEqual(crossVec3(x, y), { x: 0, y: 0, z: 1 });
+  assert.equal(dotVec3(x, y), 0);
+  assert.equal(lengthVec3(vec3(3, 4, 0)!), 5);
+  assert.deepEqual(normalizeVec3(vec3(0, 3, 4)!), { x: 0, y: 0.6, z: 0.8 });
+  assert.equal(normalizeVec3(vec3(0, 0, 0)!), null);
+  assert.equal(vec3(Number.NaN, 0, 0), null);
+  assert.equal(addVec3(x, vec3(Infinity, 0, 0)!), null);
+  assert.deepEqual(subVec3(vec3(4, 5, 6)!, vec3(1, 2, 3)!), { x: 3, y: 3, z: 3 });
+  assert.equal(distanceVec3(x, y), Math.SQRT2);
+});
+
+test('angle and interpolation helpers define boundaries and reject invalid ranges', () => {
+  assert.ok(Math.abs(degToRad(180)! - Math.PI) < 1e-14);
+  assert.ok(Math.abs(radToDeg(Math.PI)! - 180) < 1e-12);
+  assert.equal(wrapRadians(3 * Math.PI), -Math.PI);
+  assert.equal(wrapRadians(Number.POSITIVE_INFINITY), null);
+  assert.equal(lerp(2, 4, 0.5), 3);
+  assert.equal(clamp(8, 0, 5), 5);
+  assert.equal(clamp(1, 2, 0), null);
+  assert.equal(smoothstep(0, 1, 0.5), 0.5);
+  assert.equal(smoothstep(1, 1, 0.5), null);
+});
+
+test('matrix transforms follow column-major, column-vector convention', () => {
+  const translation = translationMat4(4, -2, 3)!;
+  const rotation = rotationZMat4(Math.PI / 2)!;
+  const scale = scalingMat4(2, 2, 2)!;
+  const combined = multiplyMat4(translation, multiplyMat4(rotation, scale)!)!;
+  const transformed = transformPointMat4(combined, vec3(1, 0, 0)!);
+  assert.ok(transformed);
+  assert.ok(Math.abs(transformed.x - 4) < 1e-12);
+  assert.ok(Math.abs(transformed.y) < 1e-12);
+  assert.ok(Math.abs(transformed.z - 3) < 1e-12);
+
+  const inverse = inverseMat4(combined)!;
+  const roundTrip = multiplyMat4(combined, inverse)!;
+  const identity = identityMat4();
+  for (let i = 0; i < 16; i += 1) assert.ok(Math.abs(roundTrip[i]! - identity[i]!) < 1e-10);
+  assert.equal(inverseMat4(scalingMat4(1, 0, 1)!), null);
+  assert.equal(multiplyMat4([1, 2], identity), null);
+  assert.equal(transformPointMat4(identity, vec3(1, 2, 3)!), vec3(1, 2, 3));
+});
+
+test('bounded numerical calculus returns deterministic values and enforces budgets', () => {
+  const derivative = derivativeCentral((x) => x * x * x, 2, 1e-4);
+  assert.ok(derivative);
+  assert.ok(Math.abs(derivative.value - 12) < 1e-6);
+  assert.equal(derivative.evaluations, 2);
+  const integral = integrateSimpson((x) => x * x, 0, 1, 100);
+  assert.ok(integral);
+  assert.ok(Math.abs(integral.value - 1 / 3) < 1e-12);
+  assert.equal(integral.evaluations, 101);
+  assert.equal(integrateSimpson(() => 1, 0, 1, 3), null);
+  assert.equal(integrateSimpson(() => 1, 0, 1, MAX_NUMERICAL_INTEGRATION_STEPS + 2), null);
+  assert.equal(integrateSimpson(() => Number.NaN, 0, 1, 8), null);
+  assert.equal(derivativeCentral(() => { throw new Error('expected'); }, 1), null);
+  assert.deepEqual(integrateSimpson(() => 10, 3, 3), { value: 0, evaluations: 0 });
+});
