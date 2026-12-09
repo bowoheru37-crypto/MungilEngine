@@ -265,6 +265,7 @@ export interface ProgressUpdateInput {
 
 export class OfflineFirstCloudSaveManager {
   private record: CloudSaveRecord;
+  private storageScope = 'anonymous';
   private status: CloudSyncConnectionStatus = 'idle';
   private online: boolean;
   private user: CloudSaveUserSummary | null = null;
@@ -286,9 +287,17 @@ export class OfflineFirstCloudSaveManager {
     }
   }
 
-  private loadLocalRecord(): CloudSaveRecord {
-    const raw = safeJsonStorageRead<unknown>(LOCAL_PRIMARY_KEY);
-    const outbox = safeJsonStorageRead<{ pending?: boolean }>(LOCAL_OUTBOX_KEY);
+  private scopedStorageKey(base: string, scope = this.storageScope): string {
+    return scope === 'anonymous' ? base : `${base}_${encodeURIComponent(scope)}`;
+  }
+
+  private hasLocalRecord(scope: string): boolean {
+    return safeJsonStorageRead<unknown>(this.scopedStorageKey(LOCAL_PRIMARY_KEY, scope)) !== null;
+  }
+
+  private loadLocalRecord(scope = this.storageScope): CloudSaveRecord {
+    const raw = safeJsonStorageRead<unknown>(this.scopedStorageKey(LOCAL_PRIMARY_KEY, scope));
+    const outbox = safeJsonStorageRead<{ pending?: boolean }>(this.scopedStorageKey(LOCAL_OUTBOX_KEY, scope));
     if (raw && isCloudSaveChecksumValid(raw)) {
       const rec = sanitizeCloudSaveRecord(raw);
       return {
@@ -300,8 +309,8 @@ export class OfflineFirstCloudSaveManager {
   }
 
   private persistLocal(): void {
-    safeJsonStorageWrite(LOCAL_PRIMARY_KEY, this.record);
-    safeJsonStorageWrite(LOCAL_OUTBOX_KEY, {
+    safeJsonStorageWrite(this.scopedStorageKey(LOCAL_PRIMARY_KEY), this.record);
+    safeJsonStorageWrite(this.scopedStorageKey(LOCAL_OUTBOX_KEY), {
       pending: this.record.pendingSync,
       updatedAtIso: this.record.updatedAtIso,
     });
@@ -356,11 +365,30 @@ export class OfflineFirstCloudSaveManager {
     this.lastError = null;
 
     if (!user) {
+      // Never expose an authenticated account's local save to the signed-out state.
+      this.storageScope = 'anonymous';
+      this.record = this.loadLocalRecord('anonymous');
       this.status = this.record.pendingSync ? 'offline_queued' : 'idle';
       this.notify();
       return;
     }
 
+    const accountHasLocalRecord = this.hasLocalRecord(user.uid);
+    if (this.storageScope === 'anonymous' && !accountHasLocalRecord) {
+      // First sign-in adopts existing anonymous progress once, then clears the
+      // anonymous slot so it cannot be copied into a different account later.
+      const anonymousRecord = this.record;
+      this.storageScope = user.uid;
+      this.record = { ...anonymousRecord, pendingSync: true };
+      safeJsonStorageWrite(LOCAL_PRIMARY_KEY, createDefaultCloudSaveRecord());
+      safeJsonStorageWrite(LOCAL_OUTBOX_KEY, { pending: false, updatedAtIso: new Date(0).toISOString() });
+    } else {
+      // Switching accounts loads only that account's namespace; never merge A into B.
+      this.storageScope = user.uid;
+      this.record = this.loadLocalRecord(user.uid);
+    }
+
+    this.persistLocal();
     this.attachRemoteSync(user);
     this.notify();
   }
