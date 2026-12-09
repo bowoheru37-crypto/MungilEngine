@@ -41,7 +41,7 @@ export async function executeMungilVideoJobs(
       options.onEvent?.({ jobId: job.id, state: 'cancelled' });
       return { ok: false, completed, failedJobId: job.id, error: 'Video execution was cancelled.' };
     }
-    if (!job.dependencies.every((dependency) => completedIds.has(dependency))) {
+    if (!job.dependencies.every((dependency: string) => completedIds.has(dependency))) {
       return { ok: false, completed, failedJobId: job.id, error: 'Video jobs are not in validated dependency order.' };
     }
 
