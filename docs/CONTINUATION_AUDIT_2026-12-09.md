@@ -1,0 +1,176 @@
+# Continuation audit — 9 December 2026 (post-PR #259)
+
+**Repository:** `bowoheru37-crypto/MungilEngine`  
+**Main:** `04c959e30667e39d68211d3feee2ca08216c32dd`  
+**Canonical Vercel project:** `mungil-engine` / `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`  
+**Release disposition:** **HOLD**
+
+This document is the current evidence-based checkpoint. It supersedes dated repository/PR/deployment snapshots in README and roadmap documents. It records what is verified, what remains incomplete and what is externally blocked. It does not claim production acceptance from source CI alone.
+
+## 1. Verified merge and tests
+
+PR #259 (`fix(mcp): counter-offer legacy version for modern initialize`) merged as `04c959e30667e39d68211d3feee2ca08216c32dd`.
+
+Exact merge-commit GitHub Actions:
+- Mungil Web & TypeScript CI — success.
+- MUNGIL Android CI — success.
+- Cloud Run Backup Deployment / container build and smoke — success.
+
+The canonical Vercel production deployment for the same commit reached READY:
+- Deployment: `dpl_3WMjf2FUpg56BpcVwrLNurLTFdWu`
+- URL: `https://mungil-engine-5lmaxrzzk-saung4.vercel.app`
+- Production aliases include `mungil-engine.vercel.app`.
+- Branch `main`, region `sin1`.
+
+PR #259 changed:
+- `src/engine/mcpHttpSecurity.ts`
+- `src/game/contractsAndMcpStdio.test.ts`
+- `src/game/mcpHttpSecurity.test.ts`
+
+The change corrects legacy `initialize` negotiation: supported handshake-era versions echo unchanged; modern/unknown versions receive the latest supported handshake-era counter-offer `2025-11-25`. The modern stateless `2026-07-28` lifecycle remains separately selected through `server/discover` plus per-request metadata. This does not complete full MCP Streamable HTTP transport support.
+
+## 2. Canonical Vercel and build findings
+
+The only supported Vercel project for this repository is `mungil-engine`. The similarly named `mungil-engine-nf8k` is not an execution or test target. A residual GitHub status context from it is historical integration noise; do not use it.
+
+The project setting is Node 24.x, but the production build for commit #259 selected Node 26.x because `package.json` used `engines.node: ">=22 <27"`. PR #260 proposes pinning `engines.node` to `24.x`. It is not merged; exact-head Web/Android/CodeQL workflows are still running, and its Vercel preview is currently blocked by the account's deployment-rate limit. Do not bypass that limit through another project or billing change.
+
+The #259 READY build also logged:
+- `TS2688: Cannot find type definition file for 'node'`.
+- Browser `fs` externalization from the `wabt` dependency.
+- Chunk warnings: main entry 566.56 kB; WAT compiler worker 808.51 kB.
+
+The deployment reached READY, but these diagnostics are not resolved by that state. Investigate type dependency installation/resolution, isolate Node-only dependencies from browser chunks, and code-split/lazy-load the WAT compiler and large rendering/runtime modules. Do not suppress TS errors or raise chunk warning thresholds without a measured reason.
+
+## 3. Security and backend protection
+
+Verified active edge posture:
+- Vercel Firewall enabled.
+- Bot Protection active in challenge mode.
+- Valid fixed-window edge rule: 300 requests / 60 seconds / client IP for `/api` and `/v1`.
+- Authenticated MCP bypass requires an Authorization header at the edge; application Bearer validation still applies.
+- Generic/RCE/SQLi/XSS managed rules inspected in `log` mode, not `deny`.
+
+Still production blockers under #110:
+- No verified browser user/session identity issuer, audience validation, token rotation/revocation or CSRF contract.
+- No demonstrated per-user, per-tenant or per-project authorization for private resources, generations, scores or jobs.
+- Production Redis configuration and cross-instance atomic quota/spend behavior are not evidenced. Secret values have not been read or decrypted.
+- Provider billing ceilings and authenticated/anonymous abuse tests are not verified.
+- WAF/IP limits are not application identity and are not complete DDoS protection.
+
+Do not mark security hardening complete because the edge firewall is active or source CI is green.
+
+## 4. Canonical contracts (#113)
+
+Already implemented:
+- `contracts/canonical/v1/engine-contracts.schema.json` (JSON Schema 2020-12, schema version 1.0.0, engine contract version 7.1.0).
+- Valid/invalid canonical v1 fixtures and ownership/adapter documentation.
+- `src/engine/canonicalContractV1.ts` bounded relational/reference/graph validation.
+- `src/engine/canonicalContracts.ts` existing fixed-step and mobile/resource budget contracts.
+- Kotlin contract, scene, renderer and resource tests under `app/src/test/java/ai/mungil/engine/`.
+
+Still partial:
+- Execute the normative schema in production validation paths.
+- Full typed projections in Kotlin, fixed-capacity C99 and WASM.
+- Shared positive/negative fixtures and deterministic replay across targets.
+- Migration, round-trip and atomic save/load conformance.
+- Resource/performance/soak evidence on physical devices.
+
+Do not create a second schema, asset registry, scene graph, simulation clock, physics world or audio mixer. Extend current authoritative owners.
+
+## 5. Compiler, bytecode, VM and runtime (#114)
+
+Already implemented:
+- Bounded `.mg` lexer/parser, AST/semantic checks and scalar type set `i32`, `q8`, `bool`, `void`.
+- Deterministic Typed IR, verifier/optimizer and reference evaluator.
+- Legacy 16-bit bytecode compatibility plus MBIN2 v2 32-bit register assembler, verifier and bounded VM.
+- Additive scalar Typed IR v1 to portable C99 source backend in `src/engine/mungilC99Backend.ts`.
+- Separate WAT/WASM backend and host ABI.
+
+Not complete:
+- Full immutable AST guarantees and complete Unicode identifier policy.
+- Structs, vectors, richer type system and complete import/module semantics.
+- CFG/call-depth/stack/fuel proof and broader host capability conformance.
+- Differential golden replay across MBIN2/C99/WASM/Kotlin.
+- Property/fuzz campaigns, C99 sanitizers, compilation/allocation benchmarks and physical ARM profiling.
+
+C99 output is portable C source, not native ARM/x86 machine code. The `.mgasm` DSL is the Mungil register-ISA assembly, not CPU assembly. No JIT or arbitrary native execution is claimed.
+
+## 6. Other platform/system issues
+
+- Android minimum SDK is API 24. Keep it unchanged.
+- Android GLES3 renderer is a bounded slice; full browser/WebGL2 parity, full GLB materials/shader parity and physical device profiling remain incomplete.
+- Runtime diagnostics exist, but long-session memory, audio underrun, ANR/thermal, p50/p95/p99 frame time and low-entry device evidence remain NEEDS VERIFICATION.
+- Physics/lifecycle/audio test coverage and cross-target deterministic simulation require additional acceptance work.
+- Asset importers and ISO-9660 metadata inspection exist; full cross-engine conversion, loss reports, deterministic reversible import/export and arbitrary proprietary formats are not supported.
+
+## 7. Active GitHub inventory
+
+Open issues at this audit:
+- #106 — quality governance and feature maturity.
+- #110 — public backend security/identity/abuse protection.
+- #113 — canonical contracts/deterministic subsystem integration.
+- #114 — typed Mungil language and compiler completeness.
+- #121 — MCP protocol/transport compatibility.
+- #134 — project and optical-media import adapters.
+- #183 — Zod dependency advisory through LM Studio SDK.
+
+Open PRs:
+- #260 — Node 24 runtime pin; CI running, Vercel preview blocked by build-rate quota.
+- #257 — canonical Vercel/docs update based on stale main snapshot.
+- #255 — consolidation audit document based on an older snapshot.
+- #252 — README/roadmap refresh based on an older snapshot.
+- #164 — draft Base44 gateway; official authentication contract, per-user/project ACL and live CRUD acceptance are not proven.
+
+Reconcile or supersede the stale documentation PRs; do not merge an old baseline merely because its files are documentation-only. PR #164 remains non-production until its trust model and authorization tests are accepted.
+
+## 8. DONE / PARTIAL / IN PROGRESS / BLOCKED / NEEDS VERIFICATION
+
+### DONE
+- [x] Confirmed canonical GitHub repository and Vercel project.
+- [x] Audited current main PR/issue inventory, source files, deployment and active Firewall.
+- [x] Merged PR #259.
+- [x] Verified exact-merge Web/TypeScript, Android and Cloud Run workflows.
+- [x] Verified canonical production deployment READY for exact merge commit.
+- [x] Recorded source-backed status comments on #106, #110, #113, #114, #121, #134 and #183.
+- [x] Confirmed main branch protection was not changed.
+
+### PARTIAL
+- [ ] Security hardening and backend identity/tenant protection.
+- [ ] Canonical v1 cross-target conformance.
+- [ ] Typed language, module semantics and complete backend parity.
+- [ ] MCP protocol compatibility beyond the implemented JSON core.
+- [ ] Android/browser rendering, physics, audio, AI and memory optimization.
+- [ ] Documentation/roadmap consolidation across stale PR branches.
+
+### IN PROGRESS
+- [ ] PR #260 Node 24 runtime pin: exact-head Web/Android/CodeQL checks.
+- [ ] Verify the production build's TypeScript diagnostic and bundle warnings.
+- [ ] Resolve stale documentation PRs using current main as the base.
+
+### BLOCKED
+- [ ] Vercel preview for PR #260: daily deployment API quota.
+- [ ] Live Redis multi-instance/identity acceptance: production credentials and controlled test setup are not evidenced.
+- [ ] LM Studio Zod remediation: current SDK dependency requires Zod 3; forced Zod 4 broke runtime compatibility; upstream compatible release not found.
+- [ ] Live external provider integration requiring owner credentials.
+
+### NEEDS VERIFICATION
+- [ ] Production identity/tenant/CSRF smoke tests.
+- [ ] Low-entry physical Android device benchmark and soak.
+- [ ] Browser/WebGL2/GLES3 parity and context-loss testing.
+- [ ] Physics/audio lifecycle and memory leak/soak.
+- [ ] Complete MCP official conformance and external client interoperability.
+- [ ] C99 sanitizer and ARM performance tests.
+
+## 9. Release acceptance
+
+Keep release on HOLD until:
+1. Backend trust/identity and tenant ownership are implemented and tested.
+2. Distributed quotas/spend fail closed across instances.
+3. Dependency advisories are remediated or genuinely isolated with verified risk boundaries.
+4. Canonical contracts and compiler/runtime conformance pass on supported targets.
+5. Android/browser regression, security, performance and soak acceptance is evidenced.
+6. Canonical Vercel deployment is READY and authenticated production smoke tests pass.
+7. Documentation, PRs and issue acceptance criteria reflect the same verified main SHA.
+
+Main branch protection and Android `minSdk 24` are intentionally unchanged.
