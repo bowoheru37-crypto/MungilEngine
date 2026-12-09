@@ -306,6 +306,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const videoSdk = useMemo(() => createMungilVideoSdk({ fetcher: backendFetch }), []);
   const [attachImageFrame, setAttachImageFrame] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);
+  const videoAbortRef = useRef<AbortController | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [generatedVideo, setGeneratedVideo] = useState<GeneratedVideoState | null>(null);
 
@@ -678,6 +679,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       setVideoError('Enter a prompt, blog post, script, or product description.');
       return;
     }
+    const controller = new AbortController();
+    videoAbortRef.current = controller;
     setVideoBusy(true);
     setVideoError(null);
     try {
@@ -692,7 +695,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         resolution: videoResolution,
         ...(frameBytes ? { sourceImageBase64: uint8ToBase64(frameBytes), sourceMimeType: 'image/png' as const } : {}),
       };
-      const generated = await videoSdk.generate(request);
+      const generated = await videoSdk.generate(request, controller.signal);
 
       let saved = false;
       // Keep large 720p/1080p/4K media out of low-memory browser AssetRegistry.
@@ -743,8 +746,13 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Video generation failed.');
     } finally {
+      if (videoAbortRef.current === controller) videoAbortRef.current = null;
       setVideoBusy(false);
     }
+  };
+
+  const cancelVideoGeneration = () => {
+    videoAbortRef.current?.abort();
   };
 
   const handleDownloadVideo = async () => {
@@ -1254,15 +1262,24 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   </label>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={videoBusy}
-                  onClick={() => void handleGenerateVideo()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                >
-                  {videoBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
-                  <span>{videoBusy ? 'Rendering Clip…' : 'Generate Video'}</span>
-                </button>
+                {videoBusy ? (
+                  <button
+                    type="button"
+                    onClick={cancelVideoGeneration}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 text-xs font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-200 whitespace-nowrap cursor-pointer"
+                  >
+                    <span>Cancel generation</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateVideo()}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap cursor-pointer"
+                  >
+                    <Film className="h-4 w-4" />
+                    <span>Generate Video</span>
+                  </button>
+                )}
               </div>
 
               {videoError && (
