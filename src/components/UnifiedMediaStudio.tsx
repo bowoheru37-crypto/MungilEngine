@@ -744,7 +744,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         savedToRegistry: saved,
       });
     } catch (err) {
-      setVideoError(err instanceof Error ? err.message : 'Video generation failed.');
+      setVideoError(controller.signal.aborted
+        ? 'Stopped waiting for the result. Gemini may continue processing the request and provider usage may still be charged.'
+        : err instanceof Error ? err.message : 'Video generation failed.');
     } finally {
       if (videoAbortRef.current === controller) videoAbortRef.current = null;
       setVideoBusy(false);
@@ -1268,7 +1270,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     onClick={cancelVideoGeneration}
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 text-xs font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-200 whitespace-nowrap cursor-pointer"
                   >
-                    <span>Cancel generation</span>
+                    <span>Stop waiting</span>
                   </button>
                 ) : (
                   <button
