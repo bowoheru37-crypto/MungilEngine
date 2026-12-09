@@ -91,3 +91,33 @@ test('free-tier providers are classified as conditional rather than unlimited', 
   assert.equal(registry.find((item) => item.id === 'nvidia-nim')?.freeTier, 'conditional');
   assert.equal(registry.find((item) => item.id === 'cohere')?.freeTier, 'conditional');
 });
+
+test('free-only mode excludes providers without a verified free model entitlement', async () => {
+  let calls = 0;
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create a game.' },
+    () => true,
+    { META_MODEL_API_KEY: 'meta-test-secret', MUNGIL_AI_FREE_ONLY: 'true' },
+    async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ output_text: '{"shouldNotRun":true}' }), { status: 200 });
+    },
+  );
+  assert.equal(result, null);
+  assert.equal(calls, 0);
+});
+
+test('free-only mode rejects unreviewed server-side model overrides', async () => {
+  let calls = 0;
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create a game.' },
+    () => true,
+    { NVIDIA_API_KEY: 'nvapi-test-secret', NVIDIA_TEXT_MODEL: 'some-paid-model' },
+    async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"shouldNotRun":true}' } }] }), { status: 200 });
+    },
+  );
+  assert.equal(result, null);
+  assert.equal(calls, 0);
+});
