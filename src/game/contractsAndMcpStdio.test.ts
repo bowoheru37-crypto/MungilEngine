@@ -503,3 +503,20 @@ test('canonical v1 cross-domain semantics reject cadence, physics, audio and tra
   transform.scene.entities[0].transform.scale.x = 0;
   assert.ok(validateCanonicalV1References(transform).errors.includes('ENTITY_SCALE_NOT_POSITIVE_FINITE_VEC3'));
 });
+
+
+test('canonical v1 relational validation rejects sparse and accessor-bearing arrays without executing getters', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/fixtures/valid-v1.json', import.meta.url), 'utf8')) as Record<string, any>;
+  let getterExecuted = false;
+  const hostileEntities: unknown[] = [];
+  Object.defineProperty(hostileEntities, '0', { enumerable: true, configurable: true, get() { getterExecuted = true; return fixture.scene.entities[0]; } });
+  hostileEntities.length = 1;
+  const hostile = structuredClone(fixture);
+  hostile.scene.entities = hostileEntities;
+  assert.equal(validateCanonicalV1References(hostile).ok, false);
+  assert.equal(getterExecuted, false);
+
+  const sparse = structuredClone(fixture);
+  sparse.scene.entities = new Array(1);
+  assert.equal(validateCanonicalV1References(sparse).ok, false);
+});
