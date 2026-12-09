@@ -179,10 +179,14 @@ export class MungilEngineCommandQueue {
     }
 
     this.draining = true;
+    this.lastDrainedTick = tick;
     let drained = 0;
+    let available = this.count;
     let failedSequence: number | null = null;
     try {
-      while (this.count > 0) {
+      // Drain only the queue snapshot present at entry; commands enqueued by
+      // trusted consumers during dispatch are deferred to a later phase/tick.
+      while (available > 0 && this.count > 0) {
         const slot = this.head;
         if (this.ticks[slot]! > tick) break;
         const sequence = this.sequences[slot]!;
@@ -208,8 +212,8 @@ export class MungilEngineCommandQueue {
         this.head = (this.head + 1) % this.capacity;
         this.count -= 1;
         drained += 1;
+        available -= 1;
       }
-      this.lastDrainedTick = tick;
       return { drained, pending: this.count, failedSequence };
     } finally {
       this.draining = false;
