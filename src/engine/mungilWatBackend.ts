@@ -10,6 +10,11 @@
 
 import { ASM_SANDBOX_MEM_WORDS } from './bytecode.ts';
 import {
+  MAX_MUNGIL_HOST_COMMANDS_PER_BATCH,
+  type MungilHostCommand,
+  type MungilHostCommandSink,
+} from './mungilEngineHost.ts';
+import {
   ALL_MUNGIL_CAPABILITIES,
   MAX_MUNGIL_IR_STEPS,
   checkAndLowerAstToIr,
@@ -779,6 +784,7 @@ export async function executeMungilWasmBytes(
     maxSteps?: number;
     allowedCapabilities?: readonly MungilCapability[];
     allowLegacyEnv?: boolean;
+    hostCommandSink?: MungilHostCommandSink;
   } = {}
 ): Promise<MungilIrExecutionResult> {
   const maxSteps = Number.isFinite(options.maxSteps)
@@ -787,6 +793,18 @@ export async function executeMungilWasmBytes(
   const spawned3d: Array<{ x: number; y: number; z: number }> = [];
   const log: string[] = [];
   let yawDeg = 0;
+  const hostCommands: MungilHostCommand[] = [];
+  let hostCommandOverflow = false;
+  const stageHostCommand = (command: MungilHostCommand): void => {
+    // Preserve the historical no-sink execution path: staging and its new
+    // batch ceiling apply only when the caller opts into engine integration.
+    if (!options.hostCommandSink) return;
+    if (hostCommands.length >= MAX_MUNGIL_HOST_COMMANDS_PER_BATCH) {
+      hostCommandOverflow = true;
+      return;
+    }
+    hostCommands.push(Object.freeze(command));
+  };
   const failure = (message: string): MungilIrExecutionResult => ({
     halted: false,
     trap: 'RUNTIME_ERROR',
@@ -871,14 +889,20 @@ export async function executeMungilWasmBytes(
 
   const hostImports = {
     emit: (value: number) => {
-      if (log.length < MAX_MUNGIL_IR_STEPS) log.push('EMIT=' + (value | 0));
+      const normalized = value | 0;
+      stageHostCommand({ type: 'emit', value: normalized });
+      if (log.length < MAX_MUNGIL_IR_STEPS) log.push('EMIT=' + normalized);
     },
     spawn3d: (x: number, y: number, z: number) => {
-      if (spawned3d.length < 32) spawned3d.push({ x: x | 0, y: y | 0, z: z | 0 });
-      if (log.length < MAX_MUNGIL_IR_STEPS) log.push('SPAWN3D (' + (x | 0) + ', ' + (y | 0) + ', ' + (z | 0) + ')');
+      const command = { x: x | 0, y: y | 0, z: z | 0 };
+      stageHostCommand({ type: 'spawn3d', ...command });
+      if (spawned3d.length < 32) spawned3d.push(command);
+      if (log.length < MAX_MUNGIL_IR_STEPS) log.push('SPAWN3D (' + command.x + ', ' + command.y + ', ' + command.z + ')');
     },
     roty: (angle: number) => {
-      yawDeg = (Math.imul(angle | 0, 360) >> 6) % 360;
+      const normalizedAngle = angle | 0;
+      yawDeg = (Math.imul(normalizedAngle, 360) >> 6) % 360;
+      stageHostCommand({ type: 'roty', angle: normalizedAngle, yawDeg: yawDeg | 0 });
       if (log.length < MAX_MUNGIL_IR_STEPS) log.push('ROTY yaw=' + yawDeg + '°');
       return yawDeg | 0;
     },
@@ -943,7 +967,7 @@ export async function executeMungilWasmBytes(
     if (memView[i] !== 0) memoryNonZero.push({ slot: i, value: memView[i]! });
   }
 
-  return {
+  const executionResult: MungilIrExecutionResult = {
     halted: trap === 'OK',
     trap,
     steps,
@@ -953,4 +977,35 @@ export async function executeMungilWasmBytes(
     yawDeg,
     log,
   };
+
+  // Side effects are committed as one bounded batch only after successful
+  // metered execution. A trap or over-budget batch never partially mutates
+  // the host engine.
+  if (hostCommandOverflow) {
+    return {
+      ...executionResult,
+      halted: false,
+      trap: 'RUNTIME_ERROR',
+      log: [...log, '[HOST COMMAND BUDGET] WASM execution exceeded the 256-command atomic batch limit.'],
+    };
+  }
+  if (trap === 'OK' && options.hostCommandSink && hostCommands.length > 0) {
+    let committed = false;
+    try {
+      const immutableBatch = Object.freeze(hostCommands.slice());
+      committed = options.hostCommandSink.commitBatch(immutableBatch) === true;
+    } catch {
+      committed = false;
+    }
+    if (!committed) {
+      return {
+        ...executionResult,
+        halted: false,
+        trap: 'RUNTIME_ERROR',
+        log: [...log, '[HOST COMMAND REJECTED] Engine host did not accept the atomic command batch.'],
+      };
+    }
+  }
+
+  return executionResult;
 }
