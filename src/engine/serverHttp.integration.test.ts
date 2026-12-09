@@ -749,6 +749,19 @@ test('Gemini fast image & video routes validate payloads, enforce origin protect
   const invalidSourceBody = await invalidSourceImageVid.json() as { code?: string };
   assert.equal(invalidSourceBody.code, 'VIDEO_SOURCE_MIME_UNSUPPORTED');
 
+  const mismatchedSourceImageVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Animate this source image with a smooth camera pan.',
+      sourceImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      sourceMimeType: 'image/png',
+    }),
+  });
+  assert.equal(mismatchedSourceImageVid.status, 400);
+  const mismatchedSourceBody = await mismatchedSourceImageVid.json() as { code?: string };
+  assert.equal(mismatchedSourceBody.code, 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH');
+
   const missingKeyVid = await fetch(`${baseUrl}/api/ai/video`, {
     method: 'POST',
     headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
