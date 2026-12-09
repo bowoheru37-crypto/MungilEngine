@@ -72,3 +72,13 @@ All functionality above is currently implemented only in the host-side TypeScrip
 5. Verify Android API 21 compatibility, including dependency constraints and emulator/device evidence.
 6. Benchmark allocations, binary growth and execution on low-end Android ARMv7/ARM64.
 7. Only then mark the library callable from MungilLang source or supported on a backend.
+
+## Bounded 2D geometry slice
+
+- aabb2 creates immutable ordered axis-aligned bounds; malformed or non-finite bounds are rejected.
+- containsPointAabb2 is inclusive by default; strict interior checks are explicit.
+- intersectAabb2 treats edge/corner contact as a valid zero-area overlap.
+- closestPointOnSegment2 clamps projection to a closed segment and handles zero-length segments.
+- signedTriangleArea2 preserves vertex winding (positive counter-clockwise, negative clockwise).
+- These are host-side TypeScript reference functions only. They do not add .mg syntax, Typed IR operations, MBIN2 opcodes, WASM ABI calls, C99 or Kotlin support. The area function is a floating-point determinant, not an exact robust orientation predicate.
+
