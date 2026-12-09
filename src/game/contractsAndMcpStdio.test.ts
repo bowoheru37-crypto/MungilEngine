@@ -483,3 +483,23 @@ test('canonical v1 relational validation rejects duplicate IDs, dangling referen
   assert.equal(validateCanonicalV1References(hostile).ok, false);
   assert.equal(getterExecuted, false);
 });
+
+
+test('canonical v1 cross-domain semantics reject cadence, physics, audio and transform drift', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/fixtures/valid-v1.json', import.meta.url), 'utf8')) as Record<string, any>;
+  assert.deepEqual(validateCanonicalV1References(fixture), { ok: true, errors: [] });
+  const cadence = structuredClone(fixture); cadence.runtime.fixedStepHz = 60;
+  assert.ok(validateCanonicalV1References(cadence).errors.includes('RUNTIME_SIMULATION_CADENCE_MISMATCH'));
+  const physics = structuredClone(fixture); physics.physics.maxBodies = physics.runtime.maxEntities + 1;
+  assert.ok(validateCanonicalV1References(physics).errors.includes('PHYSICS_BODY_CAP_EXCEEDS_RUNTIME_CAP'));
+  physics.physics.gravity.x = Number.NaN;
+  assert.ok(validateCanonicalV1References(physics).errors.includes('PHYSICS_GRAVITY_NOT_FINITE_VEC3'));
+  const audio = structuredClone(fixture); audio.audio.sfxVoices = audio.audio.maxConcurrentVoices;
+  assert.ok(validateCanonicalV1References(audio).errors.includes('AUDIO_VOICE_BUDGET_EXCEEDED'));
+  audio.audio.sampleRateHz = 96000;
+  assert.ok(validateCanonicalV1References(audio).errors.includes('AUDIO_SAMPLE_RATE_UNSUPPORTED'));
+  const transform = structuredClone(fixture); transform.scene.entities[0].transform.rotation.w = 0;
+  assert.ok(validateCanonicalV1References(transform).errors.includes('ENTITY_ROTATION_QUATERNION_NOT_NORMALIZED'));
+  transform.scene.entities[0].transform.scale.x = 0;
+  assert.ok(validateCanonicalV1References(transform).errors.includes('ENTITY_SCALE_NOT_POSITIVE_FINITE_VEC3'));
+});
