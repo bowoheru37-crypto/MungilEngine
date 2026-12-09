@@ -88,7 +88,7 @@ test('seeded source mutation fuzz keeps lexer/parser deterministic, bounded and 
   for (let round = 0; round < 256; round += 1) {
     const seed = SOURCE_SEEDS[next() % SOURCE_SEEDS.length]!;
     let source = seed;
-    const mutationCount = 1 + (next() % 3);
+    const mutationCount = round === 0 ? 0 : 1 + (next() % 3);
     for (let mutation = 0; mutation < mutationCount; mutation += 1) {
       source = mutateSource(source, next);
     }
