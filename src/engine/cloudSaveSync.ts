@@ -245,10 +245,9 @@ export function mergeCloudSaveRecords(localRaw: CloudSaveRecord, remoteRaw: Clou
     ...base,
     checksum: computeCloudSaveChecksum(base),
     updatedAtIso: new Date(Math.max(localTime, remoteTime)).toISOString(),
-    pendingSync:
-      local.pendingSync ||
-      local.highScore > remote.highScore ||
-      local.unlockedLevels.length > remote.unlockedLevels.length,
+    // Re-upload whenever the merged payload differs from the remote record.
+    // Count-only comparisons miss equal-length unlock changes and per-mode score gains.
+    pendingSync: local.pendingSync || computeCloudSaveChecksum(base) !== remote.checksum,
   };
 }
 
@@ -273,6 +272,7 @@ export class OfflineFirstCloudSaveManager {
   private unsubscribeRemote: (() => void) | null = null;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPushedChecksum = '';
+  private flushInProgress = false;
   private lastSyncedAtIso: string | null = null;
   private lastError: string | null = null;
   private readonly listeners = new Set<() => void>();
@@ -515,28 +515,49 @@ export class OfflineFirstCloudSaveManager {
       return { ok: true };
     }
 
+    if (this.flushInProgress) {
+      return { ok: false, reason: 'SYNC_IN_PROGRESS' };
+    }
+
+    this.flushInProgress = true;
+    const uid = this.user.uid;
+    const snapshot = this.record;
+    const pushedChecksum = snapshot.checksum;
     this.status = 'syncing';
     this.lastError = null;
     this.notify();
 
     try {
-      await this.transport.pushSave(this.user.uid, this.record);
-      this.lastPushedChecksum = this.record.checksum;
-      this.record = {
-        ...this.record,
-        pendingSync: false,
-      };
+      await this.transport.pushSave(uid, snapshot);
+      // Authentication or gameplay state may change while the network write is pending.
+      if (this.user?.uid !== uid) {
+        return { ok: false, reason: 'AUTH_CONTEXT_CHANGED' };
+      }
+      this.lastPushedChecksum = pushedChecksum;
+      if (this.record.checksum === pushedChecksum) {
+        this.record = { ...this.record, pendingSync: false };
+        this.status = 'synced';
+        this.lastSyncedAtIso = new Date().toISOString();
+      } else {
+        // Never clear a newer local update just because an older snapshot finished uploading.
+        this.record = { ...this.record, pendingSync: true };
+        this.status = 'syncing';
+      }
       this.persistLocal();
-      this.status = 'synced';
-      this.lastSyncedAtIso = new Date().toISOString();
       this.notify();
+      if (this.record.pendingSync && this.online) this.scheduleFlush(0);
       return { ok: true };
     } catch (err) {
+      if (this.user?.uid !== uid) {
+        return { ok: false, reason: 'AUTH_CONTEXT_CHANGED' };
+      }
       const msg = err instanceof Error ? err.message : 'CLOUD_SYNC_FAILED';
       this.lastError = msg.slice(0, 200);
       this.status = this.online ? 'error' : 'offline_queued';
       this.notify();
       return { ok: false, reason: this.lastError };
+    } finally {
+      this.flushInProgress = false;
     }
   }
 
