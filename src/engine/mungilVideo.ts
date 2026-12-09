@@ -145,7 +145,7 @@ export function buildMungilVideoPrompt(request: NormalizedMungilVideoRequest): s
 
 export type GeminiOmniVideoInput =
   | string
-  | ReadonlyArray<
+  | Array<
       | { readonly type: 'image'; readonly mime_type: MungilVideoMimeType; readonly data: string }
       | { readonly type: 'text'; readonly text: string }
     >;
