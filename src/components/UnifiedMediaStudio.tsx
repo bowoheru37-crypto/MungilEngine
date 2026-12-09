@@ -303,7 +303,12 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [videoAspect, setVideoAspect] = useState<'16:9' | '9:16'>('16:9');
   const [videoDuration, setVideoDuration] = useState<3 | 5 | 8 | 12 | 15>(5);
   const [videoResolution, setVideoResolution] = useState<MungilVideoResolution>('360p');
-  const videoSdk = useMemo(() => createMungilVideoSdk({ fetcher: backendFetch }), []);
+  const videoSdk = useMemo(() => createMungilVideoSdk({
+    fetcher: (input, init) => typeof input === 'string'
+      ? backendFetch(input, init)
+      : fetch(input, init),
+    downloader: (route, init) => fetch(backendUrl(route), init),
+  }), []);
   const [attachImageFrame, setAttachImageFrame] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);
   const videoAbortRef = useRef<AbortController | null>(null);
