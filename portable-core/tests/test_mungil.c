@@ -1,5 +1,6 @@
 #include "mungil/mungil.h"
-#include "mungil/math3d.h"\n#include "mungil/geometry2d.h"
+#include "mungil/math3d.h"
+#include "mungil/geometry2d.h"
 #include "mungil/scene3d.h"
 #include <float.h>
 #include <math.h>
@@ -445,7 +446,8 @@ static void scene3d_bounded_max_depth_and_capacity(void) {
 static void geometry_ray_aabb_contracts(void);
 static void geometry_ray_triangle_contracts(void);
 static void geometry_frustum_contracts(void);
-static void cross_platform_conformance(void);\nstatic void geometry2d_contracts(void);
+static void cross_platform_conformance(void);
+static void geometry2d_contracts(void);
 
 int main(void){geometry2d_contracts();cross_platform_conformance();geometry_frustum_contracts();geometry_ray_triangle_contracts();geometry_ray_aabb_contracts();scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
 
@@ -579,7 +581,8 @@ static void cross_platform_conformance(void) {
     assert(rle_written == 5u && rle_dst[0] == 170u && rle_dst[3] == 85u && rle_dst[4] == 85u);
 }
 
-\n
+
+
 static void geometry2d_contracts(void) {
     MungilVec2 a={3.0f,4.0f},b={-1.0f,2.0f},out={77.0f,88.0f};
     MungilSegment2 h={{0.0f,0.0f},{2.0f,2.0f}},v={{0.0f,2.0f},{2.0f,0.0f}};
