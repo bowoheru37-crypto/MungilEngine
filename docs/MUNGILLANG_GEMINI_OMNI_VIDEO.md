@@ -44,7 +44,7 @@ For outputs larger than the JSON-friendly threshold, the server requests `delive
 
 ## Known deployment considerations
 
-- The current job sidecar schedules within the current process and the endpoint uses synchronous unary Interactions generation. It is not a durable distributed job queue.
+- The current job sidecar schedules within the current process and the endpoint uses synchronous unary Interactions generation. AbortSignal stops the client-side wait/request path; it does not guarantee cancellation inside Google's service or prevent provider charges once generation has started. The Studio labels this action 'Stop waiting' for that reason. This is not a durable distributed job queue.
 - For horizontal scale or serverless deployments, Google-hosted signed references avoid local file affinity. For durable Mungil-owned history, thumbnails, retention control and offline playback, add an object-storage adapter and persistent job metadata store in a separate reviewed change.
 - Do not promise cross-device persistence from the in-memory runtime or browser-local AssetRegistry.
 - Live provider smoke testing requires a billing-enabled Gemini API key and consumes provider quota. CI uses deterministic tests and must not make paid generation requests.
