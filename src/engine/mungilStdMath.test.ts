@@ -203,3 +203,44 @@ test('adaptive Simpson integration fails closed on invalid inputs and exhausted 
   assert.equal(integrateAdaptiveSimpson((x) => x ** 4, 0, 1, 1e-14, 4096, 1), null);
   assert.equal(integrateAdaptiveSimpson(Math.sin, 0, 100, 1e-14, 5, 20), null);
 });
+
+ 
+test('finite-safe trigonometric and hyperbolic primitives define units and domains', async () => {
+  const {
+    sinRadians, cosRadians, tanRadians, asinRadians, acosRadians, atanRadians,
+    atan2Radians, sinh, cosh, tanh, asinh, acosh, atanh
+  } = await import('./mungilStdMath.ts');
+
+  assert.ok(Math.abs((sinRadians(Math.PI / 2) ?? 0) - 1) < 1e-14);
+  assert.ok(Math.abs((cosRadians(Math.PI) ?? 0) + 1) < 1e-14);
+  assert.equal(tanRadians(0), 0);
+  assert.equal(tanRadians(Math.PI / 2), null);
+  assert.equal(tanRadians(0, 0), null);
+
+  assert.ok(Math.abs((asinRadians(0.5) ?? 0) - Math.PI / 6) < 1e-14);
+  assert.ok(Math.abs((acosRadians(0.5) ?? 0) - Math.PI / 3) < 1e-14);
+  assert.ok(Math.abs((atanRadians(1) ?? 0) - Math.PI / 4) < 1e-14);
+  assert.ok(Math.abs((atan2Radians(1, 0) ?? 0) - Math.PI / 2) < 1e-14);
+  assert.equal(atan2Radians(0, 0), null);
+
+  assert.ok(Math.abs((sinh(1) ?? 0) - Math.sinh(1)) < 1e-14);
+  assert.equal(cosh(0), 1);
+  assert.equal(tanh(0), 0);
+  assert.ok(Math.abs((asinh(1) ?? 0) - Math.asinh(1)) < 1e-14);
+  assert.equal(acosh(1), 0);
+  assert.equal(atanh(0), 0);
+
+  assert.equal(sinRadians(Number.NaN), null);
+  assert.equal(cosRadians(Infinity), null);
+  assert.equal(tanRadians(1, -1), null);
+  assert.equal(asinRadians(1.01), null);
+  assert.equal(acosRadians(-1.01), null);
+  assert.equal(atanRadians(Number.NEGATIVE_INFINITY), null);
+  assert.equal(atan2Radians(Number.NaN, 1), null);
+  assert.equal(sinh(1000), null);
+  assert.equal(cosh(1000), null);
+  assert.equal(tanh(Number.NaN), null);
+  assert.equal(asinh(Infinity), null);
+  assert.equal(acosh(0.99), null);
+  assert.equal(atanh(1), null);
+});
