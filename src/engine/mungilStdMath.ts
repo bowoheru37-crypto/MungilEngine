@@ -421,7 +421,8 @@ export type Aabb2 = Readonly<{ min: Vec2; max: Vec2 }>;
 /** Constructs a finite, ordered 2D axis-aligned bounding box. */
 export function aabb2(min: Vec2 | null, max: Vec2 | null): Aabb2 | null {
   if (!finiteVec2(min) || !finiteVec2(max) || min.x > max.x || min.y > max.y) return null;
-  return Object.freeze({ min, max });
+  const frozenMin = vec2(min.x, min.y), frozenMax = vec2(max.x, max.y);
+  return frozenMin && frozenMax ? Object.freeze({ min: frozenMin, max: frozenMax }) : null;
 }
 
 /** Inclusive by default so touching edges and corners count as contained. */
