@@ -40,6 +40,36 @@ const entryModule: MungilProjectModuleSource = {
 const codes = (result: { diagnostics: Array<{ code: string }> }): string[] =>
   result.diagnostics.map((diagnostic) => diagnostic.code);
 
+test('Mungil AST snapshots are deeply immutable, including nested expressions and source spans', () => {
+  const parsed = parseMungilSource('fn main() -> void { let value: i32 = 1 + 2; }');
+  assert.ok(parsed.ast, formatMungilDiagnostics(parsed.diagnostics));
+
+  const ast = parsed.ast;
+  const fn = ast.functions[0];
+  assert.ok(fn);
+  const statement = fn.body[0];
+  assert.ok(statement);
+  assert.equal(statement.kind, 'let');
+  if (statement.kind !== 'let') return;
+  assert.equal(statement.init.kind, 'binary');
+  if (statement.init.kind !== 'binary') return;
+
+  for (const value of [
+    ast,
+    ast.functions,
+    fn,
+    fn.body,
+    statement,
+    statement.init,
+    statement.init.left,
+    statement.init.right,
+    statement.span,
+    statement.init.span,
+  ]) {
+    assert.equal(Object.isFrozen(value), true);
+  }
+});
+
 test('Mungil parser records immutable imports and single-file compilation refuses unresolved imports', () => {
   const parsed = parseMungilSource([
     'module game.main',
