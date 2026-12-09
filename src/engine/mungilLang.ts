@@ -642,9 +642,23 @@ export function lexMungilSource(source: string): {
       continue;
     }
 
-    diagnostics.push(diag('MGL003', 'error', `Unexpected character "${ch}"`, span));
-    i += 1;
-    col += 1;
+    // Keep source diagnostics deterministic and safe to render: never echo raw
+    // control/bidi characters. Unicode code points are rejected outside comments.
+    const codePoint = source.codePointAt(i) ?? ch.charCodeAt(0);
+    const codePointWidth = codePoint > 0xffff ? 2 : 1;
+    const codePointHex = codePoint.toString(16).toUpperCase().padStart(codePoint > 0xffff ? 6 : 4, '0');
+    if (codePoint > 0x7f) {
+      diagnostics.push(diag(
+        'MGL007',
+        'error',
+        `Non-ASCII character U+${codePointHex} is not allowed in code tokens; identifiers must use ASCII letters, digits, and underscore.`,
+        span,
+      ));
+    } else {
+      diagnostics.push(diag('MGL003', 'error', `Unexpected character U+${codePointHex}.`, span));
+    }
+    i += codePointWidth;
+    col += codePointWidth;
     if (diagnostics.length >= 16) break;
   }
 
