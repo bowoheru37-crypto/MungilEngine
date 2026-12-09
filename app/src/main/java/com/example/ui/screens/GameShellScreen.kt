@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -34,16 +34,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.example.R
+import ai.mungil.engine.R
 import ai.mungil.engine.*
 import ai.mungil.engine.Gles3FrameSnapshotBuffer
 import ai.mungil.engine.Gles3GameWorldSnapshotPublisher
 import ai.mungil.engine.Gles3RuntimeDriver
 import ai.mungil.engine.Gles3SnapshotSceneRenderer
 import ai.mungil.engine.Gles3SurfaceView
-import com.example.ui.AppUiState
-import com.example.ui.MainViewModel
-import com.example.ui.canvas.GameCanvasRenderers
+import ai.mungil.engine.ui.AppUiState
+import ai.mungil.engine.ui.MainViewModel
+import ai.mungil.engine.ui.canvas.GameCanvasRenderers
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
