@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,8 +24,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ai.mungil.engine.*
-import com.example.ui.AppUiState
-import com.example.ui.MainViewModel
+import ai.mungil.engine.ui.AppUiState
+import ai.mungil.engine.ui.MainViewModel
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
