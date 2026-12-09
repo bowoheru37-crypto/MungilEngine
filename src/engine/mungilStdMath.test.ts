@@ -51,7 +51,7 @@ test('matrix transforms follow column-major, column-vector convention', () => {
   for (let i = 0; i < 16; i += 1) assert.ok(Math.abs(roundTrip[i]! - identity[i]!) < 1e-10);
   assert.equal(inverseMat4(scalingMat4(1, 0, 1)!), null);
   assert.equal(multiplyMat4([1, 2], identity), null);
-  assert.equal(transformPointMat4(identity, vec3(1, 2, 3)!), vec3(1, 2, 3));
+  assert.deepEqual(transformPointMat4(identity, vec3(1, 2, 3)!), { x: 1, y: 2, z: 3 });
 });
 
 test('bounded numerical calculus returns deterministic values and enforces budgets', () => {
