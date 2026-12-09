@@ -16,6 +16,7 @@ Use `compileMungilToC99(source, options)` from `src/engine/mungilC99Backend.ts` 
 - Control flow: verified labels, conditional/unconditional branches, bounded function calls and returns.
 - Effects: `emit`, `spawn3d`, `roty`, `mem_load`, `mem_store`, each capability-gated.
 - Runtime budget: caller supplies fuel; effective maximum is 4096 IR instructions.
+- Stack budget: maximum 128 i32 registers per generated function frame; oversized frames fail closed before code generation.
 - Memory: fixed 64-word sandbox, reset for each run.
 - Events: up to 4096 emitted integer values and 32 captured spawn3d records; no dynamic allocation in generated runtime context.
 
