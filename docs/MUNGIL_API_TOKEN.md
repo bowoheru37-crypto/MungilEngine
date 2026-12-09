@@ -1,6 +1,6 @@
 # MungilEngine API token generation
 
-Generate a server-only gateway token locally with Node.js 24 or newer:
+Generate a server-only gateway token locally in either of these ways. For a browser-based copy interface, open `/mungil-api-token.html` on the deployed MungilEngine HTTPS site. The page uses Web Crypto in the current browser tab and provides separate **Copy Key**, **Copy Value**, and **Copy Key + Value** actions. It does not send or persist the generated secret.\n\nFor a terminal workflow, use Node.js 24 or newer:
 
 ```bash
 node scripts/mungil-api-token.mjs
