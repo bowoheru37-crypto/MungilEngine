@@ -26,7 +26,7 @@ This is the current evidence-based checkpoint after PR #272. It supersedes older
 ### Exact-head and post-merge verification
 - **PR #270 exact head:** Web/TypeScript Node 22/24/26, Android JVM/debug/release/R8/GLES3 instrumentation API 36, Dependency Review, all four CodeQL analyzers and Cloud Run container/HTTP smoke passed. Its post-merge main checks also passed.
 - **PR #272 exact head:** Web/TypeScript Node 22/24/26, Android JVM/debug/release/R8/GLES3 instrumentation API 36, Dependency Review, all four CodeQL analyzers and Cloud Run container/HTTP smoke passed.
-- **Post-merge main SHA `e476f81`:** at this checkpoint, Web Node 22/24/26, Dependency Review, CodeQL Actions and Cloud Run container/HTTP smoke had passed. Android and CodeQL C++/JavaScript-TypeScript/Java-Kotlin workflows were still in progress; final post-merge status must be refreshed before release acceptance.
+- **Post-merge main SHA `e476f81`:** all GitHub CI completed successfully — Web Node 22/24/26, Android JVM/debug/release/R8/GLES3 instrumentation API 36, Dependency Review and all four CodeQL analyzers. Cloud Run container build and HTTP health/frontend smoke passed; actual Cloud Run deploy was skipped because deployment configuration is absent.
 - **Cloud Run:** container image build and HTTP health/frontend smoke pass; actual deploy is skipped because deployment configuration is absent.
 - **Canonical Vercel:** main SHA `e476f810086ef91551ccf942a493d49786bd15bf` has `build-rate-limit` / `api-deployments-free-per-day` failure for `mungil-engine`. No canonical deployment exists. A mirror-project success is not accepted as evidence for the canonical project.
 
