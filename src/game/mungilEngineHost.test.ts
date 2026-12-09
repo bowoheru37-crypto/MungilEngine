@@ -185,6 +185,14 @@ test('WASM traps, gas exhaustion, and command overflow never partially commit en
   assert.equal(overflow.trap, 'RUNTIME_ERROR');
   assert.ok(overflow.log.some((line) => line.includes('256-command atomic batch limit')));
   assert.equal(queue.pendingCount, 0);
+
+  // Callers that do not opt into the new engine bridge retain the legacy
+  // bounded-by-fuel execution path and are not subject to the queue batch cap.
+  const legacyNoSink = await executeMungilWasmBytes(await assembleMungil(overflowSource), {
+    maxSteps: 4096,
+  });
+  assert.equal(legacyNoSink.trap, 'OK');
+  assert.equal(legacyNoSink.halted, true);
 });
 
 test('WASM command sink rejection fails closed and leaves the engine queue unchanged', async () => {
