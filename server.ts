@@ -230,6 +230,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const geminiImageRateStore = createRateLimitStore('gemini-images', 30);
   const videoRateStore = createRateLimitStore('ai-video', 12);
   const videoDownloadRateStore = createRateLimitStore('ai-video-download', 240);
+  const videoJobRateStore = createRateLimitStore('ai-video-jobs', 240);
   const mcpRateStore = createRateLimitStore('mcp', 120);
   const staticAssetRateStore = createRateLimitStore('static-assets', 1_200);
   const staticAssetRateLimit = rateLimit({
@@ -411,6 +412,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.use('/api/images/gemini', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: geminiImageRateStore, message: { error: 'Gemini image rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
   app.post('/api/ai/video', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoRateStore, message: { error: 'Video generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
   app.get('/api/ai/video/files/:fileId/download', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoDownloadRateStore, message: { error: 'Video download rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
+  app.get('/api/ai/video/jobs/:jobId', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobRateStore, message: { error: 'Video job polling rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
+  app.post('/api/ai/video/jobs/:jobId/cancel', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobRateStore, message: { error: 'Video job cancellation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2));
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
