@@ -10,6 +10,7 @@ type Entry = {
   flags?: number;
   crc?: number;
   externalAttributes?: number;
+  descriptorSignature?: boolean;
 };
 
 function makeArchive(entries: Entry[]): Uint8Array {
@@ -22,7 +23,8 @@ function makeArchive(entries: Entry[]): Uint8Array {
     const flags = entry.flags ?? 0x0800;
     const compressed = method === 8 ? new Uint8Array(deflateRawSync(entry.bytes)) : entry.bytes;
     const crc = entry.crc ?? crc32(entry.bytes);
-    const descriptor = (flags & 0x0008) !== 0 ? 16 : 0;
+    const hasDescriptor = (flags & 0x0008) !== 0;
+    const descriptor = hasDescriptor ? (entry.descriptorSignature === false ? 12 : 16) : 0;
     const local = new Uint8Array(30 + name.length + compressed.length + descriptor);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
@@ -38,10 +40,11 @@ function makeArchive(entries: Entry[]): Uint8Array {
     if (descriptor) {
       const dv = new DataView(local.buffer);
       const start = 30 + name.length + compressed.length;
-      dv.setUint32(start, 0x08074b50, true);
-      dv.setUint32(start + 4, crc, true);
-      dv.setUint32(start + 8, compressed.length, true);
-      dv.setUint32(start + 12, entry.bytes.length, true);
+      const descriptorStart = entry.descriptorSignature === false ? start : start + 4;
+      if (entry.descriptorSignature !== false) dv.setUint32(start, 0x08074b50, true);
+      dv.setUint32(descriptorStart, crc, true);
+      dv.setUint32(descriptorStart + 4, compressed.length, true);
+      dv.setUint32(descriptorStart + 8, entry.bytes.length, true);
     }
     localParts.push(local);
 
@@ -100,6 +103,22 @@ test('ZIP DEFLATE and data descriptors are decompressed with declared-size bound
   assert.deepEqual(restored[0]!.bytes, data);
   assert.deepEqual(restored[1]!.bytes, new Uint8Array([2, 4, 6]));
   assert.equal(restored[0]!.crc32, crc32(data));
+});
+
+test('ZIP accepts an unsigned data descriptor when its CRC equals the optional descriptor signature', async () => {
+  // CRC-32 for these four bytes is exactly 0x08074b50, the optional descriptor
+  // signature. An unsigned descriptor must interpret this word as its CRC.
+  const bytes = new Uint8Array([0xac, 0x0a, 0x7a, 0xd5]);
+  assert.equal(crc32(bytes), 0x08074b50);
+  const restored = await parseZipArchive(makeArchive([{
+    name: 'models/crc-signature-collision.bin',
+    bytes,
+    flags: 0x0808,
+    descriptorSignature: false,
+  }]));
+  assert.equal(restored.length, 1);
+  assert.deepEqual(restored[0]!.bytes, bytes);
+  assert.equal(restored[0]!.crc32, 0x08074b50);
 });
 
 test('ZIP rejects traversal, absolute paths, encoded traversal and duplicate case-folded names', async () => {

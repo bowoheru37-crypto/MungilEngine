@@ -87,6 +87,100 @@ test('MCP CORS exposes negotiated session headers and permits DELETE preflight',
   assert.match(response.headers.get('access-control-expose-headers') ?? '', /MCP-Protocol-Version/);
 });
 
+test('Base44 gateway requires the Mungil bearer token before checking upstream credentials', async () => {
+  const previousToken = process.env.MUNGIL_API_TOKEN;
+  const previousPat = process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+  const previousBaseUrl = process.env.BASE44_API_BASE_URL;
+  delete process.env.MUNGIL_API_TOKEN;
+  delete process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+  process.env.BASE44_API_BASE_URL = 'https://qolbu-core-build.base44.app/api';
+
+  try {
+    const unconfigured = await fetch(`${baseUrl}/api/base44/projects`);
+    assert.equal(unconfigured.status, 503);
+    assert.deepEqual(await unconfigured.json(), {
+      error: 'API authentication is not configured for this deployment.',
+    });
+
+    process.env.MUNGIL_API_TOKEN = 'test-mungil-base44-gateway-token-32-bytes';
+    const unauthorized = await fetch(`${baseUrl}/api/base44/projects`);
+    assert.equal(unauthorized.status, 401);
+    assert.equal(unauthorized.headers.get('www-authenticate'), 'Bearer realm="mungil-engine"');
+
+    const wrongToken = await fetch(`${baseUrl}/api/base44/projects`, {
+      headers: { Authorization: 'Bearer incorrect-token' },
+    });
+    assert.equal(wrongToken.status, 401);
+
+    const authorizedButMissingUpstream = await fetch(`${baseUrl}/api/base44/projects`, {
+      headers: { Authorization: 'Bearer test-mungil-base44-gateway-token-32-bytes' },
+    });
+    assert.equal(authorizedButMissingUpstream.status, 503);
+    assert.deepEqual(await authorizedButMissingUpstream.json(), {
+      error: 'Base44 integration is not configured.',
+    });
+  } finally {
+    if (previousToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousToken;
+    if (previousPat === undefined) delete process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+    else process.env.BASE44_PERSONAL_ACCESS_TOKEN = previousPat;
+    if (previousBaseUrl === undefined) delete process.env.BASE44_API_BASE_URL;
+    else process.env.BASE44_API_BASE_URL = previousBaseUrl;
+  }
+});
+
+test('Base44 gateway parses bounded JSON bodies for authenticated create and update requests', async () => {
+  const previousToken = process.env.MUNGIL_API_TOKEN;
+  const previousPat = process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+  const previousBaseUrl = process.env.BASE44_API_BASE_URL;
+  const originalFetch = globalThis.fetch;
+  const upstreamCalls: Array<{ method: string; body?: unknown }> = [];
+  process.env.MUNGIL_API_TOKEN = 'test-mungil-base44-gateway-token-32-bytes';
+  process.env.BASE44_PERSONAL_ACCESS_TOKEN = 'test-qolbu-core-pat';
+  process.env.BASE44_API_BASE_URL = 'https://qolbu-core-build.base44.app/api';
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).startsWith('https://qolbu-core-build.base44.app/')) {
+      upstreamCalls.push({
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    const authorization = { Authorization: 'Bearer test-mungil-base44-gateway-token-32-bytes' };
+    const created = await fetch(`${baseUrl}/api/base44/projects`, {
+      method: 'POST',
+      headers: { ...authorization, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Integration fixture', idea: 'Verify parsed gateway payloads' }),
+    });
+    assert.equal(created.status, 200);
+    assert.deepEqual(await created.json(), { ok: true });
+
+    const updated = await fetch(`${baseUrl}/api/base44/projects/project-1`, {
+      method: 'PUT',
+      headers: { ...authorization, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Updated integration fixture' }),
+    });
+    assert.equal(updated.status, 200);
+    assert.deepEqual(await updated.json(), { ok: true });
+    assert.deepEqual(upstreamCalls, [
+      { method: 'POST', body: { title: 'Integration fixture', idea: 'Verify parsed gateway payloads' } },
+      { method: 'PUT', body: { title: 'Updated integration fixture' } },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousToken;
+    if (previousPat === undefined) delete process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+    else process.env.BASE44_PERSONAL_ACCESS_TOKEN = previousPat;
+    if (previousBaseUrl === undefined) delete process.env.BASE44_API_BASE_URL;
+    else process.env.BASE44_API_BASE_URL = previousBaseUrl;
+  }
+});
+
 test('trusted browser origin can use public app routes without exposing the server gateway token', async () => {
   const browserRequest = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',

@@ -1,0 +1,38 @@
+name: Mungil API token generator
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/mungil-api-token.mjs'
+      - 'scripts/mungil-api-token.test.mjs'
+      - '.github/workflows/mungil-api-token.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/mungil-api-token.mjs'
+      - 'scripts/mungil-api-token.test.mjs'
+      - '.github/workflows/mungil-api-token.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  token-generator:
+    name: Token generator tests (Node 24)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run token generator tests
+        run: npm run test:token
+      - name: Verify CLI output format
+        shell: bash
+        run: |
+          value="$(npm run --silent token:generate)"
+          test "${#value}" -eq 64
+          [[ "$value" =~ ^[A-Za-z0-9_-]{64}$ ]]
+          echo "Token format verified (secret value not printed)."
