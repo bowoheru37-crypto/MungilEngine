@@ -3,6 +3,8 @@
 **Repository:** [bowoheru37-crypto/MungilEngine](https://github.com/bowoheru37-crypto/MungilEngine)  
 **Latest main:** `0e8c765e9d1714b2e526811937aebb05b02d3f66`  
 **Release disposition:** **HOLD**. Exact-head CI, merged work, unresolved risks and deployment blockers are reported separately. A green source CI is not a production-readiness certificate.
+> **Documentation reconciliation:** PR #252's latest branch head is `19d0b6ae91edc7e8ccfeeeda8283596aa4488e5c`. A duplicate README title/introduction was removed, and the two roadmap files now explicitly distinguish current status from historical snapshots. These are documentation-only changes. The latest head has no evidenced GitHub Actions run in the inspected workflow/status APIs; the available combined status contains only a successful Vercel preview. Keep PR #252 draft until exact-head Web, Android, CodeQL and Dependency Review checks are available and pass.
+
 
 ## 1. Verified merged work
 
@@ -48,7 +50,7 @@ Keep the default mobile core small. Domain libraries should be separately linkab
 
 | PR | Scope | Current disposition |
 |---:|---|---|
-| #252 | README, roadmap and audit refresh | Current documentation PR; exact-head checks must complete before merge |
+| #252 | README, roadmap and audit refresh | Draft; README duplicate heading/intro corrected at head `19d0b6ae91edc7e8ccfeeeda8283596aa4488e5c`; the prior head had Android JVM/debug/release success but GLES3 API 36 instrumentation was unresolved. Latest head reports only a Vercel preview status; GitHub Actions exact-head CI is not evidenced. Do not mark ready or merge until the full current-head matrix completes. |
 | #164 | Base44 gateway | Stale draft; live authentication, tenant authorization and CRUD acceptance remain unverified |
 
 PRs #246, #238, #248, #247, #251, #250 and #249 are merged. Superseded drafts #225, #229, #230, #231 and #241 were closed after reviewed work was replayed; original source branches remain retained.
