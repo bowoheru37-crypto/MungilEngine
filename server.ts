@@ -612,7 +612,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.json({ ok: true, ...result });
     } catch (error) {
       if (error instanceof BraveSearchError) {
-        if (error.retryable) res.setHeader('Retry-After', '1');
+        if (error.retryable) res.setHeader('Retry-After', String(error.retryAfterSec));
         const status = error.status === 400 ? 400 : error.status === 429 ? 429 : error.status === 503 ? 503 : 502;
         res.status(status).json({ ok: false, error: error.message, code: error.code, retryable: error.retryable });
         return;
