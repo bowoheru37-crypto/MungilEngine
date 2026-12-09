@@ -52,6 +52,29 @@ try {
   runtime.dispose();
 }
 
+const out2 = module._malloc(8);
+assert.ok(out2);
+try {
+  assert.equal(module._mungil_wasm_vec2_add(1, 2, 3, 4, out2, out2 + 4), MUNGIL_STATUS.OK);
+  assert.equal(module.HEAPF32[out2 >>> 2], 4);
+  assert.equal(module.HEAPF32[(out2 + 4) >>> 2], 6);
+  const hitPtr = module._malloc(1);
+  const floatPtr = module._malloc(16);
+  try {
+    assert.equal(module._mungil_wasm_segment2_intersect(0, 0, 2, 2, 0, 2, 2, 0,
+      hitPtr, floatPtr, floatPtr + 4, floatPtr + 8, floatPtr + 12), MUNGIL_STATUS.OK);
+    assert.equal(module.HEAPU8[hitPtr], 1);
+    assert.equal(module.HEAPF32[floatPtr >>> 2], 1);
+    assert.equal(module.HEAPF32[(floatPtr + 4) >>> 2], 1);
+    assert.equal(module.HEAPF32[(floatPtr + 8) >>> 2], 0.5);
+  } finally {
+    module._free(hitPtr);
+    module._free(floatPtr);
+  }
+} finally {
+  module._free(out2);
+}
+
 const memoryBytes = module.HEAPU8.buffer.byteLength;
 for (let i = 0; i < 64; i++) {
   const transient = new MungilWasmRuntime(module);
