@@ -441,7 +441,7 @@ export function bisectRoot(
       if ((flo < 0) === (fmid < 0)) { lo = mid; flo = fmid; }
       else { hi = mid; }
     }
-    const value = lo + (hi - lo) * 0.5;
+    const value = lo * 0.5 + hi * 0.5;
     return finite(value) ? Object.freeze({ value, iterations: maxIterations }) : null;
   } catch {
     return null;
