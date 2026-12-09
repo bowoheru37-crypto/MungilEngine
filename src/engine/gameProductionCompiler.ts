@@ -24,11 +24,14 @@ import {
 } from './generationContracts.ts';
 import { validatePromptDirectorPackage, type PromptDirectorPackage, type PromptDirectorAssetPrompt } from './promptDirector.ts';
 import {
+  CANONICAL_CONTRACT_VERSION,
+  CANONICAL_SIMULATION_PHASES,
   UNIFIED_ASSET_CLASSES,
   validateUnifiedAssetContract,
   type UnifiedAssetContract,
   type UnifiedAssetClass,
 } from './canonicalContracts.ts';
+import { validateCanonicalV1Envelope, type CanonicalV1ReferenceValidation } from './canonicalContractV1.ts';
 import { LIVE_GAMEPLAY_SLOTS } from './liveAssetBridge.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
 
@@ -496,3 +499,209 @@ export function validateProductionAssetBinding(
   if (node.targetSlot && node.targetSlot !== contract.slotId) return { ok: false, reason: 'ASSET_SLOT_MISMATCH' };
   return { ok: true };
 }
+
+function deterministicHex64(seedStr: string): string {
+  const c1 = computeChecksum(seedStr + ':a').padEnd(8, '0').slice(0, 8);
+  const c2 = computeChecksum(seedStr + ':b').padEnd(8, '0').slice(0, 8);
+  const c3 = computeChecksum(seedStr + ':c').padEnd(8, '0').slice(0, 8);
+  const c4 = computeChecksum(seedStr + ':d').padEnd(8, '0').slice(0, 8);
+  return (c1 + c2 + c3 + c4 + c1 + c2 + c3 + c4).toLowerCase().slice(0, 64);
+}
+
+/**
+ * Emit a schema-validated Canonical Domain Contracts v1 envelope directly from a
+ * compiled production result (Prompt -> AI/Planner -> Generator -> Canonical v1 bridge).
+ */
+export function buildCanonicalV1EnvelopeFromProduction(
+  compiled: GameProductionCompileResult,
+  timestampIso = '2026-12-09T00:00:00Z',
+): Record<string, unknown> {
+  const projectId = stableId('proj', compiled.request.requestId);
+  const gameSpecId = stableId('spec', compiled.request.requestId);
+  const sceneId = stableId('scene', compiled.request.requestId);
+  const rawDim = compiled.adaptiveGamePlan.decisions.dimension;
+  const dimension: '2d' | '2.5d' | '3d' = rawDim === '3D' ? '3d' : rawDim === '2D' ? '2d' : '2.5d';
+  const rawPlatform = compiled.adaptiveGamePlan.decisions.platform;
+  const canonicalPlatform: 'web' | 'android' | 'wasm' | 'desktop' =
+    rawPlatform === 'android' || rawPlatform === 'ios'
+      ? 'android'
+      : rawPlatform === 'desktop' || rawPlatform === 'console'
+        ? 'desktop'
+        : 'web';
+
+  const assetNodes = compiled.assetGraph.nodes.filter((n) => n.kind === 'asset');
+  const assets = assetNodes.map((node, index) => {
+    const assetClass: UnifiedAssetClass = node.assetClass ?? 'image';
+    const mime =
+      assetClass === 'audio'
+        ? 'audio/wav'
+        : assetClass === 'glb' || assetClass === 'humanoid'
+          ? 'model/gltf-binary'
+          : 'image/png';
+    return {
+      assetId: node.id,
+      assetClass,
+      mime,
+      byteLength: 1024 + index * 128,
+      sha256: deterministicHex64(node.id),
+      ...(assetClass === 'image' || assetClass === 'sprite' || assetClass === 'hud'
+        ? { width: 512, height: 512 }
+        : {}),
+    };
+  });
+
+  const clips = assetNodes
+    .filter((n) => n.assetClass === 'sprite' || n.assetClass === 'humanoid')
+    .slice(0, 16)
+    .map((n, index) => ({
+      clipId: stableId('clip', n.id, index),
+      assetId: n.id,
+      durationMs: 800,
+      loop: true,
+    }));
+
+  const genrePrimary = (compiled.concept.signals.genre[0]?.id ?? 'action').slice(0, 48);
+  const genreTags = unique([
+    ...compiled.concept.signals.genre.map((s) => s.id.slice(0, 48)),
+    dimension,
+  ]).slice(0, 8);
+
+  const envelope = {
+    schemaVersion: '1.0.0',
+    engineContractVersion: CANONICAL_CONTRACT_VERSION,
+    project: {
+      projectId,
+      name: (compiled.gameSpec.title || 'Mungil Project').slice(0, 120),
+      gameSpecId,
+      sceneIds: [sceneId],
+      defaultSceneId: sceneId,
+      createdAt: timestampIso,
+      updatedAt: timestampIso,
+    },
+    gameSpec: {
+      gameSpecId,
+      projectId,
+      title: (compiled.gameSpec.title || 'Mungil Game').slice(0, 120),
+      genre: { primary: genrePrimary, tags: genreTags },
+      camera: {
+        projection: dimension === '2d' ? 'orthographic' : 'perspective',
+        perspective: dimension === '3d' ? 'third_person' : 'side_scrolling',
+        ...(dimension === '2d' ? { orthographicSize: 10 } : { fieldOfViewDegrees: 60 }),
+      },
+      dimension,
+      targetPlatforms: unique([canonicalPlatform, 'web', 'android', 'wasm']),
+      offlineFirst: compiled.adaptiveGamePlan.decisions.offlineRequired,
+    },
+    scene: {
+      sceneId,
+      projectId,
+      dimension,
+      entities: [
+        {
+          entityId: stableId('ent', 'player'),
+          kind: 'player',
+          transform: {
+            position: { x: 0, y: 0, z: 0 },
+            rotation: { x: 0, y: 0, z: 0, w: 1 },
+            scale: { x: 1, y: 1, z: 1 },
+          },
+          enabled: true,
+          componentIds: ['comp_controller', 'comp_physics'],
+        },
+        {
+          entityId: stableId('ent', 'camera_main'),
+          kind: 'camera',
+          transform: {
+            position: { x: 0, y: 3, z: 8 },
+            rotation: { x: 0, y: 0, z: 0, w: 1 },
+            scale: { x: 1, y: 1, z: 1 },
+          },
+          enabled: true,
+        },
+      ],
+    },
+    simulation: {
+      tick: 0,
+      fixedStepHz: 30,
+      maxSubsteps: 3,
+      phaseOrder: [...CANONICAL_SIMULATION_PHASES],
+      authoritative: true,
+    },
+    physics: {
+      enabled: true,
+      mode: 'arcade',
+      gravity: { x: 0, y: -9.81, z: 0 },
+      maxBodies: 128,
+    },
+    gameplay: {
+      rulesetId: stableId('rules', compiled.request.requestId),
+      maxActiveRules: 64,
+      deterministic: true,
+      questIds: [stableId('quest', compiled.request.requestId)],
+      inventorySlots: 24,
+    },
+    animation: {
+      maxActiveClips: 16,
+      clips,
+    },
+    audio: {
+      sampleRateHz: 44100,
+      maxConcurrentVoices: 16,
+      bgmVoices: 2,
+      sfxVoices: 12,
+      voiceOverVoices: 2,
+      decodedBufferBytes: 4_194_304,
+    },
+    assetRegistry: {
+      registryVersion: 1,
+      assets,
+    },
+    saveGame: {
+      saveId: stableId('save', compiled.request.requestId),
+      projectId,
+      sceneId,
+      tick: 0,
+      format: 'MNG1-v2',
+      payloadSha256: deterministicHex64('save:' + compiled.request.requestId),
+      payloadBytes: 6164,
+    },
+    runtime: {
+      platform: canonicalPlatform,
+      capabilities: ['fixed-step', 'audio', 'asset-streaming'],
+      maxEntities: 256,
+      fixedStepHz: 30,
+    },
+    aiTask: {
+      taskId: stableId('aitask', compiled.request.requestId),
+      taskType: 'build',
+      projectId,
+      requestedCapabilities: ['scene.read', 'asset.read'],
+      maxInputBytes: 65_536,
+      maxOutputBytes: 1_048_576,
+      maxCostMicros: 1_000_000,
+      idempotencyKey: ('idem_' + compiled.request.sourceChecksum).slice(0, 48).padEnd(16, '0'),
+    },
+    buildManifest: {
+      buildId: stableId('build', compiled.request.requestId),
+      projectId,
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      targetPlatform: canonicalPlatform,
+      artifactIds: [stableId('art', canonicalPlatform)],
+      sourceRevision: deterministicHex64('rev:' + compiled.request.requestId).slice(0, 40),
+      reproducible: true,
+    },
+  };
+  return envelope;
+}
+
+export function compilePromptToCanonicalProject(input: GameProductionCompileInput): {
+  production: GameProductionCompileResult;
+  canonicalEnvelope: Record<string, unknown>;
+  canonicalValidation: CanonicalV1ReferenceValidation;
+} {
+  const production = compileGameProductionRequest(input);
+  const canonicalEnvelope = buildCanonicalV1EnvelopeFromProduction(production);
+  const canonicalValidation = validateCanonicalV1Envelope(canonicalEnvelope);
+  return { production, canonicalEnvelope, canonicalValidation };
+}
+

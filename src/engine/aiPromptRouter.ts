@@ -37,7 +37,7 @@ export interface TextAiProviderOverride {
 
 const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
   'meta-model-api': PROMPT_DIRECTOR_MODEL,
-  'google-gemini': 'gemini-3.8-flash',
+  'google-gemini': 'gemini-4-hydrogen',
   groq: 'openai/gpt-oss-120b',
   'cloudflare-workers-ai': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   openrouter: 'openrouter/free',
@@ -46,7 +46,7 @@ const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
 
 const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> = {
   'meta-model-api': ['muse-wonder-1.0'],
-  'google-gemini': ['gemini-3.8-flash'],
+  'google-gemini': ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-neon'],
   groq: ['openai/gpt-oss-120b'],
   'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
   openrouter: ['openrouter/free'],
@@ -239,7 +239,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       kind: 'http',
       provider: 'google-gemini',
       model: effectiveEnv.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini'],
-      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(effectiveEnv.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.8-flash') + ':generateContent',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(effectiveEnv.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini']) + ':generateContent',
       apiKey: geminiKey,
       headers: { 'x-goog-api-key': geminiKey },
       buildBody: () => ({

@@ -83,7 +83,7 @@ const MUNGIL_LANG_SPEC_TEXT = JSON.stringify({
   types: ['i32', 'q8', 'bool', 'void'],
   keywords: ['module', 'capability', 'enum', 'const', 'fn', 'let', 'return', 'if', 'else', 'while', 'for', 'in', 'loop', 'break', 'continue', 'true', 'false'],
   capabilities: ['emit', 'spawn3d', 'roty', 'mem'],
-  intrinsics: ['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8', 'roty', 'mem_load', 'mem_store', 'emit', 'spawn3d'],
+  intrinsics: ['sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8', 'roty', 'mem_load', 'mem_store', 'emit', 'spawn3d'],
   sandboxLimits: {
     maxSourceChars: 16384,
     maxTokens: 4096,

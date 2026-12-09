@@ -267,6 +267,32 @@ test('provider registry is browser-readable but never returns provider credentia
   assert.equal(JSON.stringify(body).includes('META_MODEL_API_KEY'), false);
 });
 
+test('same-origin browser GETs succeed via Sec-Fetch-Site when Referrer-Policy omits Referer, while cross-site and POSTs still require Origin/token', async () => {
+  const sameOriginGet = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+  });
+  assert.equal(sameOriginGet.status, 200);
+  const body = await sameOriginGet.json() as {
+    ok?: boolean;
+    aiStudio?: { mcp?: { toolCount?: number }; models?: { imagePro?: string } };
+  };
+  assert.equal(body.ok, true);
+  assert.equal(body.aiStudio?.mcp?.toolCount, 10);
+  assert.equal(body.aiStudio?.models?.imagePro, 'gemini-nano-banana-3');
+
+  const crossSiteGet = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.equal(crossSiteGet.status, 503);
+
+  const originlessPost = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'How do I start a small platformer?' }),
+  });
+  assert.equal(originlessPost.status, 503);
+});
+
 test('prompt director browser route is origin-protected and reports missing providers safely', async () => {
   const response = await fetch(`${baseUrl}/api/ai/prompt-director`, {
     method: 'POST',

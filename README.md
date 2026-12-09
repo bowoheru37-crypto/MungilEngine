@@ -52,13 +52,15 @@ A shared product architecture does not imply one binary or identical platform ca
 - **Game creation:** structured game-spec and scene-planning foundations, deterministic prompt analysis, generation panels and explicit adapters.
 - **Gameplay:** fixed-step systems, movement/combat states, enemy AI foundations, deterministic navigation and 2D/3D game views.
 - **3D assets:** canonical 29-bone humanoid rig, GLB validation, LOD foundations, bounded mesh import and 43 procedural animation profiles with retargeting/playback and GLB export.
-- **Asset Workshop:** bounded ZIP import, metadata-only IndexedDB inventory, on-demand selected-asset loading, static GLB/media preview, individual downloads and size-capped selected-asset ZIP export.
+- **Asset Workshop:** multi-file & bounded ZIP import, metadata-only IndexedDB inventory, on-demand selected-asset loading, static GLB/OBJ/media preview, one-tap live gameplay slot binding (`Apply` / `Apply & Play`), individual downloads and size-capped selected-asset ZIP export.
+- **Unified Media Studio:** includes real-time 12-style procedural art filter thumbnail carousel (`Scene` & `Sprite` preview sources) synced to the live game engine, alongside offline-first image, music, video, and concept authoring.
+- **Cloud Save & Offline Sync:** Firebase Authentication + Firestore cloud backup (`users/{uid}/saves/{slotId}`) paired with local checksummed persistence, monotonic progress merge, and automatic offline queue flush on reconnect.
 - **Game/Assets Library:** project and asset management with local deletion and transactional selected-asset deletion.
 - **Web Binary/WASM:** bounded binary inspection/search and WebAssembly validation-only inspection; not a general-purpose native-code execution environment.
 - **Portable core:** C99 3D math, bounded scene hierarchy and geometry-query foundations, save and compression primitives.
 - **Image generation:** local Stable Diffusion/Forge and ComfyUI, hosted Cloudflare FLUX.2 and Stability AI, plus an explicitly procedural local-fast-raster fallback. Provider credentials stay server-side; the fallback is not diffusion.
 - **Local & Hybrid AI (LM Studio):** Web backend and Studio UI integrate `@lmstudio/sdk` (`v2.1.0`) with OpenAI-compatible HTTP fallback, model probe/load/unload, SSE streaming, tokenization, embeddings, and strict endpoint validation; Android wires `LmStudioProvider` + `HybridGamePlanner` into `MainViewModel` and `StudioAgentTab` on `Dispatchers.IO` while keeping offline `LocalAiCore` Tier 0 authoritative. Live desktop LM Studio daemon RPC and Android Gradle JVM compilation remain `NEEDS VERIFICATION` outside this Node container.
-- **Rendering/audio:** Android GLES3 primitive slice, Canvas fallback, bounded audio resources and procedural audio foundations.
+- **Rendering/audio & responsive UI:** Android GLES3 primitive slice, Canvas fallback, bounded audio resources, procedural audio foundations, and adaptive Auto/Portrait/Landscape mobile-first layout (`44px` touch targets, compact landscape chrome).
 
 A feature marked partial or planned must not be described as production-complete. See [Features and assets](docs/FEATURES_AND_ASSETS.md).
 

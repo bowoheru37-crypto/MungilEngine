@@ -88,6 +88,39 @@
   filter: contrast(1.08) brightness(1.06);
 }
 
+button,
+[role="button"],
+a,
+select {
+  touch-action: manipulation;
+}
+
+@media (min-width: 520px) {
+  [data-layout="portrait"] .mungil-shell {
+    max-width: 440px;
+    margin-inline: auto;
+    border-inline: 1px solid var(--border-subtle);
+  }
+}
+
+[data-layout="landscape"] .mungil-header {
+  height: 44px;
+}
+
+[data-layout="landscape"] .mungil-vault-bar {
+  padding-block: 4px;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .mungil-header {
+    height: 44px;
+  }
+
+  .mungil-vault-bar {
+    padding-block: 4px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

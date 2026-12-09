@@ -19,11 +19,14 @@ import {
   Sparkles,
   Trash2,
   Utensils,
+  Volume2,
+  VolumeX,
   Wind,
   X,
   Zap,
 } from 'lucide-react';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import { cloudSaveManager } from '../engine/cloudSaveSync';
 import {
   ConfigurableParticleEmitter,
   createParticlePresetConfig,
@@ -690,6 +693,16 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     })
   );
   const audioRef = useRef<MungilAudioBus | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
+
+  const toggleMute = () => {
+    const bus = audioRef.current;
+    if (!bus) return;
+    bus.unlock();
+    const nextMuted = bus.toggleMuted();
+    setIsMuted(nextMuted);
+    if (!nextMuted) bus.playUi();
+  };
 
   const [hud, setHud] = useState({
     status: worldRef.current.status as SandboxStatus,
@@ -884,10 +897,12 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     if (slot === 'tool_action') {
       const res = harvestNode(w);
       if (res.ok) {
-        if (!audioRef.current?.playCustomSfx()) audioRef.current?.playSlash();
-        if (res.harvested) audioRef.current?.playPickup(false);
+        if (!audioRef.current?.playCustomSfx()) {
+          (audioRef.current?.playAttack ?? audioRef.current?.playSlash)?.();
+        }
+        if (res.harvested) audioRef.current?.playShard();
       } else {
-        audioRef.current?.playSlash();
+        (audioRef.current?.playAttack ?? audioRef.current?.playSlash)?.();
       }
       syncHudFromWorld();
       return;
@@ -960,10 +975,55 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     setAiEnhancing(false);
   };
 
+  const computeSandboxScore = () => {
+    const w = worldRef.current;
+    const questBonus =
+      w.quest.stage === 'completed'
+        ? 450
+        : w.quest.stage === 'report_kael'
+          ? 280
+          : w.quest.stage === 'build_shelter'
+            ? 150
+            : w.quest.stage === 'gather_and_craft'
+              ? 60
+              : 15;
+    const placed = w.structures.filter((s) => s.placedByPlayer).length;
+    return questBonus + placed * 25 + w.inventory.wood * 4 + w.inventory.stone * 6 + w.inventory.ore * 12;
+  };
+
+  useEffect(() => {
+    if (hud.status === 'title') return;
+    if (hud.questStage === 'meet_kael' && hud.blocksPlaced === 0 && hud.wood === 0 && hud.stone === 0) return;
+    const unlockedLevel = hud.questStage === 'completed' || hud.status === 'victory' ? 2 : 1;
+    cloudSaveManager.recordGameplayProgress({
+      mode: 'sandbox',
+      score: computeSandboxScore(),
+      level: 1,
+      unlockedLevel,
+      hp: hud.health,
+      maxHp: 100,
+      shardsCollected: hud.blocksPlaced,
+      title: `Sandbox Island #${hud.seed}`,
+      styleId,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hud.status, hud.questStage, hud.blocksPlaced, hud.seed, styleId]);
+
   const handleSaveWorld = () => {
     const res = saveSandboxWorld(worldRef.current);
     setHasSaved(true);
-    setSaveFeedback(res.ok ? `Saved locally (${res.bytes} bytes)` : res.reason || 'Save failed');
+    cloudSaveManager.recordGameplayProgress({
+      mode: 'sandbox',
+      score: computeSandboxScore(),
+      level: 1,
+      unlockedLevel: worldRef.current.quest.stage === 'completed' ? 2 : 1,
+      hp: Math.round(worldRef.current.player.health),
+      maxHp: 100,
+      shardsCollected: worldRef.current.structures.filter((s) => s.placedByPlayer).length,
+      title: `Sandbox Island #${worldRef.current.seed}`,
+      styleId,
+    });
+    setSaveFeedback(res.ok ? `Saved locally & queued sync (${res.bytes} bytes)` : res.reason || 'Save failed');
     syncHudFromWorld();
   };
 
@@ -1006,8 +1066,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         setActiveModal((m) => (m === 'bag' ? 'none' : 'bag'));
       } else if (k === 'j') {
         setActiveModal((m) => (m === 'quest' ? 'none' : 'quest'));
+      } else if (k === 'm') {
+        toggleMute();
       } else if (k === ' ' && activeModal === 'none') {
         e.preventDefault();
+        audioRef.current?.unlock();
         jumpQueuedRef.current = true;
       } else if (k === 'e' && activeModal === 'none') {
         e.preventDefault();
@@ -1607,6 +1670,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
           const jump = jumpQueuedRef.current;
           jumpQueuedRef.current = false;
+          const wasGrounded = w.player.grounded;
 
           stepSandboxWorld(w, dt, {
             moveX: mx,
@@ -1616,6 +1680,10 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             sprint: keys.has('shift'),
             jumpPressed: jump,
           });
+          if (jump && wasGrounded && !w.player.grounded) {
+            audioRef.current?.unlock();
+            audioRef.current?.playJump();
+          }
         });
 
         // Sync Hero & Villager Kael transforms + optional custom GLB mixers
@@ -2184,11 +2252,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveModal((m) => (m === 'quest' ? 'none' : 'quest'))}
-                  className="min-h-[44px] min-w-[44px] px-2 sm:px-3 rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-xs font-bold text-slate-100 flex items-center justify-center gap-1.5 cursor-pointer"
+                  aria-label={questGoalText[hud.questStage]}
+                  className="min-h-[44px] min-w-[44px] px-2 sm:px-3 rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-xs font-bold text-slate-100 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
                   <span className="hidden sm:inline">{questGoalText[hud.questStage]}</span>
-                  <span className="sm:hidden">Quest</span>
                 </button>
                 <button
                   type="button"
@@ -2213,6 +2281,14 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                 >
                   <Save className="w-4 h-4 shrink-0" />
                   <span className="hidden sm:inline">Save</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
+                  className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-slate-100 flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  {isMuted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-amber-300" />}
                 </button>
                 <button
                   type="button"
@@ -2652,6 +2728,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                     type="button"
                     aria-label="Jump"
                     onClick={() => {
+                      audioRef.current?.unlock();
                       jumpQueuedRef.current = true;
                     }}
                     className="min-w-[44px] min-h-[44px] sm:min-w-[48px] sm:min-h-[48px] rounded-xl bg-slate-800/95 border border-slate-500 text-white text-xs font-extrabold cursor-pointer"

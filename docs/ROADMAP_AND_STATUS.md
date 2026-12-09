@@ -112,7 +112,7 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 
 ### NEEDS VERIFICATION
 - Portable Core workflow is path-filtered to `portable-core/**` and was not triggered by these PRs. The connected GitHub actions interface did not expose workflow dispatch.
-- Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `modules/physics.ts` and the main WebAudio runtime path. AssetRegistry now has IndexedDB metadata, on-demand read, upsert, legacy-size correction, delete and input-validation tests.
+- Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `modules/physics.ts` and the main WebAudio runtime path. AssetRegistry now has IndexedDB metadata, on-demand read, upsert, legacy-size correction, delete and input-validation tests; `artStyleFilter.test.ts` covers all 12 procedural filters and `cloudSaveSync.test.ts` covers checksum verification, monotonic merge, and offline outbox flushing (while live Firebase sign-in/Firestore round-trip with Google account credentials requires interactive auth in browser).
 - Android emulator CI is not a physical low-end device benchmark.
 - WebGL2/GLES3 parity, context-loss soak, long-session memory, audio underrun, ANR/thermal behavior and p50/p95/p99 frame-time measurements remain.
 - PR #168 preview contexts passed, but production deployment and production smoke testing remain unverified.

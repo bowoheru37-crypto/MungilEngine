@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "CloudSave": {
+      "title": "CloudSave",
+      "description": "Authenticated player cloud save record storing progression, level unlocks, high scores, and integrity checksum.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the save owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slotId": {
+          "type": "string",
+          "description": "Save slot identifier.",
+          "enum": ["primary", "slot_1", "slot_2", "slot_3"],
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^(primary|slot_1|slot_2|slot_3)$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Project or game world title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "styleId": {
+          "type": "string",
+          "description": "Active procedural art style identifier.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current chapter or level number."
+        },
+        "unlockedLevels": {
+          "type": "array",
+          "description": "Monotonically unlocked chapter numbers (1..32 items)."
+        },
+        "highScore": {
+          "type": "integer",
+          "description": "Highest overall score achieved across modes."
+        },
+        "bestScoreStory": {
+          "type": "integer",
+          "description": "Highest score in Story mode."
+        },
+        "bestScoreArena": {
+          "type": "integer",
+          "description": "Highest score in 2D/3D Arena modes."
+        },
+        "bestScoreSandbox": {
+          "type": "integer",
+          "description": "Highest score in 3D Survival Sandbox mode."
+        },
+        "hp": {
+          "type": "integer",
+          "description": "Current player HP."
+        },
+        "maxHp": {
+          "type": "integer",
+          "description": "Player maximum HP."
+        },
+        "shardsCollected": {
+          "type": "integer",
+          "description": "Collected light shards in the active chapter."
+        },
+        "syncVersion": {
+          "type": "integer",
+          "description": "Monotonic sync revision counter."
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Deterministic integrity hex digest.",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-fA-F0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last save synchronization."
+        }
+      },
+      "required": [
+        "ownerId",
+        "slotId",
+        "title",
+        "styleId",
+        "level",
+        "unlockedLevels",
+        "highScore",
+        "bestScoreStory",
+        "bestScoreArena",
+        "bestScoreSandbox",
+        "hp",
+        "maxHp",
+        "shardsCollected",
+        "syncVersion",
+        "checksum",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/cloudSaves/{saveId}": {
+      "schema": { "$ref": "#/entities/CloudSave" },
+      "description": "Owner-isolated cloud save documents for player progress, level unlocks, and high scores."
+    }
+  }
+}

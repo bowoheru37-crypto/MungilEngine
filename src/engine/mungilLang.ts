@@ -198,6 +198,8 @@ export type MungilIntrinsicName =
   | 'cosq'
   | 'mulq'
   | 'lerpq'
+  | 'dot2q'
+  | 'dist2sq_q'
   | 'min'
   | 'max'
   | 'clamp'
@@ -1496,6 +1498,8 @@ const BUILTIN_NAMES = new Set([
   'cosq',
   'mulq',
   'lerpq',
+  'dot2q',
+  'dist2sq_q',
   'min',
   'max',
   'clamp',
@@ -1936,6 +1940,38 @@ export function checkAndLowerAstToIr(
             }
             const dst = allocReg();
             instrs.push({ op: 'intrinsic', name: 'lerpq', dst, args: [a0.reg, a1.reg, a2.reg], type: 'q8', span: expr.span });
+            return { reg: dst, type: 'q8' };
+          }
+          if (name === 'dot2q') {
+            if (expr.args.length !== 4) {
+              diagnostics.push(diag('MGL033', 'error', 'dot2q(ax, ay, bx, by) expects 4 q8 arguments.', expr.span));
+              return null;
+            }
+            const a0 = lowerExpr(expr.args[0]!, 'q8');
+            const a1 = lowerExpr(expr.args[1]!, 'q8');
+            const a2 = lowerExpr(expr.args[2]!, 'q8');
+            const a3 = lowerExpr(expr.args[3]!, 'q8');
+            if (!a0 || !a1 || !a2 || !a3 || a0.type !== 'q8' || a1.type !== 'q8' || a2.type !== 'q8' || a3.type !== 'q8') {
+              diagnostics.push(diag('MGL033', 'error', 'dot2q(ax, ay, bx, by) requires four q8 arguments.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'dot2q', dst, args: [a0.reg, a1.reg, a2.reg, a3.reg], type: 'q8', span: expr.span });
+            return { reg: dst, type: 'q8' };
+          }
+          if (name === 'dist2sq_q') {
+            if (expr.args.length !== 2) {
+              diagnostics.push(diag('MGL033', 'error', 'dist2sq_q(dx, dy) expects 2 q8 arguments.', expr.span));
+              return null;
+            }
+            const a0 = lowerExpr(expr.args[0]!, 'q8');
+            const a1 = lowerExpr(expr.args[1]!, 'q8');
+            if (!a0 || !a1 || a0.type !== 'q8' || a1.type !== 'q8') {
+              diagnostics.push(diag('MGL033', 'error', 'dist2sq_q(dx, dy) requires two q8 arguments.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'dist2sq_q', dst, args: [a0.reg, a1.reg], type: 'q8', span: expr.span });
             return { reg: dst, type: 'q8' };
           }
           if (name === 'min' || name === 'max') {
@@ -2630,6 +2666,30 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
             continue;
           }
         }
+        if (rawIns.name === 'dot2q' && resolvedArgs.length === 4) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
+          const kb = knownConsts.get(resolvedArgs[1]!);
+          const kc = knownConsts.get(resolvedArgs[2]!);
+          const kd = knownConsts.get(resolvedArgs[3]!);
+          if (ka && kb && kc && kd) {
+            const val = ((Math.imul(ka.value, kc.value) >> 8) + (Math.imul(kb.value, kd.value) >> 8)) | 0;
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: 'q8', value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: 'q8', value: val, span: rawIns.span });
+            continue;
+          }
+        }
+        if (rawIns.name === 'dist2sq_q' && resolvedArgs.length === 2) {
+          const ka = knownConsts.get(resolvedArgs[0]!);
+          const kb = knownConsts.get(resolvedArgs[1]!);
+          if (ka && kb) {
+            const val = ((Math.imul(ka.value, ka.value) >> 8) + (Math.imul(kb.value, kb.value) >> 8)) | 0;
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: 'q8', value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: 'q8', value: val, span: rawIns.span });
+            continue;
+          }
+        }
         if ((rawIns.name === 'min' || rawIns.name === 'max') && resolvedArgs.length === 2) {
           const ka = knownConsts.get(resolvedArgs[0]!);
           const kb = knownConsts.get(resolvedArgs[1]!);
@@ -2727,7 +2787,7 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
     let cleaned = noFallthroughJumps.filter((ins) => ins.op !== 'label' || referencedLabels.has(ins.id));
 
     // Fixed-point dead pure-instruction elimination (zero observable effect removed)
-    const pureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
+    const pureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
     for (let pass = 0; pass < 8; pass += 1) {
       const readRegs = new Set<number>();
       for (const ins of cleaned) {
@@ -2833,7 +2893,7 @@ export function verifyTypedIr(
   ]);
   const validUnaryOps = new Set<UnaryOp>(["-", "!", "~"]);
   const validIntrinsics = new Set<MungilIntrinsicName>([
-    "sinq", "cosq", "mulq", "lerpq", "min", "max", "clamp", "abs", "sign",
+    "sinq", "cosq", "mulq", "lerpq", "dot2q", "dist2sq_q", "min", "max", "clamp", "abs", "sign",
     "to_q8", "from_q8", "roty", "mem_load", "mem_store", "emit", "spawn3d",
   ]);
   const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
@@ -3093,6 +3153,12 @@ export function verifyTypedIr(
               expectedResult = argTypes[0];
             } else if (ins.name === "lerpq") {
               validArgs = argTypes.length === 3 && argTypes.every((valueType) => valueType === "q8");
+              expectedResult = "q8";
+            } else if (ins.name === "dot2q") {
+              validArgs = argTypes.length === 4 && argTypes.every((valueType) => valueType === "q8");
+              expectedResult = "q8";
+            } else if (ins.name === "dist2sq_q") {
+              validArgs = argTypes.length === 2 && argTypes.every((valueType) => valueType === "q8");
               expectedResult = "q8";
             } else if (ins.name === "to_q8") {
               validArgs = argTypes.length === 1 && argTypes[0] === "i32";
@@ -3497,6 +3563,7 @@ export function evaluateTypedIr(
           const a0 = ins.args.length > 0 ? (regs[ins.args[0]!] ?? 0) : 0;
           const a1 = ins.args.length > 1 ? (regs[ins.args[1]!] ?? 0) : 0;
           const a2 = ins.args.length > 2 ? (regs[ins.args[2]!] ?? 0) : 0;
+          const a3 = ins.args.length > 3 ? (regs[ins.args[3]!] ?? 0) : 0;
           switch (ins.name) {
             case 'sinq':
               regs[ins.dst!] = SIN_Q8_LUT[((a0 % 64) + 64) % 64] ?? 0;
@@ -3509,6 +3576,12 @@ export function evaluateTypedIr(
               break;
             case 'lerpq':
               regs[ins.dst!] = (a0 + (Math.imul((a1 - a0) | 0, a2) >> 8)) | 0;
+              break;
+            case 'dot2q':
+              regs[ins.dst!] = ((Math.imul(a0, a2) >> 8) + (Math.imul(a1, a3) >> 8)) | 0;
+              break;
+            case 'dist2sq_q':
+              regs[ins.dst!] = ((Math.imul(a0, a0) >> 8) + (Math.imul(a1, a1) >> 8)) | 0;
               break;
             case 'abs':
               regs[ins.dst!] = (a0 < 0 ? -a0 : a0) | 0;
@@ -3817,7 +3890,7 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
   }
 
   // Eliminate dead pure definitions inside flattened stream
-  const flatPureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
+  const flatPureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
   let loweredFlat = compactedFlat;
   for (let pass = 0; pass < 4; pass += 1) {
     const readV = new Set<number>();
@@ -4031,6 +4104,22 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
           asmLines.push(`SUB R14, ${b}, ${a}`);
           asmLines.push(`MULQ R14, R14, ${t}`);
           asmLines.push(`ADD ${d}, ${a}, R14`);
+        } else if (ins.name === 'dot2q') {
+          const d = phys(ins.dst!);
+          const ax = phys(ins.args[0]!);
+          const ay = phys(ins.args[1]!);
+          const bx = phys(ins.args[2]!);
+          const by = phys(ins.args[3]!);
+          asmLines.push(`MULQ R14, ${ax}, ${bx}`);
+          asmLines.push(`MULQ R15, ${ay}, ${by}`);
+          asmLines.push(`ADD ${d}, R14, R15`);
+        } else if (ins.name === 'dist2sq_q') {
+          const d = phys(ins.dst!);
+          const dx = phys(ins.args[0]!);
+          const dy = phys(ins.args[1]!);
+          asmLines.push(`MULQ R14, ${dx}, ${dx}`);
+          asmLines.push(`MULQ R15, ${dy}, ${dy}`);
+          asmLines.push(`ADD ${d}, R14, R15`);
         } else if (ins.name === 'to_q8') {
           const d = phys(ins.dst!);
           const s = phys(ins.args[0]!);

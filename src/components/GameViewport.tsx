@@ -8,6 +8,8 @@ import {
   type ArenaWorld,
 } from '../engine/aiArena';
 import { createMungilAudioBus, dispatchBowoAudioEvents, type MungilAudioBus } from '../engine/audio';
+import { captureArenaAudioSnapshot, dispatchArenaAudioEvents } from '../engine/sfxManager';
+import { cloudSaveManager } from '../engine/cloudSaveSync';
 import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
 import { BatterySaverUtility, type PowerModeState } from '../engine/powerScaler';
@@ -158,6 +160,25 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     worldRef.current.styleId = styleId;
     audioRef.current?.setStyleTheme(styleId);
   }, [gameTitle, styleId, worldRef]);
+
+  // Persist & queue Cloud Save progress on meaningful level, status, shard, or score milestones
+  const scoreBucket = Math.floor(hud.score / 25);
+  useEffect(() => {
+    if (playMode === 'arena3d' || hud.status === 'title') return;
+    if (hud.score <= 0 && hud.level <= 1 && hud.shardsCollected <= 0) return;
+    const unlockedLevel = hud.status === 'victory' ? Math.min(3, hud.level + 1) : hud.level;
+    cloudSaveManager.recordGameplayProgress({
+      mode: playMode === 'story' ? 'story' : 'arena',
+      score: hud.score,
+      level: hud.level,
+      unlockedLevel,
+      hp: hud.hp,
+      maxHp: hud.maxHp,
+      shardsCollected: hud.shardsCollected,
+      title: gameTitle,
+      styleId,
+    });
+  }, [hud.status, hud.level, hud.shardsCollected, scoreBucket, hud.hp, hud.maxHp, hud.score, playMode, gameTitle, styleId]);
 
   const toggleMute = () => {
     const bus = audioRef.current;
@@ -375,19 +396,19 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             }
             clearBowoEvents(ev);
           } else {
+            const arenaSnap = captureArenaAudioSnapshot(arenaRef.current);
             if (input.jumpPressed) {
               audioRef.current?.playJump();
             }
-            if (input.attackPressed) {
-              triggerArenaPlayerAction(arenaRef.current, 'attack');
-              if (!audioRef.current?.playCustomSfx()) audioRef.current?.playSlash();
+            if (input.attackPressed && triggerArenaPlayerAction(arenaRef.current, 'attack')) {
+              if (!audioRef.current?.playCustomSfx()) {
+                (audioRef.current?.playAttack ?? audioRef.current?.playSlash)?.();
+              }
             }
-            if (input.dashPressed) {
-              triggerArenaPlayerAction(arenaRef.current, 'dash');
+            if (input.dashPressed && triggerArenaPlayerAction(arenaRef.current, 'dash')) {
               audioRef.current?.playDash();
             }
-            if (input.healPressed) {
-              triggerArenaPlayerAction(arenaRef.current, 'heal');
+            if (input.healPressed && triggerArenaPlayerAction(arenaRef.current, 'heal')) {
               audioRef.current?.playHeal();
             }
             stepArenaWorld(arenaRef.current, dtSec, { moveX: input.moveX, moveY: input.moveY }, {
@@ -395,6 +416,9 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               companionOrder: companionOrderRef.current,
               speedMul: 1,
             });
+            if (audioRef.current) {
+              dispatchArenaAudioEvents(audioRef.current, arenaSnap, arenaRef.current);
+            }
           }
           input.attackPressed = false;
           input.dashPressed = false;

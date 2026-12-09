@@ -375,3 +375,176 @@ export function buildPromptDirectorBrief(result: PromptDirectorPackage): string 
   ].join('\n\n');
   return text.slice(0, MAX_PROMPT_DIRECTOR_BRIEF_CHARS);
 }
+
+/**
+ * Deterministic offline synthesis of a schema-valid `PromptDirectorPackage` when
+ * upstream AI providers are offline or disabled.
+ */
+export function buildPromptDirectorPackageFallback(
+  rawPrompt: string,
+  context?: Partial<GenerationContext>,
+): PromptDirectorPackage {
+  const prompt = rawPrompt.trim().slice(0, MAX_PROMPT_DIRECTOR_PROMPT_CHARS) || 'Lantern Keeper';
+  const dimensionMode: GenerationContext['DimensionMode'] = context?.DimensionMode ?? '2.5D';
+  const cameraPerspective: GenerationContext['CameraPerspective'] = context?.CameraPerspective ?? 'side_scrolling';
+  const artStyle: GenerationContext['ArtStyle'] = context?.ArtStyle ?? 'stylized_cel';
+  const skillMovement: GenerationContext['SkillMovement'] = context?.SkillMovement ?? 'agile_dash';
+  const behavioralStyle: GenerationContext['BehavioralStyle'] = context?.BehavioralStyle ?? 'tactical';
+  const dressStyle = (context?.DressStyle?.trim() || 'Practical layered tunic with weathered trim').slice(0, 120);
+  const hairStyle = (context?.HairStyle?.trim() || 'Wind-swept practical crop').slice(0, 120);
+  const colorMood = (context?.ColorMood?.trim() || 'Warm amber and twilight teal').slice(0, 120);
+  const titleWords = prompt
+    .replace(/[^A-Za-z0-9\s-]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 5)
+    .join(' ');
+  const title = (titleWords ? titleWords : 'Mungil Vertical Slice').slice(0, 80);
+
+  return {
+    title,
+    conceptSummary: `Compact, playable vertical slice crafted directly from the prompt "${prompt.slice(0, 220)}" for mobile-first 30 FPS execution.`,
+    designPillars: [
+      'Responsive player movement with readable input -> action -> feedback timing.',
+      'Distinct character silhouette and terrain readability on compact phone displays.',
+      'Bounded draw-call, triangle, and audio voice budgets suitable for entry-level Android.',
+    ],
+    gameplay: {
+      genre: dimensionMode === '3D' ? '3D Action Exploration' : '2.5D Action Platformer',
+      playerFantasy: `Master nimble traversal and objective completion around ${title}.`,
+      playerGoal: 'Navigate the vertical-slice arena, resolve hazards or guardians, and reach the exit beacon.',
+      winLoseConditions: 'Win by completing the primary slice objective; fail when health reaches zero, with immediate restart.',
+      coreLoop: [
+        'Survey terrain hazards and active targets on entry.',
+        'Move, dash/interact, and resolve threats using clear anticipation cues.',
+        'Collect shards or unlock the slice objective gate to advance.',
+      ],
+      mechanics: [
+        'Fixed 30 Hz deterministic simulation step with buffered jump/action input.',
+        'Primary traversal and attack/interact verb with predictable cooldown.',
+        'Collectible shard/objective state tracked in bounded entity memory.',
+      ],
+      controls: [
+        'Touch: Virtual stick (left) and 44px+ action/jump buttons (right).',
+        'Keyboard/Gamepad: WASD/Arrows move, Space jump/action, J interact/attack.',
+      ],
+      difficultyCurve: 'Introduces safe movement first, followed by timed hazards and one guardian encounter.',
+      feedbackAndGameFeel: 'Crisp audio SFX, subtle hit-flash, and clear cooldown indicators without excessive screen shake.',
+      progression: 'Unlock slice completion grade and persistent local/cloud high score.',
+      replayability: 'Deterministic seeded variations and fast restart support.',
+      accessibility: 'High-contrast silhouette separation, >=44px touch targets, and clear visual cues.',
+      acceptanceCriteria: [
+        'Player spawns inside valid scene bounds and responds within 1 fixed step (33.3 ms).',
+        'Collision prevents tunneling through floors or solid boundaries.',
+        'Primary interaction updates entity/objective state deterministically.',
+        'Loss triggers failure state and clean instant restart resets tick and entities.',
+        'Victory triggers completion state and updates persistent progression.',
+      ],
+    },
+    recommendedSettings: {
+      dimensionMode,
+      cameraPerspective,
+      artStyle,
+      skillMovement,
+      behavioralStyle,
+      dressStyle,
+      hairStyle,
+      colorMood,
+    },
+    visual: {
+      artDirection: `${artStyle} game direction driven by ${colorMood} contrast and clean silhouettes for "${prompt.slice(0, 140)}".`,
+      palette: ['#0f172a', '#06b6d4', '#f59e0b', '#e2e8f0'],
+      lighting: 'Single crisp directional key light with cool ambient bounce to keep mobile fill rate low.',
+      camera: `${cameraPerspective} framing with steady lead-ahead offset.`,
+      composition: 'Foreground playable lane separated cleanly from muted parallax background layers.',
+      negativePrompt: 'blurry silhouette, cluttered UI overlay, harsh lens flare, photorealistic noise, watermark',
+      assetPrompts: [
+        {
+          name: 'Hero Character Sheet',
+          assetType: 'character',
+          purpose: 'Player character rig/sprite anchored to 2d_hero or 3d_humanoid.',
+          positivePrompt: `Game protagonist for "${prompt.slice(0, 180)}", wearing ${dressStyle}, ${hairStyle}, ${artStyle}, crisp full-body readable silhouette.`,
+          negativePrompt: 'cropped head, extra limbs, muddy contrast, blurry lines',
+          exportTarget: dimensionMode === '3D' ? 'glb (<= 2500 tris)' : '1024px RGBA sprite sheet',
+        },
+        {
+          name: 'Environment Arena Tile & Backdrop',
+          assetType: 'environment',
+          purpose: 'Playable terrain platforms and backdrop mood framing.',
+          positivePrompt: `Game environment backdrop and terrain tiles for "${prompt.slice(0, 180)}", ${colorMood}, clean foreground/background separation.`,
+          negativePrompt: 'noisy high-frequency clutter hiding platforms, text',
+          exportTarget: '1024px ASTC-ready atlas',
+        },
+        {
+          name: 'HUD Emblem & Collectibles',
+          assetType: 'ui',
+          purpose: 'Compact HUD health/objective icon set and collectible beacon.',
+          positivePrompt: `Readable game HUD icons and glowing objective shard for "${prompt.slice(0, 140)}", clean vector edges.`,
+          negativePrompt: 'tiny unreadable micro-text, clutter',
+          exportTarget: '512px RGBA HUD atlas',
+        },
+      ],
+      animationPrompts: [
+        'Looping idle and walk/run cycle with clear silhouette stride, 4-8 frames at 120ms cadence.',
+        'One-shot action/attack/jump impulse with 2-frame anticipation and crisp recovery.',
+      ],
+      vfxPrompts: [
+        'Compact radial burst particle puff (< 24 sprites, < 350ms lifetime) on impact/collect.',
+        'Lightweight dust trail along feet during dash or landing.',
+      ],
+    },
+    audio: {
+      musicPrompt: `Looping procedural-friendly BGM matching ${colorMood}, gentle rhythmic pulse at 105 BPM, seamless loop, <= 2 channels.`,
+      ambiencePrompt: 'Subtle filtered air/room-tone loop keeping dialogue and SFX clear.',
+      voiceDirection: 'Short reactive player callouts, clean mono compression.',
+      mixDirection: 'Reserve headroom for critical jump/hit/collect SFX cues above BGM.',
+      soundEffects: [
+        { event: 'player_jump', prompt: 'Snappy upward pitch-envelope pop for jump takeoff.', priority: 'critical' },
+        { event: 'player_attack', prompt: 'Clean filtered noise whoosh + crisp transient impact.', priority: 'critical' },
+        { event: 'collect_shard', prompt: 'Bright harmonic bell chime rising cleanly on pickup.', priority: 'high' },
+      ],
+    },
+    scenes: [
+      {
+        name: 'Vertical Slice Entry Courtyard',
+        narrativePurpose: 'Introduce controls safely and establish world atmosphere.',
+        gameplayBeats: [
+          'Spawn on safe platform and test jump/action input.',
+          'Collect first visible shard beacon.',
+        ],
+        visualPrompt: `Entry stage for "${prompt.slice(0, 140)}" in ${colorMood} lighting with open center lane.`,
+        lighting: 'Warm key light marking exit archway.',
+        audioCues: ['bgm_explore', 'sfx_collect'],
+      },
+      {
+        name: 'Guardian Trial & Exit Sanctuary',
+        narrativePurpose: 'Present core hazard/enemy challenge and completion goal.',
+        gameplayBeats: [
+          'Evade or defeat guardian pattern using dash/attack timing.',
+          'Activate exit altar to complete slice.',
+        ],
+        visualPrompt: `Arena climax platform for "${prompt.slice(0, 140)}" with high-contrast focal altar.`,
+        lighting: 'Cool twilight fill with bright amber objective spotlight.',
+        audioCues: ['bgm_explore', 'sfx_impact', 'sfx_victory'],
+      },
+    ],
+    technicalOptimization: [
+      'Cap active scene draw calls at <= 35 and visible triangles at <= 44,000 for Itel A70.',
+      'Fix simulation at 30 Hz with maxSubsteps = 3 and deterministic phase ordering.',
+      'Keep texture atlases <= 1024 px and asset memory cache <= 300 MB.',
+      'Route SFX through Web Audio synthesizer or bounded decoded buffers <= 16 MB.',
+      'Maintain >= 44 px touch controls with zero overlapping mobile HUD controls.',
+    ],
+    productionChecklist: [
+      'Validate Canonical v1 contract envelope before export.',
+      'Compile Mungil (.mg) gameplay script across IR Oracle and MBIN2 VM.',
+      'Verify vertical slice spawn bounds, physics collision, and restart loop.',
+      'Verify 44px touch ergonomics on 390px portrait and landscape viewports.',
+      'Test offline fallback synthesis and MPAK7 cache restore.',
+    ],
+    assumptions: ['Synthesized deterministically using Mungil Engine local fallback planner.'],
+    openQuestions: [],
+  };
+}
+

@@ -1,11 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Archive, Download, FileAudio, FileImage, FileText, Film, Layers3, LoaderCircle, RotateCcw, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { Archive, Download, FileAudio, FileImage, FileText, Film, Gamepad2, Layers3, LoaderCircle, RotateCcw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import {
   loadStandardizedGlbFromBytes,
   type StandardizedGlbModel,
 } from '../engine/glbRuntime';
+import {
+  LIVE_GAMEPLAY_SLOTS,
+  isAssetCompatibleWithSlot,
+  liveAssetBridge,
+  suggestGameplaySlot,
+  type LiveGameplaySlotId,
+} from '../engine/liveAssetBridge';
+import { convertObjToGlb } from '../engine/objToGlb';
+import { inspectAssetBytes } from '../engine/storage';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
@@ -18,6 +27,7 @@ interface ImportedWorkshopAsset extends ZipAssetFile {
 }
 interface AssetWorkshopPanelProps {
   active: boolean;
+  onApplyToPlay?: () => void;
 }
 
 const BLOCKED_EXTENSIONS = new Set([
@@ -56,6 +66,11 @@ function hasImageOrAudioSignature(ext: string, bytes: Uint8Array): boolean {
 function classifyAsset(path: string, bytes: Uint8Array): { category: AssetCategory; mime: string } {
   const ext = getExtension(path);
   if (ext === 'glb') return { category: '3D', mime: 'model/gltf-binary' };
+  if (ext === 'gltf') return { category: '3D', mime: 'model/gltf+json' };
+  if (ext === 'obj') return { category: '3D', mime: 'model/obj' };
+  if (ext === 'svg') return { category: 'Image', mime: 'image/svg+xml' };
+  if (ext === 'gif') return { category: 'Image', mime: 'image/gif' };
+  if (ext === 'json') return { category: 'Other', mime: 'application/json' };
   const candidate = (() => {
     if (ext === 'png') return { category: 'Image' as const, mime: 'image/png' };
     if (ext === 'jpg' || ext === 'jpeg') return { category: 'Image' as const, mime: 'image/jpeg' };
@@ -106,7 +121,7 @@ function getDeviceZipLimits(): ZipImportLimits {
   return {};
 }
 
-export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
+export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanelProps) {
   const [assets, setAssets] = useState<WorkshopAsset[]>([]);
   const [ephemeralAssets, setEphemeralAssets] = useState<Map<string, Uint8Array>>(() => new Map());
   const [persistedPaths, setPersistedPaths] = useState<Set<string>>(() => new Set());
@@ -115,6 +130,8 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [selectedModelPath, setSelectedModelPath] = useState('');
+  const [applySlot, setApplySlot] = useState<LiveGameplaySlotId>('2d_hero');
+  const [applyingSlot, setApplyingSlot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -146,19 +163,38 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
     () => assets.find((asset) => asset.path === selectedModelPath) ?? null,
     [assets, selectedModelPath]
   );
-  const selectedModel = selectedAsset?.category === '3D' ? selectedAsset : null;
+  const selectedExt = selectedAsset ? getExtension(selectedAsset.path) : '';
+  const selectedModel = selectedAsset?.category === '3D' && (selectedExt === 'glb' || selectedExt === 'obj') ? selectedAsset : null;
   const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio' || selectedAsset.category === 'Video')
     ? selectedAsset
     : null;
   const selectedAssetBytes = selectedAsset && selectedAssetPayload && selectedAssetPayload.path === selectedAsset.path && selectedAssetPayload.updatedAt === selectedAsset.updatedAt
     ? selectedAssetPayload.bytes
     : null;
+  const compatibleApplySlots = useMemo(() => {
+    if (!selectedAsset || !selectedAssetBytes) return [];
+    const inspected = inspectAssetBytes(selectedAssetBytes, selectedAsset.name || selectedAsset.path);
+    if (!inspected.ok) return [];
+    return LIVE_GAMEPLAY_SLOTS.filter((slot) => isAssetCompatibleWithSlot(inspected.asset, slot.id));
+  }, [selectedAsset, selectedAssetBytes]);
+
+  useEffect(() => {
+    if (!selectedAsset || !selectedAssetBytes || compatibleApplySlots.length === 0) return;
+    const inspected = inspectAssetBytes(selectedAssetBytes, selectedAsset.name || selectedAsset.path);
+    const suggested = inspected.ok ? suggestGameplaySlot(inspected.asset) : null;
+    if (suggested && compatibleApplySlots.some((s) => s.id === suggested)) {
+      setApplySlot(suggested);
+    } else if (!compatibleApplySlots.some((s) => s.id === applySlot)) {
+      setApplySlot(compatibleApplySlots[0]!.id);
+    }
+  }, [selectedAsset?.path, selectedAssetBytes, compatibleApplySlots]);
+
   const selectedCount = selectedPaths.size;
   const selectedBytes = assets.reduce((sum, asset) => selectedPaths.has(asset.path) ? sum + asset.size : sum, 0);
   const displayLimits = getDeviceZipLimits();
 
   useEffect(() => {
-    if (!active || !selectedAsset || selectedAsset.category === 'Other') {
+    if (!active || !selectedAsset) {
       setSelectedAssetPayload(null);
       setAssetBytesLoading(false);
       return;
@@ -263,7 +299,10 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         setTriangleCount(0);
         setAnimationCount(0);
         setMeshStats({ meshCount: 0, vertexCount: 0, materialCount: 0 });
-        model = await loadStandardizedGlbFromBytes(selectedAssetBytes, {
+        const modelBytes = getExtension(selectedModel.path) === 'obj'
+          ? convertObjToGlb(selectedAssetBytes, selectedModel.name || 'model.obj')
+          : selectedAssetBytes;
+        model = await loadStandardizedGlbFromBytes(modelBytes, {
           targetHeight: 2,
           castShadow: false,
         });
@@ -345,39 +384,63 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
   }, [active, selectedModel?.path, selectedAssetBytes]);
 
   const onUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
+    const fileList = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
-    if (!file) return;
+    if (fileList.length === 0) return;
     setError('');
     setNotice('');
-    if (!file.name.toLowerCase().endsWith('.zip')) {
-      setError('Select a standard .zip archive.');
-      return;
-    }
     const limits = getDeviceZipLimits();
     const archiveLimit = limits.maxArchiveBytes ?? ZIP_IMPORT_LIMITS.maxArchiveBytes;
-    if (file.size < 22 || file.size > archiveLimit) {
-      setError(`ZIP size must be within ${formatBytes(archiveLimit)}.`);
-      return;
-    }
+    const singleLimit = limits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
     setBusy(true);
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const imported = await parseZipArchive(bytes, limits);
       const accepted: ImportedWorkshopAsset[] = [];
       let blockedCount = 0;
-      for (const asset of imported) {
-        const ext = getExtension(asset.path);
+
+      for (const file of fileList) {
+        const lowerName = file.name.toLowerCase();
+        if (lowerName.endsWith('.zip')) {
+          if (file.size < 22 || file.size > archiveLimit) {
+            setError(`ZIP size must be within ${formatBytes(archiveLimit)}.`);
+            continue;
+          }
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const imported = await parseZipArchive(bytes, limits);
+          for (const asset of imported) {
+            const ext = getExtension(asset.path);
+            if (BLOCKED_EXTENSIONS.has(ext)) {
+              blockedCount++;
+              continue;
+            }
+            accepted.push({ ...asset, ...classifyAsset(asset.path, asset.bytes) });
+          }
+          continue;
+        }
+
+        const ext = getExtension(file.name);
         if (BLOCKED_EXTENSIONS.has(ext)) {
           blockedCount++;
           continue;
         }
-        accepted.push({ ...asset, ...classifyAsset(asset.path, asset.bytes) });
+        if (file.size < 1 || file.size > singleLimit) {
+          setError(`${file.name} exceeds limit (${formatBytes(singleLimit)}).`);
+          continue;
+        }
+        const rawBytes = new Uint8Array(await file.arrayBuffer());
+        const safePath = file.name.replace(/^\/+/, '').slice(0, 160);
+        accepted.push({
+          path: safePath,
+          bytes: rawBytes,
+          crc32: 0,
+          ...classifyAsset(safePath, rawBytes),
+        });
       }
+
       if (accepted.length === 0) {
-        setError('No supported asset files found in archive.');
+        setError((prev) => prev || 'No supported asset files selected.');
         return;
       }
+
       let persistedSaveCompleted = false;
       try {
         await saveRegisteredAssets(accepted.map((asset) => ({
@@ -409,18 +472,45 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
         });
       }
       setSelectedPaths(new Set(accepted.map((asset) => asset.path)));
-      const firstModel = accepted.find((asset) => asset.category === '3D');
-      setSelectedModelPath(firstModel?.path ?? '');
+      const firstPreviewable = accepted.find((asset) => asset.category !== 'Other') ?? accepted[0];
+      setSelectedModelPath(firstPreviewable?.path ?? '');
       setPreviewError('');
       setTriangleCount(0);
       setAnimationCount(0);
       const total = accepted.reduce((sum, asset) => sum + asset.bytes.byteLength, 0);
-      setNotice(`Loaded ${accepted.length} files (${formatBytes(total)})${blockedCount ? ` · ${blockedCount} blocked` : ''}`);
+      setNotice(`Loaded ${accepted.length} file${accepted.length > 1 ? 's' : ''} (${formatBytes(total)})${blockedCount ? ` · ${blockedCount} blocked` : ''}`);
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'ZIP_IMPORT_FAILED';
+      const message = caught instanceof Error ? caught.message : 'IMPORT_FAILED';
       setError(`Import aborted: ${message.slice(0, 140)}`);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleApplySelectedToGameplay = async (jumpToPlay: boolean) => {
+    if (!selectedAsset || !selectedAssetBytes) return;
+    setError('');
+    setNotice('');
+    setApplyingSlot(true);
+    try {
+      const fileName = selectedAsset.name || selectedAsset.path.slice(selectedAsset.path.lastIndexOf('/') + 1) || 'asset.bin';
+      const uploadFile = new File([selectedAssetBytes.slice().buffer as ArrayBuffer], fileName, {
+        type: selectedAsset.mime || 'application/octet-stream',
+      });
+      const res = await liveAssetBridge.importAndBindFile(uploadFile, applySlot);
+      if (!res.ok) {
+        setError(`Apply failed: ${res.error}`);
+        return;
+      }
+      const slotLabel = LIVE_GAMEPLAY_SLOTS.find((s) => s.id === res.slotApplied)?.label ?? applySlot;
+      setNotice(`Applied ${fileName} → ${slotLabel}`);
+      if (jumpToPlay) {
+        onApplyToPlay?.();
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message.slice(0, 140) : 'APPLY_FAILED');
+    } finally {
+      setApplyingSlot(false);
     }
   };
 
@@ -514,10 +604,18 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
               {assets.length} files{selectedCount > 0 ? ` · ${selectedCount} (${formatBytes(selectedBytes)})` : ''}
             </span>
           </div>
-          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400">
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400">
             {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            <span>{busy ? 'Importing…' : 'Upload ZIP'}</span>
-            <input className="sr-only" type="file" accept=".zip,application/zip" disabled={busy} onChange={onUpload} />
+            <span>{busy ? 'Importing…' : 'Upload Files / ZIP'}</span>
+            <input
+              data-testid="workshop-asset-upload"
+              className="sr-only"
+              type="file"
+              multiple
+              accept=".zip,application/zip,.png,.webp,.jpg,.jpeg,.svg,.gif,.glb,.gltf,.obj,.wav,.ogg,.mp3,.m4a,.mp4,.webm,.json"
+              disabled={busy}
+              onChange={onUpload}
+            />
           </label>
         </div>
 
@@ -683,9 +781,13 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
             ) : selectedMedia && assetBytesLoading ? (
               <div className="flex min-h-[320px] items-center justify-center p-6 text-xs text-slate-500">Loading…</div>
             ) : selectedMedia && objectUrl ? (
-              <div className="flex min-h-[320px] items-center justify-center bg-slate-100 p-4 dark:bg-[#080c14]">
+              <div className="flex min-h-[300px] items-center justify-center bg-[repeating-conic-gradient(#cbd5e1_0%_25%,#e2e8f0_0%_50%)] bg-[length:20px_20px] p-4 dark:bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)]">
                 {selectedMedia.category === 'Image' ? (
-                  <img src={objectUrl} alt={selectedMedia.path} className="max-h-[340px] max-w-full object-contain" />
+                  <img
+                    src={objectUrl}
+                    alt={selectedMedia.path}
+                    className="pixel-crisp min-h-28 min-w-28 max-h-[320px] max-w-full object-contain"
+                  />
                 ) : selectedMedia.category === 'Video' ? (
                   <video className="max-h-[340px] w-full rounded-lg bg-black" controls loop playsInline src={objectUrl} />
                 ) : (
@@ -699,6 +801,45 @@ export function AssetWorkshopPanel({ active }: AssetWorkshopPanelProps) {
               <div className="flex min-h-[320px] flex-1 flex-col items-center justify-center p-6 text-center text-xs text-slate-400 dark:text-slate-500">
                 <Layers3 className="h-7 w-7 opacity-60" />
                 <span className="mt-2">Select a file to preview</span>
+              </div>
+            )}
+
+            {compatibleApplySlots.length > 0 && selectedAsset && (
+              <div
+                data-testid="workshop-apply-bar"
+                className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-[#090d16]/70"
+              >
+                <select
+                  aria-label="Target gameplay slot"
+                  value={applySlot}
+                  onChange={(e) => setApplySlot(e.target.value as LiveGameplaySlotId)}
+                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-[#101725] dark:text-white"
+                >
+                  {compatibleApplySlots.map((slot) => (
+                    <option key={slot.id} value={slot.id}>
+                      {slot.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={applyingSlot}
+                  onClick={() => void handleApplySelectedToGameplay(false)}
+                  className="min-h-11 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white transition hover:bg-emerald-500 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                >
+                  Apply
+                </button>
+                {onApplyToPlay && (
+                  <button
+                    type="button"
+                    disabled={applyingSlot}
+                    onClick={() => void handleApplySelectedToGameplay(true)}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                  >
+                    <Gamepad2 className="h-3.5 w-3.5" />
+                    <span>Apply &amp; Play</span>
+                  </button>
+                )}
               </div>
             )}
 

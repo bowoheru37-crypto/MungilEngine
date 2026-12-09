@@ -1303,7 +1303,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               activeAttackState = movementStep.state;
               attackHitsThisState.clear();
               s.attackCooldown = 0.34;
-              if (!audioRef.current?.playCustomSfx()) audioRef.current?.playSlash();
+              if (!audioRef.current?.playCustomSfx()) {
+                (audioRef.current?.playAttack ?? audioRef.current?.playSlash)?.();
+              }
             } else {
               activeAttackState = null;
               attackHitsThisState.clear();
@@ -1379,7 +1381,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               sh.group.visible = false;
               s.shardsCollected += 1;
               s.score += 75;
-              audioRef.current?.playPickup(false);
+              audioRef.current?.playShard(s.shardsCollected - 1);
               s.banner = `Shard ${s.shardsCollected}/${s.shardsTotal} collected!`;
             }
           }

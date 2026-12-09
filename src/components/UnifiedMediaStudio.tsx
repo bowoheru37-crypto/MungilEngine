@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
   Clapperboard,
   Download,
   Eraser,
@@ -21,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { ART_STYLES } from '../engine/artStyles';
+import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce, backendUrl } from '../engine/backendConfig';
 import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
@@ -64,7 +67,7 @@ import {
 } from '../engine/unifiedAssetPipeline';
 
 type StudioSection = 'images' | 'music' | 'video' | 'concept';
-type ImageModelChoice = 'local-fast-raster' | 'gemini-3.1-flash-lite-image' | 'gemini-nano-banana-2.1';
+type ImageModelChoice = 'local-fast-raster' | 'gemini-3.1-flash-lite-image' | 'gemini-nano-banana-3';
 type MusicModelChoice = typeof OFFLINE_MUSIC_MODEL_ID | MungilMusicModel;
 type VideoEngineChoice = typeof OFFLINE_VIDEO_MODEL_ID | 'gemini-omni-flash';
 type VideoContentKind = 'prompt' | 'blog_post' | 'script' | 'product_desc' | 'game_trailer';
@@ -123,6 +126,7 @@ interface UnifiedMediaStudioProps {
   preferredDimension: '2D' | '2.5D' | '3D';
   onApplyBlueprint: (blueprint: GameBlueprint) => void;
   onAssetApplied?: (slotId: LiveGameplaySlotId) => void;
+  onSelectStyle?: (styleId: ArtStyleId) => void;
 }
 
 const IMAGE_PRESETS: ReadonlyArray<{
@@ -346,14 +350,17 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   preferredDimension,
   onApplyBlueprint,
   onAssetApplied,
+  onSelectStyle,
 }) => {
   const [section, setSection] = useState<StudioSection>('images');
+  const [carouselSource, setCarouselSource] = useState<'scene' | 'raster'>('scene');
+  const carouselRef = useRef<HTMLDivElement | null>(null);
 
   // --- Image Studio State ---
   const [imagePrompt, setImagePrompt] = useState(IMAGE_PRESETS[0]!.prompt);
   const [imageModel, setImageModel] = useState<ImageModelChoice>('local-fast-raster');
   const [aspectRatio, setAspectRatio] = useState<'1:1' | '16:9' | '9:16' | '4:3' | '3:4'>('1:1');
-  const [geminiSize, setGeminiSize] = useState<'512' | '1K' | '2K'>('512');
+  const [geminiSize, setGeminiSize] = useState<'512' | '1K' | '2K' | '4K'>('1K');
   const [localSize, setLocalSize] = useState<64 | 128>(64);
   const [transparentBg, setTransparentBg] = useState(true);
   const [targetSlot, setTargetSlot] = useState<LiveGameplaySlotId>('2d_hero');
@@ -439,6 +446,29 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     }),
     [activeStyleId, preferredDimension]
   );
+
+  const styleFilterPreviews = useMemo(() => {
+    const source = carouselSource === 'raster'
+      ? { width: activeRaster.width, height: activeRaster.height, rgba: activeRaster.rgba }
+      : synthesizeSceneThumbnailRgba(activeStyleId, 72, 54);
+    return buildAllArtStyleFilterPreviews({
+      width: source.width,
+      height: source.height,
+      rgba: source.rgba,
+      previewWidth: 72,
+      previewHeight: 54,
+    });
+  }, [carouselSource, activeStyleId, activeRaster.width, activeRaster.height, activeRaster.rgba]);
+
+  const scrollCarouselBy = (deltaPx: number) => {
+    carouselRef.current?.scrollBy({ left: deltaPx, behavior: 'smooth' });
+  };
+
+  const handleSelectStyleFilter = (styleId: ArtStyleId, label: string) => {
+    onSelectStyle?.(styleId);
+    setConceptStyle(ENGINE_TO_ART_STYLE[styleId] ?? 'pixel_art');
+    setImageNotice({ tone: 'ok', text: `Style: ${label}` });
+  };
 
   // Animate Auto-Character Sprite Sheet preview cleanly at ~8fps without React state churn
   useEffect(() => {
@@ -562,7 +592,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           mode,
           model: imageModel === 'local-fast-raster' ? 'gemini-3.1-flash-lite-image' : imageModel,
           aspectRatio,
-          imageSize: geminiSize,
+          imageSize: imageModel === 'gemini-nano-banana-3' && geminiSize === '512' ? '1K' : geminiSize,
           transparentBackground: transparentBg || mode === 'remove_bg',
           seed,
           ...(sourcePng ? { sourceImageBase64: uint8ToBase64(sourcePng), sourceMimeType: 'image/png' } : {}),
@@ -1148,14 +1178,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   return (
     <section className="h-full min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
-          <div role="tablist" aria-label="Studio workspace" className="flex max-w-full flex-wrap gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex dark:bg-[#101725]">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2.5 dark:border-slate-800">
+          <div role="tablist" aria-label="Studio workspace" className="flex max-w-full flex-nowrap overflow-x-auto gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex dark:bg-[#101725]">
             {(
               [
                 { id: 'images', label: 'Images', icon: <ImageIcon className="h-4 w-4" /> },
                 { id: 'music', label: 'Music', icon: <Music className="h-4 w-4" /> },
                 { id: 'video', label: 'Video', icon: <Film className="h-4 w-4" /> },
-                { id: 'concept', label: 'Game Concept', icon: <Gamepad2 className="h-4 w-4" /> },
+                { id: 'concept', label: 'Concept', icon: <Gamepad2 className="h-4 w-4" /> },
               ] as const
             ).map((tab) => {
               const active = section === tab.id;
@@ -1166,7 +1196,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(tab.id)}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition sm:gap-2 sm:px-3.5 cursor-pointer ${
+                  className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition sm:gap-2 sm:px-3.5 cursor-pointer ${
                     active
                       ? 'bg-white text-slate-900 shadow-sm dark:bg-amber-500 dark:text-slate-950'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -1178,17 +1208,100 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               );
             })}
           </div>
-
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {section === 'images'
-              ? 'Create, edit, segment, animate'
-              : section === 'music'
-                ? 'Soundtracks, jingles & BGM (Offline + Lyria)'
-                : section === 'video'
-                  ? 'Animate photos & prompts (Offline + Omni)'
-                  : 'Prompt to playable scene'}
-          </span>
         </div>
+
+        <section
+          aria-label="Art style filters"
+          className="rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-3 dark:border-slate-800 dark:bg-[#101725]"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Palette className="h-4 w-4 shrink-0 text-amber-500" />
+              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                12 Style Filters
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-[#090d16]" role="group" aria-label="Filter preview source">
+                <button
+                  type="button"
+                  onClick={() => setCarouselSource('scene')}
+                  aria-pressed={carouselSource === 'scene'}
+                  className={`min-h-8 rounded-md px-2 text-[11px] font-semibold transition cursor-pointer ${
+                    carouselSource === 'scene'
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Scene
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCarouselSource('raster')}
+                  aria-pressed={carouselSource === 'raster'}
+                  className={`min-h-8 rounded-md px-2 text-[11px] font-semibold transition cursor-pointer ${
+                    carouselSource === 'raster'
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Sprite
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-label="Scroll filters left"
+                onClick={() => scrollCarouselBy(-220)}
+                className="flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Scroll filters right"
+                onClick={() => scrollCarouselBy(220)}
+                className="flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={carouselRef}
+            data-testid="art-style-carousel"
+            className="flex gap-2 overflow-x-auto pb-1 snap-x snap-mandatory scroll-smooth"
+          >
+            {styleFilterPreviews.map((preview) => {
+              const isSelected = preview.styleId === activeStyleId;
+              return (
+                <button
+                  key={preview.styleId}
+                  type="button"
+                  data-testid={`style-filter-${preview.styleId}`}
+                  aria-pressed={isSelected}
+                  onClick={() => handleSelectStyleFilter(preview.styleId, preview.label)}
+                  className={`snap-start shrink-0 flex min-h-11 w-[88px] flex-col items-center gap-1 rounded-xl p-1.5 transition-colors duration-75 cursor-pointer ${
+                    isSelected
+                      ? 'border-2 border-amber-500 bg-amber-500/15 text-slate-950 shadow-sm dark:text-white'
+                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-500/60 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300'
+                  }`}
+                >
+                  <img
+                    src={preview.dataUrl}
+                    alt={`${preview.label} preview`}
+                    width={72}
+                    height={54}
+                    className="pixel-crisp h-[48px] w-[72px] rounded-lg object-cover bg-slate-900"
+                  />
+                  <span className="max-w-full truncate text-[10px] font-semibold leading-tight">
+                    {preview.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         {section === 'images' && (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -1270,12 +1383,18 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 <select
                   aria-label="Image model"
                   value={imageModel}
-                  onChange={(e) => setImageModel(e.target.value as ImageModelChoice)}
+                  onChange={(e) => {
+                    const next = e.target.value as ImageModelChoice;
+                    setImageModel(next);
+                    if (next === 'gemini-nano-banana-3' && geminiSize === '512') {
+                      setGeminiSize('1K');
+                    }
+                  }}
                   className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                 >
                   <option value="local-fast-raster">Instant Pixel Forge (Offline)</option>
                   <option value="gemini-3.1-flash-lite-image">Gemini 3.1 Flash Lite Image</option>
-                  <option value="gemini-nano-banana-2.1">Gemini Nano Banana 2.1</option>
+                  <option value="gemini-nano-banana-3">Gemini Nano Banana 3</option>
                 </select>
 
                 <select
@@ -1304,13 +1423,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 ) : (
                   <select
                     aria-label="Output resolution"
-                    value={geminiSize}
+                    value={imageModel === 'gemini-nano-banana-3' && geminiSize === '512' ? '1K' : geminiSize}
                     onChange={(e) => setGeminiSize(e.target.value as typeof geminiSize)}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
-                    <option value="512">512px</option>
+                    {imageModel !== 'gemini-nano-banana-3' && <option value="512">512px</option>}
                     <option value="1K">1K</option>
                     <option value="2K">2K</option>
+                    {imageModel === 'gemini-nano-banana-3' && <option value="4K">4K</option>}
                   </select>
                 )}
 
@@ -1494,11 +1614,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 </div>
               )}
 
-              {autoSheet ? (
+              {autoSheet && (
                 <div className="space-y-2.5 border-t border-slate-200 pt-3 dark:border-slate-800">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      Animated Sheet ({autoSheet.clips.length} states)
+                      Sheet ({autoSheet.clips.length} states)
                     </span>
                     <button
                       type="button"
@@ -1537,10 +1657,6 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   >
                     Apply Sprite Sheet to Engine
                   </button>
-                </div>
-              ) : (
-                <div className="border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  Use <strong className="text-slate-700 dark:text-slate-200">Auto-Animate</strong> to generate idle, walk, run, jump, dodge, and attack frames from the active image.
                 </div>
               )}
             </div>

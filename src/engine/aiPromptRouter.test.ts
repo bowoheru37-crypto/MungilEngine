@@ -248,3 +248,34 @@ test('router invokes LM Studio SDK override and validates structured prompt outp
   assert.equal(result?.model, 'qwen2.5-7b-instruct');
   assert.equal(disposed, true);
 });
+
+test('router defaults google-gemini to gemini-4-hydrogen and permits approved AI Studio model overrides', async () => {
+  const calledUrls: string[] = [];
+  const fetchMock: typeof fetch = async (input) => {
+    calledUrls.push(String(input));
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: '{"geminiPrompt":true}' }] } }],
+    }), { status: 200 });
+  };
+
+  const defResult = await generateStructuredPrompt(
+    { prompt: 'Build an atmospheric lantern platformer' },
+    (text) => text.includes('"geminiPrompt":true'),
+    { GEMINI_API_KEY: 'gem-test-key' },
+    fetchMock,
+  );
+  assert.equal(defResult?.provider, 'google-gemini');
+  assert.equal(defResult?.model, 'gemini-4-hydrogen');
+  assert.match(calledUrls[0]!, /models\/gemini-4-hydrogen:generateContent/);
+
+  const overrideResult = await generateStructuredPrompt(
+    { prompt: 'Build an atmospheric lantern platformer' },
+    (text) => text.includes('"geminiPrompt":true'),
+    { GEMINI_API_KEY: 'gem-test-key' },
+    fetchMock,
+    { provider: 'google-gemini', model: 'gemini-4-neon' },
+  );
+  assert.equal(overrideResult?.model, 'gemini-4-neon');
+  assert.match(calledUrls[1]!, /models\/gemini-4-neon:generateContent/);
+});
+

@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all reads & writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isExpectedOwnerSaveId(saveId) {
+      return saveId == request.auth.uid + '_primary' ||
+        saveId == request.auth.uid + '_slot_1' ||
+        saveId == request.auth.uid + '_slot_2' ||
+        saveId == request.auth.uid + '_slot_3';
+    }
+
+    function isValidCloudSave(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'slotId',
+          'title',
+          'styleId',
+          'level',
+          'unlockedLevels',
+          'highScore',
+          'bestScoreStory',
+          'bestScoreArena',
+          'bestScoreSandbox',
+          'hp',
+          'maxHp',
+          'shardsCollected',
+          'syncVersion',
+          'checksum',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'slotId',
+          'title',
+          'styleId',
+          'level',
+          'unlockedLevels',
+          'highScore',
+          'bestScoreStory',
+          'bestScoreArena',
+          'bestScoreSandbox',
+          'hp',
+          'maxHp',
+          'shardsCollected',
+          'syncVersion',
+          'checksum',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId.size() >= 1 &&
+        data.ownerId.size() <= 128 &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.slotId is string &&
+        data.slotId.size() >= 1 &&
+        data.slotId.size() <= 32 &&
+        data.slotId.matches('^(primary|slot_1|slot_2|slot_3)$') &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 120 &&
+        data.styleId is string &&
+        data.styleId.size() >= 1 &&
+        data.styleId.size() <= 32 &&
+        data.styleId.matches('^[a-z0-9_]+$') &&
+        data.level is int &&
+        data.level >= 1 &&
+        data.level <= 99 &&
+        data.unlockedLevels is list &&
+        data.unlockedLevels.size() >= 1 &&
+        data.unlockedLevels.size() <= 32 &&
+        data.unlockedLevels[0] is int &&
+        data.highScore is int &&
+        data.highScore >= 0 &&
+        data.highScore <= 999999999 &&
+        data.bestScoreStory is int &&
+        data.bestScoreStory >= 0 &&
+        data.bestScoreStory <= 999999999 &&
+        data.bestScoreArena is int &&
+        data.bestScoreArena >= 0 &&
+        data.bestScoreArena <= 999999999 &&
+        data.bestScoreSandbox is int &&
+        data.bestScoreSandbox >= 0 &&
+        data.bestScoreSandbox <= 999999999 &&
+        data.hp is int &&
+        data.hp >= 0 &&
+        data.hp <= 9999 &&
+        data.maxHp is int &&
+        data.maxHp >= 1 &&
+        data.maxHp <= 9999 &&
+        data.shardsCollected is int &&
+        data.shardsCollected >= 0 &&
+        data.shardsCollected <= 9999 &&
+        data.syncVersion is int &&
+        data.syncVersion >= 1 &&
+        data.syncVersion <= 999999999 &&
+        data.checksum is string &&
+        data.checksum.size() >= 8 &&
+        data.checksum.size() <= 64 &&
+        data.checksum.matches('^[a-fA-F0-9]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /cloudSaves/{saveId} {
+      allow get: if isSignedIn() && isValidId(saveId) && (
+        (resource == null && isExpectedOwnerSaveId(saveId)) ||
+        (resource != null && existing().ownerId == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(saveId) &&
+        isExpectedOwnerSaveId(saveId) &&
+        isValidCloudSave(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(saveId) &&
+        existing().ownerId == request.auth.uid &&
+        isValidCloudSave(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().slotId == existing().slotId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'styleId',
+          'level',
+          'unlockedLevels',
+          'highScore',
+          'bestScoreStory',
+          'bestScoreArena',
+          'bestScoreSandbox',
+          'hp',
+          'maxHp',
+          'shardsCollected',
+          'syncVersion',
+          'checksum',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(saveId) &&
+        existing().ownerId == request.auth.uid;
+    }
+  }
+}

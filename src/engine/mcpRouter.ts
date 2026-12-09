@@ -9,6 +9,7 @@ import {
   CANONICAL_SIMULATION_PHASES,
   verifyCrossSubsystemConformance,
 } from './canonicalContracts.ts';
+import { validateCanonicalV1Envelope } from './canonicalContractV1.ts';
 import { optimizeAssetForMobileHardware } from './engineFusion.ts';
 import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore.ts';
 import { generateCompleteGameBlueprint } from './generators.ts';
@@ -107,6 +108,7 @@ export const MCP_TOOL_CATALOG: readonly McpToolSpec[] = [
       sceneNodes: { type: 'integer', minimum: 0, maximum: 10000 },
       mbin2Words: { type: 'integer', minimum: 0, maximum: 65536 },
       ramWordsUsed: { type: 'integer', minimum: 0, maximum: 1024 },
+      envelope: { type: 'object' },
     }, []) },
   { name: 'mungil.compile_and_run_mungil', description: 'Compile and execute bounded .mg source through Typed IR verifier, optimizer, MBIN2 assembler, and Register VM.',
     inputSchema: OBJECT_SCHEMA({
@@ -399,6 +401,14 @@ export function dispatchMcpToolCall(name: string, args: Record<string, unknown> 
       if (sceneNodes === 0 && triangles > CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame) {
         report.violations.push('scene:SCENE_EXCEEDS_MOBILE_TRIANGLE_BUDGET');
         report.ok = false;
+      }
+      if (args.envelope !== undefined) {
+        const envelopeValidation = validateCanonicalV1Envelope(args.envelope);
+        if (!envelopeValidation.ok) {
+          report.violations.push(...envelopeValidation.errors.map((e) => `envelope:${e}`));
+          report.ok = false;
+        }
+        return { ...report, envelopeValidation };
       }
       return report;
     }

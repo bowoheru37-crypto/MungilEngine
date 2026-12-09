@@ -7,6 +7,11 @@
  */
 
 import type { ArtStyleId } from './types.ts';
+import {
+  computeShardStreakMultiplier,
+  SHARD_COMBO_WINDOW_MS,
+  SHARD_MAX_COMBO_STEP,
+} from './sfxManager.ts';
 
 export const MAX_AUDIO_VOICES = 16;
 export const MAX_CUSTOM_AUDIO_BYTES = 16 * 1024 * 1024;
@@ -385,9 +390,11 @@ export interface MungilAudioBus {
   setStyleTheme: (styleId: ArtStyleId | string) => void;
   getStyleTheme: () => ArtStyleId;
   playSlash: () => void;
+  playAttack: (heavy?: boolean) => void;
   playJump: () => void;
   playHit: (heavy?: boolean) => void;
   playEnemyHit: (defeated?: boolean) => void;
+  playShard: (comboHint?: number) => void;
   playCoin: () => void;
   playDash: () => void;
   playHeal: () => void;
@@ -445,6 +452,9 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
   let seqTimer = 0;
   let appActive = true;
   const lastSfxByChannel = new Map<string, number>();
+  let shardStreak = 0;
+  let lastShardMs = -Infinity;
+  let sfxNoiseBuffer: AudioBuffer | null = null;
   let customBgmBuffer: AudioBuffer | null = null;
   let customBgmSource: AudioBufferSourceNode | null = null;
   let customBgmElement: HTMLAudioElement | null = null;
@@ -737,6 +747,79 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       if (!canTriggerSfx('slash', 55)) return;
       scheduleTone('sfx', 420, 0.09, 'triangle', 0.14, 190);
     },
+    playAttack(heavy = false) {
+      if (!canTriggerSfx('attack', 55)) return;
+      const startHz = heavy ? 540 : 480;
+      const endHz = heavy ? 125 : 175;
+      scheduleTone('sfx', startHz, heavy ? 0.14 : 0.095, 'triangle', heavy ? 0.19 : 0.15, endHz);
+      scheduleTone('sfx', startHz * 1.45, 0.065, 'sawtooth', 0.065, endHz * 1.1, 0, 0.004);
+      if (
+        !disposed &&
+        ctx &&
+        sfxGain &&
+        !muted &&
+        appActive &&
+        typeof ctx.createBuffer === 'function' &&
+        typeof ctx.createBufferSource === 'function'
+      ) {
+        if (!voicePool.tryAcquire()) return;
+        let released = false;
+        const releaseNoise = () => {
+          if (released) return;
+          released = true;
+          voicePool.release();
+        };
+        try {
+          if (!sfxNoiseBuffer) {
+            const rate = Math.max(8000, Math.min(96000, Math.floor(ctx.sampleRate || 44100)));
+            const len = Math.max(256, Math.floor(rate * 0.12));
+            const buf = ctx.createBuffer(1, len, rate);
+            const ch = buf.getChannelData(0);
+            let seed = 0x5f3759df;
+            for (let i = 0; i < len; i++) {
+              seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+              ch[i] = ((seed / 0xffffffff) * 2 - 1) * (1 - i / len);
+            }
+            sfxNoiseBuffer = buf;
+          }
+          const now = ctx.currentTime;
+          const dur = heavy ? 0.11 : 0.08;
+          const src = ctx.createBufferSource();
+          src.buffer = sfxNoiseBuffer;
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(heavy ? 0.16 : 0.11, now + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          let filter: BiquadFilterNode | null = null;
+          if (typeof ctx.createBiquadFilter === 'function') {
+            filter = ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(heavy ? 1750 : 2200, now);
+            filter.frequency.exponentialRampToValueAtTime(heavy ? 780 : 960, now + dur);
+            filter.Q.setValueAtTime(1.6, now);
+            src.connect(filter);
+            filter.connect(gain);
+          } else {
+            src.connect(gain);
+          }
+          gain.connect(sfxGain);
+          src.onended = () => {
+            releaseNoise();
+            try {
+              src.disconnect();
+              filter?.disconnect();
+              gain.disconnect();
+            } catch {
+              // ignore
+            }
+          };
+          src.start(now);
+          src.stop(now + dur + 0.015);
+        } catch {
+          releaseNoise();
+        }
+      }
+    },
     playJump() {
       if (!canTriggerSfx('jump', 65)) return;
       scheduleTone('sfx', 220, 0.13, 'triangle', 0.14, 540);
@@ -750,6 +833,22 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       if (!canTriggerSfx('enemyHit', 40)) return;
       scheduleTone('sfx', defeated ? 165 : 280, defeated ? 0.16 : 0.09, 'sawtooth', defeated ? 0.18 : 0.15, 78);
       scheduleTone('sfx', defeated ? 120 : 185, defeated ? 0.14 : 0.07, 'square', defeated ? 0.14 : 0.11, 58, 0, 0.012);
+    },
+    playShard(comboHint) {
+      if (!canTriggerSfx('shard', 40)) return;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (typeof comboHint === 'number' && Number.isFinite(comboHint)) {
+        shardStreak = Math.max(0, Math.min(SHARD_MAX_COMBO_STEP, Math.floor(comboHint)));
+      } else if (nowMs - lastShardMs <= SHARD_COMBO_WINDOW_MS) {
+        shardStreak = Math.min(SHARD_MAX_COMBO_STEP, shardStreak + 1);
+      } else {
+        shardStreak = 0;
+      }
+      lastShardMs = nowMs;
+      const mul = computeShardStreakMultiplier(shardStreak);
+      scheduleTone('sfx', 1046.5 * mul, 0.075, 'sine', 0.14, 1108.73 * mul);
+      scheduleTone('sfx', 1318.51 * mul, 0.085, 'triangle', 0.12, 1396.91 * mul, 0.18, 0.045);
+      scheduleTone('sfx', 1567.98 * mul, 0.14, 'sine', 0.11, 1975.53 * mul, -0.18, 0.09);
     },
     playCoin() {
       if (!canTriggerSfx('coin', 40)) return;
@@ -1054,7 +1153,7 @@ export function dispatchBowoAudioEvents(
     | 'setChapter'
     | 'playChapterClear'
     | 'playEnd'
-  >,
+  > & { playShard?: () => void },
   ev: BowoAudioDispatchInput,
   level: number
 ): void {
@@ -1073,8 +1172,11 @@ export function dispatchBowoAudioEvents(
   if (ev.heal) bus.playHeal();
   if (ev.potion) {
     bus.playPickup(true);
-  } else if (ev.coin || ev.shard) {
+  } else if (ev.coin) {
     bus.playCoin();
+  } else if (ev.shard) {
+    if (bus.playShard) bus.playShard();
+    else bus.playCoin();
   }
   if (ev.gateOpened) bus.playGateOpen();
   if (ev.levelUp) {

@@ -3,6 +3,8 @@ import {
   Box,
   Circle,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Database,
   Download,
   ExternalLink,
@@ -10,8 +12,11 @@ import {
   FolderGit2,
   Grid,
   HardDrive,
+  LogIn,
+  LogOut,
   Magnet,
   Play,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -63,6 +68,8 @@ import {
 } from '../engine/projectImporters';
 import { createProjectDocument } from '../engine/runtime/projectDocument';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import { cloudSaveManager, type CloudSaveSyncSnapshot } from '../engine/cloudSaveSync';
+import { signInWithGoogleForCloudSave, signOutFromCloudSave } from '../engine/firebaseClient';
 import {
   Mpak7BinaryAssetCache,
   buildPlayableHtml5Export,
@@ -76,6 +83,7 @@ import {
   type InspectedAssetMeta,
 } from '../engine/storage';
 import type {
+  ArtStyleId,
   CollisionShapeKind,
   PhysicsPresetId,
   SceneEntityNode,
@@ -147,10 +155,13 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIos, setIsIos] = useState(false);
+  const [cloudSnap, setCloudSnap] = useState<CloudSaveSyncSnapshot>(() => cloudSaveManager.getSnapshot());
+  const [cloudAuthBusy, setCloudAuthBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectImportInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    const unsubCloud = cloudSaveManager.subscribe(() => setCloudSnap(cloudSaveManager.getSnapshot()));
     void localAssetVault.listMeta().then(setVaultAssets);
     setLiveBindings(liveAssetBridge.getBindings());
     const unsubLive = liveAssetBridge.subscribe(() => {
@@ -173,6 +184,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     window.addEventListener('beforeinstallprompt', onPrompt);
     window.addEventListener('appinstalled', onInstalled);
     return () => {
+      unsubCloud();
       unsubLive();
       window.removeEventListener('beforeinstallprompt', onPrompt);
       window.removeEventListener('appinstalled', onInstalled);
@@ -1110,7 +1122,143 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
       )}
 
       {subTab === 'saves' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="space-y-4">
+          <div
+            data-testid="cloud-save-card"
+            className="bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {cloudSnap.online && cloudSnap.status !== 'error' ? (
+                  <Cloud className="w-4 h-4 text-cyan-500 shrink-0" />
+                ) : (
+                  <CloudOff className="w-4 h-4 text-amber-500 shrink-0" />
+                )}
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  Cloud Sync
+                </h3>
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  · {cloudSnap.status === 'synced'
+                    ? 'Synced'
+                    : cloudSnap.status === 'syncing'
+                      ? 'Syncing…'
+                      : cloudSnap.status === 'offline_queued'
+                        ? 'Offline Queued'
+                        : cloudSnap.status === 'error'
+                          ? 'Sync Error'
+                          : 'Local Ready'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {cloudSnap.user ? (
+                  <>
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate max-w-[160px]">
+                      {cloudSnap.user.displayName}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={cloudAuthBusy}
+                      onClick={() => {
+                        setCloudAuthBusy(true);
+                        void signOutFromCloudSave().finally(() => setCloudAuthBusy(false));
+                      }}
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={cloudAuthBusy}
+                    onClick={() => {
+                      setCloudAuthBusy(true);
+                      void signInWithGoogleForCloudSave()
+                        .then((res) => {
+                          if (!res.ok && res.error) setStatusMsg(res.error);
+                        })
+                        .finally(() => setCloudAuthBusy(false));
+                    }}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Sign In</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    cloudSaveManager.recordGameplayProgress({
+                      mode: 'story',
+                      title: currentSnapshot.title,
+                      styleId: currentSnapshot.styleId as ArtStyleId,
+                      level: currentSnapshot.level,
+                      score: currentSnapshot.score,
+                      hp: currentSnapshot.hp,
+                      maxHp: currentSnapshot.maxHp,
+                      shardsCollected: currentSnapshot.shards,
+                    });
+                    void cloudSaveManager.flushNow().then((res) => {
+                      setStatusMsg(res.ok ? 'Cloud backup synced.' : 'Progress saved locally (sign in to sync online).');
+                    });
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Sync Now</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLoadSnapshot({
+                      level: cloudSnap.record.level,
+                      score: cloudSnap.record.highScore,
+                      hp: cloudSnap.record.hp,
+                      shardsCollected: cloudSnap.record.shardsCollected,
+                    });
+                    setStatusMsg(`Loaded cloud checkpoint (Ch.${cloudSnap.record.level})`);
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Load</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-2.5">
+                <div className="text-slate-500 dark:text-slate-400">Best Score</div>
+                <div className="font-mono text-sm font-bold text-amber-600 dark:text-amber-300 tabular-nums">
+                  {cloudSnap.record.highScore.toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-2.5">
+                <div className="text-slate-500 dark:text-slate-400">Modes (S/A/X)</div>
+                <div className="font-mono text-xs font-bold text-slate-900 dark:text-white tabular-nums mt-0.5 truncate">
+                  {cloudSnap.record.bestScoreStory} / {cloudSnap.record.bestScoreArena} / {cloudSnap.record.bestScoreSandbox}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-2.5">
+                <div className="text-slate-500 dark:text-slate-400">Unlocked</div>
+                <div className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-300 tabular-nums mt-0.5">
+                  Ch.{cloudSnap.record.unlockedLevels.join(', ')}
+                </div>
+              </div>
+            </div>
+
+            {cloudSnap.lastError && (
+              <div className="text-xs text-rose-600 dark:text-rose-300">
+                {cloudSnap.lastError}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-7 bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1263,6 +1411,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
               </div>
             </div>
           </div>
+        </div>
         </div>
       )}
 

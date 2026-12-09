@@ -373,6 +373,7 @@ export function lowerTypedIrToWat(
             const a0 = ins.args.length > 0 ? `(local.get $r${ins.args[0]!})` : '(i32.const 0)';
             const a1 = ins.args.length > 1 ? `(local.get $r${ins.args[1]!})` : '(i32.const 0)';
             const a2 = ins.args.length > 2 ? `(local.get $r${ins.args[2]!})` : '(i32.const 0)';
+            const a3 = ins.args.length > 3 ? `(local.get $r${ins.args[3]!})` : '(i32.const 0)';
             switch (ins.name) {
               case 'sinq':
                 lines.push(
@@ -403,6 +404,18 @@ export function lowerTypedIrToWat(
                 lines.push(`${stmtPad}(local.set $tmp0 ${a0})`);
                 lines.push(
                   `${stmtPad}(local.set $r${ins.dst!} (i32.add (local.get $tmp0) (i32.shr_s (i32.mul (i32.sub ${a1} (local.get $tmp0)) ${a2}) (i32.const 8))))`
+                );
+                break;
+              case 'dot2q':
+                lines.push(
+                  `${stmtPad}(local.set $r${ins.dst!} (i32.add (i32.shr_s (i32.mul ${a0} ${a2}) (i32.const 8)) (i32.shr_s (i32.mul ${a1} ${a3}) (i32.const 8))))`
+                );
+                break;
+              case 'dist2sq_q':
+                lines.push(`${stmtPad}(local.set $tmp0 ${a0})`);
+                lines.push(`${stmtPad}(local.set $tmp1 ${a1})`);
+                lines.push(
+                  `${stmtPad}(local.set $r${ins.dst!} (i32.add (i32.shr_s (i32.mul (local.get $tmp0) (local.get $tmp0)) (i32.const 8)) (i32.shr_s (i32.mul (local.get $tmp1) (local.get $tmp1)) (i32.const 8))))`
                 );
                 break;
               case 'min':

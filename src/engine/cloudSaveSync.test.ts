@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  OfflineFirstCloudSaveManager,
+  computeCloudSaveChecksum,
+  createDefaultCloudSaveRecord,
+  isCloudSaveChecksumValid,
+  mergeCloudSaveRecords,
+  normalizeUnlockedLevels,
+  sanitizeCloudSaveRecord,
+  type CloudSaveRecord,
+  type CloudSaveRemoteTransport,
+} from './cloudSaveSync.ts';
+
+function withMockBrowserEnv<T>(fn: () => Promise<T>): Promise<T> {
+  const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+  const store = new Map<string, string>();
+  (globalThis as { localStorage: Storage }).localStorage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+
+  return fn().finally(() => {
+    if (prevStorage === undefined) {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    } else {
+      (globalThis as { localStorage: Storage }).localStorage = prevStorage as Storage;
+    }
+  });
+}
+
+test('computeCloudSaveChecksum & isCloudSaveChecksumValid detect tampering', () => {
+  const base = createDefaultCloudSaveRecord();
+  assert.equal(isCloudSaveChecksumValid(base), true);
+
+  const tampered: CloudSaveRecord = {
+    ...base,
+    highScore: 999999,
+  };
+  assert.equal(isCloudSaveChecksumValid(tampered), false);
+
+  const expectedChecksum = computeCloudSaveChecksum({
+    slotId: base.slotId,
+    title: base.title,
+    styleId: base.styleId,
+    level: base.level,
+    unlockedLevels: base.unlockedLevels,
+    highScore: base.highScore,
+    bestScoreStory: base.bestScoreStory,
+    bestScoreArena: base.bestScoreArena,
+    bestScoreSandbox: base.bestScoreSandbox,
+    hp: base.hp,
+    maxHp: base.maxHp,
+    shardsCollected: base.shardsCollected,
+    syncVersion: base.syncVersion,
+  });
+  assert.equal(base.checksum, expectedChecksum);
+});
+
+test('mergeCloudSaveRecords monotonically preserves unlocks and best mode scores', () => {
+  const localRec = sanitizeCloudSaveRecord({
+    ...createDefaultCloudSaveRecord(),
+    level: 2,
+    unlockedLevels: [1, 2],
+    highScore: 450,
+    bestScoreStory: 450,
+    bestScoreArena: 120,
+    bestScoreSandbox: 310,
+    syncVersion: 3,
+    updatedAtIso: '2026-12-09T10:00:00.000Z',
+  });
+
+  const remoteRec = sanitizeCloudSaveRecord({
+    ...createDefaultCloudSaveRecord(),
+    level: 3,
+    unlockedLevels: [1, 3],
+    highScore: 600,
+    bestScoreStory: 390,
+    bestScoreArena: 600,
+    bestScoreSandbox: 180,
+    syncVersion: 5,
+    updatedAtIso: '2026-12-09T11:00:00.000Z',
+  });
+
+  const merged = mergeCloudSaveRecords(localRec, remoteRec);
+  assert.equal(merged.level, 3);
+  assert.deepEqual(merged.unlockedLevels, [1, 2, 3]);
+  assert.equal(merged.highScore, 600);
+  assert.equal(merged.bestScoreStory, 450);
+  assert.equal(merged.bestScoreArena, 600);
+  assert.equal(merged.bestScoreSandbox, 310);
+  assert.equal(merged.syncVersion, 5);
+  assert.equal(isCloudSaveChecksumValid(merged), true);
+  assert.deepEqual(normalizeUnlockedLevels([3, 1, 2, 2], 2), [1, 2, 3]);
+});
+
+test('OfflineFirstCloudSaveManager queues offline progress and flushes when back online & signed in', async () => {
+  await withMockBrowserEnv(async () => {
+    const pushed: CloudSaveRecord[] = [];
+    let unsubscribed = false;
+
+    const transport: CloudSaveRemoteTransport = {
+      isConfigured: () => true,
+      fetchSaves: async () => [],
+      pushSave: async (_uid, record) => {
+        pushed.push(record);
+      },
+      subscribeSaves: () => () => {
+        unsubscribed = true;
+      },
+    };
+
+    const manager = new OfflineFirstCloudSaveManager();
+    manager.setTransport(transport);
+    manager.setOnlineState(false);
+
+    const offlineRec = manager.recordGameplayProgress({
+      mode: 'story',
+      level: 2,
+      score: 820,
+      hp: 85,
+      maxHp: 100,
+      shardsCollected: 6,
+    });
+    assert.equal(offlineRec.pendingSync, true);
+    assert.equal(manager.getSnapshot().status, 'offline_queued');
+    assert.equal(pushed.length, 0);
+
+    manager.setOnlineState(true);
+    manager.setUser({ uid: 'user_abc', displayName: 'Bowo Player', photoUrl: null });
+    await manager.flushNow();
+
+    assert.ok(pushed.length >= 1, 'Expected queued offline progress to flush to cloud transport');
+    assert.equal(pushed[pushed.length - 1]!.bestScoreStory, 820);
+    assert.deepEqual(pushed[pushed.length - 1]!.unlockedLevels, [1, 2]);
+    assert.equal(manager.getSnapshot().status, 'synced');
+    assert.equal(manager.getSnapshot().record.pendingSync, false);
+
+    // Flushing again with no changes should not trigger duplicate remote writes
+    const countBefore = pushed.length;
+    await manager.flushNow();
+    assert.equal(pushed.length, countBefore);
+
+    manager.setUser(null);
+    assert.equal(unsubscribed, true);
+  });
+});

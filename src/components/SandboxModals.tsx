@@ -57,11 +57,11 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
   onOpenClassicModes,
 }) => {
   return (
-    <div className="absolute inset-0 z-20 overflow-y-auto flex flex-col justify-between p-3 sm:p-8 bg-gradient-to-r from-[#09131c]/90 via-[#09131c]/55 to-transparent pointer-events-auto">
-      <div className="w-full max-w-md my-auto rounded-2xl bg-[#0d1824]/95 border border-slate-700/80 p-3.5 sm:p-6 shadow-2xl">
+    <div className="absolute inset-0 z-20 overflow-y-auto flex flex-col justify-center p-3 sm:p-5 [@media(orientation:landscape)_and_(max-height:480px)]:p-2 bg-gradient-to-r from-[#09131c]/90 via-[#09131c]/55 to-transparent pointer-events-auto">
+      <div className="w-full max-w-md [@media(orientation:landscape)_and_(max-height:480px)]:max-w-xl my-auto rounded-2xl bg-[#0d1824]/95 border border-slate-700/80 p-3.5 sm:p-5 [@media(orientation:landscape)_and_(max-height:480px)]:p-3 shadow-2xl">
         {/* Custom inline SVG Island Crest */}
         <div className="flex items-center gap-2.5 sm:gap-3">
-          <svg viewBox="0 0 48 48" className="w-9 h-9 sm:w-11 sm:h-11 shrink-0" aria-hidden="true">
+          <svg viewBox="0 0 48 48" className="w-9 h-9 [@media(orientation:landscape)_and_(max-height:480px)]:w-7 [@media(orientation:landscape)_and_(max-height:480px)]:h-7 shrink-0" aria-hidden="true">
             <circle cx="24" cy="24" r="22" fill="#132536" stroke="#f59e0b" strokeWidth="2.5" />
             <path d="M8 31 Q24 22 40 31 L37 36 Q24 39 11 36 Z" fill="#10b981" />
             <path d="M21 27 L27 14 L34 27 Z" fill="#64748b" />
@@ -69,13 +69,13 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
             <circle cx="24" cy="11" r="3" fill="#fbbf24" />
           </svg>
           <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+            <h1 className="text-xl sm:text-2xl [@media(orientation:landscape)_and_(max-height:480px)]:text-base font-extrabold tracking-tight text-white">
               MUNGIL Sandbox
             </h1>
           </div>
         </div>
 
-        <div className="mt-3 sm:mt-4 space-y-2.5 sm:space-y-3">
+        <div className="mt-3 sm:mt-4 [@media(orientation:landscape)_and_(max-height:480px)]:mt-2 [@media(orientation:landscape)_and_(max-height:480px)]:grid [@media(orientation:landscape)_and_(max-height:480px)]:grid-cols-2 [@media(orientation:landscape)_and_(max-height:480px)]:gap-2.5 space-y-2.5 [@media(orientation:landscape)_and_(max-height:480px)]:space-y-0">
           <div>
             <label htmlFor="sandbox-seed-input" className="block text-xs font-semibold text-slate-300 mb-1">
               World Seed
@@ -87,13 +87,13 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
                 value={seedInput}
                 onChange={(e) => onChangeSeedInput(e.target.value)}
                 placeholder="4207"
-                className="flex-1 min-w-0 min-h-[42px] sm:min-h-[44px] px-3 rounded-xl bg-[#081018] border border-slate-600 text-sm font-mono text-white"
+                className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-[#081018] border border-slate-600 text-sm font-mono text-white"
               />
               <button
                 type="button"
                 onClick={onRandomizeSeed}
                 aria-label="Randomize Seed"
-                className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+                className="min-w-[44px] min-h-[44px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
@@ -110,7 +110,7 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
                   key={q}
                   type="button"
                   onClick={() => onChangeQuality(q)}
-                  className={`min-h-[40px] sm:min-h-[44px] rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  className={`min-h-[44px] rounded-xl text-xs font-bold border transition cursor-pointer ${
                     qualityPreset === q
                       ? 'bg-amber-500 text-slate-950 border-amber-400'
                       : 'bg-[#081018] text-slate-300 border-slate-700 hover:border-slate-500'
@@ -123,12 +123,12 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
           </div>
         </div>
 
-        <div className="mt-3.5 sm:mt-5 flex flex-col gap-2">
+        <div className="mt-3.5 sm:mt-4 [@media(orientation:landscape)_and_(max-height:480px)]:mt-2.5 flex flex-col [@media(orientation:landscape)_and_(max-height:480px)]:flex-row gap-2">
           <button
             type="button"
             data-start="true"
             onClick={onStartNewWorld}
-            className="w-full min-h-[44px] sm:min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full [@media(orientation:landscape)_and_(max-height:480px)]:flex-1 min-h-[44px] sm:min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
             <span>Start New World</span>
@@ -138,7 +138,7 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
             <button
               type="button"
               onClick={onContinueSavedWorld}
-              className="w-full min-h-[42px] sm:min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full [@media(orientation:landscape)_and_(max-height:480px)]:flex-1 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Continue Saved World</span>
@@ -148,7 +148,7 @@ export const SandboxTitleOverlay: React.FC<TitleOverlayProps> = ({
           <button
             type="button"
             onClick={onOpenClassicModes}
-            className="w-full min-h-[40px] sm:min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs cursor-pointer"
+            className="w-full [@media(orientation:landscape)_and_(max-height:480px)]:flex-1 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs cursor-pointer"
           >
             Switch to 2D/3D Arena Modes
           </button>

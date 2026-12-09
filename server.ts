@@ -375,11 +375,18 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
   // Browser routes rely on exact Origin/CORS policy plus bounded rate/concurrency controls.
   // Machine clients without an allowed browser Origin must use the server-only gateway token.
-  // Referer fallback applies strictly to idempotent GET/HEAD reads; POST mutations require Origin or Bearer token.
+  // Same-origin Fetch Metadata (Sec-Fetch-Site: same-origin) and Referer fallback apply strictly
+  // to idempotent GET/HEAD reads when Referrer-Policy: no-referrer omits Referer; POST mutations
+  // continue to require an explicit allowed Origin or Bearer token.
   const requireBrowserOrApiToken = (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
     let refererOrigin: string | undefined;
     if (!origin && (req.method === 'GET' || req.method === 'HEAD')) {
+      const secFetchSite = req.get('sec-fetch-site')?.trim().toLowerCase();
+      if (secFetchSite === 'same-origin') {
+        next();
+        return;
+      }
       const referer = req.get('referer');
       if (referer) {
         try { refererOrigin = new URL(referer).origin; } catch { /* malformed referrer is not trusted */ }
@@ -595,6 +602,26 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       task: taskRaw || null,
       providers,
       configuredForTask: configuredForTask.map((provider) => provider.id),
+      aiStudio: {
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        userAgent: 'aistudio-build',
+        models: {
+          text: process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-4-hydrogen',
+          imageDefault: 'gemini-3.1-flash-lite-image',
+          imagePro: 'gemini-nano-banana-3',
+          musicClip: 'lyria-3-clip-preview',
+          musicPro: 'lyria-3-pro-preview',
+          video: MUNGIL_VIDEO_MODEL_ID,
+        },
+        mcp: {
+          endpoint: '/api/mcp',
+          stdioCommand: 'node tools/mcp-server.mjs',
+          latestProtocol: '2026-07-28',
+          legacyProtocols: ['2024-11-05', '2025-03-26', '2025-11-25'],
+          toolCount: 10,
+          tokenProtected: true,
+        },
+      },
       quotaStatus: 'not-probed',
       note: 'Configured means required server-side credentials or a valid local workflow configuration are present; live quota, reachability and model availability are determined at execution time.',
     });
@@ -1622,17 +1649,19 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
     const mode = body.mode === 'edit' || body.mode === 'remove_bg' ? body.mode : 'create';
-    const model = body.model === 'gemini-nano-banana-2.1'
-      ? 'gemini-nano-banana-2.1'
-      : 'gemini-3.1-flash-lite-image';
+    const model =
+      body.model === 'gemini-nano-banana-3' || body.model === 'gemini-nano-banana-2.1'
+        ? 'gemini-nano-banana-3'
+        : 'gemini-3.1-flash-lite-image';
     const allowedAspects = ['1:1', '16:9', '9:16', '4:3', '3:4'] as const;
     const aspectRatio = allowedAspects.includes(body.aspectRatio as (typeof allowedAspects)[number])
       ? (body.aspectRatio as (typeof allowedAspects)[number])
       : '1:1';
-    const allowedSizes = ['512', '1K', '2K'] as const;
-    const imageSize = allowedSizes.includes(body.imageSize as (typeof allowedSizes)[number])
+    const allowedSizes = ['512', '1K', '2K', '4K'] as const;
+    const requestedSize = allowedSizes.includes(body.imageSize as (typeof allowedSizes)[number])
       ? (body.imageSize as (typeof allowedSizes)[number])
-      : '512';
+      : '1K';
+    const imageSize = model === 'gemini-nano-banana-3' && requestedSize === '512' ? '1K' : requestedSize;
     const transparentBackground = body.transparentBackground === true || mode === 'remove_bg';
 
     const sourceImageBase64 = typeof body.sourceImageBase64 === 'string' ? body.sourceImageBase64.trim() : '';
@@ -1649,7 +1678,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       return;
     }
 
-    const ai = getGeminiClient('v1beta');
+    const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({
         error: 'Gemini API key is not configured on the server. Configure GEMINI_API_KEY or select local-fast-raster.',
@@ -1689,25 +1718,22 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
             ? `Edit this image cleanly as requested, preserving identity and game silhouette sharpness: ${rawPromptWithBg}`
             : rawPromptWithBg;
 
-      const inputPayload = sourceImageBase64
-        ? [
-            { type: 'image' as const, mime_type: sourceMimeType, data: sourceImageBase64 },
-            { type: 'text' as const, text: instructionPrompt },
-          ]
-        : instructionPrompt;
+      const contentParts: Array<{ text: string } | { inlineData: { data: string; mimeType: string } }> = [];
+      if (sourceImageBase64) {
+        contentParts.push({ inlineData: { data: sourceImageBase64, mimeType: sourceMimeType } });
+      }
+      contentParts.push({ text: instructionPrompt });
 
-      const interaction = await withTimeout(
-        ai.interactions.create({
+      const response = await withTimeout(
+        ai.models.generateContent({
           model,
-          input: inputPayload,
-          store: false,
-          response_modalities: ['image', 'text'],
+          contents: { parts: contentParts },
           ...(mode === 'create'
             ? {
-                generation_config: {
-                  image_config: {
-                    aspect_ratio: aspectRatio,
-                    image_size: imageSize,
+                config: {
+                  imageConfig: {
+                    aspectRatio,
+                    ...(model === 'gemini-nano-banana-3' ? { imageSize } : {}),
                   },
                 },
               }
@@ -1717,19 +1743,16 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         'gemini-image'
       );
 
-      let imgData = interaction.output_image?.data;
-      let imgMime = interaction.output_image?.mime_type || 'image/png';
-      if (!imgData && Array.isArray(interaction.steps)) {
-        for (let idx = interaction.steps.length - 1; idx >= 0; idx -= 1) {
-          const step = interaction.steps[idx] as { type?: string; content?: Array<{ type?: string; data?: string; mime_type?: string }> };
-          if (step.type === 'model_output' && Array.isArray(step.content)) {
-            const block = step.content.find((c) => c.type === 'image' && Boolean(c.data));
-            if (block?.data) {
-              imgData = block.data;
-              imgMime = block.mime_type || 'image/png';
-              break;
-            }
-          }
+      let imgData: string | undefined;
+      let imgMime = 'image/png';
+      let notesText = '';
+      for (const part of response.candidates?.[0]?.content?.parts ?? []) {
+        if ((part as { thought?: boolean }).thought) continue;
+        if (part.inlineData?.data && !imgData) {
+          imgData = part.inlineData.data;
+          imgMime = part.inlineData.mimeType || 'image/png';
+        } else if (typeof part.text === 'string' && !notesText) {
+          notesText = part.text;
         }
       }
 
@@ -1742,13 +1765,13 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
 
       const dataUrl = `data:${imgMime};base64,${imgData}`;
-      const dim = imageSize === '2K' ? 2048 : imageSize === '1K' ? 1024 : 512;
+      const dim = imageSize === '4K' ? 4096 : imageSize === '2K' ? 2048 : imageSize === '1K' ? 1024 : 512;
       let mpak7Key: string | null = null;
       try {
         mpak7Key = cacheExternalGeneratedImage({
           dataUrl,
           prompt: rawPrompt,
-          provider: 'gemini-interactions',
+          provider: 'google-genai',
           model,
           seed,
           variationSalt: salt,
@@ -1764,7 +1787,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         mode,
         prompt: rawPrompt,
         model,
-        provider: 'gemini-interactions',
+        provider: 'google-genai',
         aspectRatio,
         imageSize,
         width: dim,
@@ -1772,7 +1795,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         mimeType: imgMime,
         dataUrl,
         mpak7Key,
-        notes: interaction.output_text ?? '',
+        notes: notesText,
       });
     } catch (error) {
       const rawMsg = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
