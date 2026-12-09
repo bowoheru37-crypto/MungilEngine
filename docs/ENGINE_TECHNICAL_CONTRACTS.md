@@ -248,3 +248,16 @@ Use `compileMungilProject(moduleSources, entryModule, options)` for any source t
 The resolver uses iterative graph traversal and deterministic Kahn topological ordering (alphabetical tie-breaking), so module source order cannot change the linked function order. It applies fixed budgets: 64 module sources, 1 MiB aggregate source, 32 imports per module, 16 path segments, 128 characters per module identifier, 8,192 AST objects per module, and 65,536 AST objects across the whole project. The default project output is deterministic Typed IR; MBIN2 assembly is opt-in and is refused when the IR contains user-function call instructions because the legacy register assembler does not encode the call/return ABI. Intrinsics already supported by MBIN2 remain available.
 
 The project linker reuses the existing parser, symbol/type checker, Typed IR lowering, optimizer, evaluator and WASM/MBIN2 backends. It does not alter the MBIN2 v2 wire format or legacy 16-bit bytecode.
+
+## Mungil lexer v0.2: identifier and source-coordinate contract
+
+The current `.mg` lexer uses a deliberately portable ASCII identifier grammar:
+
+- Identifier: `[A-Za-z_][A-Za-z0-9_]{0,63}` (1–64 ASCII characters).
+- Keywords are ASCII and case-sensitive. The lexer does not apply locale-sensitive case folding.
+- Unicode code points are not accepted as code tokens. A non-ASCII code point outside a comment produces the stable `MGL007` diagnostic; this includes accented letters, combining marks, supplementary-plane letters and bidirectional control characters.
+- Line and block comments may contain Unicode because comments are skipped as source text and do not create tokens.
+- Source offsets and columns are measured in UTF-16 code units, matching JavaScript string indexing. Offsets are zero-based; line and column values are one-based. A supplementary-plane character occupies two code units.
+- Diagnostics render rejected code points as uppercase `U+XXXX` / `U+XXXXXX` notation rather than echoing the raw character. This avoids terminal/UI ambiguity from control and bidirectional characters.
+
+No Unicode normalization, locale folding or confusable-character equivalence is performed. This is intentional for deterministic identifiers across the TypeScript, Kotlin, WASM and C99 toolchains. Unicode identifiers require a separately versioned grammar, a pinned Unicode data version, normalization/collision policy, and cross-target golden fixtures; they must not be enabled implicitly.
