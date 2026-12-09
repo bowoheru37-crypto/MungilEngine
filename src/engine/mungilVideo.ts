@@ -175,9 +175,10 @@ export interface MungilVideoGeneratedAsset {
 
 export interface MungilVideoSdkOptions {
   readonly fetcher?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-  /** Separate direct media transport so large downloads do not inherit short API request timeouts. */
+  /** Separate media transport; it must not inherit short JSON-request timeouts. */
   readonly downloader?: (input: string, init?: RequestInit) => Promise<Response>;
   readonly endpoint?: string;
+  readonly pollIntervalMs?: number;
 }
 
 export interface MungilVideoSdk {
@@ -189,9 +190,54 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   try {
     const value: unknown = await response.json();
     return isPlainRecord(value) ? value : {};
-  } catch {
-    return {};
+  } catch { return {}; }
+}
+
+function createAbortError(): Error {
+  const error = new Error('Video generation was cancelled.');
+  error.name = 'AbortError';
+  return error;
+}
+
+function waitForPoll(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(createAbortError());
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { cleanup(); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(timer); cleanup(); reject(createAbortError()); };
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function parseSignedJobUri(value: string): { id: string; expires: string; signature: string; cancelUri: string } | null {
+  const match = value.match(/^\\/api\\/ai\\/video\\/jobs\\/([A-Za-z0-9_-]{1,160})\\?exp=(\\d{9,12})&sig=([a-f0-9]{64})$/i);
+  if (!match) return null;
+  const id = match[1]!;
+  const query = 'exp=' + match[2]! + '&sig=' + match[3]!;
+  return { id, expires: match[2]!, signature: match[3]!, cancelUri: '/api/ai/video/jobs/' + id + '/cancel?' + query };
+}
+
+function toGeneratedAsset(payload: Record<string, unknown>, request: NormalizedMungilVideoRequest): MungilVideoGeneratedAsset {
+  const videoUri = payload.videoUri;
+  const dataUrl = payload.dataUrl;
+  const validVideoUri = typeof videoUri === 'string' && isValidProxyVideoUri(videoUri);
+  const validDataUrl = typeof dataUrl === 'string' && /^data:video\\/[a-z0-9.+-]+;base64,/.test(dataUrl);
+  if ((!validVideoUri && !validDataUrl) || typeof payload.id !== 'string') {
+    throw new Error('Video provider returned an invalid or unavailable media reference.');
   }
+  return {
+    id: payload.id,
+    model: typeof payload.model === 'string' ? payload.model : MUNGIL_VIDEO_MODEL_ID,
+    mimeType: typeof payload.mimeType === 'string' ? payload.mimeType : 'video/mp4',
+    videoUri: validVideoUri ? videoUri as string : '',
+    dataUrl: validDataUrl ? dataUrl as string : null,
+    byteLength: typeof payload.byteLength === 'number' && Number.isFinite(payload.byteLength) ? Math.max(0, Math.floor(payload.byteLength)) : 0,
+    aspectRatio: request.aspectRatio,
+    duration: typeof payload.duration === 'string' ? payload.duration : request.durationSec + 's',
+    resolution: request.resolution,
+    contentKind: request.contentKind,
+    ...(typeof payload.notes === 'string' ? { notes: payload.notes } : {}),
+  };
 }
 
 /** Small browser SDK facade. Provider credentials remain exclusively on the server. */
@@ -199,59 +245,63 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
   const fetcher = options.fetcher ?? fetch;
   const downloader = options.downloader ?? ((input: string, init?: RequestInit) => fetcher(input, init));
   const endpoint = options.endpoint ?? '/api/ai/video';
+  const pollIntervalMs = Math.min(15_000, Math.max(50, Math.floor(options.pollIntervalMs ?? 2_500)));
 
   return {
     async generate(request, signal) {
       const validation = normalizeMungilVideoRequest(request);
       if (!validation.ok) throw new Error(validation.error);
+      let signedJob: ReturnType<typeof parseSignedJobUri> = null;
+      try {
+        const startResponse = await fetcher(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(validation.value),
+          ...(signal ? { signal } : {}),
+        });
+        const startPayload = await readJson(startResponse);
+        if (!startResponse.ok) {
+          throw new Error(typeof startPayload.error === 'string' ? startPayload.error : 'Video generation could not be started.');
+        }
+        if (typeof startPayload.jobUri !== 'string') {
+          // Compatibility with a server that still returns a completed synchronous result.
+          return toGeneratedAsset(startPayload, validation.value);
+        }
+        signedJob = parseSignedJobUri(startPayload.jobUri);
+        if (!signedJob) throw new Error('Video provider returned an invalid signed job reference.');
 
-      const response = await fetcher(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(validation.value),
-        ...(signal ? { signal } : {}),
-      });
-      const payload = await readJson(response);
-      if (!response.ok) {
-        const message = typeof payload.error === 'string' ? payload.error : 'Video generation failed.';
-        throw new Error(message);
+        while (true) {
+          await waitForPoll(pollIntervalMs, signal);
+          const pollResponse = await fetcher(startPayload.jobUri, { method: 'GET', ...(signal ? { signal } : {}) });
+          const pollPayload = await readJson(pollResponse);
+          const state = typeof pollPayload.status === 'string' ? pollPayload.status.toLowerCase() : 'unknown';
+          if (pollResponse.status === 202 || state === 'queued' || state === 'in_progress' || state === 'processing_media' || state === 'requires_action' || state === 'requires_continuation') {
+            continue;
+          }
+          if (!pollResponse.ok) {
+            throw new Error(typeof pollPayload.error === 'string' ? pollPayload.error : 'Video generation failed (' + pollResponse.status + ').');
+          }
+          if (state === 'failed' || state === 'cancelled' || state === 'incomplete') {
+            throw new Error(typeof pollPayload.error === 'string' ? pollPayload.error : 'Gemini video generation ' + state + '.');
+          }
+          if (state !== 'completed') throw new Error('Video provider returned an unknown job state.');
+          return toGeneratedAsset(pollPayload, validation.value);
+        }
+      } catch (error) {
+        if (signal?.aborted) {
+          if (signedJob) {
+            try { await fetcher(signedJob.cancelUri, { method: 'POST' }); } catch { /* Cancellation is best-effort after client disconnect. */ }
+          }
+          throw createAbortError();
+        }
+        throw error;
       }
-
-      const videoUri = payload.videoUri;
-      const id = payload.id;
-      const dataUrl = payload.dataUrl;
-      const validVideoUri = typeof videoUri === 'string' && isValidProxyVideoUri(videoUri);
-      const validDataUrl = typeof dataUrl === 'string' && /^data:video\/[a-z0-9.+-]+;base64,/.test(dataUrl);
-      if ((!validVideoUri && !validDataUrl) || typeof id !== 'string') {
-        throw new Error('Video provider returned an invalid or unavailable media reference.');
-      }
-
-      return {
-        id,
-        model: typeof payload.model === 'string' ? payload.model : MUNGIL_VIDEO_MODEL_ID,
-        mimeType: typeof payload.mimeType === 'string' ? payload.mimeType : 'video/mp4',
-        videoUri: validVideoUri ? videoUri as string : '',
-        dataUrl: validDataUrl ? dataUrl as string : null,
-        byteLength: typeof payload.byteLength === 'number' && Number.isFinite(payload.byteLength)
-          ? Math.max(0, Math.floor(payload.byteLength))
-          : 0,
-        aspectRatio: validation.value.aspectRatio,
-        duration: typeof payload.duration === 'string' ? payload.duration : validation.value.durationSec + 's',
-        resolution: validation.value.resolution,
-        contentKind: validation.value.contentKind,
-        ...(typeof payload.notes === 'string' ? { notes: payload.notes } : {}),
-      };
     },
 
     async download(videoUri, signal) {
       const isProxyUrl = typeof videoUri === 'string' && isValidProxyVideoUri(videoUri);
-      const isDataUrl = typeof videoUri === 'string' &&
-        /^data:video\/[a-z0-9.+-]+;base64,/.test(videoUri) &&
-        videoUri.length <= 48 * 1024 * 1024;
-      if (!isProxyUrl && !isDataUrl) {
-        throw new Error('Video download URL is not a trusted Mungil media endpoint.');
-      }
-      const downloadFetch = isDataUrl ? fetch : fetcher;
+      const isDataUrl = typeof videoUri === 'string' && /^data:video\\/[a-z0-9.+-]+;base64,/.test(videoUri) && videoUri.length <= 48 * 1024 * 1024;
+      if (!isProxyUrl && !isDataUrl) throw new Error('Video download URL is not a trusted Mungil media endpoint.');
       const response = isDataUrl
         ? await fetch(videoUri, { method: 'GET', ...(signal ? { signal } : {}) })
         : await downloader(videoUri, { method: 'GET', ...(signal ? { signal } : {}) });
