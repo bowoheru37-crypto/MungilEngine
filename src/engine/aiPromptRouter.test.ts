@@ -108,7 +108,7 @@ test('router sends Muse Wonder requests through Meta Responses API with the dedi
   const result = await generateStructuredPrompt(
     { prompt: 'Build a small game.' },
     (text) => text.includes('"valid":true'),
-    { META_MODEL_API_KEY: 'primary-meta-key', MODEL_API_KEY: 'legacy-meta-key' },
+    { META_MODEL_API_KEY: 'primary-meta-key', MODEL_API_KEY: 'legacy-meta-key', MUNGIL_AI_FREE_ONLY: 'false' },
     fetchMock,
   );
   assert.equal(calledUrl, 'https://api.meta.ai/v1/responses');
@@ -134,7 +134,7 @@ test('request-scoped provider key is used only for the explicitly selected provi
   const result = await generateStructuredPrompt(
     { prompt: 'Create a compact original game concept.' },
     (text) => text.includes('"liveTest":true'),
-    { META_MODEL_API_KEY: 'server-meta-key', GEMINI_API_KEY: 'server-gemini-key' },
+    { META_MODEL_API_KEY: 'server-meta-key', GEMINI_API_KEY: 'server-gemini-key', MUNGIL_AI_FREE_ONLY: 'false' },
     fetchMock,
     { provider: 'groq', apiKey: 'session-groq-key', model: 'openai/gpt-oss-120b' },
   );
