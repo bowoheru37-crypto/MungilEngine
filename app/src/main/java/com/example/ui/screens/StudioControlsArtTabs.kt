@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,9 +24,9 @@ import ai.mungil.engine.ArtStyles
 import ai.mungil.engine.CharacterAnimState
 import ai.mungil.engine.LutGradingPreset
 import ai.mungil.engine.TouchControlConfig
-import com.example.ui.AppUiState
-import com.example.ui.MainViewModel
-import com.example.ui.canvas.GameCanvasRenderers
+import ai.mungil.engine.ui.AppUiState
+import ai.mungil.engine.ui.MainViewModel
+import ai.mungil.engine.ui.canvas.GameCanvasRenderers
 import kotlinx.coroutines.delay
 
 @Composable
