@@ -75,6 +75,20 @@ try {
   module._free(out2);
 }
 
+const polygonPtr = module._malloc(5 * 2 * 4);
+const insidePtr = module._malloc(1);
+assert.ok(polygonPtr && insidePtr);
+try {
+  module.HEAPF32.set([0, 0, 4, 0, 4, 3, 2, 4, 0, 3], polygonPtr >>> 2);
+  assert.equal(module._mungil_wasm_polygon2_contains_point(polygonPtr, 5, 2, 2, insidePtr), MUNGIL_STATUS.OK);
+  assert.equal(module.HEAPU8[insidePtr], 1);
+  assert.equal(module._mungil_wasm_polygon2_contains_point(polygonPtr, 5, 5, 2, insidePtr), MUNGIL_STATUS.OK);
+  assert.equal(module.HEAPU8[insidePtr], 0);
+} finally {
+  module._free(polygonPtr);
+  module._free(insidePtr);
+}
+
 const memoryBytes = module.HEAPU8.buffer.byteLength;
 for (let i = 0; i < 64; i++) {
   const transient = new MungilWasmRuntime(module);
