@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Request, Response } from 'express';
 import { handleBase44Gateway, normalizeBase44BaseUrl } from './base44Gateway.ts';
 
-type RequestOverrides = Partial<Pick<Request, 'path' | 'method' | 'query'>>;
+type RequestOverrides = Partial<Pick<Request, 'path' | 'method' | 'query' | 'body'>>;
 
 function makeResponse() {
   const captured: { status: number; headers: Record<string, string>; body?: unknown; ended: boolean } = {
@@ -151,14 +151,14 @@ test('gateway validates create and update payloads before calling upstream', asy
   let calls = 0;
   globalThis.fetch = (async () => { calls += 1; return new Response('{}'); }) as typeof fetch;
   try {
-    const invalid = await invoke({ method: 'POST', query: {}, body: { title: 'No idea' } } as RequestOverrides);
+    const invalid = await invoke({ method: 'POST', query: {}, body: { title: 'No idea' } });
     assert.equal(invalid.status, 400);
     const unknownField = await invoke({
       method: 'PUT',
       path: '/projects/project-1',
       query: {},
       body: { title: 'Valid title', is_admin: true },
-    } as RequestOverrides);
+    });
     assert.equal(unknownField.status, 400);
     assert.equal(calls, 0);
   } finally {
