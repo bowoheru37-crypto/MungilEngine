@@ -107,7 +107,9 @@ MungilStatus mungil_segment2_intersect(const MungilSegment2 *a,const MungilSegme
             else t=fabs(ry)>MUNGIL_GEOMETRY2D_EPSILON?((double)p.y-a->a.y)/ry:0.0;
             if(fabs(sx)>=fabs(sy))u=fabs(sx)>MUNGIL_GEOMETRY2D_EPSILON?((double)p.x-b->a.x)/sx:0.0;
             else u=fabs(sy)>MUNGIL_GEOMETRY2D_EPSILON?((double)p.y-b->a.y)/sy:0.0;
-            if(u<0.0)u=0.0;\n            if(u>1.0)u=1.0;\n            h=1u;
+            if(u<0.0)u=0.0;
+            if(u>1.0)u=1.0;
+            h=1u;
         } else { *hit=0u;*point=(MungilVec2){0.0f,0.0f};*out_t=0.0f;*out_u=0.0f;return MUNGIL_OK; }
     } else {
         t=cross2(qpx,qpy,sx,sy)/denom;u=cross2(qpx,qpy,rx,ry)/denom;
