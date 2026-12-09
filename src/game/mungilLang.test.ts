@@ -68,6 +68,14 @@ test('Mungil identifier policy is ASCII-only, rejects Unicode code points, and p
   assert.equal(supplementary.diagnostics[0]?.span.col, supplementarySource.indexOf('𐐀') + 1);
   assert.match(supplementary.diagnostics[0]?.message ?? '', /U\+10400/);
 
+  const adjacentUnicodeSource = 'fn main() -> void { let 𐐀é: i32 = 1 }';
+  const adjacentUnicode = lexMungilSource(adjacentUnicodeSource);
+  const astralOffset = adjacentUnicodeSource.indexOf('𐐀');
+  assert.equal(adjacentUnicode.diagnostics[0]?.span.offset, astralOffset);
+  assert.equal(adjacentUnicode.diagnostics[1]?.span.offset, astralOffset + 2);
+  assert.equal(adjacentUnicode.diagnostics[1]?.span.col, astralOffset + 3);
+
+
   const bidiSource = 'fn main() -> void { let name\u202Ehidden: i32 = 1 }';
   const bidi = lexMungilSource(bidiSource);
   assert.equal(bidi.diagnostics[0]?.code, 'MGL007');
