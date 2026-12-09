@@ -18,6 +18,7 @@ import {
   AsmOpcodes,
   ASM_MAX_PROGRAM_WORDS,
   computeBytesChecksumUint32,
+  encodeBinaryProgramMBIN2,
   verifyAssemblyBytecode,
 } from './bytecode.ts';
 import {
@@ -272,4 +273,30 @@ export function compileMungilSourceToMGC1(
       instructionCount: 0,
     };
   }
+}
+
+/** Exact container-size comparison for a verified program; excludes transport compression. */
+export interface Mgc1SizeReport {
+  readonly instructionCount: number;
+  readonly mbin2Bytes: number;
+  readonly mgc1Bytes: number;
+  readonly bytesSaved: number;
+  readonly savingsPercent: number;
+}
+
+/**
+ * Measure MGC1 against the canonical MBIN2 v2 container without changing either
+ * format. Both encoders validate the same instruction stream before reporting.
+ */
+export function measureMgc1Size(instructions: Uint32Array): Mgc1SizeReport {
+  const mbin2 = encodeBinaryProgramMBIN2(instructions);
+  const mgc1 = encodeCompactProgramMGC1(instructions);
+  const bytesSaved = mbin2.byteLength - mgc1.byteLength;
+  return Object.freeze({
+    instructionCount: instructions.length,
+    mbin2Bytes: mbin2.byteLength,
+    mgc1Bytes: mgc1.byteLength,
+    bytesSaved,
+    savingsPercent: mbin2.byteLength === 0 ? 0 : Number(((bytesSaved / mbin2.byteLength) * 100).toFixed(2)),
+  });
 }
