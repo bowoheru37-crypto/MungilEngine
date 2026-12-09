@@ -100,6 +100,17 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     privacyNote: 'Runs locally in the Mungil Engine procedural renderer; it is not a diffusion model.',
   },
   {
+    id: 'pollinations-ai',
+    label: 'Pollinations Image API',
+    envKeys: ['MUNGIL_T2I_02_API_KEY'],
+    capabilities: ['image-generation'],
+    implementedTasks: ['image-generation'],
+    routingPriority: 60,
+    freeTier: 'conditional',
+    quotaUnit: 'provider-defined',
+    privacyNote: 'Prompts and generated media are processed by Pollinations; model pricing, account balance and usage permissions apply.',
+  },
+  {
     id: 'stability-ai',
     label: 'Stability AI Image API',
     envKeys: ['STABILITY_API_KEY'],
