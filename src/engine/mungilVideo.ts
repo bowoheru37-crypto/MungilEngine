@@ -179,6 +179,7 @@ export interface MungilVideoSdkOptions {
   readonly downloader?: (input: string, init?: RequestInit) => Promise<Response>;
   readonly endpoint?: string;
   readonly pollIntervalMs?: number;
+  readonly maxWaitMs?: number;
 }
 
 export interface MungilVideoSdk {
@@ -246,12 +247,14 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
   const downloader = options.downloader ?? ((input: string, init?: RequestInit) => fetcher(input, init));
   const endpoint = options.endpoint ?? '/api/ai/video';
   const pollIntervalMs = Math.min(15_000, Math.max(50, Math.floor(options.pollIntervalMs ?? 2_500)));
+  const maxWaitMs = Math.min(20 * 60_000, Math.max(1_000, Math.floor(options.maxWaitMs ?? 20 * 60_000)));
 
   return {
     async generate(request, signal) {
       const validation = normalizeMungilVideoRequest(request);
       if (!validation.ok) throw new Error(validation.error);
       let signedJob: ReturnType<typeof parseSignedJobUri> = null;
+      const startedAt = Date.now();
       try {
         const startResponse = await fetcher(endpoint, {
           method: 'POST',
@@ -272,6 +275,10 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
 
         while (true) {
           await waitForPoll(pollIntervalMs, signal);
+          if (Date.now() - startedAt > maxWaitMs) {
+            if (signedJob) { try { await fetcher(signedJob.cancelUri, { method: 'POST' }); } catch { /* Timeout cancellation is best-effort. */ } }
+            throw new Error('Gemini video generation exceeded the configured 20-minute client wait limit.');
+          }
           const pollResponse = await fetcher(startPayload.jobUri, { method: 'GET', ...(signal ? { signal } : {}) });
           const pollPayload = await readJson(pollResponse);
           const state = typeof pollPayload.status === 'string' ? pollPayload.status.toLowerCase() : 'unknown';
