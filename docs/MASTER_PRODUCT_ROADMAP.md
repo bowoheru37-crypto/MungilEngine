@@ -1,5 +1,7 @@
 # MungilEngine Master Product & Engineering Roadmap
 
+> **Current verified status — 9 December 2026:** Main is `4c088df067d8c04825c91ef9bfc340861f1dfe29`. PR #259's predecessor commit `04c959e30667e39d68211d3feee2ca08216c32dd` passed Web/TypeScript, Android and Cloud Run and reached READY on canonical Vercel. PR #260 then pinned `engines.node` to Node 24.x; exact-head Web Node 22/24/26, Android/GLES3 instrumentation, CodeQL, Dependency Review and Cloud Run checks passed before merge. The merge commit has not yet been deployed on canonical Vercel because the daily deployment quota is exhausted, so live runtime selection remains NEEDS VERIFICATION. For the live PR/issue/security/deployment inventory and DONE/PARTIAL/IN PROGRESS/BLOCKED/NEEDS VERIFICATION gates, use [Continuation audit](CONTINUATION_AUDIT_2026-12-09.md). Historical inventories below are not current status. Release remains HOLD.
+
 **Historical baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175` (superseded by the live reconciliation addendum below)  
 **Audit date:** 8 December 2026 (Asia/Jakarta)  
 **Purpose:** one dependency-ordered execution plan for security, engine/runtime, compiler, platform performance, AI creation and publishing.

@@ -1,6 +1,6 @@
 # MungilLang C99 Backend v1
 
-**Status:** implementation in progress; additive backend for the current verified Typed IR v1 scalar instruction set. Merge and production support require exact-head CI and the conformance gates below.
+**Status:** merged into `main` by PR #246 at commit `69a4ff56a1924e1a84beb57fc777e17347bb2a92`. Exact-head Node 22/24/26 tests, including generated-C differential and compile checks, passed before merge. This establishes the scalar Typed IR v1 backend only; broader types, domain libraries, native ARM/x86 machine-code generation and JIT remain incomplete.
 
 ## Pipeline
 
