@@ -375,3 +375,46 @@ This section supersedes earlier PR/issue inventories and point-in-time implement
 - **Verified in Web Node container**: `npm run lint` (0 errors), `npm test` (458 total: 457 passed, 0 failed, 1 skipped optional live `LM_STUDIO` check), `npm run build` (`vite build` 1770 modules), and `npm run validate:cloudrun` (`LOCAL_CLOUD_RUN_PRODUCTION_RUNTIME` readiness, security, 45/45 load, `mungilImagePipeline`, and `configRegression` passed).
 - **NEEDS VERIFICATION / BLOCKED**: Android Gradle/GLES3 JVM & APK suites, native C99 sanitizers, live Upstash Redis two-instance atomic quota verification, live Gemini/LM Studio endpoints, physical Itel A70 benchmarks, `#106` branch protection, `#110` hosted user/session auth, `#164` Base44 authorization, and `#183` upstream Zod advisory remediation remain open. Release disposition remains **HOLD**.
 
+
+
+## Current verified status — 9 December 2026
+
+- **Main:** `6abbc98cd4f53a7cf1fa31a701bec28984efa3d4`; PRs #246, #238 and #248 merged.
+- **In progress:** #247 transactional WASM host command bridge; #249 canonical v1 schema/fixtures; #251 graceful shutdown and bounded RGBA sprite slicing. All three are based on current main; exact-head checks must be rechecked before merge.
+- **Security blocker:** #110 still lacks evidenced production identity/tenant ACL and shared Redis secrets; #183 still resolves Zod 3.25.76 through LM Studio SDK 2.1.0, with no safe forced-major override.
+- **Compiler boundary:** scalar `i32/q8/bool/void` Typed IR has a merged portable C99 source backend. Math/geometry, audio, CAD/EDA, AI and platform APIs remain staged opt-in domain libraries; they are not all compiled into the core language today.
+- **Android:** preserve `minSdk 24`; do not target Android 5/API 21.
+- **Release:** HOLD. The detailed source-backed checklist is [Continuation audit 9 December 2026](CONTINUATION_AUDIT_2026-12-09.md).
+
+
+## Latest verified status — 9 December 2026
+
+- **Main:** `ca99faa5939623aa3dd3047c937bd25e153a42a1`; merged #246 C99 scalar backend, #238 Actions updates, #248 MCP Accept negotiation, #247 WASM transactional host bridge and #251 graceful shutdown/RGBA slicer.
+- **Canonical contracts #113:** #249 adds schema 2020-12 envelope, valid/invalid fixtures, Android adapter fixture wiring and TypeScript cross-domain reference/cycle checks. Runtime JSON Schema execution and full Kotlin/C99/WASM projections remain partial.
+- **Video #250:** four additive TypeScript compatibility fixes are present; Node 22/24/26 and Android build checks succeeded at the observed head. It remains draft because forged Origin can bypass Bearer checks and there is no real session/JWT + project/job ownership contract.
+- **Security #110:** production Redis envs and caller identity/tenant authorization are not evidenced in the inspected hosting projects. WAF challenge/rate controls do not replace application auth.
+- **Dependency #183:** LM Studio SDK 2.1.0 still resolves Zod 3.25.76; a forced Zod 4 override is incompatible. Keep advisory open pending compatible vendor release or tested adapter migration.
+- **Android:** preserve `minSdk 24`; API 21/23 are not target baselines.
+- **Release:** HOLD. See [Continuation Audit 9 December 2026](CONTINUATION_AUDIT_2026-12-09.md).
+
+
+## Latest verified status — 9 December 2026
+
+- **Main:** `f384229036f1f024a2ee5647dcd23fa9439fae7f`; #246, #238, #248, #247, #251 and #250 are merged.
+- **Canonical contracts #113:** #249 contains JSON Schema 2020-12, fixtures, Android fixture projection and TypeScript cross-domain reference/cycle validation. Runtime schema execution and complete Kotlin/C99/WASM projections remain partial.
+- **Video #250:** Gemini Omni pipeline is merged. The video routes still use an Origin-based browser bypass; no signed session/JWT issuer, project ACL or job-owner binding is evidenced. Keep release blocked.
+- **Security #110:** production Redis env and caller identity/tenant authorization are not evidenced in the inspected hosting projects; edge rate/WAF controls do not replace application authentication.
+- **Dependency #183:** LM Studio SDK 2.1.0 resolves Zod 3.25.76; a forced Zod 4 override is runtime-incompatible. Await a compatible SDK or tested adapter migration.
+- **Android:** preserve `minSdk 24`; API 21/23 are not target baselines.
+- **Release:** HOLD. See [Continuation Audit 9 December 2026](CONTINUATION_AUDIT_2026-12-09.md).
+
+
+## Latest verified status — 9 December 2026
+
+- **Main:** `0e8c765e9d1714b2e526811937aebb05b02d3f66`; #246, #238, #248, #247, #251, #250 and #249 merged.
+- **Canonical contracts #113:** schema v1, valid/invalid fixtures, Android resource/projection seed and TypeScript relational validator merged. Runtime JSON Schema execution and full Kotlin/C99/WASM projections remain partial.
+- **Video #250:** Gemini Omni pipeline merged; video routes still use an Origin-based browser bypass. No signed session/JWT issuer, project ACL or job-owner binding is evidenced. Keep production release blocked.
+- **Security #110:** Redis production environment and caller identity/tenant authorization are not evidenced in the inspected hosting projects. Edge rate/WAF controls do not replace application authentication.
+- **Dependency #183:** LM Studio SDK 2.1.0 resolves Zod 3.25.76; forced Zod 4 is runtime-incompatible. Await a compatible SDK or tested adapter migration.
+- **Android:** preserve `minSdk 24`; API 21/23 are not target baselines.
+- **Release:** HOLD. See [Continuation Audit 9 December 2026](CONTINUATION_AUDIT_2026-12-09.md).

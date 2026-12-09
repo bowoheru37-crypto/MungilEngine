@@ -2,6 +2,33 @@
 
 MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
 
+# MungilEngine
+
+MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
+
+# MungilEngine
+
+MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
+
+# MungilEngine
+
+MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
+
+## Current engineering status — 9 December 2026
+
+**Release disposition: HOLD.** Latest main commit: `0e8c765e9d1714b2e526811937aebb05b02d3f66`. Merged work includes #246 (Typed IR scalar-to-C99 backend), #238 (GitHub Actions updates), #248 (MCP Accept negotiation), #247 (transactional WASM host bridge), #251 (graceful shutdown/RGBA slicer), #250 (Gemini Omni video) and #249 (canonical v1 schema/relational validation). Video identity and complete cross-target contracts are not yet production-complete.
+
+- **Android compatibility:** `minSdk 24` (Android 7.0) is the supported lower bound. Android 5/API 21 and API 23 are not targets. Do not lower this value.
+- **MungilLang:** the frontend/Typed IR/evaluator supports a bounded scalar surface (`i32`, `q8`, `bool`, `void`). C99 emits portable source for that verified subset, not ARM/x86 machine code and not a native compiler invocation.
+- **WASM host boundary:** #247 adds a bounded typed-array command queue and atomic staging. Trapped/fuel-exhausted execution cannot partially commit its staged command batch.
+- **Canonical contracts:** #249 adds a JSON Schema 2020-12 v1 envelope, valid/invalid fixtures, Android fixture projection and a TypeScript cross-domain reference/graph validator. Runtime schema execution and complete Kotlin/C99/WASM projections remain incomplete.
+- **Math/geometry:** portable C99 has math/geometry primitives; `mungilStdMath` includes Vec2/Vec3/Mat4 and bounded numerical derivative/Simpson integration as a TypeScript reference, not a stable .mg stdlib ABI. Symbolic calculus and full domain libraries remain staged.
+- **Server reliability:** #251 adds bounded HTTP graceful shutdown and RGBA sprite-sheet slicing with explicit memory/output limits.
+- **Video:** #250 adds Gemini Omni generation, job scheduling/cancellation, HMAC job/file references and bounded streaming. The routes still use an Origin-based browser bypass rather than verified user identity; keep production release blocked until session/JWT identity, tenant/job ownership and per-user/project quotas are implemented.
+
+Keep the default core small and deterministic. Ship math, audio, graphics, physics, CAD/EDA, AI, IO, web and device libraries as opt-in modules behind explicit capabilities. MBIN2 v2 remains the compatibility container; MGC1 is experimental/opt-in. The Mungil VM assembler is not native CPU assembly.
+
+See [MungilLang Domain Standard Library](docs/MUNGILLANG_DOMAIN_STANDARD_LIBRARY.md), [Math Reference v1](docs/MUNGILLANG_MATH_V1.md), [C99 Backend v1](docs/MUNGILLANG_C99_BACKEND_V1.md), [MGC1 Compact Format](docs/MUNGILLANG_COMPACT_FORMAT_MGC1.md) and [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-09.md).
 **Security hardening merged — 7 Desember 2026.** PR #171 telah di-squash merge ke `main` pada commit `7517892c8d4e6d471925da848b70e34923ed0dfc`. Express mempercayai tepat satu hop reverse proxy Vercel untuk resolusi IP klien, dengan default nol hop pada hosting lain dan override tervalidasi `MUNGIL_TRUST_PROXY_HOPS=0..8`. Regression tests membuktikan konfigurasi hop dan bucket rate-limit terpisah per IP. Source candidate `f5761de72c3a609ba0fcaa9981bb93c8cc99c4b4` lulus Web Node 22/24 (329 tes masing-masing), type-check, production build, importer tests, security/static scan, Android JVM/debug/release/R8/GLES3 API 36, empat CodeQL analyzer (0 SARIF result tiap analyzer) dan Dependency Review. Pada run pasca-merge untuk `main`, Node 22/24, Android JVM/build, Dependency Review dan CodeQL C++/Actions/JavaScript-TypeScript telah lulus; GLES3 instrumentation dan CodeQL Java/Kotlin masih berjalan pada waktu catatan ini. Preview branch PR pada project `mungil-engine` sempat READY, tetapi itu bukan deployment produksi; dua project mirror tidak membangun commit tersebut. **Perubahan ini memperbaiki IP-based throttling, bukan autentikasi atau kuota terdistribusi. Release tetap HOLD.**
 
 **Audit lanjutan repository — 7 Desember 2026, 17:05 WIB (Asia/Jakarta).** Audit kondisi main mencatat tujuh issue terbuka (#106, #110, #113, #114, #121, #123, #134), PR Base44 draft #164, bypass autentikasi berbasis Origin/Referer, dan lockfile Bun yang tidak sinkron. PR #170 kini juga mengimplementasikan Android Runtime Diagnostics lokal: agregasi frame, memori, CPU, thermal, baterai, konektivitas, operasi penting, ring event, persistensi dan ekspor JSON. Exact-head CI PR #170 pada commit `bba855da1fe17562f6ef80ebdb62828e63a9abc0` telah lulus: Android JVM tests, debug/release APK, R8, GLES3 instrumentation API 36, Node 22/24, CodeQL (C++/Actions/Java-Kotlin/JavaScript-TypeScript) dan Dependency Review. Pengujian low-end perangkat fisik dan overhead telemetri tetap belum diverifikasi. Rincian ada di [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-07.md) dan [Android Runtime Diagnostics](docs/ANDROID_RUNTIME_DIAGNOSTICS.md). Preview Vercel masih gagal karena batas kuota deployment (`build-rate-limit`), bukan kegagalan source CI. Release tetap HOLD karena blocker keamanan, dependency dan bukti perangkat fisik masih terbuka.

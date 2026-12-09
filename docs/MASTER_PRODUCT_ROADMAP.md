@@ -489,3 +489,31 @@ This addendum is authoritative for current PR/issue disposition and supersedes e
 7. Keep the release on HOLD until production smoke tests, real provider credentials, multi-instance controls and low-end physical-device profiling are verified.
 
 **Current disposition: RELEASE HOLD.** This roadmap records verified work and remaining gates; it does not certify production readiness. Main branch protection remains unchanged.
+
+
+## Current continuation audit — 9 December 2026
+
+The latest verified baseline is `6abbc98cd4f53a7cf1fa31a701bec28984efa3d4`. PR #246 (scalar Typed IR → C99 source backend), #238 (GitHub Actions updates) and #248 (MCP Accept quality/specificity) are merged. PRs #247, #249 and #251 have been reconciled onto the current mainline and remain open pending exact-head checks. The current source-language and backend feature boundaries, security blockers and DONE/PARTIAL/IN PROGRESS/BLOCKED/NEEDS VERIFICATION gates are recorded in [Continuation audit 9 December 2026](CONTINUATION_AUDIT_2026-12-09.md).
+
+The repository remains **RELEASE HOLD**. Android `minSdk 24` is unchanged. Production identity/tenant authorization, shared Redis configuration, Zod SDK advisory remediation, physical low-end device evidence and complete cross-target canonical contracts remain incomplete.
+
+
+## Current continuation status — 9 December 2026
+
+Latest main: `ca99faa5939623aa3dd3047c937bd25e153a42a1`. PRs #246, #238, #248, #247 and #251 are merged. #249 is the current canonical-v1 schema/relational-validation seed and awaits final Java/Kotlin + Android instrumentation checks. User PR #250 has passed web Node 22/24/26 checks after type fixes but remains a draft because Origin bypass is not caller identity and no user/project/job ownership contract is evidenced. PR #252 updates the README and this roadmap. The detailed evidence, security findings and DONE/PARTIAL/IN PROGRESS/BLOCKED/NEEDS VERIFICATION gates are in [Continuation Audit 9 December 2026](CONTINUATION_AUDIT_2026-12-09.md).
+
+**Release remains HOLD.** Preserve Android `minSdk 24`; production session/JWT identity, tenant ACL, shared Redis secrets, Zod SDK advisory remediation and physical low-entry device evidence remain outstanding. Main branch protection has not been changed.
+
+
+## Current continuation status — 9 December 2026
+
+Latest main: `f384229036f1f024a2ee5647dcd23fa9439fae7f`. Merged work: #246 C99 scalar backend, #238 GitHub Actions updates, #248 MCP Accept negotiation, #247 transactional WASM command bridge, #251 graceful shutdown/RGBA slicer and #250 Gemini Omni video. #249 is the current canonical-v1 schema/relational-validation milestone. The merged video route still accepts an allowlisted Origin as a browser-auth shortcut; that is not caller identity. Issue #110 remains a production security blocker. Full evidence and the DONE/PARTIAL/IN PROGRESS/BLOCKED/NEEDS VERIFICATION gates are in [Continuation Audit 9 December 2026](CONTINUATION_AUDIT_2026-12-09.md).
+
+**Release remains HOLD.** Preserve Android `minSdk 24`. Production session/JWT identity, tenant/job ownership, shared Redis, Zod advisory remediation and physical low-entry-device evidence remain outstanding. Main branch protection has not been changed.
+
+
+## Current continuation status — 9 December 2026
+
+Latest main: `0e8c765e9d1714b2e526811937aebb05b02d3f66`. Merged: #246 C99 scalar backend, #238 Actions updates, #248 MCP Accept, #247 transactional WASM host bridge, #251 graceful shutdown/RGBA slicer, #250 Gemini Omni video and #249 canonical v1 schema plus TypeScript relational validation. Production release remains HOLD because #250's Origin shortcut is not user identity, there is no verified tenant/job ownership, and production Redis/identity configuration was not evidenced. See [Continuation Audit 9 December 2026](CONTINUATION_AUDIT_2026-12-09.md) for evidence and execution gates.
+
+Preserve Android `minSdk 24`. Main branch protection was not changed. Full Kotlin/C99/WASM canonical projections, extended compiler types, Zod advisory remediation and physical low-entry-device tests remain outstanding.
