@@ -150,3 +150,52 @@ jobs:
             app/build/outputs/androidTest-results/connected/debug/
           if-no-files-found: warn
           retention-days: 14
+
+  android-api21-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 9.9.3
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Build API 21 compatible debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Install and launch on Android 5.0 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 21
+          target: default
+          arch: x86
+          profile: Nexus 5
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -W -n com.aistudio.mungilengine.kxqmzv/ai.mungil.engine.MainActivity
+            sleep 8
+            if adb logcat -d -t 2500 | grep -E "FATAL EXCEPTION|NoClassDefFoundError|VerifyError"; then
+              echo "Android API 21 launch produced a fatal runtime error." >&2
+              exit 1
+            fi
