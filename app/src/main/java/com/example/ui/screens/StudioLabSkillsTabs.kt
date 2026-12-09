@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,8 +15,8 @@ import androidx.compose.ui.unit.dp
 import ai.mungil.engine.*
 import ai.mungil.engine.legacy.BytecodeVm as BoundedBytecodeVm
 import ai.mungil.engine.legacy.BytecodeVmResult as BoundedBytecodeVmResult
-import com.example.ui.AppUiState
-import com.example.ui.MainViewModel
+import ai.mungil.engine.ui.AppUiState
+import ai.mungil.engine.ui.MainViewModel
 
 @Composable
 fun StudioLabTab(
