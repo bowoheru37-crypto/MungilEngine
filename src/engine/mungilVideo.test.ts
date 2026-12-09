@@ -73,6 +73,7 @@ test('video SDK keeps provider keys server-side and returns only a bounded same-
   const bytes = await (await sdk.download(result.videoUri)).arrayBuffer();
   assert.equal(bytes.byteLength, 3);
   await assert.rejects(() => sdk.download('https://attacker.example/video.mp4'));
+  await assert.rejects(() => sdk.download('/api/ai/video/files/file-test/download?sig=short'));
 });
 
 test('video project compiler validates sidecar jobs and orders dependencies stably', () => {
