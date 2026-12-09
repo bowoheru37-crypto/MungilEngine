@@ -1,4 +1,4 @@
-package com.example.ui.theme
+package ai.mungil.engine.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
