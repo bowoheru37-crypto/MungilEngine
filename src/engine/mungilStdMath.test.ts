@@ -83,3 +83,42 @@ test('bounded numerical calculus returns deterministic values and enforces budge
   assert.equal(derivativeCentral(() => { throw new Error('expected'); }, 1), null);
   assert.deepEqual(integrateSimpson(() => 10, 3, 3), { value: 0, evaluations: 0 });
 });
+
+
+test('quaternion rotations and interpolation are normalized and right-handed', async () => {
+  const { quat, normalizeQuat, quatFromAxisAngle, rotateVec3ByQuat, slerpQuat } = await import('./mungilStdMath.ts');
+  const quarterTurn = quatFromAxisAngle(vec3(0, 0, 1)!, Math.PI / 2)!;
+  const rotated = rotateVec3ByQuat(vec3(1, 0, 0)!, quarterTurn)!;
+  assert.ok(Math.abs(rotated.x) < 1e-12);
+  assert.ok(Math.abs(rotated.y - 1) < 1e-12);
+  assert.deepEqual(normalizeQuat(quat(0, 0, 0, 0)), null);
+  assert.ok(slerpQuat(quat(0, 0, 0, 1), quarterTurn, 0.5));
+  assert.equal(rotateVec3ByQuat(vec3(1, 0, 0)!, null), null);
+});
+
+test('projection and look-at matrices follow documented right-handed OpenGL convention', async () => {
+  const { perspectiveMat4, orthographicMat4, lookAtMat4 } = await import('./mungilStdMath.ts');
+  assert.ok(perspectiveMat4(Math.PI / 2, 1, 0.1, 100));
+  assert.equal(perspectiveMat4(0, 1, 0.1, 100), null);
+  assert.ok(orthographicMat4(-1, 1, -1, 1, 0.1, 100));
+  assert.equal(orthographicMat4(1, 1, -1, 1, 0.1, 100), null);
+  const view = lookAtMat4(vec3(0, 0, 5), vec3(0, 0, 0), vec3(0, 1, 0));
+  assert.ok(view);
+  const origin = transformPointMat4(view, vec3(0, 0, 0)!);
+  assert.ok(origin && Math.abs(origin.z + 5) < 1e-12);
+  assert.equal(lookAtMat4(vec3(0, 0, 0), vec3(0, 0, 0), vec3(0, 1, 0)), null);
+});
+
+test('2D segment intersection and bounded root finding reject ambiguous or unsafe inputs', async () => {
+  const { intersectSegments2, bisectRoot } = await import('./mungilStdMath.ts');
+  const hit = intersectSegments2(vec2(0, 0), vec2(2, 2), vec2(0, 2), vec2(2, 0));
+  assert.ok(hit);
+  assert.ok(Math.abs(hit.x - 1) < 1e-12 && Math.abs(hit.y - 1) < 1e-12);
+  assert.equal(intersectSegments2(vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(1, 1)), null);
+  assert.equal(intersectSegments2(vec2(0, 0), vec2(2, 0), vec2(1, 0), vec2(3, 0)), null);
+  const root = bisectRoot((x) => x * x - 2, 0, 2);
+  assert.ok(root && Math.abs(root.value - Math.SQRT2) < 1e-9);
+  assert.equal(bisectRoot((x) => x * x + 1, -1, 1), null);
+  assert.equal(bisectRoot(() => Number.NaN, 0, 1), null);
+  assert.equal(bisectRoot((x) => x - 1, 0, 2, 1e-9, 129), null);
+});
