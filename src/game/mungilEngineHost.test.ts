@@ -144,7 +144,8 @@ test('WASM traps, gas exhaustion, and command overflow never partially commit en
     'capability emit',
     'fn main() -> void {',
     '  emit(99)',
-    '  let bad: i32 = 1 / 0',
+    '  let divisor: i32 = 0',
+    '  let bad: i32 = 1 / divisor',
     '}',
   ].join('\n');
   const trapped = await executeMungilWasmBytes(await assembleMungil(trapSource), {
