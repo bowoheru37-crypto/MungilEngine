@@ -1,11 +1,11 @@
 # Engine Consolidation Audit and Integration Plan
 
 **Audit date:** 9 December 2026 (Asia/Jakarta)  
-**Baseline:** `main` at `04c959e30667e39d68211d3feee2ca08216c32dd`  
+**Baseline:** `main` at `4c088df067d8c04825c91ef9bfc340861f1dfe29`  
 **Scope:** `MungilEngine`, `Mungil-Engine-v`, and `Mungil-engine-prompt-`  
 **Status:** source inventory and architecture decision, refreshed against main after PR #259; no runtime implementation is changed by this document.
 
-**Latest protocol checkpoint:** PR #259 is merged at `04c959e30667e39d68211d3feee2ca08216c32dd`; legacy MCP `initialize` now counter-offers `2025-11-25` for modern/unknown offers while the stateless `2026-07-28` lifecycle remains separate. This does not complete full Streamable HTTP transport conformance.
+**Recent mainline checkpoints:** PR #259 merged at `04c959e30667e39d68211d3feee2ca08216c32dd`, correcting legacy MCP `initialize` version counter-offers while keeping stateless `2026-07-28` separate. PR #260 merged at `4c088df067d8c04825c91ef9bfc340861f1dfe29`, pinning Vercel runtime compatibility to Node 24.x; deployment of that exact SHA remains pending the canonical project's daily quota. This does not complete full Streamable HTTP transport conformance.
 
 ## 1. Executive decision
 
