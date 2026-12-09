@@ -281,7 +281,7 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
           if (!pollResponse.ok) {
             throw new Error(typeof pollPayload.error === 'string' ? pollPayload.error : 'Video generation failed (' + pollResponse.status + ').');
           }
-          if (state === 'failed' || state === 'cancelled' || state === 'incomplete') {
+          if (state === 'failed' || state === 'cancelled' || state === 'incomplete' || state === 'budget_exceeded') {
             throw new Error(typeof pollPayload.error === 'string' ? pollPayload.error : 'Gemini video generation ' + state + '.');
           }
           if (state !== 'completed') throw new Error('Video provider returned an unknown job state.');
