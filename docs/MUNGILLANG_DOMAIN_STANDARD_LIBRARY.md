@@ -1,7 +1,7 @@
 # MungilLang Domain Standard Library and Platform Contract
 
 **Status:** architecture contract and staged implementation plan. This document does not claim that planned modules are implemented.
-**Compatibility baseline:** preserve legacy 16-bit bytecode, MBIN2 v2, Typed IR v1 semantics, and existing project import policy. Android minimum supported version remains the repository's current `minSdk 24` (Android 7.0). API 21 and API 23 are out of scope; do not lower `minSdk` as part of this roadmap. Validate Android API 24 and newer, including guarded use of APIs introduced after 24.
+**Compatibility baseline:** preserve legacy 16-bit bytecode, MBIN2 v2, Typed IR v1 semantics, and existing project import policy. The requested product target is Android 5.0/API 21 and newer, including low-end ARM devices. The current application configuration is still `minSdk 24` (Android 7.0); API 21 support is a target, not a verified capability. Do not lower `minSdk` until the exact dependency graph, runtime/API usage, installation, instrumentation, lifecycle, graphics/audio/network fallbacks and representative device tests pass on API 21.
 
 ## 1. Design goals
 
@@ -101,19 +101,50 @@ Keep these concepts separate:
 
 A package manifest should carry language version, stdlib ABI, target features, required capabilities, memory/gas ceilings, entry point, module hashes and optional publisher signature. A checksum detects corruption; it is not authentication. Install/update must validate the complete package before atomically replacing the active version.
 
-## 7. Android low-entry profile
+## 7. Android API 21+ low-entry compatibility profile
 
-Supported baseline is Android 7.0/API 24+, ARMv7 where available and ARM64, with graceful capability detection. `minSdk 24` is a fixed product constraint for this roadmap; Android 5/API 21 and API 23 are not target platforms.
+**Product target:** Android 5.0/API 21+, ARMv7 where supported and ARM64.  
+**Current implementation status:** the app still declares `minSdk = 24` in `app/build.gradle.kts`. No API 21 installation or runtime acceptance is claimed yet. The API 21 target is not satisfied by compiling with `compileSdk = 36` or by passing an API 36 emulator job.
 
-Required work while preserving `minSdk 24`:
+### Dependency baseline to audit
 
-1. Inventory every direct/transitive AndroidX, Compose, Kotlin, AGP, NDK and native dependency against API 24.
-2. Identify API 24+ calls and isolate newer APIs behind SDK guards and tested fallbacks.
-3. Confirm TLS/provider, WebView, GLES2/GLES3, audio, storage and background execution behavior on API 24.
-4. Keep GLES3 optional; provide a tested GLES2/Canvas fallback where the device lacks GLES3.
-5. Test ARMv7 and ARM64 packaging, ABI splits, 32-bit integer/pointer assumptions and native alignment.
-6. Run API 24, 26, 29, 33 and current API emulator/device coverage.
-7. Measure cold start, APK/AAB size, peak PSS, allocations/frame, frame pacing, thermal behavior, audio underruns and long-session stability on physical low-end hardware.
+The checked-in version catalog currently pins Android build/runtime dependencies including:
+
+| Component | Pinned version | API 21 evidence |
+|---|---:|---|
+| Android Gradle Plugin | 9.5.3 | Build-tool compatibility; not a runtime guarantee |
+| Kotlin | 2.2.21 | Build-tool compatibility; not a runtime guarantee |
+| AndroidX Core KTX | 1.16.0 | Exact resolved AAR manifest and transitive graph required |
+| Lifecycle | 2.9.0 | Exact resolved AAR manifest and transitive graph required |
+| Activity Compose | 1.10.1 | Exact resolved AAR manifest and transitive graph required |
+| Compose BOM | 2025.05.00 | Resolve every Compose artifact and inspect each AAR manifest |
+| Navigation Compose | 2.9.0 | Exact resolved AAR manifest and transitive graph required |
+| AndroidX Test Core / Runner / JUnit | 1.7.0 / 1.7.0 / 1.3.0 | Test-only graph must also run on API 21 instrumentation |
+
+Do not infer the minimum SDK of an old pinned artifact from the AndroidX group-wide default. AndroidX documents a default minimum that can change over time and states that individual libraries may require more; previously released artifacts can retain a lower minimum. Some newer test-library releases have already raised their minimum to API 24. Inspect the exact resolved versions and packaged manifests rather than assuming API compatibility from version numbers alone:
+- [AndroidX minimum SDK policy](https://developer.android.com/jetpack/androidx/versions)
+- [AndroidX Test release notes](https://developer.android.com/jetpack/androidx/releases/test)
+
+### Required compatibility gates
+
+1. Produce a reproducible Gradle dependency report for every runtime and test configuration. Inspect every direct and transitive AAR/JAR manifest, `minCompileSdk`, Java/Kotlin bytecode level, native ABI, resource qualifier and manifest-merger result. Any dependency requiring API 22+ must be replaced, downgraded to a supported stable release, or isolated behind an optional adapter that is not loaded on API 21.
+2. Run Android API-level lint and source audit for every platform API introduced after 21. Guard newer calls with `SDK_INT` checks and a real API 21 fallback; confirm verifier-safe class loading and avoid initializing classes that reference unavailable platform symbols on API 21.
+3. Evaluate core-library desugaring only for APIs and plugin versions it explicitly supports. Desugaring does not lower an AAR's declared `minSdk` and does not make unavailable Android framework APIs exist.
+4. Build, install and launch the debug and minified release APK on an API 21 emulator. Run JVM and instrumented tests on API 21, including activity/process recreation, lifecycle, input, permission flow, storage, JSON/serialization, cancellation, networking/TLS and crash-free startup.
+5. Verify an API 21 graphics fallback that does not require GLES3. Exercise Canvas/GLES2 rendering, context loss, texture/buffer limits, audio output, TTS, haptics and background/foreground transitions. GLES3 remains an optional capability on newer devices.
+6. Verify ARMv7 and ARM64 packaging, ABI splits, 32-bit integer/pointer assumptions, alignment, JNI loading and native library availability. Test API 21 on physical ARMv7 hardware where available; emulator success alone is not device acceptance.
+7. Run an API matrix covering 21, 23, 24, 26, 29, 33, 36 and the current supported API. Measure cold start, APK/AAB size, peak PSS, allocations/frame, frame pacing, CPU, thermal behavior, audio underruns and long-session stability on low-end hardware.
+8. Only after every gate passes, change `minSdk` from 24 to 21 in a separately reviewed implementation PR. Keep the existing value until that PR has exact-head CI, API 21 install/runtime evidence and rollback-ready release artifacts.
+
+Low-memory profile requirements:
+
+- no mandatory AI model download or GPU compute;
+- lazy module loading and tree-shaken standard library;
+- fixed-capacity queues and scratch buffers;
+- bounded worker count and asset streaming;
+- quantized/low-resolution rendering tiers;
+- graceful disablement of optional CAD/EDA/AI/advanced DSP features when resource budgets are insufficient;
+- no silent fallback that changes correctness.
 
 Low-memory profile requirements:
 
@@ -139,7 +170,7 @@ Each module must have:
 - benchmark baselines on desktop and low-entry Android;
 - documented unsupported targets and explicit diagnostic codes.
 
-Release gates: exact-head CI, Android API 21+ compatibility evidence, Web Node 22/24/26 matrix, portable C99 ASan/UBSan, CodeQL, dependency review, reproducible package verification, physical-device profiling and production security review.
+Release gates: exact-head CI, Android API 21 installation/runtime/instrumentation evidence before lowering minSdk, Web Node 22/24/26 matrix, portable C99 ASan/UBSan, CodeQL, dependency review, reproducible package verification, physical-device profiling and production security review.
 
 ## 9. Delivery sequence
 
@@ -152,6 +183,6 @@ Release gates: exact-head CI, Android API 21+ compatibility evidence, Web Node 2
 7. Add tensor/AI interfaces and offline inference adapters without making model weights part of the minimal runtime.
 8. Add IO, web, app, game and device capability adapters.
 9. Complete MBIN2/MGC1/WASM/C99 conformance, then separately evaluate native AOT.
-10. Complete Android API 21 compatibility and physical low-end device acceptance.
+10. Complete the Android API 21 dependency/runtime audit, implement API 21 fallbacks, and prove API 21 installation, instrumentation and physical low-end device acceptance before changing minSdk.
 
 No stage is complete solely because an API or document exists. Completion requires implementation, tests, backend conformance, resource measurements and reviewed security boundaries.
