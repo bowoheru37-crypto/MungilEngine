@@ -39,11 +39,38 @@ function readString(record: JsonRecord, key: string): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+function asDenseDataArray(value: unknown, maxItems: number): unknown[] | null {
+  if (!Array.isArray(value)) return null;
+  try {
+    if (Object.getPrototypeOf(value) !== Array.prototype) return null;
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    const lengthDescriptor = descriptors.length;
+    if (!lengthDescriptor || !Object.prototype.hasOwnProperty.call(lengthDescriptor, 'value')) return null;
+    const length = lengthDescriptor.value;
+    if (!Number.isInteger(length) || length < 0 || length > maxItems) return null;
+    const keys = Reflect.ownKeys(value);
+    if (keys.length !== length + 1) return null;
+    const copy: unknown[] = new Array(length);
+    for (let index = 0; index < length; index += 1) {
+      const descriptor = descriptors[String(index)];
+      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) return null;
+      copy[index] = descriptor.value;
+    }
+    return copy;
+  } catch {
+    return null;
+  }
+}
+
 function readStringArray(record: JsonRecord, key: string, maxItems: number): string[] | null {
-  const value = record[key];
-  if (!Array.isArray(value) || value.length > maxItems) return null;
-  if (value.some((entry) => typeof entry !== 'string' || entry.length === 0)) return null;
-  return value as string[];
+  const values = asDenseDataArray(record[key], maxItems);
+  if (!values) return null;
+  const strings: string[] = [];
+  for (const entry of values) {
+    if (typeof entry !== 'string' || entry.length === 0) return null;
+    strings.push(entry);
+  }
+  return strings;
 }
 
 function duplicate(values: readonly string[]): boolean {
@@ -173,8 +200,8 @@ export function validateCanonicalV1References(value: unknown): CanonicalV1Refere
   if (bgmVoices === null || sfxVoices === null || voiceOverVoices === null || maxVoices === null || bgmVoices + sfxVoices + voiceOverVoices > maxVoices) errors.push('AUDIO_VOICE_BUDGET_EXCEEDED');
   if (decodedAudioBytes === null || decodedAudioBytes < 0 || decodedAudioBytes > 16 * 1024 * 1024) errors.push('AUDIO_DECODED_MEMORY_BUDGET_EXCEEDED');
 
-  const sceneEntities = scene.entities;
-  if (!Array.isArray(sceneEntities) || sceneEntities.length > 256) {
+  const sceneEntities = asDenseDataArray(scene.entities, 256);
+  if (!sceneEntities) {
     errors.push('SCENE_ENTITY_CAP_EXCEEDED_OR_INVALID');
   } else {
     const entityIds: string[] = [];
@@ -240,9 +267,9 @@ export function validateCanonicalV1References(value: unknown): CanonicalV1Refere
     }
   }
 
-  const assets = assetRegistry.assets;
+  const assets = asDenseDataArray(assetRegistry.assets, 4096);
   const assetIds: string[] = [];
-  if (!Array.isArray(assets) || assets.length > 4096) {
+  if (!assets) {
     errors.push('ASSET_REGISTRY_CAP_EXCEEDED_OR_INVALID');
   } else {
     for (const rawAsset of assets) {
@@ -254,8 +281,8 @@ export function validateCanonicalV1References(value: unknown): CanonicalV1Refere
     if (duplicate(assetIds)) errors.push('DUPLICATE_ASSET_ID');
   }
 
-  const clips = animation.clips;
-  if (!Array.isArray(clips) || clips.length > 128) {
+  const clips = asDenseDataArray(animation.clips, 128);
+  if (!clips) {
     errors.push('ANIMATION_CLIP_CAP_EXCEEDED_OR_INVALID');
   } else {
     const clipIds: string[] = [];
