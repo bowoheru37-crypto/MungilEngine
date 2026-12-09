@@ -9,6 +9,20 @@
 
 This is the single live status record. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
 
+## Current Vercel and repository reconciliation — 9 December 2026
+
+- Canonical Git repository: `bowoheru37-crypto/MungilEngine`; production branch: `main`.
+- Only Vercel project in scope: `mungil-engine` (`prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`), linked to the canonical repository. Do not use mirror projects for testing or deployment.
+- Main SHA at this audit: `365b0df41396151a1763a72f2f3352e798e5a5cd`. Latest inspected production deployment SHA: `8ec819680a5c797c1f3cb312d612d8a234e50cdc`; no production deployment was found for current main.
+- PR #256 latest inspected preview: READY on `mungil-engine`, branch `feat/unified-diagnostics-observability`, SHA `1d73ab6c77097c75e079a902a0edcecaa08aee05`. This is preview evidence only.
+- Firewall is enabled; Bot Protection uses challenge; a valid 300 requests/60 seconds/IP edge rate-limit rule covers `/api` and `/v1`. Selected managed rules remain log-only. SSO protection is enabled on non-custom deployment URLs.
+- Vercel's GitHub bot reported the daily deployment quota limit. Production rollout remains NEEDS VERIFICATION; no deployment was forced or promoted.
+- Secret values were not read or decrypted. Production identity, Redis-backed quota behavior and authenticated post-deploy smoke tests remain release gates.
+- Main branch protection was not changed.
+
+Older deployment inventories below are historical snapshots. Where they refer to multiple Vercel projects or previous main SHAs, they are not current operating instructions; the single canonical project above is authoritative.
+
+
 ## 1. Mainline delivered
 
 | PR | Mainline result |
