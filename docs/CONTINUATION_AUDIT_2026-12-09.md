@@ -76,7 +76,7 @@ Still partial:
 - Migration, round-trip and atomic save/load conformance.
 - Resource/performance/soak evidence on physical devices.
 
-Do not create a second schema, asset registry, scene graph, simulation clock, physics world or audio mixer. Extend current authoritative owners.
+Do not create a second schema, asset registry, scene graph, simulation clock, physics world or audio mixer. Extend current authoritative owners. The broader ownership comparison and sibling-repository migration policy are documented in [Engine Consolidation Audit](ENGINE_CONSOLIDATION_AUDIT_2026-12-09.md).
 
 ## 5. Compiler, bytecode, VM and runtime (#114)
 
