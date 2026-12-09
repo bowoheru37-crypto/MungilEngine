@@ -41,3 +41,4 @@ export * from './navigation3d';
 export * from './crowdAvoidance3d';
 export * from '../canonicalContracts';
 export * from '../mungilLang';
+export * from '../mungilEngineHost';
