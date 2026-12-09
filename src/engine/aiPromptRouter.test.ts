@@ -179,7 +179,7 @@ test('request-scoped model selection overrides the provider default without fall
   const result = await generateStructuredPrompt(
     { prompt: 'Design a tactical puzzle game.' },
     (text) => text.includes('"metaLiveTest":true'),
-    {},
+    { MUNGIL_AI_FREE_ONLY: 'false' },
     fetchMock,
     { provider: 'meta-model-api', apiKey: 'session-meta-key', model: 'custom-model-id' },
   );
