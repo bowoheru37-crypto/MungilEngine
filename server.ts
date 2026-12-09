@@ -1772,7 +1772,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.get('/api/ai/video/files/:fileId/download', async (req: Request, res: Response) => {
     const fileId = req.params.fileId;
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
-    const expiresAt = typeof req.query.exp === 'string' && /^\\d{9,12}$/.test(req.query.exp)
+    const expiresAt = typeof req.query.exp === 'string' && /^\d{9,12}$/.test(req.query.exp)
       ? Number(req.query.exp) : 0;
     const secret = process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
       process.env.MUNGIL_API_TOKEN?.trim() ||
