@@ -1873,7 +1873,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       const interaction = await ai.interactions.get(interactionId);
       const status = String(interaction.status ?? 'unknown').toLowerCase();
       const metadata = { id: interactionId, model: MUNGIL_VIDEO_MODEL_ID, provider: 'gemini-interactions', status };
-      if (status === 'queued' || status === 'in_progress' || status === 'requires_action' || status === 'requires_continuation') {
+      if (status === 'idle' || status === 'queued' || status === 'in_progress' || status === 'requires_action' || status === 'requires_continuation') {
         res.status(202).json(metadata);
         return;
       }
