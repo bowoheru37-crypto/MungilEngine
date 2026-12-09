@@ -121,4 +121,9 @@ test('2D segment intersection and bounded root finding reject ambiguous or unsaf
   assert.equal(bisectRoot((x) => x * x + 1, -1, 1), null);
   assert.equal(bisectRoot(() => Number.NaN, 0, 1), null);
   assert.equal(bisectRoot((x) => x - 1, 0, 2, 1e-9, 129), null);
+  const extreme = bisectRoot((x) => x, -Number.MAX_VALUE, Number.MAX_VALUE, Number.MIN_VALUE, 8);
+  assert.ok(extreme && extreme.value === 0);
+  const subnormal = bisectRoot((x) => x - 2 * Number.MIN_VALUE, Number.MIN_VALUE, 3 * Number.MIN_VALUE, Number.MIN_VALUE, 8);
+  assert.ok(subnormal && subnormal.value >= Number.MIN_VALUE && subnormal.value <= 3 * Number.MIN_VALUE);
+
 });
