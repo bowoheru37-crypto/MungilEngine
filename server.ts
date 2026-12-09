@@ -434,7 +434,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     windowMs: 60_000, limit: 40, standardHeaders: 'draft-8',
     store: createRateLimitStore('base44-gateway', 40),
     legacyHeaders: false, ipv6Subnet: 56, message: { error: 'Base44 gateway rate limit exceeded.' },
-  }), requireApiToken, handleBase44Gateway);
+  }), requireApiToken, express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody, handleBase44Gateway);
 
   const resolvePlatform = (): DeploymentPlatformId => {
     if (process.env.VERCEL === '1') return 'vercel';
