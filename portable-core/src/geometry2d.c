@@ -98,12 +98,14 @@ MungilStatus mungil_segment2_intersect(const MungilSegment2 *a,const MungilSegme
     denom=cross2(rx,ry,sx,sy);eps=scale_epsilon2(&a->a,&a->b,&b->a);
     if(fabs(denom)<=eps) {
         if(fabs(cross2(qpx,qpy,rx,ry))<=eps) {
-            if(point_on_segment2(&a->a,&b->a,&b->b)) { p=a->a; t=0.0; }
-            else if(point_on_segment2(&a->b,&b->a,&b->b)) { p=a->b; t=1.0; }
-            else if(point_on_segment2(&b->a,&a->a,&a->b)) { p=b->a; t=0.0; }
-            else if(point_on_segment2(&b->b,&a->a,&a->b)) { p=b->b; t=0.0; }
+            if(point_on_segment2(&a->a,&b->a,&b->b)) p=a->a;
+            else if(point_on_segment2(&b->a,&a->a,&a->b)) p=b->a;
+            else if(point_on_segment2(&a->b,&b->a,&b->b)) p=a->b;
+            else if(point_on_segment2(&b->b,&a->a,&a->b)) p=b->b;
             else { *hit=0u;*point=(MungilVec2){0.0f,0.0f};*out_t=0.0f;*out_u=0.0f;return MUNGIL_OK; }
-            if(fabs(rx)>=fabs(ry))u=fabs(sx)>MUNGIL_GEOMETRY2D_EPSILON?((double)p.x-b->a.x)/sx:0.0;
+            if(fabs(rx)>=fabs(ry))t=fabs(rx)>MUNGIL_GEOMETRY2D_EPSILON?((double)p.x-a->a.x)/rx:0.0;
+            else t=fabs(ry)>MUNGIL_GEOMETRY2D_EPSILON?((double)p.y-a->a.y)/ry:0.0;
+            if(fabs(sx)>=fabs(sy))u=fabs(sx)>MUNGIL_GEOMETRY2D_EPSILON?((double)p.x-b->a.x)/sx:0.0;
             else u=fabs(sy)>MUNGIL_GEOMETRY2D_EPSILON?((double)p.y-b->a.y)/sy:0.0;
             if(u<0.0)u=0.0;\n            if(u>1.0)u=1.0;\n            h=1u;
         } else { *hit=0u;*point=(MungilVec2){0.0f,0.0f};*out_t=0.0f;*out_u=0.0f;return MUNGIL_OK; }
