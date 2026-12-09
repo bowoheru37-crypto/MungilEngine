@@ -155,3 +155,43 @@ test('C99 backend preserves capability denial and deterministic gas limits', (t)
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('C99 backend traps division by zero identically to the Typed IR evaluator', (t) => {
+  const compiler = process.env.CC || 'cc';
+  const probe = spawnSync(compiler, ['--version'], { encoding: 'utf8' });
+  if (probe.error) {
+    t.skip('A C99 compiler is not available in this environment.');
+    return;
+  }
+  const compiled = compileMungilToC99([
+    'module conformance.c99.division',
+    'fn divide(value: i32) -> i32 { return 100 / value }',
+    'fn main() -> i32 { return divide(0) }',
+  ].join('\\n'));
+  assert.equal(compiled.ok, true, JSON.stringify(compiled.diagnostics));
+  assert.ok(compiled.ir);
+  const oracle = evaluateTypedIr(compiled.ir!);
+  assert.equal(oracle.trap, 'TRAP_DIV_ZERO');
+  const harness = [
+    'int main(void) {',
+    '  MungilC99Context ctx;',
+    '  int32_t status = mungil_c99_run(&ctx, 0u, 512u);',
+    '  return status == MUNGIL_C99_TRAP_DIV_ZERO ? 0 : 1;',
+    '}',
+  ].join('\\n');
+  const directory = mkdtempSync(join(tmpdir(), 'mungil-c99-divzero-'));
+  try {
+    const cPath = join(directory, 'generated.c');
+    const exePath = join(directory, 'generated');
+    writeFileSync(cPath, compiled.cSource + '\\n' + harness, 'utf8');
+    const build = spawnSync(compiler, [
+      '-std=c99', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
+      cPath, '-o', exePath,
+    ], { encoding: 'utf8' });
+    assert.equal(build.status, 0, build.stderr || build.stdout);
+    const run = spawnSync(exePath, [], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
