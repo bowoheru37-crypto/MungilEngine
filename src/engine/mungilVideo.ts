@@ -51,6 +51,10 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+function isValidProxyVideoUri(value: string): boolean {
+  return /^\\/api\\/ai\\/video\\/files\\/[A-Za-z0-9_-]{1,160}\\/download\\?sig=[a-f0-9]{64}$/i.test(value);
+}
+
 function isValidBase64(value: string): boolean {
   if (!value || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return false;
   const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
@@ -213,7 +217,7 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
       const videoUri = payload.videoUri;
       const id = payload.id;
       const dataUrl = payload.dataUrl;
-      const validVideoUri = typeof videoUri === 'string' && videoUri.startsWith('/api/ai/video/files/');
+      const validVideoUri = typeof videoUri === 'string' && isValidProxyVideoUri(videoUri);
       const validDataUrl = typeof dataUrl === 'string' && /^data:video\/[a-z0-9.+-]+;base64,/.test(dataUrl);
       if ((!validVideoUri && !validDataUrl) || typeof id !== 'string') {
         throw new Error('Video provider returned an invalid or unavailable media reference.');
@@ -242,7 +246,8 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
       if (!isProxyUrl && !isDataUrl) {
         throw new Error('Video download URL is not a trusted Mungil media endpoint.');
       }
-      const response = await fetcher(videoUri, {
+      const downloadFetch = isDataUrl ? fetch : fetcher;
+      const response = await downloadFetch(videoUri, {
         method: 'GET',
         ...(signal ? { signal } : {}),
       });
