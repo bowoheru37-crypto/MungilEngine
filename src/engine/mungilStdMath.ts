@@ -681,3 +681,88 @@ export function integrateAdaptiveSimpson(
     ? Object.freeze({ value: sum, evaluations, estimatedError, acceptedIntervals })
     : null;
 }
+
+
+/** Trigonometric helpers use radians for inputs and inverse-function outputs. */
+export function sinRadians(angle: number): number | null {
+  if (!finite(angle)) return null;
+  const result = Math.sin(angle);
+  return finite(result) ? result : null;
+}
+
+export function cosRadians(angle: number): number | null {
+  if (!finite(angle)) return null;
+  const result = Math.cos(angle);
+  return finite(result) ? result : null;
+}
+
+/** Rejects numerically unstable evaluations close to tangent's poles. */
+export function tanRadians(angle: number, poleEpsilon = MUNGIL_EPSILON): number | null {
+  if (!finite(angle) || !finite(poleEpsilon) || poleEpsilon <= 0) return null;
+  const sine = Math.sin(angle);
+  const cosine = Math.cos(angle);
+  if (!finite(sine) || !finite(cosine) || Math.abs(cosine) <= poleEpsilon) return null;
+  const result = sine / cosine;
+  return finite(result) ? result : null;
+}
+
+export function asinRadians(value: number): number | null {
+  if (!finite(value) || value < -1 || value > 1) return null;
+  const result = Math.asin(value);
+  return finite(result) ? result : null;
+}
+
+export function acosRadians(value: number): number | null {
+  if (!finite(value) || value < -1 || value > 1) return null;
+  const result = Math.acos(value);
+  return finite(result) ? result : null;
+}
+
+export function atanRadians(value: number): number | null {
+  if (!finite(value)) return null;
+  const result = Math.atan(value);
+  return finite(result) ? result : null;
+}
+
+/** atan2 is undefined for the zero vector in this API and therefore returns null. */
+export function atan2Radians(y: number, x: number): number | null {
+  if (!finite(x) || !finite(y) || (x === 0 && y === 0)) return null;
+  const result = Math.atan2(y, x);
+  return finite(result) ? result : null;
+}
+
+export function sinh(value: number): number | null {
+  if (!finite(value)) return null;
+  const result = Math.sinh(value);
+  return finite(result) ? result : null;
+}
+
+export function cosh(value: number): number | null {
+  if (!finite(value)) return null;
+  const result = Math.cosh(value);
+  return finite(result) ? result : null;
+}
+
+export function tanh(value: number): number | null {
+  if (!finite(value)) return null;
+  const result = Math.tanh(value);
+  return finite(result) ? result : null;
+}
+
+export function asinh(value: number): number | null {
+  if (!finite(value)) return null;
+  const result = Math.asinh(value);
+  return finite(result) ? result : null;
+}
+
+export function acosh(value: number): number | null {
+  if (!finite(value) || value < 1) return null;
+  const result = Math.acosh(value);
+  return finite(result) ? result : null;
+}
+
+export function atanh(value: number): number | null {
+  if (!finite(value) || value <= -1 || value >= 1) return null;
+  const result = Math.atanh(value);
+  return finite(result) ? result : null;
+}
