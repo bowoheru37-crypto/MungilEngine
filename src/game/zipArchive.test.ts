@@ -121,7 +121,7 @@ test('ZIP accepts an unsigned data descriptor when its CRC equals the optional d
   assert.equal(restored[0]!.crc32, 0x08074b50);
 });
 
-test('ZIP rejects traversal, absolute paths, encoded traversal and duplicate case-folded names', async () =>
+test('ZIP rejects traversal, absolute paths, encoded traversal and duplicate case-folded names', async () => {
   for (const name of ['../escape.glb', '/absolute.glb', 'models/%252e%252e/escape.glb']) {
     await assert.rejects(parseZipArchive(makeArchive([{ name, bytes: new Uint8Array([1]) }])));
   }
