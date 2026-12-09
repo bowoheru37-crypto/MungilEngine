@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 
@@ -75,6 +76,32 @@ class CrossPlatformConformanceTest {
         assertEquals(24, save.getValue("recordBytes").jsonPrimitive.content.toInt())
         assertEquals(6164, save.getValue("totalBytes").jsonPrimitive.content.toInt())
         assertEquals("d69fbb2e", save.getValue("expectedPayloadCrc32Hex").jsonPrimitive.content)
+    }
+
+    @Test
+    fun canonicalV1GoldenFixtureMatchesAndroidAdapterBoundary() {
+        val fixtureText = javaClass.getResourceAsStream("/valid-v1.json")!!
+            .bufferedReader().use { it.readText() }
+        val root = Json.parseToJsonElement(fixtureText).jsonObject
+        assertEquals("1.0.0", root.getValue("schemaVersion").jsonPrimitive.content)
+        assertEquals("7.1.0", root.getValue("engineContractVersion").jsonPrimitive.content)
+        val project = root.getValue("project").jsonObject
+        val spec = root.getValue("gameSpec").jsonObject
+        val genre = spec.getValue("genre").jsonObject
+        val camera = spec.getValue("camera").jsonObject
+        val scene = root.getValue("scene").jsonObject
+        val entity = scene.getValue("entities").jsonArray.first().jsonObject
+        val transform = entity.getValue("transform").jsonObject
+        val position = transform.getValue("position").jsonObject
+        val simulation = root.getValue("simulation").jsonObject
+        assertEquals(project.getValue("projectId").jsonPrimitive.content, spec.getValue("projectId").jsonPrimitive.content)
+        assertEquals("adventure", genre.getValue("primary").jsonPrimitive.content)
+        assertEquals("third_person", camera.getValue("perspective").jsonPrimitive.content)
+        assertEquals("entity_player", entity.getValue("entityId").jsonPrimitive.content)
+        assertEquals(0.0f, position.getValue("x").jsonPrimitive.content.toFloat(), 0.0f)
+        assertEquals(30, simulation.getValue("fixedStepHz").jsonPrimitive.content.toInt())
+        assertEquals(3, simulation.getValue("maxSubsteps").jsonPrimitive.content.toInt())
+        assertEquals("MNG1-v2", root.getValue("saveGame").jsonObject.getValue("format").jsonPrimitive.content)
     }
 
 }
