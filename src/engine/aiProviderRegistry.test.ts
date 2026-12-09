@@ -150,7 +150,7 @@ test('Brave Search is registered only as a configured web-search adapter', () =>
 test('Pollinations is exposed as image-generation only when its dedicated server key is present', () => {
   assert.deepEqual(getConfiguredProvidersForTask('image-generation', {
     MUNGIL_T2I_02_API_KEY: 'pollinations-secret',
-  }).map((item) => item.id), ['pollinations-ai']);
+  }).map((item) => item.id), ['pollinations-ai', 'local-fast-raster']);
   const configured = getConfiguredProvidersForTask('image-generation', {
     MUNGIL_T2I_02_API_KEY: 'pollinations-secret',
   });
