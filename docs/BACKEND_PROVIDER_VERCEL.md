@@ -4,7 +4,7 @@
 
 The Express application is the single route implementation for local and hosted modes.
 
-**Canonical hosting target (verified 9 December 2026):** this repository deploys only to the Vercel project `mungil-engine` (project ID `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`), connected to `bowoheru37-crypto/MungilEngine`. Production branch is `main`; domains are `mungil-engine.vercel.app`, `mungil-engine-saung4.vercel.app`, and `mungil-engine-git-main-saung4.vercel.app`. Runtime is Node 24.x in `sin1`. Do not use a mirror Vercel project for preview, testing, or production promotion. Keep the local `.vercel/project.json` binding local/ignored; do not commit account-specific project metadata.
+**Canonical hosting target (verified 9 December 2026):** this repository deploys only to the Vercel project `mungil-engine` (project ID `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`), connected to `bowoheru37-crypto/MungilEngine`. Production branch is `main`; domains are `mungil-engine.vercel.app`, `mungil-engine-saung4.vercel.app`, and `mungil-engine-git-main-saung4.vercel.app`. Project setting is Node 24.x in `sin1`, but the build log selects effective Node 26.x because the package `engines.node` range `>=22 <27` overrides the dashboard selection. Do not use a mirror Vercel project for preview, testing, or production promotion. Keep the local `.vercel/project.json` binding local/ignored; do not commit account-specific project metadata.
 
 
 - Local development starts the Express/Vite server through `server.ts`.
