@@ -431,7 +431,7 @@ export function bisectRoot(
     if (!finite(flo) || !finite(fhiInitial)) return null;
     if (flo === 0) return Object.freeze({ value: lo, iterations: 0 });
     if (fhiInitial === 0) return Object.freeze({ value: hi, iterations: 0 });
-    if ((flo < 0) === (fhi < 0)) return null;
+    if ((flo < 0) === (fhiInitial < 0)) return null;
     let fhi = fhiInitial;
     for (let i = 1; i <= maxIterations; i += 1) {
       // Avoid overflow for brackets spanning zero, and avoid subnormal underflow
