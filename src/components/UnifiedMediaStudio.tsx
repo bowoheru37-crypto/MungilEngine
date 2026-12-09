@@ -315,6 +315,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [videoError, setVideoError] = useState<string | null>(null);
   const [generatedVideo, setGeneratedVideo] = useState<GeneratedVideoState | null>(null);
 
+  useEffect(() => () => { videoAbortRef.current?.abort(); }, []);
+
   // --- Game Concept Studio State ---
   const [conceptPrompt, setConceptPrompt] = useState('Lantern Guardian defending misty bamboo sanctum');
   const [conceptStyle, setConceptStyle] = useState<ArtStyle>(() => ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art');
