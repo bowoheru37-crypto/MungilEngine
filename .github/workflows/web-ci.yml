@@ -5,6 +5,11 @@ on:
     paths:
       - "src/**"
       - "app/**"
+      - "api/**"
+      - "server.ts"
+      - "Dockerfile"
+      - "vercel.json"
+      - "bun.lock"
       - "portable-core/**"
       - "gradle/**"
       - "scripts/**"
@@ -22,6 +27,11 @@ on:
     paths:
       - "src/**"
       - "app/**"
+      - "api/**"
+      - "server.ts"
+      - "Dockerfile"
+      - "vercel.json"
+      - "bun.lock"
       - "portable-core/**"
       - "gradle/**"
       - "scripts/**"
@@ -62,14 +72,16 @@ jobs:
           python-version: "3.12"
       - name: Test KayKit GLB importer
         run: python scripts/test_import_kaykit_animations.py
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-          cache: npm
-          cache-dependency-path: package.json
-      - name: Install dependencies from cached npm data
-        run: npm install --prefer-offline --no-package-lock --no-audit --no-fund
+      - name: Install dependencies from committed Bun lockfile
+        run: bun ci
       - name: Run unit tests
         run: npm test
       - name: Type-check

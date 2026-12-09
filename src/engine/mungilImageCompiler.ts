@@ -617,6 +617,146 @@ export function compileImageToMungilAsset(
 }
 
 /**
+ * Bounded RGBA sprite-sheet slicing for already-decoded pixels.
+ * Pixel decoding stays in browserMediaDecoder; this helper only copies validated frames.
+ */
+export const MAX_MUNGIL_DECODED_RGBA_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_MUNGIL_RGBA_OUTPUT_BYTES = 32 * 1024 * 1024;
+export const MAX_MUNGIL_RGBA_SPRITE_FRAMES = 4_096;
+
+export interface MungilRgbaSpriteGrid {
+  columns: number;
+  rows: number;
+  frameWidth?: number;
+  frameHeight?: number;
+  frameCount?: number;
+}
+
+export interface MungilRgbaSpriteFrame {
+  index: number;
+  sourceRect: { x: number; y: number; width: number; height: number };
+  trimRect: { x: number; y: number; width: number; height: number };
+  /** Pivot in the trimmed frame coordinate space; defaults to bottom center. */
+  pivot: { x: number; y: number };
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+  empty: boolean;
+}
+
+export type MungilRgbaSpriteSliceResult =
+  | { ok: true; frames: readonly MungilRgbaSpriteFrame[]; outputBytes: number }
+  | { ok: false; error: string };
+
+/**
+ * Slices an RGBA sprite sheet without mutating the input. The input and copied
+ * output have independent byte ceilings to prevent decompression-bomb/OOM paths.
+ * Both Uint8Array and browser-produced Uint8ClampedArray inputs are accepted.
+ */
+export function sliceRgbaSpriteSheet(
+  rgba: Uint8Array | Uint8ClampedArray,
+  width: number,
+  height: number,
+  grid: MungilRgbaSpriteGrid,
+  options: { trimTransparent?: boolean; alphaThreshold?: number; maxOutputBytes?: number } = {},
+): MungilRgbaSpriteSliceResult {
+  if (!(rgba instanceof Uint8Array || rgba instanceof Uint8ClampedArray) ||
+      !Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+      width < 1 || height < 1 || width > 16_384 || height > 16_384) {
+    return { ok: false, error: 'INVALID_RGBA_SOURCE' };
+  }
+  const expectedBytes = width * height * 4;
+  if (!Number.isSafeInteger(expectedBytes) ||
+      expectedBytes > MAX_MUNGIL_DECODED_RGBA_BYTES ||
+      rgba.byteLength !== expectedBytes) {
+    return { ok: false, error: 'RGBA_SOURCE_BUDGET_OR_LENGTH' };
+  }
+  if (!grid || typeof grid !== 'object' || !options || typeof options !== 'object') {
+    return { ok: false, error: 'INVALID_RGBA_GRID_OR_OPTIONS' };
+  }
+
+  const columns = grid.columns;
+  const rows = grid.rows;
+  const frameWidth = grid.frameWidth ?? Math.floor(width / columns);
+  const frameHeight = grid.frameHeight ?? Math.floor(height / rows);
+  const frameCount = grid.frameCount ?? columns * rows;
+  const maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MUNGIL_RGBA_OUTPUT_BYTES;
+  const alphaThreshold = options.alphaThreshold ?? 0;
+
+  if (!Number.isSafeInteger(columns) || !Number.isSafeInteger(rows) ||
+      columns < 1 || rows < 1 || columns * rows > MAX_MUNGIL_RGBA_SPRITE_FRAMES ||
+      !Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > columns * rows ||
+      !Number.isSafeInteger(frameWidth) || !Number.isSafeInteger(frameHeight) ||
+      frameWidth < 1 || frameHeight < 1 ||
+      frameWidth * columns !== width || frameHeight * rows !== height ||
+      !Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0 ||
+      maxOutputBytes > MAX_MUNGIL_DECODED_RGBA_BYTES ||
+      !Number.isInteger(alphaThreshold) || alphaThreshold < 0 || alphaThreshold > 255) {
+    return { ok: false, error: 'INVALID_RGBA_GRID_OR_OPTIONS' };
+  }
+
+  const frames: MungilRgbaSpriteFrame[] = [];
+  const trim = options.trimTransparent ?? true;
+  let outputBytes = 0;
+
+  for (let index = 0; index < frameCount; index += 1) {
+    const sourceX = (index % columns) * frameWidth;
+    const sourceY = Math.floor(index / columns) * frameHeight;
+    let minX = 0;
+    let minY = 0;
+    let maxX = frameWidth - 1;
+    let maxY = frameHeight - 1;
+    let empty = false;
+
+    if (trim) {
+      minX = frameWidth;
+      minY = frameHeight;
+      maxX = -1;
+      maxY = -1;
+      for (let y = 0; y < frameHeight; y += 1) {
+        for (let x = 0; x < frameWidth; x += 1) {
+          const alpha = rgba[((sourceY + y) * width + sourceX + x) * 4 + 3] ?? 0;
+          if (alpha > alphaThreshold) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      empty = maxX < minX || maxY < minY;
+    }
+
+    const cropWidth = empty ? 0 : maxX - minX + 1;
+    const cropHeight = empty ? 0 : maxY - minY + 1;
+    const byteLength = cropWidth * cropHeight * 4;
+    if (!Number.isSafeInteger(byteLength) || outputBytes + byteLength > maxOutputBytes) {
+      return { ok: false, error: 'RGBA_OUTPUT_BUDGET_EXCEEDED' };
+    }
+
+    const frameBytes = new Uint8Array(byteLength);
+    for (let y = 0; y < cropHeight; y += 1) {
+      const sourceStart = ((sourceY + minY + y) * width + sourceX + minX) * 4;
+      frameBytes.set(rgba.subarray(sourceStart, sourceStart + cropWidth * 4), y * cropWidth * 4);
+    }
+    outputBytes += byteLength;
+
+    frames.push({
+      index,
+      sourceRect: { x: sourceX, y: sourceY, width: frameWidth, height: frameHeight },
+      trimRect: { x: empty ? 0 : minX, y: empty ? 0 : minY, width: cropWidth, height: cropHeight },
+      pivot: { x: empty ? 0 : frameWidth / 2 - minX, y: empty ? 0 : frameHeight - minY },
+      width: cropWidth,
+      height: cropHeight,
+      rgba: frameBytes,
+      empty,
+    });
+  }
+
+  return { ok: true, frames, outputBytes };
+}
+
+/**
  * Generates deterministic minimal PNG or SVG sample fixtures (for instant studio testing & QA).
  */
 export function buildSampleSvgAssetBytes(role: MungilImageAssetRole): { fileName: string; bytes: Uint8Array } {
