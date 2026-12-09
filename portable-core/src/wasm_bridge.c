@@ -1,5 +1,6 @@
 #include "mungil/mungil.h"
-#include "mungil/math3d.h"\n#include "mungil/geometry2d.h"
+#include "mungil/math3d.h"
+#include "mungil/geometry2d.h"
 #include "mungil/scene3d.h"
 #include <stdlib.h>
 
