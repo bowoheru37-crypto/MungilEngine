@@ -4,6 +4,13 @@
 
 The Express application is the single route implementation for local and hosted modes.
 
+**Canonical repository and deployment target — verified 9 December 2026:** GitHub `bowoheru37-crypto/MungilEngine`, production branch `main`; Vercel project `mungil-engine` (`prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`), Vite, region `sin1`, project Node setting `24.x`. Do not use `mungil-engine-nf8k` for development, preview or production. Local `.vercel/` project linkage must remain ignored and uncommitted.
+
+The production deployment for main commit `04c959e30667e39d68211d3feee2ca08216c32dd` reached READY. Its build log selected Node 26.x because the package's previous `engines.node` range `>=22 <27` overrode the project setting; PR #260 proposes changing this to `24.x`, but is not yet merged. The same build logged TS2688 (missing `node` type definitions), browser `fs` externalization from `wabt`, and large JS chunks. These must be addressed and reverified; deployment READY alone is not acceptance.
+
+The active edge configuration is enabled with Bot Protection challenge and a valid 300 requests / 60 seconds / IP guard on `/api` and `/v1`. Selected managed rules remain in log mode. This edge configuration does not provide application identity or per-user/project authorization. Secret values were not accessed. See issue #110 for production acceptance gates.
+
+
 - Local development starts the Express/Vite server through `server.ts`.
 - Vercel imports the exported `createApp({ serveFrontend: false })` factory through `api/[...path].ts`; importing the module does not start a second listener.
 - `/api/*` is handled by the Vercel catch-all function.
