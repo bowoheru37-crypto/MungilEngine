@@ -33,7 +33,7 @@ The change corrects legacy `initialize` negotiation: supported handshake-era ver
 
 The only supported Vercel project for this repository is `mungil-engine`. The similarly named `mungil-engine-nf8k` is not an execution or test target. A residual GitHub status context from it is historical integration noise; do not use it.
 
-The project setting is Node 24.x, but the production build for commit #259 selected Node 26.x because `package.json` used `engines.node: ">=22 <27"`. PR #260 proposes pinning `engines.node` to `24.x`. It is not merged; exact-head Web/Android/CodeQL workflows are still running, and its Vercel preview is currently blocked by the account's deployment-rate limit. Do not bypass that limit through another project or billing change.
+The project setting is Node 24.x, but the production build for commit #259 selected Node 26.x because `package.json` used `engines.node: ">=22 <27"`. PR #260 is merged at `4c088df067d8c04825c91ef9bfc340861f1dfe29`, pinning `engines.node` to `24.x`. Exact-head Web Node 22/24/26, Android JVM/build, GLES3 instrumentation API 36, all CodeQL analyzers, Dependency Review and Cloud Run build/smoke passed before merge. No canonical Vercel deployment record exists yet for the merge SHA because the daily deployment quota is exhausted; live Node 24 selection therefore remains NEEDS VERIFICATION. Do not bypass that limit through another project or billing change.
 
 The #259 READY build also logged:
 - `TS2688: Cannot find type definition file for 'node'`.
@@ -116,7 +116,7 @@ Open issues at this audit:
 - #183 — Zod dependency advisory through LM Studio SDK.
 
 Open PRs:
-- #260 — Node 24 runtime pin; CI running, Vercel preview blocked by build-rate quota.
+- #260 — Node 24 runtime pin; merged as `4c088df067d8c04825c91ef9bfc340861f1dfe29`; exact-head source checks passed, canonical Vercel deployment pending quota.
 - #257 — canonical Vercel/docs update based on stale main snapshot.
 - #255 — consolidation audit document based on an older snapshot.
 - #252 — README/roadmap refresh based on an older snapshot.
@@ -144,12 +144,12 @@ Reconcile or supersede the stale documentation PRs; do not merge an old baseline
 - [ ] Documentation/roadmap consolidation across stale PR branches.
 
 ### IN PROGRESS
-- [ ] PR #260 Node 24 runtime pin: exact-head Web/Android/CodeQL checks.
+- [x] PR #260 exact-head Web/Android/CodeQL/Dependency Review/Cloud Run checks passed and the runtime pin merged.
 - [ ] Verify the production build's TypeScript diagnostic and bundle warnings.
 - [ ] Resolve stale documentation PRs using current main as the base.
 
 ### BLOCKED
-- [ ] Vercel preview for PR #260: daily deployment API quota.
+- [ ] Canonical Vercel deployment for merge commit `4c088df067d8c04825c91ef9bfc340861f1dfe29`: pending daily deployment quota; Node 24 runtime must be confirmed from build logs.
 - [ ] Live Redis multi-instance/identity acceptance: production credentials and controlled test setup are not evidenced.
 - [ ] LM Studio Zod remediation: current SDK dependency requires Zod 3; forced Zod 4 broke runtime compatibility; upstream compatible release not found.
 - [ ] Live external provider integration requiring owner credentials.
