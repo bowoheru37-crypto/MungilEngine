@@ -571,7 +571,7 @@ export function buildCanonicalV1EnvelopeFromProduction(
     engineContractVersion: CANONICAL_CONTRACT_VERSION,
     project: {
       projectId,
-      name: (compiled.gameSpec.title || 'Mungil Project').slice(0, 120),
+      name: (compiled.gameSpec.meta.title || 'Mungil Project').slice(0, 120),
       gameSpecId,
       sceneIds: [sceneId],
       defaultSceneId: sceneId,
@@ -581,7 +581,7 @@ export function buildCanonicalV1EnvelopeFromProduction(
     gameSpec: {
       gameSpecId,
       projectId,
-      title: (compiled.gameSpec.title || 'Mungil Game').slice(0, 120),
+      title: (compiled.gameSpec.meta.title || 'Mungil Game').slice(0, 120),
       genre: { primary: genrePrimary, tags: genreTags },
       camera: {
         projection: dimension === '2d' ? 'orthographic' : 'perspective',

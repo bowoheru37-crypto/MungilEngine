@@ -106,6 +106,7 @@ test('mergeCloudSaveRecords monotonically preserves unlocks and best mode scores
   assert.equal(merged.bestScoreArena, 600);
   assert.equal(merged.bestScoreSandbox, 310);
   assert.equal(merged.syncVersion, 5);
+  assert.equal(merged.pendingSync, true, 'merged local per-mode score/unlock data must be uploaded even when aggregate high score and item counts do not increase');
   assert.equal(isCloudSaveChecksumValid(merged), true);
   assert.deepEqual(normalizeUnlockedLevels([3, 1, 2, 2], 2), [1, 2, 3]);
 });
@@ -159,5 +160,82 @@ test('OfflineFirstCloudSaveManager queues offline progress and flushes when back
 
     manager.setUser(null);
     assert.equal(unsubscribed, true);
+  });
+});
+
+
+test('flushNow preserves gameplay progress recorded while an earlier snapshot is uploading', async () => {
+  await withMockBrowserEnv(async () => {
+    let resolvePush: (() => void) | undefined;
+    const pushed: CloudSaveRecord[] = [];
+    const transport: CloudSaveRemoteTransport = {
+      isConfigured: () => true,
+      fetchSaves: async () => [],
+      pushSave: async (_uid, record) => {
+        pushed.push(record);
+        await new Promise<void>((resolve) => {
+          resolvePush = resolve;
+        });
+      },
+      subscribeSaves: () => () => {},
+    };
+
+    const manager = new OfflineFirstCloudSaveManager(transport);
+    manager.setUser({ uid: 'user_race', displayName: 'Player', photoUrl: null });
+    manager.setOnlineState(true);
+    manager.recordGameplayProgress({ mode: 'story', score: 100, level: 2 });
+    const firstFlush = manager.flushNow();
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(pushed.length, 1, 'first immutable snapshot should begin uploading');
+
+    manager.recordGameplayProgress({ mode: 'story', score: 250, level: 3 });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 250);
+    assert.equal(manager.getSnapshot().record.pendingSync, true);
+
+    resolvePush?.();
+    await firstFlush;
+
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 250);
+    assert.equal(manager.getSnapshot().record.pendingSync, true, 'newer progress must remain queued after older upload completes');
+    assert.notEqual(manager.getSnapshot().record.checksum, pushed[0]?.checksum);
+    manager.dispose();
+  });
+});
+
+
+test('local cloud saves are isolated between authenticated accounts', async () => {
+  await withMockBrowserEnv(async () => {
+    const transport: CloudSaveRemoteTransport = {
+      isConfigured: () => true,
+      fetchSaves: async () => [],
+      pushSave: async () => {},
+      subscribeSaves: () => () => {},
+    };
+    const manager = new OfflineFirstCloudSaveManager(transport);
+
+    // Anonymous progress is adopted by the first account exactly once.
+    manager.recordGameplayProgress({ mode: 'story', score: 777, level: 4 });
+    manager.setUser({ uid: 'account_a', displayName: 'A', photoUrl: null });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 777);
+
+    // Signing out returns to the anonymous namespace, not account A's save.
+    manager.setUser(null);
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 0);
+
+    // New anonymous progress must not be silently merged into an existing account.
+    manager.recordGameplayProgress({ mode: 'story', score: 999, level: 6 });
+    manager.setUser({ uid: 'account_a', displayName: 'A', photoUrl: null });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 777);
+
+    // A different account must start from its own local namespace.
+    manager.setUser(null);
+    manager.setUser({ uid: 'account_b', displayName: 'B', photoUrl: null });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 0);
+
+    // Returning to account A restores A's own persisted save.
+    manager.setUser({ uid: 'account_a', displayName: 'A', photoUrl: null });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 777);
+    manager.dispose();
   });
 });

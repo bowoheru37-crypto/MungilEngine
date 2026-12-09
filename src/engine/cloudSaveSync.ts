@@ -245,10 +245,9 @@ export function mergeCloudSaveRecords(localRaw: CloudSaveRecord, remoteRaw: Clou
     ...base,
     checksum: computeCloudSaveChecksum(base),
     updatedAtIso: new Date(Math.max(localTime, remoteTime)).toISOString(),
-    pendingSync:
-      local.pendingSync ||
-      local.highScore > remote.highScore ||
-      local.unlockedLevels.length > remote.unlockedLevels.length,
+    // Re-upload whenever the merged payload differs from the remote record.
+    // Count-only comparisons miss equal-length unlock changes and per-mode score gains.
+    pendingSync: local.pendingSync || computeCloudSaveChecksum(base) !== remote.checksum,
   };
 }
 
@@ -266,6 +265,7 @@ export interface ProgressUpdateInput {
 
 export class OfflineFirstCloudSaveManager {
   private record: CloudSaveRecord;
+  private storageScope = 'anonymous';
   private status: CloudSyncConnectionStatus = 'idle';
   private online: boolean;
   private user: CloudSaveUserSummary | null = null;
@@ -273,6 +273,7 @@ export class OfflineFirstCloudSaveManager {
   private unsubscribeRemote: (() => void) | null = null;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPushedChecksum = '';
+  private flushInProgress = false;
   private lastSyncedAtIso: string | null = null;
   private lastError: string | null = null;
   private readonly listeners = new Set<() => void>();
@@ -286,9 +287,17 @@ export class OfflineFirstCloudSaveManager {
     }
   }
 
-  private loadLocalRecord(): CloudSaveRecord {
-    const raw = safeJsonStorageRead<unknown>(LOCAL_PRIMARY_KEY);
-    const outbox = safeJsonStorageRead<{ pending?: boolean }>(LOCAL_OUTBOX_KEY);
+  private scopedStorageKey(base: string, scope = this.storageScope): string {
+    return scope === 'anonymous' ? base : `${base}_${encodeURIComponent(scope)}`;
+  }
+
+  private hasLocalRecord(scope: string): boolean {
+    return safeJsonStorageRead<unknown>(this.scopedStorageKey(LOCAL_PRIMARY_KEY, scope)) !== null;
+  }
+
+  private loadLocalRecord(scope = this.storageScope): CloudSaveRecord {
+    const raw = safeJsonStorageRead<unknown>(this.scopedStorageKey(LOCAL_PRIMARY_KEY, scope));
+    const outbox = safeJsonStorageRead<{ pending?: boolean }>(this.scopedStorageKey(LOCAL_OUTBOX_KEY, scope));
     if (raw && isCloudSaveChecksumValid(raw)) {
       const rec = sanitizeCloudSaveRecord(raw);
       return {
@@ -300,8 +309,8 @@ export class OfflineFirstCloudSaveManager {
   }
 
   private persistLocal(): void {
-    safeJsonStorageWrite(LOCAL_PRIMARY_KEY, this.record);
-    safeJsonStorageWrite(LOCAL_OUTBOX_KEY, {
+    safeJsonStorageWrite(this.scopedStorageKey(LOCAL_PRIMARY_KEY), this.record);
+    safeJsonStorageWrite(this.scopedStorageKey(LOCAL_OUTBOX_KEY), {
       pending: this.record.pendingSync,
       updatedAtIso: this.record.updatedAtIso,
     });
@@ -356,11 +365,36 @@ export class OfflineFirstCloudSaveManager {
     this.lastError = null;
 
     if (!user) {
+      // Never expose an authenticated account's local save to the signed-out state.
+      this.storageScope = 'anonymous';
+      this.record = this.loadLocalRecord('anonymous');
       this.status = this.record.pendingSync ? 'offline_queued' : 'idle';
       this.notify();
       return;
     }
 
+    const accountHasLocalRecord = this.hasLocalRecord(user.uid);
+    if (this.storageScope === 'anonymous' && !accountHasLocalRecord) {
+      // First sign-in adopts existing anonymous progress once, then clears the
+      // anonymous slot so it cannot be copied into a different account later.
+      const anonymousRecord = this.record;
+      this.storageScope = user.uid;
+      this.record = { ...anonymousRecord, pendingSync: true };
+      safeJsonStorageWrite(LOCAL_PRIMARY_KEY, createDefaultCloudSaveRecord());
+      safeJsonStorageWrite(LOCAL_OUTBOX_KEY, { pending: false, updatedAtIso: new Date(0).toISOString() });
+    } else {
+      // An existing account save takes precedence over stale anonymous data.
+      // Clear that namespace before another account can ever adopt it.
+      if (this.storageScope === 'anonymous') {
+        safeJsonStorageWrite(LOCAL_PRIMARY_KEY, createDefaultCloudSaveRecord());
+        safeJsonStorageWrite(LOCAL_OUTBOX_KEY, { pending: false, updatedAtIso: new Date(0).toISOString() });
+      }
+      // Switching accounts loads only that account's namespace; never merge A into B.
+      this.storageScope = user.uid;
+      this.record = this.loadLocalRecord(user.uid);
+    }
+
+    this.persistLocal();
     this.attachRemoteSync(user);
     this.notify();
   }
@@ -515,28 +549,49 @@ export class OfflineFirstCloudSaveManager {
       return { ok: true };
     }
 
+    if (this.flushInProgress) {
+      return { ok: false, reason: 'SYNC_IN_PROGRESS' };
+    }
+
+    this.flushInProgress = true;
+    const uid = this.user.uid;
+    const snapshot = this.record;
+    const pushedChecksum = snapshot.checksum;
     this.status = 'syncing';
     this.lastError = null;
     this.notify();
 
     try {
-      await this.transport.pushSave(this.user.uid, this.record);
-      this.lastPushedChecksum = this.record.checksum;
-      this.record = {
-        ...this.record,
-        pendingSync: false,
-      };
+      await this.transport.pushSave(uid, snapshot);
+      // Authentication or gameplay state may change while the network write is pending.
+      if (this.user?.uid !== uid) {
+        return { ok: false, reason: 'AUTH_CONTEXT_CHANGED' };
+      }
+      this.lastPushedChecksum = pushedChecksum;
+      if (this.record.checksum === pushedChecksum) {
+        this.record = { ...this.record, pendingSync: false };
+        this.status = 'synced';
+        this.lastSyncedAtIso = new Date().toISOString();
+      } else {
+        // Never clear a newer local update just because an older snapshot finished uploading.
+        this.record = { ...this.record, pendingSync: true };
+        this.status = 'syncing';
+      }
       this.persistLocal();
-      this.status = 'synced';
-      this.lastSyncedAtIso = new Date().toISOString();
       this.notify();
+      if (this.record.pendingSync && this.online) this.scheduleFlush(0);
       return { ok: true };
     } catch (err) {
+      if (this.user?.uid !== uid) {
+        return { ok: false, reason: 'AUTH_CONTEXT_CHANGED' };
+      }
       const msg = err instanceof Error ? err.message : 'CLOUD_SYNC_FAILED';
       this.lastError = msg.slice(0, 200);
       this.status = this.online ? 'error' : 'offline_queued';
       this.notify();
       return { ok: false, reason: this.lastError };
+    } finally {
+      this.flushInProgress = false;
     }
   }
 
