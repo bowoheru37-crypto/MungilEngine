@@ -1856,6 +1856,22 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
     const request = validation.value;
     const duration = request.durationSec + 's';
+    if (request.sourceImageBase64 && request.sourceMimeType) {
+      const prefix = Buffer.from(request.sourceImageBase64.slice(0, 40), 'base64');
+      const isPng = request.sourceMimeType === 'image/png' &&
+        prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const isJpeg = request.sourceMimeType === 'image/jpeg' &&
+        prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
+      const isWebp = request.sourceMimeType === 'image/webp' &&
+        prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+      if (!isPng && !isJpeg && !isWebp) {
+        res.status(400).json({
+          error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.',
+          code: 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH',
+        });
+        return;
+      }
+    }
 
     const ai = getGeminiClient('v1beta');
     if (!ai) {
@@ -1971,7 +1987,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         return;
       }
 
-      const dataUrl = videoData ? 'data:' + videoMime + ';base64,' + videoData : null;
+      // Prefer signed URI output whenever available to avoid copying large clips into JSON/base64 memory.
+      const dataUrl = !signedVideoUri && videoData ? 'data:' + videoMime + ';base64,' + videoData : null;
       res.status(201).json({
         id: 'gem_vid_' + Date.now().toString(36) + '_' + randomBytes(4).toString('hex'),
         model: MUNGIL_VIDEO_MODEL_ID,
