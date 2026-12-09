@@ -1,4 +1,4 @@
-package com.example.ui.screens
+package ai.mungil.engine.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
