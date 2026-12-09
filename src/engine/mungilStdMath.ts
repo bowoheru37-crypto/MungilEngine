@@ -404,7 +404,7 @@ export function intersectSegments2(
   a: Vec2 | null, b: Vec2 | null, c: Vec2 | null, d: Vec2 | null,
   epsilon = MUNGIL_EPSILON
 ): SegmentIntersection2 | null {
-  if (![a, b, c, d].every(finiteVec2) || !finite(epsilon) || epsilon <= 0) return null;
+  if (!finiteVec2(a) || !finiteVec2(b) || !finiteVec2(c) || !finiteVec2(d) || !finite(epsilon) || epsilon <= 0) return null;
   const rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y;
   const denominator = rx * sy - ry * sx;
   if (!finite(denominator) || Math.abs(denominator) <= epsilon) return null;
@@ -426,18 +426,20 @@ export function bisectRoot(
   if (![start, end, tolerance].every(finite) || start >= end || tolerance <= 0 ||
       !Number.isSafeInteger(maxIterations) || maxIterations < 1 || maxIterations > 128) return null;
   try {
-    let lo = start, hi = end, flo = fn(lo), fhi = fn(hi);
-    if (![flo, fhi].every(finite)) return null;
+    let lo = start, hi = end, flo = fn(lo);
+    const fhi = fn(hi);
+    if (!finite(flo) || !finite(fhi)) return null;
     if (flo === 0) return Object.freeze({ value: lo, iterations: 0 });
     if (fhi === 0) return Object.freeze({ value: hi, iterations: 0 });
     if ((flo < 0) === (fhi < 0)) return null;
     for (let i = 1; i <= maxIterations; i += 1) {
-      const mid = lo + (hi - lo) * 0.5;
+      const mid = lo * 0.5 + hi * 0.5;
+      if (!finite(mid)) return null;
       const fmid = fn(mid);
       if (!finite(fmid)) return null;
       if (fmid === 0 || Math.abs(hi - lo) <= tolerance) return Object.freeze({ value: mid, iterations: i });
       if ((flo < 0) === (fmid < 0)) { lo = mid; flo = fmid; }
-      else { hi = mid; fhi = fmid; }
+      else { hi = mid; }
     }
     const value = lo + (hi - lo) * 0.5;
     return finite(value) ? Object.freeze({ value, iterations: maxIterations }) : null;
