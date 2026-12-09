@@ -258,3 +258,24 @@ test('modern MCP exposes validated game production and mungil_script_authoring p
   assert.equal((deepRes.body?.error as { code: number }).code, -32600);
 });
 
+test('modern MCP negotiates Accept quality values and specificity safely', () => {
+  const message = request('server/discover');
+  const responseFor = (accept: string) => handleModernMcpHttpRequest(message, {
+    ...headers('server/discover'),
+    accept,
+  }).status;
+
+  assert.equal(responseFor('Application/JSON; charset=utf-8, TEXT/EVENT-STREAM; q=1'), 200);
+  assert.equal(responseFor('application/json;q=0.5, text/event-stream;q=0.2'), 200);
+  assert.equal(responseFor('application/json; profile="mcp;json", text/event-stream'), 200);
+  assert.equal(responseFor('application/json;q=0, text/event-stream'), 406);
+  assert.equal(responseFor('application/json, text/event-stream;q=0'), 406);
+  assert.equal(responseFor('application/json;q=0, */*;q=1, text/event-stream'), 406);
+  assert.equal(responseFor('application/json, text/event-stream;q=0, */*;q=1'), 406);
+  assert.equal(responseFor('application/json;q=1.001, text/event-stream'), 406);
+  assert.equal(responseFor('application/json;q=0.1234, text/event-stream'), 406);
+  assert.equal(responseFor('application/json;q=0.5;q=1, text/event-stream'), 406);
+  assert.equal(responseFor('application/json, text/event-stream,'), 406);
+  assert.equal(responseFor('application/jsonp, text/event-stream'), 406);
+  assert.equal(responseFor('application/json; profile="unterminated, text/event-stream'), 406);
+});
