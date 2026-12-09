@@ -32,6 +32,36 @@ export function vec3(x: number, y: number, z: number): Vec3 | null {
   return finite(x) && finite(y) && finite(z) ? Object.freeze({ x, y, z }) : null;
 }
 
+export function addVec2(a: Vec2, b: Vec2): Vec2 | null {
+  return finite(a.x) && finite(a.y) && finite(b.x) && finite(b.y) ? vec2(a.x + b.x, a.y + b.y) : null;
+}
+
+export function subVec2(a: Vec2, b: Vec2): Vec2 | null {
+  return finite(a.x) && finite(a.y) && finite(b.x) && finite(b.y) ? vec2(a.x - b.x, a.y - b.y) : null;
+}
+
+export function scaleVec2(v: Vec2, scalar: number): Vec2 | null {
+  return finite(v.x) && finite(v.y) && finite(scalar) ? vec2(v.x * scalar, v.y * scalar) : null;
+}
+
+export function dotVec2(a: Vec2, b: Vec2): number | null {
+  if (![a.x, a.y, b.x, b.y].every(finite)) return null;
+  const result = a.x * b.x + a.y * b.y;
+  return finite(result) ? result : null;
+}
+
+export function lengthVec2(v: Vec2): number | null {
+  if (!finite(v.x) || !finite(v.y)) return null;
+  const result = Math.hypot(v.x, v.y);
+  return finite(result) ? result : null;
+}
+
+export function normalizeVec2(v: Vec2, epsilon = MUNGIL_EPSILON): Vec2 | null {
+  if (!finite(v.x) || !finite(v.y) || !finite(epsilon) || epsilon <= 0) return null;
+  const length = Math.hypot(v.x, v.y);
+  return finite(length) && length > epsilon ? vec2(v.x / length, v.y / length) : null;
+}
+
 export function addVec3(a: Vec3, b: Vec3): Vec3 | null {
   return finiteVec3(a) && finiteVec3(b) ? vec3(a.x + b.x, a.y + b.y, a.z + b.z) : null;
 }
