@@ -223,7 +223,13 @@ test('local cloud saves are isolated between authenticated accounts', async () =
     manager.setUser(null);
     assert.equal(manager.getSnapshot().record.bestScoreStory, 0);
 
+    // New anonymous progress must not be silently merged into an existing account.
+    manager.recordGameplayProgress({ mode: 'story', score: 999, level: 6 });
+    manager.setUser({ uid: 'account_a', displayName: 'A', photoUrl: null });
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 777);
+
     // A different account must start from its own local namespace.
+    manager.setUser(null);
     manager.setUser({ uid: 'account_b', displayName: 'B', photoUrl: null });
     assert.equal(manager.getSnapshot().record.bestScoreStory, 0);
 
