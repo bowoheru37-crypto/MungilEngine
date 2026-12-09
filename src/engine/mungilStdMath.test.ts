@@ -135,6 +135,8 @@ test('bounded 2D geometry handles AABB boundaries, segment projection and windin
   const a = aabb2(vec2(0, 0), vec2(4, 4));
   const b = aabb2(vec2(4, 1), vec2(6, 3));
   assert.ok(a && b);
+  assert.equal(Object.isFrozen(a), true);
+  assert.equal(Object.isFrozen(a.min), true);
   assert.equal(containsPointAabb2(a, vec2(0, 2)), true);
   assert.equal(containsPointAabb2(a, vec2(0, 2), false), false);
   assert.deepEqual(intersectAabb2(a, b), { min: { x: 4, y: 1 }, max: { x: 4, y: 3 } });
