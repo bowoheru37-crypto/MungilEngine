@@ -18,7 +18,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { ART_STYLES } from '../engine/artStyles';
-import { backendFetchOnce, backendUrl } from '../engine/backendConfig';
+import { backendFetch, backendFetchOnce, backendUrl } from '../engine/backendConfig';
 import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import {
   decodeImageBytesToRgba,
