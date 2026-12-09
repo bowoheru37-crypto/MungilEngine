@@ -16,3 +16,6 @@ local.properties
 /*.rar
 /*.7z
 /*.glb
+
+# Local Vercel project linkage and generated deployment output.
+.vercel/
