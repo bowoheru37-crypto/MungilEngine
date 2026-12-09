@@ -43,6 +43,35 @@ test('lexMungilSource and parseMungilSource enforce safety limits and report spa
   assert.equal(deepParsed.diagnostics[0]?.code, 'MGL010');
 });
 
+
+test('Mungil identifier policy is ASCII-only, rejects Unicode code points, and permits Unicode comments', () => {
+  const ascii = lexMungilSource('fn main() -> void { let player_2: i32 = 1 }');
+  assert.deepEqual(ascii.diagnostics, []);
+
+  const accentedSource = 'fn main() -> void { let café: i32 = 1 }';
+  const accented = lexMungilSource(accentedSource);
+  assert.equal(accented.diagnostics[0]?.code, 'MGL007');
+  assert.equal(accented.diagnostics[0]?.span.offset, accentedSource.indexOf('é'));
+  assert.equal(accented.diagnostics[0]?.span.col, accentedSource.indexOf('é') + 1);
+  assert.match(accented.diagnostics[0]?.message ?? '', /ASCII letters, digits, and underscore/);
+
+  const supplementarySource = 'fn main() -> void { let 𐐀name: i32 = 1 }';
+  const supplementary = lexMungilSource(supplementarySource);
+  assert.equal(supplementary.diagnostics[0]?.code, 'MGL007');
+  assert.equal(supplementary.diagnostics[0]?.span.offset, supplementarySource.indexOf('𐐀'));
+  assert.equal(supplementary.diagnostics[0]?.span.col, supplementarySource.indexOf('𐐀') + 1);
+  assert.match(supplementary.diagnostics[0]?.message ?? '', /U\+10400/);
+
+  const bidiSource = 'fn main() -> void { let name\u202Ehidden: i32 = 1 }';
+  const bidi = lexMungilSource(bidiSource);
+  assert.equal(bidi.diagnostics[0]?.code, 'MGL007');
+  assert.doesNotMatch(bidi.diagnostics[0]?.message ?? '', /\u202E/);
+  assert.match(bidi.diagnostics[0]?.message ?? '', /U\+202E/);
+
+  const unicodeComment = lexMungilSource('// café 𐐀 and direction control \u202E\nfn main() -> void {}');
+  assert.deepEqual(unicodeComment.diagnostics, []);
+});
+
 test('parseMungilSource publishes a deeply immutable AST snapshot', () => {
   const parsed = parseMungilSource(`
     module immutable.snapshot
