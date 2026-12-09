@@ -762,6 +762,12 @@ test('Gemini fast image & video routes validate payloads, enforce origin protect
   const mismatchedSourceBody = await mismatchedSourceImageVid.json() as { code?: string };
   assert.equal(mismatchedSourceBody.code, 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH');
 
+  const forgedVideoJob = await fetch(`${baseUrl}/api/ai/video/jobs/fake-interaction?exp=1796900000&sig=short`, {
+    method: 'GET',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(forgedVideoJob.status, 404);
+
   const missingKeyVid = await fetch(`${baseUrl}/api/ai/video`, {
     method: 'POST',
     headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
