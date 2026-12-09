@@ -55,6 +55,12 @@ test('Mungil identifier policy is ASCII-only, rejects Unicode code points, and p
   assert.equal(accented.diagnostics[0]?.span.col, accentedSource.indexOf('é') + 1);
   assert.match(accented.diagnostics[0]?.message ?? '', /ASCII letters, digits, and underscore/);
 
+  const combiningSource = 'fn main() -> void { let cafe\u0301: i32 = 1 }';
+  const combining = lexMungilSource(combiningSource);
+  assert.equal(combining.diagnostics[0]?.code, 'MGL007');
+  assert.equal(combining.diagnostics[0]?.span.offset, combiningSource.indexOf('\u0301'));
+  assert.match(combining.diagnostics[0]?.message ?? '', /U\+0301/);
+
   const supplementarySource = 'fn main() -> void { let 𐐀name: i32 = 1 }';
   const supplementary = lexMungilSource(supplementarySource);
   assert.equal(supplementary.diagnostics[0]?.code, 'MGL007');
@@ -70,6 +76,8 @@ test('Mungil identifier policy is ASCII-only, rejects Unicode code points, and p
 
   const unicodeComment = lexMungilSource('// café 𐐀 and direction control \u202E\nfn main() -> void {}');
   assert.deepEqual(unicodeComment.diagnostics, []);
+  const unicodeBlockComment = lexMungilSource('/* café 𐐀 and direction control \u202E */\nfn main() -> void {}');
+  assert.deepEqual(unicodeBlockComment.diagnostics, []);
 });
 
 test('parseMungilSource publishes a deeply immutable AST snapshot', () => {
