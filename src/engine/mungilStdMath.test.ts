@@ -1,12 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3,
-  dotVec3, identityMat4, integrateSimpson, inverseMat4, lerp, lengthVec3,
-  multiplyMat4, normalizeVec3, radToDeg, rotationZMat4, scalingMat4,
-  smoothstep, subVec3, transformPointMat4, translationMat4, vec3, wrapRadians,
+  addVec2, addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3, dotVec2,
+  dotVec3, identityMat4, integrateSimpson, inverseMat4, lerp, lengthVec2, lengthVec3,
+  multiplyMat4, normalizeVec2, normalizeVec3, radToDeg, rotationZMat4, scaleVec2, scalingMat4,
+  smoothstep, subVec2, subVec3, transformPointMat4, translationMat4, vec2, vec3, wrapRadians,
   MAX_NUMERICAL_INTEGRATION_STEPS,
 } from './mungilStdMath.ts';
+
+test('2D vector primitives are finite-safe and normalize correctly', () => {
+  const a = vec2(3, 4)!;
+  const b = vec2(1, 2)!;
+  assert.deepEqual(addVec2(a, b), { x: 4, y: 6 });
+  assert.deepEqual(subVec2(a, b), { x: 2, y: 2 });
+  assert.deepEqual(scaleVec2(a, 2), { x: 6, y: 8 });
+  assert.equal(dotVec2(a, b), 11);
+  assert.equal(lengthVec2(a), 5);
+  assert.deepEqual(normalizeVec2(a), { x: 0.6, y: 0.8 });
+  assert.equal(normalizeVec2(vec2(0, 0)!), null);
+});
 
 test('vector operations preserve right-handed cross-product and reject invalid values', () => {
   const x = vec3(1, 0, 0)!;
