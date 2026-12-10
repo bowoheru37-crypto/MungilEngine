@@ -33,7 +33,8 @@ function list(value: unknown, maximum: number): unknown[] | null {
   try {
     if (Object.getPrototypeOf(value) !== Array.prototype) return null;
     const descriptors = Object.getOwnPropertyDescriptors(value);
-    const length = descriptors.length?.value;
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
+    const length = lengthDescriptor?.value;
     if (!Number.isInteger(length) || length < 0 || length > maximum) return null;
     const keys = Reflect.ownKeys(value);
     if (keys.length !== length + 1) return null;
