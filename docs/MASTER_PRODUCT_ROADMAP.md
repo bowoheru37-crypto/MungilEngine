@@ -531,11 +531,13 @@ The authoritative operational test and release gate is now documented in [Vercel
 - Upstash REST URL/token are required to validate distributed production quotas.
 - End-user identity provider and tenant authorization policy must be explicitly confirmed; Origin/CORS is not authentication.
 - Real provider credentials are required for live provider verification.
-- Bun 1.3.5 rejected the current `bun.lock` format (`lockfileVersion: 2`); the sandbox used disposable npm install without modifying the lockfile. Frozen-install reproducibility remains open.
+- Bun 1.4.4 `bun install --frozen-lockfile` passes. Bun 1.3.5 is older than the lockfile generator and must not be used.
+- Vercel function build logs still show TS2688 for `node` type definitions; `@types/node` was moved to production dependencies but the Vercel diagnostic needs a clean retest.
 
 ### NEEDS VERIFICATION
 
 - Exact-head GitHub Actions checks and review for the staged branch.
+- Vercel function packaging must be rechecked until TS2688 is absent. Local Bun 1.4.4 lint/build pass.
 - Authenticated Vercel preview deployment and runtime smoke.
 - Production readiness transition after real token and Upstash configuration.
 - Multi-instance quota, tenant isolation, spend ceilings and provider live tests.
