@@ -245,11 +245,23 @@ export function constructMultiPassContext(input: {
     basePrompt: cleanPrompt,
     pinStylisticParams: input.pinStylisticParams,
   });
+  const cameraLock = input.context?.CameraPerspective === 'isometric'
+    ? 'isometric'
+    : input.context?.CameraPerspective === 'portrait_bust'
+      ? 'portrait'
+      : input.context?.CameraPerspective === 'first_person'
+        ? 'wide-cinematic'
+        : input.context?.CameraPerspective === 'third_person'
+          ? 'three-quarter'
+          : input.context?.CameraPerspective
+            ? 'orthographic'
+            : undefined;
   const creativeDirection = buildCreativeVariationPlan({
     prompt: cleanPrompt,
     seed: input.seed,
     variationIndex: variationSalt,
     styleId: input.context?.ArtStyle ? mapArtStyleToEngineId(input.context.ArtStyle) : undefined,
+    camera: cameraLock,
   });
   if (!input.context?.ArtStyle) styledContext.ArtStyle = ID_TO_ART_STYLE[creativeDirection.styleId];
 
