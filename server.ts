@@ -454,7 +454,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
   const evaluateReadiness = async (): Promise<{ ready: boolean; checks: RuntimeReadinessChecks }> => {
     const now = Date.now();
-    const isProdRuntime = process.env.NODE_ENV === 'production';
+    const isProdRuntime = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1' || Boolean(process.env.K_SERVICE?.trim());
 
     let frontendBundle: RuntimeReadinessChecks['frontendBundle'];
     if (options.serveFrontend === false) {
@@ -497,7 +497,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
 
-    let quotaOk = true;
+    // Process-local quotas are suitable only for local development. Production
+    // readiness requires a reachable shared store across serverless replicas.
+    let quotaOk = !isProdRuntime;
     if (sharedUpstreamAiBudget) {
       if (!cachedRedisCheck || now - cachedRedisCheck.checkedAt > 5_000) {
         const pong = await sharedUpstreamAiBudget.ping();
@@ -507,10 +509,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
 
     const tokenConfigured = isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV);
+    const tokenPresent = Boolean(process.env.MUNGIL_API_TOKEN?.trim());
+    const usableToken = tokenPresent && tokenConfigured;
     const apiAuth: RuntimeReadinessChecks['apiAuth'] = {
-      ok: true,
-      mode: tokenConfigured ? 'bearer-configured' : (isProdRuntime ? 'fail-closed-unset' : 'dev-open'),
-      tokenConfigured: Boolean(process.env.MUNGIL_API_TOKEN?.trim()),
+      ok: !isProdRuntime || tokenConfigured,
+      mode: usableToken ? 'bearer-configured' : (tokenPresent ? 'invalid-token' : (isProdRuntime ? 'fail-closed-unset' : 'dev-open')),
+      tokenConfigured: usableToken,
     };
 
     const providers = getAiProviderRegistry();
@@ -550,7 +554,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       checks.frontendBundle.ok &&
       checks.canonicalContracts.ok &&
       checks.mungilCompiler.ok &&
-      checks.quotaStore.ok;
+      checks.quotaStore.ok &&
+      checks.apiAuth.ok;
 
     return { ready, checks };
   };

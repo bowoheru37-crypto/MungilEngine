@@ -14,6 +14,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
+import { startMockUpstashRestServer } from './helpers/mock-upstash-rest.mjs';
 import {
   validateRuntimeHealthContract,
   verifyCanonicalContractInvariants,
@@ -102,7 +103,7 @@ function createSampleWebpBytes(width = 128, height = 64) {
   return buf;
 }
 
-async function runSuiteAgainstBaseUrl(baseUrl, originUrl, apiToken, modeLabel) {
+async function runSuiteAgainstBaseUrl(baseUrl, originUrl, apiToken, modeLabel, redisToken = '') {
   const report = {
     mode: modeLabel,
     targetUrl: baseUrl,
@@ -224,8 +225,8 @@ async function runSuiteAgainstBaseUrl(baseUrl, originUrl, apiToken, modeLabel) {
     for (const file of fs.readdirSync(assetsDir)) {
       if (!file.endsWith('.js')) continue;
       const content = fs.readFileSync(path.join(assetsDir, file), 'utf8');
-      assert.equal(content.includes('MUNGIL_API_TOKEN'), false, `Server token name exposed in ${file}`);
-      assert.equal(content.includes('MUNGIL_REDIS_REST_TOKEN'), false, `Redis token name exposed in ${file}`);
+      if (apiToken) assert.equal(content.includes(apiToken), false, `MUNGIL_API_TOKEN value leaked in ${file}`);
+      if (redisToken) assert.equal(content.includes(redisToken), false, `MUNGIL_REDIS_REST_TOKEN value leaked in ${file}`);
     }
   }
   report.gates.security = { passed: true };
@@ -348,7 +349,7 @@ async function main() {
   if (targetUrl) {
     const cleanTarget = targetUrl.replace(/\/$/, '');
     const apiToken = process.env.MUNGIL_API_TOKEN?.trim() || '';
-    const result = await runSuiteAgainstBaseUrl(cleanTarget, cleanTarget, apiToken, 'EXTERNAL_CLOUD_RUN_URL');
+    const result = await runSuiteAgainstBaseUrl(cleanTarget, cleanTarget, apiToken, 'EXTERNAL_CLOUD_RUN_URL', process.env.MUNGIL_REDIS_REST_TOKEN?.trim() || '');
     console.log(JSON.stringify({ ...result, externalNotes }, null, 2));
     return;
   }
@@ -357,6 +358,7 @@ async function main() {
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const smokeToken = randomBytes(32).toString('hex');
+  const mockRedis = await startMockUpstashRestServer(smokeToken);
   let logs = '';
 
   const child = spawn(process.execPath, ['server.ts'], {
@@ -368,6 +370,9 @@ async function main() {
       PORT: String(port),
       K_SERVICE: 'mungil-cloudrun-validation',
       MUNGIL_API_TOKEN: smokeToken,
+      MUNGIL_REDIS_REST_URL: mockRedis.url,
+      MUNGIL_REDIS_REST_TOKEN: smokeToken,
+      NODE_EXTRA_CA_CERTS: mockRedis.caFile,
       PUBLIC_APP_ORIGIN: baseUrl,
       BACKEND_ALLOWED_ORIGINS: baseUrl,
     },
@@ -378,7 +383,7 @@ async function main() {
 
   try {
     await waitForReady(baseUrl, child, () => logs);
-    const result = await runSuiteAgainstBaseUrl(baseUrl, baseUrl, smokeToken, 'LOCAL_CLOUD_RUN_PRODUCTION_RUNTIME');
+    const result = await runSuiteAgainstBaseUrl(baseUrl, baseUrl, smokeToken, 'LOCAL_CLOUD_RUN_PRODUCTION_RUNTIME', smokeToken);
     const cpuUsage = process.cpuUsage();
     console.log(JSON.stringify({
       ...result,
@@ -399,6 +404,7 @@ async function main() {
         child.once('exit', () => { clearTimeout(timer); resolve(); });
       });
     }
+    await mockRedis.close();
   }
 }
 

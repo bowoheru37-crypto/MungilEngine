@@ -12,6 +12,7 @@ import {
   resetBackendFailoverState,
 } from '../src/engine/backendConfig.ts';
 import { validateRuntimeHealthContract } from '../src/engine/canonicalContracts.ts';
+import { startMockUpstashRestServer } from './helpers/mock-upstash-rest.mjs';
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -105,6 +106,7 @@ async function main() {
   const backupPort = await getFreePort();
   const backupUrl = `http://127.0.0.1:${backupPort}`;
   const smokeToken = randomBytes(32).toString('hex');
+  const mockRedis = await startMockUpstashRestServer(smokeToken);
 
   let logs = '';
   const backupChild = spawn(process.execPath, ['server.ts'], {
@@ -116,6 +118,9 @@ async function main() {
       PORT: String(backupPort),
       K_SERVICE: 'mungil-cloudrun-failover-smoke',
       MUNGIL_API_TOKEN: smokeToken,
+      MUNGIL_REDIS_REST_URL: mockRedis.url,
+      MUNGIL_REDIS_REST_TOKEN: smokeToken,
+      NODE_EXTRA_CA_CERTS: mockRedis.caFile,
       PUBLIC_APP_ORIGIN: backupUrl,
       BACKEND_ALLOWED_ORIGINS: `${primaryUrl},${backupUrl}`,
     },
@@ -254,6 +259,7 @@ async function main() {
         });
       });
     }
+    await mockRedis.close();
   }
 }
 

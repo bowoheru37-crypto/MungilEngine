@@ -23,6 +23,8 @@ delete process.env.META_API_KEY;
 delete process.env.MODEL_API_KEY;
 delete process.env.mungil_production_meta;
 delete process.env.MUNGIL_API_TOKEN;
+delete process.env.MUNGIL_REDIS_REST_URL;
+delete process.env.MUNGIL_REDIS_REST_TOKEN;
 delete process.env.STABILITY_API_KEY;
 delete process.env.STABLE_DIFFUSION_WEBUI_URL;
 delete process.env.STABLE_DIFFUSION_WEBUI_USERNAME;
@@ -744,7 +746,7 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
       }
     }
     assert.ok(healthRes, `Timed out waiting for node server.ts to answer /api/health/ready. stderr=${stderr}`);
-    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.status, 503);
     assert.equal(healthRes.headers.get('cache-control'), 'no-store');
     const body = await healthRes.json() as {
       ok?: boolean;
@@ -757,11 +759,12 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
         canonicalContracts?: { ok?: boolean };
         mungilCompiler?: { ok?: boolean; trap?: string };
         quotaStore?: { ok?: boolean; mode?: string };
+        apiAuth?: { ok?: boolean; mode?: string; tokenConfigured?: boolean };
         memory?: { rssMb?: number };
       };
     };
-    assert.equal(body.ok, true);
-    assert.equal(body.ready, true);
+    assert.equal(body.ok, false);
+    assert.equal(body.ready, false);
     assert.equal(body.engine, 'Mungil Engine V7');
     assert.equal(body.platform, 'cloud-run');
     assert.equal(body.contractVersion, '7.1.0');
@@ -769,7 +772,11 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
     assert.equal(body.checks?.canonicalContracts?.ok, true);
     assert.equal(body.checks?.mungilCompiler?.ok, true);
     assert.equal(body.checks?.mungilCompiler?.trap, 'OK');
-    assert.equal(body.checks?.quotaStore?.ok, true);
+    assert.equal(body.checks?.quotaStore?.ok, false);
+    assert.equal(body.checks?.quotaStore?.mode, 'process-local');
+    assert.equal(body.checks?.apiAuth?.ok, false);
+    assert.equal(body.checks?.apiAuth?.mode, 'fail-closed-unset');
+    assert.equal(body.checks?.apiAuth?.tokenConfigured, false);
     assert.ok((body.checks?.memory?.rssMb ?? 0) > 0);
 
     const livenessRes = await fetch(`http://127.0.0.1:${port}/api/health`);
@@ -801,12 +808,50 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
   }
 });
 
-test('/api/health/ready returns 503 while draining and reports dependency checks', async () => {
+test('/api/health/ready fails closed on hosted platforms when NODE_ENV is unset', async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  delete process.env.NODE_ENV;
+  try {
+    const response = await fetch(`${baseUrl}/api/health/ready`);
+    assert.equal(response.status, 503);
+    const body = await response.json() as {
+      ready?: boolean;
+      checks?: {
+        quotaStore?: { ok?: boolean; mode?: string };
+        apiAuth?: { ok?: boolean; mode?: string; tokenConfigured?: boolean };
+      };
+    };
+    assert.equal(body.ready, false);
+    assert.equal(body.checks?.quotaStore?.ok, false);
+    assert.equal(body.checks?.quotaStore?.mode, 'process-local');
+    assert.equal(body.checks?.apiAuth?.ok, false);
+    assert.equal(body.checks?.apiAuth?.mode, 'fail-closed-unset');
+    assert.equal(body.checks?.apiAuth?.tokenConfigured, false);
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
+});
+
+test('/api/health/ready fails closed for missing production auth/quota and while draining', async () => {
   const readyBefore = await fetch(`${baseUrl}/api/health/ready`);
-  assert.equal(readyBefore.status, 200);
-  const beforeJson = await readyBefore.json() as { ready?: boolean; checks?: { mungilCompiler?: { ok?: boolean } } };
-  assert.equal(beforeJson.ready, true);
+  assert.equal(readyBefore.status, 503);
+  const beforeJson = await readyBefore.json() as { ready?: boolean; checks?: { mungilCompiler?: { ok?: boolean }; quotaStore?: { ok?: boolean; mode?: string }; apiAuth?: { ok?: boolean; mode?: string } } };
+  assert.equal(beforeJson.ready, false);
   assert.equal(beforeJson.checks?.mungilCompiler?.ok, true);
+  assert.equal(beforeJson.checks?.quotaStore?.ok, false);
+  assert.equal(beforeJson.checks?.quotaStore?.mode, 'process-local');
+  assert.equal(beforeJson.checks?.apiAuth?.ok, false);
+  assert.equal(beforeJson.checks?.apiAuth?.mode, 'fail-closed-unset');
+
+  process.env.MUNGIL_API_TOKEN = 'too-short';
+  const weakTokenResponse = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(weakTokenResponse.status, 503);
+  const weakTokenBody = await weakTokenResponse.json() as { checks?: { apiAuth?: { ok?: boolean; mode?: string; tokenConfigured?: boolean } } };
+  assert.equal(weakTokenBody.checks?.apiAuth?.ok, false);
+  assert.equal(weakTokenBody.checks?.apiAuth?.mode, 'invalid-token');
+  assert.equal(weakTokenBody.checks?.apiAuth?.tokenConfigured, false);
+  delete process.env.MUNGIL_API_TOKEN;
 
   const setDraining = app.locals.setDraining as (draining: boolean) => void;
   setDraining(true);
@@ -821,7 +866,7 @@ test('/api/health/ready returns 503 while draining and reports dependency checks
   }
 
   const readyAfter = await fetch(`${baseUrl}/api/health/ready`);
-  assert.equal(readyAfter.status, 200);
+  assert.equal(readyAfter.status, 503);
 });
 
 test('Gemini fast image & video routes validate payloads, enforce origin protection, and fail closed without key', async () => {

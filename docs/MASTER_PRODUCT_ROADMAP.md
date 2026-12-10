@@ -491,3 +491,57 @@ This addendum is authoritative for current PR/issue disposition and supersedes e
 7. Keep the release on HOLD until production smoke tests, real provider credentials, multi-instance controls and low-end physical-device profiling are verified.
 
 **Current disposition: RELEASE HOLD.** This roadmap records verified work and remaining gates; it does not certify production readiness. Main branch protection remains unchanged.
+
+
+## Live execution update — 10 December 2026
+
+The authoritative operational test and release gate is now documented in [Vercel Testing and Release Gates](VERCEL_TESTING_AND_RELEASE_GATES.md). This update supersedes earlier dated status observations; it does not replace the technical work packages above.
+
+### Current verified baseline
+
+- Canonical `main`: `d7c7e452fad5588531ff975c8ca0c04409eac91e`.
+- Vercel project `mungil-engine`, team `Saung`, Node.js 24.x, latest production deployment state `READY`.
+- 97 Vercel environment-variable entries were inspected without decrypting secrets. Critical machine API token, Upstash Redis credentials, Base44 credentials, OAuth credentials, and provider credentials are empty.
+- Isolated Vercel Sandbox clone matched the exact main SHA and began with a clean worktree.
+- Main baseline tests: 586 passed, 0 failed, 1 skipped; TypeScript check and Vite production build passed.
+
+### DONE
+
+- Corrected production readiness semantics: production now requires a configured strong `MUNGIL_API_TOKEN` and a reachable shared Upstash quota store; process-local quota fallback is no longer reported as production-ready.
+- Added regression coverage for missing auth/quota and draining behavior.
+- Exact sandbox test result after the change: 586 passed, 0 failed, 1 skipped; TypeScript check passed; production build passed.
+- Added the Vercel testing/release-gate runbook and canonical ownership/anti-duplication policy.
+- Branch protection was not changed.
+
+### PARTIAL
+
+- Existing exact-origin CORS, Bearer token verification, bounded body parsing, concurrency guards, rate limits and Upstash atomic quota adapter are present.
+- End-user identity, per-user/project tenant authorization, production distributed quota operation and spend caps remain unverified.
+- Modern MCP stateless JSON handling exists; full Streamable HTTP conformance remains incomplete.
+- Mungil compiler/IR/VM and domain library are substantial but not fully cross-target conformant.
+
+### IN PROGRESS
+
+- Production readiness patch and documentation are staged on `hardening/production-readiness-gates-20261210` for exact-head CI and review.
+- Dependency-aware reconciliation of open PRs #314, #287, #285, #284 and #283; PR #307 merged to main. PR #287 contains PR #285's full changed-file set and is 17 commits ahead; #285 is a subset. PR #283 and #284 both edit `.env.example`. Provider branches are 23 commits behind current main and must be reconciled before merge; PR #314 is mergeable and one commit behind current main.
+
+### BLOCKED
+
+- Real `MUNGIL_API_TOKEN` is required to validate machine-to-machine API routes.
+- Upstash REST URL/token are required to validate distributed production quotas.
+- End-user identity provider and tenant authorization policy must be explicitly confirmed; Origin/CORS is not authentication.
+- Real provider credentials are required for live provider verification.
+- Bun 1.4.4 `bun install --frozen-lockfile` passes. Bun 1.3.5 is older than the lockfile generator and must not be used.
+- Vercel function build logs still show TS2688 for `node` type definitions; Moving `@types/node` to production dependencies did not remove the Vercel diagnostic and was reverted to avoid unnecessary runtime dependency weight; the Vercel type-resolution issue remains.
+
+### NEEDS VERIFICATION
+
+- Exact-head GitHub Actions checks and review for the staged branch.
+- Vercel function packaging must be rechecked until TS2688 is absent. Local Bun 1.4.4 lint/build pass.
+- Authenticated Vercel preview deployment and runtime smoke.
+- Production readiness transition after real token and Upstash configuration.
+- Multi-instance quota, tenant isolation, spend ceilings and provider live tests.
+- Android API 21 emulator acceptance is merged via PR #307 (`d7c7e45`); debug and minified release APKs pass API 21 install/launch smoke. The API 24 frame-metrics listener is isolated in a non-inlined adapter. Physical low-end device, ARMv7/ARM64, thermal, battery and long-run profiling remain.
+- Bundle split and performance work; current build still reports a >500 kB chunk warning.
+
+**Release decision: HOLD.** A Vercel deployment marked `READY` is not sufficient evidence of production backend readiness. See the operational runbook for the full acceptance matrix and official references.
