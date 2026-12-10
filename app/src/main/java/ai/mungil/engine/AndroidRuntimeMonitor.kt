@@ -17,8 +17,10 @@ import android.os.Process
 import android.os.StatFs
 import android.os.SystemClock
 import android.util.AtomicFile
-import android.view.FrameMetrics
 import android.view.Window
+import androidx.annotation.DoNotInline
+import androidx.annotation.Keep
+import androidx.annotation.RequiresApi
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -39,31 +41,12 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
 
     @Volatile private var started = false
     @Volatile private var closed = false
-    private var frameListenerRegistered = false
+    private var frameListenerHandle: Any? = null
     private var lastPersistElapsedMs = 0L
     private var previousCpuTimeMs: Long? = null
     private var previousSampleElapsedMs: Long? = null
     private var previousThermalStatus: String? = null
     private var previousLowMemory = false
-
-    private val frameListener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
-        val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
-        if (total > 0L) {
-            RuntimeDiagnostics.recordFrame(
-                totalDurationNs = total,
-                layoutDurationNs = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),
-                drawDurationNs = metrics.getMetric(FrameMetrics.DRAW_DURATION),
-                droppedReports = droppedReports
-            )
-        }
-        if (droppedReports > 0) {
-            RuntimeDiagnostics.recordEvent(
-                RuntimeEventCode.FRAME_METRICS_DROPPED,
-                droppedReports.toLong(),
-                SystemClock.elapsedRealtime()
-            )
-        }
-    }
 
     private val sampleTask = object : Runnable {
         override fun run() {
@@ -81,8 +64,23 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
         RuntimeDiagnostics.recordEvent(RuntimeEventCode.APP_RESUMED, elapsedMs = SystemClock.elapsedRealtime())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
-                window.addOnFrameMetricsAvailableListener(frameListener, diagnosticsHandler)
-                frameListenerRegistered = true
+                frameListenerHandle = Api24FrameMetrics.add(window, diagnosticsHandler) { total, layout, draw, droppedReports ->
+                    if (total > 0L) {
+                        RuntimeDiagnostics.recordFrame(
+                            totalDurationNs = total,
+                            layoutDurationNs = layout,
+                            drawDurationNs = draw,
+                            droppedReports = droppedReports
+                        )
+                    }
+                    if (droppedReports > 0) {
+                        RuntimeDiagnostics.recordEvent(
+                            RuntimeEventCode.FRAME_METRICS_DROPPED,
+                            droppedReports.toLong(),
+                            SystemClock.elapsedRealtime()
+                        )
+                    }
+                }
             } catch (_: RuntimeException) {
                 RuntimeDiagnostics.recordEvent(RuntimeEventCode.SAMPLE_FAILURE, value = 1L, elapsedMs = SystemClock.elapsedRealtime())
             }
@@ -94,13 +92,14 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
     fun stop() {
         if (!started) return
         started = false
-        if (frameListenerRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        val listenerHandle = frameListenerHandle
+        if (listenerHandle != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
-                window.removeOnFrameMetricsAvailableListener(frameListener)
+                Api24FrameMetrics.remove(window, listenerHandle)
             } catch (_: RuntimeException) {
                 RuntimeDiagnostics.recordEvent(RuntimeEventCode.SAMPLE_FAILURE, value = 2L, elapsedMs = SystemClock.elapsedRealtime())
             }
-            frameListenerRegistered = false
+            frameListenerHandle = null
         }
         diagnosticsHandler.removeCallbacks(sampleTask)
         RuntimeDiagnostics.recordEvent(RuntimeEventCode.APP_PAUSED, elapsedMs = SystemClock.elapsedRealtime())
@@ -185,16 +184,7 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
             }
 
             val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val network = connectivity?.activeNetwork
-            val capabilities = if (network != null) connectivity.getNetworkCapabilities(network) else null
-            val transport = when {
-                capabilities == null -> "OFFLINE"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "BLUETOOTH"
-                else -> "OTHER"
-            }
+            val transport = networkTransport(connectivity)
 
             val availableStorageMb = StatFs(appContext.filesDir.absolutePath).availableBytes / MB
             val glVersionRaw = activityManager?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
@@ -230,6 +220,42 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
             )
         } catch (_: Exception) {
             RuntimeDiagnostics.recordEvent(RuntimeEventCode.SAMPLE_FAILURE, elapsedMs = SystemClock.elapsedRealtime())
+        }
+    }
+
+
+
+    /**
+     * ConnectivityManager.getActiveNetwork/getNetworkCapabilities require API 23.
+     * API 21–22 use the legacy NetworkInfo query, isolated behind a version gate.
+     * The deprecated platform API is retained only for the supported API 21–22 path.
+     */
+    private fun networkTransport(connectivity: ConnectivityManager?): String {
+        if (connectivity == null) return "OFFLINE"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val network = connectivity.activeNetwork ?: return "OFFLINE"
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return "OFFLINE"
+            return when {
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "BLUETOOTH"
+                else -> "OTHER"
+            }
+        }
+        return legacyNetworkTransport(connectivity)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyNetworkTransport(connectivity: ConnectivityManager): String {
+        val networkInfo = connectivity.activeNetworkInfo ?: return "OFFLINE"
+        if (!networkInfo.isConnected) return "OFFLINE"
+        return when (networkInfo.type) {
+            ConnectivityManager.TYPE_WIFI -> "WIFI"
+            ConnectivityManager.TYPE_MOBILE -> "CELLULAR"
+            ConnectivityManager.TYPE_ETHERNET -> "ETHERNET"
+            ConnectivityManager.TYPE_BLUETOOTH -> "BLUETOOTH"
+            else -> "OTHER"
         }
     }
 
@@ -277,3 +303,35 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
         const val PERSIST_INTERVAL_MS = 60_000L
     }
 }
+
+/**
+ * API 24-only frame metrics adapter. Keep it in a separate, non-inlined class so
+ * API 21–23 verification never resolves Window.OnFrameMetricsAvailableListener.
+ */
+@Keep
+@RequiresApi(Build.VERSION_CODES.N)
+private object Api24FrameMetrics {
+    @DoNotInline
+    fun add(
+        window: Window,
+        handler: Handler,
+        onFrame: (Long, Long, Long, Int) -> Unit
+    ): Any {
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
+            onFrame(
+                metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION),
+                metrics.getMetric(android.view.FrameMetrics.LAYOUT_MEASURE_DURATION),
+                metrics.getMetric(android.view.FrameMetrics.DRAW_DURATION),
+                droppedReports
+            )
+        }
+        window.addOnFrameMetricsAvailableListener(listener, handler)
+        return listener
+    }
+
+    @DoNotInline
+    fun remove(window: Window, listener: Any) {
+        window.removeOnFrameMetricsAvailableListener(listener as Window.OnFrameMetricsAvailableListener)
+    }
+}
+
