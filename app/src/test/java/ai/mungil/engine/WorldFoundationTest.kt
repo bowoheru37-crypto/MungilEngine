@@ -93,6 +93,15 @@ class WorldFoundationTest {
     }
 
     @Test
+    fun seededRandomSequenceMatchesTheLockedXorshift64StarVector() {
+        val random = WorldRandom(42L)
+        assertEquals(6_255_019_084_209_693_600L, random.nextLong())
+        assertEquals(-4_016_670_646_968_046_118L, random.nextLong())
+        assertEquals(-3_871_288_216_479_333_770L, random.nextLong())
+        assertEquals(-1_032_231_191_467_822_881L, random.nextLong())
+    }
+
+    @Test
     fun deterministicRandomStreamsCanBeSnapshottedAndRestored() {
         val first = WorldRandom(42L)
         val second = WorldRandom(42L)
