@@ -106,7 +106,7 @@ Android and portable-core build instructions are in [Development and quality](do
 
 ## Operational caveats
 
-- Android minimum SDK is API 24; the portable C99 core remains independently built and is not wired into the Android app runtime.
+- Android minimum SDK is API 21; the portable C99 core remains independently built and is not wired into the Android app runtime. API 21 emulator install/launch smoke is in CI; physical ARMv7/ARM64 and long-session low-end device profiling remain.
 - Android GLES3 is a bounded primitive-renderer slice, not full renderer parity. WebGL2 parity, material/shader depth, full GLB runtime integration and physical-device performance evidence remain separate gates.
 - Asset Workshop processing is local browser-side. It does not provide backend storage, malware scanning, Android-native ZIP intake or support for every archive codec.
 - The current browser Origin/Referer allow-list is not authentication: direct clients can forge these headers and bypass the API-token path. Expensive public provider routes remain a P1 security blocker until real identity/session authentication or a deliberate public-abuse-control design is implemented.
