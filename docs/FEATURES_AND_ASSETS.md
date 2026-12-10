@@ -146,3 +146,8 @@ Export writes selected original files only, sorted deterministically, with fixed
 | External project and console ISO analysis | Open PR #137 | Merge, archive/format-specific tests, licensed/vendor format handling |
 | Local LLM on Android | Optional server-client foundation | Reproducible native packaging/lifecycle, model distribution and device benchmarks |
 | Console support | Planned | Licensed SDK, devkit, platform adapter and certification evidence |
+
+
+## 8. Extended world and game-engine scope
+
+The dependency-ordered 11-layer target (world foundation, assets, simulation, rendering, character/animation, AI/gameplay, audio, interaction, networking/persistence, editor tools and accessibility) is maintained in the [canonical roadmap](ROADMAP_AND_STATUS.md). That document also records the difference between aspirational high-end capabilities and the tested mobile baseline. Keep this feature catalog focused on implemented workflow and subsystem boundaries; do not duplicate the full roadmap inventory here.
