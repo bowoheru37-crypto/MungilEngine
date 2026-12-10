@@ -802,7 +802,7 @@ object Generators {
             "apk" -> """{
   "appName": "$cleanName",
   "packageId": "$pkg",
-  "minSdk": 24,
+  "minSdk": 21,
   "targetSdk": 36,
   "itelA70Profile": { "targetFps": 30, "heapLimitMb": 48, "drawCallsMax": 24 }
 }"""
