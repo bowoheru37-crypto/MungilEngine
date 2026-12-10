@@ -41,7 +41,7 @@ function list(value: unknown, maximum: number): unknown[] | null {
   if (!Array.isArray(value)) return null;
   try {
     if (Object.getPrototypeOf(value) !== Array.prototype) return null;
-    const descriptors = Object.getOwnPropertyDescriptors(value);
+    const descriptors = Object.getOwnPropertyDescriptors(value) as Record<string, PropertyDescriptor>;
     const length = descriptors.length?.value;
     if (!Number.isInteger(length) || length < 0 || length > maximum) return null;
     const keys = Reflect.ownKeys(descriptors);
