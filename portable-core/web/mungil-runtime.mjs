@@ -25,6 +25,7 @@ export const MUNGIL_STATUS = Object.freeze({
 });
 
 const WORLD_CELL_METERS = 1_000;
+const WORLD_AXES = Object.freeze(['X', 'Y', 'Z']);
 
 function assertFiniteNumber(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -36,7 +37,7 @@ function assertWorldPosition(position, name = 'position') {
   if (!position || typeof position !== 'object') {
     throw new TypeError(`${name} must be a world position object.`);
   }
-  for (const axis of ['X', 'Y', 'Z']) {
+  for (const axis of WORLD_AXES) {
     const cell = position[`cell${axis}`];
     const offset = position[`offset${axis}`];
     if (!Number.isSafeInteger(cell)) {
@@ -86,14 +87,20 @@ export class MungilWasmRuntime {
       '_mungil_wasm_world_read',
       '_mungil_wasm_world_serialize',
       '_mungil_wasm_world_deserialize',
-      '_mungil_wasm_world_position_from_meters',
-      '_mungil_wasm_world_position_translate',
-      '_mungil_wasm_world_position_relative',
     ];
     for (const fn of requiredFns) {
       if (typeof module[fn] !== 'function') {
         throw new TypeError(`Missing required WASM export: ${fn}`);
       }
+    }
+    const worldScaleFns = [
+      '_mungil_wasm_world_position_from_meters',
+      '_mungil_wasm_world_position_translate',
+      '_mungil_wasm_world_position_relative',
+    ];
+    const availableWorldScaleFns = worldScaleFns.filter(fn => typeof module[fn] === 'function').length;
+    if (availableWorldScaleFns !== 0 && availableWorldScaleFns !== worldScaleFns.length) {
+      throw new TypeError('Incomplete optional world-scale WASM ABI extension.');
     }
     if (!(module.HEAPU8 instanceof Uint8Array)) {
       throw new TypeError('Missing required WASM export: HEAPU8');
@@ -110,6 +117,7 @@ export class MungilWasmRuntime {
     }
 
     this.mod = module;
+    this.hasWorldScale = availableWorldScaleFns === worldScaleFns.length;
     this.disposed = false;
     this.worldPtr = 0;
     this.scratchPtr = 0;
@@ -130,9 +138,11 @@ export class MungilWasmRuntime {
       if (!this.savePtr) {
         throw new Error('Failed to allocate save buffer inside WASM heap.');
       }
-      this.worldScratchPtr = module._malloc(120) >>> 0;
-      if (!this.worldScratchPtr) {
-        throw new Error('Failed to allocate world-coordinate scratch memory inside WASM heap.');
+      if (this.hasWorldScale) {
+        this.worldScratchPtr = module._malloc(120) >>> 0;
+        if (!this.worldScratchPtr) {
+          throw new Error('Failed to allocate world-coordinate scratch memory inside WASM heap.');
+        }
       }
     } catch (err) {
       this.dispose();
@@ -143,6 +153,13 @@ export class MungilWasmRuntime {
   _ensureActive() {
     if (this.disposed || !this.worldPtr) {
       throw new Error('MungilWasmRuntime has already been disposed.');
+    }
+  }
+
+  _ensureWorldScale() {
+    this._ensureActive();
+    if (!this.hasWorldScale) {
+      throw new Error('This WASM module does not expose the optional world-scale ABI extension.');
     }
   }
 
@@ -197,7 +214,7 @@ export class MungilWasmRuntime {
   }
 
   worldPositionFromMeters(x, y, z) {
-    this._ensureActive();
+    this._ensureWorldScale();
     assertFiniteNumber(x, 'x');
     assertFiniteNumber(y, 'y');
     assertFiniteNumber(z, 'z');
@@ -213,7 +230,7 @@ export class MungilWasmRuntime {
   }
 
   translateWorldPosition(position, dx, dy, dz) {
-    this._ensureActive();
+    this._ensureWorldScale();
     assertWorldPosition(position);
     assertFiniteNumber(dx, 'dx');
     assertFiniteNumber(dy, 'dy');
@@ -233,7 +250,7 @@ export class MungilWasmRuntime {
   }
 
   relativeWorldPosition(position, origin, maxDistance = 1_000_000) {
-    this._ensureActive();
+    this._ensureWorldScale();
     assertWorldPosition(position, 'position');
     assertWorldPosition(origin, 'origin');
     assertFiniteNumber(maxDistance, 'maxDistance');
