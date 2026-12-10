@@ -456,31 +456,26 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   }
 
   const usePhysicalSurfaceMaps = artStyle === 'realistic' || artStyle === 'semi_realistic';
-  const surfaceMaps: ProceduralSurfaceMapSet | null = usePhysicalSurfaceMaps
-    ? createProceduralPbrSurfaceMaps({
-        seed,
-        size: qualityTier === 'mobile' ? 64 : qualityTier === 'hero' ? 128 : 192,
-        roughness: artStyle === 'realistic' ? 0.64 : 0.72,
-        metalness: 0.055,
-        reliefStrength: artStyle === 'realistic' ? 0.19 : 0.12,
-      })
+  const surfaceSize = qualityTier === 'mobile' ? 64 : qualityTier === 'hero' ? 128 : 192;
+  const surfaceMaps: Record<'skin' | 'cloth' | 'hair' | 'metal', ProceduralSurfaceMapSet> | null = usePhysicalSurfaceMaps
+    ? {
+        skin: createProceduralPbrSurfaceMaps({ seed: seed ^ 0x51ed270b, size: surfaceSize, profile: 'skin', roughness: 0.48, metalness: 0.015, reliefStrength: 0.11 }),
+        cloth: createProceduralPbrSurfaceMaps({ seed: seed ^ 0x2c1b3c6d, size: surfaceSize, profile: 'cloth', roughness: 0.86, metalness: 0.005, reliefStrength: 0.14 }),
+        hair: createProceduralPbrSurfaceMaps({ seed: seed ^ 0x297a2d39, size: surfaceSize, profile: 'hair', roughness: 0.57, metalness: 0.005, reliefStrength: 0.12 }),
+        metal: createProceduralPbrSurfaceMaps({ seed: seed ^ 0x1b873593, size: surfaceSize, profile: 'metal', roughness: 0.29, metalness: 0.82, reliefStrength: 0.055 }),
+      }
     : null;
-  const materials = [
+  const disposeSurfaceMaps = () => { if (surfaceMaps) Object.values(surfaceMaps).forEach((maps) => maps.dispose()); };
+  const makeMaterial = (maps: ProceduralSurfaceMapSet | null, roughness: number, metalness: number) =>
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      roughness: artStyle === 'realistic' || artStyle === 'semi_realistic' ? 0.68 : 0.82,
-      metalness: artStyle === 'cyberpunk' ? 0.18 : 0.06,
-      flatShading: artStyle === 'lowpoly',
-      ...(surfaceMaps ? {
-        map: surfaceMaps.baseColorMap,
-        normalMap: surfaceMaps.normalMap,
-        normalScale: new THREE.Vector2(0.075, 0.075),
-        roughnessMap: surfaceMaps.roughnessMap,
-        metalnessMap: surfaceMaps.metalnessMap,
-      } : {}),
-    }),
-  ];
+      color: 0xffffff, vertexColors: true, roughness, metalness, flatShading: artStyle === 'lowpoly',
+      ...(maps ? { map: maps.baseColorMap, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.075, 0.075),
+        roughnessMap: maps.roughnessMap, metalnessMap: maps.metalnessMap } : {}),
+    });
+  const materials = surfaceMaps
+    ? [makeMaterial(surfaceMaps.skin, 0.48, 0.015), makeMaterial(surfaceMaps.cloth, 0.86, 0.005),
+       makeMaterial(surfaceMaps.hair, 0.57, 0.005), makeMaterial(surfaceMaps.metal, 0.29, 0.82)]
+    : [makeMaterial(null, artStyle === 'cyberpunk' ? 0.68 : 0.82, artStyle === 'cyberpunk' ? 0.18 : 0.06)];
 
   const verticalScale = bodyScale.y * 0.925;
   const rig = createHumanoidSkeleton();
@@ -493,9 +488,10 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.artStyle = artStyle;
   root.userData.humanoidBoneMap = [...BONE_NAMES];
   root.userData.geometryMethod = 'smooth-metaball-isosurface';
-  root.userData.surfacePipeline = surfaceMaps ? 'MUNGIL_PROCEDURAL_PBR_MAPS_V1' : 'vertex-color-standard-material';
+  root.userData.surfacePipeline = surfaceMaps ? 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2' : 'vertex-color-standard-material';
   root.userData.surfaceSeed = surfaceMaps?.seed ?? seed;
-  root.userData.surfaceMapResolution = surfaceMaps?.size ?? 0;
+  root.userData.surfaceMapResolution = surfaceMaps?.skin.size ?? 0;
+  root.userData.surfaceMaterialRegions = surfaceMaps ? ['skin', 'cloth', 'hair', 'metal'] : ['default'];
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
@@ -531,16 +527,35 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       skinWeights.push(...weights.weights);
     }
     const sourceIndex = geometry.index;
-    const startIndex = indices.length;
-    if (sourceIndex) {
-      const indexCount = Number.isFinite(geometry.drawRange.count)
-        ? Math.min(sourceIndex.count, geometry.drawRange.count)
-        : sourceIndex.count;
-      for (let i = 0; i < indexCount; i++) indices.push(baseVertex + sourceIndex.getX(i));
-    } else {
-      for (let i = 0; i < vertexCount; i++) indices.push(baseVertex + i);
+    const indexCount = sourceIndex ? (Number.isFinite(geometry.drawRange.count) ? Math.min(sourceIndex.count, geometry.drawRange.count) : sourceIndex.count) : vertexCount;
+    const triangleCount = Math.floor(indexCount / 3);
+    let activeMaterial = materialIndex;
+    let activeStart = indices.length;
+    const flushGroup = () => { const count = indices.length - activeStart; if (count > 0) groups.push({ start: activeStart, count, material: activeMaterial }); };
+    for (let triangle = 0; triangle < triangleCount; triangle++) {
+      const offset = triangle * 3;
+      const a = sourceIndex ? sourceIndex.getX(offset) : offset;
+      const b = sourceIndex ? sourceIndex.getX(offset + 1) : offset + 1;
+      const c = sourceIndex ? sourceIndex.getX(offset + 2) : offset + 2;
+      let triangleMaterial = materialIndex;
+      if (surfaceMaps && color) {
+        const r = (color.getX(a) + color.getX(b) + color.getX(c)) / 3;
+        const g = (color.getY(a) + color.getY(b) + color.getY(c)) / 3;
+        const bl = (color.getZ(a) + color.getZ(b) + color.getZ(c)) / 3;
+        const candidates = [palette.skin, palette.outfit, palette.hair, palette.armor];
+        let nearest = 0, nearestDistance = Number.POSITIVE_INFINITY;
+        for (let candidate = 0; candidate < candidates.length; candidate++) {
+          const swatch = candidates[candidate]!;
+          const dr = r - swatch.r, dg = g - swatch.g, db = bl - swatch.b;
+          const distance = dr * dr + dg * dg + db * db;
+          if (distance < nearestDistance) { nearestDistance = distance; nearest = candidate; }
+        }
+        triangleMaterial = nearest;
+      }
+      if (triangleMaterial !== activeMaterial) { flushGroup(); activeMaterial = triangleMaterial; activeStart = indices.length; }
+      indices.push(baseVertex + a, baseVertex + b, baseVertex + c);
     }
-    groups.push({ start: startIndex, count: indices.length - startIndex, material: materialIndex });
+    flushGroup();
     geometry.dispose();
   };
 
@@ -695,7 +710,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   if (field.count < 900 || field.count / 3 >= maxPolyCount) {
     field.geometry.dispose();
     materials.forEach((material) => material.dispose());
-    surfaceMaps?.dispose();
+    disposeSurfaceMaps();
     throw new Error('HUMANOID_ISOSURFACE_POLYGON_BUDGET_EXCEEDED');
   }
   field.updateMatrix();
@@ -742,7 +757,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   if (!report.valid) {
     mesh.geometry.dispose();
     materials.forEach((material) => material.dispose());
-    surfaceMaps?.dispose();
+    disposeSurfaceMaps();
     throw new Error(`HUMANOID_GENERATION_VALIDATION_FAILED:${report.issues.join(',')}`);
   }
   root.userData.qualityReport = report;
@@ -752,7 +767,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     dispose: () => {
       mesh.geometry.dispose();
       materials.forEach((material) => material.dispose());
-      surfaceMaps?.dispose();
+      disposeSurfaceMaps();
       skeleton.dispose();
     },
   };
