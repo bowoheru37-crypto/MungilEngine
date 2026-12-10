@@ -411,6 +411,26 @@ test('WorldScale normalizes positive and negative cell boundaries without tuple 
   });
 });
 
+test('WorldScale matches cross-runtime large-offset and maximum-distance boundaries', () => {
+  const maxCell = Number.MAX_SAFE_INTEGER;
+  const shift = maxCell * 2 - 2;
+  const edge = Object.freeze({
+    cellX: -maxCell, cellY: 0, cellZ: 0,
+    offsetX: 0, offsetY: 0, offsetZ: 0,
+  });
+  const normalized = translateWorldPoint(edge, shift * 1_000, 0, 0);
+  assert.deepEqual(normalized, {
+    cellX: maxCell - 2, cellY: 0, cellZ: 0,
+    offsetX: 0, offsetY: 0, offsetZ: 0,
+  });
+
+  const origin = worldPointFromMeters(100_000, 0, 0);
+  const point = translateWorldPoint(origin, 1_000, 0, 0);
+  assert.deepEqual(relativeWorldPosition(point, origin, Number.MAX_VALUE), {
+    x: 1_000, y: 0, z: 0,
+  });
+});
+
 test('WorldScale rejects malformed external points and never rebases to invalid coordinates', () => {
   const origin = worldPointFromMeters(0, 0, 0);
   const rebaser = new WorldOriginRebaser(origin);
