@@ -161,6 +161,7 @@ class WorldMemoryBudget(
     val limitBytes: Long,
     private val classLimits: Map<WorldMemoryClass, Long> = emptyMap()
 ) {
+    private val classLimits = classLimits.toMap()
     private val usedByClass = LongArray(WorldMemoryClass.values().size)
 
     init {
