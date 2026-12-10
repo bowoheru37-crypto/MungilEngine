@@ -146,7 +146,7 @@ Vercel project production state `READY` means the deployment build completed; it
 - Preview deployment from the patch branch and application smoke with authorized Vercel access.
 - Readiness transition to 200 after real auth and Upstash secrets are configured.
 - Multi-instance quota, tenant isolation, provider spend ceilings, and live provider integration.
-- Android API 21 emulator/device install and launch; API 36 remains the existing baseline.
+- Android API 21 emulator/device install and launch; API 36 remains the existing baseline. The first API 21 run exposed unguarded API 23 connectivity calls in `MainViewModel.checkOnline`; PR #307 now adds an API 21–22 `activeNetworkInfo` fallback and is awaiting a fresh emulator run.
 - Physical low-end Android profiling, browser bundle split, 3D/GLES fallbacks, audio/physics soak, and memory pressure.
 
 ## 6. Dependency-ordered active work
