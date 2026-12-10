@@ -57,6 +57,13 @@ export interface ConstructiveDrawingPlan {
   perspectiveGuide: string;
   anatomyOrStructureGuide: string;
   surfaceGuide: string;
+  /** Shared Mungil visual identity, layered over the selected art style. */
+  artDirectionGuide: string;
+  valueStructureGuide: string;
+  materialResponseGuide: string;
+  edgeHierarchyGuide: string;
+  compositionGuide: string;
+  detailBudgetGuide: string;
   validationChecks: string[];
   promptGuidance: string;
 }
@@ -173,6 +180,16 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
   const primitives = primitivesByCategory[category].slice();
   if (variation === 1 && primitives.length > 5) primitives.splice(3, 0, primitives.splice(4, 1)[0]!);
   if (variation === 2) primitives.reverse();
+  const artDirectionGuide = [
+    'Mungil Signature: handcrafted forms with physically believable construction, expressive silhouettes, deliberate asymmetry and a restrained luminous accent',
+    'preserve a recognizable large-scale shape language across the asset family; use rounded transitions for organic forms and crisp plane breaks for engineered forms',
+    'combine observed real-world structure with one controlled imaginative motif; do not imitate a named living artist or copy a protected character design',
+  ].join('; ');
+  const valueStructureGuide = 'design in readable value groups: darkest contact / occlusion accents, broad midtone body, selective light-facing planes and a small focal highlight; preserve silhouette contrast at thumbnail scale';
+  const materialResponseGuide = 'assign material identity before microtexture: dielectric materials use broad diffuse response, metals use environment-shaped highlights, rough surfaces use wider softer highlights, translucent or emissive regions stay bounded and purposeful';
+  const edgeHierarchyGuide = 'prioritize sharp edges at focal and structural intersections, soft or lost edges on turning forms, and controlled contour breaks; avoid uniform outlines and uniform sharpness';
+  const compositionGuide = 'use a clear focal hierarchy, asymmetric balance, foreground-midground-background separation, readable negative space and a camera-aware silhouette; keep the subject identifiable when reduced';
+  const detailBudgetGuide = 'spend detail only where it explains function, material, anatomy or story; scale detail density with output resolution and mobile performance budget; avoid high-frequency noise and repeated procedural stamps';
   const promptGuidance = [
     'construction-first drawing; do not begin with surface detail',
     'clear line of action and large-to-small mass hierarchy',
@@ -181,7 +198,13 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     guide.perspectiveGuide,
     guide.anatomyOrStructureGuide,
     guide.surfaceGuide,
-    'separate construction lines, silhouette, occlusion and lighting passes',
+    artDirectionGuide,
+    valueStructureGuide,
+    materialResponseGuide,
+    edgeHierarchyGuide,
+    compositionGuide,
+    detailBudgetGuide,
+    'separate construction lines, silhouette, occlusion, material and lighting passes',
     'preserve intentional asymmetry and negative space; avoid generic template anatomy',
   ].join('; ');
   return {
@@ -192,6 +215,12 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     stages,
     primitives,
     ...guide,
+    artDirectionGuide,
+    valueStructureGuide,
+    materialResponseGuide,
+    edgeHierarchyGuide,
+    compositionGuide,
+    detailBudgetGuide,
     promptGuidance,
   };
 }
