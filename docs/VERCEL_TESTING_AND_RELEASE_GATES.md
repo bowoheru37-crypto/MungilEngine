@@ -6,7 +6,7 @@
 **Vercel project:** `mungil-engine`  
 **Vercel team:** `Saung` (Hobby)  
 **Vercel project ID:** `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`  
-**Current audited main SHA:** `dfc5ca8781d698c42c3682fbef2ed2e64e5b6728`  
+**Current audited main SHA:** `2eea949b55f16b85df0638d71267792f0ba7941c`  
 **Runtime configured in Vercel:** Node.js 24.x
 
 This document is the operational companion to [Roadmap and Status](ROADMAP_AND_STATUS.md) and [Backend and Vercel Operations](BACKEND_AND_VERCEL.md). It records test boundaries and release gates; it does not override source code, CI results, or live Vercel configuration.
@@ -107,7 +107,7 @@ Vercel project production state `READY` means the deployment build completed; it
 
 This document owns the Vercel test method and release gates, not a second status ledger. The current commit, deployment state, environment blockers, open PRs and acceptance results are maintained in [Roadmap and Status](ROADMAP_AND_STATUS.md). The backend configuration and failover contract is maintained in [Backend and Vercel Operations](BACKEND_AND_VERCEL.md).
 
-For the 10 December 2026 baseline: PR #314 and PR #315 are merged; production deployment for the current mainline has reached READY, but the three server-token/Upstash environment values are empty and direct health requests are blocked by the Vercel Security Checkpoint 429. Do not infer application readiness from a READY deployment.
+For the 10 December 2026 baseline: PR #314, PR #315 and PR #319 are merged; production deployment for the current mainline has reached READY, but the three server-token/Upstash environment values are empty and direct health requests are blocked by the Vercel Security Checkpoint 429. Do not infer application readiness from a READY deployment.
 
 ## 8. Official references
 
