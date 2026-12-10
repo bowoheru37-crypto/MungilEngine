@@ -8,6 +8,8 @@ test('Mungil procedural kernel compiles to verified MBIN2 and WAT with determini
   const first = buildMungilProceduralKernel({ seed: 12345, variationIndex: 2 });
   const replay = buildMungilProceduralKernel({ seed: 12345, variationIndex: 2 });
   assert.equal(first.parityVerified, true);
+  assert.ok(first.source.includes('\n'));
+  assert.ok(!first.source.includes('\\n'));
   assert.equal(first.checksum, replay.checksum);
   assert.deepEqual(first.points, replay.points);
   assert.equal(first.points.length, 8);
