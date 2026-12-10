@@ -300,3 +300,20 @@ Use public-domain, CC0, or explicitly licensed material for distributable fixtur
 5. Add high-value character geometry (face, hands, feet) before increasing mesh density.
 6. Implement hair guides and garment panels with strict mobile budgets.
 7. Add golden render tests and benchmark fixtures before claiming visual quality.
+
+
+## 11. Visual study plates and image references
+
+These are visual study links, not bundled project assets. Use them to annotate construction principles and build original test fixtures; check copyright and license before redistribution.
+
+- Loomis head construction, sphere / proportion units (Plate 19): https://upload.wikimedia.org/wikipedia/commons/a/a0/Andrew_Loomis%2C_Drawing_the_Head_and_Hands.pdf#page=39
+- Loomis face planes and facial feature planes (Plate 32): https://www.alexhays.com/loomis/Andrew%20Loomis%20-%20Drawing%20the%20Head%20and%20Hands.pdf#page=59
+- Loomis head variation, ball and plane (Plate 15): https://upload.wikimedia.org/wikipedia/commons/a/a0/Andrew_Loomis%2C_Drawing_the_Head_and_Hands.pdf#page=34
+- Loomis head rotation and cross-contour construction: https://emprendedoresartistasycreativos.com/dibujar-rostro-metodo-loomis-el-rostro-y-sus-expresiones-en-el-arte/
+- Figure mannequin, joint masses and gesture examples (third-party educational illustration; reference-only): https://aulasdecolores.blogspot.com/2016/
+- One-point and two-point architectural perspective construction diagram: https://gridmypic.com/blog/using-grids-to-draw-architecture-accurately
+- Procedural hair grooming with Blender Geometry Nodes (visual walkthrough): https://cgboost.kit.com/posts/3d-hair-grooming-using-geometry-nodes-in-blender
+- Hair curve generation controls and technical reference: https://docs.blender.org/manual/en/5.0/modeling/geometry_nodes/hair/generation/generate_hair_curves.html
+- Fabric drapery fold studies (Pinterest-hosted third-party reference; provenance is not verified, so do not bundle): https://tr.pinterest.com/rrvvyd/kuma%C5%9F-%C3%A7izimi/
+
+For pixel-art reference boards, prefer original Mungil-generated palette, silhouette, cluster-shading and animation fixtures plus the Aseprite workflow documentation above. Avoid treating unsourced Pinterest / reposted images as canonical references.
