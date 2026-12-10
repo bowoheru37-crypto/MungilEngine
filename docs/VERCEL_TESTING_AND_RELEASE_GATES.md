@@ -6,10 +6,10 @@
 **Vercel project:** `mungil-engine`  
 **Vercel team:** `Saung` (Hobby)  
 **Vercel project ID:** `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`  
-**Current audited main SHA:** `d7c7e452fad5588531ff975c8ca0c04409eac91e`  
+**Current audited main SHA:** `dfc5ca8781d698c42c3682fbef2ed2e64e5b6728`  
 **Runtime configured in Vercel:** Node.js 24.x
 
-This document is the operational companion to [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) and [Roadmap and Status](ROADMAP_AND_STATUS.md). It records test boundaries and release gates; it does not override source code, CI results, or live Vercel configuration.
+This document is the operational companion to [Roadmap and Status](ROADMAP_AND_STATUS.md) and [Backend and Vercel Operations](BACKEND_AND_VERCEL.md). It records test boundaries and release gates; it does not override source code, CI results, or live Vercel configuration.
 
 ## 1. Canonical ownership and anti-duplication rules
 
@@ -103,75 +103,11 @@ Historical green checks do not validate a newer commit. A skipped optional live 
 
 Vercel project production state `READY` means the deployment build completed; it does not by itself prove application readiness, configured credentials, tenant security, provider availability, or production smoke success.
 
-## 5. Current implementation result — 10 December 2026
+## 5. Current release status
 
-### DONE
+This document owns the Vercel test method and release gates, not a second status ledger. The current commit, deployment state, environment blockers, open PRs and acceptance results are maintained in [Roadmap and Status](ROADMAP_AND_STATUS.md). The backend configuration and failover contract is maintained in [Backend and Vercel Operations](BACKEND_AND_VERCEL.md).
 
-- Canonical repository and main SHA rechecked.
-- Vercel project `mungil-engine`, team, Node.js runtime, deployment state, SSO protection, and environment-variable names/targets inspected.
-- Isolated Vercel Sandbox opened; repository cloned at exact main SHA with a clean initial worktree.
-- Main baseline: `npm test` reported 586 passed, 0 failed, 1 skipped; `npm run lint` passed; `npm run build` passed.
-- Production readiness bug corrected locally: missing production bearer token and missing shared Redis no longer report a healthy readiness state.
-- Regression assertions added for missing production auth/quota and readiness while draining.
-- Updated source test run: 586 passed, 0 failed, 1 skipped; TypeScript check passed; production build passed.
-- Build still reports the existing >500 kB chunk warning; main entry is approximately 1,159.39 kB raw / 345.89 kB gzip. This patch adds server/test tooling only and does not add browser bundle code.
-- `scripts/verify-failover-smoke.mjs` passes with a local HTTPS Upstash fixture. `scripts/validate-cloud-run-deployment.mjs` passes its local production emulation: readiness/security/load/image/config gates passed; 45/45 requests succeeded at 15 concurrency, 127.3 req/s, p95 244.9 ms, RSS delta 32.3 MB. The local fixture validates HTTPS and API wiring only; it does not prove real Redis atomicity or multi-instance quotas.
-- Main branch protection was not changed.
-
-### PARTIAL
-
-- Route-level bearer auth, exact-origin CORS, request-size bounds, concurrency guards, process-local rate limits, and an atomic Upstash quota adapter already exist.
-- Modern MCP stateless JSON request handling exists alongside legacy handling; full 2026-07-28 transport conformance is not established.
-- Provider adapters and registry exist in parts; credentials and production task-specific rotation are not established.
-- Canonical contract and compiler/VM conformance are substantial but not complete across all targets.
-
-### IN PROGRESS
-
-- Production readiness gate patch is being prepared for review on `hardening/production-readiness-gates-20261210`.
-- Roadmap, issue/PR disposition, and Vercel test runbook are being synchronized to this audit.
-
-### BLOCKED
-
-- Production machine-to-machine auth cannot be validated until a real `MUNGIL_API_TOKEN` is configured.
-- Distributed production quota cannot be validated until Upstash URL/token are configured and reachable.
-- End-user identity and per-user/project tenant authorization remain unproven; allowed Origin is not identity.
-- Live provider integrations cannot be accepted without real credentials and account/region availability.
-- Authenticated preview runtime smoke remains dependent on valid Vercel access for protected deployment URLs.
-- Vercel's function build/type-check log still emits TS2688 (`Cannot find type definition file for 'node'`) even though the Vercel Sandbox `bun install --frozen-lockfile` and `bun run lint` pass. `@types/node` was moved to production dependencies without changing the lockfile; recheck Vercel function packaging and resolve the diagnostic before claiming a clean Vercel build.
-
-### NEEDS VERIFICATION
-
-- Exact PR-head GitHub Actions checks after the latest smoke-fixture/package changes are published.
-- Resolve the Vercel function TypeScript TS2688 diagnostic; deployment currently reaches READY, but this diagnostic remains visible in build events.
-- Preview deployment from the patch branch and application smoke with authorized Vercel access.
-- Readiness transition to 200 after real auth and Upstash secrets are configured.
-- Multi-instance quota, tenant isolation, provider spend ceilings, and live provider integration.
-- Android API 21 emulator install/launch smoke for debug and minified release APKs now passes on main after PR #307; API 36 GLES3 instrumentation also passes. Physical low-end device, ARMv7/ARM64, long-run, thermal and battery profiling remain.
-- Physical low-end Android profiling, browser bundle split, 3D/GLES fallbacks, audio/physics soak, and memory pressure.
-
-## 6. Dependency-ordered active work
-
-| Order | Work | Current tracking |
-|---:|---|---|
-| 1 | API 21 smoke and compatibility | PR #307 merged as `d7c7e45`; issue #265 now tracks physical-device follow-up |
-| 2 | Brave Search canonical adapter | PR #285 |
-| 3 | Pollinations image adapter; reconcile overlapping Brave work | PR #287 depends on #285 |
-| 4 | Task-specific provider pools and rotation gates | PR #284; depends on canonical adapters, secrets and shared quotas |
-| 5 | Provider setup documentation | PR #283; must reflect merged, tested implementation |
-| 6 | Backend identity, tenant ownership, distributed quotas and spend caps | Issue #110 |
-| 7 | LM Studio/Zod security remediation | Issue #183 |
-| 8 | Canonical engine contracts and deterministic subsystems | Issue #113 |
-| 9 | Typed source language, AST, semantic checker, Typed IR, verifier and backends | Issue #114 |
-| 10 | MCP modern/legacy protocol and transport conformance | Issue #121 |
-| 11 | Import/interchange safety | Issue #134 |
-| 12 | Domain standard library, math/geometry/physics/media/engineering modules and API 21 | Issue #265 |
-| 13 | Quality governance and release maturity | Issue #106 |
-
-Current open PR inventory after PR #307 merge: #314, #287, #285, #284, #283. Branch comparison against main SHA `d7c7e45`: #314 is mergeable and one commit behind current main; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #287's head contains #285's head as an ancestor and changes all nine files touched by #285 plus Pollinations-related files; #285 is a subset, not separate work. PR #283 and #284 both edit `.env.example`, so their environment changes must be reconciled into one canonical file. Re-query GitHub before each execution batch; this table is a dated snapshot.
-
-## 7. Release decision
-
-**Release status: HOLD for production backend readiness.** The source test suite and build pass, but missing production auth and shared quota credentials are genuine blockers. Do not merge or deploy a change solely because the Vercel project says READY. Keep branch protection unchanged and merge only through the repository's existing review and required-check policy.
+For the 10 December 2026 baseline: PR #314 and PR #315 are merged; production deployment for the current mainline has reached READY, but the three server-token/Upstash environment values are empty and direct health requests are blocked by the Vercel Security Checkpoint 429. Do not infer application readiness from a READY deployment.
 
 ## 8. Official references
 
