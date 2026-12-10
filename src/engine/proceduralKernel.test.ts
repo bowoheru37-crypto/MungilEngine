@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeBinaryProgramMBIN2, verifyAssemblyBytecode } from './bytecode.ts';
 import { buildMungilProceduralKernel } from './proceduralKernel.ts';
+import { executeMungilWasmBytes } from './mungilWatBackend.ts';
 
 test('Mungil procedural kernel compiles to verified MBIN2 and WAT with deterministic 3D output', () => {
   const first = buildMungilProceduralKernel({ seed: 12345, variationIndex: 2 });
@@ -34,4 +35,33 @@ test('Mungil procedural kernel rejects invalid resource limits before compiling'
   assert.throws(() => buildMungilProceduralKernel({ seed: 1, variationIndex: -1 }), /KERNEL_VARIATION_INDEX_OUT_OF_RANGE/);
   assert.throws(() => buildMungilProceduralKernel({ seed: 1, variationIndex: 0, pointCount: 17 }), /KERNEL_POINT_COUNT_OUT_OF_RANGE/);
   assert.throws(() => buildMungilProceduralKernel({ seed: 1, variationIndex: 0, radius: 0 }), /KERNEL_RADIUS_OUT_OF_RANGE/);
+});
+
+test('Mungil procedural WAT assembles to valid WASM and matches MBIN2 control points', async () => {
+  const artifact = buildMungilProceduralKernel({ seed: 2468, variationIndex: 4, pointCount: 10 });
+  const { default: wabtFactory } = await import('wabt');
+  const wabt = await wabtFactory();
+  const parsed = wabt.parseWat('mungil-procedural-kernel.wat', artifact.watSource);
+  try {
+    parsed.resolveNames();
+    parsed.validate();
+    const binary = parsed.toBinary({
+      log: false,
+      canonicalize_lebs: true,
+      relocatable: false,
+      write_debug_names: false,
+    });
+    const bytes = new Uint8Array(binary.buffer.byteLength);
+    bytes.set(binary.buffer);
+    assert.equal(WebAssembly.validate(bytes), true);
+    const wasm = await executeMungilWasmBytes(bytes, {
+      maxSteps: 512,
+      allowedCapabilities: ['spawn3d', 'emit'],
+    });
+    assert.equal(wasm.halted, true);
+    assert.equal(wasm.trap, 'OK');
+    assert.deepEqual(wasm.spawned3d, artifact.points);
+  } finally {
+    parsed.destroy();
+  }
 });
