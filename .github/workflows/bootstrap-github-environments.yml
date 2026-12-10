@@ -1,0 +1,38 @@
+name: Bootstrap GitHub Environments
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bootstrap-github-environments.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: github-environment-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  create-environments:
+    name: Ensure ${{ matrix.environment }} environment exists
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - Production
+          - Preview
+          - Development
+    environment:
+      name: ${{ matrix.environment }}
+    steps:
+      - name: Confirm environment is available
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "GitHub Actions resolved environment: ${{ matrix.environment }}"
+          echo "No credentials are read, printed, or modified by this bootstrap."
