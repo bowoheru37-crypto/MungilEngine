@@ -499,7 +499,7 @@ The authoritative operational test and release gate is now documented in [Vercel
 
 ### Current verified baseline
 
-- Canonical `main`: `765df2d5e9b3e4007c490aa6e0a8f002deafa47b`.
+- Canonical `main`: `d7c7e452fad5588531ff975c8ca0c04409eac91e`.
 - Vercel project `mungil-engine`, team `Saung`, Node.js 24.x, latest production deployment state `READY`.
 - 97 Vercel environment-variable entries were inspected without decrypting secrets. Critical machine API token, Upstash Redis credentials, Base44 credentials, OAuth credentials, and provider credentials are empty.
 - Isolated Vercel Sandbox clone matched the exact main SHA and began with a clean worktree.
@@ -523,7 +523,7 @@ The authoritative operational test and release gate is now documented in [Vercel
 ### IN PROGRESS
 
 - Production readiness patch and documentation are staged on `hardening/production-readiness-gates-20261210` for exact-head CI and review.
-- Dependency-aware reconciliation of open PRs #314, #307, #287, #285, #284 and #283. PR #287 contains PR #285's full changed-file set and is 17 commits ahead; #285 is a subset. PR #283 and #284 both edit `.env.example`. Several provider branches are 22 commits behind current main and must be reconciled before merge.
+- Dependency-aware reconciliation of open PRs #314, #287, #285, #284 and #283; PR #307 merged to main. PR #287 contains PR #285's full changed-file set and is 17 commits ahead; #285 is a subset. PR #283 and #284 both edit `.env.example`. Provider branches are 23 commits behind current main and must be reconciled before merge; PR #314 is 43 ahead / 1 behind and mergeable.
 
 ### BLOCKED
 
@@ -541,7 +541,7 @@ The authoritative operational test and release gate is now documented in [Vercel
 - Authenticated Vercel preview deployment and runtime smoke.
 - Production readiness transition after real token and Upstash configuration.
 - Multi-instance quota, tenant isolation, spend ceilings and provider live tests.
-- Android API 21 emulator/device acceptance and physical low-end profiling. API 21 debug launch passes, but minified release crashed because an API 24 frame-metrics listener was initialized unconditionally (`s7` maps to `AndroidRuntimeMonitor$ExternalSyntheticLambda8`). PR #307 isolates the listener in a non-inlined API 24 adapter and retains the API 21–22 connectivity fallback; release smoke is pending.
+- Android API 21 emulator acceptance is merged via PR #307 (`d7c7e45`); debug and minified release APKs pass API 21 install/launch smoke. The API 24 frame-metrics listener is isolated in a non-inlined adapter. Physical low-end device, ARMv7/ARM64, thermal, battery and long-run profiling remain.
 - Bundle split and performance work; current build still reports a >500 kB chunk warning.
 
 **Release decision: HOLD.** A Vercel deployment marked `READY` is not sufficient evidence of production backend readiness. See the operational runbook for the full acceptance matrix and official references.
