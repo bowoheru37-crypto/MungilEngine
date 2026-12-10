@@ -129,18 +129,18 @@ export function wrapRadians(radians: number): number | null {
 }
 
 export function lerp(a: number, b: number, t: number): number | null {
-  if (![a, b, t].every(finite)) return null;
+  if (!finite(a) || !finite(b) || !finite(t)) return null;
   const result = a + (b - a) * t;
   return finite(result) ? result : null;
 }
 
 export function clamp(value: number, minimum: number, maximum: number): number | null {
-  if (![value, minimum, maximum].every(finite) || minimum > maximum) return null;
+  if (!finite(value) || !finite(minimum) || !finite(maximum) || minimum > maximum) return null;
   return Math.min(maximum, Math.max(minimum, value));
 }
 
 export function smoothstep(edge0: number, edge1: number, value: number): number | null {
-  if (![edge0, edge1, value].every(finite) || edge0 >= edge1) return null;
+  if (!finite(edge0) || !finite(edge1) || !finite(value) || edge0 >= edge1) return null;
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }
@@ -150,14 +150,14 @@ export function identityMat4(): Mat4 {
 }
 
 export function translationMat4(x: number, y: number, z: number): Mat4 | null {
-  if (![x, y, z].every(finite)) return null;
+  if (!finite(x) || !finite(y) || !finite(z)) return null;
   const m = identityMat4();
   m[12] = x; m[13] = y; m[14] = z;
   return m;
 }
 
 export function scalingMat4(x: number, y: number, z: number): Mat4 | null {
-  if (![x, y, z].every(finite)) return null;
+  if (!finite(x) || !finite(y) || !finite(z)) return null;
   return new Float64Array([x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1]);
 }
 
@@ -189,40 +189,59 @@ export function transformPointMat4(matrix: ArrayLike<number>, point: Vec3 | null
   const y = matrix[1]! * point.x + matrix[5]! * point.y + matrix[9]! * point.z + matrix[13]!;
   const z = matrix[2]! * point.x + matrix[6]! * point.y + matrix[10]! * point.z + matrix[14]!;
   const w = matrix[3]! * point.x + matrix[7]! * point.y + matrix[11]! * point.z + matrix[15]!;
-  if (![x, y, z, w].every(finite) || Math.abs(w) <= epsilon) return null;
+  if (!finite(x) || !finite(y) || !finite(z) || !finite(w) || Math.abs(w) <= epsilon) return null;
   return vec3(x / w, y / w, z / w);
 }
 
 /** Gauss-Jordan inverse with partial pivoting; singular/ill-conditioned pivots fail closed. */
 export function inverseMat4(matrix: ArrayLike<number>, epsilon = MUNGIL_EPSILON): Mat4 | null {
   if (!validMat4(matrix) || !finite(epsilon) || epsilon <= 0) return null;
-  const rows = Array.from({ length: 4 }, (_, row) => {
-    const values = new Float64Array(8);
-    for (let column = 0; column < 4; column += 1) values[column] = matrix[column * 4 + row]!;
-    values[4 + row] = 1;
-    return values;
-  });
+  // One contiguous scratch buffer replaces an array of four typed-array rows.
+  // Row swaps happen in place, with no temporary tuple/array allocations.
+  const rows = new Float64Array(32);
+  for (let row = 0; row < 4; row += 1) {
+    const rowBase = row * 8;
+    for (let column = 0; column < 4; column += 1) {
+      rows[rowBase + column] = matrix[column * 4 + row]!;
+    }
+    rows[rowBase + 4 + row] = 1;
+  }
   for (let column = 0; column < 4; column += 1) {
     let pivot = column;
     for (let row = column + 1; row < 4; row += 1) {
-      if (Math.abs(rows[row]![column]!) > Math.abs(rows[pivot]![column]!)) pivot = row;
+      const rowValue = rows[row * 8 + column]!;
+      const pivotCandidate = rows[pivot * 8 + column]!;
+      if (Math.abs(rowValue) > Math.abs(pivotCandidate)) pivot = row;
     }
-    const pivotValue = rows[pivot]![column]!;
+    const pivotValue = rows[pivot * 8 + column]!;
     if (!finite(pivotValue) || Math.abs(pivotValue) <= epsilon) return null;
-    [rows[column], rows[pivot]] = [rows[pivot]!, rows[column]!];
-    const pivotRow = rows[column]!;
-    for (let j = 0; j < 8; j += 1) pivotRow[j] = pivotRow[j]! / pivotValue;
+    if (pivot !== column) {
+      const pivotBase = pivot * 8;
+      const columnBase = column * 8;
+      for (let j = 0; j < 8; j += 1) {
+        const value = rows[columnBase + j]!;
+        rows[columnBase + j] = rows[pivotBase + j]!;
+        rows[pivotBase + j] = value;
+      }
+    }
+    const pivotBase = column * 8;
+    for (let j = 0; j < 8; j += 1) {
+      rows[pivotBase + j] = rows[pivotBase + j]! / pivotValue;
+    }
     for (let row = 0; row < 4; row += 1) {
       if (row === column) continue;
-      const current = rows[row]!;
-      const factor = current[column]!;
-      for (let j = 0; j < 8; j += 1) current[j] = current[j]! - factor * pivotRow[j]!;
+      const currentBase = row * 8;
+      const factor = rows[currentBase + column]!;
+      for (let j = 0; j < 8; j += 1) {
+        rows[currentBase + j] = rows[currentBase + j]! - factor * rows[pivotBase + j]!;
+      }
     }
   }
   const out = new Float64Array(16);
   for (let row = 0; row < 4; row += 1) {
+    const rowBase = row * 8;
     for (let column = 0; column < 4; column += 1) {
-      const value = rows[row]![4 + column]!;
+      const value = rows[rowBase + 4 + column]!;
       if (!finite(value)) return null;
       out[column * 4 + row] = value;
     }
@@ -258,7 +277,7 @@ export function integrateSimpson(
   end: number,
   steps = 256
 ): NumericResult | null {
-  if (![start, end].every(finite) || !Number.isSafeInteger(steps) ||
+  if (!finite(start) || !finite(end) || !Number.isSafeInteger(steps) ||
       steps < 2 || steps > MAX_NUMERICAL_INTEGRATION_STEPS || steps % 2 !== 0) return null;
   if (start === end) return Object.freeze({ value: 0, evaluations: 0 });
   const h = (end - start) / steps;
@@ -287,7 +306,7 @@ const finiteQuat = (q: Quat | null | undefined): q is Quat =>
   q != null && finite(q.x) && finite(q.y) && finite(q.z) && finite(q.w);
 
 export function quat(x: number, y: number, z: number, w: number): Quat | null {
-  return [x, y, z, w].every(finite) ? Object.freeze({ x, y, z, w }) : null;
+  return finite(x) && finite(y) && finite(z) && finite(w) ? Object.freeze({ x, y, z, w }) : null;
 }
 
 export function normalizeQuat(q: Quat | null, epsilon = MUNGIL_EPSILON): Quat | null {
@@ -356,7 +375,7 @@ export function slerpQuat(a: Quat | null, b: Quat | null, t: number): Quat | nul
 
 /** Right-handed OpenGL perspective projection, NDC depth [-1,+1]. */
 export function perspectiveMat4(fovYRadians: number, aspect: number, near: number, far: number): Mat4 | null {
-  if (![fovYRadians, aspect, near, far].every(finite) ||
+  if (!finite(fovYRadians) || !finite(aspect) || !finite(near) || !finite(far) ||
       fovYRadians <= 0 || fovYRadians >= MUNGIL_PI || aspect <= 0 || near <= 0 || far <= near) return null;
   const f = 1 / Math.tan(fovYRadians / 2);
   const nf = 1 / (near - far);
@@ -371,7 +390,7 @@ export function perspectiveMat4(fovYRadians: number, aspect: number, near: numbe
 
 /** Right-handed orthographic projection, NDC depth [-1,+1]. */
 export function orthographicMat4(left: number, right: number, bottom: number, top: number, near: number, far: number): Mat4 | null {
-  if (![left, right, bottom, top, near, far].every(finite) ||
+  if (!finite(left) || !finite(right) || !finite(bottom) || !finite(top) || !finite(near) || !finite(far) ||
       left === right || bottom === top || near === far) return null;
   const out = new Float64Array([
     2 / (right - left), 0, 0, 0,
@@ -417,9 +436,9 @@ export function intersectSegments2(
   const qx = c.x - a.x, qy = c.y - a.y;
   const t = (qx * sy - qy * sx) / denominator;
   const u = (qx * ry - qy * rx) / denominator;
-  if (![t, u].every(finite) || t < -epsilon || t > 1 + epsilon || u < -epsilon || u > 1 + epsilon) return null;
+  if (!finite(t) || !finite(u) || t < -epsilon || t > 1 + epsilon || u < -epsilon || u > 1 + epsilon) return null;
   const x = a.x + t * rx, y = a.y + t * ry;
-  return [x, y].every(finite) ? Object.freeze({ x, y, t, u }) : null;
+  return finite(x) && finite(y) ? Object.freeze({ x, y, t, u }) : null;
 }
 
 export type Aabb2 = Readonly<{ min: Vec2; max: Vec2 }>;
@@ -481,7 +500,7 @@ export function bisectRoot(
   fn: (x: number) => number, start: number, end: number,
   tolerance = 1e-10, maxIterations = 64
 ): RootResult | null {
-  if (typeof fn !== 'function' || ![start, end, tolerance].every(finite) ||
+  if (typeof fn !== 'function' || !finite(start) || !finite(end) || !finite(tolerance) ||
       start >= end || tolerance <= 0 ||
       !Number.isSafeInteger(maxIterations) || maxIterations < 1 || maxIterations > 128) return null;
   try {
@@ -576,7 +595,7 @@ export function integrateAdaptiveSimpson(
   maxEvaluations = 4096,
   maxDepth = 20
 ): AdaptiveNumericResult | null {
-  if (typeof fn !== 'function' || ![start, end, tolerance].every(finite) ||
+  if (typeof fn !== 'function' || !finite(start) || !finite(end) || !finite(tolerance) ||
       tolerance <= 0 ||
       !Number.isSafeInteger(maxEvaluations) ||
       maxEvaluations < 5 ||
