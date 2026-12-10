@@ -1,8 +1,11 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ai.mungil.engine.*
@@ -120,13 +123,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun checkOnline(app: Application): Boolean {
         return try {
-            val cm = app.getSystemService(ConnectivityManager::class.java)
-            val net = cm?.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(net) ?: return false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                hasInternetCapability(cm)
+            } else {
+                @Suppress("DEPRECATION")
+                cm.activeNetworkInfo?.isConnected == true
+            }
         } catch (_: Exception) {
             false
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.M)
+    private fun hasInternetCapability(cm: ConnectivityManager): Boolean {
+        val network = cm.activeNetwork ?: return false
+        val capabilities = cm.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     fun showBanner(msg: String) {
