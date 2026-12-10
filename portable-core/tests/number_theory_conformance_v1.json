@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0.0",
+  "contract": "mungil-number-theory-v1",
+  "numericProfile": "u64",
+  "cases": [
+    {
+      "id": "gcd-basic",
+      "operation": "gcd",
+      "a": 48,
+      "b": 18,
+      "expected": 6,
+      "status": "ok"
+    },
+    {
+      "id": "lcm-overflow",
+      "operation": "lcm",
+      "a": "18446744073709551615",
+      "b": "18446744073709551614",
+      "status": "range"
+    },
+    {
+      "id": "isqrt-max",
+      "operation": "isqrt",
+      "value": "18446744073709551615",
+      "expected": "4294967295",
+      "status": "ok"
+    },
+    {
+      "id": "powmod-basic",
+      "operation": "powmod",
+      "base": 2,
+      "exponent": 10,
+      "modulus": 1000,
+      "expected": 24,
+      "status": "ok"
+    },
+    {
+      "id": "prime-u64-max-prime",
+      "operation": "is_prime",
+      "value": "18446744073709551557",
+      "expected": true,
+      "status": "ok"
+    },
+    {
+      "id": "composite-pseudoprime",
+      "operation": "is_prime",
+      "value": "341550071728321",
+      "expected": false,
+      "status": "ok"
+    },
+    {
+      "id": "composite-max",
+      "operation": "is_prime",
+      "value": "18446744073709551615",
+      "expected": false,
+      "status": "ok"
+    }
+  ]
+}
