@@ -1,7 +1,7 @@
 # Android Runtime Diagnostics
 
-**Status:** diagnostics foundations are present in the Android source tree; API 21 compatibility and physical-device acceptance remain separate gates. The current API 21 smoke work is tracked in open PR #307.  
-**Platform baseline:** current main still declares Android API 24 as its minimum; Android 5.0/API 21+ is the product target and is not accepted until the exact API 21 debug and minified release smoke tests pass.  
+**Status:** diagnostics foundations are present in the Android source tree; API 21 compatibility and physical-device acceptance remain separate gates. PR #307 has merged; exact API 21 debug and minified-release emulator smoke passed. Physical low-end device profiling remains outstanding.  
+**Platform baseline:** current main declares Android API 21 as its minimum; Android 5.0/API 21+ is the product target and is not accepted until the exact API 21 debug and minified release smoke tests pass.  
 **Storage:** private app-internal file \`filesDir/runtime-diagnostics.json\`; explicit user export from Studio Services.
 
 ## Purpose
