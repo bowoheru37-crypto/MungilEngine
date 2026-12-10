@@ -379,3 +379,19 @@ test('realistic humanoids use bounded deterministic PBR micro-surface maps while
   realistic.dispose();
   stylized.dispose();
 });
+
+
+test('procedural PBR map inputs reject non-finite values and keep texture allocation bounded', () => {
+  assert.throws(() => createProceduralPbrSurfaceMaps({ size: Number.NaN }), /SIZE_MUST_BE_FINITE/);
+  assert.throws(() => createProceduralPbrSurfaceMaps({ roughness: Number.POSITIVE_INFINITY }), /ROUGHNESS_MUST_BE_FINITE/);
+  assert.throws(() => createProceduralPbrSurfaceMaps({ metalness: Number.NaN }), /METALNESS_MUST_BE_FINITE/);
+  assert.throws(() => createProceduralPbrSurfaceMaps({ reliefStrength: Number.NEGATIVE_INFINITY }), /RELIEFSTRENGTH_MUST_BE_FINITE/);
+  assert.throws(() => createProceduralPbrSurfaceMaps({ seed: 1.5 }), /SEED_MUST_BE_A_SAFE_INTEGER/);
+
+  const minimum = createProceduralPbrSurfaceMaps({ size: 1 });
+  const maximum = createProceduralPbrSurfaceMaps({ size: 4096 });
+  assert.equal(minimum.size, 32);
+  assert.equal(maximum.size, 256);
+  minimum.dispose();
+  maximum.dispose();
+});
