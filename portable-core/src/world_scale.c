@@ -11,9 +11,11 @@ static MungilStatus normalize_axis(int64_t cell, double offset, int64_t *out_cel
     if (!out_cell || !out_offset) return MUNGIL_ERR_ARGUMENT;
     if (!cell_is_safe(cell) || !isfinite(offset)) return MUNGIL_ERR_RANGE;
     shift_value = floor(offset / MUNGIL_WORLD_CELL_METERS);
+    /* Match the TypeScript normalizer: a large shift may cancel the input cell.
+       The final cell is still checked against the JavaScript safe-integer range. */
     if (!isfinite(shift_value) ||
-        shift_value < -(double)MUNGIL_WORLD_MAX_SAFE_CELL ||
-        shift_value > (double)MUNGIL_WORLD_MAX_SAFE_CELL) return MUNGIL_ERR_RANGE;
+        shift_value < -2.0 * (double)MUNGIL_WORLD_MAX_SAFE_CELL ||
+        shift_value > 2.0 * (double)MUNGIL_WORLD_MAX_SAFE_CELL) return MUNGIL_ERR_RANGE;
     shift = (int64_t)shift_value;
     if ((shift > 0 && cell > MUNGIL_WORLD_MAX_SAFE_CELL - shift) ||
         (shift < 0 && cell < -MUNGIL_WORLD_MAX_SAFE_CELL - shift)) return MUNGIL_ERR_RANGE;
