@@ -3,6 +3,7 @@
 **Status:** implemented optional C99 library slice; not yet exposed as a .mg intrinsic or MBIN2/WASM Host ABI operation.
 
 Source: portable-core/src/numerics.c  
+RK4 source: portable-core/src/ode_rk4.c  
 Header: portable-core/include/mungil/numerics.h  
 Tests: portable-core/tests/test_numerics.c
 
@@ -74,7 +75,7 @@ ctest --test-dir build/portable --output-on-failure
 
 ## Fixed-step RK4 implementation
 
-The C99 API mungil_ode_integrate_rk4 uses a six-vector fixed scratch area (32 dimensions maximum), no allocation, recursion or global mutable state. It performs four derivative evaluations per step, checks callback status and every finite intermediate, and leaves both output buffers unchanged on failure. The caller supplies the initial and output state arrays. Exact zero-duration integration copies the initial state without invoking the callback.
+The C99 API mungil_ode_integrate_rk4 is isolated in its own optional static-archive object (portable-core/src/ode_rk4.c), so applications that do not reference RK4 do not need to link its implementation. It uses a six-vector fixed scratch area (32 dimensions maximum), no allocation, recursion or global mutable state. It performs four derivative evaluations per step, checks callback status and every finite intermediate, and leaves both output buffers unchanged on failure. The caller supplies the initial and output state arrays. Exact zero-duration integration copies the initial state without invoking the callback.
 
 The TypeScript reference API integrateRk4 follows the same dimensional and step limits, returns a frozen state snapshot and performs the same four evaluations per step. C99 regression tests and shared JSON golden cases cover exponential growth, a harmonic oscillator and reverse-time integration, plus invalid dimensions, non-finite values, unrepresentable time subdivisions and budget limits.
 
