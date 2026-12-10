@@ -87,6 +87,7 @@ if(MUNGIL_BUILD_WASM)
   "--no-entry"
   "-sMODULARIZE=1"
   "-sEXPORT_ES6=1"
+  "-sEXPORTED_RUNTIME_METHODS=['HEAPU8','HEAPF32','HEAPU32']"
   "-sEXPORT_NAME=createMungilModule"
   "-sENVIRONMENT=web,worker,node"
   "-sFILESYSTEM=0"
