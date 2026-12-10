@@ -22,8 +22,14 @@ export type Mat4 = Float64Array;
 const finite = (value: number): boolean => Number.isFinite(value);
 const finiteVec2 = (v: Vec2 | null | undefined): v is Vec2 => v != null && finite(v.x) && finite(v.y);
 const finiteVec3 = (v: Vec3 | null | undefined): v is Vec3 => v != null && finite(v.x) && finite(v.y) && finite(v.z);
-const validMat4 = (m: ArrayLike<number>): boolean =>
-  m.length === 16 && Array.from(m).every(finite);
+/** Validate matrix storage without materializing an intermediate array in hot paths. */
+const validMat4 = (m: ArrayLike<number>): boolean => {
+  if (m == null || m.length !== 16) return false;
+  for (let i = 0; i < 16; i += 1) {
+    if (!finite(m[i]!)) return false;
+  }
+  return true;
+};
 
 export function vec2(x: number, y: number): Vec2 | null {
   return finite(x) && finite(y) ? Object.freeze({ x, y }) : null;
