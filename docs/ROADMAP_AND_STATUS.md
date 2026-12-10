@@ -2,7 +2,7 @@
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Verified main at audit:** `765df2d5e9b3e4007c490aa6e0a8f002deafa47b`  
+**Verified main at audit:** `d7c7e452fad5588531ff975c8ca0c04409eac91e`  
 **Audit date:** 10 December 2026 (Asia/Jakarta)  
 **Release disposition:** **HOLD** — source CI success does not prove production identity, live shared quotas, API 21 compatibility, provider credentials or low-end physical-device acceptance.
 
@@ -18,7 +18,7 @@ The same domain contracts should serve browser/PWA, Android, portable C99/WASM a
 
 - Keep existing legacy 16-bit bytecode, MBIN2 v2, MGC1, MPAK7, MNG1 and WASM formats distinct and versioned. Never silently reinterpret one format as another.
 - Preserve current canonical subsystem owners and public contracts. Add migrations and compatibility tests before removing a legacy implementation.
-- Android API 21 is the product target; the currently verified main app still has `minSdk 24`. Do not claim API 21 support until debug and minified release APKs both install and launch on API 21 and the full device/runtime gate passes.
+- Android API 21 is the product target; main now declares `minSdk 21`. Exact API 21 emulator smoke passed for debug and minified release APKs; physical low-end device profiling remains a separate acceptance gate.
 - Use GLES3/WebGL2 and feature-tiered fallbacks. Hardware ray tracing, mesh shaders, virtual texturing, high-density hair, volumetric effects and console-grade workloads are optional high-tier capabilities, never baseline requirements.
 - Do not add large dependencies or duplicate runtime systems without a measured benefit and a documented owner.
 
@@ -133,14 +133,14 @@ The submitted specification numbers layers 0–10, which is **11 numbered layers
 - Main's Web/TypeScript, Android and Cloud Run container workflows were reported successful at the observed SHA. This does not establish production backend readiness or API 21 compatibility.
 - Vercel canonical project is `mungil-engine`. A READY deployment is not a successful authenticated application smoke test; preview requests have returned a Vercel Security Checkpoint 429.
 - Cloud Run image build/smoke passes in CI; actual Cloud Run deployment remains unconfigured.
-- Main app Android minimum remains API 24.
+- Main now declares Android `minSdk 21`; exact PR #307 API 21 debug/minified-release emulator smoke and full PR checks passed. Physical low-end device acceptance remains.
 
 ### Open pull requests
 
 | PR | Scope | Current disposition |
 |---|---|---|
 | #314 | Production readiness requires strong server token and shared Upstash quota store | Keep open. Latest observed head checks were cancelled/in progress; re-run and verify all exact-head checks. Live Vercel/Redis validation remains blocked by empty credentials. |
-| #307 | Android API 21 emulator smoke and R8 compatibility | Keep open. API 21 emulator job remains in progress; minified release must install and launch before merge. |
+| #307 | Android API 21 emulator smoke and R8 compatibility | Merged to main as `d7c7e45`; API 21 debug/minified-release emulator job and PR checks passed. Physical low-end device profiling remains. |
 | #287 | Brave Search and Pollinations adapters | Superset candidate for #285. Reconcile latest main and re-run exact-head CI before merge. |
 | #285 | Brave Search adapter | Do not merge separately while #287 retains its complete implementation. Close as superseded only after #287 is accepted or its work is otherwise preserved. |
 | #284 | Task-specific provider pool catalog | Reconcile `.env.example` once; reserved blank keys do not mean providers are implemented or active. |
@@ -171,12 +171,12 @@ The submitted specification numbers layers 0–10, which is **11 numbered layers
 - Backend request bounds, trusted-proxy handling, rate limits and shared quota adapters exist; real production identity, tenant authorization and multi-instance verification do not.
 - Canonical contracts and compiler/runtime support exist for tested subsets; complete cross-target semantic parity and vector/matrix/domain coverage remain incomplete.
 - Renderer, physics, audio, asset streaming and gameplay systems exist in bounded slices; full quality tiers and device evidence are incomplete.
-- Android diagnostics and optimization foundations exist; physical low-end device profiling and API 21 acceptance remain incomplete.
+- Android API 21 emulator acceptance is complete; physical low-end device profiling, ARMv7/ARM64 coverage and thermal/battery/soak acceptance remain incomplete.
 
 ### IN PROGRESS
 
 - PR #314 production readiness hardening and exact-head CI.
-- PR #307 Android API 21 debug/release emulator compatibility.
+
 - Provider adapter reconciliation in PR #287 and documentation/configuration overlap in #283/#284.
 - Compiler, math ABI, geometry and canonical-contract fixture expansion.
 
@@ -185,7 +185,7 @@ The submitted specification numbers layers 0–10, which is **11 numbered layers
 - Production readiness until valid `MUNGIL_API_TOKEN` and shared Upstash credentials are configured on the canonical deployment and verified across instances.
 - User identity and tenant/project ownership until an issuer/audience/session/CSRF contract and cross-tenant tests exist.
 - Zod advisory #183 until the actual affected runtime dependency is removed with compatibility evidence.
-- API 21 support until minified release emulator smoke passes and device compatibility is verified.
+- Physical low-end Android device acceptance, thermal/battery soak and representative ARMv7/ARM64 runtime profiling.
 - Cloud Run production failover until project, secrets, IAM/WIF and deployment configuration are supplied and tested.
 
 ### NEEDS VERIFICATION
@@ -193,7 +193,7 @@ The submitted specification numbers layers 0–10, which is **11 numbered layers
 - Authenticated production smoke through the canonical Vercel project; current preview 429 prevents application-level observation.
 - Real Upstash atomicity, expiry, outage behavior and multi-instance limits.
 - Provider calls using owner-supplied credentials; blank environment slots are not integrations.
-- Physical low-end Android performance: cold/warm start, frame pacing, PSS/heap, CPU, thermal, battery, storage, audio and long-session soak.
+- Physical low-end Android performance: cold/warm start, frame pacing, PSS/heap, CPU, thermal, battery, storage, audio and long-session soak; emulator acceptance does not replace this evidence.
 - Renderer parity and performance on representative GLES3/WebGL2 hardware.
 - Complete compiler/evaluator/MBIN2/WASM/C99/Kotlin differential fixtures.
 
