@@ -26,7 +26,7 @@ This file replaces several overlapping dated continuation-audit documents. It is
 
 - Mainline baseline at the time of the repository audit: `765df2d5e9b3e4007c490aa6e0a8f002deafa47b`.
 - Production readiness hardening was developed in PR #314; exact-head CI was still partly cancelled/in progress and real Vercel/Upstash verification remained blocked by missing credentials.
-- Android API 21 compatibility was developed in PR #307; API 21 emulator acceptance remained in progress, particularly minified release launch.
+- PR #307 merged to main at `d7c7e452fad5588531ff975c8ca0c04409eac91e`; `minSdk 21` is active and exact API 21 debug/minified-release emulator checks passed. Physical low-end device profiling remains outstanding.
 - Provider PR #287 contained the Brave Search implementation from #285 plus Pollinations work; #283/#284/#287 required environment-template and documentation reconciliation.
 - The Zod 3.25.76 dependency path used by the LM Studio SDK remained affected by the tracked advisory. A forced Zod 4 override had broken runtime compatibility and was not reapplied.
 - Repository inventory showed 307 branch refs. Safe-pruning automation existed, but no remote branch deletion was performed by the connected session.
