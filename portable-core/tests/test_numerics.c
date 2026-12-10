@@ -40,6 +40,12 @@ static MungilStatus nonfinite_system(double time, const double *state, uint32_t 
     return MUNGIL_OK;
 }
 
+static MungilStatus incomplete_system(double time, const double *state, uint32_t dimension,
+                                      void *context, double *out_derivative) {
+    (void)time; (void)state; (void)dimension; (void)context; (void)out_derivative;
+    return MUNGIL_OK;
+}
+
 static void test_integral(void) {
     MungilNumericResult result = {91.0, 92.0, 93u, 94u};
     assert(mungil_integrate_adaptive_simpson(fourth_power, NULL, 0.0, 1.0,
@@ -140,6 +146,9 @@ static void test_rk4_fail_closed(void) {
         &initial, 1u, 0u, &output, &result) == MUNGIL_ERR_RANGE);
     assert(output == 17.0 && result.final_time == 18.0 && result.steps == 19u);
     assert(mungil_ode_integrate_rk4(nonfinite_system, NULL, 0.0, 1.0,
+        &initial, 1u, 8u, &output, &result) == MUNGIL_ERR_RANGE);
+    assert(output == 17.0 && result.final_time == 18.0);
+    assert(mungil_ode_integrate_rk4(incomplete_system, NULL, 0.0, 1.0,
         &initial, 1u, 8u, &output, &result) == MUNGIL_ERR_RANGE);
     assert(output == 17.0 && result.final_time == 18.0);
     assert(mungil_ode_integrate_rk4(exponential_system, NULL, 0.0, 1.0,
