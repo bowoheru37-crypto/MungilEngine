@@ -121,6 +121,14 @@ try {
   assert.equal(worldView.getFloat64(relativePtr + 8, true), 0);
   assert.equal(worldView.getFloat64(relativePtr + 16, true), 0);
 
+  worldView.setBigInt64(worldPointPtr, 101n, true);
+  worldView.setBigInt64(worldOriginPtr, 100n, true);
+  assert.equal(module._mungil_wasm_world_position_relative(
+    worldPointPtr, worldOriginPtr, Number.MAX_VALUE, relativePtr), MUNGIL_STATUS.OK);
+  assert.equal(worldView.getFloat64(relativePtr, true), 1000);
+  assert.equal(worldView.getFloat64(relativePtr + 8, true), 0);
+  assert.equal(worldView.getFloat64(relativePtr + 16, true), 0);
+
   worldView.setBigInt64(worldPointPtr, 9007199254740991n, true);
   worldView.setBigInt64(worldOriginPtr, -9007199254740991n, true);
   worldView.setFloat64(relativePtr, 7, true);
