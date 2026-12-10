@@ -87,3 +87,18 @@ test('art direction preserves category-specific structure and does not replace s
   assert.match(vehicle.anatomyOrStructureGuide, /chassis/);
   assert.ok(plant.promptGuidance.length < 8_000);
 });
+
+
+test('pixel raster shading is deterministic and adds geometry-aware tonal variation', () => {
+  const first = renderPixelSpriteFromPrompt(912, 'lantern guardian with bronze armor', 'anime');
+  const replay = renderPixelSpriteFromPrompt(912, 'lantern guardian with bronze armor', 'anime');
+  assert.deepEqual(first.rgba, replay.rgba);
+  const tones = new Set<number>();
+  for (let i = 0; i < first.rgba.length; i += 4) {
+    if (first.rgba[i + 3]! > 0) {
+      tones.add((first.rgba[i]! << 16) | (first.rgba[i + 1]! << 8) | first.rgba[i + 2]!);
+    }
+  }
+  assert.ok(tones.size >= 3);
+  assert.equal(first.validation.passed, true);
+});
