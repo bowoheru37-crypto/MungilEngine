@@ -19,7 +19,7 @@ MungilEngine should combine a compact programming/runtime core with an integrate
 6. **Incremental adoption:** reuse canonical modules and contracts; no duplicate parser, IR, VM, asset registry, scheduler or provider framework.
 7. **Accessible engineering:** concise syntax, discoverable IDE workflows, clear diagnostics, touch/keyboard ergonomics and progressive disclosure.
 8. **Safe defaults:** bounded inputs, execution fuel, memory, concurrency, cancellation, permissions and secret handling.
-9. **Low-end support as a design constraint:** retain Android 5.0/API 21 as the product compatibility goal; current Android minSdk remains 24 until dependency and API 21 emulator/device acceptance is met.
+9. **Low-end support as a design constraint:** Android 5.0/API 21 is the configured product floor (`minSdk 21`); emulator install/launch is covered by CI, while physical ARMv7/ARM64, thermal, battery and soak acceptance remain.
 10. **Open ecosystem:** stable documented APIs, reproducible packages, provenance, license compliance and migration paths.
 
 ## 2. Historical references and lessons
@@ -46,7 +46,7 @@ Extend canonical components; verify current paths and interfaces before implemen
 | Bytecode, verifier and bounded VM | src/engine/bytecode.ts, MBIN2 v2 contracts | Preserve semantics and bounds; measure before changing encoding |
 | Compact artifact accounting | src/engine/mungilCompact.ts, measureMgc1Size() and multi-target size helpers | Extend existing measurement path; do not create another size-report API |
 | WASM and C99 | Existing WAT/WASM backend, host ABI and portable-core | Keep targets distinct and publish exact feature conformance |
-| Android | Kotlin/Compose app and Android adapters | Keep API 21 as goal; do not lower minSdk until compatibility gates pass |
+| Android | Kotlin/Compose app and Android adapters | `minSdk 21` configured; retain guarded API fallbacks and verify physical low-end devices |
 | Engine runtime and diagnostics | Existing lifecycle, rendering, audio and Android Runtime Diagnostics | Reuse telemetry and lifecycle owners; add scheduler only where gaps are demonstrated |
 | AI and MCP | Existing provider registry, server routes and MCP router | Keep secrets server-side; AI actions remain permission-bounded, transactional and auditable |
 | Assets and resources | Existing AssetRegistry/importer/storage contracts | Extend adapters; do not create a parallel registry or storage owner |
@@ -149,7 +149,7 @@ Inspired by Lisp Machines.
 - Prefer data-oriented layouts and allocation reuse only after profiling; avoid premature pooling and unsafe micro-optimizations.
 - Enforce input, memory, stack, instruction, queue, output and time budgets.
 - Preserve source maps and diagnostics in development; strip only optional metadata from release artifacts.
-- Keep Android API 21 compatibility as a goal while current minSdk remains 24 pending dependency/emulator/physical-device proof.
+- Keep Android API 21 as the configured minimum; exact emulator install/launch is a CI gate, while dependency/runtime audit and physical-device proof remain required.
 - Keep security, license, supply-chain, accessibility and migration review in every release gate.
 - A green documentation-only check does not imply implementation readiness or deployment.
 
