@@ -183,6 +183,10 @@ try {
 
   worldView.setBigInt64(worldPointPtr, 101n, true);
   worldView.setBigInt64(worldOriginPtr, 100n, true);
+  for (const offset of [24, 32, 40]) {
+    worldView.setFloat64(worldPointPtr + offset, 0, true);
+    worldView.setFloat64(worldOriginPtr + offset, 0, true);
+  }
   assert.equal(module._mungil_wasm_world_position_relative(
     worldPointPtr, worldOriginPtr, Number.MAX_VALUE, relativePtr), MUNGIL_STATUS.OK);
   assert.equal(worldView.getFloat64(relativePtr, true), 1000);
