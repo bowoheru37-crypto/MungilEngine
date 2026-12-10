@@ -102,3 +102,10 @@ All functionality above is currently implemented only in the host-side TypeScrip
 - tanRadians rejects values whose computed cosine magnitude is at or below the caller's positive pole epsilon (default MUNGIL_EPSILON), rather than returning an unstable near-pole result.
 - sinh, cosh, tanh, asinh, acosh and atanh enforce finite results and their real-domain boundaries. Overflow and invalid domains return null.
 - These functions are host-side TypeScript reference helpers and are not yet callable from .mg or parity-verified on MBIN2, WASM, C99 and Kotlin.
+
+
+## Portable C99 numerical-calculus slice (PR #291)
+
+The optional portable core now contains bounded adaptive Simpson quadrature and bisection root finding in `portable-core/src/numerics.c`. It uses a fixed-capacity stack, no heap allocation, explicit tolerances and work budgets, compensated accumulation, and fail-closed behavior. See [Mungil Portable Numerics v1](MUNGILLANG_NUMERICS_V1.md) and shared vectors in `portable-core/tests/numerics_conformance_v1.json`.
+
+This is a C99 library capability only. It is not yet a `.mg` intrinsic, Typed IR operation, MBIN2 opcode, exported WASM ABI function, or Kotlin API. Do not mark the overall mathematics domain complete until the canonical language and cross-backend conformance gates pass.
