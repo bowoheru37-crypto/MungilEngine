@@ -30,18 +30,33 @@ data class WorldPosition(
     /** Convert to render-relative floats. Reject distant or non-finite results instead of losing precision silently. */
     fun relativeTo(origin: WorldOrigin, maxDistanceMeters: Double = 1_000_000.0): FloatPosition? {
         if (!isValid() || !maxDistanceMeters.isFinite() || maxDistanceMeters <= 0.0) return null
-        val x = (cellX.toDouble() - origin.cellX.toDouble()) * WorldScale.CELL_SIZE_METERS + offsetX
-        val y = (cellY.toDouble() - origin.cellY.toDouble()) * WorldScale.CELL_SIZE_METERS + offsetY
-        val z = (cellZ.toDouble() - origin.cellZ.toDouble()) * WorldScale.CELL_SIZE_METERS + offsetZ
+        // Subtract integer cells before converting to Double. Converting each
+        // Long first loses adjacent-cell precision beyond 2^53.
+        val dxCells = cellX - origin.cellX
+        val dyCells = cellY - origin.cellY
+        val dzCells = cellZ - origin.cellZ
+        if (subtractOverflowed(cellX, origin.cellX, dxCells) ||
+            subtractOverflowed(cellY, origin.cellY, dyCells) ||
+            subtractOverflowed(cellZ, origin.cellZ, dzCells)
+        ) return null
+        val x = dxCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetX
+        val y = dyCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetY
+        val z = dzCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetZ
         if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
         if (kotlin.math.abs(x) > maxDistanceMeters ||
             kotlin.math.abs(y) > maxDistanceMeters ||
-            kotlin.math.abs(z) > maxDistanceMeters
+            kotlin.math.abs(z) > maxDistanceMeters ||
+            kotlin.math.abs(x) > Float.MAX_VALUE.toDouble() ||
+            kotlin.math.abs(y) > Float.MAX_VALUE.toDouble() ||
+            kotlin.math.abs(z) > Float.MAX_VALUE.toDouble()
         ) return null
         return FloatPosition(x.toFloat(), y.toFloat(), z.toFloat())
     }
 
     companion object {
+        private fun subtractOverflowed(left: Long, right: Long, result: Long): Boolean =
+            ((left xor right) and (left xor result)) < 0L
+
         fun fromMeters(x: Double, y: Double, z: Double): WorldPosition? {
             if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
             return normalize(0L, 0L, 0L, x, y, z)
