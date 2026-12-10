@@ -24,8 +24,8 @@ static void test_integer_sqrt(void) {
 
 static void test_modular_arithmetic(void) {
     uint64_t out = 99u;
-    assert(mungil_mul_mod_u64(UINT64_MAX, UINT64_MAX - 1u, UINT64_MAX, &out) == MUNGIL_OK);
-    assert(out == 0u);
+    assert(mungil_mul_mod_u64(UINT64_MAX - 1u, UINT64_MAX - 2u, UINT64_MAX, &out) == MUNGIL_OK);
+    assert(out == 2u);
     assert(mungil_pow_mod_u64(2u, 10u, 1000u, &out) == MUNGIL_OK && out == 24u);
     out = 55u;
     assert(mungil_pow_mod_u64(2u, 10u, 0u, &out) == MUNGIL_ERR_RANGE && out == 55u);
