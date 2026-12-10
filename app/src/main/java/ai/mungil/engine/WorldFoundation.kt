@@ -89,10 +89,20 @@ data class WorldPosition(
             val shift = shiftDouble.toLong()
             if ((shift > 0L && cell > WorldScale.MAX_SAFE_CELL - shift) ||
                 (shift < 0L && cell < -WorldScale.MAX_SAFE_CELL - shift)) return null
-            val nextCell = cell + shift
-            val local = offset - shift.toDouble() * WorldScale.CELL_SIZE_METERS
-            if (!local.isFinite() || local < 0.0 || local >= WorldScale.CELL_SIZE_METERS) return null
-            return Pair(nextCell, if (local == -0.0) 0.0 else local)
+            var finalCell = cell + shift
+            var local = offset - shift.toDouble() * WorldScale.CELL_SIZE_METERS
+            // Match the TypeScript canonical normalizer's floating-point boundary correction.
+            if (local >= WorldScale.CELL_SIZE_METERS) {
+                local -= WorldScale.CELL_SIZE_METERS
+                finalCell += 1L
+            }
+            if (local < 0.0) {
+                local += WorldScale.CELL_SIZE_METERS
+                finalCell -= 1L
+            }
+            if (finalCell !in -WorldScale.MAX_SAFE_CELL..WorldScale.MAX_SAFE_CELL ||
+                !local.isFinite() || local < 0.0 || local >= WorldScale.CELL_SIZE_METERS) return null
+            return Pair(finalCell, if (local == -0.0) 0.0 else local)
         }
     }
 }
