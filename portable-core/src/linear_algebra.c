@@ -56,36 +56,42 @@ MungilStatus mungil_mat4_determinant(const MungilMat4 *matrix, double *out_deter
 }
 
 MungilStatus mungil_mat4_inverse(const MungilMat4 *matrix, MungilMat4 *out_inverse) {
-    double a[4][8], norm = 0.0;
+    double a[4][8], row_scale[4] = {0.0, 0.0, 0.0, 0.0};
     MungilMat4 result;
     unsigned row, column, pivot, k;
     if (!matrix || !out_inverse) return MUNGIL_ERR_ARGUMENT;
     if (!finite_matrix(matrix)) return MUNGIL_ERR_RANGE;
     for (row = 0u; row < 4u; ++row) {
-        double row_sum = 0.0;
         for (column = 0u; column < 4u; ++column) {
             const double value = (double)matrix->m[column * 4u + row];
             a[row][column] = value;
-            row_sum += fabs(value);
+            if (fabs(value) > row_scale[row]) row_scale[row] = fabs(value);
         }
-        if (row_sum > norm) norm = row_sum;
         for (column = 0u; column < 4u; ++column)
             a[row][column + 4u] = row == column ? 1.0 : 0.0;
     }
-    if (norm == 0.0 || !isfinite(norm)) return MUNGIL_ERR_RANGE;
     for (column = 0u; column < 4u; ++column) {
-        double largest = 0.0;
+        double largest_score = -1.0;
+        double pivot_magnitude;
         pivot = column;
         for (row = column; row < 4u; ++row) {
             const double magnitude = fabs(a[row][column]);
-            if (magnitude > largest) { largest = magnitude; pivot = row; }
+            const double score = row_scale[row] > 0.0 ? magnitude / row_scale[row] : 0.0;
+            if (score > largest_score) { largest_score = score; pivot = row; }
         }
-        if (largest <= norm * (DBL_EPSILON * 64.0)) return MUNGIL_ERR_RANGE;
+        pivot_magnitude = fabs(a[pivot][column]);
+        if (row_scale[pivot] == 0.0 || pivot_magnitude <= row_scale[pivot] * (DBL_EPSILON * 64.0))
+            return MUNGIL_ERR_RANGE;
         if (pivot != column) {
             for (k = 0u; k < 8u; ++k) {
                 const double temporary = a[column][k];
                 a[column][k] = a[pivot][k];
                 a[pivot][k] = temporary;
+            }
+            {
+                const double temporary_scale = row_scale[column];
+                row_scale[column] = row_scale[pivot];
+                row_scale[pivot] = temporary_scale;
             }
         }
         {
