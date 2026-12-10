@@ -15,7 +15,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Mungil math ABI v2 plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) | Proposed numeric profiles, typed-value families, backend conformance gates and dependency-ordered mathematics roadmap |
 | [Mungil math reference](MUNGILLANG_MATH_V1.md) | Finite-safe vector/matrix/quaternion, geometry, trigonometry and bounded numerical calculus reference API |
 | [Mungil number theory source library v1](MUNGILLANG_MATH_STDLIB_V1.md) | Optional Mungil i32 GCD and integer square-root module with Typed IR, WAT and C99 conformance |
-| [Master product roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, dependency graph, prioritized work packages, acceptance criteria and execution checklist |
+| [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) | Canonical 11-layer/51-system inventory, evidence-based status, mobile tiers, integration contracts, security, validation and dependency-ordered execution |
 | [Development and quality](DEVELOPMENT_AND_QUALITY.md) | Build commands, CI, Android toolchain, security controls, testing and performance evidence |
 | [Android runtime diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) | Local bounded frame, memory, CPU, thermal, battery, network and operation telemetry with export and evidence limits |
 | [Roadmap and status](ROADMAP_AND_STATUS.md) | Current baseline, open PRs, blockers, ordered work packages and acceptance criteria |
