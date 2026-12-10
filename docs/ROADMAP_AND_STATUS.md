@@ -444,3 +444,74 @@ This section supersedes earlier PR/issue inventories and point-in-time implement
 - Renderer/browser chunk splitting dan ukuran bundle, serta batas memory/audio/asset streaming pada perangkat kelas rendah.
 
 **Disposition: RELEASE HOLD.** Bukti CI dan deployment READY tidak menghapus blocker autentikasi, dependency, edge smoke, secret validation, Android API 21, dan profiling perangkat fisik. Branch protection `main` tetap tidak disentuh.
+
+
+## Current execution snapshot — 10 December 2026
+
+This is the newest live snapshot and supersedes the 8 December inventory above. Detailed Vercel testing procedure, environment blockers, canonical ownership, official references and acceptance matrix are in [Vercel Testing and Release Gates](VERCEL_TESTING_AND_RELEASE_GATES.md).
+
+### Repository and Vercel state
+
+- `main` HEAD: `765df2d5e9b3e4007c490aa6e0a8f002deafa47b`.
+- Vercel `mungil-engine`: Node.js 24.x; latest production deployment state `READY`.
+- 97 environment-variable entries inspected without decrypting secrets. Critical `MUNGIL_API_TOKEN`, Upstash Redis, Base44, OAuth and provider credentials are empty.
+- SSO protection is enabled for protected deployment URLs. Do not weaken it for automation; use an approved protected-access method.
+
+### Open PRs (live inventory at audit time)
+
+| PR | Scope | Dependency / disposition |
+|---:|---|---|
+| #307 | Android API 21 emulator smoke | Highest priority; prove dependency/API compatibility and exact API 21 execution. |
+| #285 | Brave Search adapter | Canonical web-search adapter foundation. |
+| #287 | Brave + Pollinations adapters | Reconcile Brave overlap with #285 before merge; Pollinations should be additive. |
+| #284 | Task-specific AI provider pools | Depends on reviewed adapters, genuine credentials, shared quotas and health gates. |
+| #283 | Provider setup and Vercel docs | Must describe only actual merged/tested provider behavior. |
+
+### Active issues
+
+- #110 backend identity, tenant authorization, distributed quotas and spend protection.
+- #183 LM Studio SDK/Zod dependency security remediation.
+- #113 canonical contracts and deterministic subsystem integration.
+- #114 typed Mungil language, AST, semantic analysis, Typed IR and backends.
+- #121 MCP modern/legacy protocol and transport conformance.
+- #134 safe project/asset/import interchange.
+- #265 domain standard library and Android API 21 platform target.
+- #106 quality governance and maturity evidence.
+
+### DONE
+
+- Vercel Sandbox clone of exact main SHA with clean initial worktree.
+- Main baseline: 586 tests passed, 0 failed, 1 skipped; TypeScript check and production build passed.
+- Production readiness predicate now includes API bearer configuration and shared quota availability. Production without either reports 503 from `/api/health/ready`; liveness remains separate.
+- Regression coverage for fail-closed readiness and draining.
+- Follow-up sandbox suite: 586 passed, 0 failed, 1 skipped; lint/type-check passed; build passed.
+- Roadmap/runbook created; branch protection untouched.
+
+### PARTIAL
+
+- Source-level rate limiting, bounded concurrency, exact-origin policy, Bearer middleware and Upstash atomic store exist.
+- End-user identity and tenant ownership are not proven by Origin/CORS or the gateway token.
+- MCP modern stateless JSON path exists, but complete Streamable HTTP behavior is not accepted.
+- Compiler, IR, MBIN2, VM, WASM and C99 support remain a per-target conformance matrix, not universal parity.
+
+### IN PROGRESS
+
+- Branch `hardening/production-readiness-gates-20261210`: production readiness correction and roadmap/runbook updates awaiting exact-head CI/review.
+- Dependency-aware PR reconciliation and issue execution.
+
+### BLOCKED
+
+- Production token and Upstash credentials are absent from Vercel environments.
+- Live provider verification is blocked by absent provider credentials.
+- Preview runtime smoke requires authorized access to SSO-protected deployment URLs.
+- Bun 1.3.5 could not parse repository `bun.lock` version 2; npm disposable install was used without writing a package lock. Frozen lockfile validation remains open.
+
+### NEEDS VERIFICATION
+
+- GitHub CI on exact patch head; preview deployment and authenticated HTTP smoke.
+- Shared Redis ping and multi-instance quota tests after secrets are configured.
+- User/tenant auth, cross-tenant denial and provider spend limits.
+- Android API 21 install/launch and low-end hardware performance.
+- Bundle-size regression: current main JS entry approximately 1,159.39 kB raw / 345.89 kB gzip; warning remains.
+
+**Release status: HOLD.** No PR merge or production-readiness claim until required secrets, runtime checks and security acceptance are proven.
