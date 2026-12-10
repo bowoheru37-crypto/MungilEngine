@@ -29,7 +29,7 @@ This file replaces several overlapping dated continuation-audit documents. It is
 - PR #307 merged to main at `d7c7e452fad5588531ff975c8ca0c04409eac91e`; `minSdk 21` is active and exact API 21 debug/minified-release emulator checks passed. Physical low-end device profiling remains outstanding.
 - Provider PR #287 contained the Brave Search implementation from #285 plus Pollinations work; #283/#284/#287 required environment-template and documentation reconciliation.
 - The Zod 3.25.76 dependency path used by the LM Studio SDK remained affected by the tracked advisory. A forced Zod 4 override had broken runtime compatibility and was not reapplied.
-- Vercel production and preview health requests returned Security Checkpoint 429. The three Vercel environment keys for the server token and Upstash REST URL/token were present but their values were empty. The production deployment after PR #314 was still building at last check.
+- Vercel production and preview health requests returned Security Checkpoint 429. The three Vercel environment keys for the server token and Upstash REST URL/token were present but their values were empty. The production deployment after PR #314 reached READY; post-merge main CI checks passed. Direct health requests remained blocked by the Vercel Security Checkpoint 429.
 - Repository inventory showed 307 branch refs. Safe-pruning automation existed, but no remote branch deletion was performed by the connected session.
 
 ## Durable decisions
