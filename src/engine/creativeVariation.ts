@@ -111,7 +111,7 @@ export function buildCreativeVariationPlan(input: CreativeVariationInput): Creat
   if (input.composition !== undefined && !COMPOSITIONS.includes(input.composition)) throw new RangeError('CREATIVE_COMPOSITION_UNSUPPORTED');
   const lockedStyle = input.styleId ?? explicitStyle(prompt);
   const styleId = lockedStyle ?? pick(STYLE_IDS, base % STYLE_IDS.length, variation, 1);
-  const requestedCamera: ArtCameraPreset | undefined = /\\b(isometric)\\b/i.test(prompt) ? 'isometric' : /\\b(orthographic|front view|side view|profile view)\\b/i.test(prompt) ? 'orthographic' : /\\b(macro|close.?up|detail shot)\\b/i.test(prompt) ? 'macro-detail' : /\\b(full.?body|head.?to.?toe)\\b/i.test(prompt) ? 'full-body' : /\\b(portrait|bust|headshot)\\b/i.test(prompt) ? 'portrait' : undefined;
+  const requestedCamera: ArtCameraPreset | undefined = /\b(isometric)\b/i.test(prompt) ? 'isometric' : /\b(orthographic|front view|side view|profile view)\b/i.test(prompt) ? 'orthographic' : /\b(macro|close.?up|detail shot)\b/i.test(prompt) ? 'macro-detail' : /\b(full.?body|head.?to.?toe)\b/i.test(prompt) ? 'full-body' : /\b(portrait|bust|headshot)\b/i.test(prompt) ? 'portrait' : undefined;
   const camera = input.camera ?? requestedCamera ?? pick(CAMERAS, (base >>> 3) % CAMERAS.length, variation, 1);
   const palette = input.palette ?? pick(PALETTES, (base >>> 7) % PALETTES.length, variation, 1);
   const lineLanguage = input.lineLanguage ?? pick(LINES, (base >>> 11) % LINES.length, variation, 1);
