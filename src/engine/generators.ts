@@ -290,6 +290,12 @@ export function constructMultiPassContext(input: {
     palette: paletteLock,
     surfaceTechnique: brushTechniqueLock,
   });
+  const proceduralKernel = buildMungilProceduralKernel({
+    seed: effectiveSeed,
+    variationIndex: creativeDirection.variationIndex,
+    pointCount: 8,
+    radius: creativeDirection.detailDensity === 'micro-dense' ? 12 : creativeDirection.detailDensity === 'ornamental' ? 10 : 8,
+  });
   if (!input.context?.ArtStyle) styledContext.ArtStyle = ID_TO_ART_STYLE[creativeDirection.styleId];
 
   const diversification =
