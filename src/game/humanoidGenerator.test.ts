@@ -372,6 +372,10 @@ test('realistic humanoids use bounded deterministic PBR micro-surface maps while
   assert.equal(stylizedMaterial.normalMap, null);
   assert.equal(stylized.root.userData.surfacePipeline, 'vertex-color-standard-material');
   assert.equal(realistic.report.valid, true);
+  const realisticGlb = await exportHumanoidGlb(realistic);
+  const official = await validateBytes(realisticGlb, { uri: 'mungil-realistic-humanoid.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
+  assert.equal(official.issues.numErrors, 0, JSON.stringify(official.issues.messages));
+  assert.equal(preflightGltf(realisticGlb).ok, true);
   realistic.dispose();
   stylized.dispose();
 });
