@@ -1,7 +1,7 @@
 # Android Runtime Diagnostics
 
-**Status:** implementation on open PR #170; not yet merged or accepted for production.  
-**Platform baseline:** Android API 24+ (the existing app minimum SDK).  
+**Status:** diagnostics foundations are present in the Android source tree; API 21 compatibility and physical-device acceptance remain separate gates. The current API 21 smoke work is tracked in open PR #307.  
+**Platform baseline:** current main still declares Android API 24 as its minimum; Android 5.0/API 21+ is the product target and is not accepted until the exact API 21 debug and minified release smoke tests pass.  
 **Storage:** private app-internal file \`filesDir/runtime-diagnostics.json\`; explicit user export from Studio Services.
 
 ## Purpose
@@ -46,8 +46,9 @@ Collect evidence that can guide subsequent optimization of MungilEngine on low-m
 ## Acceptance and evidence still required
 
 - JVM unit tests for histogram boundaries, p50/p95 bucket estimates, bounded ring, JSON output, operation failure accounting and concurrent frame updates.
-- Android JVM tests, debug/release APK assembly, R8 and API 36 GLES3 instrumentation on exact PR head.
-- Manual physical-device runs on a low-end device (including Itel A70 where available): cold/warm start, frame pacing, PSS/heap, CPU, thermal progression, battery, storage and lifecycle/soak behavior.
+- Android JVM tests, debug/release APK assembly, R8 and API 36 GLES3 instrumentation on the exact PR head.
+- API 21 emulator installation and launch for both debug and minified release APKs; a debug-only pass is insufficient.
+- Manual physical-device runs on a low-end device (including representative low-end devices such as Itel A70 where available): cold/warm start, frame pacing, PSS/heap, CPU, thermal progression, battery, storage and lifecycle/soak behavior.
 - Inspect exported report to confirm no user content or credentials.
 - Compare telemetry overhead with collection enabled/disabled.
 - Add subsystem-specific spans before claiming AI, physics, audio, compiler or import timings are covered.
