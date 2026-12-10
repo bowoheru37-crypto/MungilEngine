@@ -15,6 +15,7 @@ This document defines the only supported cleanup policy. The live inventory and 
 | Build, CI, security, testing and performance | `DEVELOPMENT_AND_QUALITY.md` |
 | External research and provenance | `RESEARCH_AND_PROVENANCE.md` |
 | Backend, Vercel credentials, quotas and failover | `BACKEND_AND_VERCEL.md` |
+| AI provider setup, cost classes and rotation policy | `AI_PROVIDER_SETUP_AND_ROTATION.md` |
 | Cloud Run backup infrastructure | `CLOUD_RUN_DISASTER_RECOVERY.md` |
 | Vercel test and release methodology | `VERCEL_TESTING_AND_RELEASE_GATES.md` |
 | Cross-platform diagnostics and Android runtime telemetry | `DIAGNOSTICS_AND_OBSERVABILITY.md` |
@@ -29,6 +30,7 @@ Historical status snapshots are summarized in `ENGINEERING_HISTORY.md`; Git hist
 - `ENGINE_CONSOLIDATION_AUDIT_2026-12-09.md` was renamed and normalized as `ENGINE_CONSOLIDATION_DECISIONS.md`.
 - `MUNGILLANG_MATH_V1.md`, `MUNGILLANG_MATH_ABI_V2_PLAN.md`, `MUNGILLANG_LINEAR_ALGEBRA_V1.md`, `MUNGILLANG_NUMERICS_V1.md`, `MUNGILLANG_NUMBER_THEORY_V1.md` and `MUNGILLANG_MATH_STDLIB_V1.md` were merged into `MUNGILLANG_MATH_AND_NUMERICS.md`, preserving implementation slices and the proposed ABI as separate sections.
 - `MUNGIL_DIAGNOSTICS_OBSERVABILITY.md` and `ANDROID_RUNTIME_DIAGNOSTICS.md` were merged into `DIAGNOSTICS_AND_OBSERVABILITY.md`, keeping the portable event contract and Android implementation in distinct sections.
+- `FREE_AI_PROVIDER_SETUP.md` and `AI_PROVIDER_ROTATION_CATALOG.md` are consolidated into `AI_PROVIDER_SETUP_AND_ROTATION.md`; their duplicated `.env.example` placeholder changes were not merged.
 - `REPOSITORY_DEDUPLICATION_RUN64.json` remains as machine-readable cleanup evidence, not narrative documentation. Keep machine-readable fixtures, manifests, source, tests, workflows and runtime assets separate from narrative documentation. Similar names or file hashes alone are not deletion evidence.
 
 ## Safe branch retirement
