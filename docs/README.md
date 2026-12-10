@@ -19,6 +19,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Engineering history](ENGINEERING_HISTORY.md) | Consolidated dated milestones and verified repository decisions without duplicate audit snapshots |
 | [Engine consolidation decisions](ENGINE_CONSOLIDATION_DECISIONS.md) | Canonical repository choice, subsystem ownership, donor policy, asset identity/residency boundaries and cross-platform parity gaps |
 | [Backend and Vercel operations](BACKEND_AND_VERCEL.md) | Server architecture, credentials, shared quotas, token provisioning, deployment policy and Vercel/Cloud Run failover |
+| [AI provider setup and rotation](AI_PROVIDER_SETUP_AND_ROTATION.md) | Current adapter truth, free-tier/paid classification, reserved task pools, environment status and prerequisites before enabling rotation |
 | [Cloud Run disaster recovery](CLOUD_RUN_DISASTER_RECOVERY.md) | Backup-host provisioning, Workload Identity Federation, image build, deployment and recovery operations |
 | [Vercel testing and release gates](VERCEL_TESTING_AND_RELEASE_GATES.md) | Isolated sandbox, exact-head CI, preview/production smoke strategy and release acceptance |
 | [Research and provenance](RESEARCH_AND_PROVENANCE.md) | Engine comparisons, external references, archive/Godot reviews and historical engineering decisions |
