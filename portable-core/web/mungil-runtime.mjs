@@ -24,7 +24,7 @@ export const MUNGIL_STATUS = Object.freeze({
   CHECKSUM: 7,
 });
 
-const WORLD_CELL_METERS = 1_000;
+const WORLD_CELL_METERS = 1000;
 const WORLD_AXES = Object.freeze(['X', 'Y', 'Z']);
 
 function assertFiniteNumber(value, name) {
@@ -54,7 +54,7 @@ function assertWorldPosition(position, name = 'position') {
 // This keeps the adapter usable in older Android WebViews that lack BigInt.
 function writeSafeInt64(view, offset, value) {
   view.setUint32(offset, value >>> 0, true);
-  view.setInt32(offset + 4, Math.floor(value / 0x1_0000_0000), true);
+  view.setInt32(offset + 4, Math.floor(value / 0x100000000), true);
 }
 
 function readSafeInt64(view, offset) {
