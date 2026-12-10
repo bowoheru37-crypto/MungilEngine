@@ -78,16 +78,16 @@ function createTexture(bytes: Uint8Array, size: number, colorSpace: THREE.ColorS
 }
 
 const PROFILES: Record<ProceduralSurfaceProfile, {
-  relief: number; roughnessVariation: number; metalVariation: number;
+  relief: number; roughnessVariation: number; metalVariation: number; roughnessDefault: number;
   macro: number; meso: number; micro: number; grain: number; direction: number;
 }> = {
-  neutral: { relief: 1, roughnessVariation: 1, metalVariation: 1, macro: 0.48, meso: 0.29, micro: 0.16, grain: 0.07, direction: 0 },
-  skin: { relief: 0.34, roughnessVariation: 0.55, metalVariation: 0.15, macro: 0.56, meso: 0.30, micro: 0.11, grain: 0.03, direction: 0 },
-  cloth: { relief: 0.82, roughnessVariation: 0.72, metalVariation: 0.1, macro: 0.22, meso: 0.22, micro: 0.30, grain: 0.26, direction: 0.78 },
-  leather: { relief: 1.12, roughnessVariation: 0.85, metalVariation: 0.12, macro: 0.46, meso: 0.32, micro: 0.16, grain: 0.06, direction: 0.18 },
-  metal: { relief: 0.24, roughnessVariation: 0.42, metalVariation: 0.08, macro: 0.18, meso: 0.22, micro: 0.42, grain: 0.18, direction: 0.42 },
-  hair: { relief: 0.72, roughnessVariation: 0.62, metalVariation: 0.05, macro: 0.16, meso: 0.24, micro: 0.26, grain: 0.34, direction: 0.92 },
-  stone: { relief: 1.3, roughnessVariation: 0.9, metalVariation: 0.05, macro: 0.58, meso: 0.27, micro: 0.12, grain: 0.03, direction: 0.08 },
+  neutral: { relief: 1, roughnessVariation: 1, metalVariation: 1, roughnessDefault: 0.68, macro: 0.48, meso: 0.29, micro: 0.16, grain: 0.07, direction: 0 },
+  skin: { relief: 0.34, roughnessVariation: 0.55, metalVariation: 0.15, roughnessDefault: 0.48, macro: 0.56, meso: 0.30, micro: 0.11, grain: 0.03, direction: 0 },
+  cloth: { relief: 0.82, roughnessVariation: 0.72, metalVariation: 0.1, roughnessDefault: 0.88, macro: 0.22, meso: 0.22, micro: 0.30, grain: 0.26, direction: 0.78 },
+  leather: { relief: 1.12, roughnessVariation: 0.85, metalVariation: 0.12, roughnessDefault: 0.72, macro: 0.46, meso: 0.32, micro: 0.16, grain: 0.06, direction: 0.18 },
+  metal: { relief: 0.24, roughnessVariation: 0.42, metalVariation: 0.08, roughnessDefault: 0.28, macro: 0.18, meso: 0.22, micro: 0.42, grain: 0.18, direction: 0.42 },
+  hair: { relief: 0.72, roughnessVariation: 0.62, metalVariation: 0.05, roughnessDefault: 0.58, macro: 0.16, meso: 0.24, micro: 0.26, grain: 0.34, direction: 0.92 },
+  stone: { relief: 1.3, roughnessVariation: 0.9, metalVariation: 0.05, roughnessDefault: 0.92, macro: 0.58, meso: 0.27, micro: 0.12, grain: 0.03, direction: 0.08 },
 };
 
 /** Creates seamless multi-frequency maps. Noise fields are evaluated once per pixel and reused across channels. */
@@ -102,7 +102,7 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
   const profileConfig = PROFILES[profile];
   const seed = (options.seed ?? 20261210) >>> 0;
   const size = Math.floor(clamp(finiteOption('size', options.size, 128), 32, 256));
-  const roughnessBase = clamp(finiteOption('roughness', options.roughness, 0.68), 0.08, 1);
+  const roughnessBase = clamp(finiteOption('roughness', options.roughness, profileConfig.roughnessDefault), 0.08, 1);
   const metalnessBase = clamp(finiteOption('metalness', options.metalness, profile === 'metal' ? 0.82 : 0.08), 0, 1);
   const reliefStrength = clamp(finiteOption('reliefStrength', options.reliefStrength, 0.16), 0.01, 0.45) * profileConfig.relief;
   const pixelCount = size * size;
@@ -131,7 +131,7 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
       broadField[i] = periodicNoise(u, v, 5, seed ^ 0x1b873593);
       fineField[i] = periodicNoise(u, v, 48, seed ^ 0x85ebca6b);
       metalField[i] = periodicNoise(u, v, 7, seed ^ 0x9e3779b9);
-      directionField[i] = periodicNoise(u * 1.7, v * 0.18, 40, seed ^ 0x27d4eb2f);
+      directionField[i] = periodicNoise(u, v, 40, seed ^ 0x27d4eb2f);
     }
   }
 
