@@ -1,7 +1,7 @@
 # MungilLang Optional Number Theory Library v1
 
 **Module:** \`std.math.number_theory\`  
-**Status:** implemented as an optional, pure Mungil source module with Typed IR, MBIN2, WAT and C99 lowering coverage. It is not a new intrinsic ABI and is not loaded into minimal programs unless the caller supplies/imports this source module.
+**Status:** implemented as an optional, pure Mungil source module with Typed IR reference evaluation, WAT and C99 lowering coverage. The current MBIN2 v2 assembler does not lower general signed division/remainder and comparison operations used by these algorithms, so this module is not yet MBIN2-executable. It adds no new intrinsic ABI and is not loaded into minimal programs unless the caller supplies/imports this source module.
 
 ## Functions
 
@@ -27,7 +27,7 @@ The source module's regression test checks:
 - negative-input sentinel;
 - exact-square and nonsquare square roots, including the maximum positive i32;
 - Typed IR reference evaluator and optimized execution;
-- MBIN2 v2 compilation, decoding and execution parity;
+- WAT and C99 target lowering from the same optimized IR;
 - successful WAT and C99 lowering for the same program.
 
 These are i32-profile functions. They do not replace the optional C99 uint64 number-theory library and do not claim 64-bit Mungil values or production cryptography.
