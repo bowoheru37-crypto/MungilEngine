@@ -401,7 +401,7 @@ This section supersedes earlier PR/issue inventories and point-in-time implement
 
 **DONE — bukti pengujian sandbox Node 24.23.0**
 - `npm install --prefer-offline --no-package-lock --no-audit --no-fund`: berhasil.
-- `npm test`: 569 tes; 565 lulus, 0 gagal, 4 dilewati (opsional/live integration).
+- Setelah `bun install --frozen-lockfile --ignore-scripts`, `npm test`: 569 tes; 568 lulus, 0 gagal, 1 dilewati (opsional/live integration). Pengujian awal setelah npm install juga lulus 565/569 dengan 4 skip; run setelah lockfile Bun dipasang menjadi hasil verifikasi akhir.
 - `npm run lint`: berhasil (`tsc --noEmit`).
 - `npm run build`: berhasil; 1.868 modul ditransformasi. Peringatan chunk JavaScript >500 KB serta eksternalisasi modul `process` dari LM Studio SDK dan `fs` dari WABT tetap perlu ditangani.
 - `bash scripts/run-security-scan.sh`: 0 error, 0 warning.
