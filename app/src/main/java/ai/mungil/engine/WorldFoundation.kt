@@ -44,6 +44,15 @@ data class WorldPosition(
             thresholdMeters * thresholdMeters
     }
 
+    /** Canonical translation adapter matching TypeScript and the C99/WASM ABI. */
+    fun translate(dx: Double, dy: Double, dz: Double): WorldPosition? {
+        if (!isValid() || !dx.isFinite() || !dy.isFinite() || !dz.isFinite()) return null
+        return normalize(
+            cellX, cellY, cellZ,
+            offsetX + dx, offsetY + dy, offsetZ + dz
+        )
+    }
+
     /**
      * Canonical double-precision relative coordinates. Mirrors relativeWorldPosition:
      * unsafe cell deltas are rejected before arithmetic, even when Long can represent them.
