@@ -6,7 +6,7 @@
 **Vercel project:** `mungil-engine`  
 **Vercel team:** `Saung` (Hobby)  
 **Vercel project ID:** `prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`  
-**Current audited main SHA:** `765df2d5e9b3e4007c490aa6e0a8f002deafa47b`  
+**Current audited main SHA:** `d7c7e452fad5588531ff975c8ca0c04409eac91e`  
 **Runtime configured in Vercel:** Node.js 24.x
 
 This document is the operational companion to [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) and [Roadmap and Status](ROADMAP_AND_STATUS.md). It records test boundaries and release gates; it does not override source code, CI results, or live Vercel configuration.
@@ -146,14 +146,14 @@ Vercel project production state `READY` means the deployment build completed; it
 - Preview deployment from the patch branch and application smoke with authorized Vercel access.
 - Readiness transition to 200 after real auth and Upstash secrets are configured.
 - Multi-instance quota, tenant isolation, provider spend ceilings, and live provider integration.
-- Android API 21 emulator/device install and launch; API 36 remains the existing baseline. The first API 21 run exposed unguarded API 23 connectivity calls in `MainViewModel.checkOnline`; PR #307 now adds an API 21–22 `activeNetworkInfo` fallback and is awaiting a fresh emulator run.
+- Android API 21 emulator install/launch smoke for debug and minified release APKs now passes on main after PR #307; API 36 GLES3 instrumentation also passes. Physical low-end device, ARMv7/ARM64, long-run, thermal and battery profiling remain.
 - Physical low-end Android profiling, browser bundle split, 3D/GLES fallbacks, audio/physics soak, and memory pressure.
 
 ## 6. Dependency-ordered active work
 
 | Order | Work | Current tracking |
 |---:|---|---|
-| 1 | API 21 smoke and compatibility | PR #307; issue #265 |
+| 1 | API 21 smoke and compatibility | PR #307 merged as `d7c7e45`; issue #265 now tracks physical-device follow-up |
 | 2 | Brave Search canonical adapter | PR #285 |
 | 3 | Pollinations image adapter; reconcile overlapping Brave work | PR #287 depends on #285 |
 | 4 | Task-specific provider pools and rotation gates | PR #284; depends on canonical adapters, secrets and shared quotas |
@@ -167,7 +167,7 @@ Vercel project production state `READY` means the deployment build completed; it
 | 12 | Domain standard library, math/geometry/physics/media/engineering modules and API 21 | Issue #265 |
 | 13 | Quality governance and release maturity | Issue #106 |
 
-Current open PR inventory after PR #307 merge: #314, #287, #285, #284, #283. Branch comparison against main SHA `d7c7e45`: #314 is 39 commits ahead / 1 behind and mergeable; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #287's head contains #285's head as an ancestor and changes all nine files touched by #285 plus Pollinations-related files; #285 is a subset, not separate work. PR #283 and #284 both edit `.env.example`, so their environment changes must be reconciled into one canonical file. Re-query GitHub before each execution batch; this table is a dated snapshot.
+Current open PR inventory after PR #307 merge: #314, #287, #285, #284, #283. Branch comparison against main SHA `d7c7e45`: #314 is 43 commits ahead / 1 behind and mergeable; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #287's head contains #285's head as an ancestor and changes all nine files touched by #285 plus Pollinations-related files; #285 is a subset, not separate work. PR #283 and #284 both edit `.env.example`, so their environment changes must be reconciled into one canonical file. Re-query GitHub before each execution batch; this table is a dated snapshot.
 
 ## 7. Release decision
 
