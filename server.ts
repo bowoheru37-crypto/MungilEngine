@@ -454,7 +454,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
   const evaluateReadiness = async (): Promise<{ ready: boolean; checks: RuntimeReadinessChecks }> => {
     const now = Date.now();
-    const isProdRuntime = process.env.NODE_ENV === 'production';
+    const isProdRuntime = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1' || Boolean(process.env.K_SERVICE?.trim());
 
     let frontendBundle: RuntimeReadinessChecks['frontendBundle'];
     if (options.serveFrontend === false) {
