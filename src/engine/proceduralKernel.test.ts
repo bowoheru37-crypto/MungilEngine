@@ -35,6 +35,8 @@ test('Mungil procedural kernel variation changes the control ring without breaki
 
 test('Mungil procedural kernel rejects invalid resource limits before compiling', () => {
   assert.throws(() => buildMungilProceduralKernel({ seed: 1, variationIndex: -1 }), /KERNEL_VARIATION_INDEX_OUT_OF_RANGE/);
+  assert.doesNotThrow(() => buildMungilProceduralKernel({ seed: 1, variationIndex: 0xffffffff }));
+  assert.throws(() => buildMungilProceduralKernel({ seed: 1, variationIndex: 0x1_0000_0000 }), /KERNEL_VARIATION_INDEX_OUT_OF_RANGE/);
   assert.throws(() => buildMungilProceduralKernel({ seed: 1, variationIndex: 0, pointCount: 17 }), /KERNEL_POINT_COUNT_OUT_OF_RANGE/);
   assert.throws(() => buildMungilProceduralKernel({ seed: 1, variationIndex: 0, radius: 0 }), /KERNEL_RADIUS_OUT_OF_RANGE/);
 });
