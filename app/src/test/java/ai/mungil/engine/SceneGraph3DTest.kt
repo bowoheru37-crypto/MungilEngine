@@ -123,9 +123,10 @@ class SceneGraph3DTest {
         assertTrue(graph.addNode("child", "Child", "world-root", Transform3D(
             position = Vec3f(1.25f, 2.0f, -3.0f)
         )))
-        assertFalse(graph.updateWorldTransforms())
+        assertTrue(graph.updateWorldTransforms())
         assertTrue(graph.setRootWorldPosition("world-root", absolute))
         assertEquals(absolute, graph.rootWorldPosition("world-root"))
+        assertFalse(graph.updateWorldTransforms())
         assertTrue(rebaser.update(absolute))
         assertTrue(graph.updateWorldTransforms(rebaser))
 
