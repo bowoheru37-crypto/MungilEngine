@@ -37,30 +37,41 @@ data class WorldPosition(
         origin: WorldPosition,
         thresholdMeters: Double = WorldScale.DEFAULT_REBASE_DISTANCE_METERS
     ): Boolean {
-        if (!thresholdMeters.isFinite() || thresholdMeters <= 0.0) return true
+        if (!thresholdMeters.isFinite() || thresholdMeters < 1.0 ||
+            thresholdMeters >= WorldScale.CELL_SIZE_METERS * 100.0) return true
         val relative = relativeTo(origin, thresholdMeters * 2.0) ?: return true
-        val x = relative.x.toDouble()
-        val y = relative.y.toDouble()
-        val z = relative.z.toDouble()
-        return x * x + y * y + z * z > thresholdMeters * thresholdMeters
+        return relative.x * relative.x + relative.y * relative.y + relative.z * relative.z >
+            thresholdMeters * thresholdMeters
     }
 
-    /** Convert to render-relative floats; reject invalid or distant values. */
-    fun relativeTo(origin: WorldPosition, maxDistanceMeters: Double = 1_000_000.0): FloatPosition? {
+    /**
+     * Canonical double-precision relative coordinates. Mirrors relativeWorldPosition:
+     * unsafe cell deltas are rejected before arithmetic, even when Long can represent them.
+     */
+    fun relativeTo(origin: WorldPosition, maxDistanceMeters: Double = 1_000_000.0): RelativeWorldPosition? {
         if (!isValid() || !origin.isValid() || !maxDistanceMeters.isFinite() || maxDistanceMeters <= 0.0) return null
         val maxCellDelta = ceil(maxDistanceMeters / WorldScale.CELL_SIZE_METERS).toLong() + 1L
         val dxCells = cellX - origin.cellX
         val dyCells = cellY - origin.cellY
         val dzCells = cellZ - origin.cellZ
-        if (abs(dxCells) > maxCellDelta || abs(dyCells) > maxCellDelta || abs(dzCells) > maxCellDelta) return null
+        if (abs(dxCells) > WorldScale.MAX_SAFE_CELL || abs(dyCells) > WorldScale.MAX_SAFE_CELL ||
+            abs(dzCells) > WorldScale.MAX_SAFE_CELL ||
+            abs(dxCells) > maxCellDelta || abs(dyCells) > maxCellDelta || abs(dzCells) > maxCellDelta) return null
         val x = dxCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetX - origin.offsetX
         val y = dyCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetY - origin.offsetY
         val z = dzCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetZ - origin.offsetZ
         if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
-        if (abs(x) > maxDistanceMeters || abs(y) > maxDistanceMeters || abs(z) > maxDistanceMeters ||
-            abs(x) > Float.MAX_VALUE.toDouble() || abs(y) > Float.MAX_VALUE.toDouble() ||
-            abs(z) > Float.MAX_VALUE.toDouble()) return null
-        return FloatPosition(x.toFloat(), y.toFloat(), z.toFloat())
+        if (abs(x) > maxDistanceMeters || abs(y) > maxDistanceMeters || abs(z) > maxDistanceMeters) return null
+        return RelativeWorldPosition(x, y, z)
+    }
+
+    /** Narrow the canonical double result only at the renderer boundary. */
+    fun relativeFloatTo(origin: WorldPosition, maxDistanceMeters: Double = 1_000_000.0): FloatPosition? {
+        val relative = relativeTo(origin, maxDistanceMeters) ?: return null
+        if (abs(relative.x) > Float.MAX_VALUE.toDouble() ||
+            abs(relative.y) > Float.MAX_VALUE.toDouble() ||
+            abs(relative.z) > Float.MAX_VALUE.toDouble()) return null
+        return FloatPosition(relative.x.toFloat(), relative.y.toFloat(), relative.z.toFloat())
     }
 
     companion object {
@@ -106,6 +117,8 @@ data class WorldPosition(
         }
     }
 }
+
+data class RelativeWorldPosition(val x: Double, val y: Double, val z: Double)
 
 data class FloatPosition(val x: Float, val y: Float, val z: Float) {
     fun isFinite(): Boolean = x.isFinite() && y.isFinite() && z.isFinite()
