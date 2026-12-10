@@ -248,3 +248,16 @@ test('finite-safe trigonometric and hyperbolic primitives define units and domai
   assert.equal(acosh(0.99), null);
   assert.equal(atanh(1), null);
 });
+
+test('matrix validation accepts generic array-like storage and rejects malformed entries', async () => {
+  const { identityMat4, multiplyMat4, transformPointMat4, vec3 } = await import('./mungilStdMath.ts');
+  const identity = identityMat4();
+  const arrayLike = { length: 16, ...Object.fromEntries(Array.from(identity, (value, index) => [index, value])) };
+  assert.ok(multiplyMat4(arrayLike, identity));
+  assert.deepEqual(transformPointMat4(arrayLike, vec3(2, 3, 4)!), { x: 2, y: 3, z: 4 });
+
+  const malformed = { ...arrayLike, 7: Number.NaN };
+  assert.equal(multiplyMat4(malformed, identity), null);
+  assert.equal(transformPointMat4(malformed, vec3(2, 3, 4)!), null);
+  assert.equal(multiplyMat4({ length: 15 }, identity), null);
+});
