@@ -14,10 +14,19 @@ function record(value: unknown): RecordValue | null {
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) return null;
     const descriptors = Object.getOwnPropertyDescriptors(value);
-    for (const key of Reflect.ownKeys(value)) {
-      if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(descriptors[key], 'value')) return null;
+    const snapshot = Object.create(null) as RecordValue;
+    for (const key of Reflect.ownKeys(descriptors)) {
+      if (typeof key !== 'string') return null;
+      const descriptor = descriptors[key];
+      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) return null;
+      Object.defineProperty(snapshot, key, {
+        value: descriptor.value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
-    return value as RecordValue;
+    return snapshot;
   } catch { return null; }
 }
 
@@ -33,10 +42,9 @@ function list(value: unknown, maximum: number): unknown[] | null {
   try {
     if (Object.getPrototypeOf(value) !== Array.prototype) return null;
     const descriptors = Object.getOwnPropertyDescriptors(value);
-    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, 'length');
-    const length = lengthDescriptor?.value;
+    const length = descriptors.length?.value;
     if (!Number.isInteger(length) || length < 0 || length > maximum) return null;
-    const keys = Reflect.ownKeys(value);
+    const keys = Reflect.ownKeys(descriptors);
     if (keys.length !== length + 1) return null;
     const copy: unknown[] = new Array(length);
     for (let i = 0; i < length; i += 1) {

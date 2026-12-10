@@ -585,4 +585,15 @@ test('canonical v1.1 rejects getters and sparse arrays without executing attacke
   hostileNested.input.actions = [hostileAction];
   assert.equal(validateCanonicalV11Envelope(hostileNested).ok, false);
   assert.equal(getterExecuted, false);
+
+  let rootOwnKeysCalls = 0;
+  const changingProxy = new Proxy(fixture, {
+    ownKeys(target) {
+      rootOwnKeysCalls += 1;
+      if (rootOwnKeysCalls > 1) throw new Error('repeated source enumeration');
+      return Reflect.ownKeys(target);
+    },
+  });
+  assert.deepEqual(validateCanonicalV11Envelope(changingProxy), { ok: true, errors: [] });
+  assert.equal(rootOwnKeysCalls, 1);
 });
