@@ -14,6 +14,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Historical technology adoption roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Lessons from Oberon, Forth, Smalltalk, Plan 9, BeOS, AmigaOS and Lisp Machines, mapped to dependency-ordered MungilEngine phases |
 | [Mungil math ABI v2 plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) | Proposed numeric profiles, typed-value families, backend conformance gates and dependency-ordered mathematics roadmap |
 | [Mungil math reference](MUNGILLANG_MATH_V1.md) | Finite-safe vector/matrix/quaternion, geometry, trigonometry and bounded numerical calculus reference API |
+| [Mungil number theory source library v1](MUNGILLANG_MATH_STDLIB_V1.md) | Optional Mungil i32 GCD and integer square-root module with Typed IR, WAT and C99 conformance |
 | [Master product roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, dependency graph, prioritized work packages, acceptance criteria and execution checklist |
 | [Development and quality](DEVELOPMENT_AND_QUALITY.md) | Build commands, CI, Android toolchain, security controls, testing and performance evidence |
 | [Android runtime diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) | Local bounded frame, memory, CPU, thermal, battery, network and operation telemetry with export and evidence limits |
