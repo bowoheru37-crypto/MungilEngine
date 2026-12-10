@@ -168,7 +168,9 @@ jobs:
           category: "/language:${{ matrix.language }}"
 
       - name: Summarize CodeQL SARIF finding metadata
-        if: always()
+        # Do not turn a superseded/cancelled run with no SARIF output into a misleading failure.
+        # Still run after ordinary CodeQL failures so any partial SARIF can aid diagnosis.
+        if: ${{ !cancelled() }}
         run: python3 scripts/summarize-codeql-sarif.py
 
   dependency-review:
