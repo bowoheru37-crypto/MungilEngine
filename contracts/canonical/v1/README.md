@@ -76,3 +76,8 @@ The TypeScript relational validator also enforces invariants that span individua
 - project, scene, save, animation, asset and build references must resolve without duplicate identities or graph cycles.
 
 Run the normative JSON Schema validator first, then validateCanonicalV1References for these relational/semantic invariants. The latter is intentionally dependency-free and rejects accessor-bearing or non-plain objects before reading data. This validation still does not establish full Kotlin/C99/WASM conformance; each adapter must consume the shared fixtures and reproduce the same error outcomes.
+
+
+## Additive v1.1
+
+The separate additive revision is documented in [canonical contracts v1.1](../v1.1/README.md). v1.0.0 remains immutable. Use `validateCanonicalV11Envelope` for v1.1 payloads; do not pass v1.1 objects to the v1.0 validator or rewrite legacy fixtures.

@@ -18,6 +18,7 @@ import {
   verifyCrossSubsystemConformance,
 } from '../engine/canonicalContracts';
 import { validateCanonicalV1References } from '../engine/canonicalContractV1';
+import { validateCanonicalV11Envelope } from '../engine/canonicalContractV11';
 import { MAX_OBJ_TEXT_CHARS, parseObjMesh } from '../engine/gltfPreflight';
 import {
   McpSessionStore,
@@ -516,4 +517,72 @@ test('canonical v1 relational validation rejects sparse and accessor-bearing arr
   const sparse = structuredClone(fixture);
   sparse.scene.entities = new Array(1);
   assert.equal(validateCanonicalV1References(sparse).ok, false);
+});
+
+
+test('canonical v1.1 validates additive input, snapshot, events, quests, inventory and story domains', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1.1/fixtures/valid-v1.1.json', import.meta.url), 'utf8')) as Record<string, any>;
+  assert.deepEqual(validateCanonicalV11Envelope(fixture), { ok: true, errors: [] });
+});
+
+test('canonical v1.1 rejects invalid vectors, duplicate identities and cross-domain drift', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1.1/fixtures/valid-v1.1.json', import.meta.url), 'utf8')) as Record<string, any>;
+  const invalid = JSON.parse(await readFile(new URL('../../contracts/canonical/v1.1/fixtures/invalid-v1.1.json', import.meta.url), 'utf8')) as { envelope: Record<string, any> };
+  assert.ok(validateCanonicalV11Envelope(invalid.envelope).errors.includes('INPUT_ACTION_VALUE_INVALID'));
+
+  const extra = structuredClone(fixture);
+  extra.unexpected = true;
+  assert.ok(validateCanonicalV11Envelope(extra).errors.includes('ENVELOPE_UNEXPECTED_KEY'));
+
+  const duplicateAction = structuredClone(fixture);
+  duplicateAction.input.actions.push(structuredClone(duplicateAction.input.actions[0]));
+  assert.ok(validateCanonicalV11Envelope(duplicateAction).errors.includes('DUPLICATE_INPUT_ACTION_ID'));
+
+  const futureAudio = structuredClone(fixture);
+  futureAudio.audioEvents[0].tick = futureAudio.simulationSnapshot.tick + 1;
+  assert.ok(validateCanonicalV11Envelope(futureAudio).errors.includes('AUDIO_EVENT_FUTURE_TICK'));
+
+  const missingAsset = structuredClone(fixture);
+  missingAsset.vfxEvents[0].assetId = 'asset_missing';
+  assert.ok(validateCanonicalV11Envelope(missingAsset).errors.includes('VFX_EVENT_ASSET_REFERENCE_MISSING'));
+
+  const duplicateSlot = structuredClone(fixture);
+  duplicateSlot.inventory.items.push({ ...duplicateSlot.inventory.items[0], itemId: 'item_second' });
+  assert.ok(validateCanonicalV11Envelope(duplicateSlot).errors.includes('DUPLICATE_INVENTORY_SLOT'));
+
+  const capacity = structuredClone(fixture);
+  capacity.inventory.capacity = capacity.gameplay.inventorySlots + 1;
+  assert.ok(validateCanonicalV11Envelope(capacity).errors.includes('INVENTORY_EXCEEDS_GAMEPLAY_CAPACITY'));
+
+  const badQuaternion = structuredClone(fixture);
+  badQuaternion.simulationSnapshot.entities[0].transform.rotation.w = 0;
+  assert.ok(validateCanonicalV11Envelope(badQuaternion).errors.includes('SIMULATION_SNAPSHOT_ENTITY_ROTATION_NOT_NORMALIZED'));
+
+  const unordered = structuredClone(fixture);
+  unordered.audioEvents.push({ ...unordered.audioEvents[0], eventId: 'audio_evt_2', tick: 1 });
+  assert.ok(validateCanonicalV11Envelope(unordered).errors.includes('AUDIO_EVENT_TICK_ORDER_INVALID'));
+});
+
+test('canonical v1.1 rejects getters and sparse arrays without executing attacker code', async () => {
+  const fixture = JSON.parse(await readFile(new URL('../../contracts/canonical/v1.1/fixtures/valid-v1.1.json', import.meta.url), 'utf8')) as Record<string, any>;
+  let getterExecuted = false;
+  const hostile = Object.defineProperty({}, 'schemaVersion', {
+    enumerable: true,
+    get() { getterExecuted = true; return '1.1.0'; },
+  });
+  assert.equal(validateCanonicalV11Envelope(hostile).ok, false);
+  assert.equal(getterExecuted, false);
+
+  const sparse = structuredClone(fixture);
+  sparse.input.actions = new Array(1);
+  assert.ok(validateCanonicalV11Envelope(sparse).errors.includes('INPUT_ACTIONS_INVALID_OR_OVER_CAP'));
+
+  const hostileAction = Object.defineProperty({}, 'actionId', {
+    enumerable: true,
+    get() { getterExecuted = true; return 'move_x'; },
+  });
+  const hostileNested = structuredClone(fixture);
+  hostileNested.input.actions = [hostileAction];
+  assert.equal(validateCanonicalV11Envelope(hostileNested).ok, false);
+  assert.equal(getterExecuted, false);
 });
