@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  addVec2, addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3, dotVec2,
+  addVec2, addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3, dotVec2, integrateRk4,
   dotVec3, identityMat4, integrateSimpson, inverseMat4, lerp, lengthVec2, lengthVec3,
   multiplyMat4, normalizeVec2, normalizeVec3, radToDeg, rotationZMat4, scaleVec2, scalingMat4,
   smoothstep, subVec2, subVec3, transformPointMat4, translationMat4, vec2, vec3, wrapRadians,
-  MAX_NUMERICAL_INTEGRATION_STEPS,
+  MAX_NUMERICAL_INTEGRATION_STEPS, MAX_ODE_DIMENSION, MAX_ODE_STEPS,
 } from './mungilStdMath.ts';
 
 test('2D vector primitives are finite-safe and normalize correctly', () => {
@@ -247,4 +247,45 @@ test('finite-safe trigonometric and hyperbolic primitives define units and domai
   assert.equal(asinh(Infinity), null);
   assert.equal(acosh(0.99), null);
   assert.equal(atanh(1), null);
+});
+
+
+test('bounded RK4 ODE integration solves scalar and coupled systems with fixed work', () => {
+  const exponential = integrateRk4((_time, state) => [state[0]!], 0, 1, [1], 100);
+  assert.ok(exponential);
+  assert.ok(Math.abs(exponential.state[0]! - Math.E) < 5e-10);
+  assert.equal(exponential.steps, 100);
+  assert.equal(exponential.evaluations, 400);
+  assert.equal(Object.isFrozen(exponential), true);
+  assert.equal(Object.isFrozen(exponential.state), true);
+
+  const oscillator = integrateRk4(
+    (_time, state) => [state[1]!, -state[0]!],
+    0, 2 * Math.PI, [1, 0], 256
+  );
+  assert.ok(oscillator);
+  assert.ok(Math.abs(oscillator.state[0]! - 1) < 1e-6);
+  assert.ok(Math.abs(oscillator.state[1]!) < 1e-6);
+
+  const reverse = integrateRk4(() => [1], 1, 0, [2], 16);
+  assert.ok(reverse);
+  assert.ok(Math.abs(reverse.state[0]! - 1) < 1e-14);
+  assert.equal(reverse.finalTime, 0);
+});
+
+test('RK4 rejects malformed, non-finite, unrepresentable and over-budget systems', () => {
+  assert.equal(integrateRk4(() => [1], 0, 1, [0], 0), null);
+  assert.equal(integrateRk4(() => [1], 0, 1, [0], MAX_ODE_STEPS + 1), null);
+  assert.equal(integrateRk4(() => [1], 0, 1, new Array(MAX_ODE_DIMENSION + 1).fill(0)), null);
+  assert.equal(integrateRk4(() => [1], 0, 1, [Number.NaN]), null);
+  assert.equal(integrateRk4(() => [Number.POSITIVE_INFINITY], 0, 1, [0]), null);
+  assert.equal(integrateRk4(() => [1, 2], 0, 1, [0]), null);
+  assert.equal(integrateRk4(() => { throw new Error('expected'); }, 0, 1, [0]), null);
+  assert.equal(integrateRk4(() => [1], Number.NaN, 1, [0]), null);
+  assert.equal(integrateRk4(() => [1], 1, 1 + Number.EPSILON, [0], 2), null);
+
+  const zero = integrateRk4(() => { throw new Error('must not run'); }, 3, 3, [4, 5]);
+  assert.deepEqual(zero, {
+    finalTime: 3, state: [4, 5], steps: 0, evaluations: 0
+  });
 });
