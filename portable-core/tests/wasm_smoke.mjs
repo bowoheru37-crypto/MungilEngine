@@ -34,6 +34,11 @@ try {
   const safeCellRelative = runtime.relativeWorldPosition(safeCellPoint, safeCellOrigin);
   assert.equal(safeCellRelative.status, MUNGIL_STATUS.OK);
   assert.deepEqual(safeCellRelative.position, { x: 1000, y: -1000, z: 0 });
+  const hugeBoundRelative = runtime.relativeWorldPosition(
+    safeCellPoint, safeCellOrigin, Number.MAX_VALUE
+  );
+  assert.equal(hugeBoundRelative.status, MUNGIL_STATUS.OK);
+  assert.deepEqual(hugeBoundRelative.position, { x: 1000, y: -1000, z: 0 });
   assert.throws(() => runtime.relativeWorldPosition(
     { ...canonical.position, offsetX: 1000 }, canonical.position
   ), RangeError);
