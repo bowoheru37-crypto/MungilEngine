@@ -54,6 +54,11 @@ ctest --test-dir build/portable --output-on-failure
 4. N. Trefethen and D. Bau, Numerical Linear Algebra, SIAM, https://doi.org/10.1137/1.9781611977165 — numerical stability and error analysis.
 5. E. Hairer, S. P. Nørsett and G. Wanner, Solving Ordinary Differential Equations I: Nonstiff Problems, Springer, https://doi.org/10.1007/978-3-540-78862-1 — numerical integration and ODE method analysis.
 
+
+6. J. R. Shewchuk, *Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates*, Discrete & Computational Geometry 18 (1997), https://doi.org/10.1007/PL00009321 — adaptive exact predicates for robust computational geometry.
+7. R. Piessens, E. de Doncker-Kapenga, C. W. Überhuber and D. K. Kahaner, *QUADPACK: A Subroutine Package for Automatic Integration*, Springer (1983), https://doi.org/10.1007/978-3-642-61786-7 — adaptive quadrature strategy and error estimation.
+8. N. J. Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd ed., SIAM (2002), https://nhigham.com/accuracy-and-stability-of-numerical-algorithms/ — conditioning, backward error and stability analysis.
+
 ## Explicit non-claims / next gates
 
 - This is not symbolic differentiation, exact integration, interval arithmetic or a certified proof system.
