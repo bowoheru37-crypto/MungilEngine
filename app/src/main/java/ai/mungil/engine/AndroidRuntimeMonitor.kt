@@ -185,16 +185,7 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
             }
 
             val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val network = connectivity?.activeNetwork
-            val capabilities = if (network != null) connectivity.getNetworkCapabilities(network) else null
-            val transport = when {
-                capabilities == null -> "OFFLINE"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "BLUETOOTH"
-                else -> "OTHER"
-            }
+            val transport = networkTransport(connectivity)
 
             val availableStorageMb = StatFs(appContext.filesDir.absolutePath).availableBytes / MB
             val glVersionRaw = activityManager?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
@@ -230,6 +221,42 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
             )
         } catch (_: Exception) {
             RuntimeDiagnostics.recordEvent(RuntimeEventCode.SAMPLE_FAILURE, elapsedMs = SystemClock.elapsedRealtime())
+        }
+    }
+
+
+
+    /**
+     * ConnectivityManager.getActiveNetwork/getNetworkCapabilities require API 23.
+     * API 21–22 use the legacy NetworkInfo query, isolated behind a version gate.
+     * The deprecated platform API is retained only for the supported API 21–22 path.
+     */
+    private fun networkTransport(connectivity: ConnectivityManager?): String {
+        if (connectivity == null) return "OFFLINE"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val network = connectivity.activeNetwork ?: return "OFFLINE"
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return "OFFLINE"
+            return when {
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "BLUETOOTH"
+                else -> "OTHER"
+            }
+        }
+        return legacyNetworkTransport(connectivity)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyNetworkTransport(connectivity: ConnectivityManager): String {
+        val networkInfo = connectivity.activeNetworkInfo ?: return "OFFLINE"
+        if (!networkInfo.isConnected) return "OFFLINE"
+        return when (networkInfo.type) {
+            ConnectivityManager.TYPE_WIFI -> "WIFI"
+            ConnectivityManager.TYPE_MOBILE -> "CELLULAR"
+            ConnectivityManager.TYPE_ETHERNET -> "ETHERNET"
+            ConnectivityManager.TYPE_BLUETOOTH -> "BLUETOOTH"
+            else -> "OTHER"
         }
     }
 
