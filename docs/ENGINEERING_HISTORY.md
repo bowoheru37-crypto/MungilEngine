@@ -58,3 +58,5 @@ This file replaces several overlapping dated continuation-audit documents. It is
 - The Universal Animation Library (UAL) source archive was not present in the audited repository inputs. Generic Godot asset ZIPs are not evidence of UAL provenance or compatibility; do not claim UAL integration without the actual archive, manifest and license evidence.
 - A flat-plane GLB fixture is not evidence of production character, skeletal-animation, material or environment import quality. Acceptance needs representative meshes, rigs, materials, animation clips and measured resource budgets.
 - The 11-layer / 51-system architecture is a target roadmap, not a claim that all systems or 300+ modules are already implemented.
+
+- PR #319 merged to main as `2eea949b55f16b85df0638d71267792f0ba7941c`; it aligned the Cloud Run image with Node 24 and switched the container to the validated `node server.ts` entrypoint. Exact-head GitHub checks passed, including Cloud Run image build/smoke; isolated Node 24.23.0 production-dependency validation passed after removing the transitive `tsx` binary.
