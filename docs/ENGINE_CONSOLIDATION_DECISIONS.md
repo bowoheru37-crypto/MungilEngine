@@ -1,7 +1,7 @@
 # Engine consolidation decisions and integration boundaries
 
 **Decision record:** 9 December 2026; refreshed 10 December 2026 (Asia/Jakarta)  
-**Baseline:** `main` at `dfc5ca8781d698c42c3682fbef2ed2e64e5b6728`  
+**Baseline:** `main` at `2eea949b55f16b85df0638d71267792f0ba7941c`  
 **Scope:** `MungilEngine`, `Mungil-Engine-v`, and `Mungil-engine-prompt-`  
 **Status:** durable architecture and repository-ownership decisions; live execution status is maintained in `ROADMAP_AND_STATUS.md`.
 
