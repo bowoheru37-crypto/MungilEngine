@@ -6,7 +6,7 @@ export type ArtPaletteDirection = 'warm-analogous' | 'cool-analogous' | 'complem
 export type ArtLineLanguage = 'clean-contour' | 'variable-ink' | 'painterly-lost-edge' | 'technical-precision' | 'expressive-gesture' | 'silhouette-first' | 'soft-edge';
 export type ArtSurfaceTechnique = 'cel-ramp' | 'layered-wash' | 'dry-brush' | 'crosshatch' | 'soft-airbrush' | 'faceted-shading' | 'micro-detail' | 'flat-cutout';
 export type ArtComposition = 'rule-of-thirds' | 'central-iconic' | 'diagonal-action' | 's-curve' | 'frame-within-frame' | 'negative-space' | 'golden-ratio';
-export type ArtDirectorVoice = '形-and-gesture' | 'atelier-painter' | 'cinematic-worldbuilder' | 'graphic-designer' | 'material-sculptor' | 'architectural-draughtsperson';
+export type ArtDirectorVoice = 'form-and-gesture' | 'atelier-painter' | 'cinematic-worldbuilder' | 'graphic-designer' | 'material-sculptor' | 'architectural-draughtsperson';
 
 export interface CreativeVariationInput {
   prompt: string;
@@ -49,7 +49,7 @@ const PALETTES: readonly ArtPaletteDirection[] = ['warm-analogous', 'cool-analog
 const LINES: readonly ArtLineLanguage[] = ['clean-contour', 'variable-ink', 'painterly-lost-edge', 'technical-precision', 'expressive-gesture', 'silhouette-first', 'soft-edge'];
 const SURFACES: readonly ArtSurfaceTechnique[] = ['cel-ramp', 'layered-wash', 'dry-brush', 'crosshatch', 'soft-airbrush', 'faceted-shading', 'micro-detail', 'flat-cutout'];
 const COMPOSITIONS: readonly ArtComposition[] = ['rule-of-thirds', 'central-iconic', 'diagonal-action', 's-curve', 'frame-within-frame', 'negative-space', 'golden-ratio'];
-const DIRECTORS: readonly ArtDirectorVoice[] = ['形-and-gesture', 'atelier-painter', 'cinematic-worldbuilder', 'graphic-designer', 'material-sculptor', 'architectural-draughtsperson'];
+const DIRECTORS: readonly ArtDirectorVoice[] = ['form-and-gesture', 'atelier-painter', 'cinematic-worldbuilder', 'graphic-designer', 'material-sculptor', 'architectural-draughtsperson'];
 const LIGHTS = ['front-soft', 'side-key', 'back-rim', 'top-diffuse', 'underlight', 'environment-wrap'] as const;
 const SILHOUETTES = ['mass-contrast', 'graphic-shape', 'anatomical-flow', 'architectural-rhythm', 'layered-overlap', 'negative-space'] as const;
 const DETAILS = ['sparse-focal', 'balanced', 'ornamental', 'micro-dense'] as const;
@@ -101,7 +101,7 @@ export function buildCreativeVariationPlan(input: CreativeVariationInput): Creat
   if (!Number.isSafeInteger(input.seed)) throw new RangeError('CREATIVE_SEED_MUST_BE_A_SAFE_INTEGER');
   if (!Number.isSafeInteger(input.variationIndex) || input.variationIndex < 0) throw new RangeError('CREATIVE_VARIATION_INDEX_MUST_BE_A_NON_NEGATIVE_SAFE_INTEGER');
   const prompt = input.prompt.slice(0, 16_384);
-  const base = hash32(`${prompt.toLocaleLowerCase()}|seed:${input.seed >>> 0}`);
+  const base = hash32(`${prompt.toLowerCase()}|seed:${input.seed >>> 0}`);
   const variation = input.variationIndex;
   if (input.styleId !== undefined && !STYLE_IDS.includes(input.styleId)) throw new RangeError('CREATIVE_STYLE_ID_UNSUPPORTED');
   const lockedStyle = input.styleId ?? explicitStyle(prompt);
