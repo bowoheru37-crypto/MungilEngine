@@ -61,6 +61,14 @@ jobs:
       - name: Assemble optimized release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
+      - name: Upload optimized unsigned release APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: mungil-engine-release-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Report APK sizes
         shell: bash
         run: |
