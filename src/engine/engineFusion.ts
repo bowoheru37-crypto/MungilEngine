@@ -216,13 +216,17 @@ export function optimizeAssetForMobileHardware(
   const lod1 = Math.max(12, Math.round(lod0 * 0.45));
   const lod2 = Math.min(12, lod0);
   const triangleBudget = CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame;
+  const drawCallBudget = SPACE3D_CONSTANTS.MAX_DRAW_CALLS - 1;
+  const instancesPerDrawCall = 3;
   const maxInstancesAtLod0 = Math.max(1, Math.floor(triangleBudget / lod0));
-  const plannedInstances = Math.min(instances, maxInstancesAtLod0);
-  const estimatedTrianglesPerFrame = plannedInstances * lod0;
-  const batchedDc = Math.min(
-    SPACE3D_CONSTANTS.MAX_DRAW_CALLS - 1,
-    Math.max(1, Math.ceil(plannedInstances / 3))
+  const maxInstancesAtDrawCallBudget = drawCallBudget * instancesPerDrawCall;
+  const plannedInstances = Math.min(
+    instances,
+    maxInstancesAtLod0,
+    maxInstancesAtDrawCallBudget
   );
+  const estimatedTrianglesPerFrame = plannedInstances * lod0;
+  const batchedDc = Math.ceil(plannedInstances / instancesPerDrawCall);
 
   return {
     sourceClass: 'unreal_3d_model',
