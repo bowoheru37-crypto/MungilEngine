@@ -64,7 +64,7 @@ function hash32(value: string): number {
 }
 
 function pick<T>(values: readonly T[], base: number, variation: number, stride: number): T {
-  return values[(base + variation * stride) % values.length]!;
+  return values[(base + (variation % values.length) * stride) % values.length]!;
 }
 
 function explicitStyle(prompt: string): ArtStyleId | undefined {
@@ -103,9 +103,11 @@ export function buildCreativeVariationPlan(input: CreativeVariationInput): Creat
   const prompt = input.prompt.slice(0, 16_384);
   const base = hash32(`${prompt.toLocaleLowerCase()}|seed:${input.seed >>> 0}`);
   const variation = input.variationIndex;
+  if (input.styleId !== undefined && !STYLE_IDS.includes(input.styleId)) throw new RangeError('CREATIVE_STYLE_ID_UNSUPPORTED');
   const lockedStyle = input.styleId ?? explicitStyle(prompt);
   const styleId = lockedStyle ?? pick(STYLE_IDS, base % STYLE_IDS.length, variation, 1);
-  const camera = input.camera ?? pick(CAMERAS, (base >>> 3) % CAMERAS.length, variation, 1);
+  const requestedCamera: ArtCameraPreset | undefined = /\\b(isometric)\\b/i.test(prompt) ? 'isometric' : /\\b(orthographic|front view|side view|profile view)\\b/i.test(prompt) ? 'orthographic' : /\\b(macro|close.?up|detail shot)\\b/i.test(prompt) ? 'macro-detail' : /\\b(full.?body|head.?to.?toe)\\b/i.test(prompt) ? 'full-body' : /\\b(portrait|bust|headshot)\\b/i.test(prompt) ? 'portrait' : undefined;
+  const camera = input.camera ?? requestedCamera ?? pick(CAMERAS, (base >>> 3) % CAMERAS.length, variation, 1);
   const palette = input.palette ?? pick(PALETTES, (base >>> 7) % PALETTES.length, variation, 1);
   const lineLanguage = input.lineLanguage ?? pick(LINES, (base >>> 11) % LINES.length, variation, 1);
   const surfaceTechnique = input.surfaceTechnique ?? pick(SURFACES, (base >>> 15) % SURFACES.length, variation, 1);
