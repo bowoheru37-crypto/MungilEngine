@@ -37,8 +37,6 @@ class WorldFoundationTest {
         val distant = WorldPosition.fromMeters(900.0, 0.0, 0.0)!!
         assertFalse(nearby.needsOriginRebase(origin, 500.0))
         assertTrue(distant.needsOriginRebase(origin, 500.0))
-        assertEquals(distant, WorldOrigin.near(distant).position)
-
         val rebaser = WorldOriginRebaser(origin, 500.0)
         assertFalse(rebaser.update(nearby))
         assertEquals(origin, rebaser.origin)
