@@ -9,7 +9,7 @@ import {
   CANONICAL_SIMULATION_PHASES,
   verifyCrossSubsystemConformance,
 } from './canonicalContracts.ts';
-import { validateCanonicalV1Envelope } from './canonicalContractV1.ts';
+import { validateCanonicalEnvelope } from './canonicalContractV11.ts';
 import { optimizeAssetForMobileHardware } from './engineFusion.ts';
 import { applyPhysicsPreset, checkEntityOverlap, createPhysicsConfig, groupHierarchyEntities } from './engineCore.ts';
 import { generateCompleteGameBlueprint } from './generators.ts';
@@ -403,7 +403,7 @@ export function dispatchMcpToolCall(name: string, args: Record<string, unknown> 
         report.ok = false;
       }
       if (args.envelope !== undefined) {
-        const envelopeValidation = validateCanonicalV1Envelope(args.envelope);
+        const envelopeValidation = validateCanonicalEnvelope(args.envelope);
         if (!envelopeValidation.ok) {
           report.violations.push(...envelopeValidation.errors.map((e) => `envelope:${e}`));
           report.ok = false;
