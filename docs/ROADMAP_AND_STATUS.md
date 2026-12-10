@@ -469,7 +469,7 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 
 ### Branch-drift and overlap findings
 
-- Compared against main SHA `d7c7e45`: PR #314 is 46 ahead / 1 behind and mergeable; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #307 is merged.
+- Compared against main SHA `d7c7e45`: PR #314 is mergeable and one commit behind current main; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #307 is merged.
 - PR #287 includes PR #285's full changed-file set and is a superset; avoid duplicate merge.
 - PR #283, #284 and #287 all edit `.env.example`; consolidate entries once and validate names/targets before merge.
 
