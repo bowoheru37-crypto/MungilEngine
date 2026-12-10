@@ -8,6 +8,18 @@ assert.ok(modulePath, "pass path to generated mungil-core.mjs");
 const { default: createModule } = await import(pathToFileURL(resolve(modulePath)).href);
 const module = await createModule();
 const runtime = new MungilWasmRuntime(module);
+const legacyModule = Object.create(module);
+for (const name of [
+  "_mungil_wasm_world_position_from_meters",
+  "_mungil_wasm_world_position_translate",
+  "_mungil_wasm_world_position_relative",
+]) legacyModule[name] = undefined;
+const legacyRuntime = new MungilWasmRuntime(legacyModule);
+assert.throws(
+  () => legacyRuntime.worldPositionFromMeters(0, 0, 0),
+  /optional world-scale ABI extension/
+);
+legacyRuntime.dispose();
 try {
   const canonical = runtime.worldPositionFromMeters(1500, -1500, 0);
   assert.equal(canonical.status, MUNGIL_STATUS.OK);
