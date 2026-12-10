@@ -40,7 +40,7 @@ try {
   assert.throws(() => runtime.spawn(1.5, 0), RangeError);
   assert.throws(() => runtime.setVelocity(created.handle, 0, 2147483648), RangeError);
   assert.equal(runtime.read(0).status, MUNGIL_STATUS.NOT_FOUND);
-  assert.throws(() => runtime.deserialize(new ArrayBuffer(8)), TypeError);
+  assert.equal(runtime.deserialize(new ArrayBuffer(8)), MUNGIL_STATUS.ERR_ARGUMENT);
   assert.equal(runtime.deserialize(new Uint8Array(8)), MUNGIL_STATUS.FORMAT);
   assert.equal(runtime.deserialize(new Uint8Array(runtime.saveCapacity + 1)), MUNGIL_STATUS.RANGE);
 
