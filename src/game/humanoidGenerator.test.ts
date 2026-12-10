@@ -407,3 +407,33 @@ test('humanoid generation rejects invalid runtime options with stable errors', (
   assert.throws(() => generateHumanoidAsset({ prompt: 'hero', artStyle: 'oil-paint' as never }), /ART_STYLE_UNSUPPORTED/);
   assert.throws(() => generateHumanoidAsset({ prompt: 'hero', bodyType: 'giant' as never }), /BODY_TYPE_UNSUPPORTED/);
 });
+
+
+test('semantic PBR profiles are deterministic and produce distinct bounded responses', () => {
+  const profiles = (['skin', 'cloth', 'leather', 'metal', 'hair', 'stone'] as const).map((profile) =>
+    createProceduralPbrSurfaceMaps({ seed: 7731, size: 64, profile }),
+  );
+  assert.deepEqual(profiles.map((maps) => maps.profile), ['skin', 'cloth', 'leather', 'metal', 'hair', 'stone']);
+  const roughnessMeans = profiles.map((maps) => {
+    const bytes = maps.roughnessMap.image.data as Uint8Array;
+    let total = 0;
+    for (let i = 0; i < bytes.length; i += 4) total += bytes[i]!;
+    return total / (bytes.length / 4);
+  });
+  const metalMeans = profiles.map((maps) => {
+    const bytes = maps.metalnessMap.image.data as Uint8Array;
+    let total = 0;
+    for (let i = 0; i < bytes.length; i += 4) total += bytes[i]!;
+    return total / (bytes.length / 4);
+  });
+  assert.ok(metalMeans[3]! > metalMeans[0]! + 150, 'metal preset should be materially more metallic');
+  assert.ok(new Set(roughnessMeans.map((value) => Math.round(value))).size >= 3, 'profiles should not collapse to one roughness response');
+  const repeated = createProceduralPbrSurfaceMaps({ seed: 7731, size: 64, profile: 'cloth' });
+  assert.deepEqual(
+    Array.from(profiles[1]!.normalMap.image.data as Uint8Array),
+    Array.from(repeated.normalMap.image.data as Uint8Array),
+  );
+  assert.throws(() => createProceduralPbrSurfaceMaps({ profile: 'unknown' as never }), /PROFILE_UNSUPPORTED/);
+  profiles.forEach((maps) => maps.dispose());
+  repeated.dispose();
+});
