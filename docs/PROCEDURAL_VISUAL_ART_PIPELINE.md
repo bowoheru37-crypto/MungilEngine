@@ -318,3 +318,14 @@ These are visual study links, not bundled project assets. Use them to annotate c
 - Fabric drapery fold studies (Pinterest-hosted third-party reference; provenance is not verified, so do not bundle): https://tr.pinterest.com/rrvvyd/kuma%C5%9F-%C3%A7izimi/
 
 For pixel-art reference boards, prefer original Mungil-generated palette, silhouette, cluster-shading and animation fixtures plus the Aseprite workflow documentation above. Avoid treating unsourced Pinterest / reposted images as canonical references.
+
+## 12. Runtime input and allocation contracts
+
+The procedural generators must reject malformed numeric inputs before allocating geometry or raster buffers. This is a correctness and denial-of-service boundary, not merely a developer convenience.
+
+- Humanoid generation requires a string prompt, a safe-integer seed when supplied, and one of the declared quality, art-style and body-type identifiers.
+- Pixel raster generation requires a safe-integer seed, frame phase and stylistic salt; canvas dimensions must be finite before clamping to the supported 24–64 pixel range.
+- PBR map generation requires finite roughness, metalness, relief and size values; texture dimensions are clamped to 32–256 pixels and seeds must be safe integers.
+- Keep all output deterministic for identical accepted inputs. Reject invalid values with stable, domain-specific error codes rather than silently producing empty buffers or undefined quality profiles.
+- Add regression tests for NaN, positive / negative infinity, fractional seeds and unsupported enum values. Keep resource disposal explicit for every generated texture, geometry, material and skeleton.
+- Preserve Android 5.0 / API 21 constraints: bounded allocations, no dependence on modern browser-only APIs in the CPU generation path, and no high-quality generation on the critical render frame.
