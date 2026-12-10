@@ -24,7 +24,7 @@ This document is the operational companion to [Roadmap and Status](ROADMAP_AND_S
 | Mungil source frontend and typed IR | Existing compiler modules under `src/game` | One lexer/parser/AST/semantic checker/Typed IR/verifier. |
 | MBIN2 and VM | Existing bytecode/VM modules | Preserve MBIN2 v2 and legacy wire compatibility. |
 | AI provider registry | `src/engine/aiProviderRegistry.ts` and existing task adapters | Registry metadata is not a credential, adapter, or proof of provider availability. |
-| Android platform | Existing Gradle application and runtime adapters | API 21 is a target only after dependency audit and emulator/device evidence. |
+| Android platform | Existing Gradle application and runtime adapters | Android `minSdk 21` is merged; API 21 debug/minified-release emulator smoke passes, while physical low-end device profiling remains outstanding. |
 
 Before adding a subsystem, search its existing owner, tests, ABI, and open PRs. Extend the canonical owner or add a narrow adapter; do not add another parser, VM, scheduler, provider registry, renderer, or asset-state owner.
 
