@@ -149,15 +149,9 @@ class WorldOriginRebaser(
     /** Returns true only when the active origin changes. */
     fun update(focus: WorldPosition): Boolean {
         if (!focus.isValid()) return false
-        val relative = focus.relativeTo(origin, thresholdMeters * 2.0)
-        if (relative == null ||
-            relative.x * relative.x + relative.y * relative.y + relative.z * relative.z >
-            thresholdMeters * thresholdMeters
-        ) {
-            origin = focus
-            return true
-        }
-        return false
+        if (!focus.needsOriginRebase(origin, thresholdMeters)) return false
+        origin = focus
+        return true
     }
 
     fun toLocal(
