@@ -129,12 +129,6 @@ data class FloatPosition(val x: Float, val y: Float, val z: Float) {
     fun isFinite(): Boolean = x.isFinite() && y.isFinite() && z.isFinite()
 }
 
-data class WorldOrigin(val position: WorldPosition) {
-    companion object {
-        fun near(position: WorldPosition): WorldOrigin = WorldOrigin(position)
-    }
-}
-
 /** Stateful origin rebasing adapter with the same threshold policy as TypeScript. */
 class WorldOriginRebaser(
     initialOrigin: WorldPosition = WorldPosition.fromMeters(0.0, 0.0, 0.0)!!,
