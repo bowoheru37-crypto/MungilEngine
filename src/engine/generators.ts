@@ -402,7 +402,7 @@ export class ProceduralSpriteDrawingEngine {
   generate(
     basePrompt: string,
     seed: number,
-    context: GenerationContext = DEFAULT_GENERATION_CONTEXT,
+    context?: GenerationContext,
     opts: {
       lowFpsMode?: boolean;
       framePhase?: number;
@@ -543,15 +543,7 @@ export function generateCompleteGameBlueprint(
         : /3d|arena|sanctum|guardian/.test(lower)
           ? '3d_action_arena'
           : 'platformer';
-  const styleId: ArtStyleId = context?.ArtStyle
-    ? mapArtStyleToEngineId(context.ArtStyle)
-    : /cyber|neon/.test(lower)
-      ? 'cyberpunk'
-      : /anime|cel/.test(lower)
-        ? 'anime'
-        : /iso/.test(lower)
-          ? 'isometric'
-          : 'pixel';
+  const styleId: ArtStyleId = mapArtStyleToEngineId(mergedContext.ArtStyle);
   const styleSpec = getStyleSpec(styleId);
   const fusion = selectFusedEngineStack(prompt, inferredGenre);
   const twistName = diversification.mechanicTwist.name || SALTED_TWISTS[effectiveSeed % SALTED_TWISTS.length]!;
