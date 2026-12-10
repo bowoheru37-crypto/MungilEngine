@@ -14,7 +14,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Historical technology adoption roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Lessons from Oberon, Forth, Smalltalk, Plan 9, BeOS, AmigaOS and Lisp Machines, mapped to dependency-ordered MungilEngine phases |
 | [Mungil math, numerics and number theory](MUNGILLANG_MATH_AND_NUMERICS.md) | One reference for the TypeScript math API, Mungil i32 source library, portable C99 linear algebra/numerics/uint64 number theory and the proposed math ABI v2 boundary |
 | [Development and quality](DEVELOPMENT_AND_QUALITY.md) | Build commands, CI, Android toolchain, security controls, testing and performance evidence |
-| [Android runtime diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) | Local bounded frame, memory, CPU, thermal, battery, network and operation telemetry with export and evidence limits |
+| [Diagnostics and observability](DIAGNOSTICS_AND_OBSERVABILITY.md) | Unified bounded event contract, cross-platform adapters and Android runtime telemetry with API 21 support and evidence limits |
 | [Roadmap and status](ROADMAP_AND_STATUS.md) | Single live baseline, implementation layers, open PRs, blockers, dependency order and acceptance criteria |
 | [Engineering history](ENGINEERING_HISTORY.md) | Consolidated dated milestones and verified repository decisions without duplicate audit snapshots |
 | [Engine consolidation decisions](ENGINE_CONSOLIDATION_DECISIONS.md) | Canonical repository choice, subsystem ownership, donor policy, asset identity/residency boundaries and cross-platform parity gaps |
