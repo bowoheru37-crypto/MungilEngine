@@ -58,11 +58,15 @@ The output is the narrow portable-core module and JavaScript facade described in
 
 ## 2. Continuous integration
 
-The maintained workflows are:
+The maintained workflows and their responsibilities are catalogued in [GitHub Actions development history and policy](GITHUB_ACTIONS_HISTORY_AND_POLICY.md):
 
-- .github/workflows/web-ci.yml
-- .github/workflows/android-ci.yml
-- .github/workflows/portable-core-ci.yml
+- .github/workflows/web-ci.yml — Web/TypeScript, source security/static analysis, CodeQL and Dependency Review.
+- .github/workflows/android-ci.yml — Android JVM/build/APK, GLES3 instrumentation and API 21 compatibility smoke.
+- .github/workflows/portable-core-ci.yml — GCC/Clang, sanitizers, WASM and fuzzing.
+- .github/workflows/cloud-run-backup.yml — Cloud Run container smoke and conditional backup deployment.
+- .github/workflows/mungil-api-token.yml — focused API-token generator tests.
+- .github/workflows/bootstrap-github-environments.yml — controlled Production/Preview/Development environment bootstrap.
+- .github/workflows/prune-merged-branches.yml — manual, dry-run-first branch maintenance.
 
 CI is evidence for the tasks it actually executes. It does not prove all browser/WebView behaviors, physical-device stability, production deployment or feature parity. A PR head and the post-merge main commit require separate verification.
 
