@@ -12,6 +12,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Mungil domain standard library](MUNGILLANG_DOMAIN_STANDARD_LIBRARY.md) | Versioned mathematics, geometry, calculus, graphics, audio, CAD/EDA, IO, IDE/SDK and cross-platform expansion roadmap |
 | [Mungil language compactness and portability](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | MGC1/MBIN2 size accounting, modular runtime, capability ABI, backend conformance and reproducible size benchmarks |
 | [Historical technology adoption roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Lessons from Oberon, Forth, Smalltalk, Plan 9, BeOS, AmigaOS and Lisp Machines, mapped to dependency-ordered MungilEngine phases |
+| [Mungil math ABI v2 plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) | Proposed numeric profiles, typed-value families, backend conformance gates and dependency-ordered mathematics roadmap |
 | [Mungil math reference](MUNGILLANG_MATH_V1.md) | Finite-safe vector/matrix/quaternion, geometry, trigonometry and bounded numerical calculus reference API |
 | [Master product roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, dependency graph, prioritized work packages, acceptance criteria and execution checklist |
 | [Development and quality](DEVELOPMENT_AND_QUALITY.md) | Build commands, CI, Android toolchain, security controls, testing and performance evidence |
@@ -42,3 +43,6 @@ Updated 10 December 2026 (Asia/Jakarta).
 - [Constructive Drawing Reference Library](./ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — gesture, proportion, mass construction, perspective, anatomy, structure, materials and category-aware procedural drawing for figures, animals, creatures, plants, buildings, furniture, vehicles and objects.
 
 - [Mungil portable linear algebra v1](MUNGILLANG_LINEAR_ALGEBRA_V1.md) — fixed-size Mat4 determinant, scaled-pivot inverse and homogeneous point transform.
+
+- [Mungil portable numerics v1](MUNGILLANG_NUMERICS_V1.md) — bounded allocation-free C99 quadrature and root finding, numerical semantics, limits and research references.
+- [Mungil portable number theory v1](MUNGILLANG_NUMBER_THEORY_V1.md) — compact unsigned 64-bit arithmetic, overflow behavior, modular operations and deterministic primality testing.
