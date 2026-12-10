@@ -10,7 +10,7 @@ import {
   compileAndRunMungilSource,
   type MungilDiagnostic,
 } from './mungilLang.ts';
-import { lowerTypedIrToWat } from './mungilWatBackend.ts';
+import { lowerTypedIrToWat, MUNGIL_WASM_HOST_ABI_VERSION } from './mungilWatBackend.ts';
 
 export interface ProceduralKernelPoint {
   readonly x: number;
@@ -111,7 +111,7 @@ export function buildMungilProceduralKernel(options: ProceduralKernelOptions): P
   // Lower the already-verified optimized Typed IR; avoid a second parse/typecheck pass.
   const wat = lowerTypedIrToWat(executed.compile.ir, {
     allowedCapabilities: ['spawn3d', 'emit'],
-    hostAbiVersion: 1,
+    hostAbiVersion: MUNGIL_WASM_HOST_ABI_VERSION,
   });
   if (!wat.ok || wat.watSource.length === 0) {
     throw new Error('MUNGIL_KERNEL_WAT_COMPILE_FAILED: ' +
