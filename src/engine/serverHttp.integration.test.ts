@@ -819,6 +819,15 @@ test('/api/health/ready fails closed for missing production auth/quota and while
   assert.equal(beforeJson.checks?.apiAuth?.ok, false);
   assert.equal(beforeJson.checks?.apiAuth?.mode, 'fail-closed-unset');
 
+  process.env.MUNGIL_API_TOKEN = 'too-short';
+  const weakTokenResponse = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(weakTokenResponse.status, 503);
+  const weakTokenBody = await weakTokenResponse.json() as { checks?: { apiAuth?: { ok?: boolean; mode?: string; tokenConfigured?: boolean } } };
+  assert.equal(weakTokenBody.checks?.apiAuth?.ok, false);
+  assert.equal(weakTokenBody.checks?.apiAuth?.mode, 'invalid-token');
+  assert.equal(weakTokenBody.checks?.apiAuth?.tokenConfigured, false);
+  delete process.env.MUNGIL_API_TOKEN;
+
   const setDraining = app.locals.setDraining as (draining: boolean) => void;
   setDraining(true);
   try {
