@@ -124,3 +124,13 @@ The optional portable core also provides C99 adaptive Simpson quadrature and bis
 - Scratch data uses fixed typed arrays; the callback must be deterministic and must not mutate the supplied state view.
 - RK4 is intended for non-stiff systems. It is not adaptive, does not estimate local error, and is not suitable as a universal replacement for implicit stiff solvers.
 - This remains a host-side TypeScript reference function; it is not yet a .mg intrinsic or MBIN2/WASM/C99/Kotlin parity claim.
+
+
+## Bounded ordinary differential equations
+
+- `integrateRk4` implements classical fixed-step fourth-order Runge-Kutta for first-order systems \(y'=f(t,y)\).
+- State dimension is limited to 32 and the step count to 4096. Work is exactly four derivative evaluations per step.
+- The solver accepts forward or reverse time integration, rejects non-finite values and unrepresentable time subdivisions, catches callback failures, and returns `null` rather than a partial state.
+- Scratch data uses fixed typed arrays; the callback must be deterministic and must not mutate the supplied state view.
+- RK4 is intended for non-stiff systems. It is not adaptive, does not estimate local error, and is not a substitute for implicit stiff solvers.
+- This remains a host-side TypeScript reference function; it is not yet a .mg intrinsic or MBIN2/WASM/C99/Kotlin parity claim.
