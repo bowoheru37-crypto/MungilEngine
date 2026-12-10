@@ -1,7 +1,7 @@
 # MungilLang Domain Standard Library and Platform Contract
 
 **Status:** architecture contract and staged implementation plan. This document does not claim that planned modules are implemented.
-**Compatibility baseline:** preserve legacy 16-bit bytecode, MBIN2 v2, Typed IR v1 semantics, and existing project import policy. The requested product target is Android 5.0/API 21 and newer, including low-end ARM devices. The current application configuration is still `minSdk 24` (Android 7.0); API 21 support is a target, not a verified capability. Do not lower `minSdk` until the exact dependency graph, runtime/API usage, installation, instrumentation, lifecycle, graphics/audio/network fallbacks and representative device tests pass on API 21.
+**Compatibility baseline:** preserve legacy 16-bit bytecode, MBIN2 v2, Typed IR v1 semantics, and existing project import policy. The current application configuration is `minSdk 21` (Android 5.0), merged through PR #307. API 21 debug and minified-release emulator install/launch smoke passed; physical low-end device profiling, ARMv7/ARM64 soak, thermal/battery and long-session tests remain outstanding. Keep API-specific calls behind guarded adapters and verify every new dependency against API 21.
 
 ## 1. Design goals
 
