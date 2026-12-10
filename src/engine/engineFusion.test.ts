@@ -62,6 +62,17 @@ test('engine pattern mappings expose 13 layers and enforce bounded Itel A70 fram
   assert.ok(crowd.estimatedTrianglesPerFrame <= audit.maxTrianglesPerFrame);
   assert.ok(crowd.estimatedDrawCalls < SPACE3D_CONSTANTS.MAX_DRAW_CALLS);
 
+  const lowPolyCrowd = optimizeAssetForMobileHardware({
+    sourceClass: 'unreal_3d_model',
+    rawTriangles: 12,
+    instanceCount: MAX_MOBILE_ASSET_INSTANCES,
+    archetype: 'character',
+  });
+  assert.equal(lowPolyCrowd.requestedInstances, MAX_MOBILE_ASSET_INSTANCES);
+  assert.equal(lowPolyCrowd.plannedInstances, (SPACE3D_CONSTANTS.MAX_DRAW_CALLS - 1) * 3);
+  assert.equal(lowPolyCrowd.estimatedDrawCalls, SPACE3D_CONSTANTS.MAX_DRAW_CALLS - 1);
+  assert.ok(lowPolyCrowd.estimatedTrianglesPerFrame <= audit.maxTrianglesPerFrame);
+
   assert.throws(() => optimizeAssetForMobileHardware({
     sourceClass: 'pixel_sprite', width: Number.NaN,
   }), /INVALID_MOBILE_ASSET_WIDTH/);
