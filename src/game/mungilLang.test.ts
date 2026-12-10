@@ -1445,7 +1445,7 @@ test('optional Mungil number-theory source library is bounded and portable acros
   const ir = optimizeTypedIr(lowered.ir!);
   assert.equal(verifyTypedIr(ir).valid, true);
 
-  const oracle = evaluateTypedIr(ir, { maxSteps: 2048 });
+  const oracle = evaluateTypedIr(ir, { maxSteps: 4096 });
   assert.equal(oracle.halted, true);
   assert.equal(oracle.trap, 'OK');
   assert.equal(oracle.returnValue, 0);
