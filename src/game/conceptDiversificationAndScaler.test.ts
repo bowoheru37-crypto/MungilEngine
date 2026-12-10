@@ -147,6 +147,7 @@ test('Same prompt produces distinct forged sprites, blueprints, and GameSpecV2 v
   );
   assert.ok(new Set(blueprints.map((blueprint) => blueprint.title)).size > 1);
   assert.ok(new Set(blueprints.map((blueprint) => blueprint.levelQuests.join('|'))).size > 1);
+  assert.ok(new Set(blueprints.map((blueprint) => blueprint.styleId)).size > 1);
   for (const blueprint of blueprints) {
     assert.equal(blueprint.gameSpecV2?.meta.originalPrompt, prompt);
   }
