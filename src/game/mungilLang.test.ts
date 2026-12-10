@@ -1437,25 +1437,58 @@ test('optional Mungil number-theory source library is bounded and portable acros
     new URL('../../stdlib/math/number_theory.mg', import.meta.url),
     'utf8',
   );
-  const parsed = parseMungilSource(source);
-  assert.ok(parsed.ast, formatMungilDiagnostics(parsed.diagnostics));
+  const sourceWithoutMain = source.replace(/\nfn main\(\) -> i32 \{[\s\S]*?\n\}\s*$/, '\n');
+  assert.notEqual(sourceWithoutMain, source, 'number-theory module must keep a bounded entrypoint');
 
-  const lowered = checkAndLowerAstToIr(parsed.ast!);
-  assert.ok(lowered.ir, formatMungilDiagnostics(lowered.diagnostics));
-  const ir = optimizeTypedIr(lowered.ir!);
-  assert.equal(verifyTypedIr(ir).valid, true);
+  const verificationFunctions = [
+    'verify_gcd_i32',
+    'verify_isqrt_i32',
+    'verify_lcm_i32',
+    'verify_primality_i32',
+    'verify_modular_add_i32',
+    'verify_modular_mul_i32',
+    'verify_modular_pow_i32',
+    'verify_combinatorics_i32',
+  ];
+  for (const functionName of verificationFunctions) {
+    const evaluationSource = `${sourceWithoutMain}\nfn main() -> i32 { return ${functionName}() }\n`;
+    const parsed = parseMungilSource(evaluationSource);
+    assert.ok(parsed.ast, `${functionName}: ${formatMungilDiagnostics(parsed.diagnostics)}`);
+    const lowered = checkAndLowerAstToIr(parsed.ast!);
+    assert.ok(lowered.ir, `${functionName}: ${formatMungilDiagnostics(lowered.diagnostics)}`);
+    const ir = optimizeTypedIr(lowered.ir!);
+    assert.equal(verifyTypedIr(ir).valid, true, functionName);
+    const oracle = evaluateTypedIr(ir, { maxSteps: 4096 });
+    assert.equal(oracle.halted, true, `${functionName}: ${oracle.trap}`);
+    assert.equal(oracle.trap, 'OK', functionName);
+    assert.equal(oracle.returnValue, 0, functionName);
+  }
 
-  const oracle = evaluateTypedIr(ir, { maxSteps: 4096 });
-  assert.equal(oracle.halted, true);
-  assert.equal(oracle.trap, 'OK');
-  assert.equal(oracle.returnValue, 0);
+  const codegenSource = `${sourceWithoutMain}
+fn main() -> i32 {
+  if verify_gcd_i32() != 0 { return 1 }
+  if verify_isqrt_i32() != 0 { return 2 }
+  if verify_lcm_i32() != 0 { return 3 }
+  if verify_primality_i32() != 0 { return 4 }
+  if verify_modular_add_i32() != 0 { return 5 }
+  if verify_modular_mul_i32() != 0 { return 6 }
+  if verify_modular_pow_i32() != 0 { return 7 }
+  return verify_combinatorics_i32()
+}
+`;
+  const parsedCodegen = parseMungilSource(codegenSource);
+  assert.ok(parsedCodegen.ast, formatMungilDiagnostics(parsedCodegen.diagnostics));
+  const loweredCodegen = checkAndLowerAstToIr(parsedCodegen.ast!);
+  assert.ok(loweredCodegen.ir, formatMungilDiagnostics(loweredCodegen.diagnostics));
+  const codegenIr = optimizeTypedIr(loweredCodegen.ir!);
+  assert.equal(verifyTypedIr(codegenIr).valid, true);
 
-  const wat = lowerTypedIrToWat(ir);
+  const wat = lowerTypedIrToWat(codegenIr);
   assert.equal(wat.ok, true, JSON.stringify(wat.diagnostics));
   assert.ok(wat.watSource.includes('i32.rem_s'));
   assert.ok(wat.watSource.includes('i32.div_s'));
 
-  const c99 = lowerTypedIrToC99(ir);
+  const c99 = lowerTypedIrToC99(codegenIr);
   assert.equal(c99.ok, true, JSON.stringify(c99.diagnostics));
   assert.ok(c99.cSource.length > 0);
   assert.ok(c99.cSource.includes('int32_t'));
