@@ -10,6 +10,7 @@ This document defines the only supported cleanup policy. The live inventory and 
 | Architecture and subsystem ownership | `ARCHITECTURE.md` |
 | Repository fusion, canonical ownership and donor decisions | `ENGINE_CONSOLIDATION_DECISIONS.md` |
 | Language, binary, VM and runtime contracts | `ENGINE_TECHNICAL_CONTRACTS.md` |
+| Math, numerics, number theory and ABI proposal | `MUNGILLANG_MATH_AND_NUMERICS.md` |
 | Features, AI, gameplay, animation and assets | `FEATURES_AND_ASSETS.md` |
 | Build, CI, security, testing and performance | `DEVELOPMENT_AND_QUALITY.md` |
 | External research and provenance | `RESEARCH_AND_PROVENANCE.md` |
@@ -26,6 +27,7 @@ Historical status snapshots are summarized in `ENGINEERING_HISTORY.md`; Git hist
 - `MASTER_PRODUCT_ROADMAP.md` plus the three dated continuation audits were consolidated into `ROADMAP_AND_STATUS.md` and `ENGINEERING_HISTORY.md`.
 - `BACKEND_PROVIDER_VERCEL.md`, `VERCEL_DEPLOYMENT_POLICY.md`, `MUNGIL_API_TOKEN.md` and `MULTI_PLATFORM_FAILOVER_DR.md` were merged into `BACKEND_AND_VERCEL.md`; Cloud Run infrastructure remains in `CLOUD_RUN_DISASTER_RECOVERY.md`, and Vercel test methodology remains in `VERCEL_TESTING_AND_RELEASE_GATES.md`.
 - `ENGINE_CONSOLIDATION_AUDIT_2026-12-09.md` was renamed and normalized as `ENGINE_CONSOLIDATION_DECISIONS.md`.
+- `MUNGILLANG_MATH_V1.md`, `MUNGILLANG_MATH_ABI_V2_PLAN.md`, `MUNGILLANG_LINEAR_ALGEBRA_V1.md`, `MUNGILLANG_NUMERICS_V1.md`, `MUNGILLANG_NUMBER_THEORY_V1.md` and `MUNGILLANG_MATH_STDLIB_V1.md` were merged into `MUNGILLANG_MATH_AND_NUMERICS.md`, preserving implementation slices and the proposed ABI as separate sections.
 - `REPOSITORY_DEDUPLICATION_RUN64.json` remains as machine-readable cleanup evidence, not narrative documentation. Keep machine-readable fixtures, manifests, source, tests, workflows and runtime assets separate from narrative documentation. Similar names or file hashes alone are not deletion evidence.
 
 ## Safe branch retirement
