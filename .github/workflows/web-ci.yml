@@ -26,6 +26,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "stdlib/**"
       - "src/**"
       - "app/**"
       - "api/**"
