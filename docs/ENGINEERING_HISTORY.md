@@ -42,3 +42,19 @@ This file replaces several overlapping dated continuation-audit documents. It is
 - Do not change main branch protection as part of repository cleanup.
 
 - PR #315 merged to main as `dfc5ca8781d698c42c3682fbef2ed2e64e5b6728`; it adds bounded overflow-safe i32 modular arithmetic, factorial and binomial helpers. The 4,096-step evaluator issue was fixed by splitting verification groups and adding modulus-1/operand-reduction fast paths. Exact-head GitHub checks passed, Vercel preview reached READY, and isolated sandbox tests/lint/build passed.
+
+## Earlier mainline milestones (7–9 December 2026)
+
+- PR #158 integrated image-generation provider foundations; PR #159 added the bounded Studio Lab VM and execution surface.
+- PR #161 added the humanoid profile library; PR #162 corrected MCP protocol-version handling; PR #163 established metadata-only AssetRegistry cursor listing.
+- PR #164 added the Base44 gateway foundation; PR #168 consolidated AI provider registry and PromptDirector work.
+- PR #169 removed Android duplicate artifacts and introduced the merged-branch pruning workflow; PR #171 hardened trusted-proxy handling and rate limits.
+- PR #184 expanded procedural 3D/rendering foundations; PR #185 corrected import specifiers; PR #187 added server-managed upstream spend ceilings.
+- PR #254 added canonical-contract relational validation; PR #259 corrected legacy MCP initialize version counter-offers; PR #260 pinned Node 24.x runtime compatibility.
+- PR #307 merged Android API 21 support; PR #314 merged hosted fail-closed readiness; PR #315 merged bounded i32 number-theory operations.
+
+## Asset provenance and non-claims
+
+- The Universal Animation Library (UAL) source archive was not present in the audited repository inputs. Generic Godot asset ZIPs are not evidence of UAL provenance or compatibility; do not claim UAL integration without the actual archive, manifest and license evidence.
+- A flat-plane GLB fixture is not evidence of production character, skeletal-animation, material or environment import quality. Acceptance needs representative meshes, rigs, materials, animation clips and measured resource budgets.
+- The 11-layer / 51-system architecture is a target roadmap, not a claim that all systems or 300+ modules are already implemented.
