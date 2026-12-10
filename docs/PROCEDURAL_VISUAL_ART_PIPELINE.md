@@ -342,7 +342,7 @@ The procedural generators must reject malformed numeric inputs before allocating
 The new `src/engine/creativeVariation.ts` planner adds a versioned art-direction layer to the canonical multi-pass generator. It selects independent style, camera, palette, line language, surface technique, composition, lighting, silhouette and detail-density directions from a prompt fingerprint, seed and explicit variation index.
 
 - Same prompt + seed + variation index reproduces the same plan.
-- Incrementing variation index cycles each unlocked axis independently; the style catalog covers all currently registered `ArtStyleId` entries.
+- Incrementing variation index cycles each unlocked axis independently; the style catalog covers all 11 styles that have an unambiguous mapping to the current `GenerationContext` and rasterizer contract.
 - Explicit style requests in the prompt and explicit API style overrides remain locked. The generator maps the selected engine style back into the canonical `GenerationContext`, so the rasterizer receives the same style that the creative brief describes.
 - Explicit color words and framing / exclusion constraints are copied into the direction as preservation constraints; creative variation must not rewrite subject identity, requested action, or user constraints.
 - The plan is appended to the descriptive prompt and returned from `constructMultiPassContext` for diagnostics and reproducibility.
