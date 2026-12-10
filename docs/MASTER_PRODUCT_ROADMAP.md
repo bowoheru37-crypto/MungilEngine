@@ -523,7 +523,7 @@ The authoritative operational test and release gate is now documented in [Vercel
 ### IN PROGRESS
 
 - Production readiness patch and documentation are staged on `hardening/production-readiness-gates-20261210` for exact-head CI and review.
-- Dependency-aware reconciliation of open PRs #307, #287, #285, #284 and #283.
+- Dependency-aware reconciliation of open PRs #314, #307, #287, #285, #284 and #283. PR #287 contains PR #285's full changed-file set and is 17 commits ahead; #285 is a subset. PR #283 and #284 both edit `.env.example`. Several provider branches are 22 commits behind current main and must be reconciled before merge.
 
 ### BLOCKED
 
