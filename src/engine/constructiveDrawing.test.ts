@@ -64,3 +64,26 @@ test('seeded category construction changes silhouettes, not only palette colors'
     Array.from({ length: rgba.length / 4 }, (_, index) => rgba[index * 4 + 3]! > 0 ? '1' : '0').join('');
   assert.notEqual(alphaMask(first.rgba), alphaMask(second.rgba));
 });
+
+
+test('Mungil art direction adds deterministic value, material, edge and composition guidance', () => {
+  const plan = buildConstructiveDrawingPlan('ancient dragon with bronze scales', 481);
+  assert.match(plan.artDirectionGuide, /Mungil Signature/);
+  assert.match(plan.valueStructureGuide, /value groups/);
+  assert.match(plan.materialResponseGuide, /metals/);
+  assert.match(plan.edgeHierarchyGuide, /sharp edges/);
+  assert.match(plan.compositionGuide, /negative space/);
+  assert.match(plan.detailBudgetGuide, /mobile performance budget/);
+  assert.match(plan.promptGuidance, /Mungil Signature/);
+  assert.deepEqual(plan, buildConstructiveDrawingPlan('ancient dragon with bronze scales', 481));
+});
+
+test('art direction preserves category-specific structure and does not replace selected styles', () => {
+  const plant = buildConstructiveDrawingPlan('bamboo tree with broad leaves', 17);
+  const vehicle = buildConstructiveDrawingPlan('retro motorcycle', 17);
+  assert.equal(plant.category, 'plant');
+  assert.equal(vehicle.category, 'vehicle');
+  assert.match(plant.anatomyOrStructureGuide, /root, trunk, branch/);
+  assert.match(vehicle.anatomyOrStructureGuide, /chassis/);
+  assert.ok(plant.promptGuidance.length < 8_000);
+});
