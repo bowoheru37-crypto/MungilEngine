@@ -776,3 +776,138 @@ export function atanh(value: number): number | null {
   const result = Math.atanh(value);
   return finite(result) ? result : null;
 }
+
+/** Hard limits keep ODE work and scratch storage predictable on small devices. */
+export const MAX_ODE_DIMENSION = 32;
+export const MAX_ODE_STEPS = 4096;
+
+export interface OdeResult {
+  readonly finalTime: number;
+  readonly state: readonly number[];
+  readonly steps: number;
+  readonly evaluations: number;
+}
+
+export interface NumericStateView {
+  readonly length: number;
+  readonly [index: number]: number;
+}
+
+/**
+ * Fixed-step classical fourth-order Runge-Kutta integration for y'=f(t,y).
+ *
+ * The callback must be deterministic and must not mutate its state view.
+ * Work is exactly four callback evaluations per step. This method is for
+ * non-stiff systems; stiff systems need an implicit solver.
+ */
+export function integrateRk4(
+  derivative: (time: number, state: NumericStateView) => ArrayLike<number> | null,
+  startTime: number,
+  endTime: number,
+  initialState: ArrayLike<number>,
+  steps = 128
+): OdeResult | null {
+  if (typeof derivative !== 'function' || !finite(startTime) || !finite(endTime) ||
+      initialState == null || !Number.isSafeInteger(initialState.length) ||
+      initialState.length < 1 || initialState.length > MAX_ODE_DIMENSION ||
+      !Number.isSafeInteger(steps) || steps < 1 || steps > MAX_ODE_STEPS) return null;
+
+  try {
+    const dimension = initialState.length;
+    const state = new Float64Array(dimension);
+    const k1 = new Float64Array(dimension);
+    const k2 = new Float64Array(dimension);
+    const k3 = new Float64Array(dimension);
+    const k4 = new Float64Array(dimension);
+    const stage = new Float64Array(dimension);
+
+    for (let i = 0; i < dimension; i += 1) {
+      const value = initialState[i]!;
+      if (!finite(value)) return null;
+      state[i] = value;
+    }
+
+    if (startTime === endTime) {
+      return Object.freeze({
+        finalTime: endTime,
+        state: Object.freeze(Array.from(state)),
+        steps: 0,
+        evaluations: 0
+      });
+    }
+
+    const interval = endTime - startTime;
+    const stepSize = interval / steps;
+    const halfStep = stepSize * 0.5;
+    if (!finite(interval) || !finite(stepSize) || stepSize === 0 ||
+        !finite(halfStep) || halfStep === 0) return null;
+
+    let evaluations = 0;
+    const evaluate = (
+      time: number,
+      input: Float64Array,
+      output: Float64Array
+    ): boolean => {
+      let values: ArrayLike<number> | null;
+      try {
+        values = derivative(time, input);
+      } catch {
+        return false;
+      }
+      evaluations += 1;
+      if (values == null || values.length !== dimension) return false;
+      for (let i = 0; i < dimension; i += 1) {
+        const value = values[i]!;
+        if (!finite(value)) return false;
+        output[i] = value;
+      }
+      return true;
+    };
+
+    const prepareStage = (slope: Float64Array, factor: number): boolean => {
+      if (!finite(factor)) return false;
+      for (let i = 0; i < dimension; i += 1) {
+        const value = state[i]! + factor * slope[i]!;
+        if (!finite(value)) return false;
+        stage[i] = value;
+      }
+      return true;
+    };
+
+    let currentTime = startTime;
+    for (let step = 0; step < steps; step += 1) {
+      const nextTime = step + 1 === steps
+        ? endTime
+        : startTime + stepSize * (step + 1);
+      const midpoint = currentTime + halfStep;
+      if (!finite(nextTime) || !finite(midpoint) ||
+          nextTime === currentTime || midpoint === currentTime || midpoint === nextTime) return null;
+
+      if (!evaluate(currentTime, state, k1) ||
+          !prepareStage(k1, halfStep) ||
+          !evaluate(midpoint, stage, k2) ||
+          !prepareStage(k2, halfStep) ||
+          !evaluate(midpoint, stage, k3) ||
+          !prepareStage(k3, stepSize) ||
+          !evaluate(nextTime, stage, k4)) return null;
+
+      for (let i = 0; i < dimension; i += 1) {
+        const weightedSlope =
+          k1[i]! / 6 + k2[i]! / 3 + k3[i]! / 3 + k4[i]! / 6;
+        const value = state[i]! + stepSize * weightedSlope;
+        if (!finite(weightedSlope) || !finite(value)) return null;
+        state[i] = value;
+      }
+      currentTime = nextTime;
+    }
+
+    return Object.freeze({
+      finalTime: endTime,
+      state: Object.freeze(Array.from(state)),
+      steps,
+      evaluations
+    });
+  } catch {
+    return null;
+  }
+}
