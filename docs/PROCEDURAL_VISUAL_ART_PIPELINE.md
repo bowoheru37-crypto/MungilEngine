@@ -155,6 +155,7 @@ Pixel art is designed at native resolution:
 - Validate material texture color spaces, tangent basis, UV sets, skin weights, joint indices, animation channels, bounds and texture dimensions.
 - Optional import/export adapters for PMX/PMD/VMD/VPD, OBJ, STL and CAD interchange formats must be isolated and license-reviewed.
 - Preserve provenance metadata, seed, source spec version and generator version in exported asset metadata.
+- The current Node regression harness cannot encode `DataTexture` maps through Three.js `GLTFExporter` because its texture path requires a DOM canvas (`document`). The existing Node GLB test therefore validates the canvas-independent export path separately from PBR-map attachment. Browser-side export of realistic PBR maps remains an explicit acceptance gate; do not claim that textured realistic GLB export is verified until a browser-capable test validates it with Khronos Validator and Mungil preflight.
 
 ## 5. Quality tiers and low-end strategy
 
