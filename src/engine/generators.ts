@@ -317,6 +317,7 @@ export function constructMultiPassContext(input: {
     descriptivePrompt,
     variationSalt,
     effectiveSeed,
+    creativeDirection,
   };
 }
 
