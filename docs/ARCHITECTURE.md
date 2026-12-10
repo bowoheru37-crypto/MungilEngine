@@ -1,6 +1,8 @@
 # MungilEngine Architecture
 
-**Platform floor:** Android 5.0 / API 21 (capability-gated; GLES3 is not guaranteed by API level).\n\n**Current evidence and dependency order:** [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
+**Platform floor:** Android 5.0 / API 21 (capability-gated; GLES3 is not guaranteed by API level).
+
+**Current evidence and dependency order:** [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
 
 ## 1. Architecture intent
 
