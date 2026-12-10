@@ -27,6 +27,19 @@ data class WorldPosition(
             offsetY >= -WorldScale.HALF_CELL_METERS && offsetY < WorldScale.HALF_CELL_METERS &&
             offsetZ >= -WorldScale.HALF_CELL_METERS && offsetZ < WorldScale.HALF_CELL_METERS
 
+    /** Signal when the render origin should move near this world position. */
+    fun needsOriginRebase(
+        origin: WorldOrigin,
+        thresholdMeters: Double = WorldScale.DEFAULT_REBASE_DISTANCE_METERS
+    ): Boolean {
+        if (!thresholdMeters.isFinite() || thresholdMeters <= 0.0) return true
+        val relative = relativeTo(origin, thresholdMeters) ?: return true
+        val x = relative.x.toDouble()
+        val y = relative.y.toDouble()
+        val z = relative.z.toDouble()
+        return x * x + y * y + z * z > thresholdMeters * thresholdMeters
+    }
+
     /** Convert to render-relative floats. Reject distant or non-finite results instead of losing precision silently. */
     fun relativeTo(origin: WorldOrigin, maxDistanceMeters: Double = 1_000_000.0): FloatPosition? {
         if (!isValid() || !maxDistanceMeters.isFinite() || maxDistanceMeters <= 0.0) return null
@@ -97,7 +110,12 @@ data class WorldPosition(
     }
 }
 
-data class WorldOrigin(val cellX: Long, val cellY: Long, val cellZ: Long)
+data class WorldOrigin(val cellX: Long, val cellY: Long, val cellZ: Long) {
+    companion object {
+        fun near(position: WorldPosition): WorldOrigin =
+            WorldOrigin(position.cellX, position.cellY, position.cellZ)
+    }
+}
 data class FloatPosition(val x: Float, val y: Float, val z: Float) {
     fun isFinite(): Boolean = x.isFinite() && y.isFinite() && z.isFinite()
 }
