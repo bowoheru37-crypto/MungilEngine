@@ -28,7 +28,7 @@ Current documented toolchain:
 | Kotlin Gradle Plugin | 2.2.21 |
 | JDK | 17 |
 | Android compile/target SDK | 36 |
-| Android minimum SDK | 24 |
+| Android minimum SDK | 21 |
 
 The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle distribution. Required tasks:
 
@@ -37,7 +37,7 @@ The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle d
     gradle :app:assembleRelease --no-daemon
     gradle :app:connectedDebugAndroidTest --no-daemon
 
-API 36 emulator instrumentation verifies the documented GLES3 EGL/indexed-draw and lifecycle slice. A green emulator job does not replace a physical low-memory Android run.
+API 21 emulator install/launch compatibility smoke and API 36 GLES3 instrumentation cover different slices. A green emulator job does not replace physical low-memory Android, ARMv7/ARM64, thermal, battery and long-session testing. GLES3 is capability-detected; API 21 does not imply GLES3 support on every device.\n\nThe canonical feature inventory and dependency order are maintained in [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
 
 ### Portable C99
 
