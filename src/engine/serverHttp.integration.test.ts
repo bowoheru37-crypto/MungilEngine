@@ -808,6 +808,31 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
   }
 });
 
+test('/api/health/ready fails closed on hosted platforms when NODE_ENV is unset', async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  delete process.env.NODE_ENV;
+  try {
+    const response = await fetch(`${baseUrl}/api/health/ready`);
+    assert.equal(response.status, 503);
+    const body = await response.json() as {
+      ready?: boolean;
+      checks?: {
+        quotaStore?: { ok?: boolean; mode?: string };
+        apiAuth?: { ok?: boolean; mode?: string; tokenConfigured?: boolean };
+      };
+    };
+    assert.equal(body.ready, false);
+    assert.equal(body.checks?.quotaStore?.ok, false);
+    assert.equal(body.checks?.quotaStore?.mode, 'process-local');
+    assert.equal(body.checks?.apiAuth?.ok, false);
+    assert.equal(body.checks?.apiAuth?.mode, 'fail-closed-unset');
+    assert.equal(body.checks?.apiAuth?.tokenConfigured, false);
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
+});
+
 test('/api/health/ready fails closed for missing production auth/quota and while draining', async () => {
   const readyBefore = await fetch(`${baseUrl}/api/health/ready`);
   assert.equal(readyBefore.status, 503);
