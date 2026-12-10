@@ -3,6 +3,7 @@ on:
   push:
     branches: ["main"]
     paths:
+      - "stdlib/**"
       - "src/**"
       - "app/**"
       - "api/**"
