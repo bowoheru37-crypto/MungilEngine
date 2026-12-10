@@ -141,7 +141,7 @@ The construction planner is the shared upstream description for procedural raste
 
 - **Shape design:** use primary / secondary / tertiary shape hierarchy; vary circles, arcs, wedges and planar breaks intentionally. Keep a family resemblance across related assets without cloning silhouettes.
 - **Line and edge control:** use contour, overlap, cross-contour, occlusion and selective interior lines. A focal edge may be crisp while turning or distant edges soften or disappear.
-- **Form shading:** use plane-based value changes for low-poly and cel styles; smooth normal-based gradients for rounded materials; clustered pixel ramps for pixel art.
+- **Form shading:** use plane-based value changes for low-poly and cel styles; smooth normal-based gradients for rounded materials; clustered pixel ramps for pixel art. The pixel rasterizer also estimates a bounded 2D form normal from the alpha silhouette to apply deterministic directional edge lighting and concavity darkening without random texture noise.
 - **Texture synthesis:** combine low-frequency structure with restrained mid/high-frequency detail. Use domain-warped noise, cellular patterns, ridged noise, directional grain and deterministic masks only where they explain a material or natural process.
 - **Procedural geometry:** use primitive decomposition, sweep / extrusion, bevels, lathe profiles, subdivision-aware topology, shape grammars and parameterized modules. Validate manifoldness, normals, UVs and collision proxies in the relevant 3D pipeline.
 - **Natural growth:** use L-systems / branching grammars, phyllotaxis, tropism, competition, age and environmental constraints. Randomness must be seeded and subordinate to plausible attachment and growth rules.
