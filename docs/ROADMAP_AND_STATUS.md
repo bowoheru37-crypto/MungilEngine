@@ -467,6 +467,12 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 | #284 | Task-specific AI provider pools | Depends on reviewed adapters, genuine credentials, shared quotas and health gates. |
 | #283 | Provider setup and Vercel docs | Must describe only actual merged/tested provider behavior. |
 
+### Branch-drift and overlap findings
+
+- Compared against main SHA `765df2d`: PR #307 is 10 ahead / 7 behind; #287 is 31 ahead / 22 behind; #285 is 14 ahead / 22 behind; #283 and #284 are each 2 ahead / 22 behind.
+- PR #287 includes PR #285's full changed-file set and is a superset; avoid duplicate merge.
+- PR #283, #284 and #287 all edit `.env.example`; consolidate entries once and validate names/targets before merge.
+
 ### Active issues
 
 - #110 backend identity, tenant authorization, distributed quotas and spend protection.
