@@ -138,6 +138,10 @@ test('Same prompt produces distinct forged sprites, blueprints, and GameSpecV2 v
   const img1 = createForgedImageFromPrompt({ prompt, seed: 404, salt: 19 });
   const img2 = createForgedImageFromPrompt({ prompt, seed: 404, salt: 47 });
   assert.notEqual(img1.dataUrl, img2.dataUrl);
+  assert.notEqual(img1.styleId, img2.styleId);
+  const img1Replay = createForgedImageFromPrompt({ prompt, seed: 404, salt: 19 });
+  assert.equal(img1.styleId, img1Replay.styleId);
+  assert.equal(img1.dataUrl, img1Replay.dataUrl);
   assert.notEqual(img1.mpak7Key, img2.mpak7Key);
 
   // Use explicit salts so this regression test is deterministic across runtimes.
