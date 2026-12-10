@@ -717,5 +717,6 @@ export function generateCompleteGameBlueprint(
     fusedEngines: fusion.activeEngines,
     generationContext: mergedContext,
     conceptDiversification: diversification,
+    proceduralKernel: multiPass.proceduralKernel,
   };
 }
