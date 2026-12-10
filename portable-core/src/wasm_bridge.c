@@ -2,6 +2,7 @@
 #include "mungil/math3d.h"
 #include "mungil/geometry2d.h"
 #include "mungil/scene3d.h"
+#include "mungil/world_scale.h"
 #include <stdlib.h>
 
 /* Narrow wasm32 adapter. World, scene, and math pointers stay bounded within linear memory. */
@@ -226,4 +227,26 @@ MungilStatus mungil_wasm_polygon2_contains_point(
     const float *xy,uint32_t vertex_count,float px,float py,uint8_t *out_contains) {
     MungilVec2 point={px,py};
     return mungil_polygon2_contains_point(xy,vertex_count,&point,out_contains);
+}
+
+
+/* Stable, allocation-free world-coordinate ABI shared by native C99 and WASM. */
+MungilStatus mungil_wasm_world_position_from_meters(
+    double x, double y, double z, MungilWorldPosition *out_position) {
+    return mungil_world_position_from_meters(x, y, z, out_position);
+}
+
+MungilStatus mungil_wasm_world_position_translate(
+    const MungilWorldPosition *position,
+    double dx, double dy, double dz,
+    MungilWorldPosition *out_position) {
+    return mungil_world_position_translate(position, dx, dy, dz, out_position);
+}
+
+MungilStatus mungil_wasm_world_position_relative(
+    const MungilWorldPosition *position,
+    const MungilWorldPosition *origin,
+    double max_distance_meters,
+    MungilRelativeWorldPosition *out_relative) {
+    return mungil_world_position_relative(position, origin, max_distance_meters, out_relative);
 }

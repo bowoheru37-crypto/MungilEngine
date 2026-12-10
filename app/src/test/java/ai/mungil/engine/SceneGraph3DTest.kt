@@ -112,4 +112,61 @@ class SceneGraph3DTest {
         assertTrue(graph.copyWorldPosition("node", position))
         assertEquals(7f, position.x, 1e-5f)
     }
+    @Test
+    fun canonicalRootWorldPositionRebasesOnlyAtTheSceneGraphRenderBoundary() {
+        val graph = SceneGraph3D(8)
+        val absolute = WorldPosition.fromMeters(12_345_678.25, 250.5, -4_500_250.5)!!
+        val origin = WorldPosition.fromMeters(0.0, 0.0, 0.0)!!
+        val rebaser = WorldOriginRebaser(origin, 500.0)
+
+        assertTrue(graph.addNode("world-root", "World Root"))
+        assertTrue(graph.addNode("child", "Child", "world-root", Transform3D(
+            position = Vec3f(1.25f, 2.0f, -3.0f)
+        )))
+        assertTrue(graph.updateWorldTransforms())
+        assertTrue(graph.setRootWorldPosition("world-root", absolute))
+        assertEquals(absolute, graph.rootWorldPosition("world-root"))
+        assertFalse(graph.updateWorldTransforms())
+        assertTrue(rebaser.update(absolute))
+        assertTrue(graph.updateWorldTransforms(rebaser))
+
+        val rootLocal = Vec3f()
+        val childLocal = Vec3f()
+        assertTrue(graph.copyWorldPosition("world-root", rootLocal))
+        assertTrue(graph.copyWorldPosition("child", childLocal))
+        assertEquals(0f, rootLocal.x, 1e-5f)
+        assertEquals(0f, rootLocal.y, 1e-5f)
+        assertEquals(0f, rootLocal.z, 1e-5f)
+        assertEquals(1.25f, childLocal.x, 1e-5f)
+        assertEquals(2.0f, childLocal.y, 1e-5f)
+        assertEquals(-3.0f, childLocal.z, 1e-5f)
+
+        val moved = absolute.translate(2_000.5, 0.0, -750.25)!!
+        assertTrue(rebaser.update(moved))
+        assertTrue(graph.setRootWorldPosition("world-root", moved))
+        assertTrue(graph.updateWorldTransforms(rebaser))
+        assertTrue(graph.copyWorldPosition("world-root", rootLocal))
+        assertEquals(0f, rootLocal.x, 1e-5f)
+        assertEquals(0f, rootLocal.y, 1e-5f)
+        assertEquals(0f, rootLocal.z, 1e-5f)
+
+        assertFalse(graph.setRootWorldPosition("child", moved))
+        assertFalse(graph.setParent("world-root", "child"))
+        assertTrue(graph.clearRootWorldPosition("world-root"))
+        assertTrue(graph.updateWorldTransforms())
+        assertTrue(graph.copyWorldPosition("world-root", rootLocal))
+        assertEquals(0f, rootLocal.x, 1e-5f)
+    }
+
+    @Test
+    fun canonicalWorldPositionRejectsInvalidCoordinatesAndClearsWithSubtree() {
+        val graph = SceneGraph3D(4)
+        assertTrue(graph.addNode("root", "Root"))
+        val invalid = WorldPosition(0L, 0L, 0L, 1000.0, 0.0, 0.0)
+        assertFalse(graph.setRootWorldPosition("root", invalid))
+        assertTrue(graph.setRootWorldPosition("root", WorldPosition.fromMeters(10_000.0, 0.0, 0.0)!!))
+        assertTrue(graph.removeSubtree("root"))
+        assertEquals(null, graph.rootWorldPosition("root"))
+    }
+
 }
