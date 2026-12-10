@@ -596,6 +596,26 @@ test('canonical v1.1 rejects getters and sparse arrays without executing attacke
   });
   assert.deepEqual(validateCanonicalV11Envelope(changingProxy), { ok: true, errors: [] });
   assert.equal(rootOwnKeysCalls, 1);
+
+  const revokedObject = Proxy.revocable({}, {});
+  revokedObject.revoke();
+  assert.doesNotThrow(() => validateCanonicalV11Envelope(revokedObject.proxy));
+  assert.equal(validateCanonicalV11Envelope(revokedObject.proxy).ok, false);
+
+  const revokedArray = Proxy.revocable([], {});
+  revokedArray.revoke();
+  const hostileArray = structuredClone(fixture);
+  hostileArray.input.actions = revokedArray.proxy;
+  assert.doesNotThrow(() => validateCanonicalV11Envelope(hostileArray));
+  assert.ok(validateCanonicalV11Envelope(hostileArray).errors.includes('INPUT_ACTIONS_INVALID_OR_OVER_CAP'));
+
+  let coercionExecuted = false;
+  const hostileEnum = structuredClone(fixture);
+  hostileEnum.input.actions[0].source = {
+    toString() { coercionExecuted = true; throw new Error('untrusted coercion'); },
+  };
+  assert.ok(validateCanonicalV11Envelope(hostileEnum).errors.includes('INPUT_ACTION_SOURCE_INVALID'));
+  assert.equal(coercionExecuted, false);
 });
 
 
