@@ -348,7 +348,7 @@ test('procedural PBR maps are deterministic, tileable in layout, and use correct
   b.dispose();
 });
 
-test('realistic humanoids use bounded deterministic PBR micro-surface maps while stylized assets stay lightweight', () => {
+test('realistic humanoids use bounded deterministic PBR micro-surface maps while stylized assets stay lightweight', async () => {
   const realistic = generateHumanoidAsset({
     prompt: 'Photorealistic field explorer with weathered leather and metal details',
     seed: 8841,
