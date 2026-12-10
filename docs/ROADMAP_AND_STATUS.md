@@ -2,7 +2,7 @@
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Verified main at audit:** `53337b52c1ca0e367fbe85f9f68203ac594a315e`  
+**Verified main at audit:** `dfc5ca8781d698c42c3682fbef2ed2e64e5b6728`  
 **Audit date:** 10 December 2026 (Asia/Jakarta)  
 **Release disposition:** **HOLD** — source CI success does not prove production identity, live shared quotas, API 21 compatibility, provider credentials or low-end physical-device acceptance.
 
@@ -145,7 +145,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 ### Mainline baseline
 
-- Main SHA: `53337b52c1ca0e367fbe85f9f68203ac594a315e`.
+- Main SHA: `dfc5ca8781d698c42c3682fbef2ed2e64e5b6728`.
 - Main `d7c7e45` after PR #307 had successful API 21 compatibility, Android, instrumentation, Web Node 22/24/26, CodeQL and Dependency Review checks. PR #314 exact head `0c2e474` passed all 18 GitHub checks before squash merge. All post-merge main checks for `53337b5` completed successfully: Web Node 22/24/26, Android API 21, Android instrumentation, CodeQL Java/Kotlin, JavaScript/TypeScript, C++ and Actions, Dependency Review. Cloud Run image build/smoke passed; actual backup deployment was skipped because deployment configuration is absent.
 - Vercel canonical project is `mungil-engine`. The previous production deployment for `d7c7e45` and exact PR #314 preview commit `0c2e474` reached READY; the new production deployment for `53337b5` reached READY. Direct health endpoints still returned the Vercel Security Checkpoint 429 page. Project env keys `MUNGIL_API_TOKEN`, `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN` exist but all three values are empty in the inspected project scope; values were checked for presence only and never emitted.
 - Direct production and preview requests to `/api/health` and `/api/health/ready` returned the Vercel Security Checkpoint 429 page, not an application response. Runtime error aggregation showed no errors in the last 24h and no error/fatal logs in the last 30m. These results do not prove app-level health.
@@ -158,7 +158,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 | PR | Scope | Current disposition |
 |---|---|---|
 | #314 | Production readiness requires strong server token and shared Upstash quota store | Merged to main as `53337b5`. Exact head `0c2e474` passed all 18 GitHub checks; Vercel preview READY; isolated sandbox passed 584/588 tests (0 fail, 4 skip), lint/build/Cloud Run validator and focused HTTP 28/28. Live Vercel/Redis readiness remains BLOCKED by empty credentials and Security Checkpoint 429. |
-| #315 | Bounded overflow-safe i32 modular arithmetic in the Mungil number-theory module | Draft; two files changed. Split verification groups to respect the 4,096-step VM gas cap, added modulus-1 fast paths and reduced multiplication iterations. Sandbox full suite 583/587 (0 fail, 4 skip), lint/build pass; exact GitHub CI and Vercel preview are still running. C99/WAT code generation is covered; native C99 execution and property/fuzz coverage remain. Branch needs sync with latest main before merge. |
+| #315 | Bounded overflow-safe i32 modular arithmetic in the Mungil number-theory module | Merged to main as `dfc5ca8`. Exact head passed all 18 GitHub checks; Vercel preview READY; sandbox full suite 583/587 (0 fail, 4 skip), lint/build pass. C99/WAT code generation is covered; native C99 execution and property/fuzz coverage remain. |
 | #307 | Android API 21 emulator smoke and R8 compatibility | Merged to main as `d7c7e45`; API 21 debug/minified-release emulator job and PR checks passed. Physical low-end device profiling remains. |
 | #287 | Brave Search and Pollinations adapters | Superset candidate for #285. Reconcile latest main and re-run exact-head CI before merge. |
 | #285 | Brave Search adapter | Do not merge separately while #287 retains its complete implementation. Close as superseded only after #287 is accepted or its work is otherwise preserved. |
@@ -180,6 +180,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 ### DONE — verified at the recorded baseline
 
 - PR #314 security readiness hardening merged to main as `53337b5`; exact-head GitHub CI passed all 18 checks, sandbox full suite/lint/build/Cloud Run validation passed, and hosted-runtime `NODE_ENV`-unset regression passed.
+- PR #315 bounded overflow-safe i32 modular arithmetic merged to main as `dfc5ca8`; exact-head GitHub CI passed all 18 checks, sandbox full suite/lint/build passed, and Vercel preview reached READY.
 
 - Canonical GitHub source and main branch identified.
 - Mainline Web/TypeScript, Android and Cloud Run container CI observed successful on the recorded SHA.
@@ -199,7 +200,6 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 - Provider adapter reconciliation in PR #287 and documentation/configuration overlap in #283/#284.
 - Compiler, math ABI, geometry and canonical-contract fixture expansion.
-- PR #315 modular arithmetic source-module work is draft and awaits the required exact-head test matrix.
 
 ### BLOCKED
 
@@ -212,7 +212,8 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 ### NEEDS VERIFICATION
 
-- Production deployment is READY, but `/api/health` and `/api/health/ready` requests are blocked by the Vercel Security Checkpoint 429. Re-run application-level smoke after credentials are populated and the WAF path is accessible.
+- Post-merge main checks for `dfc5ca8` and its production deployment were still running at the last poll.
+- Production deployment is READY for `53337b5`, but `/api/health` and `/api/health/ready` requests are blocked by the Vercel Security Checkpoint 429. Re-run application-level smoke after credentials are populated and the WAF path is accessible.
 
 - Authenticated production smoke through the canonical Vercel project; production and preview health fetches return Security Checkpoint 429 before reaching the app. Vercel token/Redis values are empty. Sandbox/local tests do not replace live production verification.
 - Real Upstash atomicity, expiry, outage behavior and multi-instance limits.
