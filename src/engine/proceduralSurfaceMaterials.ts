@@ -25,6 +25,11 @@ export interface ProceduralSurfaceMapOptions {
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+function finiteOption(name: string, value: number | undefined, fallback: number): number {
+  const resolved = value ?? fallback;
+  if (!Number.isFinite(resolved)) throw new RangeError(`PROCEDURAL_SURFACE_${name.toUpperCase()}_MUST_BE_FINITE`);
+  return resolved;
+}
 const fract = (v: number) => v - Math.floor(v);
 
 function hash2(x: number, y: number, seed: number): number {
@@ -72,11 +77,14 @@ function createTexture(bytes: Uint8Array, size: number, colorSpace: THREE.ColorS
  * Detail is deliberately low amplitude: it enriches highlights without replacing macro geometry.
  */
 export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOptions = {}): ProceduralSurfaceMapSet {
-  const seed = Number.isSafeInteger(options.seed) ? (options.seed! >>> 0) : 20261210;
-  const size = Math.floor(clamp(options.size ?? 128, 32, 256));
-  const roughnessBase = clamp(options.roughness ?? 0.68, 0.08, 1);
-  const metalnessBase = clamp(options.metalness ?? 0.08, 0, 1);
-  const reliefStrength = clamp(options.reliefStrength ?? 0.16, 0.01, 0.45);
+  if (options.seed !== undefined && !Number.isSafeInteger(options.seed)) {
+    throw new RangeError('PROCEDURAL_SURFACE_SEED_MUST_BE_A_SAFE_INTEGER');
+  }
+  const seed = (options.seed ?? 20261210) >>> 0;
+  const size = Math.floor(clamp(finiteOption('size', options.size, 128), 32, 256));
+  const roughnessBase = clamp(finiteOption('roughness', options.roughness, 0.68), 0.08, 1);
+  const metalnessBase = clamp(finiteOption('metalness', options.metalness, 0.08), 0, 1);
+  const reliefStrength = clamp(finiteOption('reliefStrength', options.reliefStrength, 0.16), 0.01, 0.45);
   const pixels = size * size * 4;
   const base = new Uint8Array(pixels);
   const normal = new Uint8Array(pixels);
