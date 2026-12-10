@@ -58,7 +58,7 @@ function writeSafeInt64(view, offset, value) {
 }
 
 function readSafeInt64(view, offset) {
-  return view.getInt32(offset + 4, true) * 0x1_0000_0000 +
+  return view.getInt32(offset + 4, true) * 0x100000000 +
     view.getUint32(offset, true);
 }
 
@@ -249,7 +249,7 @@ export class MungilWasmRuntime {
     };
   }
 
-  relativeWorldPosition(position, origin, maxDistance = 1_000_000) {
+  relativeWorldPosition(position, origin, maxDistance = 1000000) {
     this._ensureWorldScale();
     assertWorldPosition(position, 'position');
     assertWorldPosition(origin, 'origin');
