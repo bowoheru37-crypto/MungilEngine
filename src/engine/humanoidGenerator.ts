@@ -658,8 +658,13 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   addBall(0, 1.79, 0, headStrength, skinColor);
   addBall(0, 1.72, 0.07, 0.22, skinColor);
   addBall(0, 1.78, 0.145, 0.055, skinColor);
+  // Extend the hair mass beyond the rear/crown silhouette so the isosurface exposes
+  // a stable hair-colored surface region instead of burying every hair metaball inside the skull.
   addBall(0, 1.91, -0.015, 0.48, hairColor);
   addBall(0, 1.82, -0.105, 0.27, hairColor);
+  addBall(0, 1.86, -0.245, 0.34, hairColor);
+  addBall(0, 1.70, -0.235, 0.22, hairColor);
+  addBall(0, 2.015, -0.085, 0.24, hairColor);
 
   // Eyes, brows, ears and optional hair silhouettes.
   for (const sign of [-1, 1]) {
