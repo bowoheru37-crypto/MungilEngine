@@ -4,6 +4,8 @@ import { SPACE3D_CONSTANTS } from './qolbuSpace3d.ts';
 import {
   ENGINE_ARCHITECTURE_LAYERS,
   ENGINE_FUSION_MATRIX,
+  MAX_MOBILE_ASSET_DIMENSION,
+  MAX_MOBILE_ASSET_INSTANCES,
   auditUnifiedEngineArchitecture,
   optimizeAssetForMobileHardware,
   selectFusedEngineStack,
