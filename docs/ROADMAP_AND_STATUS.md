@@ -389,3 +389,58 @@ This section supersedes earlier PR/issue inventories and point-in-time implement
 - **BLOCKED — canonical Vercel production**: Latest PR deployment rejection reported `api-deployments-free-per-day` and a 24-hour wait. Production remains on the previous `main` commit; no new production smoke test is possible until the quota window permits a deployment. Do not create a duplicate Vercel project to bypass the limit.
 - **NEEDS VERIFICATION — language/platform roadmap**: Preserve the existing compiler, immutable AST, Typed IR, MBIN2 v2, WAT/WASM and scalar C99 boundaries. Continue #113/#114/#265 by shared canonical fixtures and differential tests; API 21 remains a product target, not a verified minSdk change. MGC1 remains opt-in and must not replace existing bytecode formats.
 - **Release disposition: HOLD** until exact-head CI is green, Base44 credentials and endpoint are validated, MUNGIL_API_TOKEN is provisioned securely, and canonical Vercel production smoke tests pass. Main branch protection was not changed.
+
+
+### Audit lanjutan — 10 Desember 2026 (verifikasi repository, Vercel, dan dependency)
+
+**Baseline yang diverifikasi**
+- Repository canonical: `bowoheru37-crypto/MungilEngine`; branch `main`; commit `e8b24c5290c0b74f2fb7f20bba0ac8565c12a470`.
+- Vercel project canonical `mungil-engine`; deployment Production `dpl_CQuGSSJipx5HEpu8K5PRrDwxukt6` berstatus `READY`, branch `main`, dan menunjuk commit baseline yang sama.
+- GitHub Actions push untuk commit baseline: Web & TypeScript CI, Android CI, dan Cloud Run Backup Deployment semuanya berstatus `completed/success`.
+- Main branch protection tidak diubah.
+
+**DONE — bukti pengujian sandbox Node 24.23.0**
+- `npm install --prefer-offline --no-package-lock --no-audit --no-fund`: berhasil.
+- `npm test`: 569 tes; 565 lulus, 0 gagal, 4 dilewati (opsional/live integration).
+- `npm run lint`: berhasil (`tsc --noEmit`).
+- `npm run build`: berhasil; 1.868 modul ditransformasi. Peringatan chunk JavaScript >500 KB serta eksternalisasi modul `process` dari LM Studio SDK dan `fs` dari WABT tetap perlu ditangani.
+- `bash scripts/run-security-scan.sh`: 0 error, 0 warning.
+- `bash scripts/run-static-analysis.sh`: 0 error, 0 warning.
+- `bun install --frozen-lockfile --ignore-scripts`: berhasil; lockfile Bun konsisten terhadap manifest pada baseline ini.
+- `npm run assets:optimize`: 55 paket MPAK7 terverifikasi; 57 file dipindai; 24.169.664 byte sumber menjadi 2.761.214 byte teroptimasi (reduksi footprint 88,6%).
+- Portable C99: CMake build dengan AddressSanitizer + UndefinedBehaviorSanitizer dan `ctest` berhasil (1/1).
+- MCP stateless discovery lokal: HTTP 200, `MCP-Protocol-Version: 2026-07-28`, kapabilitas tools/resources/prompts terdeteksi.
+- Local readiness endpoint merespons 200 dan memverifikasi canonical contracts serta compiler. Lingkungan sandbox tidak memiliki secret produksi sehingga menunjukkan storage `process-local`, API token tidak dikonfigurasi, dan hanya provider lokal tersedia.
+
+**PARTIAL**
+- Backend hardening sudah memiliki body/concurrency/timeout/rate bounds, token verification, dan store Redis. Namun Origin/CORS tetap bukan identitas. Uji produksi lokal terisolasi menunjukkan request tanpa Origin/Bearer ditolak 503 ketika token produksi tidak disetel, sedangkan klien non-browser yang mengirim `Origin: https://mungil-engine.vercel.app` lolos pemeriksaan Origin dan menerima HTTP 200 dari route guide. Ini mengonfirmasi risiko yang sudah dicatat di issue #110; jangan menganggap Origin sebagai autentikasi.
+- Canonical contracts, Typed IR, MBIN2 v2, verifier/VM, WAT/WASM, dan scalar C99 backend sudah ada. Paritas aggregate/vector/matrix, ABI standard library domain, serta conformance TS/C99/Kotlin/WASM masih bertahap (#113, #114, #265).
+- Android API 21 belum menjadi baseline `main`; PR #279 masih harus membuktikan manifest merge, build, dan emulator API 21. Baseline main tetap API 24.
+- Provider key slots pada Vercel tersedia sebagai nama environment variable, tetapi nilai secret disensor saat readback. Keberadaan nama variabel bukan bukti nilai kredensial valid atau provider dapat dipanggil.
+
+**IN PROGRESS — rekonsiliasi PR dan urutan dependency**
+- #279 — Android API 21/canonical namespace: 23 commit ahead, 0 behind; perubahan luas di Android UI/namespace dan workflow. Tunggu exact-head Android CI serta API 21 emulator gate.
+- #281 — AI Development Center/free-first routing: 15 commit ahead, 0 behind; menyentuh `server.ts`, `package.json`, `aiProviderRegistry.ts`, `aiPromptRouter.ts`, dan `.env.example`.
+- #282 — free-provider env/SDK setup: 2 commit ahead, 0 behind; berbagi perubahan `.env.example` dengan #283/#284.
+- #283 — free AI provider setup: 2 commit ahead, 0 behind; `.env.example` juga tumpang tindih dengan #282/#284.
+- #284 — task-specific provider pools: 2 commit ahead, 0 behind; `.env.example` tumpang tindih dengan #282/#283. Konsolidasikan template/env documentation, jangan merge tiga cabang secara buta.
+- #285 — Brave Search adapter: 14 commit ahead, 0 behind; menyentuh file registry/router/server yang juga diubah #281.
+- #286 — historical technology adoption roadmap: 2 commit ahead, 0 behind; dokumentasi-only dan relatif independen, tetap wajib exact-head CI.
+- #287 — Brave + Pollinations adapters: 31 commit ahead, 0 behind; compare terhadap #285 menunjukkan #287 dibangun di atas #285 (17 commit tambahan, 0 behind) dan membawa ulang file-file Brave yang sama. Urutan aman: validasi/merge #285 terlebih dahulu, lalu rebase/reconcile #287 agar perubahan Brave tidak digandakan. #281 dan #285 harus digabung secara berurutan dengan penyelesaian konflik pada registry/router/server.
+- Status exact-head CI untuk kedelapan PR belum dapat dibuktikan dari snapshot audit ini; jangan merge hanya berdasarkan CI historis atau deskripsi PR.
+
+**BLOCKED**
+- Dependency audit independen: `bun audit` menemukan 7 advisory (2 High, 4 Moderate, 1 Low); `npm audit` pada dependency tree npm menemukan 6 (2 High, 4 Moderate). Temuan utama adalah `@lmstudio/sdk@2.1.0 → zod@3.25.76` (GHSA-mrhx-c7xc-m3w5; fixed upstream mulai Zod 4.6.6) serta `vite-plugin-pwa → workbox-build → glob/minimatch`. Jangan memaksa override Zod 4 atau major downgrade SDK/PWA tanpa migrasi API dan tes kompatibilitas (#183).
+- Production HTTP smoke dari sandbox ke custom domain mengembalikan HTTP 429 HTML untuk halaman utama, MCP, dan health. Ini belum membuktikan status aplikasi karena respons berasal dari lapisan edge/protection; production health/API belum terverifikasi.
+- Android Gradle/APK lokal tidak dapat dijalankan di sandbox ini karena JDK/Gradle tidak tersedia. Android CI pada baseline main sukses; pengujian fisik perangkat rendah tetap belum ada.
+- Secret Vercel (termasuk MUNGIL_API_TOKEN, MUNGIL_REDIS_REST_URL/TOKEN, OAuth dan provider keys) tidak dibaca/dekripsi. Nilai, validitas, Redis atomicity multi-instance, tenant ACL, dan provider billing/spend cap belum diverifikasi.
+
+**NEEDS VERIFICATION**
+- Authenticated browser identity/session, CSRF, user/tenant/project ownership, revocation, dan distributed quota pada deployment produksi (#110).
+- Remediasi dependency yang kompatibel serta audit ulang lockfile npm/Bun (#183).
+- Exact-head CI, diff/review threads, dan acceptance untuk seluruh PR #279 dan #281–#287.
+- Production smoke melalui jalur browser yang diizinkan, MCP, health/readiness, provider fail-closed, dan Redis fail-closed.
+- Differential compiler/VM/backend fixtures, standard-library ABI, vector/matrix lowering, API 21 physical/emulator compatibility, serta performance/thermal/memory/audio soak.
+- Renderer/browser chunk splitting dan ukuran bundle, serta batas memory/audio/asset streaming pada perangkat kelas rendah.
+
+**Disposition: RELEASE HOLD.** Bukti CI dan deployment READY tidak menghapus blocker autentikasi, dependency, edge smoke, secret validation, Android API 21, dan profiling perangkat fisik. Branch protection `main` tetap tidak disentuh.
