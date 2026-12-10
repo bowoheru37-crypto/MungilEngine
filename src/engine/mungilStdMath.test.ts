@@ -324,10 +324,11 @@ test('finite-safe scalar and projection helpers preserve valid outputs and rejec
   assert.equal(orthographicMat4(-1, 1, -1, 1, 0.1, Infinity), null);
 });
 
-test('matrix inversion reuses one flat scratch buffer and remains numerically correct', () => {
+test('matrix inversion reuses one flat scratch buffer and remains numerically correct', async () => {
+  const { translationMat4, scalingMat4 } = await import('./mungilStdMath.ts');
   const matrix = multiplyMat4(
-    translationMat4ForTest(3, -2, 7),
-    scalingMat4ForTest(2, 4, 0.5)
+    translationMat4(3, -2, 7)!,
+    scalingMat4(2, 4, 0.5)!
   );
   assert.ok(matrix);
   const inverse = inverseMat4(matrix);
