@@ -102,3 +102,24 @@ test('pixel raster shading is deterministic and adds geometry-aware tonal variat
   assert.ok(tones.size >= 3);
   assert.equal(first.validation.passed, true);
 });
+
+
+test('prompt-selected specialist guides cover face, hair, clothing and art-style workflows', () => {
+  const portrait = buildConstructiveDrawingPlan('anime girl portrait with detailed face, long hair and dress', 41);
+  assert.ok(portrait.visualFocusGuides.some((guide) => guide.includes('Face construction')));
+  assert.ok(portrait.visualFocusGuides.some((guide) => guide.includes('Hair construction')));
+  assert.ok(portrait.visualFocusGuides.some((guide) => guide.includes('Garment construction')));
+  assert.ok(portrait.visualFocusGuides.some((guide) => guide.includes('Stylized character pass')));
+  assert.ok(portrait.promptGuidance.includes('Face construction'));
+  assert.deepEqual(portrait, buildConstructiveDrawingPlan('anime girl portrait with detailed face, long hair and dress', 41));
+});
+
+test('specialist guides add perspective, CAD, MMD, pixel-art and coloring constraints only when requested', () => {
+  const prompt = 'MMD PMX anime sprite pixel art CAD blueprint perspective coloring';
+  const plan = buildConstructiveDrawingPlan(prompt, 7);
+  for (const label of ['MMD interoperability', 'Pixel-art pass', 'Perspective pass', 'CAD pass', 'Digital coloring pass']) {
+    assert.ok(plan.visualFocusGuides.some((guide) => guide.includes(label)), label);
+  }
+  const plain = buildConstructiveDrawingPlan('simple wooden box', 7);
+  assert.equal(plain.visualFocusGuides.length, 0);
+});
