@@ -3,7 +3,6 @@
 #include <math.h>
 #include <stdio.h>
 
-static double square(double x, void *context) { (void)context; return x * x; }
 static double fourth_power(double x, void *context) { (void)context; const double x2 = x * x; return x2 * x2; }
 static double cubic_minus_two(double x, void *context) { (void)context; return x * x * x - 2.0; }
 static double singular(double x, void *context) { (void)context; return x == 0.5 ? NAN : 1.0 / (x - 0.5); }
