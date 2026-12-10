@@ -43,7 +43,7 @@ export const ENGINE_FUSION_MATRIX: readonly FusedEngineCapability[] = [
     name: 'M.U.G.E.N',
     adoptedPattern: 'Frame-exact CLSN1/CLSN2 hitboxes, hitstop freeze, and 32-color palette swaps',
     runtimeModule: 'pixelSpriteEngine.ts + artStyles.ts',
-    mobileOptimization: 'Zero-GC table-driven StateDef transitions + indexed MPAK7 color swaps',
+    mobileOptimization: 'Table-driven StateDef transitions + indexed MPAK7 color swaps to reduce per-tick overhead',
   },
   {
     id: 'renpy',
@@ -78,7 +78,7 @@ export const ENGINE_FUSION_MATRIX: readonly FusedEngineCapability[] = [
     name: 'Unity',
     adoptedPattern: 'Transform + PhysicsPreset components + Prefab object pooling',
     runtimeModule: 'ecs.ts + runtime/math3d.ts + runtime/core.ts',
-    mobileOptimization: 'Pre-allocated FixedObjectPool & SoA TypedArrays (Zero-GC at 30 FPS)',
+    mobileOptimization: 'Pre-allocated FixedObjectPool & SoA TypedArrays to reduce per-frame allocation pressure',
   },
   {
     id: 'unreal',
@@ -92,6 +92,10 @@ export const ENGINE_FUSION_MATRIX: readonly FusedEngineCapability[] = [
 export interface MobileAssetOptimizationPlan {
   sourceClass: 'pixel_sprite' | 'image_png_webp' | 'unreal_3d_model';
   targetTris: number;
+  requestedInstances: number;
+  plannedInstances: number;
+  estimatedTrianglesPerFrame: number;
+  instanceCountClamped: boolean;
   lodTiers: [number, number, number];
   atlasDimension: 256 | 512 | 1024;
   textureFormat: 'png_indexed_32' | 'webp_alpha' | 'astc_6x6_lite';
@@ -161,7 +165,11 @@ export function optimizeAssetForMobileHardware(
     const atlasDimension: 256 | 512 | 1024 = w <= 64 && h <= 64 ? 256 : 512;
     return {
       sourceClass: 'pixel_sprite',
-      targetTris: 2 * instances,
+      targetTris: 2,
+      requestedInstances: instances,
+      plannedInstances: instances,
+      estimatedTrianglesPerFrame: 2 * instances,
+      instanceCountClamped: false,
       lodTiers: [2, 2, 2],
       atlasDimension,
       textureFormat: 'png_indexed_32',
@@ -179,7 +187,11 @@ export function optimizeAssetForMobileHardware(
     const atlasDimension: 256 | 512 | 1024 = clampedW <= 256 ? 256 : clampedW <= 512 ? 512 : 1024;
     return {
       sourceClass: 'image_png_webp',
-      targetTris: 2 * instances,
+      targetTris: 2,
+      requestedInstances: instances,
+      plannedInstances: instances,
+      estimatedTrianglesPerFrame: 2 * instances,
+      instanceCountClamped: false,
       lodTiers: [2, 2, 2],
       atlasDimension,
       textureFormat: 'webp_alpha',
@@ -203,14 +215,22 @@ export function optimizeAssetForMobileHardware(
   const lod0 = Math.min(charCap, rawTris);
   const lod1 = Math.max(12, Math.round(lod0 * 0.45));
   const lod2 = Math.min(12, lod0);
+  const triangleBudget = CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame;
+  const maxInstancesAtLod0 = Math.max(1, Math.floor(triangleBudget / lod0));
+  const plannedInstances = Math.min(instances, maxInstancesAtLod0);
+  const estimatedTrianglesPerFrame = plannedInstances * lod0;
   const batchedDc = Math.min(
     SPACE3D_CONSTANTS.MAX_DRAW_CALLS - 1,
-    Math.max(1, Math.ceil(instances / 3))
+    Math.max(1, Math.ceil(plannedInstances / 3))
   );
 
   return {
     sourceClass: 'unreal_3d_model',
     targetTris: lod0,
+    requestedInstances: instances,
+    plannedInstances,
+    estimatedTrianglesPerFrame,
+    instanceCountClamped: plannedInstances !== instances,
     lodTiers: [lod0, lod1, lod2],
     atlasDimension: 1024,
     textureFormat: 'astc_6x6_lite',
@@ -320,7 +340,7 @@ export const ENGINE_ARCHITECTURE_LAYERS: readonly UnifiedEngineArchitectureLayer
     name: 'Gameplay FSM, Enemy AI & Quest Narrative',
     status: 'implemented',
     canonicalModules: ['gameSimulation.ts', 'enemyAiSystem.ts'],
-    mobileInvariant: 'Zero-GC SoA state updates & compact rollback deltas',
+    mobileInvariant: 'SoA state updates and compact rollback deltas to reduce allocation pressure',
   },
   {
     layer: '7',
