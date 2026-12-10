@@ -40,3 +40,5 @@ This file replaces several overlapping dated continuation-audit documents. It is
 - Do not claim a feature is implemented because it appears in a roadmap, provider catalog or environment template.
 - Do not force dependency overrides that break vendor SDK runtime behavior.
 - Do not change main branch protection as part of repository cleanup.
+
+- PR #315 merged to main as `dfc5ca8781d698c42c3682fbef2ed2e64e5b6728`; it adds bounded overflow-safe i32 modular arithmetic, factorial and binomial helpers. The 4,096-step evaluator issue was fixed by splitting verification groups and adding modulus-1/operand-reduction fast paths. Exact-head GitHub checks passed, Vercel preview reached READY, and isolated sandbox tests/lint/build passed.
