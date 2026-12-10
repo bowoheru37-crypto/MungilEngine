@@ -157,7 +157,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 | PR | Scope | Current disposition |
 |---|---|---|
-| #314 | Production readiness requires strong server token and shared Upstash quota store | Keep open. Latest observed head is still running/unstable; verify all exact-head checks. Live Vercel/Redis validation remains blocked by empty credentials. |
+| #314 | Production readiness requires strong server token and shared Upstash quota store | Keep open. Exact head `0c2e474` has READY Vercel preview and isolated Vercel Sandbox validation: 584/588 full-suite tests pass (0 fail, 4 skip), lint/build/Cloud Run validator pass, focused server HTTP tests 28/28 pass including hosted `NODE_ENV`-unset fail-closed regression. Exact-head GitHub Actions still require rerun; live Vercel/Redis validation remains blocked by empty credentials and Security Checkpoint 429. |
 | #315 | Bounded overflow-safe i32 modular arithmetic in the Mungil number-theory module | Draft; one standard-library source file changed. Require compiler/evaluator tests, full Node matrix, fuzz/property and C99 conformance before merge. No ABI or bytecode change is intended. |
 | #307 | Android API 21 emulator smoke and R8 compatibility | Merged to main as `d7c7e45`; API 21 debug/minified-release emulator job and PR checks passed. Physical low-end device profiling remains. |
 | #287 | Brave Search and Pollinations adapters | Superset candidate for #285. Reconcile latest main and re-run exact-head CI before merge. |
@@ -210,7 +210,8 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 ### NEEDS VERIFICATION
 
-- Authenticated production smoke through the canonical Vercel project; current preview 429 prevents application-level observation.
+- Authenticated production smoke through the canonical Vercel project; production and preview health fetches return Security Checkpoint 429 before reaching the app. Vercel token/Redis values are empty. Sandbox/local tests do not replace live production verification.
+- Re-run the complete GitHub Actions matrix on the latest PR #314 exact head; GitHub Actions did not trigger from the API commits in this session.
 - Real Upstash atomicity, expiry, outage behavior and multi-instance limits.
 - Provider calls using owner-supplied credentials; blank environment slots are not integrations.
 - Physical low-end Android performance: cold/warm start, frame pacing, PSS/heap, CPU, thermal, battery, storage, audio and long-session soak; emulator acceptance does not replace this evidence.
