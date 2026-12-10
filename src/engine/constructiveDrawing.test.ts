@@ -126,8 +126,8 @@ test('specialist guides add perspective, CAD, MMD, pixel-art and coloring constr
 
 
 test('pixel sprite rasterizer rejects invalid numeric inputs before allocating buffers', () => {
-  assert.throws(() => renderPixelSpriteFromPrompt(Number.NaN, 'hero', 'pixel'), /SEED_MUST_BE_A_SAFE_INTEGER/);
-  assert.throws(() => renderPixelSpriteFromPrompt(7, 'hero', 'pixel', { size: Number.POSITIVE_INFINITY }), /SIZE_MUST_BE_FINITE/);
-  assert.throws(() => renderPixelSpriteFromPrompt(7, 'hero', 'pixel', { framePhase: 1.5 }), /FRAME_PHASE_MUST_BE_A_SAFE_INTEGER/);
-  assert.throws(() => renderPixelSpriteFromPrompt(7, 'hero', 'pixel', { stylisticSalt: Number.NaN }), /STYLISTIC_SALT_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => renderPixelSpriteFromPrompt(Number.NaN, 'hero', 'anime'), /SEED_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => renderPixelSpriteFromPrompt(7, 'hero', 'anime', { size: Number.POSITIVE_INFINITY }), /SIZE_MUST_BE_FINITE/);
+  assert.throws(() => renderPixelSpriteFromPrompt(7, 'hero', 'anime', { framePhase: 1.5 }), /FRAME_PHASE_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => renderPixelSpriteFromPrompt(7, 'hero', 'anime', { stylisticSalt: Number.NaN }), /STYLISTIC_SALT_MUST_BE_A_SAFE_INTEGER/);
 });
