@@ -93,6 +93,29 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Generate unsigned release APK checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_dir="app/build/outputs/apk/release"
+          shopt -s nullglob
+          apks=("$release_dir"/*.apk)
+          if (( ${#apks[@]} == 0 )); then
+            echo "No release APK was produced." >&2
+            exit 1
+          fi
+          (cd "$release_dir" && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Upload unsigned release APK and checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: mungil-engine-release-unsigned-apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
   android-instrumentation:
     runs-on: ubuntu-latest
     timeout-minutes: 50
