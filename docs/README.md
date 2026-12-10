@@ -20,7 +20,6 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Roadmap and status](ROADMAP_AND_STATUS.md) | Single live baseline, implementation layers, open PRs, blockers, dependency order and acceptance criteria |
 | [Engineering history](ENGINEERING_HISTORY.md) | Consolidated dated milestones and verified repository decisions without duplicate audit snapshots |
 | [Engine consolidation decisions](ENGINE_CONSOLIDATION_DECISIONS.md) | Canonical repository choice, subsystem ownership, donor policy, asset identity/residency boundaries and cross-platform parity gaps |
-| [Repository maintenance](REPOSITORY_MAINTENANCE.md) | Source-document migration map, cleanup rules and safe merged-branch retirement |
 | [Backend and Vercel operations](BACKEND_AND_VERCEL.md) | Server architecture, credentials, shared quotas, token provisioning, deployment policy and Vercel/Cloud Run failover |
 | [Cloud Run disaster recovery](CLOUD_RUN_DISASTER_RECOVERY.md) | Backup-host provisioning, Workload Identity Federation, image build, deployment and recovery operations |
 | [Vercel testing and release gates](VERCEL_TESTING_AND_RELEASE_GATES.md) | Isolated sandbox, exact-head CI, preview/production smoke strategy and release acceptance |
@@ -34,9 +33,6 @@ This folder contains maintained engineering documentation. Historical RUN report
 - [LM Studio TypeScript SDK and local provider integration](ai/LM_STUDIO_INTEGRATION.md)
 - [AI evaluation fixtures](ai/eval/README.md) describes the JSONL prompt corpus and its use in regression tests.
 - [Portable-core WASM adapter](../portable-core/README-WASM.md) describes the CMake/Emscripten build and narrow browser ABI.
-- [Backend and Vercel operations](BACKEND_AND_VERCEL.md) describes the serverless Express adapter, public backend URL switching and production deployment controls.
-- [Vercel testing and release gates](VERCEL_TESTING_AND_RELEASE_GATES.md) defines the isolated sandbox, exact-head CI, preview and production smoke strategy.
-- [Cloud Run disaster recovery](CLOUD_RUN_DISASTER_RECOVERY.md) defines backup-host provisioning, Workload Identity Federation, image build, deployment and recovery operations.
 - [Qolbu AI Academy](QOLBU_AI_ACADEMY.md) documents the education-oriented product surface.
 - [Meta Muse Prompt Director](ai/META_PROMPT_DIRECTOR.md) describes the optional Meta Model API provider, bounded prompt package, MCP route, server-only credentials and validation.
 
@@ -48,7 +44,7 @@ Updated 10 December 2026 (Asia/Jakarta).
 
 ## Procedural drawing and art construction
 
-- [Constructive Drawing Reference Library](./ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — gesture, proportion, mass construction, perspective, anatomy, structure, materials and category-aware procedural drawing for figures, animals, creatures, plants, buildings, furniture, vehicles and objects.
+- [Features and assets](FEATURES_AND_ASSETS.md) is the canonical repository reference for the implemented asset pipeline and the staged procedural-detail roadmap. A separate constructive-drawing reference file is not currently present in the repository.
 
 - [Mungil portable linear algebra v1](MUNGILLANG_LINEAR_ALGEBRA_V1.md) — fixed-size Mat4 determinant, scaled-pivot inverse and homogeneous point transform.
 
