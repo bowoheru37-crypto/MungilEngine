@@ -635,6 +635,12 @@ static void world_scale_contracts(void) {
     assert(point.offset_x == 500.0 && point.offset_y == 500.0 && point.offset_z == 0.0);
     assert(mungil_world_position_validate(&point) == MUNGIL_OK);
 
+    assert(mungil_world_position_normalize(
+        -MUNGIL_WORLD_MAX_SAFE_CELL, 0, 0,
+        (2.0 * (double)MUNGIL_WORLD_MAX_SAFE_CELL - 2.0) * MUNGIL_WORLD_CELL_METERS,
+        0.0, 0.0, &moved) == MUNGIL_OK);
+    assert(moved.cell_x == MUNGIL_WORLD_MAX_SAFE_CELL - 2 && moved.offset_x == 0.0);
+
     assert(mungil_world_position_from_meters(1400.0, -1500.0, 0.0, &origin) == MUNGIL_OK);
     assert(mungil_world_position_relative(&point, &origin, 1000.0, &relative) == MUNGIL_OK);
     assert(relative.x == 100.0 && relative.y == 0.0 && relative.z == 0.0);
