@@ -18,6 +18,8 @@ class SceneGraph3D(val capacity: Int = 512) {
     private val localMatrices: Array<Mat4f>
     private val worldMatrices: Array<Mat4f>
     private val traversalStack: IntArray
+    /** Absolute high-precision positions for root nodes; descendants remain parent-local. */
+    private val canonicalRootPositions: Array<WorldPosition?>
     private var count = 0
 
     init {
@@ -31,6 +33,7 @@ class SceneGraph3D(val capacity: Int = 512) {
         localMatrices = Array(capacity) { Mat4f() }
         worldMatrices = Array(capacity) { Mat4f() }
         traversalStack = IntArray(capacity)
+        canonicalRootPositions = arrayOfNulls(capacity)
     }
 
     val nodeCount: Int get() = count
@@ -67,6 +70,8 @@ class SceneGraph3D(val capacity: Int = 512) {
     fun setParent(childId: String, parentId: String?): Boolean {
         val child = findIndex(childId)
         if (child < 0) return false
+        // An absolute world-space root cannot silently become a parent-local child.
+        if (parentId != null && canonicalRootPositions[child] != null) return false
         val newParent = if (parentId == null) -1 else findIndex(parentId)
         if (parentId != null && newParent < 0) return false
         if (newParent == child) return false
@@ -92,11 +97,34 @@ class SceneGraph3D(val capacity: Int = 512) {
         return localTransforms[index].writeMatrix(localMatrices[index])
     }
 
+    /** Assigns a canonical double-precision absolute position to a root node. */
+    fun setRootWorldPosition(id: String, position: WorldPosition): Boolean {
+        val index = findIndex(id)
+        if (index < 0 || parents[index] >= 0 || !position.isValid()) return false
+        canonicalRootPositions[index] = position.copy()
+        return true
+    }
+
+    /** Returns a copy of the canonical root position, or null for local-only nodes. */
+    fun rootWorldPosition(id: String): WorldPosition? {
+        val index = findIndex(id)
+        return if (index >= 0) canonicalRootPositions[index]?.copy() else null
+    }
+
+    /** Removes absolute positioning and restores the node's regular local translation. */
+    fun clearRootWorldPosition(id: String): Boolean {
+        val index = findIndex(id)
+        if (index < 0 || parents[index] >= 0) return false
+        canonicalRootPositions[index] = null
+        return true
+    }
+
     /**
-     * Propagates parent-before-child world matrices.
+     * Propagates parent-before-child world matrices. Absolute root positions are
+     * converted to origin-relative floats only at this renderer-facing boundary.
      * All storage is preallocated; no recursive calls or per-update collections.
      */
-    fun updateWorldTransforms(): Boolean {
+    fun updateWorldTransforms(originRebaser: WorldOriginRebaser? = null): Boolean {
         var top = 0
         for (index in 0 until capacity) {
             if (ids[index] != null && parents[index] < 0) {
@@ -108,7 +136,21 @@ class SceneGraph3D(val capacity: Int = 512) {
             val index = traversalStack[--top]
             val parent = parents[index]
             if (parent < 0) {
-                copyMatrix(localMatrices[index], worldMatrices[index])
+                val absolute = canonicalRootPositions[index]
+                if (absolute == null) {
+                    copyMatrix(localMatrices[index], worldMatrices[index])
+                } else {
+                    val rebaser = originRebaser ?: return false
+                    val local = absolute.relativeFloatTo(
+                        rebaser.origin,
+                        rebaser.thresholdMeters * 4.0
+                    ) ?: return false
+                    if (!local.isFinite() || !localTransforms[index].writeMatrix(localMatrices[index])) return false
+                    localMatrices[index].values[12] = local.x
+                    localMatrices[index].values[13] = local.y
+                    localMatrices[index].values[14] = local.z
+                    copyMatrix(localMatrices[index], worldMatrices[index])
+                }
             } else {
                 Mat4f.multiply(worldMatrices[index], worldMatrices[parent], localMatrices[index])
             }
@@ -250,6 +292,7 @@ class SceneGraph3D(val capacity: Int = 512) {
     private fun clearSlot(index: Int) {
         ids[index] = null
         names[index] = null
+        canonicalRootPositions[index] = null
         parents[index] = -1
         firstChildren[index] = -1
         nextSiblings[index] = -1

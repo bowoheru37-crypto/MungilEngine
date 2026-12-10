@@ -1,5 +1,7 @@
 # Roadmap and Live Repository Status
 
+> **Status notice — 10 December 2026:** This file contains an older dated status snapshot and must not be used as the live repository inventory. For the audited main SHA, Vercel deployment state, PR #317/#320 disposition, Android API 21 constraints, the 11-layer/51-system matrix and current dependency-ordered work, use [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) and the root [README](../README.md). Refresh this legacy status record before using its PR, issue, branch or security counts.
+
 > **Current verified status — 9 December 2026:** Main is `4c088df067d8c04825c91ef9bfc340861f1dfe29`. PR #259's predecessor commit `04c959e30667e39d68211d3feee2ca08216c32dd` passed Web/TypeScript, Android and Cloud Run checks and reached READY on canonical Vercel project `mungil-engine`. PR #260 is merged at the current main SHA with the Node 24 runtime pin; deployment of that SHA remains blocked by the daily Vercel quota. Current open issues are #106, #110, #113, #114, #121, #134 and #183. Current documentation PR #262 reconciles the live status; stale PRs #252/#255/#257/#261 are superseded or closed, and #164 remains a draft Base44 gateway. See [the latest continuation audit](CONTINUATION_AUDIT_2026-12-09.md); dated snapshots below are historical. Do not use `mungil-engine-nf8k`; main protection remains unchanged. Release stays HOLD.
 
 **Audit date:** 8 December 2026, live GitHub audit (Asia/Jakarta)

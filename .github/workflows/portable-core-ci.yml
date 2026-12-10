@@ -50,6 +50,8 @@ jobs:
         run: cmake --build build-wasm --parallel 2
       - name: Verify module output
         run: test -s build-wasm/wasm/mungil-core.mjs
+      - name: Run WASM runtime and world-scale ABI smoke tests
+        run: node portable-core/tests/wasm_smoke.mjs build-wasm/wasm/mungil-core.mjs
 
   portable-core-fuzz:
     runs-on: ubuntu-latest
