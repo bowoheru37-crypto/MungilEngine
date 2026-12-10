@@ -155,7 +155,8 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 | PR | Scope | Current disposition |
 |---|---|---|
-| #314 | Production readiness requires strong server token and shared Upstash quota store | Keep open. Latest observed head checks were cancelled/in progress; re-run and verify all exact-head checks. Live Vercel/Redis validation remains blocked by empty credentials. |
+| #314 | Production readiness requires strong server token and shared Upstash quota store | Keep open. Latest observed head is still running/unstable; verify all exact-head checks. Live Vercel/Redis validation remains blocked by empty credentials. |
+| #315 | Bounded overflow-safe i32 modular arithmetic in the Mungil number-theory module | Draft; one standard-library source file changed. Require compiler/evaluator tests, full Node matrix, fuzz/property and C99 conformance before merge. No ABI or bytecode change is intended. |
 | #307 | Android API 21 emulator smoke and R8 compatibility | Merged to main as `d7c7e45`; API 21 debug/minified-release emulator job and PR checks passed. Physical low-end device profiling remains. |
 | #287 | Brave Search and Pollinations adapters | Superset candidate for #285. Reconcile latest main and re-run exact-head CI before merge. |
 | #285 | Brave Search adapter | Do not merge separately while #287 retains its complete implementation. Close as superseded only after #287 is accepted or its work is otherwise preserved. |
@@ -195,6 +196,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 - Provider adapter reconciliation in PR #287 and documentation/configuration overlap in #283/#284.
 - Compiler, math ABI, geometry and canonical-contract fixture expansion.
+- PR #315 modular arithmetic source-module work is draft and awaits the required exact-head test matrix.
 
 ### BLOCKED
 
