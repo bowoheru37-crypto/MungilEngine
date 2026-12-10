@@ -17,7 +17,7 @@ This document defines the only supported cleanup policy. The live inventory and 
 | Backend, Vercel credentials, quotas and failover | `BACKEND_AND_VERCEL.md` |
 | Cloud Run backup infrastructure | `CLOUD_RUN_DISASTER_RECOVERY.md` |
 | Vercel test and release methodology | `VERCEL_TESTING_AND_RELEASE_GATES.md` |
-| Android runtime diagnostics | `ANDROID_RUNTIME_DIAGNOSTICS.md` |
+| Cross-platform diagnostics and Android runtime telemetry | `DIAGNOSTICS_AND_OBSERVABILITY.md` |
 | Cleanup policy and branch retirement | `REPOSITORY_MAINTENANCE.md` |
 
 Historical status snapshots are summarized in `ENGINEERING_HISTORY.md`; Git history retains their original content.
@@ -28,6 +28,7 @@ Historical status snapshots are summarized in `ENGINEERING_HISTORY.md`; Git hist
 - `BACKEND_PROVIDER_VERCEL.md`, `VERCEL_DEPLOYMENT_POLICY.md`, `MUNGIL_API_TOKEN.md` and `MULTI_PLATFORM_FAILOVER_DR.md` were merged into `BACKEND_AND_VERCEL.md`; Cloud Run infrastructure remains in `CLOUD_RUN_DISASTER_RECOVERY.md`, and Vercel test methodology remains in `VERCEL_TESTING_AND_RELEASE_GATES.md`.
 - `ENGINE_CONSOLIDATION_AUDIT_2026-12-09.md` was renamed and normalized as `ENGINE_CONSOLIDATION_DECISIONS.md`.
 - `MUNGILLANG_MATH_V1.md`, `MUNGILLANG_MATH_ABI_V2_PLAN.md`, `MUNGILLANG_LINEAR_ALGEBRA_V1.md`, `MUNGILLANG_NUMERICS_V1.md`, `MUNGILLANG_NUMBER_THEORY_V1.md` and `MUNGILLANG_MATH_STDLIB_V1.md` were merged into `MUNGILLANG_MATH_AND_NUMERICS.md`, preserving implementation slices and the proposed ABI as separate sections.
+- `MUNGIL_DIAGNOSTICS_OBSERVABILITY.md` and `ANDROID_RUNTIME_DIAGNOSTICS.md` were merged into `DIAGNOSTICS_AND_OBSERVABILITY.md`, keeping the portable event contract and Android implementation in distinct sections.
 - `REPOSITORY_DEDUPLICATION_RUN64.json` remains as machine-readable cleanup evidence, not narrative documentation. Keep machine-readable fixtures, manifests, source, tests, workflows and runtime assets separate from narrative documentation. Similar names or file hashes alone are not deletion evidence.
 
 ## Safe branch retirement
