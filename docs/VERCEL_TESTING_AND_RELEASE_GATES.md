@@ -167,7 +167,7 @@ Vercel project production state `READY` means the deployment build completed; it
 | 12 | Domain standard library, math/geometry/physics/media/engineering modules and API 21 | Issue #265 |
 | 13 | Quality governance and release maturity | Issue #106 |
 
-Current open PR inventory after PR #307 merge: #314, #287, #285, #284, #283. Branch comparison against main SHA `d7c7e45`: #314 is 43 commits ahead / 1 behind and mergeable; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #287's head contains #285's head as an ancestor and changes all nine files touched by #285 plus Pollinations-related files; #285 is a subset, not separate work. PR #283 and #284 both edit `.env.example`, so their environment changes must be reconciled into one canonical file. Re-query GitHub before each execution batch; this table is a dated snapshot.
+Current open PR inventory after PR #307 merge: #314, #287, #285, #284, #283. Branch comparison against main SHA `d7c7e45`: #314 is 46 commits ahead / 1 behind and mergeable; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #287's head contains #285's head as an ancestor and changes all nine files touched by #285 plus Pollinations-related files; #285 is a subset, not separate work. PR #283 and #284 both edit `.env.example`, so their environment changes must be reconciled into one canonical file. Re-query GitHub before each execution batch; this table is a dated snapshot.
 
 ## 7. Release decision
 
