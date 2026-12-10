@@ -5,7 +5,7 @@
   "angleUnit": "radian",
   "cases": [
     {
-      "id": "integral-x2-0-1",
+      "id": "integral-x4-0-1",
       "operation": "integrate_adaptive_simpson",
       "a": 0,
       "b": 1,
@@ -13,12 +13,12 @@
       "relTolerance": 1e-11,
       "maxEvaluations": 4096,
       "maxDepth": 20,
-      "expectedValue": 0.3333333333333333,
+      "expectedValue": 0.2,
       "absoluteTolerance": 1e-10,
       "expectedStatus": "ok"
     },
     {
-      "id": "integral-reversed-x2-1-0",
+      "id": "integral-reversed-x4-1-0",
       "operation": "integrate_adaptive_simpson",
       "a": 1,
       "b": 0,
@@ -26,7 +26,7 @@
       "relTolerance": 1e-11,
       "maxEvaluations": 4096,
       "maxDepth": 20,
-      "expectedValue": -0.3333333333333333,
+      "expectedValue": -0.2,
       "absoluteTolerance": 1e-10,
       "expectedStatus": "ok"
     },
