@@ -552,14 +552,39 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     bone.getWorldPosition(endPoint);
     return [{ name: bone.name, start: startPoint, end: endPoint }];
   });
+  // Keep the four closest rig segments with a bounded insertion scan. The previous
+  // map/sort/slice path allocated 29 records and sorted them for every generated vertex.
+  const nearestNames = new Array<string>(4);
+  const nearestDistances = new Float64Array(4);
   const nearestBoneWeights: WeightFunction = (point) => {
-    const nearest = segmentsForRig
-      .map((segment) => ({ name: segment.name, distance: distanceSquaredToSegment(point, segment.start, segment.end) }))
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 4);
-    const raw = nearest.map((entry) => 1 / Math.max(0.0004, entry.distance));
-    const total = raw.reduce((sum, value) => sum + value, 0);
-    return nearest.map((entry, index) => [entry.name, raw[index]! / total] as Influence);
+    let count = 0;
+    for (const segment of segmentsForRig) {
+      const distance = distanceSquaredToSegment(point, segment.start, segment.end);
+      let insertAt = count;
+      for (let i = 0; i < count; i++) {
+        if (distance < nearestDistances[i]!) { insertAt = i; break; }
+      }
+      if (insertAt >= 4) continue;
+      const nextCount = Math.min(4, count + 1);
+      for (let i = nextCount - 1; i > insertAt; i--) {
+        nearestDistances[i] = nearestDistances[i - 1]!;
+        nearestNames[i] = nearestNames[i - 1]!;
+      }
+      nearestDistances[insertAt] = distance;
+      nearestNames[insertAt] = segment.name;
+      count = nextCount;
+    }
+    const raw0 = 1 / Math.max(0.0004, nearestDistances[0]!);
+    const raw1 = 1 / Math.max(0.0004, nearestDistances[1]!);
+    const raw2 = 1 / Math.max(0.0004, nearestDistances[2]!);
+    const raw3 = 1 / Math.max(0.0004, nearestDistances[3]!);
+    const total = raw0 + raw1 + raw2 + raw3;
+    return [
+      [nearestNames[0]!, raw0 / total],
+      [nearestNames[1]!, raw1 / total],
+      [nearestNames[2]!, raw2 / total],
+      [nearestNames[3]!, raw3 / total],
+    ];
   };
 
   // Smooth isosurface construction blends the torso, neck, limbs and hands into one continuous surface.
