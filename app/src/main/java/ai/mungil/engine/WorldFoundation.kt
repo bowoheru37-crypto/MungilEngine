@@ -1,0 +1,175 @@
+package ai.mungil.engine
+
+import kotlin.math.floor
+
+/**
+ * Platform-neutral world coordinates and bounded deterministic primitives.
+ * No Android framework dependency: safe to exercise in JVM tests and API 21 hosts.
+ */
+object WorldScale {
+    const val CELL_SIZE_METERS: Double = 1_000.0
+    const val HALF_CELL_METERS: Double = CELL_SIZE_METERS / 2.0
+    const val DEFAULT_REBASE_DISTANCE_METERS: Double = 8_192.0
+}
+
+/** Global position represented by a 1 km integer cell and a normalized local offset. */
+data class WorldPosition(
+    val cellX: Long,
+    val cellY: Long,
+    val cellZ: Long,
+    val offsetX: Double,
+    val offsetY: Double,
+    val offsetZ: Double
+) {
+    fun isValid(): Boolean =
+        offsetX.isFinite() && offsetY.isFinite() && offsetZ.isFinite() &&
+            offsetX >= -WorldScale.HALF_CELL_METERS && offsetX < WorldScale.HALF_CELL_METERS &&
+            offsetY >= -WorldScale.HALF_CELL_METERS && offsetY < WorldScale.HALF_CELL_METERS &&
+            offsetZ >= -WorldScale.HALF_CELL_METERS && offsetZ < WorldScale.HALF_CELL_METERS
+
+    /** Convert to render-relative floats. Reject distant or non-finite results instead of losing precision silently. */
+    fun relativeTo(origin: WorldOrigin, maxDistanceMeters: Double = 1_000_000.0): FloatPosition? {
+        if (!isValid() || !maxDistanceMeters.isFinite() || maxDistanceMeters <= 0.0) return null
+        val x = (cellX.toDouble() - origin.cellX.toDouble()) * WorldScale.CELL_SIZE_METERS + offsetX
+        val y = (cellY.toDouble() - origin.cellY.toDouble()) * WorldScale.CELL_SIZE_METERS + offsetY
+        val z = (cellZ.toDouble() - origin.cellZ.toDouble()) * WorldScale.CELL_SIZE_METERS + offsetZ
+        if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
+        if (kotlin.math.abs(x) > maxDistanceMeters ||
+            kotlin.math.abs(y) > maxDistanceMeters ||
+            kotlin.math.abs(z) > maxDistanceMeters
+        ) return null
+        return FloatPosition(x.toFloat(), y.toFloat(), z.toFloat())
+    }
+
+    companion object {
+        fun fromMeters(x: Double, y: Double, z: Double): WorldPosition? {
+            if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
+            return normalize(0L, 0L, 0L, x, y, z)
+        }
+
+        fun normalize(
+            cellX: Long, cellY: Long, cellZ: Long,
+            offsetX: Double, offsetY: Double, offsetZ: Double
+        ): WorldPosition? {
+            if (!offsetX.isFinite() || !offsetY.isFinite() || !offsetZ.isFinite()) return null
+            val nx = normalizeAxis(cellX, offsetX) ?: return null
+            val ny = normalizeAxis(cellY, offsetY) ?: return null
+            val nz = normalizeAxis(cellZ, offsetZ) ?: return null
+            return WorldPosition(nx.first, ny.first, nz.first, nx.second, ny.second, nz.second)
+        }
+
+        private fun normalizeAxis(cell: Long, offset: Double): Pair<Long, Double>? {
+            val shiftDouble = floor((offset + WorldScale.HALF_CELL_METERS) / WorldScale.CELL_SIZE_METERS)
+            if (!shiftDouble.isFinite() || shiftDouble < Long.MIN_VALUE.toDouble() || shiftDouble > Long.MAX_VALUE.toDouble()) return null
+            val shift = shiftDouble.toLong()
+            if ((shift > 0L && cell > Long.MAX_VALUE - shift) ||
+                (shift < 0L && cell < Long.MIN_VALUE - shift)
+            ) return null
+            val nextCell = cell + shift
+            var local = offset - shift.toDouble() * WorldScale.CELL_SIZE_METERS
+            // Guard floating-point boundary drift while preserving [-500, 500).
+            if (local >= WorldScale.HALF_CELL_METERS) {
+                if (nextCell == Long.MAX_VALUE) return null
+                return Pair(nextCell + 1L, local - WorldScale.CELL_SIZE_METERS)
+            }
+            if (local < -WorldScale.HALF_CELL_METERS) {
+                if (nextCell == Long.MIN_VALUE) return null
+                return Pair(nextCell - 1L, local + WorldScale.CELL_SIZE_METERS)
+            }
+            if (local == -0.0) local = 0.0
+            return Pair(nextCell, local)
+        }
+    }
+}
+
+data class WorldOrigin(val cellX: Long, val cellY: Long, val cellZ: Long)
+data class FloatPosition(val x: Float, val y: Float, val z: Float) {
+    fun isFinite(): Boolean = x.isFinite() && y.isFinite() && z.isFinite()
+}
+
+/** Deterministic xorshift64* generator. State is explicit and serializable by the caller. */
+class WorldRandom(seed: Long) {
+    var state: Long = if (seed == 0L) NON_ZERO_SEED else seed
+        private set
+
+    fun nextLong(): Long {
+        var x = state
+        x = x xor (x ushr 12)
+        x = x xor (x shl 25)
+        x = x xor (x ushr 27)
+        state = x
+        return x * MULTIPLIER
+    }
+
+    /** Uniform bounded integer using rejection sampling; bound must be positive. */
+    fun nextInt(bound: Int): Int {
+        require(bound > 0) { "bound must be positive" }
+        val limit = Long.MAX_VALUE - (Long.MAX_VALUE % bound.toLong())
+        var value: Long
+        do {
+            value = nextLong().ushr(1)
+        } while (value >= limit)
+        return (value % bound.toLong()).toInt()
+    }
+
+    companion object {
+        private const val NON_ZERO_SEED: Long = -7046029254386353131L
+        private const val MULTIPLIER: Long = 2685821657736338717L
+    }
+}
+
+enum class WorldMemoryClass { TEXTURE, MESH, AUDIO, PHYSICS, AI, OTHER }
+
+/**
+ * Thread-safe reservation ledger. It accounts for engine-owned allocations;
+ * it does not claim to allocate or measure process/OS memory itself.
+ */
+class WorldMemoryBudget(
+    val limitBytes: Long,
+    private val classLimits: Map<WorldMemoryClass, Long> = emptyMap()
+) {
+    private val usedByClass = LongArray(WorldMemoryClass.values().size)
+
+    init {
+        require(limitBytes > 0L) { "limitBytes must be positive" }
+        require(classLimits.values.all { it >= 0L }) { "class limits cannot be negative" }
+        require(classLimits.values.fold(0L) { sum, value ->
+            if (Long.MAX_VALUE - sum < value) Long.MAX_VALUE else sum + value
+        } <= limitBytes) { "class limits cannot exceed total budget" }
+    }
+
+    @Synchronized
+    fun reserve(memoryClass: WorldMemoryClass, bytes: Long): Boolean {
+        if (bytes <= 0L) return false
+        val index = memoryClass.ordinal
+        val current = usedByClass[index]
+        if (Long.MAX_VALUE - current < bytes || Long.MAX_VALUE - usedTotalUnsafe() < bytes) return false
+        val next = current + bytes
+        val classLimit = classLimits[memoryClass]
+        if (classLimit != null && next > classLimit) return false
+        if (usedTotalUnsafe() + bytes > limitBytes) return false
+        usedByClass[index] = next
+        return true
+    }
+
+    @Synchronized
+    fun release(memoryClass: WorldMemoryClass, bytes: Long): Boolean {
+        if (bytes <= 0L) return false
+        val index = memoryClass.ordinal
+        if (bytes > usedByClass[index]) return false
+        usedByClass[index] -= bytes
+        return true
+    }
+
+    @Synchronized
+    fun usedBytes(): Long = usedTotalUnsafe()
+
+    @Synchronized
+    fun usedBytes(memoryClass: WorldMemoryClass): Long = usedByClass[memoryClass.ordinal]
+
+    private fun usedTotalUnsafe(): Long {
+        var total = 0L
+        for (value in usedByClass) total += value
+        return total
+    }
+}
