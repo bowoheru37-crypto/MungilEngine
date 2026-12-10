@@ -62,6 +62,20 @@ This document converts selected art, sculpting, CAD, and computer-graphics refer
 
 Reference images are for visual analysis and measurement, not automatic permission to reproduce a copyrighted character, environment, or artist's exact work. Record source, author, license, attribution, and permitted use for every ingested reference. Never bundle unlicensed reference images into generated game assets.
 
+## 2.1 Curated visual study references
+
+These are visual study links, not assets to redistribute. Re-check each page's license before downloading or embedding source images.
+
+- **Blender Studio — complete planar head sculpt:** https://studio.blender.org/training/stylized-character-workflow/5d3a1bd54bc3ff1bb9513d3e/ — useful for skull planes, facial landmarks, blockout-to-refinement progression, and sculptural simplification.
+- **Blender Studio — sculpting fundamentals:** https://studio.blender.org/training/stylized-character-workflow/5d5e6141b01c790d39b7ed4e/ — brush families, symmetry, dynamic topology, and multiresolution.
+- **CG Boost — creature sculpt workflow:** https://www.youtube.com/watch?v=tQfFlzHJJ88 — base mesh, silhouette blockout, anatomy passes, retopology, detail layers, and posing.
+- **Infinigen visual gallery:** https://infinigen.org/ — study multi-biome natural variation, scale distribution, plant/rock/water relationships, and scene-level composition.
+- **PBR channel breakdown:** https://www.khronos.org/gltf/pbr/ — use the official Khronos examples to understand how base color, normal, roughness, metallic, occlusion, transmission, and emissive affect the same surface.
+- **Khronos real-time asset examples:** https://github.com/KhronosGroup/glTF-Sample-Assets — compare material and extension examples in a standards-oriented viewer.
+- **Anatomy/form reference:** https://blendervisualinvestigation.com/knowledge-base/docs/techniques/modeling-techniques/sculpting/ — brush purpose and the blockout → detail → retopology → bake sequence.
+
+Study images at multiple scales: thumbnail silhouette, orthographic proportion, close-up surface, and final lighting. Do not optimize a generator against a single attractive render; use multiple views and neutral lighting to expose geometry and material errors.
+
 ## 2. Visual and sculptural method translated to procedural rules
 
 ### A. Observe and decompose before modeling
