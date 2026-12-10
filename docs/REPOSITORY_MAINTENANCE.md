@@ -1,107 +1,60 @@
 # Repository Maintenance and Branch Hygiene
 
-## 1. Documentation consolidation
+This document defines the only supported cleanup policy. The live inventory and current execution state belong in [ROADMAP_AND_STATUS.md](ROADMAP_AND_STATUS.md); do not duplicate them here.
 
-The maintained documentation is organized into seven canonical category files plus `docs/README.md`:
+## Documentation ownership
 
-| Category | Canonical file |
+| Category | Canonical document |
 |---|---|
+| Product roadmap, live status and acceptance | `ROADMAP_AND_STATUS.md` |
 | Architecture and subsystem ownership | `ARCHITECTURE.md` |
-| Features, AI, gameplay and assets | `FEATURES_AND_ASSETS.md` |
-| Language, bytecode, VM, formats and runtime contracts | `ENGINE_TECHNICAL_CONTRACTS.md` |
-| Build, CI, security, testing and quality | `DEVELOPMENT_AND_QUALITY.md` |
-| Current work, dependencies, acceptance and blockers | `ROADMAP_AND_STATUS.md` |
-| External research, references and provenance | `RESEARCH_AND_PROVENANCE.md` |
-| Repository cleanup, branch policy and migration map | `REPOSITORY_MAINTENANCE.md` |
+| Language, binary, VM and runtime contracts | `ENGINE_TECHNICAL_CONTRACTS.md` |
+| Features, AI, gameplay, animation and assets | `FEATURES_AND_ASSETS.md` |
+| Build, CI, security, testing and performance | `DEVELOPMENT_AND_QUALITY.md` |
+| External research and provenance | `RESEARCH_AND_PROVENANCE.md` |
+| Cleanup policy and branch retirement | `REPOSITORY_MAINTENANCE.md` |
 
-Historical RUN reports, overlapping audits, duplicate roadmaps and old project notes are consolidated by subject. Git history preserves source history. Do not create another status snapshot or category document when an existing canonical file is suitable.
+Historical status snapshots are summarized in `ENGINEERING_HISTORY.md`; Git history retains their original content. Keep machine-readable fixtures, manifests, source, tests, workflows and runtime assets separate from narrative documentation. Similar names or file hashes alone are not deletion evidence.
 
-Keep machine-readable evaluation fixtures, model catalogs, manifests, source code, tests, build workflows and runtime assets distinct from narrative documentation. File similarity alone is not deletion evidence.
+## Safe branch retirement
 
-## 2. Safe branch retirement policy
+A remote branch may be deleted only when every condition holds:
 
-A branch may be deleted only when all conditions hold:
+1. Its current head is an ancestor of freshly fetched `main`, or exactly matches the head SHA of a merged PR targeting `main` (including squash merges).
+2. No open PR uses it as a head or base.
+3. No workflow, release, deployment, scheduled job or recovery procedure references it.
+4. Backup refs are excluded unless separately approved for retirement.
+5. Main SHA, branch SHA and open-PR references are refreshed immediately before deletion.
+6. Deletion is a normal remote ref deletion; never force-push or rewrite history.
 
-1. Its complete head commit is an ancestor of freshly fetched `main`, or it exactly matches the head SHA of a PR merged into `main` (including squash merges).
-2. No open PR uses it as a head or base branch.
-3. No workflow, release, deployment, scheduled job, or recovery procedure references it.
-4. Backup/pre-cleanup refs are explicitly approved for retirement; they are restore points, not ordinary feature branches.
-5. The current main SHA and branch head are re-fetched immediately before deletion.
-6. Deletion is a normal remote ref deletion, never force-push or history rewrite.
+Never delete by age, naming similarity, inactivity or assumption. Preserve every open PR head/base branch. A divergent branch may contain unique work and requires review before it can be retired.
 
-An open PR's head and base branches must be preserved even if their base commit is already merged. Re-read the current open-PR inventory immediately before pruning; at the 7 December 2026 16:56 WIB check, only PR #164 remained open and it uses `feat/base44-cloud-projects-scores` as its head.
+## Existing automated cleanup
 
-Never delete branches based on naming similarity, age, inactivity, or an assumption that a PR was merged. Protect all current open PR head/base refs.
+`scripts/prune-merged-branches.sh` is dry-run by default. It checks ancestry and exact merged-PR head matches, protects open PR head/base refs, refreshes refs immediately before deletion and excludes `backup/*` by default.
 
-## 3. Guarded pruning helper
+The manual workflow is `.github/workflows/prune-merged-branches.yml`:
 
-The repository helper `scripts/prune-merged-branches.sh` is dry-run by default. It checks direct commit ancestry and exact head-SHA matches from merged PRs targeting main, while protecting open PR head/base references. It refreshes main and branch refs and repeats the open-PR check before deletion.
+1. Run **Prune verified merged branches** with `delete_merged=false` and `include_backups=false`.
+2. Review the candidate list and investigate any unexpected ref.
+3. Only then run with `delete_merged=true`; keep backups excluded unless separately approved.
+4. Re-fetch the branch inventory and open-PR list after the run.
 
-From a local clone with GitHub CLI authenticated:
+At the 10 December 2026 audit, 307 branch refs were observed across four API pages. The workflow/helper exist, but no branch deletion was executed in that audit because the connected GitHub actions did not expose a remote ref-delete or workflow-dispatch operation. This count is a dated observation, not a permanent inventory.
 
-```sh
-git clone https://github.com/bowoheru37-crypto/MungilEngine.git
-cd MungilEngine
-gh auth status
-bash scripts/prune-merged-branches.sh
-bash scripts/prune-merged-branches.sh --delete
-```
+## File and asset retirement
 
-Optional backup retirement requires separate deliberate approval:
+- Preserve active source, tests, manifests, lockfiles, workflows, fixtures and referenced public assets.
+- Before retiring code, scan references, serialization boundaries, reflection, generated code and runtime consumers; add migration and regression tests.
+- Before retiring assets, record canonical path, content hash, provenance/license, reference scan and regression evidence.
+- Consolidate narrative documentation only after unique decisions and technical facts have a canonical destination.
+- Keep one maintained status/roadmap. Do not add dated status copies or duplicate subject guides.
+- Never delete platform-specific variants merely because their content looks similar; confirm actual consumers and metadata first.
 
-```sh
-bash scripts/prune-merged-branches.sh --include-backups
-bash scripts/prune-merged-branches.sh --include-backups --delete
-```
+## Cleanup acceptance
 
-The helper does not force-delete divergent branches and cannot decide whether unique unmerged work should be discarded. Review its dry-run output before using `--delete`.
-
-## 4. Historical cleanup record
-
-The prior cleanup recorded 213 branch refs at its start, deleting 38 ancestor-merged refs and 47 exact squash-merged PR head refs, leaving 128 refs at that time. Seven PRs were open at that historical checkpoint. These counts are historical and must not be represented as current.
-
-The earlier cleanup preserved divergent branches and backup refs not proven integrated. Ten legacy Markdown reference files under `public/assets/aistudio/` were consolidated as documentation; public HTML demos, images, JSON setup data and GLB/runtime assets were retained pending independent usage, provenance and license review.
-
-The previous maintenance report recorded `main` as unprotected. This maintenance process does not change branch protection or required checks.
-
-## 5. Current audit — 7 December 2026, 16:56 WIB
-
-- Current mainline source merge: PR #169 merge commit `784ea5842a57e72cf7c67da99113b501a88d8004`. README and status-only follow-up commits may move main HEAD beyond this validated code merge.
-- Branch inventory: **162 refs** observed across two pages (100 + 62). `main` remains one of them. No remote branch has been deleted; the repository is not yet one-branch-only.
-- Current open PR inventory: only #164 remains open, draft, with head `feat/base44-cloud-projects-scores` and base `main`. Preserve both while that PR is open.
-- **Safe deletion candidate 1:** `feat/ai-prompt-provider-console-ready`, exact head `30df0d4dd1f7d183707e014ba34dca4214f9f093`, matches the head of merged PR #168 targeting main. Squash merge means its original history is not an ancestor of main, so the helper's exact merged-PR-head check is the relevant proof. No current open PR references it.
-- **Safe deletion candidate 2:** `chore/release-stabilization-2026-12-07`, exact head `73a6df962a347db9bb602ae3390bf8b1a78927cd`, matches the head of merged PR #169 targeting main. No current open PR references it.
-- These two are the only old refs positively confirmed safe in this specific review. Other historical refs should be evaluated by a fresh helper dry-run and their full unique diffs; do not infer safety from their names or age.
-- Preserve `feat/base44-cloud-projects-scores` while PR #164 remains open. Other AI/prompt branches previously checked (`feat/ai-prompt-provider-console`, `feat/ai-prompt-provider-console-clean`, Meta prompt-director, unified generation/image providers and Asset Workshop) contain unique commits or divergent history. Preserve until every unique change is either ported to main or explicitly abandoned after review.
-- Backup refs remain excluded by default. They are restore points and require a separate retention decision.
-- PR #169 removed five source duplicates and one duplicate Android test from `app/src/main/java/com/example/engine/` and `app/src/test/java/com/example/engine/`. The unique palette mapping test now resides in `app/src/test/java/ai/mungil/engine/GenerationContextTest.kt`. The canonical engine package is `ai.mungil.engine`; the active `com.example.ui` app/UI package was retained.
-- The duplicate scan found no byte-identical source-code blobs. Three exact-content groups were platform assets: Android/Web hero-stage JPEG, adaptive-launcher XML variants and PWA Apple touch/192px icons. These remain until their platform-specific usages are safely consolidated.
-- The tree still contains repeated basenames under the legacy namespace. Some legacy classes have actual consumers (notably the legacy Bytecode VM used by Studio Lab); do not remove the namespace wholesale. Migrate per-class only after reference, serialization and runtime compatibility checks.
-- The pruning helper recomputes the remote ref for each candidate before refresh/deletion, skips symbolic `origin/HEAD`, verifies commit ancestry or an exact merged-PR head, rechecks open PR head/base refs, and excludes backup refs by default. Manual workflow: `.github/workflows/prune-merged-branches.yml`. Default input is dry-run; deletion requires explicit `delete_merged=true`.
-- No remote branch was deleted from this session because the connected GitHub actions do not expose a Git ref-delete operation and no authenticated GitHub CLI/local clone is available here. After a maintainer reviews the workflow's dry-run output, the two verified candidates above can be deleted. The branch cleanup workflow can prune all additional refs that it independently proves safe.
-- GitHub reports `main.protected=false`; this was not changed.
-- Release blockers separate from branch cleanup: PWA/Workbox resolves vulnerable/unsupported `glob@11.1.0` and an affected minimatch range; `bun.lock` is out of sync with `package.json`, and Web CI currently uses lockless npm installation with audit disabled. Issue #110's browser-origin authentication gap, PR #164's unverified Base44 auth/PAT contract and missing physical-device/production evidence remain. See `docs/ROADMAP_AND_STATUS.md`.
-
-## 6. File and asset deletion rules
-
-- Preserve active source, tests, manifests, lockfiles, workflows and referenced public assets.
-- Preserve JSONL evaluation fixtures and model catalogs; they are data inputs, not duplicate narrative documents.
-- Preserve research scripts, TSV manifests and reproducibility tooling unless independently proven redundant.
-- Retire a runtime asset only after recording canonical path, content hash, provenance/license, reference scan and regression evidence.
-- Do not treat identical hashes as proof that provenance, licensing or runtime ownership is identical.
-- Delete stale docs only after their unique decisions and technical facts are migrated into the canonical category files.
-
-## 7. Source-document migration map
-
-| Prior material | Canonical destination |
-|---|---|
-| Master documentation, integration contract and migration plan | `ARCHITECTURE.md`, `ENGINE_TECHNICAL_CONTRACTS.md` |
-| Development roadmaps, RUN delivery plans and status snapshots | `ROADMAP_AND_STATUS.md` |
-| Quality governance, Android validation, Gradle and MCP validation | `DEVELOPMENT_AND_QUALITY.md` |
-| Asset quality, humanoid generator, NPC/movement and multimedia generators | `FEATURES_AND_ASSETS.md` |
-| Bytecode, portable core, math, scene3D, geometry, renderer, mesh and WASM | `ENGINE_TECHNICAL_CONTRACTS.md` |
-| Engine comparisons, Godot/archive audits, AiStudio and legacy AIDE references | `RESEARCH_AND_PROVENANCE.md` |
-| Performance/audio notes and security/fuzz research | `DEVELOPMENT_AND_QUALITY.md`, `RESEARCH_AND_PROVENANCE.md` |
-| Renderer, mesh, NPC, audio and device-adaptation plans | `ARCHITECTURE.md`, `FEATURES_AND_ASSETS.md`, `ROADMAP_AND_STATUS.md` |
-| Asset Workshop ZIP/3D-preview delivery | `FEATURES_AND_ASSETS.md`, `ROADMAP_AND_STATUS.md` |
-| Research-run Markdown history | `RESEARCH_AND_PROVENANCE.md` |
+- One canonical document per subject category.
+- No broken internal documentation links.
+- No unverified branch deletion.
+- No loss of unique technical decisions, compatibility contracts or provenance.
+- Main branch protection and required checks remain untouched by cleanup.
