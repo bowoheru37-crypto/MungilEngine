@@ -38,6 +38,13 @@ class WorldFoundationTest {
         assertFalse(nearby.needsOriginRebase(origin, 500.0))
         assertTrue(distant.needsOriginRebase(origin, 500.0))
         assertEquals(distant, WorldOrigin.near(distant).position)
+
+        val rebaser = WorldOriginRebaser(origin, 500.0)
+        assertFalse(rebaser.update(nearby))
+        assertEquals(origin, rebaser.origin)
+        assertTrue(rebaser.update(distant))
+        assertEquals(distant, rebaser.origin)
+        assertEquals(0.0, rebaser.toLocal(distant)!!.x, 0.0)
     }
 
     @Test
