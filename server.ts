@@ -938,7 +938,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     const modelHeader = req.get('x-mungil-ai-model');
     const endpointHeader = req.get('x-mungil-ai-endpoint');
     const allowPrivateNetwork = safeBody.allowPrivateNetwork === true;
-    const supportedTextProviders = ['meta-model-api', 'lm-studio', 'google-gemini', 'groq', 'cloudflare-workers-ai', 'openrouter'] as const;
+    const supportedTextProviders = ['meta-model-api', 'lm-studio', 'google-gemini', 'groq', 'cloudflare-workers-ai', 'openrouter', 'nvidia-nim', 'cohere'] as const;
     type SupportedTextProvider = typeof supportedTextProviders[number];
     let providerOverride: {
       provider: SupportedTextProvider;

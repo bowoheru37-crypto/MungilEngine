@@ -16,6 +16,8 @@ delete process.env.GROQ_API_KEY;
 delete process.env.CLOUDFLARE_API_TOKEN;
 delete process.env.CLOUDFLARE_ACCOUNT_ID;
 delete process.env.OPENROUTER_API_KEY;
+delete process.env.NVIDIA_API_KEY;
+delete process.env.COHERE_API_KEY;
 delete process.env.META_MODEL_API_KEY;
 delete process.env.META_API_KEY;
 delete process.env.MODEL_API_KEY;

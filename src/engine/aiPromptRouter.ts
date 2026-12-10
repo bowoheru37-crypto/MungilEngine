@@ -23,6 +23,8 @@ export type TextAiProviderId =
   | 'groq'
   | 'cloudflare-workers-ai'
   | 'openrouter'
+  | 'nvidia-nim'
+  | 'cohere'
   | 'lm-studio';
 
 export interface TextAiProviderOverride {
@@ -41,7 +43,19 @@ const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
   groq: 'openai/gpt-oss-120b',
   'cloudflare-workers-ai': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   openrouter: 'openrouter/free',
+  'nvidia-nim': 'openai/gpt-oss-20b',
+  cohere: 'command-r7b-12-2024',
   'lm-studio': 'lm-studio-loaded',
+};
+
+const FREE_ONLY_MODEL_IDS: Partial<Record<TextAiProviderId, readonly string[]>> = {
+  'google-gemini': ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-neon'],
+  groq: ['openai/gpt-oss-120b'],
+  'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
+  openrouter: ['openrouter/free'],
+  'nvidia-nim': ['openai/gpt-oss-20b'],
+  cohere: ['command-r7b-12-2024'],
+  'lm-studio': ['lm-studio-loaded'],
 };
 
 const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> = {
@@ -50,6 +64,8 @@ const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> =
   groq: ['openai/gpt-oss-120b'],
   'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
   openrouter: ['openrouter/free'],
+  'nvidia-nim': ['openai/gpt-oss-20b'],
+  cohere: ['command-r7b-12-2024'],
   'lm-studio': ['lm-studio-loaded'],
 };
 
@@ -98,6 +114,11 @@ function geminiText(payload: unknown): string {
   return candidate.content.parts.flatMap((part) => isRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
 }
 
+function cohereText(payload: unknown): string {
+  if (!isRecord(payload) || !isRecord(payload.message) || !Array.isArray(payload.message.content)) return '';
+  return payload.message.content.flatMap((part) => isRecord(part) && part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
+}
+
 async function readBoundedResponse(response: Response, maxBytes: number): Promise<string | null> {
   if (!response.body) {
     const text = await response.text();
@@ -136,7 +157,8 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     for (const key of [
       'META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY', 'GEMINI_API_KEY',
       'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
-      'OPENROUTER_API_KEY', 'LM_STUDIO_WS_URL', 'LM_STUDIO_BASE_URL', 'LM_STUDIO_API_TOKEN',
+      'OPENROUTER_API_KEY', 'NVIDIA_API_KEY', 'COHERE_API_KEY',
+      'LM_STUDIO_WS_URL', 'LM_STUDIO_BASE_URL', 'LM_STUDIO_API_TOKEN',
     ]) scopedEnv[key] = undefined;
     const keyMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_MODEL_API_KEY',
@@ -144,6 +166,8 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       groq: 'GROQ_API_KEY',
       'cloudflare-workers-ai': 'CLOUDFLARE_API_TOKEN',
       openrouter: 'OPENROUTER_API_KEY',
+      'nvidia-nim': 'NVIDIA_API_KEY',
+      cohere: 'COHERE_API_KEY',
       'lm-studio': 'LM_STUDIO_API_TOKEN',
     };
     const modelMap: Record<TextAiProviderId, string> = {
@@ -152,6 +176,8 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       groq: 'GROQ_TEXT_MODEL',
       'cloudflare-workers-ai': 'CLOUDFLARE_TEXT_MODEL',
       openrouter: 'OPENROUTER_FREE_MODEL',
+      'nvidia-nim': 'NVIDIA_TEXT_MODEL',
+      cohere: 'COHERE_TEXT_MODEL',
       'lm-studio': 'LM_STUDIO_MODEL',
     };
     const sessionKey = override.apiKey?.trim();
@@ -273,6 +299,54 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     });
   }
 
+  const nvidiaKey = effectiveEnv.NVIDIA_API_KEY?.trim();
+  if (nvidiaKey) {
+    const model = effectiveEnv.NVIDIA_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['nvidia-nim'];
+    attempts.push({
+      kind: 'http',
+      provider: 'nvidia-nim',
+      model,
+      url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+      apiKey: nvidiaKey,
+      buildBody: () => ({
+        model,
+        temperature: 0.6,
+        max_tokens: 6500,
+        response_format: { type: 'json_object' },
+        stream: false,
+        messages: [
+          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+          { role: 'user', content: serialized },
+        ],
+      }),
+      readText: openAiText,
+    });
+  }
+
+  const cohereKey = effectiveEnv.COHERE_API_KEY?.trim();
+  if (cohereKey) {
+    const model = effectiveEnv.COHERE_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.cohere;
+    attempts.push({
+      kind: 'http',
+      provider: 'cohere',
+      model,
+      url: 'https://api.cohere.com/v2/chat',
+      apiKey: cohereKey,
+      buildBody: () => ({
+        model,
+        stream: false,
+        temperature: 0.6,
+        max_tokens: 6500,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+          { role: 'user', content: serialized },
+        ],
+      }),
+      readText: cohereText,
+    });
+  }
+
   const cloudflareToken = effectiveEnv.CLOUDFLARE_API_TOKEN?.trim();
   const cloudflareAccount = effectiveEnv.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (cloudflareToken && cloudflareAccount) {
@@ -319,8 +393,13 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       readText: openAiText,
     });
   }
-  const priority: Record<string, number> = { 'meta-model-api': 10, 'lm-studio': 15, 'google-gemini': 20, groq: 30, 'cloudflare-workers-ai': 40, openrouter: 50 };
-  return attempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
+  const priority: Record<string, number> = { 'meta-model-api': 10, 'lm-studio': 15, 'google-gemini': 20, groq: 30, 'nvidia-nim': 35, cohere: 40, 'cloudflare-workers-ai': 45, openrouter: 50 };
+  const freeOnly = env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
+  const eligibleAttempts = freeOnly
+    ? attempts.filter((attempt) => attempt.provider !== 'meta-model-api' &&
+        (attempt.kind === 'lm-studio' || (FREE_ONLY_MODEL_IDS[attempt.provider as TextAiProviderId] ?? []).includes(attempt.model)))
+    : attempts;
+  return eligibleAttempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
 }
 
 /**

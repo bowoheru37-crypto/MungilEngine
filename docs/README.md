@@ -21,6 +21,8 @@ This folder contains maintained engineering documentation. Historical RUN report
 
 ## Component-specific references
 
+- [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — unified provider registry, free-first model routing, credentials, privacy, failover and validation boundaries.
+
 - [LM Studio TypeScript SDK and local provider integration](ai/LM_STUDIO_INTEGRATION.md)
 
 - [AI evaluation fixtures](ai/eval/README.md) describes the JSONL prompt corpus and its use in regression tests.
