@@ -125,6 +125,22 @@ The submitted specification numbers layers 0–10, which is **11 numbered layers
 - Accessibility: color-vision options, subtitles, remapping, scalable UI, reduced motion and audio alternatives.
 - Quality presets: Low/Balanced/High/Ultra profiles derived from capabilities and thermal state. A 30 FPS low preset or 4K/60/RT ultra preset is a target, not a guarantee.
 
+## 3.1 Existing implementation inventory — source inspection
+
+This inventory prevents the target architecture above from being mistaken for a blank-slate rewrite or a completed AAA feature set.
+
+| Area | Canonical implementation found | Verified boundary |
+|---|---|---|
+| World scale | `src/engine/worldScale.ts` | 1,000 m cells, normalized cell/offset coordinates, origin rebasing and finite/range validation. It is not a complete world streamer. |
+| Runtime scheduling | `src/engine/kernel.ts` | Deterministic fixed-step lifecycle scheduler with a maximum of 64 registered systems, pause/resume and fault cleanup. It is not a 128-worker parallel job/fiber system. |
+| Mobile runtime budget | `app/src/main/java/ai/mungil/engine/PortableRuntime.kt` | Device-tier negotiation, GLES/software backend selection, bounded entities/particles and device-derived memory budgets capped at 256 MiB. This is materially smaller and safer than a fixed 16 GB mobile budget. |
+| Physics/collision | `src/engine/modules/physics.ts`, `src/engine/runtime/collision.ts` | Fixed-step clock, uniform grid, sweep-and-prune, 2D AABB/capsule/TOI primitives and transform helpers. Do not claim full rigid-body 3D, fluid, cloth or destruction parity. |
+| Rendering | `app/src/main/java/ai/mungil/engine/Gles3RenderBackend.kt`, `PbrLightingReference.kt` | GLES 3 flat and direct/hemisphere PBR lighting paths, bounded mesh/material pools and fog. This is not Lumen, Nanite or hardware ray tracing. |
+| Audio | `app/src/main/java/ai/mungil/engine/SpatialAudioMixer.kt`, `SoundEngine.kt` | Allocation-light spatial gain/pan/Doppler calculations and caller-buffer PCM mixing. HRTF, Atmos and full material ray-traced reverb are not established by this code. |
+| Game planning | `app/src/main/java/ai/mungil/engine/Local3DGamePlanner.kt` | Validates typed 3D briefs, platform/profile, FPS, memory, entity, draw-call, triangle and asset-pack limits. It is a planner/validator, not a complete world editor or autonomous game runtime. |
+
+No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pipeline, full ecosystem/traffic simulation, complete 3D rigid-body/cloth/fluid stack, or server-authoritative 120 Hz netcode was verified in this source inspection. These remain planned work until a concrete owner, implementation and tests are identified. Search absence is not proof that no partial helper exists; do not add a duplicate subsystem without a full call-site and symbol audit.
+
 ## 4. Current GitHub inventory and verified status
 
 ### Mainline baseline
