@@ -36,9 +36,9 @@ static void test_fail_closed(void) {
     assert(mungil_integrate_adaptive_simpson(singular, NULL, 0.0, 1.0,
         1e-6, 0.0, 128u, 10u, &result) == MUNGIL_ERR_RANGE);
     assert(result.value == 7.0);
-    assert(mungil_integrate_adaptive_simpson(square, NULL, 0.0, 1.0,
+    assert(mungil_integrate_adaptive_simpson(fourth_power, NULL, 0.0, 1.0,
         0.0, 0.0, 32u, 10u, &result) == MUNGIL_ERR_RANGE);
-    assert(mungil_integrate_adaptive_simpson(square, NULL, 0.0, 1.0,
+    assert(mungil_integrate_adaptive_simpson(fourth_power, NULL, 0.0, 1.0,
         1e-6, 0.0, 4097u, 10u, &result) == MUNGIL_ERR_RANGE);
 }
 
