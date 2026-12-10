@@ -135,6 +135,43 @@ data class WorldOrigin(val position: WorldPosition) {
     }
 }
 
+/** Stateful origin rebasing adapter with the same threshold policy as TypeScript. */
+class WorldOriginRebaser(
+    initialOrigin: WorldPosition = WorldPosition.fromMeters(0.0, 0.0, 0.0)!!,
+    val thresholdMeters: Double = WorldScale.DEFAULT_REBASE_DISTANCE_METERS
+) {
+    var origin: WorldPosition = initialOrigin
+        private set
+
+    init {
+        require(initialOrigin.isValid()) { "initial origin must be valid" }
+        require(
+            thresholdMeters.isFinite() &&
+                thresholdMeters >= 1.0 &&
+                thresholdMeters < WorldScale.CELL_SIZE_METERS * 100.0
+        ) { "invalid origin rebase threshold" }
+    }
+
+    /** Returns true only when the active origin changes. */
+    fun update(focus: WorldPosition): Boolean {
+        if (!focus.isValid()) return false
+        val relative = focus.relativeTo(origin, thresholdMeters * 2.0)
+        if (relative == null ||
+            relative.x * relative.x + relative.y * relative.y + relative.z * relative.z >
+            thresholdMeters * thresholdMeters
+        ) {
+            origin = focus
+            return true
+        }
+        return false
+    }
+
+    fun toLocal(
+        position: WorldPosition,
+        maxDistanceMeters: Double = thresholdMeters * 4.0
+    ): RelativeWorldPosition? = position.relativeTo(origin, maxDistanceMeters)
+}
+
 /** Deterministic xorshift64* generator with explicit snapshot/restore state. */
 class WorldRandom(seed: Long) {
     var state: Long = normalizeSeed(seed)
