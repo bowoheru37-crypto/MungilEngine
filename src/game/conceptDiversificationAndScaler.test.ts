@@ -274,6 +274,12 @@ test('multi-pass generator integrates deterministic art-director ensemble withou
     realistis: 'semi_realistic_pbr',
   } as const)[first.creativeDirection.styleId]);
 
+  const renderedA = proceduralSpriteEngine.generate(prompt, 551, undefined, { variationSalt: 21 });
+  const renderedB = proceduralSpriteEngine.generate(prompt, 551, undefined, { variationSalt: 22 });
+  assert.notEqual(renderedA.styleId, renderedB.styleId);
+  assert.ok(renderedA.sprite.validation.passed);
+  assert.ok(renderedB.sprite.validation.passed);
+
   const pinned = constructMultiPassContext({
     basePrompt: prompt,
     seed: 551,
