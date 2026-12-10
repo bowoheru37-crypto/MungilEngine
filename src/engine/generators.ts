@@ -1,5 +1,6 @@
 import { getStyleSpec } from './artStyles.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
+import { buildCreativeVariationPlan, type CreativeVariationPlan } from './creativeVariation.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
@@ -106,6 +107,12 @@ export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   LightingBias: 'golden_rim_chiaroscuro',
   BrushTechnique: 'crisp_pixel_dither',
   StylisticSalt: 0,
+};
+
+const ID_TO_ART_STYLE: Record<ArtStyleId, ArtStyle> = {
+  pixel: 'pixel_art', retro: 'retro_8bit', anime: 'anime_cel', clay: 'clay_pastel',
+  cyberpunk: 'cyberpunk_neon', dark: 'dark_gothic', flat: 'flat_vector', vector: 'flat_vector',
+  watercolor: 'watercolor_hand', isometric: 'isometric_tactical', raycast: 'retro_raycast', realistis: 'semi_realistic_pbr',
 };
 
 const ART_STYLE_TO_ID: Record<ArtStyle, ArtStyleId> = {
@@ -293,7 +300,7 @@ export function constructMultiPassContext(input: {
     PromptPassTrace: passTrace,
   };
 
-  const descriptivePrompt = buildDescriptivePromptFromContext(cleanPrompt, finalContext, diversification);
+  const descriptivePrompt = buildDescriptivePromptFromContext(cleanPrompt, finalContext, diversification, creativeDirection);
 
   return {
     context: finalContext,
@@ -357,7 +364,7 @@ export function buildDescriptivePromptFromContext(
     diversification ? `Silhouette: ${diversification.silhouette.label}` : '',
     diversification ? `Harmony: ${diversification.harmonicTriad.label}` : '',
     diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
-    diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',
+    diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',\n    creativeDirection ? `Creative Art Direction: ${creativeDirection.direction}` : '',
     `Construction: ${buildConstructiveDrawingPlan(cleanSubject, diversification?.effectiveSeed ?? 0).promptGuidance}`,
   ]
     .filter(Boolean)
