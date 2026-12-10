@@ -1,6 +1,5 @@
 #include "mungil/numerics.h"
 #include <math.h>
-#include <float.h>
 
 typedef struct SimpsonFrame {
     double a, b, fa, fm, fb, whole, tolerance;
@@ -184,7 +183,6 @@ MungilStatus mungil_bisect_root(
             if (fabs(fm) <= f_tolerance || (b - a) * 0.5 <= x_tolerance) break;
             if ((fa < 0.0) != (fm < 0.0)) {
                 b = midpoint;
-                fb = fm;
             } else {
                 a = midpoint;
                 fa = fm;
