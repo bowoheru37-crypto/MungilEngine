@@ -12,6 +12,7 @@ This module supplies two bounded numerical-calculus primitives without heap allo
 
 - Adaptive Simpson 1/3 quadrature with an explicit fixed-capacity DFS stack, sample reuse, caller-controlled absolute/relative tolerances, evaluation ceiling and depth ceiling.
 - Bisection root finding with a finite sign-changing bracket, explicit x/f tolerances and a hard iteration ceiling.
+- Fixed-step classical fourth-order Runge-Kutta for small first-order systems, using a fixed 32-dimensional scratch workspace and no heap allocation.
 
 The public result reports value, estimated absolute error, callback evaluations and accepted intervals. All output structures are written only after successful completion. Invalid inputs, non-finite samples, unrepresentable subdivisions and budget exhaustion return an error; no partial approximation is returned as success.
 
@@ -20,6 +21,7 @@ The public result reports value, estimated absolute error, callback evaluations 
 - Maximum quadrature evaluations: 4096.
 - Maximum quadrature depth: 20.
 - Maximum root iterations: 128.
+- RK4 state dimension: 32; maximum steps: 4096; derivative evaluations: at most 16,384.
 - Quadrature stack: 21 fixed frames on the caller's stack; no dynamic allocation.
 - Root finding evaluates at most two endpoints plus the configured midpoint iterations.
 - The callback must be deterministic and side-effect-free if reproducible behavior is required.
@@ -31,6 +33,8 @@ The static library is modular. Applications that do not reference these function
 Adaptive Simpson compares the sum of two half-interval estimates against the whole-interval estimate and uses abs(delta)/15 as the standard local error estimator. Accepted intervals use Richardson correction. Accepted contributions and error estimates use compensated summation. The estimate is not a rigorous proof bound; discontinuities, singularities and highly oscillatory functions require domain analysis and possibly a different integrator.
 
 Bisection requires a valid finite sign-changing bracket (or a root at an endpoint). It does not assume differentiability and is robust but linearly convergent. It returns capacity exhaustion instead of silently claiming convergence.
+
+The RK4 solver integrates a first-order state system with four callback evaluations per fixed step. It supports reverse-time integration and commits output state only after every stage succeeds. It rejects unrepresentable time subdivisions and non-finite stage values. It is a non-stiff fixed-step method: there is no adaptive local-error controller or stiffness detection, so callers must choose a stable step size for their system.
 
 All callback outputs and intermediate values must be finite. Reversed integration bounds preserve the sign of the integral. Equal bounds return exact zero without callback evaluation.
 
@@ -62,7 +66,16 @@ ctest --test-dir build/portable --output-on-failure
 ## Explicit non-claims / next gates
 
 - This is not symbolic differentiation, exact integration, interval arithmetic or a certified proof system.
-- No complete ODE/PDE solver, FFT, statistics, graph, optimization or special-function suite is claimed.
+- No adaptive/stiff ODE solver, PDE solver, FFT, statistics, graph, optimization or complete special-function suite is claimed.
 - No .mg source-level API, Typed IR operation, MBIN2 opcode, WASM export or Kotlin adapter is claimed.
 - Before cross-backend support, define one versioned numeric ABI and run identical valid/invalid fixtures through the reference evaluator, MBIN2, WASM, C99 and Kotlin.
 - Before deterministic simulation uses transcendental or adaptive numerical operations, define reproducibility semantics, iteration scheduling and fixed-point alternatives.
+
+
+## Fixed-step RK4 implementation
+
+The C99 API mungil_ode_integrate_rk4 uses a six-vector fixed scratch area (32 dimensions maximum), no allocation, recursion or global mutable state. It performs four derivative evaluations per step, checks callback status and every finite intermediate, and leaves both output buffers unchanged on failure. The caller supplies the initial and output state arrays. Exact zero-duration integration copies the initial state without invoking the callback.
+
+The TypeScript reference API integrateRk4 follows the same dimensional and step limits, returns a frozen state snapshot and performs the same four evaluations per step. C99 regression tests and shared JSON golden cases cover exponential growth, a harmonic oscillator and reverse-time integration, plus invalid dimensions, non-finite values, unrepresentable time subdivisions and budget limits.
+
+This is a fixed-step non-stiff solver only. Adaptive Runge-Kutta methods, dense output, event detection, constrained mechanics, stiff/implicit integration and PDE solvers remain separate work. Do not route deterministic lockstep simulation through generic IEEE-754 callbacks without a separately specified cross-platform numeric profile.
