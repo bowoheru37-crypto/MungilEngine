@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildConstructiveDrawingPlan, inferDrawingCategory } from './constructiveDrawing.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
+import { buildCreativeVariationPlan } from './creativeVariation.ts';
 
 test('classifies all supported constructive drawing families', () => {
   const cases = [
@@ -153,4 +154,48 @@ test('specialist anatomy and material guides are selected only by relevant promp
   assert.ok(plan.visualFocusGuides.some((guide) => guide.includes('Material study')));
   const plain = buildConstructiveDrawingPlan('simple wooden box', 83);
   assert.equal(plain.visualFocusGuides.some((guide) => guide.includes('Hand and foot construction')), false);
+});
+
+
+test('creative art direction generates repeatable but meaningfully distinct prompt interpretations', () => {
+  const prompt = 'a fantasy girl in an elegant red dress standing in a magical garden';
+  const variants = Array.from({ length: 12 }, (_, variationIndex) =>
+    buildCreativeVariationPlan({ prompt, seed: 2026, variationIndex }),
+  );
+  assert.deepEqual(variants[0], buildCreativeVariationPlan({ prompt, seed: 2026, variationIndex: 0 }));
+  assert.equal(new Set(variants.map((variant) => variant.styleId)).size, 12);
+  assert.equal(new Set(variants.map((variant) => variant.camera)).size, 7);
+  assert.ok(new Set(variants.map((variant) => variant.palette)).size > 1);
+  assert.ok(new Set(variants.map((variant) => variant.composition)).size > 1);
+  assert.ok(variants.every((variant) => variant.promptConstraints.some((constraint) => constraint.includes('red'))));
+  assert.ok(variants.every((variant) => variant.direction.includes('Keep the prompt subject')));
+});
+
+test('explicit user art direction locks the requested style and camera while other axes diversify', () => {
+  const prompt = 'photorealistic full-body portrait of a woman wearing a blue silk dress';
+  const first = buildCreativeVariationPlan({ prompt, seed: 88, variationIndex: 0 });
+  const second = buildCreativeVariationPlan({ prompt, seed: 88, variationIndex: 1 });
+  assert.equal(first.styleId, 'realistis');
+  assert.equal(second.styleId, 'realistis');
+  assert.equal(first.camera, 'full-body');
+  assert.equal(second.camera, 'full-body');
+  assert.notEqual(first.lineLanguage, second.lineLanguage);
+  assert.ok(first.promptConstraints.some((constraint) => constraint.includes('blue')));
+});
+
+test('explicit overrides are immutable and invalid creative inputs are rejected', () => {
+  const locked = buildCreativeVariationPlan({
+    prompt: 'a fantasy castle',
+    seed: 4,
+    variationIndex: 0,
+    styleId: 'watercolor',
+    camera: 'wide-cinematic',
+    palette: 'earth-muted',
+  });
+  assert.equal(locked.styleId, 'watercolor');
+  assert.equal(locked.camera, 'wide-cinematic');
+  assert.equal(locked.palette, 'earth-muted');
+  assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: Number.NaN, variationIndex: 0 }), /CREATIVE_SEED_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: 1, variationIndex: -1 }), /CREATIVE_VARIATION_INDEX_MUST_BE_A_NON_NEGATIVE_SAFE_INTEGER/);
+  assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: 1, variationIndex: 0, styleId: 'unknown' as never }), /CREATIVE_STYLE_ID_UNSUPPORTED/);
 });
