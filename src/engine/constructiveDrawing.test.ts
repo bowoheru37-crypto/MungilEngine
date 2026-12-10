@@ -131,3 +131,26 @@ test('pixel sprite rasterizer rejects invalid numeric inputs before allocating b
   assert.throws(() => renderPixelSpriteFromPrompt(7, 'hero', 'anime', { framePhase: 1.5 }), /FRAME_PHASE_MUST_BE_A_SAFE_INTEGER/);
   assert.throws(() => renderPixelSpriteFromPrompt(7, 'hero', 'anime', { stylisticSalt: Number.NaN }), /STYLISTIC_SALT_MUST_BE_A_SAFE_INTEGER/);
 });
+
+
+test('drawing planner rejects invalid runtime inputs and bounds specialist prompt processing', () => {
+  assert.throws(() => buildConstructiveDrawingPlan(42 as unknown as string, 1), /PROMPT_MUST_BE_A_STRING/);
+  assert.throws(() => buildConstructiveDrawingPlan('hero', Number.NaN), /SEED_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => buildConstructiveDrawingPlan('hero', 1.5), /SEED_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => buildConstructiveDrawingPlan('hero', Number.MAX_SAFE_INTEGER + 1), /SEED_MUST_BE_A_SAFE_INTEGER/);
+  const longPrompt = `portrait with hands, feet, running pose, bronze armor ${'detail '.repeat(3000)}`;
+  const plan = buildConstructiveDrawingPlan(longPrompt, 5);
+  assert.ok(plan.promptGuidance.length < 8_000);
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.includes('Hand and foot construction')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.includes('Pose construction')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.includes('Material study')));
+});
+
+test('specialist anatomy and material guides are selected only by relevant prompt terms', () => {
+  const plan = buildConstructiveDrawingPlan('character with expressive hands, dancing pose and silk dress', 83);
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.includes('Hand and foot construction')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.includes('Pose construction')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.includes('Material study')));
+  const plain = buildConstructiveDrawingPlan('simple wooden box', 83);
+  assert.equal(plain.visualFocusGuides.some((guide) => guide.includes('Hand and foot construction')), false);
+});
