@@ -8,9 +8,9 @@
 import { encodeBinaryProgramMBIN2 } from './bytecode.ts';
 import {
   compileAndRunMungilSource,
-  compileMungilToWat,
   type MungilDiagnostic,
 } from './mungilLang.ts';
+import { lowerTypedIrToWat } from './mungilWatBackend.ts';
 
 export interface ProceduralKernelPoint {
   readonly x: number;
@@ -108,13 +108,12 @@ export function buildMungilProceduralKernel(options: ProceduralKernelOptions): P
     throw new Error('MUNGIL_KERNEL_IR_BYTECODE_PARITY_FAILED');
   }
 
-  const wat = compileMungilToWat(source, {
-    optimize: true,
-    requireMain: true,
+  // Lower the already-verified optimized Typed IR; avoid a second parse/typecheck pass.
+  const wat = lowerTypedIrToWat(executed.compile.ir, {
     allowedCapabilities: ['spawn3d', 'emit'],
     hostAbiVersion: 1,
   });
-  if (!wat.ok || !wat.ir || wat.watSource.length === 0) {
+  if (!wat.ok || wat.watSource.length === 0) {
     throw new Error('MUNGIL_KERNEL_WAT_COMPILE_FAILED: ' +
       wat.diagnostics.map((item) => item.code + ': ' + item.message).join('; '));
   }
