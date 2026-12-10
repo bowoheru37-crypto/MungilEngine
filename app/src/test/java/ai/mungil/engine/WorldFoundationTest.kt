@@ -47,6 +47,17 @@ class WorldFoundationTest {
     }
 
     @Test
+    fun translationMatchesCanonicalBoundaryNormalization() {
+        val point = WorldPosition.fromMeters(999.5, 0.125, 0.0)!!
+        val moved = point.translate(1.0, 0.0, 0.0)
+        assertNotNull(moved)
+        assertEquals(1L, moved!!.cellX)
+        assertEquals(0.5, moved.offsetX, 0.0)
+        assertEquals(0.125, moved.offsetY, 0.0)
+        assertNull(point.translate(Double.NaN, 0.0, 0.0))
+    }
+
+    @Test
     fun adjacentLargeSafeCellsRetainExactRelativeDistance() {
         val base = 9_007_199_254_740_000L
         val point = WorldPosition.normalize(base + 1L, 0L, 0L, 0.0, 0.0, 0.0)!!
