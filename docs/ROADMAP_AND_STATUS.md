@@ -505,7 +505,7 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 - Live provider verification is blocked by absent provider credentials.
 - Preview runtime smoke requires authorized access to SSO-protected deployment URLs.
 - Bun 1.4.4 `bun install --frozen-lockfile` passes. Bun 1.3.5 is older than the repository's lockfile generator.
-- Vercel build event still reports TS2688 for `node` types although sandbox Bun 1.4.4 lint passes; `@types/node` is now a production dependency and the Vercel function diagnostic needs a clean retest.
+- Vercel build event still reports TS2688 for `node` types although sandbox Bun 1.4.4 lint passes; Moving `@types/node` to production dependencies did not fix the Vercel diagnostic and was reverted; keep it development-only while the function type-resolution issue remains open.
 
 ### NEEDS VERIFICATION
 
