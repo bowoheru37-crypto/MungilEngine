@@ -50,13 +50,17 @@ data class WorldPosition(
      */
     fun relativeTo(origin: WorldPosition, maxDistanceMeters: Double = 1_000_000.0): RelativeWorldPosition? {
         if (!isValid() || !origin.isValid() || !maxDistanceMeters.isFinite() || maxDistanceMeters <= 0.0) return null
-        val maxCellDelta = ceil(maxDistanceMeters / WorldScale.CELL_SIZE_METERS).toLong() + 1L
+        // Keep this bound in Double: a valid finite maxDistance can exceed Long range.
+        // Saturating Double.toLong() followed by +1 would overflow and diverge from TS/C.
+        val maxCellDelta = ceil(maxDistanceMeters / WorldScale.CELL_SIZE_METERS) + 1.0
         val dxCells = cellX - origin.cellX
         val dyCells = cellY - origin.cellY
         val dzCells = cellZ - origin.cellZ
         if (abs(dxCells) > WorldScale.MAX_SAFE_CELL || abs(dyCells) > WorldScale.MAX_SAFE_CELL ||
             abs(dzCells) > WorldScale.MAX_SAFE_CELL ||
-            abs(dxCells) > maxCellDelta || abs(dyCells) > maxCellDelta || abs(dzCells) > maxCellDelta) return null
+            abs(dxCells.toDouble()) > maxCellDelta ||
+            abs(dyCells.toDouble()) > maxCellDelta ||
+            abs(dzCells.toDouble()) > maxCellDelta) return null
         val x = dxCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetX - origin.offsetX
         val y = dyCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetY - origin.offsetY
         val z = dzCells.toDouble() * WorldScale.CELL_SIZE_METERS + offsetZ - origin.offsetZ
