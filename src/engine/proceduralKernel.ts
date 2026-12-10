@@ -60,7 +60,7 @@ function fnv1a(bytes: Uint8Array): string {
  */
 export function buildMungilProceduralKernel(options: ProceduralKernelOptions): ProceduralKernelArtifact {
   if (!options || !Number.isSafeInteger(options.seed)) throw new RangeError('KERNEL_SEED_MUST_BE_SAFE_INTEGER');
-  assertBoundedInteger(options.variationIndex, 'KERNEL_VARIATION_INDEX', 0, 0x7fffffff);
+  assertBoundedInteger(options.variationIndex, 'KERNEL_VARIATION_INDEX', 0, 0xffffffff);
   const pointCount = options.pointCount ?? 8;
   const radius = options.radius ?? 8;
   const maxSteps = options.maxSteps ?? 512;
