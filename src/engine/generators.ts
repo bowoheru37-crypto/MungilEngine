@@ -1,6 +1,7 @@
 import { getStyleSpec } from './artStyles.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
 import { buildCreativeVariationPlan, type CreativeVariationPlan } from './creativeVariation.ts';
+import { buildMungilProceduralKernel, type ProceduralKernelArtifact } from './proceduralKernel.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
@@ -214,6 +215,7 @@ export interface MultiPassPromptResult {
   variationSalt: number;
   effectiveSeed: number;
   creativeDirection: CreativeVariationPlan;
+  proceduralKernel: ProceduralKernelArtifact;
 }
 
 /**
@@ -355,6 +357,7 @@ export function constructMultiPassContext(input: {
     variationSalt,
     effectiveSeed,
     creativeDirection,
+    proceduralKernel,
   };
 }
 
