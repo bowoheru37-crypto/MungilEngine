@@ -3,7 +3,7 @@
 **Status:** planning baseline; implementation must pass existing subsystem owners, tests and release gates.  
 **Created:** 10 December 2026 (Asia/Jakarta)  
 **Canonical repository:** bowoheru37-crypto/MungilEngine  
-**Parent plan:** [Master Product & Engineering Roadmap](MASTER_PRODUCT_ROADMAP.md)
+**Parent plan:** [Master Product & Engineering Roadmap](ROADMAP_AND_STATUS.md)
 
 This document converts lessons from historically influential technologies into a staged, evidence-driven MungilEngine program. It is additive: it does not authorize wholesale rewrites, source-code copying, competing runtimes, or claims that proposed features already exist.
 
