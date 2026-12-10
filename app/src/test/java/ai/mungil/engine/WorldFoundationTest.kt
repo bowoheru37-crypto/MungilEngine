@@ -49,6 +49,13 @@ class WorldFoundationTest {
     }
 
     @Test
+    fun veryLargeFiniteDistanceDoesNotOverflowTheCellDeltaBound() {
+        val origin = WorldPosition.normalize(100L, 0L, 0L, 0.0, 0.0, 0.0)!!
+        val adjacent = WorldPosition.normalize(101L, 0L, 0L, 0.0, 0.0, 0.0)!!
+        assertEquals(1_000.0, adjacent.relativeTo(origin, Double.MAX_VALUE)!!.x, 0.0)
+    }
+
+    @Test
     fun relativeCoordinatesPreserveDoublePrecisionAndRejectUnsafeCellDeltas() {
         val origin = WorldPosition.fromMeters(0.0, 0.0, 0.0)!!
         val fractional = WorldPosition.fromMeters(0.125, 0.0, 0.0)!!
