@@ -1,136 +1,99 @@
 # Mungil Math Reference Library
 
-**Status:** host-side TypeScript reference implementation. The functions in this document are not yet exposed as stable `.mg` intrinsics or a cross-backend ABI.
+**Status:** bounded host-side TypeScript reference library plus a partial portable C99 numerical library. The mathematical APIs are **not yet exposed as stable `.mg` intrinsics or as a cross-backend ABI**.
 
-Source: `src/engine/mungilStdMath.ts`  
-Tests: `src/engine/mungilStdMath.test.ts`
+Sources:
+- TypeScript: `src/engine/mungilStdMath.ts`
+- TypeScript tests: `src/engine/mungilStdMath.test.ts`
+- Portable C99 numerics: `portable-core/src/numerics.c`, `portable-core/src/ode_rk4.c`
+- C99 API: `portable-core/include/mungil/numerics.h`
+- C99 tests: `portable-core/tests/test_numerics.c`
+- Shared numerical vectors: `portable-core/tests/numerics_conformance_v1.json`
 
-## Numeric policy
+## Implemented reference slices
 
-- Inputs and outputs must be finite IEEE-754 numbers.
-- Invalid input, non-finite intermediate result, singular matrix or callback failure returns `null`.
-- Angles are radians internally. Conversion helpers are explicit.
-- `wrapRadians` maps into [-PI, PI).
-- Interpolation parameter `t` is not clamped by `lerp` or `slerpQuat`; use `clamp` or `smoothstep` when a bounded parameter is required.
-- `smoothstep(edge0, edge1, x)` rejects equal or descending edges.
-- Floating-point results are not promised to be bit-identical across CPUs, compilers or runtimes. Deterministic simulation needs a separately specified fixed-point or quantized numeric profile.
+### Scalar foundations and trigonometry
+- Finite-safe degree/radian conversion, angle wrapping, interpolation, clamping and smoothstep.
+- Radian-based `sin`, `cos`, `tan`, inverse trigonometric functions and two-argument `atan2`.
+- Real hyperbolic and inverse-hyperbolic functions with domain/overflow rejection.
+- Constants `MUNGIL_PI`, `MUNGIL_TAU` and `MUNGIL_EPSILON`.
 
-## Geometry conventions
+### Vectors, quaternions and matrices
+- Immutable `Vec2`, `Vec3` and `Quat` value objects; add/subtract/scale/dot/cross/length/distance/normalize.
+- Right-handed quaternion construction, normalization, multiplication, axis-angle rotation, vector rotation and spherical interpolation.
+- Column-major 4x4 matrices: identity, translation, scale, Z rotation, multiplication, point transformation and inverse.
+- Right-handed perspective/orthographic projection and look-at camera matrices.
+- Matrix validation scans the fixed 16-element storage directly; it does not materialize an intermediate JavaScript array.
 
-- `Vec2`, `Vec3` and `Quat` are immutable value objects.
-- Vector normalization returns `null` for near-zero vectors.
-- `crossVec3(a,b)` uses the right-handed cross product.
-- Vector lengths and distances use `Math.hypot` to reduce intermediate overflow/underflow compared with naive sum-of-squares.
-- `intersectSegments2` returns the unique finite segment intersection and its parameters `t` and `u`. Parallel and collinear cases return `null`; the epsilon is a floating-point tolerance, not an exact robust-predicate guarantee.
+### 2D geometry
+- Segment intersection with unique finite intersection parameters; parallel/collinear cases return `null`.
+- AABB construction, point containment, AABB overlap, closest point on segment and signed triangle area.
+- `signedTriangleArea2` is a floating-point determinant, **not** an exact robust orientation predicate. The segment routine uses floating-point tolerances; it is not a certified computational-geometry kernel.
 
-## Quaternion conventions
+### Numerical calculus and ODE
+- `derivativeCentral`: central finite difference, exactly two callback evaluations.
+- `integrateSimpson`: composite Simpson 1/3 with an even step count from 2 through 4096.
+- `integrateAdaptiveSimpson`: bounded adaptive Simpson quadrature using an explicit stack, sample reuse and compensated summation. Default evaluation budget 4096; hard maximum 16,384; depth ceiling 20.
+- `bisectRoot`: finite sign-changing bracket, at most 128 midpoint iterations plus endpoint evaluations.
+- `integrateRk4`: classical fixed-step fourth-order Runge–Kutta for first-order non-stiff systems, at most 32 state dimensions and 4096 steps (four derivative evaluations per step).
 
-- Quaternion component order is `(x,y,z,w)`.
-- Rotations are right-handed active rotations.
-- `quatFromAxisAngle` normalizes the axis and rejects a degenerate axis.
-- `rotateVec3ByQuat` normalizes its input rotation before applying it.
-- `slerpQuat` normalizes both endpoints, chooses the shortest quaternion arc and does not clamp `t`.
+These routines are numerical approximations, not symbolic calculus, formal proof, interval arithmetic or exact arithmetic. Adaptive Simpson error estimates are estimators, not rigorous proof bounds. RK4 is neither adaptive nor a stiff-system solver; callers must select a stable step size.
 
-## Matrix conventions
+## Numeric and failure policy
 
-- 4x4 matrices are `Float64Array` values with exactly 16 elements.
-- Storage is column-major; vectors are column vectors; transforms compose as `M * p`.
-- Translation occupies indices 12, 13 and 14.
-- `multiplyMat4(a,b)` returns `a*b`.
-- `transformPointMat4` uses homogeneous `w=1` and performs perspective division. It rejects near-zero `w`.
-- `inverseMat4` uses Gauss-Jordan elimination with partial pivoting and rejects pivots at or below the configured epsilon.
-- `perspectiveMat4` and `orthographicMat4` use right-handed OpenGL clip-space depth [-1,+1].
-- `lookAtMat4` constructs a right-handed view matrix and rejects degenerate camera frames.
-
-## Numerical calculus and root finding
-
-- `derivativeCentral` uses a central finite difference and exactly two callback evaluations.
-- `integrateSimpson` uses composite Simpson 1/3 with an even step count from 2 through 4096.
-- `bisectRoot` requires a finite sign-changing bracket and accepts at most 128 iterations.
-- Callback exceptions, non-finite samples and non-finite accumulated results fail closed.
-- These functions are numerical approximations, not symbolic calculus. Adaptive quadrature, error estimates and ODE solvers are not implemented.
-- Callbacks must be deterministic and side-effect-free for reproducible results.
+- All public numeric inputs, callback samples and intermediate results must be finite.
+- Radians are used internally; inverse trigonometric results are radians.
+- Near-zero vector normalization, singular matrices, invalid domains, malformed callbacks, non-finite intermediates and exceeded work budgets fail closed.
+- Most TypeScript functions return `null` for invalid numerical input. The asset/runtime-facing planner and constructors may throw typed errors where that API is explicitly documented.
+- Callback exceptions are caught by numerical integration routines; callbacks should be deterministic and side-effect-free.
+- IEEE-754 results are not promised to be bit-identical across CPU architectures, compilers or runtimes. Do not use arbitrary floating-point math as a deterministic lockstep guarantee without a separate numeric profile.
 
 ## Resource profile
 
-- Numerical integration has a hard maximum of 4096 steps and 4097 evaluations.
-- Bisection has a hard maximum of 128 iterations, plus the two initial endpoint evaluations.
-- No unbounded recursion or dynamic work queue is used.
-- Matrix operations have fixed-size O(1) work.
-- Typed arrays and small immutable objects allocate; this is a reference implementation, not a zero-allocation VM intrinsic implementation.
+| Operation | Bound |
+|---|---:|
+| Composite Simpson | 2–4096 even steps |
+| Adaptive Simpson | 4096 default evaluations; 16,384 hard maximum; depth 20 |
+| Bisection | 128 midpoint iterations maximum |
+| RK4 ODE | 32 state dimensions; 4096 steps; 16,384 derivative evaluations |
+| Mat4 operations | Fixed-size 16-element storage |
 
-## Backend and language support boundary
+The C99 adaptive quadrature, bisection and RK4 implementations use bounded stack storage, no heap allocation, no recursion and no global mutable numerical state. RK4 is isolated in `portable-core/src/ode_rk4.c`, a separate static-archive object. The TypeScript reference creates typed-array scratch storage and frozen result objects; it is **not** a zero-allocation VM intrinsic implementation.
 
-All functionality above is currently implemented only in the host-side TypeScript reference module. It is **not yet callable from `.mg`**, and no MBIN2 opcode, Typed IR operation, WASM ABI call, C99 implementation or Kotlin/Android parity is claimed. Existing i32/q8 semantics, MBIN2 v2 and WAT/WASM host ABI remain unchanged by this reference-library slice.
+## Backend and language support matrix
 
-## Next conformance gates
+| Surface | Current support |
+|---|---|
+| Host TypeScript reference | Vectors, quaternions, Mat4, camera transforms, 2D geometry, trig/hyperbolic, finite differences, Simpson/adaptive Simpson, bisection and RK4 |
+| Portable C99 library | Adaptive Simpson, bisection and bounded RK4 |
+| Mungil `.mg` source API | Not implemented |
+| Typed IR math/vector/matrix operations | Not implemented |
+| MBIN2 v2 math opcodes | Not implemented |
+| WASM math exports / host ABI | Not implemented |
+| Kotlin/Android numeric adapter | Not implemented |
+| Native ARM64/ARMv7 compiler or JIT | Not implemented |
 
-1. Define `.mg` syntax and type representation for numeric/vector/matrix values without changing existing i32/q8/bool/void semantics.
-2. Add versioned Typed IR operations and verifier rules.
-3. Add matching evaluator, MBIN2 lowering/VM behavior, WASM host/core behavior and C99 reference implementation.
-4. Add shared golden vectors, property tests, differential tests and malformed-IR negative tests.
-5. Verify Android API 21 compatibility, including dependency constraints and emulator/device evidence.
-6. Benchmark allocations, binary growth and execution on low-end Android ARMv7/ARM64.
-7. Only then mark the library callable from MungilLang source or supported on a backend.
+The existing Mungil language value types remain `i32`, `q8`, `bool` and `void`. This math library does not silently widen that type system, change MBIN2 v2, alter legacy 16-bit bytecode or add an arbitrary native-code execution path. The C99 numerical routines do not imply TypeScript/C99/WASM/Kotlin parity.
 
-## Bounded 2D geometry slice
+## Conformance gates before language integration
 
-- aabb2 creates immutable ordered axis-aligned bounds; malformed or non-finite bounds are rejected.
-- containsPointAabb2 is inclusive by default; strict interior checks are explicit.
-- intersectAabb2 treats edge/corner contact as a valid zero-area overlap.
-- closestPointOnSegment2 clamps projection to a closed segment and handles zero-length segments.
-- signedTriangleArea2 preserves vertex winding (positive counter-clockwise, negative clockwise).
-- These are host-side TypeScript reference functions only. They do not add .mg syntax, Typed IR operations, MBIN2 opcodes, WASM ABI calls, C99 or Kotlin support. The area function is a floating-point determinant, not an exact robust orientation predicate.
+1. Specify versioned scalar, vector, quaternion and matrix representations, including overflow, rounding, NaN, signed-zero and evaluation-order rules.
+2. Add typed IR operations and verifier rules without changing existing language/bytecode contracts.
+3. Define the numeric calling convention and ownership/lifetime rules for arrays and callbacks.
+4. Add shared golden vectors for valid, boundary and invalid cases; run differential tests against the reference evaluator, MBIN2, WASM, C99 and Kotlin where each backend supports the operation.
+5. Fuzz parsers, typed IR verification, numeric input bounds and binary decoding; run native sanitizers for C99.
+6. Benchmark cycles, allocations, stack use, binary growth and energy/thermal behavior on ARMv7 and ARM64 low-end devices.
+7. Only mark an operation as a language intrinsic or a supported backend feature after its implementation and conformance job are present.
 
+## Research references and how they inform this implementation
 
+1. J. C. Butcher, “Coefficients for the Study of Runge-Kutta Integration Processes,” *Journal of the Australian Mathematical Society* 3(2), 185–201 (1963), [DOI 10.1017/S1446788700027932](https://doi.org/10.1017/S1446788700027932). Foundational Runge–Kutta analysis and order conditions; informs the RK4 method boundary.
+2. E. Hairer, S. P. Nørsett and G. Wanner, *Solving Ordinary Differential Equations I: Nonstiff Problems*, Springer, [DOI 10.1007/978-3-540-78862-1](https://doi.org/10.1007/978-3-540-78862-1). Numerical integration, stability and non-stiff ODE method selection.
+3. R. Piessens, E. de Doncker-Kapenga, C. W. Überhuber and D. K. Kahaner, *QUADPACK: A Subroutine Package for Automatic Integration*, Springer (1983), [DOI 10.1007/978-3-642-61786-7](https://doi.org/10.1007/978-3-642-61786-7). Adaptive quadrature, interval subdivision and error estimation.
+4. N. J. Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd ed., SIAM (2002), [author reference page](https://nhigham.com/accuracy-and-stability-of-numerical-algorithms/). Conditioning, backward error, rounding and numerical stability.
+5. J. R. Shewchuk, “Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates,” *Discrete & Computational Geometry* 18, 305–363 (1997), [DOI 10.1007/PL00009321](https://doi.org/10.1007/PL00009321). A reference for a future robust orientation/incircle predicate layer; the current 2D determinant is not equivalent.
+6. IEEE, *IEEE Standard for Floating-Point Arithmetic (IEEE 754-2019)*, [standard landing page](https://standards.ieee.org/ieee/754/6210/). Floating-point representation, rounding and exceptional values.
+7. W3C, [WebAssembly Core Specification](https://www.w3.org/TR/wasm-core/). Portable execution and numeric semantics; future WASM support must use an explicit versioned ABI.
+8. NIST, [Digital Library of Mathematical Functions](https://dlmf.nist.gov/). Authoritative definitions and identities for future special-function work.
 
-## Adaptive numerical integration
-
-- integrateAdaptiveSimpson adds bounded adaptive Simpson 1/3 quadrature.
-- The implementation uses an explicit stack rather than recursion, reuses each interval's endpoint/midpoint samples, and applies compensated summation to accepted interval contributions.
-- The default absolute tolerance is 1e-9; the default maximum is 4096 callback evaluations and depth 20. Hard limits are 16,384 evaluations and depth 20.
-- The function returns the approximate value, actual callback evaluation count, summed local error estimate and accepted interval count.
-- It returns null for invalid/non-finite inputs, callback errors, unrepresentable subdivisions, exhausted budgets or failure to meet tolerance by the depth limit. It never silently returns a result after budget exhaustion.
-- The error is an adaptive Simpson estimate, not a formal proof or a substitute for analyzing discontinuities and singularities. Callbacks should be deterministic and side-effect-free.
-- This remains a host-side TypeScript reference implementation. It is not exposed to the Mungil source compiler, MBIN2, WASM, C99 or Kotlin until the versioned Typed IR and backend conformance gates pass.
-
-
-## Trigonometric and hyperbolic functions
-
-- Public trigonometric helpers accept radians; inverse trigonometric helpers return radians.
-- sin, cos, tan, asin, acos, atan and atan2 validate finite inputs and outputs. Inverse sine/cosine enforce the closed unit interval; atan2 returns null for the zero vector.
-- tanRadians rejects values whose computed cosine magnitude is at or below the caller's positive pole epsilon (default MUNGIL_EPSILON), rather than returning an unstable near-pole result.
-- sinh, cosh, tanh, asinh, acosh and atanh enforce finite results and their real-domain boundaries. Overflow and invalid domains return null.
-- These functions are host-side TypeScript reference helpers and are not yet callable from .mg or parity-verified on MBIN2, WASM, C99 and Kotlin.
-
-
-## Portable C99 numerical-calculus slice (PR #291)
-
-The optional portable core now contains bounded adaptive Simpson quadrature and bisection root finding in `portable-core/src/numerics.c`. It uses a fixed-capacity stack, no heap allocation, explicit tolerances and work budgets, compensated accumulation, and fail-closed behavior. See [Mungil Portable Numerics v1](MUNGILLANG_NUMERICS_V1.md) and shared vectors in `portable-core/tests/numerics_conformance_v1.json`.
-
-This is a C99 library capability only. It is not yet a `.mg` intrinsic, Typed IR operation, MBIN2 opcode, exported WASM ABI function, or Kotlin API. Do not mark the overall mathematics domain complete until the canonical language and cross-backend conformance gates pass.
-
-
-## Portable C99 numerical-calculus slice
-
-The optional portable core also provides C99 adaptive Simpson quadrature and bisection root finding in `portable-core/src/numerics.c`. This is a separate C library capability with bounded work and no heap allocation; it does not imply that the TypeScript helpers or these C functions are callable from `.mg` or exposed through MBIN2/WASM/Kotlin. See [Mungil Portable Numerics v1](MUNGILLANG_NUMERICS_V1.md).
-
-
-## Bounded ordinary differential equations
-
-- integrateRk4 implements classical fixed-step fourth-order Runge-Kutta for first-order systems y'=f(t,y).
-- The state dimension is limited to 32 and the step count to 4096. Work is exactly four derivative evaluations per step.
-- The solver accepts forward or reverse time integration, rejects non-finite values and unrepresentable time subdivisions, catches callback failures, and returns null rather than a partial state.
-- Scratch data uses fixed typed arrays; the callback must be deterministic and must not mutate the supplied state view.
-- RK4 is intended for non-stiff systems. It is not adaptive, does not estimate local error, and is not suitable as a universal replacement for implicit stiff solvers.
-- This remains a host-side TypeScript reference function; it is not yet a .mg intrinsic or MBIN2/WASM/C99/Kotlin parity claim.
-
-
-## Bounded ordinary differential equations
-
-- `integrateRk4` implements classical fixed-step fourth-order Runge-Kutta for first-order systems \(y'=f(t,y)\).
-- State dimension is limited to 32 and the step count to 4096. Work is exactly four derivative evaluations per step.
-- The solver accepts forward or reverse time integration, rejects non-finite values and unrepresentable time subdivisions, catches callback failures, and returns `null` rather than a partial state.
-- Scratch data uses fixed typed arrays; the callback must be deterministic and must not mutate the supplied state view.
-- RK4 is intended for non-stiff systems. It is not adaptive, does not estimate local error, and is not a substitute for implicit stiff solvers.
-- This remains a host-side TypeScript reference function; it is not yet a .mg intrinsic or MBIN2/WASM/C99/Kotlin parity claim.
+These sources guide method choice and correctness review; citing a source does not mean its entire subject area has been implemented.
