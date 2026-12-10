@@ -384,6 +384,20 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
     issues.push('HUMANOID_ANIMATION_DURATION_INVALID');
   }
   if (triangleCount < 1) issues.push('HUMANOID_TRIANGLES_MISSING');
+  const materialCount = Array.isArray(asset.mesh.material) ? asset.mesh.material.length : 1;
+  const elementCount = asset.mesh.geometry.index?.count ?? vertexCount;
+  if (materialCount > 1 && asset.mesh.geometry.groups.length === 0) {
+    issues.push('HUMANOID_MATERIAL_GROUPS_MISSING');
+  }
+  for (const group of asset.mesh.geometry.groups) {
+    if (!Number.isInteger(group.start) || !Number.isInteger(group.count) ||
+        !Number.isInteger(group.materialIndex) || group.start < 0 || group.count <= 0 ||
+        group.start + group.count > elementCount || group.start % 3 !== 0 || group.count % 3 !== 0 ||
+        group.materialIndex < 0 || group.materialIndex >= materialCount) {
+      issues.push('HUMANOID_MATERIAL_GROUP_INVALID');
+      break;
+    }
+  }
   if (maxInfluencesPerVertex > 4) issues.push('HUMANOID_INFLUENCE_LIMIT_EXCEEDED');
   if (vertexCount > 65_535) warnings.push('VERTEX_COUNT_EXCEEDS_16BIT_INDEX_BUDGET');
   return {
@@ -504,6 +518,8 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   const skinIndices: number[] = [];
   const skinWeights: number[] = [];
   const groups: Array<{ start: number; count: number; material: number }> = [];
+  // Reuse palette references across triangle classification; avoid per-triangle arrays on mobile.
+  const semanticSwatches = surfaceMaps ? [palette.skin, palette.outfit, palette.hair, palette.armor] : null;
 
   const appendPart = (geometry: THREE.BufferGeometry, materialIndex: number, weightForVertex: WeightFunction, transform: THREE.Matrix4) => {
     geometry.applyMatrix4(transform);
@@ -538,14 +554,13 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       const b = sourceIndex ? sourceIndex.getX(offset + 1) : offset + 1;
       const c = sourceIndex ? sourceIndex.getX(offset + 2) : offset + 2;
       let triangleMaterial = materialIndex;
-      if (surfaceMaps && color) {
+      if (surfaceMaps && color && semanticSwatches) {
         const r = (color.getX(a) + color.getX(b) + color.getX(c)) / 3;
         const g = (color.getY(a) + color.getY(b) + color.getY(c)) / 3;
         const bl = (color.getZ(a) + color.getZ(b) + color.getZ(c)) / 3;
-        const candidates = [palette.skin, palette.outfit, palette.hair, palette.armor];
         let nearest = 0, nearestDistance = Number.POSITIVE_INFINITY;
-        for (let candidate = 0; candidate < candidates.length; candidate++) {
-          const swatch = candidates[candidate]!;
+        for (let candidate = 0; candidate < semanticSwatches.length; candidate++) {
+          const swatch = semanticSwatches[candidate]!;
           const dr = r - swatch.r, dg = g - swatch.g, db = bl - swatch.b;
           const distance = dr * dr + dg * dg + db * db;
           if (distance < nearestDistance) { nearestDistance = distance; nearest = candidate; }
