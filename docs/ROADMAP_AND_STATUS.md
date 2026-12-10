@@ -147,7 +147,9 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 - Main SHA: `d7c7e452fad5588531ff975c8ca0c04409eac91e`.
 - The preceding main SHA `765df2d5` had successful Web/TypeScript, Android and Cloud Run container CI. PR #307's exact API 21 compatibility, Android, instrumentation, Web Node 22/24/26, CodeQL and Dependency Review checks all passed before merge. Post-merge Web and Android workflows for `d7c7e45` were still running at this audit.
-- Vercel canonical project is `mungil-engine`. A READY deployment is not a successful authenticated application smoke test; preview requests have returned a Vercel Security Checkpoint 429.
+- Vercel canonical project is `mungil-engine`. Production deployment for main `d7c7e45` and exact PR #314 preview commit `0c2e474` both reached READY. Project env keys `MUNGIL_API_TOKEN`, `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN` exist but all three values are empty in the inspected project scope; values were checked for presence only and never emitted.
+- Direct production and preview requests to `/api/health` and `/api/health/ready` returned the Vercel Security Checkpoint 429 page, not an application response. Runtime error aggregation showed no errors in the last 24h and no error/fatal logs in the last 30m. These results do not prove app-level health.
+- The exact PR #314 Vercel build completed: Bun 1.4.4 installed 658 packages; Vite transformed 1,869 modules. Initial `index` was 1,151.79 kB (343.79 kB gzip), WAT compiler worker 808.50 kB, GLB runtime 406.53 kB, and another chunk 418.02 kB (104.52 kB gzip). Vite warned about chunks over 500 kB and externalized `process` (`@lmstudio/sdk`) / `fs` (`wabt`); optimize only after import-graph and device profiling.
 - Cloud Run image build/smoke passes in CI; actual Cloud Run deployment remains unconfigured.
 - Main now declares Android `minSdk 21`; exact PR #307 API 21 debug/minified-release emulator smoke and full PR checks passed. Physical low-end device acceptance remains.
 
