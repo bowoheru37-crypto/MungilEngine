@@ -102,7 +102,7 @@ export interface MobileAssetOptimizationPlan {
   fusedEngines: FusedEngineId[];
 }
 
-export const MAX_MOBILE_ASSET_DIMENSION = 4096;
+export const MAX_MOBILE_ASSET_DIMENSION = 2048;
 export const MAX_MOBILE_ASSET_INSTANCES = 4096;
 export const MAX_MOBILE_SOURCE_TRIANGLES = 100_000_000;
 
