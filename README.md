@@ -3,7 +3,7 @@
 MungilEngine is a compact, mobile-first 2D/2.5D/3D game creation and runtime project. It prioritizes deterministic behavior, bounded resource use, offline-capable authoring, validated assets and explicit platform adapters.
 
 **Canonical source:** [bowoheru37-crypto/MungilEngine](https://github.com/bowoheru37-crypto/MungilEngine), branch `main`.  
-**Product target:** Android 5.0/API 21+, browser/PWA and portable C99/WASM. API 21 remains under acceptance testing; current main still declares Android `minSdk 24`.  
+**Product target:** Android 5.0/API 21+, browser/PWA and portable C99/WASM. API 21 remains under acceptance testing; current main declares Android `minSdk 21`.  
 **Release status:** HOLD. See the [live roadmap and acceptance checklist](docs/ROADMAP_AND_STATUS.md).
 
 ## Architecture
