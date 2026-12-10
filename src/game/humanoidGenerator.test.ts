@@ -88,6 +88,23 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   b.dispose();
 });
 
+test('realistic humanoids assign deterministic semantic skin, cloth, hair and metal PBR regions', () => {
+  const options = { prompt: 'Realistic knight with leather cloak and dark hair', seed: 812, qualityTier: 'mobile' as const, artStyle: 'realistic' as const };
+  const first = generateHumanoidAsset(options), replay = generateHumanoidAsset(options);
+  assert.equal(first.report.valid, true);
+  assert.equal(first.report.materialCount, 4);
+  assert.deepEqual(first.root.userData.surfaceMaterialRegions, ['skin', 'cloth', 'hair', 'metal']);
+  const a = first.mesh.material as THREE.MeshStandardMaterial[], b = replay.mesh.material as THREE.MeshStandardMaterial[];
+  assert.deepEqual(a.map((m) => [m.roughness, m.metalness]), [[0.48, 0.015], [0.86, 0.005], [0.57, 0.005], [0.29, 0.82]]);
+  for (let i = 0; i < a.length; i++) {
+    assert.ok(a[i]!.map && a[i]!.normalMap && a[i]!.roughnessMap && a[i]!.metalnessMap);
+    assert.deepEqual(Array.from((a[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array),
+      Array.from((b[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array));
+  }
+  assert.deepEqual(first.mesh.geometry.groups, replay.mesh.geometry.groups);
+  first.dispose(); replay.dispose();
+});
+
 test('supports all mobile quality tiers and body silhouettes without breaking rig invariants', () => {
   for (const qualityTier of ['mobile', 'hero', 'cinematic'] as const) {
     for (const bodyType of ['athletic', 'slender', 'broad', 'heavy', 'chibi'] as const) {
