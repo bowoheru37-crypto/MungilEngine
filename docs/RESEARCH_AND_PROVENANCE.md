@@ -107,3 +107,29 @@ Newly curated primary references:
 - MMD PMX/PMD/VMD/VPD interoperability: https://github.com/MMD-Blender/blender_mmd_tools
 
 All reference links are study pointers only. Image/code reuse, redistribution, training use and inclusion in test fixtures require separate license and provenance approval.
+
+
+## 7. Compiler, bytecode and portable-runtime references
+
+These references inform the Mungil implementation without introducing a second compiler framework or a new mandatory runtime dependency.
+
+- **WebAssembly Core Specification 3.0 (W3C Candidate Recommendation Draft, 8 December 2026):** https://www.w3.org/TR/wasm-core/ . Treat the core specification as the authority for binary validation and execution semantics. The 3.0 document is a Candidate Recommendation Draft, not a reason to enable draft features without a target compatibility matrix. Keep the production target on the explicitly tested feature subset.
+- **WebAssembly specifications index:** https://webassembly.org/specs/ . Use it to distinguish core ISA rules from JavaScript/Web embedding APIs and WASI system interfaces.
+- **WebAssembly Component Model and WIT:** https://github.com/WebAssembly/component-model ; https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md . WIT is a useful interface-definition reference for future cross-language host contracts. It is not a replacement for the existing versioned Mungil Host ABI v1 until a compatibility and size/performance study justifies migration.
+- **WABT (WebAssembly Binary Toolkit):** https://github.com/WebAssembly/wabt . Use wat2wasm/wasm2wat and validation in CI and development tooling; keep WABT as a build/test tool, not a runtime dependency shipped to mobile users.
+- **MLIR overview and documentation:** https://mlir.llvm.org/ ; https://mlir.llvm.org/docs/ ; https://mlir.llvm.org/docs/LangRef/ ; https://mlir.llvm.org/getting_started/DeveloperGuide/ . Adopt the engineering lessons—explicit operation/type contracts, verifier-valid IR before and after each pass, reusable transformation passes, progressive lowering, bounded traversals and staged domain abstractions. Do not add MLIR as a parallel Mungil IR or heavyweight runtime dependency. Extend the existing canonical Typed IR in compatible, versioned increments.
+- **MLIR progressive lowering rationale:** https://mlir.llvm.org/docs/Rationale/RationaleLinalgDialect/ . Preserve high-level geometry/mesh/graphics information until domain-specific optimizations have run; lower only when target constraints require it.
+- **Wasmtime fuel configuration:** https://docs.wasmtime.dev/api/wasmtime/struct.Config.html . Reference for deterministic instruction/fuel budgets and explicit trap/yield behavior. Mungil's own VM/WASM step-budget contract remains authoritative; tests must account for differences in exact fuel reporting on traps.
+- **Android NDK common dependency/API-level pitfalls:** https://developer.android.com/ndk/guides/common-problems . Every native dependency must be checked against the application's minimum API and NDK/toolchain compatibility; the effective min API is constrained by native libraries as well as Gradle metadata.
+
+### Applied engineering rules
+
+1. Keep Mungil source and the canonical Typed IR as the only semantic authority; avoid importing MLIR/LLVM merely to gain an additional IR layer.
+2. Keep IR passes verifier-guarded and independently testable. A pass must not crash on verifier-valid input; failed transformations must produce a stable diagnostic or leave the IR unchanged.
+3. Preserve high-level domain operations (geometry, curves, surfaces, mesh topology, transforms and material intent) until domain optimizations are complete, then progressively lower to scalar/register operations supported by MBIN2 or WASM.
+4. Treat MBIN2 v2 and Mungil Host ABI v1 as frozen compatibility contracts. Any wire/semantic change requires a new explicit version and cross-target golden fixtures.
+5. Keep WASM feature selection explicit by browser/runtime/Android target. Preflight imports, memory, start sections and capabilities before instantiation; apply fuel/step and output-size limits.
+6. Keep WABT and other compilers/validators in CI or developer tooling. Runtime shipping dependencies must be justified by measured APK, startup, memory and execution cost.
+7. Keep the Android API 21 baseline as a release gate. Test native libraries and transitive dependencies, not only Kotlin source/API calls.
+
+This reference section records engineering guidance only. It does not claim that MLIR, Wasmtime or the Component Model have been integrated as dependencies or runtimes.
