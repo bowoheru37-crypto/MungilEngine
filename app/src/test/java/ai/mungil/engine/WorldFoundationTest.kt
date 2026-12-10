@@ -68,6 +68,18 @@ class WorldFoundationTest {
     }
 
     @Test
+    fun normalizationAllowsLargeOffsetWhenItCancelsTheInputCell() {
+        val shift = WorldScale.MAX_SAFE_CELL.toDouble() * 2.0 - 2.0
+        val normalized = WorldPosition.normalize(
+            -WorldScale.MAX_SAFE_CELL, 0L, 0L,
+            shift * WorldScale.CELL_SIZE_METERS, 0.0, 0.0
+        )
+        assertNotNull(normalized)
+        assertEquals(WorldScale.MAX_SAFE_CELL - 2L, normalized!!.cellX)
+        assertEquals(0.0, normalized.offsetX, 0.0)
+    }
+
+    @Test
     fun coordinatesOutsideCrossRuntimeSafeRangeAreRejected() {
         assertNull(WorldPosition.fromMeters(Double.NaN, 0.0, 0.0))
         assertNull(WorldPosition.normalize(WorldScale.MAX_SAFE_CELL, 0L, 0L, 1_000.0, 0.0, 0.0))
