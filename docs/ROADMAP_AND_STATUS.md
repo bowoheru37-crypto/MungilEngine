@@ -159,6 +159,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 |---|---|---|
 | #314 | Production readiness requires strong server token and shared Upstash quota store | Merged to main as `53337b5`. Exact head `0c2e474` passed all 18 GitHub checks; Vercel preview READY; isolated sandbox passed 584/588 tests (0 fail, 4 skip), lint/build/Cloud Run validator and focused HTTP 28/28. Live Vercel/Redis readiness remains BLOCKED by empty credentials and Security Checkpoint 429. |
 | #315 | Bounded overflow-safe i32 modular arithmetic in the Mungil number-theory module | Merged to main as `dfc5ca8`. Exact head passed all 18 GitHub checks; Vercel preview READY; sandbox full suite 583/587 (0 fail, 4 skip), lint/build pass. C99/WAT code generation is covered; native C99 execution and property/fuzz coverage remain. |
+| #319 | Cloud Run runtime parity with the declared Node 24 engine | Open. Dockerfile now uses `node:24-bookworm-slim` and `node server.ts`, matching `package.json` and the validator. Isolated Node 24.23.0 production-dependency validation passed with `tsx` removed; exact-head GitHub Cloud Run image build/smoke and remaining CI checks are in progress. |
 | #307 | Android API 21 emulator smoke and R8 compatibility | Merged to main as `d7c7e45`; API 21 debug/minified-release emulator job and PR checks passed. Physical low-end device profiling remains. |
 | #287 | Brave Search and Pollinations adapters | Superset candidate for #285. Reconcile latest main and re-run exact-head CI before merge. |
 | #285 | Brave Search adapter | Do not merge separately while #287 retains its complete implementation. Close as superseded only after #287 is accepted or its work is otherwise preserved. |
@@ -200,6 +201,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 - Provider adapter reconciliation in PR #287 and documentation/configuration overlap in #283/#284.
 - Compiler, math ABI, geometry and canonical-contract fixture expansion.
+- PR #319 Cloud Run Node 24 runtime parity and exact-head container validation.
 
 ### BLOCKED
 
@@ -213,7 +215,8 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 ### NEEDS VERIFICATION
 
 - Post-merge main checks for `dfc5ca8` and its production deployment were still running at the last poll.
-- Production deployment is READY for `53337b5`, but `/api/health` and `/api/health/ready` requests are blocked by the Vercel Security Checkpoint 429. Re-run application-level smoke after credentials are populated and the WAF path is accessible.
+- Production deployment is READY for `53337b5`; the latest `dfc5ca8` production deployment and main checks were still running at the last poll. `/api/health` and `/api/health/ready` requests on the previous deployment are blocked by the Vercel Security Checkpoint 429. Re-run application-level smoke after credentials are populated and the WAF path is accessible.
+- PR #319 exact-head Cloud Run image build/smoke and Android/CodeQL matrix.
 
 - Authenticated production smoke through the canonical Vercel project; production and preview health fetches return Security Checkpoint 429 before reaching the app. Vercel token/Redis values are empty. Sandbox/local tests do not replace live production verification.
 - Real Upstash atomicity, expiry, outage behavior and multi-instance limits.
