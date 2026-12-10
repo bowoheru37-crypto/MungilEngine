@@ -88,23 +88,35 @@ data class WorldPosition(
             cellX: Long, cellY: Long, cellZ: Long,
             offsetX: Double, offsetY: Double, offsetZ: Double
         ): WorldPosition? {
-            val x = normalizeAxis(cellX, offsetX) ?: return null
-            val y = normalizeAxis(cellY, offsetY) ?: return null
-            val z = normalizeAxis(cellZ, offsetZ) ?: return null
-            return WorldPosition(x.first, y.first, z.first, x.second, y.second, z.second)
-                .takeIf { it.isValid() }
+            val axis = AxisResult()
+            if (!normalizeAxis(cellX, offsetX, axis)) return null
+            val normalizedCellX = axis.cell
+            val normalizedOffsetX = axis.offset
+            if (!normalizeAxis(cellY, offsetY, axis)) return null
+            val normalizedCellY = axis.cell
+            val normalizedOffsetY = axis.offset
+            if (!normalizeAxis(cellZ, offsetZ, axis)) return null
+            val normalizedCellZ = axis.cell
+            val normalizedOffsetZ = axis.offset
+            return WorldPosition(
+                normalizedCellX, normalizedCellY, normalizedCellZ,
+                normalizedOffsetX, normalizedOffsetY, normalizedOffsetZ
+            )
         }
 
-        private fun normalizeAxis(cell: Long, offset: Double): Pair<Long, Double>? {
-            if (!offset.isFinite() || cell !in -WorldScale.MAX_SAFE_CELL..WorldScale.MAX_SAFE_CELL) return null
+        private class AxisResult(var cell: Long = 0L, var offset: Double = 0.0)
+
+        /** Reuses one scratch result so normalization allocates no per-axis tuples. */
+        private fun normalizeAxis(cell: Long, offset: Double, result: AxisResult): Boolean {
+            if (!offset.isFinite() || cell !in -WorldScale.MAX_SAFE_CELL..WorldScale.MAX_SAFE_CELL) return false
             val shiftDouble = floor(offset / WorldScale.CELL_SIZE_METERS)
             // Match TypeScript: the resulting cell must be safe; the intermediate
             // shift may be up to twice that range when it cancels the input cell.
             val maxShift = WorldScale.MAX_SAFE_CELL.toDouble() * 2.0
-            if (!shiftDouble.isFinite() || shiftDouble < -maxShift || shiftDouble > maxShift) return null
+            if (!shiftDouble.isFinite() || shiftDouble < -maxShift || shiftDouble > maxShift) return false
             val shift = shiftDouble.toLong()
             if ((shift > 0L && cell > WorldScale.MAX_SAFE_CELL - shift) ||
-                (shift < 0L && cell < -WorldScale.MAX_SAFE_CELL - shift)) return null
+                (shift < 0L && cell < -WorldScale.MAX_SAFE_CELL - shift)) return false
             var finalCell = cell + shift
             var local = offset - shift.toDouble() * WorldScale.CELL_SIZE_METERS
             // Match the TypeScript canonical normalizer's floating-point boundary correction.
@@ -117,8 +129,10 @@ data class WorldPosition(
                 finalCell -= 1L
             }
             if (finalCell !in -WorldScale.MAX_SAFE_CELL..WorldScale.MAX_SAFE_CELL ||
-                !local.isFinite() || local < 0.0 || local >= WorldScale.CELL_SIZE_METERS) return null
-            return Pair(finalCell, if (local == -0.0) 0.0 else local)
+                !local.isFinite() || local < 0.0 || local >= WorldScale.CELL_SIZE_METERS) return false
+            result.cell = finalCell
+            result.offset = if (local == -0.0) 0.0 else local
+            return true
         }
     }
 }
