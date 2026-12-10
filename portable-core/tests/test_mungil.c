@@ -2,6 +2,7 @@
 #include "mungil/math3d.h"
 #include "mungil/geometry2d.h"
 #include "mungil/scene3d.h"
+#include "mungil/world_scale.h"
 #include <float.h>
 #include <math.h>
 #include <assert.h>
@@ -448,8 +449,9 @@ static void geometry_ray_triangle_contracts(void);
 static void geometry_frustum_contracts(void);
 static void cross_platform_conformance(void);
 static void geometry2d_contracts(void);
+static void world_scale_contracts(void);
 
-int main(void){geometry2d_contracts();cross_platform_conformance();geometry_frustum_contracts();geometry_ray_triangle_contracts();geometry_ray_aabb_contracts();scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
+int main(void){world_scale_contracts();geometry2d_contracts();cross_platform_conformance();geometry_frustum_contracts();geometry_ray_triangle_contracts();geometry_ray_aabb_contracts();scene3d_bounded_max_depth_and_capacity();scene3d_update_is_atomic_on_invalid_transform();scene3d_hierarchy_contracts();math3d_numeric_properties();math3d_contracts();rle_decode_safety();fixed_loop_scheduler();handles();capacity();saturate();aabb_geometry();aabb_properties();save_roundtrip();save_preserves_inactive_generations();corruption_atomicity();malformed();invalid_args();serialization_bounds();malformed_save_records();puts("Mungil portable core tests: PASS");return 0;}
 
 
 static void geometry_ray_aabb_contracts(void) {
@@ -620,4 +622,42 @@ static void geometry2d_contracts(void) {
     a.x=NAN;
     assert(mungil_vec2_add(&a,&b,&out)==MUNGIL_ERR_RANGE&&out.x==123.0f&&out.y==456.0f);
     assert(mungil_polygon2_contains_point(polygon,2u,&point,&flag)==MUNGIL_ERR_RANGE);
+}
+
+
+static void world_scale_contracts(void) {
+    MungilWorldPosition point, origin, moved, low, high, before;
+    MungilRelativeWorldPosition relative = {7.0, 8.0, 9.0};
+    MungilRelativeWorldPosition unchanged = relative;
+
+    assert(mungil_world_position_from_meters(1500.0, -1500.0, 0.0, &point) == MUNGIL_OK);
+    assert(point.cell_x == 1 && point.cell_y == -2 && point.cell_z == 0);
+    assert(point.offset_x == 500.0 && point.offset_y == 500.0 && point.offset_z == 0.0);
+    assert(mungil_world_position_validate(&point) == MUNGIL_OK);
+
+    assert(mungil_world_position_from_meters(1400.0, -1500.0, 0.0, &origin) == MUNGIL_OK);
+    assert(mungil_world_position_relative(&point, &origin, 1000.0, &relative) == MUNGIL_OK);
+    assert(relative.x == 100.0 && relative.y == 0.0 && relative.z == 0.0);
+
+    assert(mungil_world_position_from_meters(999.5, 0.125, 0.0, &point) == MUNGIL_OK);
+    assert(mungil_world_position_translate(&point, 1.0, 0.0, 0.0, &moved) == MUNGIL_OK);
+    assert(moved.cell_x == 1 && moved.offset_x == 0.5);
+    assert(moved.offset_y == 0.125);
+
+    assert(mungil_world_position_normalize(
+        -MUNGIL_WORLD_MAX_SAFE_CELL, 0, 0, 0.0, 0.0, 0.0, &low) == MUNGIL_OK);
+    assert(mungil_world_position_normalize(
+        MUNGIL_WORLD_MAX_SAFE_CELL, 0, 0, 0.0, 0.0, 0.0, &high) == MUNGIL_OK);
+    relative = unchanged;
+    assert(mungil_world_position_relative(&high, &low, DBL_MAX, &relative) == MUNGIL_ERR_RANGE);
+    assert(memcmp(&relative, &unchanged, sizeof(relative)) == 0);
+
+    before = high;
+    assert(mungil_world_position_normalize(
+        MUNGIL_WORLD_MAX_SAFE_CELL, 0, 0, 1000.0, 0.0, 0.0, &high) == MUNGIL_ERR_RANGE);
+    assert(memcmp(&high, &before, sizeof(high)) == 0);
+
+    assert(mungil_world_position_from_meters(NAN, 0.0, 0.0, &high) == MUNGIL_ERR_RANGE);
+    assert(memcmp(&high, &before, sizeof(high)) == 0);
+    assert(mungil_world_position_relative(NULL, &origin, 100.0, &relative) == MUNGIL_ERR_ARGUMENT);
 }
