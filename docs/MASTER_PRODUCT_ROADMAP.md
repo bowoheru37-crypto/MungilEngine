@@ -532,7 +532,7 @@ The authoritative operational test and release gate is now documented in [Vercel
 - End-user identity provider and tenant authorization policy must be explicitly confirmed; Origin/CORS is not authentication.
 - Real provider credentials are required for live provider verification.
 - Bun 1.4.4 `bun install --frozen-lockfile` passes. Bun 1.3.5 is older than the lockfile generator and must not be used.
-- Vercel function build logs still show TS2688 for `node` type definitions; `@types/node` was moved to production dependencies but the Vercel diagnostic needs a clean retest.
+- Vercel function build logs still show TS2688 for `node` type definitions; Moving `@types/node` to production dependencies did not remove the Vercel diagnostic and was reverted to avoid unnecessary runtime dependency weight; the Vercel type-resolution issue remains.
 
 ### NEEDS VERIFICATION
 
