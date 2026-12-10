@@ -541,7 +541,7 @@ The authoritative operational test and release gate is now documented in [Vercel
 - Authenticated Vercel preview deployment and runtime smoke.
 - Production readiness transition after real token and Upstash configuration.
 - Multi-instance quota, tenant isolation, spend ceilings and provider live tests.
-- Android API 21 emulator/device acceptance and physical low-end profiling. The first API 21 smoke found unguarded API 23 connectivity calls in `MainViewModel`; PR #307 now guards those calls and awaits a fresh emulator run.
+- Android API 21 emulator/device acceptance and physical low-end profiling. API 21 debug launch passes, but minified release crashed because an API 24 frame-metrics listener was initialized unconditionally (`s7` maps to `AndroidRuntimeMonitor$ExternalSyntheticLambda8`). PR #307 isolates the listener in a non-inlined API 24 adapter and retains the API 21–22 connectivity fallback; release smoke is pending.
 - Bundle split and performance work; current build still reports a >500 kB chunk warning.
 
 **Release decision: HOLD.** A Vercel deployment marked `READY` is not sufficient evidence of production backend readiness. See the operational runbook for the full acceptance matrix and official references.
