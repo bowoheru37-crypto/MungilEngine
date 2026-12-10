@@ -394,6 +394,41 @@ test('WorldScale origin rebasing preserves millimeter precision across 10,000km 
   assert.equal(local.z, 0);
 });
 
+test('WorldScale normalizes positive and negative cell boundaries without tuple allocations', () => {
+  const point = worldPointFromMeters(1000, -1000, 999);
+  assert.deepEqual(point, {
+    cellX: 1, cellY: -1, cellZ: 0,
+    offsetX: 0, offsetY: 0, offsetZ: 999,
+  });
+
+  const moved = translateWorldPoint(point, -1, 1, 1);
+  assert.deepEqual(moved, {
+    cellX: 0, cellY: -1, cellZ: 1,
+    offsetX: 999, offsetY: 1, offsetZ: 0,
+  });
+  assert.deepEqual(relativeWorldPosition(moved, point, 2), {
+    x: -1, y: 1, z: 1,
+  });
+});
+
+test('WorldScale rejects malformed external points and never rebases to invalid coordinates', () => {
+  const origin = worldPointFromMeters(0, 0, 0);
+  const rebaser = new WorldOriginRebaser(origin);
+  const invalidOffset = { ...origin, offsetX: 1000 };
+  const invalidCell = { ...origin, cellY: Number.MAX_SAFE_INTEGER + 1 };
+  const negativeOffset = { ...origin, offsetZ: -0.1 };
+
+  assert.equal(relativeWorldPosition(invalidOffset, origin), null);
+  assert.equal(relativeWorldPosition(origin, invalidCell), null);
+  assert.equal(relativeWorldPosition(negativeOffset, origin), null);
+  assert.throws(() => translateWorldPoint(invalidOffset, 1, 0, 0), /INVALID_WORLD_TRANSLATION/);
+  assert.throws(() => new WorldOriginRebaser(invalidCell), /INVALID_REBASE_ORIGIN/);
+
+  assert.equal(rebaser.update(invalidOffset), false);
+  assert.equal(rebaser.origin, origin);
+  assert.equal(rebaser.toLocal(invalidCell), null);
+});
+
 test('RuntimeKernel orchestrates ordered subsystems, pause/resume, and fault isolation', () => {
   const order: string[] = [];
   const kernel = new RuntimeKernel({
