@@ -11,7 +11,7 @@ import {
   selectFusedEngineStack,
 } from './engineFusion.ts';
 
-test('unified engine fusion exposes 13 architecture layers, 8 fused paradigms, and enforces Itel A70 budgets', () => {
+test('engine pattern mappings expose 13 layers and enforce bounded Itel A70 frame budgets', () => {
   const audit = auditUnifiedEngineArchitecture();
   assert.equal(audit.ok, true);
   assert.equal(audit.fusedEnginesCount, 8);
@@ -42,7 +42,25 @@ test('unified engine fusion exposes 13 architecture layers, 8 fused paradigms, a
     archetype: 'character',
   });
   assert.ok(opt3d.targetTris <= SPACE3D_CONSTANTS.CHAR_TRIS_LIMIT);
+  assert.equal(opt3d.requestedInstances, 12);
+  assert.equal(opt3d.plannedInstances, 12);
+  assert.equal(opt3d.estimatedTrianglesPerFrame, 12 * opt3d.targetTris);
+  assert.equal(opt3d.instanceCountClamped, false);
+  assert.ok(opt3d.estimatedTrianglesPerFrame <= audit.maxTrianglesPerFrame);
   assert.ok(opt3d.estimatedDrawCalls < SPACE3D_CONSTANTS.MAX_DRAW_CALLS);
+
+  const crowd = optimizeAssetForMobileHardware({
+    sourceClass: 'unreal_3d_model',
+    rawTriangles: 25_000,
+    instanceCount: 100,
+    archetype: 'character',
+  });
+  assert.equal(crowd.requestedInstances, 100);
+  assert.equal(crowd.plannedInstances, 24);
+  assert.equal(crowd.instanceCountClamped, true);
+  assert.equal(crowd.estimatedTrianglesPerFrame, 43_200);
+  assert.ok(crowd.estimatedTrianglesPerFrame <= audit.maxTrianglesPerFrame);
+  assert.ok(crowd.estimatedDrawCalls < SPACE3D_CONSTANTS.MAX_DRAW_CALLS);
 
   assert.throws(() => optimizeAssetForMobileHardware({
     sourceClass: 'pixel_sprite', width: Number.NaN,
