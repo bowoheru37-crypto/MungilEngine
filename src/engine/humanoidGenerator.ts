@@ -402,6 +402,17 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
 }
 
 export function generateHumanoidAsset(options: HumanoidGenerationOptions): HumanoidAsset {
+  if (!options || typeof options.prompt !== 'string') throw new TypeError('HUMANOID_PROMPT_MUST_BE_A_STRING');
+  if (options.seed !== undefined && !Number.isSafeInteger(options.seed)) throw new RangeError('HUMANOID_SEED_MUST_BE_A_SAFE_INTEGER');
+  if (options.qualityTier !== undefined && !['mobile', 'hero', 'cinematic'].includes(options.qualityTier)) {
+    throw new RangeError('HUMANOID_QUALITY_TIER_UNSUPPORTED');
+  }
+  if (options.artStyle !== undefined && !['stylized', 'anime', 'lowpoly', 'cyberpunk', 'semi_realistic', 'realistic'].includes(options.artStyle)) {
+    throw new RangeError('HUMANOID_ART_STYLE_UNSUPPORTED');
+  }
+  if (options.bodyType !== undefined && !['athletic', 'slender', 'broad', 'heavy', 'chibi'].includes(options.bodyType)) {
+    throw new RangeError('HUMANOID_BODY_TYPE_UNSUPPORTED');
+  }
   const prompt = options.prompt.trim().slice(0, 500);
   if (!prompt) throw new Error('HUMANOID_PROMPT_REQUIRED');
   const seed = hashSeed(prompt, options.seed ?? 2026);
