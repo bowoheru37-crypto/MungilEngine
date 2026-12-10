@@ -159,7 +159,7 @@ enum class WorldMemoryClass { TEXTURE, MESH, AUDIO, PHYSICS, AI, OTHER }
  */
 class WorldMemoryBudget(
     val limitBytes: Long,
-    private val classLimits: Map<WorldMemoryClass, Long> = emptyMap()
+    classLimits: Map<WorldMemoryClass, Long> = emptyMap()
 ) {
     private val classLimits = classLimits.toMap()
     private val usedByClass = LongArray(WorldMemoryClass.values().size)
