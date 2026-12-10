@@ -4,35 +4,9 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "gradlew"
-      - "gradlew.bat"
-      - "build.gradle"
-      - "build.gradle.kts"
-      - "settings.gradle"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - "public/assets/optimized/**"
-      - ".github/scripts/android-api21-smoke.sh"
-      - ".github/workflows/android-ci.yml"
   pull_request:
     branches:
       - main
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "gradlew"
-      - "gradlew.bat"
-      - "build.gradle"
-      - "build.gradle.kts"
-      - "settings.gradle"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - "public/assets/optimized/**"
-      - ".github/scripts/android-api21-smoke.sh"
-      - ".github/workflows/android-ci.yml"
 
 permissions:
   contents: read
