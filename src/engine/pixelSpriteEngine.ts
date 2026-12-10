@@ -76,6 +76,10 @@ export function renderPixelSpriteFromPrompt(
   styleId: ArtStyleId,
   opts: RenderPixelSpriteOptions = {}
 ): RenderedPixelSprite {
+  if (!Number.isSafeInteger(seed)) throw new RangeError('PIXEL_SPRITE_SEED_MUST_BE_A_SAFE_INTEGER');
+  if (opts.size !== undefined && !Number.isFinite(opts.size)) throw new RangeError('PIXEL_SPRITE_SIZE_MUST_BE_FINITE');
+  if (opts.framePhase !== undefined && !Number.isSafeInteger(opts.framePhase)) throw new RangeError('PIXEL_SPRITE_FRAME_PHASE_MUST_BE_A_SAFE_INTEGER');
+  if (opts.stylisticSalt !== undefined && !Number.isSafeInteger(opts.stylisticSalt)) throw new RangeError('PIXEL_SPRITE_STYLISTIC_SALT_MUST_BE_A_SAFE_INTEGER');
   prompt = (typeof prompt === 'string' ? prompt : '').slice(0, MAX_PIXEL_SPRITE_PROMPT_CHARS);
   const size = Math.max(24, Math.min(64, Math.floor(opts.size ?? 32)));
   const rgba = new Uint8ClampedArray(size * size * 4);
