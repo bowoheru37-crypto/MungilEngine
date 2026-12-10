@@ -9,6 +9,35 @@ const { default: createModule } = await import(pathToFileURL(resolve(modulePath)
 const module = await createModule();
 const runtime = new MungilWasmRuntime(module);
 try {
+  const canonical = runtime.worldPositionFromMeters(1500, -1500, 0);
+  assert.equal(canonical.status, MUNGIL_STATUS.OK);
+  assert.deepEqual(canonical.position, {
+    cellX: 1, cellY: -2, cellZ: 0,
+    offsetX: 500, offsetY: 500, offsetZ: 0,
+  });
+  const translated = runtime.translateWorldPosition(canonical.position, 1, 0, 0);
+  assert.equal(translated.status, MUNGIL_STATUS.OK);
+  assert.equal(translated.position.offsetX, 501);
+  const relative = runtime.relativeWorldPosition(translated.position, canonical.position, 1000);
+  assert.equal(relative.status, MUNGIL_STATUS.OK);
+  assert.deepEqual(relative.position, { x: 1, y: 0, z: 0 });
+
+  const safeCellOrigin = {
+    cellX: 9007199254740990, cellY: -9007199254740990, cellZ: 0,
+    offsetX: 0, offsetY: 0, offsetZ: 0,
+  };
+  const safeCellPoint = {
+    ...safeCellOrigin,
+    cellX: 9007199254740991,
+    cellY: -9007199254740991,
+  };
+  const safeCellRelative = runtime.relativeWorldPosition(safeCellPoint, safeCellOrigin);
+  assert.equal(safeCellRelative.status, MUNGIL_STATUS.OK);
+  assert.deepEqual(safeCellRelative.position, { x: 1000, y: -1000, z: 0 });
+  assert.throws(() => runtime.relativeWorldPosition(
+    { ...canonical.position, offsetX: 1000 }, canonical.position
+  ), RangeError);
+
   const created = runtime.spawn(10, 20);
   assert.equal(created.status, MUNGIL_STATUS.OK);
   assert.notEqual(created.handle, 0);
