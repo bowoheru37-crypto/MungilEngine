@@ -64,6 +64,8 @@ export interface ConstructiveDrawingPlan {
   edgeHierarchyGuide: string;
   compositionGuide: string;
   detailBudgetGuide: string;
+  /** Prompt-selected specialist construction passes; additive to category grammar. */
+  visualFocusGuides: string[];
   validationChecks: string[];
   promptGuidance: string;
 }
@@ -217,6 +219,7 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     edgeHierarchyGuide,
     compositionGuide,
     detailBudgetGuide,
+    ...visualFocusGuides,
     'separate construction lines, silhouette, occlusion, material and lighting passes',
     'preserve intentional asymmetry and negative space; avoid generic template anatomy',
   ].join('; ');
@@ -234,6 +237,7 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     edgeHierarchyGuide,
     compositionGuide,
     detailBudgetGuide,
+    visualFocusGuides,
     promptGuidance,
   };
 }
