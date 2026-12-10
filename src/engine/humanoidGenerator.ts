@@ -386,7 +386,7 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
   if (triangleCount < 1) issues.push('HUMANOID_TRIANGLES_MISSING');
   const materialCount = Array.isArray(asset.mesh.material) ? asset.mesh.material.length : 1;
   const elementCount = asset.mesh.geometry.index?.count ?? vertexCount;
-  if (materialCount > 1 && asset.mesh.geometry.groups.length === 0) {
+  if (asset.mesh.userData.surfacePipeline === 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2' && asset.mesh.geometry.groups.length === 0) {
     issues.push('HUMANOID_MATERIAL_GROUPS_MISSING');
   }
   for (const group of asset.mesh.geometry.groups) {
