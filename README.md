@@ -86,6 +86,7 @@ Android and portable-core build instructions are in [Development and quality](do
 - [Master product and engineering roadmap](docs/MASTER_PRODUCT_ROADMAP.md)
 - [Development, verification and quality gates](docs/DEVELOPMENT_AND_QUALITY.md)
 - [Vercel backend deployment](docs/BACKEND_PROVIDER_VERCEL.md)
+- [Vercel testing and release gates](docs/VERCEL_TESTING_AND_RELEASE_GATES.md)
 - [Multi-platform failover and disaster recovery](docs/MULTI_PLATFORM_FAILOVER_DR.md)
 - [Android runtime diagnostics and low-end device profiling](docs/ANDROID_RUNTIME_DIAGNOSTICS.md)
 - [Roadmap and live repository status](docs/ROADMAP_AND_STATUS.md)
