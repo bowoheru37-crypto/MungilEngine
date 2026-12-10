@@ -50,6 +50,15 @@ The reviewed `.github/workflows/` set contains seven active workflow files:
 7. Require exact-head evidence before merge and a separate post-merge mainline verification.
 8. Keep action permissions minimal, pin action/toolchain versions, set job timeouts, and avoid exposing secrets in logs or artifacts.
 
+
+## 4A. Trigger and required-check safety
+
+- Web CI already uses path filters for source, build, dependency and workflow changes; documentation-only edits therefore avoid its Node matrix and CodeQL jobs.
+- Portable Core CI is scoped to `portable-core/**` and its own workflow. Cloud Run validation is scoped to container/runtime inputs.
+- Android CI intentionally remains enabled for every main-targeted PR until branch-protection required-check rules can be inspected and safely migrated. GitHub may leave a required check pending when its workflow is skipped by path filters; the GitHub App connection cannot read this repository's branch-protection endpoint. Do not add workflow-level Android path filters until a stable always-running gate preserves the required status context.
+- Workflow-definition changes intentionally trigger relevant CI so changes to the validation system are themselves tested.
+- A future fast gate may be introduced only if it preserves required check names and does not let skipped or failed platform validation appear successful.
+
 ## 5. Known caveats and release gates
 
 - PR #320's Android JVM, GLES3 instrumentation and CodeQL Java/Kotlin tracing failures remain actionable until a fresh exact-head run proves otherwise.
