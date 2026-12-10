@@ -19,7 +19,7 @@ Sensitive field names (credentials, tokens, prompts, payloads, personal contact 
 | Adapter | Signals | Evidence boundary |
 |---|---|---|
 | Browser | logical CPU count, coarse platform, screen dimensions, pixel ratio, WASM/SAB availability, device-memory hint when exposed | Browser hints are estimates; GPU model and actual free memory are not generally exposed |
-| Android | existing RuntimeDiagnostics and DeviceProfiler: CPU time, PSS/heap, RAM class, thermal, battery, network transport, GLES version, frame work | Preserve existing sampling cadence, privacy policy and API 24 compatibility; no device IDs |
+| Android | existing RuntimeDiagnostics and DeviceProfiler: CPU time, PSS/heap, RAM class, thermal, battery, network transport, GLES version, frame work | Preserve existing sampling cadence, privacy policy and API 21 compatibility; no device IDs |
 | Server/Node | event loop delay, process memory/CPU, request duration/status class, health/readiness, provider timeouts | Do not log headers, body, secrets, prompts, URLs with query credentials or user data |
 | C99/WASM/MungilLang | traps, gas/fuel, VM instruction counts, compiler diagnostics, allocations/arena high-water marks, module limits | Instrument at stable runtime boundaries; avoid per-instruction allocations |
 | Rendering/assets/audio | frame-time distributions, draw/submit timings where measurable, cache hit/miss, residency, decode/compile latency, voice pressure | Do not label window timing as GPU time; do not infer FPS from unrelated callbacks |
