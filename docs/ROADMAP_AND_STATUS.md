@@ -518,7 +518,7 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 - GitHub CI on exact patch head; preview deployment and authenticated HTTP smoke.
 - Shared Redis ping and multi-instance quota tests after secrets are configured.
 - User/tenant auth, cross-tenant denial and provider spend limits.
-- Android API 21 install/launch and low-end hardware performance. Initial emulator run exposed API 23-only connectivity calls in `MainViewModel`; PR #307 adds the API 21–22 fallback, awaiting rerun.
+- Android API 21 install/launch and low-end hardware performance. API 21 debug launch passes, but minified release fails because an API 24 frame-metrics listener is initialized unconditionally (`s7` maps to `AndroidRuntimeMonitor$ExternalSyntheticLambda8`). PR #307 isolates it in a non-inlined API 24 adapter and retains the API 21–22 connectivity fallback; release smoke is pending.
 - Bundle-size regression: current main JS entry approximately 1,159.39 kB raw / 345.89 kB gzip; warning remains.
 
 **Release status: HOLD.** No PR merge or production-readiness claim until required secrets, runtime checks and security acceptance are proven.
