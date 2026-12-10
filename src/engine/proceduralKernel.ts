@@ -70,24 +70,20 @@ export function buildMungilProceduralKernel(options: ProceduralKernelOptions): P
 
   const seed = options.seed >>> 0;
   const phase = (seed + Math.imul(options.variationIndex, 7)) & 63;
-  const source = [
+  const sourceLines = [
     'module mungil.procedural.control_ring',
     'capability spawn3d, emit',
     'const RADIUS: q8 = ' + radius + '.0q',
-    'const PHASE: i32 = ' + phase,
-    'const COUNT: i32 = ' + pointCount,
     'fn main() -> void {',
-    '  let i: i32 = 0',
-    '  while i < COUNT {',
-    '    let angle: i32 = PHASE + (i * 64) / COUNT',
-    '    let x: i32 = from_q8(sinq(angle) *q RADIUS)',
-    '    let z: i32 = from_q8(cosq(angle) *q RADIUS)',
-    '    spawn3d(x, 0, z)',
-    '    i += 1',
-    '  }',
-    '  emit(COUNT)',
-    '}',
-  ].join('\n');
+  ];
+  for (let index = 0; index < pointCount; index += 1) {
+    const angle = (phase + Math.floor((index * 64) / pointCount)) & 63;
+    sourceLines.push(
+      '  spawn3d(from_q8(sinq(' + angle + ') *q RADIUS), 0, from_q8(cosq(' + angle + ') *q RADIUS))'
+    );
+  }
+  sourceLines.push('  emit(' + pointCount + ')', '}');
+  const source = sourceLines.join('\\n');
 
   const executed = compileAndRunMungilSource(source, {
     optimize: true,
