@@ -12,7 +12,7 @@ class WorldFoundationTest {
     fun coordinatesNormalizeAcrossPositiveAndNegativeCellBoundaries() {
         val positive = WorldPosition.fromMeters(1_500.0, -1_500.0, 0.0)
         assertNotNull(positive)
-        assertEquals(1L, positive!!.cellX)
+        assertEquals(2L, positive!!.cellX)
         assertEquals(-1L, positive.cellY)
         assertEquals(-500.0, positive.offsetX, 0.0)
         assertEquals(-500.0, positive.offsetY, 0.0)
