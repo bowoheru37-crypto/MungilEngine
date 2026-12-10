@@ -100,3 +100,40 @@ for (let i = 0; i < 64; i++) {
 }
 assert.equal(module.HEAPU8.buffer.byteLength, memoryBytes);
 console.log("MUNGIL WASM repeated lifecycle and fixed-memory test: PASS");
+
+
+const worldPointPtr = module._malloc(48);
+const worldOriginPtr = module._malloc(48);
+const relativePtr = module._malloc(24);
+assert.ok(worldPointPtr && worldOriginPtr && relativePtr);
+const worldView = new DataView(module.HEAPU8.buffer);
+try {
+  assert.equal(module._mungil_wasm_world_position_from_meters(1500, -1500, 0, worldPointPtr), MUNGIL_STATUS.OK);
+  assert.equal(worldView.getBigInt64(worldPointPtr, true), 1n);
+  assert.equal(worldView.getBigInt64(worldPointPtr + 8, true), -2n);
+  assert.equal(worldView.getFloat64(worldPointPtr + 24, true), 500);
+  assert.equal(worldView.getFloat64(worldPointPtr + 32, true), 500);
+
+  assert.equal(module._mungil_wasm_world_position_from_meters(1400, -1500, 0, worldOriginPtr), MUNGIL_STATUS.OK);
+  assert.equal(module._mungil_wasm_world_position_relative(
+    worldPointPtr, worldOriginPtr, 1000, relativePtr), MUNGIL_STATUS.OK);
+  assert.equal(worldView.getFloat64(relativePtr, true), 100);
+  assert.equal(worldView.getFloat64(relativePtr + 8, true), 0);
+  assert.equal(worldView.getFloat64(relativePtr + 16, true), 0);
+
+  worldView.setBigInt64(worldPointPtr, 9007199254740991n, true);
+  worldView.setBigInt64(worldOriginPtr, -9007199254740991n, true);
+  worldView.setFloat64(relativePtr, 7, true);
+  worldView.setFloat64(relativePtr + 8, 8, true);
+  worldView.setFloat64(relativePtr + 16, 9, true);
+  assert.equal(module._mungil_wasm_world_position_relative(
+    worldPointPtr, worldOriginPtr, Number.MAX_VALUE, relativePtr), MUNGIL_STATUS.RANGE);
+  assert.equal(worldView.getFloat64(relativePtr, true), 7);
+  assert.equal(worldView.getFloat64(relativePtr + 8, true), 8);
+  assert.equal(worldView.getFloat64(relativePtr + 16, true), 9);
+  console.log("MUNGIL WASM canonical world-scale ABI smoke test: PASS");
+} finally {
+  module._free(worldPointPtr);
+  module._free(worldOriginPtr);
+  module._free(relativePtr);
+}
