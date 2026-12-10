@@ -44,15 +44,20 @@ fn isqrt_i32(n: i32) -> i32 {
 }
 
 fn main() -> i32 {
-  let gcd_a: i32 = gcd_i32(48, 18)
-  let gcd_zero: i32 = gcd_i32(0, 0)
-  let gcd_invalid: i32 = gcd_i32(-1, 2)
-  let sqrt_zero: i32 = isqrt_i32(0)
-  let sqrt_two: i32 = isqrt_i32(2)
-  let sqrt_square: i32 = isqrt_i32(2147395600)
-  let sqrt_max: i32 = isqrt_i32(2147483647)
-  let sqrt_invalid: i32 = isqrt_i32(-1)
+  if gcd_i32(48, 18) != 6 { return 101 }
+  if gcd_i32(0, 0) != 0 { return 102 }
+  if gcd_i32(0, 19) != 19 { return 103 }
+  if gcd_i32(81, 27) != 27 { return 104 }
+  if gcd_i32(2147483647, 2147483646) != 1 { return 105 }
+  if gcd_i32(-1, 2) != -1 { return 106 }
 
-  return gcd_a + gcd_zero + gcd_invalid + sqrt_zero + sqrt_two +
-    sqrt_square + sqrt_max + sqrt_invalid
+  if isqrt_i32(-1) != -1 { return 107 }
+  if isqrt_i32(0) != 0 { return 108 }
+  if isqrt_i32(1) != 1 { return 109 }
+  if isqrt_i32(2) != 1 { return 110 }
+  if isqrt_i32(2147395599) != 46339 { return 111 }
+  if isqrt_i32(2147395600) != 46340 { return 112 }
+  if isqrt_i32(2147395601) != 46340 { return 113 }
+  if isqrt_i32(2147483647) != 46340 { return 114 }
+  return 0
 }
