@@ -104,4 +104,106 @@ class CrossPlatformConformanceTest {
         assertEquals("MNG1-v2", root.getValue("saveGame").jsonObject.getValue("format").jsonPrimitive.content)
     }
 
+
+    /**
+     * Android-side projection checks over the exact canonical v1.1 fixtures.
+     * This verifies cross-platform contract values and references; it is not a
+     * general-purpose JSON Schema validator.
+     */
+    @Test
+    fun canonicalV11GoldenFixtureMatchesAndroidProjectionBoundary() {
+        val fixtureText = javaClass.getResourceAsStream("/valid-v1.1.json")!!
+            .bufferedReader().use { it.readText() }
+        val root = Json.parseToJsonElement(fixtureText).jsonObject
+
+        assertEquals("1.1.0", root.getValue("schemaVersion").jsonPrimitive.content)
+        assertEquals("7.1.0", root.getValue("engineContractVersion").jsonPrimitive.content)
+
+        val input = root.getValue("input").jsonObject
+        val simulation = root.getValue("simulation").jsonObject
+        val snapshot = root.getValue("simulationSnapshot").jsonObject
+        assertEquals(
+            input.getValue("tick").jsonPrimitive.content.toLong(),
+            snapshot.getValue("tick").jsonPrimitive.content.toLong(),
+        )
+        assertEquals(
+            simulation.getValue("tick").jsonPrimitive.content.toLong(),
+            snapshot.getValue("tick").jsonPrimitive.content.toLong(),
+        )
+        assertEquals(30, snapshot.getValue("fixedStepHz").jsonPrimitive.content.toInt())
+        assertEquals(
+            listOf("input", "ai", "physics", "scripts", "events", "render"),
+            snapshot.getValue("phaseOrder").jsonArray.map { it.jsonPrimitive.content },
+        )
+
+        val action = input.getValue("actions").jsonArray.first().jsonObject
+        assertTrue(action.getValue("source").jsonPrimitive.content in setOf("keyboard", "touch", "gamepad", "sensor", "remote"))
+        val actionValue = action.getValue("value")
+        if (actionValue is kotlinx.serialization.json.JsonArray) {
+            assertTrue(actionValue.size in 2..3)
+            assertTrue(actionValue.all { it.jsonPrimitive.content.toDoubleOrNull()?.isFinite() == true })
+        } else {
+            assertTrue(actionValue is kotlinx.serialization.json.JsonPrimitive)
+        }
+
+        val entity = snapshot.getValue("entities").jsonArray.first().jsonObject
+        val transform = entity.getValue("transform").jsonObject
+        val quaternion = transform.getValue("rotation").jsonObject
+        val norm = listOf("x", "y", "z", "w").sumOf {
+            val component = quaternion.getValue(it).jsonPrimitive.content.toDouble()
+            component * component
+        }
+        assertTrue(kotlin.math.abs(norm - 1.0) <= 1e-3)
+
+        val assetIds = root.getValue("assetRegistry").jsonObject
+            .getValue("assets").jsonArray
+            .map { it.jsonObject.getValue("assetId").jsonPrimitive.content }
+            .toSet()
+        root.getValue("audioEvents").jsonArray.forEach { event ->
+            val assetId = event.jsonObject["assetId"]?.jsonPrimitive?.content
+            if (assetId != null) assertTrue(assetId in assetIds)
+        }
+        root.getValue("vfxEvents").jsonArray.forEach { event ->
+            assertTrue(event.jsonObject.getValue("assetId").jsonPrimitive.content in assetIds)
+        }
+
+        val gameplay = root.getValue("gameplay").jsonObject
+        val declaredQuestIds = gameplay.getValue("questIds").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        root.getValue("quests").jsonArray.forEach { quest ->
+            assertTrue(quest.jsonObject.getValue("questId").jsonPrimitive.content in declaredQuestIds)
+            quest.jsonObject.getValue("objectives").jsonArray.forEach { objective ->
+                val progress = objective.jsonObject.getValue("progress").jsonPrimitive.content.toDouble()
+                assertTrue(progress in 0.0..1.0)
+            }
+        }
+
+        val inventory = root.getValue("inventory").jsonObject
+        val capacity = inventory.getValue("capacity").jsonPrimitive.content.toInt()
+        val gameplaySlots = gameplay.getValue("inventorySlots").jsonPrimitive.content.toInt()
+        assertTrue(capacity <= gameplaySlots)
+        val slots = inventory.getValue("items").jsonArray.map {
+            it.jsonObject.getValue("slot").jsonPrimitive.content.toInt()
+        }
+        assertEquals(slots.size, slots.toSet().size)
+        assertTrue(slots.all { it in 0 until capacity })
+
+        val story = root.getValue("story").jsonObject
+        assertTrue(story.getValue("dialogue").jsonArray.isNotEmpty())
+    }
+
+    @Test
+    fun canonicalV11InvalidFixtureRetainsTheExpectedRejectionReason() {
+        val fixtureText = javaClass.getResourceAsStream("/invalid-v1.1.json")!!
+            .bufferedReader().use { it.readText() }
+        val root = Json.parseToJsonElement(fixtureText).jsonObject
+        assertEquals("INPUT_ACTION_VALUE_INVALID", root.getValue("reason").jsonPrimitive.content)
+
+        val envelope = root.getValue("envelope").jsonObject
+        val action = envelope.getValue("input").jsonObject
+            .getValue("actions").jsonArray.first().jsonObject
+        val value = action.getValue("value").jsonArray
+        assertEquals(4, value.size)
+        assertTrue(value.size !in 2..3)
+    }
+
 }
