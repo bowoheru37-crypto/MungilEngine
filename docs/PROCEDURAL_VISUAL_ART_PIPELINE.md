@@ -366,7 +366,7 @@ Execution path:
 3. Execute the compiled program in the canonical MBIN2 register VM under a finite gas budget.
 4. Compare VM-emitted 3D points against the Typed IR oracle; fail closed on mismatch or trap.
 5. Encode the verified instruction stream with the existing MBIN2 v2 container and checksum.
-6. Compile the same source through the existing WAT backend using Mungil Host ABI v1. The resulting WAT is a portable backend artifact; a deployable `.wasm` binary still requires the repository's WAT assembler/build step.
+6. Lower the already-verified optimized Typed IR through the existing WAT backend using Mungil Host ABI v1, avoiding a second parse/typecheck pass. The WAT can be assembled by the existing `wabt` build/test dependency into a deployable `.wasm` binary.
 
 The returned `proceduralKernel` artifact includes source, MBIN2 bytes, WAT source, control points, instruction count, gas use, checksum and an IR/VM parity marker. This is the first executable bridge between creative variation and the Mungil language runtime; it provides deterministic 3D control points, not a complete mesh, skeleton, hair groom, cloth simulation or photorealistic renderer.
 
@@ -379,4 +379,4 @@ Safety and portability:
 - The bridge is synchronous and CPU-bounded. It does not execute arbitrary user-supplied modules or grant filesystem, network, GPU or native-code capabilities.
 - Android API 21 compatibility still requires target-specific Kotlin/NDK/WASM runtime parity and physical-device profiling; this TypeScript integration alone is not device validation.
 
-Regression coverage in `src/engine/proceduralKernel.test.ts` checks deterministic replay, variation, MBIN2 decoding / verification, WAT output, emitted coordinates and invalid resource limits. Exact-head CI and browser / Android execution remain required before production promotion.
+Regression coverage in `src/engine/proceduralKernel.test.ts` checks deterministic replay, variation, MBIN2 decoding / verification, WAT assembly to valid WASM, WASM-vs-MBIN2 coordinate parity, emitted coordinates and invalid resource limits. Exact-head CI and browser / Android execution remain required before production promotion.
