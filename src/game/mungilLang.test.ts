@@ -10,6 +10,7 @@ import {
   runRegisterVm,
   runRegisterVmReuse,
 } from '../engine/bytecode';
+import { lowerTypedIrToC99 } from '../engine/mungilC99Backend';
 import {
   checkAndLowerAstToIr,
   compileAndRunMungilSource,
@@ -1427,4 +1428,41 @@ test('WAT lowering uses the bounded Typed IR verifier instead of recursive host-
   let result: ReturnType<typeof lowerTypedIrToWat> | undefined;
   assert.doesNotThrow(() => { result = lowerTypedIrToWat(adversarial); });
   assert.equal(result?.ok, false);
+});
+
+
+test('optional Mungil number-theory source library is bounded and portable across available compiler targets', async () => {
+  const source = await readFile(
+    new URL('../../stdlib/math/number_theory.mg', import.meta.url),
+    'utf8',
+  );
+  const result = compileAndRunMungilSource(source, { optimize: true, maxSteps: 2048 });
+  assert.equal(result.compile.ok, true, formatMungilDiagnostics(result.compile.diagnostics));
+  assert.ok(result.compile.ir);
+  assert.ok(result.compile.assembly);
+  assert.ok(result.vm);
+  assert.ok(result.irOracle);
+  assert.equal(result.vm.halted, true, JSON.stringify(result.vm));
+  assert.equal(result.vm.trap, 'OK');
+  assert.equal(result.vm.returnValue, 92685);
+  assert.equal(result.irOracle.halted, true);
+  assert.equal(result.irOracle.returnValue, result.vm.returnValue);
+  assert.deepEqual(result.vm.memoryNonZero, result.irOracle.memoryNonZero);
+
+  const wat = lowerTypedIrToWat(result.compile.ir);
+  assert.equal(wat.ok, true, JSON.stringify(wat.diagnostics));
+  assert.ok(wat.watSource.includes('i32.rem_s'));
+  assert.ok(wat.watSource.includes('i32.div_s'));
+
+  const c99 = lowerTypedIrToC99(result.compile.ir);
+  assert.equal(c99.ok, true, JSON.stringify(c99.diagnostics));
+  assert.ok(c99.cSource.includes('int32_t'));
+  assert.ok(c99.cSource.includes('while'));
+
+  const decoded = decodeBinaryProgramMBIN2(result.compile.assembly.binaryBytes);
+  assert.equal(decoded.ok, true);
+  const decodedVm = runRegisterVm(decoded.instructions, 2048);
+  assert.equal(decodedVm.halted, true);
+  assert.equal(decodedVm.returnValue, 92685);
+  assert.deepEqual(decodedVm, result.vm);
 });
