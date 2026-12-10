@@ -42,7 +42,7 @@ try {
   assert.equal(runtime.read(0).status, MUNGIL_STATUS.NOT_FOUND);
   assert.equal(runtime.deserialize(new ArrayBuffer(8)), MUNGIL_STATUS.ERR_ARGUMENT);
   assert.equal(runtime.deserialize(new Uint8Array(8)), MUNGIL_STATUS.FORMAT);
-  assert.equal(runtime.deserialize(new Uint8Array(module._mungil_wasm_save_max_size() + 1)), MUNGIL_STATUS.RANGE);
+  assert.equal(runtime.deserialize(new Uint8Array(module._mungil_wasm_save_max_size() + 1)), MUNGIL_STATUS.BUFFER_TOO_SMALL);
 
   assert.equal(runtime.destroy(created.handle), MUNGIL_STATUS.OK);
   assert.equal(runtime.read(created.handle).status, MUNGIL_STATUS.NOT_FOUND);
