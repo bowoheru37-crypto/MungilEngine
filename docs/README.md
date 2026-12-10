@@ -40,3 +40,5 @@ Updated 10 December 2026 (Asia/Jakarta).
 ## Procedural drawing and art construction
 
 - [Constructive Drawing Reference Library](./ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — gesture, proportion, mass construction, perspective, anatomy, structure, materials and category-aware procedural drawing for figures, animals, creatures, plants, buildings, furniture, vehicles and objects.
+
+- [Mungil portable linear algebra v1](MUNGILLANG_LINEAR_ALGEBRA_V1.md) — fixed-size Mat4 determinant, scaled-pivot inverse and homogeneous point transform.
