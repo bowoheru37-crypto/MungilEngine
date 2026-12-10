@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
 import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibrary';
+import { createProceduralPbrSurfaceMaps } from '../engine/proceduralSurfaceMaterials';
 
 import { Buffer } from 'node:buffer';
 
@@ -323,4 +324,54 @@ test('maps Universal Animation Library snake_case humanoid bones to the canonica
   assert.equal(map.RightUpperLeg, 'thigh_r');
   assert.equal(map.LeftIndexProximal, 'index_01_l');
   assert.equal(map.RightThumbProximal, 'thumb_01_r');
+});
+
+
+test('procedural PBR maps are deterministic, tileable in layout, and use correct color spaces', () => {
+  const a = createProceduralPbrSurfaceMaps({ seed: 991, size: 64, roughness: 0.64, metalness: 0.05 });
+  const b = createProceduralPbrSurfaceMaps({ seed: 991, size: 64, roughness: 0.64, metalness: 0.05 });
+  assert.equal(a.seed, 991);
+  assert.equal(a.size, 64);
+  assert.equal(a.baseColorMap.colorSpace, THREE.SRGBColorSpace);
+  assert.equal(a.normalMap.colorSpace, THREE.NoColorSpace);
+  assert.equal(a.roughnessMap.colorSpace, THREE.NoColorSpace);
+  assert.equal(a.metalnessMap.colorSpace, THREE.NoColorSpace);
+  assert.deepEqual(
+    Array.from(a.normalMap.image.data as Uint8Array),
+    Array.from(b.normalMap.image.data as Uint8Array),
+  );
+  assert.deepEqual(
+    Array.from(a.roughnessMap.image.data as Uint8Array),
+    Array.from(b.roughnessMap.image.data as Uint8Array),
+  );
+  a.dispose();
+  b.dispose();
+});
+
+test('realistic humanoids use bounded deterministic PBR micro-surface maps while stylized assets stay lightweight', () => {
+  const realistic = generateHumanoidAsset({
+    prompt: 'Photorealistic field explorer with weathered leather and metal details',
+    seed: 8841,
+    qualityTier: 'hero',
+    artStyle: 'realistic',
+  });
+  const stylized = generateHumanoidAsset({
+    prompt: 'Stylized fantasy explorer',
+    seed: 8841,
+    qualityTier: 'hero',
+    artStyle: 'stylized',
+  });
+  const realisticMaterial = realistic.mesh.material as THREE.MeshStandardMaterial;
+  const stylizedMaterial = stylized.mesh.material as THREE.MeshStandardMaterial;
+  assert.ok(realisticMaterial.map);
+  assert.ok(realisticMaterial.normalMap);
+  assert.ok(realisticMaterial.roughnessMap);
+  assert.ok(realisticMaterial.metalnessMap);
+  assert.equal(realistic.root.userData.surfacePipeline, 'MUNGIL_PROCEDURAL_PBR_MAPS_V1');
+  assert.equal(realistic.root.userData.surfaceMapResolution, 128);
+  assert.equal(stylizedMaterial.normalMap, null);
+  assert.equal(stylized.root.userData.surfacePipeline, 'vertex-color-standard-material');
+  assert.equal(realistic.report.valid, true);
+  realistic.dispose();
+  stylized.dispose();
 });
