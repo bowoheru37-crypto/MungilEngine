@@ -8,13 +8,25 @@ This document defines the only supported cleanup policy. The live inventory and 
 |---|---|
 | Product roadmap, live status and acceptance | `ROADMAP_AND_STATUS.md` |
 | Architecture and subsystem ownership | `ARCHITECTURE.md` |
+| Repository fusion, canonical ownership and donor decisions | `ENGINE_CONSOLIDATION_DECISIONS.md` |
 | Language, binary, VM and runtime contracts | `ENGINE_TECHNICAL_CONTRACTS.md` |
 | Features, AI, gameplay, animation and assets | `FEATURES_AND_ASSETS.md` |
 | Build, CI, security, testing and performance | `DEVELOPMENT_AND_QUALITY.md` |
 | External research and provenance | `RESEARCH_AND_PROVENANCE.md` |
+| Backend, Vercel credentials, quotas and failover | `BACKEND_AND_VERCEL.md` |
+| Cloud Run backup infrastructure | `CLOUD_RUN_DISASTER_RECOVERY.md` |
+| Vercel test and release methodology | `VERCEL_TESTING_AND_RELEASE_GATES.md` |
+| Android runtime diagnostics | `ANDROID_RUNTIME_DIAGNOSTICS.md` |
 | Cleanup policy and branch retirement | `REPOSITORY_MAINTENANCE.md` |
 
-Historical status snapshots are summarized in `ENGINEERING_HISTORY.md`; Git history retains their original content. Keep machine-readable fixtures, manifests, source, tests, workflows and runtime assets separate from narrative documentation. Similar names or file hashes alone are not deletion evidence.
+Historical status snapshots are summarized in `ENGINEERING_HISTORY.md`; Git history retains their original content.
+
+## Consolidation migration map
+
+- `MASTER_PRODUCT_ROADMAP.md` plus the three dated continuation audits were consolidated into `ROADMAP_AND_STATUS.md` and `ENGINEERING_HISTORY.md`.
+- `BACKEND_PROVIDER_VERCEL.md`, `VERCEL_DEPLOYMENT_POLICY.md`, `MUNGIL_API_TOKEN.md` and `MULTI_PLATFORM_FAILOVER_DR.md` were merged into `BACKEND_AND_VERCEL.md`; Cloud Run infrastructure remains in `CLOUD_RUN_DISASTER_RECOVERY.md`, and Vercel test methodology remains in `VERCEL_TESTING_AND_RELEASE_GATES.md`.
+- `ENGINE_CONSOLIDATION_AUDIT_2026-12-09.md` was renamed and normalized as `ENGINE_CONSOLIDATION_DECISIONS.md`.
+- `REPOSITORY_DEDUPLICATION_RUN64.json` remains as machine-readable cleanup evidence, not narrative documentation. Keep machine-readable fixtures, manifests, source, tests, workflows and runtime assets separate from narrative documentation. Similar names or file hashes alone are not deletion evidence.
 
 ## Safe branch retirement
 
@@ -40,7 +52,7 @@ The manual workflow is `.github/workflows/prune-merged-branches.yml`:
 3. Only then run with `delete_merged=true`; keep backups excluded unless separately approved.
 4. Re-fetch the branch inventory and open-PR list after the run.
 
-At the 10 December 2026 audit, 307 branch refs were observed across four API pages. The workflow/helper exist, but no branch deletion was executed in that audit because the connected GitHub actions did not expose a remote ref-delete or workflow-dispatch operation. This count is a dated observation, not a permanent inventory.
+At the 10 December 2026 audit, 311 branch refs were observed across four API pages. PR #307, #314 and #315 have merged; their source branches are candidates for the verified cleanup workflow after fresh ancestry/open-PR/workflow-reference checks. PR #316 is closed and superseded by open PR #317; preserve its branch until #317 is merged and content parity is verified. No branch deletion was executed because the connected GitHub actions did not expose remote ref-delete or workflow-dispatch operations. This count is a dated observation, not a permanent inventory.
 
 ## File and asset retirement
 
