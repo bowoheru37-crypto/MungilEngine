@@ -138,7 +138,7 @@ class WorldFoundationTest {
         }
         workers.forEach { it.start() }
         workers.forEach { it.join() }
-        assertEquals(10, successes.get())
+        assertEquals(10L, successes.get().toLong())
         assertEquals(1_000L, budget.usedBytes())
     }
 
