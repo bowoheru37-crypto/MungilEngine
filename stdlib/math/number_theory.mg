@@ -91,14 +91,17 @@ fn is_prime_bounded_i32(n: i32) -> i32 {
   return 1
 }
 
-fn main() -> i32 {
+fn verify_gcd_i32() -> i32 {
   if gcd_i32(48, 18) != 6 { return 101 }
   if gcd_i32(0, 0) != 0 { return 102 }
   if gcd_i32(0, 19) != 19 { return 103 }
   if gcd_i32(81, 27) != 27 { return 104 }
   if gcd_i32(2147483647, 2147483646) != 1 { return 105 }
   if gcd_i32(-1, 2) != -1 { return 106 }
+  return 0
+}
 
+fn verify_isqrt_i32() -> i32 {
   if isqrt_i32(-1) != -1 { return 107 }
   if isqrt_i32(0) != 0 { return 108 }
   if isqrt_i32(1) != 1 { return 109 }
@@ -107,13 +110,19 @@ fn main() -> i32 {
   if isqrt_i32(2147395600) != 46340 { return 112 }
   if isqrt_i32(2147395601) != 46340 { return 113 }
   if isqrt_i32(2147483647) != 46340 { return 114 }
+  return 0
+}
 
+fn verify_lcm_i32() -> i32 {
   if lcm_i32(21, 6) != 42 { return 115 }
   if lcm_i32(0, 2147483647) != 0 { return 116 }
   if lcm_i32(2147483647, 1) != 2147483647 { return 117 }
   if lcm_i32(-1, 3) != -1 { return 118 }
   if lcm_i32(1073741824, 3) != -1 { return 119 }
+  return 0
+}
 
+fn verify_primality_i32() -> i32 {
   if is_prime_bounded_i32(-1) != -1 { return 120 }
   if is_prime_bounded_i32(10001) != -1 { return 121 }
   if is_prime_bounded_i32(0) != 0 { return 122 }
@@ -126,4 +135,14 @@ fn main() -> i32 {
   if is_prime_bounded_i32(9973) != 1 { return 129 }
   if is_prime_bounded_i32(9999) != 0 { return 130 }
   return 0
+}
+
+fn main() -> i32 {
+  let status_gcd: i32 = verify_gcd_i32()
+  if status_gcd != 0 { return status_gcd }
+  let status_sqrt: i32 = verify_isqrt_i32()
+  if status_sqrt != 0 { return status_sqrt }
+  let status_lcm: i32 = verify_lcm_i32()
+  if status_lcm != 0 { return status_lcm }
+  return verify_primality_i32()
 }
