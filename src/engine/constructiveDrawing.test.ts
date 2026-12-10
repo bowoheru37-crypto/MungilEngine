@@ -159,11 +159,11 @@ test('specialist anatomy and material guides are selected only by relevant promp
 
 test('creative art direction generates repeatable but meaningfully distinct prompt interpretations', () => {
   const prompt = 'a fantasy girl in an elegant red dress standing in a magical garden';
-  const variants = Array.from({ length: 11 }, (_, variationIndex) =>
+  const variants = Array.from({ length: 12 }, (_, variationIndex) =>
     buildCreativeVariationPlan({ prompt, seed: 2026, variationIndex }),
   );
   assert.deepEqual(variants[0], buildCreativeVariationPlan({ prompt, seed: 2026, variationIndex: 0 }));
-  assert.equal(new Set(variants.map((variant) => variant.styleId)).size, 11);
+  assert.equal(new Set(variants.map((variant) => variant.styleId)).size, 12);
   assert.equal(new Set(variants.map((variant) => variant.camera)).size, 7);
   assert.ok(new Set(variants.map((variant) => variant.palette)).size > 1);
   assert.ok(new Set(variants.map((variant) => variant.composition)).size > 1);
