@@ -29,6 +29,16 @@ class WorldFoundationTest {
     }
 
     @Test
+    fun originRebasesWhenCameraMovesBeyondConfiguredRadius() {
+        val origin = WorldOrigin(0L, 0L, 0L)
+        val nearby = WorldPosition.fromMeters(100.0, 100.0, 0.0)!!
+        val distant = WorldPosition.fromMeters(9_000.0, 0.0, 0.0)!!
+        assertFalse(nearby.needsOriginRebase(origin, 8_192.0))
+        assertTrue(distant.needsOriginRebase(origin, 8_192.0))
+        assertEquals(WorldOrigin.near(distant), WorldOrigin(distant.cellX, distant.cellY, distant.cellZ))
+    }
+
+    @Test
     fun adjacentLargeWorldCellsRetainExactRelativeDistance() {
         val base = 9_007_199_254_740_993L
         val position = WorldPosition.normalize(base + 1L, 0L, 0L, 0.0, 0.0, 0.0)!!
