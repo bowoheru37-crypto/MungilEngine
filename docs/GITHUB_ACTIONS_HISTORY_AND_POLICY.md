@@ -1,0 +1,66 @@
+# GitHub Actions Development History and Canonical Workflow Policy
+
+**Repository:** `bowoheru37-crypto/MungilEngine`  
+**Baseline reviewed:** `main` at `2eea949b55f16b85df0638d71267792f0ba7941c`  
+**Review date:** 10 December 2026  
+**Purpose:** Preserve workflow decisions and verification evidence while removing duplicate execution. This file is the canonical narrative record; GitHub Actions run records remain the source of truth for individual run IDs, timestamps, logs and artifacts.
+
+## 1. Development history
+
+| Period / PR | Workflow evolution and result | Retained engineering lesson |
+|---|---|---|
+| PR #90 (5 Dec) | Modernized CI toolchains and actions: Java/Gradle/Android, Node 22/24, GCC/Clang, WASM and fuzzing. A historical exact-head run reported all nine checks passing. | Pin toolchains, use least-privilege permissions, and validate native/WASM paths independently. This PR was not merged at that checkpoint; do not treat its run as current-main evidence. |
+| PR #139 (6 Dec) | Fixed portable-core test failures caused by an invalid WASM fixture length and a WAT test that asserted syntax rather than semantics. | Fixtures must be structurally valid; test observable semantics rather than incidental formatting. |
+| PR #180 (7 Dec) | Added Cloud Run backup deployment flow: container build/smoke, GitHub OIDC Workload Identity Federation, immutable SHA image tags, Secret Manager, deployment and post-deploy health checks. | Keep backup deployment separate from source CI; a skipped deploy caused by missing GCP configuration is not a successful live deployment. |
+| PR #267 (9 Dec) | Merged after required checks passed; the CI set covered Web/TypeScript, Dependency Review, Cloud Run build/smoke, Android JVM/APK/instrumentation and CodeQL languages. | Merge only after required checks pass on the exact PR head. Android API 21 compatibility needs its own explicit evidence. |
+| PR #318 (10 Dec) | Added GitHub Environment bootstrap and operating documentation for Production, Preview and Development. | Environment creation is a manual/controlled setup operation, not a per-commit build job. Production deployment access must remain restricted to main. |
+| PR #320 (10 Dec) | Latest reported check review: Web, Dependency Review, CodeQL C++, JavaScript/TypeScript and Actions mostly passed; failures remained in Android JVM tests, GLES3 instrumentation and CodeQL Java/Kotlin build tracing. | These are real failures to diagnose, not obsolete workflows to delete or suppress. Fix the source/toolchain/tracing issue and rerun failed jobs before merge. |
+
+Earlier workflow-specific fixes and successful runs are historical evidence only. Always use the latest exact-head run and its job logs to determine current status.
+
+## 2. Current workflow inventory
+
+The reviewed `.github/workflows/` set contains seven active workflow files:
+
+| Workflow file | Responsibility | Decision |
+|---|---|---|
+| `web-ci.yml` | Web/TypeScript tests, type-check/build, asset importer, repository security/static scans, CodeQL C++/Java-Kotlin/JS-TS/Actions, Dependency Review. | Keep as core source/security CI. |
+| `android-ci.yml` | Android JVM tests, debug/release APK, R8 mapping, GLES3 API 36 instrumentation and API 21 compatibility smoke. | Keep; failures must be fixed, not hidden. |
+| `portable-core-ci.yml` | GCC/Clang C99 build, sanitizers, conformance fixtures, benchmark smoke, Emscripten WASM and bounded fuzz targets. | Keep; it protects a distinct native/WASM product surface. |
+| `cloud-run-backup.yml` | Cloud Run container smoke and optional GCP OIDC deployment, immutable image and health verification. | Keep as operational deployment workflow. Its container smoke job is the canonical container smoke. |
+| `bootstrap-github-environments.yml` | Explicit setup/verification of Production, Preview and Development GitHub Environments. | Keep manual/controlled; not part of routine CI. |
+| `mungil-api-token.yml` | Focused Node 24 tests and output-format check for the API token generator. | Keep until its tests are deliberately moved into another equally scoped check. It is not redundant merely because it is small. |
+| `prune-merged-branches.yml` | Manual, dry-run-by-default branch pruning with merged-commit and open-PR safeguards. | Keep as a guarded maintenance operation; never run destructive mode as routine CI. |
+
+## 3. Consolidation applied in this change
+
+- Removed the duplicate Cloud Run container build/smoke job from `web-ci.yml`. The same responsibility remains in `cloud-run-backup.yml`, which owns the Cloud Run release path.
+- Kept Web/TypeScript, Android, Portable Core/WASM, CodeQL, Dependency Review, environment bootstrap, API-token validation and guarded branch maintenance coverage.
+- No test suite, security scan, deployment, environment setup or branch-safety function is intentionally removed.
+- No historical GitHub Actions run or artifact is deleted by removing a workflow YAML file. GitHub's run history is separate from workflow source files and follows repository retention settings.
+
+## 4. Faster and more reliable CI policy
+
+1. Use path filters so a documentation-only change does not run Android emulator, native fuzz or full web build jobs. Workflow-definition changes must still trigger the relevant validation.
+2. Keep separate platform workflows where they protect distinct code paths; avoid one monolithic workflow that runs every expensive job for every change.
+3. Use concurrency groups per PR/ref and cancel superseded runs, except deployment and environment operations that must not be interrupted.
+4. Use dependency/setup caching only when cache keys include lockfiles, toolchain versions and relevant build configuration. Caches are accelerators, never test evidence.
+5. Use a fast required PR gate for deterministic tests, type-check/build and high-signal security/dependency checks. Run scheduled deep scans, extended fuzzing and non-blocking benchmarks separately, without weakening release-required checks.
+6. For a failed run, inspect and rerun only failed jobs after the underlying issue is corrected. Do not rerun successful jobs or start a full matrix unnecessarily.
+7. Require exact-head evidence before merge and a separate post-merge mainline verification.
+8. Keep action permissions minimal, pin action/toolchain versions, set job timeouts, and avoid exposing secrets in logs or artifacts.
+
+## 5. Known caveats and release gates
+
+- PR #320's Android JVM, GLES3 instrumentation and CodeQL Java/Kotlin tracing failures remain actionable until a fresh exact-head run proves otherwise.
+- API 21 compatibility is exercised by the Android workflow's dedicated smoke job; emulator success does not prove physical low-memory device stability.
+- Physical low-end Android performance, thermal and long-duration lifecycle measurements require device evidence.
+- Cloud Run deployment is conditional on GCP configuration. A skipped deployment is not evidence of a live backup.
+- Vercel quota failures are external deployment blockers, not source CI passes.
+- Do not report “zero bugs” or claim a platform is verified beyond the tests actually executed.
+
+## 6. Retirement rules
+
+A workflow file may be deleted only after confirming that its complete responsibility is either obsolete or covered by a named, tested replacement; no branch, PR, release, environment or recovery procedure references it; and required-check names/branch protection are updated safely. Preserve the history in this file before retirement.
+
+Do not delete workflows just because they are old, infrequently triggered, slow, or failing. Fix failures, narrow triggers, split expensive scheduled checks, or remove only proven duplicate jobs. Never remove Android, security, dependency, native/WASM, or deployment protection to make the Actions page look greener.
