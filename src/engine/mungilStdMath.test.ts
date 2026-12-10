@@ -120,6 +120,10 @@ test('2D segment intersection and bounded root finding reject ambiguous or unsaf
   assert.ok(root && Math.abs(root.value - Math.SQRT2) < 1e-9);
   assert.equal(bisectRoot((x) => x * x + 1, -1, 1), null);
   assert.equal(bisectRoot(() => Number.NaN, 0, 1), null);
+  assert.equal(bisectRoot((x) => x * x - 2, 0, 2, 1e-15, 1), null);
+  assert.equal(bisectRoot((x) => x * x - 2, 0, 2, 1e-15, 2), null);
+  assert.equal(bisectRoot((x) => x, 1, 1 + Number.EPSILON, Number.MIN_VALUE, 8), null);
+  assert.equal(bisectRoot(null as unknown as (x: number) => number, 0, 1), null);
   assert.equal(bisectRoot((x) => x - 1, 0, 2, 1e-9, 129), null);
   const extreme = bisectRoot((x) => x, -Number.MAX_VALUE, Number.MAX_VALUE, Number.MIN_VALUE, 8);
   assert.ok(extreme && extreme.value === 0);
