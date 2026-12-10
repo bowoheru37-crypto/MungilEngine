@@ -390,10 +390,12 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
     issues.push('HUMANOID_MATERIAL_GROUPS_MISSING');
   }
   for (const group of asset.mesh.geometry.groups) {
+    const materialIndex = group.materialIndex;
     if (!Number.isInteger(group.start) || !Number.isInteger(group.count) ||
-        !Number.isInteger(group.materialIndex) || group.start < 0 || group.count <= 0 ||
+        typeof materialIndex !== 'number' || !Number.isInteger(materialIndex) ||
+        group.start < 0 || group.count <= 0 ||
         group.start + group.count > elementCount || group.start % 3 !== 0 || group.count % 3 !== 0 ||
-        group.materialIndex < 0 || group.materialIndex >= materialCount) {
+        materialIndex < 0 || materialIndex >= materialCount) {
       issues.push('HUMANOID_MATERIAL_GROUP_INVALID');
       break;
     }
@@ -503,7 +505,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.humanoidBoneMap = [...BONE_NAMES];
   root.userData.geometryMethod = 'smooth-metaball-isosurface';
   root.userData.surfacePipeline = surfaceMaps ? 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2' : 'vertex-color-standard-material';
-  root.userData.surfaceSeed = surfaceMaps?.seed ?? seed;
+  root.userData.surfaceSeed = seed;
   root.userData.surfaceMapResolution = surfaceMaps?.skin.size ?? 0;
   root.userData.surfaceMaterialRegions = surfaceMaps ? ['skin', 'cloth', 'hair', 'metal'] : ['default'];
   root.add(rig.rootBone);
