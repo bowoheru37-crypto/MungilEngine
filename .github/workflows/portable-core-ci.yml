@@ -9,6 +9,15 @@ on:
 permissions:
   contents: read
 jobs:
+  conformance-json-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate canonical and mathematics conformance JSON
+        run: |
+          python3 -m json.tool portable-core/tests/conformance_v1.json > /dev/null
+          python3 -m json.tool portable-core/tests/number_theory_conformance_v1.json > /dev/null
+          python3 -m json.tool portable-core/tests/numerics_conformance_v1.json > /dev/null
   portable-core:
     runs-on: ubuntu-latest
     strategy:
