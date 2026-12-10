@@ -149,7 +149,7 @@ Inspired by Lisp Machines.
 - Prefer data-oriented layouts and allocation reuse only after profiling; avoid premature pooling and unsafe micro-optimizations.
 - Enforce input, memory, stack, instruction, queue, output and time budgets.
 - Preserve source maps and diagnostics in development; strip only optional metadata from release artifacts.
-- Keep Android API 21 compatibility as a goal while current minSdk remains 24 pending dependency/emulator/physical-device proof.
+- Keep Android API 21 as the configured minimum; exact emulator install/launch is a CI gate, while dependency/runtime audit and physical-device proof remain required.
 - Keep security, license, supply-chain, accessibility and migration review in every release gate.
 - A green documentation-only check does not imply implementation readiness or deployment.
 
