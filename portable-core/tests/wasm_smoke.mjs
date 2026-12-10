@@ -51,6 +51,20 @@ try {
   );
   assert.equal(hugeBoundRelative.status, MUNGIL_STATUS.OK);
   assert.deepEqual(hugeBoundRelative.position, { x: 1000, y: -1000, z: 0 });
+  const maxCell = Number.MAX_SAFE_INTEGER;
+  const cancellingPosition = {
+    cellX: -maxCell, cellY: 0, cellZ: 0,
+    offsetX: 0, offsetY: 0, offsetZ: 0,
+  };
+  const cancelled = runtime.translateWorldPosition(
+    cancellingPosition, (maxCell * 2 - 2) * 1000, 0, 0
+  );
+  assert.equal(cancelled.status, MUNGIL_STATUS.OK);
+  assert.deepEqual(cancelled.position, {
+    cellX: maxCell - 2, cellY: 0, cellZ: 0,
+    offsetX: 0, offsetY: 0, offsetZ: 0,
+  });
+
   assert.throws(() => runtime.relativeWorldPosition(
     { ...canonical.position, offsetX: 1000 }, canonical.position
   ), RangeError);
