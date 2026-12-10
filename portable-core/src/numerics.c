@@ -207,7 +207,9 @@ static MungilStatus evaluate_system(
     double *out_derivative
 ) {
     uint32_t index;
-    MungilStatus status = function(time, state, dimension, context, out_derivative);
+    MungilStatus status;
+    for (index = 0u; index < dimension; ++index) out_derivative[index] = NAN;
+    status = function(time, state, dimension, context, out_derivative);
     ++(*evaluations);
     if (status != MUNGIL_OK) return status;
     for (index = 0u; index < dimension; ++index) {
