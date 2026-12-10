@@ -29,6 +29,15 @@ class WorldFoundationTest {
     }
 
     @Test
+    fun adjacentLargeWorldCellsRetainExactRelativeDistance() {
+        val base = 9_007_199_254_740_993L
+        val position = WorldPosition.normalize(base + 1L, 0L, 0L, 0.0, 0.0, 0.0)!!
+        val relative = position.relativeTo(WorldOrigin(base, 0L, 0L))
+        assertNotNull(relative)
+        assertEquals(1_000f, relative!!.x, 0f)
+    }
+
+    @Test
     fun invalidAndOverflowingCoordinatesAreRejected() {
         assertNull(WorldPosition.fromMeters(Double.NaN, 0.0, 0.0))
         assertNull(WorldPosition.normalize(Long.MAX_VALUE, 0L, 0L, 500.0, 0.0, 0.0))
