@@ -157,6 +157,12 @@ Pixel art is designed at native resolution:
 - Preserve provenance metadata, seed, source spec version and generator version in exported asset metadata.
 - The current Node regression harness cannot encode `DataTexture` maps through Three.js `GLTFExporter` because its texture path requires a DOM canvas (`document`). The existing Node GLB test therefore validates the canvas-independent export path separately from PBR-map attachment. Browser-side export of realistic PBR maps remains an explicit acceptance gate; do not claim that textured realistic GLB export is verified until a browser-capable test validates it with Khronos Validator and Mungil preflight.
 
+### 4.1 Implemented semantic humanoid material regions
+
+The realistic and semi-realistic humanoid path now generates four deterministic surface profiles (skin, cloth, hair and metal) and assigns material groups per triangle by comparing interpolated vertex color against the authored semantic palette. Each profile owns independent base-color, tangent-space normal, roughness and metalness DataTextures; base color is sRGB and data maps remain linear. The mobile / hero / cinematic tiers retain bounded 64 / 128 / 192 map sizes. The material groups share one indexed skinned mesh and the existing 29-bone / four-influence contract.
+
+Limitations are explicit: region labels currently derive from metaball vertex colors rather than stable semantic UV masks; this is a coarse material partition, not production-grade anatomical segmentation. Next improvements should add stable region IDs / masks, separate facial and hand geometry, material-specific UV islands, and browser GLB round-trip tests verifying all four materials and textures after export.
+
 ## 5. Quality tiers and low-end strategy
 
 | Tier | Purpose | Strategy |
@@ -208,7 +214,7 @@ No photorealistic quality claim is accepted based only on generated noise maps o
 - Add cloth / hair material presets and mobile approximations.
 
 ### Phase 4 — Material and lighting realism
-- Replace generic grayscale micro-relief on characters with semantic region masks and per-material map generation.
+- [x] Add deterministic coarse skin / cloth / hair / metal material groups with independent PBR map profiles. Stable semantic masks / UV islands and facial subregions remain follow-up work.
 - Add high-to-low sculpt bake workflow for normal / AO / displacement where supported.
 - Add skin, eye, hair, cloth and metal response profiles.
 - Add HDR environment, tone mapping, reflection / shadow quality tiers and offline render option.
@@ -297,7 +303,7 @@ Use public-domain, CC0, or explicitly licensed material for distributable fixtur
 1. Confirm PR #324 exact-head checks and preserve the draft / no-merge gate.
 2. Add this design contract to the existing art PR.
 3. Extend the existing constructive drawing planner with style-specific plans and tests.
-4. Replace generic humanoid material treatment with semantic face / skin / hair / cloth / metal region assignments.
+4. [x] Add coarse deterministic skin / cloth / hair / metal PBR groups to the existing skinned humanoid mesh; continue with stable semantic masks and facial subregions.
 5. Add high-value character geometry (face, hands, feet) before increasing mesh density.
 6. Implement hair guides and garment panels with strict mobile budgets.
 7. Add golden render tests and benchmark fixtures before claiming visual quality.
