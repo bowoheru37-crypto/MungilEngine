@@ -12,13 +12,15 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Mungil domain standard library](MUNGILLANG_DOMAIN_STANDARD_LIBRARY.md) | Versioned mathematics, geometry, calculus, graphics, audio, CAD/EDA, IO, IDE/SDK and cross-platform expansion roadmap |
 | [Mungil language compactness and portability](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | MGC1/MBIN2 size accounting, modular runtime, capability ABI, backend conformance and reproducible size benchmarks |
 | [Historical technology adoption roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Lessons from Oberon, Forth, Smalltalk, Plan 9, BeOS, AmigaOS and Lisp Machines, mapped to dependency-ordered MungilEngine phases |
-| [Mungil math ABI v2 plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) | Proposed numeric profiles, typed-value families, backend conformance gates and dependency-ordered mathematics roadmap |
-| [Mungil math reference](MUNGILLANG_MATH_V1.md) | Finite-safe vector/matrix/quaternion, geometry, trigonometry and bounded numerical calculus reference API |
-| [Mungil number theory source library v1](MUNGILLANG_MATH_STDLIB_V1.md) | Optional Mungil i32 GCD and integer square-root module with Typed IR, WAT and C99 conformance |
-| [Master product roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, dependency graph, prioritized work packages, acceptance criteria and execution checklist |
+| [Mungil math, numerics and number theory](MUNGILLANG_MATH_AND_NUMERICS.md) | One reference for the TypeScript math API, Mungil i32 source library, portable C99 linear algebra/numerics/uint64 number theory and the proposed math ABI v2 boundary |
 | [Development and quality](DEVELOPMENT_AND_QUALITY.md) | Build commands, CI, Android toolchain, security controls, testing and performance evidence |
-| [Android runtime diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) | Local bounded frame, memory, CPU, thermal, battery, network and operation telemetry with export and evidence limits |
-| [Roadmap and status](ROADMAP_AND_STATUS.md) | Current baseline, open PRs, blockers, ordered work packages and acceptance criteria |
+| [Diagnostics and observability](DIAGNOSTICS_AND_OBSERVABILITY.md) | Unified bounded event contract, cross-platform adapters and Android runtime telemetry with API 21 support and evidence limits |
+| [Roadmap and status](ROADMAP_AND_STATUS.md) | Single live baseline, implementation layers, open PRs, blockers, dependency order and acceptance criteria |
+| [Engineering history](ENGINEERING_HISTORY.md) | Consolidated dated milestones and verified repository decisions without duplicate audit snapshots |
+| [Engine consolidation decisions](ENGINE_CONSOLIDATION_DECISIONS.md) | Canonical repository choice, subsystem ownership, donor policy, asset identity/residency boundaries and cross-platform parity gaps |
+| [Backend and Vercel operations](BACKEND_AND_VERCEL.md) | Server architecture, credentials, shared quotas, token provisioning, deployment policy and Vercel/Cloud Run failover |
+| [Cloud Run disaster recovery](CLOUD_RUN_DISASTER_RECOVERY.md) | Backup-host provisioning, Workload Identity Federation, image build, deployment and recovery operations |
+| [Vercel testing and release gates](VERCEL_TESTING_AND_RELEASE_GATES.md) | Isolated sandbox, exact-head CI, preview/production smoke strategy and release acceptance |
 | [Research and provenance](RESEARCH_AND_PROVENANCE.md) | Engine comparisons, external references, archive/Godot reviews and historical engineering decisions |
 | [Repository maintenance](REPOSITORY_MAINTENANCE.md) | Source-document migration map, cleanup rules and safe merged-branch retirement |
 
@@ -29,9 +31,7 @@ This folder contains maintained engineering documentation. Historical RUN report
 - [LM Studio TypeScript SDK and local provider integration](ai/LM_STUDIO_INTEGRATION.md)
 - [AI evaluation fixtures](ai/eval/README.md) describes the JSONL prompt corpus and its use in regression tests.
 - [Portable-core WASM adapter](../portable-core/README-WASM.md) describes the CMake/Emscripten build and narrow browser ABI.
-- [Vercel backend deployment](BACKEND_PROVIDER_VERCEL.md) describes the serverless Express adapter, public backend URL switching and production deployment controls.
-- [Vercel testing and release gates](VERCEL_TESTING_AND_RELEASE_GATES.md) records the canonical Vercel project, protected-preview testing strategy, environment blockers, release checks and active dependency order.
-- [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) defines the mobile telemetry schema, local retention, privacy boundary and low-end-device acceptance plan.
+- [Qolbu AI Academy](QOLBU_AI_ACADEMY.md) documents the education-oriented product surface.
 - [Meta Muse Prompt Director](ai/META_PROMPT_DIRECTOR.md) describes the optional Meta Model API provider, bounded prompt package, MCP route, server-only credentials and validation.
 
 ## Source of truth
@@ -42,9 +42,4 @@ Updated 10 December 2026 (Asia/Jakarta).
 
 ## Procedural drawing and art construction
 
-- [Constructive Drawing Reference Library](./ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — gesture, proportion, mass construction, perspective, anatomy, structure, materials and category-aware procedural drawing for figures, animals, creatures, plants, buildings, furniture, vehicles and objects.
-
-- [Mungil portable linear algebra v1](MUNGILLANG_LINEAR_ALGEBRA_V1.md) — fixed-size Mat4 determinant, scaled-pivot inverse and homogeneous point transform.
-
-- [Mungil portable numerics v1](MUNGILLANG_NUMERICS_V1.md) — bounded allocation-free C99 quadrature and root finding, numerical semantics, limits and research references.
-- [Mungil portable number theory v1](MUNGILLANG_NUMBER_THEORY_V1.md) — compact unsigned 64-bit arithmetic, overflow behavior, modular operations and deterministic primality testing.
+- [Features and assets](FEATURES_AND_ASSETS.md) is the canonical repository reference for the implemented asset pipeline and the staged procedural-detail roadmap. A separate constructive-drawing reference file is not currently present in the repository.

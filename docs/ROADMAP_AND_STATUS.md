@@ -1,524 +1,254 @@
-# Roadmap and Live Repository Status
-
-> **Current verified status — 9 December 2026:** Main is `4c088df067d8c04825c91ef9bfc340861f1dfe29`. PR #259's predecessor commit `04c959e30667e39d68211d3feee2ca08216c32dd` passed Web/TypeScript, Android and Cloud Run checks and reached READY on canonical Vercel project `mungil-engine`. PR #260 is merged at the current main SHA with the Node 24 runtime pin; deployment of that SHA remains blocked by the daily Vercel quota. Current open issues are #106, #110, #113, #114, #121, #134 and #183. Current documentation PR #262 reconciles the live status; stale PRs #252/#255/#257/#261 are superseded or closed, and #164 remains a draft Base44 gateway. See [the latest continuation audit](CONTINUATION_AUDIT_2026-12-09.md); dated snapshots below are historical. Do not use `mungil-engine-nf8k`; main protection remains unchanged. Release stays HOLD.
-
-**Audit date:** 8 December 2026, live GitHub audit (Asia/Jakarta)
-**Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified main baseline:** `5ab312f0fd8ab937490ea023ab28a08f0a7fda04`
-**Open PRs:** 6 (#164, #203, #205, #207, #210, #211)
-**Open issues:** 7 (#106, #110, #113, #114, #121, #134, #183)
-**Main branch protection:** `protected=false` (observed; intentionally not modified)
-
-This is the single live status record. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
-
-## 1. Mainline delivered
-
-| PR | Mainline result |
-|---:|---|
-| #158 | Unified image-generation provider routing: Stable Diffusion/Forge, ComfyUI, Cloudflare FLUX.2, Stability AI and local-fast-raster. |
-| #159 | Studio Lab moved to the existing bounded Android bytecode VM; editor input respects the VM source limit. |
-| #161 | 43 procedural humanoid animation profiles, retargeting, playback controls, opt-in root-motion tracks and GLB export. |
-| #162 | Corrected MCP legacy protocol negotiation to stop advertising 2026-07-28 on the initialize/session route; refreshed README, roadmap, technical contracts, research and development instructions. |
-| #163 | AssetRegistry metadata-only cursor listing, on-demand blob reads, cursor quota accounting, input validation, low-memory ZIP limits and focused IndexedDB tests. |
-| #168 | Session-scoped text/image AI provider integration, prompt-director schema/playbook improvements, variation propagation and provider-isolation tests. |
-| #169 | Retired six unreferenced Android duplicate files, moved unique palette-mapping regression coverage into the canonical package, fixed branch-pruning ref handling, excluded symbolic origin/HEAD and added a guarded manual cleanup workflow. |
-| #171 | Corrected Express client-IP resolution behind the verified Vercel edge hop, added bounded proxy-hop configuration and per-IP rate-limit regressions. Merged at `7517892c8d4e6d471925da848b70e34923ed0dfc`; does not add user authentication or global distributed quotas. |
-
-Other established mainline capabilities include ZIP import validation, static GLB preview, MPAK7 assets, MNG1 v2 save codec, MBIN2, typed .mg frontend, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives and MCP tool schema validation.
-
-PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The original implementation work was ported onto current main before merge; no blanket branch deletion was performed.
-
-## 2. Pull-request status
-
-- PR #171 is merged into `main` at `7517892c8d4e6d471925da848b70e34923ed0dfc`. It configures Express to trust exactly one Vercel edge hop by default, validates explicit proxy-hop overrides and includes per-IP rate-limit regressions. The complete PR source candidate test matrix passed; the post-merge `main` run has passed Node 22/24, Android JVM/build, Dependency Review and CodeQL C++/Actions/JavaScript-TypeScript, while API 36 GLES3 instrumentation and CodeQL Java/Kotlin remain in progress at this update. This is not user authentication or globally shared rate limiting.
-
-- PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162, #163, #168 and #169 are merged. PR #168 merged at `92124521d9e2aaca399c07344c685fe706119747`; PR #169 merged at `784ea5842a57e72cf7c67da99113b501a88d8004` after exact-head Web Node 22/24 (315 tests each), type-check, production build, custom security/static scans, Android JVM/debug/release, R8 mapping, GLES3 API 36 instrumentation, Dependency Review and four zero-result CodeQL SARIF summaries.
-- PR #164 is a draft Base44 server-to-server gateway. Its head predates later mainline changes and must be synchronized and revalidated. It has not been live-tested with an official Base44 credential, and the PAT/authentication contract plus per-user/project authorization remain unverified. Do not merge it as production-ready.
-- PR #165 is the merged docs snapshot refresh.
-- PR #168 resolved the prompt-fixture/schema mismatch by satisfying the current PromptDirector acceptance-criteria bounds and adding the provider workflow tests. Keep the exact merged schema/fixture contract; do not reintroduce underspecified fixtures.
-
-Do not merge an old-head PR solely because its earlier CI was green. The exact current head must pass Web, Android, CodeQL and Dependency Review. Vercel preview availability is tracked separately from source CI.
-
-## 3. Active issues
-
-| Issue | Current disposition |
-|---:|---|
-| #110 | P1 security blocker: PR #171 now fixes Vercel client-IP derivation for per-process rate limiting, but the allow-listed browser Origin path is still not user authentication. PR #164 adds a separate token-gated Base44 gateway; per-user identity, distributed quotas, spend ceilings and production abuse controls remain. |
-| #106 | Quality governance: AssetRegistry metadata/on-demand tests and a new bounded Android Runtime Diagnostics layer are present on PR #170; runtime collision/lifecycle/physics/WebAudio coverage, telemetry overhead comparison and physical-device performance evidence remain incomplete. |
-| #113 | Canonical contracts: partial TS/C99/Kotlin contracts exist; no single cross-domain schema and full cross-target conformance set. |
-| #114 | Typed language/compiler: Mungil v0.2.0 frontend (`/* */`, hex/binary/underscore/Q8 literals, bitwise/div/mod/shifts, `loop`/`break`/`continue`, compound ops, `cosq`/`abs`/`lerpq`, dynamic `mem_load`/`mem_store`), `verifyTypedIr`, algebraic + unreachable-code IR optimization, WAT/WASM backend parity, zero-GC `runRegisterVmReuse`, Developer Tools `.mg`/`.mgasm` workbench, and Kotlin `Mbin2RegisterVm` source parity implemented; structs/imports/property-fuzz and Android Gradle CI run remain. |
-| #121 | MCP protocol: PR #162 merged the legacy-version correction; modern stateless request semantics and full transport conformance remain unimplemented. |
-| #123 | MCP schemas: bounded validator and adversarial tests exist; nested schema/fuzz/property coverage remains. |
-| #134 | Asset/import: ZIP and GLB paths exist; AssetRegistry metadata/on-demand memory handling is merged, with the legacy all-blob API deprecated. Animated arbitrary-GLB preview and cross-engine/ISO adapters remain. The exact Universal Animation Library archive is unavailable. |
-
-## 4. Security and backend protection
-
-### DONE
-- API bearer comparison uses constant-time comparison.
-- Production token configuration is checked fail-closed for token-protected requests.
-- Request bodies, image output sizes, request concurrency and in-process rate stores are bounded.
-- ZIP/GLB parsing has explicit size, path and structural validation.
-- Provider credentials are held server-side, not in the browser bundle.
-
-### PARTIAL / P1 BLOCKER
-- `requireBrowserOrApiToken` treats an allow-listed Origin or Referer as a path that can bypass the API token. Non-browser clients can forge both headers. CORS is not authentication or server-side access control.
-- Draft PR #164 adds a separate MUNGIL_API_TOKEN-gated server-to-server Base44 gateway. This is a distinct route and does not remove the existing Origin/Referer bypass on browser-facing provider routes. The branch fixes mapped-payload validation and caps upstream response bodies, but its Bearer PAT contract is unverified and no credential was supplied for a live test.
-- Base44's official SDK documentation states that external clients use appId plus an optional user token, while elevated asServiceRole access is available only inside Base44-hosted backend functions. An external MungilEngine server cannot assume service-role access. References: [Base44 SDK](https://www.npmjs.com/package/@base44/sdk), [Backend Functions](https://doc-sdk.base44.app/FunctionsDocs), [Base44 application security](https://base44.com/guides/application-security).
-- Choose and implement real browser session/JWT identity with CSRF protection, or explicitly operate these endpoints as public APIs with edge bot controls, anonymous quotas, provider spend caps and abuse monitoring.
-- Current rate-limit stores are process-local; they do not coordinate across Vercel instances.
-- Production WAF/DDoS, trusted-proxy behavior, identity, alerting and production smoke tests are not verified.
-- PR #168 Vercel preview status contexts passed. Preview status is not an independent production smoke test; production deployment health, provider connectivity and post-deploy smoke tests remain unverified.
-- Dependency release blocker: CI observed `glob@11.1.0` via `vite-plugin-pwa@2.0.0` → `workbox-build@7.4.1`; the committed Bun lock also contains a pre-11.0.1 minimatch version. Upstream Workbox issue [#3599](https://github.com/GoogleChrome/workbox/issues/3599) documents the dependency-range incompatibility for the 2026 glob/minimatch advisories and calls for a supported dependency-range/lockfile fix and regression tests. The root `bun.lock` also does not currently match `package.json`, while Web CI uses lockless npm install with audit disabled. Treat deterministic lockfile regeneration and an audit-enabled dependency check as release blockers; do not mask this with an untested global override.
-
-### Governance
-- GitHub reports `main.protected=false`. This was left unchanged as explicitly requested.
-- Do not claim zero vulnerabilities based only on green CodeQL workflow jobs; the connected interface did not provide a reliable open-alert inventory.
-
-## 5. Canonical contracts, compiler and runtime
-
-### DONE
-- TypeScript canonical contract module version 7.1.0 and MNG1 v2 codec.
-- MBIN2 v2 register-VM container, verifier and bounded execution.
-- Typed .mg frontend with bounded lexer/parser, semantic checks, Typed IR, deterministic optimization and reference evaluator.
-- Studio Lab now uses the bounded Kotlin legacy VM; input length is capped.
-
-### PARTIAL
-- Canonical TS/C99/Kotlin domain contracts are still distributed. Full Project/GameSpec/Scene/Entity/Transform/Simulation/Asset/Audio/AI/Save conformance fixtures remain.
-- .mg currently supports `i32`, `q8`, `bool`, `void`; imports, structs, enums, vector types, richer module semantics and a .mg-to-WASM backend are not complete.
-- A second Kotlin Bytecode VM implementation remains for compatibility; the Studio Lab UI no longer calls the unbounded implementation.
-- MCP tool schema parity is stronger, but modern 2026 stateless discovery and complete Streamable HTTP behavior are not implemented.
-- The portable C99 core is independently built; it is not the Android app runtime.
-
-## 6. Assets, ZIP and memory
-
-- ZIP importer limits: 48 MiB archive, 256 entries, 24 MiB per entry, 64 MiB expanded total and 120:1 compression ratio.
-- GLB preflight and static Three.js preview are implemented. Humanoid Generator adds 43 procedural action profiles, retargeting, playback and GLB export.
-- Root-motion tracks are opt-in; gameplay runtime root-delta consumption is not claimed.
-- The Asset Workshop UI now uses metadata-only IndexedDB cursor listing plus on-demand reads. The legacy `AssetRegistry.listRegisteredAssets()` API remains deprecated and still uses `getAll()`; new UI/runtime code must not call it. Dedicated tests cover metadata listing, byte retrieval, upsert accounting, size correction, deletion and invalid paths.
-- Two accessible generic Library archives were extracted and audited: `Compressedfile.zip` (1,868 entries) and `Compressedfile(1).zip` (7,036 entries; Godot 4.8.0-rc). Both passed CRC and path/symlink/encryption/duplicate checks. They are not the Universal Animation Library.
-- The available GLTF fixture preview is a flat 4-vertex, 2-triangle plane with a 2×2 texture and zero animation clips. It is not a humanoid or animation asset.
-- The exact `Universal Animation Library[Standard].zip` bytes were not available in the current attachments or Library search. No fresh extraction or clip inventory for that specific archive is claimed.
-
-## 7. Testing and performance
-
-### Verified
-- PR #158 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
-- PR #159 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
-- PR #161 exact-head Web Node 22/24, TypeScript/build, Android JVM, debug/release APK, GLES3 API 36 instrumentation, CodeQL and Dependency Review passed before merge. PR #162 exact-head Web Node 22/24 and relevant TypeScript checks passed; Android JVM/debug/release and CodeQL/Dependency Review passed, while its GLES3 instrumentation was still running when merged because the PR changed only TypeScript/MCP and documentation. PR #163 exact-head Web Node 22/24 (308 tests, type-check, production build, repository security scan, cross-platform static analysis), CodeQL C++/JS/Actions and Dependency Review passed; Android JVM/debug/release APK passed. CodeQL Java/Kotlin and GLES3 instrumentation were still running at the time of merge. No post-merge workflow run was exposed for the PR #163 merge commit.
-- PR #168 exact-head Web/TypeScript CI (Node 22 and 24), Android CI, GLES3 instrumentation, Dependency Review and CodeQL JavaScript/TypeScript, Java/Kotlin, C++ and Actions all passed. Each of the four CodeQL SARIF summaries reported zero results. Vercel preview status contexts also passed. No live provider keys were supplied; third-party account access and generation are not verified.
-- PR #169 exact-head Web Node 22/24 each passed 315 tests (0 failures), type-check, production build, custom security scan (0 errors / 0 warnings), cross-platform static analysis, Android JVM tests, debug and optimized release APK builds, R8 mapping upload, GLES3 API 36 instrumentation, Dependency Review and all four CodeQL analyzers. The four SARIF reports each contained zero results.
-- These checks validate the tested code and workflows, not third-party dependency advisories, real provider account connectivity or production security posture.
-- Mainline post-merge Web/Android CI completed successfully on the PR #159 merge commit; PR #168 and #169 checks were run on their exact heads before squash merge.
+# MungilEngine — Roadmap, Live Status and Acceptance
 
-### NEEDS VERIFICATION
-- Portable Core workflow is path-filtered to `portable-core/**` and was not triggered by these PRs. The connected GitHub actions interface did not expose workflow dispatch.
-- Dedicated tests are still missing for `runtime/collision.ts`, `runtime/lifecycle.ts`, `modules/physics.ts` and the main WebAudio runtime path. AssetRegistry now has IndexedDB metadata, on-demand read, upsert, legacy-size correction, delete and input-validation tests; `artStyleFilter.test.ts` covers all 12 procedural filters and `cloudSaveSync.test.ts` covers checksum verification, monotonic merge, and offline outbox flushing (while live Firebase sign-in/Firestore round-trip with Google account credentials requires interactive auth in browser).
-- Android emulator CI is not a physical low-end device benchmark.
-- WebGL2/GLES3 parity, context-loss soak, long-session memory, audio underrun, ANR/thermal behavior and p50/p95/p99 frame-time measurements remain.
-- PR #168 preview contexts passed, but production deployment and production smoke testing remain unverified.
-
-## 8. Stage checklist
+**Canonical repository:** `bowoheru37-crypto/MungilEngine`  
+**Canonical branch:** `main`  
+**Verified main at audit:** `2eea949b55f16b85df0638d71267792f0ba7941c`  
+**Audit date:** 10 December 2026 (Asia/Jakarta)  
+**Release disposition:** **HOLD** — source CI success does not prove production identity, live shared quotas, API 21 compatibility, provider credentials or low-end physical-device acceptance.
 
-- [x] **DONE** — PR #158 image provider integration merged.
-- [x] **DONE** — PR #159 bounded Studio Lab VM path merged.
-- [x] **DONE** — PR #161 procedural humanoid animation library merged.
-- [x] **DONE** — Two accessible generic ZIP archives extracted, CRC/path checks and SHA-256 comparison completed; GLTF fixture converted to GLB and round-trip checked.
-- [x] **DONE** — Active issue tracker annotated with current source-level findings and dependencies.
-- [x] **DONE** — PR #162 MCP legacy-version negotiation correction and documentation refresh merged.
-- [x] **DONE** — PR #163 AssetRegistry metadata-only listing, on-demand blob retrieval, cursor quota accounting, low-memory ZIP bounds and focused IndexedDB tests merged.
-- [x] **DONE** — PR #168 AI text/image provider integration and prompt-director stabilization merged after exact-head CI, instrumentation, Dependency Review and zero-result SARIF summaries.
-- [x] **DONE** — PR #169 Android package deduplication and guarded branch-pruning maintenance merged after exact-head Web, Android, GLES3 instrumentation, Dependency Review and zero-result CodeQL checks.
-- [ ] **IN PROGRESS / RELEASE BLOCKER** — Regenerate the JavaScript lockfile from the current manifest, move CI to a frozen deterministic install, and resolve/audit the Workbox `glob`/`minimatch` dependency path using a supported upstream-compatible fix.
-- [ ] **IN PROGRESS** — PR #164 Base44 gateway review: mapped-payload validation, upstream response caps and bearer/Origin tests have been added; branch synchronization, official auth-contract verification, per-user/project authorization and live CRUD tests remain.
-- [ ] **PARTIAL** — Backend security: real identity/public abuse-control decision, distributed quotas, provider budgets and deployment controls remain.
-- [ ] **PARTIAL** — Canonical contracts, typed language, MCP schema coverage and cross-target parity.
+This is the single canonical product roadmap and operational status document. Code, tests, exact-head CI, deployment evidence and GitHub issue/PR state outrank this document. Update this file after each verified merge or material blocker change. Do not create dated status snapshots.
 
-- [ ] **BLOCKED** — Exact Universal Animation Library archive is unavailable; re-upload the exact source before claiming it has been processed.
-- [ ] **BLOCKED** — Base44 admin/service-role access cannot be assumed from an external MungilEngine server. The draft PAT Bearer flow is not verified and no credential was supplied.
-- [ ] **NEEDS VERIFICATION** — Production deployment, provider connectivity and production smoke tests; preview contexts are not production evidence.
-- [ ] **BLOCKED** — Upstream Workbox dependency-range issue: supported glob/minimatch fix, regenerated lockfile and audit-enabled CI required before dependency security can be declared clean.
-- [x] **DONE** — LM Studio TypeScript SDK (`@lmstudio/sdk`) adapter, HTTP/OpenAI fallback, Express routes (`/api/ai/lm-studio/*`), prompt router support, Generator Studio Web UI, unit/HTTP integration tests (338 passing Node assertions against fake SDK & ephemeral local HTTP mocks), and headless browser UI verification completed.
-- [ ] **NEEDS VERIFICATION** — Live desktop LM Studio daemon WebSocket RPC test (`LM_STUDIO_LIVE_TEST_URL` skipped in headless container) and Android Gradle JVM/Compose compilation for `LmStudioProvider.kt`, `MainViewModel.kt`, `StudioAgentTab.kt`, and `LmStudioProviderTest.kt` (no Android/Gradle toolchain installed in the Web Node container).
-- [x] **DONE** — Mungil Language v0.2.0 upgrade (`mungilLang.ts`, `mungilWatBackend.ts`, zero-GC `bytecode.ts` Register VM reuse, `DeveloperToolsPanel.tsx` `.mg`/`.mgasm` workbench, 343 passing Node tests including 11 `mungilLang.test.ts` differential/negative fuzz checks, and headless Chromium desktop/mobile verification).
-- [x] **DONE** — PR #184 Photorealistic Nature World & Mobile-First 3D Renderer: normal-aligned water shader, linear-calibrated PBR terrain strata, procedural SRGB/linear normal+roughness textures, atmospheric sky dome, drifting cloud deck, wind-swayed instanced meadow foliage (`USE_INSTANCING`), ground-aware camera anti-clipping, single-mount `Bowo3DViewport` lifecycle, 5/5 `natureRenderer3d.test.ts` + full Web suite passing (`348 pass, 0 fail`), and zero-error live Chromium WebGL2 desktop + mobile (`390x844`) inspection completed.
-- [x] **DONE** — Tier-0 `assetManager` lazy-loading & texture pooling + MungilLang PNG/WEBP/SVG Image-to-Game-Asset Compiler (`src/engine/mungilImageCompiler.ts` supporting `character`, `npc`, `prop`, `hud`, `background`, `tile`, `sprite`, movement-state animation clips, `.mg` bytecode compilation, `sprite_fsm` preset, and `DeveloperToolsPanel.tsx` `Image → Asset` studio) + `GeneratorStudioPanel.tsx` duplicate-key and light-mode header contrast fix.
-- [x] **DONE** — Dependency-aware Cloud Run Readiness (`/api/health/ready`, `UpstashQuotaStore.ping()`, `RuntimeReadinessChecks`) + `scripts/validate-cloud-run-deployment.mjs` (validating Bearer/Origin/CORS/413/bundle secret scan, 45-request concurrent load & RSS/Heap delta, 7 Mungil image roles, and config regression against Cloud Run `K_SERVICE` production runtime; external AI Studio preview probe honestly reports `HTTP 302` SSO gate unless an unauthenticated `--url` is passed).
-- [ ] **NEEDS VERIFICATION** — Android Gradle JVM test execution for `Gles3ShaderContract` and `Gles3RenderBackendContractTest.kt` plus physical Itel A70 device GLES3 benchmark (`gradle`/`java`/`kotlinc` absent in the Web Node container), and unauthenticated external Cloud Run smoke run against a public Cloud Run URL (`--url`).
-- [ ] **NEEDS VERIFICATION** — PR #164 exact-head tests, Base44 authentication and live CRUD; current Portable Core workflow, physical-device benchmarks, long-session memory/audio/physics and production smoke tests.
+## 1. Product and platform direction
 
-## 9. Acceptance order
+MungilEngine is a compact, deterministic, mobile-first 2D/2.5D/3D game creation and runtime platform. The engineering objective is to deliver useful authoring, simulation and runtime capabilities on Android 5.0/API 21-class devices without forcing high-end rendering, memory, network or compute requirements.
 
-1. Resolve backend identity/public-abuse-control design before exposing paid image-generation routes publicly.
-2. Run Portable Core GCC/Clang sanitizers, fuzz targets and WASM build on a current main baseline.
-3. Finish MCP modern stateless protocol support only as a distinct transport, with official fixtures.
-4. Unify canonical contracts through one schema owner and cross-target golden fixtures.
-5. Expand compiler/module semantics and property/fuzz testing without adding a second VM.
-6. Add collision/lifecycle/physics/audio memory tests and target-device performance evidence.
-7. Re-run deployment and security smoke tests after Vercel quota and backend identity blockers are resolved.
+The same domain contracts should serve browser/PWA, Android, portable C99/WASM and future desktop targets through narrow platform adapters. Prefer bounded memory, deterministic behavior, small binary formats, lazy loading, explicit ownership, graceful capability fallback and measurable performance over feature-count claims.
 
-## 10. Non-claims
+### Non-negotiable compatibility rules
 
-- Green CI is not proof of production deployment, zero vulnerabilities or physical-device performance.
-- CORS/Origin is not authentication.
-- A 256 MiB IndexedDB quota is not a safe in-memory budget.
-- Typed .mg/MBIN2 is not native machine-code/JIT or a full WASM compiler.
-- Procedural animation preview is not proof of root-motion consumption by gameplay runtime.
-- The generic Godot source archives are not the missing Universal Animation Library.
+- Keep existing legacy 16-bit bytecode, MBIN2 v2, MGC1, MPAK7, MNG1 and WASM formats distinct and versioned. Never silently reinterpret one format as another.
+- Preserve current canonical subsystem owners and public contracts. Add migrations and compatibility tests before removing a legacy implementation.
+- Android API 21 is the product target; main now declares `minSdk 21`. Exact API 21 emulator smoke passed for debug and minified release APKs; physical low-end device profiling remains a separate acceptance gate.
+- Use GLES3/WebGL2 and feature-tiered fallbacks. Hardware ray tracing, mesh shaders, virtual texturing, high-density hair, volumetric effects and console-grade workloads are optional high-tier capabilities, never baseline requirements.
+- Do not add large dependencies or duplicate runtime systems without a measured benefit and a documented owner.
 
+## 2. Execution order and dependency graph
 
-## 11. Continuation audit — 7 December 2026, 17:05 WIB
+| Priority | Workstream | Depends on | Exit evidence |
+|---|---|---|---|
+| P0 | Backend security and production readiness | Auth contract, trusted proxy boundary, shared quota store, secret configuration | Anonymous/authenticated, CSRF, cross-tenant, abuse, outage and live multi-instance tests |
+| P0 | Dependency and supply-chain remediation | Exact lockfile, vendor-compatible SDK or tested adapter replacement | Clean resolved dependency tree, integration matrix, Node/Android CI |
+| P1 | Canonical subsystem contracts | Stable schema/version owners and executable fixtures | Cross-target golden/property tests and migration compatibility |
+| P1 | Compiler and language | Lexer/parser, typed AST/IR, semantic verifier, lowering contracts | Differential evaluator/VM/C99/WASM fixtures and bounded malformed-input tests |
+| P1 | Runtime and mobile performance | Lifecycle/resource ownership, scheduler, memory budgets, profiling | Android API matrix, browser smoke, soak, memory/thermal/frame evidence |
+| P1 | Rendering, physics and world simulation | Transform/time-step contracts, capability model, asset pipeline | Deterministic replay, bounded scene/physics tests, renderer parity |
+| P2 | AI, audio and authoring workflows | Secure provider adapters, resource ownership, canonical events | Cancellation, quota, lifecycle, audio continuity and UX regression tests |
+| P2 | High-fidelity world and cinematic features | All lower-layer budgets and target capability gates | Scalable quality tiers and measured target-device acceptance |
 
-The detailed stage checklist is maintained in [Continuation Audit](CONTINUATION_AUDIT_2026-12-07.md). Current verified blockers: browser-facing API routes accept an allow-listed Origin/Referer without bearer authentication (the HTTP integration suite explicitly codifies this behavior); this is not authenticated user identity. `package.json` and `bun.lock` are materially out of sync and no npm package-lock is present. PR #164 remains draft and its Base44 PAT/authentication and per-user/project authorization are unverified. No local test/build execution or production/device smoke test is claimed in this audit checkpoint. Keep release HOLD and do not change main branch protection.
+Never parallelize dependent changes that edit the same canonical contract, manifest, environment template or lockfile. Reconcile the superset branch once, then run exact-head CI.
 
+## 3. Game-engine target architecture
 
-## 12. Android runtime diagnostics — implementation on PR #170
+The submitted specification numbers layers 0–10, which is **11 numbered layers**, and enumerates **51 named system entries**, not 12 layers/54 systems. The stated 300+ modules are a future decomposition target, not an audited implementation count. The list below preserves the requested scope while making capability and device constraints explicit.
 
-PR #170 extends the previous documentation checkpoint with an Android-local observability baseline:
+### Layer 0 — Foundation and world scale
 
-- Fixed-size frame histogram and approximate p50/p95 buckets; no per-frame event objects or file IO.
-- Background sampling every 30 seconds for process PSS / native / Dalvik PSS, Java heap, CPU time ratio, available RAM/storage, battery, charging, thermal status, power-save mode, coarse network transport, device tier and reported GLES version.
-- Lifecycle and memory-trim events in a 128-entry ring; atomic JSON persistence under app-private storage and explicit JSON export from Studio Services.
-- Timings and failure counters for level start, blueprint launch, save, load and save import, with a bounded generic API for future subsystem spans.
-- Unit tests cover frame aggregation, slow-work budgets, event caps, JSON parseability, operation failure categories and concurrent samples.
+- World scale: double-precision world coordinates, origin rebasing and 1 km logical cells; use local float coordinates for rendering/physics where precision permits.
+- Job system: dependency task graph, bounded worker pool, fibers only where justified; worker count follows available cores and device policy, not a fixed 128-thread pool.
+- Memory budgeting: per-subsystem allocators/budgets, streaming and eviction. Budgets derive from Android memory class and runtime headroom; a fixed 16 GB budget is not a mobile baseline.
+- Deterministic simulation: fixed timestep, explicit seeded random streams, stable iteration order, replay snapshots and cross-target conformance. Fixed-point is used where required by the deterministic contract, not imposed on every rendering calculation.
+- Crash and telemetry: bounded local diagnostics, crash context and performance captures with privacy-preserving opt-in export; no silent collection or upload.
 
-The frame values are Android window render-work timings, not actual GPU execution or proof of presented FPS. The existing app minimum remains API 24; thermal detail is unavailable before API 29. Exact-head PR #170 commit `bba855da1fe17562f6ef80ebdb62828e63a9abc0` passed Android JVM tests, debug/release APK assembly, R8 mapping, GLES3 instrumentation API 36, Web Node 22/24, all four CodeQL language/action jobs and Dependency Review (Android run `47799675344`; Web run `47799675367`). Vercel preview contexts still fail because of the deployment build-rate limit; that is separate from source CI. No physical Itel A70 benchmark or telemetry-overhead result is claimed. Physical low-end device soak and profiling remain NEEDS VERIFICATION. See [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md).
+### Layer 1 — Asset ingestion and content pipeline
 
+- Scan/import pipeline for photogrammetry, LiDAR and licensed external asset sources; validate provenance and license metadata.
+- PBR material channels: base color, normal, roughness, metallic, AO, height, SSS and optional clearcoat/detail layers.
+- Virtual-texture/large-world streaming with bounded tiles, mip residency and fallback textures; 256K/50 GB source content is streamed, not resident in mobile memory.
+- Geometry LOD, mesh clustering and micro-detail are capability-tiered. Nanite/Lumen are reference capability targets, not dependencies or claims of equivalent implementation.
+- Asset validation: texture/texel budgets, UV checks, polygon/triangle budgets, format validation, decompression bounds and deterministic import reports.
 
-## Latest repository continuation — 8 December 2026
+### Layer 2 — World simulation
 
-Baseline for this update: `main` at `4b80ca686a91abc3d32d7b566f3331ea8719b50b`.
+- Predictive chunk streaming, asynchronous IO, bounded prefetch and cancellation; the proposed 500 m chunk is a tunable default, not a universal unit.
+- Time, sun/moon/sky, weather, cloud, wind and temperature systems with deterministic time sources and reduced-cost mobile presets.
+- Ecosystem simulation: bounded food-chain, breeding, migration and lifecycle updates using distance/importance tiers rather than simulating every entity at full frequency.
+- Physics: rigid bodies, cloth, fluids, destruction and erosion as separately budgeted modules with deterministic fixed-step contracts where required.
+- Traffic/crowds: hierarchical simulation, relevance culling and aggregate off-screen updates; 10,000 NPCs is a scale target requiring benchmark evidence.
+- Procedural detail: deterministic decals, vegetation, rocks, debris, puddles and damage instances with density and draw-call budgets.
 
-### Changes merged since the previous roadmap checkpoint
+### Layer 3 — Rendering
 
-- **DONE — PR #185:** five local import specifiers in the pixel-sprite dependency graph were corrected for Node 22/24 native TypeScript loading.
-- **DONE — PR #187:** shared gateway-token authentication no longer bypasses the server-managed AI spend ceiling. The server-managed usage decision is independent of gateway authentication; local deterministic and caller-owned provider credentials remain distinct.
-- **DONE — PR #188:** deterministic adversarial schema tests now enumerate nested MCP schema leaves, inject invalid values and assert rejected calls do not mutate argument data.
+- Global illumination: probe volumes, baked/ambient lighting and optional screen-space or ray-traced paths according to device capabilities.
+- Shadows: cascaded/dynamic/contact/area-light paths with resolution and update budgets.
+- Reflections: probes, planar and screen-space methods; ray tracing is optional.
+- Atmosphere: sky, fog, volumetric fog and god rays with low-cost analytic fallbacks.
+- Water: spectrum/FFT ocean, waves, foam, caustics and underwater effects behind quality tiers.
+- Hair/fur: cards or instanced strands as baseline options; dense groom simulation is high-tier.
+- Skin/eye: SSS, micro-normal, eye wetness and physically based shading with simpler fallback materials.
+- Post-processing: DOF, motion blur, grain and lens flare are optional, individually switchable and accessibility-aware.
 
-### Current open implementation work
+### Layer 4 — Character and animation
 
-- **PR #164 — PARTIAL / BLOCKED:** Base44 cloud project/score gateway is draft. Production token, service-role scope and user/project authorization need real credentials and integration verification.
-- **PR #175 — IN PROGRESS:** adaptive workspace UI; exact-head CI, rebase and functional accessibility/mobile review still required.
-- **PR #178 — IN PROGRESS:** category-aware constructive drawing generator; exact-head CI and visual asset QA remain required.
-- **PR #184 — IN PROGRESS:** procedural 3D nature dressing; do not equate shader-based procedural scenery with a full scanned-asset photorealistic PBR pipeline.
-- **PR #189 — IN PROGRESS:** shared Upstash Redis quotas and provider spend ceiling. CI is under correction/re-run; production Redis configuration and multi-instance verification remain blocked on server-only credentials.
+- Facial animation: FACS-compatible blendshape channels, eye tracking and lip sync with bounded animation data.
+- Motion matching: searchable animation database with runtime budgets; 50,000 clips is a content target, not a required in-memory index.
+- IK: foot/hand/look-at/aim solvers with iteration and joint limits.
+- Deformation: skinning, muscle/fat secondary motion and cloth/jiggle with quality scaling.
+- Damage presentation: material/decal/rig response; gore and skeletal damage are optional content systems, not core physics requirements.
 
-PR #186 and #179 are closed as superseded by #187 and #189 respectively. Do not merge their old branches.
+### Layer 5 — AI and gameplay
 
-### Current open issue and vulnerability inventory
+- Perception: bounded sight/hearing/smell queries, decaying memory and deterministic event ordering.
+- Tactical behavior: cover, flank, squad coordination and throwable-object decisions using bounded planners and explicit action budgets.
+- NPC schedules: work, rest, food and social routines with off-screen coarse simulation.
+- Dialogue: branching, tone, interruption, context and explicit save-compatible memory records.
+- Combat simulation: projectile, penetration and ragdoll systems with deterministic authority boundaries and safe content settings.
 
-- **#106 — PARTIAL:** quality governance and release gates; branch protection remains intentionally unchanged.
-- **#110 — PARTIAL:** gateway spend bypass fixed by #187; distributed quotas pending #189; user identity/tenant authorization, WAF/DDoS controls and live production smoke remain open.
-- **#113 — PARTIAL:** canonical contracts and cross-target fixture ownership remain incomplete.
-- **#114 — PARTIAL:** typed language/IR/MBIN2/VM foundations exist; language semantics, assembler/lowering, single VM ownership and differential fuzz/property coverage remain incomplete.
-- **#121 — OPEN:** legacy MCP initialize/session support exists; modern stateless MCP 2026-07-28 discovery and request metadata/routing are not implemented.
-- **#123 — PARTIAL:** runtime schema validation and deterministic dispatch tests exist; #188 adds generated adversarial nested-leaf coverage; broader property/fuzz campaigns remain outstanding.
-- **#134 — OPEN:** safe cross-engine project/import analysis adapters remain planned.
-- **#183 — SECURITY BLOCKER:** `@lmstudio/sdk@2.1.0` still resolves Zod `3.25.76`, which is within the advisory's affected range. A broad Zod 4 override previously broke LM Studio SDK compatibility; no patched Zod 3 release or compatible LM Studio SDK update was verified.
+### Layer 6 — Audio
 
-### Current release and verification blockers
+- Spatial audio: stereo/HRTF and platform spatial backends; Wwise/Dolby integrations are optional licensed adapters, not required runtime dependencies.
+- Occlusion/reverb: material-aware sends and bounded ray/query counts; approximate reverbs for constrained devices.
+- Dynamic music: stem/layer transitions with deterministic cue events and crossfade budgets.
+- Foley: material-aware footstep/cloth/environment cues with pooled voices, voice limits and graceful priority stealing.
 
-- [x] **DONE** — Import graph regression fixed, exact-head Node 22/24 CI passed and merged in #185.
-- [x] **DONE** — Gateway-token provider-spend bypass fixed, complete required source CI matrix passed and merged in #187.
-- [x] **DONE** — MCP nested schema adversarial tests passed Node 22/24, CodeQL, Dependency Review, Android/instrumentation and Cloud Run container checks; merged in #188.
-- [ ] **IN PROGRESS** — PR #189 shared Redis quota implementation; wait for latest exact-head CI and merge review.
-- [ ] **BLOCKED** — Dependency advisory #183 until SDK-compatible remediation or vendor validator migration is tested.
-- [ ] **BLOCKED** — Production distributed quota verification until Upstash URL/token are configured as server-only secrets and a two-instance test is run.
-- [ ] **BLOCKED** — Authentication/tenant authorization and Base44 service-role validation until the identity provider, server token and permission model are confirmed.
-- [ ] **NEEDS VERIFICATION** — Vercel deployment previews; the account's build/deployment quota previously rejected attempts. This is separate from source CI.
-- [ ] **NEEDS VERIFICATION** — Device-level performance/soak tests and real 3D visual review on target Android hardware.
+### Layer 7 — Interaction and gameplay depth
 
-This section records repository state and does not claim production readiness or zero vulnerabilities. The main branch protection setting was not changed.
+- Interaction: grab, push, climb and contextual actions through one versioned interaction contract.
+- Survival: hunger, thirst, sleep, temperature and stamina as modular simulation components.
+- Vehicles: tire/suspension/damage/fuel models with simplified tiers.
+- Crime/law: witness, evidence, wanted state and legal progression as game-domain modules with save/replay support.
 
+### Layer 8 — Network and persistence
 
-## Security quota merge — 8 December 2026
+- Server-authoritative simulation, snapshots, interpolation and bounded rewind; 120 Hz is a server/network target to validate, not a universal client tick rate.
+- World persistence for damage, dropped items and state changes with versioned, bounded save data.
+- Anti-cheat: server-side validation, integrity signals and platform-supported attestation. Do not add kernel drivers or hardware bans as an Android baseline; neither is an acceptable substitute for authoritative validation and appealable enforcement.
 
-PR #189 is now merged into `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175`.
+### Layer 9 — Editor and developer tools
 
-### DONE — source implementation
+- World editor: terrain painting, scatter and spline workflows with undo/redo, streaming and deterministic serialization.
+- Cinematic tools: sequencer, camera rails, focus and timeline events with preview quality tiers.
+- Profiler: CPU/GPU/frame graph, draw calls, memory, asset residency, physics/AI/audio timings and exportable bounded captures. Report only measured counters.
 
-- Shared Upstash Redis store uses atomic sliding-window Lua operations with Redis server time, avoiding per-instance clock drift.
-- Server-managed generation, guide, prompt-director/text and hosted image spending consume a global hourly Redis quota independent of shared gateway-token authentication.
-- Production server-managed provider spending fails closed if shared Redis is not configured or unavailable; caller-supplied provider credentials are not charged to this server-managed budget.
-- Redis response streaming has a 64 KiB cap and strict result validation.
-- Exact-head CI passed Node 22/24, CodeQL JavaScript/TypeScript, Java/Kotlin, C++, Actions, Dependency Review, Android JVM/instrumentation, and Cloud Run container smoke test.
+### Layer 10 — Accessibility and polish
 
-### STILL REQUIRED — deployment verification
+- Photo mode: camera/FOV/filter/pose controls and export constrained by device memory and resolution.
+- Accessibility: color-vision options, subtitles, remapping, scalable UI, reduced motion and audio alternatives.
+- Quality presets: Low/Balanced/High/Ultra profiles derived from capabilities and thermal state. A 30 FPS low preset or 4K/60/RT ultra preset is a target, not a guarantee.
 
-- [ ] Configure `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN` as server-only Vercel/Cloud Run secrets; never expose them as `VITE_*`.
-- [ ] Verify the production hourly cap and edge WAF/rate settings.
-- [ ] Run a controlled two-instance concurrency test against live Redis and verify exact global request counts, 429/Retry-After behavior, fail-closed outage behavior and expiry.
-- [ ] Verify live server-managed provider calls and ensure quota charging is independent of `MUNGIL_API_TOKEN`.
-- [ ] Confirm production provider billing alerts/spend caps and deployment topology.
+## 3.1 Existing implementation inventory — source inspection
 
-Source code passing CI is not evidence that production secrets are configured or the live Redis service is reachable. Issue #110 remains OPEN until identity/tenant authorization, edge protection and deployed verification also pass.
+This inventory prevents the target architecture above from being mistaken for a blank-slate rewrite or a completed AAA feature set.
 
-
-## Live continuation audit — 8 December 2026, 11:25 WIB
-
-**This section supersedes older PR/issue counts and status snapshots above.** Main branch protection was not changed.
-
-### Current GitHub inventory
-
-- Default branch: `main`; repository is public and writable by the connected account.
-- Open pull requests: #164, #203, #205, #207, #210 and #211.
-- Open non-PR issues: #106, #110, #113, #114, #121, #134 and #183.
-- Main baseline used by the current compiler/game-production PRs: `5ab312f0fd8ab937490ea023ab28a08f0a7fda04`.
-- The repository contains more than 200 branch refs. The branch listing is paginated; no branch deletion is authorized by this audit. Open PR heads and bases, divergent branches, and backup/pre-cleanup refs must be protected from cleanup until ancestry, PR usage and workflow references are verified.
-
-### Compiler and production pipeline
-
-| Work | State | Evidence / next gate |
+| Area | Canonical implementation found | Verified boundary |
 |---|---|---|
-| Existing .mg frontend, Typed IR, MBIN2 v2 assembler/VM, WAT backend | PARTIAL / existing foundation | Preserve current contracts and compatibility fixtures. Do not create a second language, IR, assembler, VM or binary format. |
-| PR #210 Typed IR verifier hardening | BLOCKED | Exact head `a10e75a89843894d831cb31dedda76920f71bafb`: Android and Cloud Run pass; CodeQL and Dependency Review pass; Web tests fail on Node 22/24. Failures include all ten .mg generator QA differential fixtures, Typed IR/MBIN2 parity, WAT parity, language literal/loop diagnostics and preset `orbit_q8`. Type-check/build/security steps are skipped after the test failure. Fix semantics; do not weaken conformance assertions. |
-| PR #207 MBIN2/property conformance | NEEDS VERIFICATION | Draft; no workflow runs were returned for the current head. Its package.json test-list edit overlaps PR #211 and must be reconciled once, not applied as competing replacements. |
-| PR #205 adaptive production and asset acquisition | IN PROGRESS / NEEDS VERIFICATION | Draft; no workflow runs returned. Overlaps PR #211 in prompt director, asset requests/references, LiveAssetBridge and planner orchestration. Choose one canonical planner and make the other an adapter/consumer. External downloads remain disabled until backend SSRF, redirect, archive, MIME/signature and malware controls are proven. |
-| PR #211 autonomous production compiler and Executable Asset Graph | PARTIAL / NEEDS VERIFICATION | Exact head `3866dc6647b5b3b8a25390069f44ca4b295210e5`: Web/TypeScript CI, Android CI and Cloud Run smoke completed successfully. PR is currently mergeable=false; no CodeQL or Dependency Review run was present in the fetched run set. Planning graph metadata is not generated media, registered bytes, bound runtime assets, assembled scenes or a playable build. Reconcile with #205 and #207 before merge. |
+| World scale | `src/engine/worldScale.ts` | 1,000 m cells, normalized cell/offset coordinates, origin rebasing and finite/range validation. It is not a complete world streamer. |
+| Runtime scheduling | `src/engine/kernel.ts` | Deterministic fixed-step lifecycle scheduler with a maximum of 64 registered systems, pause/resume and fault cleanup. It is not a 128-worker parallel job/fiber system. |
+| Mobile runtime budget | `app/src/main/java/ai/mungil/engine/PortableRuntime.kt` | Device-tier negotiation, GLES/software backend selection, bounded entities/particles and device-derived memory budgets capped at 256 MiB. This is materially smaller and safer than a fixed 16 GB mobile budget. |
+| Physics/collision | `src/engine/modules/physics.ts`, `src/engine/runtime/collision.ts` | Fixed-step clock, uniform grid, sweep-and-prune, 2D AABB/capsule/TOI primitives and transform helpers. Do not claim full rigid-body 3D, fluid, cloth or destruction parity. |
+| Rendering | `app/src/main/java/ai/mungil/engine/Gles3RenderBackend.kt`, `PbrLightingReference.kt` | GLES 3 flat and direct/hemisphere PBR lighting paths, bounded mesh/material pools and fog. This is not Lumen, Nanite or hardware ray tracing. |
+| Audio | `app/src/main/java/ai/mungil/engine/SpatialAudioMixer.kt`, `SoundEngine.kt` | Allocation-light spatial gain/pan/Doppler calculations and caller-buffer PCM mixing. HRTF, Atmos and full material ray-traced reverb are not established by this code. |
+| Game planning | `app/src/main/java/ai/mungil/engine/Local3DGamePlanner.kt` | Validates typed 3D briefs, platform/profile, FPS, memory, entity, draw-call, triangle and asset-pack limits. It is a planner/validator, not a complete world editor or autonomous game runtime. |
 
-### Security and backend protection
+No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pipeline, full ecosystem/traffic simulation, complete 3D rigid-body/cloth/fluid stack, or server-authoritative 120 Hz netcode was verified in this source inspection. These remain planned work until a concrete owner, implementation and tests are identified. Search absence is not proof that no partial helper exists; do not add a duplicate subsystem without a full call-site and symbol audit.
 
-**DONE (source-level, not production acceptance):**
-- Proxy-aware IP derivation and bounded request/concurrency controls are present.
-- PR #187/#189 changes are documented as merged in prior roadmap records; shared Redis provider-spend quotas are fail-closed when configured for production.
+## 4. Current GitHub inventory and verified status
 
-**PARTIAL / BLOCKED:**
-- Issue #110 remains open. Production server-only Upstash secrets, two-instance live quota behavior, authenticated user identity, CSRF/session policy, tenant/project authorization, WAF/DDoS and production smoke evidence remain unverified.
-- Issue #183 remains a security blocker: `@lmstudio/sdk@2.1.0` currently resolves Zod 3.25.76 in the affected dependency range. A prior Zod 4.6.6 override broke the SDK. Do not force an incompatible override or close the advisory based on endpoint hardening.
-- PR #164 remains draft: Base44 PAT/Bearer compatibility, real credentials, per-user/per-project authorization, route-level tests and live CRUD are not verified.
-- Branch protection on `main` remains intentionally unchanged.
+### Mainline baseline
 
-### Canonical contracts and runtime
+- Main SHA: `2eea949b55f16b85df0638d71267792f0ba7941c`.
+- Main `d7c7e45` after PR #307 had successful API 21 compatibility, Android, instrumentation, Web Node 22/24/26, CodeQL and Dependency Review checks. PR #314 exact head `0c2e474` passed all 18 GitHub checks before squash merge. All post-merge main checks for `53337b5` completed successfully: Web Node 22/24/26, Android API 21, Android instrumentation, CodeQL Java/Kotlin, JavaScript/TypeScript, C++ and Actions, Dependency Review. Cloud Run image build/smoke passed; actual backup deployment was skipped because deployment configuration is absent.
+- Vercel canonical project is `mungil-engine`. The previous production deployment for `d7c7e45` and exact PR #314 preview commit `0c2e474` reached READY; the new production deployment for `53337b5` reached READY. Direct health endpoints still returned the Vercel Security Checkpoint 429 page. Project env keys `MUNGIL_API_TOKEN`, `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN` exist but all three values are empty in the inspected project scope; values were checked for presence only and never emitted.
+- Direct production and preview requests to `/api/health` and `/api/health/ready` returned the Vercel Security Checkpoint 429 page, not an application response. Runtime error aggregation showed no errors in the last 24h and no error/fatal logs in the last 30m. These results do not prove app-level health.
+- The exact PR #314 Vercel build completed: Bun 1.4.4 installed 658 packages; Vite transformed 1,869 modules. An isolated Vercel Sandbox on the same head (Node 24.23.0/Bun 1.4.5, no project secrets) passed the full test suite 584/588 (0 failures, 4 skips), lint, build and Cloud Run validator; focused server HTTP integration passed 28/28 including the hosted `NODE_ENV`-unset regression. Initial `index` was 1,151.79 kB (343.79 kB gzip), WAT compiler worker 808.50 kB, GLB runtime 406.53 kB, and another chunk 418.02 kB (104.52 kB gzip). Vite warned about chunks over 500 kB and externalized `process` (`@lmstudio/sdk`) / `fs` (`wabt`); optimize only after import-graph and device profiling.
+- Cloud Run image build/smoke passes in CI; actual Cloud Run deployment remains unconfigured.
+- Main now declares Android `minSdk 21`; exact PR #307 API 21 debug/minified-release emulator smoke and full PR checks passed. Physical low-end device acceptance remains.
 
-- Issue #113 remains PARTIAL: TypeScript/C99/Kotlin contracts and a conformance fixture exist, but the full canonical Project/GameSpec/Scene/Entity/Transform/Simulation/Asset/Audio/Save/Build contract set and deterministic cross-target lifecycle/event parity are incomplete.
-- Issue #114 remains PARTIAL: bounded lexer/parser, typed .mg subset, Typed IR, optimizer, evaluator, MBIN2 lowering/VM and WAT/WASM foundations exist. Imports, structs/enums/vector types, complete module semantics, expanded CFG/stack/fuel guarantees, capability-mediated gameplay integration and cross-target fuzz/property evidence remain.
-- Issue #121 remains PARTIAL: modern stateless MCP JSON request handling was merged in PR #200 per issue history, but full Streamable HTTP transport and remaining modern lifecycle/task/resource/prompt/SSE semantics are not complete.
-- Existing rendering, physics, animation, audio, storage, atlas, asset registry and live slot systems remain canonical owners. Further work must extend them through adapters and tests rather than creating parallel state owners.
+### Open pull requests
 
-### Documentation and repository cleanup
-
-- `docs/README.md` and `docs/REPOSITORY_MAINTENANCE.md` already define canonical documentation categories and safe branch-retirement rules. Continue consolidating into those existing category files; do not create another competing roadmap or status document.
-- PR #203 is titled documentation-only but its actual changed-file inventory includes Android build/test changes, ISO-9660 source/tests, package.json and contract tests in addition to README/roadmap. It must be split or accurately re-scoped before merge.
-- Documentation must distinguish merged mainline behavior, open PR work, design-only plans, tested behavior and production/device evidence.
-
-### Current execution checklist
-
-- [x] **DONE** — Refresh live PR/issue inventory from GitHub.
-- [x] **DONE** — Inspect exact-head workflow runs for #211, #210 and #203; inspect changed-file inventories for #205/#207/#210/#211/#203.
-- [x] **DONE** — Record compiler/game-production overlap and issue-level blockers in the corresponding PR discussions.
-- [ ] **IN PROGRESS** — Reconcile #205/#211 into one canonical production planner and unify package.json test registration with #207.
-- [ ] **BLOCKED** — Repair #210 semantic regressions; all .mg generator differential fixtures and compiler/VM/WAT/preset tests must pass before type-check/build/security reruns.
-- [ ] **PARTIAL** — Finish canonical cross-subsystem contracts and deterministic TypeScript/Kotlin/C99/WASM conformance.
-- [ ] **PARTIAL** — Complete runtime gameplay integration for scenes, states, mechanics, UI, loading, animation, audio/BGM/SFX, sprite/atlas, compression and asset lifecycle.
-- [ ] **BLOCKED** — Production backend acceptance pending identity, tenant authorization, live Redis, edge protection and Zod advisory remediation.
-- [ ] **NEEDS VERIFICATION** — Android physical low-end profiling, browser/WebGL2 soak, memory/audio/physics performance and production smoke.
-- [ ] **NEEDS VERIFICATION** — Safe branch retirement after a complete paginated branch inventory, current open-PR protection and merged-ancestry checks. Do not delete branches solely by name or age.
-
-**Release disposition: HOLD.** The evidence above is limited to the fetched GitHub metadata and workflow runs at the stated audit time. No local checkout, local test execution, live production credential test, physical-device benchmark or production deployment was performed in this audit pass.
-
-
-## Authoritative mainline reconciliation — 8 December 2026 (latest)
-
-This section supersedes earlier PR/issue inventories and point-in-time implementation summaries above. Baseline: `main` at `37e2ebbbcf9e4f3c60ed89faa422c000d361ec13`.
-
-### Merged implementation
-
-- **PR #210** — Typed IR verifier structural and semantic hardening: bounded malformed-input checks, capability policy, register types, intrinsic signatures, call arguments/results and return contracts.
-- **PR #216** — bounded control-flow definite-assignment verification; reject register reads not initialized on every reachable predecessor path and reject reachable fallthrough without return.
-- **PR #218** — seeded Typed IR / assembler / MBIN2 v2 round-trip conformance; execute VM programs after MBIN2 encode/decode for optimized and unoptimized compiler output.
-- **PR #220** — unified adaptive game production planner and executable asset graph. A single validated adaptive plan is propagated to GameSpecV2, EngineGenerationRequest, GameBlueprint and Multi-Agent results. Prompt Director and deterministic planner asset requests compile into typed gameplay/asset/animation/VFX/scene/audio tasks. Generator Studio exposes prompt adaptation vs locked settings and compatible built-in asset apply. External network asset acquisition remains disabled pending a trusted SSRF-safe, bounded and malware-scanning backend adapter.
-- **PR #220** — cross-engine project importer adapters with explicit conversion-fidelity and omitted-feature reports; issue #134 closed as completed. This is a read-only approximate import subset, not native round-trip conversion.
-- **PR #220** — modern stateless MCP JSON request path now covers `server/discover`, tools, resources/list/read and prompts/list/get while preserving the legacy route. Full Streamable HTTP transport acceptance remains open.
-- **PR #222** — 192 deterministic malformed Typed IR verifier cases covering adversarial structural/type/capability/register/opcode mutations.
-
-### Current PR inventory
-
-- **#164 — OPEN / DRAFT / BLOCKED.** Base44 gateway production authentication contract, project/user authorization and live CRUD remain unverified. Do not merge based on a global gateway token or Origin/CORS checks.
-- No other engineering PR is currently open. Superseded drafts/branches were closed after the corresponding unified changes were merged.
-
-### Active issue disposition
-
-- **#106 — PARTIAL / RELEASE GOVERNANCE HOLD.** `GET /branches/main` reports `protected:false`. The connected GitHub integration cannot manage branch protection/rulesets; repository owner must enable and verify required PR reviews and exact-check rules. Physical low-end Android performance/thermal/memory/audio soak remains unverified.
-- **#110 — PARTIAL / PRODUCTION SECURITY HOLD.** PR #187's independent server-managed provider spend ceiling and PR #189's shared Upstash Redis quota implementation are merged. Still unverified: production server-only Redis secret injection; live two-instance atomicity, exhaustion/expiry/429 and fail-closed outage tests; browser identity/session/JWT, CSRF/rotation/revocation; tenant/project ownership; provider billing caps; final deployment topology and authenticated production smoke.
-- **#113 — PARTIAL.** Adaptive/GameSpec/request/production graph alignment is merged. Full versioned cross-domain schemas, shared TS/Kotlin/C99/WASM golden fixtures, deterministic fixed-step event phase parity and save/load/rollback conformance remain.
-- **#114 — PARTIAL.** Typed .mg frontend/IR/optimizer/assembler/MBIN2/WAT foundations, verifier hardening, control-flow definite assignment and property/conformance tests are merged. Module/import resolution, structs/enums/vectors, expanded semantic rules, cross-target host capability integration, full WASM host ABI and native sanitizer/fuzzer evidence remain.
-- **#121 — PARTIAL.** Stateless discovery/tools/resources/prompts methods are merged. MRTR/input_required retries, task lifecycle/cancellation, GET/SSE framing/resumability/Last-Event-ID, client-disconnect cancellation and official full Streamable HTTP interoperability tests remain.
-- **#183 — SECURITY BLOCKER.** Current manifest uses `@lmstudio/sdk@^2.1.0`; the lock still resolves affected Zod 3.25.76. A forced Zod 4 override previously broke SDK runtime compatibility. Do not suppress the advisory or force an incompatible major override; resolve through a patched compatible SDK or a separately tested adapter migration.
-- **#134 — CLOSED / COMPLETED.** Import adapters and explicit conversion-fidelity/loss reports merged. The report explicitly disclaims round-trip preservation and execution of source scripts/shaders/plugins.
-- **#164 — BLOCKED** remains associated with the draft PR above until deployment-owner-provided authentication and authorization evidence exists.
-
-### Exact-head validation and deployment boundary
-
-- PR #216 and PR #218 passed Node 22/24/26, TypeScript/build/security, Android JVM/APK/GLES3, applicable CodeQL, Dependency Review and Cloud Run container smoke before merge.
-- PR #220 passed the applicable web, Android, static/security and dependency checks before merge; its post-merge dependency-submission context was separately retried.
-- PR #222 passed Node 22/24/26 tests, type-check/build/security, Android JVM/APK/GLES3, CodeQL, Dependency Review, Gradle dependency submission and Cloud Run container smoke before merge.
-- Container smoke/build is not a production deployment. No claim of current production rollout, live provider credentials, multi-instance Redis behavior or physical-device performance is made here.
-- Release disposition remains **HOLD** until branch governance, production identity/tenant authorization, production quota/secret verification, dependency advisory remediation, and hardware/deployment smoke evidence are complete.
-
-### Continuation pass — Tier-0 lazy-loading, texture pooling & readiness reconciliation (8 December 2026)
-
-- **DONE — `assetManager` (`src/engine/assetManager.ts`)**: Replaced eager upfront `prePoolCoreEngineAssets` allocation with `MungilAssetManager` lazy descriptor registration (`0` binary bytes allocated at startup, materialized transparently via `getBinaryAsset()` / deduplicated concurrency-bounded `loadAsset()`), ref-counted `retainAsset()`/`releaseAsset()`, `unloadUnused()` trimming, and explicit `ASSET_TIER_POLICIES` (`T0 = 48 MiB` binary budget, `8 MiB` texture pool, `256px` max texture edge, `1x` anisotropy cap).
-- **DONE — `TexturePool` & 3D PBR wiring (`src/engine/proceduralPbrTextures.ts`, `Bowo3DViewport.tsx`, `SandboxViewport.tsx`, `App.tsx`, `InspectorSavePanel.tsx`)**: Pooled reusable `THREE.DataTexture` + RGBA `Uint8Array` pixel buffers keyed by `(width, height, colorSpace, kind)` with zero-allocation in-place pixel filling across scene dispose/remount, automatic idle trim on `visibilitychange` backgrounding, and `Trim` controls in Inspector.
-- **DONE — Server readiness reconciliation (`server.ts`)**: Restored Cloud Run `K_SERVICE` edge proxy hop detection, `APP_URL` allow-listing, `GET /api/health` / `GET /api/health/ready` (`RuntimeHealthContract`, `no-store`, `503` while draining), and `SIGTERM`/`SIGINT` graceful shutdown draining.
-- **NEEDS VERIFICATION**: Physical Tier-0 Android (e.g., Itel A70) thermal/memory soak profiling, Android Gradle/GLES3 CI execution outside this Web Node container, live Upstash Redis two-instance quota verification, and resolution of #183 / #110 / #113 / #114 / #121 / #164.
-
-### Continuation pass — Unified Minimal Studio, Media Pipeline & Video Studio (8 December 2026)
-
-- **DONE — PNG/WebP/SVG Browser Decoding, BG Removal, Segmentation & Auto-Animation (`src/engine/browserMediaDecoder.ts`, `src/game/mediaStudioAndSegmentation.test.ts`)**: Added `decodeImageBytesToRgba` (native PNG + WebCodecs `ImageDecoder` + `createImageBitmap`/Canvas2D + SVG rasterizer), pure-TS lossless RGBA `encodeRgbaToPngBytes`, perimeter flood-fill & feather `removeImageBackgroundRgba`, 8-connected foreground `segmentImageObjects`, and multi-state `generateAutoCharacterSpriteSheet` compiling PNG sprite sheets directly into `compileImageToMungilAsset` (`idle`, `walk`, `run`, `jump_start`, `dodge_roll`, `attack_light_1`, `stagger_hit`, `death`).
-- **DONE — Full `AssetRegistry` Integration (`src/engine/runtime/assetRegistry.ts`, `src/engine/liveAssetBridge.ts`, `src/engine/unifiedAssetPipeline.ts`, `src/components/AssetWorkshopPanel.tsx`)**: Added `Video` asset classification, IndexedDB mirroring on `importBytesAndBind`, `persistCompiledBundleToAssetRegistry`, and inline `<video>` preview in Assets.
-- **DONE — Fast Image Create/Edit & Text-to-Video Backend (`server.ts`, `src/engine/serverHttp.integration.test.ts`)**: Added bounded, rate-limited `POST /api/images/gemini` (`gemini-3.1-flash-lite-image` / `gemini-nano-banana-2.1` create/edit/remove_bg) and `POST /api/ai/video` (`gemini-omni-1.2-flash` for prompts, blog posts, scripts, product descriptions, and trailers), preserving fail-closed `503 GEMINI_API_KEY_NOT_CONFIGURED` when server key is unset.
-- **DONE — Unified Minimal Workspace & Cache Fix (`src/App.tsx`, `src/components/UnifiedMediaStudio.tsx`, `public/sw.js`, `src/main.tsx`)**: Consolidated the fragmented 6-tab shell into 3 clear workspaces (`Play`, `Studio`, `Vault`) backed by single canonical state, and switched `sw.js` (`v8`) to network-first caching with dev SW cleanup so frontend updates appear immediately.
-- **NEEDS VERIFICATION**: Live paid Gemini API calls (`GEMINI_API_KEY`) for `/api/images/gemini` and `/api/ai/video` require valid billing/server credentials; route validation and fail-closed HTTP gates are tested offline.
-
-### Continuation pass — Canonical Contracts (#113), Mungil Language (#114) & MCP Protocol (#121 / #123) (8 December 2026)
-
-- **PARTIAL (Advanced) — Unified Canonical Cross-Domain Contracts (`#113`, `src/engine/canonicalContracts.ts`)**: Added versioned validators for simulation step phases (`CANONICAL_SIMULATION_PHASES`), audio bus sample-rate/voice/buffer limits, scene graph structural/acyclic/draw-call/triangle caps, and Mungil VM budgets (`verifyCrossSubsystemConformance`), plus eliminated top-level circular TDZ access on `MCP_TOOL_CATALOG` while keeping runtime parity (`mcpToolCount === MCP_TOOL_CATALOG.length === 10`). Shared C99/Kotlin/WASM save/rollback golden fixtures remain `PARTIAL`.
-- **PARTIAL (Advanced) — Mungil Language, Lowering & WAT Differential Suite (`#114`, `src/engine/mungilLang.ts`, `src/engine/mungilWatBackend.ts`)**: Added `enum` declarations + `Enum.Member` qualification (`MGL019`/`MGL020`/`MGL030`), counted `for ..` / `..=` loops (with `stepLabel` `continue` and constant-bound MBIN2 countdown parity + dynamic Typed IR/WAT execution), pure `sign()` intrinsic lowered identically across Typed IR, WAT/WASM, and 32-bit MBIN2 (`MULQ` arithmetic right-shifts), `MGLW002` unused non-`_` local warnings, 4th preset `enum_for_patrol`, Node 22 strip-types static compatibility, and 64-sample seeded unoptimized-IR / optimized-IR / MBIN2-VM / WASM differential fuzz tests (`src/game/mungilBytecodeProperty.test.ts`). Module imports, structs, vector types, native LLVM codegen, and JIT remain open.
-- **PARTIAL (Advanced) — MCP Router & Stateless 2026-07-28 Protocol (`#121` / `#123`, `src/engine/mcpRouter.ts`, `src/engine/mcpModernProtocol.ts`, `server.ts`)**: Expanded `MCP_TOOL_CATALOG` to 10 bounded tools (adding `mungil.verify_canonical_contract` and `mungil.compile_and_run_mungil` with normalized `EMIT` log parity), expanded `resources/list`+`read` to 3 read-only JSON resources and `prompts/list`+`get` to 2 prompts (`game_concept_to_blueprint`, `mungil_script_authoring`), unified shared `isPlainRecord`/`hasOnlyDataProperties`/`isBoundedJsonData` depth checks, stamped `MCP-Protocol-Version: 2026-07-28` on HTTP `200`/`202` replies, and added fail-closed `503`/`401`/`200`/`400`/`DELETE` `/api/mcp` integration tests (`src/engine/serverHttp.integration.test.ts`). Streamable HTTP `GET`/SSE streams, `Last-Event-ID` resumability, MRTR/`input_required`, and task cancellation remain unimplemented.
-- **Verified in Web Node container**: `npm run lint` (0 errors), `npm test` (458 total: 457 passed, 0 failed, 1 skipped optional live `LM_STUDIO` check), `npm run build` (`vite build` 1770 modules), and `npm run validate:cloudrun` (`LOCAL_CLOUD_RUN_PRODUCTION_RUNTIME` readiness, security, 45/45 load, `mungilImagePipeline`, and `configRegression` passed).
-- **NEEDS VERIFICATION / BLOCKED**: Android Gradle/GLES3 JVM & APK suites, native C99 sanitizers, live Upstash Redis two-instance atomic quota verification, live Gemini/LM Studio endpoints, physical Itel A70 benchmarks, `#106` branch protection, `#110` hosted user/session auth, `#164` Base44 authorization, and `#183` upstream Zod advisory remediation remain open. Release disposition remains **HOLD**.
-
-
-
-### Continuation pass — security gateway and release verification (10 December 2026)
-
-- **DONE — Base44 gateway request parsing fix (PR #277, branch `feat/mungil-api-token-generator`)**: Mounted a route-local `express.json({ limit: '128kb', inflate: false })` and the existing JSON sanitizer after `requireApiToken` and before `handleBase44Gateway`. This corrects middleware ordering so authenticated POST/PUT requests have a parsed body without parsing unauthenticated traffic first.
-- **DONE — HTTP regression coverage**: Added a real HTTP integration test that sends authenticated POST and PUT requests through the Express app, stubs only the fixed upstream host, and asserts the exact JSON payloads forwarded to Qolbu Core.
-- **DONE — Vercel configuration write requests**: Updated the existing Sensitive `BASE44_API_BASE_URL` and `BASE44_APP_ID` entries for Production, Preview and Development on the canonical `mungil-engine` project. Vercel redacts these values on readback, so their stored contents still require independent verification. The `BASE44_PERSONAL_ACCESS_TOKEN` entries exist but their secret values and validity cannot be verified through the redacted response.
-- **PARTIAL — API token generator and Base44 gateway (PR #277)**: The local 384-bit generator and server-only GameProject gateway are implemented with focused tests. At this earlier snapshot, `MUNGIL_API_TOKEN` was not listed in the Vercel project; the later 10 December environment inventory now shows its key name in Production/Preview/Development, but the secret value and validity remain redacted and unverified. No production gateway authentication or live Base44 CRUD is claimed. The upstream route/auth contract must be confirmed against the current Base44 Apps API before production enablement.
-- **NEEDS VERIFICATION — exact-head CI**: On source head `640549418a8af5dc1c4bafb0f35906acd6a4d9b6`, token generator tests, Web Node 22/24/26, Cloud Run container build/smoke, Dependency Review and CodeQL Actions/C++ had succeeded at the latest inspection. Android JVM/instrumentation, Java/Kotlin CodeQL and JavaScript/TypeScript CodeQL were still running. The exact-head aggregate is not yet green.
-- **BLOCKED — canonical Vercel production**: Latest PR deployment rejection reported `api-deployments-free-per-day` and a 24-hour wait. Production remains on the previous `main` commit; no new production smoke test is possible until the quota window permits a deployment. Do not create a duplicate Vercel project to bypass the limit.
-- **NEEDS VERIFICATION — language/platform roadmap**: Preserve the existing compiler, immutable AST, Typed IR, MBIN2 v2, WAT/WASM and scalar C99 boundaries. Continue #113/#114/#265 by shared canonical fixtures and differential tests; API 21 remains a product target, not a verified minSdk change. MGC1 remains opt-in and must not replace existing bytecode formats.
-- **Release disposition: HOLD** until exact-head CI is green, Base44 credentials and endpoint are validated, MUNGIL_API_TOKEN is provisioned securely, and canonical Vercel production smoke tests pass. Main branch protection was not changed.
-
-
-### Audit lanjutan — 10 Desember 2026 (verifikasi repository, Vercel, dan dependency)
-
-**Baseline yang diverifikasi**
-- Repository canonical: `bowoheru37-crypto/MungilEngine`; branch `main`; commit `e8b24c5290c0b74f2fb7f20bba0ac8565c12a470`.
-- Vercel project canonical `mungil-engine`; deployment Production `dpl_CQuGSSJipx5HEpu8K5PRrDwxukt6` berstatus `READY`, branch `main`, dan menunjuk commit baseline yang sama.
-- GitHub Actions push untuk commit baseline: Web & TypeScript CI, Android CI, dan Cloud Run Backup Deployment semuanya berstatus `completed/success`.
-- Main branch protection tidak diubah.
-
-**DONE — bukti pengujian sandbox Node 24.23.0**
-- `npm install --prefer-offline --no-package-lock --no-audit --no-fund`: berhasil.
-- Setelah `bun install --frozen-lockfile --ignore-scripts`, `npm test`: 569 tes; 568 lulus, 0 gagal, 1 dilewati (opsional/live integration). Pengujian awal setelah npm install juga lulus 565/569 dengan 4 skip; run setelah lockfile Bun dipasang menjadi hasil verifikasi akhir.
-- `npm run lint`: berhasil (`tsc --noEmit`).
-- `npm run build`: berhasil; 1.868 modul ditransformasi. Peringatan chunk JavaScript >500 KB serta eksternalisasi modul `process` dari LM Studio SDK dan `fs` dari WABT tetap perlu ditangani.
-- `bash scripts/run-security-scan.sh`: 0 error, 0 warning.
-- `bash scripts/run-static-analysis.sh`: 0 error, 0 warning.
-- `bun install --frozen-lockfile --ignore-scripts`: berhasil; lockfile Bun konsisten terhadap manifest pada baseline ini.
-- `npm run assets:optimize`: 55 paket MPAK7 terverifikasi; 57 file dipindai; 24.169.664 byte sumber menjadi 2.761.214 byte teroptimasi (reduksi footprint 88,6%).
-- Portable C99: CMake build dengan AddressSanitizer + UndefinedBehaviorSanitizer dan `ctest` berhasil (1/1).
-- MCP stateless discovery lokal: HTTP 200, `MCP-Protocol-Version: 2026-07-28`, kapabilitas tools/resources/prompts terdeteksi.
-- Local readiness endpoint merespons 200 dan memverifikasi canonical contracts serta compiler. Lingkungan sandbox tidak memiliki secret produksi sehingga menunjukkan storage `process-local`, API token tidak dikonfigurasi, dan hanya provider lokal tersedia.
-
-**PARTIAL**
-- Backend hardening sudah memiliki body/concurrency/timeout/rate bounds, token verification, dan store Redis. Namun Origin/CORS tetap bukan identitas. Uji produksi lokal terisolasi menunjukkan request tanpa Origin/Bearer ditolak 503 ketika token produksi tidak disetel, sedangkan klien non-browser yang mengirim `Origin: https://mungil-engine.vercel.app` lolos pemeriksaan Origin dan menerima HTTP 200 dari route guide. Ini mengonfirmasi risiko yang sudah dicatat di issue #110; jangan menganggap Origin sebagai autentikasi.
-- Canonical contracts, Typed IR, MBIN2 v2, verifier/VM, WAT/WASM, dan scalar C99 backend sudah ada. Paritas aggregate/vector/matrix, ABI standard library domain, serta conformance TS/C99/Kotlin/WASM masih bertahap (#113, #114, #265).
-- Android API 21 belum menjadi baseline `main`; PR #279 masih harus membuktikan manifest merge, build, dan emulator API 21. Baseline main tetap API 24.
-- Vercel environment inventory memuat 50 nama slot API key untuk seluruh target Production/Preview/Development: `MUNGIL_T2I_01..10_API_KEY`, `MUNGIL_I2V_01..10_API_KEY`, `MUNGIL_T2V_01..10_API_KEY`, `MUNGIL_WEB_01..10_API_KEY`, dan `MUNGIL_APK_01..10_API_KEY`; `MUNGIL_AI_ROTATION_ENABLED` dan `MUNGIL_AI_ROTATION_CATALOG` juga tersedia. Nama variabel ada, tetapi nilai secret/plain env disensor saat readback; karena itu nilai, validitas, primary/fallback ordering, dan aktivasi rotasi belum terbukti.
-
-**IN PROGRESS — rekonsiliasi PR dan urutan dependency**
-- #279 — Android API 21/canonical namespace: 23 commit ahead, 0 behind; perubahan luas di Android UI/namespace dan workflow. Tunggu exact-head Android CI serta API 21 emulator gate.
-- #281 — AI Development Center/free-first routing: 15 commit ahead, 0 behind; menyentuh `server.ts`, `package.json`, `aiProviderRegistry.ts`, `aiPromptRouter.ts`, dan `.env.example`.
-- #282 — free-provider env/SDK setup: 2 commit ahead, 0 behind; berbagi perubahan `.env.example` dengan #283/#284.
-- #283 — free AI provider setup: 2 commit ahead, 0 behind; `.env.example` juga tumpang tindih dengan #282/#284.
-- #284 — task-specific provider pools: 2 commit ahead, 0 behind; `.env.example` tumpang tindih dengan #282/#283. Konsolidasikan template/env documentation, jangan merge tiga cabang secara buta.
-- #285 — Brave Search adapter: 14 commit ahead, 0 behind; menyentuh file registry/router/server yang juga diubah #281.
-- #286 — historical technology adoption roadmap: 2 commit ahead, 0 behind; dokumentasi-only dan relatif independen, tetap wajib exact-head CI.
-- #287 — Brave + Pollinations adapters: 31 commit ahead, 0 behind; compare terhadap #285 menunjukkan #287 dibangun di atas #285 (17 commit tambahan, 0 behind) dan membawa ulang file-file Brave yang sama. Urutan aman: validasi/merge #285 terlebih dahulu, lalu rebase/reconcile #287 agar perubahan Brave tidak digandakan. #281 dan #285 harus digabung secara berurutan dengan penyelesaian konflik pada registry/router/server. PR #279 dan #287 juga sama-sama mengubah `app/src/main/java/com/example/ui/screens/MultimediaAiGeneratorPanel.kt`; setelah namespace Android #279 digabung, rebase #287 dan pastikan perubahan UI tidak mengembalikan package lama.
-- Status exact-head CI untuk kedelapan PR belum dapat dibuktikan dari snapshot audit ini; jangan merge hanya berdasarkan CI historis atau deskripsi PR. Delapan PR tersebut adalah inventaris sebelum audit; PR #288 (dokumen audit ini) adalah PR kesembilan dan tetap open sampai exact-head checks selesai.
-
-**BLOCKED**
-- Dependency audit independen: `bun audit` menemukan 7 advisory (2 High, 4 Moderate, 1 Low); `npm audit` pada dependency tree npm menemukan 6 (2 High, 4 Moderate). Temuan utama adalah `@lmstudio/sdk@2.1.0 → zod@3.25.76` (GHSA-mrhx-c7xc-m3w5; fixed upstream mulai Zod 4.6.6) serta `vite-plugin-pwa → workbox-build → glob/minimatch`. Jangan memaksa override Zod 4 atau major downgrade SDK/PWA tanpa migrasi API dan tes kompatibilitas (#183).
-- Production HTTP smoke: custom domain `https://mungil-engine.vercel.app` mengembalikan HTTP 429 HTML dengan header `x-vercel-mitigated: challenge` (edge Bot Protection challenge), sedangkan URL deployment langsung dan branch URL mengembalikan HTTP 302 ke Vercel SSO. Ini membuktikan respons dibatasi oleh lapisan edge/deployment protection, bukan bukti kegagalan aplikasi; production health/API tetap NEEDS VERIFICATION sampai diuji melalui sesi browser yang diizinkan.
-- Android Gradle/APK lokal tidak dapat dijalankan di sandbox ini karena JDK/Gradle tidak tersedia. Android CI pada baseline main sukses; pengujian fisik perangkat rendah tetap belum ada.
-- Secret Vercel (termasuk MUNGIL_API_TOKEN, MUNGIL_REDIS_REST_URL/TOKEN, OAuth dan provider keys) tidak dibaca/dekripsi. Nilai, validitas, Redis atomicity multi-instance, tenant ACL, dan provider billing/spend cap belum diverifikasi.
-
-**NEEDS VERIFICATION**
-- Authenticated browser identity/session, CSRF, user/tenant/project ownership, revocation, dan distributed quota pada deployment produksi (#110).
-- Remediasi dependency yang kompatibel serta audit ulang lockfile npm/Bun (#183).
-- Exact-head CI, diff/review threads, dan acceptance untuk seluruh PR #279 dan #281–#287.
-- Production smoke melalui jalur browser yang diizinkan, MCP, health/readiness, provider fail-closed, dan Redis fail-closed.
-- Differential compiler/VM/backend fixtures, standard-library ABI, vector/matrix lowering, API 21 physical/emulator compatibility, serta performance/thermal/memory/audio soak.
-- Renderer/browser chunk splitting dan ukuran bundle, serta batas memory/audio/asset streaming pada perangkat kelas rendah.
-
-**Disposition: RELEASE HOLD.** Bukti CI dan deployment READY tidak menghapus blocker autentikasi, dependency, edge smoke, secret validation, Android API 21, dan profiling perangkat fisik. Branch protection `main` tetap tidak disentuh.
-
-
-## Current execution snapshot — 10 December 2026
-
-This is the newest live snapshot and supersedes the 8 December inventory above. Detailed Vercel testing procedure, environment blockers, canonical ownership, official references and acceptance matrix are in [Vercel Testing and Release Gates](VERCEL_TESTING_AND_RELEASE_GATES.md).
-
-### Repository and Vercel state
-
-- `main` HEAD: `d7c7e452fad5588531ff975c8ca0c04409eac91e`.
-- Vercel `mungil-engine`: Node.js 24.x; latest production deployment state `READY`.
-- 97 environment-variable entries inspected without decrypting secrets. Critical `MUNGIL_API_TOKEN`, Upstash Redis, Base44, OAuth and provider credentials are empty.
-- SSO protection is enabled for protected deployment URLs. Do not weaken it for automation; use an approved protected-access method.
-
-### Open PRs (live inventory at audit time)
-
-| PR | Scope | Dependency / disposition |
-|---:|---|---|
-| #307 | Android API 21 emulator smoke | Merged as `d7c7e45`; API 21 debug/release smoke passed. Physical device profiling remains under #265. |
-| #285 | Brave Search adapter | Canonical web-search adapter foundation. |
-| #287 | Brave + Pollinations adapters | Reconcile Brave overlap with #285 before merge; Pollinations should be additive. |
-| #284 | Task-specific AI provider pools | Depends on reviewed adapters, genuine credentials, shared quotas and health gates. |
-| #283 | Provider setup and Vercel docs | Must describe only actual merged/tested provider behavior. |
-
-### Branch-drift and overlap findings
-
-- Compared against main SHA `d7c7e45`: PR #314 is mergeable and one commit behind current main; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #307 is merged.
-- PR #287 includes PR #285's full changed-file set and is a superset; avoid duplicate merge.
-- PR #283, #284 and #287 all edit `.env.example`; consolidate entries once and validate names/targets before merge.
+| PR | Scope | Current disposition |
+|---|---|---|
+| #314 | Production readiness requires strong server token and shared Upstash quota store | Merged to main as `53337b5`. Exact head `0c2e474` passed all 18 GitHub checks; Vercel preview READY; isolated sandbox passed 584/588 tests (0 fail, 4 skip), lint/build/Cloud Run validator and focused HTTP 28/28. Live Vercel/Redis readiness remains BLOCKED by empty credentials and Security Checkpoint 429. |
+| #315 | Bounded overflow-safe i32 modular arithmetic in the Mungil number-theory module | Merged to main as `dfc5ca8`. Exact head passed all 18 GitHub checks; Vercel preview READY; sandbox full suite 583/587 (0 fail, 4 skip), lint/build pass. C99/WAT code generation is covered; native C99 execution and property/fuzz coverage remain. |
+| #319 | Cloud Run runtime parity with the declared Node 24 engine | Merged to main as `2eea949`. Exact-head GitHub CI passed all 18 checks, including Cloud Run image build/smoke; isolated Node 24.23.0 production-dependency validation passed with `tsx` removed and the Cloud Run validator passed 45/45 requests. Actual backup deployment remains unconfigured. |
+| #307 | Android API 21 emulator smoke and R8 compatibility | Merged to main as `d7c7e45`; API 21 debug/minified-release emulator job and PR checks passed. Physical low-end device profiling remains. |
+| #287 | Brave Search and Pollinations adapters | Superset candidate for #285. Reconcile latest main and re-run exact-head CI before merge. |
+| #285 | Brave Search adapter | Do not merge separately while #287 retains its complete implementation. Close as superseded only after #287 is accepted or its work is otherwise preserved. |
+| #284 | Task-specific provider pool catalog | Reconcile `.env.example` once; reserved blank keys do not mean providers are implemented or active. |
+| #283 | Provider setup and Vercel documentation | Merge useful documentation into the canonical provider guide; avoid duplicate environment entries and setup docs. |
 
 ### Active issues
 
-- #110 backend identity, tenant authorization, distributed quotas and spend protection.
-- #183 LM Studio SDK/Zod dependency security remediation.
-- #113 canonical contracts and deterministic subsystem integration.
-- #114 typed Mungil language, AST, semantic analysis, Typed IR and backends.
-- #121 MCP modern/legacy protocol and transport conformance.
-- #134 safe project/asset/import interchange.
-- #265 domain standard library and Android API 21 platform target.
-- #106 quality governance and maturity evidence.
+- **#110 — backend identity, tenant authorization, shared quotas and production abuse controls:** PARTIAL/BLOCKED. PR #314 fail-closed readiness hardening is merged; identity, per-user/tenant/project authorization, real multi-instance Redis tests, edge controls and production smoke remain open.
+- **#183 — LM Studio SDK/Zod advisory:** BLOCKED. The dependency path resolves Zod 3.25.76; a forced Zod 4 override broke SDK runtime compatibility. Do not suppress the advisory or force an incompatible override. Adopt a vendor-compatible patched SDK or replace the SDK only after preserving and testing its full capability matrix.
+- **#113 — canonical subsystem contracts:** PARTIAL. Continue executable schemas, event ownership and cross-target fixtures.
+- **#114 — typed language/compiler/IR:** PARTIAL. Preserve legacy formats; expand types and backends only with differential tests.
+- **#121 — MCP protocol compatibility:** PARTIAL. Full Streamable HTTP GET/SSE, resumability, task cancellation and related protocol behavior remain separate acceptance work.
+- **#134 — safe project/asset import:** OPEN. Preserve read-only analysis, bounded archive parsing and explicit import mapping.
+- **#265 — MungilLang domain standard library and API 21 target:** OPEN. Expand math/geometry/domain APIs through versioned ABI and target conformance, not duplicate host-only APIs.
 
-### DONE
+## 5. DONE / PARTIAL / IN PROGRESS / BLOCKED / NEEDS VERIFICATION
 
-- Vercel Sandbox clone of exact main SHA with clean initial worktree.
-- Main baseline: 586 tests passed, 0 failed, 1 skipped; TypeScript check and production build passed.
-- Production readiness predicate now includes API bearer configuration and shared quota availability. Production without either reports 503 from `/api/health/ready`; liveness remains separate.
-- Regression coverage for fail-closed readiness and draining.
-- Follow-up sandbox suite: 586 passed, 0 failed, 1 skipped; lint/type-check passed; build passed.
-- Roadmap/runbook created; branch protection untouched.
+### DONE — verified at the recorded baseline
+
+- PR #314 security readiness hardening merged to main as `53337b5`; exact-head GitHub CI passed all 18 checks, sandbox full suite/lint/build/Cloud Run validation passed, and hosted-runtime `NODE_ENV`-unset regression passed.
+- PR #315 bounded overflow-safe i32 modular arithmetic merged to main as `dfc5ca8`; exact-head GitHub CI passed all 18 checks, sandbox full suite/lint/build passed, and Vercel preview reached READY.
+
+- Canonical GitHub source and main branch identified.
+- Mainline Web/TypeScript, Android and Cloud Run container CI observed successful on the recorded SHA.
+- Existing bounded lexer/parser, scalar Typed IR, verifier/optimizer/evaluator, MBIN2 v2 VM and WAT/WASM foundations are documented in the technical contracts.
+- Existing safe archive, asset registry/workshop, bounded runtime and AI provider foundations remain the implementation baseline.
+- Branch-pruning workflow and dry-run helper exist; no branch was deleted during this audit.
 
 ### PARTIAL
 
-- Source-level rate limiting, bounded concurrency, exact-origin policy, Bearer middleware and Upstash atomic store exist.
-- End-user identity and tenant ownership are not proven by Origin/CORS or the gateway token.
-- MCP modern stateless JSON path exists, but complete Streamable HTTP behavior is not accepted.
-- Compiler, IR, MBIN2, VM, WASM and C99 support remain a per-target conformance matrix, not universal parity.
+- Backend request bounds, trusted-proxy handling, rate limits and fail-closed hosted readiness are on main; real production identity, tenant authorization, non-empty shared quota credentials and multi-instance verification do not.
+- Canonical contracts and compiler/runtime support exist for tested subsets; complete cross-target semantic parity and vector/matrix/domain coverage remain incomplete.
+- Renderer, physics, audio, asset streaming and gameplay systems exist in bounded slices; full quality tiers and device evidence are incomplete.
+- Android API 21 emulator acceptance is complete; physical low-end device profiling, ARMv7/ARM64 coverage and thermal/battery/soak acceptance remain incomplete.
 
 ### IN PROGRESS
 
-- Branch `hardening/production-readiness-gates-20261210`: production readiness correction and roadmap/runbook updates awaiting exact-head CI/review.
-- Dependency-aware PR reconciliation and issue execution.
+
+- Provider adapter reconciliation in PR #287 and documentation/configuration overlap in #283/#284.
+- Compiler, math ABI, geometry and canonical-contract fixture expansion.
+- PR #319 Cloud Run Node 24 runtime parity merged; exact-head container build/smoke passed and the production runtime entrypoint was validated without `tsx`.
 
 ### BLOCKED
 
-- Production token and Upstash credentials are absent from Vercel environments.
-- Live provider verification is blocked by absent provider credentials.
-- Preview runtime smoke requires authorized access to SSO-protected deployment URLs.
-- Bun 1.4.4 `bun install --frozen-lockfile` passes. Bun 1.3.5 is older than the repository's lockfile generator.
-- Vercel build event still reports TS2688 for `node` types although sandbox Bun 1.4.4 lint passes; Moving `@types/node` to production dependencies did not fix the Vercel diagnostic and was reverted; keep it development-only while the function type-resolution issue remains open.
+- Production readiness until valid `MUNGIL_API_TOKEN` and shared Upstash credentials are configured on the canonical deployment and verified across instances.
+- Complete user identity, tenant/project authorization and CSRF/session contract; fail-closed readiness is not a substitute for request authorization.
+- User identity and tenant/project ownership until an issuer/audience/session/CSRF contract and cross-tenant tests exist.
+- Zod advisory #183 until the actual affected runtime dependency is removed with compatibility evidence.
+- Physical low-end Android device acceptance, thermal/battery soak and representative ARMv7/ARM64 runtime profiling.
+- Cloud Run production failover until project, secrets, IAM/WIF and deployment configuration are supplied and tested.
 
 ### NEEDS VERIFICATION
 
-- GitHub CI on exact patch head; preview deployment and authenticated HTTP smoke.
-- Shared Redis ping and multi-instance quota tests after secrets are configured.
-- User/tenant auth, cross-tenant denial and provider spend limits.
-- Android API 21 emulator install/launch for debug and minified release APKs passes on main after PR #307. Physical low-end hardware, ARMv7/ARM64, thermal, battery and long-run performance still need device evidence.
-- Bundle-size regression: current main JS entry approximately 1,159.39 kB raw / 345.89 kB gzip; warning remains.
+- Post-merge main checks for `2eea949` and its production deployment were still running at the last poll.
+- Production deployment is READY for `53337b5`; the `dfc5ca8` deployment had not yet been rechecked, and the latest `2eea949` production deployment and main checks were still running at the last poll. `/api/health` and `/api/health/ready` requests on the previous deployment are blocked by the Vercel Security Checkpoint 429. Re-run application-level smoke after credentials are populated and the WAF path is accessible.
 
-**Release status: HOLD.** No PR merge or production-readiness claim until required secrets, runtime checks and security acceptance are proven.
+- Authenticated production smoke through the canonical Vercel project; production and preview health fetches return Security Checkpoint 429 before reaching the app. Vercel token/Redis values are empty. Sandbox/local tests do not replace live production verification.
+- Real Upstash atomicity, expiry, outage behavior and multi-instance limits.
+- Provider calls using owner-supplied credentials; blank environment slots are not integrations.
+- Physical low-end Android performance: cold/warm start, frame pacing, PSS/heap, CPU, thermal, battery, storage, audio and long-session soak; emulator acceptance does not replace this evidence.
+- Renderer parity and performance on representative GLES3/WebGL2 hardware.
+- Complete compiler/evaluator/MBIN2/WASM/C99/Kotlin differential fixtures.
+
+## 6. Repository and branch hygiene
+
+The observed branch inventory contains **307 refs** across four pages. The repository already has `.github/workflows/prune-merged-branches.yml` and `scripts/prune-merged-branches.sh`. The workflow is dry-run by default and can delete only branches proven merged by ancestry or exact merged-PR head, while protecting open PR head/base refs. Backup refs are excluded unless explicitly selected.
+
+Do not delete branches based on age, naming, similarity or a stale inventory. Re-fetch main, all branch heads and open PR references immediately before deletion. The connected GitHub actions available during this audit expose no remote ref-delete or workflow-dispatch operation; therefore branch deletion was not executed here. Run the existing workflow manually after reviewing its dry-run candidate list. Do not change main branch protection.
+
+Documentation is consolidated by category:
+- This file: product direction, dependency order, live status and acceptance.
+- `ARCHITECTURE.md`: subsystem ownership and platform boundaries.
+- `ENGINE_TECHNICAL_CONTRACTS.md`: language, binary formats, VM, math, renderer and runtime contracts.
+- `FEATURES_AND_ASSETS.md`: game creation, AI, gameplay, animation and asset pipeline.
+- `DEVELOPMENT_AND_QUALITY.md`: build, CI, security, tests and performance methodology.
+- `RESEARCH_AND_PROVENANCE.md`: external references and engineering decisions.
+- `REPOSITORY_MAINTENANCE.md`: safe cleanup policy and branch retirement procedure.
+
+## 7. Acceptance and reporting rules
+
+A work item is DONE only when the implementation exists on the relevant canonical branch, tests cover valid/boundary/malformed/cancellation/lifecycle cases, exact-head CI passes, and any deployment/device claim has direct evidence. A merged PR is not proof of production activation. A deployment marked READY is not proof of authenticated runtime health. A roadmap target is not an implemented feature.
+
+For every continuation, report:
+1. Exact main SHA and changed files.
+2. PR/issue state and dependency disposition.
+3. DONE, PARTIAL, IN PROGRESS, BLOCKED and NEEDS VERIFICATION.
+4. Exact test commands/results and workflow URLs.
+5. Deployment/device evidence separately from source CI.
+6. Residual risks and next dependency-ordered tasks.
+
+No absolute zero-defect, zero-crash, zero-OOM, zero-desync or universal 60 FPS claim is permitted without bounded, reproducible evidence.

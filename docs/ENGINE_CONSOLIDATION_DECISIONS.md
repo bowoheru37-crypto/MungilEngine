@@ -1,11 +1,11 @@
-# Engine Consolidation Audit and Integration Plan
+# Engine consolidation decisions and integration boundaries
 
-**Audit date:** 9 December 2026 (Asia/Jakarta)  
-**Baseline:** `main` at `4c088df067d8c04825c91ef9bfc340861f1dfe29`  
+**Decision record:** 9 December 2026; refreshed 10 December 2026 (Asia/Jakarta)  
+**Baseline:** `main` at `2eea949b55f16b85df0638d71267792f0ba7941c`  
 **Scope:** `MungilEngine`, `Mungil-Engine-v`, and `Mungil-engine-prompt-`  
-**Status:** source inventory and architecture decision, refreshed against main after PR #259; no runtime implementation is changed by this document.
+**Status:** durable architecture and repository-ownership decisions; live execution status is maintained in `ROADMAP_AND_STATUS.md`.
 
-**Recent mainline checkpoints:** PR #259 merged at `04c959e30667e39d68211d3feee2ca08216c32dd`, correcting legacy MCP `initialize` version counter-offers while keeping stateless `2026-07-28` separate. PR #260 merged at `4c088df067d8c04825c91ef9bfc340861f1dfe29`, pinning Vercel runtime compatibility to Node 24.x; deployment of that exact SHA remains pending the canonical project's daily quota. This does not complete full Streamable HTTP transport conformance.
+**Recent mainline checkpoints:** PR #259 merged at `04c959e30667e39d68211d3feee2ca08216c32dd`, correcting legacy MCP `initialize` version counter-offers while keeping stateless `2026-07-28` separate. PR #260 merged at `4c088df067d8c04825c91ef9bfc340861f1dfe29`, pinning Vercel runtime compatibility to Node 24.x. PR #307 later established Android API 21; PR #314 added hosted fail-closed readiness; PR #315 added bounded i32 modular arithmetic. Both #314 and #315 are now merged. This does not complete full Streamable HTTP transport conformance.
 
 ## 1. Executive decision
 
@@ -87,74 +87,11 @@ Do not collapse binary formats based on similar purpose:
 
 All changes to units, coordinate handedness, integer width, enum meaning, fixed-point scaling, checksum/authenticity semantics or required fields must have a versioned migration and golden fixtures. CRC is corruption detection, not authenticity.
 
-## 6. Recommended staged implementation
+## 6. Roadmap and acceptance ownership
 
-### Stage A — Freeze the inventory and owners
+The dependency-ordered implementation plan, active PRs, blockers and measurable acceptance criteria have one owner: [Roadmap and Status](ROADMAP_AND_STATUS.md). Do not maintain a second prioritized backlog in this decision record. This document defines repository ownership, subsystem boundaries, compatibility rules and the evidence required before importing donor code.
 
-1. Maintain this ownership matrix as code moves.
-2. For every overlapping function, record call sites, state ownership, public API, bounds, tests and compatibility obligations.
-3. Classify each overlap as true duplicate, platform port, façade/re-export, cache versus registry, or orchestration versus implementation.
-4. Do not remove legacy code until usage search and compatibility tests prove it is unused or safely replaceable.
-
-### Stage B — Finish canonical contracts first
-
-1. Complete structural schema and version policy.
-2. Define stable error identifiers and relational invariants independently of platform code.
-3. Add golden valid/invalid fixtures for unknown fields, malformed IDs, duplicate/dangling references, cycles, non-finite values, numeric overflow, capacity and atomic failure.
-4. Add missing issue #113 domains through a reviewed schema evolution plan.
-5. Keep MNG1 v2 and MBIN2 v2 fixtures unchanged.
-
-### Stage C — Achieve target conformance
-
-1. TypeScript must run structural schema validation followed by relational semantic validation.
-2. Kotlin must consume the same valid/invalid fixtures and produce matching acceptance/error identifiers.
-3. C99/WASM should validate their supported projection and explicitly reject or report unsupported authoring-only domains; they must not pretend to own project/provider state.
-4. Compare deterministic fixed-step, transform, collision-query, serialization and command-boundary behavior with seeded differential tests.
-5. Test atomic failure and idempotent cleanup, not only successful parsing.
-
-### Stage D — Consolidate adapters and public façades
-
-1. Route consumers through the canonical domain façade; avoid direct imports from old duplicate implementations.
-2. Keep domain state mutation in one owner. Use commands/events or immutable snapshots across boundaries.
-3. Keep host-specific I/O, graphics, audio, networking and storage inside platform adapters.
-4. Enforce capability negotiation and typed “unsupported” results; never silently emulate missing platform features.
-5. Bound bytes, entity counts, queue depth, concurrency, execution time, memory and cancellation at every untrusted boundary.
-
-### Stage E — Migrate proven donors
-
-For each candidate file from either sibling repository:
-
-1. Compare behavior and data model, not filename.
-2. Check provenance/license and dependency compatibility.
-3. Adapt to canonical input/output types.
-4. Add golden, negative, property/differential and fuzz tests.
-5. Run exact-head CI and platform smoke tests.
-6. Merge only after the candidate demonstrates a measurable capability improvement or reduces duplicated ownership.
-
-### Stage F — Measure before/after and retire duplicates
-
-Benchmark identical scenes and assets across low, mid and high tiers. Capture cold/warm startup, frame-time p50/p95/p99, dropped frames, input latency, CPU/GPU/memory/texture/audio budgets, import/decode time, audio underruns, resource leaks, build size and thermal behavior. Do not convert estimated numbers into measured claims.
-
-Only after measured equivalence and complete caller migration should duplicate modules be deprecated and removed.
-
-## 7. Acceptance gates
-
-A consolidation slice is accepted only when all applicable conditions hold:
-
-- One documented owner per domain and mutable state.
-- No circular imports or duplicate registries, clocks, mixers, VM authorities or save stores.
-- Contract versions, units, bounds, errors and migration policy are explicit.
-- Same valid/invalid fixture outcomes on every target that claims support.
-- Deterministic replay and binary compatibility tests pass.
-- Untrusted imports are bounded, validated before mutation and atomic on failure.
-- Lifecycle, cancellation, cleanup, malformed-input, fuzz and negative tests pass.
-- CI is green on the exact PR head and again after merge.
-- Physical low-end device/browser evidence is attached before performance or production-readiness claims.
-- Unsupported capabilities and residual security risks are published accurately.
-
-The general release/security gates in issues #106, #110 and #183 remain separate from this engine-consolidation workstream. Consolidation must not be presented as resolving authentication, distributed quota, provider-budget or dependency-advisory blockers.
-
-## 8. External technical references
+## 7. External technical references
 
 1. **JSON Schema 2020-12** — normative structural validation and schema dialect: https://json-schema.org/draft/2020-12 and https://json-schema.org/specification
 2. **OWASP Secure by Design** — explicit boundaries, service/data ownership, least privilege, defense in depth, secure defaults, fail-secure behavior, simplicity and observability: https://owasp.github.io/www-project-secure-by-design-framework/
@@ -164,6 +101,3 @@ The general release/security gates in issues #106, #110 and #183 remain separate
 
 These references inform design decisions; they do not replace tests against this repository's actual contracts and implementation.
 
-## 9. Immediate priority
-
-The next engineering unit should complete canonical contract ownership and cross-target fixture conformance on top of the merged PR #254 validator and current schema. PR #259's MCP negotiation correction is complete, but full Streamable HTTP transport conformance remains a separate issue #121 workstream. After cross-target contract fixtures are executable, use the same evidence to reconcile fixed-step/runtime, physics/transform, audio-event and asset-reference boundaries. Avoid broad code moves, new dependencies or sibling-repository merges until those contracts are executable and stable.

@@ -16,7 +16,7 @@ The backup is deployed to its own `run.app` URL. The workflow does not alter Ver
 
 ## What is implemented in this repository
 
-- A production Docker image based on Node.js 24, matching `package.json`'s `engines.node: 24.x` and the canonical Vercel runtime. The container starts the same `node server.ts` entrypoint used by the package `start` script and the Cloud Run validator.
+- A production Docker image based on Node.js 24, matching `package.json`'s `engines.node: 24.x` and the canonical Vercel runtime. It starts the same `node server.ts` entrypoint used by the package `start` script and the Cloud Run validator.
 - A Docker build context that excludes Android/native projects, local credentials and unrelated repository content.
 - A pull-request container build and runtime smoke test for `/api/health` and the SPA shell.
 - A GitHub Actions deployment workflow using Google Workload Identity Federation (no service-account JSON key stored in GitHub).
@@ -26,7 +26,7 @@ The backup is deployed to its own `run.app` URL. The workflow does not alter Ver
 - Post-deployment health and frontend HTTP checks.
 - Exact-origin configuration for the deployed `run.app` hostname.
 
-The deployment job is intentionally skipped until the required Google Cloud GitHub variables and runtime secret exist. A green container smoke test is not a claim that Cloud Run has already been provisioned.
+The deployment job is intentionally skipped until the required Google Cloud GitHub variables and runtime secret exist. PR #319 aligned the Dockerfile with Node 24 and verified the container image build/smoke; actual backup deployment is still not configured. A green container smoke test is not a claim that Cloud Run has already been provisioned.
 
 ## One-time Google Cloud setup
 

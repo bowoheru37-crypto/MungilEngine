@@ -56,4 +56,4 @@ The backend emits C99 source; it does not include or invoke a native C compiler.
 3. Cover boundary arithmetic, negative shifts, division overflow, divide-by-zero, capability denial, malformed IR, maximum fuel and call-depth limits.
 4. Run ASan/UBSan and deterministic fuzzing on generated and externally supplied IR.
 5. Verify byte-for-byte reproducibility for a pinned compiler/backend version.
-6. Benchmark code size, stack use, runtime and memory on Android ARMv7/ARM64 devices at the existing `minSdk 24` baseline.
+6. Benchmark code size, stack use, runtime and memory on Android ARMv7/ARM64 devices at the existing `minSdk 21` baseline.
