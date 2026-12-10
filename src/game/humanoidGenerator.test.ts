@@ -102,6 +102,15 @@ test('realistic humanoids assign deterministic semantic skin, cloth, hair and me
       Array.from((b[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array));
   }
   assert.deepEqual(first.mesh.geometry.groups, replay.mesh.geometry.groups);
+  assert.ok(first.mesh.geometry.groups.length > 0);
+  assert.deepEqual(
+    [...new Set(first.mesh.geometry.groups.map((group) => group.materialIndex))].sort(),
+    [0, 1, 2, 3]
+  );
+  assert.equal(
+    first.mesh.geometry.groups.reduce((total, group) => total + group.count, 0),
+    first.mesh.geometry.index!.count
+  );
   first.dispose(); replay.dispose();
 });
 
