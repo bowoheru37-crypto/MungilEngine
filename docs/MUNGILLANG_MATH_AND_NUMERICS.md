@@ -121,7 +121,7 @@ These sources guide method choice and correctness review; citing a source does n
 **Status:** proposed contract; not an implementation or support claim.
 **Parent:** [Issue #265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265)
 **Related:** [Canonical engine contracts #113](https://github.com/bowoheru37-crypto/MungilEngine/issues/113)
-**Baseline:** `main` at `dfc5ca8781d698c42c3682fbef2ed2e64e5b6728`
+**Baseline:** `main` at `2eea949b55f16b85df0638d71267792f0ba7941c`
 
 This document closes an architecture ambiguity before introducing new numeric types or backend instructions. It deliberately does not change `mungil-semantics-v1`, MBIN2 v2, the WASM Host ABI v1, or the scalar C99 ABI v1.
 
