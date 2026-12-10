@@ -213,6 +213,7 @@ export interface MultiPassPromptResult {
   descriptivePrompt: string;
   variationSalt: number;
   effectiveSeed: number;
+  creativeDirection: CreativeVariationPlan;
 }
 
 /**
@@ -244,6 +245,13 @@ export function constructMultiPassContext(input: {
     basePrompt: cleanPrompt,
     pinStylisticParams: input.pinStylisticParams,
   });
+  const creativeDirection = buildCreativeVariationPlan({
+    prompt: cleanPrompt,
+    seed: input.seed,
+    variationIndex: variationSalt,
+    styleId: input.context?.ArtStyle ? mapArtStyleToEngineId(input.context.ArtStyle) : undefined,
+  });
+  if (!input.context?.ArtStyle) styledContext.ArtStyle = ID_TO_ART_STYLE[creativeDirection.styleId];
 
   const diversification =
     input.diversification ??
@@ -315,7 +323,8 @@ export function constructMultiPassContext(input: {
 export function buildDescriptivePromptFromContext(
   basePrompt: string,
   context: GenerationContext,
-  diversification?: ConceptDiversificationPackage
+  diversification?: ConceptDiversificationPackage,
+  creativeDirection?: CreativeVariationPlan
 ): string {
   const cleanSubject = basePrompt.trim() || 'Bowo Lantern Guardian';
   const perspectiveLabel = PERSPECTIVE_TO_CAMERA_LABEL[context.CameraPerspective] ?? context.CameraPerspective;
@@ -364,7 +373,8 @@ export function buildDescriptivePromptFromContext(
     diversification ? `Silhouette: ${diversification.silhouette.label}` : '',
     diversification ? `Harmony: ${diversification.harmonicTriad.label}` : '',
     diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
-    diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',\n    creativeDirection ? `Creative Art Direction: ${creativeDirection.direction}` : '',
+    diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',
+    creativeDirection ? `Creative Art Direction: ${creativeDirection.direction}` : '',
     `Construction: ${buildConstructiveDrawingPlan(cleanSubject, diversification?.effectiveSeed ?? 0).promptGuidance}`,
   ]
     .filter(Boolean)
