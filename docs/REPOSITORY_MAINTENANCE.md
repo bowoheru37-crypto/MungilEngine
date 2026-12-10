@@ -52,7 +52,7 @@ The manual workflow is `.github/workflows/prune-merged-branches.yml`:
 3. Only then run with `delete_merged=true`; keep backups excluded unless separately approved.
 4. Re-fetch the branch inventory and open-PR list after the run.
 
-At the 10 December 2026 audit, 311 branch refs were observed across four API pages. PR #307, #314 and #315 have merged; their source branches are candidates for the verified cleanup workflow after fresh ancestry/open-PR/workflow-reference checks. PR #316 is closed and superseded by open PR #317; preserve its branch until #317 is merged and content parity is verified. No branch deletion was executed because the connected GitHub actions did not expose remote ref-delete or workflow-dispatch operations. This count is a dated observation, not a permanent inventory.
+At the 10 December 2026 audit, 312 branch refs were observed across four API pages. PR #307, #314 and #315 have merged; their source branches are candidates for the verified cleanup workflow after fresh ancestry/open-PR/workflow-reference checks. PR #319 is open and its branch must remain protected until merged. PR #316 is closed and superseded by open PR #317; preserve its branch until #317 is merged and content parity is verified. No branch deletion was executed because the connected GitHub actions did not expose remote ref-delete or workflow-dispatch operations. This count is a dated observation, not a permanent inventory.
 
 ## File and asset retirement
 
