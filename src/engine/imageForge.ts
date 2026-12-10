@@ -9,7 +9,7 @@ import { getStyleSpec } from './artStyles.ts';
 import { assetManager } from './assetManager.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
-import { DEFAULT_GENERATION_CONTEXT, mapArtStyleToEngineId, proceduralSpriteEngine } from './generators.ts';
+import { DEFAULT_GENERATION_CONTEXT, proceduralSpriteEngine } from './generators.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
 import { parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
