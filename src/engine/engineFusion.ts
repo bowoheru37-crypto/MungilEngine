@@ -340,7 +340,7 @@ export const ENGINE_ARCHITECTURE_LAYERS: readonly UnifiedEngineArchitectureLayer
     name: 'Gameplay FSM, Enemy AI & Quest Narrative',
     status: 'implemented',
     canonicalModules: ['gameSimulation.ts', 'enemyAiSystem.ts'],
-    mobileInvariant: 'Zero-GC SoA state updates & compact rollback deltas',
+    mobileInvariant: 'SoA state updates and compact rollback deltas to reduce allocation pressure',
   },
   {
     layer: '7',
