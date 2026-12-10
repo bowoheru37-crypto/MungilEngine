@@ -256,12 +256,37 @@ export function constructMultiPassContext(input: {
           : input.context?.CameraPerspective
             ? 'orthographic'
             : undefined;
+  const colorMood = input.context?.ColorMood?.toLowerCase() ?? '';
+  const paletteLock = /warm|amber|gold|orange|red/.test(colorMood)
+    ? 'warm-analogous'
+    : /cool|blue|cyan|moon|ice/.test(colorMood)
+      ? 'cool-analogous'
+      : /earth|muted|natural/.test(colorMood)
+        ? 'earth-muted'
+        : /pastel|soft|light/.test(colorMood)
+          ? 'high-key-pastel'
+          : /dark|dramatic|shadow/.test(colorMood)
+            ? 'low-key-dramatic'
+            : undefined;
+  const brushTechniqueLock = input.context?.BrushTechnique === 'painterly_impasto'
+    ? 'dry-brush'
+    : input.context?.BrushTechnique === 'gouache_wash_grain'
+      ? 'layered-wash'
+      : input.context?.BrushTechnique === 'etched_crosshatch'
+        ? 'crosshatch'
+        : input.context?.BrushTechnique === 'faceted_lowpoly_bake'
+          ? 'faceted-shading'
+          : input.context?.BrushTechnique
+            ? 'cel-ramp'
+            : undefined;
   const creativeDirection = buildCreativeVariationPlan({
     prompt: cleanPrompt,
     seed: input.seed,
     variationIndex: variationSalt,
     styleId: input.context?.ArtStyle ? mapArtStyleToEngineId(input.context.ArtStyle) : undefined,
     camera: cameraLock,
+    palette: paletteLock,
+    surfaceTechnique: brushTechniqueLock,
   });
   if (!input.context?.ArtStyle) styledContext.ArtStyle = ID_TO_ART_STYLE[creativeDirection.styleId];
 
