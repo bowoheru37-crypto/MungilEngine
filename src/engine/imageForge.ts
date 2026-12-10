@@ -133,7 +133,7 @@ export function createForgedImageFromPrompt(input: {
     seed: baseSeed,
     variationSalt: salt,
     context: ctx,
-    avoidRecentRepeat: true,
+    avoidRecentRepeat: false,
   });
 
   const loomis = proceduralSpriteEngine.generate(input.prompt, baseSeed, input.context, {
