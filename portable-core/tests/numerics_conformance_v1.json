@@ -1,0 +1,91 @@
+{
+  "schemaVersion": "1.0.0",
+  "contract": "mungil-numerics-v1",
+  "numericProfile": "f64",
+  "angleUnit": "radian",
+  "cases": [
+    {
+      "id": "integral-x2-0-1",
+      "operation": "integrate_adaptive_simpson",
+      "a": 0,
+      "b": 1,
+      "absTolerance": 1e-11,
+      "relTolerance": 1e-11,
+      "maxEvaluations": 4096,
+      "maxDepth": 20,
+      "expectedValue": 0.3333333333333333,
+      "absoluteTolerance": 1e-10,
+      "expectedStatus": "ok"
+    },
+    {
+      "id": "integral-reversed-x2-1-0",
+      "operation": "integrate_adaptive_simpson",
+      "a": 1,
+      "b": 0,
+      "absTolerance": 1e-11,
+      "relTolerance": 1e-11,
+      "maxEvaluations": 4096,
+      "maxDepth": 20,
+      "expectedValue": -0.3333333333333333,
+      "absoluteTolerance": 1e-10,
+      "expectedStatus": "ok"
+    },
+    {
+      "id": "integral-zero-width",
+      "operation": "integrate_adaptive_simpson",
+      "a": 2,
+      "b": 2,
+      "absTolerance": 1e-9,
+      "relTolerance": 0,
+      "maxEvaluations": 32,
+      "maxDepth": 10,
+      "expectedValue": 0,
+      "absoluteTolerance": 0,
+      "expectedEvaluations": 0,
+      "expectedStatus": "ok"
+    },
+    {
+      "id": "root-cubic",
+      "operation": "bisect_root",
+      "a": 0,
+      "b": 2,
+      "xTolerance": 1e-12,
+      "fTolerance": 1e-12,
+      "maxIterations": 100,
+      "expectedValue": 1.2599210498948732,
+      "absoluteTolerance": 1e-10,
+      "expectedStatus": "ok"
+    },
+    {
+      "id": "root-invalid-bracket",
+      "operation": "bisect_root",
+      "a": 0,
+      "b": 1,
+      "xTolerance": 1e-9,
+      "fTolerance": 1e-9,
+      "maxIterations": 64,
+      "expectedStatus": "range"
+    },
+    {
+      "id": "integral-budget-exhausted",
+      "operation": "integrate_adaptive_simpson",
+      "a": 0,
+      "b": 1,
+      "absTolerance": 1e-14,
+      "relTolerance": 0,
+      "maxEvaluations": 3,
+      "maxDepth": 20,
+      "expectedStatus": "capacity"
+    },
+    {
+      "id": "root-iteration-exhausted",
+      "operation": "bisect_root",
+      "a": 0,
+      "b": 2,
+      "xTolerance": 1e-15,
+      "fTolerance": 0,
+      "maxIterations": 1,
+      "expectedStatus": "capacity"
+    }
+  ]
+}
