@@ -398,3 +398,12 @@ test('procedural PBR map inputs reject non-finite values and keep texture alloca
   minimum.dispose();
   maximum.dispose();
 });
+
+
+test('humanoid generation rejects invalid runtime options with stable errors', () => {
+  assert.throws(() => generateHumanoidAsset({ prompt: 42 as unknown as string }), /PROMPT_MUST_BE_A_STRING/);
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', seed: Number.NaN }), /SEED_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', qualityTier: 'ultra' as never }), /QUALITY_TIER_UNSUPPORTED/);
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', artStyle: 'oil-paint' as never }), /ART_STYLE_UNSUPPORTED/);
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', bodyType: 'giant' as never }), /BODY_TYPE_UNSUPPORTED/);
+});
