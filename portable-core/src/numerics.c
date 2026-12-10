@@ -105,8 +105,7 @@ MungilStatus mungil_integrate_adaptive_simpson(
         right = simpson(mid, current.b, current.fm, frm, current.fb);
         delta = left + right - current.whole;
         estimate = fabs(delta) / 15.0;
-        tolerance = fmax(abs_tolerance * (fabs(current.b - current.a) / fabs(total_width)),
-                         rel_tolerance * fabs(left + right));
+        tolerance = current.tolerance;
         if (!finite_number(left) || !finite_number(right) ||
             !finite_number(estimate) || !finite_number(tolerance))
             return MUNGIL_ERR_RANGE;
@@ -139,7 +138,6 @@ MungilStatus mungil_integrate_adaptive_simpson(
 
     if (!finite_number(accepted) || !finite_number(error_sum)) return MUNGIL_ERR_RANGE;
     result.value = accepted;
-    if (total_width < 0.0) result.value = -result.value;
     result.error_estimate = error_sum;
     result.evaluations = evaluations;
     result.intervals = intervals;
@@ -153,7 +151,7 @@ MungilStatus mungil_bisect_root(
     uint32_t max_iterations, MungilNumericResult *out_result
 ) {
     MungilNumericResult result;
-    double fa, fb, midpoint, fm;
+    double fa, fb, midpoint, fm = 0.0;
     uint32_t evaluations = 0u, iteration;
     MungilStatus status;
 
@@ -164,20 +162,22 @@ MungilStatus mungil_bisect_root(
         a > b)
         return MUNGIL_ERR_RANGE;
 
-    status = sample(function, context, a, &evaluations,
-                    max_iterations + 2u, &fa);
+    status = sample(function, context, a, &evaluations, max_iterations + 2u, &fa);
     if (status != MUNGIL_OK) return status;
-    status = sample(function, context, b, &evaluations,
-                    max_iterations + 2u, &fb);
+    status = sample(function, context, b, &evaluations, max_iterations + 2u, &fb);
     if (status != MUNGIL_OK) return status;
 
-    if (fabs(fa) <= f_tolerance) midpoint = a;
-    else if (fabs(fb) <= f_tolerance) midpoint = b;
-    else {
+    if (fabs(fa) <= f_tolerance) {
+        midpoint = a;
+        fm = fa;
+    } else if (fabs(fb) <= f_tolerance) {
+        midpoint = b;
+        fm = fb;
+    } else {
         if ((fa < 0.0) == (fb < 0.0)) return MUNGIL_ERR_RANGE;
         midpoint = a + (b - a) * 0.5;
         for (iteration = 0u; iteration < max_iterations; ++iteration) {
-            if (midpoint == a || midpoint == b) break;
+            if (midpoint == a || midpoint == b) return MUNGIL_ERR_CAPACITY;
             status = sample(function, context, midpoint, &evaluations,
                             max_iterations + 2u, &fm);
             if (status != MUNGIL_OK) return status;
@@ -190,17 +190,9 @@ MungilStatus mungil_bisect_root(
                 fa = fm;
             }
             midpoint = a + (b - a) * 0.5;
+            if (iteration + 1u == max_iterations) return MUNGIL_ERR_CAPACITY;
         }
-        if (iteration == max_iterations && fabs(fm) > f_tolerance &&
-            (b - a) * 0.5 > x_tolerance)
-            return MUNGIL_ERR_CAPACITY;
     }
-
-    status = sample(function, context, midpoint, &evaluations,
-                    max_iterations + 2u, &fm);
-    if (status != MUNGIL_OK) return status;
-    if (fabs(fm) > f_tolerance && (b - a) * 0.5 > x_tolerance)
-        return MUNGIL_ERR_CAPACITY;
 
     result.value = midpoint;
     result.error_estimate = fabs(fm);
