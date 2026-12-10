@@ -6,6 +6,10 @@ MungilEngine is a compact, mobile-first 2D/2.5D/3D game creation and runtime pro
 **Product target:** Android 5.0/API 21+, browser/PWA and portable C99/WASM. API 21 remains under acceptance testing; current main declares Android `minSdk 21`.  
 **Release status:** HOLD. PR #315's bounded i32 number-theory additions are now merged to main. Hosted Vercel/Cloud Run readiness now fails closed when server authentication or shared quotas are missing. Production remains blocked because the three Vercel token/Redis values are empty and direct health requests hit the Vercel Security Checkpoint. See the [live roadmap and acceptance checklist](docs/ROADMAP_AND_STATUS.md).
 
+## Qolbu AI Academy
+
+Qolbu AI Academy is the education-oriented product surface built on MungilEngine. See [Qolbu AI Academy](docs/QOLBU_AI_ACADEMY.md) for its dedicated scope and status.
+
 ## Architecture
 
 - **Language and execution:** bounded Mungil lexer/parser, typed scalar IR, verifier/optimizer, legacy bytecode compatibility, MBIN2 v2 VM and separate WebAssembly backend.
