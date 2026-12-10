@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 class WorldFoundationTest {
     @Test
@@ -124,6 +125,21 @@ class WorldFoundationTest {
     @Test(expected = IllegalArgumentException::class)
     fun randomRejectsZeroRestoredState() {
         WorldRandom(1L).restoreState(0L)
+    }
+
+    @Test
+    fun memoryBudgetSerializesConcurrentReservationsWithoutOversubscription() {
+        val budget = WorldMemoryBudget(limitBytes = 1_000L)
+        val successes = AtomicInteger()
+        val workers = List(20) {
+            Thread {
+                if (budget.reserve(WorldMemoryClass.OTHER, 100L)) successes.incrementAndGet()
+            }
+        }
+        workers.forEach { it.start() }
+        workers.forEach { it.join() }
+        assertEquals(10, successes.get())
+        assertEquals(1_000L, budget.usedBytes())
     }
 
     @Test
