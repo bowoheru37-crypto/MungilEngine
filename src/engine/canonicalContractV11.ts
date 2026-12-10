@@ -9,8 +9,9 @@ const EXTRA = ['input','simulationSnapshot','audioEvents','vfxEvents','quests','
 const PHASES = ['input','ai','physics','scripts','events','render'];
 
 function record(value: unknown): RecordValue | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (value === null || typeof value !== 'object') return null;
   try {
+    if (Array.isArray(value)) return null;
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) return null;
     const descriptors = Object.getOwnPropertyDescriptors(value);
@@ -38,9 +39,8 @@ function get(source: RecordValue, key: string): unknown | typeof MISSING {
 }
 
 function list(value: unknown, maximum: number): unknown[] | null {
-  if (!Array.isArray(value)) return null;
   try {
-    if (Object.getPrototypeOf(value) !== Array.prototype) return null;
+    if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return null;
     const descriptors = Object.getOwnPropertyDescriptors(value) as Record<string, PropertyDescriptor>;
     const length = descriptors.length?.value;
     if (!Number.isInteger(length) || length < 0 || length > maximum) return null;
@@ -83,6 +83,9 @@ function isText(value: unknown, min: number, max: number): value is string {
 }
 function unique(values: readonly string[]): boolean {
   return new Set(values).size === values.length;
+}
+function enumValue(value: unknown, allowed: readonly string[]): boolean {
+  return typeof value === 'string' && allowed.includes(value);
 }
 function vector3(value: unknown, label: string, errors: string[]): void {
   const v = object(value, label, ['x','y','z'], ['x','y','z'], errors);
@@ -171,8 +174,8 @@ export function validateCanonicalV11Envelope(value: unknown): CanonicalV1Referen
           const phase = get(action,'phase');
           const data = get(action,'value');
           if (!isId(actionId)) errors.push('INPUT_ACTION_ID_INVALID'); else actionIds.push(actionId);
-          if (!['keyboard','touch','gamepad','sensor','remote'].includes(String(source))) errors.push('INPUT_ACTION_SOURCE_INVALID');
-          if (phase !== MISSING && !['pressed','held','released'].includes(String(phase))) errors.push('INPUT_ACTION_PHASE_INVALID');
+          if (!enumValue(source, ['keyboard','touch','gamepad','sensor','remote'])) errors.push('INPUT_ACTION_SOURCE_INVALID');
+          if (phase !== MISSING && !enumValue(phase, ['pressed','held','released'])) errors.push('INPUT_ACTION_PHASE_INVALID');
           const vector = list(data,3);
           if (!(isNum(data) || typeof data === 'boolean' || isText(data,0,128) ||
               (vector !== null && vector.length >= 2 && vector.every(isNum)))) {
@@ -240,8 +243,8 @@ export function validateCanonicalV11Envelope(value: unknown): CanonicalV1Referen
         if (!audio) continue;
         const kind = get(audio,'kind');
         const assetId = get(audio,'assetId');
-        if (!['play','stop','pause','resume'].includes(String(kind))) errors.push('AUDIO_EVENT_KIND_INVALID');
-        if (!['bgm','sfx','voice','ambient'].includes(String(get(audio,'bus')))) errors.push('AUDIO_EVENT_BUS_INVALID');
+        if (!enumValue(kind, ['play','stop','pause','resume'])) errors.push('AUDIO_EVENT_KIND_INVALID');
+        if (!enumValue(get(audio,'bus'), ['bgm','sfx','voice','ambient'])) errors.push('AUDIO_EVENT_BUS_INVALID');
         if (kind === 'play' && !isId(assetId)) errors.push('AUDIO_EVENT_ASSET_REQUIRED');
         if (assetId !== MISSING && (!isId(assetId) || !assets.has(assetId))) errors.push('AUDIO_EVENT_ASSET_REFERENCE_MISSING');
         const gain = get(audio,'gain'), pan = get(audio,'pan');
@@ -255,7 +258,7 @@ export function validateCanonicalV11Envelope(value: unknown): CanonicalV1Referen
           ['eventId','tick','kind','assetId','position','lifetimeMs','seed'],errors);
         if (!vfx) continue;
         const assetId = get(vfx,'assetId');
-        if (!['spawn','stop','burst'].includes(String(get(vfx,'kind')))) errors.push('VFX_EVENT_KIND_INVALID');
+        if (!enumValue(get(vfx,'kind'), ['spawn','stop','burst'])) errors.push('VFX_EVENT_KIND_INVALID');
         if (!isId(assetId) || !assets.has(assetId)) errors.push('VFX_EVENT_ASSET_REFERENCE_MISSING');
         vector3(get(vfx,'position'),'VFX_EVENT_POSITION',errors);
         if (!isInt(get(vfx,'lifetimeMs'),0,600000)) errors.push('VFX_EVENT_LIFETIME_INVALID');
@@ -285,7 +288,7 @@ export function validateCanonicalV11Envelope(value: unknown): CanonicalV1Referen
         if (!quest) continue;
         const questId = get(quest,'questId');
         if (!isId(questId)) errors.push('QUEST_ID_INVALID'); else questIds.push(questId);
-        if (!['inactive','available','active','completed','failed'].includes(String(get(quest,'status')))) errors.push('QUEST_STATUS_INVALID');
+        if (!enumValue(get(quest,'status'), ['inactive','available','active','completed','failed'])) errors.push('QUEST_STATUS_INVALID');
         const objectives = list(get(quest,'objectives'),64);
         if (!objectives) { errors.push('QUEST_OBJECTIVES_INVALID_OR_OVER_CAP'); continue; }
         const objectiveIds: string[] = [];
@@ -295,7 +298,7 @@ export function validateCanonicalV11Envelope(value: unknown): CanonicalV1Referen
           if (!objective) continue;
           const objectiveId = get(objective,'objectiveId');
           if (!isId(objectiveId)) errors.push('QUEST_OBJECTIVE_ID_INVALID'); else objectiveIds.push(objectiveId);
-          if (!['pending','active','completed','failed'].includes(String(get(objective,'status')))) errors.push('QUEST_OBJECTIVE_STATUS_INVALID');
+          if (!enumValue(get(objective,'status'), ['pending','active','completed','failed'])) errors.push('QUEST_OBJECTIVE_STATUS_INVALID');
           const progress = get(objective,'progress');
           if (!isNum(progress) || progress < 0 || progress > 1) errors.push('QUEST_OBJECTIVE_PROGRESS_INVALID');
         }
