@@ -146,7 +146,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 ### Mainline baseline
 
 - Main SHA: `53337b52c1ca0e367fbe85f9f68203ac594a315e`.
-- Main `d7c7e45` after PR #307 had successful API 21 compatibility, Android, instrumentation, Web Node 22/24/26, CodeQL and Dependency Review checks. PR #314 exact head `0c2e474` passed all 18 GitHub checks before squash merge. Post-merge Web, Android, CodeQL and Dependency Review workflows for `53337b5` were still running at the last audit.
+- Main `d7c7e45` after PR #307 had successful API 21 compatibility, Android, instrumentation, Web Node 22/24/26, CodeQL and Dependency Review checks. PR #314 exact head `0c2e474` passed all 18 GitHub checks before squash merge. All post-merge main checks for `53337b5` completed successfully: Web Node 22/24/26, Android API 21, Android instrumentation, CodeQL Java/Kotlin, JavaScript/TypeScript, C++ and Actions, Dependency Review. Cloud Run image build/smoke passed; actual backup deployment was skipped because deployment configuration is absent.
 - Vercel canonical project is `mungil-engine`. The previous production deployment for `d7c7e45` and exact PR #314 preview commit `0c2e474` reached READY; the new production deployment for `53337b5` reached READY. Direct health endpoints still returned the Vercel Security Checkpoint 429 page. Project env keys `MUNGIL_API_TOKEN`, `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN` exist but all three values are empty in the inspected project scope; values were checked for presence only and never emitted.
 - Direct production and preview requests to `/api/health` and `/api/health/ready` returned the Vercel Security Checkpoint 429 page, not an application response. Runtime error aggregation showed no errors in the last 24h and no error/fatal logs in the last 30m. These results do not prove app-level health.
 - The exact PR #314 Vercel build completed: Bun 1.4.4 installed 658 packages; Vite transformed 1,869 modules. An isolated Vercel Sandbox on the same head (Node 24.23.0/Bun 1.4.5, no project secrets) passed the full test suite 584/588 (0 failures, 4 skips), lint, build and Cloud Run validator; focused server HTTP integration passed 28/28 including the hosted `NODE_ENV`-unset regression. Initial `index` was 1,151.79 kB (343.79 kB gzip), WAT compiler worker 808.50 kB, GLB runtime 406.53 kB, and another chunk 418.02 kB (104.52 kB gzip). Vite warned about chunks over 500 kB and externalized `process` (`@lmstudio/sdk`) / `fs` (`wabt`); optimize only after import-graph and device profiling.
@@ -212,7 +212,7 @@ No canonical worker-thread/fiber job graph, predictive 500 m world-streaming pip
 
 ### NEEDS VERIFICATION
 
-- Remaining post-merge main checks: `android-api21-compatibility`, `CodeQL java-kotlin`, `CodeQL javascript-typescript` and `android-instrumentation` were still in progress at the last poll. Production deployment is READY, but health requests are blocked by the Vercel Security Checkpoint.
+- Production deployment is READY, but `/api/health` and `/api/health/ready` requests are blocked by the Vercel Security Checkpoint 429. Re-run application-level smoke after credentials are populated and the WAF path is accessible.
 
 - Authenticated production smoke through the canonical Vercel project; production and preview health fetches return Security Checkpoint 429 before reaching the app. Vercel token/Redis values are empty. Sandbox/local tests do not replace live production verification.
 - Real Upstash atomicity, expiry, outage behavior and multi-instance limits.
