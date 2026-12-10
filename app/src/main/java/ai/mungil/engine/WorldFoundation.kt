@@ -98,9 +98,10 @@ data class WorldPosition(
         private fun normalizeAxis(cell: Long, offset: Double): Pair<Long, Double>? {
             if (!offset.isFinite() || cell !in -WorldScale.MAX_SAFE_CELL..WorldScale.MAX_SAFE_CELL) return null
             val shiftDouble = floor(offset / WorldScale.CELL_SIZE_METERS)
-            if (!shiftDouble.isFinite() ||
-                shiftDouble < -WorldScale.MAX_SAFE_CELL.toDouble() ||
-                shiftDouble > WorldScale.MAX_SAFE_CELL.toDouble()) return null
+            // Match TypeScript: the resulting cell must be safe; the intermediate
+            // shift may be up to twice that range when it cancels the input cell.
+            val maxShift = WorldScale.MAX_SAFE_CELL.toDouble() * 2.0
+            if (!shiftDouble.isFinite() || shiftDouble < -maxShift || shiftDouble > maxShift) return null
             val shift = shiftDouble.toLong()
             if ((shift > 0L && cell > WorldScale.MAX_SAFE_CELL - shift) ||
                 (shift < 0L && cell < -WorldScale.MAX_SAFE_CELL - shift)) return null
