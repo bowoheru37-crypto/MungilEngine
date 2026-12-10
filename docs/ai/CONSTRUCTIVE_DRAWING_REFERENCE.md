@@ -201,3 +201,8 @@ This identity is a design grammar, not a fixed palette or mandatory glow effect.
 - The GDC / SIGGRAPH procedural modeling literature: artist-controllable grammars, material-aware procedural graphs and production constraints.
 
 Reference material is used to derive general techniques and implementation rules. Mungil should develop original visual combinations and avoid copying protected characters, artworks, or a living artist's signature style.
+
+
+## Related 3D production standard
+
+The curated 3D sculpting, CAD, procedural geometry, PBR, glTF delivery, license and photorealism implementation standard now lives in [PROCEDURAL_3D_PHOTOREALISM_REFERENCE.md](./PROCEDURAL_3D_PHOTOREALISM_REFERENCE.md). Use that document for the full 3D pipeline; this document remains the drawing and visual-development foundation.
