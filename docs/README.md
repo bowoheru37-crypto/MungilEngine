@@ -9,6 +9,8 @@ This folder contains maintained engineering documentation. Historical RUN report
 | [Architecture](ARCHITECTURE.md) | Platform boundaries, subsystem ownership, data flow, lifecycle and cross-platform integration rules |
 | [Features and assets](FEATURES_AND_ASSETS.md) | Studio workflow, prompt/AI, gameplay, NPCs, humanoids, asset formats and Asset Workshop |
 | [Technical contracts](ENGINE_TECHNICAL_CONTRACTS.md) | Mungil language/VM, save/container formats, C99 core, math, scene graph, renderer and WASM ABI |
+| [Unified Mungil execution architecture](MUNGIL_UNIFIED_EXECUTION_ARCHITECTURE.md) | One Mungil source language and Typed IR, MBIN2/WASM/C99 backends, host ABI, subsystem ownership and migration gates |
+| [Procedural visual art pipeline](PROCEDURAL_VISUAL_ART_PIPELINE.md) | Deterministic art direction, constructive drawing, procedural materials, character generation and Mungil kernel integration |
 | [Mungil domain standard library](MUNGILLANG_DOMAIN_STANDARD_LIBRARY.md) | Versioned mathematics, geometry, calculus, graphics, audio, CAD/EDA, IO, IDE/SDK and cross-platform expansion roadmap |
 | [Mungil language compactness and portability](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | MGC1/MBIN2 size accounting, modular runtime, capability ABI, backend conformance and reproducible size benchmarks |
 | [Historical technology adoption roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Lessons from Oberon, Forth, Smalltalk, Plan 9, BeOS, AmigaOS and Lisp Machines, mapped to dependency-ordered MungilEngine phases |
