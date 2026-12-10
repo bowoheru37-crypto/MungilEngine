@@ -37,7 +37,9 @@ The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle d
     gradle :app:assembleRelease --no-daemon
     gradle :app:connectedDebugAndroidTest --no-daemon
 
-API 21 emulator install/launch compatibility smoke and API 36 GLES3 instrumentation cover different slices. A green emulator job does not replace physical low-memory Android, ARMv7/ARM64, thermal, battery and long-session testing. GLES3 is capability-detected; API 21 does not imply GLES3 support on every device.\n\nThe canonical feature inventory and dependency order are maintained in [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
+API 21 emulator install/launch compatibility smoke and API 36 GLES3 instrumentation cover different slices. A green emulator job does not replace physical low-memory Android, ARMv7/ARM64, thermal, battery and long-session testing. GLES3 is capability-detected; API 21 does not imply GLES3 support on every device.
+
+The canonical feature inventory and dependency order are maintained in [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
 
 ### Portable C99
 
