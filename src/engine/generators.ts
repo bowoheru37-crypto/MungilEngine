@@ -458,7 +458,7 @@ export class ProceduralSpriteDrawingEngine {
       pinStylisticParams: opts.pinStylisticParams,
     });
     const enrichedContext = multiPass.context;
-    const styleId = mapArtStyleToEngineId(enrichedContext.ArtStyle);
+    const styleId = multiPass.creativeDirection.styleId;
     const pose = SKILL_TO_POSE[enrichedContext.SkillMovement] ?? 'idle';
     const contextSeed = Number(
       `0x${computeChecksum(
@@ -581,7 +581,7 @@ export function generateCompleteGameBlueprint(
         : /3d|arena|sanctum|guardian/.test(lower)
           ? '3d_action_arena'
           : 'platformer';
-  const styleId: ArtStyleId = mapArtStyleToEngineId(mergedContext.ArtStyle);
+  const styleId: ArtStyleId = multiPass.creativeDirection.styleId;
   const styleSpec = getStyleSpec(styleId);
   const fusion = selectFusedEngineStack(prompt, inferredGenre);
   const twistName = diversification.mechanicTwist.name || SALTED_TWISTS[effectiveSeed % SALTED_TWISTS.length]!;
