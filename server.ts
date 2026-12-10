@@ -497,7 +497,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       }
     }
 
-    let quotaOk = true;
+    // Process-local quotas are suitable only for local development. Production
+    // readiness requires a reachable shared store across serverless replicas.
+    let quotaOk = !isProdRuntime;
     if (sharedUpstreamAiBudget) {
       if (!cachedRedisCheck || now - cachedRedisCheck.checkedAt > 5_000) {
         const pong = await sharedUpstreamAiBudget.ping();
@@ -507,10 +509,11 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
 
     const tokenConfigured = isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV);
+    const tokenPresent = Boolean(process.env.MUNGIL_API_TOKEN?.trim());
     const apiAuth: RuntimeReadinessChecks['apiAuth'] = {
-      ok: true,
-      mode: tokenConfigured ? 'bearer-configured' : (isProdRuntime ? 'fail-closed-unset' : 'dev-open'),
-      tokenConfigured: Boolean(process.env.MUNGIL_API_TOKEN?.trim()),
+      ok: !isProdRuntime || tokenConfigured,
+      mode: tokenPresent ? 'bearer-configured' : (isProdRuntime ? 'fail-closed-unset' : 'dev-open'),
+      tokenConfigured: tokenPresent,
     };
 
     const providers = getAiProviderRegistry();
@@ -550,7 +553,8 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       checks.frontendBundle.ok &&
       checks.canonicalContracts.ok &&
       checks.mungilCompiler.ok &&
-      checks.quotaStore.ok;
+      checks.quotaStore.ok &&
+      checks.apiAuth.ok;
 
     return { ready, checks };
   };
