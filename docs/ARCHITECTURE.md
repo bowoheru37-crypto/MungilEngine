@@ -34,7 +34,7 @@ The Studio is an authoring client over domain contracts. It must not become a se
 | Platform/layer | Canonical responsibility | Important limitation |
 |---|---|---|
 | Web Studio and browser gameplay | React/TypeScript screens, generation workflows, browser runtime, Three.js preview and PWA | Browser APIs and GPU resources stay inside browser adapters |
-| Android application | Kotlin/Compose UI, Android lifecycle, input, AudioTrack/TTS and bounded GLES3 integration | API 24 minimum; platform service ownership remains explicit |
+| Android application | Kotlin/Compose UI, Android lifecycle, input, AudioTrack/TTS and bounded GLES3 integration | API 21 minimum (Android 5.0); optional APIs remain capability-gated; platform service ownership remains explicit |
 | Portable C99 | Low-footprint deterministic math, world/save primitives and bounded geometry/scene APIs | Independently built and tested; not yet the Android app runtime |
 | WebAssembly | Browser compilation target for selected portable C99 APIs | Narrow ABI, not a second gameplay implementation |
 | Local/remote AI providers | Optional adapters and backend gateway | Never required for Tier-0 offline operation; secrets stay server-side |
