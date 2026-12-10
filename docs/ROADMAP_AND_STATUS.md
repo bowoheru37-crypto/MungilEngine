@@ -452,7 +452,7 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 
 ### Repository and Vercel state
 
-- `main` HEAD: `765df2d5e9b3e4007c490aa6e0a8f002deafa47b`.
+- `main` HEAD: `d7c7e452fad5588531ff975c8ca0c04409eac91e`.
 - Vercel `mungil-engine`: Node.js 24.x; latest production deployment state `READY`.
 - 97 environment-variable entries inspected without decrypting secrets. Critical `MUNGIL_API_TOKEN`, Upstash Redis, Base44, OAuth and provider credentials are empty.
 - SSO protection is enabled for protected deployment URLs. Do not weaken it for automation; use an approved protected-access method.
@@ -461,7 +461,7 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 
 | PR | Scope | Dependency / disposition |
 |---:|---|---|
-| #307 | Android API 21 emulator smoke | Highest priority; prove dependency/API compatibility and exact API 21 execution. |
+| #307 | Android API 21 emulator smoke | Merged as `d7c7e45`; API 21 debug/release smoke passed. Physical device profiling remains under #265. |
 | #285 | Brave Search adapter | Canonical web-search adapter foundation. |
 | #287 | Brave + Pollinations adapters | Reconcile Brave overlap with #285 before merge; Pollinations should be additive. |
 | #284 | Task-specific AI provider pools | Depends on reviewed adapters, genuine credentials, shared quotas and health gates. |
@@ -469,7 +469,7 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 
 ### Branch-drift and overlap findings
 
-- Compared against main SHA `765df2d`: PR #307 is 10 ahead / 7 behind; #287 is 31 ahead / 22 behind; #285 is 14 ahead / 22 behind; #283 and #284 are each 2 ahead / 22 behind.
+- Compared against main SHA `d7c7e45`: PR #314 is 43 ahead / 1 behind and mergeable; #287 is 31 ahead / 23 behind; #285 is 14 ahead / 23 behind; #283 and #284 are each 2 ahead / 23 behind. PR #307 is merged.
 - PR #287 includes PR #285's full changed-file set and is a superset; avoid duplicate merge.
 - PR #283, #284 and #287 all edit `.env.example`; consolidate entries once and validate names/targets before merge.
 
@@ -518,7 +518,7 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 - GitHub CI on exact patch head; preview deployment and authenticated HTTP smoke.
 - Shared Redis ping and multi-instance quota tests after secrets are configured.
 - User/tenant auth, cross-tenant denial and provider spend limits.
-- Android API 21 install/launch and low-end hardware performance. API 21 debug launch passes, but minified release fails because an API 24 frame-metrics listener is initialized unconditionally (`s7` maps to `AndroidRuntimeMonitor$ExternalSyntheticLambda8`). PR #307 isolates it in a non-inlined API 24 adapter and retains the API 21–22 connectivity fallback; release smoke is pending.
+- Android API 21 emulator install/launch for debug and minified release APKs passes on main after PR #307. Physical low-end hardware, ARMv7/ARM64, thermal, battery and long-run performance still need device evidence.
 - Bundle-size regression: current main JS entry approximately 1,159.39 kB raw / 345.89 kB gzip; warning remains.
 
 **Release status: HOLD.** No PR merge or production-readiness claim until required secrets, runtime checks and security acceptance are proven.
