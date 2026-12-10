@@ -504,7 +504,8 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 - Production token and Upstash credentials are absent from Vercel environments.
 - Live provider verification is blocked by absent provider credentials.
 - Preview runtime smoke requires authorized access to SSO-protected deployment URLs.
-- Bun 1.3.5 could not parse repository `bun.lock` version 2; npm disposable install was used without writing a package lock. Frozen lockfile validation remains open.
+- Bun 1.4.4 `bun install --frozen-lockfile` passes. Bun 1.3.5 is older than the repository's lockfile generator.
+- Vercel build event still reports TS2688 for `node` types although sandbox Bun 1.4.4 lint passes; `@types/node` is now a production dependency and the Vercel function diagnostic needs a clean retest.
 
 ### NEEDS VERIFICATION
 
