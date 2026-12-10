@@ -47,7 +47,7 @@ import {
   rleEncode,
   saveGameSlot,
 } from '../engine/storage';
-import { WorldOriginRebaser, relativeWorldPosition, translateWorldPoint, worldPointFromMeters } from '../engine/worldScale';
+import { WORLD_CELL_METERS, WorldOriginRebaser, relativeWorldPosition, translateWorldPoint, worldPointFromMeters } from '../engine/worldScale';
 import {
   MAX_POOLED_POPUPS,
   advanceToNextLevel,
@@ -418,16 +418,16 @@ test('WorldScale matches cross-runtime large-offset and maximum-distance boundar
     cellX: -maxCell, cellY: 0, cellZ: 0,
     offsetX: 0, offsetY: 0, offsetZ: 0,
   });
-  const normalized = translateWorldPoint(edge, shift * 1_000, 0, 0);
+  const normalized = translateWorldPoint(edge, shift * WORLD_CELL_METERS, 0, 0);
   assert.deepEqual(normalized, {
     cellX: maxCell - 2, cellY: 0, cellZ: 0,
     offsetX: 0, offsetY: 0, offsetZ: 0,
   });
 
   const origin = worldPointFromMeters(100_000, 0, 0);
-  const point = translateWorldPoint(origin, 1_000, 0, 0);
+  const point = translateWorldPoint(origin, WORLD_CELL_METERS, 0, 0);
   assert.deepEqual(relativeWorldPosition(point, origin, Number.MAX_VALUE), {
-    x: 1_000, y: 0, z: 0,
+    x: WORLD_CELL_METERS, y: 0, z: 0,
   });
 });
 
