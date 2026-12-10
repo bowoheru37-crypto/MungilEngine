@@ -346,6 +346,7 @@ The new `src/engine/creativeVariation.ts` planner adds a versioned art-direction
 - Explicit style requests in the prompt and explicit API style overrides remain locked. The generator maps the selected engine style back into the canonical `GenerationContext`, so the rasterizer receives the same style that the creative brief describes.
 - Explicit color words and framing / exclusion constraints are copied into the direction as preservation constraints; creative variation must not rewrite subject identity, requested action, or user constraints.
 - The plan is appended to the descriptive prompt and returned from `constructMultiPassContext` for diagnostics and reproducibility.
+- `imageForge` now forwards the caller's partial context and exact variation salt into the canonical sprite generator, uses the selected renderer style in cache identity and disables history-dependent repeat avoidance for explicitly salted requests. Repeating the same prompt / seed / salt therefore replays the same image; changing the salt selects a new creative interpretation.
 - Runtime validation rejects unsafe seeds, negative / fractional variation indices and unsupported style identifiers. Prompt processing is bounded to 16,384 characters.
 - The module reuses the existing `ART_STYLES` registry and does not introduce another rendering owner or external runtime dependency.
 
