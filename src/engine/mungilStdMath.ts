@@ -475,7 +475,8 @@ export function bisectRoot(
   fn: (x: number) => number, start: number, end: number,
   tolerance = 1e-10, maxIterations = 64
 ): RootResult | null {
-  if (![start, end, tolerance].every(finite) || start >= end || tolerance <= 0 ||
+  if (typeof fn !== 'function' || ![start, end, tolerance].every(finite) ||
+      start >= end || tolerance <= 0 ||
       !Number.isSafeInteger(maxIterations) || maxIterations < 1 || maxIterations > 128) return null;
   try {
     let lo = start, hi = end, flo = fn(lo);
@@ -491,6 +492,9 @@ export function bisectRoot(
       const mid = lo < 0 && hi > 0 ? lo * 0.5 + hi * 0.5 : lo + (hi - lo) * 0.5;
       if (!finite(mid) || mid < lo || mid > hi) return null;
       if (mid === lo || mid === hi) {
+        // No representable interior float remains. Report success only if the
+        // requested interval tolerance is already satisfied.
+        if (Math.abs(hi - lo) > tolerance) return null;
         const value = Math.abs(flo) <= Math.abs(fhi) ? lo : hi;
         return Object.freeze({ value, iterations: i - 1 });
       }
@@ -500,10 +504,10 @@ export function bisectRoot(
       if ((flo < 0) === (fmid < 0)) { lo = mid; flo = fmid; }
       else { hi = mid; fhi = fmid; }
     }
-    const value = lo < 0 && hi > 0 ? lo * 0.5 + hi * 0.5 : lo + (hi - lo) * 0.5;
-    return finite(value) && value >= lo && value <= hi
-      ? Object.freeze({ value, iterations: maxIterations })
-      : null;
+    // Exhausting the iteration budget is not convergence. Returning the
+    // last midpoint here used to turn an incomplete numerical result into a
+    // success-shaped value, which is unsafe for callers making decisions.
+    return null;
   } catch {
     return null;
   }
