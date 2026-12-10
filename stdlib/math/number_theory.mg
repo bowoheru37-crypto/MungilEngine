@@ -43,6 +43,54 @@ fn isqrt_i32(n: i32) -> i32 {
   return low
 }
 
+
+// Least common multiple for nonnegative signed-i32 values. The pre-multiply
+// division check prevents overflow; -1 is returned for invalid/overflow input.
+fn lcm_i32(a: i32, b: i32) -> i32 {
+  if a < 0 || b < 0 {
+    return -1
+  }
+  if a == 0 || b == 0 {
+    return 0
+  }
+  let divisor: i32 = gcd_i32(a, b)
+  if divisor <= 0 {
+    return -1
+  }
+  let reduced: i32 = a / divisor
+  if reduced > 2147483647 / b {
+    return -1
+  }
+  return reduced * b
+}
+
+// Deterministic trial-division primality predicate for a deliberately small
+// bounded domain. This keeps worst-case work inside the 4,096-step IR budget.
+// Returns -1 outside [0, 10,000], 0 for composite/non-prime, and 1 for prime.
+fn is_prime_bounded_i32(n: i32) -> i32 {
+  if n < 0 || n > 10000 {
+    return -1
+  }
+  if n < 2 {
+    return 0
+  }
+  if n == 2 {
+    return 1
+  }
+  if n % 2 == 0 {
+    return 0
+  }
+
+  let divisor: i32 = 3
+  while divisor <= n / divisor {
+    if n % divisor == 0 {
+      return 0
+    }
+    divisor = divisor + 2
+  }
+  return 1
+}
+
 fn main() -> i32 {
   if gcd_i32(48, 18) != 6 { return 101 }
   if gcd_i32(0, 0) != 0 { return 102 }
@@ -59,5 +107,23 @@ fn main() -> i32 {
   if isqrt_i32(2147395600) != 46340 { return 112 }
   if isqrt_i32(2147395601) != 46340 { return 113 }
   if isqrt_i32(2147483647) != 46340 { return 114 }
+
+  if lcm_i32(21, 6) != 42 { return 115 }
+  if lcm_i32(0, 2147483647) != 0 { return 116 }
+  if lcm_i32(2147483647, 1) != 2147483647 { return 117 }
+  if lcm_i32(-1, 3) != -1 { return 118 }
+  if lcm_i32(1073741824, 3) != -1 { return 119 }
+
+  if is_prime_bounded_i32(-1) != -1 { return 120 }
+  if is_prime_bounded_i32(10001) != -1 { return 121 }
+  if is_prime_bounded_i32(0) != 0 { return 122 }
+  if is_prime_bounded_i32(1) != 0 { return 123 }
+  if is_prime_bounded_i32(2) != 1 { return 124 }
+  if is_prime_bounded_i32(3) != 1 { return 125 }
+  if is_prime_bounded_i32(4) != 0 { return 126 }
+  if is_prime_bounded_i32(97) != 1 { return 127 }
+  if is_prime_bounded_i32(341) != 0 { return 128 }
+  if is_prime_bounded_i32(9973) != 1 { return 129 }
+  if is_prime_bounded_i32(9999) != 0 { return 130 }
   return 0
 }
