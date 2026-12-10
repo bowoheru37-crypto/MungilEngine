@@ -28,7 +28,7 @@ Current documented toolchain:
 | Kotlin Gradle Plugin | 2.2.21 |
 | JDK | 17 |
 | Android compile/target SDK | 36 |
-| Android minimum SDK | 24 |
+| Android minimum SDK | 21 |
 
 The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle distribution. Required tasks:
 
