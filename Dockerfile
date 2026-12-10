@@ -1,6 +1,6 @@
 # Cloud Run container for the canonical Express + Vite application.
-# Keep the same server.ts and route contracts used by Vercel and local development.
-FROM node:22-bookworm-slim
+# Match package.json engines.node (24.x) and the canonical Vercel runtime.
+FROM node:24-bookworm-slim
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
@@ -14,9 +14,8 @@ RUN npm install --no-package-lock --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-# The application is TypeScript-first and uses .js specifiers for source modules.
-# tsx resolves the repository's TypeScript module graph consistently on Cloud Run.
+# Node 24's built-in TypeScript support runs the same entrypoint as package.json start.
 USER node
 
 EXPOSE 8080
-CMD ["./node_modules/.bin/tsx", "server.ts"]
+CMD ["node", "server.ts"]
