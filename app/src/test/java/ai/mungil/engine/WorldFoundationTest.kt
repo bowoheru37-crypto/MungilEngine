@@ -45,7 +45,7 @@ class WorldFoundationTest {
         val base = 9_007_199_254_740_000L
         val point = WorldPosition.normalize(base + 1L, 0L, 0L, 0.0, 0.0, 0.0)!!
         val origin = WorldPosition.normalize(base, 0L, 0L, 0.0, 0.0, 0.0)!!
-        assertEquals(1_000f, point.relativeTo(origin)!!.x, 0f)
+        assertEquals(1_000.0, point.relativeTo(origin)!!.x, 0.0)
     }
 
     @Test
