@@ -46,7 +46,7 @@ Extend canonical components; verify current paths and interfaces before implemen
 | Bytecode, verifier and bounded VM | src/engine/bytecode.ts, MBIN2 v2 contracts | Preserve semantics and bounds; measure before changing encoding |
 | Compact artifact accounting | src/engine/mungilCompact.ts, measureMgc1Size() and multi-target size helpers | Extend existing measurement path; do not create another size-report API |
 | WASM and C99 | Existing WAT/WASM backend, host ABI and portable-core | Keep targets distinct and publish exact feature conformance |
-| Android | Kotlin/Compose app and Android adapters | Keep API 21 as goal; do not lower minSdk until compatibility gates pass |
+| Android | Kotlin/Compose app and Android adapters | `minSdk 21` configured; retain guarded API fallbacks and verify physical low-end devices |
 | Engine runtime and diagnostics | Existing lifecycle, rendering, audio and Android Runtime Diagnostics | Reuse telemetry and lifecycle owners; add scheduler only where gaps are demonstrated |
 | AI and MCP | Existing provider registry, server routes and MCP router | Keep secrets server-side; AI actions remain permission-bounded, transactional and auditable |
 | Assets and resources | Existing AssetRegistry/importer/storage contracts | Extend adapters; do not create a parallel registry or storage owner |
