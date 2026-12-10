@@ -184,3 +184,15 @@ Current open PR inventory at audit time: #314, #307, #287, #285, #284, #283. Bra
 - [Android 5.0 / API 21 platform release](https://developer.android.com/tools/releases/platforms) — API 21 platform baseline.
 - [MCP 2026-07-28 Streamable HTTP](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/basic/transports/streamable-http.mdx) — request framing, headers, Origin validation and cancellation.
 - [MCP 2026-07-28 changelog](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/changelog.mdx) — stateless core and transport changes.
+
+
+## Official technical references
+
+- TypeScript 5.1 release notes — type-definition lookup and `typeRoots` guidance for TS2688: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-1.html
+- Bun install configuration and public hoisting/linker behavior: https://bun.sh/docs/runtime/bunfig and https://bun.sh/docs/pm/isolated-installs
+- Android `Window.OnFrameMetricsAvailableListener` (API 24): https://developer.android.com/reference/android/view/Window.OnFrameMetricsAvailableListener
+- Android `NetworkCapabilities` (API 23): https://developer.android.com/reference/android/net/NetworkCapabilities
+- Android legacy `ConnectivityManager.getActiveNetworkInfo()` compatibility reference: https://developer.android.com/reference/android/net/ConnectivityManager#getActiveNetworkInfo()
+- Upstash Redis REST API: https://upstash.com/docs/redis/features/restapi
+- Brave Search API authentication: https://api.search.brave.com/app/documentation
+- MCP protocol changelog and versioned specification: https://modelcontextprotocol.io/specification/draft/changelog
