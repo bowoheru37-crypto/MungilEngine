@@ -301,3 +301,43 @@ test('RK4 rejects malformed, non-finite, unrepresentable and over-budget systems
     finalTime: 3, state: [4, 5], steps: 0, evaluations: 0
   });
 });
+
+
+test('finite-safe scalar and projection helpers preserve valid outputs and reject non-finite inputs', async () => {
+  const { perspectiveMat4, orthographicMat4, translationMat4, scalingMat4, quat } =
+    await import('./mungilStdMath.ts');
+  assert.equal(lerp(0, 10, 0.25), 2.5);
+  assert.equal(lerp(Number.NaN, 1, 0), null);
+  assert.equal(clamp(2, 0, 1), 1);
+  assert.equal(clamp(Number.POSITIVE_INFINITY, 0, 1), null);
+  assert.equal(smoothstep(0, 1, 0.5), 0.5);
+  assert.equal(smoothstep(0, 1, Number.NaN), null);
+  assert.equal(quat(0, 0, 0, 1)?.w, 1);
+  assert.equal(quat(Number.NaN, 0, 0, 1), null);
+  assert.equal(translationMat4(1, 2, 3)?.[12], 1);
+  assert.equal(translationMat4(1, Number.NaN, 3), null);
+  assert.ok(scalingMat4(2, 3, 4));
+  assert.equal(scalingMat4(2, Number.POSITIVE_INFINITY, 4), null);
+  assert.ok(perspectiveMat4(Math.PI / 3, 16 / 9, 0.1, 100));
+  assert.equal(perspectiveMat4(Math.PI / 3, Number.NaN, 0.1, 100), null);
+  assert.ok(orthographicMat4(-1, 1, -1, 1, 0.1, 10));
+  assert.equal(orthographicMat4(-1, 1, -1, 1, 0.1, Infinity), null);
+});
+
+test('matrix inversion reuses one flat scratch buffer and remains numerically correct', () => {
+  const matrix = multiplyMat4(
+    translationMat4ForTest(3, -2, 7),
+    scalingMat4ForTest(2, 4, 0.5)
+  );
+  assert.ok(matrix);
+  const inverse = inverseMat4(matrix);
+  assert.ok(inverse);
+  const product = multiplyMat4(matrix, inverse);
+  assert.ok(product);
+  for (let i = 0; i < 16; i += 1) {
+    const expected = i % 5 === 0 ? 1 : 0;
+    assert.ok(Math.abs(product[i]! - expected) < 1e-12);
+  }
+  const singular = new Float64Array(16);
+  assert.equal(inverseMat4(singular), null);
+});
