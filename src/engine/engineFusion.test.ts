@@ -18,6 +18,11 @@ test('unified engine fusion exposes 13 architecture layers, 8 fused paradigms, a
   assert.ok(audit.maxTrianglesPerFrame <= 44_000);
   assert.ok(audit.maxManagedHeapMb <= 300);
   assert.equal(audit.fixedStepHz, 30);
+  assert.equal(audit.patternProfileCount, 8);
+  assert.equal(audit.hasModuleMappings, true);
+  assert.equal(audit.runtimeCoverageVerified, false);
+  assert.equal(audit.physicalDeviceBenchmarked, false);
+  assert.equal(audit.auditScope, 'catalog-and-contract-invariants-only');
 
   assert.equal(ENGINE_FUSION_MATRIX.length, 8);
   assert.ok(ENGINE_ARCHITECTURE_LAYERS.some((layer) => layer.layer === '10'));
@@ -36,4 +41,26 @@ test('unified engine fusion exposes 13 architecture layers, 8 fused paradigms, a
   });
   assert.ok(opt3d.targetTris <= SPACE3D_CONSTANTS.CHAR_TRIS_LIMIT);
   assert.ok(opt3d.estimatedDrawCalls < SPACE3D_CONSTANTS.MAX_DRAW_CALLS);
+
+  assert.throws(() => optimizeAssetForMobileHardware({
+    sourceClass: 'pixel_sprite', width: Number.NaN,
+  }), /INVALID_MOBILE_ASSET_WIDTH/);
+  assert.throws(() => optimizeAssetForMobileHardware({
+    sourceClass: 'pixel_sprite', height: Infinity,
+  }), /INVALID_MOBILE_ASSET_HEIGHT/);
+  assert.throws(() => optimizeAssetForMobileHardware({
+    sourceClass: 'pixel_sprite', instanceCount: 1.5,
+  }), /INVALID_MOBILE_ASSET_INSTANCE_COUNT/);
+  assert.throws(() => optimizeAssetForMobileHardware({
+    sourceClass: 'unreal_3d_model', rawTriangles: Number.NaN,
+  }), /INVALID_MOBILE_ASSET_TRIANGLES/);
+  assert.throws(() => optimizeAssetForMobileHardware({
+    sourceClass: 'image_png_webp', width: MAX_MOBILE_ASSET_DIMENSION + 1,
+  }), /INVALID_MOBILE_ASSET_WIDTH/);
+  assert.throws(() => optimizeAssetForMobileHardware({
+    sourceClass: 'unreal_3d_model', instanceCount: MAX_MOBILE_ASSET_INSTANCES + 1,
+  }), /INVALID_MOBILE_ASSET_INSTANCE_COUNT/);
+  assert.throws(() => optimizeAssetForMobileHardware({
+    sourceClass: 'unreal_3d_model', archetype: 'not-a-profile' as never,
+  }), /INVALID_MOBILE_ASSET_ARCHETYPE/);
 });
