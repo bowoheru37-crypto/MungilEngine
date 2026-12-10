@@ -87,5 +87,42 @@
       "maxIterations": 1,
       "expectedStatus": "capacity"
     }
+,
+    {
+      "id": "ode-rk4-exponential",
+      "operation": "integrate_rk4",
+      "startTime": 0,
+      "endTime": 1,
+      "initialState": [1],
+      "steps": 100,
+      "expectedState": [2.718281828459045],
+      "absoluteTolerance": 5e-10,
+      "expectedEvaluations": 400,
+      "expectedStatus": "ok"
+    },
+    {
+      "id": "ode-rk4-harmonic-oscillator",
+      "operation": "integrate_rk4",
+      "startTime": 0,
+      "endTime": 6.283185307179586,
+      "initialState": [1, 0],
+      "steps": 256,
+      "expectedState": [1, 0],
+      "absoluteTolerance": 1e-6,
+      "expectedEvaluations": 1024,
+      "expectedStatus": "ok"
+    },
+    {
+      "id": "ode-rk4-reversed-time",
+      "operation": "integrate_rk4",
+      "startTime": 1,
+      "endTime": 0,
+      "initialState": [2],
+      "steps": 16,
+      "expectedState": [1],
+      "absoluteTolerance": 1e-14,
+      "expectedEvaluations": 64,
+      "expectedStatus": "ok"
+    }
   ]
 }

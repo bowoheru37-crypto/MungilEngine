@@ -44,6 +44,31 @@ MungilStatus mungil_bisect_root(
     uint32_t max_iterations, MungilNumericResult *out_result
 );
 
+
+/* Bounded fixed-step RK4 for non-stiff first-order systems.
+ * The callback must not mutate state and must fill every derivative element.
+ * No heap allocation is performed. Output state/result remain unchanged on error. */
+#define MUNGIL_NUMERICS_MAX_ODE_DIMENSION 32u
+#define MUNGIL_NUMERICS_MAX_ODE_STEPS 4096u
+
+typedef MungilStatus (*MungilVectorFunction)(
+    double time, const double *state, uint32_t dimension,
+    void *context, double *out_derivative
+);
+
+typedef struct MungilOdeResult {
+    double final_time;
+    uint32_t steps;
+    uint32_t evaluations;
+} MungilOdeResult;
+
+MungilStatus mungil_ode_integrate_rk4(
+    MungilVectorFunction function, void *context,
+    double start_time, double end_time,
+    const double *initial_state, uint32_t dimension, uint32_t steps,
+    double *out_state, MungilOdeResult *out_result
+);
+
 #ifdef __cplusplus
 }
 #endif

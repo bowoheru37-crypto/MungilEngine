@@ -114,3 +114,23 @@ This is a C99 library capability only. It is not yet a `.mg` intrinsic, Typed IR
 ## Portable C99 numerical-calculus slice
 
 The optional portable core also provides C99 adaptive Simpson quadrature and bisection root finding in `portable-core/src/numerics.c`. This is a separate C library capability with bounded work and no heap allocation; it does not imply that the TypeScript helpers or these C functions are callable from `.mg` or exposed through MBIN2/WASM/Kotlin. See [Mungil Portable Numerics v1](MUNGILLANG_NUMERICS_V1.md).
+
+
+## Bounded ordinary differential equations
+
+- integrateRk4 implements classical fixed-step fourth-order Runge-Kutta for first-order systems y'=f(t,y).
+- The state dimension is limited to 32 and the step count to 4096. Work is exactly four derivative evaluations per step.
+- The solver accepts forward or reverse time integration, rejects non-finite values and unrepresentable time subdivisions, catches callback failures, and returns null rather than a partial state.
+- Scratch data uses fixed typed arrays; the callback must be deterministic and must not mutate the supplied state view.
+- RK4 is intended for non-stiff systems. It is not adaptive, does not estimate local error, and is not suitable as a universal replacement for implicit stiff solvers.
+- This remains a host-side TypeScript reference function; it is not yet a .mg intrinsic or MBIN2/WASM/C99/Kotlin parity claim.
+
+
+## Bounded ordinary differential equations
+
+- `integrateRk4` implements classical fixed-step fourth-order Runge-Kutta for first-order systems \(y'=f(t,y)\).
+- State dimension is limited to 32 and the step count to 4096. Work is exactly four derivative evaluations per step.
+- The solver accepts forward or reverse time integration, rejects non-finite values and unrepresentable time subdivisions, catches callback failures, and returns `null` rather than a partial state.
+- Scratch data uses fixed typed arrays; the callback must be deterministic and must not mutate the supplied state view.
+- RK4 is intended for non-stiff systems. It is not adaptive, does not estimate local error, and is not a substitute for implicit stiff solvers.
+- This remains a host-side TypeScript reference function; it is not yet a .mg intrinsic or MBIN2/WASM/C99/Kotlin parity claim.
