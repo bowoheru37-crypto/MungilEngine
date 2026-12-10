@@ -212,3 +212,14 @@ High-quality asset generation should be offline or asynchronous. It must not blo
 - Do not import GPL code from Infinigen into MungilEngine without an explicit compatibility review.
 - Do not train, bundle, or redistribute images where the source license does not permit the intended use.
 - Keep a provenance manifest for every external reference or imported scan.
+
+
+## 9. Procedural surface profile implementation
+
+The canonical `proceduralSurfaceMaterials.ts` now exposes deterministic surface-response presets: `skin`, `cloth`, `leather`, `metal`, `hair`, `stone`, and `neutral`. These presets alter micro-relief amplitude, roughness variation, directional grain and metalness variation while preserving caller-controlled roughness, metalness and relief overrides.
+
+The map synthesizer evaluates each periodic noise field once per texel and reuses the cached scalar fields across output channels. This removes repeated hashing from the channel pass and bounds working memory to four RGBA output maps plus five single-channel float fields at a maximum of 256 × 256 texels.
+
+Important scope boundary: a profile is a microstructure preset, not semantic material assignment on a character. The current humanoid generator still produces one continuous skinned surface and one material group; assigning skin, hair, cloth, leather and metal to separate anatomical regions requires a later topology/material-region pass and GLB round-trip validation. Do not describe these presets as completed multi-material character authoring.
+
+Regression coverage checks deterministic output, distinct roughness responses, high metalness for the metal preset, unsupported profile rejection, disposal, color-space contracts and bounded dimensions. Browser-side GLB export of DataTexture-backed materials remains a separate acceptance gate.
