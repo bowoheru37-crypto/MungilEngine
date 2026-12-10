@@ -126,7 +126,7 @@ export function createForgedImageFromPrompt(input: {
   const ctx: GenerationContext = { ...DEFAULT_GENERATION_CONTEXT, ...input.context };
   const salt = input.salt ?? nextForgeSalt();
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
-  const effectiveSeed = (baseSeed ^ (salt * 2654435761)) >>> 0;
+  const effectiveSeed = (baseSeed ^ Math.imul(salt, 2654435761)) >>> 0;
 
   const diversification = diversifyConceptPrompt({
     prompt: input.prompt,
