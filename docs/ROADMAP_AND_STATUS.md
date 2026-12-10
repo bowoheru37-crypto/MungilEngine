@@ -431,7 +431,7 @@ This section supersedes earlier PR/issue inventories and point-in-time implement
 
 **BLOCKED**
 - Dependency audit independen: `bun audit` menemukan 7 advisory (2 High, 4 Moderate, 1 Low); `npm audit` pada dependency tree npm menemukan 6 (2 High, 4 Moderate). Temuan utama adalah `@lmstudio/sdk@2.1.0 → zod@3.25.76` (GHSA-mrhx-c7xc-m3w5; fixed upstream mulai Zod 4.6.6) serta `vite-plugin-pwa → workbox-build → glob/minimatch`. Jangan memaksa override Zod 4 atau major downgrade SDK/PWA tanpa migrasi API dan tes kompatibilitas (#183).
-- Production HTTP smoke dari sandbox ke custom domain mengembalikan HTTP 429 HTML untuk halaman utama, MCP, dan health. Ini belum membuktikan status aplikasi karena respons berasal dari lapisan edge/protection; production health/API belum terverifikasi.
+- Production HTTP smoke: custom domain `https://mungil-engine.vercel.app` mengembalikan HTTP 429 HTML dengan header `x-vercel-mitigated: challenge` (edge Bot Protection challenge), sedangkan URL deployment langsung dan branch URL mengembalikan HTTP 302 ke Vercel SSO. Ini membuktikan respons dibatasi oleh lapisan edge/deployment protection, bukan bukti kegagalan aplikasi; production health/API tetap NEEDS VERIFICATION sampai diuji melalui sesi browser yang diizinkan.
 - Android Gradle/APK lokal tidak dapat dijalankan di sandbox ini karena JDK/Gradle tidak tersedia. Android CI pada baseline main sukses; pengujian fisik perangkat rendah tetap belum ada.
 - Secret Vercel (termasuk MUNGIL_API_TOKEN, MUNGIL_REDIS_REST_URL/TOKEN, OAuth dan provider keys) tidak dibaca/dekripsi. Nilai, validitas, Redis atomicity multi-instance, tenant ACL, dan provider billing/spend cap belum diverifikasi.
 
