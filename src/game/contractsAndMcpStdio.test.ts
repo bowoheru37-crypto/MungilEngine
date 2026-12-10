@@ -26,7 +26,7 @@ import {
   validateMcpAcceptHeader,
   validateMcpProtocolHeader,
 } from '../engine/mcpHttpSecurity';
-import { MCP_TOOL_CATALOG } from '../engine/mcpRouter';
+import { dispatchMcpToolCall, MCP_TOOL_CATALOG } from '../engine/mcpRouter';
 import { SCENE3D_MAX_NODES } from '../engine/runtime/math3d';
 import { decodeMidiMpak7ToWav } from '../engine/optimizedAssetRuntime';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
@@ -596,4 +596,14 @@ test('canonical v1.1 rejects getters and sparse arrays without executing attacke
   });
   assert.deepEqual(validateCanonicalV11Envelope(changingProxy), { ok: true, errors: [] });
   assert.equal(rootOwnKeysCalls, 1);
+});
+
+
+test('MCP canonical verifier dispatches v1.0 and v1.1 envelopes by schema version', async () => {
+  const v1 = JSON.parse(await readFile(new URL('../../contracts/canonical/v1/fixtures/valid-v1.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+  const v11 = JSON.parse(await readFile(new URL('../../contracts/canonical/v1.1/fixtures/valid-v1.1.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+  const oldResult = dispatchMcpToolCall('mungil.verify_canonical_contract', { envelope: v1 }) as { envelopeValidation?: { ok: boolean; errors: string[] } };
+  const newResult = dispatchMcpToolCall('mungil.verify_canonical_contract', { envelope: v11 }) as { envelopeValidation?: { ok: boolean; errors: string[] } };
+  assert.deepEqual(oldResult.envelopeValidation, { ok: true, errors: [] });
+  assert.deepEqual(newResult.envelopeValidation, { ok: true, errors: [] });
 });

@@ -34,3 +34,6 @@ This is an additive schema revision over canonical v1.0.0. It retains the v1.0 e
 The additive v1.1 envelope now has a dependency-free TypeScript validator. It delegates the unchanged v1.0 fields to the existing v1.0 validator, then checks the optional input, simulation snapshot, audio/VFX events, quests, inventory and story groups. It enforces plain data objects, accessor rejection, dense bounded arrays, exact field allowlists, numeric and string ranges, unique IDs/slots, asset and quest references, tick agreement and non-decreasing event order.
 
 Input action values are bounded to a finite scalar, boolean, string up to 128 characters, or a dense numeric vector of two or three elements. Arbitrary nested JSON values are not accepted. TypeScript runtime validation does not claim Kotlin/C99/WASM parity; those adapters still require shared fixture execution.
+
+
+The MCP tool `mungil.verify_canonical_contract` routes payloads by `schemaVersion`: v1.0.0 continues through the existing immutable validator, while v1.1.0 uses the additive validator. Unknown versions fail closed. Both paths are covered by an end-to-end MCP dispatcher test.

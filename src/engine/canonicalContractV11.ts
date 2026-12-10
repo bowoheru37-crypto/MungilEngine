@@ -376,3 +376,14 @@ export function validateCanonicalV11Envelope(value: unknown): CanonicalV1Referen
 
   return { ok: errors.length === 0, errors: [...new Set(errors)] };
 }
+
+
+/** Route a canonical envelope to its exact schema-version validator. */
+export function validateCanonicalEnvelope(value: unknown): CanonicalV1ReferenceValidation {
+  const envelope = record(value);
+  if (!envelope) return { ok: false, errors: ['ENVELOPE_NOT_PLAIN_OBJECT'] };
+  const version = get(envelope, 'schemaVersion');
+  if (version === '1.0.0') return validateCanonicalV1Envelope(envelope);
+  if (version === '1.1.0') return validateCanonicalV11Envelope(envelope);
+  return { ok: false, errors: ['SCHEMA_VERSION_UNSUPPORTED'] };
+}
