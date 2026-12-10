@@ -289,4 +289,6 @@ test('multi-pass generator integrates deterministic art-director ensemble withou
   assert.equal(pinned.creativeDirection.styleId, 'watercolor');
   assert.equal(pinned.context.ArtStyle, 'watercolor_hand');
   assert.equal(pinned.creativeDirection.camera, 'orthographic');
+  assert.equal(pinned.creativeDirection.palette, 'warm-analogous');
+  assert.equal(pinned.creativeDirection.surfaceTechnique, 'cel-ramp');
 });
