@@ -25,8 +25,8 @@ class WorldFoundationTest {
         val origin = WorldPosition.normalize(10L, 0L, -2L, 25.5, 0.0, 10.0)!!
         val relative = point.relativeTo(origin)
         assertNotNull(relative)
-        assertEquals(100f, relative!!.x, 0f)
-        assertEquals(980f, relative.z, 0f)
+        assertEquals(100.0, relative!!.x, 0.0)
+        assertEquals(980.0, relative.z, 0.0)
         assertNull(point.relativeTo(WorldPosition.fromMeters(0.0, 0.0, 0.0)!!, 1_000.0))
     }
 
@@ -46,6 +46,18 @@ class WorldFoundationTest {
         val point = WorldPosition.normalize(base + 1L, 0L, 0L, 0.0, 0.0, 0.0)!!
         val origin = WorldPosition.normalize(base, 0L, 0L, 0.0, 0.0, 0.0)!!
         assertEquals(1_000f, point.relativeTo(origin)!!.x, 0f)
+    }
+
+    @Test
+    fun relativeCoordinatesPreserveDoublePrecisionAndRejectUnsafeCellDeltas() {
+        val origin = WorldPosition.fromMeters(0.0, 0.0, 0.0)!!
+        val fractional = WorldPosition.fromMeters(0.125, 0.0, 0.0)!!
+        assertEquals(0.125, fractional.relativeTo(origin)!!.x, 0.0)
+        assertEquals(0.125f, fractional.relativeFloatTo(origin)!!.x, 0f)
+
+        val low = WorldPosition.normalize(-WorldScale.MAX_SAFE_CELL, 0L, 0L, 0.0, 0.0, 0.0)!!
+        val high = WorldPosition.normalize(WorldScale.MAX_SAFE_CELL, 0L, 0L, 0.0, 0.0, 0.0)!!
+        assertNull(high.relativeTo(low, Double.MAX_VALUE))
     }
 
     @Test
