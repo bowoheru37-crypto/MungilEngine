@@ -129,8 +129,8 @@ The submitted specification numbers layers 0–10, which is **11 numbered layers
 
 ### Mainline baseline
 
-- Main SHA: `765df2d5e9b3e4007c490aa6e0a8f002deafa47b`.
-- Main's Web/TypeScript, Android and Cloud Run container workflows were reported successful at the observed SHA. This does not establish production backend readiness or API 21 compatibility.
+- Main SHA: `d7c7e452fad5588531ff975c8ca0c04409eac91e`.
+- The preceding main SHA `765df2d5` had successful Web/TypeScript, Android and Cloud Run container CI. PR #307's exact API 21 compatibility, Android, instrumentation, Web Node 22/24/26, CodeQL and Dependency Review checks all passed before merge. Post-merge Web and Android workflows for `d7c7e45` were still running at this audit.
 - Vercel canonical project is `mungil-engine`. A READY deployment is not a successful authenticated application smoke test; preview requests have returned a Vercel Security Checkpoint 429.
 - Cloud Run image build/smoke passes in CI; actual Cloud Run deployment remains unconfigured.
 - Main now declares Android `minSdk 21`; exact PR #307 API 21 debug/minified-release emulator smoke and full PR checks passed. Physical low-end device acceptance remains.
