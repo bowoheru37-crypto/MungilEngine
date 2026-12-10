@@ -224,7 +224,7 @@ export class MungilWasmRuntime {
     return {
       status,
       position: status === MUNGIL_STATUS.OK
-        ? this._readWorldPosition(this.worldScratchPtr)
+        ? Object.freeze(this._readWorldPosition(this.worldScratchPtr))
         : null,
     };
   }
@@ -244,7 +244,7 @@ export class MungilWasmRuntime {
     return {
       status,
       position: status === MUNGIL_STATUS.OK
-        ? this._readWorldPosition(outputPtr)
+        ? Object.freeze(this._readWorldPosition(outputPtr))
         : null,
     };
   }
@@ -271,11 +271,11 @@ export class MungilWasmRuntime {
     const view = this._dataView();
     return {
       status,
-      position: {
+      position: Object.freeze({
         x: view.getFloat64(relativePtr, true),
         y: view.getFloat64(relativePtr + 8, true),
         z: view.getFloat64(relativePtr + 16, true),
-      },
+      }),
     };
   }
 
