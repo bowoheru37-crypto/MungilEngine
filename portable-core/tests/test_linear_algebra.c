@@ -44,10 +44,26 @@ static void test_transform_point(void) {
     assert(output.x == 91.0f);
 }
 
+
+static void test_scaled_pivoting(void) {
+    MungilMat4 matrix, inverse, identity;
+    unsigned i;
+    assert(mungil_mat4_identity(&matrix) == MUNGIL_OK);
+    matrix.m[0] = 1.0e20f;
+    matrix.m[5] = 1.0e-20f;
+    assert(mungil_mat4_inverse(&matrix, &inverse) == MUNGIL_OK);
+    assert(mungil_mat4_multiply(&matrix, &inverse, &identity) == MUNGIL_OK);
+    for (i = 0u; i < 16u; ++i) {
+        const float expected = (i == 0u || i == 5u || i == 10u || i == 15u) ? 1.0f : 0.0f;
+        assert(fabs((double)identity.m[i] - expected) < 1e-6);
+    }
+}
+
 int main(void) {
     test_inverse_roundtrip();
     test_singular_and_atomic();
     test_transform_point();
+    test_scaled_pivoting();
     puts("Mungil linear algebra tests passed");
     return 0;
 }
