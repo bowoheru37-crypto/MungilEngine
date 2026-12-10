@@ -24,6 +24,43 @@ export const MUNGIL_STATUS = Object.freeze({
   CHECKSUM: 7,
 });
 
+const WORLD_CELL_METERS = 1_000;
+
+function assertFiniteNumber(value, name) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new TypeError(`${name} must be a finite number.`);
+  }
+}
+
+function assertWorldPosition(position, name = 'position') {
+  if (!position || typeof position !== 'object') {
+    throw new TypeError(`${name} must be a world position object.`);
+  }
+  for (const axis of ['X', 'Y', 'Z']) {
+    const cell = position[`cell${axis}`];
+    const offset = position[`offset${axis}`];
+    if (!Number.isSafeInteger(cell)) {
+      throw new RangeError(`${name}.cell${axis} must be a JavaScript safe integer.`);
+    }
+    if (typeof offset !== 'number' || !Number.isFinite(offset) ||
+        offset < 0 || offset >= WORLD_CELL_METERS) {
+      throw new RangeError(`${name}.offset${axis} must be normalized to [0, 1000).`);
+    }
+  }
+}
+
+// Split safe JS integers into signed 64-bit little-endian words without BigInt.
+// This keeps the adapter usable in older Android WebViews that lack BigInt.
+function writeSafeInt64(view, offset, value) {
+  view.setUint32(offset, value >>> 0, true);
+  view.setInt32(offset + 4, Math.floor(value / 0x1_0000_0000), true);
+}
+
+function readSafeInt64(view, offset) {
+  return view.getInt32(offset + 4, true) * 0x1_0000_0000 +
+    view.getUint32(offset, true);
+}
+
 function assertInt32(value, name) {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < -0x80000000 || value > 0x7fffffff) {
     throw new RangeError(`${name} must be a 32-bit signed integer.`);
@@ -49,6 +86,9 @@ export class MungilWasmRuntime {
       '_mungil_wasm_world_read',
       '_mungil_wasm_world_serialize',
       '_mungil_wasm_world_deserialize',
+      '_mungil_wasm_world_position_from_meters',
+      '_mungil_wasm_world_position_translate',
+      '_mungil_wasm_world_position_relative',
     ];
     for (const fn of requiredFns) {
       if (typeof module[fn] !== 'function') {
@@ -74,6 +114,7 @@ export class MungilWasmRuntime {
     this.worldPtr = 0;
     this.scratchPtr = 0;
     this.savePtr = 0;
+    this.worldScratchPtr = 0;
     this.saveCap = maxSaveBytes;
 
     try {
@@ -88,6 +129,10 @@ export class MungilWasmRuntime {
       this.savePtr = module._malloc(this.saveCap) >>> 0;
       if (!this.savePtr) {
         throw new Error('Failed to allocate save buffer inside WASM heap.');
+      }
+      this.worldScratchPtr = module._malloc(120) >>> 0;
+      if (!this.worldScratchPtr) {
+        throw new Error('Failed to allocate world-coordinate scratch memory inside WASM heap.');
       }
     } catch (err) {
       this.dispose();
@@ -151,6 +196,94 @@ export class MungilWasmRuntime {
     };
   }
 
+  worldPositionFromMeters(x, y, z) {
+    this._ensureActive();
+    assertFiniteNumber(x, 'x');
+    assertFiniteNumber(y, 'y');
+    assertFiniteNumber(z, 'z');
+    const status = this.mod._mungil_wasm_world_position_from_meters(
+      x, y, z, this.worldScratchPtr
+    );
+    return {
+      status,
+      position: status === MUNGIL_STATUS.OK
+        ? this._readWorldPosition(this.worldScratchPtr)
+        : null,
+    };
+  }
+
+  translateWorldPosition(position, dx, dy, dz) {
+    this._ensureActive();
+    assertWorldPosition(position);
+    assertFiniteNumber(dx, 'dx');
+    assertFiniteNumber(dy, 'dy');
+    assertFiniteNumber(dz, 'dz');
+    const inputPtr = this.worldScratchPtr;
+    const outputPtr = inputPtr + 48;
+    this._writeWorldPosition(inputPtr, position);
+    const status = this.mod._mungil_wasm_world_position_translate(
+      inputPtr, dx, dy, dz, outputPtr
+    );
+    return {
+      status,
+      position: status === MUNGIL_STATUS.OK
+        ? this._readWorldPosition(outputPtr)
+        : null,
+    };
+  }
+
+  relativeWorldPosition(position, origin, maxDistance = 1_000_000) {
+    this._ensureActive();
+    assertWorldPosition(position, 'position');
+    assertWorldPosition(origin, 'origin');
+    assertFiniteNumber(maxDistance, 'maxDistance');
+    if (maxDistance <= 0) {
+      throw new RangeError('maxDistance must be positive.');
+    }
+    const pointPtr = this.worldScratchPtr;
+    const originPtr = pointPtr + 48;
+    const relativePtr = pointPtr + 96;
+    this._writeWorldPosition(pointPtr, position);
+    this._writeWorldPosition(originPtr, origin);
+    const status = this.mod._mungil_wasm_world_position_relative(
+      pointPtr, originPtr, maxDistance, relativePtr
+    );
+    if (status !== MUNGIL_STATUS.OK) {
+      return { status, position: null };
+    }
+    const view = this._dataView();
+    return {
+      status,
+      position: {
+        x: view.getFloat64(relativePtr, true),
+        y: view.getFloat64(relativePtr + 8, true),
+        z: view.getFloat64(relativePtr + 16, true),
+      },
+    };
+  }
+
+  _writeWorldPosition(ptr, position) {
+    const view = this._dataView();
+    writeSafeInt64(view, ptr, position.cellX);
+    writeSafeInt64(view, ptr + 8, position.cellY);
+    writeSafeInt64(view, ptr + 16, position.cellZ);
+    view.setFloat64(ptr + 24, position.offsetX, true);
+    view.setFloat64(ptr + 32, position.offsetY, true);
+    view.setFloat64(ptr + 40, position.offsetZ, true);
+  }
+
+  _readWorldPosition(ptr) {
+    const view = this._dataView();
+    return {
+      cellX: readSafeInt64(view, ptr),
+      cellY: readSafeInt64(view, ptr + 8),
+      cellZ: readSafeInt64(view, ptr + 16),
+      offsetX: view.getFloat64(ptr + 24, true),
+      offsetY: view.getFloat64(ptr + 32, true),
+      offsetZ: view.getFloat64(ptr + 40, true),
+    };
+  }
+
   serialize() {
     this._ensureActive();
     const outLenPtr = this.scratchPtr;
@@ -181,6 +314,10 @@ export class MungilWasmRuntime {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.worldScratchPtr) {
+      this.mod._free(this.worldScratchPtr);
+      this.worldScratchPtr = 0;
+    }
     if (this.savePtr) {
       this.mod._free(this.savePtr);
       this.savePtr = 0;
