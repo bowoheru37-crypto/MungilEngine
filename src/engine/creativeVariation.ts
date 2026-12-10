@@ -104,6 +104,11 @@ export function buildCreativeVariationPlan(input: CreativeVariationInput): Creat
   const base = hash32(`${prompt.toLowerCase()}|seed:${input.seed >>> 0}`);
   const variation = input.variationIndex;
   if (input.styleId !== undefined && !STYLE_IDS.includes(input.styleId)) throw new RangeError('CREATIVE_STYLE_ID_UNSUPPORTED');
+  if (input.camera !== undefined && !CAMERAS.includes(input.camera)) throw new RangeError('CREATIVE_CAMERA_UNSUPPORTED');
+  if (input.palette !== undefined && !PALETTES.includes(input.palette)) throw new RangeError('CREATIVE_PALETTE_UNSUPPORTED');
+  if (input.lineLanguage !== undefined && !LINES.includes(input.lineLanguage)) throw new RangeError('CREATIVE_LINE_LANGUAGE_UNSUPPORTED');
+  if (input.surfaceTechnique !== undefined && !SURFACES.includes(input.surfaceTechnique)) throw new RangeError('CREATIVE_SURFACE_TECHNIQUE_UNSUPPORTED');
+  if (input.composition !== undefined && !COMPOSITIONS.includes(input.composition)) throw new RangeError('CREATIVE_COMPOSITION_UNSUPPORTED');
   const lockedStyle = input.styleId ?? explicitStyle(prompt);
   const styleId = lockedStyle ?? pick(STYLE_IDS, base % STYLE_IDS.length, variation, 1);
   const requestedCamera: ArtCameraPreset | undefined = /\\b(isometric)\\b/i.test(prompt) ? 'isometric' : /\\b(orthographic|front view|side view|profile view)\\b/i.test(prompt) ? 'orthographic' : /\\b(macro|close.?up|detail shot)\\b/i.test(prompt) ? 'macro-detail' : /\\b(full.?body|head.?to.?toe)\\b/i.test(prompt) ? 'full-body' : /\\b(portrait|bust|headshot)\\b/i.test(prompt) ? 'portrait' : undefined;
