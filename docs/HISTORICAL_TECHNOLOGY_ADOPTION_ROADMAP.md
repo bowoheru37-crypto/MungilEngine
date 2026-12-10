@@ -19,7 +19,7 @@ MungilEngine should combine a compact programming/runtime core with an integrate
 6. **Incremental adoption:** reuse canonical modules and contracts; no duplicate parser, IR, VM, asset registry, scheduler or provider framework.
 7. **Accessible engineering:** concise syntax, discoverable IDE workflows, clear diagnostics, touch/keyboard ergonomics and progressive disclosure.
 8. **Safe defaults:** bounded inputs, execution fuel, memory, concurrency, cancellation, permissions and secret handling.
-9. **Low-end support as a design constraint:** retain Android 5.0/API 21 as the product compatibility goal; current Android minSdk remains 24 until dependency and API 21 emulator/device acceptance is met.
+9. **Low-end support as a design constraint:** Android 5.0/API 21 is the configured product floor (`minSdk 21`); emulator install/launch is covered by CI, while physical ARMv7/ARM64, thermal, battery and soak acceptance remain.
 10. **Open ecosystem:** stable documented APIs, reproducible packages, provenance, license compliance and migration paths.
 
 ## 2. Historical references and lessons
