@@ -83,7 +83,7 @@ export function buildMungilProceduralKernel(options: ProceduralKernelOptions): P
     );
   }
   sourceLines.push('  emit(' + pointCount + ')', '}');
-  const source = sourceLines.join('\\n');
+  const source = sourceLines.join('\n');
 
   const executed = compileAndRunMungilSource(source, {
     optimize: true,
