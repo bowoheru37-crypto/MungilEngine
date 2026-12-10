@@ -335,3 +335,20 @@ The procedural generators must reject malformed numeric inputs before allocating
 - Keep all output deterministic for identical accepted inputs. Reject invalid values with stable, domain-specific error codes rather than silently producing empty buffers or undefined quality profiles.
 - Add regression tests for NaN, positive / negative infinity, fractional seeds and unsupported enum values. Keep resource disposal explicit for every generated texture, geometry, material and skeleton.
 - Preserve Android 5.0 / API 21 constraints: bounded allocations, no dependence on modern browser-only APIs in the CPU generation path, and no high-quality generation on the critical render frame.
+
+
+## 13. Deterministic creative variation ensemble
+
+The new `src/engine/creativeVariation.ts` planner adds a versioned art-direction layer to the canonical multi-pass generator. It selects independent style, camera, palette, line language, surface technique, composition, lighting, silhouette and detail-density directions from a prompt fingerprint, seed and explicit variation index.
+
+- Same prompt + seed + variation index reproduces the same plan.
+- Incrementing variation index cycles each unlocked axis independently; the style catalog covers all currently registered `ArtStyleId` entries.
+- Explicit style requests in the prompt and explicit API style overrides remain locked. The generator maps the selected engine style back into the canonical `GenerationContext`, so the rasterizer receives the same style that the creative brief describes.
+- Explicit color words and framing / exclusion constraints are copied into the direction as preservation constraints; creative variation must not rewrite subject identity, requested action, or user constraints.
+- The plan is appended to the descriptive prompt and returned from `constructMultiPassContext` for diagnostics and reproducibility.
+- Runtime validation rejects unsafe seeds, negative / fractional variation indices and unsupported style identifiers. Prompt processing is bounded to 16,384 characters.
+- The module reuses the existing `ART_STYLES` registry and does not introduce another rendering owner or external runtime dependency.
+
+The variation index is intentionally explicit: callers that need a new interpretation of the same prompt must supply a new variation salt / index. This preserves reproducibility and avoids pretending that identical fully specified inputs can produce different deterministic outputs. Style diversity is one layer of variation; downstream geometry, pose, hair, garment, material and render passes still require their own semantic implementations and visual regression fixtures.
+
+Acceptance coverage now verifies twelve distinct style selections for twelve consecutive variations, deterministic replay, color preservation, explicit style / camera locks, invalid input rejection, and integration into the canonical multi-pass prompt path. This does not yet constitute proof of photorealistic output quality or completed browser-side PBR GLB export.
