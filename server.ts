@@ -510,10 +510,11 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
 
     const tokenConfigured = isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV);
     const tokenPresent = Boolean(process.env.MUNGIL_API_TOKEN?.trim());
+    const usableToken = tokenPresent && tokenConfigured;
     const apiAuth: RuntimeReadinessChecks['apiAuth'] = {
       ok: !isProdRuntime || tokenConfigured,
-      mode: tokenPresent ? 'bearer-configured' : (isProdRuntime ? 'fail-closed-unset' : 'dev-open'),
-      tokenConfigured: tokenPresent,
+      mode: usableToken ? 'bearer-configured' : (tokenPresent ? 'invalid-token' : (isProdRuntime ? 'fail-closed-unset' : 'dev-open')),
+      tokenConfigured: usableToken,
     };
 
     const providers = getAiProviderRegistry();
