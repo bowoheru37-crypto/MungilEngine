@@ -159,3 +159,12 @@ This is a vertical-slice integration, not full project-wide migration. Current M
 - Creating separate MBIN2 and WASM source languages or maintaining parallel semantic implementations.
 - Breaking existing bytecode, asset, save or Host ABI contracts without explicit versioning.
 - Claiming that a target is supported merely because code generation produces an artifact; runtime execution and parity evidence are required.
+
+
+## 11. Related canonical plans
+
+- [MungilLang Domain Standard Library and Platform Contract](MUNGILLANG_DOMAIN_STANDARD_LIBRARY.md) defines the staged type-system, domain-module, resource-budget, Android API 21 and cross-backend verification roadmap. Its module families are optional and must not inflate the minimal runtime.
+- [Historical Technology Lessons & Adoption Roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) records the bounded architectural lessons from Oberon, Forth, Smalltalk, Plan 9, BeOS, AmigaOS and Lisp Machines. Adopt concepts through existing Mungil contracts; do not import competing runtimes or unreviewed source code.
+- [Mungil World Engine Implementation Roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) defines the broader subsystem dependency order and mobile resource tiers. The world-coordinate foundation has been integrated through PR #323; other layers retain their own acceptance gates.
+
+These plans are subordinate to actual source, versioned contracts, exact-head CI, security review and measured target evidence. Where historical roadmap wording conflicts with the current configured Android API 21 baseline or current code, current source and verified tests take precedence.
