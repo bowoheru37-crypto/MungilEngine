@@ -353,3 +353,30 @@ The new `src/engine/creativeVariation.ts` planner adds a versioned art-direction
 The variation index is intentionally explicit: callers that need a new interpretation of the same prompt must supply a new variation salt / index. This preserves reproducibility and avoids pretending that identical fully specified inputs can produce different deterministic outputs. Style diversity is one layer of variation; downstream geometry, pose, hair, garment, material and render passes still require their own semantic implementations and visual regression fixtures.
 
 Acceptance coverage now verifies twelve distinct style selections for twelve consecutive variations, deterministic replay, color preservation, explicit style / camera locks, invalid input rejection, and integration into the canonical multi-pass prompt path. This does not yet constitute proof of photorealistic output quality or completed browser-side PBR GLB export.
+
+
+## 14. Mungil Language procedural-kernel integration
+
+The canonical procedural pipeline now invokes `src/engine/proceduralKernel.ts` from `constructMultiPassContext`. The bridge deliberately reuses the existing Mungil Language frontend and does not add a generator-specific parser, bytecode ISA, VM, or host ABI.
+
+Execution path:
+
+1. Build a bounded deterministic 3D control-ring program from the effective seed, variation index, point count and radius.
+2. Compile the `.mg` source with the existing typed frontend, capability policy, IR verification and optimizer.
+3. Execute the compiled program in the canonical MBIN2 register VM under a finite gas budget.
+4. Compare VM-emitted 3D points against the Typed IR oracle; fail closed on mismatch or trap.
+5. Encode the verified instruction stream with the existing MBIN2 v2 container and checksum.
+6. Compile the same source through the existing WAT backend using Mungil Host ABI v1. The resulting WAT is a portable backend artifact; a deployable `.wasm` binary still requires the repository's WAT assembler/build step.
+
+The returned `proceduralKernel` artifact includes source, MBIN2 bytes, WAT source, control points, instruction count, gas use, checksum and an IR/VM parity marker. This is the first executable bridge between creative variation and the Mungil language runtime; it provides deterministic 3D control points, not a complete mesh, skeleton, hair groom, cloth simulation or photorealistic renderer.
+
+Safety and portability:
+- Only `spawn3d` and `emit` capabilities are allowed for this kernel.
+- Point count is limited to 3–16, radius to 1–64 world units, and VM gas to 1–4096 steps.
+- Seeds and variation indices must be safe integers; invalid resource limits fail before compilation.
+- MBIN2 is verified by the canonical VM; the WASM backend is compiled with ABI v1.
+- MBIN2 v2, Mungil semantics v1, WASM Host ABI v1, and legacy bytecode contracts remain unchanged.
+- The bridge is synchronous and CPU-bounded. It does not execute arbitrary user-supplied modules or grant filesystem, network, GPU or native-code capabilities.
+- Android API 21 compatibility still requires target-specific Kotlin/NDK/WASM runtime parity and physical-device profiling; this TypeScript integration alone is not device validation.
+
+Regression coverage in `src/engine/proceduralKernel.test.ts` checks deterministic replay, variation, MBIN2 decoding / verification, WAT output, emitted coordinates and invalid resource limits. Exact-head CI and browser / Android execution remain required before production promotion.
