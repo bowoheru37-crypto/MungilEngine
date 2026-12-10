@@ -4,6 +4,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { preflightGltf } from './gltfPreflight';
 import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
+import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceMapSet } from './proceduralSurfaceMaterials';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
 export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
@@ -443,6 +444,16 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     palette.accent.setHSL(0.12 + hue * 0.08, 0.72, 0.58);
   }
 
+  const usePhysicalSurfaceMaps = artStyle === 'realistic' || artStyle === 'semi_realistic';
+  const surfaceMaps: ProceduralSurfaceMapSet | null = usePhysicalSurfaceMaps
+    ? createProceduralPbrSurfaceMaps({
+        seed,
+        size: qualityTier === 'mobile' ? 64 : qualityTier === 'hero' ? 128 : 192,
+        roughness: artStyle === 'realistic' ? 0.64 : 0.72,
+        metalness: 0.055,
+        reliefStrength: artStyle === 'realistic' ? 0.19 : 0.12,
+      })
+    : null;
   const materials = [
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -450,6 +461,13 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       roughness: artStyle === 'realistic' || artStyle === 'semi_realistic' ? 0.68 : 0.82,
       metalness: artStyle === 'cyberpunk' ? 0.18 : 0.06,
       flatShading: artStyle === 'lowpoly',
+      ...(surfaceMaps ? {
+        map: surfaceMaps.baseColorMap,
+        normalMap: surfaceMaps.normalMap,
+        normalScale: new THREE.Vector2(0.075, 0.075),
+        roughnessMap: surfaceMaps.roughnessMap,
+        metalnessMap: surfaceMaps.metalnessMap,
+      } : {}),
     }),
   ];
 
@@ -464,6 +482,9 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.artStyle = artStyle;
   root.userData.humanoidBoneMap = [...BONE_NAMES];
   root.userData.geometryMethod = 'smooth-metaball-isosurface';
+  root.userData.surfacePipeline = surfaceMaps ? 'MUNGIL_PROCEDURAL_PBR_MAPS_V1' : 'vertex-color-standard-material';
+  root.userData.surfaceSeed = surfaceMaps?.seed ?? seed;
+  root.userData.surfaceMapResolution = surfaceMaps?.size ?? 0;
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
@@ -638,6 +659,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   if (field.count < 900 || field.count / 3 >= maxPolyCount) {
     field.geometry.dispose();
     materials.forEach((material) => material.dispose());
+    surfaceMaps?.dispose();
     throw new Error('HUMANOID_ISOSURFACE_POLYGON_BUDGET_EXCEEDED');
   }
   field.updateMatrix();
@@ -684,6 +706,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   if (!report.valid) {
     mesh.geometry.dispose();
     materials.forEach((material) => material.dispose());
+    surfaceMaps?.dispose();
     throw new Error(`HUMANOID_GENERATION_VALIDATION_FAILED:${report.issues.join(',')}`);
   }
   root.userData.qualityReport = report;
@@ -693,6 +716,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     dispose: () => {
       mesh.geometry.dispose();
       materials.forEach((material) => material.dispose());
+      surfaceMaps?.dispose();
       skeleton.dispose();
     },
   };
