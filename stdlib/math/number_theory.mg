@@ -91,6 +91,82 @@ fn is_prime_bounded_i32(n: i32) -> i32 {
   return 1
 }
 
+ 
+// Overflow-safe modular addition for canonical residues 0 <= a,b < modulus.
+// The subtraction form avoids evaluating a+b when it could exceed i32.
+fn add_mod_i32(a: i32, b: i32, modulus: i32) -> i32 {
+  if modulus <= 0 || a < 0 || b < 0 || a >= modulus || b >= modulus {
+    return -1
+  }
+  if a >= modulus - b {
+    return a - (modulus - b)
+  }
+  return a + b
+}
+
+// Overflow-safe modular multiplication using at most 31 add/double rounds
+// for the positive signed-i32 domain. No wider integer or runtime intrinsic.
+fn mul_mod_i32(a: i32, b: i32, modulus: i32) -> i32 {
+  if a < 0 || b < 0 || modulus <= 0 {
+    return -1
+  }
+  let x: i32 = a % modulus
+  let y: i32 = b
+  let result: i32 = 0
+  while y > 0 {
+    if y % 2 != 0 {
+      result = add_mod_i32(result, x, modulus)
+      if result < 0 { return -1 }
+    }
+    y = y / 2
+    if y > 0 {
+      x = add_mod_i32(x, x, modulus)
+      if x < 0 { return -1 }
+    }
+  }
+  return result
+}
+
+// Modular exponentiation by repeated squaring. Work is bounded by 31 rounds.
+fn pow_mod_i32(base: i32, exponent: i32, modulus: i32) -> i32 {
+  if base < 0 || exponent < 0 || modulus <= 0 {
+    return -1
+  }
+  let result: i32 = 1 % modulus
+  let factor: i32 = base % modulus
+  let power: i32 = exponent
+  while power > 0 {
+    if power % 2 != 0 {
+      result = mul_mod_i32(result, factor, modulus)
+      if result < 0 { return -1 }
+    }
+    power = power / 2
+    if power > 0 {
+      factor = mul_mod_i32(factor, factor, modulus)
+      if factor < 0 { return -1 }
+    }
+  }
+  return result
+}
+
+fn verify_modular_arithmetic_i32() -> i32 {
+  if add_mod_i32(8, 9, 10) != 7 { return 131 }
+  if add_mod_i32(0, 0, 1) != 0 { return 132 }
+  if add_mod_i32(10, 0, 10) != -1 { return 133 }
+  if mul_mod_i32(2, 10, 1000) != 20 { return 134 }
+  if mul_mod_i32(2147483646, 2147483645, 2147483647) != 2 { return 135 }
+  if mul_mod_i32(2147483647, 2147483647, 1) != 0 { return 136 }
+  if mul_mod_i32(-1, 2, 7) != -1 { return 137 }
+  if mul_mod_i32(2, 3, 0) != -1 { return 138 }
+  if pow_mod_i32(2, 10, 1000) != 24 { return 139 }
+  if pow_mod_i32(7, 0, 13) != 1 { return 140 }
+  if pow_mod_i32(7, 20, 1) != 0 { return 141 }
+  if pow_mod_i32(2, 31, 2147483647) != 1 { return 142 }
+  if pow_mod_i32(2, -1, 7) != -1 { return 143 }
+  if pow_mod_i32(2, 3, 0) != -1 { return 144 }
+  return 0
+}
+
 fn verify_gcd_i32() -> i32 {
   if gcd_i32(48, 18) != 6 { return 101 }
   if gcd_i32(0, 0) != 0 { return 102 }
@@ -144,5 +220,7 @@ fn main() -> i32 {
   if status_sqrt != 0 { return status_sqrt }
   let status_lcm: i32 = verify_lcm_i32()
   if status_lcm != 0 { return status_lcm }
-  return verify_primality_i32()
+  let status_prime: i32 = verify_primality_i32()
+  if status_prime != 0 { return status_prime }
+  return verify_modular_arithmetic_i32()
 }
