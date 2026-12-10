@@ -258,7 +258,7 @@ jobs:
             echo "Waiting for Android boot completion:"
             booted=false
             for attempt in $(seq 1 60); do
-              state="$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+              state="$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
               echo "boot-check attempt=$attempt state=$state"
               if [[ "$state" == "1" ]]; then
                 booted=true
@@ -273,7 +273,7 @@ jobs:
               exit 1
             fi
 
-            sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+            sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
             echo "Running Android API $sdk"
             test "$sdk" = "21"
 
