@@ -92,3 +92,18 @@ Earlier RUN40/RUN41 audits recorded 25 extracted ZIP archives, 2,151 regular fil
 - SLSA: https://slsa.dev/spec/v1.2/
 
 This catalogue is a set of source pointers. It does not imply a dependency, license grant or implementation adoption.
+
+
+## 6. Procedural visual art and asset creation
+
+The curated drawing, anatomy, character construction, hair, garment, digital painting, color management, perspective, architecture, CAD, pixel-art, MMD interoperability, PBR, sculpt baking, and asset-quality research is maintained in **[PROCEDURAL_VISUAL_ART_PIPELINE.md](PROCEDURAL_VISUAL_ART_PIPELINE.md)**. That document separates authoritative technical manuals from artistic study sources, records licensing/provenance constraints, maps research to existing canonical modules, and defines phased implementation and validation gates.
+
+Newly curated primary references:
+- Blender sculpting, multiresolution baking, retopology, UVs, texture painting and procedural hair: https://docs.blender.org/manual/en/latest/sculpt_paint/sculpting/index.html ; https://docs.blender.org/manual/en/latest/modeling/modifiers/generate/multiresolution.html ; https://docs.blender.org/manual/en/latest/modeling/meshes/uv/unwrapping/introduction.html ; https://docs.blender.org/manual/en/latest/sculpt_paint/texture_paint/introduction.html ; https://docs.blender.org/manual/en/5.0/modeling/geometry_nodes/hair/generation/generate_hair_curves.html
+- Khronos glTF PBR and runtime interchange: https://www.khronos.org/gltf/pbr ; https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+- Krita layers, perspective assistants, color management and mixing: https://docs.krita.org/en/reference_manual/layers_and_masks.html ; https://docs.krita.org/en/reference_manual/tools/assistant.html ; https://docs.krita.org/en/general_concepts/colors/color_managed_workflow.html ; https://docs.krita.org/en/general_concepts/colors/color_mixing.html
+- Aseprite sprite / animation workflow: https://aseprite.org/docs/ ; https://aseprite.org/docs/animation/
+- FreeCAD and Open CASCADE parametric CAD: https://www.freecad.org/ ; https://wiki.freecad.org/Online_Help_Toc ; https://dev.opencascade.org/doc/overview/html/
+- MMD PMX/PMD/VMD/VPD interoperability: https://github.com/MMD-Blender/blender_mmd_tools
+
+All reference links are study pointers only. Image/code reuse, redistribution, training use and inclusion in test fixtures require separate license and provenance approval.
