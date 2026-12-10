@@ -361,8 +361,8 @@ test('realistic humanoids use bounded deterministic PBR micro-surface maps while
     qualityTier: 'hero',
     artStyle: 'stylized',
   });
-  const realisticMaterial = realistic.mesh.material as THREE.MeshStandardMaterial;
-  const stylizedMaterial = stylized.mesh.material as THREE.MeshStandardMaterial;
+  const realisticMaterial = (Array.isArray(realistic.mesh.material) ? realistic.mesh.material[0] : realistic.mesh.material) as THREE.MeshStandardMaterial;
+  const stylizedMaterial = (Array.isArray(stylized.mesh.material) ? stylized.mesh.material[0] : stylized.mesh.material) as THREE.MeshStandardMaterial;
   assert.ok(realisticMaterial.map);
   assert.ok(realisticMaterial.normalMap);
   assert.ok(realisticMaterial.roughnessMap);
