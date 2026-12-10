@@ -159,7 +159,7 @@ MungilStatus mungil_bisect_root(
     if (!finite_number(a) || !finite_number(b) || !finite_number(x_tolerance) ||
         !finite_number(f_tolerance) || x_tolerance <= 0.0 || f_tolerance < 0.0 ||
         max_iterations == 0u || max_iterations > MUNGIL_NUMERICS_MAX_ROOT_ITERATIONS ||
-        a > b)
+        a > b || !finite_number(b - a))
         return MUNGIL_ERR_RANGE;
 
     status = sample(function, context, a, &evaluations, max_iterations + 2u, &fa);
