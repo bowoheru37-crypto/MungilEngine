@@ -53,11 +53,16 @@ function periodicNoise(x: number, y: number, cells: number, seed: number): numbe
   const fy = fract(py);
   const sx = fx * fx * (3 - 2 * fx);
   const sy = fy * fy * (3 - 2 * fy);
-  const wrap = (n: number) => ((n % cells) + cells) % cells;
-  const a = hash2(wrap(ix), wrap(iy), seed);
-  const b = hash2(wrap(ix + 1), wrap(iy), seed);
-  const c = hash2(wrap(ix), wrap(iy + 1), seed);
-  const d = hash2(wrap(ix + 1), wrap(iy + 1), seed);
+  // Inline positive modulo: this function is called millions of times at hero
+  // resolution, so avoid allocating a wrap closure for every lattice sample.
+  const x0 = ((ix % cells) + cells) % cells;
+  const y0 = ((iy % cells) + cells) % cells;
+  const x1 = x0 + 1 === cells ? 0 : x0 + 1;
+  const y1 = y0 + 1 === cells ? 0 : y0 + 1;
+  const a = hash2(x0, y0, seed);
+  const b = hash2(x1, y0, seed);
+  const c = hash2(x0, y1, seed);
+  const d = hash2(x1, y1, seed);
   const ab = a + (b - a) * sx;
   const cd = c + (d - c) * sx;
   return ab + (cd - ab) * sy;
