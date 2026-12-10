@@ -1,8 +1,9 @@
 /**
- * Unified 8-Engine Streamlined Architecture Fusion (Mungil Engine V7)
- * Seamlessly blends RPG Maker, M.U.G.E.N, Ren'Py, LÖVE2D, Cocos, Godot, Unity, and Unreal
- * into zero-allocation, mobile-first runtime adapters for 2D pixel sprites, PNG/WebP images,
- * and Unreal-class 3D models on low-entry Android devices (Itel A70).
+ * Mungil Engine architecture pattern catalog and mobile budget planner.
+ *
+ * This file maps useful patterns from other engines to existing Mungil modules.
+ * It does not bundle third-party engines, instantiate parallel runtimes, or
+ * certify feature parity. Runtime ownership remains with the canonical modules.
  */
 
 import { MAX_AUDIO_VOICES } from './audio.ts';
@@ -20,6 +21,7 @@ export type FusedEngineId =
   | 'unity'
   | 'unreal';
 
+/** Design-time mapping of an external engine's useful patterns to Mungil modules. */
 export interface FusedEngineCapability {
   id: FusedEngineId;
   name: string;
@@ -100,21 +102,60 @@ export interface MobileAssetOptimizationPlan {
   fusedEngines: FusedEngineId[];
 }
 
-/**
- * Normalizes 2D pixel sprites, PNG/WebP textures, or Unreal-grade 3D meshes so they execute
- * stably inside Itel A70 hardware limits (<=35 draw calls, <=300MB RAM, 30 FPS lock).
- */
-export function optimizeAssetForMobileHardware(input: {
+export const MAX_MOBILE_ASSET_DIMENSION = 4096;
+export const MAX_MOBILE_ASSET_INSTANCES = 4096;
+export const MAX_MOBILE_SOURCE_TRIANGLES = 100_000_000;
+
+type MobileAssetOptimizationInput = {
   sourceClass: MobileAssetOptimizationPlan['sourceClass'];
   rawTriangles?: number;
   width?: number;
   height?: number;
   instanceCount?: number;
   archetype?: 'character' | 'prop' | 'citadel' | 'vehicle' | 'crystal';
-}): MobileAssetOptimizationPlan {
-  const w = Math.max(16, input.width ?? 128);
-  const h = Math.max(16, input.height ?? 128);
-  const instances = Math.max(1, input.instanceCount ?? 1);
+};
+
+function boundedPositiveInteger(
+  value: number | undefined,
+  fallback: number,
+  maximum: number,
+  field: string
+): number {
+  const resolved = value ?? fallback;
+  if (!Number.isSafeInteger(resolved) || resolved < 1 || resolved > maximum) {
+    throw new RangeError(`INVALID_MOBILE_ASSET_${field.toUpperCase()}`);
+  }
+  return resolved;
+}
+
+/**
+ * Design-time asset budget planner for the Itel A70 profile. It maps source
+ * assets to bounded render plans; it does not import or instantiate Unity,
+ * Unreal, Godot or any other third-party engine runtime.
+ *
+ * Invalid values fail closed rather than propagating NaN/Infinity into a
+ * render plan. Source dimensions and work counts are strictly bounded.
+ */
+export function optimizeAssetForMobileHardware(
+  input: MobileAssetOptimizationInput
+): MobileAssetOptimizationPlan {
+  if (input === null || typeof input !== 'object' ||
+      !['pixel_sprite', 'image_png_webp', 'unreal_3d_model'].includes(input.sourceClass)) {
+    throw new TypeError('INVALID_MOBILE_ASSET_SOURCE_CLASS');
+  }
+  const w = Math.max(16, boundedPositiveInteger(
+    input.width, 128, MAX_MOBILE_ASSET_DIMENSION, 'width'
+  ));
+  const h = Math.max(16, boundedPositiveInteger(
+    input.height, 128, MAX_MOBILE_ASSET_DIMENSION, 'height'
+  ));
+  const instances = boundedPositiveInteger(
+    input.instanceCount, 1, MAX_MOBILE_ASSET_INSTANCES, 'instance_count'
+  );
+  if (input.archetype !== undefined &&
+      !['character', 'prop', 'citadel', 'vehicle', 'crystal'].includes(input.archetype)) {
+    throw new TypeError('INVALID_MOBILE_ASSET_ARCHETYPE');
+  }
 
   if (input.sourceClass === 'pixel_sprite') {
     const atlasDimension: 256 | 512 | 1024 = w <= 64 && h <= 64 ? 256 : 512;
@@ -150,13 +191,22 @@ export function optimizeAssetForMobileHardware(input: {
     };
   }
 
-  // Unreal-class 3D mesh mobile optimization: aggressive LOD decimation + instanced draw call clamping
-  const charCap = input.archetype === 'character' ? SPACE3D_CONSTANTS.CHAR_TRIS_LIMIT : SPACE3D_CONSTANTS.PROP_TRIS_LIMIT;
+  if (input.rawTriangles !== undefined &&
+      (!Number.isSafeInteger(input.rawTriangles) || input.rawTriangles < 1 ||
+       input.rawTriangles > MAX_MOBILE_SOURCE_TRIANGLES)) {
+    throw new RangeError('INVALID_MOBILE_ASSET_TRIANGLES');
+  }
+  const charCap = input.archetype === 'character'
+    ? SPACE3D_CONSTANTS.CHAR_TRIS_LIMIT
+    : SPACE3D_CONSTANTS.PROP_TRIS_LIMIT;
   const rawTris = Math.max(12, input.rawTriangles ?? charCap);
   const lod0 = Math.min(charCap, rawTris);
   const lod1 = Math.max(12, Math.round(lod0 * 0.45));
   const lod2 = Math.min(12, lod0);
-  const batchedDc = Math.min(SPACE3D_CONSTANTS.MAX_DRAW_CALLS - 1, Math.max(1, Math.ceil(instances / 3)));
+  const batchedDc = Math.min(
+    SPACE3D_CONSTANTS.MAX_DRAW_CALLS - 1,
+    Math.max(1, Math.ceil(instances / 3))
+  );
 
   return {
     sourceClass: 'unreal_3d_model',
@@ -172,6 +222,7 @@ export function optimizeAssetForMobileHardware(input: {
   };
 }
 
+/** Returns a design-time set of compatible pattern profiles; it does not instantiate engines. */
 export function selectFusedEngineStack(prompt: string, simKind = 'platformer'): {
   activeEngines: FusedEngineId[];
   architectureSummary: string;
@@ -319,18 +370,23 @@ export interface UnifiedEngineArchitectureAudit {
   readonly fixedStepHz: number;
   readonly originCellMeters: number;
   readonly maxAudioVoices: number;
+  readonly patternProfileCount: number;
+  readonly hasModuleMappings: boolean;
+  readonly runtimeCoverageVerified: false;
+  readonly physicalDeviceBenchmarked: false;
+  readonly auditScope: 'catalog-and-contract-invariants-only';
 }
 
 export function auditUnifiedEngineArchitecture(): UnifiedEngineArchitectureAudit {
   const canonical = verifyCanonicalContractInvariants();
   const hasAllFused = ENGINE_FUSION_MATRIX.length === 8;
   const hasAllLayers = ENGINE_ARCHITECTURE_LAYERS.length === 13;
-  const hasNoPlannedGaps = ENGINE_ARCHITECTURE_LAYERS.every((entry) => entry.canonicalModules.length > 0);
+  const hasModuleMappings = ENGINE_ARCHITECTURE_LAYERS.every((entry) => entry.canonicalModules.length > 0);
   const ok =
     canonical.ok &&
     hasAllFused &&
     hasAllLayers &&
-    hasNoPlannedGaps &&
+    hasModuleMappings &&
     CANONICAL_MOBILE_BUDGETS.maxDrawCalls <= 35 &&
     CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame <= 44_000 &&
     CANONICAL_MOBILE_BUDGETS.maxManagedHeapMb <= 300;
@@ -346,6 +402,11 @@ export function auditUnifiedEngineArchitecture(): UnifiedEngineArchitectureAudit
     fixedStepHz: canonical.budgets.fixedStepHz,
     originCellMeters: WORLD_CELL_METERS,
     maxAudioVoices: MAX_AUDIO_VOICES,
+    patternProfileCount: ENGINE_FUSION_MATRIX.length,
+    hasModuleMappings,
+    runtimeCoverageVerified: false,
+    physicalDeviceBenchmarked: false,
+    auditScope: 'catalog-and-contract-invariants-only',
   };
 }
 
