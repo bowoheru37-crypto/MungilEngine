@@ -60,7 +60,7 @@ data class WorldPosition(
 
         private fun normalizeAxis(cell: Long, offset: Double): Pair<Long, Double>? {
             val shiftDouble = floor((offset + WorldScale.HALF_CELL_METERS) / WorldScale.CELL_SIZE_METERS)
-            if (!shiftDouble.isFinite() || shiftDouble < Long.MIN_VALUE.toDouble() || shiftDouble > Long.MAX_VALUE.toDouble()) return null
+            if (!shiftDouble.isFinite() || shiftDouble < Long.MIN_VALUE.toDouble() || shiftDouble >= 9.223372036854776E18) return null
             val shift = shiftDouble.toLong()
             if ((shift > 0L && cell > Long.MAX_VALUE - shift) ||
                 (shift < 0L && cell < Long.MIN_VALUE - shift)
@@ -133,9 +133,7 @@ class WorldMemoryBudget(
     init {
         require(limitBytes > 0L) { "limitBytes must be positive" }
         require(classLimits.values.all { it >= 0L }) { "class limits cannot be negative" }
-        require(classLimits.values.fold(0L) { sum, value ->
-            if (Long.MAX_VALUE - sum < value) Long.MAX_VALUE else sum + value
-        } <= limitBytes) { "class limits cannot exceed total budget" }
+        require(classLimits.values.all { it <= limitBytes }) { "class limits cannot exceed total budget" }
     }
 
     @Synchronized
