@@ -393,7 +393,7 @@ test('realistic humanoids attach bounded deterministic PBR maps and preserve the
   assert.ok(realisticMaterial.normalMap);
   assert.ok(realisticMaterial.roughnessMap);
   assert.ok(realisticMaterial.metalnessMap);
-  assert.equal(realistic.root.userData.surfacePipeline, 'MUNGIL_PROCEDURAL_PBR_MAPS_V1');
+  assert.equal(realistic.root.userData.surfacePipeline, 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2');
   assert.equal(realistic.root.userData.surfaceMapResolution, 128);
   assert.equal(stylizedMaterial.normalMap, null);
   assert.equal(stylized.root.userData.surfacePipeline, 'vertex-color-standard-material');
