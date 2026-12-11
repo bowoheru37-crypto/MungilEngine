@@ -270,6 +270,15 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     onSyncHud();
   };
 
+  // A generated world can arrive already in the playing state. Sync its complete
+  // HUD snapshot on mount so the first frame reflects its generated objectives/HP.
+  useEffect(() => {
+    if (worldRef.current.status !== 'playing') return;
+    syncSnapshot();
+    audioRef.current?.setStyleTheme(styleId);
+    audioRef.current?.setChapter(worldRef.current.level);
+  }, [playMode, styleId]);
+
   // Optional autostart via ?autostart=1
   useEffect(() => {
     if (autoStart && worldRef.current.status === 'title') {
