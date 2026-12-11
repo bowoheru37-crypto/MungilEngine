@@ -15,7 +15,7 @@ import {
 } from '../engine/liveAssetBridge';
 import { convertObjToGlb } from '../engine/objToGlb';
 import { inspectAssetBytes } from '../engine/storage';
-import { classifyWorkshopIntake, normalizeWorkshopFileName } from '../engine/assetIntake';
+import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName } from '../engine/assetIntake';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
@@ -359,10 +359,24 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     const limits = getDeviceZipLimits();
     const archiveLimit = limits.maxArchiveBytes ?? ZIP_IMPORT_LIMITS.maxArchiveBytes;
     const singleLimit = limits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
+    const maxEntries = limits.maxEntries ?? ZIP_IMPORT_LIMITS.maxEntries;
+    const maxTotalBytes = limits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
     setBusy(true);
     try {
       const accepted: ImportedWorkshopAsset[] = [];
+      let acceptedBytes = 0;
       let blockedCount = 0;
+      let budgetRejectedCount = 0;
+
+      const acceptAsset = (asset: ImportedWorkshopAsset) => {
+        if (accepted.length >= maxEntries || asset.bytes.byteLength > maxTotalBytes - acceptedBytes) {
+          budgetRejectedCount++;
+          return false;
+        }
+        accepted.push(asset);
+        acceptedBytes += asset.bytes.byteLength;
+        return true;
+      };
 
       for (const file of fileList) {
         const lowerName = file.name.toLowerCase();
@@ -371,15 +385,25 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
             setError(`ZIP size must be within ${formatBytes(archiveLimit)}.`);
             continue;
           }
+          const remainingEntries = maxEntries - accepted.length;
+          const remainingBytes = maxTotalBytes - acceptedBytes;
+          if (remainingEntries < 1 || remainingBytes < 1) {
+            budgetRejectedCount++;
+            continue;
+          }
           const bytes = new Uint8Array(await file.arrayBuffer());
-          const imported = await parseZipArchive(bytes, limits);
+          const imported = await parseZipArchive(bytes, {
+            ...limits,
+            maxEntries: remainingEntries,
+            maxTotalBytes: remainingBytes,
+          });
           for (const asset of imported) {
             const ext = getExtension(asset.path);
             if (BLOCKED_EXTENSIONS.has(ext)) {
               blockedCount++;
               continue;
             }
-            accepted.push({ ...asset, ...classifyAsset(asset.path, asset.bytes) });
+            acceptAsset({ ...asset, ...classifyAsset(asset.path, asset.bytes) });
           }
           continue;
         }
@@ -393,13 +417,17 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
           setError(`${file.name} exceeds limit (${formatBytes(singleLimit)}).`);
           continue;
         }
+        if (accepted.length >= maxEntries || file.size > maxTotalBytes - acceptedBytes) {
+          budgetRejectedCount++;
+          continue;
+        }
         const safePath = normalizeWorkshopFileName(file.name);
         if (!safePath) {
           blockedCount++;
           continue;
         }
         const rawBytes = new Uint8Array(await file.arrayBuffer());
-        accepted.push({
+        acceptAsset({
           path: safePath,
           bytes: rawBytes,
           crc32: 0,
@@ -407,12 +435,18 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         });
       }
 
+      const deduplicated = deduplicateWorkshopIntake(accepted);
+      accepted.splice(0, accepted.length, ...deduplicated.accepted);
+      if (deduplicated.conflictingPaths.length > 0) {
+        setError(`Skipped ${deduplicated.conflictingPaths.length} conflicting or case-colliding asset paths; rename them before import.`);
+      }
       if (accepted.length === 0) {
         setError((prev) => prev || 'No supported asset files selected.');
         return;
       }
 
       let persistedSaveCompleted = false;
+      let sessionOnlyFallback = false;
       try {
         await saveRegisteredAssets(accepted.map((asset) => ({
           path: asset.path,
@@ -432,6 +466,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
           setPersistedPaths((current) => new Set([...current, ...acceptedPaths]));
           setEphemeralAssets((current) => new Map([...current].filter(([path]) => !acceptedPaths.has(path))));
         } else {
+          sessionOnlyFallback = true;
           setEphemeralAssets((current) => new Map([...current, ...accepted.map((asset) => [asset.path, asset.bytes] as const)]));
         }
         const now = new Date().toISOString();
@@ -449,7 +484,13 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       setTriangleCount(0);
       setAnimationCount(0);
       const total = accepted.reduce((sum, asset) => sum + asset.bytes.byteLength, 0);
-      setNotice(`Loaded ${accepted.length} file${accepted.length > 1 ? 's' : ''} (${formatBytes(total)})${blockedCount ? ` · ${blockedCount} blocked` : ''}`);
+      setNotice(
+        `Loaded ${accepted.length} file${accepted.length > 1 ? 's' : ''} (${formatBytes(total)})` +
+        `${blockedCount ? ` · ${blockedCount} blocked` : ''}` +
+        `${budgetRejectedCount ? ` · ${budgetRejectedCount} over batch limits` : ''}` +
+        `${deduplicated.duplicateCount ? ` · ${deduplicated.duplicateCount} identical duplicates ignored` : ''}` +
+        `${sessionOnlyFallback ? ' · SESSION ONLY — not saved to device storage' : ''}`
+      );
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'IMPORT_FAILED';
       setError(`Import aborted: ${message.slice(0, 140)}`);
