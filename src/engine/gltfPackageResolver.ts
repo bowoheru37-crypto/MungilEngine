@@ -12,6 +12,31 @@ export interface ResolvedGltfPackage {
   readonly resolvedPaths: readonly string[];
 }
 
+export interface GltfPackageResolverLimits {
+  maxResourceBytes?: number;
+  maxTotalResourceBytes?: number;
+  maxOutputBytes?: number;
+}
+
+function resolveLimits(limits: GltfPackageResolverLimits = {}) {
+  const resolved = {
+    maxResourceBytes: limits.maxResourceBytes ?? MAX_RESOURCE_BYTES,
+    maxTotalResourceBytes: limits.maxTotalResourceBytes ?? MAX_TOTAL_RESOURCE_BYTES,
+    maxOutputBytes: limits.maxOutputBytes ?? MAX_OUTPUT_BYTES,
+  };
+  if (
+    !Number.isSafeInteger(resolved.maxResourceBytes) ||
+    resolved.maxResourceBytes < 1 || resolved.maxResourceBytes > MAX_RESOURCE_BYTES ||
+    !Number.isSafeInteger(resolved.maxTotalResourceBytes) ||
+    resolved.maxTotalResourceBytes < 1 || resolved.maxTotalResourceBytes > MAX_TOTAL_RESOURCE_BYTES ||
+    !Number.isSafeInteger(resolved.maxOutputBytes) ||
+    resolved.maxOutputBytes < 1 || resolved.maxOutputBytes > MAX_OUTPUT_BYTES
+  ) {
+    throw new Error('GLTF_PACKAGE_LIMITS_INVALID');
+  }
+  return resolved;
+}
+
 /** Strict, package-relative URI resolver. It never performs network or filesystem access. */
 export function resolveGltfPackagePath(gltfPath: string, uri: string): string {
   if (typeof gltfPath !== 'string' || typeof uri !== 'string' || uri.length === 0 || uri.length > 2048) {
@@ -136,10 +161,12 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 export async function resolveGltfPackageResources(
   gltfBytes: Uint8Array,
   gltfPath: string,
-  readAsset: GltfPackageResourceReader
+  readAsset: GltfPackageResourceReader,
+  limits: GltfPackageResolverLimits = {}
 ): Promise<ResolvedGltfPackage> {
+  const budget = resolveLimits(limits);
   if (!(gltfBytes instanceof Uint8Array) || gltfBytes.byteLength === 0 ||
-      gltfBytes.byteLength > MAX_OUTPUT_BYTES || typeof readAsset !== 'function') {
+      gltfBytes.byteLength > budget.maxOutputBytes || typeof readAsset !== 'function') {
     throw new Error('GLTF_PACKAGE_INPUT_INVALID');
   }
   const initial = preflightGltf(gltfBytes);
@@ -169,10 +196,10 @@ export async function resolveGltfPackageResources(
     if (!bytes) {
       const loaded = await readAsset(path);
       if (!(loaded instanceof Uint8Array) || loaded.byteLength === 0 ||
-          loaded.byteLength > MAX_RESOURCE_BYTES) {
+          loaded.byteLength > budget.maxResourceBytes) {
         throw new Error('GLTF_PACKAGE_RESOURCE_MISSING_OR_OVERSIZED: ' + path);
       }
-      if (loaded.byteLength > MAX_TOTAL_RESOURCE_BYTES - totalResourceBytes) {
+      if (loaded.byteLength > budget.maxTotalResourceBytes - totalResourceBytes) {
         throw new Error('GLTF_PACKAGE_RESOURCE_BUDGET_EXCEEDED');
       }
       bytes = loaded.slice();
@@ -211,7 +238,7 @@ export async function resolveGltfPackageResources(
   } catch {
     throw new Error('GLTF_PACKAGE_SERIALIZATION_FAILED');
   }
-  if (output.byteLength > MAX_OUTPUT_BYTES) throw new Error('GLTF_PACKAGE_OUTPUT_BUDGET_EXCEEDED');
+  if (output.byteLength > budget.maxOutputBytes) throw new Error('GLTF_PACKAGE_OUTPUT_BUDGET_EXCEEDED');
 
   const finalReport = preflightGltf(output, { requireEmbeddedResources: true });
   if (!finalReport.ok) {
