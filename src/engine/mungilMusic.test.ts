@@ -46,6 +46,14 @@ test('normalizeMungilMusicRequest validates prompt, defaults, models, modes, and
   }
 });
 
+test('Lyria prompt wrapper falls back to the complete source prompt at the provider bound', () => {
+  const brief = 'x'.repeat(MUNGIL_MUSIC_MAX_PROMPT_CHARS);
+  const normalized = normalizeMungilMusicRequest({ prompt: brief, mode: 'bgm' });
+  assert.equal(normalized.ok, true);
+  if (!normalized.ok) return;
+  assert.equal(buildMungilMusicPrompt(normalized.value), brief);
+});
+
 test('Lyria prompts use separate music and ambience templates while preserving the original brief', () => {
   const music = normalizeMungilMusicRequest({
     prompt: 'A 92 BPM bamboo-flute exploration theme with a warm bell motif.',
