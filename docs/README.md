@@ -1,59 +1,72 @@
 # Documentation
 
-This folder contains maintained engineering documentation. Historical RUN reports and overlapping design drafts have been consolidated into the category documents below. Git history retains the previous source documents.
+This directory contains maintained product, architecture, implementation-contract, operations and research documentation. Use this index to find the canonical owner for each subject; do not copy a specification into a second document.
 
-## Canonical documents
+## Canonical product and engineering documents
 
-| Document | Contents |
-|---|---|
-| [Architecture](ARCHITECTURE.md) | Platform boundaries, subsystem ownership, data flow, lifecycle and cross-platform integration rules |
-| [Features and assets](FEATURES_AND_ASSETS.md) | Studio workflow, prompt/AI, gameplay, NPCs, humanoids, asset formats and Asset Workshop |
-| [Technical contracts](ENGINE_TECHNICAL_CONTRACTS.md) | Mungil language/VM, save/container formats, C99 core, math, scene graph, renderer and WASM ABI |
-| [Mungil domain standard library](MUNGILLANG_DOMAIN_STANDARD_LIBRARY.md) | Versioned mathematics, geometry, calculus, graphics, audio, CAD/EDA, IO, IDE/SDK and cross-platform expansion roadmap |
-| [Mungil language compactness and portability](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | MGC1/MBIN2 size accounting, modular runtime, capability ABI, backend conformance and reproducible size benchmarks |
-| [Historical technology adoption roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Lessons from Oberon, Forth, Smalltalk, Plan 9, BeOS, AmigaOS and Lisp Machines, mapped to dependency-ordered MungilEngine phases |
-| [Mungil math ABI v2 plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) | Proposed numeric profiles, typed-value families, backend conformance gates and dependency-ordered mathematics roadmap |
-| [Mungil math reference](MUNGILLANG_MATH_V1.md) | Finite-safe vector/matrix/quaternion, geometry, trigonometry and bounded numerical calculus reference API |
-| [Mungil number theory source library v1](MUNGILLANG_MATH_STDLIB_V1.md) | Optional Mungil i32 GCD and integer square-root module with Typed IR, WAT and C99 conformance |
-| [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) | Canonical 11-layer/51-system inventory, evidence-based status, mobile tiers, integration contracts, security, validation and dependency-ordered execution |
-| [Development and quality](DEVELOPMENT_AND_QUALITY.md) | Build commands, CI, Android toolchain, security controls, testing and performance evidence |
-| [Android runtime diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) | Local bounded frame, memory, CPU, thermal, battery, network and operation telemetry with export and evidence limits |
-| [Roadmap and status](ROADMAP_AND_STATUS.md) | Current baseline, open PRs, blockers, ordered work packages and acceptance criteria |
-| [Research and provenance](RESEARCH_AND_PROVENANCE.md) | Engine comparisons, external references, archive/Godot reviews and historical engineering decisions |
-| [Repository maintenance](REPOSITORY_MAINTENANCE.md) | Source-document migration map, cleanup rules and safe merged-branch retirement |
+| Subject | Canonical owner | Boundary |
+|---|---|---|
+| Repository entry point and quick start | [Root README](../README.md) | Product overview and getting started; detailed contracts live in their subject documents. |
+| Documentation map and ownership | This document | Navigation and source-of-truth rules only. |
+| Platform architecture and subsystem ownership | [Architecture](ARCHITECTURE.md) | System boundaries, lifecycle, data flow and integration ownership. |
+| Frozen engine and wire contracts | [Engine Technical Contracts](ENGINE_TECHNICAL_CONTRACTS.md) | Existing language/VM, MBIN2 v2, WASM Host ABI v1, C99 ABI v1, scene, renderer, asset and provider contracts. |
+| Mungil language and domain-library architecture | [Domain Standard Library](MUNGILLANG_DOMAIN_STANDARD_LIBRARY.md) | Language/type-system evolution, optional module model, capability boundaries and platform strategy; not the math API inventory. |
+| Math ABI design and mathematics roadmap | [Math ABI v2 Plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) | Proposed numeric profiles, typed values, full discipline-to-workload map, delivery classes, priority and conformance gates. |
+| Current math implementation evidence and gaps | [Math M0 API Inventory](MUNGILLANG_MATH_M0_API_INVENTORY.md) | Evidence-backed status by implementation surface and remaining work; no duplicate function catalogue. |
+| TypeScript math reference behavior | [Math Reference v1](MUNGILLANG_MATH_V1.md) | Host-side TypeScript API, semantics and explicit non-claims. |
+| C99 numerical integration and root finding | [Portable Numerics v1](MUNGILLANG_NUMERICS_V1.md) | C99 API, algorithms, budgets, failure behavior and tests. |
+| C99 fixed-size linear algebra | [Portable Linear Algebra v1](MUNGILLANG_LINEAR_ALGEBRA_V1.md) | Mat4 determinant/inverse/transform implementation and numerical limits. |
+| C99 number theory | [Portable Number Theory v1](MUNGILLANG_NUMBER_THEORY_V1.md) | uint64 arithmetic and primality implementation; explicitly not cryptography. |
+| Mungil source number-theory module | [Mungil Number Theory Source v1](MUNGILLANG_MATH_STDLIB_V1.md) | std.math.number_theory source module and current Typed IR/WAT/C99/MBIN2 boundaries. |
+| Mungil C99 backend | [C99 Backend v1](MUNGILLANG_C99_BACKEND_V1.md) | Compiler/backend pipeline and supported lowering semantics. |
+| Compact language/container format | [MGC1 format](MUNGILLANG_COMPACT_FORMAT_MGC1.md) | MGC1 wire format only; does not redefine MBIN2 v2. |
+| Language portability and artifact size | [Language Portability and Size](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | Runtime profiles, portability and reproducible size accounting. |
+| Features and asset formats | [Features and Assets](FEATURES_AND_ASSETS.md) | Product capabilities, asset workflows and format support. |
+| Development, verification and quality | [Development and Quality](DEVELOPMENT_AND_QUALITY.md) | Toolchains, CI, test classes, security and release acceptance. |
+| Current execution status | [Roadmap and Status](ROADMAP_AND_STATUS.md) | Current baseline, active PRs/issues, blockers and acceptance order. |
+| Product and engineering priorities | [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, priority packages and dependency order. |
+| Research and provenance | [Research and Provenance](RESEARCH_AND_PROVENANCE.md) | External references, comparisons and historical design rationale. |
+| Repository maintenance | [Repository Maintenance](REPOSITORY_MAINTENANCE.md) | Documentation migration, cleanup and branch-retirement policy. |
+| World Engine implementation plan | [World Engine Implementation Roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) | Canonical world-system inventory, implementation evidence, integration contracts and staged delivery. |
 
-## Component-specific references
+| Qolbu AI Academy | [Qolbu AI Academy](QOLBU_AI_ACADEMY.md) | Evidence-based in-app teaching, curriculum, research and source-provenance rules. |
+| Historical technology lessons | [Historical Technology Adoption Roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Historical design lessons mapped to current subsystem owners and staged adoption. |
+| Legacy World Engine roadmap | [World Engine Roadmap redirect](MUNGIL_WORLD_ENGINE_ROADMAP.md) | Compatibility pointer to the canonical implementation roadmap; do not extend in parallel. |
 
-- [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — unified provider registry, free-first model routing, credentials, privacy, failover and validation boundaries.
+## AI, creative and workflow references
 
-- [LM Studio TypeScript SDK and local provider integration](ai/LM_STUDIO_INTEGRATION.md)
-- [AI evaluation fixtures](ai/eval/README.md) describes the JSONL prompt corpus and its use in regression tests.
-- [Portable-core WASM adapter](../portable-core/README-WASM.md) describes the CMake/Emscripten build and narrow browser ABI.
-- [Vercel backend deployment](BACKEND_PROVIDER_VERCEL.md) describes the serverless Express adapter, public backend URL switching and production deployment controls.
-- [Vercel testing and release gates](VERCEL_TESTING_AND_RELEASE_GATES.md) records the canonical Vercel project, protected-preview testing strategy, environment blockers, release checks and active dependency order.
-- [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) defines the mobile telemetry schema, local retention, privacy boundary and low-end-device acceptance plan.
-- [Meta Muse Prompt Director](ai/META_PROMPT_DIRECTOR.md) describes the optional Meta Model API provider, bounded prompt package, MCP route, server-only credentials and validation.
+- [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider registry, model routing, credentials, privacy, failover and validation boundaries.
+- [Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) — modality-specific reusable prompt contracts.
+- [Game Prompt Generation Playbook](ai/GAME_PROMPT_GENERATION_PLAYBOOK.md) — prompt composition and production guidance.
+- [Game Prompt Workflow Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — canonical prompt-to-playable stages, validation and evidence gates.
+- [Unified Game Production Pipeline](ai/UNIFIED_GAME_PRODUCTION_PIPELINE.md) — production-stage integration.
+- [Google AI Studio integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — provider integration and credential boundaries.
+- [Constructive Drawing Reference](ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — procedural drawing and visual construction guidance.
+- [AI evaluation corpus](ai/eval/README.md) — prompt fixtures and regression evaluation.
+- [LM Studio integration](ai/LM_STUDIO_INTEGRATION.md) — local model provider integration.
+- [Meta Prompt Director](ai/META_PROMPT_DIRECTOR.md) — bounded prompt planning and provider orchestration.
 
-## Source of truth
+## Platform, deployment and operations
 
-Implementation is defined by code, tests, CI and current GitHub PR/issue state. Documentation explains those contracts and must not override executable evidence. A historical audit is not a current status report. A PR head is not a merged feature. Performance targets are not measurements.
+- [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) — local device telemetry, privacy and performance evidence.
+- [Backend Provider: Vercel](BACKEND_PROVIDER_VERCEL.md) — serverless backend adapter and deployment controls.
+- [Vercel Testing and Release Gates](VERCEL_TESTING_AND_RELEASE_GATES.md) — preview, production and release verification.
+- [Cloud Run Disaster Recovery](CLOUD_RUN_DISASTER_RECOVERY.md) and [Multi-platform Failover DR](MULTI_PLATFORM_FAILOVER_DR.md) — recovery architecture and operational procedures.
+- [GitHub Actions History and Policy](GITHUB_ACTIONS_HISTORY_AND_POLICY.md) — CI workflow policy and audit trail.
+- [Operations: GitHub Environments](operations/GITHUB_ENVIRONMENTS.md) — environment protection and deployment approvals.
+- [Portable-core WASM adapter](../portable-core/README-WASM.md) — CMake/Emscripten build and narrow browser ABI.
 
-Updated 10 December 2026 (Asia/Jakarta).
+## Source-of-truth and maintenance rules
 
-## Procedural drawing and art construction
+1. **Code and tests define implemented behavior.** A design document, roadmap, issue or PR does not prove an implementation exists.
+2. **One canonical owner per contract.** Other documents link to that owner and state only the local integration consequence.
+3. **Separate status from specification.** The Math M0 inventory records evidence and gaps; the Math ABI plan defines proposed future behavior; implementation references describe only existing code.
+4. **Separate frozen contracts from proposals.** MBIN2 v2, WASM Host ABI v1, C99 ABI v1 and existing language semantics must not be silently redefined by roadmap documents.
+5. **No duplicated live status snapshots.** Current PR/issue/CI status belongs in the live roadmap or GitHub. Dated continuation audits remain historical evidence and must be labeled as such.
+6. **Targets are not measurements.** Performance, size, compatibility and device support claims require reproducible evidence.
+7. **Retire by redirect, not by silent deletion.** When two documents overlap, choose the canonical owner, move unique material there, replace the secondary content with a short scope/redirect notice, and preserve history.
+8. **Update this index when ownership changes.** Every maintained subject document should be discoverable here.
 
-- [Constructive Drawing Reference Library](./ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — gesture, proportion, mass construction, perspective, anatomy, structure, materials and category-aware procedural drawing for figures, animals, creatures, plants, buildings, furniture, vehicles and objects.
+Implementation is defined by source, tests, CI and current GitHub PR/issue state. Historical audits do not override current repository evidence.
 
-- [Mungil portable linear algebra v1](MUNGILLANG_LINEAR_ALGEBRA_V1.md) — fixed-size Mat4 determinant, scaled-pivot inverse and homogeneous point transform.
-
-- [Mungil portable numerics v1](MUNGILLANG_NUMERICS_V1.md) — bounded allocation-free C99 quadrature and root finding, numerical semantics, limits and research references.
-- [Mungil portable number theory v1](MUNGILLANG_NUMBER_THEORY_V1.md) — compact unsigned 64-bit arithmetic, overflow behavior, modular operations and deterministic primality testing.
-
-- [MungilEngine Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) defines reusable modality-specific prompt contracts.
-
-## Game prompt workflow
-
-- [Game Prompt-to-Playable Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — staged workflow, canonical code owners, validation, efficiency and evidence gates.
-- [MungilEngine Game Prompt Workflow Skill](../.agents/skills/mungilengine-game-prompts/SKILL.md) — reusable instructions and prompt templates for ChatGPT-assisted game generation.
-
-- [Google AI Studio game prompt integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — GitHub Sync, Gemini runtime credentials, secure secrets and workflow acceptance.
+Updated 12 December 2026 (Asia/Jakarta).

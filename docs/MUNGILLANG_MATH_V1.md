@@ -1,6 +1,8 @@
 # Mungil Math Reference Library
 
-**Status:** bounded host-side TypeScript reference library plus a partial portable C99 numerical library. The mathematical APIs are **not yet exposed as stable `.mg` intrinsics or as a cross-backend ABI**.
+**Status:** bounded host-side TypeScript reference library plus separate, partial portable C99 library slices. The mathematical APIs are **not yet exposed as a general stable Mungil source intrinsic set or as a cross-backend math ABI**.
+
+**Document boundary:** this file records the host-reference API and its observable numerical behavior. The evidence-backed maturity matrix belongs to the [Math M0 API Inventory](MUNGILLANG_MATH_M0_API_INVENTORY.md); the proposed language/aggregate ABI and complete discipline roadmap belong to the [Math ABI v2 Plan](MUNGILLANG_MATH_ABI_V2_PLAN.md). Detailed C99 algorithm, limit and test contracts belong to [Portable Numerics](MUNGILLANG_NUMERICS_V1.md), [Portable Linear Algebra](MUNGILLANG_LINEAR_ALGEBRA_V1.md) and [Portable Number Theory](MUNGILLANG_NUMBER_THEORY_V1.md).
 
 Sources:
 - TypeScript: `src/engine/mungilStdMath.ts`
