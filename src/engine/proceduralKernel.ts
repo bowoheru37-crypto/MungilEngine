@@ -5,7 +5,8 @@
  * register VM and WAT backend. This module deliberately defines no second
  * parser, bytecode ISA, VM, or host ABI.
  */
-import { encodeBinaryProgramMBIN2 } from './bytecode.ts';
+import { compileAssembly, disassembleAssemblyBytecode, encodeBinaryProgramMBIN2 } from './bytecode.ts';
+import { lowerTypedIrToC99 } from './mungilC99Backend.ts';
 import {
   compileAndRunMungilSource,
   type MungilDiagnostic,
@@ -23,6 +24,10 @@ export interface ProceduralKernelArtifact {
   readonly source: string;
   readonly mbin2: Uint8Array;
   readonly watSource: string;
+  readonly assemblySource: string;
+  readonly c99Source: string;
+  readonly irVersion: 'mungil-ir-v1';
+  readonly wasmHostAbiVersion: 1;
   readonly points: readonly ProceduralKernelPoint[];
   readonly diagnostics: readonly MungilDiagnostic[];
   readonly instructionCount: number;
@@ -118,12 +123,35 @@ export function buildMungilProceduralKernel(options: ProceduralKernelOptions): P
       wat.diagnostics.map((item) => item.code + ': ' + item.message).join('; '));
   }
 
-  const mbin2 = encodeBinaryProgramMBIN2(executed.compile.assembly.instructions);
+  const instructions = executed.compile.assembly.instructions;
+  const disassembly = disassembleAssemblyBytecode(instructions);
+  if (disassembly.errors.length > 0 || disassembly.source.length === 0) {
+    throw new Error('MUNGIL_KERNEL_ASSEMBLY_DISASSEMBLY_FAILED: ' + disassembly.errors.join('; '));
+  }
+  const assemblyReplay = compileAssembly(disassembly.source);
+  if (assemblyReplay.errors.length > 0 || assemblyReplay.instructions.length !== instructions.length ||
+      assemblyReplay.instructions.some((word, index) => word !== instructions[index])) {
+    throw new Error('MUNGIL_KERNEL_ASSEMBLY_ROUNDTRIP_FAILED: ' + assemblyReplay.errors.join('; '));
+  }
+
+  const c99 = lowerTypedIrToC99(executed.compile.ir, {
+    allowedCapabilities: ['spawn3d', 'emit'],
+  });
+  if (!c99.ok || c99.cSource.length === 0) {
+    throw new Error('MUNGIL_KERNEL_C99_LOWER_FAILED: ' +
+      c99.diagnostics.map((item) => item.code + ': ' + item.message).join('; '));
+  }
+
+  const mbin2 = encodeBinaryProgramMBIN2(instructions);
   return {
     schemaVersion: 1,
     source,
     mbin2,
     watSource: wat.watSource,
+    assemblySource: disassembly.source,
+    c99Source: c99.cSource,
+    irVersion: executed.compile.ir.irVersion,
+    wasmHostAbiVersion: MUNGIL_WASM_HOST_ABI_VERSION,
     points: vmPoints.map((point) => ({ x: point.x, y: point.y, z: point.z })),
     diagnostics: [...executed.compile.diagnostics, ...wat.diagnostics],
     instructionCount: executed.compile.assembly.instructions.length,
