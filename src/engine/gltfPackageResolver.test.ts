@@ -153,6 +153,50 @@ test('resolver preserves already embedded data URIs and requires glTF JSON rathe
   );
 });
 
+
+test('resolver applies per-resource, aggregate-resource and output budgets before committing output', async () => {
+  const source = jsonBytes({
+    asset: { version: '2.0' },
+    buffers: [
+      { uri: 'one.bin', byteLength: 4 },
+      { uri: 'two.bin', byteLength: 4 },
+    ],
+  });
+  const resource = new Uint8Array([1, 2, 3, 4]);
+  let reads = 0;
+  await assert.rejects(
+    resolveGltfPackageResources(source, 'models/hero.gltf', async () => {
+      reads += 1;
+      return resource;
+    }, { maxResourceBytes: 4, maxTotalResourceBytes: 7, maxOutputBytes: 1024 }),
+    /GLTF_PACKAGE_RESOURCE_BUDGET_EXCEEDED/
+  );
+  assert.equal(reads, 2);
+
+  reads = 0;
+  await assert.rejects(
+    resolveGltfPackageResources(source, 'models/hero.gltf', async () => {
+      reads += 1;
+      return resource;
+    }, { maxResourceBytes: 3, maxTotalResourceBytes: 16, maxOutputBytes: 1024 }),
+    /GLTF_PACKAGE_RESOURCE_MISSING_OR_OVERSIZED/
+  );
+  assert.equal(reads, 1);
+
+  await assert.rejects(
+    resolveGltfPackageResources(source, 'models/hero.gltf', async () => resource, {
+      maxResourceBytes: 4, maxTotalResourceBytes: 8, maxOutputBytes: 16,
+    }),
+    /GLTF_PACKAGE_OUTPUT_BUDGET_EXCEEDED/
+  );
+  await assert.rejects(
+    resolveGltfPackageResources(source, 'models/hero.gltf', async () => resource, {
+      maxResourceBytes: 0,
+    }),
+    /GLTF_PACKAGE_LIMITS_INVALID/
+  );
+});
+
 test('resolver caches canonical sidecar paths and reads each resource only once', async () => {
   const source = jsonBytes({
     asset: { version: '2.0' },
