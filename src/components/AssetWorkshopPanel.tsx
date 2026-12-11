@@ -14,6 +14,7 @@ import {
   type LiveGameplaySlotId,
 } from '../engine/liveAssetBridge';
 import { convertObjToGlb } from '../engine/objToGlb';
+import { inspectAssetBytes } from '../engine/storage';
 import { classifyWorkshopIntake, normalizeWorkshopFileName } from '../engine/assetIntake';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
