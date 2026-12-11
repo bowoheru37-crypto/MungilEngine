@@ -74,3 +74,10 @@ Track schema-valid rate, semantic-valid rate, compile rate, playable-slice pass 
 - Provider capability claims must match the live adapter contract and actual response metadata.
 - Design budgets are constraints, not measurements.
 - Do not store mutable provider model availability or quota as permanent knowledge.
+
+## Verification and limits
+
+The prompt-template contract is covered by `src/engine/promptTemplates.test.ts`, including source-brief preservation, modality-specific output constraints, exact-length fallback behavior and rejection of unsupported task profiles. The connected build workflow also runs the full test suite, TypeScript check, production bundle, failover smoke test, security scan and static analysis.
+
+A valid prompt package or production graph is not itself proof that every external media provider generated an asset. Each provider request, returned media payload, inspection result and runtime binding must be verified independently. The local deterministic game runtime remains the executable fallback when a requested media provider is unavailable.
+
