@@ -26,7 +26,7 @@ test('SoAWorld preallocates component/transform buffers and reuses dense slots w
   assert.equal(world.setTransform(first, firstGeneration, 1, 2, 3, 0, 0, 0, 1, 1, 1, 1), true);
   assert.equal(world.setVelocity(first, firstGeneration, 2, 0, -1), true);
   assert.equal(world.integratePositions(0.05), 2);
-  assert.deepEqual(Array.from(world.position.slice(0, 3)), [1.1, 2, 2.95]);
+  assert.deepEqual(Array.from(world.position.slice(0, 3)), [Math.fround(1.1), 2, Math.fround(2.95)]);
 
   assert.equal(world.destroyEntity(first, firstGeneration), true);
   assert.equal(world.destroyEntity(first, firstGeneration), false);
