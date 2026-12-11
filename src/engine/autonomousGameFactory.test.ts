@@ -16,6 +16,7 @@ test('factory integrates adaptive planning and multi-agent build without oversta
   });
   assert.ok(result.build);
   assert.ok(result.validation);
+  assert.ok(result.validation.checks.length > 0, 'release validation must contain at least one explicit gate');
   assert.equal(result.playtest, null);
   assert.equal(result.status, result.validation.passed ? 'needs_playtest' : 'blocked');
   assert.ok(result.events.some((event) => event.stage === 'plan' && event.status === 'completed'));
