@@ -39,6 +39,7 @@ The template system is an instruction scaffold, not a model, renderer, asset gen
 ## Integration points
 
 - `src/engine/promptDirector.ts` uses the shared game-design system contract while retaining its strict JSON schema and local validator.
+- `src/engine/gameSpecV2.ts` builds its Creative Guardian policy from the same game-design profile while preserving unusual concepts and respecting safety/platform truth.
 - `src/engine/generationContracts.ts` uses the same system policy for provider-neutral artifact generation.
 - `server.ts` applies narrative/game-summary profiles to the legacy flavor-text and compact game-summary route, and image/image-edit/background-removal profiles to Gemini image creation and editing.
 - `src/engine/mungilMusic.ts` applies music/ambience profiles to Lyria text-to-music and image-to-music requests.
