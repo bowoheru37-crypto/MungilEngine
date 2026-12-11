@@ -222,7 +222,7 @@ function buildNormalized(input: ImageGenerationOptions) {
   const width = clampInt(input.width, 1024, 256, 2048);
   const height = clampInt(input.height, 1024, 256, 2048);
   const negativePrompt = (input.negativePrompt || '').slice(0, 8_192);
-  const prompt = input.promptProfile
+  const structuredPrompt = input.promptProfile
     ? buildMungilProductionPrompt(input.promptProfile, {
         brief: input.prompt,
         negativePrompt,
@@ -230,6 +230,7 @@ function buildNormalized(input: ImageGenerationOptions) {
         constraints: ['Preserve explicit subject, composition and identity details from the source brief.'],
       })
     : input.prompt.trim();
+  const prompt = structuredPrompt.length <= 8_192 ? structuredPrompt : input.prompt.trim();
   if (prompt.length > 8_192) throw new Error('IMAGE_PROMPT_INVALID');
   return {
     prompt,
