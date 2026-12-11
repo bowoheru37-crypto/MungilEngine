@@ -284,7 +284,7 @@ function buildPromptTasks(
       sourcePrompt: asset.positivePrompt, sourceType: 'prompt_director',
     });
     const promptProfile = asset.assetType === '3d-model' || (dimension === '3D' && ['character', 'prop'].includes(asset.assetType)) ? 'model3d'
-      : asset.assetType === 'texture' ? 'texture'
+      : asset.assetType === 'texture' || (dimension === '3D' && mapped.slot === '3d_texture') ? 'texture'
         : mapped.taskKind === 'sprite' ? 'sprite' : 'image';
     const negativePrompt = [asset.negativePrompt, director.visual.negativePrompt].filter(Boolean).join('; ');
     tasks.push({
