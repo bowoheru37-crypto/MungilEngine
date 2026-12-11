@@ -14,6 +14,7 @@ import {
   type LiveGameplaySlotId,
 } from '../engine/liveAssetBridge';
 import { convertObjToGlb } from '../engine/objToGlb';
+import { resolveGltfPackageResources } from '../engine/gltfPackageResolver';
 import { inspectAssetBytes } from '../engine/storage';
 import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName } from '../engine/assetIntake';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
@@ -131,7 +132,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     [assets, selectedModelPath]
   );
   const selectedExt = selectedAsset ? getExtension(selectedAsset.path) : '';
-  const selectedModel = selectedAsset?.category === '3D' && (selectedExt === 'glb' || selectedExt === 'obj') ? selectedAsset : null;
+  const selectedModel = selectedAsset?.category === '3D' && (selectedExt === 'glb' || selectedExt === 'gltf' || selectedExt === 'obj') ? selectedAsset : null;
   const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio' || selectedAsset.category === 'Video')
     ? selectedAsset
     : null;
@@ -266,9 +267,32 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         setTriangleCount(0);
         setAnimationCount(0);
         setMeshStats({ meshCount: 0, vertexCount: 0, materialCount: 0 });
-        const modelBytes = getExtension(selectedModel.path) === 'obj'
-          ? convertObjToGlb(selectedAssetBytes, selectedModel.name || 'model.obj')
-          : selectedAssetBytes;
+        const modelExtension = getExtension(selectedModel.path);
+        let modelBytes = selectedAssetBytes;
+        if (modelExtension === 'obj') {
+          modelBytes = convertObjToGlb(selectedAssetBytes, selectedModel.name || 'model.obj');
+        } else if (modelExtension === 'gltf') {
+          const resolved = await resolveGltfPackageResources(
+            selectedAssetBytes,
+            selectedModel.path,
+            async (resourcePath) => {
+              const resourceKey = getAssetRegistryPathCollisionKey(resourcePath);
+              const candidates = assets.filter(
+                (asset) => getAssetRegistryPathCollisionKey(asset.path) === resourceKey
+              );
+              if (candidates.length > 1) {
+                throw new Error('GLTF_PACKAGE_RESOURCE_PATH_COLLISION: ' + resourcePath);
+              }
+              const resource = candidates[0];
+              if (!resource) throw new Error('GLTF_PACKAGE_RESOURCE_NOT_FOUND: ' + resourcePath);
+              if (resource.path !== resourcePath) {
+                throw new Error('GLTF_PACKAGE_RESOURCE_CASE_MISMATCH: ' + resourcePath);
+              }
+              return loadWorkshopAssetBytes(resource, ephemeralAssets);
+            }
+          );
+          modelBytes = resolved.bytes;
+        }
         model = await loadStandardizedGlbFromBytes(modelBytes, {
           targetHeight: 2,
           castShadow: false,
@@ -348,7 +372,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       disposeSceneExtras(scene);
       host.replaceChildren();
     };
-  }, [active, selectedModel?.path, selectedAssetBytes]);
+  }, [active, selectedModel?.path, selectedAssetBytes, assets, ephemeralAssets]);
 
   const onUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = Array.from(event.currentTarget.files ?? []);
