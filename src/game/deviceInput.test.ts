@@ -65,7 +65,7 @@ test('gamepad trigger values activate their mapped actions without a physical cl
 
 function asControllerMapGamepad(pad: GamepadLike): Pick<Gamepad, 'buttons' | 'axes' | 'mapping'> {
   return {
-    mapping: pad.mapping,
+    mapping: pad.mapping === 'standard' ? 'standard' : '',
     axes: Array.from(pad.axes),
     buttons: Array.from(pad.buttons, (button) => ({
       pressed: button.pressed,
