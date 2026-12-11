@@ -16,6 +16,7 @@ import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
 import { BatterySaverUtility, type PowerModeState } from '../engine/powerScaler';
 import { ResolutionScaler, type ResolutionScalerHandle } from './ResolutionScaler';
 import { FixedStepClock, FramePacingProbe } from '../engine/runtime/core';
+import { readStandardGamepadInput } from '../engine/runtime/deviceInput';
 import type {
   ArenaCoachDirective,
   ArenaCompanionOrder,
@@ -63,6 +64,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   const resolutionScalerRef = useRef<ResolutionScalerHandle | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const touchDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const gamepadButtonsRef = useRef<readonly boolean[]>([]);
   const pendingActionRef = useRef<{ attack: boolean; dash: boolean; heal: boolean; jump: boolean }>({
     attack: false,
     dash: false,
@@ -75,10 +77,28 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   const [playMode, setPlayMode] = useState<PlayExperienceMode>(
     preferredDimension === '3D' ? 'arena3d' : 'story'
   );
+  const [touchControlsVisible, setTouchControlsVisible] = useState(false);
   const [coachDirective, setCoachDirective] = useState<ArenaCoachDirective>('Agresif');
   const [companionOrder, setCompanionOrder] = useState<ArenaCompanionOrder>('Ikut');
   const coachDirectiveRef = useRef<ArenaCoachDirective>(coachDirective);
   const companionOrderRef = useRef<ArenaCompanionOrder>(companionOrder);
+
+  // Touch controls are shown automatically on touch-first or touch-capable devices.
+  useEffect(() => {
+    const pointerQuery = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)')
+      : null;
+    const updateTouchAvailability = () => {
+      setTouchControlsVisible(Boolean(pointerQuery?.matches || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)));
+    };
+    updateTouchAvailability();
+    pointerQuery?.addEventListener?.('change', updateTouchAvailability);
+    window.addEventListener('orientationchange', updateTouchAvailability);
+    return () => {
+      pointerQuery?.removeEventListener?.('change', updateTouchAvailability);
+      window.removeEventListener('orientationchange', updateTouchAvailability);
+    };
+  }, []);
   coachDirectiveRef.current = coachDirective;
   companionOrderRef.current = companionOrder;
   const [isMuted, setIsMuted] = useState(false);
@@ -384,6 +404,19 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       if (keys.has('d') || keys.has('arrowright')) moveX += 1;
       if (keys.has('w') || keys.has('arrowup')) moveY -= 1;
       if (keys.has('s') || keys.has('arrowdown')) moveY += 1;
+
+      // Browser Gamepad API is polled in the fixed input path; no platform setup is required.
+      const connectedGamepads = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function'
+        ? Array.from(navigator.getGamepads())
+        : [];
+      const gamepadInput = readStandardGamepadInput(connectedGamepads, gamepadButtonsRef.current);
+      gamepadButtonsRef.current = gamepadInput.pressedButtons;
+      moveX += gamepadInput.moveX;
+      moveY += gamepadInput.moveY;
+      if (gamepadInput.attackPressed) pendingActionRef.current.attack = true;
+      if (gamepadInput.dashPressed) pendingActionRef.current.dash = true;
+      if (gamepadInput.healPressed) pendingActionRef.current.heal = true;
+      if (gamepadInput.jumpPressed) pendingActionRef.current.jump = true;
 
       const input: BowoInputState = {
         moveX: Math.max(-1, Math.min(1, moveX)),
@@ -976,7 +1009,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           </div>
 
           {/* Mobile/Touch D-Pad (bottom-left) */}
-          <div className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[124px] sm:w-[138px] z-10 md:opacity-75 hover:opacity-100 transition">
+          <div data-testid="touch-movement-controls" aria-hidden={!touchControlsVisible} className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[124px] sm:w-[138px] z-10 md:opacity-75 hover:opacity-100 transition" style={{ display: touchControlsVisible ? 'grid' : 'none' }}>
             <div />
             <button
               type="button"
@@ -1026,7 +1059,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           </div>
 
           {/* Mobile/Touch Action Cluster (bottom-right) */}
-          <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 flex items-center gap-1.5 sm:gap-2 z-10">
+          <div data-testid="touch-action-controls" aria-hidden={!touchControlsVisible} className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 flex items-center gap-1.5 sm:gap-2 z-10" style={{ display: touchControlsVisible ? 'flex' : 'none' }}>
             <button
               type="button"
               aria-label="Heal"
