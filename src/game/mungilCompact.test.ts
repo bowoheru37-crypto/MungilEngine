@@ -245,3 +245,26 @@ test('buildMungilCompilerManifest produces comment/whitespace-invariant semantic
   assert.equal(MUNGIL_TARGET_CAPABILITY_MANIFESTS.c99_v1.supportsUserCalls, true);
 });
 
+test('Assembly peephole compaction eliminates redundant scratch LOADI while preserving VM equivalence', () => {
+  const src = `
+    module opt.peephole
+    capability emit, mem
+    fn main() -> void {
+      mem_store(0, 5)
+      mem_store(1, 8)
+      let x: i32 = mem_load(0)
+      let y: i32 = mem_load(1)
+      let neg_x: i32 = -x
+      let neg_y: i32 = -y
+      emit(neg_x + neg_y)
+    }
+  `;
+  const compiled = compileMungilSource(src, { allowedCapabilities: ['emit', 'mem'], optimize: true });
+  assert.equal(compiled.ok, true, JSON.stringify(compiled.diagnostics));
+  // Unary '-' emits LOADI R14, #0; peephole should retain only ONE LOADI R14, #0 in the block
+  const loadiR14Zeros = compiled.asmSource.split('\n').filter((l) => l.trim() === 'LOADI R14, #0');
+  assert.equal(loadiR14Zeros.length, 1);
+  const vmRes = evaluateTypedIr(compiled.ir!, { allowedCapabilities: ['emit', 'mem'] });
+  assert.equal(vmRes.trap, 'OK');
+  assert.ok(vmRes.log.includes('EMIT=-13'));
+});

@@ -790,4 +790,41 @@ test('Universal Asset Codecs validate SVG safely, decode WebP VP8/VP8L/VP8X, det
   assert.equal(glbPreflight.stats.estimatedTriangles, 1);
 });
 
+test('Bowo 2D simulation emits bounded particle bursts when enemies are defeated or Light Shards are collected', () => {
+  const world = createInitialBowoWorld({ status: 'playing', level: 1 });
+  const targetEnemy = world.enemies[0]!;
+  targetEnemy.x = world.player.x + 28;
+  targetEnemy.y = world.player.y;
+  targetEnemy.hp = 20;
 
+  stepBowoWorld(world, 0.016, {
+    moveX: 0,
+    moveY: 0,
+    attackPressed: true,
+    dashPressed: false,
+    healPressed: false,
+  });
+
+  assert.equal(targetEnemy.dead, true);
+  const defeatParticles = world.particles.filter((pt) => pt.active).length;
+  assert.ok(defeatParticles >= 12, `expected >= 12 burst particles on enemy defeat, got ${defeatParticles}`);
+
+  // Clear hitstop + reset particle pool, then collect Light Shard and assert 12 bounded shard particles
+  world.hitstopSec = 0;
+  for (const pt of world.particles) pt.active = false;
+  const targetShard = world.shards.find((s) => s.kind === 'shard' && !s.collected)!;
+  targetShard.x = world.player.x;
+  targetShard.y = world.player.y;
+
+  stepBowoWorld(world, 0.016, {
+    moveX: 0,
+    moveY: 0,
+    attackPressed: false,
+    dashPressed: false,
+    healPressed: false,
+  });
+
+  assert.equal(targetShard.collected, true);
+  const shardParticles = world.particles.filter((pt) => pt.active).length;
+  assert.equal(shardParticles, 12);
+});

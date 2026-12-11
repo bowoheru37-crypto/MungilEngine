@@ -8,6 +8,7 @@ import {
   Film,
   FlipHorizontal2,
   Gamepad2,
+  Globe,
   Image as ImageIcon,
   Layers,
   LoaderCircle,
@@ -17,8 +18,10 @@ import {
   RefreshCw,
   Scissors,
   Sparkles,
+  Square,
   Upload,
   Volume2,
+  VolumeX,
   Wand2,
   X,
 } from 'lucide-react';
@@ -29,6 +32,18 @@ import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResoluti
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
 import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
 import { OFFLINE_VIDEO_MODEL_ID, generateOfflineAnimatedVideo } from '../engine/offlineVideoAnimator';
+import {
+  compressImageSourceTo16x9UnderBudget,
+  GENIE_WORLD_MODEL_ID,
+  OFFLINE_WORLD_MODEL_ID,
+  PLAYABLE_WORLD_PRESETS,
+  startGenie4LiveWorldSession,
+  startOfflinePlayableWorldSession,
+  toTrainedGenieActionKey,
+  type PlayableWorldActionKey,
+  type PlayableWorldEngineChoice,
+  type PlayableWorldLiveController,
+} from '../engine/playableWorld';
 import {
   decodeImageBytesToRgba,
   encodeRgbaToPngBytes,
@@ -66,7 +81,7 @@ import {
   registerCompiledImagePackage,
 } from '../engine/unifiedAssetPipeline';
 
-type StudioSection = 'images' | 'music' | 'video' | 'concept';
+type StudioSection = 'images' | 'music' | 'video' | 'worlds' | 'concept';
 type ImageModelChoice = 'local-fast-raster' | 'gemini-3.1-flash-lite-image' | 'gemini-nano-banana-3';
 type MusicModelChoice = typeof OFFLINE_MUSIC_MODEL_ID | MungilMusicModel;
 type VideoEngineChoice = typeof OFFLINE_VIDEO_MODEL_ID | 'gemini-omni-flash';
@@ -430,6 +445,94 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [generatedVideo, setGeneratedVideo] = useState<GeneratedVideoState | null>(null);
 
   useEffect(() => () => { videoAbortRef.current?.abort(); }, []);
+
+  // --- Playable Worlds State (Offline Interactive World + Online Genie 4 WebRTC) ---
+  const [worldEngine, setWorldEngine] = useState<PlayableWorldEngineChoice>(OFFLINE_WORLD_MODEL_ID);
+  const [worldPrompt, setWorldPrompt] = useState(PLAYABLE_WORLD_PRESETS[0]!.prompt);
+  const [worldSteerText, setWorldSteerText] = useState('');
+  const [worldRefImage, setWorldRefImage] = useState<{
+    dataUrl: string;
+    base64: string;
+    mimeType: 'image/jpeg';
+    label: string;
+    byteLength: number;
+  } | null>(null);
+  const worldUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const worldCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const worldVideoRef = useRef<HTMLVideoElement | null>(null);
+  const worldControllerRef = useRef<PlayableWorldLiveController | null>(null);
+  const [worldBusy, setWorldBusy] = useState(false);
+  const [worldActive, setWorldActive] = useState(false);
+  const [worldMuted, setWorldMuted] = useState(false);
+  const [worldStatus, setWorldStatus] = useState<string>('Ready to create an interactive playable world from text or photo.');
+  const [worldError, setWorldError] = useState<string | null>(null);
+  const [worldTelemetry, setWorldTelemetry] = useState<{
+    elapsedSec: number;
+    distanceWalked: number;
+    biome: string;
+    lastImpulse: string;
+  }>({ elapsedSec: 0, distanceWalked: 0, biome: 'forest', lastImpulse: '' });
+
+  // Clean up any active Playable World WebRTC/Audio session on unmount or leaving Worlds tab
+  useEffect(() => {
+    if (section !== 'worlds' && worldControllerRef.current) {
+      const ctrl = worldControllerRef.current;
+      worldControllerRef.current = null;
+      setWorldActive(false);
+      void ctrl.complete();
+    }
+  }, [section]);
+
+  useEffect(() => () => {
+    const ctrl = worldControllerRef.current;
+    worldControllerRef.current = null;
+    if (ctrl) void ctrl.complete();
+  }, []);
+
+  // Keyboard W/A/S/D + Arrow steering while a Playable World session is live
+  useEffect(() => {
+    if (!worldActive || section !== 'worlds') return;
+    const heldKeys = new Set<PlayableWorldActionKey>();
+
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || isEditableTarget(e.target)) return;
+      const action = toTrainedGenieActionKey(e.code || e.key);
+      if (!action) return;
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      heldKeys.add(action);
+      worldControllerRef.current?.sendAction(action, 'key_down');
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const action = toTrainedGenieActionKey(e.code || e.key);
+      if (!action || !heldKeys.has(action)) return;
+      heldKeys.delete(action);
+      worldControllerRef.current?.sendAction(action, 'key_up');
+    };
+
+    const releaseAll = () => {
+      for (const action of heldKeys) {
+        worldControllerRef.current?.sendAction(action, 'key_up');
+      }
+      heldKeys.clear();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', releaseAll);
+    return () => {
+      releaseAll();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', releaseAll);
+    };
+  }, [worldActive, section]);
 
   // --- Game Concept Studio State ---
   const [conceptPrompt, setConceptPrompt] = useState('Lantern Guardian defending misty bamboo sanctum');
@@ -1173,6 +1276,129 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     onApplyBlueprint(bp);
   };
 
+  // --- Playable Worlds Handlers ---
+  const handleUploadWorldRefImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setWorldError(null);
+    try {
+      const attached = await decodeFileToAttachedImage(file, 1024);
+      const compressed = await compressImageSourceTo16x9UnderBudget(attached.dataUrl);
+      setWorldRefImage({
+        dataUrl: compressed.dataUrl,
+        base64: compressed.base64,
+        mimeType: compressed.mimeType,
+        label: attached.label,
+        byteLength: compressed.byteLength,
+      });
+    } catch (err) {
+      setWorldError(err instanceof Error ? err.message : 'Unable to prepare reference photo.');
+    }
+  };
+
+  const handleUseStudioRasterForWorld = async () => {
+    setWorldError(null);
+    try {
+      const captured = captureStudioRasterAsAttachedImage();
+      const compressed = await compressImageSourceTo16x9UnderBudget(captured.dataUrl);
+      setWorldRefImage({
+        dataUrl: compressed.dataUrl,
+        base64: compressed.base64,
+        mimeType: compressed.mimeType,
+        label: captured.label,
+        byteLength: compressed.byteLength,
+      });
+    } catch (err) {
+      setWorldError(err instanceof Error ? err.message : 'Unable to attach Studio image.');
+    }
+  };
+
+  const handleStopPlayableWorld = async () => {
+    const ctrl = worldControllerRef.current;
+    worldControllerRef.current = null;
+    setWorldActive(false);
+    setWorldBusy(false);
+    if (ctrl) {
+      await ctrl.complete();
+    }
+    setWorldStatus('World session ended.');
+  };
+
+  const handleStartPlayableWorld = async () => {
+    const cleanPrompt = worldPrompt.trim();
+    if (!cleanPrompt) {
+      setWorldError('Enter a world prompt or pick a preset first.');
+      return;
+    }
+    await handleStopPlayableWorld();
+    setWorldBusy(true);
+    setWorldError(null);
+    try {
+      if (worldEngine === OFFLINE_WORLD_MODEL_ID) {
+        const canvas = worldCanvasRef.current;
+        if (!canvas) throw new Error('Playable world canvas is unavailable.');
+        const ctrl = await startOfflinePlayableWorldSession({
+          canvas,
+          prompt: cleanPrompt,
+          referenceImageDataUrl: worldRefImage?.dataUrl,
+          muted: worldMuted,
+          onTelemetry: (snap) => setWorldTelemetry(snap),
+        });
+        worldControllerRef.current = ctrl;
+        setWorldActive(true);
+        setWorldStatus('Offline Interactive World active — use W/A/S/D, Arrow keys, or Steer World.');
+      } else {
+        const videoEl = worldVideoRef.current;
+        if (!videoEl) throw new Error('Genie 4 video viewport is unavailable.');
+        const ctrl = await startGenie4LiveWorldSession({
+          videoEl,
+          request: {
+            prompt: cleanPrompt,
+            referenceImageBase64: worldRefImage?.base64,
+            referenceImageMimeType: worldRefImage?.mimeType ?? 'image/jpeg',
+          },
+          muted: worldMuted,
+          onStatus: (msg) => setWorldStatus(msg),
+          onEnded: (reason) => {
+            worldControllerRef.current = null;
+            setWorldActive(false);
+            if (reason) setWorldStatus(reason);
+          },
+        });
+        worldControllerRef.current = ctrl;
+        setWorldActive(true);
+      }
+    } catch (err) {
+      setWorldError(err instanceof Error ? err.message : 'Unable to launch playable world.');
+      setWorldActive(false);
+    } finally {
+      setWorldBusy(false);
+    }
+  };
+
+  const handleSteerWorldImpulse = (textOverride?: string) => {
+    const nextText = (textOverride ?? worldSteerText).trim();
+    if (!nextText || !worldControllerRef.current) return;
+    const res = worldControllerRef.current.steerWorld(nextText);
+    if (!res.accepted) {
+      setWorldStatus(res.reason || 'Steer skipped.');
+      return;
+    }
+    if (!textOverride) setWorldSteerText('');
+    setWorldStatus(`Steered world: "${nextText}"`);
+  };
+
+  const handleToggleWorldMute = () => {
+    const next = !worldMuted;
+    setWorldMuted(next);
+    worldControllerRef.current?.setMuted(next);
+  };
+
+  const holdWorldPadKey = (action: PlayableWorldActionKey, phase: 'key_down' | 'key_up') => {
+    worldControllerRef.current?.sendAction(action, phase);
+  };
+
   const videoSrc = generatedVideo?.dataUrl || (generatedVideo?.videoUri ? backendUrl(generatedVideo.videoUri) : '');
 
   return (
@@ -1185,6 +1411,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 { id: 'images', label: 'Images', icon: <ImageIcon className="h-4 w-4" /> },
                 { id: 'music', label: 'Music', icon: <Music className="h-4 w-4" /> },
                 { id: 'video', label: 'Video', icon: <Film className="h-4 w-4" /> },
+                { id: 'worlds', label: 'Worlds', icon: <Globe className="h-4 w-4" /> },
                 { id: 'concept', label: 'Concept', icon: <Gamepad2 className="h-4 w-4" /> },
               ] as const
             ).map((tab) => {
@@ -2097,6 +2324,258 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   </p>
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {section === 'worlds' && (
+          <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="flex flex-wrap gap-1.5">
+                {PLAYABLE_WORLD_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setWorldPrompt(preset.prompt)}
+                    className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-700 hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                <span className="mb-1.5 block">World prompt</span>
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  value={worldPrompt}
+                  onChange={(e) => setWorldPrompt(e.target.value)}
+                  placeholder="Describe a live world with mood, lighting, terrain, and movement..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                />
+              </label>
+
+              <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-[#090d16]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                    Starting photo (optional 16:9)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <input
+                      ref={worldUploadInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleUploadWorldRefImage}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => worldUploadInputRef.current?.click()}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:border-amber-500 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Upload Photo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleUseStudioRasterForWorld()}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:border-amber-500 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 cursor-pointer"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>Use Studio Image</span>
+                    </button>
+                  </div>
+                </div>
+                {worldRefImage && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-[#101725]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <img
+                        src={worldRefImage.dataUrl}
+                        alt={worldRefImage.label}
+                        className="h-10 w-16 shrink-0 rounded object-cover"
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                          {worldRefImage.label}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-500 tabular-nums">
+                          16:9 · {(worldRefImage.byteLength / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Remove world reference photo"
+                      onClick={() => setWorldRefImage(null)}
+                      className="flex min-h-8 min-w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                <span className="mb-1 block">World engine</span>
+                <select
+                  aria-label="Playable world engine"
+                  value={worldEngine}
+                  disabled={worldActive || worldBusy}
+                  onChange={(e) => setWorldEngine(e.target.value as PlayableWorldEngineChoice)}
+                  className="min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
+                >
+                  <option value={OFFLINE_WORLD_MODEL_ID}>Offline Interactive World (Instant + Audio)</option>
+                  <option value={GENIE_WORLD_MODEL_ID}>Genie 4 Live World (WebRTC Online)</option>
+                </select>
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {worldActive ? (
+                  <button
+                    type="button"
+                    data-testid="worlds-stop-btn"
+                    onClick={() => void handleStopPlayableWorld()}
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 text-xs font-bold text-rose-700 hover:bg-rose-500/25 dark:text-rose-200 cursor-pointer"
+                  >
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                    <span>Stop World</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="worlds-start-btn"
+                    disabled={worldBusy}
+                    onClick={() => void handleStartPlayableWorld()}
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60 cursor-pointer"
+                  >
+                    {worldBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}
+                    <span>{worldBusy ? 'Connecting...' : 'Enter Playable World'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleToggleWorldMute}
+                  aria-label={worldMuted ? 'Unmute world audio' : 'Mute world audio'}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                >
+                  {worldMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                </button>
+              </div>
+
+              {worldError && (
+                <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                  {worldError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-[#070b14] dark:border-slate-800">
+                <canvas
+                  ref={worldCanvasRef}
+                  width={640}
+                  height={360}
+                  data-testid="worlds-offline-canvas"
+                  className={`h-full w-full block ${worldEngine === OFFLINE_WORLD_MODEL_ID ? '' : 'hidden'}`}
+                />
+                <video
+                  ref={worldVideoRef}
+                  autoPlay
+                  playsInline
+                  data-testid="worlds-live-video"
+                  className={`h-full w-full object-contain ${worldEngine === GENIE_WORLD_MODEL_ID ? '' : 'hidden'}`}
+                />
+                {!worldActive && !worldBusy && (
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-slate-950/65 p-4 text-center">
+                    <Globe className="h-8 w-8 text-amber-400" />
+                    <p className="mt-2 max-w-sm text-xs font-medium text-slate-200">
+                      Press Enter Playable World to explore with W/A/S/D, Arrow keys, touch buttons, and live text steering.
+                    </p>
+                  </div>
+                )}
+                {worldActive && worldEngine === OFFLINE_WORLD_MODEL_ID && (
+                  <div className="pointer-events-none absolute top-2 left-2 rounded-lg bg-slate-950/75 px-2.5 py-1 text-[11px] font-mono text-amber-300 tabular-nums">
+                    {worldTelemetry.biome.toUpperCase()} · {worldTelemetry.distanceWalked}m · {worldTelemetry.elapsedSec}s
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <span data-testid="worlds-status-text" className="font-medium truncate">
+                  {worldStatus}
+                </span>
+                <div className="flex items-center gap-1 select-none">
+                  {(
+                    [
+                      { key: 'key_w', label: 'W' },
+                      { key: 'key_a', label: 'A' },
+                      { key: 'key_s', label: 'S' },
+                      { key: 'key_d', label: 'D' },
+                      { key: 'arrow_left', label: '◀' },
+                      { key: 'arrow_up', label: '▲' },
+                      { key: 'arrow_down', label: '▼' },
+                      { key: 'arrow_right', label: '▶' },
+                    ] as const
+                  ).map((btn) => (
+                    <button
+                      key={btn.key}
+                      type="button"
+                      disabled={!worldActive}
+                      onPointerDown={() => holdWorldPadKey(btn.key, 'key_down')}
+                      onPointerUp={() => holdWorldPadKey(btn.key, 'key_up')}
+                      onPointerLeave={() => holdWorldPadKey(btn.key, 'key_up')}
+                      onPointerCancel={() => holdWorldPadKey(btn.key, 'key_up')}
+                      className="flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-bold text-slate-700 active:bg-amber-500 active:text-slate-950 disabled:opacity-45 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="flex flex-1 gap-2">
+                  <input
+                    type="text"
+                    value={worldSteerText}
+                    disabled={!worldActive}
+                    onChange={(e) => setWorldSteerText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSteerWorldImpulse();
+                      }
+                    }}
+                    placeholder="Steer live world (e.g. heavy rain storm, glowing sunset lanterns)..."
+                    className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 disabled:opacity-50 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    data-testid="worlds-steer-btn"
+                    disabled={!worldActive || !worldSteerText.trim()}
+                    onClick={() => handleSteerWorldImpulse()}
+                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-slate-950 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" />
+                    <span>Steer</span>
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {['Storm & Rain', 'Sunset Lanterns', 'Aurora Snow'].map((quick) => (
+                    <button
+                      key={quick}
+                      type="button"
+                      disabled={!worldActive}
+                      onClick={() => handleSteerWorldImpulse(quick)}
+                      className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700 hover:border-amber-500 disabled:opacity-45 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300 cursor-pointer"
+                    >
+                      {quick}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         )}

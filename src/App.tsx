@@ -8,6 +8,7 @@ const InspectorSavePanel = React.lazy(() => import('./components/InspectorSavePa
 const LibraryDashboardPanel = React.lazy(() => import('./components/LibraryDashboardPanel').then((m) => ({ default: m.LibraryDashboardPanel })));
 const SandboxViewport = React.lazy(() => import('./components/SandboxViewport').then((m) => ({ default: m.SandboxViewport })));
 import { assetManager } from './engine/assetManager';
+import { initializePersistentDiagnostics, mungilDiagnostics } from './engine/diagnostics/logStorage';
 import { bootstrapFirebaseCloudSave } from './engine/firebaseClient';
 import type { EngineImportResult } from './engine/projectImporters';
 import { createProjectDocument, saveProjectDocumentLocal, type MungilProjectDocument } from './engine/runtime/projectDocument';
@@ -114,6 +115,22 @@ export function App() {
     setSystemDark(media.matches);
     media.addEventListener?.('change', update);
     return () => media.removeEventListener?.('change', update);
+  }, []);
+
+  useEffect(() => {
+    void initializePersistentDiagnostics();
+    assetManager.setDiagnosticSink((ev) => {
+      mungilDiagnostics.record({
+        category: 'asset',
+        severity: ev.severity,
+        code: ev.code,
+        message: ev.message,
+        fields: ev.fields,
+      });
+    });
+    return () => {
+      assetManager.setDiagnosticSink(undefined);
+    };
   }, []);
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 
@@ -34,8 +35,9 @@ delete process.env.COMFYUI_WORKFLOW_JSON;
 delete process.env.COMFYUI_NODE_MAP_JSON;
 delete process.env.CLOUDFLARE_IMAGE_MODEL;
 
+const testLogsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mungil-http-diag-'));
 const { createApp } = await import('../../server');
-const app = await createApp({ serveFrontend: false });
+const app = await createApp({ serveFrontend: false, diagnosticsLogDir: testLogsDir });
 const server = app.listen(0, '127.0.0.1');
 await new Promise<void>((resolve, reject) => {
   server.once('listening', resolve);
@@ -48,6 +50,7 @@ after(async () => {
   await new Promise<void>((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve());
   });
+  fs.rmSync(testLogsDir, { recursive: true, force: true });
 });
 
 test('serverless app factory serves health without exposing provider configuration', async () => {
@@ -1148,6 +1151,109 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
     else delete process.env.MUNGIL_API_TOKEN;
   }
 });
+
+test('/api/diagnostics/logs enforces auth/origin, validates payloads, persists NDJSON, scrubs secrets, and clears cleanly', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/diagnostics/logs`);
+  assert.equal(unauthed.status, 503);
+
+  const badBatch = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ events: [] }),
+  });
+  assert.equal(badBatch.status, 400);
+
+  const postOk = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      events: [
+        {
+          severity: 'warning',
+          category: 'audio',
+          code: 'AUDIO.BUS_VOICE_DROP',
+          message: 'Voice cap reached with Bearer secret_should_not_persist',
+          fields: { droppedVoices: 2 },
+        },
+      ],
+    }),
+  });
+  assert.equal(postOk.status, 201);
+  const postJson = await postOk.json() as { ok?: boolean; accepted?: number };
+  assert.equal(postJson.ok, true);
+  assert.equal(postJson.accepted, 1);
+
+  const getOk = await fetch(`${baseUrl}/api/diagnostics/logs?category=audio&severity=warning`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(getOk.status, 200);
+  const getJson = await getOk.json() as {
+    ok?: boolean;
+    events?: Array<{ code: string; message: string; source: string }>;
+    conflicts?: { conflicts?: Array<{ kind: string }> };
+    logFileName?: string;
+  };
+  assert.equal(getJson.ok, true);
+  assert.equal(getJson.logFileName, 'mungil-diagnostics.ndjson');
+  assert.ok(getJson.events?.some((e) => e.code === 'AUDIO.BUS_VOICE_DROP' && e.source === 'client'));
+  assert.equal(getJson.events?.some((e) => e.message.includes('secret_should_not_persist')), false);
+  assert.ok(getJson.conflicts?.conflicts?.some((c) => c.kind === 'audio_contention'));
+
+  const delOk = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'DELETE',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(delOk.status, 200);
+  const afterDel = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  const afterJson = await afterDel.json() as { events?: unknown[] };
+  assert.deepEqual(afterJson.events, []);
+});
+
+test('POST /api/ai/playable-world/session enforces origin/auth, bounds reference images <= 45 KB, and fails closed without API key', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Bamboo sanctum' }),
+  });
+  assert.equal(unauthed.status, 503);
+
+  const emptyPrompt = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: '  ' }),
+  });
+  assert.equal(emptyPrompt.status, 400);
+
+  const oversizedImg = Buffer.alloc(46 * 1024, 0x41).toString('base64');
+  const tooBigRes = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Coastal temple cliffs',
+      referenceImageBase64: oversizedImg,
+      referenceImageMimeType: 'image/jpeg',
+    }),
+  });
+  assert.equal(tooBigRes.status, 400);
+
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const noKeyRes = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Coastal temple cliffs' }),
+    });
+    assert.equal(noKeyRes.status, 503);
+    const payload = await noKeyRes.json() as { code?: string };
+    assert.equal(payload.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+  } finally {
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
 
 
 

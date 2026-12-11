@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Pause, Play, RotateCcw, Shield, Sparkles, Swords, Volume2, VolumeX, Wind } from 'lucide-react';
 import { getStyleSpec } from '../engine/artStyles';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import { mungilDiagnostics } from '../engine/diagnostics/logStorage';
 import {
   disposeThreeTree,
   loadStandardizedGlbFromBytes,
@@ -31,6 +32,11 @@ import { createArenaEnemyRoster, createEnemyAiAgent, damageEnemyAi, stepEnemyAi,
 import { computeCrowdSteering3D, type CrowdAgentSnapshot3D } from '../engine/runtime/crowdAvoidance3d';
 import { MovementModule } from '../engine/modules';
 import type { EntityRuntimeController, UniversalStateName } from '../engine/modules/movement';
+import {
+  ConfigurableParticleEmitter,
+  createParticlePresetConfig,
+  createThreeParticleRig,
+} from '../engine/vfxParticles';
 import type { ArtStyleId } from '../engine/types';
 
 export interface Bowo3DViewportProps {
@@ -413,7 +419,17 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
   // Battery status monitor + Audio visibility suspend + StrictMode-safe live audio sync
   useEffect(() => {
-    const bus = createMungilAudioBus();
+    const bus = createMungilAudioBus({
+      onDiagnostic: (ev) => {
+        mungilDiagnostics.record({
+          category: 'audio',
+          severity: ev.severity,
+          code: ev.code,
+          message: ev.message,
+          fields: ev.fields,
+        });
+      },
+    });
     audioRef.current = bus;
     if (mutedRef.current) bus.setMuted(true);
 
@@ -650,6 +666,26 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     // Static arena container disposed cleanly on unmount
     const arenaGroup = new THREE.Group();
     scene.add(arenaGroup);
+
+    // Zero-GC pooled 3D particle rig (1 draw call via THREE.Points) for enemy defeats & shard pickups
+    const particleMaxCap = eco30FpsRef.current ? 72 : 120;
+    const particleRig = createThreeParticleRig(particleMaxCap, 0.56);
+    scene.add(particleRig.points);
+    const burstEmitter = new ConfigurableParticleEmitter();
+    const enemyBurstCfg = createParticlePresetConfig('sparks', {
+      colorHex: '#fb923c',
+      secondaryColorHex: '#fef08a',
+      speed: 3.3,
+      spreadRadius: 0.42,
+      maxParticles: particleMaxCap,
+    });
+    const shardBurstCfg = createParticlePresetConfig('magic_aura', {
+      colorHex: '#38bdf8',
+      secondaryColorHex: '#fbbf24',
+      speed: 2.35,
+      spreadRadius: 0.48,
+      maxParticles: particleMaxCap,
+    });
 
     // Walkable carved sanctum stone plaza with procedural normal + roughness relief
     let floorTex = createStoneFloorTexture(styleSpec.palette[1] || '#141e33', styleSpec.palette[4] || '#f59e0b');
@@ -1034,6 +1070,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
         dynamicGroup.remove(child);
         disposeThreeTree(child);
       }
+      particleRig.pool.clear();
       const s = simRef.current;
       s.enemies = [];
       s.shards = [];
@@ -1294,6 +1331,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             playerController.hp = s.hp;
             s.healCooldown = 4.0;
             audioRef.current?.playHeal();
+            particleRig.pool.spawnBurst('heal', s.playerX, 0.9, s.playerZ, 10, 2.0, 0.62);
             s.banner = 'Lantern Pulse +28 HP!';
           }
           actionRef.current.heal = false;
@@ -1325,6 +1363,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             : 0;
 
           let attackHits = 0;
+          let anyEnemyDefeated = false;
           if (attacking && movementStep.hitboxActive) {
             if (activeAttackState !== movementStep.state) {
               activeAttackState = movementStep.state;
@@ -1354,15 +1393,36 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               en.controller.position[2] = en.z;
               attackHits += 1;
               if (en.hp <= 0) {
+                anyEnemyDefeated = true;
                 en.group.visible = false;
+                const liveVfx = liveAssetBridge.getLiveVfxConfig();
+                const defeatColorCfg = liveVfx
+                  ? {
+                      ...enemyBurstCfg,
+                      colorHex: liveVfx.primaryHex,
+                      secondaryColorHex: liveVfx.secondaryHex,
+                    }
+                  : enemyBurstCfg;
+                burstEmitter.triggerBurst(
+                  particleRig.pool,
+                  en.x,
+                  0.55,
+                  en.z,
+                  defeatColorCfg,
+                  en.kind === 'keeper' ? 22 : 14,
+                  particleRig.pool.capacity
+                );
+                particleRig.pool.spawnBurst('ember', en.x, 0.9, en.z, en.kind === 'keeper' ? 10 : 6, 3.0, 0.72);
                 s.score += en.kind === 'keeper' ? 250 : 100;
                 s.banner = `${en.kind === 'keeper' ? 'Sanctum Keeper' : 'Sentinel'} defeated!`;
+              } else {
+                particleRig.pool.spawnBurst('spark', en.x, 0.85, en.z, 5, 2.2, 0.42);
               }
             }
           }
           if (attackHits > 0) {
             s.shakeTimer = 0.12;
-            audioRef.current?.playHit(attackHits > 1);
+            audioRef.current?.playEnemyHit(anyEnemyDefeated || attackHits > 1);
           }
 
           const playerIsInvulnerable = movementStep.isInvulnerable || s.invulnTimer > 0;
@@ -1382,6 +1442,16 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               s.shardsCollected += 1;
               s.score += 75;
               audioRef.current?.playShard(s.shardsCollected - 1);
+              burstEmitter.triggerBurst(
+                particleRig.pool,
+                sh.x,
+                0.65,
+                sh.z,
+                shardBurstCfg,
+                16,
+                particleRig.pool.capacity
+              );
+              particleRig.pool.spawnBurst('spark', sh.x, 0.95, sh.z, 6, 2.5, 0.58);
               s.banner = `Shard ${s.shardsCollected}/${s.shardsTotal} collected!`;
             }
           }
@@ -1427,6 +1497,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             });
 
             if (aiStep.stateChanged) {
+              if (aiStep.state === 'telegraph') {
+                audioRef.current?.playTelegraph(en.kind === 'keeper');
+              }
               const animationState: UniversalStateName =
                 aiStep.state === 'alert' ? 'behavior_alert' :
                 aiStep.state === 'telegraph' ? 'behavior_aggro' :
@@ -1534,6 +1607,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       // Advance shared coastal sky, drifting clouds & water shaders smoothly
       natureUniforms.uTime.value = now * 0.001;
       cloudDeck.step(frameDeltaSec);
+      particleRig.syncAndStep(frameDeltaSec);
 
       // Sync hero visual transform + attack swing animation + optional GLB AnimationMixers
       heroRig.group.position.set(s.playerX, s.dashTimer > 0 ? 0.18 : 0, s.playerZ);
@@ -1653,6 +1727,8 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       customPropLoaded?.dispose();
       customFloorTex?.dispose();
       disposeThreeTree(heroRig.group);
+      scene.remove(particleRig.points);
+      particleRig.dispose();
       roomEnv.dispose();
       floorTex.dispose();
       arenaRingGeo.dispose();

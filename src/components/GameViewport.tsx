@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Shield, Sparkles, Swords, Volume2, VolumeX, Wind } from 'lucide-react';
 import { getStyleSpec } from '../engine/artStyles';
 import {
@@ -8,6 +8,7 @@ import {
   type ArenaWorld,
 } from '../engine/aiArena';
 import { createMungilAudioBus, dispatchBowoAudioEvents, type MungilAudioBus } from '../engine/audio';
+import { mungilDiagnostics } from '../engine/diagnostics/logStorage';
 import { captureArenaAudioSnapshot, dispatchArenaAudioEvents } from '../engine/sfxManager';
 import { cloudSaveManager } from '../engine/cloudSaveSync';
 import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
@@ -31,7 +32,9 @@ import {
   type BowoInputState,
   type BowoWorldState,
 } from '../game/bowoSim';
-import { Bowo3DViewport } from './Bowo3DViewport';
+const Bowo3DViewport = React.lazy(() =>
+  import('./Bowo3DViewport').then((m) => ({ default: m.Bowo3DViewport }))
+);
 
 export type PlayExperienceMode = 'story' | 'solo' | 'coplay' | 'vs' | 'arena3d';
 
@@ -114,7 +117,17 @@ export const GameViewport: React.FC<GameViewportProps> = ({
 
   // Audio lifecycle (StrictMode-safe) + battery monitor + visibility suspend/resume + live asset audio sync
   useEffect(() => {
-    const bus = createMungilAudioBus();
+    const bus = createMungilAudioBus({
+      onDiagnostic: (ev) => {
+        mungilDiagnostics.record({
+          category: 'audio',
+          severity: ev.severity,
+          code: ev.code,
+          message: ev.message,
+          fields: ev.fields,
+        });
+      },
+    });
     audioRef.current = bus;
     if (mutedRef.current) bus.setMuted(true);
 
@@ -624,9 +637,19 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           for (let i = 0; i < maxVisibleParticles; i++) {
             const pt = sim.particles[i];
             if (!pt.active) continue;
-            ctx.globalAlpha = Math.max(0.1, pt.life / pt.maxLife);
-            ctx.fillStyle = vfxConfig ? (i % 2 === 0 ? vfxConfig.primaryHex : vfxConfig.secondaryHex) : pt.color;
-            ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+            const lifeRatio = Math.max(0.1, pt.life / pt.maxLife);
+            const col = vfxConfig ? (i % 2 === 0 ? vfxConfig.primaryHex : vfxConfig.secondaryHex) : pt.color;
+            ctx.fillStyle = col;
+            if (pt.size >= 5) {
+              ctx.globalAlpha = lifeRatio * 0.35;
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, pt.size * 1.05, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = lifeRatio;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.size * 0.55, 0, Math.PI * 2);
+            ctx.fill();
             drawCalls++;
           }
 
@@ -786,17 +809,19 @@ export const GameViewport: React.FC<GameViewportProps> = ({
 
   if (playMode === 'arena3d') {
     return (
-      <Bowo3DViewport
-        styleId={styleId}
-        gameTitle={gameTitle}
-        eco30Fps={eco30Fps}
-        onToggleEco30Fps={onToggleEco30Fps}
-        onSwitchTo2D={() => {
-          worldRef.current.status = 'title';
-          setPlayMode('story');
-        }}
-        autoStart={autoStart}
-      />
+      <Suspense fallback={<div className="w-full h-full flex items-center justify-center bg-[#080c14] text-slate-300 text-sm">Loading 3D Arena...</div>}>
+        <Bowo3DViewport
+          styleId={styleId}
+          gameTitle={gameTitle}
+          eco30Fps={eco30Fps}
+          onToggleEco30Fps={onToggleEco30Fps}
+          onSwitchTo2D={() => {
+            worldRef.current.status = 'title';
+            setPlayMode('story');
+          }}
+          autoStart={autoStart}
+        />
+      </Suspense>
     );
   }
 

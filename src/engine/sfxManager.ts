@@ -31,8 +31,16 @@ export type SfxChannel =
   | 'potion'
   | 'gate'
   | 'chapter'
+  | 'telegraph'
   | 'end'
   | 'ui';
+
+export interface SfxDiagnosticEvent {
+  severity: 'info' | 'warning' | 'error';
+  code: string;
+  message: string;
+  fields?: Record<string, string | number | boolean>;
+}
 
 export interface WebAudioSfxStats {
   activeVoices: number;
@@ -53,6 +61,7 @@ export interface WebAudioSfxManagerOptions {
   initialVolume?: number;
   initialMuted?: boolean;
   nowMs?: () => number;
+  onDiagnostic?: (event: SfxDiagnosticEvent) => void;
 }
 
 export interface WebAudioSfxManager {
@@ -70,6 +79,7 @@ export interface WebAudioSfxManager {
   playCoin: () => boolean;
   playHit: (heavy?: boolean) => boolean;
   playEnemyHit: (defeated?: boolean) => boolean;
+  playTelegraph: (boss?: boolean) => boolean;
   playDash: () => boolean;
   playHeal: () => boolean;
   playPickup: (isPotion?: boolean) => boolean;
@@ -154,6 +164,11 @@ export function createWebAudioSfxManager(
       ctx = null;
       masterGain = null;
       compressor = null;
+      options.onDiagnostic?.({
+        severity: 'error',
+        code: 'AUDIO.CONTEXT_INIT_FAILED',
+        message: 'Failed to initialize Web Audio SFX context.',
+      });
       return null;
     }
   }
@@ -185,6 +200,14 @@ export function createWebAudioSfxManager(
   function tryAcquireVoice(): boolean {
     if (activeVoices >= maxVoices) {
       droppedVoices += 1;
+      if (droppedVoices === 1 || droppedVoices % 8 === 0) {
+        options.onDiagnostic?.({
+          severity: 'warning',
+          code: 'AUDIO.SFX_VOICE_DROP',
+          message: `SFX voice pool reached cap (${maxVoices}); voice dropped.`,
+          fields: { droppedVoices, maxVoices },
+        });
+      }
       return false;
     }
     activeVoices += 1;
@@ -449,6 +472,15 @@ export function createWebAudioSfxManager(
       const ok = scheduleOsc(defeated ? 175 : 290, 76, defeated ? 0.17 : 0.095, 'sawtooth', defeated ? 0.22 : 0.18, 0);
       scheduleOsc(defeated ? 125 : 190, 56, defeated ? 0.14 : 0.07, 'square', defeated ? 0.16 : 0.12, 0.012);
       if (defeated) scheduleNoiseSwipe(640, 0.12, 0.14, 0.01);
+      if (ok) totalPlayed += 1;
+      return ok;
+    },
+
+    playTelegraph(boss = false) {
+      if (!canTrigger('telegraph', 180)) return false;
+      const baseHz = boss ? 310 : 420;
+      const ok = scheduleOsc(baseHz, baseHz * 1.32, 0.085, 'triangle', boss ? 0.16 : 0.12, 0);
+      scheduleOsc(baseHz * 1.48, baseHz * 1.15, 0.095, 'sine', boss ? 0.14 : 0.1, 0.09);
       if (ok) totalPlayed += 1;
       return ok;
     },

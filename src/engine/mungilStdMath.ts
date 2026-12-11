@@ -930,3 +930,247 @@ export function integrateRk4(
     return null;
   }
 }
+
+export interface SpringDamperStepResult {
+  readonly position: number;
+  readonly velocity: number;
+}
+
+/**
+ * Unconditionally stable analytical 2nd-order damped spring-damper integrator.
+ * Supports underdamped (zeta < 1), critically damped (zeta == 1), and overdamped (zeta > 1) motion.
+ */
+export function stepSpringDamper1D(
+  position: number,
+  velocity: number,
+  target: number,
+  frequencyHz: number,
+  dampingRatio: number,
+  dtSec: number
+): SpringDamperStepResult {
+  if (!finite(position) || !finite(velocity) || !finite(target)) {
+    return { position: 0, velocity: 0 };
+  }
+  const dt = Math.min(0.25, Math.max(0, finite(dtSec) ? dtSec : 0));
+  if (dt === 0) return { position, velocity };
+
+  const omega = 2 * Math.PI * Math.min(40, Math.max(0.01, finite(frequencyHz) ? frequencyHz : 2));
+  const zeta = Math.min(4, Math.max(0, finite(dampingRatio) ? dampingRatio : 1));
+  const x0 = position - target;
+  const v0 = velocity;
+
+  let nextOffset: number;
+  let nextVel: number;
+
+  if (zeta < 1 - 1e-4) {
+    // Underdamped
+    const omegaD = omega * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-zeta * omega * dt);
+    const c2 = (v0 + zeta * omega * x0) / omegaD;
+    const cosTerm = Math.cos(omegaD * dt);
+    const sinTerm = Math.sin(omegaD * dt);
+    nextOffset = decay * (x0 * cosTerm + c2 * sinTerm);
+    nextVel = decay * (
+      -zeta * omega * (x0 * cosTerm + c2 * sinTerm) +
+      omegaD * (-x0 * sinTerm + c2 * cosTerm)
+    );
+  } else if (zeta <= 1 + 1e-4) {
+    // Critically damped
+    const decay = Math.exp(-omega * dt);
+    const c2 = v0 + omega * x0;
+    nextOffset = decay * (x0 + c2 * dt);
+    nextVel = decay * (c2 - omega * (x0 + c2 * dt));
+  } else {
+    // Overdamped
+    const root = Math.sqrt(zeta * zeta - 1);
+    const r1 = -omega * (zeta - root);
+    const r2 = -omega * (zeta + root);
+    const denom = r1 - r2;
+    const c1 = (v0 - r2 * x0) / denom;
+    const c2 = (r1 * x0 - v0) / denom;
+    const e1 = Math.exp(r1 * dt);
+    const e2 = Math.exp(r2 * dt);
+    nextOffset = c1 * e1 + c2 * e2;
+    nextVel = c1 * r1 * e1 + c2 * r2 * e2;
+  }
+
+  return {
+    position: target + nextOffset,
+    velocity: nextVel,
+  };
+}
+
+export interface SpringDamperVec2Result {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+}
+
+export function stepSpringDamperVec2(
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  targetX: number,
+  targetY: number,
+  frequencyHz: number,
+  dampingRatio: number,
+  dtSec: number
+): SpringDamperVec2Result {
+  const sx = stepSpringDamper1D(x, vx, targetX, frequencyHz, dampingRatio, dtSec);
+  const sy = stepSpringDamper1D(y, vy, targetY, frequencyHz, dampingRatio, dtSec);
+  return { x: sx.position, y: sy.position, vx: sx.velocity, vy: sy.velocity };
+}
+
+export interface SweptCircleToiResult {
+  readonly hit: boolean;
+  readonly toi: number;
+  readonly nx: number;
+  readonly ny: number;
+}
+
+/**
+ * Analytic continuous-time Time-Of-Impact (TOI in [0, 1]) between two moving circles.
+ */
+export function sweptCircleToi(
+  ax: number,
+  ay: number,
+  avx: number,
+  avy: number,
+  ar: number,
+  bx: number,
+  by: number,
+  bvx: number,
+  bvy: number,
+  br: number
+): SweptCircleToiResult {
+  if (
+    !finite(ax) || !finite(ay) || !finite(avx) || !finite(avy) || !finite(ar) ||
+    !finite(bx) || !finite(by) || !finite(bvx) || !finite(bvy) || !finite(br)
+  ) {
+    return { hit: false, toi: 1, nx: 1, ny: 0 };
+  }
+  const rSum = Math.max(0, ar) + Math.max(0, br);
+  const sx = bx - ax;
+  const sy = by - ay;
+  const c = sx * sx + sy * sy - rSum * rSum;
+
+  const sDist = Math.hypot(sx, sy);
+  const baseNx = sDist > MUNGIL_EPSILON ? sx / sDist : 1;
+  const baseNy = sDist > MUNGIL_EPSILON ? sy / sDist : 0;
+
+  if (c <= 0) {
+    return { hit: true, toi: 0, nx: baseNx, ny: baseNy };
+  }
+
+  const rvx = bvx - avx;
+  const rvy = bvy - avy;
+  const a = rvx * rvx + rvy * rvy;
+  if (a <= MUNGIL_EPSILON * MUNGIL_EPSILON) {
+    return { hit: false, toi: 1, nx: baseNx, ny: baseNy };
+  }
+
+  const b = sx * rvx + sy * rvy;
+  if (b >= 0) {
+    // Separating
+    return { hit: false, toi: 1, nx: baseNx, ny: baseNy };
+  }
+
+  const disc = b * b - a * c;
+  if (disc < 0) {
+    return { hit: false, toi: 1, nx: baseNx, ny: baseNy };
+  }
+
+  const t = (-b - Math.sqrt(disc)) / a;
+  if (t < 0 || t > 1) {
+    return { hit: false, toi: 1, nx: baseNx, ny: baseNy };
+  }
+
+  const hitDx = sx + rvx * t;
+  const hitDy = sy + rvy * t;
+  const hitDist = Math.hypot(hitDx, hitDy);
+  return {
+    hit: true,
+    toi: t,
+    nx: hitDist > MUNGIL_EPSILON ? hitDx / hitDist : baseNx,
+    ny: hitDist > MUNGIL_EPSILON ? hitDy / hitDist : baseNy,
+  };
+}
+
+export interface ElasticCollisionBody2D {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  /** Mass in kg; 0 indicates immovable static obstacle. */
+  mass: number;
+}
+
+export interface ElasticCollisionResolution {
+  readonly collided: boolean;
+  readonly impulse: number;
+  readonly penetration: number;
+  readonly a: ElasticCollisionBody2D;
+  readonly b: ElasticCollisionBody2D;
+}
+
+/**
+ * Pure impulse + positional-correction 2D circle elastic collision resolver.
+ * Preserves linear momentum when both bodies have finite positive mass.
+ */
+export function resolveElasticCollision2D(
+  bodyA: ElasticCollisionBody2D,
+  bodyB: ElasticCollisionBody2D,
+  restitution = 0.85
+): ElasticCollisionResolution {
+  const a: ElasticCollisionBody2D = { ...bodyA };
+  const b: ElasticCollisionBody2D = { ...bodyB };
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const rA = Math.max(0, finite(a.radius) ? a.radius : 0);
+  const rB = Math.max(0, finite(b.radius) ? b.radius : 0);
+  const rSum = rA + rB;
+  const distSq = dx * dx + dy * dy;
+
+  if (distSq >= rSum * rSum) {
+    return { collided: false, impulse: 0, penetration: 0, a, b };
+  }
+
+  const invMassA = finite(a.mass) && a.mass > 0 ? 1 / a.mass : 0;
+  const invMassB = finite(b.mass) && b.mass > 0 ? 1 / b.mass : 0;
+  const totalInvMass = invMassA + invMassB;
+  if (totalInvMass <= 0) {
+    return { collided: false, impulse: 0, penetration: 0, a, b };
+  }
+
+  const dist = Math.sqrt(distSq);
+  const nx = dist > MUNGIL_EPSILON ? dx / dist : 1;
+  const ny = dist > MUNGIL_EPSILON ? dy / dist : 0;
+  const penetration = Math.max(0, rSum - dist);
+
+  // Separate overlapping bodies proportionally to inverse mass
+  const corrMag = penetration / totalInvMass;
+  a.x -= nx * corrMag * invMassA;
+  a.y -= ny * corrMag * invMassA;
+  b.x += nx * corrMag * invMassB;
+  b.y += ny * corrMag * invMassB;
+
+  const rvx = b.vx - a.vx;
+  const rvy = b.vy - a.vy;
+  const velAlongNormal = rvx * nx + rvy * ny;
+  if (velAlongNormal > 0) {
+    return { collided: true, impulse: 0, penetration, a, b };
+  }
+
+  const e = Math.min(1, Math.max(0, finite(restitution) ? restitution : 0.85));
+  const impulse = (-(1 + e) * velAlongNormal) / totalInvMass;
+  a.vx -= impulse * invMassA * nx;
+  a.vy -= impulse * invMassA * ny;
+  b.vx += impulse * invMassB * nx;
+  b.vy += impulse * invMassB * ny;
+
+  return { collided: true, impulse, penetration, a, b };
+}
+

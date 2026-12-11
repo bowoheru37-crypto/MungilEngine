@@ -26,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import { mungilDiagnostics } from '../engine/diagnostics/logStorage';
 import { cloudSaveManager } from '../engine/cloudSaveSync';
 import {
   ConfigurableParticleEmitter,
@@ -818,7 +819,17 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
   // Audio lifecycle (StrictMode-safe) + live uploaded BGM/SFX sync
   useEffect(() => {
-    const bus = createMungilAudioBus();
+    const bus = createMungilAudioBus({
+      onDiagnostic: (ev) => {
+        mungilDiagnostics.record({
+          category: 'audio',
+          severity: ev.severity,
+          code: ev.code,
+          message: ev.message,
+          fields: ev.fields,
+        });
+      },
+    });
     audioRef.current = bus;
 
     const onVis = () => {

@@ -47,13 +47,14 @@ import {
 import { liveAssetBridge } from '../engine/liveAssetBridge';
 import type { AssetDeviceTier } from '../engine/assetManager';
 import {
-  Binary, Bot, CheckCircle2, Copy, Cpu, Download,
+  Activity, Binary, Bot, CheckCircle2, Copy, Cpu, Download,
   FileCode2, FileUp, Image as ImageIcon, Play, Search, Sparkles, Terminal,
 } from 'lucide-react';
 
 const GuideMcpPanel = React.lazy(() => import('./GuideMcpPanel').then((m) => ({ default: m.GuideMcpPanel })));
+const LogsDebugPanel = React.lazy(() => import('./LogsDebugPanel').then((m) => ({ default: m.LogsDebugPanel })));
 
-type ToolMode = 'binary' | 'wasm' | 'mungil' | 'image_asset' | 'guide';
+type ToolMode = 'binary' | 'wasm' | 'mungil' | 'image_asset' | 'logs' | 'guide';
 type MungilDialect = 'mg' | 'mgasm';
 type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -523,6 +524,10 @@ export function DeveloperToolsPanel() {
               className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'wasm' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
               <Cpu className="w-4 h-4" /> WASM
             </button>
+            <button type="button" role="tab" aria-selected={mode === 'logs'} onClick={() => { setMode('logs'); setError(''); setNotice(''); }}
+              className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'logs' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
+              <Activity className="w-4 h-4" /> Logs &amp; Debug
+            </button>
             <button type="button" role="tab" aria-selected={mode === 'guide'} onClick={() => { setMode('guide'); setError(''); setNotice(''); }}
               className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'guide' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
               <Bot className="w-4 h-4" /> Qolbu AI
@@ -533,6 +538,10 @@ export function DeveloperToolsPanel() {
         {mode === 'guide' ? (
           <Suspense fallback={<div className="p-6 text-xs text-slate-500">Loading Qolbu AI...</div>}>
             <GuideMcpPanel />
+          </Suspense>
+        ) : mode === 'logs' ? (
+          <Suspense fallback={<div className="p-6 text-xs text-slate-500">Loading Logs &amp; Debug...</div>}>
+            <LogsDebugPanel />
           </Suspense>
         ) : mode === 'image_asset' ? (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">

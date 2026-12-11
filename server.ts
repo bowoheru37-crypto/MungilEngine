@@ -21,6 +21,11 @@ import {
   type LyriaStreamChunkLike,
 } from './src/engine/mungilMusic.ts';
 import {
+  GENIE_WORLD_MODEL_ID,
+  MAX_GENIE_SESSION_SECONDS,
+  normalizePlayableWorldRequest,
+} from './src/engine/playableWorld.ts';
+import {
   isValidMungilVideoFileId,
   signMungilVideoFileId,
   verifyMungilVideoFileSignature,
@@ -67,6 +72,8 @@ import {
   type RuntimeReadinessChecks,
 } from './src/engine/canonicalContracts.ts';
 import { compileAndRunMungilSource, MUNGIL_PRESET_PROGRAMS } from './src/engine/mungilLang.ts';
+import { ServerDiagnosticLogStore } from './src/engine/diagnostics/serverLogStore.ts';
+import type { DiagnosticCategory, DiagnosticSeverity } from './src/engine/diagnostics/mungilDiagnostics.ts';
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
@@ -192,10 +199,14 @@ function getGeminiClient(apiVersion?: 'v1' | 'v1beta'): GoogleGenAI | null {
   });
 }
 
-export async function createApp(options: { serveFrontend?: boolean } = {}) {
+export async function createApp(options: { serveFrontend?: boolean; diagnosticsLogDir?: string } = {}) {
   const app = express();
   const serverStartedAtMs = Date.now();
   let isDraining = false;
+  const serverLogStore = new ServerDiagnosticLogStore({
+    ...(options.diagnosticsLogDir ? { baseDir: options.diagnosticsLogDir } : {}),
+  });
+  app.locals.serverLogStore = serverLogStore;
 
   app.locals.setDraining = (draining: boolean) => {
     isDraining = draining;
@@ -241,7 +252,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const videoDownloadRateStore = createRateLimitStore('ai-video-download', 240);
   const videoJobPollRateStore = createRateLimitStore('ai-video-job-poll', 240);
   const videoJobCancelRateStore = createRateLimitStore('ai-video-job-cancel', 60);
+  const playableWorldRateStore = createRateLimitStore('ai-playable-world', 10);
   const mcpRateStore = createRateLimitStore('mcp', 120);
+  const diagnosticsRateStore = createRateLimitStore('diagnostics-logs', 120);
   const staticAssetRateStore = createRateLimitStore('static-assets', 1_200);
   const staticAssetRateLimit = rateLimit({
     windowMs: 60_000,
@@ -354,6 +367,13 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         (isMcpRoute && mcpAllowedOriginSet.has(origin)) ||
         (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin));
       if (!allowed) {
+        serverLogStore.append({
+          severity: 'warning',
+          category: 'security',
+          code: 'HTTP.ORIGIN_REJECTED',
+          message: 'Blocked disallowed request origin on API/V1 route.',
+          fields: { method: req.method, path: requestPath.slice(0, 80) },
+        }, 'server');
         res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
         return;
       }
@@ -432,7 +452,9 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.get('/api/ai/video/files/:fileId/download', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoDownloadRateStore, message: { error: 'Video download rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
   app.get('/api/ai/video/jobs/:jobId', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobPollRateStore, message: { error: 'Video job polling rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
   app.post('/api/ai/video/jobs/:jobId/cancel', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobCancelRateStore, message: { error: 'Video job cancellation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2));
+  app.post('/api/ai/playable-world/session', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: playableWorldRateStore, message: { error: 'Playable world session rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/diagnostics/logs', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: diagnosticsRateStore, message: { error: 'Diagnostics log rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '64kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
 
@@ -587,10 +609,81 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       checks,
     };
     if (!ready) {
+      serverLogStore.append({
+        severity: 'warning',
+        category: 'runtime',
+        code: 'SERVER.READINESS_DEGRADED',
+        message: 'Readiness probe failed one or more dependency gates.',
+        fields: {
+          bundleOk: checks.frontendBundle.ok,
+          contractsOk: checks.canonicalContracts.ok,
+          compilerOk: checks.mungilCompiler.ok,
+          quotaOk: checks.quotaStore.ok,
+          authOk: checks.apiAuth.ok,
+        },
+      }, 'server');
       res.status(503).json(payload);
       return;
     }
     res.json(payload);
+  });
+
+  app.get('/api/diagnostics/logs', (req: Request, res: Response) => {
+    const severityRaw = typeof req.query.severity === 'string' ? req.query.severity : 'all';
+    const categoryRaw = typeof req.query.category === 'string' ? req.query.category : 'all';
+    const sourceRaw = typeof req.query.source === 'string' ? req.query.source : 'all';
+    const searchRaw = typeof req.query.search === 'string' ? req.query.search.slice(0, 80) : '';
+    const limitRaw = typeof req.query.limit === 'string' ? Number(req.query.limit) : 200;
+    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(500, Math.floor(limitRaw))) : 200;
+    const result = serverLogStore.query({
+      severity: severityRaw as DiagnosticSeverity | 'all',
+      category: categoryRaw as DiagnosticCategory | 'all',
+      source: sourceRaw === 'client' || sourceRaw === 'server' ? sourceRaw : 'all',
+      search: searchRaw,
+      limit,
+    });
+    res.json({ ok: true, ...result });
+  });
+
+  app.post('/api/diagnostics/logs', (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body) || !Array.isArray(req.body.events)) {
+      res.status(400).json({ error: 'Request body must contain an events array.', code: 'DIAGNOSTICS_INVALID_BODY' });
+      return;
+    }
+    if (req.body.events.length === 0 || req.body.events.length > 32) {
+      res.status(400).json({ error: 'events array must contain 1-32 entries per batch.', code: 'DIAGNOSTICS_BATCH_RANGE' });
+      return;
+    }
+    const sanitizedInputs = [];
+    for (const item of req.body.events) {
+      if (!isPlainJsonObject(item)) {
+        res.status(400).json({ error: 'Each diagnostic event must be a JSON object.', code: 'DIAGNOSTICS_INVALID_EVENT' });
+        return;
+      }
+      if (typeof item.code !== 'string' || typeof item.message !== 'string') {
+        res.status(400).json({ error: 'Each diagnostic event requires string code and message.', code: 'DIAGNOSTICS_MISSING_FIELDS' });
+        return;
+      }
+      sanitizedInputs.push({
+        sequence: typeof item.sequence === 'number' ? item.sequence : undefined,
+        timestamp: typeof item.timestamp === 'number' ? item.timestamp : Date.now(),
+        severity: (typeof item.severity === 'string' ? item.severity : 'info') as DiagnosticSeverity,
+        category: (typeof item.category === 'string' ? item.category : 'unknown') as DiagnosticCategory,
+        code: item.code,
+        message: item.message,
+        durationMs: typeof item.durationMs === 'number' ? item.durationMs : undefined,
+        correlationId: typeof item.correlationId === 'string' ? item.correlationId : undefined,
+        fields: isPlainJsonObject(item.fields) ? (item.fields as Record<string, string | number | boolean | null>) : undefined,
+      });
+    }
+    const accepted = serverLogStore.appendBatch(sanitizedInputs, 'client', 32);
+    const after = serverLogStore.query({ limit: 1 });
+    res.status(201).json({ ok: true, accepted: accepted.length, totalRetained: after.totalRetained });
+  });
+
+  app.delete('/api/diagnostics/logs', (_req: Request, res: Response) => {
+    serverLogStore.clear();
+    res.status(200).json({ ok: true, cleared: true });
   });
   app.get('/api/ai/providers', (req: Request, res: Response) => {
     const taskRaw = typeof req.query.task === 'string' ? req.query.task : '';
@@ -2170,6 +2263,93 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
   });
 
+  app.post('/api/ai/playable-world/session', async (req: Request, res: Response) => {
+    const parsed = normalizePlayableWorldRequest(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error, code: parsed.code });
+      return;
+    }
+
+    const ai = getGeminiClient('v1beta');
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured on the server. Use Offline Interactive World or configure GEMINI_API_KEY.',
+        code: 'GEMINI_API_KEY_NOT_CONFIGURED',
+      });
+      return;
+    }
+
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({
+        error: 'Hourly server AI budget exceeded. Use Offline Interactive World or retry later.',
+        code: 'PLAYABLE_WORLD_UPSTREAM_BUDGET_EXCEEDED',
+      });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '5');
+      res.status(503).json({ error: 'Playable world session queue is busy. Retry shortly.', code: 'PLAYABLE_WORLD_QUEUE_BUSY' });
+      return;
+    }
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const interactionsApi = ai.interactions as any;
+      const interaction = await withTimeout(
+        interactionsApi.create({
+          model: GENIE_WORLD_MODEL_ID,
+          api_version: 'v1beta',
+        }) as Promise<{ id?: string }>,
+        30_000,
+        'genie4-create-interaction'
+      );
+      if (!interaction?.id) {
+        res.status(502).json({ error: 'Genie 4 returned an empty interaction ID.', code: 'GENIE_WORLD_EMPTY_INTERACTION' });
+        return;
+      }
+
+      const tokenRes = await withTimeout(
+        interactionsApi.authTokens.create(interaction.id, {
+          api_version: 'v1beta',
+        }) as Promise<{ auth_token?: string; authToken?: string }>,
+        15_000,
+        'genie4-auth-token'
+      );
+      const authToken = tokenRes?.auth_token || tokenRes?.authToken;
+      if (!authToken) {
+        res.status(502).json({ error: 'Genie 4 failed to issue an ephemeral auth token.', code: 'GENIE_WORLD_EMPTY_TOKEN' });
+        return;
+      }
+
+      res.status(201).json({
+        interactionId: interaction.id,
+        authToken,
+        model: GENIE_WORLD_MODEL_ID,
+        maxSessionSeconds: MAX_GENIE_SESSION_SECONDS,
+      });
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      const cleaned = sanitizeSafeErrorMessage(
+        rawMessage.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'),
+        'Genie 4 session creation failed. Use Offline Interactive World or check GEMINI_API_KEY access.',
+        240
+      );
+      const isQuotaOrPaidTier = /PERMISSION_DENIED|RESOURCE_EXHAUSTED|billing|paid|quota|not found|403|429/i.test(cleaned);
+      res.status(isQuotaOrPaidTier ? 403 : 502).json({
+        error: isQuotaOrPaidTier
+          ? 'Genie 4 requires a paid-tier GEMINI_API_KEY with Genie 4 access enabled. Offline Interactive World remains ready.'
+          : cleaned,
+        code: 'GENIE_WORLD_SESSION_FAILED',
+      });
+    } finally {
+      release();
+    }
+  });
+
   const mcpSessions = new McpSessionStore();
 
   app.post('/api/mcp', (req: Request, res: Response) => {
@@ -2338,6 +2518,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.status(400).json({ error: 'Request body is invalid.' });
       return;
     }
+    serverLogStore.append({
+      severity: 'error',
+      category: 'runtime',
+      code: 'SERVER.INTERNAL_ERROR',
+      message: err instanceof Error ? err.name : 'InternalServerError',
+    }, 'server');
     res.status(500).json({ error: 'Internal server error.' });
   };
   app.use(safeRequestErrorHandler);
