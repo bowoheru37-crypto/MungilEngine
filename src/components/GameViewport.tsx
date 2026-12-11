@@ -406,9 +406,14 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       if (keys.has('s') || keys.has('arrowdown')) moveY += 1;
 
       // Browser Gamepad API is polled in the fixed input path; no platform setup is required.
-      const connectedGamepads = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function'
-        ? Array.from(navigator.getGamepads())
-        : [];
+      let connectedGamepads: (Gamepad | null)[] = [];
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+          connectedGamepads = Array.from(navigator.getGamepads());
+        }
+      } catch {
+        connectedGamepads = [];
+      }
       const gamepadInput = readStandardGamepadInput(connectedGamepads, gamepadButtonsRef.current);
       gamepadButtonsRef.current = gamepadInput.pressedButtons;
       moveX += gamepadInput.moveX;
