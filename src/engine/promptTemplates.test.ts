@@ -27,6 +27,18 @@ test('modality templates preserve the source brief and add task-specific product
   assert.match(video, /same scarf and compass/);
 });
 
+test('long briefs remain intact ahead of optional template context', () => {
+  const brief = 'ORIGINAL:' + 'lantern-fox '.repeat(900);
+  const prompt = buildMungilProductionPrompt('image', {
+    brief,
+    title: 'Long concept',
+    purpose: 'Game key art',
+    identityAnchors: 'Identity anchor '.repeat(60),
+    constraints: Array.from({ length: 12 }, (_, index) => 'Constraint ' + index + ' '.repeat(180)),
+  });
+  assert.ok(prompt.includes(brief));
+});
+
 test('audio and repair templates enforce distinct quality and evidence rules', () => {
   const audio = buildMungilProductionPrompt('music', {
     brief: 'A calm exploration theme with bamboo flute and soft percussion.',
