@@ -23,7 +23,7 @@ test('intake rejects extension spoofing and malformed media headers', () => {
 });
 
 test('intake recognizes GIF and WebM signatures', () => {
-  assert.deepEqual(classifyWorkshopIntake('loop.gif', enc.encode('GIF89a\x01\x00\x01\x00')), {
+  assert.deepEqual(classifyWorkshopIntake('loop.gif', onePixelGif), {
     category: 'Image', mime: 'image/gif',
   });
   assert.deepEqual(classifyWorkshopIntake('clip.webm', new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0])), {
