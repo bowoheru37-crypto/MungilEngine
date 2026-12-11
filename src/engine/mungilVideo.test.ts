@@ -46,6 +46,10 @@ test('video prompt builder adds temporal continuity and provider-target constrai
   assert.match(prompt, /720p, 16:9, 10 seconds/);
   assert.match(prompt, /studio product shot/i);
   assert.match(prompt, /source-image identity/i);
+
+  const longRequest = normalizeMungilVideoRequest({ ...validRequest, prompt: 'x'.repeat(12_000) });
+  assert.equal(longRequest.ok, true);
+  if (longRequest.ok) assert.equal(buildMungilVideoPrompt(longRequest.value), longRequest.value.prompt);
 });
 
 test('Mungil video request normalizes valid image-to-video inputs without changing bytes', () => {
