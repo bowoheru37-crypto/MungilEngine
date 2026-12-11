@@ -14,7 +14,7 @@ export interface ImageProviderRequestCredentials {
   apiKey: string;
   accountId?: string;
 }
-export type ImagePromptProfile = 'image' | 'sprite' | 'texture' | 'model3d';
+export type ImagePromptProfile = 'image' | 'sprite' | 'texture';
 export interface ImageGenerationOptions {
   provider?: ImageProviderId;
   promptProfile?: ImagePromptProfile;
