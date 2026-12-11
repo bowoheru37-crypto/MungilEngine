@@ -25,17 +25,20 @@
 - Earlier rebased candidates #348 and #349 were replaced by #354 and #355 after main advanced.
 - The superseded PRs were closed with links/reasons in their conversations; their source branches remain available for provenance.
 
+### PR #350 — merged
+- Persistent project skill, repository `AGENTS.md` and AI operating model merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, instrumentation and API 21 compatibility checks passed.
+- Merge commit: `25dc964d9e14eb3140a50184bce451a45d2118d5`.
+
 ## 2. Active exact-head candidates
 
 | PR | Scope | Last observed CI state | Merge gate |
 |---:|---|---|---|
-| #350 | Persistent project skill and agent operating model | Web/TypeScript and Android in progress | All required checks green |
 | #351 | Game Prompt-to-Playable skill and operating model | Web/TypeScript and Android in progress | All required checks green |
 | #352 | Google AI Studio integration documentation | Web/TypeScript and Android queued/in progress | All required checks green |
 | #354 | Asset Workshop import hardening | CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
-| #355 | Fixed-capacity SoA ECS storage | CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
+| #355 | Fixed-capacity SoA ECS storage | Latest head adds Float32 overflow guards; fresh CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
 
-These are the current candidates; do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
+PR #350 has been merged. These are the remaining current candidates; do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
 
 ## 3. Held integration work
 
