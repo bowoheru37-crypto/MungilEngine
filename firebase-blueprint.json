@@ -69,6 +69,42 @@
           "type": "integer",
           "description": "Collected light shards in the active chapter."
         },
+        "settings": {
+          "type": "object",
+          "description": "Synced player preferences and device settings.",
+          "properties": {
+            "eco30Fps": { "type": "boolean" },
+            "sunlightContrast": { "type": "boolean" },
+            "layoutMode": {
+              "type": "string",
+              "enum": ["auto", "portrait", "landscape"]
+            },
+            "themePreference": {
+              "type": "string",
+              "enum": ["system", "light", "dark"]
+            },
+            "preferredDimension": {
+              "type": "string",
+              "enum": ["2D", "2.5D", "3D"]
+            },
+            "qualityTier": {
+              "type": "string",
+              "enum": ["low", "balanced", "high"]
+            },
+            "audioVolume": { "type": "integer" },
+            "muted": { "type": "boolean" }
+          },
+          "required": [
+            "eco30Fps",
+            "sunlightContrast",
+            "layoutMode",
+            "themePreference",
+            "preferredDimension",
+            "qualityTier",
+            "audioVolume",
+            "muted"
+          ]
+        },
         "syncVersion": {
           "type": "integer",
           "description": "Monotonic sync revision counter."
@@ -105,6 +141,7 @@
         "hp",
         "maxHp",
         "shardsCollected",
+        "settings",
         "syncVersion",
         "checksum",
         "createdAt",

@@ -1,5 +1,5 @@
-import { validateSafeArchiveEntries } from './storage';
-import { sanitizeAssetPath } from './runtime/core';
+import { validateSafeArchiveEntries } from './storage.ts';
+import { sanitizeAssetPath } from './runtime/core.ts';
 
 export interface ResolvedZipImportLimits {
   maxArchiveBytes: number;

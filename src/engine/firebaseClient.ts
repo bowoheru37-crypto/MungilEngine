@@ -204,6 +204,7 @@ export function createFirestoreCloudTransport(): CloudSaveRemoteTransport {
         hp: clean.hp,
         maxHp: clean.maxHp,
         shardsCollected: clean.shardsCollected,
+        settings: clean.settings,
         syncVersion: clean.syncVersion,
         checksum: clean.checksum,
         createdAt: existingCreatedAt ?? serverTimestamp(),

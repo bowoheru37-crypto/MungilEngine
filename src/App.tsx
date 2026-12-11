@@ -8,6 +8,7 @@ const InspectorSavePanel = React.lazy(() => import('./components/InspectorSavePa
 const LibraryDashboardPanel = React.lazy(() => import('./components/LibraryDashboardPanel').then((m) => ({ default: m.LibraryDashboardPanel })));
 const SandboxViewport = React.lazy(() => import('./components/SandboxViewport').then((m) => ({ default: m.SandboxViewport })));
 import { assetManager } from './engine/assetManager';
+import { cloudSaveManager } from './engine/cloudSaveSync';
 import { initializePersistentDiagnostics, mungilDiagnostics } from './engine/diagnostics/logStorage';
 import { bootstrapFirebaseCloudSave } from './engine/firebaseClient';
 import type { EngineImportResult } from './engine/projectImporters';
@@ -47,6 +48,9 @@ export function App() {
   });
   const [eco30Fps, setEco30Fps] = useState(true);
   const [sunlightContrast, setSunlightContrast] = useState(false);
+  const [qualityTier, setQualityTier] = useState<'low' | 'balanced' | 'high'>('balanced');
+  const [audioVolume, setAudioVolume] = useState<number>(85);
+  const [audioMuted, setAudioMuted] = useState<boolean>(false);
   const [layoutMode, setLayoutMode] = useState<'auto' | 'portrait' | 'landscape'>(() => {
     if (typeof window === 'undefined') return 'auto';
     try {
@@ -68,6 +72,9 @@ export function App() {
   );
   const [assetsMounted, setAssetsMounted] = useState(false);
   const assetsPrePooledRef = useRef(false);
+  const settingsMountedRef = useRef(false);
+  const lastRemoteSyncAtRef = useRef<string | null>(null);
+  const lastAppliedSettingsChecksumRef = useRef<string>('');
   const resolvedTheme = themePreference === 'system' ? (systemDark ? 'dark' : 'light') : themePreference;
 
   const worldRef = useRef<BowoWorldState>(
@@ -134,7 +141,29 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    return bootstrapFirebaseCloudSave();
+    const unsubBoot = bootstrapFirebaseCloudSave();
+    const unsubSync = cloudSaveManager.subscribe(() => {
+      const snap = cloudSaveManager.getSnapshot();
+      const s = snap.record.settings;
+      if (!s) return;
+      const syncStamp = snap.lastSyncedAtIso;
+      if (snap.user && syncStamp && syncStamp !== lastRemoteSyncAtRef.current) {
+        lastRemoteSyncAtRef.current = syncStamp;
+        lastAppliedSettingsChecksumRef.current = snap.record.checksum;
+        setEco30Fps(s.eco30Fps);
+        setSunlightContrast(s.sunlightContrast);
+        setLayoutMode(s.layoutMode);
+        setThemePreference(s.themePreference);
+        setPreferredDimension(s.preferredDimension);
+        setQualityTier(s.qualityTier);
+        setAudioVolume(s.audioVolume);
+        setAudioMuted(s.muted);
+      }
+    });
+    return () => {
+      unsubSync();
+      unsubBoot();
+    };
   }, []);
 
   useEffect(() => {
@@ -154,6 +183,28 @@ export function App() {
       window.localStorage.setItem('mungil-layout-mode', layoutMode);
     } catch { /* Browser storage may be unavailable. */ }
   }, [resolvedTheme, sunlightContrast, themePreference, layoutMode]);
+
+  useEffect(() => {
+    if (!settingsMountedRef.current) {
+      settingsMountedRef.current = true;
+      return;
+    }
+    const snap = cloudSaveManager.getSnapshot();
+    if (lastAppliedSettingsChecksumRef.current === snap.record.checksum) {
+      lastAppliedSettingsChecksumRef.current = '';
+      return;
+    }
+    cloudSaveManager.recordSettingsUpdate({
+      eco30Fps,
+      sunlightContrast,
+      layoutMode,
+      themePreference,
+      preferredDimension,
+      qualityTier,
+      audioVolume,
+      muted: audioMuted,
+    });
+  }, [eco30Fps, sunlightContrast, layoutMode, themePreference, preferredDimension, qualityTier, audioVolume, audioMuted]);
 
   const syncWorldToInspector = () => {
     setEntities(buildSceneNodesFromWorld(worldRef.current));
@@ -233,6 +284,17 @@ export function App() {
     if (typeof payload.score === 'number') w.score = Math.max(0, payload.score);
     if (typeof payload.hp === 'number') w.player.hp = Math.max(1, Math.min(w.player.maxHp, payload.hp));
     if (typeof payload.shardsCollected === 'number') w.shardsCollected = Math.max(0, payload.shardsCollected);
+    if (payload.settings && typeof payload.settings === 'object' && !Array.isArray(payload.settings)) {
+      const s = payload.settings as Record<string, unknown>;
+      if (typeof s.eco30Fps === 'boolean') setEco30Fps(s.eco30Fps);
+      if (typeof s.sunlightContrast === 'boolean') setSunlightContrast(s.sunlightContrast);
+      if (s.layoutMode === 'auto' || s.layoutMode === 'portrait' || s.layoutMode === 'landscape') setLayoutMode(s.layoutMode);
+      if (s.themePreference === 'system' || s.themePreference === 'light' || s.themePreference === 'dark') setThemePreference(s.themePreference);
+      if (s.preferredDimension === '2D' || s.preferredDimension === '2.5D' || s.preferredDimension === '3D') setPreferredDimension(s.preferredDimension);
+      if (s.qualityTier === 'low' || s.qualityTier === 'balanced' || s.qualityTier === 'high') setQualityTier(s.qualityTier);
+      if (typeof s.audioVolume === 'number' && Number.isFinite(s.audioVolume)) setAudioVolume(Math.max(0, Math.min(100, Math.round(s.audioVolume))));
+      if (typeof s.muted === 'boolean') setAudioMuted(s.muted);
+    }
     w.status = 'playing';
     syncWorldToInspector();
     setWorkspaceMode('play');
@@ -530,6 +592,26 @@ export function App() {
                   shards: w.shardsCollected,
                   styleId: w.styleId,
                   payload: { level: w.level, score: w.score, hp: w.player.hp, shardsCollected: w.shardsCollected },
+                }}
+                playerSettings={{
+                  eco30Fps,
+                  sunlightContrast,
+                  layoutMode,
+                  themePreference,
+                  preferredDimension,
+                  qualityTier,
+                  audioVolume,
+                  muted: audioMuted,
+                }}
+                onUpdatePlayerSettings={(partial) => {
+                  if (typeof partial.eco30Fps === 'boolean') setEco30Fps(partial.eco30Fps);
+                  if (typeof partial.sunlightContrast === 'boolean') setSunlightContrast(partial.sunlightContrast);
+                  if (partial.layoutMode) setLayoutMode(partial.layoutMode);
+                  if (partial.themePreference) setThemePreference(partial.themePreference);
+                  if (partial.preferredDimension) setPreferredDimension(partial.preferredDimension);
+                  if (partial.qualityTier) setQualityTier(partial.qualityTier);
+                  if (typeof partial.audioVolume === 'number') setAudioVolume(partial.audioVolume);
+                  if (typeof partial.muted === 'boolean') setAudioMuted(partial.muted);
                 }}
                 onLoadSnapshot={handleLoadSnapshot}
                 onImportEngineProject={handleImportEngineProject}

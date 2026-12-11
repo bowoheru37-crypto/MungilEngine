@@ -308,13 +308,13 @@ export class SlidingWindowRateLimiter {
   }
 }
 
-export function extractBearerToken(authorizationHeader: unknown): string | null {
+export function extractBearerToken(authorizationHeader: unknown, maxBytes = 8192): string | null {
   if (typeof authorizationHeader !== 'string') return null;
   const trimmed = authorizationHeader.trim();
   const match = /^Bearer\s+([^\s]+)$/i.exec(trimmed);
   if (!match) return null;
   const token = match[1]!;
-  if (token.length === 0 || Buffer.byteLength(token, 'utf8') > 512) return null;
+  if (token.length === 0 || Buffer.byteLength(token, 'utf8') > maxBytes) return null;
   return token;
 }
 

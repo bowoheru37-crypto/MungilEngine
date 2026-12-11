@@ -32,6 +32,7 @@ import {
   type MungilIrExecutionResult,
   type TypedIrProgram,
 } from '../engine/mungilLang';
+import { compileMungilToC99 } from '../engine/mungilC99Backend';
 import {
   buildSampleSvgAssetBytes,
   compileImageToMungilAsset,
@@ -56,7 +57,7 @@ const LogsDebugPanel = React.lazy(() => import('./LogsDebugPanel').then((m) => (
 
 type ToolMode = 'binary' | 'wasm' | 'mungil' | 'image_asset' | 'logs' | 'guide';
 type MungilDialect = 'mg' | 'mgasm';
-type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat';
+type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat' | 'c99';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const HEX_PAGE_BYTES = 512;
 
@@ -134,6 +135,7 @@ export function DeveloperToolsPanel() {
   const [mungilCompileRes, setMungilCompileRes] = useState<MungilCompileResult | null>(null);
   const [mungilIrSnapshot, setMungilIrSnapshot] = useState<TypedIrProgram | null>(null);
   const [mungilWatText, setMungilWatText] = useState('');
+  const [mungilC99Text, setMungilC99Text] = useState('');
   const [mungilVmRes, setMungilVmRes] = useState<RegisterVmResult | null>(null);
   const [mungilVmDiag, setMungilVmDiag] = useState<RegisterVmDiagnostics | null>(null);
   const [mungilTrapLoc, setMungilTrapLoc] = useState<string>('');
@@ -393,6 +395,7 @@ export function DeveloperToolsPanel() {
       setAsmCompileRes(compiled);
       setMungilCompileRes(null);
       setMungilWatText('');
+      setMungilC99Text('');
       setMungilIrRes(null);
       if (compiled.errors.length > 0) {
         setMungilVmRes(null);
@@ -422,11 +425,13 @@ export function DeveloperToolsPanel() {
 
     const compiled = compileMungilSource(mungilSource, { optimize: mungilOptimize });
     const watCompiled = compileMungilToWat(mungilSource, { optimize: mungilOptimize });
+    const c99Compiled = compileMungilToC99(mungilSource, { optimize: mungilOptimize });
     setMungilCompileRes(compiled);
     setAsmCompileRes(compiled.assembly);
     setMungilWatText(watCompiled.ok ? watCompiled.watSource : '');
+    setMungilC99Text(c99Compiled.ok ? c99Compiled.cSource : '');
 
-    if (!compiled.ok && !watCompiled.ok) {
+    if (!compiled.ok && !watCompiled.ok && !c99Compiled.ok) {
       setMungilVmRes(null);
       setMungilVmDiag(null);
       setMungilIrRes(null);
@@ -980,7 +985,7 @@ export function DeveloperToolsPanel() {
 
             <aside className="flex flex-col gap-3">
               <div className="flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-1" role="tablist" aria-label="Compiler output view">
-                {(['exec', 'ir', 'asm', 'wat'] as const).map((tab) => (
+                {(['exec', 'ir', 'asm', 'wat', 'c99'] as const).map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -1101,6 +1106,40 @@ export function DeveloperToolsPanel() {
                   </div>
                   <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
                     {mungilWatText || 'Compile to generate WAT.'}
+                  </pre>
+                </div>
+              )}
+
+              {mungilOutputTab === 'c99' && (
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold">Generated C99</h2>
+                    {mungilC99Text && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(mungilC99Text).then(
+                              () => setNotice('Copied C99 source to clipboard.'),
+                              () => setError('Clipboard unavailable.')
+                            );
+                          }}
+                          className="inline-flex min-h-8 items-center gap-1 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          <Copy className="h-3 w-3" /> Copy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => downloadText('mungil_program.c', mungilC99Text, 'text/x-csrc')}
+                          className="inline-flex min-h-8 items-center gap-1 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] text-cyan-600 dark:text-blue-300 cursor-pointer"
+                        >
+                          <Download className="h-3 w-3" /> .c
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
+                    {mungilC99Text || 'Compile to generate C99.'}
                   </pre>
                 </div>
               )}

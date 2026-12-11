@@ -627,3 +627,32 @@ test('MCP canonical verifier dispatches v1.0 and v1.1 envelopes by schema versio
   assert.deepEqual(oldResult.envelopeValidation, { ok: true, errors: [] });
   assert.deepEqual(newResult.envelopeValidation, { ok: true, errors: [] });
 });
+
+test('compilePromptToCanonicalProject compiles prompt briefs into verified Canonical v1 envelopes', async () => {
+  const { validateCanonicalV1Envelope } = await import('../engine/canonicalContractV1');
+  const { compilePromptToCanonicalProject } = await import('../engine/gameProductionCompiler');
+  const { buildPromptDirectorPackageFallback } = await import('../engine/promptDirector');
+
+  const prompt = 'Bamboo spirit platformer on Itel A70 with lantern dodge and shard scoring';
+  const promptDirector = buildPromptDirectorPackageFallback(prompt, {
+    DimensionMode: '2.5D',
+    CameraPerspective: 'side_scrolling',
+    ArtStyle: 'pixel_art',
+    SkillMovement: 'dash_slash',
+    BehavioralStyle: 'agile_trickster',
+    DressStyle: 'Forest Cloak',
+    HairStyle: 'Short',
+    ColorMood: 'Dawn Emerald',
+  });
+  const compiled = compilePromptToCanonicalProject({
+    prompt,
+    seed: 2026,
+    platform: 'android',
+    promptDirector,
+  });
+
+  assert.equal(compiled.canonicalValidation.ok, true, JSON.stringify(compiled.canonicalValidation.errors));
+  assert.deepEqual(validateCanonicalV1Envelope(compiled.canonicalEnvelope), { ok: true, errors: [] });
+  assert.ok(compiled.production.promptTasks.length > 0);
+});
+

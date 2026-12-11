@@ -68,7 +68,11 @@ import {
 } from '../engine/projectImporters';
 import { createProjectDocument } from '../engine/runtime/projectDocument';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
-import { cloudSaveManager, type CloudSaveSyncSnapshot } from '../engine/cloudSaveSync';
+import {
+  cloudSaveManager,
+  type CloudSaveSettings,
+  type CloudSaveSyncSnapshot,
+} from '../engine/cloudSaveSync';
 import { signInWithGoogleForCloudSave, signOutFromCloudSave } from '../engine/firebaseClient';
 import {
   Mpak7BinaryAssetCache,
@@ -113,6 +117,8 @@ interface InspectorSavePanelProps {
   };
   onLoadSnapshot: (payload: Record<string, unknown>) => void;
   onImportEngineProject?: (result: Extract<EngineImportResult, { ok: true }>, switchToPlay?: boolean) => void;
+  playerSettings?: CloudSaveSettings;
+  onUpdatePlayerSettings?: (partial: Partial<CloudSaveSettings>) => void;
 }
 
 type InspectorSubTab = 'scene' | 'saves' | 'import';
@@ -134,6 +140,8 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   currentSnapshot,
   onLoadSnapshot,
   onImportEngineProject,
+  playerSettings,
+  onUpdatePlayerSettings,
 }) => {
   const [subTab, setSubTab] = useState<InspectorSubTab>('scene');
   const [gridSnapEnabled, setGridSnapEnabled] = useState(true);
@@ -1200,9 +1208,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                       hp: currentSnapshot.hp,
                       maxHp: currentSnapshot.maxHp,
                       shardsCollected: currentSnapshot.shards,
+                      settings: playerSettings,
                     });
                     void cloudSaveManager.flushNow().then((res) => {
-                      setStatusMsg(res.ok ? 'Cloud backup synced.' : 'Progress saved locally (sign in to sync online).');
+                      setStatusMsg(res.ok ? 'Cloud backup synced.' : 'Progress & settings saved locally (sign in to sync online).');
                     });
                   }}
                   className="min-h-[44px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
@@ -1219,8 +1228,9 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                       score: cloudSnap.record.highScore,
                       hp: cloudSnap.record.hp,
                       shardsCollected: cloudSnap.record.shardsCollected,
+                      settings: cloudSnap.record.settings,
                     });
-                    setStatusMsg(`Loaded cloud checkpoint (Ch.${cloudSnap.record.level})`);
+                    setStatusMsg(`Loaded cloud checkpoint & settings (Ch.${cloudSnap.record.level})`);
                   }}
                   className="min-h-[44px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer"
                 >
@@ -1250,6 +1260,110 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                 </div>
               </div>
             </div>
+
+            {(() => {
+              const effSettings = playerSettings ?? cloudSnap.record.settings;
+              const applySetting = (partial: Partial<CloudSaveSettings>) => {
+                if (onUpdatePlayerSettings) {
+                  onUpdatePlayerSettings(partial);
+                } else {
+                  cloudSaveManager.recordSettingsUpdate(partial);
+                }
+              };
+              return (
+                <div
+                  data-testid="cloud-settings-panel"
+                  className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      Synced Player Settings
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                      v{cloudSnap.record.syncVersion} · #{cloudSnap.record.checksum.slice(0, 8)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <label className="space-y-1">
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400">Quality Tier</span>
+                      <select
+                        aria-label="Cloud Quality Tier"
+                        value={effSettings.qualityTier}
+                        onChange={(e) =>
+                          applySetting({
+                            qualityTier: e.target.value as CloudSaveSettings['qualityTier'],
+                          })
+                        }
+                        className="w-full min-h-[38px] rounded-lg bg-white dark:bg-[#101725] border border-slate-300 dark:border-slate-700 px-2 text-xs text-slate-900 dark:text-white"
+                      >
+                        <option value="low">Low (Eco RAM)</option>
+                        <option value="balanced">Balanced</option>
+                        <option value="high">High Visuals</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400">Dimension</span>
+                      <select
+                        aria-label="Cloud Preferred Dimension"
+                        value={effSettings.preferredDimension}
+                        onChange={(e) =>
+                          applySetting({
+                            preferredDimension: e.target.value as CloudSaveSettings['preferredDimension'],
+                          })
+                        }
+                        className="w-full min-h-[38px] rounded-lg bg-white dark:bg-[#101725] border border-slate-300 dark:border-slate-700 px-2 text-xs text-slate-900 dark:text-white"
+                      >
+                        <option value="2D">2D</option>
+                        <option value="2.5D">2.5D</option>
+                        <option value="3D">3D</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                        Volume ({effSettings.audioVolume}%)
+                      </span>
+                      <input
+                        aria-label="Cloud Audio Volume"
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={effSettings.audioVolume}
+                        onChange={(e) =>
+                          applySetting({ audioVolume: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
+                        }
+                        className="w-full h-9 accent-amber-500"
+                      />
+                    </label>
+                    <div className="flex items-end gap-1.5">
+                      <button
+                        type="button"
+                        aria-pressed={effSettings.muted}
+                        onClick={() => applySetting({ muted: !effSettings.muted })}
+                        className={`flex-1 min-h-[38px] rounded-lg border px-2 font-semibold cursor-pointer ${
+                          effSettings.muted
+                            ? 'bg-rose-500/15 border-rose-500/50 text-rose-700 dark:text-rose-200'
+                            : 'bg-white dark:bg-[#101725] border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {effSettings.muted ? 'Muted' : 'Audio On'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={effSettings.eco30Fps}
+                        onClick={() => applySetting({ eco30Fps: !effSettings.eco30Fps })}
+                        className={`flex-1 min-h-[38px] rounded-lg border px-2 font-semibold cursor-pointer ${
+                          effSettings.eco30Fps
+                            ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-200'
+                            : 'bg-white dark:bg-[#101725] border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {effSettings.eco30Fps ? 'Eco 30' : '60 FPS'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {cloudSnap.lastError && (
               <div className="text-xs text-rose-600 dark:text-rose-300">

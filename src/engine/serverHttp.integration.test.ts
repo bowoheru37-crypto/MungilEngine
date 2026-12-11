@@ -1254,6 +1254,198 @@ test('POST /api/ai/playable-world/session enforces origin/auth, bounds reference
   }
 });
 
+test('POST /api/ai/decisions enforces origin/auth, validates noul/choice/score + multimodal schemas, and fails closed without API key', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/ai/decisions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: 'Test', questions: { q: { type: 'noul', instructions: 'Ok?' } } }),
+  });
+  assert.equal(unauthed.status, 503);
+
+  const invalid = await fetch(`${baseUrl}/api/ai/decisions`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: '', questions: {} }),
+  });
+  assert.equal(invalid.status, 400);
+
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const noKeyRes = await fetch(`${baseUrl}/api/ai/decisions`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: 'Vertical slice uses 24 draw calls and 30Hz step.',
+        questions: {
+          budget_ok: { type: 'noul', instructions: 'Fits mobile budget?' },
+          slot: { type: 'choice', instructions: 'Target slot?', criteria: { runtime: 'Core loop', art: 'Visual asset' } },
+        },
+      }),
+    });
+    assert.equal(noKeyRes.status, 503);
+    const payload = await noKeyRes.json() as { code?: string };
+    assert.equal(payload.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+  } finally {
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
+test('Canonical validation and Prompt-to-Production HTTP endpoints return verified Canonical v1 envelopes', async () => {
+  const compileRes = await fetch(`${baseUrl}/api/ai/compile-production`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Create a 3D bamboo temple runner for Itel A70', seed: 19, platform: 'android' }),
+  });
+  assert.equal(compileRes.status, 200);
+  const compiled = await compileRes.json() as {
+    ok?: boolean;
+    canonicalEnvelope?: Record<string, unknown>;
+    canonicalValidation?: { ok: boolean; errors: string[] };
+  };
+  assert.equal(compiled.ok, true);
+  assert.equal(compiled.canonicalValidation?.ok, true);
+  assert.ok(compiled.canonicalEnvelope);
+
+  const validateOk = await fetch(`${baseUrl}/api/canonical/validate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ envelope: compiled.canonicalEnvelope }),
+  });
+  assert.equal(validateOk.status, 200);
+  const valOkJson = await validateOk.json() as { ok?: boolean };
+  assert.equal(valOkJson.ok, true);
+
+  const validateBad = await fetch(`${baseUrl}/api/canonical/validate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ envelope: { schemaVersion: '1.0.0' } }),
+  });
+  assert.equal(validateBad.status, 422);
+});
+
+test('MCP OAuth 2.1 server exposes RFC 9728/8414 metadata, enforces PKCE + scopes on /api/mcp, and validates CSRF on logout', async () => {
+  const crypto = await import('node:crypto');
+  const { McpOAuthAuthorizationServer } = await import('./mcpOAuthServer');
+  const oauth = new McpOAuthAuthorizationServer();
+
+  const prm = await fetch(`${baseUrl}/.well-known/oauth-protected-resource`);
+  assert.equal(prm.status, 200);
+  const prmJson = await prm.json() as { resource?: string; authorization_servers?: string[] };
+  assert.ok(prmJson.resource?.endsWith('/api/mcp'));
+
+  const asm = await fetch(`${baseUrl}/.well-known/oauth-authorization-server`);
+  assert.equal(asm.status, 200);
+  const asmJson = await asm.json() as { issuer?: string; code_challenge_methods_supported?: string[] };
+  const issuer = asmJson.issuer!;
+  assert.deepEqual(asmJson.code_challenge_methods_supported, ['S256']);
+
+  const jwksRes = await fetch(`${baseUrl}/oauth/jwks`);
+  assert.equal(jwksRes.status, 200);
+  const jwksJson = await jwksRes.json() as { keys?: Array<{ kid?: string }> };
+  assert.ok((jwksJson.keys?.length ?? 0) >= 1);
+
+  const regRes = await fetch(`${baseUrl}/oauth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      client_name: 'HTTP Integration Test Client',
+      redirect_uris: ['https://client.example.com/cb'],
+      token_endpoint_auth_method: 'client_secret_post',
+      scope: 'openid mcp:tools',
+    }),
+  });
+  assert.equal(regRes.status, 201);
+  const regJson = await regRes.json() as { client_id: string; client_secret: string };
+
+  const verifier = 'integration_test_pkce_verifier_at_least_43_chars_ok';
+  const challenge = crypto.createHash('sha256').update(verifier, 'utf8').digest('base64url');
+  const authCheck = oauth.validateAuthorizeRequest(
+    {
+      responseType: 'code',
+      clientId: regJson.client_id,
+      redirectUri: 'https://client.example.com/cb',
+      codeChallenge: challenge,
+      codeChallengeMethod: 'S256',
+      state: 'http_state_1234',
+      scope: 'openid mcp:tools',
+    },
+    issuer,
+  );
+  assert.equal(authCheck.ok, true);
+  if (!authCheck.ok) return;
+
+  const code = oauth.issueAuthorizationCode(
+    authCheck.auth,
+    {
+      sub: 'google:integ-1',
+      email: 'integ@example.com',
+      emailVerified: true,
+      name: 'Integ User',
+      provider: 'google-oidc',
+      authenticatedAtMs: Date.now(),
+    },
+    issuer,
+  );
+
+  const tokenRes = await fetch(`${baseUrl}/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      client_id: regJson.client_id,
+      client_secret: regJson.client_secret,
+      redirect_uri: 'https://client.example.com/cb',
+      code_verifier: verifier,
+    }).toString(),
+  });
+  assert.equal(tokenRes.status, 200);
+  const tokenJson = await tokenRes.json() as { access_token: string; refresh_token: string };
+
+  const userinfoRes = await fetch(`${baseUrl}/oauth/userinfo`, {
+    headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+  });
+  assert.equal(userinfoRes.status, 200);
+  const uiJson = await userinfoRes.json() as { sub?: string; email?: string };
+  assert.equal(uiJson.sub, 'google:integ-1');
+
+  // Call MCP tools/list & tools/call using OAuth 2.1 Bearer JWT (with allowed scope mcp:tools)
+  const mcpOk = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${tokenJson.access_token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 101, method: 'tools/list' }),
+  });
+  assert.equal(mcpOk.status, 200);
+
+  // Calling resources/list without mcp:resources scope must fail with 403 insufficient_scope
+  const mcpInsufficient = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${tokenJson.access_token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 102, method: 'resources/list' }),
+  });
+  assert.equal(mcpInsufficient.status, 403);
+  assert.match(mcpInsufficient.headers.get('www-authenticate') ?? '', /insufficient_scope/);
+
+  // Logout CSRF check: missing Origin rejected cleanly with 403; allowed Origin succeeds
+  const badLogout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST' });
+  assert.equal(badLogout.status, 403);
+  const okLogout = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(okLogout.status, 200);
+});
+
+
 
 
 
