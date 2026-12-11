@@ -14,7 +14,9 @@ The execution and compilation flow is:
       -> MBIN2 v2 assembly/register VM
       -> canonical assembly disassembly + reassembly check
       -> WASM WAT / Host ABI v1 -> WASM validation and execution
-      -> C99 portable lowering
+      -> C99 lowering is generated from the same verified Typed IR. The current C99 backend enforces a maximum 128-slot i32 register frame per function; the procedural kernel therefore defaults to a 3-point control ring, which is covered by the native parity fixture. Larger 4–16 point kernels remain accepted by the high-level input contract but may be rejected by C99 lowering when their optimized IR exceeds that frame. This is an explicit target limitation, not a reason to weaken the frame bound; expanding it requires bounded stack/memory analysis and cross-target conformance evidence.
+
+C99 portable lowering
       -> bounded host adapter -> geometry/material/scene renderer
 
 MBIN2 v2, WASM Host ABI v1, Mungil semantics v1 and legacy 16-bit bytecode are compatibility contracts. No opcode or ABI changes are permitted as an incidental generator feature. Any required ISA/ABI evolution needs a separate versioned proposal, verifier/runtime/backend updates, compatibility fixtures and migration policy.
