@@ -2455,11 +2455,18 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
 
     const resolveSrc = (r: number): number => {
       let cur = r;
-      for (let hops = 0; hops < 8; hops += 1) {
+      const path: number[] = [];
+      // Alias chains can be longer than a fixed instruction-count threshold.
+      // Bound traversal by the map size to fail closed on malformed cycles,
+      // then compress the traversed path so later lookups are amortized O(1).
+      for (let hops = 0; hops <= copyAlias.size; hops += 1) {
         const next = copyAlias.get(cur);
         if (next === undefined || next === cur) break;
+        if (hops === copyAlias.size) return r;
+        path.push(cur);
         cur = next;
       }
+      for (const alias of path) copyAlias.set(alias, cur);
       return cur;
     };
 
