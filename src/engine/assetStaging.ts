@@ -236,8 +236,7 @@ function detectGltfImageMime(path: string, bytes: Uint8Array): string | null {
   if (hasValidBinarySignature('jpg', bytes)) return 'image/jpeg';
   if (hasValidBinarySignature('webp', bytes)) return 'image/webp';
   if (hasValidBinarySignature('avif', bytes)) return 'image/avif';
-  const ext = getWorkshopExtension(path);
-  if (ext === 'ktx2') return 'image/ktx2';
+  // KTX2 remains unsupported until a bounded, conformant parser/adapter is installed.
   return null;
 }
 
@@ -303,13 +302,21 @@ export function resolveGltfWithCompanions(
       if (!entry || typeof entry !== 'object') continue;
       const buf = entry as Record<string, unknown>;
       if (typeof buf.uri === 'string' && !buf.uri.startsWith('data:')) {
+        const declaredByteLength = buf.byteLength;
+        if (typeof declaredByteLength !== 'number' || !Number.isSafeInteger(declaredByteLength) || declaredByteLength < 1) {
+          return { ok: false, missingDependencies, issues: [], error: 'GLTF_BUFFER_BYTE_LENGTH_INVALID' };
+        }
         const hit = resolveCompanionEntry(companionFiles, gltfPath, buf.uri);
-        if (!hit) {
+        if (!hit || hit.bytes.byteLength < declaredByteLength) {
           missingDependencies.push({ assetPath: gltfPath, missingUri: buf.uri, kind: 'buffer' });
           continue;
         }
-        buf.uri = `data:application/gltf-buffer;base64,${uint8ArrayToBase64(hit.bytes)}`;
-        buf.byteLength = hit.bytes.byteLength;
+        if (hit.bytes.byteLength > 32 * 1024 * 1024) {
+          return { ok: false, missingDependencies, issues: [], error: 'GLTF_COMPANION_SIZE_OUT_OF_RANGE' };
+        }
+        // The glTF resource may contain trailing bytes; only bundle the declared prefix.
+        // Preserve byteLength instead of expanding it to the physical sidecar length.
+        buf.uri = `data:application/gltf-buffer;base64,${uint8ArrayToBase64(hit.bytes.subarray(0, declaredByteLength))}`;
         resolvedCompanions.push(hit.path);
       }
     }
@@ -324,6 +331,14 @@ export function resolveGltfWithCompanions(
         if (!hit) {
           missingDependencies.push({ assetPath: gltfPath, missingUri: img.uri, kind: 'image' });
           continue;
+        }
+        if (hit.bytes.byteLength > 32 * 1024 * 1024) {
+          return {
+            ok: false,
+            missingDependencies,
+            issues: [],
+            error: 'GLTF_COMPANION_SIZE_OUT_OF_RANGE',
+          };
         }
         const mime = detectGltfImageMime(hit.path, hit.bytes);
         if (!mime) {
