@@ -3,6 +3,7 @@
  * Supports text-to-music and image-to-music via Gemini API `lyria-3-clip-preview`
  * (30s clip) and `lyria-3-pro-preview` (full track).
  */
+import { buildMungilProductionPrompt } from './promptTemplates.ts';
 
 export const MUNGIL_MUSIC_MODELS = [
   'lyria-3-clip-preview',
@@ -186,7 +187,18 @@ const MODE_PREFIX: Readonly<Record<MungilMusicMode, string>> = {
 };
 
 export function buildMungilMusicPrompt(request: NormalizedMungilMusicRequest): string {
-  return `${MODE_PREFIX[request.mode]} ${request.prompt}`;
+  const profile = request.mode === 'ambient' ? 'ambience' : 'music';
+  return buildMungilProductionPrompt(profile, {
+    title: request.mode + ' game audio',
+    purpose: MODE_PREFIX[request.mode],
+    brief: request.prompt,
+    targetFormat: request.model === 'lyria-3-clip-preview' ? 'Lyria short clip' : 'Lyria full-track mode',
+    constraints: [
+      'Requested music mode: ' + request.mode + '.',
+      'Preserve the supplied style and avoid adding vocals unless requested.',
+      'Keep the result suitable for interactive game playback and clear gameplay SFX priority.',
+    ],
+  });
 }
 
 export type LyriaMusicContents =
