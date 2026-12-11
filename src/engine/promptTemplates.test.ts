@@ -28,13 +28,13 @@ test('modality templates preserve the source brief and add task-specific product
 });
 
 test('long briefs remain intact ahead of optional template context', () => {
-  const brief = 'ORIGINAL:' + 'lantern-fox '.repeat(900);
+  const brief = 'ORIGINAL:' + 'B'.repeat(11_991);
   const prompt = buildMungilProductionPrompt('image', {
     brief,
     title: 'Long concept',
     purpose: 'Game key art',
     identityAnchors: 'Identity anchor '.repeat(60),
-    constraints: Array.from({ length: 12 }, (_, index) => 'Constraint ' + index + ' '.repeat(180)),
+    constraints: Array.from({ length: 12 }, (_, index) => ('Constraint ' + index + ' ').padEnd(300, 'x')),
   });
   assert.ok(prompt.includes(brief));
 });
