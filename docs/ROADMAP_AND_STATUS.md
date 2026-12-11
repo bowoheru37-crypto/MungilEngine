@@ -4,7 +4,7 @@
 >
 > **Playable game-generation status:** The Game Concept Studio now routes 2D/2.5D Build & Play through an Adaptive Game Plan, GameSpec, Multi-Agent production compile, validated asset graph and the canonical playable Bowo runtime. A deterministic built-in/procedural vertical slice can start immediately. External art/audio/model asset nodes remain planned/pending, arbitrary 3D blueprint event execution is not connected, and native console SDK/devkit support is not certified.
 >
-> **Release disposition: HOLD.** Source CI and an image smoke test are not proof of an actual production deployment, complete generated assets, physical-device certification, console certification or production security readiness. PR #330 remains Draft and is not mergeable. PR #359 is closed as superseded; this canonical file remains the single live status record.
+> **Release disposition: HOLD.** Source CI and an image smoke test are not proof of an actual production deployment, complete generated assets, physical-device certification, console certification or production security readiness. PR #330 remains Draft and is not mergeable. PR #359 is merged as a supplemental audit; this canonical file remains the single live status record.
 
 **Audit date:** 12 December 2026, live GitHub audit (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
