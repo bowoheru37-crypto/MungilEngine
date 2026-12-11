@@ -195,9 +195,11 @@ export function classifyWorkshopAsset(path: string, bytes: Uint8Array): Workshop
     category: 'Other',
     mime: 'application/octet-stream',
     ext,
-    reason: ext
-      ? `File "${path}" does not match a supported .${ext} payload or parser.`
-      : 'Files without a recognized extension are not supported.',
+    reason: ['png', 'jpg', 'jpeg', 'webp', 'avif', 'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm', 'gif'].includes(ext)
+      ? `File "${path}" does not match valid .${ext} header bytes or bounded payload.`
+      : ext
+        ? `File "${path}" does not match a supported .${ext} payload or parser.`
+        : 'Files without a recognized extension are not supported.',
   };
 }
 
