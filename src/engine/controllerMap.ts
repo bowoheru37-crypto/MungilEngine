@@ -118,7 +118,6 @@ export const DEFAULT_CONTROLLER_MAP: ControllerMap = {
     {
       action: 'movement.jump',
       bindings: [
-        { device: 'keyboard', code: 'Space' },
         { device: 'keyboard', code: 'KeyC' },
         { device: 'touch', code: 'button-jump' },
         { device: 'gamepad', code: 'button-0' },
@@ -127,6 +126,8 @@ export const DEFAULT_CONTROLLER_MAP: ControllerMap = {
     {
       action: 'combat.attack',
       bindings: [
+        // Preserve the existing keyboard Space=attack contract; jump uses KeyC.
+        { device: 'keyboard', code: 'Space' },
         { device: 'keyboard', code: 'KeyJ' },
         { device: 'touch', code: 'button-attack' },
         { device: 'gamepad', code: 'button-2' },
