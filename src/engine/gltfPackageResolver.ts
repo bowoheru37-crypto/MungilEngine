@@ -143,9 +143,12 @@ export async function resolveGltfPackageResources(
     throw new Error('GLTF_PACKAGE_INPUT_INVALID');
   }
   const initial = preflightGltf(gltfBytes);
-  if (!initial.ok || initial.format !== 'gltf-json') {
+  if (initial.format !== 'gltf-json') {
+    throw new Error('GLTF_PACKAGE_JSON_REQUIRED');
+  }
+  if (!initial.ok) {
     const topIssue = initial.issues.find((item) => item.severity === 'error');
-    throw new Error(topIssue?.code ?? 'GLTF_PACKAGE_JSON_REQUIRED');
+    throw new Error(topIssue?.code ?? 'GLTF_PACKAGE_PREFLIGHT_FAILED');
   }
 
   let document: Record<string, unknown>;
