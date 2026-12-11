@@ -774,6 +774,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   });
 
   const [activeModal, setActiveModal] = useState<'none' | 'bag' | 'quest' | 'dialogue'>('none');
+  const activeModalRef = useRef(activeModal);
+  activeModalRef.current = activeModal;
   const [particlesOpen, setParticlesOpen] = useState(false);
   const [audioFxOpen, setAudioFxOpen] = useState(false);
   const [audioFxConfig, setAudioFxConfig] = useState<AudioFxConfig>(loadSavedAudioFxConfig);
@@ -1757,8 +1759,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           mx += gamepadInput.moveX;
           mz += gamepadInput.moveY;
           if (gamepadInput.jumpPressed) jumpQueuedRef.current = true;
-          if (gamepadInput.attackPressed && activeModal === 'none') handlePrimaryAction();
-          if (gamepadInput.healPressed && activeModal === 'none') handleOpenDialogueOrInteract();
+          if (gamepadInput.attackPressed && activeModalRef.current === 'none') handlePrimaryAction();
+          if (gamepadInput.healPressed && activeModalRef.current === 'none') handleOpenDialogueOrInteract();
 
           const yawDelta = lookDeltaRef.current.yaw;
           const pitchDelta = lookDeltaRef.current.pitch;
