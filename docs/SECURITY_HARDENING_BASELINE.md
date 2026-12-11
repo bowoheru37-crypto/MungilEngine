@@ -19,7 +19,7 @@ This baseline covers the browser Studio, Express API, provider adapters, MCP HTT
 | Attack surface | Threats to test | Required defensive controls |
 |---|---|---|
 | HTTP/API | Auth bypass, origin confusion, CSRF, header injection, request smuggling, oversized bodies, rate-limit exhaustion | Exact origin policy, bearer auth for machine clients, strict body limits, header validation, bounded concurrency, shared production quotas, safe errors |
-| Provider adapters | SSRF, DNS rebinding, redirect credential leakage, oversized responses, timeouts, malformed provider payloads | Explicit endpoint policy, redirect revalidation, no credential forwarding across origins, streamed byte caps, abort deadlines, response signature/type validation |
+| Provider adapters | SSRF, DNS rebinding, redirect credential leakage, oversized responses, timeouts, malformed provider payloads | Explicit endpoint policy, redirects rejected by default, no credential forwarding across origins, streamed byte caps, abort deadlines, response signature/type validation |
 | Asset intake | Polyglots, MIME/extension mismatch, decompression bombs, path traversal, Unicode/case collisions, parser crashes | Magic-byte checks, canonical paths, bounded dimensions/frames/bytes, package-root containment, isolated parsers, transactional registry writes |
 | glTF/GLB | Remote URI fetch, encoded traversal, sidecar ambiguity, buffer length mismatch, excessive expansion | Package-local resolution only, strict URI decoding, per-resource/aggregate/output caps, signature checks, preflight before and after rewrite |
 | Mungil VM / MBIN2 | Forged handles, mutable verified code, invalid opcodes, jumps outside code, memory corruption, gas exhaustion | Verify once, private immutable snapshots, bounds-checked memory, bounded gas, generation-safe handles, deterministic trap states |
@@ -33,6 +33,7 @@ This baseline covers the browser Studio, Express API, provider adapters, MCP HTT
 - Dependabot configuration exists for npm and GitHub Actions.
 - Before this change, no dedicated CodeQL workflow was present in the inspected `.github/workflows` directory.
 - A CodeQL workflow has now been added for JavaScript/TypeScript and Android/Kotlin, using the supported CodeQL Action v4 and the `security-extended` query suite.
+- Image-generation provider requests and Brave Search now set `redirect: 'error'`; regression tests assert that the outbound clients reject redirects instead of following an unvalidated destination. This reduces redirect-based SSRF and credential-forwarding risk, but does not prove DNS-rebinding resistance for configurable hostnames.
 - GitHub currently reports PR #330 as draft and `mergeable_state=dirty`; the security workflow addition does not resolve existing branch conflicts.
 
 ## Required verification gates
