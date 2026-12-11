@@ -1,4 +1,4 @@
-import { preflightGltf } from './gltfPreflight';
+import { preflightGltf } from './gltfPreflight.ts';
 
 const MAX_RESOURCE_BYTES = 16 * 1024 * 1024;
 const MAX_TOTAL_RESOURCE_BYTES = 24 * 1024 * 1024;
