@@ -31,6 +31,83 @@ function isWebm(bytes: Uint8Array): boolean {
     bytes[2] === 0xdf && bytes[3] === 0xa3;
 }
 
+/** Hard limits applied before the browser's GIF decoder is allowed to run. */
+const MAX_GIF_DIMENSION = 8192;
+const MAX_GIF_CANVAS_PIXELS = 8_388_608;
+const MAX_GIF_TOTAL_FRAME_PIXELS = 8_388_608;
+const MAX_GIF_FRAMES = 120;
+
+function isBoundedGif(bytes: Uint8Array): boolean {
+  if (bytes.length < 27 || !(ascii(bytes, 0, 'GIF87a') || ascii(bytes, 0, 'GIF89a'))) return false;
+  const readU16 = (offset: number) => bytes[offset]! | (bytes[offset + 1]! << 8);
+  const screenWidth = readU16(6);
+  const screenHeight = readU16(8);
+  const screenPixels = screenWidth * screenHeight;
+  if (screenWidth < 1 || screenHeight < 1 ||
+      screenWidth > MAX_GIF_DIMENSION || screenHeight > MAX_GIF_DIMENSION ||
+      screenPixels > MAX_GIF_CANVAS_PIXELS) return false;
+
+  let cursor = 13;
+  const screenPacked = bytes[10]!;
+  if ((screenPacked & 0x80) !== 0) {
+    cursor += 3 * (1 << ((screenPacked & 0x07) + 1));
+    if (cursor > bytes.length) return false;
+  }
+
+  let frameCount = 0;
+  let totalFramePixels = 0;
+  const skipSubBlocks = (start: number): number | null => {
+    let offset = start;
+    while (offset < bytes.length) {
+      const size = bytes[offset++]!;
+      if (size === 0) return offset;
+      if (size > bytes.length - offset) return null;
+      offset += size;
+    }
+    return null;
+  };
+
+  while (cursor < bytes.length) {
+    const marker = bytes[cursor++]!;
+    if (marker === 0x3b) return cursor === bytes.length && frameCount > 0;
+    if (marker === 0x21) {
+      if (cursor >= bytes.length) return false;
+      cursor++; // Extension label; payload follows the GIF sub-block encoding.
+      const end = skipSubBlocks(cursor);
+      if (end === null) return false;
+      cursor = end;
+      continue;
+    }
+    if (marker !== 0x2c || cursor + 9 > bytes.length) return false;
+
+    const left = readU16(cursor);
+    const top = readU16(cursor + 2);
+    const width = readU16(cursor + 4);
+    const height = readU16(cursor + 6);
+    const descriptorPacked = bytes[cursor + 8]!;
+    const framePixels = width * height;
+    if (width < 1 || height < 1 || left + width > screenWidth || top + height > screenHeight ||
+        framePixels > MAX_GIF_TOTAL_FRAME_PIXELS ||
+        totalFramePixels > MAX_GIF_TOTAL_FRAME_PIXELS - framePixels) return false;
+    totalFramePixels += framePixels;
+    frameCount++;
+    if (frameCount > MAX_GIF_FRAMES) return false;
+    cursor += 9;
+
+    if ((descriptorPacked & 0x80) !== 0) {
+      cursor += 3 * (1 << ((descriptorPacked & 0x07) + 1));
+      if (cursor > bytes.length) return false;
+    }
+    if (cursor >= bytes.length) return false;
+    const lzwMinimumCodeSize = bytes[cursor++]!;
+    if (lzwMinimumCodeSize < 2 || lzwMinimumCodeSize > 8) return false;
+    const end = skipSubBlocks(cursor);
+    if (end === null) return false;
+    cursor = end;
+  }
+  return false;
+}
+
 /**
  * Strict, extension-aware intake classification. Unknown or mismatched payloads
  * remain rejected instead of being treated as previewable based on their name.
@@ -68,8 +145,7 @@ export function classifyWorkshopIntake(
   if (ext === 'webp' && bytes.length >= 12 && ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) {
     return { category: 'Image', mime: 'image/webp' };
   }
-  if (ext === 'gif' && bytes.length >= 10 &&
-      (ascii(bytes, 0, 'GIF87a') || ascii(bytes, 0, 'GIF89a'))) {
+  if (ext === 'gif' && isBoundedGif(bytes)) {
     return { category: 'Image', mime: 'image/gif' };
   }
   if (ext === 'avif' && bytes.length >= 12 && ascii(bytes, 4, 'ftyp') &&
