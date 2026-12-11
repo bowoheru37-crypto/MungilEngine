@@ -1,6 +1,8 @@
 import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfPreflight.ts';
+import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName } from './assetIntake.ts';
+import { resolveGltfPackagePath, resolveGltfPackageResources } from './gltfPackageResolver.ts';
 import { sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
-import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
+import { getAssetRegistryPathCollisionKey, type AssetRegistryCategory, type AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
 
 export type WorkshopAssetSupportStatus = 'supported' | 'blocked' | 'unsupported';
@@ -172,51 +174,20 @@ export function classifyWorkshopAsset(path: string, bytes: Uint8Array): Workshop
     };
   }
 
-  if (ext === 'glb') {
-    if (!hasValidBinarySignature('glb', bytes)) {
-      return {
-        status: 'unsupported',
-        category: '3D',
-        mime: 'model/gltf-binary',
-        ext,
-        reason: 'GLB binary header ("glTF") is invalid or truncated.',
-      };
-    }
-    return { status: 'supported', category: '3D', mime: 'model/gltf-binary', ext };
-  }
-  if (ext === 'gltf') return { status: 'supported', category: '3D', mime: 'model/gltf+json', ext };
-  if (ext === 'obj') return { status: 'supported', category: '3D', mime: 'model/obj', ext };
+  // Companion data is staged inertly and is never interpreted as executable code.
   if (ext === 'mtl') return { status: 'supported', category: 'Other', mime: 'text/plain', ext };
   if (ext === 'bin') return { status: 'supported', category: 'Other', mime: 'application/octet-stream', ext };
-  if (ext === 'svg') return { status: 'supported', category: 'Image', mime: 'image/svg+xml', ext };
-  if (ext === 'gif') return { status: 'supported', category: 'Image', mime: 'image/gif', ext };
-  if (ext === 'json') return { status: 'supported', category: 'Other', mime: 'application/json', ext };
 
-  const mediaCandidate = (() => {
-    if (ext === 'png') return { category: 'Image' as const, mime: 'image/png' };
-    if (ext === 'jpg' || ext === 'jpeg') return { category: 'Image' as const, mime: 'image/jpeg' };
-    if (ext === 'webp') return { category: 'Image' as const, mime: 'image/webp' };
-    if (ext === 'avif') return { category: 'Image' as const, mime: 'image/avif' };
-    if (ext === 'wav') return { category: 'Audio' as const, mime: 'audio/wav' };
-    if (ext === 'ogg' || ext === 'oga') return { category: 'Audio' as const, mime: 'audio/ogg' };
-    if (ext === 'mp3') return { category: 'Audio' as const, mime: 'audio/mpeg' };
-    if (ext === 'm4a') return { category: 'Audio' as const, mime: 'audio/mp4' };
-    if (ext === 'mp4') return { category: 'Video' as const, mime: 'video/mp4' };
-    if (ext === 'webm') return { category: 'Video' as const, mime: 'video/webm' };
-    return null;
-  })();
-
-  if (mediaCandidate) {
-    if (!hasValidBinarySignature(ext, bytes)) {
-      return {
-        status: 'unsupported',
-        category: mediaCandidate.category,
-        mime: mediaCandidate.mime,
-        ext,
-        reason: `File "${path}" does not match valid .${ext} header bytes.`,
-      };
-    }
-    return { status: 'supported', category: mediaCandidate.category, mime: mediaCandidate.mime, ext };
+  // Use the same byte-signature and bounded-parser intake policy as the single-file
+  // upload path. Extensions alone never make a previewable asset trustworthy.
+  const strict = classifyWorkshopIntake(path, bytes, DEFAULT_MAX_SINGLE_ASSET_BYTES);
+  if (strict) {
+    return {
+      status: 'supported',
+      category: strict.category as AssetRegistryCategory,
+      mime: strict.mime,
+      ext,
+    };
   }
 
   return {
@@ -224,9 +195,11 @@ export function classifyWorkshopAsset(path: string, bytes: Uint8Array): Workshop
     category: 'Other',
     mime: 'application/octet-stream',
     ext,
-    reason: ext
-      ? `Format ".${ext}" has no supported Workshop parser or previewer.`
-      : 'Files without a recognized extension are not supported.',
+    reason: ['png', 'jpg', 'jpeg', 'webp', 'avif', 'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm', 'gif'].includes(ext)
+      ? `File "${path}" does not match valid .${ext} header bytes or bounded payload.`
+      : ext
+        ? `File "${path}" does not match a supported .${ext} payload or parser.`
+        : 'Files without a recognized extension are not supported.',
   };
 }
 
@@ -243,46 +216,19 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function normalizeCompanionKey(raw: string): string {
-  return raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '').trim();
-}
-
 function resolveCompanionEntry(
   companions: ReadonlyMap<string, Uint8Array>,
   basePath: string,
   refUri: string
 ): { path: string; bytes: Uint8Array } | null {
-  if (!refUri || refUri.startsWith('data:') || /^[a-z]+:/i.test(refUri) || refUri.startsWith('//')) {
+  let resolvedPath: string;
+  try {
+    resolvedPath = resolveGltfPackagePath(basePath, refUri);
+  } catch {
     return null;
   }
-  const cleanRef = normalizeCompanionKey(refUri.split('#')[0]?.split('?')[0] ?? '');
-  if (!cleanRef || cleanRef.includes('..')) return null;
-
-  const cleanBase = normalizeCompanionKey(basePath);
-  const slashIdx = cleanBase.lastIndexOf('/');
-  const baseDir = slashIdx >= 0 ? cleanBase.slice(0, slashIdx + 1) : '';
-  const candidates = baseDir ? [`${baseDir}${cleanRef}`, cleanRef] : [cleanRef];
-
-  for (const candidate of candidates) {
-    const exact = companions.get(candidate);
-    if (exact) return { path: candidate, bytes: exact };
-  }
-
-  const refLower = cleanRef.toLowerCase();
-  const baseNameLower = refLower.slice(refLower.lastIndexOf('/') + 1);
-  for (const [key, bytes] of companions) {
-    const normKey = normalizeCompanionKey(key).toLowerCase();
-    if (normKey === refLower || normKey.endsWith(`/${refLower}`)) {
-      return { path: key, bytes };
-    }
-  }
-  for (const [key, bytes] of companions) {
-    const normKey = normalizeCompanionKey(key).toLowerCase();
-    if (normKey.slice(normKey.lastIndexOf('/') + 1) === baseNameLower) {
-      return { path: key, bytes };
-    }
-  }
-  return null;
+  const bytes = companions.get(resolvedPath);
+  return bytes ? { path: resolvedPath, bytes } : null;
 }
 
 function detectGltfImageMime(path: string, bytes: Uint8Array): string | null {
@@ -290,8 +236,7 @@ function detectGltfImageMime(path: string, bytes: Uint8Array): string | null {
   if (hasValidBinarySignature('jpg', bytes)) return 'image/jpeg';
   if (hasValidBinarySignature('webp', bytes)) return 'image/webp';
   if (hasValidBinarySignature('avif', bytes)) return 'image/avif';
-  const ext = getWorkshopExtension(path);
-  if (ext === 'ktx2') return 'image/ktx2';
+  // KTX2 remains unsupported until a bounded, conformant parser/adapter is installed.
   return null;
 }
 
@@ -357,13 +302,21 @@ export function resolveGltfWithCompanions(
       if (!entry || typeof entry !== 'object') continue;
       const buf = entry as Record<string, unknown>;
       if (typeof buf.uri === 'string' && !buf.uri.startsWith('data:')) {
+        const declaredByteLength = buf.byteLength;
+        if (typeof declaredByteLength !== 'number' || !Number.isSafeInteger(declaredByteLength) || declaredByteLength < 1) {
+          return { ok: false, missingDependencies, issues: [], error: 'GLTF_BUFFER_BYTE_LENGTH_INVALID' };
+        }
         const hit = resolveCompanionEntry(companionFiles, gltfPath, buf.uri);
-        if (!hit) {
+        if (!hit || hit.bytes.byteLength < declaredByteLength) {
           missingDependencies.push({ assetPath: gltfPath, missingUri: buf.uri, kind: 'buffer' });
           continue;
         }
-        buf.uri = `data:application/gltf-buffer;base64,${uint8ArrayToBase64(hit.bytes)}`;
-        buf.byteLength = hit.bytes.byteLength;
+        if (hit.bytes.byteLength > 32 * 1024 * 1024) {
+          return { ok: false, missingDependencies, issues: [], error: 'GLTF_COMPANION_SIZE_OUT_OF_RANGE' };
+        }
+        // The glTF resource may contain trailing bytes; only bundle the declared prefix.
+        // Preserve byteLength instead of expanding it to the physical sidecar length.
+        buf.uri = `data:application/gltf-buffer;base64,${uint8ArrayToBase64(hit.bytes.subarray(0, declaredByteLength))}`;
         resolvedCompanions.push(hit.path);
       }
     }
@@ -378,6 +331,14 @@ export function resolveGltfWithCompanions(
         if (!hit) {
           missingDependencies.push({ assetPath: gltfPath, missingUri: img.uri, kind: 'image' });
           continue;
+        }
+        if (hit.bytes.byteLength > 32 * 1024 * 1024) {
+          return {
+            ok: false,
+            missingDependencies,
+            issues: [],
+            error: 'GLTF_COMPANION_SIZE_OUT_OF_RANGE',
+          };
         }
         const mime = detectGltfImageMime(hit.path, hit.bytes);
         if (!mime) {
@@ -434,7 +395,7 @@ function makeUniqueConflictPath(candidate: string, usedLowerPaths: Set<string>):
   let counter = 1;
   while (counter < 10_000) {
     const next = `${dir}${stem}_${counter}${ext}`.slice(0, 240);
-    if (!usedLowerPaths.has(next.toLowerCase())) {
+    if (!usedLowerPaths.has(getAssetRegistryPathCollisionKey(next))) {
       return next;
     }
     counter++;
@@ -520,6 +481,44 @@ export async function stageWorkshopAssetBatch(
     }
   }
 
+  // Normalize every expanded path (including ZIP members) to NFC and reject
+  // non-portable segments before collision detection or registry mutation.
+  for (let index = expanded.length - 1; index >= 0; index -= 1) {
+    const item = expanded[index]!;
+    const sanitized = sanitizeAssetPath(item.path);
+    if (!sanitized.valid) {
+      unsupportedFiles.push({
+        path: item.path,
+        ext: getWorkshopExtension(item.path),
+        reason: 'Unsafe or invalid relative asset path.',
+      });
+      expanded.splice(index, 1);
+      continue;
+    }
+    const segments = sanitized.normalized.split('/');
+    const normalizedSegments = segments.map((segment) => normalizeWorkshopFileName(segment));
+    if (normalizedSegments.some((segment) => segment === null)) {
+      unsupportedFiles.push({
+        path: item.path,
+        ext: getWorkshopExtension(item.path),
+        reason: 'Path contains a non-portable filename segment or reserved device name.',
+      });
+      expanded.splice(index, 1);
+      continue;
+    }
+    item.path = (normalizedSegments as string[]).join('/');
+  }
+
+  const deduplicated = deduplicateWorkshopIntake(expanded);
+  for (const path of deduplicated.conflictingPaths) {
+    unsupportedFiles.push({
+      path,
+      ext: getWorkshopExtension(path),
+      reason: 'NFC/case-insensitive path collision; all colliding entries were rejected.',
+    });
+  }
+  expanded.splice(0, expanded.length, ...deduplicated.accepted);
+
   const rawSupported: StagedWorkshopFile[] = [];
   for (const item of expanded) {
     if (options.signal?.aborted) return emptyFailure('IMPORT_ABORTED');
@@ -566,13 +565,31 @@ export async function stageWorkshopAssetBatch(
     companionPool.set(file.path, file.bytes);
   }
 
-  // Check companion references for .gltf and .obj without aborting valid siblings,
-  // while collecting exact diagnostics for UI reporting.
+  // Resolve glTF sidecars using canonical package-relative URIs only. Remote URLs,
+  // traversal, ambiguous basename matches and over-budget resources fail closed.
+  const invalidGltfPaths = new Set<string>();
   for (const file of rawSupported) {
     if (file.ext === 'gltf') {
-      const check = resolveGltfWithCompanions(file.path, file.bytes, companionPool);
-      if (!check.ok && check.missingDependencies.length > 0) {
-        missingDependencies.push(...check.missingDependencies);
+      try {
+        await resolveGltfPackageResources(
+          file.bytes,
+          file.path,
+          async (resourcePath) => companionPool.get(resourcePath) ?? null,
+        );
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'GLTF_PACKAGE_RESOLUTION_FAILED';
+        const missing = /^GLTF_PACKAGE_RESOURCE_MISSING_OR_OVERSIZED:\s*(.+)$/.exec(reason);
+        if (missing?.[1]) {
+          const ext = getWorkshopExtension(missing[1]);
+          missingDependencies.push({
+            assetPath: file.path,
+            missingUri: missing[1],
+            kind: ['png', 'jpg', 'jpeg', 'webp', 'avif', 'ktx2'].includes(ext) ? 'image' : 'buffer',
+          });
+        } else {
+          unsupportedFiles.push({ path: file.path, ext: file.ext, reason: reason.slice(0, 240) });
+        }
+        invalidGltfPaths.add(file.path);
       }
     } else if (file.ext === 'obj') {
       const objSource = new TextDecoder('utf-8', { fatal: false }).decode(file.bytes);
@@ -590,13 +607,14 @@ export async function stageWorkshopAssetBatch(
   // Conflict resolution & deduplication within the batch
   const existingByLower = new Map<string, { path: string; size: number }>();
   for (const row of existingMetadata) {
-    existingByLower.set(row.path.toLowerCase(), row);
+    existingByLower.set(getAssetRegistryPathCollisionKey(row.path), row);
   }
   const usedLowerPaths = new Set<string>(existingByLower.keys());
   const stagedByLower = new Map<string, StagedWorkshopFile>();
 
   for (const item of rawSupported) {
-    const lowerPath = item.path.toLowerCase();
+    if (invalidGltfPaths.has(item.path)) continue;
+    const lowerPath = getAssetRegistryPathCollisionKey(item.path);
     const existsInRegistry = existingByLower.has(lowerPath);
     const existsInBatch = stagedByLower.has(lowerPath);
 
@@ -607,8 +625,9 @@ export async function stageWorkshopAssetBatch(
       }
       if (conflictPolicy === 'keep_both') {
         const uniquePath = makeUniqueConflictPath(item.path, usedLowerPaths);
-        usedLowerPaths.add(uniquePath.toLowerCase());
-        stagedByLower.set(uniquePath.toLowerCase(), {
+        const uniqueKey = getAssetRegistryPathCollisionKey(uniquePath);
+        usedLowerPaths.add(uniqueKey);
+        stagedByLower.set(uniqueKey, {
           ...item,
           path: uniquePath,
           name: uniquePath.slice(uniquePath.lastIndexOf('/') + 1).slice(0, 160),
@@ -625,7 +644,7 @@ export async function stageWorkshopAssetBatch(
   let projectedTotalBytes = existingMetadata.reduce((sum, row) => sum + row.size, 0);
   let newCount = 0;
   for (const rec of stagedRecords) {
-    const prev = existingByLower.get(rec.path.toLowerCase());
+    const prev = existingByLower.get(getAssetRegistryPathCollisionKey(rec.path));
     if (!prev) newCount++;
     projectedTotalBytes += rec.size - (prev?.size ?? 0);
   }

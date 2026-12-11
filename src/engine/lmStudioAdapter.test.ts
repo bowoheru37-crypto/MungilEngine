@@ -156,6 +156,10 @@ test('validateLmStudioEndpoint enforces loopback, TLS, private LAN opt-in, and c
   for (const bad of [
     'http://169.254.169.254',
     'https://169.254.169.254',
+    'https://[fe80::1]',
+    'https://[fe90::1]',
+    'https://[febf::1]',
+    'https://[fec0::1]',
     'http://0.0.0.0:1234',
     'https://user:pass@lm.example.com',
     'https://lm.example.com/v1',
@@ -321,6 +325,16 @@ test('LM Studio HTTP endpoint seamlessly falls back to OpenAI-compatible REST wh
     });
     assert.equal(emb.transport, 'http-openai');
     assert.deepEqual(emb.embeddings, [[0.25, 0.5, 0.75]]);
+
+    await assert.rejects(
+      embedLmStudioTexts({
+        endpointUrl: httpUrl,
+        model: 'embed-local',
+        texts: ['first', 'second'],
+        env: { NODE_ENV: 'test' },
+      }),
+      /unexpected number of embedding vectors/,
+    );
   } finally {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }

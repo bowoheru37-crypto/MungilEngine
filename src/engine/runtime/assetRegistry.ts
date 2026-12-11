@@ -69,15 +69,43 @@ function normalizeAssetRegistryPath(path: unknown): string {
     path.startsWith('/') ||
     path.includes('\\') ||
     path.includes(':') ||
-    /[\u0000-\u001f\u007f]/.test(path)
+    /[\u0000-\u001f\u007f-\u009f]/.test(path)
   ) {
     throw new Error('ASSET_REGISTRY_INVALID_PATH');
   }
-  const segments = path.split('/');
-  if (segments.some((segment) => segment.length === 0 || segment === '.' || segment === '..')) {
+  const normalized = path.normalize('NFC');
+  if (normalized.length === 0 || normalized.length > 512) {
     throw new Error('ASSET_REGISTRY_INVALID_PATH');
   }
-  return path;
+  const segments = normalized.split('/');
+  if (segments.some((segment) =>
+    segment.length === 0 ||
+    segment === '.' ||
+    segment === '..' ||
+    segment !== segment.trim() ||
+    segment.endsWith('.') ||
+    segment.endsWith(' ')
+  )) {
+    throw new Error('ASSET_REGISTRY_INVALID_PATH');
+  }
+  for (const segment of segments) {
+    const deviceStem = segment.split('.')[0]!.toLowerCase();
+    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem)) {
+      throw new Error('ASSET_REGISTRY_INVALID_PATH');
+    }
+  }
+  return normalized;
+}
+
+/** Stable cross-platform key used to detect Unicode- and case-equivalent paths. */
+export function getAssetRegistryPathCollisionKey(path: string): string {
+  if (typeof path !== 'string') throw new TypeError('ASSET_REGISTRY_INVALID_PATH');
+  return path.normalize('NFC').toLowerCase();
+}
+
+export interface SaveRegisteredAssetsOptions {
+  /** The reject policy is required for user-driven imports; replace preserves explicit legacy update behavior. */
+  collisionPolicy?: 'reject' | 'replace';
 }
 
 function validateAssetBatch(
@@ -90,8 +118,9 @@ function validateAssetBatch(
   return records.map((item) => {
     if (!item || typeof item !== 'object') throw new Error('ASSET_REGISTRY_INVALID_RECORD');
     const path = normalizeAssetRegistryPath(item.path);
-    if (seen.has(path)) throw new Error('ASSET_REGISTRY_DUPLICATE_PATH');
-    seen.add(path);
+    const collisionKey = getAssetRegistryPathCollisionKey(path);
+    if (seen.has(collisionKey)) throw new Error('ASSET_REGISTRY_DUPLICATE_PATH');
+    seen.add(collisionKey);
     if (
       !CATEGORIES.has(item.category) ||
       typeof item.mime !== 'string' ||
@@ -171,8 +200,13 @@ export async function getRegisteredAssetBytes(id: string): Promise<Uint8Array | 
 }
 
 export async function saveRegisteredAssets(
-  records: Array<Omit<AssetRegistryRecord, 'id' | 'name' | 'createdAt' | 'updatedAt'>>
+  records: Array<Omit<AssetRegistryRecord, 'id' | 'name' | 'createdAt' | 'updatedAt'>>,
+  options: SaveRegisteredAssetsOptions = {}
 ): Promise<{ saved: number; totalBytes: number }> {
+  const collisionPolicy = options.collisionPolicy ?? 'replace';
+  if (collisionPolicy !== 'reject' && collisionPolicy !== 'replace') {
+    throw new Error('ASSET_REGISTRY_COLLISION_POLICY_INVALID');
+  }
   const normalized = validateAssetBatch(records);
   if (normalized.length === 0) return { saved: 0, totalBytes: 0 };
 
@@ -183,6 +217,7 @@ export async function saveRegisteredAssets(
       const store = tx.objectStore(STORE_NAME);
       const cursorRequest = store.openCursor();
       const existing = new Map<string, { size: number; createdAt: string }>();
+      const existingByCollisionKey = new Map<string, { id: string; path: string }>();
       let existingBytes = 0;
       let existingCount = 0;
       let outcome: { saved: number; totalBytes: number } | null = null;
@@ -194,6 +229,12 @@ export async function saveRegisteredAssets(
           const row = cursor.value as AssetRegistryRecord;
           const storedSize = getStoredAssetByteLength(row);
           existing.set(row.id, { size: storedSize, createdAt: row.createdAt });
+          if (typeof row.path === 'string') {
+            const key = getAssetRegistryPathCollisionKey(row.path);
+            if (!existingByCollisionKey.has(key)) {
+              existingByCollisionKey.set(key, { id: row.id, path: row.path });
+            }
+          }
           existingBytes += storedSize;
           existingCount++;
           cursor.continue();
@@ -204,6 +245,17 @@ export async function saveRegisteredAssets(
         let newCount = 0;
         for (const item of normalized) {
           const previous = existing.get(item.path);
+          const collision = existingByCollisionKey.get(getAssetRegistryPathCollisionKey(item.path));
+          if (collision && collision.path !== item.path) {
+            failure = new Error('ASSET_REGISTRY_PATH_COLLISION');
+            try { tx.abort(); } catch { reject(failure); }
+            return;
+          }
+          if (collisionPolicy === 'reject' && previous) {
+            failure = new Error('ASSET_REGISTRY_PATH_EXISTS');
+            try { tx.abort(); } catch { reject(failure); }
+            return;
+          }
           if (!previous) newCount++;
           projectedBytes += item.size - (previous?.size ?? 0);
         }

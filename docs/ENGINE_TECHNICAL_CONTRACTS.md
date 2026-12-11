@@ -217,10 +217,10 @@ Supported provider IDs are `meta-model-api`, `lm-studio`, `google-gemini`, `groq
 
 ### Image provider routing
 
-Supported image provider IDs are `auto`, `local-fast-raster`, `stable-diffusion-webui`, `comfyui`, `cloudflare-workers-ai`, and `stability-ai`.
+Supported image provider IDs are `auto`, `local-fast-raster`, `stable-diffusion-webui`, `comfyui`, `cloudflare-workers-ai`, `stability-ai`, and `pollinations-ai`.
 
 - The local raster adapter and hosted adapters use the same sanitized `GenerationContext`, enriched prompt and effective variation salt.
-- Cloudflare Workers AI and Stability AI accept request-scoped credentials. ComfyUI and Stable Diffusion WebUI use server-side endpoint/workflow configuration.
+- Cloudflare Workers AI and Stability AI accept request-scoped credentials; Pollinations uses the server-side `MUNGIL_T2I_02_API_KEY` credential. ComfyUI and Stable Diffusion WebUI use server-side endpoint/workflow configuration.
 - The provider adapter validates model IDs, request bounds, response MIME type, dimensions and image byte limits before caching.
 - Successful hosted images are cached as MPAK7 texture assets. The API still returns a data URL as well as the cache key; this duplicates image bytes in transit and memory, so object-storage delivery/streaming remains a performance improvement.
 

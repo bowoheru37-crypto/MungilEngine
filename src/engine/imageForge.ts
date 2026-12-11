@@ -9,7 +9,7 @@ import { getStyleSpec } from './artStyles.ts';
 import { assetManager } from './assetManager.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
-import { DEFAULT_GENERATION_CONTEXT, mapArtStyleToEngineId, proceduralSpriteEngine } from './generators.ts';
+import { proceduralSpriteEngine } from './generators.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
 import { parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
@@ -123,21 +123,21 @@ export function createForgedImageFromPrompt(input: {
   salt?: number;
   size?: 64 | 128;
 }): ForgedImageAsset {
-  const ctx: GenerationContext = { ...DEFAULT_GENERATION_CONTEXT, ...input.context };
   const salt = input.salt ?? nextForgeSalt();
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
-  const effectiveSeed = (baseSeed ^ (salt * 2654435761)) >>> 0;
+  const effectiveSeed = (baseSeed ^ Math.imul(salt, 2654435761)) >>> 0;
 
   const diversification = diversifyConceptPrompt({
     prompt: input.prompt,
     seed: baseSeed,
     variationSalt: salt,
-    context: ctx,
-    avoidRecentRepeat: true,
+    context: input.context,
+    avoidRecentRepeat: false,
   });
 
-  const loomis = proceduralSpriteEngine.generate(input.prompt, effectiveSeed, ctx, {
+  const loomis = proceduralSpriteEngine.generate(input.prompt, baseSeed, input.context, {
     diversification,
+    variationSalt: salt,
   });
   const styleSpec = getStyleSpec(loomis.styleId);
   const sprite = loomis.sprite;
@@ -177,7 +177,7 @@ export function createForgedImageFromPrompt(input: {
     }
   }
 
-  const mpak7Key = `forge/img_${computeChecksum(`${input.prompt}:${effectiveSeed}:${diversification.variantSignature}:${ctx.ArtStyle}`).slice(0, 10)}.mpak7`;
+  const mpak7Key = `forge/img_${computeChecksum(`${input.prompt}:${effectiveSeed}:${diversification.variantSignature}:${loomis.styleId}`).slice(0, 10)}.mpak7`;
   assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer), targetSize, targetSize);
 
   return {
@@ -349,7 +349,7 @@ export function renderPromptPreviewTile(prompt: string, style: ArtStyleId, seed:
     prompt,
     width: sprite.width,
     height: sprite.height,
-    styleId: mapArtStyleToEngineId(DEFAULT_GENERATION_CONTEXT.ArtStyle),
+    styleId: style,
     seed,
     salt: 0,
     rgba,

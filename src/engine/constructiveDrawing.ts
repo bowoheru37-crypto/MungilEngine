@@ -57,6 +57,15 @@ export interface ConstructiveDrawingPlan {
   perspectiveGuide: string;
   anatomyOrStructureGuide: string;
   surfaceGuide: string;
+  /** Shared Mungil visual identity, layered over the selected art style. */
+  artDirectionGuide: string;
+  valueStructureGuide: string;
+  materialResponseGuide: string;
+  edgeHierarchyGuide: string;
+  compositionGuide: string;
+  detailBudgetGuide: string;
+  /** Prompt-selected specialist construction passes; additive to category grammar. */
+  visualFocusGuides: string[];
   validationChecks: string[];
   promptGuidance: string;
 }
@@ -71,7 +80,7 @@ const CATEGORY_RULES: ReadonlyArray<{ category: DrawingCategory; pattern: RegExp
   { category: 'animal', pattern: /\b(animal|cat|dog|wolf|fox|bear|deer|horse|cow|sheep|rabbit|bird|eagle|owl|fish|shark|whale|snake|turtle|frog|lion|tiger|elephant|giraffe|kucing|anjing|serigala|rubah|beruang|rusa|kuda|sapi|kelinci|burung|ikan|ular|katak|harimau|gajah)\b/i },
 ];
 
-const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'schemaVersion' | 'category' | 'seed' | 'constructionMethod' | 'stages' | 'primitives' | 'promptGuidance'>> = {
+const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'schemaVersion' | 'category' | 'seed' | 'constructionMethod' | 'stages' | 'primitives' | 'promptGuidance' | 'artDirectionGuide' | 'valueStructureGuide' | 'materialResponseGuide' | 'edgeHierarchyGuide' | 'compositionGuide' | 'detailBudgetGuide' | 'visualFocusGuides'>> = {
   humanoid: {
     silhouetteProfile: 'clear head-to-body read with a readable gesture and asymmetrical weight shift',
     proportionGuide: 'use a flexible head-unit proportion scaffold; measure shoulder, ribcage, pelvis, limb and hand relationships rather than forcing one ideal body type',
@@ -145,9 +154,13 @@ export function inferDrawingCategory(prompt: string): DrawingCategory {
 }
 
 export function buildConstructiveDrawingPlan(prompt: string, seed = 0): ConstructiveDrawingPlan {
+  if (typeof prompt !== 'string') throw new TypeError('DRAWING_PROMPT_MUST_BE_A_STRING');
+  if (!Number.isSafeInteger(seed)) throw new RangeError('DRAWING_SEED_MUST_BE_A_SAFE_INTEGER');
+  // Bound prompt work before category and specialist-rule evaluation.
+  prompt = prompt.slice(0, 16_384);
   const category = inferDrawingCategory(prompt);
   const guide = CATEGORY_GUIDES[category];
-  const normalizedSeed = Number.isFinite(seed) ? seed >>> 0 : 0;
+  const normalizedSeed = seed >>> 0;
   const variation = normalizedSeed % 3;
   const primitivesByCategory: Record<DrawingCategory, DrawingPrimitive[]> = {
     humanoid: ['gesture-curve', 'sphere', 'ellipsoid', 'box', 'cylinder', 'wedge', 'cross-contour', 'negative-space-guide'],
@@ -173,6 +186,32 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
   const primitives = primitivesByCategory[category].slice();
   if (variation === 1 && primitives.length > 5) primitives.splice(3, 0, primitives.splice(4, 1)[0]!);
   if (variation === 2) primitives.reverse();
+  const artDirectionGuide = [
+    'Mungil Signature: handcrafted forms with physically believable construction, expressive silhouettes, deliberate asymmetry and a restrained luminous accent',
+    'preserve a recognizable large-scale shape language across the asset family; use rounded transitions for organic forms and crisp plane breaks for engineered forms',
+    'combine observed real-world structure with one controlled imaginative motif; do not imitate a named living artist or copy a protected character design',
+  ].join('; ');
+  const valueStructureGuide = 'design in readable value groups: darkest contact / occlusion accents, broad midtone body, selective light-facing planes and a small focal highlight; preserve silhouette contrast at thumbnail scale';
+  const materialResponseGuide = 'assign material identity before microtexture: dielectric materials use broad diffuse response, metals use environment-shaped highlights, rough surfaces use wider softer highlights, translucent or emissive regions stay bounded and purposeful';
+  const edgeHierarchyGuide = 'prioritize sharp edges at focal and structural intersections, soft or lost edges on turning forms, and controlled contour breaks; avoid uniform outlines and uniform sharpness';
+  const compositionGuide = 'use a clear focal hierarchy, asymmetric balance, foreground-midground-background separation, readable negative space and a camera-aware silhouette; keep the subject identifiable when reduced';
+  const detailBudgetGuide = 'spend detail only where it explains function, material, anatomy or story; scale detail density with output resolution and mobile performance budget; avoid high-frequency noise and repeated procedural stamps';
+  const focusRules: ReadonlyArray<{ pattern: RegExp; guide: string }> = [
+    { pattern: /\b(face|head|portrait|wajah|muka|kepala|eyes|mata)\b/i, guide: 'Face construction: block the cranium as an oriented ellipsoid with a tapered jaw wedge; establish centerline and brow, eye, nose-base, mouth and chin landmarks; build brow ridge, cheek planes, nose bridge and tip, muzzle, lips, eyelids, eyeballs and ears as attached volumes; validate profile, gaze, expression and feature intersections.' },
+    { pattern: /\b(hair|hairstyle|rambut|ponytail|braid|kepang|bangs|fringe)\b/i, guide: 'Hair construction: define scalp and hairline masks, parting and gravity flow; create primary masses, tapered secondary clumps and sparse hero strands; vary length and density by region; use anisotropic highlights and distance-based hair LOD.' },
+    { pattern: /\b(dress|clothing|cloth|garment|gown|skirt|fabric|baju|gaun|pakaian|kain)\b/i, guide: 'Garment construction: define pattern panels, seam graph, grain direction, ease, thickness and closures; drape panels over the body with gravity, collision, friction and tension; derive folds from contact and constraints rather than random wrinkles; preserve cloth-specific roughness and sheen.' },
+    { pattern: /\b(anime|manga|chibi|toon|cel.?shad|komik)\b/i, guide: 'Stylized character pass: use a named proportion profile, intentional facial simplification, graphic hair clumps, controlled silhouette exaggeration, limited value ramps and deliberate line-weight hierarchy; do not apply realistic anatomy proportions blindly.' },
+    { pattern: /\b(mmd|mikumikudance|pmx|pmd|vmd|vpd)\b/i, guide: 'MMD interoperability pass: preserve source bone and morph identifiers in an adapter layer; explicitly map coordinate systems, IK chains, morphs, material conventions and physics; validate round-trip without changing the canonical internal rig.' },
+    { pattern: /\b(pixel.?art|sprite|spritesheet)\b/i, guide: 'Pixel-art pass: work at native resolution on a locked pixel grid; optimize silhouette and value clusters before palette; use controlled ramps, selective outlines and intentional dithering; preserve pivots, frame timing, padding and nearest-neighbor sampling.' },
+    { pattern: /\b(perspective|vanishing point|foreshorten|perspektif)\b/i, guide: 'Perspective pass: establish camera and horizon first; solve one-, two- or three-point vanishing directions; align repeated parallel edges, verticals and ground contacts; scale detail with depth and validate foreshortened overlaps.' },
+    { pattern: /\b(cad|parametric|technical drawing|blueprint|engineering|mekanik)\b/i, guide: 'CAD pass: use explicit units, parametric sketches, constraints, exact dimensions, feature dependencies and tolerance policy; preserve analytic curves and solids until mesh export; validate manifoldness and dimensional error.' },
+    { pattern: /\b(building|architecture|architectural|house|temple|castle|rumah|gedung|candi)\b/i, guide: 'Architectural pass: define site, structural grid, floor heights, modular bays, openings, circulation and roof; separate load-bearing structure from facade dressing; keep camera and vanishing directions consistent.' },
+    { pattern: /\b(hand|hands|finger|fingers|palm|thumb|tangan|jari|foot|feet|toe|toes|kaki)\b/i, guide: 'Hand and foot construction: establish palm / sole block and wrist / ankle axes first; attach thumb saddle, differentiated finger chains, heel, instep, ball and toes; validate digit count, joint direction, contact plane, proportions and silhouette before fine detail.' },
+    { pattern: /\b(pose|gesture|running|walking|jumping|sitting|kneeling|dancing|berlari|berjalan|melompat|duduk)\b/i, guide: 'Pose construction: solve line of action, head-ribcage-pelvis counter-rotation, support polygon, center of mass, weight-bearing contacts and near/far limb overlap; validate balance and joint limits before surface work.' },
+    { pattern: /\b(material|skin|leather|cloth|fabric|silk|satin|cotton|denim|metal|bronze|steel|gold|silver|wood|timber|glass|ceramic|stone|marble|fur|feather|scale|bark|kulit|kain|kayu|kaca|batu)\b/i, guide: 'Material study: select a physically plausible dielectric / conductor response and material-specific roughness, anisotropy, grain direction, thickness and wear scale; keep texture frequency proportional to object scale and preserve clean UV / tangent continuity.' },
+    { pattern: /\b(coloring|colour|color palette|painting|shading|mewarnai|pewarnaan|lukis)\b/i, guide: 'Digital coloring pass: separate line, flats, shadows, highlights and effects into masks/layers; establish grayscale value groups first; assign material-specific palette ramps; keep color textures sRGB and lighting/data maps linear.' },
+  ];
+  const visualFocusGuides = focusRules.filter((rule) => rule.pattern.test(prompt.slice(0, 16_384))).map((rule) => rule.guide);
   const promptGuidance = [
     'construction-first drawing; do not begin with surface detail',
     'clear line of action and large-to-small mass hierarchy',
@@ -181,7 +220,14 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     guide.perspectiveGuide,
     guide.anatomyOrStructureGuide,
     guide.surfaceGuide,
-    'separate construction lines, silhouette, occlusion and lighting passes',
+    artDirectionGuide,
+    valueStructureGuide,
+    materialResponseGuide,
+    edgeHierarchyGuide,
+    compositionGuide,
+    detailBudgetGuide,
+    ...visualFocusGuides,
+    'separate construction lines, silhouette, occlusion, material and lighting passes',
     'preserve intentional asymmetry and negative space; avoid generic template anatomy',
   ].join('; ');
   return {
@@ -192,6 +238,13 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     stages,
     primitives,
     ...guide,
+    artDirectionGuide,
+    valueStructureGuide,
+    materialResponseGuide,
+    edgeHierarchyGuide,
+    compositionGuide,
+    detailBudgetGuide,
+    visualFocusGuides,
     promptGuidance,
   };
 }

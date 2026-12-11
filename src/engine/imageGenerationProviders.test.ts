@@ -194,6 +194,55 @@ test('serverless auto mode selects a configured Stability provider when Cloudfla
 });
 
 
+test('image provider requests reject redirects before credentials can reach another origin', async () => {
+  let redirectPolicy: RequestRedirect | undefined;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    redirectPolicy = init?.redirect;
+    return pngResponse();
+  };
+  await generateImageWithProvider(
+    { provider: 'stability-ai', prompt: 'bounded request' },
+    { STABILITY_API_KEY: 'test-stability-key' },
+    fetchMock,
+  );
+  assert.equal(redirectPolicy, 'error');
+});
+
+test('remote image provider endpoints reject IP literals and reserved internal hostnames', async () => {
+  const blockedEndpoints = [
+    'https://localhost.:7860',
+    'https://localhost:7860',
+    'https://service.localhost.:7860',
+    'https://metadata.google.internal.',
+    'https://127.0.0.1:7860',
+    'https://10.20.30.40:7860',
+    'https://169.254.169.254',
+    'https://[::1]:7860',
+    'https://[fc00::1]:7860',
+    'https://metadata.google.internal',
+    'https://worker.internal',
+    'https://worker.local',
+    'https://2130706433:7860',
+  ];
+  let outboundCalls = 0;
+  const fetchMock: typeof fetch = async () => {
+    outboundCalls += 1;
+    return pngResponse();
+  };
+  for (const endpoint of blockedEndpoints) {
+    await assert.rejects(
+      generateImageWithProvider(
+        { provider: 'stable-diffusion-webui', prompt: 'endpoint policy test' },
+        { STABLE_DIFFUSION_WEBUI_URL: endpoint },
+        fetchMock,
+      ),
+      /STABLE_DIFFUSION_WEBUI_URL_UNSAFE/,
+      endpoint,
+    );
+  }
+  assert.equal(outboundCalls, 0, 'blocked endpoint configurations must fail before network access');
+});
+
 test('remote providers reject insecure non-local endpoints and unconfigured credentials', async () => {
   await assert.rejects(
     generateImageWithProvider({ provider: 'stable-diffusion-webui', prompt: 'x' }, { STABLE_DIFFUSION_WEBUI_URL: 'http://example.com' }, fetch),
@@ -275,44 +324,72 @@ test('session image credentials cannot be redirected to a different provider or 
 });
 
 
-test('image provider requests reject redirects before credentials can reach another origin', async () => {
-  let redirectPolicy: RequestRedirect | undefined;
-  const fetchMock: typeof fetch = async (_input, init) => {
-    redirectPolicy = init?.redirect;
-    return pngResponse();
+test('Pollinations T2I adapter sends a scoped server key and validates the returned PNG', async () => {
+  let url = '';
+  let authorization = '';
+  let payload: Record<string, unknown> = {};
+  const fetchMock: typeof fetch = async (input, init) => {
+    url = String(input);
+    authorization = new Headers(init?.headers).get('Authorization') ?? '';
+    payload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return Response.json({ data: [{ b64_json: Buffer.from(png).toString('base64') }] });
   };
-  await generateImageWithProvider(
-    { provider: 'stability-ai', prompt: 'bounded request' },
-    { STABILITY_API_KEY: 'test-stability-key' },
-    fetchMock,
-  );
-  assert.equal(redirectPolicy, 'error');
+  const result = await generateImageWithProvider({
+    provider: 'pollinations-ai',
+    prompt: 'A small copper observatory above the clouds',
+    seed: 41,
+    variationSalt: 7,
+    width: 768,
+    height: 512,
+  }, { MUNGIL_T2I_02_API_KEY: 'pollinations-test-secret' }, fetchMock);
+  assert.equal(url, 'https://gen.pollinations.ai/v1/images/generations');
+  assert.equal(authorization, 'Bearer pollinations-test-secret');
+  assert.equal(payload.model, 'black-forest-labs/flux.1-schnell');
+  assert.equal(payload.prompt, 'A small copper observatory above the clouds');
+  assert.equal(payload.size, '768x512');
+  assert.equal(payload.response_format, 'b64_json');
+  assert.equal(payload.seed, result.seed);
+  assert.equal(result.provider, 'pollinations-ai');
+  assert.ok(result.dataUrl.startsWith('data:image/png;base64,'));
+  assert.equal(JSON.stringify(result).includes('pollinations-test-secret'), false);
 });
 
-test('serverless provider selection rejects trailing-dot internal hostnames', async () => {
-  const previousVercel = process.env.VERCEL;
-  process.env.VERCEL = '1';
-  const called: string[] = [];
-  const fetchMock: typeof fetch = async (input) => {
-    called.push(String(input));
-    return pngResponse();
+test('Pollinations T2I rejects missing credentials and unsupported models before network access', async () => {
+  let called = false;
+  const fetchMock: typeof fetch = async () => {
+    called = true;
+    return Response.json({ data: [{ b64_json: Buffer.from(png).toString('base64') }] });
   };
-  try {
-    await generateImageWithProvider(
-      { provider: 'auto', prompt: 'bounded endpoint selection' },
-      {
-        STABILITY_API_KEY: 'test-stability-key',
-        STABLE_DIFFUSION_WEBUI_URL: 'https://localhost.:7860',
-        COMFYUI_BASE_URL: 'https://service.localhost.:8188',
-        COMFYUI_WORKFLOW_JSON: '{}',
-        COMFYUI_NODE_MAP_JSON: '{}',
-      },
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'pollinations-ai', prompt: 'A paper kite' }, {}, fetchMock),
+    /POLLINATIONS_IMAGE_NOT_CONFIGURED/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'pollinations-ai', model: 'unknown/model', prompt: 'A paper kite' },
+      { MUNGIL_T2I_02_API_KEY: 'pollinations-test-secret' },
       fetchMock,
-    );
-    assert.ok(called.length > 0);
-    assert.ok(called.every(url => url.startsWith('https://api.stability.ai/')));
-  } finally {
-    if (previousVercel === undefined) delete process.env.VERCEL;
-    else process.env.VERCEL = previousVercel;
-  }
+    ),
+    /POLLINATIONS_IMAGE_MODEL_UNSUPPORTED/,
+  );
+  assert.equal(called, false);
+});
+
+test('Pollinations T2I rejects malformed or oversized image payloads', async () => {
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'pollinations-ai', prompt: 'A paper kite' },
+      { MUNGIL_T2I_02_API_KEY: 'pollinations-test-secret' },
+      (async () => Response.json({ data: [{ b64_json: 'not-base64' }] })) as typeof fetch,
+    ),
+    /POLLINATIONS_IMAGE_RESPONSE_INVALID/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'pollinations-ai', prompt: 'A paper kite' },
+      { MUNGIL_T2I_02_API_KEY: 'pollinations-test-secret' },
+      (async () => Response.json({ data: [{ b64_json: Buffer.from('not an image payload that is large enough').toString('base64') }] })) as typeof fetch,
+    ),
+    /IMAGE_OUTPUT_SIGNATURE_INVALID/,
+  );
 });

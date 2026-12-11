@@ -155,3 +155,15 @@ Do not mark this system production-ready until the relevant gates pass:
 8. Security, performance, recovery and release acceptance with reproducible CI evidence.
 
 Current implementation must be described accurately in the feature inventory. This contract is a roadmap and test oracle, not evidence that unfinished adapters or services exist.
+
+
+## Implementation evidence — 11 December 2026 (partial)
+
+The unified Asset Workshop path now includes the following incremental behavior on PR #330:
+
+- Local intake validates filename/path portability, media signatures, bounded GIF structure, cumulative file/byte limits, identical duplicates, and case/Unicode path collisions.
+- User-driven registry imports use an IndexedDB transaction with collisionPolicy: 'reject'. Exact existing paths and normalized case/Unicode aliases abort the complete batch; existing bytes remain unchanged. Legacy explicit replacement behavior remains available to existing callers.
+- Core glTF 2.0 JSON preview can resolve package-relative external buffer and raster-image URI resources from the canonical Asset Registry. URI schemes/network URLs, encoded separators, root escapes, missing resources, oversized resources, byte-length mismatches, and image signature/MIME mismatches fail closed. Validated dependencies are embedded as data URIs before passing bytes to the existing GLTFLoader, so the preview does not fetch external URLs.
+- Tests cover package-root containment, encoded traversal, remote URL refusal, missing sidecars, exact buffer lengths, raster MIME/signature checks, and preservation of existing embedded data URIs.
+
+This is **PARTIAL**, not production acceptance. glTF extension-specific resources and KTX2/transcoder support, broader dependency-graph validation, OBJ/MTL material/texture fidelity, FBX, full animated GIF controls, remote resumable transfers, full-project atomic round trips, offline reconciliation, native Android/desktop file adapters, and exact-head device/performance evidence remain open. Format recognition alone does not establish complete import or preview support.

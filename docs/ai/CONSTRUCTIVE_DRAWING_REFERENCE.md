@@ -118,3 +118,91 @@ Useful traditions: industrial design sketching, exploded-view drawing, orthograp
 - Eadweard Muybridge, *Animal Locomotion* (historical motion-study reference).
 - Francis D.K. Ching, *Architectural Graphics*.
 - Henry Dreyfuss, *The Measure of Man and Woman* (ergonomic reference; use with awareness of population variation).
+
+
+## Expanded computer-drawing and visual-development workflow
+
+The construction planner is the shared upstream description for procedural raster generation and prompt-assisted asset generation. Keep the stages ordered and expose the same plan to downstream renderers rather than maintaining separate drawing logic in each generator.
+
+### Visual development sequence
+
+1. **Reference decomposition:** identify the subject's function, species or typology, era, environment, camera, pose, scale and material. Extract landmarks and functional constraints; do not treat a text prompt as a substitute for missing geometry.
+2. **Thumbnail and silhouette exploration:** generate several low-cost silhouette candidates first. Evaluate readability at the smallest intended on-screen size, negative-space clarity, recognizability and pose.
+3. **Gesture and construction:** use line of action, major axes, primitive masses, cross-contours, joint chains, support polygons and perspective. Keep construction independent from surface decoration.
+4. **Perspective and projection:** support orthographic studies for proportion, one-/two-/three-point perspective for illustration, and camera-aware projection for isometric / 2.5D assets. Keep vanishing directions and ground contact coherent.
+5. **Value design:** establish a small number of value groups before color. Reserve the strongest contrast for the focal point, structural junctions and gameplay-readable edges. Check grayscale and thumbnail output.
+6. **Color design:** use hue relationships, temperature contrast, saturation hierarchy and material-local palettes. Preserve prompt-locked colors and ensure palette ramps remain legible under mobile display conditions.
+7. **Material definition:** identify the physical material before adding texture. Distinguish diffuse, metallic, rough, glossy, translucent, emissive and subsurface-like appearances through highlight width, contrast, edge behavior and texture scale.
+8. **Lighting:** define key direction, fill, rim, ambient occlusion and cast-shadow logic. Avoid using emissive color as a substitute for illumination. Keep baked sprite lighting consistent with the selected camera and style.
+9. **Surface detail:** use texture frequency appropriate to object scale. Align grain, fur, feather, scale, bark, masonry, cloth weave and panel seams with the underlying form and construction direction.
+10. **Final polish and validation:** inspect silhouette, anatomy / structure, perspective, material readability, value grouping, palette count, clipping, alpha edges, atlas padding and performance budgets.
+
+### Digital illustration and computer graphics techniques
+
+- **Shape design:** use primary / secondary / tertiary shape hierarchy; vary circles, arcs, wedges and planar breaks intentionally. Keep a family resemblance across related assets without cloning silhouettes.
+- **Line and edge control:** use contour, overlap, cross-contour, occlusion and selective interior lines. A focal edge may be crisp while turning or distant edges soften or disappear.
+- **Form shading:** use plane-based value changes for low-poly and cel styles; smooth normal-based gradients for rounded materials; clustered pixel ramps for pixel art. The pixel rasterizer also estimates a bounded 2D form normal from the alpha silhouette to apply deterministic directional edge lighting and concavity darkening without random texture noise.
+- **Texture synthesis:** combine low-frequency structure with restrained mid/high-frequency detail. Use domain-warped noise, cellular patterns, ridged noise, directional grain and deterministic masks only where they explain a material or natural process.
+- **Procedural geometry:** use primitive decomposition, sweep / extrusion, bevels, lathe profiles, subdivision-aware topology, shape grammars and parameterized modules. Validate manifoldness, normals, UVs and collision proxies in the relevant 3D pipeline.
+- **Natural growth:** use L-systems / branching grammars, phyllotaxis, tropism, competition, age and environmental constraints. Randomness must be seeded and subordinate to plausible attachment and growth rules.
+- **Architectural generation:** combine footprint / massing, modular bays, split grammars, facade grammars, structural load paths, openings and context-sensitive weathering.
+- **Digital paint behavior:** emulate brush families through mark direction, stroke length, edge softness, opacity buildup and pigment variation; do not simply overlay random noise and call it painterly.
+- **Composition:** use focal hierarchy, rule-of-thirds or deliberate alternatives, leading lines, depth layers, framing, controlled asymmetry and negative-space planning.
+
+### Mungil visual identity: "Crafted Luminous Realism"
+
+Mungil's shared visual identity should sit above the individual art-style selector, not replace it. Pixel, anime, watercolor, low-poly, vector, isometric and realistic styles remain distinct render modes while sharing a consistent design philosophy:
+
+- **Believable construction:** every form has a plausible volume, attachment, support, joint or growth origin.
+- **Handcrafted silhouette:** use controlled asymmetry and memorable primary shapes rather than generic symmetric templates.
+- **Material honesty:** material response is recognizable before micro-detail is added.
+- **Luminous focal accents:** reserve emissive or saturated accents for readable story / gameplay signals, not every surface.
+- **Layered value planes:** preserve clear shadow, midtone and light separation at small display sizes.
+- **Selective edges:** emphasize structural and focal edges; soften turning and secondary edges.
+- **Narrative micro-details:** details should communicate use, age, culture, environment or function.
+- **Procedural restraint:** avoid uniform noise, random ornament, identical repetition and over-detailed silhouettes.
+
+This identity is a design grammar, not a fixed palette or mandatory glow effect. A desert stone ruin, a soft watercolor flower and a pixel-art hero should remain visually distinct.
+
+### Asset-family-specific constraints
+
+| Family | Construction priorities | Surface and visual priorities |
+|---|---|---|
+| Humanoid | gesture, skull / jaw, ribcage, pelvis, joint chain, hands, feet, clothing layers | anatomy flow, fabric tension, hair direction, armor seams, readable face |
+| Animal | species landmarks, spine, shoulder / pelvis, gait, paw / hoof / beak | fur / feather / scale flow, species markings, age and environment |
+| Creature | locomotion, center of gravity, support polygon, appendage roots | signature silhouette, controlled exaggeration, differentiated organic / hard materials |
+| Plant | growth axis, branching, nodes, phyllotaxis, leaf planes | vein direction, age, damage, light exposure, varied clusters |
+| Building | footprint, structural bays, openings, load-bearing sequence, roof | material modules, weathering by exposure, facade rhythm, readable scale |
+| Furniture | ergonomics, contact surfaces, load path, joinery | grain direction, upholstery seams, bevels, wear at touch points |
+| Vehicle | chassis, wheelbase, axles, suspension, cabin and ground plane | panel gaps, glazing, tire material, paint, dirt and wear by airflow / contact |
+| Object | major axis, function, attachment and interface geometry | material-specific highlights, wear zones, labels and focal ornament |
+
+### Determinism, performance and quality gates
+
+- Keep seeds, variation salts, style IDs and generation parameters explicit and serializable.
+- Same prompt, seed, style and options must reproduce the same output; do not use ambient randomness in render paths.
+- Clamp prompt size, canvas dimensions, geometry complexity, recursion depth, primitive counts and texture resolution.
+- Separate preview, mobile-runtime and offline/high-quality profiles. Increase quality through bounded budgets, not unbounded detail.
+- Preserve explicit user constraints: subject identity, required accessories, colors, camera, silhouette features and exclusions take precedence over procedural variation.
+- Keep raster, vector and 3D quality checks distinct. A successful sprite validation is not proof of 3D topology, rigging, PBR correctness or photorealism.
+- Validate alpha bounds, empty outputs, palette diversity, silhouette connectivity, clipping, atlas padding, normal orientation, UV seams, mesh degeneracy and material completeness where applicable.
+- For Android 5.0 / API 21 and low-end devices, prefer bounded CPU rasterization, compact typed arrays, pooled buffers, cached deterministic plans, incremental generation and cancellable work. Keep expensive high-quality rendering optional and off the critical frame path.
+- Add golden-image / perceptual regression fixtures only with licensed, versioned source assets. Record generator version, seed, style and parameters for reproducibility.
+
+### Research references for implementation
+
+- Freiknecht & Effelsberg, *A Survey on the Procedural Generation of Virtual Worlds* (2017): terrain, vegetation, buildings, living beings and performance trade-offs. https://doi.org/10.3390/mti1040027
+- Smelik et al., *A Survey on Procedural Modelling for Virtual Worlds* (2014): procedural modeling, intuitive control and interactive artist workflows. https://doi.org/10.1111/cgf.12276
+- Togelius et al., *Procedural Content Generation for Games: A Survey* (2011): game content categories, generative grammars and procedural techniques.
+- Fukaya, Daylamani-Zad & Agius, *Intelligent Generation of Graphical Game Assets: A Conceptual Framework and Systematic Review of the State of the Art* (ACM Computing Surveys, 2025): synthesis of graphical asset generation research. https://doi.org/10.1145/3708499
+- Pearson BTEC, *Drawing Concept Art for Computer Games*: anatomy, environment, object drawing, perspective, materials and visual communication.
+- Loomis, Vilppu, Bridgman and Hogarth: proportion, gesture, interlocking masses and dynamic anatomy.
+- Francis D.K. Ching, *Architectural Graphics*: architectural perspective, orthographic representation and spatial communication.
+- The GDC / SIGGRAPH procedural modeling literature: artist-controllable grammars, material-aware procedural graphs and production constraints.
+
+Reference material is used to derive general techniques and implementation rules. Mungil should develop original visual combinations and avoid copying protected characters, artworks, or a living artist's signature style.
+
+
+## Related 3D production standard
+
+The curated 3D sculpting, CAD, procedural geometry, PBR, glTF delivery, license and photorealism implementation standard now lives in [PROCEDURAL_3D_PHOTOREALISM_REFERENCE.md](./PROCEDURAL_3D_PHOTOREALISM_REFERENCE.md). Use that document for the full 3D pipeline; this document remains the drawing and visual-development foundation.

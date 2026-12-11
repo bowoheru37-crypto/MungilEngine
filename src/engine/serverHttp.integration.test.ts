@@ -420,6 +420,69 @@ test('image generation rejects malformed account IDs and control-char credential
 
 
 
+
+test('Brave web search route authenticates browser origin, normalizes results and never returns credentials', async () => {
+  const previousKey = process.env.BRAVE_SEARCH_API_KEY;
+  const previousNodeEnv = process.env.NODE_ENV;
+  const originalFetch = globalThis.fetch;
+  let upstreamToken = '';
+  process.env.BRAVE_SEARCH_API_KEY = 'brave-integration-secret';
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).startsWith('https://api.search.brave.com/')) {
+      upstreamToken = new Headers(init?.headers).get('X-Subscription-Token') ?? '';
+      return Response.json({
+        web: { results: [
+          { title: 'Example result', url: 'https://example.com/page', description: 'Bounded snippet' },
+          { title: 'Unsafe result', url: 'javascript:alert(1)', description: 'Must be discarded' },
+        ] },
+        query: { more_results_available: false },
+      });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    // Production must fail closed when shared quota storage is absent. The
+    // success-path fixture then exercises the bounded process-local test store.
+    const productionBlocked = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5 }),
+    });
+    assert.equal(productionBlocked.status, 429);
+    const blockedPayload = await productionBlocked.json() as { code?: string };
+    assert.equal(blockedPayload.code, 'WEB_SEARCH_UPSTREAM_BUDGET_EXCEEDED');
+
+    process.env.NODE_ENV = 'test';
+    const response = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5 }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json() as {
+      ok: boolean; provider: string; results: Array<{ url: string }>;
+    };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.provider, 'brave-search');
+    assert.deepEqual(payload.results.map((item) => item.url), ['https://example.com/page']);
+    assert.equal(upstreamToken, 'brave-integration-secret');
+    assert.equal(JSON.stringify(payload).includes('brave-integration-secret'), false);
+
+    const invalid = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: '' }),
+    });
+    assert.equal(invalid.status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
+    else process.env.BRAVE_SEARCH_API_KEY = previousKey;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
+});
 test('Vercel edge client IP separates process-local rate-limit buckets', async () => {
   const requestForIp = (ip: string) => fetch(`${baseUrl}/api/ai/providers?task=text`, {
     headers: {
