@@ -274,6 +274,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   const canonicalRateStore = createRateLimitStore('canonical', 60);
   const compileProdRateStore = createRateLimitStore('compile-production', 30);
   const oauthRateStore = createRateLimitStore('oauth', 90);
+  const apiAuthRateStore = createRateLimitStore('api-auth', 90);
   const videoRateStore = createRateLimitStore('ai-video', 12);
   const videoDownloadRateStore = createRateLimitStore('ai-video-download', 240);
   const videoJobPollRateStore = createRateLimitStore('ai-video-job-poll', 240);
@@ -541,7 +542,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     }
     next();
   });
-  app.use('/api/auth', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: oauthRateStore, message: { error: 'Auth rate limit exceeded.' } }), (req: Request, res: Response, next: NextFunction) => {
+  app.use('/api/auth', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: apiAuthRateStore, message: { error: 'Auth rate limit exceeded.' } }), (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
     if (origin && (backendAllowedOrigins.has(origin) || (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin)))) {
       res.setHeader('Access-Control-Allow-Credentials', 'true');
