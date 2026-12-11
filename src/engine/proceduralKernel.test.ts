@@ -124,7 +124,7 @@ test('Mungil procedural C99 backend compiles and executes with exact MBIN2 contr
     const values = run.stdout.trim().split(',').map(Number);
     assert.equal(values[0], 0, 'C99 runtime must return MUNGIL_C99_TRAP_OK');
     assert.equal(values[1], artifact.points.length);
-    const c99Points = [];
+    const c99Points: Array<{ x: number; y: number; z: number }> = [];
     for (let index = 0; index < values[1]!; index += 1) {
       const offset = 2 + index * 3;
       c99Points.push({
