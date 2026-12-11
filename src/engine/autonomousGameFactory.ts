@@ -41,7 +41,7 @@ export interface FactoryResult {
 function gate(value: unknown): FactoryGateResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('INVALID_FACTORY_GATE');
   const input = value as FactoryGateResult;
-  if (typeof input.passed !== 'boolean' || !Array.isArray(input.checks) || input.checks.length > AUTONOMOUS_FACTORY_LIMITS.maxChecks) {
+  if (typeof input.passed !== 'boolean' || !Array.isArray(input.checks) || input.checks.length === 0 || input.checks.length > AUTONOMOUS_FACTORY_LIMITS.maxChecks) {
     throw new Error('INVALID_FACTORY_GATE');
   }
   const ids = new Set<string>();
