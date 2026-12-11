@@ -117,7 +117,7 @@ test('package URI resolution rejects Windows device names, trailing aliases and 
     'folder%3Astream.bin',
     '%5cwindows.bin',
   ]) {
-    assert.throws(() => resolveGltfPackagePath('models/hero.gltf', uri), undefined, uri);
+    assert.throws(() => resolveGltfPackagePath('models/hero.gltf', uri));
   }
   assert.equal(
     resolveGltfPackagePath('models/hero.gltf', 'textures/%61lbedo.png'),
