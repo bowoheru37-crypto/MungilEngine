@@ -15,7 +15,7 @@ export const ZERO_GC_VM_MAX_SPAWNED = 32;
 
 export class SoAWorld {
   readonly capacity: number;
-  readonly active = new Uint8Array(0);
+  readonly active: Uint8Array;
   readonly generation: Uint32Array;
   readonly componentMask: Uint32Array;
   readonly position: Float32Array;
@@ -35,8 +35,7 @@ export class SoAWorld {
       throw new RangeError(`ECS capacity must be between 1 and ${ZERO_GC_ECS_MAX_CAPACITY}`);
     }
     this.capacity = capacity;
-    // The active array is replaced below with its fixed-capacity storage.
-    (this as { active: Uint8Array }).active = new Uint8Array(capacity);
+    this.active = new Uint8Array(capacity);
     this.generation = new Uint32Array(capacity);
     this.componentMask = new Uint32Array(capacity);
     this.position = new Float32Array(capacity * 3);
@@ -162,6 +161,11 @@ export class SoAWorld {
   }
 }
 
+const ZERO_GC_SIN_Q8_LUT = new Int16Array(64);
+for (let i = 0; i < ZERO_GC_SIN_Q8_LUT.length; i += 1) {
+  ZERO_GC_SIN_Q8_LUT[i] = Math.round(Math.sin((i / 64) * Math.PI * 2) * 256);
+}
+
 export interface PreparedRegisterProgram {
   readonly instructions: Uint32Array;
   readonly instructionCount: number;
@@ -227,9 +231,7 @@ export function executePreparedRegisterProgram(
       case AsmOpcodes.MULQ: regs[a] = Math.imul(regs[b]!, regs[c]!) >> 8; break;
       case AsmOpcodes.SINQ: {
         const phase = ((regs[b]! % 64) + 64) % 64;
-        // Same deterministic Q8.8 lookup values as the canonical VM.
-        const angle = phase * (Math.PI * 2 / 64);
-        regs[a] = Math.round(Math.sin(angle) * 256);
+        regs[a] = ZERO_GC_SIN_Q8_LUT[phase]!;
         break;
       }
       case AsmOpcodes.LOADM:
