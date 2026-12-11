@@ -17,6 +17,29 @@ export const LM_STUDIO_MAX_ACT_ROUNDS = 4;
 export const LM_STUDIO_PROBE_TIMEOUT_MS = 5_000;
 export const LM_STUDIO_DEFAULT_TIMEOUT_MS = 20_000;
 
+/** Validate provider embeddings without silently dropping rows or corrupting vector dimensions. */
+function normalizeEmbeddingVectors(rows: unknown, expectedCount: number): number[][] {
+  if (!Array.isArray(rows) || rows.length !== expectedCount) {
+    throw new Error('LM Studio returned an unexpected number of embedding vectors.');
+  }
+  let dimensions = 0;
+  const vectors: number[][] = [];
+  for (const row of rows) {
+    const vector = row && typeof row === 'object' && 'embedding' in row
+      ? (row as { embedding?: unknown }).embedding
+      : row;
+    if (!Array.isArray(vector) || vector.length === 0 || vector.length > 32_768) {
+      throw new Error('LM Studio returned an invalid embedding vector.');
+    }
+    if (dimensions === 0) dimensions = vector.length;
+    if (vector.length !== dimensions || vector.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
+      throw new Error('LM Studio returned inconsistent or non-finite embedding values.');
+    }
+    vectors.push(vector as number[]);
+  }
+  return vectors;
+}
+
 export interface LmStudioValidatedEndpoint {
   wsUrl: string;
   httpUrl: string;
@@ -1112,7 +1135,7 @@ export async function embedLmStudioTexts(opts: {
         connected = true;
         const result = await embedModel.embed(cleanedTexts);
         const rows = Array.isArray(result) ? result : [result];
-        const vectors = rows.map((r) => (Array.isArray(r.embedding) ? r.embedding : []));
+        const vectors = normalizeEmbeddingVectors(rows, cleanedTexts.length);
         const info = await embedModel.getModelInfo?.().catch(() => undefined);
         const model =
           (typeof info?.modelKey === 'string' && info.modelKey) ||
@@ -1157,12 +1180,7 @@ export async function embedLmStudioTexts(opts: {
         model?: unknown;
         data?: Array<{ embedding?: unknown }>;
       };
-      const vectors = Array.isArray(parsed.data)
-        ? parsed.data.map((entry) => Array.isArray(entry.embedding) ? entry.embedding.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)) : [])
-        : [];
-      if (!vectors.length || !vectors[0]?.length) {
-        throw new Error('LM Studio returned empty embedding vectors.');
-      }
+      const vectors = normalizeEmbeddingVectors(parsed.data, cleanedTexts.length);
       return {
         provider: 'lm-studio',
         transport: 'http-openai',
