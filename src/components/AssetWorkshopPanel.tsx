@@ -18,7 +18,7 @@ import { inspectAssetBytes } from '../engine/storage';
 import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName } from '../engine/assetIntake';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
-import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
+import { deleteRegisteredAssets, getAssetRegistryPathCollisionKey, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
 
 type AssetCategory = '3D' | 'Image' | 'Audio' | 'Video' | 'Other';
 type WorkshopAsset = AssetRegistryMetadata;
@@ -445,6 +445,16 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         return;
       }
 
+      // Never silently replace an existing path, including case/Unicode aliases.
+      const seenPathKeys = new Set(assets.map((asset) => getAssetRegistryPathCollisionKey(asset.path)));
+      for (const asset of accepted) {
+        const key = getAssetRegistryPathCollisionKey(asset.path);
+        if (seenPathKeys.has(key)) {
+          throw new Error('ASSET_WORKSHOP_PATH_CONFLICT: ' + asset.path);
+        }
+        seenPathKeys.add(key);
+      }
+
       let persistedSaveCompleted = false;
       let sessionOnlyFallback = false;
       try {
@@ -454,13 +464,20 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
           mime: asset.mime,
           size: asset.bytes.byteLength,
           bytes: asset.bytes,
-        })));
+        })), { collisionPolicy: 'reject' });
         persistedSaveCompleted = true;
         const records = await listRegisteredAssetMetadata();
         setAssets(records);
         setPersistedPaths(new Set(records.map((record) => record.path)));
         setEphemeralAssets(new Map());
-      } catch {
+      } catch (caught) {
+        if (caught instanceof Error && (
+          caught.message === 'ASSET_REGISTRY_PATH_EXISTS' ||
+          caught.message === 'ASSET_REGISTRY_PATH_COLLISION' ||
+          caught.message === 'ASSET_REGISTRY_DUPLICATE_PATH'
+        )) {
+          throw caught;
+        }
         const acceptedPaths = new Set(accepted.map((asset) => asset.path));
         if (persistedSaveCompleted) {
           setPersistedPaths((current) => new Set([...current, ...acceptedPaths]));
