@@ -123,7 +123,7 @@ test('canonical contracts satisfy Itel A70 budgets and round-trip C99 MNG1 v2 sn
   assert.equal(invariants.budgets.maxDrawCalls, 35);
   assert.equal(invariants.budgets.maxTrianglesPerFrame, 44_000);
   assert.equal(invariants.budgets.mcpToolCount, MCP_TOOL_CATALOG.length);
-  assert.ok(invariants.budgets.mcpToolCount >= 10);
+  assert.equal(invariants.budgets.mcpToolCount, 11);
 
   const encoded = encodePortableC99WorldSave({
     tick: 42,

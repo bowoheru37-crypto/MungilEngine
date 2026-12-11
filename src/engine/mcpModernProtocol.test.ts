@@ -43,7 +43,7 @@ test('modern MCP discovery is stateless and advertises the implemented version a
   const result = response.body?.result as Record<string, unknown>;
   assert.equal(result.resultType, 'complete');
   assert.deepEqual(result.supportedVersions, ['2026-07-28']);
-  assert.deepEqual(result.capabilities, { tools: {}, resources: {}, prompts: {} });
+  assert.deepEqual(result.capabilities, { tools: {}, resources: {}, prompts: {}, completions: {} });
   assert.equal(result.ttlMs, 0);
   assert.equal(result.cacheScope, 'private');
   assert.deepEqual((result._meta as Record<string, unknown>)[serverInfoKey], {
@@ -169,6 +169,7 @@ test('modern MCP exposes bounded read-only engine, canonical-contract, and langu
   const capabilityText = JSON.parse(String(contents[0]?.text)) as Record<string, unknown>;
   assert.equal(capabilityText.protocolVersion, '2026-07-28');
   assert.ok(Array.isArray(capabilityText.tools));
+  assert.equal((capabilityText.tools as unknown[]).length, 11);
 
   const readContracts = handleModernMcpHttpRequest(
     request('resources/read', { uri: 'mungil://engine/canonical-contracts' }),
@@ -188,10 +189,11 @@ test('modern MCP exposes bounded read-only engine, canonical-contract, and langu
   assert.equal(readLang.status, 200);
   const langPayload = JSON.parse(
     String(((readLang.body?.result as { contents: Array<{ text: string }> }).contents[0])?.text),
-  ) as { keywords: string[]; intrinsics: string[] };
+  ) as { keywords: string[]; intrinsics: string[]; sandboxLimits: { mbin2ProgramMaxWords: number } };
   assert.ok(langPayload.keywords.includes('enum'));
   assert.ok(langPayload.keywords.includes('for'));
   assert.ok(langPayload.intrinsics.includes('sign'));
+  assert.equal(langPayload.sandboxLimits.mbin2ProgramMaxWords, 512);
 
   const missing = handleModernMcpHttpRequest(
     request('resources/read', { uri: 'file:///etc/passwd' }),
@@ -278,4 +280,29 @@ test('modern MCP negotiates Accept quality values and specificity safely', () =>
   assert.equal(responseFor('application/json, text/event-stream,'), 406);
   assert.equal(responseFor('application/jsonp, text/event-stream'), 406);
   assert.equal(responseFor('application/json; profile="unterminated, text/event-stream'), 406);
+});
+
+test('modern MCP supports completion/complete for prompts and resource URIs', () => {
+  const promptCompletion = handleModernMcpHttpRequest(
+    request('completion/complete', {
+      ref: { type: 'ref/prompt', name: 'mungil_script_authoring' },
+      argument: { name: 'profile', value: 'p' },
+    }),
+    headers('completion/complete'),
+  );
+  assert.equal(promptCompletion.status, 200, JSON.stringify(promptCompletion.body));
+  const compResult = promptCompletion.body?.result as { completion: { values: string[]; total: number } };
+  assert.deepEqual(compResult.completion.values, ['pure']);
+  assert.equal(compResult.completion.total, 1);
+
+  const resourceCompletion = handleModernMcpHttpRequest(
+    request('completion/complete', {
+      ref: { type: 'ref/resource', uri: 'mungil://engine/capabilities' },
+      argument: { name: 'uri', value: 'mungil://engine/m' },
+    }),
+    headers('completion/complete'),
+  );
+  assert.equal(resourceCompletion.status, 200);
+  const resComp = resourceCompletion.body?.result as { completion: { values: string[] } };
+  assert.deepEqual(resComp.completion.values, ['mungil://engine/mungil-lang-spec']);
 });

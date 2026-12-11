@@ -16,6 +16,7 @@ import {
   Pause,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Utensils,
@@ -26,6 +27,15 @@ import {
   Zap,
 } from 'lucide-react';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import {
+  createAudioFxPresetConfig,
+  loadSavedAudioFxConfig,
+  normalizeAudioFxConfig,
+  saveAudioFxConfig,
+  type AudioFxConfig,
+  type AudioFxPresetId,
+} from '../engine/audioEqualizer';
+import { AudioFxOverlay, type AudioFxTestSoundKind } from './AudioFxOverlay';
 import { mungilDiagnostics } from '../engine/diagnostics/logStorage';
 import { cloudSaveManager } from '../engine/cloudSaveSync';
 import {
@@ -746,6 +756,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
   const [activeModal, setActiveModal] = useState<'none' | 'bag' | 'quest' | 'dialogue'>('none');
   const [particlesOpen, setParticlesOpen] = useState(false);
+  const [audioFxOpen, setAudioFxOpen] = useState(false);
+  const [audioFxConfig, setAudioFxConfig] = useState<AudioFxConfig>(loadSavedAudioFxConfig);
+  const audioFxConfigRef = useRef<AudioFxConfig>(audioFxConfig);
   const [particleConfig, setParticleConfig] = useState<ParticleEmitterConfig>(() =>
     createParticlePresetConfig('magic_aura')
   );
@@ -760,6 +773,40 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const [hasSaved, setHasSaved] = useState(savedInitially);
   const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
   const [webglContextLost, setWebglContextLost] = useState(false);
+
+  const updateAudioFxConfig = (updater: (prev: AudioFxConfig) => AudioFxConfig) => {
+    setAudioFxConfig((prev) => {
+      const next = normalizeAudioFxConfig(updater(prev));
+      audioFxConfigRef.current = next;
+      audioRef.current?.setAudioFxConfig(next);
+      saveAudioFxConfig(next);
+      return next;
+    });
+  };
+
+  const handleSelectAudioFxPreset = (presetId: AudioFxPresetId) => {
+    const next = createAudioFxPresetConfig(presetId);
+    audioFxConfigRef.current = next;
+    setAudioFxConfig(next);
+    audioRef.current?.setAudioFxConfig(next);
+    saveAudioFxConfig(next);
+    audioRef.current?.unlock();
+    audioRef.current?.playUi();
+  };
+
+  const handleTestAudioFxSound = (kind: AudioFxTestSoundKind) => {
+    const bus = audioRef.current;
+    if (!bus) return;
+    if (bus.isMuted()) {
+      bus.setMuted(false);
+      setIsMuted(false);
+    }
+    bus.unlock();
+    bus.setAudioFxConfig(audioFxConfigRef.current);
+    if (kind === 'shard') bus.playShard();
+    else if (kind === 'hit') bus.playEnemyHit(false);
+    else bus.playJump();
+  };
 
   const updateParticleConfig = (updater: (prev: ParticleEmitterConfig) => ParticleEmitterConfig) => {
     setParticleConfig((prev) => {
@@ -831,6 +878,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         });
       },
     });
+    bus.setAudioFxConfig(audioFxConfigRef.current);
     audioRef.current = bus;
 
     const onVis = () => {
@@ -2287,8 +2335,14 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                   data-testid="sandbox-particles-toggle"
                   aria-expanded={particlesOpen}
                   aria-controls="sandbox-particles-overlay"
-                  onClick={() => setParticlesOpen((open) => !open)}
-                  className={`min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition ${
+                  onClick={() =>
+                    setParticlesOpen((open) => {
+                      const next = !open;
+                      if (next) setAudioFxOpen(false);
+                      return next;
+                    })
+                  }
+                  className={`min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap shrink-0 ${
                     particlesOpen
                       ? 'bg-amber-500 text-slate-950 border-amber-400'
                       : 'bg-[#0b1520]/88 border-slate-700/75 text-cyan-300 hover:border-cyan-400/60'
@@ -2296,6 +2350,28 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                 >
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span className="hidden sm:inline">Particles</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="sandbox-audio-fx-toggle"
+                  aria-label="Audio Equalizer and Reverb"
+                  aria-expanded={audioFxOpen}
+                  aria-controls="sandbox-audio-fx-overlay"
+                  onClick={() =>
+                    setAudioFxOpen((open) => {
+                      const next = !open;
+                      if (next) setParticlesOpen(false);
+                      return next;
+                    })
+                  }
+                  className={`min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap shrink-0 ${
+                    audioFxOpen
+                      ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                      : 'bg-[#0b1520]/88 border-slate-700/75 text-cyan-300 hover:border-cyan-400/60'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Audio FX</span>
                 </button>
                 <button
                   type="button"
@@ -2636,6 +2712,18 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                     </button>
                   </div>
                 </div>
+              )}
+
+              {audioFxOpen && (
+                <AudioFxOverlay
+                  config={audioFxConfig}
+                  isMuted={isMuted}
+                  onUpdateConfig={updateAudioFxConfig}
+                  onSelectPreset={handleSelectAudioFxPreset}
+                  onTestSfx={handleTestAudioFxSound}
+                  onReset={() => handleSelectAudioFxPreset('balanced')}
+                  onClose={() => setAudioFxOpen(false)}
+                />
               )}
             </div>
           </div>

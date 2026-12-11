@@ -284,7 +284,7 @@ test('same-origin browser GETs succeed via Sec-Fetch-Site when Referrer-Policy o
     aiStudio?: { mcp?: { toolCount?: number }; models?: { imagePro?: string } };
   };
   assert.equal(body.ok, true);
-  assert.equal(body.aiStudio?.mcp?.toolCount, 10);
+  assert.equal(body.aiStudio?.mcp?.toolCount, 11);
   assert.equal(body.aiStudio?.models?.imagePro, 'gemini-nano-banana-3');
 
   const crossSiteGet = await fetch(`${baseUrl}/api/ai/providers?task=text`, {

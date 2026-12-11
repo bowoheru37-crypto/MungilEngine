@@ -180,3 +180,121 @@ test('createMungilAudioBus manages WebAudio lifecycle, voice pooling, compressor
   }
 });
 
+test('createMungilAudioBus builds EQ BiquadFilterNode chain + ConvolverNode reverb and updates decay/gains cleanly', () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const createdFilters: Array<{ type: BiquadFilterType; frequency: { value: number }; gain: { value: number }; Q: { value: number }; disconnected: boolean }> = [];
+  const createdConvolvers: Array<{ buffer: AudioBuffer | null; disconnected: boolean }> = [];
+
+  const makeParam = (initial = 0) => ({
+    value: initial,
+    setValueAtTime(v: number) {
+      this.value = v;
+    },
+    exponentialRampToValueAtTime(v: number) {
+      this.value = v;
+    },
+    setTargetAtTime(v: number) {
+      this.value = v;
+    },
+  });
+
+  class FakeEqContext {
+    state: AudioContextState = 'running';
+    currentTime = 0;
+    sampleRate = 24_000;
+    destination = {};
+    createGain = () => ({ gain: makeParam(1), connect: () => undefined, disconnect: () => undefined });
+    createBiquadFilter = () => {
+      const node = {
+        type: 'lowshelf' as BiquadFilterType,
+        frequency: makeParam(350),
+        gain: makeParam(0),
+        Q: makeParam(1),
+        disconnected: false,
+        connect: () => undefined,
+        disconnect: () => {
+          node.disconnected = true;
+        },
+      };
+      createdFilters.push(node);
+      return node;
+    };
+    createConvolver = () => {
+      const conv = {
+        buffer: null as AudioBuffer | null,
+        disconnected: false,
+        connect: () => undefined,
+        disconnect: () => {
+          conv.disconnected = true;
+        },
+      };
+      createdConvolvers.push(conv);
+      return conv;
+    };
+    createBuffer = (channels: number, length: number, sampleRate: number) => {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return {
+        numberOfChannels: channels,
+        length,
+        sampleRate,
+        getChannelData: (idx: number) => data[idx]!,
+        copyToChannel: (src: Float32Array, idx: number) => {
+          data[idx]!.set(src);
+        },
+      };
+    };
+    createOscillator = () => ({
+      type: 'sine' as OscillatorType,
+      frequency: makeParam(440),
+      connect: () => undefined,
+      disconnect: () => undefined,
+      start: () => undefined,
+      stop: () => undefined,
+      onended: null,
+    });
+    resume = async () => { this.state = 'running'; };
+    suspend = async () => { this.state = 'suspended'; };
+    close = async () => { this.state = 'closed'; };
+  }
+
+  (globalThis as { window?: unknown }).window = {
+    AudioContext: FakeEqContext,
+    setInterval: () => 1,
+    clearInterval: () => undefined,
+  };
+
+  try {
+    const bus = createMungilAudioBus();
+    bus.unlock();
+
+    assert.equal(createdFilters.length, 4);
+    assert.equal(createdConvolvers.length, 1);
+    assert.ok(createdConvolvers[0]!.buffer);
+    const initialIrFrames = createdConvolvers[0]!.buffer!.length;
+    assert.equal(bus.getStats().audioFxActive, true);
+    assert.equal(bus.getStats().reverbActive, true);
+
+    const updated = bus.setAudioFxConfig({
+      preset: 'custom',
+      lowGainDb: 7.5,
+      midGainDb: -4.0,
+      reverbDecaySec: 2.5,
+      reverbWetMix: 0.5,
+    });
+    assert.equal(updated.lowGainDb, 7.5);
+    assert.equal(createdFilters[0]!.gain.value, 7.5);
+    assert.equal(createdFilters[1]!.gain.value, -4.0);
+    assert.ok(createdConvolvers[0]!.buffer!.length > initialIrFrames);
+
+    bus.dispose();
+    assert.ok(createdFilters.every((f) => f.disconnected));
+    assert.equal(createdConvolvers[0]!.disconnected, true);
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+

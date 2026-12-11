@@ -1,5 +1,22 @@
-import React, { useMemo, useState } from 'react';
-import { Clock3, FolderOpen, Gamepad2, Plus, Search, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Archive,
+  CheckCircle2,
+  Clock3,
+  Download,
+  FolderOpen,
+  Gamepad2,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  exportProjectArchiveWithProgress,
+  formatArchiveBytes,
+  type ArchiveExportProgress,
+} from '../engine/projectArchiveExport';
 import {
   createProjectDocument,
   validateAndMigrateProjectDocument,
@@ -17,6 +34,7 @@ type ProjectEntry = {
 
 type LibraryDashboardPanelProps = {
   view: 'home' | 'projects';
+  currentProject?: MungilProjectDocument | null;
   onOpenAssets: () => void;
   onOpenProject: (doc: MungilProjectDocument) => void;
 };
@@ -53,11 +71,54 @@ function formatDate(value: string): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-export function LibraryDashboardPanel({ onOpenAssets, onOpenProject }: LibraryDashboardPanelProps) {
+export function LibraryDashboardPanel({
+  currentProject = null,
+  onOpenAssets,
+  onOpenProject,
+}: LibraryDashboardPanelProps) {
   const [projects, setProjects] = useState<ProjectEntry[]>(readProjectIndex);
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [includeVaultAssets, setIncludeVaultAssets] = useState(true);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const [exportProgress, setExportProgress] = useState<ArchiveExportProgress | null>(null);
+  const [exportToast, setExportToast] = useState<{
+    id: number;
+    status: 'success' | 'error';
+    title: string;
+    detail: string;
+    filename?: string;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showExportToast = (toast: {
+    status: 'success' | 'error';
+    title: string;
+    detail: string;
+    filename?: string;
+  }) => {
+    if (toastTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    const id = Date.now();
+    setExportToast({ id, ...toast });
+    if (typeof window !== 'undefined') {
+      toastTimerRef.current = window.setTimeout(() => {
+        setExportToast((prev) => (prev?.id === id ? null : prev));
+        toastTimerRef.current = null;
+      }, 6500);
+    }
+  };
 
   const filteredProjects = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -124,6 +185,72 @@ export function LibraryDashboardPanel({ onOpenAssets, onOpenProject }: LibraryDa
     onOpenProject(doc);
   };
 
+  const exportProjectArchive = async (doc: MungilProjectDocument, format: 'json' | 'zip') => {
+    const jobKey = `${doc.projectId}:${format}`;
+    setExportingKey(jobKey);
+    setNotice('');
+    setExportProgress({
+      phase: 'preparing',
+      percent: 10,
+      processedItems: 0,
+      totalItems: 1,
+      processedBytes: 0,
+      message: `Validating ${doc.title || 'project'} document…`,
+    });
+    try {
+      const summary = await exportProjectArchiveWithProgress({
+        doc,
+        format,
+        includeVaultAssets,
+        onProgress: (progress) => {
+          setExportProgress(progress);
+        },
+      });
+
+      if (summary.format === 'json') {
+        showExportToast({
+          status: 'success',
+          title: 'Project JSON exported',
+          detail: `${formatArchiveBytes(summary.byteLength)} · CRC ${summary.crc32Hex}`,
+          filename: summary.filename,
+        });
+      } else {
+        const assetSummary =
+          summary.assetCount > 0
+            ? `${summary.assetCount} asset${summary.assetCount === 1 ? '' : 's'}`
+            : 'metadata only';
+        const skippedSummary =
+          summary.skippedCount > 0 ? ` · ${summary.skippedCount} skipped` : '';
+        showExportToast({
+          status: 'success',
+          title: 'Project ZIP bundle exported',
+          detail: `${summary.entryCount} entries · ${assetSummary} · ${formatArchiveBytes(summary.byteLength)}${skippedSummary}`,
+          filename: summary.filename,
+        });
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unable to export project archive.';
+      setNotice(`Archive export failed: ${reason}`);
+      showExportToast({
+        status: 'error',
+        title: 'Archive export failed',
+        detail: reason,
+      });
+    } finally {
+      setExportingKey((prev) => (prev === jobKey ? null : prev));
+      setExportProgress(null);
+    }
+  };
+
+  const exportSavedProject = (entry: ProjectEntry, format: 'json' | 'zip') => {
+    const doc = loadProject(entry);
+    if (!doc) {
+      setNotice('Project data is invalid or unavailable for export.');
+      return;
+    }
+    void exportProjectArchive(doc, format);
+  };
+
   return (
     <section className="h-full min-h-0 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
@@ -133,11 +260,21 @@ export function LibraryDashboardPanel({ onOpenAssets, onOpenProject }: LibraryDa
             <span className="font-mono text-xs text-slate-500 tabular-nums">{projects.length}</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 dark:border-slate-800 dark:bg-[#101725] dark:text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeVaultAssets}
+                onChange={(event) => setIncludeVaultAssets(event.target.checked)}
+                aria-label="Include Vault assets in ZIP export"
+                className="h-4 w-4 accent-amber-500 cursor-pointer"
+              />
+              <span className="whitespace-nowrap">Include Vault Assets</span>
+            </label>
             <button
               type="button"
               onClick={onOpenAssets}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <FolderOpen className="h-4 w-4" />
               <span>Assets</span>
@@ -145,13 +282,55 @@ export function LibraryDashboardPanel({ onOpenAssets, onOpenProject }: LibraryDa
             <button
               type="button"
               onClick={createProject}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400 cursor-pointer"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>New Project</span>
             </button>
           </div>
         </div>
+
+        {currentProject && (
+          <div
+            data-testid="active-workspace-archive"
+            className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-[#101725]"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Active Workspace Bundle
+              </div>
+              <div className="mt-0.5 truncate text-sm font-semibold text-slate-900 dark:text-white">
+                {currentProject.title}
+              </div>
+              <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                {currentProject.renderMode} · {currentProject.genreId} · {currentProject.entities.length} entities
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={exportingKey !== null}
+                onClick={() => void exportProjectArchive(currentProject, 'json')}
+                aria-label={'Export JSON for ' + currentProject.title}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{exportingKey === `${currentProject.projectId}:json` ? 'Exporting…' : 'Export JSON'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportingKey !== null}
+                onClick={() => void exportProjectArchive(currentProject, 'zip')}
+                aria-label={'Export ZIP for ' + currentProject.title}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Archive className="h-3.5 w-3.5" />
+                <span>{exportingKey === `${currentProject.projectId}:zip` ? 'Packaging…' : 'Export ZIP'}</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {projects.length > 0 && (
           <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-amber-500 dark:border-slate-800 dark:bg-[#101725]">
@@ -166,6 +345,40 @@ export function LibraryDashboardPanel({ onOpenAssets, onOpenProject }: LibraryDa
           </label>
         )}
 
+        {exportingKey !== null && exportProgress && (
+          <div
+            data-testid="archive-export-progress"
+            className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-[#101725]"
+          >
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-100">
+                {exportProgress.message}
+              </span>
+              <span className="shrink-0 font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                {exportProgress.percent}%
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Project archive export progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={exportProgress.percent}
+              className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+            >
+              <div
+                className="h-full rounded-full bg-amber-500 transition-transform duration-150 ease-out origin-left"
+                style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, exportProgress.percent / 100))})` }}
+              />
+            </div>
+            {exportProgress.currentPath && (
+              <div className="mt-1.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {exportProgress.currentPath} · {formatArchiveBytes(exportProgress.processedBytes)}
+              </div>
+            )}
+          </div>
+        )}
+
         {notice && (
           <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-200">
             {notice}
@@ -176,13 +389,13 @@ export function LibraryDashboardPanel({ onOpenAssets, onOpenProject }: LibraryDa
           <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white/60 p-8 text-center dark:border-slate-800 dark:bg-[#101725]/60">
             <Gamepad2 className="h-8 w-8 text-slate-400 dark:text-slate-500" />
             <p className="mt-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-              {projects.length === 0 ? 'No projects yet' : 'No matching projects'}
+              {projects.length === 0 ? 'No saved projects yet' : 'No matching projects'}
             </p>
             {projects.length === 0 && (
               <button
                 type="button"
                 onClick={createProject}
-                className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 hover:bg-amber-400 whitespace-nowrap cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
                 <span>Create Project</span>
@@ -194,12 +407,12 @@ export function LibraryDashboardPanel({ onOpenAssets, onOpenProject }: LibraryDa
             {filteredProjects.map((entry) => (
               <div
                 key={entry.projectId}
-                className="group flex min-h-24 items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 transition hover:border-amber-500/60 dark:border-slate-800 dark:bg-[#101725]"
+                className="group flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 transition hover:border-amber-500/60 dark:border-slate-800 dark:bg-[#101725]"
               >
                 <button
                   type="button"
                   onClick={() => openProject(entry)}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
+                  className="flex min-w-0 items-center gap-3 text-left cursor-pointer"
                 >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
                     <Gamepad2 className="h-5 w-5" />
@@ -215,38 +428,108 @@ export function LibraryDashboardPanel({ onOpenAssets, onOpenProject }: LibraryDa
                     </span>
                   </span>
                 </button>
-                {confirmDeleteId === entry.projectId ? (
-                  <div className="flex shrink-0 items-center gap-1">
+
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => deleteProject(entry)}
-                      className="min-h-9 rounded-lg bg-rose-600 px-2.5 text-xs font-semibold text-white hover:bg-rose-500 cursor-pointer"
+                      disabled={exportingKey !== null}
+                      onClick={() => exportSavedProject(entry, 'json')}
+                      aria-label={'Export JSON archive for ' + entry.title}
+                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
                     >
-                      Delete
+                      <Download className="h-3.5 w-3.5" />
+                      <span>JSON</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="min-h-9 rounded-lg border border-slate-300 px-2 text-xs text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                      disabled={exportingKey !== null}
+                      onClick={() => exportSavedProject(entry, 'zip')}
+                      aria-label={'Export ZIP archive for ' + entry.title}
+                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
                     >
-                      Cancel
+                      <Archive className="h-3.5 w-3.5" />
+                      <span>ZIP</span>
                     </button>
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(entry.projectId)}
-                    aria-label={'Delete ' + entry.title}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
+
+                  {confirmDeleteId === entry.projectId ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => deleteProject(entry)}
+                        className="min-h-10 rounded-lg bg-rose-600 px-2.5 text-xs font-semibold text-white hover:bg-rose-500 whitespace-nowrap cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(entry.projectId)}
+                      aria-label={'Delete ' + entry.title}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      {exportToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="archive-export-toast"
+          className="fixed right-4 bottom-20 sm:bottom-5 z-40 flex w-[calc(100vw-2rem)] sm:w-96 items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-lg dark:border-slate-700 dark:bg-[#101725]"
+        >
+          <span
+            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+              exportToast.status === 'success'
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+            }`}
+          >
+            {exportToast.status === 'success' ? (
+              <CheckCircle2 className="h-4 w-4" />
+            ) : (
+              <AlertTriangle className="h-4 w-4" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-semibold text-slate-900 dark:text-white">
+              {exportToast.title}
+            </div>
+            {exportToast.filename && (
+              <div className="mt-0.5 truncate font-mono text-[11px] text-slate-700 dark:text-slate-200">
+                {exportToast.filename}
+              </div>
+            )}
+            <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              {exportToast.detail}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExportToast(null)}
+            aria-label="Dismiss export notification"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
     </section>
   );
 }

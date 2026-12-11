@@ -3999,22 +3999,30 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
     return true;
   };
 
+  const vConst = new Map<number, number>();
   for (const ins of loweredFlat) {
     switch (ins.op) {
       case 'label':
+        vConst.clear();
         asmLines.push(`${ins.id}:`);
         break;
       case 'const':
         if (!emitLoadImm32(phys(ins.dst), ins.value)) {
           return { ok: false, asmSource: '', assembly: null, diagnostics };
         }
+        vConst.set(ins.dst, ins.value | 0);
         break;
-      case 'copy':
+      case 'copy': {
+        const srcImm = vConst.get(ins.src);
+        vConst.delete(ins.dst);
+        if (srcImm !== undefined) vConst.set(ins.dst, srcImm);
         if (phys(ins.dst) !== phys(ins.src)) {
           asmLines.push(`MOV ${phys(ins.dst)}, ${phys(ins.src)}`);
         }
         break;
+      }
       case 'unary':
+        vConst.delete(ins.dst);
         if (ins.unaryOp === '-') {
           asmLines.push('LOADI R14, #0');
           asmLines.push(`SUB ${phys(ins.dst)}, R14, ${phys(ins.src)}`);
@@ -4037,12 +4045,90 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
         const d = phys(ins.dst);
         const l = phys(ins.left);
         const r = phys(ins.right);
+        const leftImm = vConst.get(ins.left);
+        const rightImm = vConst.get(ins.right);
+        vConst.delete(ins.dst);
         if (ins.binop === '+') {
           asmLines.push(`ADD ${d}, ${l}, ${r}`);
         } else if (ins.binop === '-') {
           asmLines.push(`SUB ${d}, ${l}, ${r}`);
         } else if (ins.binop === '*q') {
           asmLines.push(`MULQ ${d}, ${l}, ${r}`);
+        } else if (ins.binop === '<<' && rightImm !== undefined && rightImm >= 0 && rightImm <= 24) {
+          if (leftImm !== undefined) {
+            const shifted = (leftImm << rightImm) | 0;
+            if (!emitLoadImm32(d, shifted)) {
+              return { ok: false, asmSource: '', assembly: null, diagnostics };
+            }
+            vConst.set(ins.dst, shifted);
+          } else {
+            if (d !== l) asmLines.push(`MOV ${d}, ${l}`);
+            for (let sh = 0; sh < rightImm; sh += 1) {
+              asmLines.push(`ADD ${d}, ${d}, ${d}`);
+            }
+          }
+        } else if (ins.binop === '*' && (rightImm !== undefined || leftImm !== undefined)) {
+          if (leftImm !== undefined && rightImm !== undefined) {
+            const prod = Math.imul(leftImm, rightImm) | 0;
+            if (!emitLoadImm32(d, prod)) {
+              return { ok: false, asmSource: '', assembly: null, diagnostics };
+            }
+            vConst.set(ins.dst, prod);
+            break;
+          }
+          const k = (rightImm !== undefined ? rightImm : leftImm!) | 0;
+          const varReg = rightImm !== undefined ? l : r;
+          const absK = Math.abs(k);
+          const isPow2 = absK > 0 && absK <= (1 << 24) && (absK & (absK - 1)) === 0;
+          if (k === 0) {
+            asmLines.push(`LOADI ${d}, #0`);
+            vConst.set(ins.dst, 0);
+          } else if (k === 1) {
+            if (d !== varReg) asmLines.push(`MOV ${d}, ${varReg}`);
+          } else if (k === -1) {
+            asmLines.push('LOADI R14, #0');
+            asmLines.push(`SUB ${d}, R14, ${varReg}`);
+          } else if (isPow2) {
+            const shift = 31 - Math.clz32(absK);
+            if (d !== varReg) asmLines.push(`MOV ${d}, ${varReg}`);
+            for (let sh = 0; sh < shift; sh += 1) {
+              asmLines.push(`ADD ${d}, ${d}, ${d}`);
+            }
+            if (k < 0) {
+              asmLines.push('LOADI R14, #0');
+              asmLines.push(`SUB ${d}, R14, ${d}`);
+            }
+          } else if (absK <= 64) {
+            // Alias-safe binary double-and-add using scratch R14 (shifted operand) and R15 (accumulator)
+            asmLines.push('LOADI R15, #0');
+            asmLines.push(`MOV R14, ${varReg}`);
+            let rem = absK;
+            while (rem > 0) {
+              if ((rem & 1) !== 0) {
+                asmLines.push('ADD R15, R15, R14');
+              }
+              rem >>= 1;
+              if (rem > 0) {
+                asmLines.push('ADD R14, R14, R14');
+              }
+            }
+            if (k < 0) {
+              asmLines.push('LOADI R14, #0');
+              asmLines.push(`SUB ${d}, R14, R15`);
+            } else {
+              asmLines.push(`MOV ${d}, R15`);
+            }
+          } else {
+            diagnostics.push(
+              diag(
+                'MGL060',
+                'error',
+                `Runtime "*" by ${k} exceeds inline MBIN2 multiplier bounds (|k|<=64 or power of 2 <= 2^24).`,
+                ins.span
+              )
+            );
+            return { ok: false, asmSource: '', assembly: null, diagnostics };
+          }
         } else if (ins.binop === '==' || ins.binop === '!=') {
           const eqLbl = `cmp_true_${cmpSeq}`;
           const doneLbl = `cmp_done_${cmpSeq++}`;
@@ -4088,6 +4174,7 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
         break;
       }
       case 'intrinsic':
+        if (ins.dst !== null) vConst.delete(ins.dst);
         if (ins.name === 'sinq') {
           asmLines.push(`SINQ ${phys(ins.dst!)}, ${phys(ins.args[0]!)}`);
         } else if (ins.name === 'cosq') {
@@ -4168,12 +4255,15 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
         }
         break;
       case 'jmp':
+        vConst.clear();
         asmLines.push(`JMP ${ins.target}`);
         break;
       case 'jz':
+        vConst.clear();
         asmLines.push(`JZ ${phys(ins.cond)}, ${ins.target}`);
         break;
       case 'jnz':
+        vConst.clear();
         asmLines.push(`JNZ ${phys(ins.cond)}, ${ins.target}`);
         break;
       case 'call':
@@ -4184,25 +4274,101 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
 
   asmLines.push('HALT');
 
-  // Straight-line physical-register peephole compaction:
-  // 1) Prune fallthrough JMPs and unreferenced labels.
-  // 2) Track known immediate values across straight-line basic blocks to elide duplicate LOADI (e.g. R14 #0/#1/#16).
+  // Straight-line physical-register & control-flow peephole compaction:
+  // 1) Resolve jump trampolines (L1 -> JMP L2 or L1 -> HALT).
+  // 2) Prune fallthrough JMPs, unreachable tails after JMP/HALT, and unreferenced labels.
+  // 3) Track known immediate values across straight-line basic blocks to elide duplicate LOADI.
+  const labelFirstInst = new Map<string, string>();
+  const pendingLabels: string[] = [];
+  for (const line of asmLines) {
+    if (line.startsWith(';')) continue;
+    if (line.endsWith(':')) {
+      pendingLabels.push(line.slice(0, -1));
+      continue;
+    }
+    while (pendingLabels.length > 0) {
+      labelFirstInst.set(pendingLabels.pop()!, line);
+    }
+  }
+  const resolveLabelTarget = (label: string): string => {
+    let cur = label;
+    const seen = new Set<string>();
+    for (let hop = 0; hop < 16; hop += 1) {
+      if (seen.has(cur)) break;
+      seen.add(cur);
+      const first = labelFirstInst.get(cur);
+      const nextMatch = first?.match(/^JMP\s+([^\s]+)$/);
+      if (!nextMatch) break;
+      cur = nextMatch[1]!;
+    }
+    return cur;
+  };
+  const nextImmediatesContainLabel = (startIdx: number, targetLabel: string): boolean => {
+    for (let j = startIdx; j < asmLines.length; j += 1) {
+      const candidate = asmLines[j]!;
+      if (candidate.startsWith(';')) continue;
+      if (candidate.endsWith(':')) {
+        if (candidate.slice(0, -1) === targetLabel) return true;
+        continue;
+      }
+      return false;
+    }
+    return false;
+  };
+
   const peepholed: string[] = [];
   const knownImm = new Map<string, number>();
   const clearBlockFacts = () => knownImm.clear();
+  let unreachable = false;
   for (let i = 0; i < asmLines.length; i += 1) {
-    const line = asmLines[i]!;
-    if (line.startsWith(';')) {
-      peepholed.push(line);
+    const rawLine = asmLines[i]!;
+    if (rawLine.startsWith(';')) {
+      peepholed.push(rawLine);
       continue;
     }
-    if (line.endsWith(':')) {
+    if (rawLine.endsWith(':')) {
+      unreachable = false;
+      clearBlockFacts();
+      peepholed.push(rawLine);
+      continue;
+    }
+    if (unreachable) {
+      continue;
+    }
+    let line = rawLine;
+    const jmpMatch = line.match(/^JMP\s+([^\s]+)$/);
+    if (jmpMatch) {
+      const resolved = resolveLabelTarget(jmpMatch[1]!);
+      if (nextImmediatesContainLabel(i + 1, resolved)) {
+        continue;
+      }
+      if (labelFirstInst.get(resolved) === 'HALT') {
+        clearBlockFacts();
+        peepholed.push('HALT');
+        unreachable = true;
+        continue;
+      }
+      line = `JMP ${resolved}`;
+      clearBlockFacts();
+      peepholed.push(line);
+      unreachable = true;
+      continue;
+    }
+    const branchMatch = line.match(/^(JZ|JNZ)\s+(R\d+),\s+([^\s]+)$/);
+    if (branchMatch) {
+      const resolved = resolveLabelTarget(branchMatch[3]!);
+      if (nextImmediatesContainLabel(i + 1, resolved)) {
+        continue;
+      }
+      line = `${branchMatch[1]} ${branchMatch[2]}, ${resolved}`;
       clearBlockFacts();
       peepholed.push(line);
       continue;
     }
-    const jmpMatch = line.match(/^JMP\s+([^\s]+)$/);
-    if (jmpMatch && asmLines[i + 1] === `${jmpMatch[1]}:`) {
+    if (line === 'HALT') {
+      clearBlockFacts();
+      peepholed.push(line);
+      unreachable = true;
       continue;
     }
     const loadiMatch = line.match(/^LOADI\s+(R\d+),\s+#(-?\d+)$/);
@@ -4231,11 +4397,6 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
       peepholed.push(line);
       continue;
     }
-    if (/^(?:JMP|JZ|JNZ)\b/.test(line)) {
-      clearBlockFacts();
-      peepholed.push(line);
-      continue;
-    }
     const writeMatch = line.match(/^(?:ADD|SUB|MULQ|SINQ|ROTY|LOADM)\s+(R\d+),/);
     if (writeMatch) {
       knownImm.delete(writeMatch[1]!);
@@ -4243,13 +4404,20 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
     peepholed.push(line);
   }
 
-  // Drop labels not targeted by any surviving jump/branch
+  // Drop labels not targeted by any surviving jump/branch, and ensure no duplicate trailing HALT
   const usedAsmLabels = new Set<string>();
   for (const line of peepholed) {
     const m = line.match(/^(?:JMP|JZ\s+R\d+,|JNZ\s+R\d+,)\s+([^\s]+)$/);
     if (m) usedAsmLabels.add(m[1]!);
   }
   const finalAsmLines = peepholed.filter((line) => !line.endsWith(':') || usedAsmLabels.has(line.slice(0, -1)));
+  while (
+    finalAsmLines.length >= 2 &&
+    finalAsmLines[finalAsmLines.length - 1] === 'HALT' &&
+    finalAsmLines[finalAsmLines.length - 2] === 'HALT'
+  ) {
+    finalAsmLines.pop();
+  }
 
   const asmSource = finalAsmLines.join('\n');
   const compiled = compileAssembly(asmSource);

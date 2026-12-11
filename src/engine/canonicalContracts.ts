@@ -36,7 +36,7 @@ export const CANONICAL_MOBILE_BUDGETS = Object.freeze({
   maxPortableEntities: MNG1_MAX_ENTITIES,
   maxImportEntities: 128,
   maxSaveSlotBytes: 1024 * 1024,
-  mcpToolCount: 10,
+  mcpToolCount: 11,
 });
 
 // C99 `portable-core/include/mungil/mungil.h` MNG1 v2 constants:

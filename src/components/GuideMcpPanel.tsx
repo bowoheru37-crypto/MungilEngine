@@ -35,7 +35,13 @@ import {
   probeLmStudioClient,
   type LmStudioSdkClient,
 } from '../engine/lmStudioSdk';
-import { dispatchMcpToolCall, MCP_TOOL_CATALOG } from '../engine/mcpRouter';
+import {
+  dispatchMcpToolCall,
+  handleMcpJsonRpc,
+  MCP_ENGINE_PROMPTS,
+  MCP_ENGINE_RESOURCES,
+  MCP_TOOL_CATALOG,
+} from '../engine/mcpRouter';
 import { routeWithLocalKnowledgeAi } from '../engine/mungilPluginBridge';
 import { LAYER_ARCHITECTURE_12, QOLBU_LEARNING_LEVELS } from '../engine/qolbuCore';
 
@@ -92,8 +98,79 @@ interface HealthReadyPayload {
   };
 }
 
+const SAMPLE_PHYSICS = {
+  preset: 'Default',
+  shape: 'aabb',
+  width: 32,
+  height: 32,
+  radius: 16,
+  mass: 1,
+  restitution: 0.1,
+  friction: 0.55,
+  gravityScale: 1,
+  isTrigger: false,
+  linearDamping: 0.12,
+};
+
 const SAMPLE_MCP_ARGS: Record<string, string> = {
   'mungil.explain_engine': JSON.stringify({ topic: 'physics' }, null, 2),
+  'mungil.physics_preset': JSON.stringify(
+    {
+      entity: {
+        id: 'hero_1',
+        name: 'Hero',
+        kind: 'player',
+        x: 0,
+        y: 0,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: SAMPLE_PHYSICS,
+      },
+      preset: 'Bouncy',
+    },
+    null,
+    2
+  ),
+  'mungil.group_entities': JSON.stringify(
+    {
+      entities: [
+        { id: 'crate_a', name: 'Crate A', kind: 'prop', x: 0, y: 0, scale: 1, rotationDeg: 0, visible: true, physics: SAMPLE_PHYSICS },
+        { id: 'crate_b', name: 'Crate B', kind: 'prop', x: 40, y: 0, scale: 1, rotationDeg: 0, visible: true, physics: SAMPLE_PHYSICS },
+      ],
+      selectedIds: ['crate_a', 'crate_b'],
+      containerName: 'Ruins Props',
+    },
+    null,
+    2
+  ),
+  'mungil.check_collision_overlap': JSON.stringify(
+    {
+      a: { id: 'player_a', name: 'Player', kind: 'player', x: 0, y: 0, scale: 1, rotationDeg: 0, visible: true, physics: SAMPLE_PHYSICS },
+      b: { id: 'trigger_b', name: 'Lantern', kind: 'trigger', x: 12, y: 8, scale: 1, rotationDeg: 0, visible: true, physics: SAMPLE_PHYSICS },
+    },
+    null,
+    2
+  ),
+  'mungil.optimize_asset': JSON.stringify({ sourceClass: 'pixel_sprite', width: 64, height: 64 }, null, 2),
+  'mungil.forge_game_blueprint': JSON.stringify({ prompt: 'Compact lantern platformer in bamboo ruins', seed: 7 }, null, 2),
+  'mungil.world_rebase': JSON.stringify({ x: 12, y: 0, z: -8 }, null, 2),
+  'mungil.gameplay_ai_action': JSON.stringify(
+    {
+      board: [
+        ['P', null, null, null, null, null, null],
+        [null, null, null, null, null, null, null],
+        [null, null, null, 'E', null, null, null],
+        [null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, null],
+        [null, null, null, null, null, null, 'G'],
+      ],
+      player: 'P',
+    },
+    null,
+    2
+  ),
   'mungil.verify_canonical_contract': JSON.stringify(
     {
       fixedStepHz: 30,
@@ -118,9 +195,35 @@ const SAMPLE_MCP_ARGS: Record<string, string> = {
     null,
     2
   ),
-  'mungil.optimize_asset': JSON.stringify({ sourceClass: 'pixel_sprite', width: 64, height: 64 }, null, 2),
-  'mungil.world_rebase': JSON.stringify({ x: 12, y: 0, z: -8 }, null, 2),
-  'mungil.forge_game_blueprint': JSON.stringify({ prompt: 'Compact lantern platformer in bamboo ruins', seed: 7 }, null, 2),
+  'mungil.profile_mungil_targets': JSON.stringify(
+    {
+      source: 'module demo.profile\ncapability emit\nfn main() -> void {\n  let x: i32 = 9\n  emit(x << 2)\n}',
+      optimize: true,
+      maxSteps: 128,
+      allowedCapabilities: ['emit'],
+    },
+    null,
+    2
+  ),
+};
+
+const SAMPLE_PROMPT_ARGS: Record<string, string> = {
+  game_production_brief: JSON.stringify(
+    {
+      brief: 'Low-poly dawn island survival platformer optimized for 30 FPS on Itel A70.',
+      targetPlatform: 'android',
+    },
+    null,
+    2
+  ),
+  mungil_script_authoring: JSON.stringify(
+    {
+      goal: 'Emit stepped patrol waypoints 1..4 using Q8.8 fixed point arithmetic.',
+      profile: 'pure',
+    },
+    null,
+    2
+  ),
 };
 
 export const GuideMcpPanel: React.FC = () => {
@@ -148,8 +251,12 @@ export const GuideMcpPanel: React.FC = () => {
   const lmClientRef = useRef<LmStudioSdkClient | null>(null);
 
   // Interactive MCP Runner
+  const [mcpRunnerTab, setMcpRunnerTab] = useState<'tools' | 'resources' | 'prompts'>('tools');
   const [selectedMcpTool, setSelectedMcpTool] = useState<string>(MCP_TOOL_CATALOG[0]?.name ?? 'mungil.explain_engine');
   const [mcpArgsText, setMcpArgsText] = useState<string>(SAMPLE_MCP_ARGS['mungil.explain_engine']!);
+  const [selectedMcpResource, setSelectedMcpResource] = useState<string>(MCP_ENGINE_RESOURCES[0].uri);
+  const [selectedMcpPrompt, setSelectedMcpPrompt] = useState<string>(MCP_ENGINE_PROMPTS[0].name);
+  const [mcpPromptArgsText, setMcpPromptArgsText] = useState<string>(SAMPLE_PROMPT_ARGS[MCP_ENGINE_PROMPTS[0].name]!);
   const [mcpOutput, setMcpOutput] = useState<string>('');
   const [mcpError, setMcpError] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string>('');
@@ -432,12 +539,20 @@ export const GuideMcpPanel: React.FC = () => {
     setSelectedMcpTool(toolName);
     setMcpError('');
     setMcpOutput('');
-    if (SAMPLE_MCP_ARGS[toolName]) {
-      setMcpArgsText(SAMPLE_MCP_ARGS[toolName]!);
-    } else {
-      const def = MCP_TOOL_CATALOG.find((t) => t.name === toolName);
-      setMcpArgsText(JSON.stringify(def?.inputSchema.required ? {} : {}, null, 2));
-    }
+    setMcpArgsText(SAMPLE_MCP_ARGS[toolName] ?? '{}');
+  };
+
+  const handleSelectMcpPrompt = (promptName: string) => {
+    setSelectedMcpPrompt(promptName);
+    setMcpError('');
+    setMcpOutput('');
+    setMcpPromptArgsText(SAMPLE_PROMPT_ARGS[promptName] ?? '{}');
+  };
+
+  const handleSwitchMcpTab = (tab: 'tools' | 'resources' | 'prompts') => {
+    setMcpRunnerTab(tab);
+    setMcpError('');
+    setMcpOutput('');
   };
 
   const handleRunMcpTool = () => {
@@ -451,6 +566,48 @@ export const GuideMcpPanel: React.FC = () => {
       setMcpError(err instanceof Error ? err.message : 'MCP execution failed.');
     }
   };
+
+  const handleReadMcpResource = () => {
+    setMcpError('');
+    setMcpOutput('');
+    const response = handleMcpJsonRpc({
+      jsonrpc: '2.0',
+      id: 'ui_resource',
+      method: 'resources/read',
+      params: { uri: selectedMcpResource },
+    }) as { result?: { contents?: Array<{ text?: string }> }; error?: { message?: string } } | null;
+    if (response?.error) {
+      setMcpError(response.error.message || 'Resource read failed.');
+      return;
+    }
+    const text = response?.result?.contents?.[0]?.text ?? JSON.stringify(response?.result ?? {}, null, 2);
+    setMcpOutput(text);
+  };
+
+  const handleGetMcpPrompt = () => {
+    setMcpError('');
+    setMcpOutput('');
+    try {
+      const parsed = JSON.parse(mcpPromptArgsText || '{}') as Record<string, unknown>;
+      const response = handleMcpJsonRpc({
+        jsonrpc: '2.0',
+        id: 'ui_prompt',
+        method: 'prompts/get',
+        params: { name: selectedMcpPrompt, arguments: parsed },
+      }) as { result?: unknown; error?: { message?: string } } | null;
+      if (response?.error) {
+        setMcpError(response.error.message || 'Prompt lookup failed.');
+        return;
+      }
+      setMcpOutput(JSON.stringify(response?.result ?? {}, null, 2));
+    } catch (err) {
+      setMcpError(err instanceof Error ? err.message : 'Invalid prompt JSON arguments.');
+    }
+  };
+
+  const activeMcpToolSpec = MCP_TOOL_CATALOG.find((t) => t.name === selectedMcpTool);
+  const activeMcpResourceSpec = MCP_ENGINE_RESOURCES.find((r) => r.uri === selectedMcpResource);
+  const activeMcpPromptSpec = MCP_ENGINE_PROMPTS.find((p) => p.name === selectedMcpPrompt);
 
   const copyConfigText = (id: string, text: string) => {
     void navigator.clipboard?.writeText(text).then(() => {
@@ -1197,36 +1354,168 @@ export const GuideMcpPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2">
-            <select
-              aria-label="Select MCP tool"
-              value={selectedMcpTool}
-              onChange={(e) => handleSelectMcpTool(e.target.value)}
-              className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-mono text-slate-900 dark:text-white"
-            >
-              {MCP_TOOL_CATALOG.map((tool) => (
-                <option key={tool.name} value={tool.name}>
-                  {tool.name}
-                </option>
-              ))}
-            </select>
+          <div
+            role="tablist"
+            aria-label="MCP Runner Mode"
+            className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 dark:bg-[#090d16] p-1 border border-slate-200 dark:border-slate-800"
+          >
             <button
               type="button"
-              onClick={handleRunMcpTool}
-              className="min-h-[44px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              role="tab"
+              aria-selected={mcpRunnerTab === 'tools'}
+              onClick={() => handleSwitchMcpTab('tools')}
+              className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                mcpRunnerTab === 'tools'
+                  ? 'bg-cyan-500 text-slate-950 font-bold'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/70'
+              }`}
             >
-              <Play className="w-3.5 h-3.5" />
-              <span>Run Tool</span>
+              Tools ({MCP_TOOL_CATALOG.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mcpRunnerTab === 'resources'}
+              onClick={() => handleSwitchMcpTab('resources')}
+              className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                mcpRunnerTab === 'resources'
+                  ? 'bg-cyan-500 text-slate-950 font-bold'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/70'
+              }`}
+            >
+              Resources ({MCP_ENGINE_RESOURCES.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mcpRunnerTab === 'prompts'}
+              onClick={() => handleSwitchMcpTab('prompts')}
+              className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                mcpRunnerTab === 'prompts'
+                  ? 'bg-cyan-500 text-slate-950 font-bold'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/70'
+              }`}
+            >
+              Prompts ({MCP_ENGINE_PROMPTS.length})
             </button>
           </div>
 
-          <textarea
-            aria-label="MCP tool JSON arguments"
-            rows={4}
-            value={mcpArgsText}
-            onChange={(e) => setMcpArgsText(e.target.value)}
-            className="w-full rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 p-2.5 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-400"
-          />
+          {mcpRunnerTab === 'tools' && (
+            <>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  aria-label="Select MCP tool"
+                  value={selectedMcpTool}
+                  onChange={(e) => handleSelectMcpTool(e.target.value)}
+                  className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-mono text-slate-900 dark:text-white"
+                >
+                  {MCP_TOOL_CATALOG.map((tool) => (
+                    <option key={tool.name} value={tool.name}>
+                      {tool.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleRunMcpTool}
+                  className="min-h-[44px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Run Tool</span>
+                </button>
+              </div>
+
+              {activeMcpToolSpec && (
+                <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                  {activeMcpToolSpec.description}
+                  {activeMcpToolSpec.annotations?.readOnlyHint ? ' · Read-only & deterministic' : ''}
+                </p>
+              )}
+
+              <textarea
+                aria-label="MCP tool JSON arguments"
+                rows={4}
+                value={mcpArgsText}
+                onChange={(e) => setMcpArgsText(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 p-2.5 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-400"
+              />
+            </>
+          )}
+
+          {mcpRunnerTab === 'resources' && (
+            <>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  aria-label="Select MCP resource"
+                  value={selectedMcpResource}
+                  onChange={(e) => {
+                    setSelectedMcpResource(e.target.value);
+                    setMcpError('');
+                    setMcpOutput('');
+                  }}
+                  className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-mono text-slate-900 dark:text-white"
+                >
+                  {MCP_ENGINE_RESOURCES.map((res) => (
+                    <option key={res.uri} value={res.uri}>
+                      {res.uri}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleReadMcpResource}
+                  className="min-h-[44px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Read Resource</span>
+                </button>
+              </div>
+              {activeMcpResourceSpec && (
+                <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                  {activeMcpResourceSpec.description}
+                </p>
+              )}
+            </>
+          )}
+
+          {mcpRunnerTab === 'prompts' && (
+            <>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  aria-label="Select MCP prompt"
+                  value={selectedMcpPrompt}
+                  onChange={(e) => handleSelectMcpPrompt(e.target.value)}
+                  className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-mono text-slate-900 dark:text-white"
+                >
+                  {MCP_ENGINE_PROMPTS.map((prompt) => (
+                    <option key={prompt.name} value={prompt.name}>
+                      {prompt.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleGetMcpPrompt}
+                  className="min-h-[44px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Build Prompt</span>
+                </button>
+              </div>
+              {activeMcpPromptSpec && (
+                <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                  {activeMcpPromptSpec.description}
+                </p>
+              )}
+              <textarea
+                aria-label="MCP prompt JSON arguments"
+                rows={4}
+                value={mcpPromptArgsText}
+                onChange={(e) => setMcpPromptArgsText(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 p-2.5 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-400"
+              />
+            </>
+          )}
 
           {mcpError && (
             <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">

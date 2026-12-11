@@ -87,7 +87,7 @@ export function App() {
 
   const [entities, setEntities] = useState<SceneEntityNode[]>(() => buildSceneNodesFromWorld(worldRef.current));
   const [selectedEntityId, setSelectedEntityId] = useState<string>('player_bowo');
-  const [, setActiveProjectDoc] = useState<MungilProjectDocument | null>(null);
+  const [activeProjectDoc, setActiveProjectDoc] = useState<MungilProjectDocument | null>(null);
   const [, setHudVersion] = useState(0);
 
   const assetsActive = workspaceMode === 'vault' && vaultSection === 'assets';
@@ -571,6 +571,17 @@ export function App() {
             {workspaceMode === 'vault' && vaultSection === 'projects' && (
               <LibraryDashboardPanel
                 view="home"
+                currentProject={
+                  activeProjectDoc ??
+                  createProjectDocument({
+                    projectId: 'proj_active_workspace',
+                    title: gameTitle,
+                    styleId,
+                    renderMode: preferredDimension,
+                    targetTier: qualityTier,
+                    entities,
+                  })
+                }
                 onOpenAssets={() => setVaultSection('assets')}
                 onOpenProject={handleOpenLibraryProject}
               />

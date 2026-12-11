@@ -2,7 +2,7 @@
 /**
  * Mungil Engine V7 — Unified MCP Stdio Server.
  * Delegates strictly to `src/engine/mcpRouter.ts` so stdio and HTTP share one
- * canonical 10-tool catalog, JSON-Schema runtime validator, and execution engine.
+ * canonical 11-tool catalog, JSON-Schema runtime validator, and execution engine.
  */
 import readline from 'node:readline';
 

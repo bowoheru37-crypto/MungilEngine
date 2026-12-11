@@ -51,7 +51,7 @@ import { handleMetaMcpMessage } from './src/engine/metaMcp.ts';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.ts';
 import { allocateVariationSalt } from './src/engine/generators.ts';
 import { generateImageWithProvider, type ImageProviderId } from './src/engine/imageGenerationProviders.ts';
-import { dispatchMcpToolCall } from './src/engine/mcpRouter.ts';
+import { dispatchMcpToolCall, MCP_TOOL_CATALOG } from './src/engine/mcpRouter.ts';
 import { handleModernMcpHttpRequest, isModernMcpCandidate } from './src/engine/mcpModernProtocol.ts';
 import type { ForgedImageAsset } from './src/engine/imageForge.ts';
 import { sanitizeGenerationContext } from './src/engine/generationContext.ts';
@@ -848,7 +848,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
           stdioCommand: 'node tools/mcp-server.mjs',
           latestProtocol: '2026-07-28',
           legacyProtocols: ['2024-11-05', '2025-03-26', '2025-11-25'],
-          toolCount: 10,
+          toolCount: MCP_TOOL_CATALOG.length,
           tokenProtected: true,
           oauth21Protected: true,
           protectedResourceMetadata: '/.well-known/oauth-protected-resource',

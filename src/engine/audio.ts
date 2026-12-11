@@ -8,6 +8,12 @@
 
 import type { ArtStyleId } from './types.ts';
 import {
+  createAudioFxPresetConfig,
+  normalizeAudioFxConfig,
+  synthesizeReverbImpulseSamples,
+  type AudioFxConfig,
+} from './audioEqualizer.ts';
+import {
   computeShardStreakMultiplier,
   SHARD_COMBO_WINDOW_MS,
   SHARD_MAX_COMBO_STEP,
@@ -45,6 +51,8 @@ export interface AudioPoolStats {
   sampleRate: number;
   state: AudioContextState | 'uninitialized';
   compressorActive: boolean;
+  audioFxActive?: boolean;
+  reverbActive?: boolean;
   activeStyleId?: ArtStyleId;
   chapter?: number;
   sequencerRunning?: boolean;
@@ -429,6 +437,8 @@ export interface MungilAudioBus {
   playCustomSfx: () => boolean;
   hasCustomBgm: () => boolean;
   hasCustomSfx: () => boolean;
+  getAudioFxConfig: () => AudioFxConfig;
+  setAudioFxConfig: (next: Partial<AudioFxConfig>) => AudioFxConfig;
   dispose: () => void;
 }
 
@@ -453,6 +463,15 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
   let compressor: DynamicsCompressorNode | null = null;
   let musicGain: GainNode | null = null;
   let sfxGain: GainNode | null = null;
+  let sfxEqLow: BiquadFilterNode | null = null;
+  let sfxEqMid: BiquadFilterNode | null = null;
+  let sfxEqHigh: BiquadFilterNode | null = null;
+  let sfxLowpass: BiquadFilterNode | null = null;
+  let sfxDryGain: GainNode | null = null;
+  let sfxWetGain: GainNode | null = null;
+  let sfxConvolver: ConvolverNode | null = null;
+  let lastImpulseDecaySec = -1;
+  let audioFxConfig: AudioFxConfig = createAudioFxPresetConfig('balanced');
   const voicePool = new BoundedAudioVoicePool(MAX_AUDIO_VOICES);
   let disposed = false;
   let bgmLoadSeq = 0;
@@ -474,6 +493,71 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
   let customSfxBuffer: AudioBuffer | null = null;
   let customSfxElement: HTMLAudioElement | null = null;
   let customSfxBlobUrl: string | null = null;
+
+  function setAudioParamSmooth(param: AudioParam | undefined, targetValue: number): void {
+    if (!param || !ctx || !Number.isFinite(targetValue)) return;
+    try {
+      if (typeof param.setTargetAtTime === 'function') {
+        param.setTargetAtTime(targetValue, ctx.currentTime, 0.015);
+      } else {
+        param.value = targetValue;
+      }
+    } catch {
+      try {
+        param.value = targetValue;
+      } catch {
+        // ignore mock read-only errors
+      }
+    }
+  }
+
+  function refreshReverbImpulse(force = false): void {
+    if (!ctx || !sfxConvolver || typeof ctx.createBuffer !== 'function') return;
+    if (!force && Math.abs(audioFxConfig.reverbDecaySec - lastImpulseDecaySec) < 0.02) return;
+    try {
+      const rate = Math.max(8000, Math.min(48000, Math.floor(ctx.sampleRate || 44100)));
+      const ir = synthesizeReverbImpulseSamples(rate, audioFxConfig.reverbDecaySec);
+      const buf = ctx.createBuffer(2, ir.frameCount, ir.sampleRate);
+      if (typeof buf.copyToChannel === 'function') {
+        buf.copyToChannel(ir.left, 0);
+        buf.copyToChannel(ir.right, 1);
+      } else {
+        buf.getChannelData(0).set(ir.left);
+        if (buf.numberOfChannels > 1) buf.getChannelData(1).set(ir.right);
+      }
+      sfxConvolver.buffer = buf;
+      lastImpulseDecaySec = audioFxConfig.reverbDecaySec;
+    } catch {
+      // keep existing buffer if context restricts buffer allocation
+    }
+  }
+
+  function applyAudioFxToGraph(): void {
+    if (!ctx) return;
+    const active = audioFxConfig.enabled;
+    if (sfxEqLow && sfxEqMid && sfxEqHigh && sfxLowpass) {
+      setAudioParamSmooth(sfxEqLow.frequency, audioFxConfig.lowFreqHz);
+      setAudioParamSmooth(sfxEqLow.gain, active ? audioFxConfig.lowGainDb : 0);
+
+      setAudioParamSmooth(sfxEqMid.frequency, audioFxConfig.midFreqHz);
+      setAudioParamSmooth(sfxEqMid.gain, active ? audioFxConfig.midGainDb : 0);
+      setAudioParamSmooth(sfxEqMid.Q, audioFxConfig.midQ);
+
+      setAudioParamSmooth(sfxEqHigh.frequency, audioFxConfig.highFreqHz);
+      setAudioParamSmooth(sfxEqHigh.gain, active ? audioFxConfig.highGainDb : 0);
+
+      setAudioParamSmooth(sfxLowpass.frequency, active ? audioFxConfig.lowpassHz : 16000);
+    }
+    if (sfxDryGain && sfxWetGain) {
+      const wet = active ? audioFxConfig.reverbWetMix : 0;
+      const dry = active ? Math.max(0.45, 1 - wet * 0.35) : 1;
+      setAudioParamSmooth(sfxDryGain.gain, dry);
+      setAudioParamSmooth(sfxWetGain.gain, wet);
+    }
+    if (sfxConvolver && (active || lastImpulseDecaySec < 0)) {
+      refreshReverbImpulse();
+    }
+  }
 
   function ensureContext(): AudioContext | null {
     if (disposed) return null;
@@ -499,7 +583,40 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       sfxGain.gain.value = 0.42;
       master.gain.value = muted ? 0 : 0.85;
       musicGain.connect(master);
-      sfxGain.connect(master);
+
+      if (typeof ctx.createBiquadFilter === 'function') {
+        sfxEqLow = ctx.createBiquadFilter();
+        sfxEqLow.type = 'lowshelf';
+        sfxEqMid = ctx.createBiquadFilter();
+        sfxEqMid.type = 'peaking';
+        sfxEqHigh = ctx.createBiquadFilter();
+        sfxEqHigh.type = 'highshelf';
+        sfxLowpass = ctx.createBiquadFilter();
+        sfxLowpass.type = 'lowpass';
+        sfxLowpass.Q.value = 0.707;
+
+        sfxGain.connect(sfxEqLow);
+        sfxEqLow.connect(sfxEqMid);
+        sfxEqMid.connect(sfxEqHigh);
+        sfxEqHigh.connect(sfxLowpass);
+
+        if (typeof ctx.createConvolver === 'function' && typeof ctx.createBuffer === 'function') {
+          sfxDryGain = ctx.createGain();
+          sfxWetGain = ctx.createGain();
+          sfxConvolver = ctx.createConvolver();
+          sfxLowpass.connect(sfxDryGain);
+          sfxDryGain.connect(master);
+          sfxLowpass.connect(sfxWetGain);
+          sfxWetGain.connect(sfxConvolver);
+          sfxConvolver.connect(master);
+        } else {
+          sfxLowpass.connect(master);
+        }
+        applyAudioFxToGraph();
+      } else {
+        sfxGain.connect(master);
+      }
+
       if (typeof ctx.createDynamicsCompressor === 'function') {
         const comp = ctx.createDynamicsCompressor();
         comp.threshold.setValueAtTime(-16, ctx.currentTime);
@@ -959,6 +1076,8 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
         sampleRate: ctx?.sampleRate ?? 48000,
         state: ctx?.state ?? 'uninitialized',
         compressorActive: Boolean(compressor),
+        audioFxActive: Boolean(sfxEqLow && audioFxConfig.enabled),
+        reverbActive: Boolean(sfxConvolver && audioFxConfig.enabled && audioFxConfig.reverbWetMix > 0),
         activeStyleId: currentStyleId,
         chapter,
         sequencerRunning: seqTimer !== 0 || Boolean(customBgmSource),
@@ -1150,6 +1269,12 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
     },
     hasCustomBgm: () => Boolean(customBgmBuffer || customBgmElement),
     hasCustomSfx: () => Boolean(customSfxBuffer || customSfxElement),
+    getAudioFxConfig: () => ({ ...audioFxConfig }),
+    setAudioFxConfig(next: Partial<AudioFxConfig>) {
+      audioFxConfig = normalizeAudioFxConfig({ ...audioFxConfig, ...next });
+      applyAudioFxToGraph();
+      return { ...audioFxConfig };
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -1184,6 +1309,13 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       try {
         musicGain?.disconnect();
         sfxGain?.disconnect();
+        sfxEqLow?.disconnect();
+        sfxEqMid?.disconnect();
+        sfxEqHigh?.disconnect();
+        sfxLowpass?.disconnect();
+        sfxDryGain?.disconnect();
+        sfxWetGain?.disconnect();
+        sfxConvolver?.disconnect();
         master?.disconnect();
         compressor?.disconnect();
       } catch {
@@ -1197,6 +1329,14 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       compressor = null;
       musicGain = null;
       sfxGain = null;
+      sfxEqLow = null;
+      sfxEqMid = null;
+      sfxEqHigh = null;
+      sfxLowpass = null;
+      sfxDryGain = null;
+      sfxWetGain = null;
+      sfxConvolver = null;
+      lastImpulseDecaySec = -1;
     },
   };
 }

@@ -177,6 +177,12 @@ function validToolFixtures(): Record<string, () => Record<string, unknown>> {
       maxSteps: 128,
       allowedCapabilities: ['emit'],
     }),
+    'mungil.profile_mungil_targets': () => ({
+      source: 'module test.profile\ncapability emit\nfn main() -> void {\n  let x: i32 = 9\n  emit(x << 2)\n}',
+      optimize: true,
+      maxSteps: 128,
+      allowedCapabilities: ['emit'],
+    }),
   };
 }
 
@@ -468,5 +474,93 @@ test('mungil.verify_canonical_contract and mungil.compile_and_run_mungil enforce
   }) as { ok: boolean; vm: { trap: string } };
   assert.equal(gasTrap.ok, true);
   assert.equal(gasTrap.vm.trap, 'GAS_LIMIT');
+});
+
+test('MCP exposes 11 annotated tools, canonical resources (512 MBIN2 limit), prompts, completions, and multi-target profiling', () => {
+  assert.equal(MCP_TOOL_CATALOG.length, 11);
+  for (const tool of MCP_TOOL_CATALOG) {
+    assert.equal(tool.annotations?.readOnlyHint, true);
+    assert.equal(tool.annotations?.destructiveHint, false);
+  }
+
+  const init = handleMcpJsonRpc({ jsonrpc: '2.0', id: 100, method: 'initialize' }) as {
+    result: { capabilities: Record<string, unknown> };
+  };
+  assert.ok(init.result.capabilities.resources);
+  assert.ok(init.result.capabilities.prompts);
+  assert.ok(init.result.capabilities.completions);
+
+  const specRes = handleMcpJsonRpc({
+    jsonrpc: '2.0',
+    id: 101,
+    method: 'resources/read',
+    params: { uri: 'mungil://engine/mungil-lang-spec' },
+  }) as { result: { contents: Array<{ text: string }> } };
+  const spec = JSON.parse(specRes.result.contents[0]!.text) as { sandboxLimits: { mbin2ProgramMaxWords: number } };
+  assert.equal(spec.sandboxLimits.mbin2ProgramMaxWords, 512);
+
+  const compRes = handleMcpJsonRpc({
+    jsonrpc: '2.0',
+    id: 102,
+    method: 'completion/complete',
+    params: { ref: { type: 'ref/prompt', name: 'game_production_brief' }, argument: { name: 'targetPlatform', value: 'and' } },
+  }) as { result: { completion: { values: string[] } } };
+  assert.deepEqual(compRes.result.completion.values, ['android']);
+
+  const singleProfile = dispatchMcpToolCall('mungil.profile_mungil_targets', {
+    source: 'module prof.single\ncapability emit\nfn main() -> void {\n  let x: i32 = 9\n  emit(x << 2)\n}',
+    optimize: true,
+    maxSteps: 128,
+    allowedCapabilities: ['emit'],
+  }) as {
+    ok: boolean;
+    mode: string;
+    irVmParity: boolean;
+    sizes: { mbin2Words: number; mgc1Bytes: number; watBytes: number; c99Bytes: number };
+    vm: { log: string[]; trap: string };
+  };
+  assert.equal(singleProfile.ok, true);
+  assert.equal(singleProfile.mode, 'single-module');
+  assert.equal(singleProfile.irVmParity, true);
+  assert.equal(singleProfile.vm.trap, 'OK');
+  assert.ok(singleProfile.vm.log.some((entry) => entry.includes('=36')));
+  assert.ok(singleProfile.sizes.mbin2Words > 0);
+  assert.ok(singleProfile.sizes.mgc1Bytes > 0);
+  assert.ok(singleProfile.sizes.watBytes > 0);
+  assert.ok(singleProfile.sizes.c99Bytes > 0);
+
+  const multiProfile = dispatchMcpToolCall('mungil.profile_mungil_targets', {
+    entryModule: 'game.main',
+    modules: [
+      { moduleName: 'game.math', source: 'module game.math\nconst SCALE: i32 = 4' },
+      { moduleName: 'game.main', source: 'module game.main\ncapability emit\nimport game.math\nfn main() -> void { emit(7 * SCALE) }' },
+    ],
+    optimize: true,
+    maxSteps: 128,
+  }) as { ok: boolean; mode: string; irVmParity: boolean; vm: { log: string[] }; moduleCount: number; wasmCompatible: boolean; c99Compatible: boolean };
+  assert.equal(multiProfile.ok, true);
+  assert.equal(multiProfile.mode, 'multi-module');
+  assert.equal(multiProfile.moduleCount, 2);
+  assert.equal(multiProfile.irVmParity, true);
+  assert.equal(multiProfile.wasmCompatible, true);
+  assert.equal(multiProfile.c99Compatible, true);
+  assert.ok(multiProfile.vm.log.some((entry) => entry.includes('=28')));
+
+  const multiFnProfile = dispatchMcpToolCall('mungil.profile_mungil_targets', {
+    entryModule: 'game.main',
+    modules: [
+      { moduleName: 'game.math', source: 'module game.math\nfn step(x: i32) -> i32 { return x + x }' },
+      { moduleName: 'game.main', source: 'module game.main\ncapability emit\nimport game.math\nfn main() -> void { emit(step(14)) }' },
+    ],
+    optimize: true,
+    maxSteps: 128,
+  }) as { ok: boolean; mbin2Compatible: boolean; wasmCompatible: boolean; c99Compatible: boolean; irOracleLog: string[] };
+  assert.equal(multiFnProfile.ok, true);
+  assert.equal(multiFnProfile.mbin2Compatible, false);
+  assert.equal(multiFnProfile.wasmCompatible, true);
+  assert.equal(multiFnProfile.c99Compatible, true);
+  assert.ok(multiFnProfile.irOracleLog.some((entry) => entry.includes('=28')));
+
+  assert.throws(() => dispatchMcpToolCall('mungil.profile_mungil_targets', {}), TypeError);
 });
 

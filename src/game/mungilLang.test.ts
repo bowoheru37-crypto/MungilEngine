@@ -1550,3 +1550,107 @@ test('dot2q and dist2sq_q Q8 geometry intrinsics maintain bit-for-bit parity acr
   }
 });
 
+test('runtime constant shift (<<) and multiply (*) lowering + asm peephole maintain 4-way IR/MBIN2/WASM/C99 parity', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { default: wabtFactory } = await import('wabt');
+  const { compileMungilToWat, executeMungilWasmBytes } = await import('../engine/mungilLang');
+  const { compileMungilToC99 } = await import('../engine/mungilC99Backend');
+  const wabt = await wabtFactory();
+
+  const src = `
+    module mungil.opt_shift_mul_peephole
+    capability emit, mem
+
+    fn main() -> void {
+      let acc: i32 = 0
+      for i in 1..=5 {
+        let base: i32 = i + 2
+        let selfAlias: i32 = base
+        selfAlias = selfAlias * 5
+        acc = acc + (base << 3) + (base << 0)
+        acc = acc + (base * -3) + (7 * base)
+        acc = acc + (base * 4) + (base * -8)
+        acc = acc + (base * 0) + (base * 1) + (base * -1) + selfAlias
+        if i == 4 {
+          mem_store(1, acc)
+          break
+          acc = acc + 99999
+        }
+      }
+      mem_store(0, acc)
+      emit(acc)
+      return;
+      emit(123456)
+    }
+  `;
+
+  // Verify both optimize:false (direct IR -> asm with vConst tracking) and optimize:true
+  for (const optimize of [false, true] as const) {
+    const run = compileAndRunMungilSource(src, { optimize, maxSteps: 1024 });
+    assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+    assert.ok(run.vm && run.irOracle && run.compile.assembly);
+    assert.equal(run.vm.trap, 'OK');
+    assert.equal(run.irOracle.trap, 'OK');
+    assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+    assert.equal(run.vm.log.length, 1);
+    assert.equal(run.irOracle.log.length, 1);
+    assert.equal(run.vm.log[0]!.replace(/^EMIT R\d+=/, 'EMIT='), run.irOracle.log[0]);
+    // Sum of multiplier coefficients: 8 + 1 - 3 + 7 + 4 - 8 + 0 + 1 - 1 + 5 = 14
+    // i=1..4 => base = 3,4,5,6 => sum(base)=18 => acc = 18 * 14 = 252
+    assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: 252 }, { slot: 1, value: 252 }]);
+    assert.equal(run.compile.asmSource.includes('123456'), false);
+    assert.equal(run.compile.asmSource.includes('99999'), false);
+
+    const wat = compileMungilToWat(src, { optimize });
+    assert.equal(wat.ok, true, JSON.stringify(wat.diagnostics));
+    const parsed = wabt.parseWat('mungil-opt-shift-mul.wat', wat.watSource);
+    try {
+      parsed.resolveNames();
+      parsed.validate();
+      const bin = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+      const bytes = new Uint8Array(bin.buffer.byteLength);
+      bytes.set(bin.buffer);
+      const wasm = await executeMungilWasmBytes(bytes, { maxSteps: 1024 });
+      assert.equal(wasm.trap, 'OK');
+      assert.deepEqual(wasm.memoryNonZero, run.irOracle.memoryNonZero);
+      assert.deepEqual(wasm.log, run.irOracle.log);
+    } finally {
+      parsed.destroy();
+    }
+  }
+
+  // Verify C99 parity with gcc -std=c99 -O2 -Wall -Wextra -Werror when a compiler is available
+  const compiler = process.env.CC || 'gcc';
+  const probe = spawnSync(compiler, ['--version'], { encoding: 'utf8' });
+  if (!probe.error && probe.status === 0) {
+    const c99 = compileMungilToC99(src, { optimize: true, allowedCapabilities: ['emit', 'mem'] });
+    assert.equal(c99.ok, true, JSON.stringify(c99.diagnostics));
+    const harness = [
+      '#include <stdio.h>',
+      'int main(void) {',
+      '  MungilC99Context ctx;',
+      '  int32_t status = mungil_c99_run(&ctx, 15u, 1024u);',
+      '  printf("%d,%d,%d,%u,%d\\n", status, ctx.memory[0], ctx.memory[1], ctx.emitted_count, ctx.emitted_values[0]);',
+      '  return status == MUNGIL_C99_TRAP_OK ? 0 : 1;',
+      '}',
+    ].join('\n');
+    const dir = mkdtempSync(join(tmpdir(), 'mungil-opt-c99-'));
+    try {
+      const cPath = join(dir, 'opt_test.c');
+      const exePath = join(dir, 'opt_test');
+      writeFileSync(cPath, `${c99.cSource}\n${harness}`, 'utf8');
+      const build = spawnSync(compiler, ['-std=c99', '-O2', '-Wall', '-Wextra', '-Werror', cPath, '-o', exePath], { encoding: 'utf8' });
+      assert.equal(build.status, 0, build.stderr);
+      const exec = spawnSync(exePath, [], { encoding: 'utf8' });
+      assert.equal(exec.status, 0, exec.stderr);
+      assert.equal(exec.stdout.trim(), '0,252,252,1,252');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+
