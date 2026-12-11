@@ -29,7 +29,11 @@ This directory contains maintained product, architecture, implementation-contrac
 | Repository maintenance | [Repository Maintenance](REPOSITORY_MAINTENANCE.md) | Documentation migration, cleanup and branch-retirement policy. |
 | World Engine implementation plan | [World Engine Implementation Roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) | Canonical world-system inventory, implementation evidence, integration contracts and staged delivery. |
 
-| Qolbu AI Academy | [Qolbu AI Academy](QOLBU_AI_ACADEMY.md) | Evidence-based in-app teaching, curriculum, research and source-provenance rules. |\n| Historical technology lessons | [Historical Technology Adoption Roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Historical design lessons mapped to current subsystem owners and staged adoption. |\n| Legacy World Engine roadmap | [World Engine Roadmap redirect](MUNGIL_WORLD_ENGINE_ROADMAP.md) | Compatibility pointer to the canonical implementation roadmap; do not extend in parallel. |\n\n## AI, creative and workflow references
+| Qolbu AI Academy | [Qolbu AI Academy](QOLBU_AI_ACADEMY.md) | Evidence-based in-app teaching, curriculum, research and source-provenance rules. |
+| Historical technology lessons | [Historical Technology Adoption Roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Historical design lessons mapped to current subsystem owners and staged adoption. |
+| Legacy World Engine roadmap | [World Engine Roadmap redirect](MUNGIL_WORLD_ENGINE_ROADMAP.md) | Compatibility pointer to the canonical implementation roadmap; do not extend in parallel. |
+
+## AI, creative and workflow references
 
 - [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider registry, model routing, credentials, privacy, failover and validation boundaries.
 - [Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) — modality-specific reusable prompt contracts.
