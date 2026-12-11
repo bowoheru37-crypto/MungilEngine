@@ -63,4 +63,4 @@ If tests cannot be run in the current environment, do not imply they passed. Sta
 
 ## Skill entry point
 
-For MungilEngine-specific coding, architecture, optimization, debugging, security, documentation or release tasks, load `.agents/skills/mungilengine/SKILL.md` and follow its refresh and reference workflow.
+For MungilEngine-specific coding, architecture, optimization, debugging, security, documentation or release tasks, load `.agents/skills/mungilengine/SKILL.md` and follow its refresh and reference workflow. For game idea → GameSpec → Prompt Director → playable blueprint tasks, also load `.agents/skills/mungilengine-game-prompts/SKILL.md`.
