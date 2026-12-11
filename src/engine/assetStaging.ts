@@ -2,7 +2,7 @@ import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfP
 import { sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
 import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
-import { classifyWorkshopIntake } from './assetIntake.ts';
+import { classifyWorkshopIntake, getWorkshopPortablePathKey } from './assetIntake.ts';
 
 export type WorkshopAssetSupportStatus = 'supported' | 'blocked' | 'unsupported';
 export type ConflictPolicy = 'overwrite' | 'keep_both' | 'skip';
@@ -419,7 +419,7 @@ function makeUniqueConflictPath(candidate: string, usedLowerPaths: Set<string>):
   let counter = 1;
   while (counter < 10_000) {
     const next = `${dir}${stem}_${counter}${ext}`.slice(0, 240);
-    if (!usedLowerPaths.has(next.toLowerCase())) {
+    if (!usedLowerPaths.has(getWorkshopPortablePathKey(next))) {
       return next;
     }
     counter++;
@@ -575,13 +575,13 @@ export async function stageWorkshopAssetBatch(
   // Conflict resolution & deduplication within the batch
   const existingByLower = new Map<string, { path: string; size: number }>();
   for (const row of existingMetadata) {
-    existingByLower.set(row.path.toLowerCase(), row);
+    existingByLower.set(getWorkshopPortablePathKey(row.path), row);
   }
   const usedLowerPaths = new Set<string>(existingByLower.keys());
   const stagedByLower = new Map<string, StagedWorkshopFile>();
 
   for (const item of rawSupported) {
-    const lowerPath = item.path.toLowerCase();
+    const lowerPath = getWorkshopPortablePathKey(item.path);
     const existsInRegistry = existingByLower.has(lowerPath);
     const existsInBatch = stagedByLower.has(lowerPath);
 
@@ -592,8 +592,8 @@ export async function stageWorkshopAssetBatch(
       }
       if (conflictPolicy === 'keep_both') {
         const uniquePath = makeUniqueConflictPath(item.path, usedLowerPaths);
-        usedLowerPaths.add(uniquePath.toLowerCase());
-        stagedByLower.set(uniquePath.toLowerCase(), {
+        usedLowerPaths.add(getWorkshopPortablePathKey(uniquePath));
+        stagedByLower.set(getWorkshopPortablePathKey(uniquePath), {
           ...item,
           path: uniquePath,
           name: uniquePath.slice(uniquePath.lastIndexOf('/') + 1).slice(0, 160),
@@ -610,7 +610,7 @@ export async function stageWorkshopAssetBatch(
   let projectedTotalBytes = existingMetadata.reduce((sum, row) => sum + row.size, 0);
   let newCount = 0;
   for (const rec of stagedRecords) {
-    const prev = existingByLower.get(rec.path.toLowerCase());
+    const prev = existingByLower.get(getWorkshopPortablePathKey(rec.path));
     if (!prev) newCount++;
     projectedTotalBytes += rec.size - (prev?.size ?? 0);
   }
