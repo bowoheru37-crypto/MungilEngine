@@ -5,6 +5,7 @@
  * receives network credentials, media bytes, or provider-specific objects.
  */
 export const MUNGIL_VIDEO_CONTRACT_VERSION = '1.0.0' as const;
+import { buildMungilProductionPrompt } from './promptTemplates.ts';
 export const MUNGIL_VIDEO_MODEL_ID = 'gemini-omni-1.2-flash' as const;
 export const MUNGIL_VIDEO_MAX_PROMPT_CHARS = 12_000;
 export const MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS = 3_200_000;
@@ -140,7 +141,18 @@ const CONTENT_KIND_PREFIX: Readonly<Record<MungilVideoContentKind, string>> = {
 };
 
 export function buildMungilVideoPrompt(request: NormalizedMungilVideoRequest): string {
-  return CONTENT_KIND_PREFIX[request.contentKind] + '\n' + request.prompt;
+  return buildMungilProductionPrompt('video', {
+    title: request.contentKind.replace(/_/g, ' ') + ' video',
+    purpose: CONTENT_KIND_PREFIX[request.contentKind],
+    brief: request.prompt,
+    targetFormat: request.resolution + ', ' + request.aspectRatio + ', ' + request.durationSec + ' seconds',
+    duration: request.durationSec + ' seconds',
+    constraints: [
+      'Honor the selected content kind: ' + request.contentKind + '.',
+      'Preserve source-image identity and composition when a reference image is supplied.',
+      'Do not add logos, captions or text unless explicitly requested in the brief.',
+    ],
+  });
 }
 
 export type GeminiOmniVideoInput =
