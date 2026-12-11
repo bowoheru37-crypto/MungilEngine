@@ -553,7 +553,7 @@ export function App() {
           <Suspense fallback={<div className="flex h-full min-h-48 items-center justify-center text-sm text-slate-500 dark:text-slate-400" role="status" aria-live="polite">Loading…</div>}>
             {workspaceMode === 'play' && playExperience === 'sandbox' && (
               <SandboxViewport
-                autoStart={autoStart}
+                autoStart={autoStart || Boolean(generatedWorldBrief)}
                 styleId={styleId}
                 initialSeed={generatedWorldSeed}
                 initialBrief={generatedWorldBrief}
