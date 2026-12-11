@@ -26,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
+import { mungilDiagnostics } from '../engine/diagnostics/logStorage';
 import { cloudSaveManager } from '../engine/cloudSaveSync';
 import {
   ConfigurableParticleEmitter,
@@ -758,6 +759,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const [saveFeedback, setSaveFeedback] = useState('');
   const [hasSaved, setHasSaved] = useState(savedInitially);
   const [joyOffset, setJoyOffset] = useState({ x: 0, y: 0 });
+  const [webglContextLost, setWebglContextLost] = useState(false);
 
   const updateParticleConfig = (updater: (prev: ParticleEmitterConfig) => ParticleEmitterConfig) => {
     setParticleConfig((prev) => {
@@ -818,7 +820,17 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
   // Audio lifecycle (StrictMode-safe) + live uploaded BGM/SFX sync
   useEffect(() => {
-    const bus = createMungilAudioBus();
+    const bus = createMungilAudioBus({
+      onDiagnostic: (ev) => {
+        mungilDiagnostics.record({
+          category: 'audio',
+          severity: ev.severity,
+          code: ev.code,
+          message: ev.message,
+          fields: ev.fields,
+        });
+      },
+    });
     audioRef.current = bus;
 
     const onVis = () => {
@@ -1594,9 +1606,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const onContextLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
+      setWebglContextLost(true);
     };
     const onContextRestored = () => {
       contextLost = false;
+      setWebglContextLost(false);
       lastDpr = -1;
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
@@ -2206,6 +2220,16 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         onPointerUp={handleCanvasPointerUp}
         onPointerCancel={handleCanvasPointerUp}
       />
+
+      {webglContextLost && (
+        <div
+          role="status"
+          data-testid="webgl-context-lost-banner"
+          className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-30 rounded-xl border border-amber-400/60 bg-[#0b1520]/95 px-3.5 py-2 text-xs font-semibold text-amber-200 shadow-lg"
+        >
+          Restoring 3D graphics context…
+        </div>
+      )}
 
       {/* Playing / Victory Perimeter HUD (<= 3 corner clusters, >85% viewport clear) */}
       {(hud.status === 'playing' || hud.status === 'victory') && (

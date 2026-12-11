@@ -562,12 +562,27 @@ export function stepBowoWorld(
           const bonus = enemy.kind === 'sentinel' ? 250 : 100;
           world.score += bonus;
           spawnPooledPopup(world, enemy.x, enemy.y - 34, `+${bonus}`, '#fb923c', 0.75);
-          for (let k = 0; k < 8; k++) {
-            const ang = (k / 8) * Math.PI * 2;
-            spawnPooledParticle(world, enemy.x, enemy.y, Math.cos(ang) * 95, Math.sin(ang) * 95, '#f59e0b', 5, 0.45);
+          const burstCount = enemy.kind === 'sentinel' ? 16 : 12;
+          for (let k = 0; k < burstCount; k++) {
+            const ang = (k / burstCount) * Math.PI * 2 + (k % 2) * 0.14;
+            const speed = (k % 2 === 0 ? 115 : 82) + (k % 3) * 18;
+            spawnPooledParticle(
+              world,
+              enemy.x,
+              enemy.y,
+              Math.cos(ang) * speed,
+              Math.sin(ang) * speed - 18,
+              k % 2 === 0 ? '#f59e0b' : '#fef08a',
+              k % 2 === 0 ? 6 : 4.5,
+              0.46 + (k % 3) * 0.08
+            );
           }
         } else {
           world.events.hit = true;
+          for (let k = 0; k < 4; k++) {
+            const ang = (k / 4) * Math.PI * 2 + 0.4;
+            spawnPooledParticle(world, enemy.x, enemy.y, Math.cos(ang) * 72, Math.sin(ang) * 72, '#fef08a', 3.5, 0.25);
+          }
         }
       }
     }
@@ -597,16 +612,23 @@ export function stepBowoWorld(
         world.lastEventText = `Light Shard (${world.shardsCollected}/${world.shardsTarget})`;
         spawnPooledPopup(world, shard.x, shard.y - 16, '+75', '#fbbf24', 0.65);
       }
-      for (let i = 0; i < 6; i++) {
+      const pickupCount = 12;
+      for (let i = 0; i < pickupCount; i++) {
+        const ang = (i / pickupCount) * Math.PI * 2;
+        const speed = i % 2 === 0 ? 92 : 64;
+        const color =
+          shard.kind === 'potion'
+            ? (i % 2 === 0 ? '#34d399' : '#bef264')
+            : (i % 2 === 0 ? '#fbbf24' : '#7dd3fc');
         spawnPooledParticle(
           world,
           shard.x,
           shard.y,
-          Math.cos(i * 1.1) * 70,
-          Math.sin(i * 1.1) * 70,
-          shard.kind === 'potion' ? '#34d399' : '#fbbf24',
-          4,
-          0.35
+          Math.cos(ang) * speed,
+          Math.sin(ang) * speed - 14,
+          color,
+          i % 2 === 0 ? 5.5 : 4,
+          0.38 + (i % 3) * 0.07
         );
       }
     }

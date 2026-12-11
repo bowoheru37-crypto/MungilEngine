@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 
@@ -34,8 +35,9 @@ delete process.env.COMFYUI_WORKFLOW_JSON;
 delete process.env.COMFYUI_NODE_MAP_JSON;
 delete process.env.CLOUDFLARE_IMAGE_MODEL;
 
+const testLogsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mungil-http-diag-'));
 const { createApp } = await import('../../server');
-const app = await createApp({ serveFrontend: false });
+const app = await createApp({ serveFrontend: false, diagnosticsLogDir: testLogsDir });
 const server = app.listen(0, '127.0.0.1');
 await new Promise<void>((resolve, reject) => {
   server.once('listening', resolve);
@@ -48,6 +50,7 @@ after(async () => {
   await new Promise<void>((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve());
   });
+  fs.rmSync(testLogsDir, { recursive: true, force: true });
 });
 
 test('serverless app factory serves health without exposing provider configuration', async () => {
@@ -417,6 +420,54 @@ test('image generation rejects malformed account IDs and control-char credential
 
 
 
+
+test('Brave web search route authenticates browser origin, normalizes results and never returns credentials', async () => {
+  const previousKey = process.env.BRAVE_SEARCH_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let upstreamToken = '';
+  process.env.BRAVE_SEARCH_API_KEY = 'brave-integration-secret';
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).startsWith('https://api.search.brave.com/')) {
+      upstreamToken = new Headers(init?.headers).get('X-Subscription-Token') ?? '';
+      return Response.json({
+        web: { results: [
+          { title: 'Example result', url: 'https://example.com/page', description: 'Bounded snippet' },
+          { title: 'Unsafe result', url: 'javascript:alert(1)', description: 'Must be discarded' },
+        ] },
+        query: { more_results_available: false },
+      });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    const response = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5 }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json() as {
+      ok: boolean; provider: string; results: Array<{ url: string }>;
+    };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.provider, 'brave-search');
+    assert.deepEqual(payload.results.map((item) => item.url), ['https://example.com/page']);
+    assert.equal(upstreamToken, 'brave-integration-secret');
+    assert.equal(JSON.stringify(payload).includes('brave-integration-secret'), false);
+
+    const invalid = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: '' }),
+    });
+    assert.equal(invalid.status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
+    else process.env.BRAVE_SEARCH_API_KEY = previousKey;
+  }
+});
 test('Vercel edge client IP separates process-local rate-limit buckets', async () => {
   const requestForIp = (ip: string) => fetch(`${baseUrl}/api/ai/providers?task=text`, {
     headers: {
@@ -1149,53 +1200,300 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
   }
 });
 
+test('/api/diagnostics/logs enforces auth/origin, validates payloads, persists NDJSON, scrubs secrets, and clears cleanly', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/diagnostics/logs`);
+  assert.equal(unauthed.status, 503);
 
+  const badBatch = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ events: [] }),
+  });
+  assert.equal(badBatch.status, 400);
 
+  const postOk = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      events: [
+        {
+          severity: 'warning',
+          category: 'audio',
+          code: 'AUDIO.BUS_VOICE_DROP',
+          message: 'Voice cap reached with Bearer secret_should_not_persist',
+          fields: { droppedVoices: 2 },
+        },
+      ],
+    }),
+  });
+  assert.equal(postOk.status, 201);
+  const postJson = await postOk.json() as { ok?: boolean; accepted?: number };
+  assert.equal(postJson.ok, true);
+  assert.equal(postJson.accepted, 1);
 
-test('Brave web search route authenticates browser origin, normalizes results and never returns credentials', async () => {
-  const previousKey = process.env.BRAVE_SEARCH_API_KEY;
-  const originalFetch = globalThis.fetch;
-  let upstreamToken = '';
-  process.env.BRAVE_SEARCH_API_KEY = 'brave-integration-secret';
-  globalThis.fetch = (async (input, init) => {
-    if (String(input).startsWith('https://api.search.brave.com/')) {
-      upstreamToken = new Headers(init?.headers).get('X-Subscription-Token') ?? '';
-      return Response.json({
-        web: { results: [
-          { title: 'Example result', url: 'https://example.com/page', description: 'Bounded snippet' },
-          { title: 'Unsafe result', url: 'javascript:alert(1)', description: 'Must be discarded' },
-        ] },
-        query: { more_results_available: false },
-      });
-    }
-    return originalFetch(input, init);
-  }) as typeof fetch;
+  const getOk = await fetch(`${baseUrl}/api/diagnostics/logs?category=audio&severity=warning`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(getOk.status, 200);
+  const getJson = await getOk.json() as {
+    ok?: boolean;
+    events?: Array<{ code: string; message: string; source: string }>;
+    conflicts?: { conflicts?: Array<{ kind: string }> };
+    logFileName?: string;
+  };
+  assert.equal(getJson.ok, true);
+  assert.equal(getJson.logFileName, 'mungil-diagnostics.ndjson');
+  assert.ok(getJson.events?.some((e) => e.code === 'AUDIO.BUS_VOICE_DROP' && e.source === 'client'));
+  assert.equal(getJson.events?.some((e) => e.message.includes('secret_should_not_persist')), false);
+  assert.ok(getJson.conflicts?.conflicts?.some((c) => c.kind === 'audio_contention'));
 
+  const delOk = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'DELETE',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(delOk.status, 200);
+  const afterDel = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  const afterJson = await afterDel.json() as { events?: unknown[] };
+  assert.deepEqual(afterJson.events, []);
+});
+
+test('POST /api/ai/playable-world/session enforces origin/auth, bounds reference images <= 45 KB, and fails closed without API key', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Bamboo sanctum' }),
+  });
+  assert.equal(unauthed.status, 503);
+
+  const emptyPrompt = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: '  ' }),
+  });
+  assert.equal(emptyPrompt.status, 400);
+
+  const oversizedImg = Buffer.alloc(46 * 1024, 0x41).toString('base64');
+  const tooBigRes = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Coastal temple cliffs',
+      referenceImageBase64: oversizedImg,
+      referenceImageMimeType: 'image/jpeg',
+    }),
+  });
+  assert.equal(tooBigRes.status, 400);
+
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
   try {
-    const response = await fetch(`${baseUrl}/api/ai/web/search`, {
+    const noKeyRes = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
       method: 'POST',
       headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: 'Mungil Engine', count: 5 }),
+      body: JSON.stringify({ prompt: 'Coastal temple cliffs' }),
     });
-    assert.equal(response.status, 200);
-    const payload = await response.json() as {
-      ok: boolean; provider: string; results: Array<{ url: string }>;
-    };
-    assert.equal(payload.ok, true);
-    assert.equal(payload.provider, 'brave-search');
-    assert.deepEqual(payload.results.map((item) => item.url), ['https://example.com/page']);
-    assert.equal(upstreamToken, 'brave-integration-secret');
-    assert.equal(JSON.stringify(payload).includes('brave-integration-secret'), false);
-
-    const invalid = await fetch(`${baseUrl}/api/ai/web/search`, {
-      method: 'POST',
-      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: '' }),
-    });
-    assert.equal(invalid.status, 400);
+    assert.equal(noKeyRes.status, 503);
+    const payload = await noKeyRes.json() as { code?: string };
+    assert.equal(payload.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
   } finally {
-    globalThis.fetch = originalFetch;
-    if (previousKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
-    else process.env.BRAVE_SEARCH_API_KEY = previousKey;
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
   }
 });
+
+test('POST /api/ai/decisions enforces origin/auth, validates noul/choice/score + multimodal schemas, and fails closed without API key', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/ai/decisions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: 'Test', questions: { q: { type: 'noul', instructions: 'Ok?' } } }),
+  });
+  assert.equal(unauthed.status, 503);
+
+  const invalid = await fetch(`${baseUrl}/api/ai/decisions`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: '', questions: {} }),
+  });
+  assert.equal(invalid.status, 400);
+
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const noKeyRes = await fetch(`${baseUrl}/api/ai/decisions`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: 'Vertical slice uses 24 draw calls and 30Hz step.',
+        questions: {
+          budget_ok: { type: 'noul', instructions: 'Fits mobile budget?' },
+          slot: { type: 'choice', instructions: 'Target slot?', criteria: { runtime: 'Core loop', art: 'Visual asset' } },
+        },
+      }),
+    });
+    assert.equal(noKeyRes.status, 503);
+    const payload = await noKeyRes.json() as { code?: string };
+    assert.equal(payload.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+  } finally {
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
+test('Canonical validation and Prompt-to-Production HTTP endpoints return verified Canonical v1 envelopes', async () => {
+  const compileRes = await fetch(`${baseUrl}/api/ai/compile-production`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Create a 3D bamboo temple runner for Itel A70', seed: 19, platform: 'android' }),
+  });
+  assert.equal(compileRes.status, 200);
+  const compiled = await compileRes.json() as {
+    ok?: boolean;
+    canonicalEnvelope?: Record<string, unknown>;
+    canonicalValidation?: { ok: boolean; errors: string[] };
+  };
+  assert.equal(compiled.ok, true);
+  assert.equal(compiled.canonicalValidation?.ok, true);
+  assert.ok(compiled.canonicalEnvelope);
+
+  const validateOk = await fetch(`${baseUrl}/api/canonical/validate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ envelope: compiled.canonicalEnvelope }),
+  });
+  assert.equal(validateOk.status, 200);
+  const valOkJson = await validateOk.json() as { ok?: boolean };
+  assert.equal(valOkJson.ok, true);
+
+  const validateBad = await fetch(`${baseUrl}/api/canonical/validate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ envelope: { schemaVersion: '1.0.0' } }),
+  });
+  assert.equal(validateBad.status, 422);
+});
+
+test('MCP OAuth 2.1 server exposes RFC 9728/8414 metadata, enforces PKCE + scopes on /api/mcp, and validates CSRF on logout', async () => {
+  const crypto = await import('node:crypto');
+  const { McpOAuthAuthorizationServer } = await import('./mcpOAuthServer');
+  const oauth = new McpOAuthAuthorizationServer();
+
+  const prm = await fetch(`${baseUrl}/.well-known/oauth-protected-resource`);
+  assert.equal(prm.status, 200);
+  const prmJson = await prm.json() as { resource?: string; authorization_servers?: string[] };
+  assert.ok(prmJson.resource?.endsWith('/api/mcp'));
+
+  const asm = await fetch(`${baseUrl}/.well-known/oauth-authorization-server`);
+  assert.equal(asm.status, 200);
+  const asmJson = await asm.json() as { issuer?: string; code_challenge_methods_supported?: string[] };
+  const issuer = asmJson.issuer!;
+  assert.deepEqual(asmJson.code_challenge_methods_supported, ['S256']);
+
+  const jwksRes = await fetch(`${baseUrl}/oauth/jwks`);
+  assert.equal(jwksRes.status, 200);
+  const jwksJson = await jwksRes.json() as { keys?: Array<{ kid?: string }> };
+  assert.ok((jwksJson.keys?.length ?? 0) >= 1);
+
+  const regRes = await fetch(`${baseUrl}/oauth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      client_name: 'HTTP Integration Test Client',
+      redirect_uris: ['https://client.example.com/cb'],
+      token_endpoint_auth_method: 'client_secret_post',
+      scope: 'openid mcp:tools',
+    }),
+  });
+  assert.equal(regRes.status, 201);
+  const regJson = await regRes.json() as { client_id: string; client_secret: string };
+
+  const verifier = 'integration_test_pkce_verifier_at_least_43_chars_ok';
+  const challenge = crypto.createHash('sha256').update(verifier, 'utf8').digest('base64url');
+  const authCheck = oauth.validateAuthorizeRequest(
+    {
+      responseType: 'code',
+      clientId: regJson.client_id,
+      redirectUri: 'https://client.example.com/cb',
+      codeChallenge: challenge,
+      codeChallengeMethod: 'S256',
+      state: 'http_state_1234',
+      scope: 'openid mcp:tools',
+    },
+    issuer,
+  );
+  assert.equal(authCheck.ok, true);
+  if (!authCheck.ok) return;
+
+  const code = oauth.issueAuthorizationCode(
+    authCheck.auth,
+    {
+      sub: 'google:integ-1',
+      email: 'integ@example.com',
+      emailVerified: true,
+      name: 'Integ User',
+      provider: 'google-oidc',
+      authenticatedAtMs: Date.now(),
+    },
+    issuer,
+  );
+
+  const tokenRes = await fetch(`${baseUrl}/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      client_id: regJson.client_id,
+      client_secret: regJson.client_secret,
+      redirect_uri: 'https://client.example.com/cb',
+      code_verifier: verifier,
+    }).toString(),
+  });
+  assert.equal(tokenRes.status, 200);
+  const tokenJson = await tokenRes.json() as { access_token: string; refresh_token: string };
+
+  const userinfoRes = await fetch(`${baseUrl}/oauth/userinfo`, {
+    headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+  });
+  assert.equal(userinfoRes.status, 200);
+  const uiJson = await userinfoRes.json() as { sub?: string; email?: string };
+  assert.equal(uiJson.sub, 'google:integ-1');
+
+  // Call MCP tools/list & tools/call using OAuth 2.1 Bearer JWT (with allowed scope mcp:tools)
+  const mcpOk = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${tokenJson.access_token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 101, method: 'tools/list' }),
+  });
+  assert.equal(mcpOk.status, 200);
+
+  // Calling resources/list without mcp:resources scope must fail with 403 insufficient_scope
+  const mcpInsufficient = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${tokenJson.access_token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 102, method: 'resources/list' }),
+  });
+  assert.equal(mcpInsufficient.status, 403);
+  assert.match(mcpInsufficient.headers.get('www-authenticate') ?? '', /insufficient_scope/);
+
+  // Logout CSRF check: missing Origin rejected cleanly with 403; allowed Origin succeeds
+  const badLogout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST' });
+  assert.equal(badLogout.status, 403);
+  const okLogout = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(okLogout.status, 200);
+});
+
+
+
+
+

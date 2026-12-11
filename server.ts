@@ -21,6 +21,11 @@ import {
   type LyriaStreamChunkLike,
 } from './src/engine/mungilMusic.ts';
 import {
+  GENIE_WORLD_MODEL_ID,
+  MAX_GENIE_SESSION_SECONDS,
+  normalizePlayableWorldRequest,
+} from './src/engine/playableWorld.ts';
+import {
   isValidMungilVideoFileId,
   signMungilVideoFileId,
   verifyMungilVideoFileSignature,
@@ -67,7 +72,28 @@ import {
   type DeploymentPlatformId,
   type RuntimeReadinessChecks,
 } from './src/engine/canonicalContracts.ts';
+import { validateCanonicalV1Envelope } from './src/engine/canonicalContractV1.ts';
+import { buildPromptDirectorPackageFallback } from './src/engine/promptDirector.ts';
+import { compilePromptToCanonicalProject } from './src/engine/gameProductionCompiler.ts';
+import {
+  DECISION_MODEL_ID,
+  normalizeDecisionResponse,
+  validateDecisionRequest,
+} from './src/engine/decisionJudge.ts';
+import {
+  getGoogleOidcRedirectUri,
+  isAllowedCookieMutationOrigin,
+  McpOAuthAuthorizationServer,
+  OAUTH_SESSION_COOKIE_NAME,
+  OAUTH_SESSION_TTL_MS,
+  OAUTH_STATE_COOKIE_NAME,
+  parseCookieHeader,
+  renderOAuthCallbackHtml,
+  type VerifiedMcpAccessToken,
+} from './src/engine/mcpOAuthServer.ts';
 import { compileAndRunMungilSource, MUNGIL_PRESET_PROGRAMS } from './src/engine/mungilLang.ts';
+import { ServerDiagnosticLogStore } from './src/engine/diagnostics/serverLogStore.ts';
+import type { DiagnosticCategory, DiagnosticSeverity } from './src/engine/diagnostics/mungilDiagnostics.ts';
 import {
   AI_REQUEST_TIMEOUT_MS,
   BoundedConcurrencyGuard,
@@ -75,6 +101,7 @@ import {
   boundedString,
   buildApiSecurityHeaders,
   createInFlightGate,
+  extractBearerToken,
   hasHeaderControlChars,
   isProductionApiTokenConfigured,
   isValidAccountIdentifier,
@@ -193,10 +220,14 @@ function getGeminiClient(apiVersion?: 'v1' | 'v1beta'): GoogleGenAI | null {
   });
 }
 
-export async function createApp(options: { serveFrontend?: boolean } = {}) {
+export async function createApp(options: { serveFrontend?: boolean; diagnosticsLogDir?: string } = {}) {
   const app = express();
   const serverStartedAtMs = Date.now();
   let isDraining = false;
+  const serverLogStore = new ServerDiagnosticLogStore({
+    ...(options.diagnosticsLogDir ? { baseDir: options.diagnosticsLogDir } : {}),
+  });
+  app.locals.serverLogStore = serverLogStore;
 
   app.locals.setDraining = (draining: boolean) => {
     isDraining = draining;
@@ -239,11 +270,17 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   const imageRateStore = createRateLimitStore('images', 120);
   const geminiImageRateStore = createRateLimitStore('gemini-images', 30);
   const musicRateStore = createRateLimitStore('ai-music', 12);
+  const decisionsRateStore = createRateLimitStore('ai-decisions', 30);
+  const canonicalRateStore = createRateLimitStore('canonical', 60);
+  const compileProdRateStore = createRateLimitStore('compile-production', 30);
+  const oauthRateStore = createRateLimitStore('oauth', 90);
   const videoRateStore = createRateLimitStore('ai-video', 12);
   const videoDownloadRateStore = createRateLimitStore('ai-video-download', 240);
   const videoJobPollRateStore = createRateLimitStore('ai-video-job-poll', 240);
   const videoJobCancelRateStore = createRateLimitStore('ai-video-job-cancel', 60);
+  const playableWorldRateStore = createRateLimitStore('ai-playable-world', 10);
   const mcpRateStore = createRateLimitStore('mcp', 120);
+  const diagnosticsRateStore = createRateLimitStore('diagnostics-logs', 120);
   const staticAssetRateStore = createRateLimitStore('static-assets', 1_200);
   const staticAssetRateLimit = rateLimit({
     windowMs: 60_000,
@@ -356,6 +393,13 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
         (isMcpRoute && mcpAllowedOriginSet.has(origin)) ||
         (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin));
       if (!allowed) {
+        serverLogStore.append({
+          severity: 'warning',
+          category: 'security',
+          code: 'HTTP.ORIGIN_REJECTED',
+          message: 'Blocked disallowed request origin on API/V1 route.',
+          fields: { method: req.method, path: requestPath.slice(0, 80) },
+        }, 'server');
         res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
         return;
       }
@@ -405,6 +449,107 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     requireApiToken(req, res, next);
   };
 
+  const mcpOAuth = new McpOAuthAuthorizationServer();
+  const resolveOAuthIssuer = (): string => {
+    const raw = process.env.OAUTH_ISSUER?.trim() || process.env.APP_URL?.trim() || `http://localhost:${PORT}`;
+    return raw.replace(/\/+$/, '');
+  };
+  const resolveMcpRequiredScope = (method: string): string | null => {
+    if (method === 'tools/list' || method === 'tools/call') return 'mcp:tools';
+    if (
+      method === 'resources/list' ||
+      method === 'resources/read' ||
+      method === 'resources/templates/list' ||
+      method === 'resources/subscribe' ||
+      method === 'resources/unsubscribe'
+    ) {
+      return 'mcp:resources';
+    }
+    if (method === 'prompts/list' || method === 'prompts/get') return 'mcp:prompts';
+    return null;
+  };
+  const requireMcpAuth = (req: Request, res: Response, next: NextFunction) => {
+    const authHeader = req.get('authorization');
+    const bearer = extractBearerToken(authHeader);
+    const expectedToken = process.env.MUNGIL_API_TOKEN?.trim() || '';
+    const issuer = resolveOAuthIssuer();
+
+    if (expectedToken && bearer && verifyApiBearerToken(authHeader, expectedToken)) {
+      next();
+      return;
+    }
+
+    if (bearer) {
+      const verified = mcpOAuth.verifyAccessToken(bearer, {
+        expectedIssuer: issuer,
+        expectedAudience: `${issuer}/api/mcp`,
+      });
+      if (verified.ok) {
+        (req as Request & { mcpOAuthClaims?: VerifiedMcpAccessToken }).mcpOAuthClaims = verified.claims;
+        next();
+        return;
+      }
+      res.setHeader('WWW-Authenticate', mcpOAuth.buildWwwAuthenticateHeader(issuer, { error: verified.error }));
+      res.status(verified.status).json({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32001, message: 'Unauthorized: invalid or expired Bearer access token.' },
+      });
+      return;
+    }
+
+    if (!isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV)) {
+      res.setHeader('WWW-Authenticate', mcpOAuth.buildWwwAuthenticateHeader(issuer));
+      res.status(503).json({ error: 'API authentication is not configured for this deployment.' });
+      return;
+    }
+
+    if (!expectedToken) {
+      // Development/test zero-config when MUNGIL_API_TOKEN is unset
+      next();
+      return;
+    }
+
+    res.setHeader('WWW-Authenticate', mcpOAuth.buildWwwAuthenticateHeader(issuer));
+    res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized: valid Bearer token required.' } });
+  };
+
+  app.use('/.well-known', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+  app.use('/oauth', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: oauthRateStore, message: { error: 'OAuth rate limit exceeded.' } }), (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.get('origin');
+    if (origin && (backendAllowedOrigins.has(origin) || (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin)))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    } else if (req.path === '/jwks' || req.path === '/token' || req.path === '/register' || req.path === '/revoke' || req.path === '/introspect') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+  app.use('/api/auth', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: oauthRateStore, message: { error: 'Auth rate limit exceeded.' } }), (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.get('origin');
+    if (origin && (backendAllowedOrigins.has(origin) || (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin)))) {
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+    }
+    next();
+  });
+  app.use('/auth/callback', noStoreMiddleware);
+
   app.use('/api/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
     if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
       res.status(403).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
@@ -421,10 +566,13 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   });
   // Rate-limit every attempt before authentication and body parsing; failed token
   // guesses and malformed-body floods must consume the same bounded IP budget.
-  app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireMcpAuth, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/prompt-director', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: promptDirectorRateStore, message: { error: 'Prompt director rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/ai/decisions', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: decisionsRateStore, message: { error: 'Decisions API rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '16mb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/ai/compile-production', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: compileProdRateStore, message: { error: 'Compile production rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/canonical/validate', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: canonicalRateStore, message: { error: 'Canonical validation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/lm-studio', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: lmStudioRateStore, message: { error: 'LM Studio rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '64kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
   app.use('/api/ai/web/search', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: webSearchRateStore, message: { error: 'Web search rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
@@ -435,8 +583,13 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
   app.get('/api/ai/video/files/:fileId/download', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoDownloadRateStore, message: { error: 'Video download rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
   app.get('/api/ai/video/jobs/:jobId', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobPollRateStore, message: { error: 'Video job polling rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
   app.post('/api/ai/video/jobs/:jobId/cancel', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobCancelRateStore, message: { error: 'Video job cancellation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2));
+  app.post('/api/ai/playable-world/session', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: playableWorldRateStore, message: { error: 'Playable world session rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/diagnostics/logs', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: diagnosticsRateStore, message: { error: 'Diagnostics log rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '64kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/health', noStoreMiddleware);
+  app.use('/oauth/token', express.urlencoded({ extended: false, limit: '32kb' }));
+  app.use('/oauth/revoke', express.urlencoded({ extended: false, limit: '32kb' }));
+  app.use('/oauth/introspect', express.urlencoded({ extended: false, limit: '32kb' }));
   app.use(express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
 
   // Server-only Qolbu Core Base44 gateway; upstream PAT is never exposed to clients.
@@ -590,19 +743,89 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       checks,
     };
     if (!ready) {
+      serverLogStore.append({
+        severity: 'warning',
+        category: 'runtime',
+        code: 'SERVER.READINESS_DEGRADED',
+        message: 'Readiness probe failed one or more dependency gates.',
+        fields: {
+          bundleOk: checks.frontendBundle.ok,
+          contractsOk: checks.canonicalContracts.ok,
+          compilerOk: checks.mungilCompiler.ok,
+          quotaOk: checks.quotaStore.ok,
+          authOk: checks.apiAuth.ok,
+        },
+      }, 'server');
       res.status(503).json(payload);
       return;
     }
     res.json(payload);
   });
 
+  app.get('/api/diagnostics/logs', (req: Request, res: Response) => {
+    const severityRaw = typeof req.query.severity === 'string' ? req.query.severity : 'all';
+    const categoryRaw = typeof req.query.category === 'string' ? req.query.category : 'all';
+    const sourceRaw = typeof req.query.source === 'string' ? req.query.source : 'all';
+    const searchRaw = typeof req.query.search === 'string' ? req.query.search.slice(0, 80) : '';
+    const limitRaw = typeof req.query.limit === 'string' ? Number(req.query.limit) : 200;
+    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(500, Math.floor(limitRaw))) : 200;
+    const result = serverLogStore.query({
+      severity: severityRaw as DiagnosticSeverity | 'all',
+      category: categoryRaw as DiagnosticCategory | 'all',
+      source: sourceRaw === 'client' || sourceRaw === 'server' ? sourceRaw : 'all',
+      search: searchRaw,
+      limit,
+    });
+    res.json({ ok: true, ...result });
+  });
+
+  app.post('/api/diagnostics/logs', (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body) || !Array.isArray(req.body.events)) {
+      res.status(400).json({ error: 'Request body must contain an events array.', code: 'DIAGNOSTICS_INVALID_BODY' });
+      return;
+    }
+    if (req.body.events.length === 0 || req.body.events.length > 32) {
+      res.status(400).json({ error: 'events array must contain 1-32 entries per batch.', code: 'DIAGNOSTICS_BATCH_RANGE' });
+      return;
+    }
+    const sanitizedInputs = [];
+    for (const item of req.body.events) {
+      if (!isPlainJsonObject(item)) {
+        res.status(400).json({ error: 'Each diagnostic event must be a JSON object.', code: 'DIAGNOSTICS_INVALID_EVENT' });
+        return;
+      }
+      if (typeof item.code !== 'string' || typeof item.message !== 'string') {
+        res.status(400).json({ error: 'Each diagnostic event requires string code and message.', code: 'DIAGNOSTICS_MISSING_FIELDS' });
+        return;
+      }
+      sanitizedInputs.push({
+        sequence: typeof item.sequence === 'number' ? item.sequence : undefined,
+        timestamp: typeof item.timestamp === 'number' ? item.timestamp : Date.now(),
+        severity: (typeof item.severity === 'string' ? item.severity : 'info') as DiagnosticSeverity,
+        category: (typeof item.category === 'string' ? item.category : 'unknown') as DiagnosticCategory,
+        code: item.code,
+        message: item.message,
+        durationMs: typeof item.durationMs === 'number' ? item.durationMs : undefined,
+        correlationId: typeof item.correlationId === 'string' ? item.correlationId : undefined,
+        fields: isPlainJsonObject(item.fields) ? (item.fields as Record<string, string | number | boolean | null>) : undefined,
+      });
+    }
+    const accepted = serverLogStore.appendBatch(sanitizedInputs, 'client', 32);
+    const after = serverLogStore.query({ limit: 1 });
+    res.status(201).json({ ok: true, accepted: accepted.length, totalRetained: after.totalRetained });
+  });
+
+  app.delete('/api/diagnostics/logs', (_req: Request, res: Response) => {
+    serverLogStore.clear();
+    res.status(200).json({ ok: true, cleared: true });
+  });
   app.post('/api/ai/web/search', async (req: Request, res: Response) => {
     if (!isPlainJsonObject(req.body) || typeof req.body.query !== 'string') {
       res.status(400).json({ error: 'A JSON object with a query string is required.' });
       return;
     }
     const query = req.body.query.trim();
-    if (!query || query.length > 600 || query.split(/\\s+/).length > 75) {
+    if (!query || query.length > 600 || query.split(/\s+/).length > 75) {
       res.status(400).json({ error: 'Query must contain 1–600 characters and at most 75 words.' });
       return;
     }
@@ -648,6 +871,7 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           text: process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-4-hydrogen',
           imageDefault: 'gemini-3.1-flash-lite-image',
           imagePro: 'gemini-nano-banana-3',
+          decisions: DECISION_MODEL_ID,
           musicClip: 'lyria-3-clip-preview',
           musicPro: 'lyria-3-pro-preview',
           video: MUNGIL_VIDEO_MODEL_ID,
@@ -659,6 +883,10 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
           legacyProtocols: ['2024-11-05', '2025-03-26', '2025-11-25'],
           toolCount: 10,
           tokenProtected: true,
+          oauth21Protected: true,
+          protectedResourceMetadata: '/.well-known/oauth-protected-resource',
+          authorizationServerMetadata: '/.well-known/oauth-authorization-server',
+          googleOidcConfigured: mcpOAuth.isGoogleOidcConfigured(),
         },
       },
       quotaStatus: 'not-probed',
@@ -2204,12 +2432,578 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
     }
   });
 
+  app.post('/api/ai/playable-world/session', async (req: Request, res: Response) => {
+    const parsed = normalizePlayableWorldRequest(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error, code: parsed.code });
+      return;
+    }
+
+    const ai = getGeminiClient('v1beta');
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured on the server. Use Offline Interactive World or configure GEMINI_API_KEY.',
+        code: 'GEMINI_API_KEY_NOT_CONFIGURED',
+      });
+      return;
+    }
+
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({
+        error: 'Hourly server AI budget exceeded. Use Offline Interactive World or retry later.',
+        code: 'PLAYABLE_WORLD_UPSTREAM_BUDGET_EXCEEDED',
+      });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '5');
+      res.status(503).json({ error: 'Playable world session queue is busy. Retry shortly.', code: 'PLAYABLE_WORLD_QUEUE_BUSY' });
+      return;
+    }
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const interactionsApi = ai.interactions as any;
+      const interaction = await withTimeout(
+        interactionsApi.create({
+          model: GENIE_WORLD_MODEL_ID,
+          api_version: 'v1beta',
+        }) as Promise<{ id?: string }>,
+        30_000,
+        'genie4-create-interaction'
+      );
+      if (!interaction?.id) {
+        res.status(502).json({ error: 'Genie 4 returned an empty interaction ID.', code: 'GENIE_WORLD_EMPTY_INTERACTION' });
+        return;
+      }
+
+      const tokenRes = await withTimeout(
+        interactionsApi.authTokens.create(interaction.id, {
+          api_version: 'v1beta',
+        }) as Promise<{ auth_token?: string; authToken?: string }>,
+        15_000,
+        'genie4-auth-token'
+      );
+      const authToken = tokenRes?.auth_token || tokenRes?.authToken;
+      if (!authToken) {
+        res.status(502).json({ error: 'Genie 4 failed to issue an ephemeral auth token.', code: 'GENIE_WORLD_EMPTY_TOKEN' });
+        return;
+      }
+
+      res.status(201).json({
+        interactionId: interaction.id,
+        authToken,
+        model: GENIE_WORLD_MODEL_ID,
+        maxSessionSeconds: MAX_GENIE_SESSION_SECONDS,
+      });
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      const cleaned = sanitizeSafeErrorMessage(
+        rawMessage.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'),
+        'Genie 4 session creation failed. Use Offline Interactive World or check GEMINI_API_KEY access.',
+        240
+      );
+      const isQuotaOrPaidTier = /PERMISSION_DENIED|RESOURCE_EXHAUSTED|billing|paid|quota|not found|403|429/i.test(cleaned);
+      res.status(isQuotaOrPaidTier ? 403 : 502).json({
+        error: isQuotaOrPaidTier
+          ? 'Genie 4 requires a paid-tier GEMINI_API_KEY with Genie 4 access enabled. Offline Interactive World remains ready.'
+          : cleaned,
+        code: 'GENIE_WORLD_SESSION_FAILED',
+      });
+    } finally {
+      release();
+    }
+  });
+
+  // --- Gemini Decisions API (`gemini-decision-1`: Sort, Score & Decide) ---
+  app.post('/api/ai/decisions', async (req: Request, res: Response) => {
+    const validated = validateDecisionRequest(req.body);
+    if (!validated.ok) {
+      res.status(validated.status).json({ error: validated.error, code: 'DECISION_REQUEST_INVALID' });
+      return;
+    }
+
+    const ai = getGeminiClient('v1beta');
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured on the server.',
+        code: 'GEMINI_API_KEY_NOT_CONFIGURED',
+      });
+      return;
+    }
+
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({ error: 'Hourly server AI budget exceeded.', code: 'DECISION_BUDGET_EXCEEDED' });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '2');
+      res.status(503).json({ error: 'Decisions evaluation queue is busy. Retry shortly.', code: 'DECISION_QUEUE_BUSY' });
+      return;
+    }
+
+    try {
+      const decisionsClient = ai.decisions as unknown as {
+        create: (params: {
+          model: string;
+          input: unknown;
+          questions: Record<string, unknown>;
+        }) => Promise<{
+          answers?: Record<string, unknown>;
+          prompt_feedback?: { block_reason?: string; block_reason_message?: string };
+          usage?: Record<string, unknown>;
+        }>;
+      };
+
+      const rawResp = await withTimeout(
+        decisionsClient.create({
+          model: DECISION_MODEL_ID,
+          input: validated.request.input,
+          questions: validated.request.questions,
+        }),
+        AI_REQUEST_TIMEOUT_MS,
+        'gemini-decision-1',
+      );
+
+      if (rawResp?.prompt_feedback?.block_reason) {
+        res.status(400).json({
+          error: rawResp.prompt_feedback.block_reason_message || `Input blocked by safety filter (${rawResp.prompt_feedback.block_reason}).`,
+          code: 'DECISION_SAFETY_BLOCKED',
+        });
+        return;
+      }
+
+      if (!rawResp || !rawResp.answers || typeof rawResp.answers !== 'object') {
+        res.status(502).json({
+          error: 'Gemini Decisions API returned an empty answers payload.',
+          code: 'DECISION_EMPTY_RESPONSE',
+        });
+        return;
+      }
+
+      const normalized = normalizeDecisionResponse(rawResp, validated.request.questions);
+      res.status(200).json({
+        ok: true,
+        ...normalized,
+      });
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+      const cleaned = sanitizeSafeErrorMessage(
+        rawMessage.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'),
+        'Gemini Decisions API request failed.',
+        240,
+      );
+      const status = /safety|blocked|invalid|400/i.test(cleaned)
+        ? 400
+        : /PERMISSION_DENIED|RESOURCE_EXHAUSTED|quota|403|429/i.test(cleaned)
+          ? 403
+          : 502;
+      res.status(status).json({ error: cleaned, code: 'DECISION_API_FAILED' });
+    } finally {
+      release();
+    }
+  });
+
+  // --- Canonical v1 Schema & Prompt-to-Production Compiler ---
+  app.post('/api/canonical/validate', (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.' });
+      return;
+    }
+    const candidate = isPlainJsonObject(req.body.envelope) ? req.body.envelope : req.body;
+    const validation = validateCanonicalV1Envelope(candidate);
+    res.status(validation.ok ? 200 : 422).json({
+      ok: validation.ok,
+      contractVersion: CANONICAL_CONTRACT_VERSION,
+      errors: validation.errors,
+    });
+  });
+
+  app.post('/api/ai/compile-production', (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.' });
+      return;
+    }
+    const promptCheck = validateGenerationPrompt(req.body.prompt);
+    if (!promptCheck.ok) {
+      res.status(promptCheck.status).json({ error: promptCheck.error });
+      return;
+    }
+    const context = sanitizeGenerationContext(req.body.generationContext);
+    const seed = normalizeFiniteSeed(req.body.seed, 2026);
+    const platform = typeof req.body.platform === 'string' && req.body.platform.trim()
+      ? req.body.platform.trim()
+      : 'android';
+    const promptDirector = isPlainJsonObject(req.body.promptDirector) && validatePromptDirectorPackage(req.body.promptDirector)
+      ? (req.body.promptDirector as unknown as ReturnType<typeof buildPromptDirectorPackageFallback>)
+      : buildPromptDirectorPackageFallback(promptCheck.prompt, context);
+
+    const compiled = compilePromptToCanonicalProject({
+      prompt: promptCheck.prompt,
+      seed,
+      platform,
+      promptDirector,
+    });
+    res.status(200).json({
+      ok: compiled.canonicalValidation.ok,
+      status: compiled.production.status,
+      production: compiled.production,
+      canonicalEnvelope: compiled.canonicalEnvelope,
+      canonicalValidation: compiled.canonicalValidation,
+    });
+  });
+
+  // --- OAuth 2.1 Authorization Server + Google OpenID Connect (MCP & Studio) ---
+  app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/api/mcp'], (_req: Request, res: Response) => {
+    res.json(mcpOAuth.getProtectedResourceMetadata(resolveOAuthIssuer()));
+  });
+
+  app.get(['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'], (_req: Request, res: Response) => {
+    res.json(mcpOAuth.getAuthorizationServerMetadata(resolveOAuthIssuer()));
+  });
+
+  app.get(['/oauth/jwks', '/.well-known/jwks.json'], (_req: Request, res: Response) => {
+    res.json(mcpOAuth.getJwks());
+  });
+
+  app.post('/oauth/register', (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'invalid_client_metadata', error_description: 'JSON object required.' });
+      return;
+    }
+    const result = mcpOAuth.registerClient({
+      clientName: req.body.client_name,
+      redirectUris: req.body.redirect_uris,
+      tokenEndpointAuthMethod: req.body.token_endpoint_auth_method,
+      scope: req.body.scope,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error, error_description: result.errorDescription });
+      return;
+    }
+    res.status(201).json(result.client);
+  });
+
+  app.get('/oauth/authorize', (req: Request, res: Response) => {
+    const issuer = resolveOAuthIssuer();
+    const check = mcpOAuth.validateAuthorizeRequest(
+      {
+        responseType: req.query.response_type,
+        clientId: req.query.client_id,
+        redirectUri: req.query.redirect_uri,
+        codeChallenge: req.query.code_challenge,
+        codeChallengeMethod: req.query.code_challenge_method,
+        state: req.query.state,
+        scope: req.query.scope,
+        nonce: req.query.nonce,
+        resource: req.query.resource,
+      },
+      issuer,
+    );
+    if (!check.ok) {
+      res.status(400).json({ error: check.error, error_description: check.errorDescription });
+      return;
+    }
+
+    const cookies = parseCookieHeader(req.get('cookie'));
+    const session = mcpOAuth.getSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
+    if (session) {
+      const code = mcpOAuth.issueAuthorizationCode(check.auth, session.user, issuer);
+      const target = new URL(check.auth.redirectUri);
+      target.searchParams.set('code', code);
+      target.searchParams.set('state', check.auth.state);
+      res.redirect(302, target.toString());
+      return;
+    }
+
+    const googleReq = mcpOAuth.createGoogleOidcAuthRequest({
+      fallbackPort: PORT,
+      pendingMcpAuth: check.auth,
+    });
+    if (!googleReq.ok) {
+      res.status(503).json({
+        error: 'google_oidc_not_configured',
+        error_description: googleReq.error,
+      });
+      return;
+    }
+
+    res.append(
+      'Set-Cookie',
+      `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(googleReq.cookieNonce)}; Path=/auth/callback; Max-Age=600; HttpOnly; Secure; SameSite=None`,
+    );
+    res.redirect(302, googleReq.url);
+  });
+
+  const extractOAuthClientCreds = (req: Request): { clientId: string; clientSecret?: string } => {
+    const body = isPlainJsonObject(req.body) ? req.body : {};
+    let clientId = typeof body.client_id === 'string' ? body.client_id.trim() : '';
+    let clientSecret = typeof body.client_secret === 'string' ? body.client_secret : undefined;
+    const authHeader = req.get('authorization');
+    if (authHeader && /^Basic\s+/i.test(authHeader)) {
+      const decoded = Buffer.from(authHeader.replace(/^Basic\s+/i, '').trim(), 'base64').toString('utf8');
+      const idx = decoded.indexOf(':');
+      if (idx > 0) {
+        clientId = decodeURIComponent(decoded.slice(0, idx));
+        clientSecret = decodeURIComponent(decoded.slice(idx + 1));
+      }
+    }
+    return { clientId, clientSecret };
+  };
+
+  app.post('/oauth/token', (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'invalid_request', error_description: 'Request body required.' });
+      return;
+    }
+    const grantType = typeof req.body.grant_type === 'string' ? req.body.grant_type : '';
+    const { clientId, clientSecret } = extractOAuthClientCreds(req);
+    const issuer = resolveOAuthIssuer();
+
+    if (grantType === 'authorization_code') {
+      const code = typeof req.body.code === 'string' ? req.body.code : '';
+      const redirectUri = typeof req.body.redirect_uri === 'string' ? req.body.redirect_uri : '';
+      const codeVerifier = typeof req.body.code_verifier === 'string' ? req.body.code_verifier : '';
+      const exchanged = mcpOAuth.exchangeAuthorizationCode({
+        code,
+        clientId,
+        clientSecret,
+        redirectUri,
+        codeVerifier,
+        issuer,
+      });
+      if (!exchanged.ok) {
+        res.status(exchanged.status).json({ error: exchanged.error, error_description: exchanged.errorDescription });
+        return;
+      }
+      res.status(200).json(exchanged.tokens);
+      return;
+    }
+
+    if (grantType === 'refresh_token') {
+      const refreshToken = typeof req.body.refresh_token === 'string' ? req.body.refresh_token : '';
+      const scope = typeof req.body.scope === 'string' ? req.body.scope : undefined;
+      const refreshed = mcpOAuth.refreshAccessToken({
+        refreshToken,
+        clientId,
+        clientSecret,
+        scope,
+        issuer,
+      });
+      if (!refreshed.ok) {
+        res.status(refreshed.status).json({ error: refreshed.error, error_description: refreshed.errorDescription });
+        return;
+      }
+      res.status(200).json(refreshed.tokens);
+      return;
+    }
+
+    res.status(400).json({ error: 'unsupported_grant_type', error_description: 'Use authorization_code or refresh_token.' });
+  });
+
+  app.post('/oauth/revoke', (req: Request, res: Response) => {
+    const body = isPlainJsonObject(req.body) ? req.body : {};
+    const { clientId, clientSecret } = extractOAuthClientCreds(req);
+    if (clientId) {
+      const auth = mcpOAuth.authenticateClient(clientId, clientSecret);
+      if (!auth.ok) {
+        res.status(401).json({ error: 'invalid_client' });
+        return;
+      }
+    }
+    const token = typeof body.token === 'string' ? body.token : '';
+    if (token) mcpOAuth.revokeToken(token);
+    res.status(200).json({ revoked: true });
+  });
+
+  app.post('/oauth/introspect', (req: Request, res: Response) => {
+    const body = isPlainJsonObject(req.body) ? req.body : {};
+    const token = typeof body.token === 'string' ? body.token : '';
+    res.status(200).json(mcpOAuth.introspectToken(token, resolveOAuthIssuer()));
+  });
+
+  app.get('/oauth/userinfo', (req: Request, res: Response) => {
+    const issuer = resolveOAuthIssuer();
+    const bearer = extractBearerToken(req.get('authorization'));
+    if (!bearer) {
+      res.setHeader('WWW-Authenticate', mcpOAuth.buildWwwAuthenticateHeader(issuer, { error: 'invalid_token' }));
+      res.status(401).json({ error: 'invalid_token' });
+      return;
+    }
+    const verified = mcpOAuth.verifyAccessToken(bearer, { expectedIssuer: issuer });
+    if (!verified.ok) {
+      res.setHeader('WWW-Authenticate', mcpOAuth.buildWwwAuthenticateHeader(issuer, { error: verified.error }));
+      res.status(verified.status).json({ error: verified.error });
+      return;
+    }
+    res.json({
+      sub: verified.claims.sub,
+      email: verified.claims.email,
+      name: verified.claims.name,
+      scope: verified.claims.scope,
+    });
+  });
+
+  app.post('/oauth/rotate', requireApiToken, (req: Request, res: Response) => {
+    const body = isPlainJsonObject(req.body) ? req.body : {};
+    const action = typeof body.action === 'string' ? body.action : 'rotate_signing_key';
+    const graceWindowMs = typeof body.graceWindowMs === 'number' && Number.isFinite(body.graceWindowMs)
+      ? Math.max(0, Math.min(3_600_000, body.graceWindowMs))
+      : undefined;
+
+    if (action === 'rotate_client_secret') {
+      const clientId = typeof body.clientId === 'string' ? body.clientId : '';
+      const rotated = mcpOAuth.rotateClientCredentials(clientId, { graceWindowMs });
+      if (!rotated.ok) {
+        res.status(404).json({ ok: false, error: rotated.error });
+        return;
+      }
+      res.json({ action, ...rotated });
+      return;
+    }
+
+    const rotated = mcpOAuth.rotateSigningKeys(graceWindowMs);
+    res.json({ ok: true, action: 'rotate_signing_key', ...rotated });
+  });
+
+  app.get('/api/auth/google/url', requireBrowserOrApiToken, (_req: Request, res: Response) => {
+    const googleReq = mcpOAuth.createGoogleOidcAuthRequest({ fallbackPort: PORT });
+    if (!googleReq.ok) {
+      res.status(503).json({ ok: false, error: googleReq.error, code: 'GOOGLE_OIDC_NOT_CONFIGURED' });
+      return;
+    }
+    res.append(
+      'Set-Cookie',
+      `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(googleReq.cookieNonce)}; Path=/auth/callback; Max-Age=600; HttpOnly; Secure; SameSite=None`,
+    );
+    res.json({
+      ok: true,
+      url: googleReq.url,
+      state: googleReq.state,
+      redirectUri: googleReq.redirectUri,
+    });
+  });
+
+  app.get(['/auth/callback', '/auth/callback/'], async (req: Request, res: Response) => {
+    res.append(
+      'Set-Cookie',
+      `${OAUTH_STATE_COOKIE_NAME}=; Path=/auth/callback; Max-Age=0; HttpOnly; Secure; SameSite=None`,
+    );
+    const rawError = typeof req.query.error === 'string' ? req.query.error.trim() : '';
+    if (rawError) {
+      res.status(400).type('html').send(renderOAuthCallbackHtml(false, rawError));
+      return;
+    }
+    const cookies = parseCookieHeader(req.get('cookie'));
+    const code = typeof req.query.code === 'string' ? req.query.code : undefined;
+    const state = typeof req.query.state === 'string' ? req.query.state : undefined;
+    try {
+      const done = await mcpOAuth.completeGoogleCallback({
+        code,
+        state,
+        cookieNonce: cookies[OAUTH_STATE_COOKIE_NAME],
+        fallbackPort: PORT,
+      });
+      if (!done.ok) {
+        res.status(400).type('html').send(renderOAuthCallbackHtml(false, done.error));
+        return;
+      }
+      res.append(
+        'Set-Cookie',
+        `${OAUTH_SESSION_COOKIE_NAME}=${encodeURIComponent(done.sessionId)}; Path=/; Max-Age=${Math.floor(OAUTH_SESSION_TTL_MS / 1000)}; HttpOnly; Secure; SameSite=None`,
+      );
+      if (done.pendingMcpAuth) {
+        const issuer = resolveOAuthIssuer();
+        const mcpCode = mcpOAuth.issueAuthorizationCode(done.pendingMcpAuth, done.user, issuer);
+        const redirectTarget = new URL(done.pendingMcpAuth.redirectUri);
+        redirectTarget.searchParams.set('code', mcpCode);
+        redirectTarget.searchParams.set('state', done.pendingMcpAuth.state);
+        res.redirect(302, redirectTarget.toString());
+        return;
+      }
+      res.status(200).type('html').send(renderOAuthCallbackHtml(true));
+    } catch {
+      res.status(500).type('html').send(renderOAuthCallbackHtml(false, 'Google token exchange failed.'));
+    }
+  });
+
+  app.get('/api/auth/status', requireBrowserOrApiToken, (req: Request, res: Response) => {
+    const cookies = parseCookieHeader(req.get('cookie'));
+    const session = mcpOAuth.getSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
+    const issuer = resolveOAuthIssuer();
+    res.json({
+      ok: true,
+      authenticated: Boolean(session),
+      googleOidcConfigured: mcpOAuth.isGoogleOidcConfigured(),
+      redirectUri: getGoogleOidcRedirectUri(PORT),
+      issuer,
+      jwksUri: `${issuer}/oauth/jwks`,
+      activeKid: mcpOAuth.getActiveSigningKey().kid,
+      user: session
+        ? {
+            sub: session.user.sub,
+            email: session.user.email,
+            name: session.user.name,
+            picture: session.user.picture ?? null,
+            provider: session.user.provider,
+          }
+        : null,
+    });
+  });
+
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const origin = req.get('origin');
+    const originAllowed =
+      isAllowedCookieMutationOrigin(origin, PORT) ||
+      Boolean(origin && backendAllowedOrigins.has(origin));
+    if (!originAllowed) {
+      res.status(403).json({ error: 'Forbidden: valid Origin required for cookie-authenticated logout.' });
+      return;
+    }
+    const cookies = parseCookieHeader(req.get('cookie'));
+    mcpOAuth.deleteSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
+    res.append(
+      'Set-Cookie',
+      `${OAUTH_SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None`,
+    );
+    res.status(200).json({ ok: true, authenticated: false });
+  });
+
   const mcpSessions = new McpSessionStore();
 
   app.post('/api/mcp', (req: Request, res: Response) => {
     if (!req.is('application/json')) {
       res.status(415).json({ error: 'Content-Type must be application/json.' });
       return;
+    }
+
+    const oauthClaims = (req as Request & { mcpOAuthClaims?: VerifiedMcpAccessToken }).mcpOAuthClaims;
+    const requestedMethod = isPlainJsonObject(req.body) && typeof req.body.method === 'string'
+      ? req.body.method
+      : '';
+    if (oauthClaims && requestedMethod) {
+      const reqScope = resolveMcpRequiredScope(requestedMethod);
+      if (reqScope && !oauthClaims.scopes.includes(reqScope)) {
+        const issuer = resolveOAuthIssuer();
+        res.setHeader(
+          'WWW-Authenticate',
+          mcpOAuth.buildWwwAuthenticateHeader(issuer, { error: 'insufficient_scope', scope: reqScope }),
+        );
+        res.status(403).json({
+          jsonrpc: '2.0',
+          id: isPlainJsonObject(req.body) ? (req.body.id ?? null) : null,
+          error: { code: -32003, message: `Insufficient OAuth scope (${reqScope} required).` },
+        });
+        return;
+      }
     }
 
     // The 2026-07-28 lifecycle is stateless and uses per-request metadata.
@@ -2372,6 +3166,12 @@ export async function createApp(options: { serveFrontend?: boolean } = {}) {
       res.status(400).json({ error: 'Request body is invalid.' });
       return;
     }
+    serverLogStore.append({
+      severity: 'error',
+      category: 'runtime',
+      code: 'SERVER.INTERNAL_ERROR',
+      message: err instanceof Error ? err.name : 'InternalServerError',
+    }, 'server');
     res.status(500).json({ error: 'Internal server error.' });
   };
   app.use(safeRequestErrorHandler);

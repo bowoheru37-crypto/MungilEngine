@@ -239,3 +239,61 @@ test('local cloud saves are isolated between authenticated accounts', async () =
     manager.dispose();
   });
 });
+
+test('recordSettingsUpdate sanitizes, checkpoints, and syncs player settings offline-first', async () => {
+  await withMockBrowserEnv(async () => {
+    const pushed: CloudSaveRecord[] = [];
+    const transport: CloudSaveRemoteTransport = {
+      isConfigured: () => true,
+      fetchSaves: async () => [],
+      pushSave: async (_uid, record) => {
+        pushed.push(record);
+      },
+      subscribeSaves: () => () => {},
+    };
+
+    const manager = new OfflineFirstCloudSaveManager(transport);
+    manager.setOnlineState(false);
+
+    const rec = manager.recordSettingsUpdate({
+      eco30Fps: false,
+      sunlightContrast: true,
+      layoutMode: 'landscape',
+      themePreference: 'dark',
+      preferredDimension: '3D',
+      qualityTier: 'high',
+      audioVolume: 142, // should clamp to 100
+      muted: true,
+    });
+
+    assert.equal(rec.settings.eco30Fps, false);
+    assert.equal(rec.settings.sunlightContrast, true);
+    assert.equal(rec.settings.layoutMode, 'landscape');
+    assert.equal(rec.settings.themePreference, 'dark');
+    assert.equal(rec.settings.preferredDimension, '3D');
+    assert.equal(rec.settings.qualityTier, 'high');
+    assert.equal(rec.settings.audioVolume, 100);
+    assert.equal(rec.settings.muted, true);
+    assert.equal(rec.pendingSync, true);
+    assert.equal(isCloudSaveChecksumValid(rec), true);
+
+    // Tampering with settings invalidates the checksum
+    const tampered = { ...rec, settings: { ...rec.settings, audioVolume: 10 } };
+    assert.equal(isCloudSaveChecksumValid(tampered), false);
+
+    // Replaying identical settings must not bump syncVersion
+    const versionBefore = rec.syncVersion;
+    const repeated = manager.recordSettingsUpdate({ audioVolume: 100, muted: true });
+    assert.equal(repeated.syncVersion, versionBefore);
+
+    manager.setOnlineState(true);
+    manager.setUser({ uid: 'user_settings', displayName: 'Player', photoUrl: null });
+    await manager.flushNow();
+
+    assert.ok(pushed.length >= 1);
+    assert.equal(pushed[pushed.length - 1]!.settings.themePreference, 'dark');
+    assert.equal(pushed[pushed.length - 1]!.settings.audioVolume, 100);
+    assert.equal(manager.getSnapshot().status, 'synced');
+    manager.dispose();
+  });
+});

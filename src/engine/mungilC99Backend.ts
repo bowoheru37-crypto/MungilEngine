@@ -8,6 +8,7 @@
 import {
   MAX_MUNGIL_IR_STEPS,
   checkAndLowerAstToIr,
+  compileMungilProject,
   optimizeTypedIr,
   parseMungilSource,
   verifyTypedIr,
@@ -16,6 +17,8 @@ import {
   type MungilCompileOptions,
   type MungilAstModule,
   type MungilDiagnostic,
+  type MungilProjectCompileOptions,
+  type MungilProjectModuleSource,
   type TypedIrFunction,
   type TypedIrProgram,
 } from './mungilLang.ts';
@@ -435,5 +438,41 @@ export function compileMungilToC99(
     diagnostics: [...parsed.diagnostics, ...checked.diagnostics, ...lowered.diagnostics],
     ast: lowered.ok ? parsed.ast : null,
     ir: lowered.ok ? ir : null,
+  };
+}
+
+export interface MungilProjectC99Result extends MungilC99LowerResult {
+  resolvedModules: readonly string[];
+  ir: TypedIrProgram | null;
+}
+
+/** Link multi-module .mg projects via Typed IR and lower directly to C99 without MBIN2. */
+export function compileMungilProjectToC99(
+  moduleSources: readonly MungilProjectModuleSource[],
+  entryModule: string,
+  options: MungilProjectCompileOptions = {}
+): MungilProjectC99Result {
+  const project = compileMungilProject(moduleSources, entryModule, {
+    ...options,
+    emitAssembly: false,
+  });
+  if (!project.ok || !project.ir) {
+    return {
+      ok: false,
+      cSource: '',
+      diagnostics: project.diagnostics,
+      requiredCapabilities: 0,
+      resolvedModules: project.resolvedModules,
+      ir: null,
+    };
+  }
+  const lowered = lowerTypedIrToC99(project.ir, {
+    allowedCapabilities: options.allowedCapabilities,
+  });
+  return {
+    ...lowered,
+    diagnostics: [...project.diagnostics, ...lowered.diagnostics],
+    resolvedModules: project.resolvedModules,
+    ir: lowered.ok ? project.ir : null,
   };
 }

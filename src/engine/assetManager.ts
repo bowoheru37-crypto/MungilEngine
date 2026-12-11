@@ -628,10 +628,18 @@ export interface AssetManagerStats {
   texturePoolDisposed: number;
 }
 
+export interface AssetDiagnosticEvent {
+  severity: 'info' | 'warning' | 'error';
+  code: string;
+  message: string;
+  fields?: Record<string, string | number | boolean>;
+}
+
 export interface MungilAssetManagerOptions {
   tier?: AssetDeviceTier;
   cache?: Mpak7BinaryAssetCache;
   nowMs?: () => number;
+  onDiagnostic?: (event: AssetDiagnosticEvent) => void;
 }
 
 /**
@@ -653,6 +661,7 @@ export class MungilAssetManager {
   private lazyLoads = 0;
   private cacheHits = 0;
   private tierEvictions = 0;
+  private diagnosticSink?: (event: AssetDiagnosticEvent) => void;
 
   constructor(options: MungilAssetManagerOptions | AssetDeviceTier = {}) {
     const resolvedOpts = typeof options === 'number' ? { tier: options } : options;
@@ -660,6 +669,11 @@ export class MungilAssetManager {
     this.policy = ASSET_TIER_POLICIES[initialTier];
     this.cache = resolvedOpts.cache ?? mpak7AssetCache;
     this.texturePool = new TexturePool(this.policy, resolvedOpts.nowMs);
+    this.diagnosticSink = resolvedOpts.onDiagnostic;
+  }
+
+  setDiagnosticSink(sink?: (event: AssetDiagnosticEvent) => void): void {
+    this.diagnosticSink = sink;
   }
 
   getTier(): AssetDeviceTier {
@@ -755,6 +769,7 @@ export class MungilAssetManager {
     let stats = this.cache.getStats();
     if (stats.usedBytes + incomingBytes <= hardBudget) return;
 
+    let evictedInPass = 0;
     // Pass 1: Evict unpinned zero-reference keys in cache insertion order.
     const keys = this.listMaterializedKeys();
     for (const key of keys) {
@@ -765,6 +780,7 @@ export class MungilAssetManager {
       if (!entry || entry.pinned || refs > 0) continue;
       if (this.cache.delete(key)) {
         this.tierEvictions += 1;
+        evictedInPass += 1;
       }
     }
 
@@ -777,8 +793,17 @@ export class MungilAssetManager {
         if ((this.refCounts.get(key) ?? 0) > 0) continue;
         if (this.cache.delete(key)) {
           this.tierEvictions += 1;
+          evictedInPass += 1;
         }
       }
+    }
+    if (evictedInPass > 0) {
+      this.diagnosticSink?.({
+        severity: 'warning',
+        code: 'ASSET.TIER_EVICTION',
+        message: `Evicted ${evictedInPass} asset(s) to preserve Tier-${this.policy.tier} memory budget.`,
+        fields: { tier: this.policy.tier, evictedInPass, incomingBytes, hardBudget },
+      });
     }
   }
 
@@ -804,6 +829,12 @@ export class MungilAssetManager {
     const effectiveBudget = this.getEffectiveBudgetBytes();
     const incomingSize = Math.max(data.byteLength + 16, opts.declaredSizeBytes ?? data.byteLength + 16);
     if (incomingSize > effectiveBudget) {
+      this.diagnosticSink?.({
+        severity: 'error',
+        code: 'ASSET.BUDGET_REJECTED',
+        message: `Asset "${normalizedKey}" rejected: exceeds Tier-${this.policy.tier} budget (${effectiveBudget} B).`,
+        fields: { key: normalizedKey, incomingSize, effectiveBudget, tier: this.policy.tier },
+      });
       throw new RangeError(`Asset "${normalizedKey}" exceeds Tier-${this.policy.tier} memory budget (${effectiveBudget} B).`);
     }
     this.trimToBudget(incomingSize);

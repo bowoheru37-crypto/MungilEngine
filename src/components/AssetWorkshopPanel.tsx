@@ -3,6 +3,17 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Archive, Download, FileAudio, FileImage, FileText, Film, Gamepad2, Layers3, LoaderCircle, RotateCcw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import {
+  clearOfflineWorkshopQueue,
+  enqueueOfflineWorkshopEntries,
+  getWorkshopExtension,
+  readOfflineWorkshopQueue,
+  resolveGltfWithCompanions,
+  stageWorkshopAssetBatch,
+  type ConflictPolicy,
+  type MissingCompanionDiagnostic,
+  type UnsupportedAssetDiagnostic,
+} from '../engine/assetStaging';
+import {
   loadStandardizedGlbFromBytes,
   type StandardizedGlbModel,
 } from '../engine/glbRuntime';
@@ -14,50 +25,33 @@ import {
   type LiveGameplaySlotId,
 } from '../engine/liveAssetBridge';
 import { convertObjToGlb } from '../engine/objToGlb';
-import { resolveGltfPackageResources } from '../engine/gltfPackageResolver';
 import { inspectAssetBytes } from '../engine/storage';
-import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName } from '../engine/assetIntake';
-import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
+import { createZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
-import { deleteRegisteredAssets, getAssetRegistryPathCollisionKey, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
+import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
 
-type AssetCategory = '3D' | 'Image' | 'Audio' | 'Video' | 'Other';
 type WorkshopAsset = AssetRegistryMetadata;
-interface ImportedWorkshopAsset extends ZipAssetFile {
-  category: AssetCategory;
-  mime: string;
-}
 interface AssetWorkshopPanelProps {
   active: boolean;
   onApplyToPlay?: () => void;
 }
 
-const BLOCKED_EXTENSIONS = new Set([
-  'aab', 'apk', 'bat', 'class', 'cmd', 'com', 'cpl', 'csh', 'dll', 'dmg', 'exe',
-  'hta', 'html', 'htm', 'jar', 'js', 'jse', 'mjs', 'cjs', 'msi', 'php', 'phtml',
-  'ps1', 'py', 'rb', 'scr', 'sh', 'so', 'vbs', 'wasm', 'wsf',
-]);
+const COMPANION_EXTS = new Set(['bin', 'mtl', 'png', 'jpg', 'jpeg', 'webp', 'avif', 'ktx2']);
 
-function getExtension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-}
-
-function classifyAsset(path: string, bytes: Uint8Array): { category: AssetCategory; mime: string } {
-  const strict = classifyWorkshopIntake(path, bytes, ZIP_IMPORT_LIMITS.maxSingleEntryBytes);
-  if (strict) return strict;
-  const ext = getExtension(path);
-  const recognized = new Set([
-    'glb', 'gltf', 'obj', 'svg', 'gif', 'png', 'jpg', 'jpeg', 'webp', 'avif',
-    'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm', 'json',
-  ]);
-  if (recognized.has(ext)) throw new Error('ASSET_SIGNATURE_OR_PAYLOAD_INVALID');
-  return { category: 'Other', mime: 'application/octet-stream' };
-}
-
-function toWorkshopMetadata(asset: ImportedWorkshopAsset, now: string): WorkshopAsset {
-  return { id: asset.path, path: asset.path, name: asset.path.slice(asset.path.lastIndexOf('/') + 1).slice(0, 160), category: asset.category, mime: asset.mime, size: asset.bytes.byteLength, createdAt: now, updatedAt: now };
+function toWorkshopMetadata(
+  asset: { path: string; name: string; category: WorkshopAsset['category']; mime: string; size: number },
+  now: string
+): WorkshopAsset {
+  return {
+    id: asset.path,
+    path: asset.path,
+    name: asset.name,
+    category: asset.category,
+    mime: asset.mime,
+    size: asset.size,
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 async function loadWorkshopAssetBytes(asset: WorkshopAsset, ephemeral: ReadonlyMap<string, Uint8Array>): Promise<Uint8Array> {
@@ -66,6 +60,26 @@ async function loadWorkshopAssetBytes(asset: WorkshopAsset, ephemeral: ReadonlyM
   const stored = await getRegisteredAssetBytes(asset.id);
   if (!stored) throw new Error('ASSET_REGISTRY_BYTES_NOT_FOUND');
   return stored;
+}
+
+async function collectWorkshopCompanions(
+  assets: readonly WorkshopAsset[],
+  ephemeral: ReadonlyMap<string, Uint8Array>,
+  excludePath: string
+): Promise<Map<string, Uint8Array>> {
+  const map = new Map<string, Uint8Array>();
+  for (const candidate of assets) {
+    if (candidate.path === excludePath) continue;
+    const ext = getWorkshopExtension(candidate.path);
+    if (!COMPANION_EXTS.has(ext)) continue;
+    try {
+      const bytes = await loadWorkshopAssetBytes(candidate, ephemeral);
+      map.set(candidate.path, bytes);
+    } catch {
+      // Skip unreadable companion entry cleanly; resolver reports missing dependencies explicitly
+    }
+  }
+  return map;
 }
 
 function formatBytes(bytes: number): string {
@@ -98,6 +112,10 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [selectedModelPath, setSelectedModelPath] = useState('');
+  const [conflictPolicy, setConflictPolicy] = useState<ConflictPolicy>('overwrite');
+  const [unsupportedDiagnostics, setUnsupportedDiagnostics] = useState<readonly UnsupportedAssetDiagnostic[]>([]);
+  const [missingCompanionDiagnostics, setMissingCompanionDiagnostics] = useState<readonly MissingCompanionDiagnostic[]>([]);
+  const [offlineQueueCount, setOfflineQueueCount] = useState<number>(() => readOfflineWorkshopQueue().length);
   const [applySlot, setApplySlot] = useState<LiveGameplaySlotId>('2d_hero');
   const [applyingSlot, setApplyingSlot] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -131,7 +149,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     () => assets.find((asset) => asset.path === selectedModelPath) ?? null,
     [assets, selectedModelPath]
   );
-  const selectedExt = selectedAsset ? getExtension(selectedAsset.path) : '';
+  const selectedExt = selectedAsset ? getWorkshopExtension(selectedAsset.path) : '';
   const selectedModel = selectedAsset?.category === '3D' && (selectedExt === 'glb' || selectedExt === 'gltf' || selectedExt === 'obj') ? selectedAsset : null;
   const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio' || selectedAsset.category === 'Video')
     ? selectedAsset
@@ -267,60 +285,21 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         setTriangleCount(0);
         setAnimationCount(0);
         setMeshStats({ meshCount: 0, vertexCount: 0, materialCount: 0 });
-        const modelExtension = getExtension(selectedModel.path);
+        const ext = getWorkshopExtension(selectedModel.path);
         let modelBytes = selectedAssetBytes;
-        if (modelExtension === 'obj') {
-          modelBytes = convertObjToGlb(selectedAssetBytes, selectedModel.name || 'model.obj');
-        } else if (modelExtension === 'gltf') {
-          const resolved = await resolveGltfPackageResources(
-            selectedAssetBytes,
-            selectedModel.path,
-            async (resourcePath) => {
-              const resourceKey = getAssetRegistryPathCollisionKey(resourcePath);
-              const candidates = assets.filter(
-                (asset) => getAssetRegistryPathCollisionKey(asset.path) === resourceKey
-              );
-              if (candidates.length > 1) {
-                throw new Error('GLTF_PACKAGE_RESOURCE_PATH_COLLISION: ' + resourcePath);
-              }
-              const resource = candidates[0];
-              if (!resource) throw new Error('GLTF_PACKAGE_RESOURCE_NOT_FOUND: ' + resourcePath);
-              if (resource.path !== resourcePath) {
-                throw new Error('GLTF_PACKAGE_RESOURCE_CASE_MISMATCH: ' + resourcePath);
-              }
-              const sidecarPreviewLimit = displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
-              if (resource.size > sidecarPreviewLimit) {
-                throw new Error('GLTF_PACKAGE_RESOURCE_PREVIEW_LIMIT: ' + resourcePath);
-              }
-              return loadWorkshopAssetBytes(resource, ephemeralAssets);
-            },
-            {
-              maxResourceBytes: Math.min(
-                16 * 1024 * 1024,
-                displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes
-              ),
-              maxTotalResourceBytes: Math.min(
-                24 * 1024 * 1024,
-                Math.max(1, Math.floor((displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes) / 3))
-              ),
-              maxInputBytes: Math.min(
-                32 * 1024 * 1024,
-                displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes
-              ),
-              maxOutputBytes: Math.min(
-                32 * 1024 * 1024,
-                Math.max(
-                  1,
-                  (displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes) +
-                  Math.ceil(Math.min(
-                    24 * 1024 * 1024,
-                    Math.floor((displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes) / 3)
-                  ) * 4 / 3)
-                )
-              ),
+        if (ext === 'obj' || ext === 'gltf') {
+          const companions = await collectWorkshopCompanions(assets, ephemeralAssets, selectedModel.path);
+          if (disposed) return;
+          if (ext === 'obj') {
+            modelBytes = convertObjToGlb(selectedAssetBytes, selectedModel.path, { companions });
+          } else {
+            const resolved = resolveGltfWithCompanions(selectedModel.path, selectedAssetBytes, companions);
+            if (!resolved.ok) {
+              setPreviewError(resolved.error.slice(0, 180));
+              return;
             }
-          );
-          modelBytes = resolved.bytes;
+            modelBytes = resolved.bundledBytes;
+          }
         }
         model = await loadStandardizedGlbFromBytes(modelBytes, {
           targetHeight: 2,
@@ -401,7 +380,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       disposeSceneExtras(scene);
       host.replaceChildren();
     };
-  }, [active, selectedModel?.path, selectedAssetBytes, assets, ephemeralAssets]);
+  }, [active, selectedModel?.path, selectedAssetBytes]);
 
   const onUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = Array.from(event.currentTarget.files ?? []);
@@ -409,28 +388,14 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     if (fileList.length === 0) return;
     setError('');
     setNotice('');
+    setUnsupportedDiagnostics([]);
+    setMissingCompanionDiagnostics([]);
     const limits = getDeviceZipLimits();
     const archiveLimit = limits.maxArchiveBytes ?? ZIP_IMPORT_LIMITS.maxArchiveBytes;
     const singleLimit = limits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
-    const maxEntries = limits.maxEntries ?? ZIP_IMPORT_LIMITS.maxEntries;
-    const maxTotalBytes = limits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
     setBusy(true);
     try {
-      const accepted: ImportedWorkshopAsset[] = [];
-      let acceptedBytes = 0;
-      let blockedCount = 0;
-      let budgetRejectedCount = 0;
-
-      const acceptAsset = (asset: ImportedWorkshopAsset) => {
-        if (accepted.length >= maxEntries || asset.bytes.byteLength > maxTotalBytes - acceptedBytes) {
-          budgetRejectedCount++;
-          return false;
-        }
-        accepted.push(asset);
-        acceptedBytes += asset.bytes.byteLength;
-        return true;
-      };
-
+      const inputs: Array<{ path: string; bytes: Uint8Array; isZip?: boolean }> = [];
       for (const file of fileList) {
         const lowerName = file.name.toLowerCase();
         if (lowerName.endsWith('.zip')) {
@@ -438,129 +403,128 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
             setError(`ZIP size must be within ${formatBytes(archiveLimit)}.`);
             continue;
           }
-          const remainingEntries = maxEntries - accepted.length;
-          const remainingBytes = maxTotalBytes - acceptedBytes;
-          if (remainingEntries < 1 || remainingBytes < 1) {
-            budgetRejectedCount++;
-            continue;
-          }
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          const imported = await parseZipArchive(bytes, {
-            ...limits,
-            maxEntries: remainingEntries,
-            maxTotalBytes: remainingBytes,
-          });
-          for (const asset of imported) {
-            const ext = getExtension(asset.path);
-            if (BLOCKED_EXTENSIONS.has(ext)) {
-              blockedCount++;
-              continue;
-            }
-            acceptAsset({ ...asset, ...classifyAsset(asset.path, asset.bytes) });
-          }
-          continue;
-        }
-
-        const ext = getExtension(file.name);
-        if (BLOCKED_EXTENSIONS.has(ext)) {
-          blockedCount++;
+          inputs.push({ path: file.name, bytes: new Uint8Array(await file.arrayBuffer()), isZip: true });
           continue;
         }
         if (file.size < 1 || file.size > singleLimit) {
           setError(`${file.name} exceeds limit (${formatBytes(singleLimit)}).`);
           continue;
         }
-        if (accepted.length >= maxEntries || file.size > maxTotalBytes - acceptedBytes) {
-          budgetRejectedCount++;
-          continue;
-        }
-        const safePath = normalizeWorkshopFileName(file.name);
-        if (!safePath) {
-          blockedCount++;
-          continue;
-        }
-        const rawBytes = new Uint8Array(await file.arrayBuffer());
-        acceptAsset({
-          path: safePath,
-          bytes: rawBytes,
-          crc32: 0,
-          ...classifyAsset(safePath, rawBytes),
-        });
+        inputs.push({ path: file.name, bytes: new Uint8Array(await file.arrayBuffer()), isZip: false });
       }
 
-      const deduplicated = deduplicateWorkshopIntake(accepted);
-      accepted.splice(0, accepted.length, ...deduplicated.accepted);
-      if (deduplicated.conflictingPaths.length > 0) {
-        setError(`Skipped ${deduplicated.conflictingPaths.length} conflicting or case-colliding asset paths; rename them before import.`);
-      }
-      if (accepted.length === 0) {
-        setError((prev) => prev || 'No supported asset files selected.');
+      if (inputs.length === 0) {
+        setError((prev) => prev || 'No readable files selected.');
         return;
       }
 
-      // Never silently replace an existing path, including case/Unicode aliases.
-      const seenPathKeys = new Set(assets.map((asset) => getAssetRegistryPathCollisionKey(asset.path)));
-      for (const asset of accepted) {
-        const key = getAssetRegistryPathCollisionKey(asset.path);
-        if (seenPathKeys.has(key)) {
-          throw new Error('ASSET_WORKSHOP_PATH_CONFLICT: ' + asset.path);
+      const existingCompanions = await collectWorkshopCompanions(assets, ephemeralAssets, '');
+      const batch = await stageWorkshopAssetBatch(inputs, assets, {
+        conflictPolicy,
+        zipLimits: limits,
+        maxSingleAssetBytes: singleLimit,
+        existingCompanions,
+      });
+
+      setUnsupportedDiagnostics(batch.unsupportedFiles);
+      setMissingCompanionDiagnostics(batch.missingDependencies);
+
+      if (!batch.ok) {
+        const details: string[] = [];
+        if (batch.unsupportedFiles.length > 0) {
+          details.push(`${batch.unsupportedFiles.length} unsupported (${batch.unsupportedFiles[0]!.ext || 'unknown'})`);
         }
-        seenPathKeys.add(key);
+        if (batch.blockedFiles.length > 0) {
+          details.push(`${batch.blockedFiles.length} blocked`);
+        }
+        if (batch.skippedConflicts.length > 0) {
+          details.push(`${batch.skippedConflicts.length} skipped`);
+        }
+        setError(
+          batch.error === 'ASSET_REGISTRY_QUOTA_LIMIT'
+            ? 'Storage quota exceeded; import rolled back.'
+            : details.length > 0
+              ? `No supported assets imported (${details.join(' · ')}).`
+              : batch.error || 'No supported asset files selected.'
+        );
+        return;
       }
 
       let persistedSaveCompleted = false;
-      let sessionOnlyFallback = false;
-      try {
-        await saveRegisteredAssets(accepted.map((asset) => ({
-          path: asset.path,
-          category: asset.category,
-          mime: asset.mime,
-          size: asset.bytes.byteLength,
-          bytes: asset.bytes,
-        })), { collisionPolicy: 'reject' });
-        persistedSaveCompleted = true;
-        const records = await listRegisteredAssetMetadata();
-        setAssets(records);
-        setPersistedPaths(new Set(records.map((record) => record.path)));
-        setEphemeralAssets(new Map());
-      } catch (caught) {
-        if (caught instanceof Error && (
-          caught.message === 'ASSET_REGISTRY_PATH_EXISTS' ||
-          caught.message === 'ASSET_REGISTRY_PATH_COLLISION' ||
-          caught.message === 'ASSET_REGISTRY_DUPLICATE_PATH'
-        )) {
-          throw caught;
+      const commitOutcome = await batch.commit(
+        async (staged) => {
+          await saveRegisteredAssets(
+            staged.map((asset) => ({
+              path: asset.path,
+              category: asset.category,
+              mime: asset.mime,
+              size: asset.size,
+              bytes: asset.bytes,
+            }))
+          );
+          persistedSaveCompleted = true;
+          const records = await listRegisteredAssetMetadata();
+          setAssets(records);
+          setPersistedPaths(new Set(records.map((record) => record.path)));
+          setEphemeralAssets(new Map());
+          if (offlineQueueCount > 0) {
+            clearOfflineWorkshopQueue();
+            setOfflineQueueCount(0);
+          }
+        },
+        async (staged) => {
+          // Session fallback preserves assets if IndexedDB is unavailable while queuing metadata
+          const stagedPaths = new Set(staged.map((asset) => asset.path));
+          if (persistedSaveCompleted) {
+            setPersistedPaths((current) => new Set([...current, ...stagedPaths]));
+            setEphemeralAssets((current) => new Map([...current].filter(([path]) => !stagedPaths.has(path))));
+          } else {
+            setEphemeralAssets(
+              (current) => new Map([...current, ...staged.map((asset) => [asset.path, asset.bytes] as const)])
+            );
+            const queued = enqueueOfflineWorkshopEntries(
+              staged.map((asset) => ({
+                id: asset.path,
+                path: asset.path,
+                category: asset.category,
+                mime: asset.mime,
+                size: asset.size,
+                reason: 'IDB_UNAVAILABLE_SESSION_FALLBACK',
+              }))
+            );
+            setOfflineQueueCount(queued.length);
+          }
+          const now = new Date().toISOString();
+          const metadata = staged.map((asset) => toWorkshopMetadata(asset, now));
+          setAssets((current) => {
+            const byPath = new Map(current.map((asset) => [asset.path, asset]));
+            for (const asset of metadata) byPath.set(asset.path, asset);
+            return [...byPath.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+          });
         }
-        const acceptedPaths = new Set(accepted.map((asset) => asset.path));
-        if (persistedSaveCompleted) {
-          setPersistedPaths((current) => new Set([...current, ...acceptedPaths]));
-          setEphemeralAssets((current) => new Map([...current].filter(([path]) => !acceptedPaths.has(path))));
-        } else {
-          sessionOnlyFallback = true;
-          setEphemeralAssets((current) => new Map([...current, ...accepted.map((asset) => [asset.path, asset.bytes] as const)]));
-        }
-        const now = new Date().toISOString();
-        const metadata = accepted.map((asset) => toWorkshopMetadata(asset, now));
-        setAssets((current) => {
-          const byPath = new Map(current.map((asset) => [asset.path, asset]));
-          for (const asset of metadata) byPath.set(asset.path, asset);
-          return [...byPath.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-        });
+      );
+
+      if (commitOutcome.rolledBack) {
+        setNotice(`Session fallback active for ${batch.stagedRecords.length} file${batch.stagedRecords.length > 1 ? 's' : ''}.`);
       }
+
+      const accepted = batch.stagedRecords;
       setSelectedPaths(new Set(accepted.map((asset) => asset.path)));
       const firstPreviewable = accepted.find((asset) => asset.category !== 'Other') ?? accepted[0];
       setSelectedModelPath(firstPreviewable?.path ?? '');
       setPreviewError('');
       setTriangleCount(0);
       setAnimationCount(0);
-      const total = accepted.reduce((sum, asset) => sum + asset.bytes.byteLength, 0);
-      setNotice(
-        `Loaded ${accepted.length} file${accepted.length > 1 ? 's' : ''} (${formatBytes(total)})` +
-        `${blockedCount ? ` · ${blockedCount} blocked` : ''}` +
-        `${budgetRejectedCount ? ` · ${budgetRejectedCount} over batch limits` : ''}` +
-        `${deduplicated.duplicateCount ? ` · ${deduplicated.duplicateCount} identical duplicates ignored` : ''}` +
-        `${sessionOnlyFallback ? ' · SESSION ONLY — not saved to device storage' : ''}`
-      );
+      const total = accepted.reduce((sum, asset) => sum + asset.size, 0);
+      const summaryParts = [
+        `Loaded ${accepted.length} file${accepted.length > 1 ? 's' : ''} (${formatBytes(total)})`,
+      ];
+      if (batch.skippedConflicts.length > 0) summaryParts.push(`${batch.skippedConflicts.length} skipped`);
+      if (batch.unsupportedFiles.length > 0) summaryParts.push(`${batch.unsupportedFiles.length} unsupported`);
+      if (batch.blockedFiles.length > 0) summaryParts.push(`${batch.blockedFiles.length} blocked`);
+      if (!commitOutcome.rolledBack) {
+        setNotice(summaryParts.join(' · '));
+      }
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'IMPORT_FAILED';
       setError(`Import aborted: ${message.slice(0, 140)}`);
@@ -579,7 +543,11 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       const uploadFile = new File([selectedAssetBytes.slice().buffer as ArrayBuffer], fileName, {
         type: selectedAsset.mime || 'application/octet-stream',
       });
-      const res = await liveAssetBridge.importAndBindFile(uploadFile, applySlot);
+      const ext = getWorkshopExtension(selectedAsset.path);
+      const companions = (ext === 'obj' || ext === 'gltf')
+        ? await collectWorkshopCompanions(assets, ephemeralAssets, selectedAsset.path)
+        : undefined;
+      const res = await liveAssetBridge.importAndBindFile(uploadFile, applySlot, { companions });
       if (!res.ok) {
         setError(`Apply failed: ${res.error}`);
         return;
@@ -686,19 +654,33 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
               {assets.length} files{selectedCount > 0 ? ` · ${selectedCount} (${formatBytes(selectedBytes)})` : ''}
             </span>
           </div>
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400">
-            {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            <span>{busy ? 'Importing…' : 'Upload Files / ZIP'}</span>
-            <input
-              data-testid="workshop-asset-upload"
-              className="sr-only"
-              type="file"
-              multiple
-              accept=".zip,application/zip,.png,.webp,.jpg,.jpeg,.svg,.gif,.glb,.gltf,.obj,.wav,.ogg,.mp3,.m4a,.mp4,.webm,.json"
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Conflict policy"
+              data-testid="workshop-conflict-policy"
+              value={conflictPolicy}
+              onChange={(e) => setConflictPolicy(e.target.value as ConflictPolicy)}
               disabled={busy}
-              onChange={onUpload}
-            />
-          </label>
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200"
+            >
+              <option value="overwrite">On conflict: Overwrite</option>
+              <option value="keep_both">On conflict: Rename</option>
+              <option value="skip">On conflict: Skip</option>
+            </select>
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-amber-400">
+              {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+              <span>{busy ? 'Importing…' : 'Upload Files / ZIP'}</span>
+              <input
+                data-testid="workshop-asset-upload"
+                className="sr-only"
+                type="file"
+                multiple
+                accept=".zip,application/zip,.png,.webp,.jpg,.jpeg,.svg,.gif,.glb,.gltf,.bin,.obj,.mtl,.wav,.ogg,.mp3,.m4a,.mp4,.webm,.json"
+                disabled={busy}
+                onChange={onUpload}
+              />
+            </label>
+          </div>
         </div>
 
         {(error || notice) && (
@@ -712,6 +694,36 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
           >
             {error && <TriangleAlert className="h-4 w-4 shrink-0" />}
             <span>{error || notice}</span>
+            {offlineQueueCount > 0 && !error && (
+              <span className="ml-auto font-mono text-[11px] opacity-80">
+                {offlineQueueCount} queued
+              </span>
+            )}
+          </div>
+        )}
+
+        {(unsupportedDiagnostics.length > 0 || missingCompanionDiagnostics.length > 0) && (
+          <div
+            data-testid="workshop-diagnostics-banner"
+            className="space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-200"
+          >
+            {unsupportedDiagnostics.slice(0, 4).map((item) => (
+              <div key={item.path} className="flex items-start gap-2">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  <strong className="font-semibold">{item.path}</strong>: {item.reason}
+                </span>
+              </div>
+            ))}
+            {missingCompanionDiagnostics.slice(0, 4).map((dep) => (
+              <div key={`${dep.assetPath}:${dep.missingUri}`} className="flex items-start gap-2">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  <strong className="font-semibold">{dep.assetPath}</strong> missing companion{' '}
+                  <code className="font-mono">{dep.missingUri}</code> ({dep.kind}).
+                </span>
+              </div>
+            ))}
           </div>
         )}
 

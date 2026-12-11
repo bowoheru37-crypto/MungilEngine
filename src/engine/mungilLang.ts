@@ -4190,7 +4190,75 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
   }
 
   asmLines.push('HALT');
-  const asmSource = asmLines.join('\n');
+
+  // Straight-line physical-register peephole compaction:
+  // 1) Prune fallthrough JMPs and unreferenced labels.
+  // 2) Track known immediate values across straight-line basic blocks to elide duplicate LOADI (e.g. R14 #0/#1/#16).
+  const peepholed: string[] = [];
+  const knownImm = new Map<string, number>();
+  const clearBlockFacts = () => knownImm.clear();
+  for (let i = 0; i < asmLines.length; i += 1) {
+    const line = asmLines[i]!;
+    if (line.startsWith(';')) {
+      peepholed.push(line);
+      continue;
+    }
+    if (line.endsWith(':')) {
+      clearBlockFacts();
+      peepholed.push(line);
+      continue;
+    }
+    const jmpMatch = line.match(/^JMP\s+([^\s]+)$/);
+    if (jmpMatch && asmLines[i + 1] === `${jmpMatch[1]}:`) {
+      continue;
+    }
+    const loadiMatch = line.match(/^LOADI\s+(R\d+),\s+#(-?\d+)$/);
+    if (loadiMatch) {
+      const reg = loadiMatch[1]!;
+      const imm = Number(loadiMatch[2]);
+      if (knownImm.get(reg) === imm) {
+        continue;
+      }
+      knownImm.set(reg, imm);
+      peepholed.push(line);
+      continue;
+    }
+    const movMatch = line.match(/^MOV\s+(R\d+),\s+(R\d+)$/);
+    if (movMatch) {
+      const dst = movMatch[1]!;
+      const src = movMatch[2]!;
+      if (dst === src) continue;
+      const srcImm = knownImm.get(src);
+      if (srcImm !== undefined) {
+        if (knownImm.get(dst) === srcImm) continue;
+        knownImm.set(dst, srcImm);
+      } else {
+        knownImm.delete(dst);
+      }
+      peepholed.push(line);
+      continue;
+    }
+    if (/^(?:JMP|JZ|JNZ)\b/.test(line)) {
+      clearBlockFacts();
+      peepholed.push(line);
+      continue;
+    }
+    const writeMatch = line.match(/^(?:ADD|SUB|MULQ|SINQ|ROTY|LOADM)\s+(R\d+),/);
+    if (writeMatch) {
+      knownImm.delete(writeMatch[1]!);
+    }
+    peepholed.push(line);
+  }
+
+  // Drop labels not targeted by any surviving jump/branch
+  const usedAsmLabels = new Set<string>();
+  for (const line of peepholed) {
+    const m = line.match(/^(?:JMP|JZ\s+R\d+,|JNZ\s+R\d+,)\s+([^\s]+)$/);
+    if (m) usedAsmLabels.add(m[1]!);
+  }
+  const finalAsmLines = peepholed.filter((line) => !line.endsWith(':') || usedAsmLabels.has(line.slice(0, -1)));
+
+  const asmSource = finalAsmLines.join('\n');
   const compiled = compileAssembly(asmSource);
   if (compiled.errors.length > 0 || compiled.instructions.length > ASM_MAX_PROGRAM_WORDS) {
     for (const err of compiled.errors) {

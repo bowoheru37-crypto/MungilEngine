@@ -11,6 +11,17 @@ export interface CloudSaveUserSummary {
   photoUrl: string | null;
 }
 
+export interface CloudSaveSettings {
+  eco30Fps: boolean;
+  sunlightContrast: boolean;
+  layoutMode: 'auto' | 'portrait' | 'landscape';
+  themePreference: 'system' | 'light' | 'dark';
+  preferredDimension: '2D' | '2.5D' | '3D';
+  qualityTier: 'low' | 'balanced' | 'high';
+  audioVolume: number;
+  muted: boolean;
+}
+
 export interface CloudSaveRecord {
   slotId: CloudSaveSlotId;
   title: string;
@@ -24,6 +35,7 @@ export interface CloudSaveRecord {
   hp: number;
   maxHp: number;
   shardsCollected: number;
+  settings: CloudSaveSettings;
   syncVersion: number;
   checksum: string;
   updatedAtIso: string;
@@ -67,12 +79,59 @@ const VALID_ART_STYLES = new Set<string>([
 ]);
 
 const VALID_SLOT_IDS = new Set<string>(['primary', 'slot_1', 'slot_2', 'slot_3']);
+const VALID_LAYOUT_MODES = new Set<string>(['auto', 'portrait', 'landscape']);
+const VALID_THEMES = new Set<string>(['system', 'light', 'dark']);
+const VALID_DIMENSIONS = new Set<string>(['2D', '2.5D', '3D']);
+const VALID_QUALITY_TIERS = new Set<string>(['low', 'balanced', 'high']);
 const LOCAL_PRIMARY_KEY = 'mungil_cloud_save_primary_v1';
 const LOCAL_OUTBOX_KEY = 'mungil_cloud_save_outbox_v1';
 
 function clampInt(raw: unknown, min: number, max: number, fallback: number): number {
   const num = typeof raw === 'number' && Number.isFinite(raw) ? Math.floor(raw) : fallback;
   return Math.max(min, Math.min(max, num));
+}
+
+export function createDefaultCloudSaveSettings(): CloudSaveSettings {
+  return {
+    eco30Fps: true,
+    sunlightContrast: false,
+    layoutMode: 'auto',
+    themePreference: 'system',
+    preferredDimension: '2.5D',
+    qualityTier: 'balanced',
+    audioVolume: 85,
+    muted: false,
+  };
+}
+
+export function sanitizeCloudSaveSettings(raw: unknown, base?: CloudSaveSettings): CloudSaveSettings {
+  const def = base ?? createDefaultCloudSaveSettings();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...def };
+  }
+  const s = raw as Record<string, unknown>;
+  return {
+    eco30Fps: typeof s.eco30Fps === 'boolean' ? s.eco30Fps : def.eco30Fps,
+    sunlightContrast: typeof s.sunlightContrast === 'boolean' ? s.sunlightContrast : def.sunlightContrast,
+    layoutMode:
+      typeof s.layoutMode === 'string' && VALID_LAYOUT_MODES.has(s.layoutMode)
+        ? (s.layoutMode as CloudSaveSettings['layoutMode'])
+        : def.layoutMode,
+    themePreference:
+      typeof s.themePreference === 'string' && VALID_THEMES.has(s.themePreference)
+        ? (s.themePreference as CloudSaveSettings['themePreference'])
+        : def.themePreference,
+    preferredDimension:
+      typeof s.preferredDimension === 'string' && VALID_DIMENSIONS.has(s.preferredDimension)
+        ? (s.preferredDimension as CloudSaveSettings['preferredDimension'])
+        : def.preferredDimension,
+    qualityTier:
+      typeof s.qualityTier === 'string' && VALID_QUALITY_TIERS.has(s.qualityTier)
+        ? (s.qualityTier as CloudSaveSettings['qualityTier'])
+        : def.qualityTier,
+    audioVolume: clampInt(s.audioVolume, 0, 100, def.audioVolume),
+    muted: typeof s.muted === 'boolean' ? s.muted : def.muted,
+  };
 }
 
 export function normalizeUnlockedLevels(raw: unknown, currentLevel = 1): number[] {
@@ -88,9 +147,26 @@ export function normalizeUnlockedLevels(raw: unknown, currentLevel = 1): number[
   return Array.from(set).sort((a, b) => a - b).slice(0, 32);
 }
 
+export function serializeCloudSaveSettings(settings: CloudSaveSettings): string {
+  const clean = sanitizeCloudSaveSettings(settings);
+  return [
+    clean.eco30Fps ? '1' : '0',
+    clean.sunlightContrast ? '1' : '0',
+    clean.layoutMode,
+    clean.themePreference,
+    clean.preferredDimension,
+    clean.qualityTier,
+    clean.audioVolume,
+    clean.muted ? '1' : '0',
+  ].join(',');
+}
+
 export function computeCloudSaveChecksum(
-  record: Omit<CloudSaveRecord, 'checksum' | 'updatedAtIso' | 'pendingSync'>
+  record: Omit<CloudSaveRecord, 'checksum' | 'updatedAtIso' | 'pendingSync' | 'settings'> & {
+    settings?: CloudSaveSettings;
+  }
 ): string {
+  const settings = sanitizeCloudSaveSettings(record.settings);
   const payload = [
     record.slotId,
     record.title,
@@ -105,6 +181,7 @@ export function computeCloudSaveChecksum(
     record.maxHp,
     record.shardsCollected,
     record.syncVersion,
+    serializeCloudSaveSettings(settings),
   ].join('|');
   const hex = computeChecksum(payload).replace(/[^a-fA-F0-9]/g, '');
   return (hex + '00000000').slice(0, 16);
@@ -124,6 +201,7 @@ export function createDefaultCloudSaveRecord(): CloudSaveRecord {
     hp: 100,
     maxHp: 100,
     shardsCollected: 0,
+    settings: createDefaultCloudSaveSettings(),
     syncVersion: 1,
   };
   return {
@@ -158,6 +236,7 @@ export function sanitizeCloudSaveRecord(raw: unknown): CloudSaveRecord {
   const maxHp = clampInt(r.maxHp, 1, 9999, 100);
   const hp = clampInt(r.hp, 0, maxHp, maxHp);
   const shardsCollected = clampInt(r.shardsCollected, 0, 9999, 0);
+  const settings = sanitizeCloudSaveSettings(r.settings, def.settings);
   const syncVersion = clampInt(r.syncVersion, 1, 999_999_999, 1);
 
   const normalizedBase = {
@@ -173,6 +252,7 @@ export function sanitizeCloudSaveRecord(raw: unknown): CloudSaveRecord {
     hp,
     maxHp,
     shardsCollected,
+    settings,
     syncVersion,
   };
   const updatedAtIso =
@@ -202,7 +282,7 @@ export function isCloudSaveChecksumValid(raw: unknown): boolean {
 /**
  * Monotonic conflict-free merge across local offline state and Firestore cloud state:
  * - Level unlocks & high scores never regress.
- * - Newest syncVersion / updatedAt wins mutable title/style/HP/checkpoint fields.
+ * - Newest syncVersion / updatedAt wins mutable title/style/HP/checkpoint/settings fields.
  */
 export function mergeCloudSaveRecords(localRaw: CloudSaveRecord, remoteRaw: CloudSaveRecord): CloudSaveRecord {
   const local = sanitizeCloudSaveRecord(localRaw);
@@ -238,6 +318,7 @@ export function mergeCloudSaveRecords(localRaw: CloudSaveRecord, remoteRaw: Clou
     hp: newer.hp,
     maxHp: newer.maxHp,
     shardsCollected: newer.shardsCollected,
+    settings: sanitizeCloudSaveSettings(newer.settings),
     syncVersion: maxVersion,
   };
 
@@ -261,6 +342,7 @@ export interface ProgressUpdateInput {
   shardsCollected?: number;
   title?: string;
   styleId?: ArtStyleId;
+  settings?: Partial<CloudSaveSettings>;
 }
 
 export class OfflineFirstCloudSaveManager {
@@ -466,6 +548,11 @@ export class OfflineFirstCloudSaveManager {
     const styleId: ArtStyleId =
       input.styleId && VALID_ART_STYLES.has(input.styleId) ? input.styleId : this.record.styleId;
 
+    const settings = sanitizeCloudSaveSettings(
+      input.settings ? { ...this.record.settings, ...input.settings } : this.record.settings,
+      this.record.settings
+    );
+
     const candidateBase = {
       slotId: 'primary' as CloudSaveSlotId,
       title,
@@ -479,6 +566,7 @@ export class OfflineFirstCloudSaveManager {
       hp,
       maxHp,
       shardsCollected,
+      settings,
       syncVersion: this.record.syncVersion,
     };
 
@@ -501,6 +589,55 @@ export class OfflineFirstCloudSaveManager {
     this.record = {
       ...bumped,
       checksum: nextChecksum,
+      updatedAtIso: new Date().toISOString(),
+      pendingSync: true,
+    };
+    this.persistLocal();
+
+    if (this.user && this.online && this.transport?.isConfigured()) {
+      this.status = 'syncing';
+      this.scheduleFlush(1500);
+    } else {
+      this.status = 'offline_queued';
+    }
+
+    this.notify();
+    return this.record;
+  }
+
+  recordSettingsUpdate(partial: Partial<CloudSaveSettings>): CloudSaveRecord {
+    const settings = sanitizeCloudSaveSettings(
+      { ...this.record.settings, ...partial },
+      this.record.settings
+    );
+    const candidateBase = {
+      slotId: this.record.slotId,
+      title: this.record.title,
+      styleId: this.record.styleId,
+      level: this.record.level,
+      unlockedLevels: this.record.unlockedLevels,
+      highScore: this.record.highScore,
+      bestScoreStory: this.record.bestScoreStory,
+      bestScoreArena: this.record.bestScoreArena,
+      bestScoreSandbox: this.record.bestScoreSandbox,
+      hp: this.record.hp,
+      maxHp: this.record.maxHp,
+      shardsCollected: this.record.shardsCollected,
+      settings,
+      syncVersion: this.record.syncVersion,
+    };
+    const currentComparable = computeCloudSaveChecksum(candidateBase);
+    if (currentComparable === this.record.checksum) {
+      return this.record;
+    }
+    const nextVersion = this.record.syncVersion + 1;
+    const bumped = {
+      ...candidateBase,
+      syncVersion: nextVersion,
+    };
+    this.record = {
+      ...bumped,
+      checksum: computeCloudSaveChecksum(bumped),
       updatedAtIso: new Date().toISOString(),
       pendingSync: true,
     };

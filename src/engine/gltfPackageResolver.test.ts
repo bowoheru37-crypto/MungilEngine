@@ -30,12 +30,12 @@ test('package URI resolution is relative, canonical and contained within the imp
   );
 });
 
-test('resolver embeds package-local buffers and requires exact declared byte lengths', async () => {
+test('resolver embeds package-local buffers when the sidecar is at least the declared byte length', async () => {
   const source = jsonBytes({
     asset: { version: '2.0' },
     buffers: [{ uri: 'hero.bin', byteLength: 4 }],
   });
-  const binary = new Uint8Array([1, 2, 3, 4]);
+  const binary = new Uint8Array([1, 2, 3, 4, 5, 6]);
   const result = await resolveGltfPackageResources(
     source,
     'models/hero.gltf',

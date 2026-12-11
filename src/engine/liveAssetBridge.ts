@@ -4,6 +4,7 @@ import {
   type UnifiedAssetClass,
   type UnifiedAssetContract,
 } from './canonicalContracts.ts';
+import { resolveGltfWithCompanions } from './assetStaging.ts';
 import { preflightGltf } from './gltfPreflight.ts';
 import { convertObjToGlb } from './objToGlb.ts';
 import { safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
@@ -547,7 +548,8 @@ export class BoundedLiveAssetBridge {
 
   async importAndBindFile(
     file: File,
-    targetSlot: LiveGameplaySlotId | 'auto' | 'none' = 'auto'
+    targetSlot: LiveGameplaySlotId | 'auto' | 'none' = 'auto',
+    options?: { companions?: ReadonlyMap<string, Uint8Array> }
   ): Promise<
     | {
         ok: true;
@@ -567,13 +569,20 @@ export class BoundedLiveAssetBridge {
     if (inspected.asset.kind === 'model') {
       if (inspected.asset.mime === 'model/obj') {
         try {
-          runtimeBytes = convertObjToGlb(inspected.bytes, file.name);
+          runtimeBytes = convertObjToGlb(inspected.bytes, file.name, { companions: options?.companions });
           const normalized = inspectAssetBytes(runtimeBytes, `${inspected.asset.id}.glb`);
           if (!normalized.ok) return { ok: false, error: normalized.error };
           assetMeta = normalized.asset;
         } catch (error) {
           return { ok: false, error: error instanceof Error ? error.message : 'OBJ_CONVERSION_FAILED' };
         }
+      } else if (inspected.asset.mime === 'model/gltf+json') {
+        const resolved = resolveGltfWithCompanions(file.name, inspected.bytes, options?.companions ?? new Map());
+        if (!resolved.ok) {
+          return { ok: false, error: resolved.error };
+        }
+        runtimeBytes = resolved.bundledBytes;
+        triangleCount = resolved.preflight.stats.estimatedTriangles;
       }
       const preflight = preflightGltf(runtimeBytes);
       if (!preflight.ok) {

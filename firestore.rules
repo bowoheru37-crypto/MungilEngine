@@ -29,6 +29,52 @@ service cloud.firestore {
         saveId == request.auth.uid + '_slot_3';
     }
 
+    function isValidSettings(s) {
+      return s is map &&
+        s.keys().hasAll([
+          'eco30Fps',
+          'sunlightContrast',
+          'layoutMode',
+          'themePreference',
+          'preferredDimension',
+          'qualityTier',
+          'audioVolume',
+          'muted'
+        ]) &&
+        s.keys().hasOnly([
+          'eco30Fps',
+          'sunlightContrast',
+          'layoutMode',
+          'themePreference',
+          'preferredDimension',
+          'qualityTier',
+          'audioVolume',
+          'muted'
+        ]) &&
+        s.eco30Fps is bool &&
+        s.sunlightContrast is bool &&
+        s.layoutMode is string &&
+        s.layoutMode.size() >= 4 &&
+        s.layoutMode.size() <= 12 &&
+        s.layoutMode.matches('^(auto|portrait|landscape)$') &&
+        s.themePreference is string &&
+        s.themePreference.size() >= 4 &&
+        s.themePreference.size() <= 8 &&
+        s.themePreference.matches('^(system|light|dark)$') &&
+        s.preferredDimension is string &&
+        s.preferredDimension.size() >= 2 &&
+        s.preferredDimension.size() <= 4 &&
+        s.preferredDimension.matches('^(2D|2\\.5D|3D)$') &&
+        s.qualityTier is string &&
+        s.qualityTier.size() >= 3 &&
+        s.qualityTier.size() <= 10 &&
+        s.qualityTier.matches('^(low|balanced|high)$') &&
+        s.audioVolume is int &&
+        s.audioVolume >= 0 &&
+        s.audioVolume <= 100 &&
+        s.muted is bool;
+    }
+
     function isValidCloudSave(data) {
       return data.keys().hasAll([
           'ownerId',
@@ -44,6 +90,7 @@ service cloud.firestore {
           'hp',
           'maxHp',
           'shardsCollected',
+          'settings',
           'syncVersion',
           'checksum',
           'createdAt',
@@ -63,6 +110,7 @@ service cloud.firestore {
           'hp',
           'maxHp',
           'shardsCollected',
+          'settings',
           'syncVersion',
           'checksum',
           'createdAt',
@@ -112,6 +160,7 @@ service cloud.firestore {
         data.shardsCollected is int &&
         data.shardsCollected >= 0 &&
         data.shardsCollected <= 9999 &&
+        isValidSettings(data.settings) &&
         data.syncVersion is int &&
         data.syncVersion >= 1 &&
         data.syncVersion <= 999999999 &&
@@ -158,6 +207,7 @@ service cloud.firestore {
           'hp',
           'maxHp',
           'shardsCollected',
+          'settings',
           'syncVersion',
           'checksum',
           'updatedAt'

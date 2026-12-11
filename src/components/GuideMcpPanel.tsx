@@ -6,15 +6,27 @@ import {
   Compass,
   Copy,
   Cpu,
+  KeyRound,
+  LogIn,
+  LogOut,
+  Paperclip,
   Play,
   RefreshCw,
+  Scale,
   Send,
   Server,
   ShieldCheck,
   Terminal,
   Unplug,
+  X,
 } from 'lucide-react';
 import { backendFetch } from '../engine/backendConfig';
+import {
+  DECISION_JUDGE_PRESETS,
+  type DecisionInputContent,
+  type DecisionQuestionSpec,
+  type NormalizedDecisionResult,
+} from '../engine/decisionJudge';
 import { ENGINE_FUSION_MATRIX } from '../engine/engineFusion';
 import {
   createLmStudioClient,
@@ -142,6 +154,49 @@ export const GuideMcpPanel: React.FC = () => {
   const [mcpError, setMcpError] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string>('');
 
+  // MCP OAuth 2.1 + Google OpenID Connect
+  const [authStatus, setAuthStatus] = useState<{
+    authenticated: boolean;
+    googleOidcConfigured: boolean;
+    redirectUri: string;
+    issuer: string;
+    jwksUri: string;
+    activeKid: string;
+    user: { sub: string; email: string; name: string; picture: string | null; provider: string } | null;
+  } | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authMessage, setAuthMessage] = useState('');
+  const [oauthDiscoverySummary, setOauthDiscoverySummary] = useState('');
+  const oauthPopupRef = useRef<Window | null>(null);
+
+  // Sort, Score & Decide (gemini-decision-1)
+  const [decisionPresetId, setDecisionPresetId] = useState<string>(DECISION_JUDGE_PRESETS[0]!.id);
+  const [decisionInputText, setDecisionInputText] = useState<string>(DECISION_JUDGE_PRESETS[0]!.sampleInput);
+  const [decisionAttachment, setDecisionAttachment] = useState<{
+    name: string;
+    block: Exclude<DecisionInputContent, { type: 'text' }>;
+  } | null>(null);
+  const [decisionRulePrompt, setDecisionRulePrompt] = useState<string>(
+    DECISION_JUDGE_PRESETS[0]!.questions.mobile_budget_ok?.type === 'noul'
+      ? DECISION_JUDGE_PRESETS[0]!.questions.mobile_budget_ok.instructions
+      : ''
+  );
+  const [decisionLoading, setDecisionLoading] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
+  const [decisionResult, setDecisionResult] = useState<NormalizedDecisionResult | null>(null);
+
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const resp = await backendFetch('/api/auth/status', { credentials: 'include' });
+      if (resp.ok) {
+        const data = (await resp.json()) as typeof authStatus;
+        setAuthStatus(data);
+      }
+    } catch {
+      // Leave previous authStatus untouched on transient error
+    }
+  }, []);
+
   const refreshAiStudioStatus = useCallback(async () => {
     setStatusLoading(true);
     setStatusError('');
@@ -168,6 +223,7 @@ export const GuideMcpPanel: React.FC = () => {
 
   useEffect(() => {
     void refreshAiStudioStatus();
+    void refreshAuthStatus();
     return () => {
       const client = lmClientRef.current;
       lmClientRef.current = null;
@@ -175,7 +231,28 @@ export const GuideMcpPanel: React.FC = () => {
         void disposeLmStudioClient(client).catch(() => undefined);
       }
     };
-  }, [refreshAiStudioStatus]);
+  }, [refreshAiStudioStatus, refreshAuthStatus]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (oauthPopupRef.current && event.source !== oauthPopupRef.current) return;
+      const msg = event.data as { type?: string; error?: string } | null;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'OAUTH_AUTH_SUCCESS') {
+        setAuthLoading(false);
+        setAuthMessage('Signed in with Google OpenID Connect.');
+        oauthPopupRef.current = null;
+        void refreshAuthStatus();
+      } else if (msg.type === 'OAUTH_AUTH_ERROR') {
+        setAuthLoading(false);
+        setAuthMessage(msg.error || 'Google sign-in failed.');
+        oauthPopupRef.current = null;
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [refreshAuthStatus]);
 
   const handleDisconnectLmStudio = async () => {
     const client = lmClientRef.current;
@@ -380,6 +457,190 @@ export const GuideMcpPanel: React.FC = () => {
       setCopiedId(id);
       window.setTimeout(() => setCopiedId((prev) => (prev === id ? '' : prev)), 1800);
     }).catch(() => undefined);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthLoading(true);
+    setAuthMessage('');
+    try {
+      const resp = await backendFetch('/api/auth/google/url', { credentials: 'include' });
+      const data = (await resp.json()) as { ok?: boolean; url?: string; error?: string };
+      if (!resp.ok || !data.url) {
+        setAuthMessage(data.error || `Google OIDC unavailable (${resp.status}).`);
+        setAuthLoading(false);
+        return;
+      }
+      const popup = window.open(data.url, 'mungil_google_oidc', 'width=600,height=700');
+      if (!popup) {
+        setAuthMessage('Popup was blocked by the browser. Allow popups for this site and try again.');
+        setAuthLoading(false);
+        return;
+      }
+      oauthPopupRef.current = popup;
+      const timer = window.setInterval(() => {
+        if (popup.closed) {
+          window.clearInterval(timer);
+          if (oauthPopupRef.current === popup) {
+            oauthPopupRef.current = null;
+            setAuthLoading(false);
+          }
+        }
+      }, 500);
+    } catch (err) {
+      setAuthMessage(err instanceof Error ? err.message : 'Unable to start Google sign-in.');
+      setAuthLoading(false);
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    setAuthLoading(true);
+    setAuthMessage('');
+    try {
+      const resp = await backendFetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (resp.ok) {
+        setAuthMessage('Signed out.');
+        await refreshAuthStatus();
+      } else {
+        setAuthMessage(`Sign-out returned HTTP ${resp.status}.`);
+      }
+    } catch (err) {
+      setAuthMessage(err instanceof Error ? err.message : 'Unable to sign out.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleVerifyOAuthMetadata = async () => {
+    setOauthDiscoverySummary('');
+    try {
+      const [prmRes, asmRes, jwksRes] = await Promise.all([
+        backendFetch('/.well-known/oauth-protected-resource'),
+        backendFetch('/.well-known/oauth-authorization-server'),
+        backendFetch('/oauth/jwks'),
+      ]);
+      const prm = (await prmRes.json()) as { resource?: string; scopes_supported?: string[] };
+      const asm = (await asmRes.json()) as { issuer?: string; code_challenge_methods_supported?: string[] };
+      const jwks = (await jwksRes.json()) as { keys?: Array<{ kid?: string }> };
+      setOauthDiscoverySummary(
+        `Resource: ${prm.resource ?? 'n/a'} | PKCE: ${(asm.code_challenge_methods_supported ?? []).join(',')} | JWKS kids: ${(jwks.keys ?? []).map((k) => k.kid).join(', ')}`
+      );
+    } catch (err) {
+      setOauthDiscoverySummary(err instanceof Error ? err.message : 'Failed to fetch OAuth metadata.');
+    }
+  };
+
+  const handleSelectDecisionPreset = (presetId: string) => {
+    const preset = DECISION_JUDGE_PRESETS.find((p) => p.id === presetId) ?? DECISION_JUDGE_PRESETS[0]!;
+    setDecisionPresetId(preset.id);
+    setDecisionInputText(preset.sampleInput);
+    const firstNoul = Object.values(preset.questions).find((q) => q.type === 'noul');
+    setDecisionRulePrompt(firstNoul?.instructions ?? '');
+    setDecisionError('');
+    setDecisionResult(null);
+  };
+
+  const handleDecisionFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const mime = (file.type || '').toLowerCase();
+    const kind: 'image' | 'audio' | 'video' | 'document' | null = mime === 'application/pdf'
+      ? 'document'
+      : mime.startsWith('image/')
+        ? 'image'
+        : mime.startsWith('audio/')
+          ? 'audio'
+          : mime.startsWith('video/')
+            ? 'video'
+            : null;
+    if (!kind) {
+      setDecisionError('Unsupported attachment type. Choose image, audio, video, or PDF.');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      setDecisionError('Attachment must be 6 MB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] ?? '' : '';
+      if (!base64) {
+        setDecisionError('Failed to read attachment bytes.');
+        return;
+      }
+      setDecisionError('');
+      if (kind === 'document') {
+        setDecisionAttachment({
+          name: file.name,
+          block: { type: 'document', data: base64, mime_type: 'application/pdf', resolution: 'medium' },
+        });
+      } else if (kind === 'audio') {
+        setDecisionAttachment({
+          name: file.name,
+          block: { type: 'audio', data: base64, mime_type: mime },
+        });
+      } else {
+        setDecisionAttachment({
+          name: file.name,
+          block: { type: kind, data: base64, mime_type: mime, resolution: 'medium' },
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRunDecisionJudge = async () => {
+    const preset = DECISION_JUDGE_PRESETS.find((p) => p.id === decisionPresetId) ?? DECISION_JUDGE_PRESETS[0]!;
+    const cleanText = decisionInputText.trim();
+    if (!cleanText && !decisionAttachment) {
+      setDecisionError('Enter text or attach a file before running Sort, Score & Decide.');
+      return;
+    }
+    setDecisionLoading(true);
+    setDecisionError('');
+    setDecisionResult(null);
+
+    const questionsCopy: Record<string, DecisionQuestionSpec> = {};
+    for (const [k, spec] of Object.entries(preset.questions)) {
+      if (spec.type === 'noul' && decisionRulePrompt.trim()) {
+        questionsCopy[k] = { ...spec, instructions: decisionRulePrompt.trim() };
+      } else {
+        questionsCopy[k] = spec;
+      }
+    }
+
+    const inputPayload: string | DecisionInputContent[] = decisionAttachment
+      ? [
+          ...(cleanText ? [{ type: 'text' as const, text: cleanText }] : []),
+          decisionAttachment.block,
+        ]
+      : cleanText;
+
+    try {
+      const resp = await backendFetch('/api/ai/decisions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          input: inputPayload,
+          questions: questionsCopy,
+        }),
+      });
+      const data = (await resp.json()) as NormalizedDecisionResult & { ok?: boolean; error?: string; code?: string };
+      if (!resp.ok) {
+        setDecisionError(
+          data.error ? `${data.code ? `[${data.code}] ` : ''}${data.error}` : `Decisions API returned HTTP ${resp.status}.`
+        );
+        return;
+      }
+      setDecisionResult(data);
+    } catch (err) {
+      setDecisionError(err instanceof Error ? err.message : 'Unable to reach Decisions API.');
+    } finally {
+      setDecisionLoading(false);
+    }
   };
 
   const stdioConfigJson = JSON.stringify(
@@ -650,14 +911,256 @@ export const GuideMcpPanel: React.FC = () => {
         )}
       </div>
 
-      {/* 4. MCP Hub & Interactive Tool Runner */}
-      <details className="bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4" open>
+      {/* 3b. Sort, Score & Decide (gemini-decision-1) */}
+      <div
+        data-testid="decisions-judge-card"
+        className="bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+            <Scale className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>Sort, Score &amp; Decide</span>
+          </div>
+          <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-300">
+            gemini-decision-1
+          </span>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <select
+            aria-label="Decision rubric preset"
+            value={decisionPresetId}
+            onChange={(e) => handleSelectDecisionPreset(e.target.value)}
+            className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-900 dark:text-white"
+          >
+            {DECISION_JUDGE_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
+          <label className="min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
+            <Paperclip className="w-3.5 h-3.5 text-cyan-500" />
+            <span>Attach Media/PDF</span>
+            <input
+              type="file"
+              aria-label="Attach image, audio, video, or PDF for decision evaluation"
+              accept="image/png,image/jpeg,image/webp,image/gif,audio/wav,audio/mp3,audio/mpeg,audio/ogg,video/mp4,video/webm,application/pdf"
+              onChange={handleDecisionFileChange}
+              className="sr-only"
+            />
+          </label>
+        </div>
+
+        {decisionAttachment && (
+          <div className="rounded-xl bg-cyan-500/10 border border-cyan-500/30 px-3 py-2 text-xs text-cyan-800 dark:text-cyan-200 flex items-center justify-between gap-2">
+            <span className="truncate font-mono">
+              {decisionAttachment.block.type.toUpperCase()}: {decisionAttachment.name}
+            </span>
+            <button
+              type="button"
+              onClick={() => setDecisionAttachment(null)}
+              aria-label="Remove decision attachment"
+              className="min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center hover:bg-cyan-500/20 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        <textarea
+          aria-label="Submission text to sort, check, or score"
+          rows={3}
+          value={decisionInputText}
+          onChange={(e) => setDecisionInputText(e.target.value)}
+          placeholder="Paste design doc, sprite description, build telemetry, or gameplay notes..."
+          className="w-full rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 p-2.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-400"
+        />
+
+        <input
+          type="text"
+          aria-label="Binary rule check prompt"
+          value={decisionRulePrompt}
+          onChange={(e) => setDecisionRulePrompt(e.target.value)}
+          placeholder="Rule check (noul) question..."
+          className="w-full min-h-[40px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-400"
+        />
+
+        <button
+          type="button"
+          onClick={() => void handleRunDecisionJudge()}
+          disabled={decisionLoading}
+          className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+        >
+          <Scale className="w-4 h-4" />
+          <span>{decisionLoading ? 'Evaluating with gemini-decision-1...' : 'Run Calibrated Judge'}</span>
+        </button>
+
+        {decisionError && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+            {decisionError}
+          </div>
+        )}
+
+        {decisionResult && decisionResult.answers.length > 0 && (
+          <div className="space-y-2 pt-1">
+            {decisionResult.answers.map((ans) => (
+              <div
+                key={ans.id}
+                className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-3 space-y-1.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                    {ans.id} · {ans.type.toUpperCase()}
+                  </span>
+                  <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-300">
+                    Conf {(ans.confidence * 100).toFixed(1)}%
+                  </span>
+                </div>
+                {ans.type === 'noul' && typeof ans.noul === 'number' && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {ans.verdict ? 'PASS (True)' : 'FAIL (False)'}
+                      </span>
+                      <span className="font-mono text-slate-500 dark:text-slate-400">
+                        p={(ans.noul * 100).toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500"
+                        style={{ width: `${Math.max(2, Math.min(100, Math.round(ans.noul * 100)))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                {ans.type === 'choice' && (
+                  <div className="text-[11px] text-slate-700 dark:text-slate-200">
+                    Category: <strong className="font-mono text-cyan-600 dark:text-cyan-300">{ans.choice || 'none'}</strong>
+                  </div>
+                )}
+                {ans.type === 'score' && (
+                  <div className="text-[11px] text-slate-700 dark:text-slate-200">
+                    Score: <strong className="font-mono text-amber-600 dark:text-amber-300">{typeof ans.score === 'number' ? ans.score.toFixed(2) : '-'}</strong>
+                    {ans.legend ? ` — ${ans.legend}` : ''}
+                  </div>
+                )}
+                {ans.probabilities && (
+                  <div className="grid grid-cols-1 gap-1 pt-1">
+                    {Object.entries(ans.probabilities)
+                      .sort((a, b) => b[1] - a[1])
+                      .slice(0, 4)
+                      .map(([label, prob]) => (
+                        <div key={label} className="flex items-center gap-2 text-[10px] font-mono">
+                          <span className="w-24 truncate text-slate-600 dark:text-slate-400">{label}</span>
+                          <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-cyan-500"
+                              style={{ width: `${Math.max(2, Math.min(100, Math.round(prob * 100)))}%` }}
+                            />
+                          </div>
+                          <span className="w-10 text-right text-slate-600 dark:text-slate-300">
+                            {(prob * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 4. MCP OAuth 2.1 + Google OpenID Connect & Hub */}
+      <details
+        data-testid="mcp-oauth-hub"
+        className="bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4"
+        open
+      >
         <summary className="cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
           <Terminal className="w-4 h-4 text-cyan-500" />
-          <span>MCP Hub &amp; Interactive Tool Runner ({MCP_TOOL_CATALOG.length} tools)</span>
+          <span>MCP Hub, OAuth 2.1 &amp; Runner ({MCP_TOOL_CATALOG.length} tools)</span>
         </summary>
 
         <div className="mt-3 space-y-3">
+          {/* OAuth 2.1 & Google OIDC Box */}
+          <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-3 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                <KeyRound className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
+                <span>OAuth 2.1 + Google OIDC</span>
+              </div>
+              <span
+                className={`font-mono text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
+                  authStatus?.authenticated
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : authStatus?.googleOidcConfigured
+                      ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {authStatus?.authenticated
+                  ? 'Signed In'
+                  : authStatus?.googleOidcConfigured
+                    ? 'OIDC Ready'
+                    : 'Config Needed'}
+              </span>
+            </div>
+
+            {authStatus?.user ? (
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700 dark:text-slate-200">
+                <span className="truncate">
+                  {authStatus.user.name} ({authStatus.user.email})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleGoogleSignOut()}
+                  disabled={authLoading}
+                  className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleGoogleSignIn()}
+                  disabled={authLoading}
+                  className="min-h-[40px] px-3.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-bold text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>{authLoading ? 'Opening Google...' : 'Sign in with Google'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleVerifyOAuthMetadata()}
+                  className="min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold text-xs text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  Verify Discovery &amp; JWKS
+                </button>
+              </div>
+            )}
+
+            <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 break-all">
+              Callback: {authStatus?.redirectUri || `${originStr}/auth/callback`}
+              {authStatus?.activeKid ? ` | ES256 kid: ${authStatus.activeKid}` : ''}
+            </div>
+
+            {oauthDiscoverySummary && (
+              <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 break-all">
+                {oauthDiscoverySummary}
+              </div>
+            )}
+
+            {authMessage && (
+              <div className="text-[11px] text-amber-700 dark:text-amber-300">{authMessage}</div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-2.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -678,7 +1181,7 @@ export const GuideMcpPanel: React.FC = () => {
 
             <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 p-2.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900 dark:text-white">HTTP MCP (2026-07-28)</span>
+                <span className="font-semibold text-slate-900 dark:text-white">HTTP MCP (2026-07-28 + OAuth 2.1)</span>
                 <button
                   type="button"
                   onClick={() => copyConfigText('http', httpConfigJson)}
@@ -689,7 +1192,7 @@ export const GuideMcpPanel: React.FC = () => {
                 </button>
               </div>
               <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                POST /api/mcp (Bearer token)
+                POST /api/mcp (Bearer OAuth 2.1 JWT)
               </div>
             </div>
           </div>

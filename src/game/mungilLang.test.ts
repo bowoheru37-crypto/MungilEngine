@@ -1534,3 +1534,60 @@ fn main() -> i32 {
   assert.ok(c99.cSource.length > 0);
   assert.ok(c99.cSource.includes('int32_t'));
 });
+
+test('dot2q and dist2sq_q Q8 geometry intrinsics maintain bit-for-bit parity across Typed IR, MBIN2 VM, and WAT/WASM', async () => {
+  const { default: wabtFactory } = await import('wabt');
+  const { compileMungilToWat, executeMungilWasmBytes } = await import('../engine/mungilLang');
+  const wabt = await wabtFactory();
+
+  const src = `
+    module mungil.q8_geometry
+    capability emit, mem
+
+    fn vec_metrics(ax: q8, ay: q8, bx: q8, by: q8) -> i32 {
+      let d: q8 = dot2q(ax, ay, bx, by)
+      let dx: q8 = bx - ax
+      let dy: q8 = by - ay
+      let len2: q8 = dist2sq_q(dx, dy)
+      return from_q8(d + len2)
+    }
+
+    fn main() -> i32 {
+      let dyn: i32 = vec_metrics(1.5q, -2.0q, 4.5q, 2.0q)
+      let folded: q8 = dot2q(3.0q, 4.0q, 2.0q, -1.0q) + dist2sq_q(3.0q, 4.0q)
+      let out: i32 = dyn + from_q8(folded)
+      mem_store(0, out)
+      mem_store(1, dyn)
+      emit(out)
+      return out
+    }
+  `;
+
+  // dot2q(1.5, -2, 4.5, 2) = 6.75 - 4 = 2.75q (704); dx=3, dy=4 => dist2sq_q=25q (6400); dyn = from_q8(7104) = 27
+  // folded = dot2q(3,4,2,-1)=2q + dist2sq_q(3,4)=25q => 27q => out = 27 + 27 = 54
+  const run = compileAndRunMungilSource(src, { optimize: true, maxSteps: 512 });
+  assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+  assert.ok(run.vm && run.irOracle);
+  assert.equal(run.vm.trap, 'OK');
+  assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+  assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: 54 }, { slot: 1, value: 27 }]);
+
+  const wat = compileMungilToWat(src, { optimize: true });
+  assert.equal(wat.ok, true, JSON.stringify(wat.diagnostics));
+  const parsed = wabt.parseWat('mungil-q8-geometry.wat', wat.watSource);
+  try {
+    parsed.resolveNames();
+    parsed.validate();
+    const bin = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+    const bytes = new Uint8Array(bin.buffer.byteLength);
+    bytes.set(bin.buffer);
+    const wasm = await executeMungilWasmBytes(bytes, { maxSteps: 512 });
+    assert.equal(wasm.trap, 'OK');
+    assert.equal(wasm.returnValue, 54);
+    assert.deepEqual(wasm.memoryNonZero, run.irOracle.memoryNonZero);
+    assert.deepEqual(wasm.log, run.irOracle.log);
+  } finally {
+    parsed.destroy();
+  }
+});
+

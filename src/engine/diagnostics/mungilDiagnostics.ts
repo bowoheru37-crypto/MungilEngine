@@ -50,6 +50,40 @@ export interface DiagnosticOptions {
   readonly maxCounters?: number;
   readonly enabled?: boolean;
   readonly clock?: () => number;
+  readonly onEvent?: (event: DiagnosticEvent) => void;
+}
+
+export interface DiagnosticQueryFilter {
+  readonly severity?: DiagnosticSeverity | 'all';
+  readonly category?: DiagnosticCategory | 'all';
+  readonly search?: string;
+  readonly limit?: number;
+}
+
+export type DiagnosticConflictKind =
+  | 'repeated_error'
+  | 'audio_contention'
+  | 'asset_conflict'
+  | 'performance_drop'
+  | 'compiler_trap'
+  | 'security_rejection';
+
+export interface DiagnosticConflict {
+  readonly id: string;
+  readonly kind: DiagnosticConflictKind;
+  readonly severity: DiagnosticSeverity;
+  readonly category: DiagnosticCategory;
+  readonly count: number;
+  readonly title: string;
+  readonly detail: string;
+  readonly lastTimestamp: number;
+}
+
+export interface DiagnosticConflictReport {
+  readonly totalAnalyzed: number;
+  readonly errorAndFatalCount: number;
+  readonly warningCount: number;
+  readonly conflicts: readonly DiagnosticConflict[];
 }
 
 export interface DiagnosticSnapshot {
@@ -68,6 +102,18 @@ const CATEGORY_SET = new Set<DiagnosticCategory>([
   'runtime', 'hardware', 'performance', 'memory', 'network', 'security',
   'storage', 'compiler', 'render', 'audio', 'asset', 'lifecycle', 'integration', 'unknown',
 ]);
+const SEVERITY_LIST: readonly DiagnosticSeverity[] = ['debug', 'info', 'warning', 'error', 'fatal'];
+
+export function sanitizeDiagnosticText(raw: unknown, maxLength = 240): string {
+  const limit = Math.max(16, Math.min(512, Math.floor(maxLength)));
+  if (typeof raw !== 'string') return 'diagnostic.invalid_message'.slice(0, limit);
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/https?:\/\/[^\s"'<>]+/gi, '[redacted-url]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [redacted]')
+    .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]');
+  return cleaned.slice(0, limit);
+}
 
 function boundedNumber(value: number, min: number, max: number): number | undefined {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : undefined;
@@ -89,7 +135,7 @@ function sanitizeFields(fields: DiagnosticFields | undefined, maxFields: number)
       const key = rawKey.slice(0, 48);
       if (!key || SENSITIVE_KEY.test(key)) continue;
       const rawValue: unknown = descriptor.value;
-      if (typeof rawValue === 'string') clean[key] = rawValue.slice(0, 160);
+      if (typeof rawValue === 'string') clean[key] = sanitizeDiagnosticText(rawValue, 160);
       else if (typeof rawValue === 'number' && Number.isFinite(rawValue)) clean[key] = rawValue;
       else if (typeof rawValue === 'boolean' || rawValue === null) clean[key] = rawValue;
       else continue;
@@ -101,6 +147,218 @@ function sanitizeFields(fields: DiagnosticFields | undefined, maxFields: number)
   return Object.freeze(clean);
 }
 
+export function normalizeDiagnosticEventInput(
+  input: {
+    sequence?: number;
+    timestamp?: number;
+    severity: DiagnosticSeverity;
+    category: DiagnosticCategory;
+    code: string;
+    message: string;
+    durationMs?: number;
+    correlationId?: string;
+    fields?: DiagnosticFields;
+  },
+  opts: { maxMessageLength?: number; maxFields?: number; fallbackTimestamp?: number } = {},
+): DiagnosticEvent {
+  const maxMsg = Math.floor(boundedNumber(opts.maxMessageLength ?? 240, 32, 512) ?? 240);
+  const maxFields = Math.floor(boundedNumber(opts.maxFields ?? 16, 0, 32) ?? 16);
+  const code = typeof input.code === 'string' && CODE_PATTERN.test(input.code) ? input.code : 'DIAG_INVALID_CODE';
+  const category = CATEGORY_SET.has(input.category) ? input.category : 'unknown';
+  const timestamp = boundedNumber(input.timestamp ?? opts.fallbackTimestamp ?? Date.now(), 0, Number.MAX_SAFE_INTEGER) ?? 0;
+  const durationMs = input.durationMs === undefined ? undefined : boundedNumber(input.durationMs, 0, 86_400_000);
+  const correlationId = typeof input.correlationId === 'string'
+    ? input.correlationId.replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 64)
+    : undefined;
+  const sequence = typeof input.sequence === 'number' && Number.isSafeInteger(input.sequence) && input.sequence >= 1
+    ? input.sequence
+    : 1;
+  return Object.freeze({
+    sequence,
+    timestamp,
+    severity: SEVERITY_LIST.includes(input.severity) ? input.severity : 'warning',
+    category,
+    code,
+    message: sanitizeDiagnosticText(input.message, maxMsg),
+    ...(durationMs === undefined ? {} : { durationMs }),
+    ...(correlationId ? { correlationId } : {}),
+    fields: sanitizeFields(input.fields, maxFields),
+  });
+}
+
+export function filterDiagnosticEvents(
+  events: readonly DiagnosticEvent[],
+  filter: DiagnosticQueryFilter = {},
+): DiagnosticEvent[] {
+  const sev = filter.severity && filter.severity !== 'all' ? filter.severity : null;
+  const cat = filter.category && filter.category !== 'all' ? filter.category : null;
+  const needle = typeof filter.search === 'string' ? filter.search.trim().toLowerCase() : '';
+  const limit = typeof filter.limit === 'number' && Number.isFinite(filter.limit)
+    ? Math.max(1, Math.min(2048, Math.floor(filter.limit)))
+    : events.length;
+
+  const matched: DiagnosticEvent[] = [];
+  for (let i = 0; i < events.length; i += 1) {
+    const ev = events[i]!;
+    if (sev && ev.severity !== sev) continue;
+    if (cat && ev.category !== cat) continue;
+    if (needle) {
+      const hay = `${ev.code} ${ev.category} ${ev.severity} ${ev.message} ${JSON.stringify(ev.fields)}`.toLowerCase();
+      if (!hay.includes(needle)) continue;
+    }
+    matched.push(ev);
+  }
+  return matched.length > limit ? matched.slice(matched.length - limit) : matched;
+}
+
+export function analyzeDiagnosticConflicts(events: readonly DiagnosticEvent[]): DiagnosticConflictReport {
+  let errorAndFatalCount = 0;
+  let warningCount = 0;
+  const byCode = new Map<string, { count: number; severity: DiagnosticSeverity; category: DiagnosticCategory; lastTs: number; lastMsg: string }>();
+  let audioDropCount = 0;
+  let audioDropLastTs = 0;
+  let assetConflictCount = 0;
+  let assetConflictLastTs = 0;
+  let perfDropCount = 0;
+  let perfDropLastTs = 0;
+  let compilerTrapCount = 0;
+  let compilerTrapLastTs = 0;
+  let securityRejectCount = 0;
+  let securityRejectLastTs = 0;
+
+  for (let i = 0; i < events.length; i += 1) {
+    const ev = events[i]!;
+    if (ev.severity === 'error' || ev.severity === 'fatal') errorAndFatalCount += 1;
+    else if (ev.severity === 'warning') warningCount += 1;
+
+    if (ev.severity === 'warning' || ev.severity === 'error' || ev.severity === 'fatal') {
+      const prev = byCode.get(ev.code);
+      if (prev) {
+        prev.count += 1;
+        prev.lastTs = Math.max(prev.lastTs, ev.timestamp);
+        if (ev.severity === 'fatal' || (ev.severity === 'error' && prev.severity === 'warning')) {
+          prev.severity = ev.severity;
+        }
+        prev.lastMsg = ev.message;
+      } else {
+        byCode.set(ev.code, {
+          count: 1,
+          severity: ev.severity,
+          category: ev.category,
+          lastTs: ev.timestamp,
+          lastMsg: ev.message,
+        });
+      }
+    }
+
+    if (ev.category === 'audio' && (ev.code.includes('VOICE_DROP') || ev.code.includes('DECODE') || ev.severity === 'error')) {
+      audioDropCount += 1;
+      audioDropLastTs = Math.max(audioDropLastTs, ev.timestamp);
+    }
+    if (ev.category === 'asset' && (ev.code.includes('CONFLICT') || ev.code.includes('EVICT') || ev.code.includes('BUDGET') || ev.severity === 'error')) {
+      assetConflictCount += 1;
+      assetConflictLastTs = Math.max(assetConflictLastTs, ev.timestamp);
+    }
+    if ((ev.category === 'performance' || ev.category === 'render' || ev.category === 'memory') && (ev.severity === 'warning' || ev.severity === 'error' || ev.severity === 'fatal')) {
+      perfDropCount += 1;
+      perfDropLastTs = Math.max(perfDropLastTs, ev.timestamp);
+    }
+    if (ev.category === 'compiler' && (ev.code.includes('TRAP') || ev.code.includes('FAILED') || ev.severity === 'error')) {
+      compilerTrapCount += 1;
+      compilerTrapLastTs = Math.max(compilerTrapLastTs, ev.timestamp);
+    }
+    if (ev.category === 'security' && (ev.severity === 'warning' || ev.severity === 'error' || ev.severity === 'fatal')) {
+      securityRejectCount += 1;
+      securityRejectLastTs = Math.max(securityRejectLastTs, ev.timestamp);
+    }
+  }
+
+  const conflicts: DiagnosticConflict[] = [];
+  if (audioDropCount > 0) {
+    conflicts.push({
+      id: 'conflict_audio_contention',
+      kind: 'audio_contention',
+      severity: audioDropCount >= 3 ? 'error' : 'warning',
+      category: 'audio',
+      count: audioDropCount,
+      title: 'Audio voice contention or decode issue',
+      detail: `${audioDropCount} audio voice-drop/decode diagnostic event(s) recorded.`,
+      lastTimestamp: audioDropLastTs,
+    });
+  }
+  if (assetConflictCount > 0) {
+    conflicts.push({
+      id: 'conflict_asset_budget',
+      kind: 'asset_conflict',
+      severity: assetConflictCount >= 3 ? 'error' : 'warning',
+      category: 'asset',
+      count: assetConflictCount,
+      title: 'Asset slot collision or tier budget pressure',
+      detail: `${assetConflictCount} asset conflict/eviction/budget event(s) recorded.`,
+      lastTimestamp: assetConflictLastTs,
+    });
+  }
+  if (perfDropCount > 0) {
+    conflicts.push({
+      id: 'conflict_perf_budget',
+      kind: 'performance_drop',
+      severity: perfDropCount >= 4 ? 'error' : 'warning',
+      category: 'performance',
+      count: perfDropCount,
+      title: 'Frame pacing or device budget pressure',
+      detail: `${perfDropCount} render/performance/memory warning or error event(s) detected.`,
+      lastTimestamp: perfDropLastTs,
+    });
+  }
+  if (compilerTrapCount > 0) {
+    conflicts.push({
+      id: 'conflict_compiler_trap',
+      kind: 'compiler_trap',
+      severity: 'error',
+      category: 'compiler',
+      count: compilerTrapCount,
+      title: 'Mungil compiler / VM trap',
+      detail: `${compilerTrapCount} compiler or register VM trap failure(s) recorded.`,
+      lastTimestamp: compilerTrapLastTs,
+    });
+  }
+  if (securityRejectCount > 0) {
+    conflicts.push({
+      id: 'conflict_security_reject',
+      kind: 'security_rejection',
+      severity: securityRejectCount >= 3 ? 'error' : 'warning',
+      category: 'security',
+      count: securityRejectCount,
+      title: 'Security / authorization rejection',
+      detail: `${securityRejectCount} security validation/origin/token event(s) recorded.`,
+      lastTimestamp: securityRejectLastTs,
+    });
+  }
+
+  for (const [code, entry] of byCode) {
+    if (entry.count >= 3) {
+      conflicts.push({
+        id: `conflict_repeat_${code}`,
+        kind: 'repeated_error',
+        severity: entry.severity,
+        category: entry.category,
+        count: entry.count,
+        title: `Recurring ${code}`,
+        detail: `${entry.count} occurrences: ${entry.lastMsg}`,
+        lastTimestamp: entry.lastTs,
+      });
+    }
+  }
+
+  conflicts.sort((a, b) => b.count - a.count || b.lastTimestamp - a.lastTimestamp);
+  return Object.freeze({
+    totalAnalyzed: events.length,
+    errorAndFatalCount,
+    warningCount,
+    conflicts: Object.freeze(conflicts),
+  });
+}
+
 export class MungilDiagnostics {
   private readonly ring: Array<DiagnosticEvent | undefined>;
   private readonly capacity: number;
@@ -108,6 +366,7 @@ export class MungilDiagnostics {
   private readonly maxFields: number;
   private readonly maxCounters: number;
   private readonly clock: () => number;
+  private readonly listeners = new Set<(event: DiagnosticEvent) => void>();
   private writeIndex = 0;
   private count = 0;
   private sequence = 0;
@@ -125,9 +384,17 @@ export class MungilDiagnostics {
     this.clock = options.clock ?? (() => Date.now());
     this.enabled = options.enabled ?? true;
     this.ring = new Array(this.capacity);
+    if (options.onEvent) this.listeners.add(options.onEvent);
   }
 
   setEnabled(enabled: boolean): void { this.enabled = enabled; }
+
+  subscribe(listener: (event: DiagnosticEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
 
   record(input: {
     severity: DiagnosticSeverity;
@@ -139,27 +406,26 @@ export class MungilDiagnostics {
     fields?: DiagnosticFields;
   }): DiagnosticEvent | undefined {
     if (!this.enabled) return undefined;
-    const code = typeof input.code === 'string' && CODE_PATTERN.test(input.code) ? input.code : 'DIAG_INVALID_CODE';
-    const category = CATEGORY_SET.has(input.category) ? input.category : 'unknown';
-    const timestamp = boundedNumber(this.clock(), 0, Number.MAX_SAFE_INTEGER) ?? 0;
-    const durationMs = input.durationMs === undefined ? undefined : boundedNumber(input.durationMs, 0, 86_400_000);
-    const correlationId = input.correlationId?.replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 64);
-    const event: DiagnosticEvent = Object.freeze({
-      sequence: ++this.sequence,
-      timestamp,
-      severity: (['debug', 'info', 'warning', 'error', 'fatal'] as const).includes(input.severity) ? input.severity : 'warning',
-      category,
-      code,
-      message: (typeof input.message === 'string' ? input.message : 'diagnostic.invalid_message').slice(0, this.maxMessageLength),
-      ...(durationMs === undefined ? {} : { durationMs }),
-      ...(correlationId ? { correlationId } : {}),
-      fields: sanitizeFields(input.fields, this.maxFields),
-    });
+    const event = normalizeDiagnosticEventInput(
+      {
+        ...input,
+        sequence: ++this.sequence,
+        timestamp: this.clock(),
+      },
+      { maxMessageLength: this.maxMessageLength, maxFields: this.maxFields },
+    );
     if (this.count === this.capacity) this.droppedEvents += 1;
     else this.count += 1;
     this.ring[this.writeIndex] = event;
     this.writeIndex = (this.writeIndex + 1) % this.capacity;
     this.totalEvents += 1;
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        // Diagnostics listeners must never break caller execution
+      }
+    }
     return event;
   }
 
@@ -232,6 +498,14 @@ export class MungilDiagnostics {
       counters: Object.freeze(Object.fromEntries(this.counters)),
       ...(this.hardware ? { hardware: this.hardware } : {}),
     });
+  }
+
+  getEvents(filter?: DiagnosticQueryFilter): readonly DiagnosticEvent[] {
+    return filterDiagnosticEvents(this.snapshot().events, filter);
+  }
+
+  analyzeConflicts(): DiagnosticConflictReport {
+    return analyzeDiagnosticConflicts(this.snapshot().events);
   }
 
   exportJson(): string { return JSON.stringify(this.snapshot()); }

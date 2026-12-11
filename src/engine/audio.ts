@@ -31,6 +31,13 @@ function sanitizeAudioMime(mime?: string): string {
   return SAFE_AUDIO_MIMES.has(normalized) ? normalized : 'audio/ogg';
 }
 
+export interface AudioDiagnosticEvent {
+  severity: 'info' | 'warning' | 'error';
+  code: string;
+  message: string;
+  fields?: Record<string, string | number | boolean>;
+}
+
 export interface AudioPoolStats {
   activeVoices: number;
   maxVoices: number;
@@ -38,6 +45,9 @@ export interface AudioPoolStats {
   sampleRate: number;
   state: AudioContextState | 'uninitialized';
   compressorActive: boolean;
+  activeStyleId?: ArtStyleId;
+  chapter?: number;
+  sequencerRunning?: boolean;
 }
 
 export class BoundedAudioVoicePool {
@@ -377,6 +387,7 @@ export interface BowoAudioDispatchInput {
 
 export interface MungilAudioBusOptions {
   audioContextFactory?: () => AudioContext | null;
+  onDiagnostic?: (event: AudioDiagnosticEvent) => void;
 }
 
 export interface MungilAudioBus {
@@ -394,6 +405,7 @@ export interface MungilAudioBus {
   playJump: () => void;
   playHit: (heavy?: boolean) => void;
   playEnemyHit: (defeated?: boolean) => void;
+  playTelegraph: (boss?: boolean) => void;
   playShard: (comboHint?: number) => void;
   playCoin: () => void;
   playDash: () => void;
@@ -504,8 +516,27 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       return ctx;
     } catch {
       ctx = null;
+      options.onDiagnostic?.({
+        severity: 'error',
+        code: 'AUDIO.CONTEXT_INIT_FAILED',
+        message: 'Failed to initialize Web Audio bus context.',
+      });
       return null;
     }
+  }
+
+  function acquireBusVoice(channelLabel: string): boolean {
+    if (voicePool.tryAcquire()) return true;
+    const dropped = voicePool.droppedVoices;
+    if (dropped === 1 || dropped % 8 === 0) {
+      options.onDiagnostic?.({
+        severity: 'warning',
+        code: 'AUDIO.BUS_VOICE_DROP',
+        message: `Audio voice pool saturated (${voicePool.maxVoices}); dropped ${channelLabel} voice.`,
+        fields: { droppedVoices: dropped, maxVoices: voicePool.maxVoices, channel: channelLabel },
+      });
+    }
+    return false;
   }
 
   function scheduleTone(
@@ -521,7 +552,7 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
     if (disposed || !ctx || muted || !appActive) return;
     const bus = target === 'music' ? musicGain : sfxGain;
     if (!bus) return;
-    if (!voicePool.tryAcquire()) return;
+    if (!acquireBusVoice(target)) return;
     const safeDelay = Number.isFinite(delaySec) ? Math.max(0, Math.min(1, delaySec)) : 0;
     const now = ctx.currentTime + safeDelay;
     const safeStartFreq = normalizeFreq(freq);
@@ -834,6 +865,12 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       scheduleTone('sfx', defeated ? 165 : 280, defeated ? 0.16 : 0.09, 'sawtooth', defeated ? 0.18 : 0.15, 78);
       scheduleTone('sfx', defeated ? 120 : 185, defeated ? 0.14 : 0.07, 'square', defeated ? 0.14 : 0.11, 58, 0, 0.012);
     },
+    playTelegraph(boss = false) {
+      if (!canTriggerSfx('telegraph', 180)) return;
+      const baseHz = boss ? 310 : 420;
+      scheduleTone('sfx', baseHz, 0.085, 'triangle', boss ? 0.15 : 0.11, baseHz * 1.32);
+      scheduleTone('sfx', baseHz * 1.48, 0.095, 'sine', boss ? 0.13 : 0.095, baseHz * 1.15, 0, 0.09);
+    },
     playShard(comboHint) {
       if (!canTriggerSfx('shard', 40)) return;
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -922,12 +959,21 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
         sampleRate: ctx?.sampleRate ?? 48000,
         state: ctx?.state ?? 'uninitialized',
         compressorActive: Boolean(compressor),
+        activeStyleId: currentStyleId,
+        chapter,
+        sequencerRunning: seqTimer !== 0 || Boolean(customBgmSource),
       };
     },
     async setCustomBgmFromBytes(bytes: Uint8Array | null, mime = 'audio/ogg') {
       const reqId = ++bgmLoadSeq;
       if (disposed) return { ok: false, reason: 'AUDIO_DISPOSED' };
       if (bytes && bytes.byteLength > MAX_CUSTOM_AUDIO_BYTES) {
+        options.onDiagnostic?.({
+          severity: 'warning',
+          code: 'AUDIO.CUSTOM_BGM_TOO_LARGE',
+          message: `Custom BGM payload rejected (${bytes.byteLength} bytes exceeds cap).`,
+          fields: { byteLength: bytes.byteLength, maxBytes: MAX_CUSTOM_AUDIO_BYTES },
+        });
         return { ok: false, reason: 'AUDIO_TOO_LARGE' };
       }
       stopCustomBgmPlayback();
@@ -988,6 +1034,12 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
         }
         return { ok: true };
       } catch {
+        options.onDiagnostic?.({
+          severity: 'warning',
+          code: 'AUDIO.CUSTOM_BGM_DECODE_FAILED',
+          message: `Failed to decode custom BGM (${safeMime}).`,
+          fields: { mime: safeMime },
+        });
         return { ok: false, reason: 'AUDIO_DECODE_FAILED' };
       }
     },
@@ -995,6 +1047,12 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       const reqId = ++sfxLoadSeq;
       if (disposed) return { ok: false, reason: 'AUDIO_DISPOSED' };
       if (bytes && bytes.byteLength > MAX_CUSTOM_AUDIO_BYTES) {
+        options.onDiagnostic?.({
+          severity: 'warning',
+          code: 'AUDIO.CUSTOM_SFX_TOO_LARGE',
+          message: `Custom SFX payload rejected (${bytes.byteLength} bytes exceeds cap).`,
+          fields: { byteLength: bytes.byteLength, maxBytes: MAX_CUSTOM_AUDIO_BYTES },
+        });
         return { ok: false, reason: 'AUDIO_TOO_LARGE' };
       }
       customSfxBuffer = null;
@@ -1039,6 +1097,12 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
         customSfxElement = new Audio(blobUrl);
         return { ok: true };
       } catch {
+        options.onDiagnostic?.({
+          severity: 'warning',
+          code: 'AUDIO.CUSTOM_SFX_DECODE_FAILED',
+          message: `Failed to decode custom SFX (${safeMime}).`,
+          fields: { mime: safeMime },
+        });
         return { ok: false, reason: 'AUDIO_DECODE_FAILED' };
       }
     },
