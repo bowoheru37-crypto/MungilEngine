@@ -104,6 +104,27 @@ test('resolver rejects missing resources and refuses remote references without f
   assert.equal(reads, 0);
 });
 
+
+test('package URI resolution rejects Windows device names, trailing aliases and malformed encoding', () => {
+  for (const uri of [
+    'CON.bin',
+    'folder/AUX.png',
+    'folder/trailing.',
+    'folder/trailing ',
+    'folder//empty.bin',
+    'bad%ZZ.bin',
+    '%00.bin',
+    'folder%3Astream.bin',
+    '%5cwindows.bin',
+  ]) {
+    assert.throws(() => resolveGltfPackagePath('models/hero.gltf', uri), undefined, uri);
+  }
+  assert.equal(
+    resolveGltfPackagePath('models/hero.gltf', 'textures/%61lbedo.png'),
+    'models/textures/albedo.png'
+  );
+});
+
 test('resolver preserves already embedded data URIs and requires glTF JSON rather than GLB', async () => {
   const embedded = jsonBytes({
     asset: { version: '2.0' },
