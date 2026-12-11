@@ -8,8 +8,7 @@
 
 **Audit date:** 12 December 2026, live GitHub audit (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified main baseline:** `632806e0db794ca1e5d063b85463ba28caa73ca2`  
-**Open PRs:** 2 (#330 Draft, #359 stale status-snapshot candidate)  
+**Latest merged game/input code baseline (before this documentation refresh):** `632806e0db794ca1e5d063b85463ba28caa73ca2`  
 **Open issues:** 10 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353)  
 **Main branch protection:** unchanged; no ruleset/protection changes were made.
 
