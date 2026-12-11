@@ -124,6 +124,8 @@ import type { ArtStyleId } from '../engine/types';
 export interface SandboxViewportProps {
   autoStart?: boolean;
   styleId?: ArtStyleId;
+  initialSeed?: number;
+  initialBrief?: string;
   onSwitchToClassicModes: () => void;
 }
 
@@ -652,16 +654,23 @@ function buildStructureMesh(blk: StructureBlock): THREE.Group {
 export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   autoStart = false,
   styleId = 'pixel',
+  initialSeed = 4207,
+  initialBrief = '',
   onSwitchToClassicModes,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const savedInitially = hasSavedSandboxWorld();
+  const safeInitialSeed = Number.isSafeInteger(initialSeed) ? initialSeed : 4207;
 
-  const [seedInput, setSeedInput] = useState('4207');
+  const [seedInput, setSeedInput] = useState(String(safeInitialSeed));
   const [qualityState, setQualityState] = useState<QualityPreset>('medium');
   const worldRef = useRef<SandboxWorldState>(
-    createSandboxWorld(4207, 'medium', autoStart)
+    createSandboxWorld(safeInitialSeed, 'medium', autoStart)
   );
+
+  if (initialBrief.trim()) {
+    worldRef.current.lastEventText = initialBrief.trim().slice(0, 180);
+  }
 
   // Input refs (zero React reconciliation in simulation loop)
   const keysRef = useRef<Set<string>>(new Set());
