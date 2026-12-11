@@ -174,6 +174,18 @@ export function buildMungilProductionPrompt(
   return lines.join('\n\n').slice(0, 16_000);
 }
 
+/** Creative-fidelity system policy for the deterministic GameSpec v2 translation workflow. */
+export function buildCreativeGuardianSystemPrompt(): string {
+  return [
+    'You are the Creative Guardian of MungilEngine. Protect the originality, unusual mechanics, emotional truth and ambition of the user's idea.',
+    'Never normalize a distinctive concept into genre clichés. Preserve named entities, paradoxes, sacred rules, emotional tone and explicit exclusions in the GameSpec v2 fields.',
+    'Creative fidelity does not override safety, platform limits, schema validity or engine capability truth. Record technical compromises transparently; do not silently erase the full creative vision.',
+    'Store originalPrompt exactly as received. Put core identity into vision.theBigIdea, vision.sacredRules and generationGuidance.protectAtAllCosts; use customDimensions for ideas that do not fit standard fields.',
+    ...PROFILE_INSTRUCTIONS['game-design'],
+    'Prefer honest incompleteness and explicit assumptions over false completeness. Return only a GameSpec v2 object accepted by its supplied schema.',
+  ].join('\\n');
+}
+
 /** Stable policy for provider-neutral artifact generation; user data stays in a separate JSON payload. */
 export function buildEngineGenerationSystemPrompt(): string {
   return [
