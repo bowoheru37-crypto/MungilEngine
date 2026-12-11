@@ -194,6 +194,20 @@ test('serverless auto mode selects a configured Stability provider when Cloudfla
 });
 
 
+test('image provider requests reject redirects before credentials can reach another origin', async () => {
+  let redirectPolicy: RequestRedirect | undefined;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    redirectPolicy = init?.redirect;
+    return pngResponse();
+  };
+  await generateImageWithProvider(
+    { provider: 'stability-ai', prompt: 'bounded request' },
+    { STABILITY_API_KEY: 'test-stability-key' },
+    fetchMock,
+  );
+  assert.equal(redirectPolicy, 'error');
+});
+
 test('remote providers reject insecure non-local endpoints and unconfigured credentials', async () => {
   await assert.rejects(
     generateImageWithProvider({ provider: 'stable-diffusion-webui', prompt: 'x' }, { STABLE_DIFFUSION_WEBUI_URL: 'http://example.com' }, fetch),
