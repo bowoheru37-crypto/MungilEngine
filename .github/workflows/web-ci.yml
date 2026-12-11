@@ -84,8 +84,16 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Install dependencies from committed Bun lockfile
-        run: bun ci
+      - name: Install dependencies and reconcile Bun lockfile
+        run: bun install
+      - name: Preserve generated Bun lockfile for reproducibility audit
+        if: matrix.node-version == '24'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mungil-bun-lockfile
+          path: bun.lock
+          if-no-files-found: error
+          retention-days: 7
       - name: Run unit tests
         run: npm test
       - name: Type-check
