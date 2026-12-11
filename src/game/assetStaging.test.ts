@@ -10,6 +10,13 @@ import { createZipArchive } from '../engine/zipArchive.ts';
 const VALID_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
   0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+  0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41, 0x54,
+  0x78, 0x9c, 0x63, 0x60, 0x00, 0x02, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x7a, 0x5e, 0xab, 0x3f,
+  0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44,
+  0xae, 0x42, 0x60, 0x82,
 ]);
 
 test('classifyWorkshopAsset separates supported, blocked executables, and unsupported 3D/DCC formats honestly', () => {
@@ -142,4 +149,47 @@ test('stageWorkshopAssetBatch enforces conflict policies, quota prechecks, ZIP e
   assert.equal(commitRes.committed, 0);
   assert.equal(commitRes.rolledBack, true);
   assert.equal(rolledBackCount, 2);
+});
+
+
+test('strict intake rejects truncated and over-budget assets before staging', () => {
+  const onePixelGif = Uint8Array.from([
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61,
+    0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0x02, 0x02, 0x44, 0x01, 0x00, 0x3b,
+  ]);
+  assert.equal(classifyWorkshopAsset('valid.gif', onePixelGif).status, 'supported');
+  assert.equal(classifyWorkshopAsset('truncated.gif', onePixelGif.slice(0, -2)).status, 'unsupported');
+
+  const oversizedGif = onePixelGif.slice();
+  oversizedGif[6] = 0x00;
+  oversizedGif[7] = 0x10;
+  oversizedGif[8] = 0x00;
+  oversizedGif[9] = 0x10;
+  assert.equal(classifyWorkshopAsset('oversized.gif', oversizedGif).status, 'unsupported');
+
+  const truncatedPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.equal(classifyWorkshopAsset('truncated.png', truncatedPng).status, 'unsupported');
+
+  const malformedGltf = new TextEncoder().encode('{"not":"gltf"}');
+  assert.equal(classifyWorkshopAsset('malformed.gltf', malformedGltf).status, 'unsupported');
+  assert.equal(classifyWorkshopAsset('malformed.svg', new TextEncoder().encode('<svg><script/></svg>')).status, 'unsupported');
+});
+
+test('strict intake requires valid MP4 and WebM container signatures', () => {
+  const invalidMp4 = new TextEncoder().encode('not a video');
+  assert.equal(classifyWorkshopAsset('fake.mp4', invalidMp4).status, 'unsupported');
+
+  const mp4Header = new Uint8Array(16);
+  const mp4View = new DataView(mp4Header.buffer);
+  mp4View.setUint32(0, 16, false);
+  mp4Header.set([0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d], 4);
+  assert.equal(classifyWorkshopAsset('clip.mp4', mp4Header).status, 'supported');
+
+  assert.equal(
+    classifyWorkshopAsset('clip.webm', new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0])).status,
+    'supported'
+  );
+  assert.equal(classifyWorkshopAsset('fake.webm', invalidMp4).status, 'unsupported');
 });
