@@ -37,7 +37,7 @@ test('classifyWorkshopAsset separates supported, blocked executables, and unsupp
 
   const fakePng = classifyWorkshopAsset('corrupt.png', new TextEncoder().encode('not-a-png'));
   assert.equal(fakePng.status, 'unsupported');
-  assert.match(fakePng.reason ?? '', /header bytes/i);
+  assert.match(fakePng.reason ?? '', /strict signature/i);
 });
 
 test('resolveGltfWithCompanions bundles external .bin buffer and texture image into self-contained glTF 2.0', () => {
