@@ -57,7 +57,7 @@ test('standard gamepad actions use rising edges and do not repeat while held', (
 
 test('gamepad trigger values activate their mapped actions without a physical click flag', () => {
   const pad = makePad();
-  const buttons = pad.buttons.map((button, index) => index === 6 ? { pressed: false, value: 0.8 } : button);
+  const buttons = Array.from(pad.buttons, (button, index) => index === 6 ? { pressed: false, value: 0.8 } : button);
   const result = readStandardGamepadInput([{ ...pad, buttons }]);
   assert.equal(result.healPressed, true);
 });
