@@ -210,6 +210,10 @@ test('image provider requests reject redirects before credentials can reach anot
 
 test('remote image provider endpoints reject IP literals and reserved internal hostnames', async () => {
   const blockedEndpoints = [
+    'https://localhost.:7860',
+    'https://localhost:7860',
+    'https://service.localhost.:7860',
+    'https://metadata.google.internal.',
     'https://127.0.0.1:7860',
     'https://10.20.30.40:7860',
     'https://169.254.169.254',
