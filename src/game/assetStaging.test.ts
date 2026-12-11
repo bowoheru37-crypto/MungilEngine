@@ -35,7 +35,7 @@ test('classifyWorkshopAsset separates supported, blocked executables, and unsupp
 
 test('resolveGltfWithCompanions bundles external .bin buffer and texture image into self-contained glTF 2.0', () => {
   // 3 vertices (vec3 float32 = 36 bytes) + 3 indices (uint16 = 6 bytes) => 44 bytes aligned
-  const binBytes = new Uint8Array(44);
+  const binBytes = new Uint8Array(48); // extra trailing bytes beyond the glTF-declared range
   const view = new DataView(binBytes.buffer);
   // v0 = (0,0,0), v1 = (1,0,0), v2 = (0,1,0)
   view.setFloat32(12, 1, true);
@@ -50,7 +50,7 @@ test('resolveGltfWithCompanions bundles external .bin buffer and texture image i
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
-    buffers: [{ uri: 'mesh.bin', byteLength: binBytes.byteLength }],
+    buffers: [{ uri: 'mesh.bin', byteLength: 44 }],
     bufferViews: [
       { buffer: 0, byteOffset: 0, byteLength: 36 },
       { buffer: 0, byteOffset: 36, byteLength: 6 },
@@ -76,6 +76,13 @@ test('resolveGltfWithCompanions bundles external .bin buffer and texture image i
   if (!resolved.ok) return;
   assert.equal(resolved.preflight.ok, true);
   assert.equal(resolved.resolvedCompanions.length, 2);
+  const bundledDocument = JSON.parse(new TextDecoder().decode(resolved.bundledBytes)) as {
+    buffers: Array<{ uri: string; byteLength: number }>;
+  };
+  assert.equal(bundledDocument.buffers[0]?.byteLength, 44, 'declared glTF length must remain unchanged');
+  const bundledBufferUri = bundledDocument.buffers[0]?.uri ?? '';
+  const bundledBufferBytes = Uint8Array.from(atob(bundledBufferUri.split(',')[1] ?? ''), (char) => char.charCodeAt(0));
+  assert.equal(bundledBufferBytes.byteLength, 44, 'trailing sidecar bytes must not be copied into the glTF resource');
 
   // Missing companion reports structured diagnostic cleanly
   const missing = resolveGltfWithCompanions(
@@ -87,6 +94,25 @@ test('resolveGltfWithCompanions bundles external .bin buffer and texture image i
   if (missing.ok) return;
   assert.equal(missing.missingDependencies.length, 2);
   assert.equal(missing.missingDependencies[0]!.missingUri, 'mesh.bin');
+});
+
+
+test('legacy glTF companion resolver does not treat KTX2 filename extension as full format support', () => {
+  const document = {
+    asset: { version: '2.0' },
+    images: [{ uri: 'textures/albedo.ktx2' }],
+  };
+  const ktx2IdentifierOnly = new Uint8Array([
+    0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]);
+  const result = resolveGltfWithCompanions(
+    'props/crate.gltf',
+    new TextEncoder().encode(JSON.stringify(document)),
+    new Map([['props/textures/albedo.ktx2', ktx2IdentifierOnly]]),
+  );
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.match(result.error, /Unsupported or corrupt glTF texture/i);
 });
 
 test('stageWorkshopAssetBatch enforces conflict policies, quota prechecks, ZIP expansion, and atomic rollback', async () => {
