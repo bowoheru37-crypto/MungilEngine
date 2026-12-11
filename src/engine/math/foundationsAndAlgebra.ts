@@ -596,6 +596,7 @@ export function computeChainHomologyBetti(
       let sum = 0;
       for (let m = 0; m < cK; m += 1) {
         sum += boundaryK[i]![m]! * boundaryKPlus1[m]![j]!;
+      }
       if (Math.abs(sum) > 1e-7) {
         return { validChainComplex: false, bettiK: -1 };
       }
