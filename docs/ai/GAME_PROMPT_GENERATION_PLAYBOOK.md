@@ -1,5 +1,7 @@
 # Game Prompt Generation Playbook
 
+> For the live task-by-task refresh protocol, canonical owner map, ChatGPT prompt contract and evaluation metrics, see [Game Prompt-to-Playable Workflow](./GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) and [the reusable agent skill](../../.agents/skills/mungilengine-game-prompts/SKILL.md).
+
 ## Purpose
 
 This playbook defines the quality contract for Mungil Engine's game prompt generator. It is not a generic prompt-writing guide: outputs must be usable by Mungil's local deterministic blueprint pipeline, scene model, image/3D/animation/audio generators and QA systems.
