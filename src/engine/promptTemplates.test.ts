@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildEngineGenerationSystemPrompt, buildMungilProductionPrompt, buildPromptDirectorSystemPrompt } from './promptTemplates.ts';
+import { buildCreativeGuardianSystemPrompt, buildEngineGenerationSystemPrompt, buildMungilProductionPrompt, buildPromptDirectorSystemPrompt } from './promptTemplates.ts';
 
 test('modality templates preserve the source brief and add task-specific production contracts', () => {
   const brief = 'A lantern fox maps monsoon rooftops and folds rain into bridges.';
@@ -83,6 +83,14 @@ test('narrative and image-edit templates preserve canon and source-image identit
   });
   assert.match(cutout, /Remove only the background/i);
   assert.match(cutout, /alpha channel/i);
+});
+
+test('GameSpec creative guardian preserves originality without overriding safety or engine truth', () => {
+  const prompt = buildCreativeGuardianSystemPrompt();
+  assert.match(prompt, /originality, unusual mechanics, emotional truth/i);
+  assert.match(prompt, /originalPrompt exactly as received/);
+  assert.match(prompt, /does not override safety, platform limits/i);
+  assert.match(prompt, /honest incompleteness/i);
 });
 
 test('engine generation policy keeps resource limits and prompt injection boundaries', () => {
