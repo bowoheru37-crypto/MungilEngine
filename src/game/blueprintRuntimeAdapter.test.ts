@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { generateCompleteGameBlueprint } from '../engine/generators.ts';
 import { stepBowoWorld } from './bowoSim.ts';
 import { createPlayableWorldFromBlueprint } from './blueprintRuntimeAdapter.ts';
+import { buildPromptPlayableGame } from './promptPlayableFactory.ts';
+import { validateExecutableAssetGraph } from '../engine/gameProductionCompiler.ts';
 
 function makeBlueprint() {
   return generateCompleteGameBlueprint(
@@ -96,4 +98,80 @@ test('prompt-created game can complete all three playable chapters through objec
     }
   }
   assert.equal(world.status, 'victory');
+});
+
+test('Indonesian prompt compiles through Multi-Agent production planning into an immediately playable cross-platform 2D game', () => {
+  const prompt = 'Buat game platformer 2D tentang kurir lentera yang menjelajahi reruntuhan beku, melawan penjaga bayangan, mengumpulkan pecahan cahaya, dan membuka gerbang terakhir.';
+  const build = buildPromptPlayableGame({
+    prompt,
+    seed: 20261212,
+    variationSalt: 27,
+    context: { DimensionMode: '2D', ArtStyle: 'pixel_art' },
+  });
+
+  assert.equal(build.status, 'ready_to_play');
+  assert.equal(build.prompt, prompt);
+  assert.equal(build.blueprint.gameSpecV2?.meta.originalPrompt, prompt);
+  assert.equal(build.adaptiveGamePlan.decisions.dimension, '2D');
+  assert.equal(build.adaptiveGamePlan.decisions.platform, 'cross_platform');
+  assert.equal(build.productionCompile.adaptiveGamePlan.decisions.platform, 'cross_platform');
+  assert.equal(build.productionCompile.status, 'assets_pending');
+  assert.deepEqual(validateExecutableAssetGraph(build.productionCompile.assetGraph), []);
+  assert.ok(build.productionCompile.promptTasks.length > 0);
+  assert.ok(build.readiness.plannedAssetCount > 0);
+  assert.equal(build.readiness.playableNow, true);
+  assert.deepEqual(build.readiness.controlsReady, ['touch', 'keyboard', 'standard-gamepad']);
+  assert.equal(build.world.status, 'playing');
+  assert.equal(build.world.title, build.blueprint.title);
+  assert.ok(build.world.enemies.length > 0);
+  assert.ok(build.world.zones.length > 0);
+  assert.ok(build.world.shardsTarget >= 4);
+  assert.ok(build.preBuildValidation.totalCount > 0);
+});
+
+test('prompt-to-playable factory runtime responds to movement and combat simulation steps', () => {
+  const build = buildPromptPlayableGame({
+    prompt: 'A 2D action platformer about a lantern courier fighting shadow enemies and collecting light shards.',
+    seed: 811,
+    variationSalt: 0,
+    context: { DimensionMode: '2.5D', ArtStyle: 'pixel_art' },
+  });
+  const world = build.world;
+  const startX = world.player.x;
+
+  for (let tick = 0; tick < 24; tick += 1) {
+    stepBowoWorld(world, 1 / 60, {
+      moveX: 1,
+      moveY: 0,
+      attackPressed: false,
+      dashPressed: false,
+      healPressed: false,
+    });
+  }
+  assert.notEqual(world.player.x, startX);
+
+  const target = world.enemies[0];
+  assert.ok(target);
+  target.x = world.player.x + 18;
+  target.y = world.player.y;
+  const previousHp = target.hp;
+  stepBowoWorld(world, 1 / 60, {
+    moveX: 0,
+    moveY: 0,
+    attackPressed: true,
+    dashPressed: false,
+    healPressed: false,
+  });
+  assert.ok(target.hp < previousHp);
+  assert.equal(build.readiness.dimension, '2.5D');
+});
+
+test('prompt-to-playable factory rejects empty prompts, out-of-range seeds, and unsupported 3D blueprint runtime', () => {
+  assert.throws(() => buildPromptPlayableGame({ prompt: '   ', seed: 1 }), /PROMPT_REQUIRED/);
+  assert.throws(() => buildPromptPlayableGame({ prompt: 'A game', seed: -1 }), /SEED_OUT_OF_RANGE/);
+  assert.throws(() => buildPromptPlayableGame({
+    prompt: 'A 3D action game',
+    seed: 1,
+    context: { DimensionMode: '3D', ArtStyle: 'pixel_art' },
+  }), /THREE_D_BLUEPRINT_RUNTIME_NOT_CONNECTED/);
 });
