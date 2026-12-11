@@ -88,11 +88,16 @@ test('intake deduplicates identical paths and rejects case-fold path collisions 
   const original = { path: 'textures/hero.png', bytes: new Uint8Array([1, 2, 3]) };
   const identical = { path: 'textures/hero.png', bytes: new Uint8Array([1, 2, 3]) };
   const casingCollision = { path: 'Textures/Hero.png', bytes: new Uint8Array([9, 9, 9]) };
+  const thirdCollision = { path: 'TEXTURES/HERO.PNG', bytes: new Uint8Array([5, 5, 5]) };
   const separate = { path: 'textures/sky.png', bytes: new Uint8Array([4]) };
 
-  const result = deduplicateWorkshopIntake([original, identical, casingCollision, separate]);
+  const result = deduplicateWorkshopIntake([original, identical, casingCollision, thirdCollision, separate]);
   assert.equal(result.duplicateCount, 1);
-  assert.deepEqual(result.conflictingPaths, ['textures/hero.png', 'Textures/Hero.png']);
+  assert.deepEqual(result.conflictingPaths, [
+    'textures/hero.png',
+    'Textures/Hero.png',
+    'TEXTURES/HERO.PNG',
+  ]);
   assert.deepEqual(result.accepted, [separate]);
 });
 
