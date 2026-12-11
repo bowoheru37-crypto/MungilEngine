@@ -1309,8 +1309,16 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     try {
       // Keep the raw user brief unchanged in GameSpec; provider output is validated
       // and used only as bounded design metadata for the local runtime blueprint.
+      // Derive a reproducible world seed from the user's full brief, chosen seed,
+      // and variation salt. Different ideas therefore generate different 3D islands.
+      let generatedSeed = (conceptSeed ^ nextSalt) >>> 0;
+      for (let index = 0; index < prompt.length; index++) {
+        generatedSeed = Math.imul(generatedSeed ^ prompt.charCodeAt(index), 16_777_619) >>> 0;
+      }
+      if (generatedSeed === 0) generatedSeed = 1;
+
       const bp = generateCompleteGameBlueprint(
-        conceptSeed,
+        generatedSeed,
         prompt,
         undefined,
         { DimensionMode: conceptDim, ArtStyle: conceptStyle },
