@@ -1,3 +1,7 @@
+## Shared modality prompt templates
+
+Use `src/engine/promptTemplates.ts` as the single reusable template owner. Refresh `docs/ai/PROMPT_TEMPLATE_SYSTEM.md` and inspect its current code integrations before changing prompts. Use the narrow profile for each task: game-design, image, sprite, texture, model3d, animation, vfx, music, ambience, voice, sfx, video or repair. The production compiler must preserve the original brief and compile modality-specific task prompts; the image provider accepts only image/sprite/texture profiles, and the video builder owns temporal continuity constraints. A planned 3D/VFX/video task does not prove a corresponding provider exists. Keep long prompts intact: fall back to the original brief rather than truncating it to fit a provider limit.
+
 ---
 name: mungilengine-game-prompts
 description: Use when turning a game idea or ChatGPT prompt into a MungilEngine GameSpec, Prompt Director package, adaptive plan, production blueprint, asset prompts, or a prompt-to-playable workflow.
