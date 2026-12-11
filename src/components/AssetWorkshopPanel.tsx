@@ -14,7 +14,7 @@ import {
   type LiveGameplaySlotId,
 } from '../engine/liveAssetBridge';
 import { convertObjToGlb } from '../engine/objToGlb';
-import { inspectAssetBytes } from '../engine/storage';
+import { classifyWorkshopIntake, normalizeWorkshopFileName } from '../engine/assetIntake';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile, type ZipImportLimits } from '../engine/zipArchive';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
@@ -42,49 +42,15 @@ function getExtension(path: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-function textAt(bytes: Uint8Array, offset: number, value: string): boolean {
-  if (offset < 0 || offset + value.length > bytes.length) return false;
-  for (let i = 0; i < value.length; i++) if (bytes[offset + i] !== value.charCodeAt(i)) return false;
-  return true;
-}
-
-function hasImageOrAudioSignature(ext: string, bytes: Uint8Array): boolean {
-  if (ext === 'png') return bytes.length >= 8 &&
-    bytes[0] === 0x89 && textAt(bytes, 1, 'PNG') && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
-  if (ext === 'jpg' || ext === 'jpeg') return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (ext === 'webp') return bytes.length >= 12 && textAt(bytes, 0, 'RIFF') && textAt(bytes, 8, 'WEBP');
-  if (ext === 'avif') return bytes.length >= 12 && textAt(bytes, 4, 'ftyp') &&
-    (textAt(bytes, 8, 'avif') || textAt(bytes, 8, 'avis') || textAt(bytes, 8, 'mif1'));
-  if (ext === 'wav') return bytes.length >= 12 && textAt(bytes, 0, 'RIFF') && textAt(bytes, 8, 'WAVE');
-  if (ext === 'ogg' || ext === 'oga') return bytes.length >= 4 && textAt(bytes, 0, 'OggS');
-  if (ext === 'mp3') return bytes.length >= 3 &&
-    (textAt(bytes, 0, 'ID3') || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0));
-  if (ext === 'm4a') return bytes.length >= 12 && textAt(bytes, 4, 'ftyp');
-  return true;
-}
-
 function classifyAsset(path: string, bytes: Uint8Array): { category: AssetCategory; mime: string } {
+  const strict = classifyWorkshopIntake(path, bytes, ZIP_IMPORT_LIMITS.maxSingleEntryBytes);
+  if (strict) return strict;
   const ext = getExtension(path);
-  if (ext === 'glb') return { category: '3D', mime: 'model/gltf-binary' };
-  if (ext === 'gltf') return { category: '3D', mime: 'model/gltf+json' };
-  if (ext === 'obj') return { category: '3D', mime: 'model/obj' };
-  if (ext === 'svg') return { category: 'Image', mime: 'image/svg+xml' };
-  if (ext === 'gif') return { category: 'Image', mime: 'image/gif' };
-  if (ext === 'json') return { category: 'Other', mime: 'application/json' };
-  const candidate = (() => {
-    if (ext === 'png') return { category: 'Image' as const, mime: 'image/png' };
-    if (ext === 'jpg' || ext === 'jpeg') return { category: 'Image' as const, mime: 'image/jpeg' };
-    if (ext === 'webp') return { category: 'Image' as const, mime: 'image/webp' };
-    if (ext === 'avif') return { category: 'Image' as const, mime: 'image/avif' };
-    if (ext === 'wav') return { category: 'Audio' as const, mime: 'audio/wav' };
-    if (ext === 'ogg' || ext === 'oga') return { category: 'Audio' as const, mime: 'audio/ogg' };
-    if (ext === 'mp3') return { category: 'Audio' as const, mime: 'audio/mpeg' };
-    if (ext === 'm4a') return { category: 'Audio' as const, mime: 'audio/mp4' };
-    if (ext === 'mp4') return { category: 'Video' as const, mime: 'video/mp4' };
-    if (ext === 'webm') return { category: 'Video' as const, mime: 'video/webm' };
-    return null;
-  })();
-  if (candidate && hasImageOrAudioSignature(ext, bytes)) return candidate;
+  const recognized = new Set([
+    'glb', 'gltf', 'obj', 'svg', 'gif', 'png', 'jpg', 'jpeg', 'webp', 'avif',
+    'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm', 'json',
+  ]);
+  if (recognized.has(ext)) throw new Error('ASSET_SIGNATURE_OR_PAYLOAD_INVALID');
   return { category: 'Other', mime: 'application/octet-stream' };
 }
 
@@ -426,8 +392,12 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
           setError(`${file.name} exceeds limit (${formatBytes(singleLimit)}).`);
           continue;
         }
+        const safePath = normalizeWorkshopFileName(file.name);
+        if (!safePath) {
+          blockedCount++;
+          continue;
+        }
         const rawBytes = new Uint8Array(await file.arrayBuffer());
-        const safePath = file.name.replace(/^\/+/, '').slice(0, 160);
         accepted.push({
           path: safePath,
           bytes: rawBytes,
