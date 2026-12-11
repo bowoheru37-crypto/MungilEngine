@@ -273,3 +273,46 @@ test('session image credentials cannot be redirected to a different provider or 
     /IMAGE_ACCOUNT_ID_REQUIRED/,
   );
 });
+
+
+test('image provider requests reject redirects before credentials can reach another origin', async () => {
+  let redirectPolicy: RequestRedirect | undefined;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    redirectPolicy = init?.redirect;
+    return pngResponse();
+  };
+  await generateImageWithProvider(
+    { provider: 'stability-ai', prompt: 'bounded request' },
+    { STABILITY_API_KEY: 'test-stability-key' },
+    fetchMock,
+  );
+  assert.equal(redirectPolicy, 'error');
+});
+
+test('serverless provider selection rejects trailing-dot internal hostnames', async () => {
+  const previousVercel = process.env.VERCEL;
+  process.env.VERCEL = '1';
+  const called: string[] = [];
+  const fetchMock: typeof fetch = async (input) => {
+    called.push(String(input));
+    return pngResponse();
+  };
+  try {
+    await generateImageWithProvider(
+      { provider: 'auto', prompt: 'bounded endpoint selection' },
+      {
+        STABILITY_API_KEY: 'test-stability-key',
+        STABLE_DIFFUSION_WEBUI_URL: 'https://localhost.:7860',
+        COMFYUI_BASE_URL: 'https://service.localhost.:8188',
+        COMFYUI_WORKFLOW_JSON: '{}',
+        COMFYUI_NODE_MAP_JSON: '{}',
+      },
+      fetchMock,
+    );
+    assert.ok(called.length > 0);
+    assert.ok(called.every(url => url.startsWith('https://api.stability.ai/')));
+  } finally {
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+  }
+});

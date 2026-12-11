@@ -82,7 +82,7 @@ function isPublicHttpsImageEndpoint(value: string | undefined): boolean {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return false;
-    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
     if (host === 'localhost' || host === '::1' || host.endsWith('.localhost') || host.includes(':') && (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:'))) return false;
     const octets = host.split('.').map(Number);
     const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
@@ -97,7 +97,7 @@ function safeBaseUrl(value: string | undefined, label: string): URL {
   if (!value) throw new Error(label + '_NOT_CONFIGURED');
   let url: URL;
   try { url = new URL(value); } catch { throw new Error(label + '_URL_INVALID'); }
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   const octets = host.split('.').map(Number);
   const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
     (octets[0] === 10 || (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
@@ -189,7 +189,7 @@ async function fetchWithTimeout(fetchImpl: typeof fetch, input: string | URL, in
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(input, { ...init, signal: controller.signal });
+    const response = await fetchImpl(input, { ...init, redirect: 'error', signal: controller.signal });
     responseTimeouts.set(response, timer);
     return response;
   } catch (error) {
