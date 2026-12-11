@@ -156,6 +156,10 @@ test('validateLmStudioEndpoint enforces loopback, TLS, private LAN opt-in, and c
   for (const bad of [
     'http://169.254.169.254',
     'https://169.254.169.254',
+    'https://[fe80::1]',
+    'https://[fe90::1]',
+    'https://[febf::1]',
+    'https://[fec0::1]',
     'http://0.0.0.0:1234',
     'https://user:pass@lm.example.com',
     'https://lm.example.com/v1',
