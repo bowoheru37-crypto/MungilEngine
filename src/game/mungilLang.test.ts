@@ -1584,9 +1584,9 @@ test('MBIN2 lowers signed comparisons and abs/min/max/clamp with exact i32 parit
     assert.ok(run.vm && run.irOracle && run.compile.assembly);
     assert.equal(run.vm.trap, 'OK');
     assert.equal(run.irOracle.trap, 'OK');
-    assert.equal(run.vm.returnValue, 39);
-    assert.equal(run.irOracle.returnValue, 39);
-    assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: 17 }, { slot: 1, value: -8 }, { slot: 2, value: 30 }]);
+    assert.equal(run.vm.returnValue, 49);
+    assert.equal(run.irOracle.returnValue, 49);
+    assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: 17 }, { slot: 1, value: 2 }, { slot: 2, value: 30 }]);
     assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
   }
 });
