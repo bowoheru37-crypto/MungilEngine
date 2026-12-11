@@ -1,17 +1,18 @@
 # Roadmap and Live Repository Status
 
-> **Status notice — 12 December 2026:** This legacy roadmap snapshot is not the live PR inventory. Use [the 12 December continuation audit](CONTINUATION_AUDIT_2026-12-12.md) for the latest verified main baseline, PR disposition, CI state, blockers and next actions. Refresh GitHub state before relying on any dated count or status below.
+> **Current verified status — 12 December 2026:** The latest merged game/input code baseline before this documentation-only refresh is `632806e0db794ca1e5d063b85463ba28caa73ca2`; the continuation-audit documentation merged at `f653335d88fddbd785bc55f134309bc2e002aa3f`. PRs #357, #358, #360 and #361 are merged. Exact-head PR CI passed for all four relevant delivery changes; #360 and #361 passed Web/TypeScript Node 22/24/26, tests, type-check, production build, all configured CodeQL analyzers, Dependency Review, Android build/instrumentation/API 21 checks and Cloud Run image smoke tests. Post-merge CI for the combined #361 mainline commit is tracked separately below.
+>
+> **Playable game-generation status:** The Game Concept Studio now routes 2D/2.5D Build & Play through an Adaptive Game Plan, GameSpec, Multi-Agent production compile, validated asset graph and the canonical playable Bowo runtime. A deterministic built-in/procedural vertical slice can start immediately. External art/audio/model asset nodes remain planned/pending, arbitrary 3D blueprint event execution is not connected, and native console SDK/devkit support is not certified.
+>
+> **Release disposition: HOLD.** Source CI and an image smoke test are not proof of an actual production deployment, complete generated assets, physical-device certification, console certification or production security readiness. PR #330 remains Draft and is not mergeable. PR #359 is closed as superseded; this canonical file remains the single live status record.
 
-> **Current verified status — 9 December 2026:** Main is `4c088df067d8c04825c91ef9bfc340861f1dfe29`. PR #259's predecessor commit `04c959e30667e39d68211d3feee2ca08216c32dd` passed Web/TypeScript, Android and Cloud Run checks and reached READY on canonical Vercel project `mungil-engine`. PR #260 is merged at the current main SHA with the Node 24 runtime pin; deployment of that SHA remains blocked by the daily Vercel quota. Current open issues are #106, #110, #113, #114, #121, #134 and #183. Current documentation PR #262 reconciles the live status; stale PRs #252/#255/#257/#261 are superseded or closed, and #164 remains a draft Base44 gateway. See [the latest continuation audit](CONTINUATION_AUDIT_2026-12-09.md); dated snapshots below are historical. Do not use `mungil-engine-nf8k`; main protection remains unchanged. Release stays HOLD.
-
-**Audit date:** 8 December 2026, live GitHub audit (Asia/Jakarta)
+**Audit date:** 12 December 2026, live GitHub audit (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Verified main baseline:** `5ab312f0fd8ab937490ea023ab28a08f0a7fda04`
-**Open PRs:** 6 (#164, #203, #205, #207, #210, #211)
-**Open issues:** 7 (#106, #110, #113, #114, #121, #134, #183)
-**Main branch protection:** `protected=false` (observed; intentionally not modified)
+**Latest merged game/input code baseline (before this documentation refresh):** `632806e0db794ca1e5d063b85463ba28caa73ca2`  
+**Open issues:** 10 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353)  
+**Main branch protection:** unchanged; no ruleset/protection changes were made.
 
-This is the single live status record. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
+This is the canonical live status record. The supplemental continuation audit preserves detailed PR activity and continuity notes. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
 
 ## 1. Mainline delivered
 
@@ -25,6 +26,10 @@ This is the single live status record. Code, exact-head CI, repository metadata 
 | #168 | Session-scoped text/image AI provider integration, prompt-director schema/playbook improvements, variation propagation and provider-isolation tests. |
 | #169 | Retired six unreferenced Android duplicate files, moved unique palette-mapping regression coverage into the canonical package, fixed branch-pruning ref handling, excluded symbolic origin/HEAD and added a guarded manual cleanup workflow. |
 | #171 | Corrected Express client-IP resolution behind the verified Vercel edge hop, added bounded proxy-hop configuration and per-IP rate-limit regressions. Merged at `7517892c8d4e6d471925da848b70e34923ed0dfc`; does not add user authentication or global distributed quotas. |
+| #357 | Added Google AI Studio / Gemini integration guidance for the game prompt workflow. Documentation is merged; no live provider credential or hosted Gemini deployment is implied. |
+| #358 | Added fixed-capacity SoA ECS storage and passed Web, Android, CodeQL, dependency and Cloud Run image smoke checks. |
+| #360 | Aligned the canonical default controller map with standard Gamepad API runtime actions; added face-button, shoulder/trigger and cross-adapter regression tests. |
+| #361 | Connected 2D/2.5D Build & Play to the Adaptive Game Plan, GameSpec, Multi-Agent production graph and canonical playable Bowo runtime; added Indonesian prompt and movement/combat tests. |
 
 Other established mainline capabilities include ZIP import validation, static GLB preview, MPAK7 assets, MNG1 v2 save codec, MBIN2, typed .mg frontend, C99 portable core, Emscripten adapter, Android GLES3 primitive renderer, bounded audio primitives and MCP tool schema validation.
 
@@ -32,26 +37,30 @@ PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The orig
 
 ## 2. Pull-request status
 
-- PR #171 is merged into `main` at `7517892c8d4e6d471925da848b70e34923ed0dfc`. It configures Express to trust exactly one Vercel edge hop by default, validates explicit proxy-hop overrides and includes per-IP rate-limit regressions. The complete PR source candidate test matrix passed; the post-merge `main` run has passed Node 22/24, Android JVM/build, Dependency Review and CodeQL C++/Actions/JavaScript-TypeScript, while API 36 GLES3 instrumentation and CodeQL Java/Kotlin remain in progress at this update. This is not user authentication or globally shared rate limiting.
-
-- PRs #154, #155 and #160 are closed as superseded; PRs #158, #159, #161, #162, #163, #168 and #169 are merged. PR #168 merged at `92124521d9e2aaca399c07344c685fe706119747`; PR #169 merged at `784ea5842a57e72cf7c67da99113b501a88d8004` after exact-head Web Node 22/24 (315 tests each), type-check, production build, custom security/static scans, Android JVM/debug/release, R8 mapping, GLES3 API 36 instrumentation, Dependency Review and four zero-result CodeQL SARIF summaries.
-- PR #164 is a draft Base44 server-to-server gateway. Its head predates later mainline changes and must be synchronized and revalidated. It has not been live-tested with an official Base44 credential, and the PAT/authentication contract plus per-user/project authorization remain unverified. Do not merge it as production-ready.
-- PR #165 is the merged docs snapshot refresh.
-- PR #168 resolved the prompt-fixture/schema mismatch by satisfying the current PromptDirector acceptance-criteria bounds and adding the provider workflow tests. Keep the exact merged schema/fixture contract; do not reintroduce underspecified fixtures.
-
-Do not merge an old-head PR solely because its earlier CI was green. The exact current head must pass Web, Android, CodeQL and Dependency Review. Vercel preview availability is tracked separately from source CI.
+- **PR #357** merged to `main` at `991fb963fc36505c4fa28c9cde4e0007108bebce`. It contributes Google AI Studio / Gemini workflow documentation; live Gemini credentials and production connectivity are not verified.
+- **PR #358** merged to `main` at `5acf0ef8ab434f186787eaa239fa6bb3c35bc449`. Fixed-capacity SoA ECS storage passed its exact-head Web, CodeQL, Dependency Review, Android and Cloud Run image smoke checks.
+- **PR #360** merged to `main` at `0aae558037cd8b20b18ecc6b5b1161a5d7042ba1`. Exact-head Node 22/24/26 tests, type-check, production build, all CodeQL analyzers, Dependency Review, Android build/instrumentation/API 21 and Cloud Run image smoke test passed.
+- **PR #361** merged to `main` at `632806e0db794ca1e5d063b85463ba28caa73ca2`. Exact-head Node 22/24/26 tests, type-check, production build, all CodeQL analyzers, Dependency Review, Android build/instrumentation/API 21 and Cloud Run image smoke test passed. It was merged after #360; the changes touch separate files and the mergeable PR state was checked immediately before merge.
+- **PR #330** remains an open Draft with 58 changed files and an unmergeable/stale base. Do not merge wholesale. Its autonomous playtest/repair adapter, arbitrary 3D blueprint runtime, production asset bytes, cross-platform packaging, security and perf acceptance must each be implemented and independently tested before that consolidation is considered.
+- **PR #359** merged at `f653335d88fddbd785bc55f134309bc2e002aa3f` and added a supplemental continuation audit at `docs/CONTINUATION_AUDIT_2026-12-12.md`. This `ROADMAP_AND_STATUS.md` remains the canonical live status record; the audit is the detailed activity/provenance log.
+- Main branch protection/rulesets were not changed. Merge decisions used exact PR heads and the repository's existing CI/security gates. Vercel production deployment status for `632806e` has not been independently verified.
 
 ## 3. Active issues
 
 | Issue | Current disposition |
 |---:|---|
-| #110 | P1 security blocker: PR #171 now fixes Vercel client-IP derivation for per-process rate limiting, but the allow-listed browser Origin path is still not user authentication. PR #164 adds a separate token-gated Base44 gateway; per-user identity, distributed quotas, spend ceilings and production abuse controls remain. |
-| #106 | Quality governance: AssetRegistry metadata/on-demand tests and a new bounded Android Runtime Diagnostics layer are present on PR #170; runtime collision/lifecycle/physics/WebAudio coverage, telemetry overhead comparison and physical-device performance evidence remain incomplete. |
-| #113 | Canonical contracts: partial TS/C99/Kotlin contracts exist; no single cross-domain schema and full cross-target conformance set. |
-| #114 | Typed language/compiler: Mungil v0.2.0 frontend (`/* */`, hex/binary/underscore/Q8 literals, bitwise/div/mod/shifts, `loop`/`break`/`continue`, compound ops, `cosq`/`abs`/`lerpq`, dynamic `mem_load`/`mem_store`), `verifyTypedIr`, algebraic + unreachable-code IR optimization, WAT/WASM backend parity, zero-GC `runRegisterVmReuse`, Developer Tools `.mg`/`.mgasm` workbench, and Kotlin `Mbin2RegisterVm` source parity implemented; structs/imports/property-fuzz and Android Gradle CI run remain. |
-| #121 | MCP protocol: PR #162 merged the legacy-version correction; modern stateless request semantics and full transport conformance remain unimplemented. |
-| #123 | MCP schemas: bounded validator and adversarial tests exist; nested schema/fuzz/property coverage remains. |
-| #134 | Asset/import: ZIP and GLB paths exist; AssetRegistry metadata/on-demand memory handling is merged, with the legacy all-blob API deprecated. Animated arbitrary-GLB preview and cross-engine/ISO adapters remain. The exact Universal Animation Library archive is unavailable. |
+| #106 | Quality governance remains a release workstream. PR #360/#361 add green exact-head CI evidence, but physical low-end devices, thermal/memory/audio soak, performance budgets, console certification and production security remain unverified. |
+| #110 | Production security blocker: source-level auth, request bounds and smoke tests do not prove live identity, CSRF, tenant authorization, shared Redis quotas, WAF/bot controls, spend ceilings or deployment-side secrets. |
+| #113 | Partial progress: #360 makes the standard controller map agree with the runtime; #361 connects the 2D/2.5D prompt-to-playable path. Canonical TS/Kotlin/C99 domain contracts, arbitrary 3D execution, complete asset lifecycle, save/load conformance and native console adapters remain open. |
+| #114 | Typed Mungil source/AST/semantic/IR foundations exist; broader language semantics, code generation and cross-target runtime conformance remain. |
+| #121 | MCP Streamable HTTP support is partial. Session lifecycle, SSE GET/resume, Last-Event-ID, cancellation/task semantics and full protocol conformance remain. |
+| #134 | ZIP/GLB and selected media import paths exist; ISO9660/cross-engine adapters, secure preview coverage, fidelity/loss reports and deterministic round-trip packaging remain. |
+| #183 | LM Studio SDK Zod 3 advisory remains tracked. A forced Zod 4 override broke SDK internals; wait for a compatible upstream version or replace the SDK with REST/WS parity tests. |
+| #265 | Android API 21 compatibility workflow passed for #360/#361, but physical API 21/low-end ARMv7/ARM64, memory, thermal, audio, storage, network and long-session testing remain. |
+| #328 | #361 produces a validated production asset graph and immediately playable built-in/procedural 2D/2.5D slice; external asset bytes and full secure I/O, resumable transfer, offline queue, format conformance and native file adapters remain. |
+| #353 | Compose/API 37.1 and Kotlin toolchain upgrade is blocked by compileSdk/AGP and CodeQL extractor compatibility. Do not bypass AAR metadata or disable CodeQL; coordinate supported versions first. |
+
+No issue above is closed merely because a related subtask merged. Each issue retains its broader acceptance criteria.
 
 ## 4. Security and backend protection
 
@@ -77,6 +86,14 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 - Do not claim zero vulnerabilities based only on green CodeQL workflow jobs; the connected interface did not provide a reliable open-alert inventory.
 
 ## 5. Canonical contracts, compiler and runtime
+
+### Prompt-to-playable vertical slice (merged 12 December 2026)
+
+- `src/game/promptPlayableFactory.ts` is the single prompt-to-playable entry point for the supported 2D/2.5D path.
+- It validates prompt length, seed/salt bounds, Prompt Director payload, adaptive plan and production asset graph; then calls the existing Multi-Agent production pipeline and `createPlayableWorldFromBlueprint`.
+- Game Concept Studio passes the already-built `BowoWorldState` directly to the Play viewport. The viewport therefore starts the same world returned by the factory rather than rebuilding from a second blueprint path.
+- The deterministic/offline route remains usable when no external Prompt Director credentials/service is configured.
+- **Important boundary:** production compiler asset nodes are still tasks/planned assets. The vertical slice starts from existing built-in/procedural runtime assets; it does not claim external image/audio/model bytes have been generated. The 3D path remains a separate interactive procedural sandbox and does not execute arbitrary generated 3D blueprint events. Browser input auto-detection is not native console certification.
 
 ### DONE
 - TypeScript canonical contract module version 7.1.0 and MNG1 v2 codec.
@@ -104,6 +121,14 @@ Do not merge an old-head PR solely because its earlier CI was green. The exact c
 ## 7. Testing and performance
 
 ### Verified
+
+- PR #360 and #361 exact-head Web CI each passed the Node 22/24/26 matrix, full unit tests, TypeScript type-check, production web build, repository security/static scans, all configured CodeQL analyzers and Dependency Review.
+- Post-merge CI on combined main commit `632806e0db794ca1e5d063b85463ba28caa73ca2` completed successfully: Node 22/24/26, type-check, production web build, all configured CodeQL analyzers, Dependency Review, Android build/instrumentation, API 21 compatibility and Cloud Run image smoke test. Actual Cloud Run deployment was skipped because deployment configuration/secrets were unavailable.
+- PR #360 and #361 exact-head Android CI passed Android build, instrumentation and API 21 APK install/launch compatibility checks.
+- PR #360 and #361 Cloud Run workflows passed container image build and smoke tests. Actual backup deployment was skipped because Cloud Run deployment configuration/secrets were not available; this is not a production deployment verification.
+- PR #361 includes tests that generate a complete Indonesian prompt blueprint/GameSpec, validate the production asset graph, start a 2D/2.5D playable world, simulate movement and combat, and reject empty/out-of-range inputs plus the unsupported arbitrary 3D runtime.
+- PR #360 includes tests that assert the default controller map and runtime agree for standard face buttons and shoulder/trigger aliases, and that legacy Space bindings now resolve to Jump.
+
 - PR #158 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
 - PR #159 exact-head Web/Android/CodeQL/Dependency Review checks passed before merge.
 - PR #161 exact-head Web Node 22/24, TypeScript/build, Android JVM, debug/release APK, GLES3 API 36 instrumentation, CodeQL and Dependency Review passed before merge. PR #162 exact-head Web Node 22/24 and relevant TypeScript checks passed; Android JVM/debug/release and CodeQL/Dependency Review passed, while its GLES3 instrumentation was still running when merged because the PR changed only TypeScript/MCP and documentation. PR #163 exact-head Web Node 22/24 (308 tests, type-check, production build, repository security scan, cross-platform static analysis), CodeQL C++/JS/Actions and Dependency Review passed; Android JVM/debug/release APK passed. CodeQL Java/Kotlin and GLES3 instrumentation were still running at the time of merge. No post-merge workflow run was exposed for the PR #163 merge commit.
