@@ -34,6 +34,7 @@ This baseline covers the browser Studio, Express API, provider adapters, MCP HTT
 - Before this change, no dedicated CodeQL workflow was present in the inspected `.github/workflows` directory.
 - A CodeQL workflow has now been added for JavaScript/TypeScript and Android/Kotlin, using the supported CodeQL Action v4 and the `security-extended` query suite.
 - Image-generation provider requests and Brave Search now set `redirect: 'error'`; regression tests assert that the outbound clients reject redirects instead of following an unvalidated destination. This reduces redirect-based SSRF and credential-forwarding risk, but does not prove DNS-rebinding resistance for configurable hostnames.
+- Image-generation provider endpoint validation now uses Node's `node:net` IP parser after WHATWG URL normalization, rejects IP-literal remote targets and reserved `.local`, `.internal`, and `.localhost` names, and retains only explicit HTTP loopback / Android-emulator development endpoints. Regression cases cover private, link-local, IPv6-local, metadata, reserved-name, and alternate numeric IPv4 forms. This is hostname/configuration hardening only; it does not pin DNS answers at connect time.
 - GitHub currently reports PR #330 as draft and `mergeable_state=dirty`; the security workflow addition does not resolve existing branch conflicts.
 
 ## Required verification gates
