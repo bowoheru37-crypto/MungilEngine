@@ -4,19 +4,21 @@ MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and run
 
 **World-engine implementation roadmap:** [11-layer canonical roadmap, current evidence, mobile capability tiers and integration backlog](docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
 
-## Current engineering status — 10 December 2026
+## Current engineering status — 12 December 2026
 
-**Audited main baseline:** `59c6ca571c3cc8354898a55f988f8d37c8fa6e1c`. The canonical World Engine implementation matrix, mobile capability tiers, integration contracts and ordered backlog are maintained in [Mungil World Engine implementation roadmap](docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
+**Current main baseline before this documentation refresh:** `f653335d88fddbd785bc55f134309bc2e002aa3f` (includes the 12 December continuation audit). The single live repository status, active issues, merge evidence and ordered integration backlog are maintained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and the [World Engine implementation roadmap](docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
 
 - **Repository:** `bowoheru37-crypto/MungilEngine`, canonical branch `main`.
-- **Web and Android CI:** both reported success on the audited main commit. This is limited to the jobs and tests in those workflows.
-- **Android:** `app/build.gradle.kts` declares `minSdk 21`. Emulator compatibility checks do not replace physical low-memory ARMv7/ARM64, thermal, battery and long-session validation. GLES3 is capability-dependent and is not guaranteed by API 21.
-- **Vercel:** canonical project `mungil-engine`; latest production deployment was `READY` for the audited mainline. A READY deployment does not prove application-level health. Direct runtime checks have been blocked by the Vercel Security Checkpoint; the runtime log query available during this audit returned no records and is not evidence that endpoints are healthy.
-- **World foundation:** PR #320 contains Kotlin/JVM, C99 and optional WASM world-coordinate work, deterministic RNG snapshot/restore, a memory reservation ledger and cross-target tests. It remained a draft and was not included in main or production at this audit. Its branch was 76 commits ahead and one commit behind main; synchronize, review and rerun exact-head checks before merge.
-- **Documentation consolidation:** PR #317 is an older candidate whose baseline and live-status inventory predate this audit. Do not merge it unchanged; reconcile only still-valid changes against current main.
-- **Security/release:** production authentication, tenant authorization, shared distributed quotas, provider credential validation, runtime health and physical low-end device certification remain release gates.
+- **Merged deliveries:** #357 (Google AI Studio workflow guidance), #358 (fixed-capacity SoA ECS), #360 (unified standard gamepad map) and #361 (2D/2.5D prompt-to-playable factory).
+- **Build & Play:** the 2D/2.5D prompt flow now validates the Adaptive Game Plan, GameSpec and production asset graph, builds the canonical fixed-step playable world and starts that same world in the Play viewport. It works with deterministic/offline generation when optional AI services are unavailable.
+- **Input:** the browser runtime auto-detects touch, keyboard and standard Gamepad API input; no per-device button remapping is required for those supported browser inputs. This is not native console SDK/devkit certification.
+- **Asset boundary:** built-in/procedural assets support the immediate playable vertical slice. External art/audio/model asset nodes still remain planned/pending until generated, imported and registered as real asset files. Arbitrary 3D blueprint gameplay rules are not yet connected to the separate procedural 3D sandbox.
+- **Web/Android/quality CI:** exact-head PR CI for #360 and #361 passed Node 22/24/26 tests, type-check/build, CodeQL, Dependency Review, Android build/instrumentation and API 21 compatibility. Cloud Run container image smoke tests passed.
+- **Deployment:** Cloud Run actual deployment was skipped because deployment configuration/secrets were unavailable. Vercel production health for the current main SHA has not been independently verified; green source CI does not imply a live production deployment.
+- **Platform/release:** Android `minSdk 21` remains the declared floor; emulator compatibility does not replace physical low-memory ARMv7/ARM64, thermal, battery and long-session validation. Native desktop/console packaging and console certification remain unverified.
+- **Security/release:** production identity/CSRF, tenant authorization, shared distributed quotas, provider credential validation, live abuse controls, production smoke tests and real device certification remain release gates. PR #330 remains Draft and is not mergeable.
 
-**Release disposition: HOLD.** Source CI and deployment READY are useful evidence, not a production certification. Do not report unverified features as complete.
+**Release disposition: HOLD.** Do not report unverified features as complete.
 
 ## Qolbu AI Academy
 
@@ -36,11 +38,11 @@ A shared product architecture does not imply one binary or identical platform ca
 
 ## Current capability snapshot
 
-- **Game creation:** structured game-spec and scene-planning foundations, deterministic prompt analysis, generation panels and explicit adapters.
+- **Game creation:** structured GameSpec and scene planning plus a validated 2D/2.5D prompt-to-playable factory that sends the generated blueprint into the canonical fixed-step runtime; external asset graph tasks remain pending.
 - **Gameplay:** fixed-step systems, movement/combat states, enemy AI foundations, deterministic navigation and 2D/3D game views.
 - **3D assets:** canonical 29-bone humanoid rig, GLB validation, LOD foundations, bounded mesh import and 43 procedural animation profiles with retargeting/playback and GLB export.
 - **Asset Workshop:** multi-file & bounded ZIP import, metadata-only IndexedDB inventory, on-demand selected-asset loading, static GLB/OBJ/media preview, one-tap live gameplay slot binding (`Apply` / `Apply & Play`), individual downloads and size-capped selected-asset ZIP export.
-- **Unified Media Studio & Playable Worlds:** includes real-time 12-style procedural art filter thumbnail carousel (`Scene` & `Sprite` preview sources), offline-first image/music/video authoring, and interactive **Worlds** (`src/engine/playableWorld.ts`) supporting an instant offline 2.5D perspective simulator with synchronized Web Audio wind/footsteps plus optional online Genie 4 (`models/genie-4`) WebRTC streaming via server-minted ephemeral tokens (`POST /api/ai/playable-world/session`).
+- **Unified Media Studio & Playable Worlds:** includes the Build & Play prompt-to-playable 2D/2.5D path, real-time 12-style procedural art filter thumbnails (`Scene` & `Sprite` preview sources), offline-first image/music/video authoring, and interactive **Worlds** (`src/engine/playableWorld.ts`) supporting an instant offline 2.5D perspective simulator with synchronized Web Audio wind/footsteps plus optional online Genie 4 (`models/genie-4`) WebRTC streaming via server-minted ephemeral tokens (`POST /api/ai/playable-world/session`). The prompt vertical slice uses built-in/procedural runtime assets; external production assets remain pending.
 - **Cloud Save & Offline Sync:** Firebase Authentication + Firestore cloud backup (`users/{uid}/saves/{slotId}`) paired with local checksummed persistence, monotonic progress merge, and automatic offline queue flush on reconnect.
 - **Game/Assets Library:** project and asset management with local deletion and transactional selected-asset deletion.
 - **Web Binary/WASM:** bounded binary inspection/search and WebAssembly validation-only inspection; not a general-purpose native-code execution environment.
