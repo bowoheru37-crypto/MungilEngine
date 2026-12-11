@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { compileAssembly, decodeBinaryProgramMBIN2, verifyAssemblyBytecode } from './bytecode.ts';
 import { buildMungilProceduralKernel } from './proceduralKernel.ts';
 import { executeMungilWasmBytes } from './mungilWatBackend.ts';
@@ -73,5 +77,64 @@ test('Mungil procedural WAT assembles to valid WASM and matches MBIN2 control po
     assert.deepEqual(wasm.spawned3d, artifact.points);
   } finally {
     parsed.destroy();
+  }
+});
+
+
+test('Mungil procedural C99 backend compiles and executes with exact MBIN2 control-point parity', (t) => {
+  const compiler = process.env.CC || 'cc';
+  const probe = spawnSync(compiler, ['--version'], { encoding: 'utf8' });
+  if (probe.error) {
+    t.skip('A C99 compiler is not available in this environment.');
+    return;
+  }
+
+  const artifact = buildMungilProceduralKernel({
+    seed: 13579,
+    variationIndex: 6,
+    pointCount: 12,
+    radius: 11,
+  });
+  const harness = [
+    '#include <stdio.h>',
+    'int main(void) {',
+    '  MungilC99Context ctx;',
+    '  int32_t status = mungil_c99_run(&ctx, 3u, 512u);',
+    '  printf("%d,%u", status, ctx.spawned3d_count);',
+    '  for (uint32_t i = 0u; i < ctx.spawned3d_count; i++) {',
+    '    printf(",%d,%d,%d", ctx.spawned3d[i][0], ctx.spawned3d[i][1], ctx.spawned3d[i][2]);',
+    '  }',
+    '  printf("\\n");',
+    '  return status == MUNGIL_C99_TRAP_OK ? 0 : 1;',
+    '}',
+  ].join('\\n');
+  const directory = mkdtempSync(join(tmpdir(), 'mungil-procedural-c99-'));
+  try {
+    const cPath = join(directory, 'procedural-kernel.c');
+    const exePath = join(directory, 'procedural-kernel');
+    writeFileSync(cPath, artifact.c99Source + '\\n' + harness, 'utf8');
+    const build = spawnSync(compiler, [
+      '-std=c99', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
+      cPath, '-o', exePath,
+    ], { encoding: 'utf8' });
+    assert.equal(build.status, 0, build.stderr || build.stdout);
+
+    const run = spawnSync(exePath, [], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const values = run.stdout.trim().split(',').map(Number);
+    assert.equal(values[0], 0, 'C99 runtime must return MUNGIL_C99_TRAP_OK');
+    assert.equal(values[1], artifact.points.length);
+    const c99Points = [];
+    for (let index = 0; index < values[1]!; index += 1) {
+      const offset = 2 + index * 3;
+      c99Points.push({
+        x: values[offset]!,
+        y: values[offset + 1]!,
+        z: values[offset + 2]!,
+      });
+    }
+    assert.deepEqual(c99Points, artifact.points);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });
