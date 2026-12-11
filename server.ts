@@ -826,11 +826,33 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       return;
     }
     const query = req.body.query.trim();
-    if (!query || query.length > 600 || query.split(/\s+/).length > 75) {
+    if (!query || query.length > 600 || query.split(/\\s+/).length > 75) {
       res.status(400).json({ error: 'Query must contain 1–600 characters and at most 75 words.' });
       return;
     }
     const apiKey = process.env.BRAVE_SEARCH_API_KEY?.trim() || process.env.MUNGIL_WEB_01_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(503).json({ ok: false, error: 'Brave Search is not configured.', code: 'PROVIDER_NOT_CONFIGURED' });
+      return;
+    }
+
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        error: 'Hourly server-managed upstream AI budget exceeded.',
+        code: 'WEB_SEARCH_UPSTREAM_BUDGET_EXCEEDED',
+      });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '2');
+      res.status(503).json({ ok: false, error: 'Web search queue is busy. Retry shortly.', code: 'WEB_SEARCH_QUEUE_BUSY' });
+      return;
+    }
     try {
       const result = await searchBraveWeb(query, {
         apiKey,
@@ -847,6 +869,8 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         return;
       }
       res.status(502).json({ ok: false, error: 'Web search provider failed.' });
+    } finally {
+      release();
     }
   });
 
