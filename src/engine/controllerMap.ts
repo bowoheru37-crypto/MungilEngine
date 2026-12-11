@@ -167,8 +167,8 @@ export function readGamepadActions(
   for (const entry of map.actions) {
     for (const binding of entry.bindings) {
       if (binding.device !== 'gamepad') continue;
-      const button = /^button-(\\d+)$/.exec(binding.code);
-      const axis = /^axis-(\\d+)-(negative|positive)$/.exec(binding.code);
+      const button = /^button-(\d+)$/.exec(binding.code);
+      const axis = /^axis-(\d+)-(negative|positive)$/.exec(binding.code);
       if (button) {
         const state = gamepad.buttons[Number(button[1])];
         if (state && (state.pressed || state.value >= 0.5)) {
