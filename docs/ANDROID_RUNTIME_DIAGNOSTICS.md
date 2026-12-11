@@ -1,7 +1,7 @@
 # Android Runtime Diagnostics
 
-**Status:** implementation on open PR #170; not yet merged or accepted for production.  
-**Platform baseline:** Android API 24+ (the existing app minimum SDK).  
+**Status:** implementation merged to `main` in PR #170; device-level performance acceptance remains incomplete.  
+**Platform baseline:** application `minSdk 21`. FrameMetrics collection is guarded and available on API 24+; thermal status is available on API 29+. On API 21–23, those optional signals are unavailable while the application retains its API 21 compatibility path.  
 **Storage:** private app-internal file \`filesDir/runtime-diagnostics.json\`; explicit user export from Studio Services.
 
 ## Purpose
