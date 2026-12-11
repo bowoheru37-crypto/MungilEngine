@@ -23,7 +23,11 @@ function extension(path: string): string {
 function isSafeRelativeAssetPath(path: string): boolean {
   if (typeof path !== 'string' || path.length < 1 || path.length > 512 ||
       path !== path.trim() || path.startsWith('/') || path.includes('\\') ||
-      path.includes(':') || /[\\u0000-\\u001f\\u007f-\\u009f]/.test(path)) return false;
+      path.includes(':')) return false;
+  for (let i = 0; i < path.length; i++) {
+    const code = path.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return false;
+  }
 
   return path.split('/').every((segment) => {
     if (!segment || segment === '.' || segment === '..' ||
@@ -38,7 +42,9 @@ const MAX_RASTER_DIMENSION = 4096;
 const MAX_RASTER_PIXELS = 8_388_608;
 
 function isBoundedPng(bytes: Uint8Array): boolean {
-  if (bytes.length < 33 || !ascii(bytes, 0, '\\x89PNG\\r\\n\\x1a\\n')) return false;
+  if (bytes.length < 33 ||
+      bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47 ||
+      bytes[4] !== 0x0d || bytes[5] !== 0x0a || bytes[6] !== 0x1a || bytes[7] !== 0x0a) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(8, false) !== 13 || !ascii(bytes, 12, 'IHDR')) return false;
   const width = view.getUint32(16, false);
