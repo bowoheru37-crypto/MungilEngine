@@ -75,6 +75,7 @@ import { compileImageToMungilAsset, type MungilImageAssetRole } from '../engine/
 import { isAssetRegistryAvailable, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import type { ArtStyle, ArtStyleId, GameBlueprint, GenerationContext } from '../engine/types';
+import { validatePromptDirectorPackage, type PromptDirectorPackage } from '../engine/promptDirector';
 import type { UniversalStateName } from '../engine/universalMovementSystem';
 import {
   persistCompiledBundleToAssetRegistry,
@@ -540,6 +541,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [conceptDim, setConceptDim] = useState<'2D' | '2.5D' | '3D'>(preferredDimension);
   const [conceptSeed, setConceptSeed] = useState(2026);
   const [conceptSalt, setConceptSalt] = useState(() => allocateVariationSalt());
+  const [conceptBusy, setConceptBusy] = useState(false);
+  const [conceptFeedback, setConceptFeedback] = useState('');
 
   const contextForStyle = useMemo<GenerationContext>(
     () => ({
@@ -1263,17 +1266,88 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     }
   };
 
-  const handleLaunchConcept = () => {
+  const handleLaunchConcept = async () => {
+    if (conceptBusy) return;
+    const prompt = conceptPrompt.trim() || 'Lantern Guardian';
     const nextSalt = allocateVariationSalt();
     setConceptSalt(nextSalt);
-    const bp = generateCompleteGameBlueprint(
-      conceptSeed,
-      conceptPrompt.trim() || 'Lantern Guardian',
-      undefined,
-      { DimensionMode: conceptDim, ArtStyle: conceptStyle },
-      nextSalt
-    );
-    onApplyBlueprint(bp);
+    setConceptBusy(true);
+    setConceptFeedback('Preparing a playable game from your prompt…');
+
+    let director: PromptDirectorPackage | null = null;
+    try {
+      const response = await backendFetchOnce('/api/ai/prompt-director', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          variationSalt: nextSalt,
+          generationContext: {
+            DimensionMode: conceptDim,
+            ArtStyle: conceptStyle,
+          },
+          localAnalysis: {
+            intent: 'game_creation',
+            qualityScore: 100,
+            missingInformation: [],
+            ambiguities: [],
+            conflicts: [],
+          },
+        }),
+      }, { timeoutMs: 30_000 });
+      if (response.ok) {
+        const payload: unknown = await response.json();
+        if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+          const result = (payload as { result?: unknown }).result;
+          if (validatePromptDirectorPackage(result)) director = result;
+        }
+      }
+    } catch {
+      // The deterministic local blueprint below is the offline-safe fallback.
+    }
+
+    try {
+      // Keep the raw user brief unchanged in GameSpec; provider output is validated
+      // and used only as bounded design metadata for the local runtime blueprint.
+      const bp = generateCompleteGameBlueprint(
+        conceptSeed,
+        prompt,
+        undefined,
+        { DimensionMode: conceptDim, ArtStyle: conceptStyle },
+        nextSalt
+      );
+
+      if (director) {
+        bp.title = director.title;
+        const sceneObjectives = director.scenes.flatMap((scene) =>
+          scene.gameplayBeats.map((beat) => `${scene.name}: ${beat}`)
+        );
+        bp.levelQuests = [
+          director.gameplay.playerGoal,
+          director.gameplay.winLoseConditions,
+          ...sceneObjectives,
+        ].slice(0, 8);
+
+        const namedThreats = director.visual.assetPrompts
+          .filter((asset) => /enemy|boss|foe|guardian|rival/i.test(`${asset.name} ${asset.purpose}`))
+          .slice(0, 2);
+        const enemies = bp.prefabs.filter((prefab) => prefab.kind === 'enemy');
+        enemies.forEach((enemy, index) => {
+          const authoredThreat = namedThreats[index];
+          if (authoredThreat) enemy.name = authoredThreat.name;
+        });
+        if (bp.customVariation && director.gameplay.mechanics.length > 0) {
+          bp.customVariation.mechanicTwist += ` · ${director.gameplay.mechanics.slice(0, 2).join(' / ')}`;
+        }
+        setConceptFeedback(`AI Director: ${director.title} · local game runtime ready`);
+      } else {
+        setConceptFeedback('AI Director unavailable; using the deterministic offline game builder.');
+      }
+
+      onApplyBlueprint(bp);
+    } finally {
+      setConceptBusy(false);
+    }
   };
 
   // --- Playable Worlds Handlers ---
@@ -2644,14 +2718,19 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 </label>
               </div>
 
+              {conceptFeedback && (
+                <p role="status" aria-live="polite" className="text-[11px] text-slate-500 dark:text-slate-400">{conceptFeedback}</p>
+              )}
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
-                  onClick={handleLaunchConcept}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 cursor-pointer"
+                  onClick={() => void handleLaunchConcept()}
+                  disabled={conceptBusy}
+                  aria-busy={conceptBusy}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60 cursor-pointer"
                 >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>Build &amp; Play</span>
+                  {conceptBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />}
+                  <span>{conceptBusy ? 'Building…' : 'Build & Play'}</span>
                 </button>
               </div>
             </div>
