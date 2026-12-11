@@ -9,7 +9,7 @@ import { getStyleSpec } from './artStyles.ts';
 import { assetManager } from './assetManager.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
-import { DEFAULT_GENERATION_CONTEXT, proceduralSpriteEngine } from './generators.ts';
+import { proceduralSpriteEngine } from './generators.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
 import { parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
@@ -123,7 +123,6 @@ export function createForgedImageFromPrompt(input: {
   salt?: number;
   size?: 64 | 128;
 }): ForgedImageAsset {
-  const ctx: GenerationContext = { ...DEFAULT_GENERATION_CONTEXT, ...input.context };
   const salt = input.salt ?? nextForgeSalt();
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
   const effectiveSeed = (baseSeed ^ Math.imul(salt, 2654435761)) >>> 0;
@@ -132,11 +131,11 @@ export function createForgedImageFromPrompt(input: {
     prompt: input.prompt,
     seed: baseSeed,
     variationSalt: salt,
-    context: ctx,
+    context: input.context,
     avoidRecentRepeat: false,
   });
 
-  const loomis = proceduralSpriteEngine.generate(input.prompt, baseSeed, ctx, {
+  const loomis = proceduralSpriteEngine.generate(input.prompt, baseSeed, input.context, {
     diversification,
     variationSalt: salt,
   });
