@@ -9,7 +9,7 @@ function makeBlueprint() {
     20261212,
     'A lantern courier explores a frozen ruin, fights shadow sentinels, gathers light fragments and opens the final gate.',
     undefined,
-    { DimensionMode: '2D', ArtStyle: 'pixel' },
+    { DimensionMode: '2D', ArtStyle: 'pixel_art' },
     0,
   );
 }
