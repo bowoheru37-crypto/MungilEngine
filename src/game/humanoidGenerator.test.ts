@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
 import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibrary';
+import { createProceduralPbrSurfaceMaps } from '../engine/proceduralSurfaceMaterials';
 
 import { Buffer } from 'node:buffer';
 
@@ -85,6 +86,32 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   assert.ok(a.report.vertexCount < a.report.triangleCount * 3, 'isosurface vertices should be welded into an indexed mesh');
   a.dispose();
   b.dispose();
+});
+
+test('realistic humanoids assign deterministic semantic skin, cloth, hair and metal PBR regions', () => {
+  const options = { prompt: 'Realistic knight with leather cloak and dark hair', seed: 812, qualityTier: 'mobile' as const, artStyle: 'realistic' as const };
+  const first = generateHumanoidAsset(options), replay = generateHumanoidAsset(options);
+  assert.equal(first.report.valid, true);
+  assert.equal(first.report.materialCount, 4);
+  assert.deepEqual(first.root.userData.surfaceMaterialRegions, ['skin', 'cloth', 'hair', 'metal']);
+  const a = first.mesh.material as THREE.MeshStandardMaterial[], b = replay.mesh.material as THREE.MeshStandardMaterial[];
+  assert.deepEqual(a.map((m) => [m.roughness, m.metalness]), [[0.48, 0.015], [0.86, 0.005], [0.57, 0.005], [0.29, 0.82]]);
+  for (let i = 0; i < a.length; i++) {
+    assert.ok(a[i]!.map && a[i]!.normalMap && a[i]!.roughnessMap && a[i]!.metalnessMap);
+    assert.deepEqual(Array.from((a[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array),
+      Array.from((b[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array));
+  }
+  assert.deepEqual(first.mesh.geometry.groups, replay.mesh.geometry.groups);
+  assert.ok(first.mesh.geometry.groups.length > 0);
+  assert.deepEqual(
+    [...new Set(first.mesh.geometry.groups.map((group) => group.materialIndex))].sort(),
+    [0, 1, 2, 3]
+  );
+  assert.equal(
+    first.mesh.geometry.groups.reduce((total, group) => total + group.count, 0),
+    first.mesh.geometry.index!.count
+  );
+  first.dispose(); replay.dispose();
 });
 
 test('supports all mobile quality tiers and body silhouettes without breaking rig invariants', () => {
@@ -323,4 +350,116 @@ test('maps Universal Animation Library snake_case humanoid bones to the canonica
   assert.equal(map.RightUpperLeg, 'thigh_r');
   assert.equal(map.LeftIndexProximal, 'index_01_l');
   assert.equal(map.RightThumbProximal, 'thumb_01_r');
+});
+
+
+test('procedural PBR maps are deterministic, tileable in layout, and use correct color spaces', () => {
+  const a = createProceduralPbrSurfaceMaps({ seed: 991, size: 64, roughness: 0.64, metalness: 0.05 });
+  const b = createProceduralPbrSurfaceMaps({ seed: 991, size: 64, roughness: 0.64, metalness: 0.05 });
+  assert.equal(a.seed, 991);
+  assert.equal(a.size, 64);
+  assert.equal(a.baseColorMap.colorSpace, THREE.SRGBColorSpace);
+  assert.equal(a.normalMap.colorSpace, THREE.NoColorSpace);
+  assert.equal(a.roughnessMap.colorSpace, THREE.NoColorSpace);
+  assert.equal(a.metalnessMap.colorSpace, THREE.NoColorSpace);
+  assert.deepEqual(
+    Array.from(a.normalMap.image.data as Uint8Array),
+    Array.from(b.normalMap.image.data as Uint8Array),
+  );
+  assert.deepEqual(
+    Array.from(a.roughnessMap.image.data as Uint8Array),
+    Array.from(b.roughnessMap.image.data as Uint8Array),
+  );
+  a.dispose();
+  b.dispose();
+});
+
+test('realistic humanoids attach bounded deterministic PBR maps and preserve the baseline GLB export path', async () => {
+  const realistic = generateHumanoidAsset({
+    prompt: 'Photorealistic field explorer with weathered leather and metal details',
+    seed: 8841,
+    qualityTier: 'hero',
+    artStyle: 'realistic',
+  });
+  const stylized = generateHumanoidAsset({
+    prompt: 'Stylized fantasy explorer',
+    seed: 8841,
+    qualityTier: 'hero',
+    artStyle: 'stylized',
+  });
+  const realisticMaterial = (Array.isArray(realistic.mesh.material) ? realistic.mesh.material[0] : realistic.mesh.material) as THREE.MeshStandardMaterial;
+  const stylizedMaterial = (Array.isArray(stylized.mesh.material) ? stylized.mesh.material[0] : stylized.mesh.material) as THREE.MeshStandardMaterial;
+  assert.ok(realisticMaterial.map);
+  assert.ok(realisticMaterial.normalMap);
+  assert.ok(realisticMaterial.roughnessMap);
+  assert.ok(realisticMaterial.metalnessMap);
+  assert.equal(realistic.root.userData.surfacePipeline, 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2');
+  assert.equal(realistic.root.userData.surfaceMapResolution, 128);
+  assert.equal(stylizedMaterial.normalMap, null);
+  assert.equal(stylized.root.userData.surfacePipeline, 'vertex-color-standard-material');
+  assert.equal(realistic.report.valid, true);
+  // Three's GLTFExporter needs a browser canvas to encode DataTexture maps. Keep
+  // this Node test focused on map attachment and validate the canvas-independent
+  // GLB path with the stylized asset; browser export coverage belongs in browser CI.
+  const glb = await exportHumanoidGlb(stylized);
+  const official = await validateBytes(glb, { uri: 'mungil-stylized-humanoid.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
+  assert.equal(official.issues.numErrors, 0, JSON.stringify(official.issues.messages));
+  assert.equal(preflightGltf(glb).ok, true);
+  realistic.dispose();
+  stylized.dispose();
+});
+
+
+test('procedural PBR map inputs reject non-finite values and keep texture allocation bounded', () => {
+  assert.throws(() => createProceduralPbrSurfaceMaps({ size: Number.NaN }), /SIZE_MUST_BE_FINITE/);
+  assert.throws(() => createProceduralPbrSurfaceMaps({ roughness: Number.POSITIVE_INFINITY }), /ROUGHNESS_MUST_BE_FINITE/);
+  assert.throws(() => createProceduralPbrSurfaceMaps({ metalness: Number.NaN }), /METALNESS_MUST_BE_FINITE/);
+  assert.throws(() => createProceduralPbrSurfaceMaps({ reliefStrength: Number.NEGATIVE_INFINITY }), /RELIEFSTRENGTH_MUST_BE_FINITE/);
+  assert.throws(() => createProceduralPbrSurfaceMaps({ seed: 1.5 }), /SEED_MUST_BE_A_SAFE_INTEGER/);
+
+  const minimum = createProceduralPbrSurfaceMaps({ size: 1 });
+  const maximum = createProceduralPbrSurfaceMaps({ size: 4096 });
+  assert.equal(minimum.size, 32);
+  assert.equal(maximum.size, 256);
+  minimum.dispose();
+  maximum.dispose();
+});
+
+
+test('humanoid generation rejects invalid runtime options with stable errors', () => {
+  assert.throws(() => generateHumanoidAsset({ prompt: 42 as unknown as string }), /PROMPT_MUST_BE_A_STRING/);
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', seed: Number.NaN }), /SEED_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', qualityTier: 'ultra' as never }), /QUALITY_TIER_UNSUPPORTED/);
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', artStyle: 'oil-paint' as never }), /ART_STYLE_UNSUPPORTED/);
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', bodyType: 'giant' as never }), /BODY_TYPE_UNSUPPORTED/);
+});
+
+
+test('semantic PBR profiles are deterministic and produce distinct bounded responses', () => {
+  const profiles = (['skin', 'cloth', 'leather', 'metal', 'hair', 'stone'] as const).map((profile) =>
+    createProceduralPbrSurfaceMaps({ seed: 7731, size: 64, profile }),
+  );
+  assert.deepEqual(profiles.map((maps) => maps.profile), ['skin', 'cloth', 'leather', 'metal', 'hair', 'stone']);
+  const roughnessMeans = profiles.map((maps) => {
+    const bytes = maps.roughnessMap.image.data as Uint8Array;
+    let total = 0;
+    for (let i = 0; i < bytes.length; i += 4) total += bytes[i]!;
+    return total / (bytes.length / 4);
+  });
+  const metalMeans = profiles.map((maps) => {
+    const bytes = maps.metalnessMap.image.data as Uint8Array;
+    let total = 0;
+    for (let i = 0; i < bytes.length; i += 4) total += bytes[i]!;
+    return total / (bytes.length / 4);
+  });
+  assert.ok(metalMeans[3]! > metalMeans[0]! + 150, 'metal preset should be materially more metallic');
+  assert.ok(new Set(roughnessMeans.map((value) => Math.round(value))).size >= 3, 'profiles should not collapse to one roughness response');
+  const repeated = createProceduralPbrSurfaceMaps({ seed: 7731, size: 64, profile: 'cloth' });
+  assert.deepEqual(
+    Array.from(profiles[1]!.normalMap.image.data as Uint8Array),
+    Array.from(repeated.normalMap.image.data as Uint8Array),
+  );
+  assert.throws(() => createProceduralPbrSurfaceMaps({ profile: 'unknown' as never }), /PROFILE_UNSUPPORTED/);
+  profiles.forEach((maps) => maps.dispose());
+  repeated.dispose();
 });

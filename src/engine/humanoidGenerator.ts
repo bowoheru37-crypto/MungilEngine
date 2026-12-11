@@ -4,6 +4,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { preflightGltf } from './gltfPreflight';
 import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
+import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceMapSet } from './proceduralSurfaceMaterials';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
 export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
@@ -383,6 +384,22 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
     issues.push('HUMANOID_ANIMATION_DURATION_INVALID');
   }
   if (triangleCount < 1) issues.push('HUMANOID_TRIANGLES_MISSING');
+  const materialCount = Array.isArray(asset.mesh.material) ? asset.mesh.material.length : 1;
+  const elementCount = asset.mesh.geometry.index?.count ?? vertexCount;
+  if (asset.mesh.userData.surfacePipeline === 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2' && asset.mesh.geometry.groups.length === 0) {
+    issues.push('HUMANOID_MATERIAL_GROUPS_MISSING');
+  }
+  for (const group of asset.mesh.geometry.groups) {
+    const materialIndex = group.materialIndex;
+    if (!Number.isInteger(group.start) || !Number.isInteger(group.count) ||
+        typeof materialIndex !== 'number' || !Number.isInteger(materialIndex) ||
+        group.start < 0 || group.count <= 0 ||
+        group.start + group.count > elementCount || group.start % 3 !== 0 || group.count % 3 !== 0 ||
+        materialIndex < 0 || materialIndex >= materialCount) {
+      issues.push('HUMANOID_MATERIAL_GROUP_INVALID');
+      break;
+    }
+  }
   if (maxInfluencesPerVertex > 4) issues.push('HUMANOID_INFLUENCE_LIMIT_EXCEEDED');
   if (vertexCount > 65_535) warnings.push('VERTEX_COUNT_EXCEEDS_16BIT_INDEX_BUDGET');
   return {
@@ -401,6 +418,17 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
 }
 
 export function generateHumanoidAsset(options: HumanoidGenerationOptions): HumanoidAsset {
+  if (!options || typeof options.prompt !== 'string') throw new TypeError('HUMANOID_PROMPT_MUST_BE_A_STRING');
+  if (options.seed !== undefined && !Number.isSafeInteger(options.seed)) throw new RangeError('HUMANOID_SEED_MUST_BE_A_SAFE_INTEGER');
+  if (options.qualityTier !== undefined && !['mobile', 'hero', 'cinematic'].includes(options.qualityTier)) {
+    throw new RangeError('HUMANOID_QUALITY_TIER_UNSUPPORTED');
+  }
+  if (options.artStyle !== undefined && !['stylized', 'anime', 'lowpoly', 'cyberpunk', 'semi_realistic', 'realistic'].includes(options.artStyle)) {
+    throw new RangeError('HUMANOID_ART_STYLE_UNSUPPORTED');
+  }
+  if (options.bodyType !== undefined && !['athletic', 'slender', 'broad', 'heavy', 'chibi'].includes(options.bodyType)) {
+    throw new RangeError('HUMANOID_BODY_TYPE_UNSUPPORTED');
+  }
   const prompt = options.prompt.trim().slice(0, 500);
   if (!prompt) throw new Error('HUMANOID_PROMPT_REQUIRED');
   const seed = hashSeed(prompt, options.seed ?? 2026);
@@ -443,15 +471,27 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     palette.accent.setHSL(0.12 + hue * 0.08, 0.72, 0.58);
   }
 
-  const materials = [
+  const usePhysicalSurfaceMaps = artStyle === 'realistic' || artStyle === 'semi_realistic';
+  const surfaceSize = qualityTier === 'mobile' ? 64 : qualityTier === 'hero' ? 128 : 192;
+  const surfaceMaps: Record<'skin' | 'cloth' | 'hair' | 'metal', ProceduralSurfaceMapSet> | null = usePhysicalSurfaceMaps
+    ? {
+        skin: createProceduralPbrSurfaceMaps({ seed: seed ^ 0x51ed270b, size: surfaceSize, profile: 'skin', roughness: 0.48, metalness: 0.015, reliefStrength: 0.11 }),
+        cloth: createProceduralPbrSurfaceMaps({ seed: seed ^ 0x2c1b3c6d, size: surfaceSize, profile: 'cloth', roughness: 0.86, metalness: 0.005, reliefStrength: 0.14 }),
+        hair: createProceduralPbrSurfaceMaps({ seed: seed ^ 0x297a2d39, size: surfaceSize, profile: 'hair', roughness: 0.57, metalness: 0.005, reliefStrength: 0.12 }),
+        metal: createProceduralPbrSurfaceMaps({ seed: seed ^ 0x1b873593, size: surfaceSize, profile: 'metal', roughness: 0.29, metalness: 0.82, reliefStrength: 0.055 }),
+      }
+    : null;
+  const disposeSurfaceMaps = () => { if (surfaceMaps) Object.values(surfaceMaps).forEach((maps) => maps.dispose()); };
+  const makeMaterial = (maps: ProceduralSurfaceMapSet | null, roughness: number, metalness: number) =>
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      roughness: artStyle === 'realistic' || artStyle === 'semi_realistic' ? 0.68 : 0.82,
-      metalness: artStyle === 'cyberpunk' ? 0.18 : 0.06,
-      flatShading: artStyle === 'lowpoly',
-    }),
-  ];
+      color: 0xffffff, vertexColors: true, roughness, metalness, flatShading: artStyle === 'lowpoly',
+      ...(maps ? { map: maps.baseColorMap, normalMap: maps.normalMap, normalScale: new THREE.Vector2(0.075, 0.075),
+        roughnessMap: maps.roughnessMap, metalnessMap: maps.metalnessMap } : {}),
+    });
+  const materials = surfaceMaps
+    ? [makeMaterial(surfaceMaps.skin, 0.48, 0.015), makeMaterial(surfaceMaps.cloth, 0.86, 0.005),
+       makeMaterial(surfaceMaps.hair, 0.57, 0.005), makeMaterial(surfaceMaps.metal, 0.29, 0.82)]
+    : [makeMaterial(null, artStyle === 'cyberpunk' ? 0.68 : 0.82, artStyle === 'cyberpunk' ? 0.18 : 0.06)];
 
   const verticalScale = bodyScale.y * 0.925;
   const rig = createHumanoidSkeleton();
@@ -464,6 +504,10 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.artStyle = artStyle;
   root.userData.humanoidBoneMap = [...BONE_NAMES];
   root.userData.geometryMethod = 'smooth-metaball-isosurface';
+  root.userData.surfacePipeline = surfaceMaps ? 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2' : 'vertex-color-standard-material';
+  root.userData.surfaceSeed = seed;
+  root.userData.surfaceMapResolution = surfaceMaps?.skin.size ?? 0;
+  root.userData.surfaceMaterialRegions = surfaceMaps ? ['skin', 'cloth', 'hair', 'metal'] : ['default'];
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
@@ -476,6 +520,8 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   const skinIndices: number[] = [];
   const skinWeights: number[] = [];
   const groups: Array<{ start: number; count: number; material: number }> = [];
+  // Reuse palette references across triangle classification; avoid per-triangle arrays on mobile.
+  const semanticSwatches = surfaceMaps ? [palette.skin, palette.outfit, palette.hair, palette.armor] : null;
 
   const appendPart = (geometry: THREE.BufferGeometry, materialIndex: number, weightForVertex: WeightFunction, transform: THREE.Matrix4) => {
     geometry.applyMatrix4(transform);
@@ -499,16 +545,34 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       skinWeights.push(...weights.weights);
     }
     const sourceIndex = geometry.index;
-    const startIndex = indices.length;
-    if (sourceIndex) {
-      const indexCount = Number.isFinite(geometry.drawRange.count)
-        ? Math.min(sourceIndex.count, geometry.drawRange.count)
-        : sourceIndex.count;
-      for (let i = 0; i < indexCount; i++) indices.push(baseVertex + sourceIndex.getX(i));
-    } else {
-      for (let i = 0; i < vertexCount; i++) indices.push(baseVertex + i);
+    const indexCount = sourceIndex ? (Number.isFinite(geometry.drawRange.count) ? Math.min(sourceIndex.count, geometry.drawRange.count) : sourceIndex.count) : vertexCount;
+    const triangleCount = Math.floor(indexCount / 3);
+    let activeMaterial = materialIndex;
+    let activeStart = indices.length;
+    const flushGroup = () => { const count = indices.length - activeStart; if (count > 0) groups.push({ start: activeStart, count, material: activeMaterial }); };
+    for (let triangle = 0; triangle < triangleCount; triangle++) {
+      const offset = triangle * 3;
+      const a = sourceIndex ? sourceIndex.getX(offset) : offset;
+      const b = sourceIndex ? sourceIndex.getX(offset + 1) : offset + 1;
+      const c = sourceIndex ? sourceIndex.getX(offset + 2) : offset + 2;
+      let triangleMaterial = materialIndex;
+      if (surfaceMaps && color && semanticSwatches) {
+        const r = (color.getX(a) + color.getX(b) + color.getX(c)) / 3;
+        const g = (color.getY(a) + color.getY(b) + color.getY(c)) / 3;
+        const bl = (color.getZ(a) + color.getZ(b) + color.getZ(c)) / 3;
+        let nearest = 0, nearestDistance = Number.POSITIVE_INFINITY;
+        for (let candidate = 0; candidate < semanticSwatches.length; candidate++) {
+          const swatch = semanticSwatches[candidate]!;
+          const dr = r - swatch.r, dg = g - swatch.g, db = bl - swatch.b;
+          const distance = dr * dr + dg * dg + db * db;
+          if (distance < nearestDistance) { nearestDistance = distance; nearest = candidate; }
+        }
+        triangleMaterial = nearest;
+      }
+      if (triangleMaterial !== activeMaterial) { flushGroup(); activeMaterial = triangleMaterial; activeStart = indices.length; }
+      indices.push(baseVertex + a, baseVertex + b, baseVertex + c);
     }
-    groups.push({ start: startIndex, count: indices.length - startIndex, material: materialIndex });
+    flushGroup();
     geometry.dispose();
   };
 
@@ -520,14 +584,39 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     bone.getWorldPosition(endPoint);
     return [{ name: bone.name, start: startPoint, end: endPoint }];
   });
+  // Keep the four closest rig segments with a bounded insertion scan. The previous
+  // map/sort/slice path allocated 29 records and sorted them for every generated vertex.
+  const nearestNames = new Array<string>(4);
+  const nearestDistances = new Float64Array(4);
   const nearestBoneWeights: WeightFunction = (point) => {
-    const nearest = segmentsForRig
-      .map((segment) => ({ name: segment.name, distance: distanceSquaredToSegment(point, segment.start, segment.end) }))
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 4);
-    const raw = nearest.map((entry) => 1 / Math.max(0.0004, entry.distance));
-    const total = raw.reduce((sum, value) => sum + value, 0);
-    return nearest.map((entry, index) => [entry.name, raw[index]! / total] as Influence);
+    let count = 0;
+    for (const segment of segmentsForRig) {
+      const distance = distanceSquaredToSegment(point, segment.start, segment.end);
+      let insertAt = count;
+      for (let i = 0; i < count; i++) {
+        if (distance < nearestDistances[i]!) { insertAt = i; break; }
+      }
+      if (insertAt >= 4) continue;
+      const nextCount = Math.min(4, count + 1);
+      for (let i = nextCount - 1; i > insertAt; i--) {
+        nearestDistances[i] = nearestDistances[i - 1]!;
+        nearestNames[i] = nearestNames[i - 1]!;
+      }
+      nearestDistances[insertAt] = distance;
+      nearestNames[insertAt] = segment.name;
+      count = nextCount;
+    }
+    const raw0 = 1 / Math.max(0.0004, nearestDistances[0]!);
+    const raw1 = 1 / Math.max(0.0004, nearestDistances[1]!);
+    const raw2 = 1 / Math.max(0.0004, nearestDistances[2]!);
+    const raw3 = 1 / Math.max(0.0004, nearestDistances[3]!);
+    const total = raw0 + raw1 + raw2 + raw3;
+    return [
+      [nearestNames[0]!, raw0 / total],
+      [nearestNames[1]!, raw1 / total],
+      [nearestNames[2]!, raw2 / total],
+      [nearestNames[3]!, raw3 / total],
+    ];
   };
 
   // Smooth isosurface construction blends the torso, neck, limbs and hands into one continuous surface.
@@ -571,8 +660,13 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   addBall(0, 1.79, 0, headStrength, skinColor);
   addBall(0, 1.72, 0.07, 0.22, skinColor);
   addBall(0, 1.78, 0.145, 0.055, skinColor);
+  // Extend the hair mass beyond the rear/crown silhouette so the isosurface exposes
+  // a stable hair-colored surface region instead of burying every hair metaball inside the skull.
   addBall(0, 1.91, -0.015, 0.48, hairColor);
   addBall(0, 1.82, -0.105, 0.27, hairColor);
+  addBall(0, 1.86, -0.245, 0.34, hairColor);
+  addBall(0, 1.70, -0.235, 0.22, hairColor);
+  addBall(0, 2.015, -0.085, 0.24, hairColor);
 
   // Eyes, brows, ears and optional hair silhouettes.
   for (const sign of [-1, 1]) {
@@ -638,6 +732,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   if (field.count < 900 || field.count / 3 >= maxPolyCount) {
     field.geometry.dispose();
     materials.forEach((material) => material.dispose());
+    disposeSurfaceMaps();
     throw new Error('HUMANOID_ISOSURFACE_POLYGON_BUDGET_EXCEEDED');
   }
   field.updateMatrix();
@@ -684,6 +779,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   if (!report.valid) {
     mesh.geometry.dispose();
     materials.forEach((material) => material.dispose());
+    disposeSurfaceMaps();
     throw new Error(`HUMANOID_GENERATION_VALIDATION_FAILED:${report.issues.join(',')}`);
   }
   root.userData.qualityReport = report;
@@ -693,6 +789,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     dispose: () => {
       mesh.geometry.dispose();
       materials.forEach((material) => material.dispose());
+      disposeSurfaceMaps();
       skeleton.dispose();
     },
   };
