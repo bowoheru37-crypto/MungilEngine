@@ -4,7 +4,7 @@
 >
 > **Playable game-generation status:** The Game Concept Studio now routes 2D/2.5D Build & Play through an Adaptive Game Plan, GameSpec, Multi-Agent production compile, validated asset graph and the canonical playable Bowo runtime. A deterministic built-in/procedural vertical slice can start immediately. External art/audio/model asset nodes remain planned/pending, arbitrary 3D blueprint event execution is not connected, and native console SDK/devkit support is not certified.
 >
-> **Release disposition: HOLD.** Source CI and an image smoke test are not proof of an actual production deployment, complete generated assets, physical-device certification, console certification or production security readiness. PR #330 remains Draft and is not mergeable. PR #359 is a stale continuation snapshot; this canonical file remains the single live status record.
+> **Release disposition: HOLD.** Source CI and an image smoke test are not proof of an actual production deployment, complete generated assets, physical-device certification, console certification or production security readiness. PR #330 remains Draft and is not mergeable. PR #359 is closed as superseded; this canonical file remains the single live status record.
 
 **Audit date:** 12 December 2026, live GitHub audit (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
@@ -42,7 +42,7 @@ PRs #154 and #160 were closed as superseded by #161. PR #159 is merged. The orig
 - **PR #360** merged to `main` at `0aae558037cd8b20b18ecc6b5b1161a5d7042ba1`. Exact-head Node 22/24/26 tests, type-check, production build, all CodeQL analyzers, Dependency Review, Android build/instrumentation/API 21 and Cloud Run image smoke test passed.
 - **PR #361** merged to `main` at `632806e0db794ca1e5d063b85463ba28caa73ca2`. Exact-head Node 22/24/26 tests, type-check, production build, all CodeQL analyzers, Dependency Review, Android build/instrumentation/API 21 and Cloud Run image smoke test passed. It was merged after #360; the changes touch separate files and the mergeable PR state was checked immediately before merge.
 - **PR #330** remains an open Draft with 58 changed files and an unmergeable/stale base. Do not merge wholesale. Its autonomous playtest/repair adapter, arbitrary 3D blueprint runtime, production asset bytes, cross-platform packaging, security and perf acceptance must each be implemented and independently tested before that consolidation is considered.
-- **PR #359** is an outdated dated status snapshot. It predates #357/#358 and conflicts with the repository's single-canonical-status policy. This refresh updates the canonical `ROADMAP_AND_STATUS.md` instead; PR #359 should be closed as superseded once this refresh merges.
+- **PR #359** was closed as superseded on 12 December 2026. Its dated audit predated the latest mainline deliveries and conflicted with the single-canonical-status policy; this PR refreshes the existing `ROADMAP_AND_STATUS.md` instead of adding another snapshot.
 - Main branch protection/rulesets were not changed. Merge decisions used exact PR heads and the repository's existing CI/security gates. Vercel production deployment status for `632806e` has not been independently verified.
 
 ## 3. Active issues
@@ -123,6 +123,7 @@ No issue above is closed merely because a related subtask merged. Each issue ret
 ### Verified
 
 - PR #360 and #361 exact-head Web CI each passed the Node 22/24/26 matrix, full unit tests, TypeScript type-check, production web build, repository security/static scans, all configured CodeQL analyzers and Dependency Review.
+- Post-merge CI on combined main commit `632806e0db794ca1e5d063b85463ba28caa73ca2` completed successfully: Node 22/24/26, type-check, production web build, all configured CodeQL analyzers, Dependency Review, Android build/instrumentation, API 21 compatibility and Cloud Run image smoke test. Actual Cloud Run deployment was skipped because deployment configuration/secrets were unavailable.
 - PR #360 and #361 exact-head Android CI passed Android build, instrumentation and API 21 APK install/launch compatibility checks.
 - PR #360 and #361 Cloud Run workflows passed container image build and smoke tests. Actual backup deployment was skipped because Cloud Run deployment configuration/secrets were not available; this is not a production deployment verification.
 - PR #361 includes tests that generate a complete Indonesian prompt blueprint/GameSpec, validate the production asset graph, start a 2D/2.5D playable world, simulate movement and combat, and reject empty/out-of-range inputs plus the unsupported arbitrary 3D runtime.
