@@ -301,7 +301,6 @@ test('serverless provider selection rejects trailing-dot internal hostnames', as
     await generateImageWithProvider(
       { provider: 'auto', prompt: 'bounded endpoint selection' },
       {
-        VERCEL: '1',
         STABILITY_API_KEY: 'test-stability-key',
         STABLE_DIFFUSION_WEBUI_URL: 'https://localhost.:7860',
         COMFYUI_BASE_URL: 'https://service.localhost.:8188',
