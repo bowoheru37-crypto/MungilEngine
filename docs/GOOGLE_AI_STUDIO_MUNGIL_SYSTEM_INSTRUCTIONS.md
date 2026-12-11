@@ -17,6 +17,7 @@ The procedural system should progress toward high-quality, physically plausible 
 - Assembly is a representation/tooling path over the existing instruction set; it must round-trip without semantic drift. Do not silently introduce opcodes or alter encoding.
 - MBIN2 v2, Typed IR v1 semantics, Mungil v1 and WASM Host ABI v1 are compatibility baselines. Any breaking change requires an explicit version proposal, migration plan, verifier/runtime/backend updates and conformance tests.
 - C99, WASM, Android/Kotlin, TypeScript and native execution must be described by their actual verified feature coverage. Code generation is not proof of execution parity.
+- Current C99 backend has a hard 128-slot i32 register-frame ceiling per function. Do not silently raise it. Optimize register lifetimes or introduce a separately reviewed bounded spill strategy with stack-budget tests before supporting larger procedural kernels.
 
 ## 3. Platform and resource constraints
 
