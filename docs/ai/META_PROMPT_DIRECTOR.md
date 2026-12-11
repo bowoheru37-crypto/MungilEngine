@@ -6,6 +6,8 @@ The Prompt Director turns a game concept into a structured, reusable production 
 
 The configured Meta model is `muse-wonder-1.0`. Meta is an optional text provider in the same bounded router as Gemini, Groq, Cloudflare Workers AI and OpenRouter. When a Meta credential is configured, Muse Wonder is preferred for Prompt Director requests. Gemini, Groq, Cloudflare Workers AI and OpenRouter remain fallback providers after Meta errors, timeouts or invalid output.
 
+The Prompt Director's system instructions are assembled from the shared modality-aware prompt contracts in [`PROMPT_TEMPLATE_SYSTEM.md`](./PROMPT_TEMPLATE_SYSTEM.md) and `src/engine/promptTemplates.ts`. The JSON schema and local validator remain the source of truth for output structure; the shared templates do not add provider capabilities.
+
 ## Server-side configuration
 
 Preferred environment variable:
