@@ -79,16 +79,16 @@ export class SoAWorld {
     return slot;
   }
 
-  isAlive(slot: number, generation?: number): boolean {
+  isAlive(slot: number, generation: number): boolean {
     return !this.disposed && Number.isInteger(slot) && slot >= 0 && slot < this.capacity &&
-      this.active[slot] === 1 && (generation === undefined || this.generation[slot] === generation);
+      Number.isInteger(generation) && this.active[slot] === 1 && this.generation[slot] === generation;
   }
 
   generationOf(slot: number): number {
-    return this.isAlive(slot) ? this.generation[slot]! : 0;
+    return !this.disposed && Number.isInteger(slot) && slot >= 0 && slot < this.capacity && this.active[slot] === 1 ? this.generation[slot]! : 0;
   }
 
-  destroyEntity(slot: number, generation?: number): boolean {
+  destroyEntity(slot: number, generation: number): boolean {
     if (!this.isAlive(slot, generation)) return false;
     const dense = this.denseIndex[slot]!;
     const lastIndex = --this.denseCount;
@@ -106,10 +106,10 @@ export class SoAWorld {
   }
 
   /** Writes a complete TRS tuple atomically after validating all values. */
-  setTransform(slot: number, px: number, py: number, pz: number,
+  setTransform(slot: number, generation: number, px: number, py: number, pz: number,
     qx: number, qy: number, qz: number, qw: number,
     sx: number, sy: number, sz: number): boolean {
-    if (!this.isAlive(slot) || !Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz) ||
+    if (!this.isAlive(slot, generation) || !Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz) ||
       !Number.isFinite(qx) || !Number.isFinite(qy) || !Number.isFinite(qz) || !Number.isFinite(qw) ||
       !Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(sz)) return false;
     const p = slot * 3; const q = slot * 4;
@@ -120,8 +120,8 @@ export class SoAWorld {
     return true;
   }
 
-  setVelocity(slot: number, vx: number, vy: number, vz: number): boolean {
-    if (!this.isAlive(slot) || !Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) return false;
+  setVelocity(slot: number, generation: number, vx: number, vy: number, vz: number): boolean {
+    if (!this.isAlive(slot, generation) || !Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) return false;
     const p = slot * 3;
     this.velocity[p] = vx; this.velocity[p + 1] = vy; this.velocity[p + 2] = vz;
     this.componentMask[slot] = this.componentMask[slot]! | 2;
