@@ -38,6 +38,8 @@ export function App() {
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('play');
   const [vaultSection, setVaultSection] = useState<VaultSection>('assets');
   const [gameTitle, setGameTitle] = useState('Bowo: Penjaga Cahaya');
+  const [generatedWorldSeed, setGeneratedWorldSeed] = useState(4207);
+  const [generatedWorldBrief, setGeneratedWorldBrief] = useState('');
   const [styleId, setStyleId] = useState<ArtStyleId>('pixel');
   const [preferredDimension, setPreferredDimension] = useState<'2D' | '2.5D' | '3D'>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === '3d' ? '3D' : '2.5D'
@@ -215,6 +217,8 @@ export function App() {
   const handleApplyBlueprint = (bp: GameBlueprint) => {
     setGameTitle(bp.title);
     setStyleId(bp.styleId);
+    setGeneratedWorldSeed(bp.seed);
+    setGeneratedWorldBrief(bp.levelQuests?.[0] ?? bp.gameSpecV2?.vision.coreFantasy ?? bp.title);
     const dim = bp.generationContext?.DimensionMode ?? '2.5D';
     setPreferredDimension(dim);
 
@@ -551,6 +555,8 @@ export function App() {
               <SandboxViewport
                 autoStart={autoStart}
                 styleId={styleId}
+                initialSeed={generatedWorldSeed}
+                initialBrief={generatedWorldBrief}
                 onSwitchToClassicModes={() => setPlayExperience('classic')}
               />
             )}
