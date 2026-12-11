@@ -1,0 +1,157 @@
+# Unified Asset I/O Production Contract
+
+Status: implementation contract and acceptance plan. This document does not claim that every adapter or platform integration is already implemented.
+
+## 1. One canonical asset lifecycle
+
+All asset operations must use the existing Asset Registry, existing resource lifecycle, and existing engine import/export adapters. Do not introduce a second registry, project database, scene graph, renderer, compiler, or bytecode format.
+
+```text
+Source (local / URL / provider / project archive)
+  -> Intake + identity + provenance
+  -> Bounded byte stream / temporary staging
+  -> Signature + metadata + policy validation
+  -> Format adapter + compatibility report
+  -> Canonical Asset Registry
+  -> Preview / edit / bind / runtime resource
+  -> Export plan + validation + deterministic package
+  -> Download / local save / authorized remote storage
+```
+
+Every transition is explicit, cancellable where possible, observable, and recoverable. Failed validation must not mutate the active scene, project settings, gameplay state, or registered asset version.
+
+## 2. Shared asset identity and metadata
+
+An asset record must preserve:
+- Stable asset ID independent of display name or path; normalized project-relative path and collision policy.
+- Content SHA-256, byte size, detected media type, declared extension, format/version, and validation report.
+- Source URI/provider (when applicable), original filename, import timestamp, license/attribution, provenance, and user confirmation state.
+- Dimensions, duration, frame rate, color space/alpha, audio sample rate/channels, mesh/vertex/index/triangle counts, material/texture counts, skeleton/clip metadata, and bounds when applicable.
+- Dependency edges, referenced sidecars, target platform constraints, estimated decoded/GPU memory, compression profile, and lifecycle ownership.
+- Importer/exporter version, conversion settings, warnings, fidelity/loss report, and reproducibility seed where procedural generation applies.
+
+Hash equality may deduplicate immutable bytes, but must not silently merge different paths, licenses, metadata, or project ownership.
+
+## 3. Upload, intake, and download
+
+### Local intake
+- Support single and multi-file selection, drag/drop, folder intake where the host allows it, and bounded ZIP/project-archive intake.
+- Validate actual signatures and parsed structure, not filename/MIME alone.
+- Stream or stage large files; enforce archive, per-file, total-expanded, entry-count, ratio, decoded-pixel, duration, and memory budgets before expensive decoding.
+- Detect duplicate paths, case-fold collisions, traversal, symlinks, device names, malformed records, and dependency escapes.
+- Report accepted, rejected, skipped, duplicate, and converted files individually. Partial success must be explicit and retryable.
+
+### Remote upload
+- Remote upload is a provider adapter, not a browser-to-secret-bearing-storage shortcut.
+- Use short-lived scoped upload authorization, resumable/chunked transfer, checksum verification, idempotency keys, cancellation, bounded retries, quota checks, and explicit progress.
+- Credentials and signing secrets remain server-side. CORS is not authorization.
+- A successful upload is reported only after the server confirms object identity, size, and checksum. Local registration and remote persistence are separate states.
+- Offline mode queues metadata and eligible bytes locally; it must expose pending/sync-conflict/failed states and never claim remote persistence while offline.
+
+### Download
+- Support individual original bytes, selected assets, validated project packages, and generated exports.
+- Verify size and checksum; sanitize suggested filenames; use streaming or bounded temporary files for large assets.
+- Remote downloads require authorized, expiring URLs or authenticated proxy streams. Never expose provider credentials.
+- Interrupted transfers must be resumable only where the provider supports safe range/checksum semantics. Never concatenate unverified partial bytes.
+
+## 4. Preview and editing policy
+
+Preview is read-only and isolated from the authoritative project until the user explicitly applies or imports the result. Preview resources must be disposed on selection change, panel close, context loss, cancellation, and failure.
+
+| Type | Required preview behavior | Safety and current boundary |
+|---|---|---|
+| PNG/JPEG/WebP/AVIF | Image, dimensions, alpha and color metadata | Decode budget and pixel ceiling |
+| GIF | Animated playback, frame count/delay, pause/step and reduced-motion option | Bound frame count, decoded pixels and total memory; do not decode all frames eagerly |
+| SVG | Sanitized vector preview | Reject scripts, event handlers, foreignObject, external URLs and unsafe CSS |
+| GLB 2.0 | Scene, camera, mesh, material, texture, skin, animation and bounds inspection | Structural preflight, embedded-resource policy, GPU budget |
+| glTF JSON | Preview only when all required resources are resolved inside a validated package | Sidecar graph must be path-contained and complete; no arbitrary network fetch |
+| OBJ/MTL | Static geometry and supported material preview | Resolve only safe package-local MTL/texture references; report unsupported features |
+| FBX | Dedicated parser/adapter and compatibility report before preview | No implicit network texture loads; bounded parse; unsupported features visible |
+| WAV/OGG/MP3/M4A | Waveform/metadata and bounded audio playback | Codec support depends on platform; release audio contexts and buffers |
+| MP4/WebM | Poster, metadata and bounded playback | Codec capability probe; avoid full-file buffering |
+| Scene/map/project | Hierarchy, layers, entities, transforms, camera, lights, physics and dependency report | Preview in isolated staging scene; never execute imported scripts |
+| Shader/VFX/scripts | Source/text or graph inspection where supported | Never compile or execute untrusted imports automatically |
+
+A format being recognized or downloadable does not mean it is safely previewable, editable, executable, or losslessly convertible.
+
+## 5. Import and conversion
+
+Each importer must implement a versioned adapter contract:
+1. Detect format from bytes and validate its declared version.
+2. Enforce limits before allocating or parsing.
+3. Parse into an isolated intermediate import document; do not mutate the live scene.
+4. Resolve dependencies only inside the selected package or through explicitly authorized provider references.
+5. Produce structured diagnostics, warnings, unsupported-feature list, and conversion fidelity report.
+6. Map into existing canonical scene/entity/resource contracts; preserve source metadata and stable IDs where possible.
+7. Require explicit confirmation for destructive replacement, lossy conversion, script removal, or incompatible project settings.
+8. Commit atomically; on failure release staged resources and leave the previous project unchanged.
+
+### Format policy
+- GLB/glTF: preserve nodes, transforms, meshes, accessors, indices, materials, textures, cameras, lights, skins, morph targets, and animation channels where supported.
+- OBJ/MTL: static mesh path; no invented skeleton or animation support.
+- FBX: separate, testable adapter; disclose unsupported rig, animation, material, constraint, and unit features.
+- Images and textures: preserve alpha and color-space intent; expose mipmap/compression conversion settings.
+- Audio/video: preserve source and metadata; transcode only through explicit jobs with codec capability checks.
+- External-engine projects/maps: import dependency graphs and a review-required loss report; never execute scripts or silently claim feature parity.
+- Shader/VFX/particle assets: parse/preview only through allowlisted adapters; do not execute imported source.
+
+## 6. Export and project packaging
+
+Exports must be reproducible where the format permits:
+- Export selected original assets without modification.
+- Export converted assets with an explicit conversion report and settings.
+- Export complete project snapshots including scene/map/world data, asset references, scripts as inert source, materials, textures, animation, audio, settings, and dependency manifest.
+- Export runtime builds separately from editable source projects; generated binaries are not substitutes for project source.
+- Include schema/engine version, manifest, hashes, licenses, provenance, target profile, and compatibility warnings.
+- Sort entries deterministically; use stable metadata/timestamps where supported; exclude caches, secrets, credentials, temporary previews, and untracked local files.
+- Validate the archive after writing and before offering the download. Re-import the produced package in tests to verify round-trip invariants.
+- Never silently drop unsupported data. Fail or emit a review-required loss report according to the chosen export profile.
+
+## 7. Scene, world, simulation, and runtime integration
+
+Import/export adapters must map into existing canonical scene and runtime contracts rather than define parallel systems. Coverage includes:
+- Scene hierarchy, entities, components, transforms, layers, maps, tiles, terrain, world chunks, spawn points, cameras, lights, and environment.
+- Meshes, vertices, indices, UV sets, normals, tangents, morph targets, textures, materials, shaders and render settings.
+- Skeletons, animation clips, keyframes, root motion metadata, state-machine references, and retargeting reports.
+- Physics bodies, colliders, joints, constraints, mass, friction, restitution, damping, collision layers, and fixed-step settings.
+- Audio sources, buses, effects, spatialization, video and timeline references.
+- Input mappings, gameplay configuration, UI layouts, screen/overlay settings, accessibility and platform profiles.
+- Network/multiplayer configuration as data only. Secrets, live sessions, provider credentials, and authoritative server state are never embedded in a project archive.
+
+Deterministic simulation state, network authority, and gameplay commands must remain owned by their existing runtime systems. Importing a physics or gameplay descriptor does not itself prove that the runtime implements the feature.
+
+## 8. Platform and resource budgets
+
+- Browser/PWA: feature-detect codecs, WebGL/WebGPU, storage quota and file-system capabilities; support offline local workflows without claiming remote sync.
+- Android: preserve API 21 compatibility; use streaming and low-memory profiles, lifecycle-aware cancellation, scoped storage/SAF integration where available, and explicit permission handling.
+- Windows/macOS/Linux: use host file dialogs and filesystem adapters with path normalization and atomic writes; do not assume browser APIs are available in native hosts.
+- WASM/Mungil: define bounded host I/O capabilities and explicit import/export syscalls/host functions. WASM modules do not receive ambient filesystem or network access.
+- Low-memory devices: cap decoded textures, animation frames, mesh complexity, audio buffers, simultaneous previews and concurrent transfers; expose graceful degradation and cleanup.
+- Online/multiplayer: transport is authenticated, quota/rate limited, versioned and observable; offline edits require conflict-aware reconciliation.
+
+## 9. Required conformance and regression tests
+
+- Signature spoofing, malformed/truncated files, oversized dimensions, decompression bombs, ZIP traversal, duplicate/case-colliding paths, symlinks and unsafe sidecars.
+- GIF frame-count/delay/pixel limits; GLB accessor/buffer bounds; glTF external-resource rejection; OBJ/MTL path containment; FBX parser limits and no-network texture behavior.
+- Upload cancellation, chunk retry, idempotency, checksum mismatch, expired authorization, quota exhaustion, partial failure and offline queue recovery.
+- Download truncation, resume validation, sanitized filenames and checksum mismatch.
+- Preview cleanup on unmount, repeated selection, WebGL context loss, media decode failure and low-memory pressure.
+- Import atomicity, dependency resolution, explicit loss reports, stable IDs, rollback and round-trip export/import.
+- Scene, physics, animation, material, texture and platform settings preservation tests.
+- Browser current/previous supported engines, Android API 21 compatibility, and Windows/macOS/Linux adapter contract tests.
+- Performance gates for peak memory, parse time, first preview, transfer throughput, GPU resources and cleanup.
+- Security tests prove that imported scripts/shaders are never executed as part of preview/import and that remote credentials never enter client bundles or project archives.
+
+## 10. Delivery gates
+
+Do not mark this system production-ready until the relevant gates pass:
+1. Local intake, validation, registry persistence, preview, individual download and deterministic package export.
+2. Complete scene/project archive round-trip and dependency integrity.
+3. glTF sidecar, OBJ/MTL and FBX adapter conformance with explicit fidelity reports.
+4. GIF animation preview under frame/memory budgets and audiovisual lifecycle tests.
+5. Secure resumable remote upload/download with backend authorization and checksum confirmation.
+6. Offline queue, conflict resolution and cross-device project sync.
+7. Android API 21 and low-memory device validation; desktop filesystem adapters; browser matrix.
+8. Security, performance, recovery and release acceptance with reproducible CI evidence.
+
+Current implementation must be described accurately in the feature inventory. This contract is a roadmap and test oracle, not evidence that unfinished adapters or services exist.
