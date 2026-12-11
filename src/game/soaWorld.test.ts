@@ -55,7 +55,7 @@ test('SoAWorld validates finite transforms and integrates only complete componen
   assert.equal(world.setVelocity(stationary, stationaryGeneration, Number.POSITIVE_INFINITY, 0, 0), false);
 
   assert.equal(world.integratePositions(0.05), 2);
-  assert.deepEqual(Array.from(world.position.slice(moving * 3, moving * 3 + 3)), [1.1, 2, 2.95]);
+  assert.deepEqual(Array.from(world.position.slice(moving * 3, moving * 3 + 3)), [Math.fround(1.1), 2, Math.fround(2.95)]);
   assert.deepEqual(Array.from(world.position.slice(stationary * 3, stationary * 3 + 3)), [9, 8, 7]);
   assert.equal(world.integratePositions(-0.01), -1);
   assert.equal(world.integratePositions(0.101), -1);
