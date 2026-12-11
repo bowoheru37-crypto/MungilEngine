@@ -200,52 +200,9 @@ export function classifyWorkshopAsset(path: string, bytes: Uint8Array): Workshop
     return { status: 'supported', category: intake.category, mime: intake.mime, ext };
   }
 
-  if (ext === 'glb') {
-    if (!hasValidBinarySignature('glb', bytes)) {
-      return {
-        status: 'unsupported',
-        category: '3D',
-        mime: 'model/gltf-binary',
-        ext,
-        reason: 'GLB binary header ("glTF") is invalid or truncated.',
-      };
-    }
-    return { status: 'supported', category: '3D', mime: 'model/gltf-binary', ext };
-  }
-  if (ext === 'gltf') return { status: 'supported', category: '3D', mime: 'model/gltf+json', ext };
-  if (ext === 'obj') return { status: 'supported', category: '3D', mime: 'model/obj', ext };
+
   if (ext === 'mtl') return { status: 'supported', category: 'Other', mime: 'text/plain', ext };
   if (ext === 'bin') return { status: 'supported', category: 'Other', mime: 'application/octet-stream', ext };
-  if (ext === 'svg') return { status: 'supported', category: 'Image', mime: 'image/svg+xml', ext };
-  if (ext === 'gif') return { status: 'supported', category: 'Image', mime: 'image/gif', ext };
-  if (ext === 'json') return { status: 'supported', category: 'Other', mime: 'application/json', ext };
-
-  const mediaCandidate = (() => {
-    if (ext === 'png') return { category: 'Image' as const, mime: 'image/png' };
-    if (ext === 'jpg' || ext === 'jpeg') return { category: 'Image' as const, mime: 'image/jpeg' };
-    if (ext === 'webp') return { category: 'Image' as const, mime: 'image/webp' };
-    if (ext === 'avif') return { category: 'Image' as const, mime: 'image/avif' };
-    if (ext === 'wav') return { category: 'Audio' as const, mime: 'audio/wav' };
-    if (ext === 'ogg' || ext === 'oga') return { category: 'Audio' as const, mime: 'audio/ogg' };
-    if (ext === 'mp3') return { category: 'Audio' as const, mime: 'audio/mpeg' };
-    if (ext === 'm4a') return { category: 'Audio' as const, mime: 'audio/mp4' };
-    if (ext === 'mp4') return { category: 'Video' as const, mime: 'video/mp4' };
-    if (ext === 'webm') return { category: 'Video' as const, mime: 'video/webm' };
-    return null;
-  })();
-
-  if (mediaCandidate) {
-    if (!hasValidBinarySignature(ext, bytes)) {
-      return {
-        status: 'unsupported',
-        category: mediaCandidate.category,
-        mime: mediaCandidate.mime,
-        ext,
-        reason: `File "${path}" does not match valid .${ext} header bytes.`,
-      };
-    }
-    return { status: 'supported', category: mediaCandidate.category, mime: mediaCandidate.mime, ext };
-  }
 
   return {
     status: 'unsupported',
