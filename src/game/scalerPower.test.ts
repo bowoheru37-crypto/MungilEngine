@@ -145,9 +145,9 @@ test('Foundational engine modules separate Rendering, Input, Physics, and State 
   assert.ok(moveOut.x > 0 && moveOut.y < 0);
 
   hub.pressCode('keyboard', 'Space');
-  assert.equal(hub.isHeld('combat.attack'), true);
-  assert.equal(hub.consumePressed('combat.attack'), true);
-  assert.equal(hub.consumePressed('combat.attack'), false, 'justPressed must consume once');
+  assert.equal(hub.isHeld('movement.jump'), true);
+  assert.equal(hub.consumePressed('movement.jump'), true);
+  assert.equal(hub.consumePressed('movement.jump'), false, 'justPressed must consume once');
 
   hub.clearAll();
   hub.getMoveVector(moveOut);

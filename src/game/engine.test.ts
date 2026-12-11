@@ -543,19 +543,33 @@ test('SpriteAtlas packs textures within <=1024px mobile page cap', () => {
   }
 });
 
-test('ControllerMap validates remapping, analog deadzone normalization, and gamepad polling', () => {
+test('ControllerMap validates remapping and matches the standard runtime gamepad layout', () => {
   assert.equal(validateControllerMap(DEFAULT_CONTROLLER_MAP), true);
   assert.equal(normalizeAxis(0.1, 0.18), 0);
   assert.ok(normalizeAxis(1.0, 0.18) > 0.99);
   const remapped = remapAction(DEFAULT_CONTROLLER_MAP, 'combat.attack', [{ device: 'keyboard', code: 'KeyZ' }]);
   assert.ok(remapped && validateControllerMap(remapped));
-  const active = readGamepadActions(DEFAULT_CONTROLLER_MAP, {
+
+  const pad = (pressed: number[]): Pick<Gamepad, 'mapping' | 'axes' | 'buttons'> => ({
     mapping: 'standard',
     axes: [0.9, 0],
-    buttons: [{ pressed: true, touched: false, value: 1 }],
+    buttons: Array.from({ length: 8 }, (_, index) => ({
+      pressed: pressed.includes(index),
+      touched: pressed.includes(index),
+      value: pressed.includes(index) ? 1 : 0,
+    })),
   });
-  assert.equal(active.has('move.right'), true);
-  assert.equal(active.has('combat.attack'), true);
+  const movementAndJump = readGamepadActions(DEFAULT_CONTROLLER_MAP, pad([0]));
+  assert.equal(movementAndJump.has('move.right'), true);
+  assert.equal(movementAndJump.has('movement.jump'), true);
+  assert.equal(movementAndJump.has('combat.attack'), false);
+  assert.equal(readGamepadActions(DEFAULT_CONTROLLER_MAP, pad([1])).has('combat.dash'), true);
+  assert.equal(readGamepadActions(DEFAULT_CONTROLLER_MAP, pad([2])).has('combat.attack'), true);
+  assert.equal(readGamepadActions(DEFAULT_CONTROLLER_MAP, pad([3])).has('combat.heal'), true);
+  assert.equal(readGamepadActions(DEFAULT_CONTROLLER_MAP, pad([4])).has('combat.dash'), true);
+  assert.equal(readGamepadActions(DEFAULT_CONTROLLER_MAP, pad([5])).has('combat.attack'), true);
+  assert.equal(readGamepadActions(DEFAULT_CONTROLLER_MAP, pad([6])).has('combat.heal'), true);
+  assert.equal(readGamepadActions(DEFAULT_CONTROLLER_MAP, pad([7])).has('combat.attack'), true);
 });
 
 test('AgentKnowledgeBase search, skill scoring, and snapshot roundtrip stay bounded and lossless', () => {
