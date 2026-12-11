@@ -2,6 +2,7 @@ import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfP
 import { sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
 import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
+import { classifyWorkshopIntake } from './assetIntake.ts';
 
 export type WorkshopAssetSupportStatus = 'supported' | 'blocked' | 'unsupported';
 export type ConflictPolicy = 'overwrite' | 'keep_both' | 'skip';
@@ -91,6 +92,19 @@ export const DEFAULT_MAX_SINGLE_ASSET_BYTES = 24 * 1024 * 1024;
 export const DEFAULT_MAX_REGISTRY_BYTES = 256 * 1024 * 1024;
 export const DEFAULT_MAX_REGISTRY_COUNT = 2048;
 
+const STRICT_WORKSHOP_INTAKE_EXTENSIONS = new Set([
+  'glb', 'gltf', 'obj', 'svg', 'gif', 'json', 'png', 'jpg', 'jpeg',
+  'webp', 'avif', 'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm',
+]);
+const STRICT_INTAKE_CATEGORIES: Readonly<Record<string, AssetRegistryCategory>> = Object.freeze({
+  glb: '3D', gltf: '3D', obj: '3D',
+  svg: 'Image', gif: 'Image', png: 'Image', jpg: 'Image', jpeg: 'Image',
+  webp: 'Image', avif: 'Image',
+  wav: 'Audio', ogg: 'Audio', oga: 'Audio', mp3: 'Audio', m4a: 'Audio',
+  mp4: 'Video', webm: 'Video', json: 'Other',
+});
+
+
 export function getWorkshopExtension(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
@@ -170,6 +184,20 @@ export function classifyWorkshopAsset(path: string, bytes: Uint8Array): Workshop
       ext,
       reason: UNSUPPORTED_WORKSHOP_FORMATS[ext],
     };
+  }
+
+  if (STRICT_WORKSHOP_INTAKE_EXTENSIONS.has(ext)) {
+    const intake = classifyWorkshopIntake(path, bytes);
+    if (!intake) {
+      return {
+        status: 'unsupported',
+        category: STRICT_INTAKE_CATEGORIES[ext] ?? 'Other',
+        mime: 'application/octet-stream',
+        ext,
+        reason: `File "${path}" failed strict signature, payload, or resource-limit validation.`,
+      };
+    }
+    return { status: 'supported', category: intake.category, mime: intake.mime, ext };
   }
 
   if (ext === 'glb') {
