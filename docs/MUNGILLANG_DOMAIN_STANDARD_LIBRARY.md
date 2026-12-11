@@ -1,6 +1,8 @@
 # MungilLang Domain Standard Library and Platform Contract
 
 **Status:** architecture contract and staged implementation plan. This document does not claim that planned modules are implemented.
+**Document boundary:** This is the language/domain-library and platform architecture contract. It owns type-system evolution, optional module policy, capability boundaries and delivery sequencing. It does not own the detailed mathematical discipline catalogue, per-operation implementation status or numeric ABI proposal; those are maintained in [Math ABI v2 Plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) and [Math M0 API Inventory](MUNGILLANG_MATH_M0_API_INVENTORY.md). Detailed implementation semantics remain in the focused v1 module specifications indexed by [the documentation map](README.md).
+
 **Compatibility baseline:** preserve legacy 16-bit bytecode, MBIN2 v2, Typed IR v1 semantics, and existing project import policy. The requested product target is Android 5.0/API 21 and newer, including low-end ARM devices. The application now declares `minSdk 21` in `app/build.gradle.kts`, and the Android CI includes an API 21 emulator install/launch gate for debug and minified-release APKs. This configuration and emulator smoke are necessary but do not by themselves prove full API 21 support on physical ARMv7/ARM64 devices or every optional subsystem.
 
 ## 1. Design goals
