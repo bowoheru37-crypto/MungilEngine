@@ -48,5 +48,5 @@ test('Prompt Director system contract is concise, modality-aware and truth-prese
   assert.match(prompt, /VIDEO \/ CUTSCENE/);
   assert.match(prompt, /OUTPUT TRUTH/);
   assert.match(prompt, /exact JSON object/);
-  assert.doesNotMatch(prompt, /hidden chain.of.thought/i);
+  assert.match(prompt, /hidden chain-of-thought/i);
 });
