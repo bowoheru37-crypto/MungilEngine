@@ -48,3 +48,5 @@ Updated 10 December 2026 (Asia/Jakarta).
 
 - [Mungil portable numerics v1](MUNGILLANG_NUMERICS_V1.md) — bounded allocation-free C99 quadrature and root finding, numerical semantics, limits and research references.
 - [Mungil portable number theory v1](MUNGILLANG_NUMBER_THEORY_V1.md) — compact unsigned 64-bit arithmetic, overflow behavior, modular operations and deterministic primality testing.
+
+- [MungilEngine Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) defines reusable modality-specific prompt contracts.
