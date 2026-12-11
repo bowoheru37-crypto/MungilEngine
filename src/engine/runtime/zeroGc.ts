@@ -227,7 +227,7 @@ export function executePreparedRegisterProgram(
   buffers.steps = 0; buffers.spawnCount = 0; buffers.yawDeg = 0;
   let pc = 0; let halted = false; let trap = false; let steps = 0;
   while (pc < count && steps < budget) {
-    const word = instructions[pc]! >>> 0;
+    const word: number = (instructions[pc] as number) >>> 0;
     const op = word >>> 24; const a = (word >>> 16) & 0xff;
     const b = (word >>> 8) & 0xff; const c = word & 0xff;
     const imm16 = (word << 16) >> 16; const target = word & 0xffff;
