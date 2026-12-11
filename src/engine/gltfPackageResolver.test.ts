@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { preflightGltf } from './gltfPreflight';
+import { resolveGltfPackagePath, resolveGltfPackageResources } from './gltfPackageResolver';
+
+const encoder = new TextEncoder();
+const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value));
+
+test('package URI resolution is relative, canonical and contained within the import root', () => {
+  assert.equal(
+    resolveGltfPackagePath('models/characters/hero.gltf', '../shared/mesh.bin'),
+    'models/shared/mesh.bin'
+  );
+  assert.equal(resolveGltfPackagePath('hero.gltf', './mesh.bin'), 'mesh.bin');
+  assert.throws(
+    () => resolveGltfPackagePath('models/hero.gltf', '../../escape.bin'),
+    /GLTF_PACKAGE_URI_ESCAPES_PACKAGE/
+  );
+  assert.throws(
+    () => resolveGltfPackagePath('models/hero.gltf', 'https://example.invalid/mesh.bin'),
+    /GLTF_PACKAGE_URI_UNSAFE/
+  );
+  assert.throws(
+    () => resolveGltfPackagePath('models/hero.gltf', '%2e%2e/%2e%2e/escape.bin'),
+    /GLTF_PACKAGE_URI_ESCAPES_PACKAGE/
+  );
+  assert.throws(
+    () => resolveGltfPackagePath('models/hero.gltf', 'mesh%2fsecret.bin'),
+    /GLTF_PACKAGE_URI_UNSAFE/
+  );
+});
+
+test('resolver embeds package-local buffers and requires exact declared byte lengths', async () => {
+  const source = jsonBytes({
+    asset: { version: '2.0' },
+    buffers: [{ uri: 'hero.bin', byteLength: 4 }],
+  });
+  const binary = new Uint8Array([1, 2, 3, 4]);
+  const result = await resolveGltfPackageResources(
+    source,
+    'models/hero.gltf',
+    async (path) => path === 'models/hero.bin' ? binary : null
+  );
+  const output = JSON.parse(new TextDecoder().decode(result.bytes));
+  assert.equal(output.buffers[0].uri, 'data:application/octet-stream;base64,AQIDBA==');
+  assert.deepEqual(result.resolvedPaths, ['models/hero.bin']);
+  assert.equal(preflightGltf(result.bytes, { requireEmbeddedResources: true }).ok, true);
+
+  await assert.rejects(
+    resolveGltfPackageResources(source, 'models/hero.gltf', async () => new Uint8Array([1, 2, 3])),
+    /GLTF_PACKAGE_BUFFER_LENGTH_MISMATCH/
+  );
+});
+
+test('resolver embeds raster images only after validating their signature and declared MIME', async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const source = jsonBytes({
+    asset: { version: '2.0' },
+    images: [{ uri: 'textures/albedo.png', mimeType: 'image/png' }],
+  });
+  const result = await resolveGltfPackageResources(
+    source,
+    'models/hero.gltf',
+    async (path) => path === 'models/textures/albedo.png' ? png : null
+  );
+  const output = JSON.parse(new TextDecoder().decode(result.bytes));
+  assert.equal(output.images[0].uri, 'data:image/png;base64,iVBORw0KGgo=');
+  assert.deepEqual(result.resolvedPaths, ['models/textures/albedo.png']);
+  assert.equal(preflightGltf(result.bytes, { requireEmbeddedResources: true }).ok, true);
+
+  await assert.rejects(
+    resolveGltfPackageResources(source, 'models/hero.gltf', async () => new Uint8Array([1, 2, 3])),
+    /GLTF_PACKAGE_IMAGE_SIGNATURE_OR_MIME_INVALID/
+  );
+});
+
+test('resolver rejects missing resources and refuses remote references without fetching them', async () => {
+  const source = jsonBytes({
+    asset: { version: '2.0' },
+    buffers: [{ uri: 'missing.bin', byteLength: 4 }],
+  });
+  let reads = 0;
+  await assert.rejects(
+    resolveGltfPackageResources(source, 'models/hero.gltf', async () => {
+      reads += 1;
+      return null;
+    }),
+    /GLTF_PACKAGE_RESOURCE_MISSING_OR_OVERSIZED/
+  );
+  assert.equal(reads, 1);
+
+  const remote = jsonBytes({
+    asset: { version: '2.0' },
+    buffers: [{ uri: 'https://example.invalid/data.bin', byteLength: 4 }],
+  });
+  reads = 0;
+  await assert.rejects(
+    resolveGltfPackageResources(remote, 'models/hero.gltf', async () => {
+      reads += 1;
+      return new Uint8Array([1, 2, 3, 4]);
+    }),
+    /GLTF_PACKAGE_URI_UNSAFE/
+  );
+  assert.equal(reads, 0);
+});
+
+test('resolver preserves already embedded data URIs and requires glTF JSON rather than GLB', async () => {
+  const embedded = jsonBytes({
+    asset: { version: '2.0' },
+    buffers: [{ uri: 'data:application/octet-stream;base64,AQIDBA==', byteLength: 4 }],
+  });
+  const result = await resolveGltfPackageResources(embedded, 'models/hero.gltf', async () => null);
+  assert.deepEqual(result.resolvedPaths, []);
+  assert.equal(preflightGltf(result.bytes, { requireEmbeddedResources: true }).ok, true);
+
+  const glb = new Uint8Array(20);
+  glb.set([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 20, 0, 0, 0]);
+  await assert.rejects(
+    resolveGltfPackageResources(glb, 'models/hero.gltf', async () => null),
+    /GLTF_PACKAGE_JSON_REQUIRED/
+  );
+});
