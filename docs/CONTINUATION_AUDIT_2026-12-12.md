@@ -41,6 +41,7 @@
 
 | PR | Scope | Last observed CI state | Merge gate |
 |---:|---|---|---|
+| #360 | Standard gamepad map aligned with runtime input | First Node 22 run exposed two stale Space=attack assertions; tests and map now agree on Space=jump, KeyC alternate; latest exact-head CI pending | Web Node 22/24/26, Android, CodeQL, Dependency Review and Cloud Run smoke green |
 
 PRs #350, #351, #354, #357 and #358 have been merged. No narrow code candidate remains open from this audit; only this continuation-audit PR remains alongside Draft integration workspace #330. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
 
@@ -52,6 +53,11 @@ PRs #350, #351, #354, #357 and #358 have been merged. No narrow code candidate r
 - Fixed-capacity SoA ECS storage, generation-checked handles, dense compaction, Float32 overflow protection and regression tests merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, GLES3 instrumentation, API 21 compatibility and Cloud Run container smoke test passed.
 - Merge commit: `5acf0ef8ab434f186787eaa239fa6bb3c35bc449`.
 - Cloud Run deployment itself was skipped because deployment configuration is not present; the container build/smoke test passed.
+
+### PR #360 — current input-map candidate
+- Aligns W3C standard gamepad face buttons and shoulder/trigger aliases with `readStandardGamepadInput`.
+- Uses Space and Gamepad south/A for jump, KeyC as an alternate, J and Gamepad west/X for attack, B for dash, and Y for heal.
+- Initial CI exposed two tests still asserting the former Space=attack behavior. The tests were updated to assert the intended Space=jump contract and the latest branch head `99dab88aed4eb60148357d3d7147acb039b172f0` is under fresh CI; do not merge until all exact-head checks pass.
 
 ## 3. Held integration work
 
