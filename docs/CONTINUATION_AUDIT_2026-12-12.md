@@ -41,13 +41,17 @@
 
 | PR | Scope | Last observed CI state | Merge gate |
 |---:|---|---|---|
-| #358 | Fixed-capacity SoA ECS storage (latest main) | CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
 
-PRs #350, #351, #354 and #357 have been merged. Current code candidate is #358 plus this audit PR; #355 was superseded by #358 after #354 changed the package test list. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
+PRs #350, #351, #354, #357 and #358 have been merged. No narrow code candidate remains open from this audit; only this continuation-audit PR remains alongside Draft integration workspace #330. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
 
 ### PR #357 — merged
 - Google AI Studio integration guide and documentation index merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, instrumentation and API 21 compatibility passed.
 - Merge commit: `991fb963fc36505c4fa28c9cde4e0007108bebce`.
+
+### PR #358 — merged
+- Fixed-capacity SoA ECS storage, generation-checked handles, dense compaction, Float32 overflow protection and regression tests merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, GLES3 instrumentation, API 21 compatibility and Cloud Run container smoke test passed.
+- Merge commit: `5acf0ef8ab434f186787eaa239fa6bb3c35bc449`.
+- Cloud Run deployment itself was skipped because deployment configuration is not present; the container build/smoke test passed.
 
 ## 3. Held integration work
 
