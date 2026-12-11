@@ -52,6 +52,10 @@ This diagram describes the intended composition of existing owners. Verify each 
 
 Never introduce a second GameSpec, Prompt Director, provider router, adaptive planner, compiler or asset registry to solve a prompt workflow issue.
 
+## Shared modality prompt contracts
+
+`src/engine/promptTemplates.ts` is the single owner for modality-specific prompt profiles. The detailed profiles and integration boundaries are in [PROMPT_TEMPLATE_SYSTEM.md](./PROMPT_TEMPLATE_SYSTEM.md). The production compiler should create distinct image/sprite/texture/model, animation, VFX, audio/voice/SFX and optional video tasks; this is planning metadata until the matching provider/runtime is confirmed. The image and video adapters apply their own bounded prompt wrappers, preserving the full source brief when a wrapper would exceed provider limits.
+
 ## 4. ChatGPT prompt contract
 
 ChatGPT should function as a creative director and production planner, not as an imaginary engine runtime.
