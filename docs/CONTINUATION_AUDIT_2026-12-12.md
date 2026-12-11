@@ -1,7 +1,7 @@
 # MungilEngine Continuation Audit — 12 December 2026
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Main baseline at audit:** `2032e6ccbe5584d430bc09e178018405bdc6a553`  
+**Main baseline at audit:** `632806e0db794ca1e5d063b85463ba28caa73ca2`  
 **Operating rule:** Continue from the verified mainline and exact PR heads. Do not rebuild from zero, duplicate existing owners, bypass CI or merge stale branches.
 
 ## 1. Completed in this audit
@@ -42,7 +42,7 @@
 | PR | Scope | Last observed CI state | Merge gate |
 |---:|---|---|---|
 
-PRs #350, #351, #354, #357 and #358 have been merged. No narrow code candidate remains open from this audit; only this continuation-audit PR remains alongside Draft integration workspace #330. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
+PRs #350, #351, #354, #357, #358, #360 and #361 have been merged. No narrow code candidate remains open from this audit; only this continuation-audit PR remains alongside Draft integration workspace #330. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
 
 ### PR #357 — merged
 - Google AI Studio integration guide and documentation index merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, instrumentation and API 21 compatibility passed.
@@ -65,6 +65,13 @@ PRs #350, #351, #354, #357 and #358 have been merged. No narrow code candidate r
 - Exact-head Web/TypeScript Node 22/24/26, type-check, production build, failover smoke, static analysis, all CodeQL, Dependency Review, Android build, GLES3 instrumentation, API 21 compatibility and Cloud Run container smoke passed.
 - Merge commit: `0aae558037cd8b20b18ecc6b5b1161a5d7042ba1`.
 - Cloud Run deployment itself was skipped because deployment configuration is absent; container smoke passed.
+
+### PR #361 — merged
+- Connects prompt generation to the playable 2D/2.5D runtime through Adaptive Game Plan, Multi-Agent production planning, GameSpec and executable asset graph validation.
+- Materializes the generated blueprint into the fixed-step runtime and passes the world into the app without rebuilding it.
+- Documents the 3D sandbox limitation and pending asset-generation state instead of claiming unsupported behavior.
+- Exact-head Web/TypeScript Node 22/24/26, CodeQL, Dependency Review, Android build, GLES3 instrumentation, API 21 compatibility and Cloud Run container smoke all passed.
+- Merge commit: `632806e0db794ca1e5d063b85463ba28caa73ca2`.
 
 ## 3. Held integration work
 
