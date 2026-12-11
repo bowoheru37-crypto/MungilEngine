@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildMungilVideoPrompt,
   createMungilVideoSdk,
   normalizeMungilVideoRequest,
   MUNGIL_VIDEO_MODEL_ID,
@@ -33,6 +34,22 @@ test('Mungil video request contract enforces prompt, durations, resolution, aspe
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, aspectRatio: '1:1' }).ok, false);
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, sourceMimeType: 'image/png' }).ok, false);
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, sourceImageBase64: 'not base64!' }).ok, false);
+});
+
+test('video prompt builder adds temporal continuity and provider-target constraints', () => {
+  const normalized = normalizeMungilVideoRequest(validRequest);
+  assert.equal(normalized.ok, true);
+  if (!normalized.ok) return;
+  const prompt = buildMungilVideoPrompt(normalized.value);
+  assert.match(prompt, /VIDEO TASK/);
+  assert.match(prompt, /shot sequence/i);
+  assert.match(prompt, /720p, 16:9, 10 seconds/);
+  assert.match(prompt, /studio product shot/i);
+  assert.match(prompt, /source-image identity/i);
+
+  const longRequest = normalizeMungilVideoRequest({ ...validRequest, prompt: 'x'.repeat(12_000) });
+  assert.equal(longRequest.ok, true);
+  if (longRequest.ok) assert.equal(buildMungilVideoPrompt(longRequest.value), longRequest.value.prompt);
 });
 
 test('Mungil video request normalizes valid image-to-video inputs without changing bytes', () => {

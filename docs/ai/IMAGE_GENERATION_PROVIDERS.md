@@ -60,6 +60,8 @@ The generated image is the connection test: success requires the upstream reques
 
 Per-session credentials are not written to localStorage, project records, API responses or server environment. Use HTTPS for deployed environments and avoid logging custom request headers at reverse proxies. Local Stable Diffusion/Forge and ComfyUI still require their endpoint/workflow configuration on the server; their endpoint URLs are never accepted from browser input. Do not send an image-provider key while Auto or Local Fast Forge is selected.
 
+Generator Studio may optionally send `promptProfile` with one of `image`, `sprite`, or `texture`. The server applies the matching shared prompt template before provider dispatch. If omitted, the original prompt is preserved unchanged. Reference-image editing/background removal through the Gemini image route use separate source-preserving prompt profiles.
+
 ## Parameter contract
 
 The canonical request fields sent by Generator Studio are:

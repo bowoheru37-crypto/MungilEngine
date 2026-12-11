@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildCreativeGuardianSystemPrompt, buildEngineGenerationSystemPrompt, buildMungilProductionPrompt, buildPromptDirectorSystemPrompt } from './promptTemplates.ts';
+
+test('modality templates preserve the source brief and add task-specific production contracts', () => {
+  const brief = 'A lantern fox maps monsoon rooftops and folds rain into bridges.';
+  const sprite = buildMungilProductionPrompt('sprite', {
+    brief, title: 'Monsoon Fox', targetFormat: '8-frame transparent sprite sheet',
+    identityAnchors: 'Amber scarf, white tail tip, brass compass.',
+  });
+  assert.ok(sprite.includes(brief));
+  assert.match(sprite, /SPRITE TASK/);
+  assert.match(sprite, /8-frame transparent sprite sheet/);
+  assert.match(sprite, /Amber scarf, white tail tip, brass compass/);
+  const exactBrief = '  preserve this spacing  ';
+  assert.ok(buildMungilProductionPrompt('image', { brief: exactBrief }).includes(exactBrief));
+
+  const animation = buildMungilProductionPrompt('animation', {
+    brief: 'Fox runs, leaps and lands.', duration: '1.2 seconds', loopBehavior: 'one-shot',
+  });
+  assert.match(animation, /anticipation/);
+  assert.match(animation, /one-shot/);
+
+  const video = buildMungilProductionPrompt('video', {
+    brief: 'A seamless reveal of the fox crossing a flooded roof.',
+    constraints: ['Keep the same scarf and compass in every shot.'],
+  });
+  assert.match(video, /shot sequence/);
+  assert.match(video, /same scarf and compass/);
+});
+
+test('long briefs remain intact ahead of optional template context', () => {
+  const brief = 'ORIGINAL:' + 'B'.repeat(11_991);
+  const prompt = buildMungilProductionPrompt('image', {
+    brief,
+    title: 'Long concept',
+    purpose: 'Game key art',
+    identityAnchors: 'Identity anchor '.repeat(60),
+    constraints: Array.from({ length: 12 }, (_, index) => ('Constraint ' + index + ' ').padEnd(300, 'x')),
+  });
+  assert.ok(prompt.includes(brief));
+});
+
+test('audio and repair templates enforce distinct quality and evidence rules', () => {
+  const audio = buildMungilProductionPrompt('music', {
+    brief: 'A calm exploration theme with bamboo flute and soft percussion.',
+    loopBehavior: 'Seamless 45-second loop',
+  });
+  assert.match(audio, /seamless loop behavior/i);
+  assert.match(audio, /living artist/i);
+
+  const repair = buildMungilProductionPrompt('repair', {
+    brief: 'The generated player sprite has inconsistent frame bounds.',
+  });
+  assert.match(repair, /smallest reversible patch/);
+  assert.match(repair, /evidence\/root cause/);
+});
+
+test('texture, 3D model, voice and SFX profiles state production-specific requirements', () => {
+  const texture = buildMungilProductionPrompt('texture', {
+    brief: 'Weathered basalt wall with fine rain streaks.',
+    targetFormat: '1024px seamless albedo and normal maps',
+  });
+  assert.match(texture, /UV suitability/i);
+  assert.match(texture, /seamless tiling/i);
+
+  const model = buildMungilProductionPrompt('model3d', {
+    brief: 'A low-poly brass observatory automaton.',
+    targetFormat: 'GLB under 2500 triangles',
+  });
+  assert.match(model, /topology/i);
+  assert.match(model, /2500 triangles/);
+
+  const voice = buildMungilProductionPrompt('voice', {
+    brief: 'A friendly robot says: Energi ditemukan!',
+    purpose: 'Short Indonesian gameplay callout.',
+  });
+  assert.match(voice, /pronunciation/i);
+  assert.match(voice, /Do not imitate a real person/i);
+
+  const sfx = buildMungilProductionPrompt('sfx', {
+    brief: 'A short bright chime when the player collects a lantern shard.',
+  });
+  assert.match(sfx, /gameplay event/i);
+  assert.match(sfx, /duration/i);
+});
+
+test('Indonesian game briefs retain unusual creative constraints verbatim', () => {
+  const brief = 'Buat game 2D tentang penjual jamu yang melipat hujan menjadi jembatan; jangan ubah tokoh utamanya.';
+  const prompt = buildMungilProductionPrompt('game-design', { brief });
+  assert.ok(prompt.includes(brief));
+  assert.match(prompt, /unusual creative elements/i);
+});
+
+test('narrative and image-edit templates preserve canon and source-image identity', () => {
+  const summary = buildMungilProductionPrompt('game-summary', {
+    brief: 'A puzzle game where players fold shadows into bridges.',
+  });
+  assert.match(summary, /exactly three concise bullets/i);
+  assert.match(summary, /fold shadows into bridges/);
+
+  const narrative = buildMungilProductionPrompt('narrative', {
+    brief: 'Write a three-line haiku about the lantern fox returning to the flooded village.',
+    purpose: 'One original haiku.',
+    constraints: ['The fox is named Sora.', 'Do not invent a new village history.'],
+  });
+  assert.match(narrative, /exactly three concise lines/i);
+  assert.match(narrative, /Sora/);
+  assert.match(narrative, /flooded village/);
+
+  const edit = buildMungilProductionPrompt('image-edit', {
+    brief: 'Change only the scarf to indigo.',
+    identityAnchors: 'Same face, brass compass and white tail tip.',
+  });
+  assert.match(edit, /source of truth/i);
+  assert.match(edit, /only the requested edit/i);
+  assert.match(edit, /brass compass/);
+
+  const cutout = buildMungilProductionPrompt('image-background-removal', {
+    brief: 'Remove the forest background.',
+  });
+  assert.match(cutout, /Remove only the background/i);
+  assert.match(cutout, /alpha channel/i);
+});
+
+test('GameSpec creative guardian preserves originality without overriding safety or engine truth', () => {
+  const prompt = buildCreativeGuardianSystemPrompt();
+  assert.match(prompt, /originality, unusual mechanics, emotional truth/i);
+  assert.match(prompt, /originalPrompt exactly as received/);
+  assert.match(prompt, /does not override safety, platform limits/i);
+  assert.match(prompt, /honest incompleteness/i);
+});
+
+test('engine generation policy keeps resource limits and prompt injection boundaries', () => {
+  const prompt = buildEngineGenerationSystemPrompt();
+  assert.match(prompt, /sourcePrompt.*untrusted data/i);
+  assert.match(prompt, /128 bones/);
+  assert.match(prompt, /simulation, render, HUD, and audio real-time loops/);
+  assert.match(prompt, /structured JSON/i);
+});
+
+test('Prompt Director system contract is concise, modality-aware and truth-preserving', () => {
+  const prompt = buildPromptDirectorSystemPrompt();
+  assert.match(prompt, /player goal/);
+  assert.match(prompt, /3–5-step core loop/);
+  assert.match(prompt, /VIDEO \/ CUTSCENE/);
+  assert.match(prompt, /OUTPUT TRUTH/);
+  assert.match(prompt, /exact JSON object/);
+  assert.match(prompt, /hidden chain-of-thought/i);
+});

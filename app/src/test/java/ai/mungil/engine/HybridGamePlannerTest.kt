@@ -8,6 +8,7 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HybridGamePlannerTest {
@@ -16,6 +17,7 @@ class HybridGamePlannerTest {
         private val failure: Boolean = false
     ) : StructuredAiProvider {
         var called = false
+        var capturedMessages: List<LmStudioMessage> = emptyList()
         override suspend fun completeStructured(
             messages: List<LmStudioMessage>,
             schemaName: String,
@@ -23,6 +25,7 @@ class HybridGamePlannerTest {
             maxTokens: Int
         ): JsonElement {
             called = true
+            capturedMessages = messages
             check(messages.isNotEmpty() && schemaName == "mungil_game_enhancement" && maxTokens == 192)
             if (failure) error("server offline")
             return result ?: buildJsonObject {
@@ -52,6 +55,8 @@ class HybridGamePlannerTest {
         assertEquals("platformer", result.spec.genre)
         assertEquals("Compact Android platformer", result.enhancement?.summary)
         assertEquals(1, result.enhancement?.suggestions?.size)
+        assertTrue(capturedSystemPrompt(provider).contains("distinctive creative intent"))
+        assertTrue(provider.capturedMessages[1].content.contains("canonical GameSpec JSON data"))
     }
 
     @Test
@@ -75,4 +80,7 @@ class HybridGamePlannerTest {
         assertEquals("LM_STUDIO_INVALID_ENHANCEMENT", result.warning)
         assertEquals("rpg", result.spec.genre)
     }
+    private fun capturedSystemPrompt(provider: FakeProvider): String =
+        provider.capturedMessages.firstOrNull()?.content.orEmpty()
+
 }

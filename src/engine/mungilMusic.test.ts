@@ -46,6 +46,39 @@ test('normalizeMungilMusicRequest validates prompt, defaults, models, modes, and
   }
 });
 
+test('Lyria prompt wrapper falls back to the complete source prompt at the provider bound', () => {
+  const brief = 'x'.repeat(MUNGIL_MUSIC_MAX_PROMPT_CHARS);
+  const normalized = normalizeMungilMusicRequest({ prompt: brief, mode: 'bgm' });
+  assert.equal(normalized.ok, true);
+  if (!normalized.ok) return;
+  assert.equal(buildMungilMusicPrompt(normalized.value), brief);
+});
+
+test('Lyria prompts use separate music and ambience templates while preserving the original brief', () => {
+  const music = normalizeMungilMusicRequest({
+    prompt: 'A 92 BPM bamboo-flute exploration theme with a warm bell motif.',
+    mode: 'bgm',
+    model: 'lyria-3-pro-preview',
+  });
+  assert.equal(music.ok, true);
+  if (!music.ok) return;
+  const musicPrompt = buildMungilMusicPrompt(music.value);
+  assert.match(musicPrompt, /MUSIC TASK/);
+  assert.match(musicPrompt, /92 BPM bamboo-flute exploration theme/);
+  assert.match(musicPrompt, /loop behavior/i);
+
+  const ambience = normalizeMungilMusicRequest({
+    prompt: 'Rain on a tiled roof with distant frogs and soft wind.',
+    mode: 'ambient',
+  });
+  assert.equal(ambience.ok, true);
+  if (!ambience.ok) return;
+  const ambiencePrompt = buildMungilMusicPrompt(ambience.value);
+  assert.match(ambiencePrompt, /AMBIENCE TASK/);
+  assert.match(ambiencePrompt, /distant frogs/);
+  assert.match(ambiencePrompt, /dialogue and critical gameplay SFX/i);
+});
+
 test('toLyriaMusicContents emits text string or multimodal parts without unsupported fields', () => {
   const textOnly = normalizeMungilMusicRequest({ prompt: 'Upbeat chiptune jingle', mode: 'jingle' });
   assert.equal(textOnly.ok, true);

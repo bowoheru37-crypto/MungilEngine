@@ -47,6 +47,7 @@ import {
   type LmStudioMessage,
 } from './src/engine/lmStudioAdapter.ts';
 import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.ts';
+import { buildMungilProductionPrompt } from './src/engine/promptTemplates.ts';
 import { handleMetaMcpMessage } from './src/engine/metaMcp.ts';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.ts';
 import { allocateVariationSalt } from './src/engine/generators.ts';
@@ -909,8 +910,17 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         const styleInstruction = kind === 'haiku'
           ? 'Write one original haiku (three lines, concise and evocative).'
           : 'Write concise creative game flavor text or narrative concept prose (maximum three short paragraphs).';
+        const narrativePrompt = buildMungilProductionPrompt('narrative', {
+          title: kind === 'haiku' ? 'Game haiku' : 'Game flavor text',
+          purpose: styleInstruction,
+          brief: rawPrompt,
+          constraints: [
+            'Bounded design context: ' + descriptivePrompt,
+            'Keep content suitable for a family-friendly mobile game.',
+          ],
+        });
         const metaResult = await callMetaMuse(
-          `You are Meta Muse for Mungil Engine. Return creative text only; do not output code, commands, JSON instructions or executable content. Keep it suitable for a family-friendly mobile game. ${styleInstruction}\nGame prompt: ${rawPrompt}\nBounded design context: ${descriptivePrompt}`,
+          narrativePrompt,
           { timeoutMs: 12_000, maxOutputChars: 1_200 },
         );
         if (metaResult) {
@@ -934,10 +944,15 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         const response = await withTimeout(
           ai.models.generateContent({
             model: 'gemini-4-hydrogen',
-            contents: [
-              `You are the Mungil Engine AI Director for low-end mobile (Itel A70, 3GB RAM, <=35 draw calls).`,
-              `Refine and summarize a compact 3-bullet game design & asset spec for: ${descriptivePrompt}`,
-            ].join('\n'),
+            contents: buildMungilProductionPrompt('game-summary', {
+              title: 'Compact game design and asset summary',
+              purpose: 'Refine the brief into exactly three concise, practical game-design bullets.',
+              brief: rawPrompt,
+              constraints: [
+                'Bounded design context: ' + descriptivePrompt,
+                'Target low-end mobile design; use current repository budgets as targets, never as measured results.',
+              ],
+            }),
           }),
           AI_REQUEST_TIMEOUT_MS,
           'generation'
@@ -1725,6 +1740,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         const generated = await generateImageWithProvider({
           provider,
           prompt: imagePrompt,
+          promptProfile: ['image', 'sprite', 'texture'].includes(String(body.promptProfile)) ? body.promptProfile as 'image' | 'sprite' | 'texture' : undefined,
           negativePrompt: boundedString(body.negativePrompt, '', 8_192),
           seed,
           variationSalt: synthesized.variationSalt,
@@ -1945,12 +1961,23 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         ? `${rawPrompt}. Isolate subject on a clean transparent background without backdrop clutter.`
         : rawPrompt;
 
-      const instructionPrompt =
-        mode === 'remove_bg'
-          ? `Isolate the main game character or object cleanly on a crisp transparent background. Remove all backdrop clutter. Subject notes: ${rawPrompt}`
+      const imageProfile = mode === 'remove_bg' ? 'image-background-removal'
+        : mode === 'edit' ? 'image-edit' : 'image';
+      const instructionPrompt = buildMungilProductionPrompt(imageProfile, {
+        title: mode === 'remove_bg' ? 'Game asset background removal' : mode === 'edit' ? 'Game asset image edit' : 'Game asset image generation',
+        purpose: mode === 'remove_bg'
+          ? 'Precisely isolate the supplied game subject on transparency.'
           : mode === 'edit'
-            ? `Edit this image cleanly as requested, preserving identity and game silhouette sharpness: ${rawPromptWithBg}`
-            : rawPromptWithBg;
+            ? 'Apply only the requested image edit while preserving source identity.'
+            : 'Create a coherent game-ready visual asset.',
+        brief: rawPromptWithBg,
+        targetFormat: aspectRatio + ' aspect ratio, ' + imageSize,
+        constraints: [
+          ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
+          ...(transparentBackground ? ['Return a clean transparent background with accurate alpha edges.'] : []),
+          'Do not add text, logos, watermarks or unrelated objects unless explicitly requested.',
+        ],
+      });
 
       const contentParts: Array<{ text: string } | { inlineData: { data: string; mimeType: string } }> = [];
       if (sourceImageBase64) {

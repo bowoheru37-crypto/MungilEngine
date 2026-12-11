@@ -78,6 +78,11 @@ test('compiles one brief into existing GameSpec and generation contracts', () =>
   assert.ok(result.request.targets.includes('game_blueprint'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'sprite'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'audio'));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'animation' && /anticipation/i.test(task.prompt)));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'vfx' && /particle count\/lifetime/i.test(task.prompt)));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'video' && /shot sequence/i.test(task.prompt)));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'sprite' && /SPRITE TASK/.test(task.prompt)));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'audio' && /AUDIO|MUSIC TASK/.test(task.prompt)));
   assert.ok(result.assetGraph.nodes.some((node) => node.label === 'Store Cover Key Art' && !node.targetSlot));
   assert.deepEqual(validateExecutableAssetGraph(result.assetGraph), []);
 });
@@ -134,6 +139,26 @@ test('adaptive planner decisions and canonical asset requests compile into one r
   assert.ok(result.assetGraph.nodes.some((node) => node.kind === 'asset' && node.targetSlot === '2d_hero'));
   assert.ok(result.assetGraph.nodes.some((node) => node.kind === 'asset' && node.targetSlot === 'ui_hud'));
   assert.deepEqual(validateExecutableAssetGraph(result.assetGraph), []);
+});
+
+test('3D production planning emits explicit model tasks rather than image-generation tasks', () => {
+  const options = { platform: 'android' as const, preferredDimension: '3D' as const, scope: 'vertical_slice' as const };
+  const result = compileGameProductionRequest({
+    prompt: 'Build a 3D exploration game with a playable character and modular props.',
+    adaptiveOptions: options,
+    promptDirector: director as never,
+  });
+  const character = result.promptTasks.find((task) => task.target === '3d_humanoid');
+  assert.ok(character);
+  assert.equal(character?.kind, 'model');
+  assert.match(character?.prompt ?? '', /MODEL3D TASK/);
+  assert.match(character?.prompt ?? '', /topology/i);
+
+  const offline = compileGameProductionRequest({
+    prompt: 'Build a 3D exploration game with a playable character and modular props.',
+    adaptiveOptions: options,
+  });
+  assert.ok(offline.promptTasks.some((task) => task.kind === 'model' && /MODEL3D TASK/.test(task.prompt)));
 });
 
 test('multi-agent studio publishes the same adaptive decision and compiled graph', () => {

@@ -34,6 +34,7 @@ import {
 import { validateCanonicalV1Envelope, type CanonicalV1ReferenceValidation } from './canonicalContractV1.ts';
 import { LIVE_GAMEPLAY_SLOTS } from './liveAssetBridge.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
+import { buildMungilProductionPrompt } from './promptTemplates.ts';
 
 export const GAME_PRODUCTION_COMPILER_VERSION = '1.0.0' as const;
 export const GAME_PRODUCTION_GRAPH_LIMITS = Object.freeze({
@@ -45,7 +46,7 @@ export const GAME_PRODUCTION_GRAPH_LIMITS = Object.freeze({
 
 export type ProductionNodeKind = 'asset' | 'scene' | 'animation' | 'audio_event';
 export type ProductionEdgeKind = 'requires' | 'bound_to' | 'plays_in';
-export type ProductionTaskKind = 'image' | 'sprite' | 'animation' | 'audio' | 'voice' | 'video' | 'gameplay';
+export type ProductionTaskKind = 'image' | 'sprite' | 'model' | 'animation' | 'vfx' | 'audio' | 'voice' | 'video' | 'gameplay';
 
 export interface ProductionGraphNode {
   id: string;
@@ -146,7 +147,7 @@ function mapAsset(asset: PromptDirectorAssetPrompt, dimension: string): {
   }
   if (type === 'character' || type === 'sprite') {
     return dimension === '3D'
-      ? { assetClass: 'humanoid', slot: '3d_humanoid', taskKind: 'image' }
+      ? { assetClass: 'humanoid', slot: '3d_humanoid', taskKind: 'model' }
       : { assetClass: 'sprite', slot: '2d_hero', taskKind: 'sprite' };
   }
   if (type === 'environment' || type === 'texture') {
@@ -154,7 +155,8 @@ function mapAsset(asset: PromptDirectorAssetPrompt, dimension: string): {
       ? { assetClass: 'image', slot: '3d_texture', taskKind: 'image' }
       : { assetClass: 'image', slot: '2d_backdrop', taskKind: 'image' };
   }
-  if (type === '3d-model') return { assetClass: 'glb', slot: '3d_prop', taskKind: 'image' };
+  if (type === 'prop' && dimension === '3D') return { assetClass: 'glb', slot: '3d_prop', taskKind: 'model' };
+  if (type === '3d-model') return { assetClass: 'glb', slot: '3d_prop', taskKind: 'model' };
   if (type === 'ui') return { assetClass: 'hud', slot: 'ui_hud', taskKind: 'image' };
   return { assetClass: 'image', slot: undefined, taskKind: 'image' };
 }
@@ -196,6 +198,8 @@ function buildPromptTasks(
     };
     const taskKindFor = (request: AdaptiveAssetRequest): ProductionTaskKind => {
       if (request.role === 'voice') return 'voice';
+      if (request.kind === 'model') return 'model';
+      if (request.kind === 'vfx') return 'vfx';
       if (request.kind === 'audio') return 'audio';
       if (request.kind === 'animation') return 'animation';
       if (request.kind === 'sprite') return 'sprite';
@@ -209,16 +213,26 @@ function buildPromptTasks(
         ? request.targetSlot as LiveGameplaySlotId
         : undefined;
       const taskKind = taskKindFor(request);
-      const sourcePrompt = [
-        request.description,
-        'Search queries: ' + request.searchQueries.join(' | '),
-        'Accepted formats: ' + request.acceptedFormats.join(', '),
-        'Preferred format: ' + request.preferredFormat,
-        'Required capabilities: ' + request.requiredCapabilities.join(', '),
-        'Quality gates: ' + request.qualityGates.join('; '),
-        'License: require known license provenance and commercial-use permission.',
-        'Fallback: ' + request.generationFallback,
-      ].join('\n');
+      const profile = request.kind === 'model' ? 'model3d'
+        : request.kind === 'sprite' ? 'sprite'
+          : request.kind === 'texture' ? 'texture'
+            : request.kind === 'animation' ? 'animation'
+              : request.kind === 'vfx' ? 'vfx'
+                : request.kind === 'audio' ? request.role === 'voice' ? 'voice' : request.role === 'sfx' ? 'sfx' : 'music'
+                  : 'image';
+      const sourcePrompt = buildMungilProductionPrompt(profile, {
+        title: request.role + ' ' + request.kind,
+        purpose: request.description,
+        brief: request.description,
+        targetFormat: request.preferredFormat + ' (accepted: ' + request.acceptedFormats.join(', ') + ')',
+        constraints: [
+          'Required capabilities: ' + request.requiredCapabilities.join(', '),
+          ...request.qualityGates,
+          'License: require known license provenance and commercial-use permission.',
+          'Fallback: ' + request.generationFallback,
+          'Search references only; do not claim an asset was downloaded or imported.',
+        ],
+      });
       nodes.push({
         id: assetId,
         kind: 'asset',
@@ -268,10 +282,28 @@ function buildPromptTasks(
       assetClass: mapped.assetClass, targetSlot: isPromotional ? undefined : mapped.slot,
       sourcePrompt: asset.positivePrompt, sourceType: 'prompt_director',
     });
+    const promptProfile = asset.assetType === '3d-model' || (dimension === '3D' && ['character', 'prop'].includes(asset.assetType)) ? 'model3d'
+      : asset.assetType === 'texture' || (dimension === '3D' && mapped.slot === '3d_texture') ? 'texture'
+        : mapped.taskKind === 'sprite' ? 'sprite' : 'image';
+    const negativePrompt = [asset.negativePrompt, director.visual.negativePrompt].filter(Boolean).join('; ');
     tasks.push({
       id: taskId, kind: mapped.taskKind, target: mapped.slot ?? (isPromotional ? 'promotional_art' : mapped.assetClass),
-      prompt: asset.positivePrompt + ' Export: ' + asset.exportTarget,
-      negativePrompt: [asset.negativePrompt, director.visual.negativePrompt].filter(Boolean).join('; '),
+      prompt: buildMungilProductionPrompt(promptProfile, {
+        title: asset.name,
+        purpose: asset.purpose,
+        brief: asset.positivePrompt,
+        identityAnchors: director.visual.artDirection,
+        visualStyle: director.recommendedSettings.artStyle,
+        palette: director.visual.palette,
+        camera: director.visual.camera,
+        lighting: director.visual.lighting,
+        composition: director.visual.composition,
+        targetFormat: asset.exportTarget,
+        negativePrompt,
+        platform: adaptivePlan.decisions.platform,
+        constraints: director.technicalOptimization,
+      }),
+      negativePrompt,
       dependsOn: [], outputNodeId: id, requiredForVerticalSlice: !isPromotional && /player|hero|character|environment|background|terrain/i.test(asset.name + ' ' + asset.purpose),
       status: 'planned',
     });
@@ -289,9 +321,17 @@ function buildPromptTasks(
     const eventId = stableId('event', name, index);
     nodes.push({ id: eventId, kind: 'audio_event', label: name, status: 'planned', sourcePrompt: promptText, sourceType: 'prompt_director' });
     edges.push({ from: eventId, to: id, kind: 'requires' });
+    const profile = kind === 'voice' ? 'voice'
+      : /ambience/i.test(name) ? 'ambience'
+        : /sfx/i.test(name) ? 'sfx' : 'music';
     tasks.push({
-      id: taskId, kind, target: kind === 'audio' ? 'audio_bgm' : 'voice',
-      prompt: promptText, negativePrompt: 'No copyrighted melodies, unlicensed samples, or imitation of a living artist.',
+      id: taskId, kind, target: kind === 'voice' ? 'voice' : profile === 'sfx' ? 'audio_sfx' : 'audio_bgm',
+      prompt: buildMungilProductionPrompt(profile, {
+        title: name, purpose: 'Game production audio asset', brief: promptText,
+        targetFormat: 'Engine-compatible compressed audio; confirm exact codec in the active asset contract.',
+        constraints: [director.audio.mixDirection, 'Preserve clear priority for critical gameplay cues.'],
+      }),
+      negativePrompt: 'No copyrighted melodies, unlicensed samples, or imitation of a living artist.',
       dependsOn: [], outputNodeId: id, requiredForVerticalSlice: name === 'Gameplay BGM' || name === 'Essential SFX',
       status: 'planned',
     });
@@ -310,11 +350,63 @@ function buildPromptTasks(
     nodes.push({ id, kind: 'animation', label: animation.slice(0, 120), status: 'planned', sourcePrompt: animation, sourceType: 'prompt_director' });
     tasks.push({
       id: taskId, kind: 'animation', target: 'animation_state',
-      prompt: animation + ' Preserve the character identity, frame geometry, pivot, orientation, timing and loop semantics.',
-      negativePrompt: 'No inconsistent character redesign, invalid sprite grid, or collision inferred from visual pixels.',
+      prompt: buildMungilProductionPrompt('animation', {
+        title: 'Gameplay animation ' + (index + 1),
+        purpose: 'Readable gameplay animation for the approved character and action.',
+        brief: animation,
+        identityAnchors: director.visual.artDirection + '; palette: ' + director.visual.palette.join(', '),
+        visualStyle: director.recommendedSettings.artStyle,
+        constraints: ['Preserve rig, pivot, facing direction and approved character proportions.', 'State loop/one-shot, duration, frame rate and root-motion behavior explicitly.'],
+      }),
+      negativePrompt: 'No inconsistent character redesign, invalid sprite grid, foot sliding, pose popping, or collision inferred from visual pixels.',
       dependsOn: [], requiredForVerticalSlice: index === 0, status: 'planned',
     });
   });
+
+  director.visual.vfxPrompts.forEach((effect, index) => {
+    if (tasks.length >= GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks) return;
+    const id = stableId('vfx', effect, index);
+    const taskId = stableId('task', 'vfx ' + effect, index);
+    nodes.push({ id, kind: 'asset', label: 'VFX ' + (index + 1), status: 'planned', assetClass: 'vfx', sourcePrompt: effect, sourceType: 'prompt_director' });
+    tasks.push({
+      id: taskId, kind: 'vfx', target: 'vfx_particle',
+      prompt: buildMungilProductionPrompt('vfx', {
+        title: 'Gameplay VFX ' + (index + 1),
+        purpose: 'Gameplay-readable effect with bounded runtime cost.',
+        brief: effect,
+        visualStyle: director.recommendedSettings.artStyle,
+        palette: director.visual.palette,
+        constraints: director.technicalOptimization,
+      }),
+      negativePrompt: 'No unbounded emitters, excessive overdraw, full-screen obstruction or unreadable gameplay state.',
+      dependsOn: [], outputNodeId: id, requiredForVerticalSlice: index === 0, status: 'planned',
+    });
+  });
+
+  if (tasks.length < GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks && director.scenes.length > 0) {
+    const trailerBrief = director.scenes.map((scene, index) =>
+      'Beat ' + (index + 1) + ' — ' + scene.name + ': ' + scene.visualPrompt +
+      ' Gameplay: ' + scene.gameplayBeats.join('; ') + '. Audio: ' + scene.audioCues.join('; ')
+    ).join('\\n');
+    const id = stableId('task', 'gameplay trailer');
+    tasks.push({
+      id, kind: 'video', target: 'game_trailer',
+      prompt: buildMungilProductionPrompt('video', {
+        title: director.title + ' gameplay teaser',
+        purpose: 'Optional short gameplay showcase; do not imply unimplemented mechanics are playable.',
+        brief: trailerBrief,
+        identityAnchors: director.visual.artDirection + '; palette: ' + director.visual.palette.join(', '),
+        visualStyle: director.recommendedSettings.artStyle,
+        camera: director.visual.camera,
+        lighting: director.visual.lighting,
+        composition: director.visual.composition,
+        duration: 'Short teaser; use provider-supported duration and aspect ratio at dispatch.',
+        constraints: ['Show only mechanics and scenes described in the approved game package.', 'Keep player silhouette and gameplay feedback readable.'],
+      }),
+      negativePrompt: 'No invented gameplay features, identity drift, flicker, morphing, duplicated characters or incoherent screen direction.',
+      dependsOn: [], requiredForVerticalSlice: false, status: 'planned',
+    });
+  }
 
   director.scenes.forEach((scene, index) => {
     const id = stableId('scene', scene.name, index);

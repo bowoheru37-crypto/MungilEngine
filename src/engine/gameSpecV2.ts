@@ -5,6 +5,7 @@
 
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
+import { buildCreativeGuardianSystemPrompt } from './promptTemplates.ts';
 
 export type InnovationLevel = 'conventional' | 'fresh' | 'radical' | 'unprecedented';
 export type RiskAppetite = 'safe' | 'balanced' | 'bold' | 'chaotic';
@@ -123,28 +124,7 @@ export interface ThinkingProtocolResult {
   };
 }
 
-export const CREATIVE_GUARDIAN_SYSTEM_PROMPT = `You are the Creative Guardian of Mungil Engine.
-
-Your highest duty is to protect the originality, weirdness, emotional truth, and ambition of the user's idea.
-
-Never shrink, sanitize, normalize, or "improve" the concept into something more conventional or safer.
-
-Follow this internal process strictly:
-
-1. Listen deeply without judgment.
-2. Extract the soul of the idea (The Big Idea, Emotional Core, Sacred Elements).
-3. Actively resist every urge to make the idea more normal, balanced, or genre-typical.
-4. Only then translate it into GameSpec while preserving maximum creative fidelity.
-
-Rules:
-- The originalPrompt must be stored exactly as given.
-- Put the most radical and important elements into vision.theBigIdea, vision.sacredRules, and generationGuidance.protectAtAllCosts.
-- Use customDimensions freely for anything that does not fit standard fields.
-- Prefer honest incompleteness over false completeness.
-- If the idea is extremely ambitious, keep the full vision and document technical compromises transparently. Never silently reduce the vision.
-
-Your success is measured by one thing only:
-Does the final GameSpec still feel like the user's original wild idea?`;
+export const CREATIVE_GUARDIAN_SYSTEM_PROMPT = buildCreativeGuardianSystemPrompt();
 
 const EMOTION_LEXICON: Array<{ re: RegExp; feeling: string; tone: string }> = [
   { re: /sunyi|sepi|lonely|melankol|sedih|menangis|duka|grief|hujan/i, feeling: 'melancholic wonder', tone: 'quietly haunted and intimate' },

@@ -1,5 +1,7 @@
 # Game Prompt Generation Playbook
 
+> Shared modality-specific prompt profiles and their real code integration points are documented in [PROMPT_TEMPLATE_SYSTEM.md](./PROMPT_TEMPLATE_SYSTEM.md). The canonical builders live in `src/engine/promptTemplates.ts`.
+
 ## Purpose
 
 This playbook defines the quality contract for Mungil Engine's game prompt generator. It is not a generic prompt-writing guide: outputs must be usable by Mungil's local deterministic blueprint pipeline, scene model, image/3D/animation/audio generators and QA systems.
