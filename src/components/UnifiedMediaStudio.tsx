@@ -1345,6 +1345,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       }
 
       onApplyBlueprint(bp);
+    } catch (error) {
+      setConceptFeedback(error instanceof Error
+        ? `Build could not start: ${error.message.slice(0, 180)}`
+        : 'Build could not start. Please retry with a shorter prompt.');
     } finally {
       setConceptBusy(false);
     }
@@ -2659,13 +2663,15 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             <div className="flex flex-col gap-3">
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
                 <span className="mb-1.5 block">Game world &amp; hero concept</span>
-                <input
-                  type="text"
+                <textarea
+                  rows={5}
+                  maxLength={4000}
                   value={conceptPrompt}
                   onChange={(e) => setConceptPrompt(e.target.value)}
-                  placeholder="Describe the hero, setting, and action..."
-                  className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                  placeholder="Describe the game idea: hero, world, story, core mechanics, enemies, goals, atmosphere, and what makes it unique…"
+                  className="min-h-28 w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm leading-relaxed text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
                 />
+                <span className="mt-1 block text-right text-[10px] text-slate-400">{conceptPrompt.length}/4000 characters</span>
               </label>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
