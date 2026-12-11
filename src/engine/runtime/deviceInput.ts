@@ -11,8 +11,8 @@ export interface GamepadButtonLike {
 export interface GamepadLike {
   connected: boolean;
   mapping: string;
-  axes: readonly number[];
-  buttons: readonly GamepadButtonLike[];
+  axes: ArrayLike<number>;
+  buttons: ArrayLike<GamepadButtonLike>;
 }
 
 export interface StandardGamepadInput {
@@ -60,9 +60,11 @@ export function readStandardGamepadInput(
   if (!pad) return ZERO_INPUT;
 
   const safeDeadZone = Number.isFinite(deadZone) ? Math.max(0, Math.min(0.95, deadZone)) : 0.18;
-  const pressed = pad.buttons.slice(0, 16).map((button) => (
-    Boolean(button?.pressed) || (Number.isFinite(button?.value) && button.value >= 0.55)
-  ));
+  const buttonCount = Math.min(16, Math.max(0, pad.buttons.length));
+  const pressed = Array.from({ length: buttonCount }, (_, index) => {
+    const button = pad.buttons[index];
+    return Boolean(button?.pressed) || (Number.isFinite(button?.value) && button.value >= 0.55);
+  });
   const rising = (index: number): boolean => pressed[index] === true && previousPressed[index] !== true;
 
   return {
