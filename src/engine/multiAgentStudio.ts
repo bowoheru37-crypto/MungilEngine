@@ -6,6 +6,7 @@ import { computeChecksum, MungilEngineApi } from './bytecode';
 import { MAX_DRAW_CALLS_ECO, MAX_HEAP_MB_HARD_CAP } from './engineCore';
 import { generateCompleteGameBlueprint, generateStateMachineSpec } from './generators';
 import { routeWithLocalKnowledgeAi } from './mungilPluginBridge';
+import type { PromptDirectorPackage } from './promptDirector.ts';
 import { LAYER_ARCHITECTURE_12 } from './qolbuCore';
 import { SPACE3D_CONSTANTS } from './qolbuSpace3d';
 import type {
@@ -110,6 +111,7 @@ export function runMultiAgentGamePipeline(input: {
   context?: Partial<import('./types').GenerationContext>;
   adaptiveGamePlan?: AdaptiveGamePlan;
   variationSalt?: number;
+  promptDirector?: PromptDirectorPackage;
 }): MultiAgentRunResult {
   const cleanPrompt = input.prompt.trim() || 'Cyber Isometric Guardian Quest with AI Co-Op';
   const localRoute = routeWithLocalKnowledgeAi(cleanPrompt);
@@ -197,6 +199,7 @@ export function runMultiAgentGamePipeline(input: {
     variationSalt: input.variationSalt,
     platform: adaptiveGamePlan.decisions.platform,
     adaptiveGamePlan,
+    promptDirector: input.promptDirector,
   });
   blueprint = { ...blueprint, productionCompile };
   const gddAdjustments: string[] = [];
