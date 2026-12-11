@@ -41,7 +41,6 @@
 
 | PR | Scope | Last observed CI state | Merge gate |
 |---:|---|---|---|
-| #360 | Standard gamepad map aligned with runtime input | First Node 22 run exposed two stale Space=attack assertions; tests and map now agree on Space=jump, KeyC alternate; latest exact-head CI pending | Web Node 22/24/26, Android, CodeQL, Dependency Review and Cloud Run smoke green |
 
 PRs #350, #351, #354, #357 and #358 have been merged. No narrow code candidate remains open from this audit; only this continuation-audit PR remains alongside Draft integration workspace #330. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
 
@@ -58,6 +57,14 @@ PRs #350, #351, #354, #357 and #358 have been merged. No narrow code candidate r
 - Aligns W3C standard gamepad face buttons and shoulder/trigger aliases with `readStandardGamepadInput`.
 - Uses Space and Gamepad south/A for jump, KeyC as an alternate, J and Gamepad west/X for attack, B for dash, and Y for heal.
 - Initial CI exposed two tests still asserting the former Space=attack behavior. The tests were updated to assert the intended Space=jump contract and the latest branch head `99dab88aed4eb60148357d3d7147acb039b172f0` is under fresh CI; do not merge until all exact-head checks pass.
+
+### PR #360 — merged
+- Aligns the standard Gamepad API face buttons and shoulder/trigger aliases with the runtime input reader.
+- Canonical mapping: Space/Gamepad south=A jump, KeyC alternate jump, J/Gamepad west=X attack, Gamepad east=B dash, north=Y heal; trigger aliases remain explicit.
+- Updated stale Space=attack assertions to the new Space=jump contract and narrowed Gamepad mapping type in tests.
+- Exact-head Web/TypeScript Node 22/24/26, type-check, production build, failover smoke, static analysis, all CodeQL, Dependency Review, Android build, GLES3 instrumentation, API 21 compatibility and Cloud Run container smoke passed.
+- Merge commit: `0aae558037cd8b20b18ecc6b5b1161a5d7042ba1`.
+- Cloud Run deployment itself was skipped because deployment configuration is absent; container smoke passed.
 
 ## 3. Held integration work
 
