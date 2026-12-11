@@ -26,6 +26,7 @@ import {
   createInitialBowoWorld,
   type BowoWorldState,
 } from './game/bowoSim';
+import { createPlayableWorldFromBlueprint } from './game/blueprintRuntimeAdapter';
 
 type WorkspaceMode = 'play' | 'studio' | 'vault';
 type VaultSection = 'assets' | 'projects' | 'scene' | 'tools';
@@ -37,6 +38,8 @@ export function App() {
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('play');
   const [vaultSection, setVaultSection] = useState<VaultSection>('assets');
   const [gameTitle, setGameTitle] = useState('Bowo: Penjaga Cahaya');
+  const [generatedWorldSeed, setGeneratedWorldSeed] = useState(4207);
+  const [generatedWorldBrief, setGeneratedWorldBrief] = useState('');
   const [styleId, setStyleId] = useState<ArtStyleId>('pixel');
   const [preferredDimension, setPreferredDimension] = useState<'2D' | '2.5D' | '3D'>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === '3d' ? '3D' : '2.5D'
@@ -214,18 +217,30 @@ export function App() {
   const handleApplyBlueprint = (bp: GameBlueprint) => {
     setGameTitle(bp.title);
     setStyleId(bp.styleId);
-    const dim = bp.generationContext?.DimensionMode;
-    if (dim) {
-      setPreferredDimension(dim);
-      setPlayExperience(dim === '3D' ? 'sandbox' : 'classic');
+    setGeneratedWorldSeed(bp.seed);
+    setGeneratedWorldBrief(bp.levelQuests?.[0] ?? bp.gameSpecV2?.vision.coreFantasy ?? bp.title);
+    const dim = bp.generationContext?.DimensionMode ?? '2.5D';
+    setPreferredDimension(dim);
+
+    if (dim === '3D') {
+      // The 3D option currently launches the procedural sandbox template.
+      // Preserve the blueprint in the inspector, but do not pretend its arbitrary
+      // 2D event rules are executed by the separate 3D sandbox runtime.
+      setPlayExperience('sandbox');
+      if (bp.prefabs.length > 0) {
+        setEntities(bp.prefabs);
+        setSelectedEntityId(bp.prefabs[0].id);
+      }
+    } else {
+      // Prompt-authored prefabs, physics, terrain and goals are materialized into
+      // the actual fixed-step game world before switching to Play.
+      worldRef.current = createPlayableWorldFromBlueprint(bp);
+      setEntities(buildSceneNodesFromWorld(worldRef.current));
+      setSelectedEntityId('player_bowo');
+      setPlayExperience('classic');
+      setHudVersion((value) => value + 1);
     }
-    worldRef.current.title = bp.title;
-    worldRef.current.styleId = bp.styleId;
-    worldRef.current.status = 'playing';
-    if (bp.prefabs.length > 0) {
-      setEntities(bp.prefabs);
-      setSelectedEntityId(bp.prefabs[0].id);
-    }
+
     setWorkspaceMode('play');
   };
 
@@ -540,6 +555,8 @@ export function App() {
               <SandboxViewport
                 autoStart={autoStart}
                 styleId={styleId}
+                initialSeed={generatedWorldSeed}
+                initialBrief={generatedWorldBrief}
                 onSwitchToClassicModes={() => setPlayExperience('classic')}
               />
             )}
