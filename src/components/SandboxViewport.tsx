@@ -71,6 +71,7 @@ import {
   type CameraTerrainGuardOutput,
 } from '../engine/proceduralPbrTextures';
 import { FixedStepClock } from '../engine/runtime/core';
+import { readStandardGamepadInput } from '../engine/runtime/deviceInput';
 import {
   defaultOfflineNpcAdapter,
   openNpcDialogue,
@@ -124,6 +125,8 @@ import type { ArtStyleId } from '../engine/types';
 export interface SandboxViewportProps {
   autoStart?: boolean;
   styleId?: ArtStyleId;
+  initialSeed?: number;
+  initialBrief?: string;
   onSwitchToClassicModes: () => void;
 }
 
@@ -652,19 +655,27 @@ function buildStructureMesh(blk: StructureBlock): THREE.Group {
 export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   autoStart = false,
   styleId = 'pixel',
+  initialSeed = 4207,
+  initialBrief = '',
   onSwitchToClassicModes,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const savedInitially = hasSavedSandboxWorld();
+  const safeInitialSeed = Number.isSafeInteger(initialSeed) ? initialSeed : 4207;
 
-  const [seedInput, setSeedInput] = useState('4207');
+  const [seedInput, setSeedInput] = useState(String(safeInitialSeed));
   const [qualityState, setQualityState] = useState<QualityPreset>('medium');
-  const worldRef = useRef<SandboxWorldState>(
-    createSandboxWorld(4207, 'medium', autoStart)
-  );
+  const [touchControlsVisible, setTouchControlsVisible] = useState(false);
+  const [initialWorld] = useState(() => {
+    const world = createSandboxWorld(safeInitialSeed, 'medium', autoStart);
+    if (initialBrief.trim()) world.lastEventText = initialBrief.trim().slice(0, 180);
+    return world;
+  });
+  const worldRef = useRef<SandboxWorldState>(initialWorld);
 
   // Input refs (zero React reconciliation in simulation loop)
   const keysRef = useRef<Set<string>>(new Set());
+  const gamepadButtonsRef = useRef<readonly boolean[]>([]);
   const jumpQueuedRef = useRef(false);
   const lookDeltaRef = useRef<{ yaw: number; pitch: number }>({ yaw: 0, pitch: 0 });
   const joyRef = useRef<{ active: boolean; x: number; y: number; originX: number; originY: number; pointerId: number | null }>({
@@ -682,6 +693,22 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     pointerId: null,
     movedDist: 0,
   });
+  useEffect(() => {
+    const pointerQuery = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)')
+      : null;
+    const updateTouchAvailability = () => {
+      setTouchControlsVisible(Boolean(pointerQuery?.matches || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)));
+    };
+    updateTouchAvailability();
+    pointerQuery?.addEventListener?.('change', updateTouchAvailability);
+    window.addEventListener('orientationchange', updateTouchAvailability);
+    return () => {
+      pointerQuery?.removeEventListener?.('change', updateTouchAvailability);
+      window.removeEventListener('orientationchange', updateTouchAvailability);
+    };
+  }, []);
+
   const sceneRebuildRef = useRef<() => void>(() => undefined);
   const structureSyncRef = useRef<() => void>(() => undefined);
   const qualityApplyRef = useRef<(q: QualityPreset) => void>(() => undefined);
@@ -755,6 +782,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   });
 
   const [activeModal, setActiveModal] = useState<'none' | 'bag' | 'quest' | 'dialogue'>('none');
+  const activeModalRef = useRef(activeModal);
+  activeModalRef.current = activeModal;
   const [particlesOpen, setParticlesOpen] = useState(false);
   const [audioFxOpen, setAudioFxOpen] = useState(false);
   const [audioFxConfig, setAudioFxConfig] = useState<AudioFxConfig>(loadSavedAudioFxConfig);
@@ -1725,6 +1754,22 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           if (keys.has('w') || keys.has('arrowup')) mz -= 1;
           if (keys.has('s') || keys.has('arrowdown')) mz += 1;
 
+          let connectedGamepads: (Gamepad | null)[] = [];
+          try {
+            if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+              connectedGamepads = Array.from(navigator.getGamepads());
+            }
+          } catch {
+            connectedGamepads = [];
+          }
+          const gamepadInput = readStandardGamepadInput(connectedGamepads, gamepadButtonsRef.current);
+          gamepadButtonsRef.current = gamepadInput.pressedButtons;
+          mx += gamepadInput.moveX;
+          mz += gamepadInput.moveY;
+          if (gamepadInput.jumpPressed) jumpQueuedRef.current = true;
+          if (gamepadInput.attackPressed && activeModalRef.current === 'none') handlePrimaryAction();
+          if (gamepadInput.healPressed && activeModalRef.current === 'none') handleOpenDialogueOrInteract();
+
           const yawDelta = lookDeltaRef.current.yaw;
           const pitchDelta = lookDeltaRef.current.pitch;
           lookDeltaRef.current.yaw = 0;
@@ -1739,7 +1784,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             moveZ: mz,
             yawDelta,
             pitchDelta,
-            sprint: keys.has('shift'),
+            sprint: keys.has('shift') || gamepadInput.pressedButtons[1] === true || gamepadInput.pressedButtons[4] === true,
             jumpPressed: jump,
           });
           if (jump && wasGrounded && !w.player.grounded) {
@@ -2738,6 +2783,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
               onPointerMove={handleJoyMove}
               onPointerUp={handleJoyUp}
               onPointerCancel={handleJoyUp}
+              style={{ display: touchControlsVisible ? 'flex' : 'none' }}
               className="pointer-events-auto relative w-20 h-20 [@media(max-height:440px)]:w-16 [@media(max-height:440px)]:h-16 sm:w-24 sm:h-24 rounded-full bg-[#0b1520]/80 border border-slate-500/80 flex items-center justify-center touch-none shrink-0"
             >
               <div
