@@ -55,3 +55,5 @@ Updated 10 December 2026 (Asia/Jakarta).
 
 - [Game Prompt-to-Playable Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — staged workflow, canonical code owners, validation, efficiency and evidence gates.
 - [MungilEngine Game Prompt Workflow Skill](../.agents/skills/mungilengine-game-prompts/SKILL.md) — reusable instructions and prompt templates for ChatGPT-assisted game generation.
+
+- [Google AI Studio game prompt integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — GitHub Sync, Gemini runtime credentials, secure secrets and workflow acceptance.
