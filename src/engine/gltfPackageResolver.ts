@@ -218,12 +218,14 @@ export async function resolveGltfPackageResources(
     const buffer = asRecord(buffers[i]);
     if (!buffer || typeof buffer.uri !== 'string' || isDataUri(buffer.uri)) continue;
     const { path, bytes } = await readPackageResource(buffer.uri);
-    if (!Number.isSafeInteger(buffer.byteLength) || buffer.byteLength < 1 || bytes.byteLength < buffer.byteLength) {
+    const declaredByteLength = buffer.byteLength;
+    if (typeof declaredByteLength !== 'number' || !Number.isSafeInteger(declaredByteLength) ||
+        declaredByteLength < 1 || bytes.byteLength < declaredByteLength) {
       throw new Error('GLTF_PACKAGE_BUFFER_LENGTH_MISMATCH: ' + path);
     }
     // glTF requires the referenced resource to be at least byteLength bytes.
     // Bundle only the referenced prefix; trailing package bytes are not part of the buffer.
-    buffer.uri = 'data:application/octet-stream;base64,' + encodeBase64(bytes.subarray(0, buffer.byteLength));
+    buffer.uri = 'data:application/octet-stream;base64,' + encodeBase64(bytes.subarray(0, declaredByteLength));
   }
 
   for (let i = 0; i < images.length; i += 1) {
