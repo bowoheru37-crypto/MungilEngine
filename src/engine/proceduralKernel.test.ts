@@ -16,7 +16,7 @@ test('Mungil procedural kernel compiles to verified MBIN2 and WAT with determini
   assert.ok(!first.source.includes('\\n'));
   assert.equal(first.checksum, replay.checksum);
   assert.deepEqual(first.points, replay.points);
-  assert.equal(first.points.length, 8);
+  assert.equal(first.points.length, 3, 'default kernel size must fit the bounded C99 target');
   assert.equal(first.mbin2.length > 11, true);
   assert.match(first.watSource, /mungil[.]v1/);
   assert.match(first.assemblySource, /SPAWN3D/);
