@@ -16,15 +16,15 @@ test('InputActionHub supports timestamped input buffering and expires stale pres
   hub.setBufferWindow(120);
 
   hub.pressCode('keyboard', 'Space', 1000);
-  assert.equal(hub.hasBufferedPressed('combat.attack', 1080), true);
-  assert.equal(hub.consumeBufferedPressed('combat.attack', 1090), true);
+  assert.equal(hub.hasBufferedPressed('movement.jump', 1080), true);
+  assert.equal(hub.consumeBufferedPressed('movement.jump', 1090), true);
   // Consumed once -> second consume returns false
-  assert.equal(hub.consumeBufferedPressed('combat.attack', 1095), false);
+  assert.equal(hub.consumeBufferedPressed('movement.jump', 1095), false);
 
   hub.releaseCode('keyboard', 'Space');
   hub.pressCode('keyboard', 'Space', 2000);
   // Outside 120ms buffer window -> returns false cleanly
-  assert.equal(hub.consumeBufferedPressed('combat.attack', 2160), false);
+  assert.equal(hub.consumeBufferedPressed('movement.jump', 2160), false);
 });
 
 test('Scene2D controller runs fixed-step movement, buffered jump, tilemap collision, broadphase overlap, and clean dispose', () => {
