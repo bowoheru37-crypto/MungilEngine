@@ -142,9 +142,10 @@ test('adaptive planner decisions and canonical asset requests compile into one r
 });
 
 test('3D production planning emits explicit model tasks rather than image-generation tasks', () => {
+  const options = { platform: 'android' as const, preferredDimension: '3D' as const, scope: 'vertical_slice' as const };
   const result = compileGameProductionRequest({
     prompt: 'Build a 3D exploration game with a playable character and modular props.',
-    adaptiveOptions: { platform: 'android', preferredDimension: '3D', scope: 'vertical_slice' },
+    adaptiveOptions: options,
     promptDirector: director as never,
   });
   const character = result.promptTasks.find((task) => task.target === '3d_humanoid');
@@ -152,6 +153,13 @@ test('3D production planning emits explicit model tasks rather than image-genera
   assert.equal(character?.kind, 'model');
   assert.match(character?.prompt ?? '', /MODEL3D TASK/);
   assert.match(character?.prompt ?? '', /topology/i);
+
+  const offline = compileGameProductionRequest({
+    prompt: 'Build a 3D exploration game with a playable character and modular props.',
+    adaptiveOptions: options,
+  });
+  assert.ok(offline.promptTasks.some((task) => task.kind === 'model' && /MODEL3D TASK/.test(task.prompt)));
+  assert.ok(offline.promptTasks.some((task) => task.kind === 'vfx' && /VFX TASK/.test(task.prompt)));
 });
 
 test('multi-agent studio publishes the same adaptive decision and compiled graph', () => {
