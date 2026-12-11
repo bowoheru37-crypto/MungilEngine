@@ -46,7 +46,7 @@ export const GAME_PRODUCTION_GRAPH_LIMITS = Object.freeze({
 
 export type ProductionNodeKind = 'asset' | 'scene' | 'animation' | 'audio_event';
 export type ProductionEdgeKind = 'requires' | 'bound_to' | 'plays_in';
-export type ProductionTaskKind = 'image' | 'sprite' | 'animation' | 'vfx' | 'audio' | 'voice' | 'video' | 'gameplay';
+export type ProductionTaskKind = 'image' | 'sprite' | 'model' | 'animation' | 'vfx' | 'audio' | 'voice' | 'video' | 'gameplay';
 
 export interface ProductionGraphNode {
   id: string;
@@ -147,7 +147,7 @@ function mapAsset(asset: PromptDirectorAssetPrompt, dimension: string): {
   }
   if (type === 'character' || type === 'sprite') {
     return dimension === '3D'
-      ? { assetClass: 'humanoid', slot: '3d_humanoid', taskKind: 'image' }
+      ? { assetClass: 'humanoid', slot: '3d_humanoid', taskKind: 'model' }
       : { assetClass: 'sprite', slot: '2d_hero', taskKind: 'sprite' };
   }
   if (type === 'environment' || type === 'texture') {
@@ -155,7 +155,8 @@ function mapAsset(asset: PromptDirectorAssetPrompt, dimension: string): {
       ? { assetClass: 'image', slot: '3d_texture', taskKind: 'image' }
       : { assetClass: 'image', slot: '2d_backdrop', taskKind: 'image' };
   }
-  if (type === '3d-model') return { assetClass: 'glb', slot: '3d_prop', taskKind: 'image' };
+  if (type === 'prop' && dimension === '3D') return { assetClass: 'glb', slot: '3d_prop', taskKind: 'model' };
+  if (type === '3d-model') return { assetClass: 'glb', slot: '3d_prop', taskKind: 'model' };
   if (type === 'ui') return { assetClass: 'hud', slot: 'ui_hud', taskKind: 'image' };
   return { assetClass: 'image', slot: undefined, taskKind: 'image' };
 }
@@ -187,6 +188,7 @@ function buildPromptTasks(
     });
 
     const canonicalClassFor = (request: AdaptiveAssetRequest): UnifiedAssetClass => {
+      if (request.kind === 'model') return 'model';
       if (request.kind === 'sprite') return 'sprite';
       if (request.kind === 'model') return 'glb';
       if (request.kind === 'rig') return 'humanoid';
@@ -269,7 +271,7 @@ function buildPromptTasks(
       assetClass: mapped.assetClass, targetSlot: isPromotional ? undefined : mapped.slot,
       sourcePrompt: asset.positivePrompt, sourceType: 'prompt_director',
     });
-    const promptProfile = asset.assetType === '3d-model' ? 'model3d'
+    const promptProfile = asset.assetType === '3d-model' || (dimension === '3D' && ['character', 'prop'].includes(asset.assetType)) ? 'model3d'
       : asset.assetType === 'texture' ? 'texture'
         : mapped.taskKind === 'sprite' ? 'sprite' : 'image';
     const negativePrompt = [asset.negativePrompt, director.visual.negativePrompt].filter(Boolean).join('; ');
