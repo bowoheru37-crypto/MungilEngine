@@ -6,6 +6,7 @@
  * as a diffusion model. Variation salt changes the actual sampler seed.
  */
 import { createHash } from 'node:crypto';
+import { buildMungilProductionPrompt } from './promptTemplates.ts';
 
 export type ImageProviderId = 'auto' | 'local-fast-raster' | 'stable-diffusion-webui' | 'comfyui' | 'cloudflare-workers-ai' | 'stability-ai';
 export interface ImageProviderRequestCredentials {
@@ -13,8 +14,10 @@ export interface ImageProviderRequestCredentials {
   apiKey: string;
   accountId?: string;
 }
+export type ImagePromptProfile = 'image' | 'sprite' | 'texture' | 'model3d';
 export interface ImageGenerationOptions {
   provider?: ImageProviderId;
+  promptProfile?: ImagePromptProfile;
   prompt: string;
   negativePrompt?: string;
   seed?: number;
@@ -218,9 +221,19 @@ function buildNormalized(input: ImageGenerationOptions) {
   const seed = deriveImageVariationSeed(baseSeed, salt);
   const width = clampInt(input.width, 1024, 256, 2048);
   const height = clampInt(input.height, 1024, 256, 2048);
+  const negativePrompt = (input.negativePrompt || '').slice(0, 8_192);
+  const prompt = input.promptProfile
+    ? buildMungilProductionPrompt(input.promptProfile, {
+        brief: input.prompt,
+        negativePrompt,
+        targetFormat: width + 'x' + height + ' image output',
+        constraints: ['Preserve explicit subject, composition and identity details from the source brief.'],
+      })
+    : input.prompt.trim();
+  if (prompt.length > 8_192) throw new Error('IMAGE_PROMPT_INVALID');
   return {
-    prompt: input.prompt.trim(),
-    negativePrompt: (input.negativePrompt || '').slice(0, 8_192),
+    prompt,
+    negativePrompt,
     seed, salt, width, height,
     steps: clampInt(input.steps, 28, 1, 100),
     cfgScale: clampFloat(input.cfgScale, 7, 0, 30),
