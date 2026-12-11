@@ -43,6 +43,12 @@ test('audio and repair templates enforce distinct quality and evidence rules', (
 });
 
 test('narrative and image-edit templates preserve canon and source-image identity', () => {
+  const summary = buildMungilProductionPrompt('game-summary', {
+    brief: 'A puzzle game where players fold shadows into bridges.',
+  });
+  assert.match(summary, /exactly three concise bullets/i);
+  assert.match(summary, /fold shadows into bridges/);
+
   const narrative = buildMungilProductionPrompt('narrative', {
     brief: 'Write a three-line haiku about the lantern fox returning to the flooded village.',
     purpose: 'One original haiku.',
