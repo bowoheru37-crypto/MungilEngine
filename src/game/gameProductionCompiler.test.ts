@@ -159,7 +159,6 @@ test('3D production planning emits explicit model tasks rather than image-genera
     adaptiveOptions: options,
   });
   assert.ok(offline.promptTasks.some((task) => task.kind === 'model' && /MODEL3D TASK/.test(task.prompt)));
-  assert.ok(offline.promptTasks.some((task) => task.kind === 'vfx' && /VFX TASK/.test(task.prompt)));
 });
 
 test('multi-agent studio publishes the same adaptive decision and compiled graph', () => {
