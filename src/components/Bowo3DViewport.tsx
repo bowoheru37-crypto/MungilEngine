@@ -27,6 +27,7 @@ import {
   type CameraTerrainGuardOutput,
 } from '../engine/proceduralPbrTextures';
 import { FixedStepClock } from '../engine/runtime/core';
+import { readStandardGamepadInput } from '../engine/runtime/deviceInput';
 import { createMovementAttackHitbox, movementHitboxIntersectsEnemy } from '../engine/gameplayMovementBridge';
 import { createArenaEnemyRoster, createEnemyAiAgent, damageEnemyAi, stepEnemyAi, type EnemyAiAgent, type EnemyAiArenaRole } from '../engine/enemyAiSystem';
 import { computeCrowdSteering3D, type CrowdAgentSnapshot3D } from '../engine/runtime/crowdAvoidance3d';
@@ -335,6 +336,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const touchDirRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const gamepadButtonsRef = useRef<readonly boolean[]>([]);
   const actionRef = useRef<{ attack: boolean; dash: boolean; heal: boolean }>({
     attack: false,
     dash: false,
@@ -385,6 +387,23 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
   });
 
   const [isMuted, setIsMuted] = useState(false);
+  const [touchControlsVisible, setTouchControlsVisible] = useState(false);
+
+  useEffect(() => {
+    const pointerQuery = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(pointer: coarse)')
+      : null;
+    const updateTouchAvailability = () => {
+      setTouchControlsVisible(Boolean(pointerQuery?.matches || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)));
+    };
+    updateTouchAvailability();
+    pointerQuery?.addEventListener?.('change', updateTouchAvailability);
+    window.addEventListener('orientationchange', updateTouchAvailability);
+    return () => {
+      pointerQuery?.removeEventListener?.('change', updateTouchAvailability);
+      window.removeEventListener('orientationchange', updateTouchAvailability);
+    };
+  }, []);
   const [hud, setHud] = useState({
     status: (autoStart ? 'playing' : 'title') as SimStatus,
     hp: 100,
@@ -1296,6 +1315,22 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           if (keys.has('w') || keys.has('arrowup')) iz -= 1;
           if (keys.has('s') || keys.has('arrowdown')) iz += 1;
 
+          let connectedGamepads: (Gamepad | null)[] = [];
+          try {
+            if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+              connectedGamepads = Array.from(navigator.getGamepads());
+            }
+          } catch {
+            connectedGamepads = [];
+          }
+          const gamepadInput = readStandardGamepadInput(connectedGamepads, gamepadButtonsRef.current);
+          gamepadButtonsRef.current = gamepadInput.pressedButtons;
+          ix += gamepadInput.moveX;
+          iz += gamepadInput.moveY;
+          if (gamepadInput.attackPressed) actionRef.current.attack = true;
+          if (gamepadInput.dashPressed) actionRef.current.dash = true;
+          if (gamepadInput.healPressed) actionRef.current.heal = true;
+
           playerController.hp = s.hp;
           const wantsDash = actionRef.current.dash && s.dashCooldown <= 0;
           const movementStep = movementEngine.step(playerController, dt, {
@@ -1824,7 +1859,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             {hud.banner}
           </div>
 
-          <div className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[124px] sm:w-[138px] z-10 md:opacity-80 hover:opacity-100">
+          <div data-testid="touch-movement-controls-3d" aria-hidden={!touchControlsVisible} className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[124px] sm:w-[138px] z-10 md:opacity-80 hover:opacity-100" style={{ display: touchControlsVisible ? 'grid' : 'none' }}>
             <div />
             <button
               type="button"
@@ -1873,7 +1908,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             </button>
           </div>
 
-          <div className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 flex items-center gap-1.5 sm:gap-2 z-10">
+          <div data-testid="touch-action-controls-3d" aria-hidden={!touchControlsVisible} className="absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 flex items-center gap-1.5 sm:gap-2 z-10" style={{ display: touchControlsVisible ? 'flex' : 'none' }}>
             <button
               type="button"
               aria-label="Heal"
