@@ -77,6 +77,8 @@ import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import type { ArtStyle, ArtStyleId, GameBlueprint, GenerationContext } from '../engine/types';
 import { validatePromptDirectorPackage, type PromptDirectorPackage } from '../engine/promptDirector';
 import type { UniversalStateName } from '../engine/universalMovementSystem';
+import { buildPromptPlayableGame } from '../game/promptPlayableFactory';
+import type { BowoWorldState } from '../game/bowoSim';
 import {
   persistCompiledBundleToAssetRegistry,
   registerCompiledImagePackage,
@@ -140,7 +142,7 @@ interface GeneratedVideoState {
 interface UnifiedMediaStudioProps {
   activeStyleId: ArtStyleId;
   preferredDimension: '2D' | '2.5D' | '3D';
-  onApplyBlueprint: (blueprint: GameBlueprint) => void;
+  onApplyBlueprint: (blueprint: GameBlueprint, playableWorld?: BowoWorldState) => void;
   onAssetApplied?: (slotId: LiveGameplaySlotId) => void;
   onSelectStyle?: (styleId: ArtStyleId) => void;
 }
@@ -1317,42 +1319,59 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       }
       if (generatedSeed === 0) generatedSeed = 1;
 
-      const bp = generateCompleteGameBlueprint(
-        generatedSeed,
-        prompt,
-        undefined,
-        { DimensionMode: conceptDim, ArtStyle: conceptStyle },
-        nextSalt
-      );
+      let bp: GameBlueprint;
+      let playableWorld: BowoWorldState | undefined;
 
-      if (director) {
-        bp.title = director.title;
-        const sceneObjectives = director.scenes.flatMap((scene) =>
-          scene.gameplayBeats.map((beat) => `${scene.name}: ${beat}`)
+      if (conceptDim === '3D') {
+        // The current 3D path opens the procedural sandbox. It is interactive,
+        // but it is not claimed to execute arbitrary 3D blueprint event rules.
+        bp = generateCompleteGameBlueprint(
+          generatedSeed,
+          prompt,
+          undefined,
+          { DimensionMode: conceptDim, ArtStyle: conceptStyle },
+          nextSalt
         );
-        bp.levelQuests = [
-          director.gameplay.playerGoal,
-          director.gameplay.winLoseConditions,
-          ...sceneObjectives,
-        ].slice(0, 8);
-
-        const namedThreats = director.visual.assetPrompts
-          .filter((asset) => /enemy|boss|foe|guardian|rival/i.test(`${asset.name} ${asset.purpose}`))
-          .slice(0, 2);
-        const enemies = bp.prefabs.filter((prefab) => prefab.kind === 'enemy');
-        enemies.forEach((enemy, index) => {
-          const authoredThreat = namedThreats[index];
-          if (authoredThreat) enemy.name = authoredThreat.name;
-        });
-        if (bp.customVariation && director.gameplay.mechanics.length > 0) {
-          bp.customVariation.mechanicTwist += ` · ${director.gameplay.mechanics.slice(0, 2).join(' / ')}`;
+        if (director) {
+          bp.title = director.title;
+          const sceneObjectives = director.scenes.flatMap((scene) =>
+            scene.gameplayBeats.map((beat) => `${scene.name}: ${beat}`)
+          );
+          bp.levelQuests = [
+            director.gameplay.playerGoal,
+            director.gameplay.winLoseConditions,
+            ...sceneObjectives,
+          ].slice(0, 8);
+          const namedThreats = director.visual.assetPrompts
+            .filter((asset) => /enemy|boss|foe|guardian|rival/i.test(`${asset.name} ${asset.purpose}`))
+            .slice(0, 2);
+          const enemies = bp.prefabs.filter((prefab) => prefab.kind === 'enemy');
+          enemies.forEach((enemy, index) => {
+            const authoredThreat = namedThreats[index];
+            if (authoredThreat) enemy.name = authoredThreat.name;
+          });
+          if (bp.customVariation && director.gameplay.mechanics.length > 0) {
+            bp.customVariation.mechanicTwist += ` · ${director.gameplay.mechanics.slice(0, 2).join(' / ')}`;
+          }
+          setConceptFeedback(`AI Director: ${director.title} · 3D sandbox opened; custom blueprint rules remain unsupported`);
+        } else {
+          setConceptFeedback('3D procedural sandbox is interactive; arbitrary generated 3D gameplay rules are not yet connected.');
         }
-        setConceptFeedback(`AI Director: ${director.title} · local game runtime ready`);
       } else {
-        setConceptFeedback('AI Director unavailable; using the deterministic offline game builder.');
+        const build = buildPromptPlayableGame({
+          prompt,
+          seed: generatedSeed,
+          variationSalt: nextSalt,
+          context: { DimensionMode: conceptDim, ArtStyle: conceptStyle },
+          ...(director ? { promptDirector: director } : {}),
+        });
+        bp = build.blueprint;
+        playableWorld = build.world;
+        const aiLabel = director ? `AI Director: ${director.title}` : 'Deterministic offline Multi-Agent builder';
+        setConceptFeedback(`${aiLabel} · ${build.readiness.dimension} game ready to play · ${build.readiness.plannedAssetCount} asset tasks remain planned`);
       }
 
-      onApplyBlueprint(bp);
+      onApplyBlueprint(bp, playableWorld);
     } catch (error) {
       setConceptFeedback(error instanceof Error
         ? `Build could not start: ${error.message.slice(0, 180)}`
