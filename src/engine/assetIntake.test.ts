@@ -4,6 +4,14 @@ import { classifyWorkshopIntake, normalizeWorkshopFileName } from './assetIntake
 
 const enc = new TextEncoder();
 
+const onePixelGif = Uint8Array.from([
+  0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // GIF89a
+  0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, // 1x1 logical screen
+  0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // image descriptor
+  0x02, 0x02, 0x44, 0x01, 0x00, 0x3b, // LZW data, terminator
+]);
+
+
 test('intake rejects extension spoofing and malformed media headers', () => {
   assert.equal(classifyWorkshopIntake('fake.png', enc.encode('<html>')), null);
   assert.equal(classifyWorkshopIntake('fake.gif', enc.encode('GIF89a')), null);
@@ -51,4 +59,23 @@ test('single-file names reject non-portable Windows paths and device names', () 
 test('single-file name validation applies the length limit after Unicode normalization', () => {
   assert.equal(normalizeWorkshopFileName('e'.repeat(159) + '\u0301'), null);
   assert.equal(normalizeWorkshopFileName('safe-name.png'), 'safe-name.png');
+});
+
+test('GIF intake rejects oversized canvases, excessive frames and truncated blocks before preview', () => {
+  const oversizedCanvas = onePixelGif.slice();
+  oversizedCanvas[6] = 0x00;
+  oversizedCanvas[7] = 0x10; // 4096
+  oversizedCanvas[8] = 0x00;
+  oversizedCanvas[9] = 0x10; // 4096; exceeds the decoded-pixel budget
+  assert.equal(classifyWorkshopIntake('oversized.gif', oversizedCanvas), null);
+
+  const frame = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0];
+  const manyFrames = Uint8Array.from([
+    ...onePixelGif.slice(0, 13),
+    ...Array.from({ length: 121 }, () => frame).flat(),
+    0x3b,
+  ]);
+  assert.equal(classifyWorkshopIntake('many-frames.gif', manyFrames), null);
+
+  assert.equal(classifyWorkshopIntake('truncated.gif', onePixelGif.slice(0, -2)), null);
 });
