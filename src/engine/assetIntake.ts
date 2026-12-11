@@ -217,7 +217,17 @@ export function deduplicateWorkshopIntake<T extends WorkshopIntakeCandidate>(
       continue;
     }
     const previous = byPortablePath.get(key);
-    if (previous === null) continue;
+    if (previous === undefined) {
+      // A present key without a value is an impossible map state, but fail closed.
+      byPortablePath.set(key, null);
+      conflicts.add(candidate.path);
+      continue;
+    }
+    if (previous === null) {
+      // Keep every member of a collision group in the diagnostic result.
+      conflicts.add(candidate.path);
+      continue;
+    }
     if (previous.path === candidate.path && previous.bytes.byteLength === candidate.bytes.byteLength) {
       let identical = true;
       for (let i = 0; i < candidate.bytes.byteLength; i++) {
