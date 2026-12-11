@@ -50,3 +50,8 @@ Updated 10 December 2026 (Asia/Jakarta).
 - [Mungil portable number theory v1](MUNGILLANG_NUMBER_THEORY_V1.md) — compact unsigned 64-bit arithmetic, overflow behavior, modular operations and deterministic primality testing.
 
 - [MungilEngine Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) defines reusable modality-specific prompt contracts.
+
+## Game prompt workflow
+
+- [Game Prompt-to-Playable Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — staged workflow, canonical code owners, validation, efficiency and evidence gates.
+- [MungilEngine Game Prompt Workflow Skill](../.agents/skills/mungilengine-game-prompts/SKILL.md) — reusable instructions and prompt templates for ChatGPT-assisted game generation.
