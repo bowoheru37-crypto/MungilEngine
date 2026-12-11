@@ -23,6 +23,8 @@ The template system is an instruction scaffold, not a model, renderer, asset gen
 | `game-design` | Player promise, goal, verbs, core loop, rules, controls, fail/win states, slice and acceptance checks |
 | `game-summary` | Three concise bullets covering hook, loop/objective and visual/audio identity |
 | `narrative` | Canon-consistent dialogue, lore, haiku and flavor text |
+| `image-edit` | Reference-preserving edits that change only requested details |
+| `image-background-removal` | Subject-faithful cutout, clean alpha edges and background-only removal |
 | `image` | Subject/action, silhouette, composition, camera, materials, lighting, palette, background and use |
 | `image-edit` | Reference-preserving edits that change only requested details |
 | `image-background-removal` | Subject-faithful cutout, clean alpha edges and background-only removal |
