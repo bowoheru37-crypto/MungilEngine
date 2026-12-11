@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readGamepadActions, DEFAULT_CONTROLLER_MAP } from '../engine/controllerMap.ts';
 import { readStandardGamepadInput, type GamepadLike } from '../engine/runtime/deviceInput.ts';
 
 function makePad(
@@ -60,4 +61,48 @@ test('gamepad trigger values activate their mapped actions without a physical cl
   const buttons = Array.from(pad.buttons, (button, index) => index === 6 ? { pressed: false, value: 0.8 } : button);
   const result = readStandardGamepadInput([{ ...pad, buttons }]);
   assert.equal(result.healPressed, true);
+});
+
+function asControllerMapGamepad(pad: GamepadLike): Pick<Gamepad, 'buttons' | 'axes' | 'mapping'> {
+  return {
+    mapping: pad.mapping,
+    axes: Array.from(pad.axes),
+    buttons: Array.from(pad.buttons, (button) => ({
+      pressed: button.pressed,
+      touched: button.pressed,
+      value: button.value,
+    })),
+  };
+}
+
+test('default controller map and runtime agree on standard face-button actions', () => {
+  const cases = [
+    { button: 0, action: 'movement.jump', field: 'jumpPressed' },
+    { button: 1, action: 'combat.dash', field: 'dashPressed' },
+    { button: 2, action: 'combat.attack', field: 'attackPressed' },
+    { button: 3, action: 'combat.heal', field: 'healPressed' },
+  ] as const;
+
+  for (const item of cases) {
+    const pad = makePad([0, 0], [item.button]);
+    const runtime = readStandardGamepadInput([pad]);
+    const mapped = readGamepadActions(DEFAULT_CONTROLLER_MAP, asControllerMapGamepad(pad));
+    assert.equal(runtime[item.field], true, `runtime action for button ${item.button}`);
+    assert.deepEqual([...mapped], [item.action], `controller-map action for button ${item.button}`);
+  }
+});
+
+test('default controller map preserves standard shoulder and trigger aliases', () => {
+  const aliases = [
+    { button: 4, action: 'combat.dash' },
+    { button: 5, action: 'combat.attack' },
+    { button: 6, action: 'combat.heal' },
+    { button: 7, action: 'combat.attack' },
+  ] as const;
+
+  for (const item of aliases) {
+    const pad = makePad([0, 0], [item.button]);
+    const mapped = readGamepadActions(DEFAULT_CONTROLLER_MAP, asControllerMapGamepad(pad));
+    assert.deepEqual([...mapped], [item.action], `controller-map action for button ${item.button}`);
+  }
 });
