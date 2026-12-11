@@ -87,14 +87,10 @@ Android and portable-core build instructions are in [Development and quality](do
 
 ## Operational caveats
 
-- Android minimum SDK is API 21; the portable C99 core remains independently built and is not wired into the Android app runtime.
-- Android GLES3 is a bounded primitive-renderer slice, not full renderer parity. WebGL2 parity, material/shader depth, full GLB runtime integration and physical-device performance evidence remain separate gates.
-- Asset Workshop processing is local browser-side. It does not provide backend storage, malware scanning, Android-native ZIP intake or support for every archive codec.
-- The current browser Origin/Referer allow-list is not authentication: direct clients can forge these headers and bypass the API-token path. Expensive public provider routes remain a P1 security blocker until real identity/session authentication or a deliberate public-abuse-control design is implemented.
-- **PR #277 (merged 9 December 2026)** added the local 384-bit MUNGIL_API_TOKEN generator, a server-only GameProject gateway to Qolbu Core, bounded JSON parsing after gateway authentication, POST/PUT integration coverage and the ZIP descriptor regression fix. This separate Bearer-token gateway does not establish end-user identity or tenant ownership and does not eliminate the browser Origin/Referer bypass on other routes. PR #164 (Base44 gateway) was closed without merge; Base44 credentials, upstream endpoint, per-user/project authorization and production connectivity remain unverified.
-- Process-local rate/concurrency limits are not distributed quotas or provider spend ceilings.
-- PR #168 Vercel preview status contexts passed on its exact head; preview status is not a production smoke test. Production deployment and post-deploy API/provider smoke tests remain unverified.
-- The Asset Workshop UI now lists metadata through an IndexedDB cursor and loads only the selected/downloaded blob. The legacy `listRegisteredAssets()` API remains available but is deprecated because it still materializes all blobs; new UI code must use metadata-only listing.
-- MCP supports both the stateless `2026-07-28` JSON POST endpoints (`server/discover`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, `MCP-Protocol-Version` response header, 10 bounded tools, 3 read-only resources, 2 prompt workflows) and the legacy initialize/session route (`2024-11-05` / `2025-03-26` / `2025-11-25`). Full Streamable HTTP GET/SSE framing, `Last-Event-ID` resumability, MRTR/`input_required`, and task cancellation remain unimplemented (#121).
-- Main branch protection was not modified during this continuation. Current merge prerequisites are tracked in the live status document.
+- Android targets API 21+; optional platform APIs and GLES capabilities remain capability-gated. Emulator compatibility is not a substitute for physical low-memory ARMv7/ARM64, thermal, battery and long-session evidence.
+- The portable C99 core is independently built and tested; it is not implicitly the Android application runtime.
+- Android GLES3 and browser rendering are capability-tiered implementations, not a claim of complete renderer parity or universal GLB/material/shader support.
+- Asset import and authoring features are format- and platform-scoped. Consult [Features and Assets](docs/FEATURES_AND_ASSETS.md) for supported workflows and explicit limits.
+- Security blockers, authentication/tenant boundaries, provider quotas, deployment health and release disposition are tracked in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md); see [Development and Quality](docs/DEVELOPMENT_AND_QUALITY.md) for release gates.
+- Protocol, binary, VM and host-call behavior is defined by [Engine Technical Contracts](docs/ENGINE_TECHNICAL_CONTRACTS.md), not duplicated here.
 - Absolute zero-crash, zero-OOM or zero-vulnerability claims are not made.
