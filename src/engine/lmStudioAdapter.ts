@@ -207,7 +207,9 @@ function normalizeHost(rawHostname: string): string {
 function isBlockedSpecialAddress(host: string): boolean {
   if (!host || host === '0.0.0.0' || host === '::' || host === '::0') return true;
   if (host.includes(':')) {
-    if (host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('ff') || host.includes('::ffff:')) {
+    // Reject the complete fe00::/8 special-use block, including all fe80::/10 link-local
+    // and fec0::/10 deprecated site-local addresses (not just fe80::/16).
+    if (host.startsWith('fe') || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('ff') || host.includes('::ffff:')) {
       return true;
     }
   }
