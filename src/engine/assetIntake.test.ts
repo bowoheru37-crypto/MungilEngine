@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyWorkshopIntake, normalizeWorkshopFileName } from './assetIntake.ts';
+import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName } from './assetIntake.ts';
 import { getAssetRegistryPathCollisionKey } from './runtime/assetRegistry.ts';
 
 const enc = new TextEncoder();
