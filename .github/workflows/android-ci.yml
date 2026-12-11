@@ -198,13 +198,13 @@ jobs:
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Download debug APK built by the canonical Android job
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mungil-engine-debug-apk
           path: app/build/outputs/apk/debug
 
       - name: Download unsigned release APK built by the canonical Android job
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mungil-engine-release-unsigned-apk
           path: app/build/outputs/apk/release

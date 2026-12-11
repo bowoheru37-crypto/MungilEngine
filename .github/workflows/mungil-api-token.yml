@@ -22,17 +22,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Run token generator tests
-        run: npm run test:token
+        run: node --test scripts/mungil-api-token.test.mjs
       - name: Verify CLI output format
         shell: bash
         run: |
-          value="$(npm run --silent token:generate)"
+          value="$(node scripts/mungil-api-token.mjs --value-only)"
           test "${#value}" -eq 64
           [[ "$value" =~ ^[A-Za-z0-9_-]{64}$ ]]
           echo "Token format verified (secret value not printed)."
