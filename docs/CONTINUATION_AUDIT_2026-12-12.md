@@ -33,15 +33,18 @@
 - Game Prompt-to-Playable skill, operating model, documentation index and playbook integration merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, instrumentation and API 21 compatibility checks passed.
 - Merge commit: `1b2bb1f523771ebd414edde222135a37c74f898b`.
 
+### PR #354 — merged
+- Asset Workshop intake hardening and its canonical regression-test registration merged after Web/TypeScript Node 22/24/26, CodeQL, Dependency Review, Android build, GLES3 instrumentation, API 21 compatibility and Cloud Run container smoke test passed.
+- Merge commit: `df8908fae2e2703d9286e23783a84529484baa6b`.
+
 ## 2. Active exact-head candidates
 
 | PR | Scope | Last observed CI state | Merge gate |
 |---:|---|---|---|
 | #357 | Google AI Studio integration documentation (latest main) | CI queued | Web/TypeScript, Android and security checks green |
-| #354 | Asset Workshop import hardening | CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
-| #355 | Fixed-capacity SoA ECS storage | Latest head adds Float32 overflow guards; fresh CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
+| #358 | Fixed-capacity SoA ECS storage (latest main) | CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
 
-PRs #350 and #351 have been merged. These are the remaining current candidates; do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
+PRs #350, #351 and #354 have been merged. Current candidates are #357 and #358 plus this audit PR; #355 was superseded by #358 after #354 changed the package test list. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
 
 ## 3. Held integration work
 
