@@ -129,7 +129,7 @@ export function buildMungilProductionPrompt(
     'Priority: explicit user requirements > approved project decisions > target contract > reversible assumptions.',
     'Produce concrete, internally consistent, directly usable instructions. Do not claim that generation, import, compilation or testing has happened.',
     ...PROFILE_INSTRUCTIONS[profile],
-    'ORIGINAL USER BRIEF (preserve meaning and distinctive details):\\n' + brief,
+    'ORIGINAL USER BRIEF (preserve meaning and distinctive details):\n' + brief,
     section('TASK TITLE', clean(input.title, 160)),
     section('INTENDED PURPOSE', clean(input.purpose, 500)),
     section('IDENTITY / CONTINUITY ANCHORS', clean(input.identityAnchors, 1_200)),
@@ -144,7 +144,6 @@ export function buildMungilProductionPrompt(
     section('EXPORT TARGET', clean(input.targetFormat, 300)),
     section('HARD CONSTRAINTS', (input.constraints ?? []).map((item) => clean(item, 300)).filter(Boolean).slice(0, 12).map((item) => '- ' + item).join('\n')),
     section('NEGATIVE / EXCLUSIONS', clean(input.negativePrompt, 1_200)),
-    'ORIGINAL USER BRIEF (preserve meaning and distinctive details):\n' + brief,
     'FINAL CHECK: satisfy every explicit requirement; resolve contradictions explicitly; keep optional ideas separate from the required first deliverable.',
   ].filter(Boolean);
   return lines.join('\n\n').slice(0, 16_000);
