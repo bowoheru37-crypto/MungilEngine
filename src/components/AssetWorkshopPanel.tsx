@@ -288,6 +288,10 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
               if (resource.path !== resourcePath) {
                 throw new Error('GLTF_PACKAGE_RESOURCE_CASE_MISMATCH: ' + resourcePath);
               }
+              const sidecarPreviewLimit = displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
+              if (resource.size > sidecarPreviewLimit) {
+                throw new Error('GLTF_PACKAGE_RESOURCE_PREVIEW_LIMIT: ' + resourcePath);
+              }
               return loadWorkshopAssetBytes(resource, ephemeralAssets);
             }
           );
