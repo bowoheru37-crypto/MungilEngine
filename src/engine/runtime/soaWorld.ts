@@ -7,6 +7,8 @@
  * the JavaScript runtime or the rest of the engine is process-wide zero-GC.
  */
 export const SOA_WORLD_MAX_CAPACITY = 16_384;
+const MAX_FLOAT32 = 3.4028234663852886e38;
+const isFiniteFloat32 = (value: number): boolean => Number.isFinite(value) && Math.abs(value) <= MAX_FLOAT32;
 
 export class SoAWorld {
   readonly capacity: number;
@@ -114,9 +116,9 @@ export class SoAWorld {
     sx: number, sy: number, sz: number,
   ): boolean {
     if (!this.isAlive(slot, generation) ||
-      !Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz) ||
-      !Number.isFinite(qx) || !Number.isFinite(qy) || !Number.isFinite(qz) || !Number.isFinite(qw) ||
-      !Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(sz)) return false;
+      !isFiniteFloat32(px) || !isFiniteFloat32(py) || !isFiniteFloat32(pz) ||
+      !isFiniteFloat32(qx) || !isFiniteFloat32(qy) || !isFiniteFloat32(qz) || !isFiniteFloat32(qw) ||
+      !isFiniteFloat32(sx) || !isFiniteFloat32(sy) || !isFiniteFloat32(sz)) return false;
 
     const p = slot * 3;
     const q = slot * 4;
@@ -130,7 +132,7 @@ export class SoAWorld {
 
   setVelocity(slot: number, generation: number, vx: number, vy: number, vz: number): boolean {
     if (!this.isAlive(slot, generation) ||
-      !Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) return false;
+      !isFiniteFloat32(vx) || !isFiniteFloat32(vy) || !isFiniteFloat32(vz)) return false;
     const p = slot * 3;
     this.velocity[p] = vx; this.velocity[p + 1] = vy; this.velocity[p + 2] = vz;
     this.componentMask[slot] = this.componentMask[slot]! | 2;
@@ -144,9 +146,15 @@ export class SoAWorld {
       const slot = this.activeSlots[i]!;
       if ((this.componentMask[slot]! & 3) !== 3) continue;
       const p = slot * 3;
-      this.position[p] = this.position[p]! + this.velocity[p]! * dtSec;
-      this.position[p + 1] = this.position[p + 1]! + this.velocity[p + 1]! * dtSec;
-      this.position[p + 2] = this.position[p + 2]! + this.velocity[p + 2]! * dtSec;
+      const nextX = this.position[p]! + this.velocity[p]! * dtSec;
+      const nextY = this.position[p + 1]! + this.velocity[p + 1]! * dtSec;
+      const nextZ = this.position[p + 2]! + this.velocity[p + 2]! * dtSec;
+      // Float32Array silently converts finite-but-too-large JS numbers to Infinity.
+      // Keep the previous transform intact rather than poisoning the world state.
+      if (!isFiniteFloat32(nextX) || !isFiniteFloat32(nextY) || !isFiniteFloat32(nextZ)) continue;
+      this.position[p] = nextX;
+      this.position[p + 1] = nextY;
+      this.position[p + 2] = nextZ;
     }
     return this.denseCount;
   }
