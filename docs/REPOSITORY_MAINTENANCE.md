@@ -2,7 +2,7 @@
 
 ## 1. Documentation consolidation
 
-The maintained documentation is organized into seven canonical category files plus `docs/README.md`:
+The maintained documentation is indexed by [docs/README.md](README.md), which assigns one canonical owner per subject. The primary category owners are:
 
 | Category | Canonical file |
 |---|---|
