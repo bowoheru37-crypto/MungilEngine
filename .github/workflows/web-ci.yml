@@ -60,6 +60,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   web:
+    permissions:
+      contents: write
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -109,6 +111,16 @@ jobs:
 
       - name: Run cross-platform static analysis
         run: bash scripts/run-static-analysis.sh
+      - name: Commit reconciled Bun lockfile after all validations pass
+        if: ${{ success() && matrix.node-version == '24' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/ai-prompt-template-system' }}
+        run: |
+          if ! git diff --quiet -- bun.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add bun.lock
+            git commit -m "build: sync Bun lockfile with declared dependencies"
+            git push origin "HEAD:${GITHUB_HEAD_REF}"
+          fi
   codeql:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/heads/ci/') || startsWith(github.ref, 'refs/heads/fix/'))
     name: CodeQL ${{ matrix.language }}
