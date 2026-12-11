@@ -664,13 +664,12 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
   const [seedInput, setSeedInput] = useState(String(safeInitialSeed));
   const [qualityState, setQualityState] = useState<QualityPreset>('medium');
-  const worldRef = useRef<SandboxWorldState>(
-    createSandboxWorld(safeInitialSeed, 'medium', autoStart)
-  );
-
-  if (initialBrief.trim()) {
-    worldRef.current.lastEventText = initialBrief.trim().slice(0, 180);
-  }
+  const [initialWorld] = useState(() => {
+    const world = createSandboxWorld(safeInitialSeed, 'medium', autoStart);
+    if (initialBrief.trim()) world.lastEventText = initialBrief.trim().slice(0, 180);
+    return world;
+  });
+  const worldRef = useRef<SandboxWorldState>(initialWorld);
 
   // Input refs (zero React reconciliation in simulation loop)
   const keysRef = useRef<Set<string>>(new Set());
