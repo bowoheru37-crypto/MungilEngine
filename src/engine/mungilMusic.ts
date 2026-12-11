@@ -188,7 +188,7 @@ const MODE_PREFIX: Readonly<Record<MungilMusicMode, string>> = {
 
 export function buildMungilMusicPrompt(request: NormalizedMungilMusicRequest): string {
   const profile = request.mode === 'ambient' ? 'ambience' : 'music';
-  return buildMungilProductionPrompt(profile, {
+  const structured = buildMungilProductionPrompt(profile, {
     title: request.mode + ' game audio',
     purpose: MODE_PREFIX[request.mode],
     brief: request.prompt,
@@ -199,6 +199,9 @@ export function buildMungilMusicPrompt(request: NormalizedMungilMusicRequest): s
       'Keep the result suitable for interactive game playback and clear gameplay SFX priority.',
     ],
   });
+  if (structured.length <= MUNGIL_MUSIC_MAX_PROMPT_CHARS) return structured;
+  const concise = MODE_PREFIX[request.mode] + ' ' + request.prompt;
+  return concise.length <= MUNGIL_MUSIC_MAX_PROMPT_CHARS ? concise : request.prompt;
 }
 
 export type LyriaMusicContents =
