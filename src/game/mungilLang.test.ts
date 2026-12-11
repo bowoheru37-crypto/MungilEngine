@@ -1551,11 +1551,54 @@ test('dot2q and dist2sq_q Q8 geometry intrinsics maintain bit-for-bit parity acr
 });
 
 test('MBIN2 lowers signed comparisons and abs/min/max/clamp with exact i32 parity', () => {
-  const src = `
-    module mungil.math_scalar_ordering
-    capability mem
+  const scoreCases = [
+    { a: -12, b: 7, x: 20, expected: 17 },
+    { a: 7, b: -12, x: -20, expected: 2 },
+    { a: 5, b: 5, x: 5, expected: 30 },
+    { a: 7, b: 12, x: 9, expected: 38 },
+    { a: -12, b: -7, x: -10, expected: -14 },
+  ] as const;
 
-    fn score(a: i32, b: i32, x: i32) -> i32 {
+  for (const item of scoreCases) {
+    const src = `
+      module mungil.math_scalar_ordering
+      capability mem
+
+      fn score(a: i32, b: i32, x: i32) -> i32 {
+        let lt: i32 = 0
+        let le: i32 = 0
+        let gt: i32 = 0
+        let ge: i32 = 0
+        if a < b { lt = 1 }
+        if a <= b { le = 1 }
+        if a > b { gt = 1 }
+        if a >= b { ge = 1 }
+        return abs(a) + min(a, b) + max(a, b) + clamp(x, a, b) + lt + le * 2 + gt * 4 + ge * 8
+      }
+
+      fn main() -> i32 {
+        let result: i32 = score(${item.a}, ${item.b}, ${item.x})
+        mem_store(0, result)
+        return result
+      }
+    `;
+
+    for (const optimize of [false, true] as const) {
+      const run = compileAndRunMungilSource(src, { optimize, maxSteps: 2048 });
+      assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+      assert.ok(run.vm && run.irOracle && run.compile.assembly);
+      assert.equal(run.vm.trap, 'OK');
+      assert.equal(run.irOracle.trap, 'OK');
+      assert.equal(run.vm.returnValue, item.expected);
+      assert.equal(run.irOracle.returnValue, item.expected);
+      assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: item.expected }]);
+      assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+    }
+  }
+
+  const extremeCompare = `
+    module mungil.math_scalar_ordering_extremes
+    fn compare(a: i32, b: i32) -> i32 {
       let lt: i32 = 0
       let le: i32 = 0
       let gt: i32 = 0
@@ -1564,31 +1607,15 @@ test('MBIN2 lowers signed comparisons and abs/min/max/clamp with exact i32 parit
       if a <= b { le = 1 }
       if a > b { gt = 1 }
       if a >= b { ge = 1 }
-      return abs(a) + min(a, b) + max(a, b) + clamp(x, a, b) + lt + le * 2 + gt * 4 + ge * 8
+      return lt + le * 2 + gt * 4 + ge * 8
     }
-
-    fn main() -> i32 {
-      let first: i32 = score(-12, 7, 20)
-      let reversed: i32 = score(7, -12, -20)
-      let equal: i32 = score(5, 5, 5)
-      mem_store(0, first)
-      mem_store(1, reversed)
-      mem_store(2, equal)
-      return first + reversed + equal
-    }
+    fn main() -> i32 { return compare(-2147483647 - 1, 2147483647) }
   `;
-
-  for (const optimize of [false, true] as const) {
-    const run = compileAndRunMungilSource(src, { optimize, maxSteps: 2048 });
-    assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
-    assert.ok(run.vm && run.irOracle && run.compile.assembly);
-    assert.equal(run.vm.trap, 'OK');
-    assert.equal(run.irOracle.trap, 'OK');
-    assert.equal(run.vm.returnValue, 49);
-    assert.equal(run.irOracle.returnValue, 49);
-    assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: 17 }, { slot: 1, value: 2 }, { slot: 2, value: 30 }]);
-    assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
-  }
+  const extreme = compileAndRunMungilSource(extremeCompare, { optimize: false, maxSteps: 2048 });
+  assert.equal(extreme.compile.ok, true, formatMungilDiagnostics(extreme.compile.diagnostics));
+  assert.ok(extreme.vm && extreme.irOracle);
+  assert.equal(extreme.vm.returnValue, 3);
+  assert.equal(extreme.irOracle.returnValue, 3);
 });
 
 test('runtime constant shift (<<) and multiply (*) lowering + asm peephole maintain 4-way IR/MBIN2/WASM/C99 parity', async () => {
