@@ -28,3 +28,15 @@ test('single-file names reject path separators and control characters', () => {
   assert.equal(normalizeWorkshopFileName('bad\nname.png'), null);
   assert.equal(normalizeWorkshopFileName('cafe\u0301.png'), 'café.png');
 });
+
+test('archive-relative model and SVG paths validate using their safe basename', () => {
+  const glb = new Uint8Array(20);
+  glb.set([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 20, 0, 0, 0]);
+  assert.deepEqual(classifyWorkshopIntake('models/hero.glb', glb), {
+    category: '3D', mime: 'model/gltf-binary',
+  });
+  const svg = enc.encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
+  assert.deepEqual(classifyWorkshopIntake('ui/icon.svg', svg), {
+    category: 'Image', mime: 'image/svg+xml',
+  });
+});
