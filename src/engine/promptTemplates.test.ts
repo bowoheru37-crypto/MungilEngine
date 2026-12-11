@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildMungilProductionPrompt, buildPromptDirectorSystemPrompt } from './promptTemplates.ts';
+import { buildEngineGenerationSystemPrompt, buildMungilProductionPrompt, buildPromptDirectorSystemPrompt } from './promptTemplates.ts';
 
 test('modality templates preserve the source brief and add task-specific production contracts', () => {
   const brief = 'A lantern fox maps monsoon rooftops and folds rain into bridges.';
@@ -40,6 +40,39 @@ test('audio and repair templates enforce distinct quality and evidence rules', (
   });
   assert.match(repair, /smallest reversible patch/);
   assert.match(repair, /evidence\/root cause/);
+});
+
+test('narrative and image-edit templates preserve canon and source-image identity', () => {
+  const narrative = buildMungilProductionPrompt('narrative', {
+    brief: 'Write a three-line haiku about the lantern fox returning to the flooded village.',
+    purpose: 'One original haiku.',
+    constraints: ['The fox is named Sora.', 'Do not invent a new village history.'],
+  });
+  assert.match(narrative, /exactly three concise lines/i);
+  assert.match(narrative, /Sora/);
+  assert.match(narrative, /flooded village/);
+
+  const edit = buildMungilProductionPrompt('image-edit', {
+    brief: 'Change only the scarf to indigo.',
+    identityAnchors: 'Same face, brass compass and white tail tip.',
+  });
+  assert.match(edit, /source of truth/i);
+  assert.match(edit, /only the requested edit/i);
+  assert.match(edit, /brass compass/);
+
+  const cutout = buildMungilProductionPrompt('image-background-removal', {
+    brief: 'Remove the forest background.',
+  });
+  assert.match(cutout, /Remove only the background/i);
+  assert.match(cutout, /alpha channel/i);
+});
+
+test('engine generation policy keeps resource limits and prompt injection boundaries', () => {
+  const prompt = buildEngineGenerationSystemPrompt();
+  assert.match(prompt, /sourcePrompt.*untrusted data/i);
+  assert.match(prompt, /128 bones/);
+  assert.match(prompt, /simulation, render, HUD, and audio real-time loops/);
+  assert.match(prompt, /structured JSON/i);
 });
 
 test('Prompt Director system contract is concise, modality-aware and truth-preserving', () => {
