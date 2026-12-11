@@ -95,7 +95,8 @@ test('engine generation policy keeps resource limits and prompt injection bounda
 
 test('Prompt Director system contract is concise, modality-aware and truth-preserving', () => {
   const prompt = buildPromptDirectorSystemPrompt();
-  assert.match(prompt, /DESIGN FIRST/);
+  assert.match(prompt, /player goal/);
+  assert.match(prompt, /3–5-step core loop/);
   assert.match(prompt, /VIDEO \/ CUTSCENE/);
   assert.match(prompt, /OUTPUT TRUTH/);
   assert.match(prompt, /exact JSON object/);
