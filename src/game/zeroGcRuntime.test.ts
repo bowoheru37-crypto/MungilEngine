@@ -73,6 +73,20 @@ test('prepared MBIN2 register VM executes into stable typed buffers without resu
   assert.equal(buffers.registers[0], 3);
 });
 
+test('prepared bytecode snapshot cannot be mutated or forged after verification', () => {
+  const words = new Uint32Array([op(0x01, 0, 0, 0, 17), op(0x0f)]);
+  const prepared = prepareRegisterProgram(words);
+  assert.ok(prepared);
+  assert.equal(Object.isFrozen(prepared), true);
+  assert.equal('instructions' in prepared, false);
+  words[0] = op(0x01, 0, 0, 0, 99);
+  const buffers = new RegisterVmBuffers();
+  assert.equal(executePreparedRegisterProgram(prepared, buffers), VM_STATUS_HALTED);
+  assert.equal(buffers.registers[0], 17, 'source mutation cannot alter verified executable bytes');
+  assert.equal(executePreparedRegisterProgram({ instructionCount: 2 }, buffers), 2,
+    'caller-created handles without a private verified snapshot are rejected');
+});
+
 test('prepared VM enforces gas budget and rejects invalid bytecode before execution', () => {
   // A bounded infinite loop: LOADI R0,1; JMP 1; HALT (unreachable but verified).
   const loop = new Uint32Array([op(0x01, 0, 0, 0, 1), op(0x09, 0, 0, 0, 1), op(0x0f)]);
