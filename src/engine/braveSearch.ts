@@ -81,6 +81,7 @@ export async function searchBraveWeb(
   try {
     response = await fetchImpl(url, {
       method: 'GET',
+      redirect: 'error',
       headers: {
         Accept: 'application/json',
         'X-Subscription-Token': apiKey,
