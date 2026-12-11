@@ -96,7 +96,7 @@ const PROFILE_INSTRUCTIONS: Readonly<Record<MungilPromptProfile, readonly string
     'Avoid clipping, excessive low-frequency energy, long tails that mask subsequent events and unlicensed samples.',
   ],
   video: [
-    'Translate the brief into a short temporal sequence: opening image, subject action, visual beat progression, climax/turn and final hold.',
+    'Translate the brief into a clear shot sequence and short temporal progression: opening image, subject action, visual beat progression, climax/turn and final hold.',
     'Specify shot size, camera movement, subject blocking, motion direction, pacing, lighting continuity, aspect ratio and duration.',
     'Maintain subject identity, costume, props, environment geography and screen direction across frames. Motion must be physically coherent; avoid morphing, flicker, duplicated subjects, jump cuts and unexplained scene changes.',
     'For gameplay trailers, show readable player input, game-state consequence and gameplay feedback; do not depict unimplemented features as shipped gameplay.',
