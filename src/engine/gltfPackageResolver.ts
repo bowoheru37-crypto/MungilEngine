@@ -13,6 +13,7 @@ export interface ResolvedGltfPackage {
 }
 
 export interface GltfPackageResolverLimits {
+  maxInputBytes?: number;
   maxResourceBytes?: number;
   maxTotalResourceBytes?: number;
   maxOutputBytes?: number;
@@ -20,11 +21,14 @@ export interface GltfPackageResolverLimits {
 
 function resolveLimits(limits: GltfPackageResolverLimits = {}) {
   const resolved = {
+    maxInputBytes: limits.maxInputBytes ?? MAX_OUTPUT_BYTES,
     maxResourceBytes: limits.maxResourceBytes ?? MAX_RESOURCE_BYTES,
     maxTotalResourceBytes: limits.maxTotalResourceBytes ?? MAX_TOTAL_RESOURCE_BYTES,
     maxOutputBytes: limits.maxOutputBytes ?? MAX_OUTPUT_BYTES,
   };
   if (
+    !Number.isSafeInteger(resolved.maxInputBytes) ||
+    resolved.maxInputBytes < 1 || resolved.maxInputBytes > MAX_OUTPUT_BYTES ||
     !Number.isSafeInteger(resolved.maxResourceBytes) ||
     resolved.maxResourceBytes < 1 || resolved.maxResourceBytes > MAX_RESOURCE_BYTES ||
     !Number.isSafeInteger(resolved.maxTotalResourceBytes) ||
@@ -166,7 +170,7 @@ export async function resolveGltfPackageResources(
 ): Promise<ResolvedGltfPackage> {
   const budget = resolveLimits(limits);
   if (!(gltfBytes instanceof Uint8Array) || gltfBytes.byteLength === 0 ||
-      gltfBytes.byteLength > budget.maxOutputBytes || typeof readAsset !== 'function') {
+      gltfBytes.byteLength > budget.maxInputBytes || typeof readAsset !== 'function') {
     throw new Error('GLTF_PACKAGE_INPUT_INVALID');
   }
   const initial = preflightGltf(gltfBytes);
