@@ -117,7 +117,8 @@ jobs:
           if ! git diff --quiet -- bun.lock; then
             git diff -- bun.lock > "$RUNNER_TEMP/mungil-bun-lock.patch"
             git fetch origin "$GITHUB_HEAD_REF"
-            git checkout --detach "origin/$GITHUB_HEAD_REF"
+            git reset --hard "origin/$GITHUB_HEAD_REF"
+            git clean -fd
             git apply "$RUNNER_TEMP/mungil-bun-lock.patch"
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
