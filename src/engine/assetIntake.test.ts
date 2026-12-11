@@ -40,3 +40,15 @@ test('archive-relative model and SVG paths validate using their safe basename', 
     category: 'Image', mime: 'image/svg+xml',
   });
 });
+
+test('single-file names reject non-portable Windows paths and device names', () => {
+  for (const name of ['CON', 'con.txt', 'PRN.png', 'AUX', 'NUL.dat', 'COM1.bin', 'LPT9.log', 'asset:.png', 'trailing.', 'trailing ']) {
+    assert.equal(normalizeWorkshopFileName(name), null, name);
+  }
+  assert.equal(normalizeWorkshopFileName('normal.asset.glb'), 'normal.asset.glb');
+});
+
+test('single-file name validation applies the length limit after Unicode normalization', () => {
+  assert.equal(normalizeWorkshopFileName('e'.repeat(159) + '\u0301'), null);
+  assert.equal(normalizeWorkshopFileName('safe-name.png'), 'safe-name.png');
+});
