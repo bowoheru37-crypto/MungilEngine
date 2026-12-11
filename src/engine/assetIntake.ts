@@ -20,6 +20,12 @@ function extension(path: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
+/** Canonical key for case- and Unicode-insensitive portable asset paths. */
+export function getWorkshopPortablePathKey(path: string): string {
+  if (typeof path !== 'string') throw new TypeError('WORKSHOP_INVALID_ASSET_PATH');
+  return path.normalize('NFC').toLowerCase();
+}
+
 function isSafeRelativeAssetPath(path: string): boolean {
   if (typeof path !== 'string' || path.length < 1 || path.length > 512 ||
       path !== path.trim() || path.startsWith('/') || path.includes('\\') ||
@@ -252,7 +258,7 @@ export function deduplicateWorkshopIntake<T extends WorkshopIntakeCandidate>(
   let duplicateCount = 0;
 
   for (const candidate of candidates) {
-    const key = candidate.path.normalize('NFC').toLowerCase();
+    const key = getWorkshopPortablePathKey(candidate.path);
     if (!byPortablePath.has(key)) {
       byPortablePath.set(key, candidate);
       continue;
