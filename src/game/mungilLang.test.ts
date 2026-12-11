@@ -1550,6 +1550,47 @@ test('dot2q and dist2sq_q Q8 geometry intrinsics maintain bit-for-bit parity acr
   }
 });
 
+test('MBIN2 lowers signed comparisons and abs/min/max/clamp with exact i32 parity', () => {
+  const src = `
+    module mungil.math_scalar_ordering
+    capability mem
+
+    fn score(a: i32, b: i32, x: i32) -> i32 {
+      let lt: i32 = 0
+      let le: i32 = 0
+      let gt: i32 = 0
+      let ge: i32 = 0
+      if a < b { lt = 1 }
+      if a <= b { le = 1 }
+      if a > b { gt = 1 }
+      if a >= b { ge = 1 }
+      return abs(a) + min(a, b) + max(a, b) + clamp(x, a, b) + lt + le * 2 + gt * 4 + ge * 8
+    }
+
+    fn main() -> i32 {
+      let first: i32 = score(-12, 7, 20)
+      let reversed: i32 = score(7, -12, -20)
+      let equal: i32 = score(5, 5, 5)
+      mem_store(0, first)
+      mem_store(1, reversed)
+      mem_store(2, equal)
+      return first + reversed + equal
+    }
+  `;
+
+  for (const optimize of [false, true] as const) {
+    const run = compileAndRunMungilSource(src, { optimize, maxSteps: 2048 });
+    assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+    assert.ok(run.vm && run.irOracle && run.compile.assembly);
+    assert.equal(run.vm.trap, 'OK');
+    assert.equal(run.irOracle.trap, 'OK');
+    assert.equal(run.vm.returnValue, 39);
+    assert.equal(run.irOracle.returnValue, 39);
+    assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: 17 }, { slot: 1, value: -8 }, { slot: 2, value: 30 }]);
+    assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+  }
+});
+
 test('runtime constant shift (<<) and multiply (*) lowering + asm peephole maintain 4-way IR/MBIN2/WASM/C99 parity', async () => {
   const { spawnSync } = await import('node:child_process');
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
