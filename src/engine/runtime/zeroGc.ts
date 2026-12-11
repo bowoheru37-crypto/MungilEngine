@@ -167,16 +167,26 @@ for (let i = 0; i < ZERO_GC_SIN_Q8_LUT.length; i += 1) {
 }
 
 export interface PreparedRegisterProgram {
-  readonly instructions: Uint32Array;
+  /** Number of verified instructions. Executable words remain private to this module. */
   readonly instructionCount: number;
 }
+
+/**
+ * Keep verified instructions outside the public object: TypeScript readonly does
+ * not make TypedArray elements immutable at runtime. A WeakMap prevents callers
+ * from mutating executable code after verification and releases snapshots with
+ * their prepared-program handles.
+ */
+const preparedInstructionSnapshots = new WeakMap<PreparedRegisterProgram, Uint32Array>();
 
 /** Verify and snapshot once at load time; later caller mutation cannot alter executable code. */
 export function prepareRegisterProgram(source: Uint32Array): PreparedRegisterProgram | null {
   if (!(source instanceof Uint32Array) || source.length === 0 || source.length > ASM_MAX_PROGRAM_WORDS) return null;
   const snapshot = new Uint32Array(source);
   if (!verifyAssemblyBytecode(snapshot).valid) return null;
-  return { instructions: snapshot, instructionCount: snapshot.length };
+  const prepared = Object.freeze({ instructionCount: snapshot.length });
+  preparedInstructionSnapshots.set(prepared, snapshot);
+  return prepared;
 }
 
 export class RegisterVmBuffers {
@@ -206,10 +216,10 @@ export function executePreparedRegisterProgram(
   buffers: RegisterVmBuffers,
   maxSteps = 512
 ): number {
-  const instructions = program.instructions;
-  const count = program.instructionCount;
+  const instructions = program && preparedInstructionSnapshots.get(program);
+  const count = program?.instructionCount ?? 0;
   const budget = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
-  if (count !== instructions.length || count === 0 || count > ASM_MAX_PROGRAM_WORDS) {
+  if (!instructions || count !== instructions.length || count === 0 || count > ASM_MAX_PROGRAM_WORDS) {
     buffers.status = VM_STATUS_INVALID; return buffers.status;
   }
   const regs = buffers.registers; const mem = buffers.memory;
