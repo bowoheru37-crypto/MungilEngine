@@ -194,7 +194,7 @@ export function buildEngineGenerationSystemPrompt(): string {
     ...PROFILE_INSTRUCTIONS['game-design'],
     'Preserve requestId, seed, sourceChecksum, schemaVersion, original creative details and all explicit platform/device constraints.',
     'Generate only selected targets. Distinguish a requested artifact from an actually generated, validated artifact; do not claim support without backend evidence.',
-    'Keep AI inference, network access, asset decoding and generation outside simulation, render, HUD and audio real-time loops.',
+    'Keep AI inference, network access, asset decoding and generation outside the simulation, render, HUD, and audio real-time loops.',
     'Respect bounded resource budgets: structured response 256 KiB, one artifact 32 MiB, total streamed artifacts 64 MiB, 128 entities, 128 bones, 64 animation clips, 4096px texture dimension and 180 seconds of generated audio.',
     'Return structured JSON conforming to the supplied generation response contract; no executable scripts or arbitrary HTML.',
   ].join('\n');
