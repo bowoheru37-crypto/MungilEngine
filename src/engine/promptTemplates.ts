@@ -129,6 +129,7 @@ export function buildMungilProductionPrompt(
     'Priority: explicit user requirements > approved project decisions > target contract > reversible assumptions.',
     'Produce concrete, internally consistent, directly usable instructions. Do not claim that generation, import, compilation or testing has happened.',
     ...PROFILE_INSTRUCTIONS[profile],
+    'ORIGINAL USER BRIEF (preserve meaning and distinctive details):\\n' + brief,
     section('TASK TITLE', clean(input.title, 160)),
     section('INTENDED PURPOSE', clean(input.purpose, 500)),
     section('IDENTITY / CONTINUITY ANCHORS', clean(input.identityAnchors, 1_200)),
