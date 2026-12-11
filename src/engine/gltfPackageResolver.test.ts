@@ -134,8 +134,19 @@ test('resolver preserves already embedded data URIs and requires glTF JSON rathe
   assert.deepEqual(result.resolvedPaths, []);
   assert.equal(preflightGltf(result.bytes, { requireEmbeddedResources: true }).ok, true);
 
-  const glb = new Uint8Array(20);
-  glb.set([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 20, 0, 0, 0]);
+  const glbJson = jsonBytes({ asset: { version: '2.0' } });
+  const jsonChunkLength = (glbJson.byteLength + 3) & ~3;
+  const glb = new Uint8Array(20 + jsonChunkLength);
+  const glbView = new DataView(glb.buffer);
+  glb.set([0x67, 0x6c, 0x54, 0x46], 0);
+  glbView.setUint32(4, 2, true);
+  glbView.setUint32(8, glb.byteLength, true);
+  glbView.setUint32(12, jsonChunkLength, true);
+  glbView.setUint32(16, 0x4e4f534a, true);
+  glb.fill(0x20, 20, glb.byteLength);
+  glb.set(glbJson, 20);
+  assert.equal(preflightGltf(glb).ok, true);
+  assert.equal(preflightGltf(glb).format, 'glb');
   await assert.rejects(
     resolveGltfPackageResources(glb, 'models/hero.gltf', async () => null),
     /GLTF_PACKAGE_JSON_REQUIRED/
