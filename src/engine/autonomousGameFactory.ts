@@ -75,7 +75,8 @@ async function stage<T>(
   const relay = () => controller.abort();
   signal.addEventListener('abort', relay, { once: true });
   const budget = Math.min(timeoutMs, remaining);
-  emit({ runId, sequence: seq, stage: name, status: 'started', elapsedMs: Date.now() - started }, events, options);
+  const stageStarted = Date.now();
+  emit({ runId, sequence: seq, stage: name, status: 'started', elapsedMs: stageStarted - started }, events, options);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<never>((_, reject) => {
@@ -86,6 +87,8 @@ async function stage<T>(
     });
     const result = await Promise.race([work(controller.signal), timeout]);
     if (signal.aborted) throw new Error('FACTORY_ABORTED');
+    const elapsedStageMs = Date.now() - stageStarted;
+    if (elapsedStageMs > budget) throw new Error(remaining <= timeoutMs ? 'FACTORY_TOTAL_TIMEOUT' : 'FACTORY_STAGE_TIMEOUT');
     emit({ runId, sequence: seq, stage: name, status: 'completed', elapsedMs: Date.now() - started }, events, options);
     return result;
   } catch (error) {
