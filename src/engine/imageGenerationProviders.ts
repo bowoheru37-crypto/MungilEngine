@@ -80,7 +80,7 @@ export function deriveImageVariationSeed(baseSeed: number, variationSalt: number
   return (digest.readUInt32BE(0) >>> 0) || 1;
 }
 function normalizedEndpointHost(url: URL): string {
-  return url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  return url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
 }
 
 function isLoopbackEndpointHost(host: string): boolean {
