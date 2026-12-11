@@ -43,15 +43,16 @@ export function classifyWorkshopIntake(
 ): WorkshopIntakeClassification | null {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > maxBytes) return null;
   const ext = extension(path);
+  const basename = path.slice(path.lastIndexOf('/') + 1);
 
   if (ext === 'glb' || ext === 'gltf' || ext === 'obj') {
-    const inspected = inspectAssetBytes(bytes, path, { maxSingleBytes: maxBytes });
+    const inspected = inspectAssetBytes(bytes, basename, { maxSingleBytes: maxBytes });
     return inspected.ok && inspected.asset.kind === 'model'
       ? { category: '3D', mime: ext === 'glb' ? 'model/gltf-binary' : ext === 'gltf' ? 'model/gltf+json' : 'model/obj' }
       : null;
   }
   if (ext === 'svg') {
-    const inspected = inspectAssetBytes(bytes, path, { maxSingleBytes: maxBytes });
+    const inspected = inspectAssetBytes(bytes, basename, { maxSingleBytes: maxBytes });
     return inspected.ok && inspected.asset.kind === 'image'
       ? { category: 'Image', mime: 'image/svg+xml' }
       : null;
