@@ -50,7 +50,7 @@ A procedural feature is not complete until all applicable gates pass:
 
 The current vertical slice generates bounded 3D control-ring points using spawn3d and emit. It compiles through Mungil, checks Typed IR oracle against the MBIN2 register VM, encodes MBIN2 v2, lowers the same IR to WAT, and its integration test assembles/validates/executes WASM and compares points. The kernel also now exports canonical assembly text with a reassembly equality check and C99 source lowered from the same verified IR.
 
-This does not mean that the humanoid generator, face/hair/garment construction, full mesh topology, semantic PBR, sculpting or all geometry operations are already Mungil-native. It also does not prove native C99 execution parity or Kotlin/Android execution of this specific procedural kernel. Those remain separate gates.
+This does not mean that the humanoid generator, face/hair/garment construction, full mesh topology, semantic PBR, sculpting or all geometry operations are already Mungil-native. A dedicated integration test now compiles the kernel's generated C99 source with strict warnings, executes it and compares all emitted control points with the MBIN2 artifact; this new exact-head test still requires CI execution before parity can be claimed as passed. Kotlin/Android execution of this specific procedural kernel remains a separate gate.
 
 ## Coordinated milestone sequence
 
