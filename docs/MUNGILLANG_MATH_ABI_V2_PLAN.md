@@ -5,7 +5,7 @@
 **Related:** [Canonical engine contracts #113](https://github.com/bowoheru37-crypto/MungilEngine/issues/113)
 **Baseline:** `main` at `0dfcfe5654bd816056de2e23221f3d707fb6db7a`
 
-This document closes an architecture ambiguity before introducing new numeric types or backend instructions. It deliberately does not change `mungil-semantics-v1`, MBIN2 v2, the WASM Host ABI v1, or the scalar C99 ABI v1.
+This document closes an architecture ambiguity before introducing new numeric types or backend instructions. It is the single design authority for the proposed math ABI, mathematical domain catalogue, discipline-to-engine workload mapping, delivery classification and math-specific implementation gates. It is not a current API inventory: see [M0 API inventory](MUNGILLANG_MATH_M0_API_INVENTORY.md) for evidence-backed maturity, [Math Reference v1](MUNGILLANG_MATH_V1.md) for the TypeScript host reference, and the focused C99/source-module specifications linked from the documentation index. It deliberately does not change `mungil-semantics-v1`, MBIN2 v2, the WASM Host ABI v1, or the scalar C99 ABI v1.
 
 ## 1. Current implementation boundary
 
@@ -173,7 +173,7 @@ The #113 completion path remains:
 This document defines dependencies and acceptance gates only. It does not close #113 or #265 and does not authorize a production support claim.
 
 
-## 5.1 Ecosystem application map
+## 11. Ecosystem application map
 
 The catalogue above is intentionally broader than the executable standard library. This section maps each discipline to a concrete MungilEngine workload and the appropriate delivery surface. A discipline becomes a runtime module only when a bounded, repeatable workload needs it; theoretical coverage alone is not a reason to increase the compiler or default binary.
 
@@ -228,7 +228,7 @@ All consumers above must reuse the following canonical contracts rather than inv
 
 A module may move between classes only with measured binary, memory, CPU, latency and target-device evidence. “Available in the ecosystem” does not mean “always loaded in every game.”
 
-## 5.2 Prioritized workload portfolio
+## 12. Prioritized workload portfolio
 
 The following order prioritizes cross-subsystem leverage, safety and low-end-device value rather than academic prestige.
 
@@ -247,7 +247,7 @@ The following order prioritizes cross-subsystem leverage, safety and low-end-dev
 
 The priority labels are sequencing guidance, not promises that every package will ship. Security-critical cryptography, compression codecs and media decoders must use their own established security and conformance processes regardless of this mathematical roadmap.
 
-## 5.3 Research and standards references
+## 13. Research and standards references
 
 These references complement the numerical sources already listed in the Mungil Math v1 reference and the domain-standard-library document:
 
