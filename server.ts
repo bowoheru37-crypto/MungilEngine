@@ -1725,6 +1725,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         const generated = await generateImageWithProvider({
           provider,
           prompt: imagePrompt,
+          promptProfile: ['image', 'sprite', 'texture', 'model3d'].includes(String(body.promptProfile)) ? body.promptProfile as 'image' | 'sprite' | 'texture' | 'model3d' : undefined,
           negativePrompt: boundedString(body.negativePrompt, '', 8_192),
           seed,
           variationSalt: synthesized.variationSalt,
