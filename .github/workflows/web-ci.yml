@@ -119,7 +119,7 @@ jobs:
             build-mode: none
           - language: python
             build-mode: none
-          - language: cpp
+          - language: c-cpp
             build-mode: manual
           - language: java-kotlin
             build-mode: manual
@@ -161,7 +161,7 @@ jobs:
         run: gradle --no-daemon --no-build-cache --rerun-tasks :app:compileDebugKotlin
 
       - name: Build portable C99 core for CodeQL tracing
-        if: matrix.language == 'cpp'
+        if: matrix.language == 'c-cpp'
         run: |
           cmake -S portable-core -B "$RUNNER_TEMP/mungil-codeql-cpp" -DMUNGIL_BUILD_TESTS=ON
           cmake --build "$RUNNER_TEMP/mungil-codeql-cpp" --parallel 2
