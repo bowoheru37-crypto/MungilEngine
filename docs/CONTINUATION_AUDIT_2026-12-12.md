@@ -1,0 +1,78 @@
+# MungilEngine Continuation Audit — 12 December 2026
+
+**Repository:** `bowoheru37-crypto/MungilEngine`  
+**Main baseline at audit:** `2032e6ccbe5584d430bc09e178018405bdc6a553`  
+**Operating rule:** Continue from the verified mainline and exact PR heads. Do not rebuild from zero, duplicate existing owners, bypass CI or merge stale branches.
+
+## 1. Completed in this audit
+
+### PR #338 — merged
+- Corrected the API token generator workflow to call the actual Node test file and CLI directly instead of undefined npm scripts.
+- Added a non-secret CLI output-format assertion.
+- Exact-head Web/TypeScript (Node 22/24/26), Android build, Android instrumentation, API 21 compatibility, CodeQL and Dependency Review all passed.
+- Merge commit: `83e5ff72e10d7c9535d023b5d8ccf042cd6f5874`.
+
+### Dependency PRs #339 and #340 — closed, deferred
+- #339's Navigation Compose 2.10.2 fails AAR metadata against compileSdk 36; Kotlin 2.5.0 fails the current CodeQL Java/Kotlin extractor.
+- #340's Compose BOM 2026.12.00 resolves artifacts requiring API 37.1, beyond the API 37 maximum documented for the current AGP 9.5 line.
+- No security checks were disabled and no AAR metadata checks were bypassed.
+- Coordinated upgrade plan: issue [#353](https://github.com/bowoheru37-crypto/MungilEngine/issues/353).
+
+### Stale branches superseded
+- #333 and #335 were ported to clean current-main candidates #354 and #355.
+- #341 and #342 were ported to clean documentation candidates #350 and #351.
+- #344 was ported to clean current-main documentation candidate #352.
+- Earlier rebased candidates #348 and #349 were replaced by #354 and #355 after main advanced.
+- The superseded PRs were closed with links/reasons in their conversations; their source branches remain available for provenance.
+
+## 2. Active exact-head candidates
+
+| PR | Scope | Last observed CI state | Merge gate |
+|---:|---|---|---|
+| #350 | Persistent project skill and agent operating model | Web/TypeScript and Android in progress | All required checks green |
+| #351 | Game Prompt-to-Playable skill and operating model | Web/TypeScript and Android in progress | All required checks green |
+| #352 | Google AI Studio integration documentation | Web/TypeScript and Android queued/in progress | All required checks green |
+| #354 | Asset Workshop import hardening | CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
+| #355 | Fixed-capacity SoA ECS storage | CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
+
+These are the current candidates; do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
+
+## 3. Held integration work
+
+### PR #330 — keep Draft
+- Large integration workspace (58 changed files in the recorded snapshot).
+- Current comparison observed 227 commits ahead and 6 behind main, with divergence.
+- Earlier green CI belongs to an older head and is not merge evidence for the current base.
+- Keep as an integration/reference workspace; extract independently verified changes into narrow PRs. Do not merge wholesale until its scope, overlap and exact-head tests are reconciled.
+
+### PRs #345 and #346
+- Closed without merge. Do not reopen automatically; inspect current main and replacement PRs first to avoid duplicating device-input or prompt-to-playable work.
+
+## 4. Known toolchain blockers and references
+
+- Android project currently uses compileSdk 36 and AGP 9.5.3.
+- Compose libraries from the latest 2026.12 BOM require API 37.1; AGP 9.5 documents maximum API 37.
+- Kotlin 2.5.0 is not accepted by the repository's current CodeQL Java/Kotlin extractor. The Kotlin Gradle compatibility table must be checked together with AGP and Gradle before a new version set is selected.
+- Track coordinated changes in issue #353. Never fix this by disabling CodeQL or bypassing dependency metadata validation.
+
+Official references:
+- [Android Compose setup and compileSdk compatibility](https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler)
+- [Android Gradle Plugin API-level support](https://developer.android.com/build/releases/about-agp)
+- [Kotlin Gradle/AGP compatibility](https://kotlinlang.org/docs/gradle-configure-project.html)
+
+## 5. Required next actions
+
+1. Poll exact-head CI for #350, #351, #352, #354 and #355.
+2. Fix any failing test at its source; do not weaken tests or security analysis.
+3. Merge only when the PR is open, non-draft, based on current main, mergeable, and all required checks are green at its exact head.
+4. After each merge, record merge SHA and re-check main before starting the next merge.
+5. Close superseded branches only after their replacement is merged.
+6. Re-audit #330 and every remaining open PR; preserve the existing architecture and avoid duplicate generators, schemas, provider routers or runtime owners.
+
+## 6. Continuity protocol
+
+Before every subsequent task:
+- Read this audit and the repository agent skills.
+- Refresh main SHA, open PRs, branch heads, CI runs and issues from GitHub.
+- Reuse existing implementations/tests and record exact changed files and commits.
+- Update this audit when status changes; never treat this dated snapshot as live after a later merge.
