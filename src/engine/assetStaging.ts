@@ -2,6 +2,7 @@ import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfP
 import { sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
 import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
+import { classifyWorkshopIntake, getWorkshopPortablePathKey } from './assetIntake.ts';
 
 export type WorkshopAssetSupportStatus = 'supported' | 'blocked' | 'unsupported';
 export type ConflictPolicy = 'overwrite' | 'keep_both' | 'skip';
@@ -91,6 +92,19 @@ export const DEFAULT_MAX_SINGLE_ASSET_BYTES = 24 * 1024 * 1024;
 export const DEFAULT_MAX_REGISTRY_BYTES = 256 * 1024 * 1024;
 export const DEFAULT_MAX_REGISTRY_COUNT = 2048;
 
+const STRICT_WORKSHOP_INTAKE_EXTENSIONS = new Set([
+  'glb', 'gltf', 'obj', 'svg', 'gif', 'json', 'png', 'jpg', 'jpeg',
+  'webp', 'avif', 'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm',
+]);
+const STRICT_INTAKE_CATEGORIES: Readonly<Record<string, AssetRegistryCategory>> = Object.freeze({
+  glb: '3D', gltf: '3D', obj: '3D',
+  svg: 'Image', gif: 'Image', png: 'Image', jpg: 'Image', jpeg: 'Image',
+  webp: 'Image', avif: 'Image',
+  wav: 'Audio', ogg: 'Audio', oga: 'Audio', mp3: 'Audio', m4a: 'Audio',
+  mp4: 'Video', webm: 'Video', json: 'Other',
+});
+
+
 export function getWorkshopExtension(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
@@ -172,52 +186,23 @@ export function classifyWorkshopAsset(path: string, bytes: Uint8Array): Workshop
     };
   }
 
-  if (ext === 'glb') {
-    if (!hasValidBinarySignature('glb', bytes)) {
+  if (STRICT_WORKSHOP_INTAKE_EXTENSIONS.has(ext)) {
+    const intake = classifyWorkshopIntake(path, bytes);
+    if (!intake) {
       return {
         status: 'unsupported',
-        category: '3D',
-        mime: 'model/gltf-binary',
+        category: STRICT_INTAKE_CATEGORIES[ext] ?? 'Other',
+        mime: 'application/octet-stream',
         ext,
-        reason: 'GLB binary header ("glTF") is invalid or truncated.',
+        reason: `File "${path}" failed strict signature, payload, or resource-limit validation.`,
       };
     }
-    return { status: 'supported', category: '3D', mime: 'model/gltf-binary', ext };
+    return { status: 'supported', category: intake.category, mime: intake.mime, ext };
   }
-  if (ext === 'gltf') return { status: 'supported', category: '3D', mime: 'model/gltf+json', ext };
-  if (ext === 'obj') return { status: 'supported', category: '3D', mime: 'model/obj', ext };
+
+
   if (ext === 'mtl') return { status: 'supported', category: 'Other', mime: 'text/plain', ext };
   if (ext === 'bin') return { status: 'supported', category: 'Other', mime: 'application/octet-stream', ext };
-  if (ext === 'svg') return { status: 'supported', category: 'Image', mime: 'image/svg+xml', ext };
-  if (ext === 'gif') return { status: 'supported', category: 'Image', mime: 'image/gif', ext };
-  if (ext === 'json') return { status: 'supported', category: 'Other', mime: 'application/json', ext };
-
-  const mediaCandidate = (() => {
-    if (ext === 'png') return { category: 'Image' as const, mime: 'image/png' };
-    if (ext === 'jpg' || ext === 'jpeg') return { category: 'Image' as const, mime: 'image/jpeg' };
-    if (ext === 'webp') return { category: 'Image' as const, mime: 'image/webp' };
-    if (ext === 'avif') return { category: 'Image' as const, mime: 'image/avif' };
-    if (ext === 'wav') return { category: 'Audio' as const, mime: 'audio/wav' };
-    if (ext === 'ogg' || ext === 'oga') return { category: 'Audio' as const, mime: 'audio/ogg' };
-    if (ext === 'mp3') return { category: 'Audio' as const, mime: 'audio/mpeg' };
-    if (ext === 'm4a') return { category: 'Audio' as const, mime: 'audio/mp4' };
-    if (ext === 'mp4') return { category: 'Video' as const, mime: 'video/mp4' };
-    if (ext === 'webm') return { category: 'Video' as const, mime: 'video/webm' };
-    return null;
-  })();
-
-  if (mediaCandidate) {
-    if (!hasValidBinarySignature(ext, bytes)) {
-      return {
-        status: 'unsupported',
-        category: mediaCandidate.category,
-        mime: mediaCandidate.mime,
-        ext,
-        reason: `File "${path}" does not match valid .${ext} header bytes.`,
-      };
-    }
-    return { status: 'supported', category: mediaCandidate.category, mime: mediaCandidate.mime, ext };
-  }
 
   return {
     status: 'unsupported',
@@ -434,7 +419,7 @@ function makeUniqueConflictPath(candidate: string, usedLowerPaths: Set<string>):
   let counter = 1;
   while (counter < 10_000) {
     const next = `${dir}${stem}_${counter}${ext}`.slice(0, 240);
-    if (!usedLowerPaths.has(next.toLowerCase())) {
+    if (!usedLowerPaths.has(getWorkshopPortablePathKey(next))) {
       return next;
     }
     counter++;
@@ -590,13 +575,13 @@ export async function stageWorkshopAssetBatch(
   // Conflict resolution & deduplication within the batch
   const existingByLower = new Map<string, { path: string; size: number }>();
   for (const row of existingMetadata) {
-    existingByLower.set(row.path.toLowerCase(), row);
+    existingByLower.set(getWorkshopPortablePathKey(row.path), row);
   }
   const usedLowerPaths = new Set<string>(existingByLower.keys());
   const stagedByLower = new Map<string, StagedWorkshopFile>();
 
   for (const item of rawSupported) {
-    const lowerPath = item.path.toLowerCase();
+    const lowerPath = getWorkshopPortablePathKey(item.path);
     const existsInRegistry = existingByLower.has(lowerPath);
     const existsInBatch = stagedByLower.has(lowerPath);
 
@@ -607,8 +592,8 @@ export async function stageWorkshopAssetBatch(
       }
       if (conflictPolicy === 'keep_both') {
         const uniquePath = makeUniqueConflictPath(item.path, usedLowerPaths);
-        usedLowerPaths.add(uniquePath.toLowerCase());
-        stagedByLower.set(uniquePath.toLowerCase(), {
+        usedLowerPaths.add(getWorkshopPortablePathKey(uniquePath));
+        stagedByLower.set(getWorkshopPortablePathKey(uniquePath), {
           ...item,
           path: uniquePath,
           name: uniquePath.slice(uniquePath.lastIndexOf('/') + 1).slice(0, 160),
@@ -625,7 +610,7 @@ export async function stageWorkshopAssetBatch(
   let projectedTotalBytes = existingMetadata.reduce((sum, row) => sum + row.size, 0);
   let newCount = 0;
   for (const rec of stagedRecords) {
-    const prev = existingByLower.get(rec.path.toLowerCase());
+    const prev = existingByLower.get(getWorkshopPortablePathKey(rec.path));
     if (!prev) newCount++;
     projectedTotalBytes += rec.size - (prev?.size ?? 0);
   }
