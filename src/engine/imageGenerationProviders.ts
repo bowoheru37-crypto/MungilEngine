@@ -6,6 +6,7 @@
  * as a diffusion model. Variation salt changes the actual sampler seed.
  */
 import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 
 export type ImageProviderId = 'auto' | 'local-fast-raster' | 'stable-diffusion-webui' | 'comfyui' | 'cloudflare-workers-ai' | 'stability-ai' | 'pollinations-ai';
 export interface ImageProviderRequestCredentials {
@@ -78,33 +79,56 @@ export function deriveImageVariationSeed(baseSeed: number, variationSalt: number
   const digest = createHash('sha256').update(String(baseSeed >>> 0)).update(':').update(String(variationSalt >>> 0)).digest();
   return (digest.readUInt32BE(0) >>> 0) || 1;
 }
+function normalizedEndpointHost(url: URL): string {
+  return url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+}
+
+function isLoopbackEndpointHost(host: string): boolean {
+  const family = isIP(host);
+  if (family === 4) return host.split('.')[0] === '127';
+  return family === 6 && host === '::1';
+}
+
+function isLocalDevelopmentEndpoint(url: URL, host: string): boolean {
+  return url.protocol === 'http:' && (
+    host === 'localhost' || host.endsWith('.localhost') ||
+    host === '10.0.2.2' || isLoopbackEndpointHost(host)
+  );
+}
+
+function isReservedEndpointHostname(host: string): boolean {
+  return host === 'localhost' || host.endsWith('.localhost') ||
+    host.endsWith('.local') || host.endsWith('.internal') ||
+    host === 'metadata.google.internal';
+}
+
 function isPublicHttpsImageEndpoint(value: string | undefined): boolean {
   if (!value) return false;
   try {
     const url = new URL(value);
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return false;
-    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    if (host === 'localhost' || host === '::1' || host.endsWith('.localhost') || host.includes(':') && (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:'))) return false;
-    const octets = host.split('.').map(Number);
-    const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
-      (octets[0] === 10 || (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
-        (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254) || octets[0] === 127);
-    return !privateIpv4;
+    const host = normalizedEndpointHost(url);
+    return url.protocol === 'https:' && !url.username && !url.password &&
+      !url.search && !url.hash && (url.pathname === '/' || url.pathname === '') &&
+      isIP(host) === 0 && !isReservedEndpointHostname(host);
   } catch {
     return false;
   }
 }
+
 function safeBaseUrl(value: string | undefined, label: string): URL {
   if (!value) throw new Error(label + '_NOT_CONFIGURED');
   let url: URL;
   try { url = new URL(value); } catch { throw new Error(label + '_URL_INVALID'); }
-  const host = url.hostname.toLowerCase();
-  const octets = host.split('.').map(Number);
-  const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
-    (octets[0] === 10 || (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
-      (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254));
-  const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host === '10.0.2.2' || privateIpv4;
-  if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '') || !(url.protocol === 'https:' || (url.protocol === 'http:' && local))) {
+  const host = normalizedEndpointHost(url);
+  const localDevelopment = isLocalDevelopmentEndpoint(url, host);
+  const literalIp = isIP(host) !== 0;
+  const reservedName = isReservedEndpointHostname(host);
+  const unsafeLiteral = literalIp && !localDevelopment;
+  const unsafeReservedName = reservedName && !localDevelopment;
+  if (url.username || url.password || url.search || url.hash ||
+      (url.pathname !== '/' && url.pathname !== '') ||
+      !(url.protocol === 'https:' || localDevelopment) ||
+      unsafeLiteral || unsafeReservedName) {
     throw new Error(label + '_URL_UNSAFE');
   }
   return url;
