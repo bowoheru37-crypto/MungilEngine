@@ -540,9 +540,10 @@ export function verifyFiniteGroupCayley(table: readonly (readonly number[])[]): 
 /** Homological algebra: computes matrix rank over reals via Gaussian elimination + checks d_k * d_{k+1} = 0. */
 export function matrixRank(matrix: readonly (readonly number[])[], eps = 1e-9): number | null {
   const rows = matrix.length;
+  if (!finite(eps) || eps < 0 || rows > MATH_MAX_MATRIX_DIM) return null;
   if (rows === 0) return 0;
   const cols = matrix[0]?.length ?? 0;
-  if (rows > MATH_MAX_MATRIX_DIM || cols > MATH_MAX_MATRIX_DIM || cols === 0) return null;
+  if (cols > MATH_MAX_MATRIX_DIM || cols === 0) return null;
   const M = matrix.map((r) => {
     if (r.length !== cols) return null;
     return r.map((v) => (finite(v) ? v : NaN));
@@ -577,16 +578,24 @@ export function computeChainHomologyBetti(
   boundaryK: readonly (readonly number[])[],
   boundaryKPlus1: readonly (readonly number[])[],
 ): { validChainComplex: boolean; bettiK: number } | null {
+  const rowsK = boundaryK.length;
   const cK = boundaryK[0]?.length ?? 0;
   const rowsNext = boundaryKPlus1.length;
-  if (cK !== rowsNext) return null;
   const colsNext = boundaryKPlus1[0]?.length ?? 0;
-  for (let i = 0; i < boundaryK.length; i += 1) {
+  if (
+    rowsK > MATH_MAX_MATRIX_DIM ||
+    cK > MATH_MAX_MATRIX_DIM ||
+    rowsNext > MATH_MAX_MATRIX_DIM ||
+    colsNext > MATH_MAX_MATRIX_DIM ||
+    cK !== rowsNext ||
+    boundaryK.some((row) => row.length !== cK || row.some((value) => !finite(value))) ||
+    boundaryKPlus1.some((row) => row.length !== colsNext || row.some((value) => !finite(value)))
+  ) return null;
+  for (let i = 0; i < rowsK; i += 1) {
     for (let j = 0; j < colsNext; j += 1) {
       let sum = 0;
       for (let m = 0; m < cK; m += 1) {
-        sum += (boundaryK[i]![m] ?? 0) * (boundaryKPlus1[m]![j] ?? 0);
-      }
+        sum += boundaryK[i]![m]! * boundaryKPlus1[m]![j]!;
       if (Math.abs(sum) > 1e-7) {
         return { validChainComplex: false, bettiK: -1 };
       }
