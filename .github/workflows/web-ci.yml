@@ -101,6 +101,29 @@ jobs:
 
       - name: Run cross-platform static analysis
         run: bash scripts/run-static-analysis.sh
+  codeql:
+    if: github.event_name != 'schedule'
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: cpp
+            build-mode: manual
+          - language: java-kotlin
+            build-mode: manual
+    steps:
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -127,10 +150,6 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - name: Verify selected Gradle version
-        if: matrix.language == 'java-kotlin'
-        run: gradle --version
-
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
@@ -139,8 +158,13 @@ jobs:
 
       - name: Build Android sources for CodeQL tracing
         if: matrix.language == 'java-kotlin'
-        # Force actual Kotlin/Java compilation; cached outputs are invisible to the CodeQL tracer.
-        run: gradle --no-daemon --no-build-cache --rerun-tasks --stacktrace clean :app:assembleDebug
+        run: gradle --no-daemon --no-build-cache --rerun-tasks :app:compileDebugKotlin
+
+      - name: Build portable C99 core for CodeQL tracing
+        if: matrix.language == 'cpp'
+        run: |
+          cmake -S portable-core -B "$RUNNER_TEMP/mungil-codeql-cpp" -DMUNGIL_BUILD_TESTS=ON
+          cmake --build "$RUNNER_TEMP/mungil-codeql-cpp" --parallel 2
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
@@ -148,10 +172,9 @@ jobs:
           category: "/language:${{ matrix.language }}"
 
       - name: Summarize CodeQL SARIF finding metadata
-        # Do not turn a superseded/cancelled run with no SARIF output into a misleading failure.
-        # Still run after ordinary CodeQL failures so any partial SARIF can aid diagnosis.
         if: ${{ !cancelled() }}
         run: python3 scripts/summarize-codeql-sarif.py
+
 
   dependency-review:
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000')
