@@ -50,3 +50,5 @@ Updated 10 December 2026 (Asia/Jakarta).
 - [Mungil portable number theory v1](MUNGILLANG_NUMBER_THEORY_V1.md) — compact unsigned 64-bit arithmetic, overflow behavior, modular operations and deterministic primality testing.
 
 - [MungilEngine Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) defines reusable modality-specific prompt contracts.
+
+- [Google AI Studio game prompt integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — GitHub Sync, Gemini runtime credentials, secure secrets and workflow acceptance.
