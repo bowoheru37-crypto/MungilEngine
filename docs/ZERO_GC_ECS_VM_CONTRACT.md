@@ -9,7 +9,7 @@
 - Construct `SoAWorld`, `RegisterVmBuffers` and prepared programs during scene/program loading, never inside the frame loop.
 - ECS component storage is structure-of-arrays: `Float32Array` TRS/velocity, `Uint32Array` masks/flags/generations, `Uint8Array` activity and `Int32Array` free/dense indices.
 - Capacity is fixed at construction (1..16,384); exhaustion returns `-1` and never grows storage.
-- Entity slots are generation-checked. Destroy uses swap-remove from the dense active list; stale generation tokens cannot destroy a reused slot.
+- Entity slots are generation-checked. Every entity mutation/destruction requires the caller's slot plus generation token; stale tokens cannot mutate or destroy a reused slot. Destroy uses swap-remove from the dense active list.
 - Transform writes validate all scalar inputs before mutating the stored tuple.
 - Bytecode is copied and verified once by `prepareRegisterProgram`. The resulting instruction snapshot is not exposed as a mutable caller-owned source buffer.
 - `executePreparedRegisterProgram` reuses caller-owned registers, RAM and spawn-coordinate buffers. It returns numeric status codes and does not build logs, object arrays, diagnostic maps or result objects.
