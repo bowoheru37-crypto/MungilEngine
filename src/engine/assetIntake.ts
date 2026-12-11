@@ -192,3 +192,53 @@ export function normalizeWorkshopFileName(rawName: string): string | null {
   if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem)) return null;
   return normalized;
 }
+
+export interface WorkshopIntakeCandidate {
+  path: string;
+  bytes: Uint8Array;
+}
+
+/**
+ * Deduplicates one intake batch using NFC + case-insensitive portable paths.
+ * Identical bytes at the exact same path are safe duplicates; ambiguous path
+ * aliases or different payloads are excluded rather than silently overwritten.
+ */
+export function deduplicateWorkshopIntake<T extends WorkshopIntakeCandidate>(
+  candidates: readonly T[]
+): { accepted: T[]; duplicateCount: number; conflictingPaths: string[] } {
+  const byPortablePath = new Map<string, T | null>();
+  const conflicts = new Set<string>();
+  let duplicateCount = 0;
+
+  for (const candidate of candidates) {
+    const key = candidate.path.normalize('NFC').toLowerCase();
+    if (!byPortablePath.has(key)) {
+      byPortablePath.set(key, candidate);
+      continue;
+    }
+    const previous = byPortablePath.get(key);
+    if (previous === null) continue;
+    if (previous.path === candidate.path && previous.bytes.byteLength === candidate.bytes.byteLength) {
+      let identical = true;
+      for (let i = 0; i < candidate.bytes.byteLength; i++) {
+        if (previous.bytes[i] !== candidate.bytes[i]) {
+          identical = false;
+          break;
+        }
+      }
+      if (identical) {
+        duplicateCount++;
+        continue;
+      }
+    }
+    byPortablePath.set(key, null);
+    conflicts.add(previous.path);
+    conflicts.add(candidate.path);
+  }
+
+  return {
+    accepted: [...byPortablePath.values()].filter((candidate): candidate is T => candidate !== null),
+    duplicateCount,
+    conflictingPaths: [...conflicts],
+  };
+}
