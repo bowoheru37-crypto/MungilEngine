@@ -78,6 +78,11 @@ test('compiles one brief into existing GameSpec and generation contracts', () =>
   assert.ok(result.request.targets.includes('game_blueprint'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'sprite'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'audio'));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'animation' && /anticipation/i.test(task.prompt)));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'vfx' && /particle lifetime/i.test(task.prompt)));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'video' && /shot sequence/i.test(task.prompt)));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'sprite' && /SPRITE TASK/.test(task.prompt)));
+  assert.ok(result.promptTasks.some((task) => task.kind === 'audio' && /AUDIO|MUSIC TASK/.test(task.prompt)));
   assert.ok(result.assetGraph.nodes.some((node) => node.label === 'Store Cover Key Art' && !node.targetSlot));
   assert.deepEqual(validateExecutableAssetGraph(result.assetGraph), []);
 });
