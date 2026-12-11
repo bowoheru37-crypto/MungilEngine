@@ -214,7 +214,7 @@ export function App() {
     setHudVersion((v) => v + 1);
   };
 
-  const handleApplyBlueprint = (bp: GameBlueprint) => {
+  const handleApplyBlueprint = (bp: GameBlueprint, playableWorld?: BowoWorldState) => {
     setGameTitle(bp.title);
     setStyleId(bp.styleId);
     setGeneratedWorldSeed(bp.seed);
@@ -234,7 +234,7 @@ export function App() {
     } else {
       // Prompt-authored prefabs, physics, terrain and goals are materialized into
       // the actual fixed-step game world before switching to Play.
-      worldRef.current = createPlayableWorldFromBlueprint(bp);
+      worldRef.current = playableWorld ?? createPlayableWorldFromBlueprint(bp);
       setEntities(buildSceneNodesFromWorld(worldRef.current));
       setSelectedEntityId('player_bowo');
       setPlayExperience('classic');
