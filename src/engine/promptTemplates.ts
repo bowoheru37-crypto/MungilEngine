@@ -183,7 +183,7 @@ export function buildCreativeGuardianSystemPrompt(): string {
     'Store originalPrompt exactly as received. Put core identity into vision.theBigIdea, vision.sacredRules and generationGuidance.protectAtAllCosts; use customDimensions for ideas that do not fit standard fields.',
     ...PROFILE_INSTRUCTIONS['game-design'],
     'Prefer honest incompleteness and explicit assumptions over false completeness. Return only a GameSpec v2 object accepted by its supplied schema.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** Stable policy for provider-neutral artifact generation; user data stays in a separate JSON payload. */
