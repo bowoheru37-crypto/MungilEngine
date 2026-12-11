@@ -41,10 +41,13 @@
 
 | PR | Scope | Last observed CI state | Merge gate |
 |---:|---|---|---|
-| #357 | Google AI Studio integration documentation (latest main) | CI queued | Web/TypeScript, Android and security checks green |
 | #358 | Fixed-capacity SoA ECS storage (latest main) | CI queued | Web, Android, CodeQL, Dependency Review and Cloud Run checks green |
 
-PRs #350, #351 and #354 have been merged. Current candidates are #357 and #358 plus this audit PR; #355 was superseded by #358 after #354 changed the package test list. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
+PRs #350, #351, #354 and #357 have been merged. Current code candidate is #358 plus this audit PR; #355 was superseded by #358 after #354 changed the package test list. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
+
+### PR #357 — merged
+- Google AI Studio integration guide and documentation index merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, instrumentation and API 21 compatibility passed.
+- Merge commit: `991fb963fc36505c4fa28c9cde4e0007108bebce`.
 
 ## 3. Held integration work
 
