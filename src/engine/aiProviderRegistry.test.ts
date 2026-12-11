@@ -137,3 +137,23 @@ test('LM Studio is registered with multi-task SDK support and enforces environme
   });
   assert.deepEqual(vercelPublicWss.map((item) => item.id), ['lm-studio']);
 });
+
+test('Brave Search is registered only as a configured web-search adapter', () => {
+  assert.equal(isAiTask('web-search'), true);
+  assert.equal(getAiProviderRegistry({}).find((item) => item.id === 'brave-search')?.configured, false);
+  const configured = getConfiguredProvidersForTask('web-search', { BRAVE_SEARCH_API_KEY: 'brave-secret' });
+  assert.deepEqual(configured.map((item) => item.id), ['brave-search']);
+  assert.equal(JSON.stringify(configured).includes('brave-secret'), false);
+});
+
+
+test('Pollinations is exposed as image-generation only when its dedicated server key is present', () => {
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', {
+    MUNGIL_T2I_02_API_KEY: 'pollinations-secret',
+  }).map((item) => item.id), ['pollinations-ai', 'local-fast-raster']);
+  const configured = getConfiguredProvidersForTask('image-generation', {
+    MUNGIL_T2I_02_API_KEY: 'pollinations-secret',
+  });
+  assert.equal(JSON.stringify(configured).includes('pollinations-secret'), false);
+  assert.deepEqual(getConfiguredProvidersForTask('image-generation', {}).map((item) => item.id), ['local-fast-raster']);
+});

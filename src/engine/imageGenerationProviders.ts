@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 
-export type ImageProviderId = 'auto' | 'local-fast-raster' | 'stable-diffusion-webui' | 'comfyui' | 'cloudflare-workers-ai' | 'stability-ai';
+export type ImageProviderId = 'auto' | 'local-fast-raster' | 'stable-diffusion-webui' | 'comfyui' | 'cloudflare-workers-ai' | 'stability-ai' | 'pollinations-ai';
 export interface ImageProviderRequestCredentials {
   provider: 'cloudflare-workers-ai' | 'stability-ai';
   apiKey: string;
@@ -47,6 +47,7 @@ export interface ImageGenerationResult {
 export interface ImageProviderEnvironment {
   IMAGE_GENERATION_PROVIDER?: string;
   STABILITY_API_KEY?: string;
+  MUNGIL_T2I_02_API_KEY?: string;
   CLOUDFLARE_API_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_IMAGE_MODEL?: string;
@@ -400,6 +401,67 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, ...dimensions, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), appliedParameters: applied, ignoredParameters: ignored };
 }
 
+
+async function runPollinations(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
+  const key = env.MUNGIL_T2I_02_API_KEY?.trim();
+  if (!key) throw new Error('POLLINATIONS_IMAGE_NOT_CONFIGURED');
+  if (key.length > 512 || key.includes(String.fromCharCode(13)) || key.includes(String.fromCharCode(10))) throw new Error('POLLINATIONS_IMAGE_KEY_INVALID');
+  const model = input.model || 'black-forest-labs/flux.1-schnell';
+  const supportedModels = new Set([
+    'black-forest-labs/flux.1-schnell',
+    'black-forest-labs/flux.2-klein-4b',
+    'stability-ai/stable-image-core',
+    'google/gemini-2.5-flash-image',
+  ]);
+  if (!supportedModels.has(model)) throw new Error('POLLINATIONS_IMAGE_MODEL_UNSUPPORTED');
+  const response = await fetchWithTimeout(fetchImpl, 'https://gen.pollinations.ai/v1/images/generations', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + key,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      prompt: input.prompt,
+      size: input.width + 'x' + input.height,
+      n: 1,
+      seed: input.seed,
+      response_format: 'b64_json',
+    }),
+  }, 25_000);
+  if (!response.ok) {
+    const detail = (await readBoundedText(response, 2_048)).slice(0, 300);
+    throw new Error('POLLINATIONS_IMAGE_HTTP_' + response.status + ':' + detail);
+  }
+  const payload = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as {
+    data?: Array<{ b64_json?: string; revised_prompt?: string }>;
+  };
+  const encoded = payload.data?.[0]?.b64_json;
+  const maxEncoded = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 16;
+  if (typeof encoded !== 'string' || encoded.length < 32 || encoded.length > maxEncoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+    throw new Error('POLLINATIONS_IMAGE_RESPONSE_INVALID');
+  }
+  const bytes = Buffer.from(encoded, 'base64');
+  if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
+  const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' :
+    bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' :
+    bytes.toString('ascii', 0, 4) === 'RIFF' ? 'image/webp' : '';
+  if (!mime) throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
+  const dimensions = inspectImageDimensions(bytes, mime, input.width, input.height);
+  return {
+    provider: 'pollinations-ai',
+    model,
+    seed: input.seed,
+    variationSalt: input.salt,
+    ...dimensions,
+    mimeType: mime,
+    dataUrl: boundedDataUrl(bytes, mime),
+    appliedParameters: { seed: input.seed, width: dimensions.width, height: dimensions.height, responseFormat: 'b64_json' },
+    ignoredParameters: ['negativePrompt', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale', 'aspectRatio', 'stylePreset'],
+  };
+}
+
 async function runStability(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
   const key = env.STABILITY_API_KEY?.trim();
   const allowedRatios = new Set(['16:9', '1:1', '21:9', '2:3', '3:2', '4:5', '5:4', '9:16', '9:21']);
@@ -463,20 +525,23 @@ export async function generateImageWithProvider(
   }
   if (requested === 'auto' || requested === 'cloudflare-workers-ai') attempts.push({ id: 'cloudflare-workers-ai', run: () => runCloudflare(input, env, fetchImpl) });
   if (requested === 'auto' || requested === 'stability-ai') attempts.push({ id: 'stability-ai', run: () => runStability(input, env, fetchImpl) });
+  if (requested === 'auto' || requested === 'pollinations-ai') attempts.push({ id: 'pollinations-ai', run: () => runPollinations(input, env, fetchImpl) });
   if (requested === 'auto' && process.env.VERCEL) {
     // Vercel functions cannot reach private LAN inference hosts and have a
     // bounded request lifetime. Prefer one configured hosted provider.
     const hosted = attempts.filter(attempt =>
       (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim()) && (!env.CLOUDFLARE_IMAGE_MODEL?.trim() || ['@cf/black-forest-labs/flux-2-dev', '@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-2-klein-9b'].includes(env.CLOUDFLARE_IMAGE_MODEL.trim()))) ||
       (attempt.id === 'stability-ai' && Boolean(env.STABILITY_API_KEY?.trim())) ||
+      (attempt.id === 'pollinations-ai' && Boolean(env.MUNGIL_T2I_02_API_KEY?.trim())) ||
       (attempt.id === 'stable-diffusion-webui' && isPublicHttpsImageEndpoint(env.STABLE_DIFFUSION_WEBUI_URL)) ||
       (attempt.id === 'comfyui' && isPublicHttpsImageEndpoint(env.COMFYUI_BASE_URL) && Boolean(env.COMFYUI_WORKFLOW_JSON && env.COMFYUI_NODE_MAP_JSON))
     );
     hosted.sort((a, b) => {
       const priority = (attempt: typeof hosted[number]) =>
-        attempt.id === 'stability-ai' ? 0 :
-        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 1 :
-        attempt.id === 'cloudflare-workers-ai' ? 2 : 3;
+        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 0 :
+        attempt.id === 'cloudflare-workers-ai' ? 1 :
+        attempt.id === 'pollinations-ai' ? 2 :
+        attempt.id === 'stability-ai' ? 3 : 4;
       return priority(a) - priority(b);
     });
     attempts.splice(0, attempts.length, ...hosted.slice(0, 1));
