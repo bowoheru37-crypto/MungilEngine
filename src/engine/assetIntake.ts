@@ -264,6 +264,12 @@ export function deduplicateWorkshopIntake<T extends WorkshopIntakeCandidate>(
       continue;
     }
     const previous = byPortablePath.get(key);
+    // Map.get() remains possibly undefined under strict indexed access even
+    // after the preceding has() check; preserve the candidate defensively.
+    if (previous === undefined) {
+      byPortablePath.set(key, candidate);
+      continue;
+    }
     if (previous === null) {
       conflicts.add(candidate.path);
       continue;
