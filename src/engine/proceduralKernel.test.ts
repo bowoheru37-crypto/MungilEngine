@@ -92,9 +92,9 @@ test('Mungil procedural C99 backend compiles and executes with exact MBIN2 contr
   const artifact = buildMungilProceduralKernel({
     seed: 13579,
     variationIndex: 6,
-    pointCount: 3,
     radius: 11,
   });
+  assert.equal(artifact.points.length, 3, 'default kernel size must fit the bounded C99 target');
   const harness = [
     '#include <stdio.h>',
     'int main(void) {',
