@@ -208,6 +208,37 @@ test('image provider requests reject redirects before credentials can reach anot
   assert.equal(redirectPolicy, 'error');
 });
 
+test('remote image provider endpoints reject IP literals and reserved internal hostnames', async () => {
+  const blockedEndpoints = [
+    'https://127.0.0.1:7860',
+    'https://10.20.30.40:7860',
+    'https://169.254.169.254',
+    'https://[::1]:7860',
+    'https://[fc00::1]:7860',
+    'https://metadata.google.internal',
+    'https://worker.internal',
+    'https://worker.local',
+    'https://2130706433:7860',
+  ];
+  let outboundCalls = 0;
+  const fetchMock: typeof fetch = async () => {
+    outboundCalls += 1;
+    return pngResponse();
+  };
+  for (const endpoint of blockedEndpoints) {
+    await assert.rejects(
+      generateImageWithProvider(
+        { provider: 'stable-diffusion-webui', prompt: 'endpoint policy test' },
+        { STABLE_DIFFUSION_WEBUI_URL: endpoint },
+        fetchMock,
+      ),
+      /STABLE_DIFFUSION_WEBUI_URL_UNSAFE/,
+      endpoint,
+    );
+  }
+  assert.equal(outboundCalls, 0, 'blocked endpoint configurations must fail before network access');
+});
+
 test('remote providers reject insecure non-local endpoints and unconfigured credentials', async () => {
   await assert.rejects(
     generateImageWithProvider({ provider: 'stable-diffusion-webui', prompt: 'x' }, { STABLE_DIFFUSION_WEBUI_URL: 'http://example.com' }, fetch),
