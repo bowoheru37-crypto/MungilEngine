@@ -1,0 +1,282 @@
+import { inspectAssetBytes } from './storage.ts';
+
+export type WorkshopIntakeKind = '3D' | 'Image' | 'Audio' | 'Video' | 'Other';
+export interface WorkshopIntakeClassification {
+  category: WorkshopIntakeKind;
+  mime: string;
+}
+
+function ascii(bytes: Uint8Array, offset: number, value: string): boolean {
+  if (offset < 0 || offset + value.length > bytes.length) return false;
+  for (let i = 0; i < value.length; i++) {
+    if (bytes[offset + i] !== value.charCodeAt(i)) return false;
+  }
+  return true;
+}
+
+function extension(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+function isSafeRelativeAssetPath(path: string): boolean {
+  if (typeof path !== 'string' || path.length < 1 || path.length > 512 ||
+      path !== path.trim() || path.startsWith('/') || path.includes('\\') ||
+      path.includes(':') || /[\\u0000-\\u001f\\u007f-\\u009f]/.test(path)) return false;
+
+  return path.split('/').every((segment) => {
+    if (!segment || segment === '.' || segment === '..' ||
+        segment.endsWith('.') || segment.endsWith(' ')) return false;
+    const deviceStem = segment.split('.')[0]!.toLowerCase();
+    return !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem);
+  });
+}
+
+const MAX_WORKSHOP_INTAKE_BYTES = 24 * 1024 * 1024;
+const MAX_RASTER_DIMENSION = 4096;
+const MAX_RASTER_PIXELS = 8_388_608;
+
+function isBoundedPng(bytes: Uint8Array): boolean {
+  if (bytes.length < 33 || !ascii(bytes, 0, '\\x89PNG\\r\\n\\x1a\\n')) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(8, false) !== 13 || !ascii(bytes, 12, 'IHDR')) return false;
+  const width = view.getUint32(16, false);
+  const height = view.getUint32(20, false);
+  return width > 0 && height > 0 &&
+    width <= MAX_RASTER_DIMENSION && height <= MAX_RASTER_DIMENSION &&
+    width * height <= MAX_RASTER_PIXELS;
+}
+
+function isMp4(bytes: Uint8Array): boolean {
+  if (bytes.length < 12 || !ascii(bytes, 4, 'ftyp')) return false;
+  const boxSize = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, false);
+  return boxSize >= 12 && boxSize <= bytes.byteLength;
+}
+
+function isWebm(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 &&
+    bytes[2] === 0xdf && bytes[3] === 0xa3;
+}
+
+/** Hard limits applied before the browser's GIF decoder is allowed to run. */
+const MAX_GIF_DIMENSION = 8192;
+const MAX_GIF_CANVAS_PIXELS = 8_388_608;
+const MAX_GIF_TOTAL_FRAME_PIXELS = 8_388_608;
+const MAX_GIF_FRAMES = 120;
+
+function isBoundedGif(bytes: Uint8Array): boolean {
+  if (bytes.length < 27 || !(ascii(bytes, 0, 'GIF87a') || ascii(bytes, 0, 'GIF89a'))) return false;
+  const readU16 = (offset: number) => bytes[offset]! | (bytes[offset + 1]! << 8);
+  const screenWidth = readU16(6);
+  const screenHeight = readU16(8);
+  const screenPixels = screenWidth * screenHeight;
+  if (screenWidth < 1 || screenHeight < 1 ||
+      screenWidth > MAX_GIF_DIMENSION || screenHeight > MAX_GIF_DIMENSION ||
+      screenPixels > MAX_GIF_CANVAS_PIXELS) return false;
+
+  let cursor = 13;
+  const screenPacked = bytes[10]!;
+  if ((screenPacked & 0x80) !== 0) {
+    cursor += 3 * (1 << ((screenPacked & 0x07) + 1));
+    if (cursor > bytes.length) return false;
+  }
+
+  let frameCount = 0;
+  let totalFramePixels = 0;
+  const skipSubBlocks = (start: number, requirePayload = false): number | null => {
+    let offset = start;
+    let payloadBytes = 0;
+    while (offset < bytes.length) {
+      const size = bytes[offset++]!;
+      if (size === 0) return !requirePayload || payloadBytes > 0 ? offset : null;
+      if (size > bytes.length - offset) return null;
+      payloadBytes += size;
+      offset += size;
+    }
+    return null;
+  };
+
+  while (cursor < bytes.length) {
+    const marker = bytes[cursor++]!;
+    if (marker === 0x3b) return cursor === bytes.length && frameCount > 0;
+    if (marker === 0x21) {
+      if (cursor >= bytes.length) return false;
+      cursor++; // Extension label; payload follows the GIF sub-block encoding.
+      const end = skipSubBlocks(cursor);
+      if (end === null) return false;
+      cursor = end;
+      continue;
+    }
+    if (marker !== 0x2c || cursor + 9 > bytes.length) return false;
+
+    const left = readU16(cursor);
+    const top = readU16(cursor + 2);
+    const width = readU16(cursor + 4);
+    const height = readU16(cursor + 6);
+    const descriptorPacked = bytes[cursor + 8]!;
+    const framePixels = width * height;
+    if (width < 1 || height < 1 || left + width > screenWidth || top + height > screenHeight ||
+        framePixels > MAX_GIF_TOTAL_FRAME_PIXELS ||
+        totalFramePixels > MAX_GIF_TOTAL_FRAME_PIXELS - framePixels) return false;
+    totalFramePixels += framePixels;
+    frameCount++;
+    if (frameCount > MAX_GIF_FRAMES) return false;
+    cursor += 9;
+
+    if ((descriptorPacked & 0x80) !== 0) {
+      cursor += 3 * (1 << ((descriptorPacked & 0x07) + 1));
+      if (cursor > bytes.length) return false;
+    }
+    if (cursor >= bytes.length) return false;
+    const lzwMinimumCodeSize = bytes[cursor++]!;
+    if (lzwMinimumCodeSize < 2 || lzwMinimumCodeSize > 8) return false;
+    const end = skipSubBlocks(cursor, true);
+    if (end === null) return false;
+    cursor = end;
+  }
+  return false;
+}
+
+/**
+ * Strict, extension-aware intake classification. Unknown or mismatched payloads
+ * remain rejected instead of being treated as previewable based on their name.
+ * Deep format validation still belongs to the relevant parser/preflight adapter.
+ */
+export function classifyWorkshopIntake(
+  path: string,
+  bytes: Uint8Array,
+  maxBytes = 24 * 1024 * 1024
+): WorkshopIntakeClassification | null {
+  if (!isSafeRelativeAssetPath(path) ||
+      !(bytes instanceof Uint8Array) ||
+      !Number.isSafeInteger(maxBytes) ||
+      maxBytes < 1 ||
+      maxBytes > MAX_WORKSHOP_INTAKE_BYTES ||
+      bytes.byteLength < 1 ||
+      bytes.byteLength > maxBytes) return null;
+  const ext = extension(path);
+  const basename = path.slice(path.lastIndexOf('/') + 1);
+
+  if (ext === 'glb' || ext === 'gltf' || ext === 'obj') {
+    const inspected = inspectAssetBytes(bytes, basename, { maxSingleBytes: maxBytes });
+    return inspected.ok && inspected.asset.kind === 'model'
+      ? { category: '3D', mime: ext === 'glb' ? 'model/gltf-binary' : ext === 'gltf' ? 'model/gltf+json' : 'model/obj' }
+      : null;
+  }
+  if (ext === 'svg') {
+    const inspected = inspectAssetBytes(bytes, basename, { maxSingleBytes: maxBytes });
+    return inspected.ok && inspected.asset.kind === 'image'
+      ? { category: 'Image', mime: 'image/svg+xml' }
+      : null;
+  }
+  if (ext === 'png' && isBoundedPng(bytes)) {
+    return { category: 'Image', mime: 'image/png' };
+  }
+  if ((ext === 'jpg' || ext === 'jpeg') && bytes.length >= 3 &&
+      bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { category: 'Image', mime: 'image/jpeg' };
+  }
+  if (ext === 'webp' && bytes.length >= 12 && ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) {
+    return { category: 'Image', mime: 'image/webp' };
+  }
+  if (ext === 'gif' && isBoundedGif(bytes)) {
+    return { category: 'Image', mime: 'image/gif' };
+  }
+  if (ext === 'avif' && bytes.length >= 12 && ascii(bytes, 4, 'ftyp') &&
+      (ascii(bytes, 8, 'avif') || ascii(bytes, 8, 'avis') || ascii(bytes, 8, 'mif1'))) {
+    return { category: 'Image', mime: 'image/avif' };
+  }
+  if (ext === 'wav' && bytes.length >= 12 && ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WAVE')) {
+    return { category: 'Audio', mime: 'audio/wav' };
+  }
+  if ((ext === 'ogg' || ext === 'oga') && bytes.length >= 4 && ascii(bytes, 0, 'OggS')) {
+    return { category: 'Audio', mime: 'audio/ogg' };
+  }
+  if (ext === 'mp3' && bytes.length >= 3 &&
+      (ascii(bytes, 0, 'ID3') || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0))) {
+    return { category: 'Audio', mime: 'audio/mpeg' };
+  }
+  if (ext === 'm4a' && isMp4(bytes)) return { category: 'Audio', mime: 'audio/mp4' };
+  if (ext === 'mp4' && isMp4(bytes)) return { category: 'Video', mime: 'video/mp4' };
+  if (ext === 'webm' && isWebm(bytes)) return { category: 'Video', mime: 'video/webm' };
+  if (ext === 'json') {
+    try {
+      JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      return { category: 'Other', mime: 'application/json' };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Browser File.name should be a basename; reject path-like and control-character names. */
+export function normalizeWorkshopFileName(rawName: string): string | null {
+  if (typeof rawName !== 'string' || rawName.length < 1 || rawName.length > 320 ||
+      /[\\/:\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
+
+  const normalized = rawName.normalize('NFC');
+  if (normalized.length < 1 || normalized.length > 160 ||
+      normalized === '.' || normalized === '..' ||
+      normalized.endsWith('.') || normalized.endsWith(' ')) return null;
+
+  // Keep single-file imports portable across Windows, macOS and Linux.
+  // Windows device names remain reserved even when an extension is present.
+  const deviceStem = normalized.split('.')[0]!.toLowerCase();
+  if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem)) return null;
+  return normalized;
+}
+
+export interface WorkshopIntakeCandidate {
+  path: string;
+  bytes: Uint8Array;
+}
+
+/**
+ * Deduplicates one intake batch using NFC + case-insensitive portable paths.
+ * Identical bytes at the exact same path are safe duplicates; ambiguous path
+ * aliases or different payloads are excluded rather than silently overwritten.
+ */
+export function deduplicateWorkshopIntake<T extends WorkshopIntakeCandidate>(
+  candidates: readonly T[]
+): { accepted: T[]; duplicateCount: number; conflictingPaths: string[] } {
+  const byPortablePath = new Map<string, T | null>();
+  const conflicts = new Set<string>();
+  let duplicateCount = 0;
+
+  for (const candidate of candidates) {
+    const key = candidate.path.normalize('NFC').toLowerCase();
+    if (!byPortablePath.has(key)) {
+      byPortablePath.set(key, candidate);
+      continue;
+    }
+    const previous = byPortablePath.get(key);
+    if (previous === null) {
+      conflicts.add(candidate.path);
+      continue;
+    }
+    if (previous.path === candidate.path && previous.bytes.byteLength === candidate.bytes.byteLength) {
+      let identical = true;
+      for (let i = 0; i < candidate.bytes.byteLength; i++) {
+        if (previous.bytes[i] !== candidate.bytes[i]) {
+          identical = false;
+          break;
+        }
+      }
+      if (identical) {
+        duplicateCount++;
+        continue;
+      }
+    }
+    byPortablePath.set(key, null);
+    conflicts.add(previous.path);
+    conflicts.add(candidate.path);
+  }
+
+  return {
+    accepted: [...byPortablePath.values()].filter((candidate): candidate is T => candidate !== null),
+    duplicateCount,
+    conflictingPaths: [...conflicts],
+  };
+}
