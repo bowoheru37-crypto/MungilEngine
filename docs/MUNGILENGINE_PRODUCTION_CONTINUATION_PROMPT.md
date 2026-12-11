@@ -29,6 +29,7 @@ Preserve Mungil v1, Typed IR v1 semantics, MBIN2 v2, WASM Host ABI v1 and Androi
 - Audit source parser/typechecker, canonical Typed IR, verifier, optimizer, MBIN2 encoder/decoder/VM, assembly round-trip, WAT/WASM and C99 backend contracts.
 - Build a shared conformance corpus covering arithmetic, fixed-point/numeric behavior, control flow, geometry primitives, memory bounds, capability rejection, gas exhaustion, malformed input and deterministic replay.
 - For each declared common feature, compare Typed IR reference execution with MBIN2 VM, validated/executed WASM and compiled C99. Report unsupported target features explicitly; never label code generation as runtime parity.
+- Current C99 backend is bounded to 128 i32 register slots per function. Add a liveness-aware register reuse strategy or a separately justified bounded spill model; preserve the existing cap until stack/resource analysis and conformance tests prove a safe change.
 - Add reproducible C99 compilation with strict warnings and ASan/UBSan where supported. Validate WASM with the repository's validator/runtime.
 - Ensure assembly disassembly/reassembly preserves instruction words and rejects malformed programs safely.
 
