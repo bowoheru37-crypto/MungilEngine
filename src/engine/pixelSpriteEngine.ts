@@ -76,6 +76,10 @@ export function renderPixelSpriteFromPrompt(
   styleId: ArtStyleId,
   opts: RenderPixelSpriteOptions = {}
 ): RenderedPixelSprite {
+  if (!Number.isSafeInteger(seed)) throw new RangeError('PIXEL_SPRITE_SEED_MUST_BE_A_SAFE_INTEGER');
+  if (opts.size !== undefined && !Number.isFinite(opts.size)) throw new RangeError('PIXEL_SPRITE_SIZE_MUST_BE_FINITE');
+  if (opts.framePhase !== undefined && !Number.isSafeInteger(opts.framePhase)) throw new RangeError('PIXEL_SPRITE_FRAME_PHASE_MUST_BE_A_SAFE_INTEGER');
+  if (opts.stylisticSalt !== undefined && !Number.isSafeInteger(opts.stylisticSalt)) throw new RangeError('PIXEL_SPRITE_STYLISTIC_SALT_MUST_BE_A_SAFE_INTEGER');
   prompt = (typeof prompt === 'string' ? prompt : '').slice(0, MAX_PIXEL_SPRITE_PROMPT_CHARS);
   const size = Math.max(24, Math.min(64, Math.floor(opts.size ?? 32)));
   const rgba = new Uint8ClampedArray(size * size * 4);
@@ -408,6 +412,32 @@ export function renderPixelSpriteFromPrompt(
     const ax = cx - 3 + (bit % 7);
     const ay = cy + 2 + ((bit >> 2) % 3);
     put(ax, ay, i % 2 === 0 ? armorHighlight : cloakTint);
+  }
+
+  // Geometry-aware pixel form shading: infer a tiny 2D normal from the alpha mask.
+  // This adds directional light and concavity darkening without random noise or extra buffers.
+  if (styleId !== 'flat') {
+    for (let y = 1; y < size - 1; y++) {
+      for (let x = 1; x < size - 1; x++) {
+        const pxIdx = y * size + x;
+        if (opaqueMask[pxIdx] === 0) continue;
+        const left = opaqueMask[pxIdx - 1]! + opaqueMask[pxIdx - size - 1]! + opaqueMask[pxIdx + size - 1]!;
+        const right = opaqueMask[pxIdx + 1]! + opaqueMask[pxIdx - size + 1]! + opaqueMask[pxIdx + size + 1]!;
+        const top = opaqueMask[pxIdx - size - 1]! + opaqueMask[pxIdx - size]! + opaqueMask[pxIdx - size + 1]!;
+        const bottom = opaqueMask[pxIdx + size - 1]! + opaqueMask[pxIdx + size]! + opaqueMask[pxIdx + size + 1]!;
+        const neighbors =
+          opaqueMask[pxIdx - size - 1]! + opaqueMask[pxIdx - size]! + opaqueMask[pxIdx - size + 1]! +
+          opaqueMask[pxIdx - 1]! + opaqueMask[pxIdx + 1]! +
+          opaqueMask[pxIdx + size - 1]! + opaqueMask[pxIdx + size]! + opaqueMask[pxIdx + size + 1]!;
+        const directional = Math.max(-1, Math.min(1, ((left - right) * -0.6 + (top - bottom) * -0.8) / 3));
+        const concavity = Math.max(0, 5 - neighbors) * 0.012;
+        const factor = Math.max(0.82, Math.min(1.12, 1 + directional * 0.1 - concavity));
+        const colorIndex = pxIdx * 4;
+        rgba[colorIndex] = clampByte(rgba[colorIndex]! * factor);
+        rgba[colorIndex + 1] = clampByte(rgba[colorIndex + 1]! * factor);
+        rgba[colorIndex + 2] = clampByte(rgba[colorIndex + 2]! * factor);
+      }
+    }
   }
 
   // 1px crisp dark outline pass around opaque pixels (unless flat minimalist)

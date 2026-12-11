@@ -1,5 +1,7 @@
 import { getStyleSpec } from './artStyles.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
+import { buildCreativeVariationPlan, type CreativeVariationPlan } from './creativeVariation.ts';
+import { buildMungilProceduralKernel, type ProceduralKernelArtifact } from './proceduralKernel.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
@@ -108,6 +110,12 @@ export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   StylisticSalt: 0,
 };
 
+const ID_TO_ART_STYLE: Record<ArtStyleId, ArtStyle> = {
+  pixel: 'pixel_art', retro: 'retro_8bit', anime: 'anime_cel', clay: 'clay_pastel',
+  cyberpunk: 'cyberpunk_neon', dark: 'dark_gothic', flat: 'flat_vector', vector: 'flat_vector',
+  watercolor: 'watercolor_hand', isometric: 'isometric_tactical', raycast: 'retro_raycast', realistis: 'semi_realistic_pbr',
+};
+
 const ART_STYLE_TO_ID: Record<ArtStyle, ArtStyleId> = {
   pixel_art: 'pixel',
   retro_8bit: 'retro',
@@ -206,6 +214,8 @@ export interface MultiPassPromptResult {
   descriptivePrompt: string;
   variationSalt: number;
   effectiveSeed: number;
+  creativeDirection: CreativeVariationPlan;
+  proceduralKernel: ProceduralKernelArtifact;
 }
 
 /**
@@ -237,6 +247,56 @@ export function constructMultiPassContext(input: {
     basePrompt: cleanPrompt,
     pinStylisticParams: input.pinStylisticParams,
   });
+  const cameraLock = input.context?.CameraPerspective === 'isometric'
+    ? 'isometric'
+    : input.context?.CameraPerspective === 'portrait_bust'
+      ? 'portrait'
+      : input.context?.CameraPerspective === 'first_person'
+        ? 'wide-cinematic'
+        : input.context?.CameraPerspective === 'third_person'
+          ? 'three-quarter'
+          : input.context?.CameraPerspective
+            ? 'orthographic'
+            : undefined;
+  const colorMood = input.context?.ColorMood?.toLowerCase() ?? '';
+  const paletteLock = /warm|amber|gold|orange|red/.test(colorMood)
+    ? 'warm-analogous'
+    : /cool|blue|cyan|moon|ice/.test(colorMood)
+      ? 'cool-analogous'
+      : /earth|muted|natural/.test(colorMood)
+        ? 'earth-muted'
+        : /pastel|soft|light/.test(colorMood)
+          ? 'high-key-pastel'
+          : /dark|dramatic|shadow/.test(colorMood)
+            ? 'low-key-dramatic'
+            : undefined;
+  const brushTechniqueLock = input.context?.BrushTechnique === 'painterly_impasto'
+    ? 'dry-brush'
+    : input.context?.BrushTechnique === 'gouache_wash_grain'
+      ? 'layered-wash'
+      : input.context?.BrushTechnique === 'etched_crosshatch'
+        ? 'crosshatch'
+        : input.context?.BrushTechnique === 'faceted_lowpoly_bake'
+          ? 'faceted-shading'
+          : input.context?.BrushTechnique
+            ? 'cel-ramp'
+            : undefined;
+  const creativeDirection = buildCreativeVariationPlan({
+    prompt: cleanPrompt,
+    seed: input.seed,
+    variationIndex: variationSalt,
+    styleId: input.context?.ArtStyle ? mapArtStyleToEngineId(input.context.ArtStyle) : undefined,
+    camera: cameraLock,
+    palette: paletteLock,
+    surfaceTechnique: brushTechniqueLock,
+  });
+  const proceduralKernel = buildMungilProceduralKernel({
+    seed: effectiveSeed,
+    variationIndex: creativeDirection.variationIndex,
+    pointCount: 8,
+    radius: creativeDirection.detailDensity === 'micro-dense' ? 12 : creativeDirection.detailDensity === 'ornamental' ? 10 : 8,
+  });
+  if (!input.context?.ArtStyle) styledContext.ArtStyle = ID_TO_ART_STYLE[creativeDirection.styleId];
 
   const diversification =
     input.diversification ??
@@ -293,7 +353,7 @@ export function constructMultiPassContext(input: {
     PromptPassTrace: passTrace,
   };
 
-  const descriptivePrompt = buildDescriptivePromptFromContext(cleanPrompt, finalContext, diversification);
+  const descriptivePrompt = buildDescriptivePromptFromContext(cleanPrompt, finalContext, diversification, creativeDirection);
 
   return {
     context: finalContext,
@@ -302,13 +362,16 @@ export function constructMultiPassContext(input: {
     descriptivePrompt,
     variationSalt,
     effectiveSeed,
+    creativeDirection,
+    proceduralKernel,
   };
 }
 
 export function buildDescriptivePromptFromContext(
   basePrompt: string,
   context: GenerationContext,
-  diversification?: ConceptDiversificationPackage
+  diversification?: ConceptDiversificationPackage,
+  creativeDirection?: CreativeVariationPlan
 ): string {
   const cleanSubject = basePrompt.trim() || 'Bowo Lantern Guardian';
   const perspectiveLabel = PERSPECTIVE_TO_CAMERA_LABEL[context.CameraPerspective] ?? context.CameraPerspective;
@@ -358,6 +421,7 @@ export function buildDescriptivePromptFromContext(
     diversification ? `Harmony: ${diversification.harmonicTriad.label}` : '',
     diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
     diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',
+    creativeDirection ? `Creative Art Direction: ${creativeDirection.direction}` : '',
     `Construction: ${buildConstructiveDrawingPlan(cleanSubject, diversification?.effectiveSeed ?? 0).promptGuidance}`,
   ]
     .filter(Boolean)
@@ -385,7 +449,7 @@ export class ProceduralSpriteDrawingEngine {
   generate(
     basePrompt: string,
     seed: number,
-    context: GenerationContext = DEFAULT_GENERATION_CONTEXT,
+    context?: Partial<GenerationContext>,
     opts: {
       lowFpsMode?: boolean;
       framePhase?: number;
@@ -403,7 +467,7 @@ export class ProceduralSpriteDrawingEngine {
       pinStylisticParams: opts.pinStylisticParams,
     });
     const enrichedContext = multiPass.context;
-    const styleId = mapArtStyleToEngineId(enrichedContext.ArtStyle);
+    const styleId = multiPass.creativeDirection.styleId;
     const pose = SKILL_TO_POSE[enrichedContext.SkillMovement] ?? 'idle';
     const contextSeed = Number(
       `0x${computeChecksum(
@@ -526,15 +590,7 @@ export function generateCompleteGameBlueprint(
         : /3d|arena|sanctum|guardian/.test(lower)
           ? '3d_action_arena'
           : 'platformer';
-  const styleId: ArtStyleId = context?.ArtStyle
-    ? mapArtStyleToEngineId(context.ArtStyle)
-    : /cyber|neon/.test(lower)
-      ? 'cyberpunk'
-      : /anime|cel/.test(lower)
-        ? 'anime'
-        : /iso/.test(lower)
-          ? 'isometric'
-          : 'pixel';
+  const styleId: ArtStyleId = multiPass.creativeDirection.styleId;
   const styleSpec = getStyleSpec(styleId);
   const fusion = selectFusedEngineStack(prompt, inferredGenre);
   const twistName = diversification.mechanicTwist.name || SALTED_TWISTS[effectiveSeed % SALTED_TWISTS.length]!;
@@ -661,5 +717,6 @@ export function generateCompleteGameBlueprint(
     fusedEngines: fusion.activeEngines,
     generationContext: mergedContext,
     conceptDiversification: diversification,
+    proceduralKernel: multiPass.proceduralKernel,
   };
 }

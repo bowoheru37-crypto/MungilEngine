@@ -249,6 +249,8 @@ export interface GameBlueprint {
   fusedEngines?: string[];
   generationContext?: GenerationContext;
   conceptDiversification?: import('./conceptDiversifier.ts').ConceptDiversificationPackage;
+  /** Verified Mungil MBIN2/WAT control-point kernel used during this generation. */
+  proceduralKernel?: import('./proceduralKernel.ts').ProceduralKernelArtifact;
 }
 
 export interface MultiAgentRunResult {
