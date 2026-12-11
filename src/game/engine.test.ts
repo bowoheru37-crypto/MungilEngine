@@ -550,7 +550,7 @@ test('ControllerMap validates remapping and matches the standard runtime gamepad
   const remapped = remapAction(DEFAULT_CONTROLLER_MAP, 'combat.attack', [{ device: 'keyboard', code: 'KeyZ' }]);
   assert.ok(remapped && validateControllerMap(remapped));
 
-  const pad = (pressed: number[]) => ({
+  const pad = (pressed: number[]): Pick<Gamepad, 'mapping' | 'axes' | 'buttons'> => ({
     mapping: 'standard',
     axes: [0.9, 0],
     buttons: Array.from({ length: 8 }, (_, index) => ({
