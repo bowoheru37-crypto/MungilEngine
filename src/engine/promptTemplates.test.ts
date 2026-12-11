@@ -56,6 +56,42 @@ test('audio and repair templates enforce distinct quality and evidence rules', (
   assert.match(repair, /evidence\/root cause/);
 });
 
+test('texture, 3D model, voice and SFX profiles state production-specific requirements', () => {
+  const texture = buildMungilProductionPrompt('texture', {
+    brief: 'Weathered basalt wall with fine rain streaks.',
+    targetFormat: '1024px seamless albedo and normal maps',
+  });
+  assert.match(texture, /UV suitability/i);
+  assert.match(texture, /seamless tiling/i);
+
+  const model = buildMungilProductionPrompt('model3d', {
+    brief: 'A low-poly brass observatory automaton.',
+    targetFormat: 'GLB under 2500 triangles',
+  });
+  assert.match(model, /topology/i);
+  assert.match(model, /2500 triangles/);
+
+  const voice = buildMungilProductionPrompt('voice', {
+    brief: 'A friendly robot says: Energi ditemukan!',
+    purpose: 'Short Indonesian gameplay callout.',
+  });
+  assert.match(voice, /pronunciation/i);
+  assert.match(voice, /Do not imitate a real person/i);
+
+  const sfx = buildMungilProductionPrompt('sfx', {
+    brief: 'A short bright chime when the player collects a lantern shard.',
+  });
+  assert.match(sfx, /gameplay event/i);
+  assert.match(sfx, /duration/i);
+});
+
+test('Indonesian game briefs retain unusual creative constraints verbatim', () => {
+  const brief = 'Buat game 2D tentang penjual jamu yang melipat hujan menjadi jembatan; jangan ubah tokoh utamanya.';
+  const prompt = buildMungilProductionPrompt('game-design', { brief });
+  assert.ok(prompt.includes(brief));
+  assert.match(prompt, /unusual creative elements/i);
+});
+
 test('narrative and image-edit templates preserve canon and source-image identity', () => {
   const summary = buildMungilProductionPrompt('game-summary', {
     brief: 'A puzzle game where players fold shadows into bridges.',
