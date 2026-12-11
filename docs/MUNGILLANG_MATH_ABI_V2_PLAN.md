@@ -3,7 +3,7 @@
 **Status:** proposed contract; not an implementation or support claim.
 **Parent:** [Issue #265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265)
 **Related:** [Canonical engine contracts #113](https://github.com/bowoheru37-crypto/MungilEngine/issues/113)
-**Baseline:** `main` at `0dfcfe5654bd816056de2e23221f3d707fb6db7a`
+**Baseline reviewed for this proposal:** 12 December 2026; the exact current main/head commit is recorded by GitHub and the associated PR.
 
 This document closes an architecture ambiguity before introducing new numeric types or backend instructions. It is the single design authority for the proposed math ABI, mathematical domain catalogue, discipline-to-engine workload mapping, delivery classification and math-specific implementation gates. It is not a current API inventory: see [M0 API inventory](MUNGILLANG_MATH_M0_API_INVENTORY.md) for evidence-backed maturity, [Math Reference v1](MUNGILLANG_MATH_V1.md) for the TypeScript host reference, and the focused C99/source-module specifications linked from the documentation index. It deliberately does not change `mungil-semantics-v1`, MBIN2 v2, the WASM Host ABI v1, or the scalar C99 ABI v1.
 
