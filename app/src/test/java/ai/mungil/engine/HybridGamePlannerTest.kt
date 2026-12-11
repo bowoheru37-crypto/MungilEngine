@@ -8,6 +8,7 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HybridGamePlannerTest {
@@ -54,8 +55,8 @@ class HybridGamePlannerTest {
         assertEquals("platformer", result.spec.genre)
         assertEquals("Compact Android platformer", result.enhancement?.summary)
         assertEquals(1, result.enhancement?.suggestions?.size)
-        assert(capturedSystemPrompt(provider).contains("distinctive creative intent"))
-        assert(provider.capturedMessages[1].content.contains("canonical GameSpec JSON data"))
+        assertTrue(capturedSystemPrompt(provider).contains("distinctive creative intent"))
+        assertTrue(provider.capturedMessages[1].content.contains("canonical GameSpec JSON data"))
     }
 
     @Test
