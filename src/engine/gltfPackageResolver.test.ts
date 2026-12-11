@@ -152,3 +152,27 @@ test('resolver preserves already embedded data URIs and requires glTF JSON rathe
     /GLTF_PACKAGE_JSON_REQUIRED/
   );
 });
+
+test('resolver caches canonical sidecar paths and reads each resource only once', async () => {
+  const source = jsonBytes({
+    asset: { version: '2.0' },
+    buffers: [
+      { uri: 'shared/mesh.bin', byteLength: 4 },
+      { uri: './shared/mesh.bin', byteLength: 4 },
+    ],
+  });
+  let reads = 0;
+  const result = await resolveGltfPackageResources(
+    source,
+    'models/hero.gltf',
+    async (path) => {
+      reads += 1;
+      assert.equal(path, 'models/shared/mesh.bin');
+      return new Uint8Array([1, 2, 3, 4]);
+    }
+  );
+  const output = JSON.parse(new TextDecoder().decode(result.bytes));
+  assert.equal(reads, 1);
+  assert.equal(output.buffers[0].uri, output.buffers[1].uri);
+  assert.deepEqual(result.resolvedPaths, ['models/shared/mesh.bin']);
+});
