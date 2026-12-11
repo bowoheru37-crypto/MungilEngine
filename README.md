@@ -4,19 +4,9 @@ MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and run
 
 **World-engine implementation roadmap:** [11-layer canonical roadmap, current evidence, mobile capability tiers and integration backlog](docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
 
-## Current engineering status — 10 December 2026
+## Current status and release evidence
 
-**Audited main baseline:** `59c6ca571c3cc8354898a55f988f8d37c8fa6e1c`. The canonical World Engine implementation matrix, mobile capability tiers, integration contracts and ordered backlog are maintained in [Mungil World Engine implementation roadmap](docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
-
-- **Repository:** `bowoheru37-crypto/MungilEngine`, canonical branch `main`.
-- **Web and Android CI:** both reported success on the audited main commit. This is limited to the jobs and tests in those workflows.
-- **Android:** `app/build.gradle.kts` declares `minSdk 21`. Emulator compatibility checks do not replace physical low-memory ARMv7/ARM64, thermal, battery and long-session validation. GLES3 is capability-dependent and is not guaranteed by API 21.
-- **Vercel:** canonical project `mungil-engine`; latest production deployment was `READY` for the audited mainline. A READY deployment does not prove application-level health. Direct runtime checks have been blocked by the Vercel Security Checkpoint; the runtime log query available during this audit returned no records and is not evidence that endpoints are healthy.
-- **World foundation:** PR #320 contains Kotlin/JVM, C99 and optional WASM world-coordinate work, deterministic RNG snapshot/restore, a memory reservation ledger and cross-target tests. It remained a draft and was not included in main or production at this audit. Its branch was 76 commits ahead and one commit behind main; synchronize, review and rerun exact-head checks before merge.
-- **Documentation consolidation:** PR #317 is an older candidate whose baseline and live-status inventory predate this audit. Do not merge it unchanged; reconcile only still-valid changes against current main.
-- **Security/release:** production authentication, tenant authorization, shared distributed quotas, provider credential validation, runtime health and physical low-end device certification remain release gates.
-
-**Release disposition: HOLD.** Source CI and deployment READY are useful evidence, not a production certification. Do not report unverified features as complete.
+The authoritative, continuously reconciled repository status, open pull requests/issues, blockers and release disposition are maintained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md). This README is an entry point, not a second live status ledger. A green CI run, preview or deployment-ready state is not by itself a production certification; report capabilities only at the maturity supported by source, tests and exact-head evidence.
 
 ## Qolbu AI Academy
 
@@ -108,31 +98,3 @@ Android and portable-core build instructions are in [Development and quality](do
 - MCP supports both the stateless `2026-07-28` JSON POST endpoints (`server/discover`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, `MCP-Protocol-Version` response header, 10 bounded tools, 3 read-only resources, 2 prompt workflows) and the legacy initialize/session route (`2024-11-05` / `2025-03-26` / `2025-11-25`). Full Streamable HTTP GET/SSE framing, `Last-Event-ID` resumability, MRTR/`input_required`, and task cancellation remain unimplemented (#121).
 - Main branch protection was not modified during this continuation. Current merge prerequisites are tracked in the live status document.
 - Absolute zero-crash, zero-OOM or zero-vulnerability claims are not made.
-
-
-**Execution update (superseded):** The earlier PR #201/#202 inventory below records a prior checkpoint and is not the current PR disposition. See the live audit block at the end of this README.
-
-
-**Vercel security update — 8 December 2026:** Both linked projects now have Firewall enabled, Bot Protection challenge, and an aggregate 300 requests/minute/IP edge guard for `/api` and `/v1`. Both production deployments target the same `main` commit; environment secrets remain unverified and were not decrypted. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md). Release remains on hold pending production identity, Redis and live API acceptance.
-
-
-**Latest merge — 8 December 2026:** PR #202 (bounded read-only ISO-9660 inspector) merged as `17accfb534084e4babc9d89b274514caeecb43e1` after Web Node 22/24, Android JVM/GLES3, CodeQL, Dependency Review and Cloud Run checks passed. Current main's Vercel production deployment is blocked by both linked projects' daily deployment quota; production still points to `d2889d25f0bd9cf96e12c082ac74abd0890866db`. Release remains on hold. See [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md).
-
-
-## Live repository status — 8 December 2026 (Asia/Jakarta)
-
-**Verified main baseline:** `e7eb9caca390daf73edcc071f414da3e2227f3f2` (after PR #204 and #206; PR #201 and #202 are also merged).
-
-**Merged in the current continuation:** PR #201 (shared cross-platform conformance fixture), #202 (bounded read-only ISO-9660 inspector), #204 (Node.js 26 CI/runtime compatibility), and #206 (Canvas2D sprite, camera, animation and tilemap path). PR #203 remains the documentation reconciliation under review; it is not yet merged.
-
-**Open pull requests at this audit:** #164 (draft Base44 gateway), #203 (README/master roadmap refresh), #205 (adaptive game production and asset acquisition planning), #207 (compiler/MBIN2 conformance), #210 (Typed IR verifier hardening), #211 (autonomous game production compiler and asset graph), and #213 (live repository status documentation). These branches have separate scopes and must be reviewed against current main and exact-head CI before merge.
-
-**Active engineering issues:** #106, #110, #113, #114, #121, #134 and #183. Security identity/tenant authorization, distributed quota and provider spend controls, reproducible dependency installation/advisory remediation, full canonical-contract parity, and compiler/VM differential acceptance remain release gates.
-
-**Workspace continuation pass (verified locally in Web Node container):**
-- **Canonical Contracts (#113):** `src/engine/canonicalContracts.ts` unifies versioned simulation phases, audio bus caps, scene graph bounds, and Mungil VM budgets via `verifyCrossSubsystemConformance` without top-level circular initialization (`mcpToolCount = 10` enforced at runtime).
-- **Mungil Language & WAT/WASM (#114):** `src/engine/mungilLang.ts` and `src/engine/mungilWatBackend.ts` add `enum` declarations + `Enum.Member` resolution, counted `for ..` / `..=` loops (with constant-bound countdown MBIN2 parity + dynamic loop Typed IR/WAT execution), `sign()` across Typed IR, WAT, and 32-bit MBIN2 lowering, `MGLW002` unused local variable warnings, the `enum_for_patrol` preset, and 64-sample seeded IR/MBIN2/WASM differential tests. Module imports, structs, vector types, native LLVM codegen, and JIT remain open.
-- **MCP Protocol & Router (#121 / #123):** `src/engine/mcpRouter.ts`, `src/engine/mcpModernProtocol.ts`, and `server.ts` expand the bounded catalog to 10 tools (`mungil.verify_canonical_contract`, `mungil.compile_and_run_mungil`), 3 read-only JSON resources, and 2 prompts with shared plain-record/bounded-JSON checks and `MCP-Protocol-Version: 2026-07-28` HTTP response headers, covered by fail-closed `/api/mcp` integration tests.
-- **Unverified outside this Node container:** Android Gradle/GLES3 JVM & APK suites, native C99 sanitizers, live Upstash Redis atomic quota coordination, live paid Gemini/LM Studio endpoints, and physical Itel A70 profiling.
-
-**Release disposition: HOLD.** Green source CI or a ready preview does not establish production readiness. Production identity, live API/provider smoke tests, distributed controls, dependency remediation and physical low-end device profiling remain unverified or incomplete. Main branch protection was not changed.
