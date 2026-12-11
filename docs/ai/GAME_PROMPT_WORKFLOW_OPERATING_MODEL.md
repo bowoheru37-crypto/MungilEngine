@@ -1,0 +1,140 @@
+# Game Prompt-to-Playable Workflow — Operating Model
+
+**Scope:** MungilEngine prompt generation, ChatGPT-assisted game design, Prompt Director, adaptive planning, production blueprint, asset generation and local QA.  
+**Canonical skill:** [MungilEngine Game Prompt Workflow Skill](../../.agents/skills/mungilengine-game-prompts/SKILL.md)  
+**Existing quality contract:** [Game Prompt Generation Playbook](GAME_PROMPT_GENERATION_PLAYBOOK.md)
+
+## 1. Objective
+
+Convert a user's creative brief into a small, playable, testable game slice with minimal rework. The system should be fast and practical by using the existing MungilEngine pipeline, not by introducing another AI orchestrator or parallel schema.
+
+The quality order is:
+1. Creative fidelity and explicit user constraints.
+2. Playable mechanics and deterministic acceptance checks.
+3. Engine/schema/platform compatibility.
+4. Asset consistency and provenance.
+5. Performance, latency, provider cost and iteration speed.
+
+A longer prompt, larger model, more agents or more assets is not automatically better.
+
+## 2. Current canonical pipeline
+
+```text
+User brief
+  -> preserve original prompt + explicit settings
+  -> local concept analysis / ambiguity detection
+  -> GameSpec v2 (creative intent + technical reality)
+  -> Prompt Director (validated production package)
+  -> adaptive game plan (platform / dimension / camera / gameplay / assets)
+  -> deterministic Forge / multi-agent production
+  -> executable asset graph + production compiler
+  -> asset generation or safe import
+  -> local generator QA + gameplay acceptance checks
+  -> user review / apply / save approved learning
+```
+
+This diagram describes the intended composition of existing owners. Verify each integration edge in current code before claiming it is fully wired. A document or provider package alone does not prove a compiled, playable build.
+
+## 3. Single-owner map
+
+| Contract / stage | Canonical owner |
+|---|---|
+| Creative intent and GameSpec v2 | `src/engine/gameSpecV2.ts` |
+| Prompt Director system prompt and JSON schema | `src/engine/promptDirector.ts` |
+| Adaptive genre/platform/camera/assets plan | `src/engine/adaptiveGamePipeline.ts` |
+| Seeded blueprint generation | `src/engine/generators.ts` |
+| Multi-agent production stages | `src/engine/multiAgentStudio.ts` |
+| Asset graph and production compiler | `src/engine/gameProductionCompiler.ts` |
+| Golden prompts and local generator QA | `src/engine/generatorQa.ts` |
+| Provider registry/routing | Existing `aiProviderRegistry` / `aiPromptRouter` and server Prompt Director route |
+| User-facing process and limits | `docs/ai/META_PROMPT_DIRECTOR.md` and Generator Studio |
+| Prompt quality/acceptance principles | `docs/ai/GAME_PROMPT_GENERATION_PLAYBOOK.md` |
+
+Never introduce a second GameSpec, Prompt Director, provider router, adaptive planner, compiler or asset registry to solve a prompt workflow issue.
+
+## Shared modality prompt contracts
+
+`src/engine/promptTemplates.ts` is the single owner for modality-specific prompt profiles. The detailed profiles and integration boundaries are in [PROMPT_TEMPLATE_SYSTEM.md](./PROMPT_TEMPLATE_SYSTEM.md). The production compiler should create distinct image/sprite/texture/model, animation, VFX, audio/voice/SFX and optional video tasks; this is planning metadata until the matching provider/runtime is confirmed. The image and video adapters apply their own bounded prompt wrappers, preserving the full source brief when a wrapper would exceed provider limits.
+
+## 4. ChatGPT prompt contract
+
+ChatGPT should function as a creative director and production planner, not as an imaginary engine runtime.
+
+- Preserve the user's original prompt exactly as provenance.
+- Extract sacred/unusual elements before normalizing genre or scope.
+- Clearly distinguish hard requirements, recommendations and assumptions.
+- Ask only one blocking clarification; otherwise make the smallest reversible assumption.
+- Define mechanics as input → state transition → feedback → consequence.
+- Specify goals, win/loss/failure states, controls, costs, cooldowns, ranges, edge cases and measurable acceptance criteria.
+- Produce a small first playable slice before optional expansion.
+- Generate asset prompts tied to gameplay purpose, visual identity and export format.
+- Do not reveal hidden chain-of-thought; provide concise decisions, evidence and rationale summaries.
+- Do not claim unsupported engine capabilities, downloaded assets, generated media, successful compilation or playability.
+
+The exact machine contract remains the current `PROMPT_DIRECTOR_JSON_SCHEMA` plus local `validatePromptDirectorPackage`; this document does not redefine it.
+
+## 5. Creative fidelity and technical truth
+
+GameSpec v2 protects the user's creative identity, including unusual mechanics and custom dimensions. The Prompt Director converts the idea into a structured production package. These are complementary roles, not competing formats.
+
+The creative process must not silently reduce ambition. Technical compromises must be explicit and reversible. Conversely, the engine must not pretend every ambitious feature already exists: mark unsupported requirements as blocked, proposed or requiring a new implementation and acceptance test.
+
+A heuristic checksum or fidelity score is not proof that semantic intent survived. Use human review and gameplay acceptance checks.
+
+## 6. Validation and safety boundaries
+
+- Provider output is untrusted and must pass JSON parsing, strict schema validation and local semantic checks.
+- Schema validity proves structure, not fun, balance, correctness or playability.
+- Prompt text and model output cannot grant tool permissions or bypass server-side authorization.
+- Never send provider secrets to browser storage, project files, prompts, logs or committed artifacts.
+- Assets must be bounded, format/signature checked, license/provenance checked and staged before import.
+- Applying settings, replacing project content and saving learned patterns require explicit user approval.
+- AI is an authoring-time capability; gameplay, compilation and deterministic simulation must work without a live provider.
+
+## 7. Efficient context and memory
+
+Each task refreshes:
+1. This operating model and the Game Prompt Generation Playbook.
+2. The current Prompt Director contract and provider route.
+3. Current GameSpec/adaptive/production compiler owners and relevant tests.
+4. Live provider/model catalogue only when provider choice or availability is part of the task.
+5. Exact-head CI and runtime evidence only when a test/readiness claim is made.
+
+Do not load the entire repository into the model context. Retrieve only the relevant contracts, source, tests and examples. Do not store mutable model availability, provider quotas, PR counts or current branch SHAs as permanent knowledge.
+
+Persist only stable, useful knowledge with provenance: approved design patterns, schema versions, benchmark corpus definitions, test outcomes and architecture decisions. Local learning is bounded retrieval memory, not automatic model training. Raw model output must not be silently promoted into trusted knowledge.
+
+## 8. Evaluation and continuous improvement
+
+Evaluate prompt workflow changes on a representative, versioned golden corpus. Include:
+- Indonesian and English briefs;
+- 2D, 2.5D and 3D supported modes;
+- genres covered by the adaptive planner;
+- underspecified and contradictory requests;
+- explicit platform/camera/input constraints;
+- unusual or radical creative concepts;
+- long prompts and adversarial prompt-injection text;
+- offline/low-end Android constraints;
+- unsupported feature requests and asset-provider failures.
+
+Track at minimum:
+
+| Metric | Meaning |
+|---|---|
+| Schema-valid rate | Packages accepted by the local strict validator |
+| Semantic-valid rate | Packages whose mechanics/settings/scenes pass local semantic checks |
+| Blueprint compile rate | Production compiler succeeds |
+| Playable-slice pass rate | Acceptance scenarios pass in the runtime |
+| Repair rate | Number of repair iterations per successful slice |
+| Prompt latency | p50/p95 end-to-end generation time |
+| Cost / tokens | Measured provider usage where available |
+| Creative-fidelity review | Human assessment against original intent |
+| Device budget pass rate | Measured frame, memory, draw-call and asset budgets on named targets |
+
+Compare changes using the same corpus, engine SHA, provider/model, settings, device and measurement method. A provider/model change must be re-evaluated; do not assume prompt quality transfers unchanged.
+
+## 9. Release gate
+
+A prompt package may be described as **validated** only when strict schema and local semantic validation pass. A blueprint may be described as **compiled** only when the production compiler result confirms it. A game may be described as **playable** only when a built artifact runs and the named acceptance scenarios pass. Performance may be described as **within budget** only with measured target-device evidence.
+
+For all other cases use precise labels such as proposed, generated, schema-valid, partially integrated, untested or unverified.

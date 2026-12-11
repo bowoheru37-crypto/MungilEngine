@@ -4,7 +4,7 @@
 
 ## Purpose
 
-This playbook defines the quality contract for Mungil Engine's game prompt generator. It is not a generic prompt-writing guide: outputs must be usable by Mungil's local deterministic blueprint pipeline, scene model, image/3D/animation/audio generators and QA systems.
+This playbook defines the quality contract for Mungil Engine's game prompt generator. The staged Prompt-to-Playable operating model is documented in [GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md](./GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md), with reusable agent instructions in [the game prompt workflow skill](../../.agents/skills/mungilengine-game-prompts/SKILL.md). It is not a generic prompt-writing guide: outputs must be usable by Mungil's local deterministic blueprint pipeline, scene model, image/3D/animation/audio generators and QA systems.
 
 ## Research-derived design principles
 
