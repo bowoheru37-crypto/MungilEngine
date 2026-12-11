@@ -37,6 +37,13 @@ This file answers only: **what is implemented, where is the evidence, and what r
 | Vec2/Vec3, quaternion, Mat4 and camera transforms | Same TypeScript host module | Same TypeScript math test owner | HOST-REFERENCE | No canonical aggregate ABI or cross-backend parity claim. |
 | 2D segment/AABB and closest-point queries | Same TypeScript host module | Same TypeScript math test owner | HOST-REFERENCE | Floating-point predicates; not certified robust geometry. |
 | Derivative, Simpson/adaptive Simpson, bisection and RK4 | Same TypeScript host module | Same TypeScript math test owner | HOST-REFERENCE | Bounded numerical approximations; host callback semantics. |
+| Arithmetic, rationals, number theory, logic, relations, combinatorics and polynomial helpers | src/engine/math/foundationsAndAlgebra.ts | src/engine/math/mathDomains.test.ts | HOST-REFERENCE | Bounded TypeScript algorithms; no source intrinsic or portable ABI parity. |
+| Linear algebra, eigen approximation, finite groups and chain homology | Same foundations/algebra module | Same math-domain test owner | HOST-REFERENCE | Floating-point rank/homology tolerances are approximate; malformed dimensions fail closed. |
+| Computational/non-Euclidean/projective/fractal geometry and topology | src/engine/math/geometryAndAnalysis.ts | src/engine/math/mathDomains.test.ts | HOST-REFERENCE | Selected educational/analysis routines only; not a certified robust geometry or topology kernel. |
+| Complex, functional and harmonic analysis, FFT/wavelets, PDE and chaos | Same geometry/analysis module | Same math-domain test owner | HOST-REFERENCE | Bounded reference algorithms; no real-time DSP or general PDE guarantee. |
+| Probability, statistics, Bayesian updates, regression, Markov/queueing and information theory | src/engine/math/probabilityAndApplied.ts | src/engine/math/mathDomains.test.ts | HOST-REFERENCE | Numerical/statistical reference helpers; not a validated production analytics package. |
+| Optimization, control, graph algorithms, game theory and applied models | Same probability/applied module | Same math-domain test owner | HOST-REFERENCE | Bounded educational/reference algorithms; solver status and input contracts are regression-tested. |
+| Automata, coding theory, quantum simulation, network science, social choice and mathematical ML | src/engine/math/discreteAndModern.ts | src/engine/math/mathDomains.test.ts | HOST-REFERENCE | Small bounded demonstrators; not production cryptography, quantum hardware, or general ML. |
 | Adaptive Simpson and bisection | portable-core/src/numerics.c | portable-core/tests/test_numerics.c; numerics_conformance_v1.json | C-API | No Mungil, MBIN2 or WASM host ABI exposure. |
 | Fixed-step RK4 | portable-core/src/ode_rk4.c | portable-core/tests/test_numerics.c; numerics_conformance_v1.json | C-API | Non-stiff fixed-step solver; bounded dimension and step count. |
 | Fixed-size Mat4 determinant/inverse/point transform | portable-core/src/linear_algebra.c | portable-core/tests/test_linear_algebra.c | C-API | Mat4 slice only; no general BLAS, SVD or eigen solver. |
@@ -88,8 +95,9 @@ Test families include scalar boundaries, matrix conditioning, degenerate geometr
 
 ## 7. Completion status and next actions
 
-**M0: PARTIAL.** The inspected TypeScript host API, portable C numerical/linear-algebra/number-theory slices and source-level number-theory module have evidence-backed owners. Repository-wide symbol ownership, a normalized cross-backend fixture corpus and complete backend parity remain outstanding.
+**M0: PARTIAL.** The TypeScript host API now also has a bounded eight-domain reference catalogue under `src/engine/math/`, exported through `src/engine/math/index.ts` and exercised by `mathDomains.test.ts`. These additional domain modules are HOST-REFERENCE only. The portable C numerical/linear-algebra/number-theory slices and source-level number-theory module retain their separate maturity labels. Repository-wide symbol ownership, a normalized cross-backend fixture corpus and complete backend parity remain outstanding.
 
+- [x] Establish one optional TypeScript domain entry point and a focused test owner for the eight reference-domain groups; this is host-reference coverage, not language/backend support.
 - [ ] Reconcile all exported math symbols and tests across the repository.
 - [ ] Ratify the numeric ABI decision record before adding aggregate instructions or changing numeric behavior.
 - [ ] Normalize existing TypeScript and C regression cases into the shared fixture schema without changing semantics.
