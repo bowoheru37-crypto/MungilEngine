@@ -97,6 +97,10 @@ State exact branch/base SHA, files changed, rationale, tests and commands actual
 - **Docs/knowledge:** update the existing canonical file; attach source paths/commit/date; distinguish implementation from aspiration; do not add another dated status snapshot.
 - **Branch cleanup:** follow `docs/REPOSITORY_MAINTENANCE.md` literally; fresh main/open-PR/workflow checks, preserve open PR head/base refs and backups, no force deletion.
 
+## Specialized workflow skills
+
+- For game idea analysis, ChatGPT prompt design, GameSpec v2, Prompt Director packages, adaptive game planning, asset prompts and prompt-to-playable acceptance, also load `.agents/skills/mungilengine-game-prompts/SKILL.md` and `docs/ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md`. This specialized skill reuses the canonical owners listed here; it does not establish a parallel generator.
+
 ## Completion checklist
 
 - [ ] Fresh main SHA and task-relevant live status checked.
