@@ -20,7 +20,7 @@ A feature is not language-supported until it is callable from source, type-check
 
 ## 2. Compatibility invariants
 
-1. Preserve `mungil-semantics-v1` exactly. Existing integer overflow, Q8.8 rounding, signed division, remainder, evaluation order and eager boolean behavior are frozen.
+1. Preserve `mungil-semantics-v1` exactly. Frozen language, bytecode, engine and host-call conventions remain owned by [Engine Technical Contracts](ENGINE_TECHNICAL_CONTRACTS.md); this proposal may extend them only through a separately reviewed, versioned compatibility path. Existing integer overflow, Q8.8 rounding, signed division, remainder, evaluation order and eager boolean behavior are frozen.
 2. Preserve legacy 16-bit bytecode, MBIN2 v2 wire layout, Mungil WASM Host ABI v1 and C99 ABI v1. No reinterpretation or silent migration.
 3. Add numeric behavior only under a separately versioned math contract and Typed IR contract. Version changes require golden fixtures and migration rules.
 4. Keep one frontend, AST, semantic checker, Typed IR owner, verifier and reference evaluator.
