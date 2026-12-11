@@ -293,6 +293,27 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
                 throw new Error('GLTF_PACKAGE_RESOURCE_PREVIEW_LIMIT: ' + resourcePath);
               }
               return loadWorkshopAssetBytes(resource, ephemeralAssets);
+            },
+            {
+              maxResourceBytes: Math.min(
+                16 * 1024 * 1024,
+                displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes
+              ),
+              maxTotalResourceBytes: Math.min(
+                24 * 1024 * 1024,
+                Math.max(1, Math.floor((displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes) / 3))
+              ),
+              maxOutputBytes: Math.min(
+                32 * 1024 * 1024,
+                Math.max(
+                  1,
+                  (displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes) +
+                  Math.ceil(Math.min(
+                    24 * 1024 * 1024,
+                    Math.floor((displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes) / 3)
+                  ) * 4 / 3)
+                )
+              ),
             }
           );
           modelBytes = resolved.bytes;
