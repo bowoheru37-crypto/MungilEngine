@@ -107,12 +107,12 @@ test('Mungil procedural C99 backend compiles and executes with exact MBIN2 contr
     '  printf("\\n");',
     '  return status == MUNGIL_C99_TRAP_OK ? 0 : 1;',
     '}',
-  ].join('\\n');
+  ].join('\n');
   const directory = mkdtempSync(join(tmpdir(), 'mungil-procedural-c99-'));
   try {
     const cPath = join(directory, 'procedural-kernel.c');
     const exePath = join(directory, 'procedural-kernel');
-    writeFileSync(cPath, artifact.c99Source + '\\n' + harness, 'utf8');
+    writeFileSync(cPath, artifact.c99Source + '\n' + harness, 'utf8');
     const build = spawnSync(compiler, [
       '-std=c99', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
       cPath, '-o', exePath,
