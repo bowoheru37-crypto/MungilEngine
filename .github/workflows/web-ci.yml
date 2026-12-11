@@ -1,7 +1,7 @@
 name: Mungil Web & TypeScript CI
 on:
   push:
-    branches: ["main", "integration/unified-engine-ecosystem-2026-12"]
+    branches: ["main"]
     paths:
       - "docs/**"
       - "stdlib/**"
