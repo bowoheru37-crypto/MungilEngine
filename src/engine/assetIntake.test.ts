@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classifyWorkshopIntake, normalizeWorkshopFileName } from './assetIntake.ts';
+import { getAssetRegistryPathCollisionKey } from './runtime/assetRegistry.ts';
 
 const enc = new TextEncoder();
 
@@ -98,4 +99,16 @@ test('intake treats Unicode-normalized aliases as a path collision', () => {
   const result = deduplicateWorkshopIntake([composed, decomposed]);
   assert.equal(result.accepted.length, 0);
   assert.equal(result.conflictingPaths.length, 2);
+});
+
+
+test('asset registry path keys detect case and Unicode normalization collisions', () => {
+  assert.equal(
+    getAssetRegistryPathCollisionKey('Textures/Café.png'),
+    getAssetRegistryPathCollisionKey('textures/café.PNG')
+  );
+  assert.equal(
+    getAssetRegistryPathCollisionKey('Models/SHIP.glb'),
+    getAssetRegistryPathCollisionKey('models/ship.GLB')
+  );
 });
