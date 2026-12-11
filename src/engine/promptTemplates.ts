@@ -173,7 +173,7 @@ export function buildEngineGenerationSystemPrompt(): string {
     'Keep AI inference, network access, asset decoding and generation outside simulation, render, HUD and audio real-time loops.',
     'Respect bounded resource budgets: structured response 256 KiB, one artifact 32 MiB, total streamed artifacts 64 MiB, 128 entities, 128 bones, 64 animation clips, 4096px texture dimension and 180 seconds of generated audio.',
     'Return structured JSON conforming to the supplied generation response contract; no executable scripts or arbitrary HTML.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** Concise system contract for structured game-package generation across providers. */
