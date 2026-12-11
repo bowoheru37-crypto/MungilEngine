@@ -190,7 +190,7 @@ async function fetchWithTimeout(fetchImpl: typeof fetch, input: string | URL, in
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchImpl(input, { ...init, signal: controller.signal });
+    const response = await fetchImpl(input, { ...init, redirect: 'error', signal: controller.signal });
     responseTimeouts.set(response, timer);
     return response;
   } catch (error) {
