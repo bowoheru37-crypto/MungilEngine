@@ -33,6 +33,8 @@ This folder contains maintained engineering documentation. Historical RUN report
 - [Vercel testing and release gates](VERCEL_TESTING_AND_RELEASE_GATES.md) records the canonical Vercel project, protected-preview testing strategy, environment blockers, release checks and active dependency order.
 - [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) defines the mobile telemetry schema, local retention, privacy boundary and low-end-device acceptance plan.
 - [Meta Muse Prompt Director](ai/META_PROMPT_DIRECTOR.md) describes the optional Meta Model API provider, bounded prompt package, MCP route, server-only credentials and validation.
+- [Game Prompt-to-Playable Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) defines the canonical prompt stages, evidence gates, evaluation metrics and efficient knowledge refresh. The reusable agent instructions are in [the MungilEngine Game Prompt Workflow Skill](../.agents/skills/mungilengine-game-prompts/SKILL.md).
+- [Game Prompt Generation Playbook](ai/GAME_PROMPT_GENERATION_PLAYBOOK.md) remains the detailed prompt quality and acceptance contract.
 
 ## Source of truth
 
