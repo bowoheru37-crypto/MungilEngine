@@ -12,6 +12,8 @@ test('modality templates preserve the source brief and add task-specific product
   assert.match(sprite, /SPRITE TASK/);
   assert.match(sprite, /8-frame transparent sprite sheet/);
   assert.match(sprite, /Amber scarf, white tail tip, brass compass/);
+  const exactBrief = '  preserve this spacing  ';
+  assert.ok(buildMungilProductionPrompt('image', { brief: exactBrief }).includes(exactBrief));
 
   const animation = buildMungilProductionPrompt('animation', {
     brief: 'Fox runs, leaps and lands.', duration: '1.2 seconds', loopBehavior: 'one-shot',
