@@ -6,7 +6,7 @@ MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and run
 
 ## Current engineering status — 12 December 2026
 
-**Audited main baseline:** `632806e0db794ca1e5d063b85463ba28caa73ca2`. The single live repository status, active issues, merge evidence and ordered integration backlog are maintained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and the [World Engine implementation roadmap](docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
+**Latest merged game/input code baseline (before this documentation refresh):** `632806e0db794ca1e5d063b85463ba28caa73ca2`. The single live repository status, active issues, merge evidence and ordered integration backlog are maintained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and the [World Engine implementation roadmap](docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
 
 - **Repository:** `bowoheru37-crypto/MungilEngine`, canonical branch `main`.
 - **Merged deliveries:** #357 (Google AI Studio workflow guidance), #358 (fixed-capacity SoA ECS), #360 (unified standard gamepad map) and #361 (2D/2.5D prompt-to-playable factory).
