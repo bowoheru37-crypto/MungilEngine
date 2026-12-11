@@ -1,3 +1,5 @@
+import { buildEngineGenerationSystemPrompt } from './promptTemplates.ts';
+
 /**
  * Canonical, provider-neutral request contract for the Mungil generation pipeline.
  * This is a boundary contract only: it does not claim that every output backend exists.
