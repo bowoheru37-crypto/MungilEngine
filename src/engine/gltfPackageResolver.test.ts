@@ -185,9 +185,15 @@ test('resolver applies per-resource, aggregate-resource and output budgets befor
 
   await assert.rejects(
     resolveGltfPackageResources(source, 'models/hero.gltf', async () => resource, {
-      maxResourceBytes: 4, maxTotalResourceBytes: 8, maxOutputBytes: 16,
+      maxResourceBytes: 4, maxTotalResourceBytes: 8, maxOutputBytes: source.byteLength + 1,
     }),
     /GLTF_PACKAGE_OUTPUT_BUDGET_EXCEEDED/
+  );
+  await assert.rejects(
+    resolveGltfPackageResources(source, 'models/hero.gltf', async () => resource, {
+      maxInputBytes: source.byteLength - 1,
+    }),
+    /GLTF_PACKAGE_INPUT_INVALID/
   );
   await assert.rejects(
     resolveGltfPackageResources(source, 'models/hero.gltf', async () => resource, {
