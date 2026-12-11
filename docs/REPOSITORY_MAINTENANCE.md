@@ -29,7 +29,7 @@ A branch may be deleted only when all conditions hold:
 5. The current main SHA and branch head are re-fetched immediately before deletion.
 6. Deletion is a normal remote ref deletion, never force-push or history rewrite.
 
-An open PR's head and base branches must be preserved even if their base commit is already merged. Re-read the current open-PR inventory immediately before pruning; at the 7 December 2026 16:56 WIB check, only PR #164 remained open and it uses `feat/base44-cloud-projects-scores` as its head.
+An open PR's head and base branches must be preserved even if their base commit is already merged. Re-read the current open-PR inventory immediately before pruning. The 7 December 2026 16:56 WIB example below is a historical checkpoint only; it is not the current PR inventory.
 
 Never delete branches based on naming similarity, age, inactivity, or an assumption that a PR was merged. Protect all current open PR head/base refs.
 
@@ -64,7 +64,9 @@ The earlier cleanup preserved divergent branches and backup refs not proven inte
 
 The previous maintenance report recorded `main` as unprotected. This maintenance process does not change branch protection or required checks.
 
-## 5. Current audit — 7 December 2026, 16:56 WIB
+## 5. Historical audit snapshot — 7 December 2026, 16:56 WIB
+
+> Historical evidence only. Do not use these counts, branches, PRs or SHAs as current repository state. The live status is maintained in [Roadmap and Status](ROADMAP_AND_STATUS.md).
 
 - Current mainline source merge: PR #169 merge commit `784ea5842a57e72cf7c67da99113b501a88d8004`. README and status-only follow-up commits may move main HEAD beyond this validated code merge.
 - Branch inventory: **162 refs** observed across two pages (100 + 62). `main` remains one of them. No remote branch has been deleted; the repository is not yet one-branch-only.
