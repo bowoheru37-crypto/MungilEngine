@@ -5,11 +5,13 @@ import { BraveSearchError, searchBraveWeb } from './braveSearch.ts';
 test('Brave Search sends server credential and normalizes safe result URLs', async () => {
   let requestedUrl = '';
   let sentToken = '';
+  let redirectPolicy: RequestRedirect | undefined;
   const result = await searchBraveWeb('Mungil Engine', {
     apiKey: 'brave-secret',
     fetchImpl: (async (input, init) => {
       requestedUrl = String(input);
       sentToken = new Headers(init?.headers).get('X-Subscription-Token') ?? '';
+      redirectPolicy = init?.redirect;
       return Response.json({
         web: { results: [
           { title: 'Mungil', url: 'https://example.com/a', description: 'A result' },
@@ -21,6 +23,7 @@ test('Brave Search sends server credential and normalizes safe result URLs', asy
   });
   assert.equal(new URL(requestedUrl).searchParams.get('q'), 'Mungil Engine');
   assert.equal(sentToken, 'brave-secret');
+  assert.equal(redirectPolicy, 'error');
   assert.equal(result.results.length, 1);
   assert.equal(result.results[0]?.url, 'https://example.com/a');
   assert.equal(result.moreResultsAvailable, true);
