@@ -42,9 +42,10 @@ test('SoAWorld rejects stale generations and compacts dense active slots on dest
 });
 
 test('SoAWorld validates finite transforms and integrates only complete component pairs', () => {
-  const world = new SoAWorld(2);
+  const world = new SoAWorld(3);
   const moving = world.createEntity();
   const stationary = world.createEntity();
+  const overflow = world.createEntity();
   const movingGeneration = world.generationOf(moving);
   const stationaryGeneration = world.generationOf(stationary);
 
@@ -53,10 +54,19 @@ test('SoAWorld validates finite transforms and integrates only complete componen
   assert.equal(world.setTransform(stationary, stationaryGeneration, 9, 8, 7, 0, 0, 0, 1, 1, 1, 1), true);
   assert.equal(world.setTransform(moving, movingGeneration, Number.NaN, 0, 0, 0, 0, 0, 1, 1, 1, 1), false);
   assert.equal(world.setVelocity(stationary, stationaryGeneration, Number.POSITIVE_INFINITY, 0, 0), false);
+  assert.equal(world.setTransform(moving, movingGeneration, Number.MAX_VALUE, 0, 0, 0, 0, 0, 1, 1, 1, 1), false);
+  assert.equal(world.setVelocity(stationary, stationaryGeneration, Number.MAX_VALUE, 0, 0), false);
 
-  assert.equal(world.integratePositions(0.05), 2);
+  const overflowGeneration = world.generationOf(overflow);
+  const maxFloat32 = 3.4028234663852886e38;
+  const overflowStart = Math.fround(maxFloat32 * 0.98);
+  assert.equal(world.setTransform(overflow, overflowGeneration, overflowStart, 0, 0, 0, 0, 0, 1, 1, 1, 1), true);
+  assert.equal(world.setVelocity(overflow, overflowGeneration, maxFloat32, 0, 0), true);
+
+  assert.equal(world.integratePositions(0.05), 3);
   assert.deepEqual(Array.from(world.position.slice(moving * 3, moving * 3 + 3)), [Math.fround(1.1), 2, Math.fround(2.95)]);
   assert.deepEqual(Array.from(world.position.slice(stationary * 3, stationary * 3 + 3)), [9, 8, 7]);
+  assert.deepEqual(Array.from(world.position.slice(overflow * 3, overflow * 3 + 3)), [overflowStart, 0, 0]);
   assert.equal(world.integratePositions(-0.01), -1);
   assert.equal(world.integratePositions(0.101), -1);
   assert.equal(world.integratePositions(Number.NaN), -1);
