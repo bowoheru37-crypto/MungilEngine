@@ -68,7 +68,7 @@ If these disagree, report the contradiction and identify which source is current
 - Model/prompt/tool output is untrusted; server-side authorization is mandatory; secrets stay server-side.
 - “Implemented” is not “integrated”; “CI green” is not “production-ready”; “emulator passed” is not “physical device certified”.
 
-For detailed operational rules see `AGENTS.md` and `.agents/skills/mungilengine/SKILL.md`.
+For detailed operational rules see `AGENTS.md` and `.agents/skills/mungilengine/SKILL.md`. For game creation prompts and prompt-to-playable work, also use `.agents/skills/mungilengine-game-prompts/SKILL.md` and `docs/ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md`.
 
 ## 6. Efficiency policy
 
