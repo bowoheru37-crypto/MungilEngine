@@ -188,7 +188,6 @@ function buildPromptTasks(
     });
 
     const canonicalClassFor = (request: AdaptiveAssetRequest): UnifiedAssetClass => {
-      if (request.kind === 'model') return 'model';
       if (request.kind === 'sprite') return 'sprite';
       if (request.kind === 'model') return 'glb';
       if (request.kind === 'rig') return 'humanoid';
