@@ -36,7 +36,7 @@ The template system is an instruction scaffold, not a model, renderer, asset gen
 
 - `src/engine/promptDirector.ts` uses the shared game-design system contract while retaining its strict JSON schema and local validator.
 - `src/engine/gameProductionCompiler.ts` compiles Prompt Director assets into image/sprite/texture/3D-model prompts and creates dedicated animation, VFX, audio, voice and optional game-trailer tasks.
-- `src/engine/imageGenerationProviders.ts` supports an opt-in `promptProfile` for image, sprite, texture and 3D-concept requests. Omitting the profile preserves the original prompt behavior.
+- `src/engine/imageGenerationProviders.ts` supports an opt-in `promptProfile` for image, sprite and texture requests. Omitting the profile preserves the original prompt behavior.
 - `server.ts` forwards only the supported optional image prompt profiles.
 - `src/engine/mungilVideo.ts` builds video prompts with shot progression, temporal continuity and selected duration/resolution/aspect constraints.
 - Android `GamePromptAnalyzer` remains a deterministic offline analyzer, not a remote prompt generator; it should not be replaced by an AI dependency.
