@@ -303,6 +303,10 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
                 24 * 1024 * 1024,
                 Math.max(1, Math.floor((displayLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes) / 3))
               ),
+              maxInputBytes: Math.min(
+                32 * 1024 * 1024,
+                displayLimits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes
+              ),
               maxOutputBytes: Math.min(
                 32 * 1024 * 1024,
                 Math.max(
