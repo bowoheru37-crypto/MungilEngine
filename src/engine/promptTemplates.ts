@@ -71,7 +71,7 @@ const PROFILE_INSTRUCTIONS: Readonly<Record<MungilPromptProfile, readonly string
     'Do not add subjects, text, logos, props, crop changes or stylistic reinterpretation unless explicitly requested.',
   ],
   'image-background-removal': [
-    'Perform a precise subject cutout from the supplied source image; preserve the subject's exact identity, pose, shape, colors and detail.',
+    "Perform a precise subject cutout from the supplied source image; preserve the subject's exact identity, pose, shape, colors and detail.",
     'Remove only the background. Preserve fine hair/fur/transparent edges with clean antialiasing and a correct alpha channel.',
     'Do not redraw, retouch, recolor, crop, relight, add shadows or introduce a new background. Keep all non-background subject pixels faithful to the source.',
   ],
