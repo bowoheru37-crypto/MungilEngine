@@ -311,7 +311,10 @@ export function solveSimplexLp(
 ): { status: 'optimal' | 'unbounded'; objective: number; solution: number[] } | null {
   const m = A.length;
   const n = c.length;
-  if (m < 1 || n < 1 || m > 24 || n > 24 || b.length !== m) return null;
+  if (
+    m < 1 || n < 1 || m > 24 || n > 24 || b.length !== m ||
+    !Number.isSafeInteger(maxPivots) || maxPivots < 1 || maxPivots > 4096
+  ) return null;
   if (c.some((v) => !finite(v)) || b.some((v) => !finite(v) || v < 0)) return null;
   if (A.some((row) => row.length !== n || row.some((v) => !finite(v)))) return null;
 
@@ -325,6 +328,7 @@ export function solveSimplexLp(
   for (let j = 0; j < n; j += 1) tableau[m]![j] = -c[j]!;
   const basis = Array.from({ length: m }, (_, i) => n + i);
 
+  let optimal = false;
   for (let iter = 0; iter < maxPivots; iter += 1) {
     let enterCol = -1;
     let bestNeg = -1e-9;
@@ -334,7 +338,10 @@ export function solveSimplexLp(
         enterCol = j;
       }
     }
-    if (enterCol === -1) break;
+    if (enterCol === -1) {
+      optimal = true;
+      break;
+    }
 
     let leaveRow = -1;
     let bestRatio = Infinity;
@@ -361,13 +368,18 @@ export function solveSimplexLp(
       }
     }
     basis[leaveRow] = enterCol;
+    if (tableau.some((row) => row.some((value) => !finite(value)))) return null;
   }
+  // Exhausting the pivot budget is not evidence of optimality.
+  if (!optimal) return null;
 
   const solution = new Array<number>(n).fill(0);
   for (let i = 0; i < m; i += 1) {
     if (basis[i]! < n) solution[basis[i]!] = tableau[i]![width - 1]!;
   }
-  return { status: 'optimal', objective: tableau[m]![width - 1]!, solution };
+  const objective = tableau[m]![width - 1]!;
+  if (!finite(objective) || solution.some((value) => !finite(value))) return null;
+  return { status: 'optimal', objective, solution };
 }
 
 export function knapsack01(
@@ -414,14 +426,20 @@ export function stepPidController(
   dt: number,
   gains: { kp: number; ki: number; kd: number; outMin?: number; outMax?: number },
 ): { output: number; nextState: PidState } | null {
-  if (!finite(error) || !finite(dt) || dt <= 0 || !finite(gains.kp) || !finite(gains.ki) || !finite(gains.kd)) {
-    return null;
-  }
+  if (
+    !state || !finite(state.integral) || !finite(state.prevError) ||
+    !finite(error) || !finite(dt) || dt <= 0 ||
+    !finite(gains.kp) || !finite(gains.ki) || !finite(gains.kd) ||
+    (gains.outMin !== undefined && !finite(gains.outMin)) ||
+    (gains.outMax !== undefined && !finite(gains.outMax))
+  ) return null;
   const outMin = gains.outMin ?? -Infinity;
   const outMax = gains.outMax ?? Infinity;
+  if (outMin > outMax) return null;
   const rawIntegral = state.integral + error * dt;
   const derivative = (error - state.prevError) / dt;
   const rawOut = gains.kp * error + gains.ki * rawIntegral + gains.kd * derivative;
+  if (!finite(rawIntegral) || !finite(derivative) || !finite(rawOut)) return null;
   const clamped = Math.max(outMin, Math.min(outMax, rawOut));
   // Anti-windup: freeze integral if saturated in same direction
   const integral = clamped === rawOut ? rawIntegral : state.integral;
