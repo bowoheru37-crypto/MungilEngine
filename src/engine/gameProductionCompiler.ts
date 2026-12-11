@@ -199,6 +199,8 @@ function buildPromptTasks(
     };
     const taskKindFor = (request: AdaptiveAssetRequest): ProductionTaskKind => {
       if (request.role === 'voice') return 'voice';
+      if (request.kind === 'model') return 'model';
+      if (request.kind === 'vfx') return 'vfx';
       if (request.kind === 'audio') return 'audio';
       if (request.kind === 'animation') return 'animation';
       if (request.kind === 'sprite') return 'sprite';
@@ -212,16 +214,26 @@ function buildPromptTasks(
         ? request.targetSlot as LiveGameplaySlotId
         : undefined;
       const taskKind = taskKindFor(request);
-      const sourcePrompt = [
-        request.description,
-        'Search queries: ' + request.searchQueries.join(' | '),
-        'Accepted formats: ' + request.acceptedFormats.join(', '),
-        'Preferred format: ' + request.preferredFormat,
-        'Required capabilities: ' + request.requiredCapabilities.join(', '),
-        'Quality gates: ' + request.qualityGates.join('; '),
-        'License: require known license provenance and commercial-use permission.',
-        'Fallback: ' + request.generationFallback,
-      ].join('\n');
+      const profile = request.kind === 'model' ? 'model3d'
+        : request.kind === 'sprite' ? 'sprite'
+          : request.kind === 'texture' ? 'texture'
+            : request.kind === 'animation' ? 'animation'
+              : request.kind === 'vfx' ? 'vfx'
+                : request.kind === 'audio' ? request.role === 'voice' ? 'voice' : request.role === 'sfx' ? 'sfx' : 'music'
+                  : 'image';
+      const sourcePrompt = buildMungilProductionPrompt(profile, {
+        title: request.role + ' ' + request.kind,
+        purpose: request.description,
+        brief: request.description,
+        targetFormat: request.preferredFormat + ' (accepted: ' + request.acceptedFormats.join(', ') + ')',
+        constraints: [
+          'Required capabilities: ' + request.requiredCapabilities.join(', '),
+          ...request.qualityGates,
+          'License: require known license provenance and commercial-use permission.',
+          'Fallback: ' + request.generationFallback,
+          'Search references only; do not claim an asset was downloaded or imported.',
+        ],
+      });
       nodes.push({
         id: assetId,
         kind: 'asset',
