@@ -196,7 +196,7 @@ test('strict intake requires valid MP4 and WebM container signatures', () => {
 
 
 test('staging resolves Unicode-normalized path aliases against existing assets', async () => {
-  const decomposedPath = 'textures/cafe\\u0301.png';
+  const decomposedPath = `textures/caf${String.fromCharCode(0x65, 0x0301)}.png`;
   const existingPath = 'textures/café.png';
   const result = await stageWorkshopAssetBatch(
     [{ path: decomposedPath, bytes: VALID_PNG }],
