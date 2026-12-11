@@ -10,6 +10,8 @@ export type MungilPromptProfile =
   | 'game-summary'
   | 'narrative'
   | 'image'
+  | 'image-edit'
+  | 'image-background-removal'
   | 'sprite'
   | 'texture'
   | 'model3d'
@@ -62,6 +64,16 @@ const PROFILE_INSTRUCTIONS: Readonly<Record<MungilPromptProfile, readonly string
     'Describe one clear subject and its action, visual hierarchy, silhouette, composition, camera, materials, lighting, palette and environment relationship.',
     'Keep the subject readable at the intended in-game display size. State background treatment, crop/framing, aspect ratio and intended use where known.',
     'Maintain identity anchors across related assets. Avoid accidental text, logos, watermarks, extra subjects and visual clutter unless explicitly requested.',
+  ],
+  'image-edit': [
+    'Treat the supplied reference image as the source of truth. Apply only the requested edit; preserve subject identity, geometry, proportions, pose, framing and all unmentioned details.',
+    'Describe exactly what changes and what must remain unchanged. Keep lighting, perspective, materials and visual style coherent with the source.',
+    'Do not add subjects, text, logos, props, crop changes or stylistic reinterpretation unless explicitly requested.',
+  ],
+  'image-background-removal': [
+    'Perform a precise subject cutout from the supplied source image; preserve the subject's exact identity, pose, shape, colors and detail.',
+    'Remove only the background. Preserve fine hair/fur/transparent edges with clean antialiasing and a correct alpha channel.',
+    'Do not redraw, retouch, recolor, crop, relight, add shadows or introduce a new background. Keep all non-background subject pixels faithful to the source.',
   ],
   sprite: [
     'Specify orthographic/gameplay view, complete silhouette, facing direction, pivot/ground contact, pixel or vector treatment, transparent-background intent and frame-safe margins.',
