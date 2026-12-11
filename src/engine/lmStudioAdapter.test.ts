@@ -325,6 +325,16 @@ test('LM Studio HTTP endpoint seamlessly falls back to OpenAI-compatible REST wh
     });
     assert.equal(emb.transport, 'http-openai');
     assert.deepEqual(emb.embeddings, [[0.25, 0.5, 0.75]]);
+
+    await assert.rejects(
+      embedLmStudioTexts({
+        endpointUrl: httpUrl,
+        model: 'embed-local',
+        texts: ['first', 'second'],
+        env: { NODE_ENV: 'test' },
+      }),
+      /unexpected number of embedding vectors/,
+    );
   } finally {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }
