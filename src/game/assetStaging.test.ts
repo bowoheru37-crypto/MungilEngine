@@ -193,3 +193,16 @@ test('strict intake requires valid MP4 and WebM container signatures', () => {
   );
   assert.equal(classifyWorkshopAsset('fake.webm', invalidMp4).status, 'unsupported');
 });
+
+
+test('staging resolves Unicode-normalized path aliases against existing assets', async () => {
+  const decomposedPath = 'textures/cafe\\u0301.png';
+  const existingPath = 'textures/café.png';
+  const result = await stageWorkshopAssetBatch(
+    [{ path: decomposedPath, bytes: VALID_PNG }],
+    [{ path: existingPath, size: VALID_PNG.byteLength }],
+    { conflictPolicy: 'skip' }
+  );
+  assert.equal(result.skippedConflicts.includes(decomposedPath), true);
+  assert.equal(result.stagedRecords.length, 0);
+});
