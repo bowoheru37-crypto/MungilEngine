@@ -316,6 +316,10 @@ test('Domain 2 (Algebra): polynomials, linear solver, Jacobi eigensolver, Cayley
   const s1H1 = computeChainHomologyBetti(d1, d2Zero)!;
   assert.equal(s1H1.validChainComplex, true);
   assert.equal(s1H1.bettiK, 1);
+  // Ragged or non-finite boundary operators must be rejected, not interpreted as implicit zeros.
+  assert.equal(computeChainHomologyBetti([[1, 0], [0]], [[0], [0]]), null);
+  assert.equal(computeChainHomologyBetti([[1, Number.NaN]], [[0], [0]]), null);
+  assert.equal(computeChainHomologyBetti([[1, 0]], [[0], [Number.POSITIVE_INFINITY]]), null);
 
   // Fill in the 2-cell boundary (disk D^2) -> b1 = 0
   const d2Disk = [[1], [1], [1]];
@@ -455,6 +459,8 @@ test('Domain 6 (Applied Math): Black-Scholes parity, SIR conservation, Simplex L
 
   // max 3x + 2y s.t. x + y <= 4, x <= 2, y <= 3 => opt at (2, 2) = 10
   const lp = solveSimplexLp([3, 2], [[1, 1], [1, 0], [0, 1]], [4, 2, 3])!;
+  assert.equal(solveSimplexLp([3, 2], [[1, 1], [1, 0], [0, 1]], [4, 2, 3], 0), null);
+  assert.equal(solveSimplexLp([3, 2], [[1, 1], [1, 0], [0, 1]], [4, 2, 3], 1), null);
   assert.equal(lp.status, 'optimal');
   assert.ok(Math.abs(lp.objective - 10) < 1e-9);
   assert.ok(Math.abs(lp.solution[0]! - 2) < 1e-9);
@@ -465,6 +471,8 @@ test('Domain 6 (Applied Math): Black-Scholes parity, SIR conservation, Simplex L
 
   const pid = stepPidController({ integral: 0, prevError: 0 }, 2, 0.5, { kp: 1, ki: 0.5, kd: 0.1, outMax: 5 })!;
   assert.ok(pid.output > 0 && pid.output <= 5);
+  assert.equal(stepPidController({ integral: Number.NaN, prevError: 0 }, 1, 0.1, { kp: 1, ki: 0, kd: 0 }), null);
+  assert.equal(stepPidController({ integral: 0, prevError: 0 }, 1, 0.1, { kp: 1, ki: 0, kd: 0, outMin: 2, outMax: 1 }), null);
 
   // Glove game: player 0 has left glove, players 1 & 2 have right gloves -> v(S)=1 iff 0 in S and (1 or 2 in S)
   const shap = shapleyValue(3, (mask) => ((mask & 1) !== 0 && (mask & 6) !== 0 ? 1 : 0))!;
