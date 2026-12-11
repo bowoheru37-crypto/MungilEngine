@@ -75,6 +75,13 @@ test('optional image prompt profile adds game-asset direction without changing d
   assert.match(receivedPrompt, /SPRITE TASK/);
   assert.match(receivedPrompt, /A small brass lantern fox/);
   assert.match(receivedPrompt, /512x512 image output/);
+
+  const longPrompt = 'x'.repeat(8_192);
+  await generateImageWithProvider({
+    provider: 'stable-diffusion-webui', prompt: longPrompt, promptProfile: 'sprite',
+    seed: 8, variationSalt: 3, width: 512, height: 512,
+  }, { STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860' }, fetchMock);
+  assert.equal(receivedPrompt, longPrompt);
 });
 
 test('Cloudflare Workers AI FLUX.2 adapter sends multipart controls and the effective seed', async () => {
