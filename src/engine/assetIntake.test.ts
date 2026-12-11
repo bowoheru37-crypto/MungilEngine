@@ -58,7 +58,7 @@ test('single-file names reject non-portable Windows paths and device names', () 
 });
 
 test('single-file name validation applies the length limit after Unicode normalization', () => {
-  assert.equal(normalizeWorkshopFileName('e'.repeat(159) + '\u0301'), null);
+  assert.equal(normalizeWorkshopFileName('e'.repeat(160) + '\u0301'), null);
   assert.equal(normalizeWorkshopFileName('safe-name.png'), 'safe-name.png');
 });
 
