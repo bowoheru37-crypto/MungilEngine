@@ -23,8 +23,8 @@ test('SoAWorld preallocates component/transform buffers and reuses dense slots w
   assert.equal(world.activeCount, 2);
   const firstGeneration = world.generationOf(first);
 
-  assert.equal(world.setTransform(first, 1, 2, 3, 0, 0, 0, 1, 1, 1, 1), true);
-  assert.equal(world.setVelocity(first, 2, 0, -1), true);
+  assert.equal(world.setTransform(first, firstGeneration, 1, 2, 3, 0, 0, 0, 1, 1, 1, 1), true);
+  assert.equal(world.setVelocity(first, firstGeneration, 2, 0, -1), true);
   assert.equal(world.integratePositions(0.5), 2);
   assert.deepEqual(Array.from(world.position.slice(0, 3)), [2, 2, 2.5]);
 
@@ -34,12 +34,13 @@ test('SoAWorld preallocates component/transform buffers and reuses dense slots w
   assert.equal(reused, first);
   assert.notEqual(world.generationOf(reused), firstGeneration);
   assert.equal(world.isAlive(reused, firstGeneration), false);
+  assert.equal(world.setVelocity(reused, firstGeneration, 1, 1, 1), false, 'stale generations cannot mutate reused entities');
   assert.equal(world.position, positionBuffer);
   assert.equal(world.active, activeBuffer);
   assert.equal(world.activeCount, 2);
   assert.equal(world.createEntity(), 2);
   assert.equal(world.createEntity(), -1, 'capacity is a hard bound');
-  assert.equal(world.setTransform(2, Number.NaN, 0, 0, 0, 0, 0, 1, 1, 1, 1), false);
+  assert.equal(world.setTransform(2, world.generationOf(2), Number.NaN, 0, 0, 0, 0, 0, 1, 1, 1, 1), false);
   world.reset();
   assert.equal(world.activeCount, 0);
   assert.equal(world.availableCount, 3);
