@@ -21,7 +21,11 @@ The template system is an instruction scaffold, not a model, renderer, asset gen
 | Profile | Required prompt dimensions |
 |---|---|
 | `game-design` | Player promise, goal, verbs, core loop, rules, controls, fail/win states, slice and acceptance checks |
+| `game-summary` | Three concise bullets covering hook, loop/objective and visual/audio identity |
+| `narrative` | Canon-consistent dialogue, lore, haiku and flavor text |
 | `image` | Subject/action, silhouette, composition, camera, materials, lighting, palette, background and use |
+| `image-edit` | Reference-preserving edits that change only requested details |
+| `image-background-removal` | Subject-faithful cutout, clean alpha edges and background-only removal |
 | `sprite` | Gameplay view, facing, pivot, frame bounds/grid, scale and identity consistency |
 | `texture` | Material, surface scale, UV/tiling intent, texel density and map/export expectations |
 | `model3d` | Form, scale/origin, topology/LOD, UV/material zones, rig needs, collision and export |
@@ -35,6 +39,10 @@ The template system is an instruction scaffold, not a model, renderer, asset gen
 ## Integration points
 
 - `src/engine/promptDirector.ts` uses the shared game-design system contract while retaining its strict JSON schema and local validator.
+- `src/engine/generationContracts.ts` uses the same system policy for provider-neutral artifact generation.
+- `server.ts` applies narrative/game-summary profiles to the legacy flavor-text and compact game-summary route, and image/image-edit/background-removal profiles to Gemini image creation and editing.
+- `src/engine/mungilMusic.ts` applies music/ambience profiles to Lyria text-to-music and image-to-music requests.
+- Android `HybridGamePlanner` uses a bounded, opt-in reviewer prompt; offline Tier-0 GameSpec remains authoritative.
 - `src/engine/gameProductionCompiler.ts` compiles Prompt Director assets into image/sprite/texture/3D-model prompts and creates dedicated animation, VFX, audio, voice and optional game-trailer tasks.
 - `src/engine/imageGenerationProviders.ts` supports an opt-in `promptProfile` for image, sprite and texture requests. Omitting the profile preserves the original prompt behavior.
 - `server.ts` forwards only the supported optional image prompt profiles.
