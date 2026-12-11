@@ -31,6 +31,7 @@ This baseline covers the browser Studio, Express API, provider adapters, MCP HTT
 
 - The integration branch already contains substantial controls for exact-origin CORS, bearer authentication, bounded request bodies, concurrency/rate limits, safe error handling, asset validation, package-local glTF sidecar resolution, and VM gas/bounds checks. These controls still require adversarial regression coverage and deployment verification.
 - Dependabot configuration exists for npm and GitHub Actions.
+- A pull-request Dependency Review workflow now checks dependency changes targeting `main`, fails on newly introduced high/critical advisories, and reports patched versions. The check still needs to run and be configured as a required status check in repository rulesets if merge enforcement is desired.
 - Before this change, no dedicated CodeQL workflow was present in the inspected `.github/workflows` directory.
 - A CodeQL workflow has now been added for JavaScript/TypeScript and Android/Kotlin, using the supported CodeQL Action v4 and the `security-extended` query suite.
 - Image-generation provider requests and Brave Search now set `redirect: 'error'`; regression tests assert that the outbound clients reject redirects instead of following an unvalidated destination. This reduces redirect-based SSRF and credential-forwarding risk, but does not prove DNS-rebinding resistance for configurable hostnames.
