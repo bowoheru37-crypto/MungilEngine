@@ -521,9 +521,11 @@ export function orient2DSign(a: Vec2 | null, b: Vec2 | null, c: Vec2 | null): -1
   const zero = BigInt(0);
   const one = BigInt(1);
   const fractionMask = (one << BigInt(52)) - one;
+  // Reuse one scratch buffer for all six coordinates; this path is rare, but
+  // avoiding six short-lived ArrayBuffers/DataViews keeps fallback allocation bounded.
+  const buffer = new ArrayBuffer(8);
+  const view = new DataView(buffer);
   const parts = [a.x, a.y, b.x, b.y, c.x, c.y].map((value) => {
-    const buffer = new ArrayBuffer(8);
-    const view = new DataView(buffer);
     view.setFloat64(0, value, false);
     const high = view.getUint32(0, false);
     const low = view.getUint32(4, false);
