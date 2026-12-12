@@ -97,7 +97,7 @@ test('texture size and scalar controls are clamped to bounded runtime-safe range
       assert.equal(metalness[i], metalness[i + 2]);
       assert.equal(metalness[i + 3], 255);
     }
-    assert.equal(large.baseColorMap.image.data.length, 256 * 256 * 4);
+    assert.equal(pixels(large.baseColorMap).length, 256 * 256 * 4);
   } finally {
     small.dispose();
     large.dispose();
