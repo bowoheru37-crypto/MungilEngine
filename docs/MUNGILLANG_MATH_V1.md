@@ -27,6 +27,12 @@ Sources:
 - Right-handed perspective/orthographic projection and look-at camera matrices.
 - Matrix validation scans the fixed 16-element storage directly; it does not materialize an intermediate JavaScript array.
 
+### Robust 2D orientation
+- `orient2DSign` returns the exact sign for finite IEEE-754 binary64 coordinates: positive for counter-clockwise, negative for clockwise and zero for exactly collinear points.
+- A floating-point error filter handles clearly separated cases. Near-collinear, underflowed and overflowed determinants use an exact dyadic-integer fallback built from the original coordinate bit patterns; no epsilon changes the classification.
+- The fallback uses JavaScript `BigInt` only when needed. If BigInt is unavailable and the fast filter cannot certify the sign, the function returns `null` rather than an uncertain answer.
+- This is a host-side TypeScript predicate only. It is not yet a Mungil source intrinsic, Typed IR operation, MBIN2 opcode, WASM export, C99 API or Kotlin adapter. It does not yet replace the legacy floating-point `signedTriangleArea2`/segment-intersection helpers.
+
 ### 2D geometry
 - Segment intersection with unique finite intersection parameters; parallel/collinear cases return `null`.
 - AABB construction, point containment, AABB overlap, closest point on segment and signed triangle area.

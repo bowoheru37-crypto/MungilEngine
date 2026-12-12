@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  addVec2, addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3, dotVec2,
+  addVec2, addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3, dotVec2, orient2DSign,
   dotVec3, identityMat4, integrateRk4, integrateSimpson, inverseMat4, lerp, lengthVec2, lengthVec3,
   multiplyMat4, normalizeVec2, normalizeVec3, radToDeg, rotationZMat4, scaleVec2, scalingMat4,
   smoothstep, subVec2, subVec3, transformPointMat4, translationMat4, vec2, vec3, wrapRadians,
@@ -341,4 +341,30 @@ test('matrix inversion reuses one flat scratch buffer and remains numerically co
   }
   const singular = new Float64Array(16);
   assert.equal(inverseMat4(singular), null);
+});
+
+
+test('orient2DSign returns exact orientation for near-collinear, subnormal and overflowing determinants', () => {
+  const origin = vec2(0, 0)!;
+  const near = vec2(2, 2 + 2 * Number.EPSILON)!; // one representable ULP above 2
+  assert.equal(orient2DSign(origin, vec2(1, 1)!, near), 1);
+  assert.equal(orient2DSign(origin, near, vec2(1, 1)!), -1);
+  assert.equal(orient2DSign(origin, vec2(1, 1)!, vec2(2, 2)!), 0);
+
+  // The exact product is positive but underflows to zero in binary64.
+  assert.equal(orient2DSign(
+    origin,
+    vec2(Number.MIN_VALUE, 0)!,
+    vec2(0, Number.MIN_VALUE)!
+  ), 1);
+
+  // The exact product is positive but overflows to Infinity in binary64.
+  assert.equal(orient2DSign(
+    origin,
+    vec2(1e308, 0)!,
+    vec2(0, 1e308)!
+  ), 1);
+
+  assert.equal(orient2DSign(null, vec2(1, 0)!, vec2(0, 1)!), null);
+  assert.equal(orient2DSign(origin, vec2(Number.NaN, 1)!, vec2(0, 1)!), null);
 });
