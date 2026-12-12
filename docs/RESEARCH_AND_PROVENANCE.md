@@ -80,7 +80,20 @@ Do not judge progress by the number of ported files. A Godot-inspired change is 
 
 Suggested benchmark slices are scene transform propagation at fixed node counts, resource create/release/context-loss recovery, deterministic physics/replay, GLB/glTF import and a representative prompt-to-playable generation. Compare only matching workload, feature set, device, toolchain and visual quality. Do not claim global performance superiority from a single microbenchmark.
 
-### 2.4 Source adoption and licensing decision
+### 2.4 Mungil-native innovation agenda
+
+The target is not a smaller Godot clone. Use the reference architecture to strengthen the capabilities that are distinctive to MungilEngine:
+
+1. **Prompt-to-world build graph:** treat prompts, imported scenes and asset metadata as inputs to the existing deterministic production graph. Each proposed edit becomes a typed, reviewable patch with source provenance, dependency impact, resource budget and rollback. AI proposes; schema validation and the authoritative runtime decide what can be applied.
+2. **Cross-target determinism lab:** replay the same versioned scene, input, seed and simulation fixtures through TypeScript, Kotlin, C99 and the supported WASM surface. Compare state hashes and explicit numeric tolerances; report unsupported target semantics rather than silently accepting divergence.
+3. **Adaptive mobile world scheduler:** derive CPU, memory, GPU, storage, worker and audio budgets from the actual device capability profile and runtime pressure. Schedule asset decoding, AI/NPC planning, navigation and streaming with priority, cancellation and back-pressure. Degrade optional visuals and distant simulation before compromising authoritative gameplay.
+4. **Provenance-aware asset intelligence:** reuse the existing AssetRegistry and asset manager to build a dependency graph from hashes, source identifiers, licenses, formats, dimensions and validation reports. Add safe deduplication, lazy byte loading, atomic staged import and explicit conversion-loss reports; do not create another registry.
+5. **Reversible creator sessions:** make prompt edits, scene changes, asset replacement, generated code and material changes previewable as transactions with diff, undo/redo, hot reload where supported and deterministic rollback. Keep live simulation state separate from editor draft state.
+6. **Evidence-led runtime optimization:** use existing diagnostics to produce per-device scorecards for frame-time percentiles, allocations/GC, memory residency, resource leaks, import latency, queue saturation, audio underruns and thermal degradation. Optimize measured bottlenecks, not source-file count or generic “zero-GC/60-FPS” claims.
+
+These are proposed innovation targets, not claims that the complete systems are already integrated. Each initiative must extend a canonical owner and pass the acceptance gates in section 2.3 before it is marked implemented, integrated, platform-verified or production-verified.
+
+### 2.5 Source adoption and licensing decision
 
 The supplied exports are reference material, not a safe base for a wholesale source merge. The Godot project is MIT-licensed, but MIT attribution must be retained for copied engine code and third-party files retain their own license/copyright obligations. The uploaded pair does not contain the complete upstream copyright inventory needed to clear every potential dependency. Before any source-level port, recover the exact source file from a complete, pinned upstream checkout, inspect its dependency chain and SPDX/copyright coverage, record provenance, and add the required notices. A conceptual reimplementation against Mungil's own contract is preferred when it captures the benefit without importing a large C++ subsystem or changing Mungil's language/runtime boundary.
 
