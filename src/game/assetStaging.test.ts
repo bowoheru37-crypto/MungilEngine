@@ -241,7 +241,7 @@ test('glTF companion resolution is package-relative, rejects URI aliases and pre
     'mesh%2fsecret.bin',
     '/absolute/mesh.bin',
     'folder//empty.bin',
-    'folder\\\\mesh.bin',
+    'folder\\mesh.bin',
     'mesh.bin?download=1',
     'mesh.bin#fragment',
     'bad%ZZ.bin',
