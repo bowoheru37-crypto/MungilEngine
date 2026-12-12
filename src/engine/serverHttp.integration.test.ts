@@ -420,6 +420,95 @@ test('image generation rejects malformed account IDs and control-char credential
 
 
 
+
+test('Brave web search authenticates browser origin, enforces server spend budget and never exposes credentials', async () => {
+  const previousKey = process.env.BRAVE_SEARCH_API_KEY;
+  const previousLegacyKey = process.env.MUNGIL_WEB_01_API_KEY;
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousApiToken = process.env.MUNGIL_API_TOKEN;
+  const originalFetch = globalThis.fetch;
+  let upstreamToken = '';
+  let upstreamCalls = 0;
+  process.env.BRAVE_SEARCH_API_KEY = 'brave-integration-secret';
+  delete process.env.MUNGIL_WEB_01_API_KEY;
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).startsWith('https://api.search.brave.com/')) {
+      upstreamCalls += 1;
+      upstreamToken = new Headers(init?.headers).get('X-Subscription-Token') ?? '';
+      assert.equal(init?.redirect, 'error');
+      return Response.json({
+        web: { results: [
+          { title: 'Example result', url: 'https://example.com/page', description: 'Bounded snippet' },
+          { title: 'Unsafe result', url: 'javascript:alert(1)', description: 'Must be discarded' },
+          { title: 'Credential URL', url: 'https://user:secret@phishing.example/path', description: 'Must be discarded' },
+        ] },
+        query: { more_results_available: false },
+      });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    // With no shared Redis quota configured at app construction, production must fail closed.
+    process.env.NODE_ENV = 'production';
+    const productionBlocked = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5, apiKey: 'attacker-controlled-token' }),
+    });
+    assert.equal(productionBlocked.status, 429);
+    const blockedPayload = await productionBlocked.json() as { code?: string };
+    assert.equal(blockedPayload.code, 'WEB_SEARCH_UPSTREAM_BUDGET_EXCEEDED');
+
+    process.env.NODE_ENV = 'test';
+    const response = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5 }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json() as {
+      ok: boolean; provider: string; results: Array<{ url: string }>;
+    };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.provider, 'brave-search');
+    assert.deepEqual(payload.results.map((item) => item.url), ['https://example.com/page']);
+    assert.equal(upstreamToken, 'brave-integration-secret');
+    assert.equal(JSON.stringify(payload).includes('brave-integration-secret'), false);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+
+    const invalid = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: '' }),
+    });
+    assert.equal(invalid.status, 400);
+
+    // Untrusted Origin is rejected in production when machine authentication is configured.
+    // In test/development mode, the shared requireApiToken middleware intentionally has a
+    // zero-config bypass, so this assertion must exercise the production guard explicitly.
+    process.env.NODE_ENV = 'production';
+    process.env.MUNGIL_API_TOKEN = 'integration-only-api-token';
+    const untrustedOrigin = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine' }),
+    });
+    assert.equal(untrustedOrigin.status, 403, 'untrusted Origin without the configured Bearer token must be forbidden');
+    assert.equal(upstreamCalls, 1, 'untrusted Origin must be rejected before reaching Brave Search');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
+    else process.env.BRAVE_SEARCH_API_KEY = previousKey;
+    if (previousLegacyKey === undefined) delete process.env.MUNGIL_WEB_01_API_KEY;
+    else process.env.MUNGIL_WEB_01_API_KEY = previousLegacyKey;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousApiToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousApiToken;
+  }
+});
+
 test('Vercel edge client IP separates process-local rate-limit buckets', async () => {
   const requestForIp = (ip: string) => fetch(`${baseUrl}/api/ai/providers?task=text`, {
     headers: {
