@@ -1,5 +1,9 @@
 # MungilEngine Prompt Template System
 
+## Production workflow standard
+
+All profiles and their downstream generator routes must comply with the [Production-Grade Prompt Generator Standard](PROMPT_GENERATOR_MATURITY_STANDARD.md). A profile being present in this file does not mean its provider adapter or end-to-end output path is complete.
+
 ## Purpose
 
 MungilEngine uses a shared, provider-neutral prompt contract so game briefs, production assets and media tasks are specific, consistent and testable. The canonical implementation is `src/engine/promptTemplates.ts`; do not create another prompt framework or provider-specific prompt registry.

@@ -1,6 +1,6 @@
 # Game Prompt Generation Playbook
 
-> Shared modality-specific prompt profiles and their real code integration points are documented in [PROMPT_TEMPLATE_SYSTEM.md](./PROMPT_TEMPLATE_SYSTEM.md). The canonical builders live in `src/engine/promptTemplates.ts`.
+> Production acceptance and artifact-validation requirements are defined in [the Production-Grade Prompt Generator Standard](PROMPT_GENERATOR_MATURITY_STANDARD.md). Shared modality-specific prompt profiles and their real code integration points are documented in [PROMPT_TEMPLATE_SYSTEM.md](./PROMPT_TEMPLATE_SYSTEM.md). The canonical builders live in `src/engine/promptTemplates.ts`.
 
 ## Purpose
 

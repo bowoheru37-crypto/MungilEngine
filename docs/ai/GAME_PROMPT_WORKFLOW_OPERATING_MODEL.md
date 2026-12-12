@@ -4,6 +4,10 @@
 **Canonical skill:** [MungilEngine Game Prompt Workflow Skill](../../.agents/skills/mungilengine-game-prompts/SKILL.md)  
 **Existing quality contract:** [Game Prompt Generation Playbook](GAME_PROMPT_GENERATION_PLAYBOOK.md)
 
+## Production acceptance standard
+
+The full mandatory lifecycle, artifact verification rules, provider routing requirements, bounded repair loop and maturity vocabulary are defined in the [Production-Grade Prompt Generator Standard](PROMPT_GENERATOR_MATURITY_STANDARD.md). This operating model remains the canonical stage-ownership map; do not duplicate the detailed acceptance specification here.
+
 ## 1. Objective
 
 Convert a user's creative brief into a small, playable, testable game slice with minimal rework. The system should be fast and practical by using the existing MungilEngine pipeline, not by introducing another AI orchestrator or parallel schema.

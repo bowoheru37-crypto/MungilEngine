@@ -4,12 +4,14 @@
 >
 > **Playable game-generation status:** The Game Concept Studio now routes 2D/2.5D Build & Play through an Adaptive Game Plan, GameSpec, Multi-Agent production compile, validated asset graph and the canonical playable Bowo runtime. A deterministic built-in/procedural vertical slice can start immediately. External art/audio/model asset nodes remain planned/pending, arbitrary 3D blueprint event execution is not connected, and native console SDK/devkit support is not certified.
 >
+> **Prompt-generator quality status:** Existing modality prompt profiles and provider-neutral request/response contracts are present, but their existence does not prove complete provider execution or artifact acceptance. Issue [#382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382) tracks the full inventory, byte-level artifact verification, bounded repair, capability-safe routing, golden evaluation and end-to-end playable acceptance. The normative target is [Production-Grade Prompt Generator Standard](ai/PROMPT_GENERATOR_MATURITY_STANDARD.md); do not promote generator maturity without source, tests and exact-head evidence.
+>
 > **Release disposition: HOLD.** Source CI and an image smoke test are not proof of an actual production deployment, complete generated assets, physical-device certification, console certification or production security readiness. PR #330 remains Draft and divergent. PR #367 merged at `6f1a97aa524427c01e698ce2f86cd2f38364bb9d`; its post-merge mainline CI passed. PR #369 merged at `638cbc285d6284d58e10b8d977f86391f62167ed`, PR #370 at `467ff9034afedf0973e870e7037abf7ba483930f`, PR #368 at `accc441bb36d2fea442b817543509c08d316db60`, and PR #371 at `d63aaa4d72ab0050d53cd1051e7a5c431f536fb8`; their scopes and exact-head evidence are recorded below. PR #372 is an active focused LM Studio hardening review. PR #359 remains a merged supplemental audit; this canonical file remains the single live status record.
 
 **Audit date:** 12 December 2026, live GitHub audit (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Latest merged runtime/code baseline:** `062512b999e1c1b1f3a86836c60accdc4ff4c4ca`  
-**Open issues:** 10 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353)  
+**Latest merged runtime/code baseline:** `d86f396cc685b4eff819a842349849d13ca22731` (PRs #388, #384 and #381 merged; post-merge CI pending at latest audit)  
+**Open issues:** 12 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386)  
 **Main branch protection:** unchanged; no ruleset/protection changes were made.
 
 This is the canonical live status record. The supplemental continuation audit preserves detailed PR activity and continuity notes. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
@@ -571,3 +573,50 @@ This is the newest live snapshot and supersedes the 8 December inventory above. 
 - Post-merge workflows on #380's merge commit were superseded by the subsequent documentation commit. The current documentation commit's Web/TypeScript and Android push workflows are running; poll exact run IDs recorded in the continuation audit before closing this verification loop.
 - Release disposition remains **HOLD**: issue #110 production identity/tenant/CSRF/Redis/WAF/spend proof and issue #183 affected Zod 3 dependency remediation remain unresolved. The remaining open issues are #106, #110, #113, #114, #121, #134, #183, #265, #328 and #353.
 - Detailed per-run activity, merge SHA, CI run IDs and next actions: [Continuation Audit](CONTINUATION_AUDIT_2026-12-12.md).
+
+
+## Latest continuation — 12 December 2026, live GitHub audit
+
+### Mainline update
+
+- PR #388 (QA metric-integrity correction) merged by squash to `main` at `bab9cf2dac3055efde87e422bca8ffb2592524e5`. PR #384 (prompt input hardening and bounded Unicode truncation) merged at `6ff6ecc4c9f7d04f6c51a7d308dc3747fca2c3d9`. PR #381 (procedural PBR surface maps) merged at `d86f396cc685b4eff819a842349849d13ca22731`. Exact PR-head Web/TypeScript, Android/API 21, instrumentation, individual CodeQL analyzers and Dependency Review checks passed; Cloud Run image smoke passed where configured, while actual deployment was skipped because deployment configuration is unavailable. Post-merge checks for current main `d86f396cc685b4eff819a842349849d13ca22731` were pending at the latest audit; do not report post-merge CI as green until they complete.
+- PR #388 removes draw-call estimate clamping and prevents an over-budget or invalid estimate from being reported as repaired/passing. Touch-target QA now evaluates the supplied size rather than clamping it. Issue #386 records this one acceptance item as complete; its orchestration, retry/resume, approval and evidence-report requirements remain open.
+- PR #384 rejects malformed prompt input/profile values and truncates Unicode code points without splitting surrogate pairs. The follow-up also bounds temporary allocation rather than materializing every code point in a huge brief.
+- PR #381 adds deterministic CPU-side PBR surface maps with bounded texture dimensions and explicit caller-owned disposal. The continuation corrected the documented peak typed-array storage to approximately 2.25 MiB at 256×256.
+
+### Current open pull requests
+
+| PR | Current head | Status / next gate |
+|---:|---|---|
+| #381 | `39330887094d1a8840b503241c8cd28454d7e2ce` | Merged at `d86f396cc685b4eff819a842349849d13ca22731`; post-merge current-main checks pending. |
+| #383 | `d8b6795e70efb043b4588c41edb5b0eb4d7d64b9` | Draft. Production prompt-generator standard; exact-head checks completed successfully by individual jobs, aggregate CodeQL is neutral. |
+| #384 | `e480e09072f7c3fac5844d315418f005e528de7b` | Merged at `6ff6ecc4c9f7d04f6c51a7d308dc3747fca2c3d9`. |
+| #385 | `f8d5c06746d5c5d56bb2f40d25a5069d006c92d1` | Draft. GLB JSON-chunk and self-contained SVG signature checks strengthened; exact-head CI newly triggered. |
+| #387 | `29199ecbdbd510ce07a741c64f84089fad842f98` | Draft, stacked on #383. Only the Gradle submission check is present at the latest audit; re-target to current `main`, revalidate all links/diffs and obtain full exact-head CI after #383 lands. |
+| #330 | `ab0ad313377ebc1fcd6faab2cda858253d92dd6a` | Draft integration workspace; 58 files, 227 commits ahead and 33 behind current main, merge base `f583e78d68c3aab04dec0979d3743962a7e8a7e6`. Do not force-merge; extract only independently validated remaining units. |
+
+PRs #381, #384 and #388 are merged. Remaining open PRs are #330, #383, #385 and #387. #383 remains under exact-head CI; #387 is still stacked on #383's earlier head. No PR is marked merge-ready solely because its branch reports mergeable.
+
+### Current open issues
+
+The live open-issue inventory contains 12 items: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. These are genuine unfinished acceptance tracks, not backlog labels to close administratively.
+
+- #382: prompt profiles and byte-integrity primitives exist, but full provider execution, modality-specific decoding/import validation, bounded repair and prompt-to-playable acceptance remain incomplete.
+- #386: QA integrity is corrected in #388; DAG validation, bounded task scheduling/retries, cancellation, persistence/checkpoint resume, human approval and auditable run evidence remain incomplete.
+- #183 remains a dependency security blocker: the LM Studio SDK still resolves affected Zod 3; do not force an incompatible Zod 4 override or suppress the advisory.
+- #110 remains a production security blocker until actual deployment secrets, identity/tenant authorization, multi-instance quota behavior, edge protection, provider spend caps and production smoke evidence are available.
+- #121 remains partial: the bounded stateless JSON POST core exists; full Streamable HTTP/SSE, resumability, task lifecycle and independent conformance are not proven.
+- #114/#265 remain partial: the existing typed language, Typed IR, MBIN2, WASM and C99 foundations must be extended without parallel compiler/VM owners; broad type/domain standard-library and device conformance remain unfinished.
+- #113/#134/#328/#353 require their own source-backed compatibility and end-to-end acceptance; see each issue for its current verified scope and blockers.
+- #106 remains the quality-governance umbrella; branch protection/ruleset changes remain intentionally out of scope and untouched.
+
+### Continuation discipline
+
+Continue in dependency order: inspect all open PRs (including Draft and stacked branches), review exact diffs and commit-specific checks, merge only complete slices, then audit each open issue against source/runtime behavior and close only with acceptance evidence. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21. Never infer runtime completion from documentation, a successful build, or a provider descriptor. This log is the latest snapshot; refresh it after each merge, issue transition and CI completion rather than treating it as a static completion claim.
+
+
+### Merge follow-up — 12 December 2026
+
+- PR #384 merge: `6ff6ecc4c9f7d04f6c51a7d308dc3747fca2c3d9`.
+- PR #381 merge: `d86f396cc685b4eff819a842349849d13ca22731`.
+- Main HEAD is now `d86f396cc685b4eff819a842349849d13ca22731`; poll its exact merge-commit checks before certifying post-merge CI. PR #383's documentation baseline now includes the merged PBR/prompt changes in live main, so its mergeability must be recalculated before merge. PR #387 remains stacked on the earlier #383 branch head and must be reconciled only after #383 lands.
