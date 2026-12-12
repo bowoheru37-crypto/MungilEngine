@@ -7,6 +7,7 @@ import {
   executePreparedRegisterProgram,
   VM_STATUS_HALTED,
   VM_STATUS_GAS_LIMIT,
+  VM_STATUS_INVALID,
 } from './preparedRegisterVm';
 
 const op = (opcode: number, a = 0, b = 0, c = 0, imm = 0): number =>
