@@ -148,3 +148,48 @@ test('Prompt Director system contract is concise, modality-aware and truth-prese
   assert.match(prompt, /exact JSON object/);
   assert.match(prompt, /hidden chain-of-thought/i);
 });
+
+
+test('prompt builder rejects unsupported profiles and malformed inputs with stable errors', () => {
+  assert.throws(
+    () => buildMungilProductionPrompt('__proto__' as never, { brief: 'A safe brief' }),
+    /MUNGIL_PROMPT_PROFILE_UNSUPPORTED/,
+  );
+  assert.throws(
+    () => buildMungilProductionPrompt('image', null as never),
+    /MUNGIL_PROMPT_INPUT_MUST_BE_AN_OBJECT/,
+  );
+  assert.throws(
+    () => buildMungilProductionPrompt('image', { brief: '   ' }),
+    /MUNGIL_PROMPT_BRIEF_REQUIRED/,
+  );
+  assert.throws(
+    () => buildMungilProductionPrompt('image', { brief: 'A subject', palette: 'red' as never }),
+    /MUNGIL_PROMPT_PALETTE_MUST_BE_AN_ARRAY/,
+  );
+  assert.throws(
+    () => buildMungilProductionPrompt('image', { brief: 'A subject', constraints: [42] as never }),
+    /MUNGIL_PROMPT_CONSTRAINTS_ITEM_MUST_BE_A_STRING/,
+  );
+});
+
+test('prompt truncation counts Unicode code points and never splits surrogate pairs', () => {
+  const brief = 'Lantern ' + '😀'.repeat(12_010);
+  const prompt = buildMungilProductionPrompt('image', { brief });
+  const source = prompt.split('ORIGINAL USER BRIEF (preserve meaning and distinctive details):\n')[1]!.split('\n\n')[0]!;
+  assert.equal(Array.from(source).length, 12_000);
+  assert.equal(source.includes('\uFFFD'), false);
+  assert.ok(source.includes('😀'));
+});
+
+test('optional prompt context remains bounded', () => {
+  const prompt = buildMungilProductionPrompt('image', {
+    brief: 'A lantern fox',
+    palette: Array.from({ length: 30 }, (_, index) => 'color-' + index),
+    constraints: Array.from({ length: 30 }, (_, index) => 'rule-' + index),
+  });
+  assert.match(prompt, /color-11/);
+  assert.doesNotMatch(prompt, /color-12/);
+  assert.match(prompt, /rule-11/);
+  assert.doesNotMatch(prompt, /rule-12/);
+});
