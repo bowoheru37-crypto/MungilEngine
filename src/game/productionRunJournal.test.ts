@@ -46,7 +46,7 @@ test('replays deterministic task lifecycle and bounded retry attempts', () => {
 
 test('replay rejects null and primitive runtime events without throwing', () => {
   assert.deepEqual(replayProductionRunJournal([null as unknown as ProductionRunJournalEvent]), {
-    ok: false, error: 'INVALID_EVENT_BATCH_SIZE', sequence: 0,
+    ok: false, error: 'INVALID_EVENT', sequence: 0,
   });
   assert.deepEqual(replayProductionRunJournal([
     event(1, 'evt_create', 'run_created', { taskIds: ['task_a'], maxAttempts: 1, graphFingerprint: 'graph_fingerprint_1' }),
