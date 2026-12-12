@@ -675,3 +675,11 @@ Current main HEAD: `647b9e14c14470e54f8e767e2ee3de369b5fa664`. PR #385 is merged
 - #386 remains open: `multiAgentStudio.ts` is in-memory/sequential. The bounded, sanitizing `PersistentBrowserLogStore` is diagnostic telemetry, not an authoritative append-only workflow journal. Asset/project/cloud-save stores are separate ownership domains. Durable run/task journaling and safe checkpoint/resume need a purpose-fit contract and explicit adapter; no completion is claimed.
 - PR #390/#391/#392/#393 remain Draft and have no submitted reviews/review threads in the latest audit. PR #330 remains a divergent 58-file integration workspace and is not a merge candidate. No PR merged and no issue closed in this continuation.
 - Release posture remains **HOLD** while #110/#183 and target runtime acceptance gaps remain. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21.
+
+
+### Latest continuation — 12 December 2026 (DAG CI + journal contract)
+
+- PR #394 exact head `58306f7d1b69e5aff2b4cefdf167163555515b88`: Web/TypeScript, Android including API 21, and Cloud Run container smoke workflows all completed successfully. The actual Google Cloud Run deploy job was skipped due to missing deployment configuration; do not report a live deployment.
+- PR #395 adds a pure, versioned production-run journal event contract and deterministic reducer with replay, lifecycle, bounded retry, unique event/idempotency identities, artifact-reference and cancellation validation. Eight regression tests are registered in the canonical test command.
+- PR #395 exact head `8b8733feb34cf067cda3a8f30abfa27065b8c390` has Web, Android and Cloud Run workflow runs queued/pending at the latest poll. No result is claimed until those exact-head workflows complete.
+- #395 is a contract/reducer only. Durable compare-and-append storage, provider dispatch, concurrency/backoff, approval, artifact byte/hash verification and crash recovery remain unimplemented. #386 remains open; no PR merged or issue closed.
