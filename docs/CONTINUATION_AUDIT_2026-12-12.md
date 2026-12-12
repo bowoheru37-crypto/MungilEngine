@@ -227,7 +227,7 @@ This correction supersedes the 14:12 inventory above. It includes this documenta
 
 ## 10. Follow-up execution — 12 December 2026
 
-- PR #391 received a follow-up correctness fix after reviewing the new regression test against the existing staging API contract. Collision-only batches report `ok: true` while listing rejected entries in `unsupportedFiles`; the new test now asserts that established behavior rather than incorrectly expecting a batch-level hard failure.
+- PR #391 received a follow-up test correction after reviewing the regression test against the existing staging API implementation. Collision-only batches with zero committable records report `ok: false` and `NO_SUPPORTED_ASSETS_STAGED`, while listing rejected entries in `unsupportedFiles`; the test now asserts this established behavior.
 - PR #391 commits: `6ed8e06bc40a9191c1e78446185817ebb368af05` (Unicode fold profile), `41455976333f045f3171a645dc2bf13e0f023e51` (regression tests), `7ca5e91c7e4334996f656c0f39c79be5fa4fbb50` (contract documentation), `592c379873cac3980680a489ff1844f37fa4da04` (align collision result assertion).
 - Exact head `592c379873cac3980680a489ff1844f37fa4da04` had no workflow runs returned at the time of inspection. Do not infer success or failure; await GitHub Actions and inspect all jobs at this exact SHA.
 - PR #391 remains Draft. The added folding is explicitly a limited profile (sharp-s, capital sharp-s, long-s and Greek final sigma), not full Unicode Default Case Folding. A complete Unicode table/version and conformance suite remains future acceptance work if the project requires the broader contract.
@@ -268,3 +268,10 @@ This correction supersedes the 14:12 inventory above. It includes this documenta
 - PR #391 previous SHA `592c379873cac3980680a489ff1844f37fa4da04` Web CI had 748 passing tests, one failing test, and one skipped test; Android and Cloud Run workflows succeeded. New exact head requires fresh CI; do not transfer prior workflow results to it.
 - PR #390 had all three workflows succeed at prior SHA `7b4d5a35189b8c95cba38af5bee517fc5eba6a8d` (Web/TypeScript, Android, Cloud Run). Subsequent rollback-hardening commits `ccb7ec4001ffd23b0783d77af8d04458ebd3a02e` (continue cleanup after disposer errors while preserving allocation failure), `be504049d19ebf5a6fb72fa140fcb2f5b7c5d42f` (fault-injection regression), and `cafe67e381f8c36a371d887c29e281c31c7620fe` (contract) advance the head; no workflow run was returned for this new exact head at inspection time.
 - PR #390 currently reports mergeable=true after refresh, remains Draft, and has no submitted reviews/review threads in the last inspected state. Keep it unmerged until CI for the new exact head and required review/compatibility gates are verified.
+
+
+## 15. Latest exact-head TypeScript feedback — 12 December 2026
+
+- PR #390 CI on head `cafe67e381f8c36a371d887c29e281c31c7620fe` exposed a TypeScript control-flow narrowing error in the new disposal-failure regression: `assert.deepEqual(disposed, [])` narrowed the tracker such that later `push(7)` / `push(8)` calls were typed as `never`. Replaced that empty-array deep equality assertion with a length assertion; no production behavior changed.
+- Fix commit: `705fa6f5ba9eb43b0034ff87e45ca6c68e1826b5`. A fresh exact-head CI run is required; the previous #390 web jobs failed at type-check and are not accepted as validation.
+- PR #391 test correction commit `321a15b1adcac27707cd263869af8ad1db65f5e4` and contract clarification `29ae02a1e14091088613adc2a6e1dcc70cb41663` are now on its head. Fresh CI was queued/pending at inspection; prior failed Web test run was on the previous SHA and must not be carried forward.
