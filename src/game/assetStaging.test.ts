@@ -6,6 +6,7 @@ import {
   stageWorkshopAssetBatch,
 } from '../engine/assetStaging.ts';
 import { createZipArchive } from '../engine/zipArchive.ts';
+import { getWorkshopPortablePathKey } from '../engine/assetIntake.ts';
 
 const VALID_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -286,6 +287,27 @@ test('glTF image packaging checks declared MIME against the actual signature and
   );
   assert.equal(extensionOnlyKtx2.ok, false);
 });
+test('portable path keys fold sharp-s, capital sharp-s, long-s and Greek final sigma', () => {
+  assert.equal(getWorkshopPortablePathKey('assets/straße.json'), getWorkshopPortablePathKey('assets/STRASSE.json'));
+  assert.equal(getWorkshopPortablePathKey('assets/ẞ.json'), getWorkshopPortablePathKey('assets/ss.json'));
+  assert.equal(getWorkshopPortablePathKey('assets/ſound.json'), getWorkshopPortablePathKey('assets/SOUND.json'));
+  assert.equal(getWorkshopPortablePathKey('assets/ΟΣ.json'), getWorkshopPortablePathKey('assets/οσ.json'));
+  assert.equal(getWorkshopPortablePathKey('assets/ος.json'), getWorkshopPortablePathKey('assets/οσ.json'));
+});
+
+test('staging rejects multi-code-point Unicode case-fold aliases as one collision group', async () => {
+  const first = new TextEncoder().encode('{"kind":"first"}');
+  const second = new TextEncoder().encode('{"kind":"second"}');
+  const result = await stageWorkshopAssetBatch([
+    { path: 'assets/straße.json', bytes: first },
+    { path: 'assets/STRASSE.json', bytes: second },
+  ], []);
+  assert.equal(result.ok, false);
+  assert.equal(result.stagedRecords.length, 0);
+  assert.equal(result.unsupportedFiles.length, 2);
+  assert.ok(result.unsupportedFiles.every((item) => /path collision/i.test(item.reason)));
+});
+
 test('staging rejects every entry in an NFC and case-insensitive path collision group', async () => {
   const first = new TextEncoder().encode('{"kind":"first"}');
   const second = new TextEncoder().encode('{"kind":"second"}');
