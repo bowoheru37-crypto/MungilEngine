@@ -133,7 +133,7 @@ Every ChatGPT-assisted or human development run must leave the repository in a s
 
 ### Before changing code
 
-1. Refresh \`main\`, all open PR metadata/diffs, relevant issue threads, and exact head SHAs. Never assume a prior run's branch, PR, mergeability or CI result is still current.
+1. Refresh `main`, all open PR metadata/diffs, relevant issue threads, and exact head SHAs. Never assume a prior run's branch, PR, mergeability or CI result is still current.
 2. Read the latest [Roadmap and Status](ROADMAP_AND_STATUS.md), the relevant subject contract, and the latest continuation notes already present in the PR/issue. Search existing code, tests, docs and prior decisions before designing a new owner or repeating external-reference research.
 3. Inspect the latest Actions runs for each exact PR head. For failed, cancelled or inconclusive runs, fetch the failed job list and decoded logs; identify the first causal error, affected matrix legs, skipped downstream checks and whether the failure is source, infrastructure, quota or environment related. A green run on another SHA is not evidence for the current head.
 4. Build a small evidence ledger: observed fact, source/commit/run/job, confidence, consequence, and next verification. Distinguish verified behavior from inference, design proposal and unverified external claims.
@@ -152,7 +152,7 @@ Every ChatGPT-assisted or human development run must leave the repository in a s
 1. Re-fetch the current branch head and exact-head Actions runs. If runs are still in progress, record them as pending; if failed, read logs before diagnosing. Never mark a task complete from a workflow name or summary badge alone.
 2. Record commit SHA, changed paths, PR/issue links, workflow/run IDs, job conclusions, test commands and results, skipped checks, known risks, blockers and the next concrete action in the existing PR conversation and canonical live roadmap when material.
 3. If no source change was safe, record the evidence and why implementation was deferred. An investigation-only run is still useful when it prevents a false fix or duplicated work.
-4. Before merge, inspect the complete diff, base/head divergence, mergeability, security/dependency findings and all required exact-head checks. After merge, verify the resulting \`main\` SHA and its post-merge CI separately.
+4. Before merge, inspect the complete diff, base/head divergence, mergeability, security/dependency findings and all required exact-head checks. After merge, verify the resulting `main` SHA and its post-merge CI separately.
 5. Do not merge, force-push, rewrite history, close an issue or claim completion without the required evidence and authorization.
 
 ### Avoiding repeated research and documentation drift
@@ -160,13 +160,13 @@ Every ChatGPT-assisted or human development run must leave the repository in a s
 - Treat code, tests, exact-head Actions logs, frozen contracts and the canonical documentation index as the source of truth, in that order for implemented behavior.
 - Keep durable reference findings in the existing [Research and Provenance](RESEARCH_AND_PROVENANCE.md) owner or the relevant subject contract. Record source URL, access/review date, the exact claim it supports, version/date and limitations. Reuse that record while the source remains applicable; re-check only when the version, claim, implementation target or upstream status changes.
 - Do not create a new dated status document for each run. Append meaningful activity to the existing live roadmap and PR/issue thread; preserve dated continuation audits as historical evidence only.
-- When a new document is unavoidable, first search \`docs/README.md\` and the existing canonical owner, state its unique scope, link adjacent contracts, and add one index entry. Consolidate or redirect overlapping material rather than allowing parallel specifications.
+- When a new document is unavoidable, first search `docs/README.md` and the existing canonical owner, state its unique scope, link adjacent contracts, and add one index entry. Consolidate or redirect overlapping material rather than allowing parallel specifications.
 
 ### Mungil Language-specific gates
 
 For compiler, VM, standard-library, optimizer or backend changes, track the full path: source syntax → lexer/parser → semantic/type checking → Typed IR → verifier → optimizer → reference evaluator → backend lowering → encoded artifact → runtime/host ABI. A feature is supported only on the exact targets whose shared conformance fixtures pass.
 
-- Preserve \`mungil-semantics-v1\`, Typed IR v1, MBIN2 v2, WASM Host ABI v1, C99 ABI v1 and Android API 21 compatibility. A proposed extension is not implemented support.
+- Preserve `mungil-semantics-v1`, Typed IR v1, MBIN2 v2, WASM Host ABI v1, C99 ABI v1 and Android API 21 compatibility. A proposed extension is not implemented support.
 - Use the Typed IR/reference evaluator as the differential oracle where it is normative; compare return values, traps, mutated memory/state, emitted events and work/fuel, not only compilation success.
 - For register allocation and instruction lowering, test live-range overlap, aliasing, scratch-register clobbering, control-flow joins/back-edges, label relocation, signed overflow, boundary values and optimized/unoptimized execution.
 - Keep backend support explicit per operation. Do not claim Python/C#/Kotlin/Java/C++/Rust interoperability from syntax resemblance; define stable FFI/ABI, ownership, error, threading, memory and versioning contracts and prove each adapter independently.
