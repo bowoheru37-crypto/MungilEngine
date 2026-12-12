@@ -177,3 +177,26 @@ test('rejects idempotency-key reuse across task attempts', () => {
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, 'DUPLICATE_IDEMPOTENCY_KEY');
 });
+
+
+test('rejects unknown runtime event discriminants without advancing the journal', () => {
+  const created = event(1, 'evt_create', 'run_created', {
+    taskIds: ['task_a'], maxAttempts: 1, graphFingerprint: 'graph_fingerprint_1',
+  });
+  const initial = applyProductionRunJournalEvent(null, created);
+  assert.equal(initial.ok, true);
+  if (!initial.ok) return;
+  const malformed = {
+    journalVersion: 1,
+    runId: 'run_alpha',
+    eventId: 'evt_unknown',
+    sequence: 2,
+    occurredAtMs: 200,
+    type: 'task_unknown',
+    taskId: 'task_a',
+  } as unknown as ProductionRunJournalEvent;
+  const result = applyProductionRunJournalEvent(initial.snapshot, malformed);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error, 'UNKNOWN_EVENT_TYPE');
+  assert.equal(initial.snapshot.lastSequence, 1);
+});
