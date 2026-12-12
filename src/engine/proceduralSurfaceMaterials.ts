@@ -91,7 +91,15 @@ export function createProceduralTextureResources<T extends { dispose: () => void
     for (const factory of factories) resources.push(factory());
     return resources;
   } catch (error) {
-    resources.forEach((resource) => resource.dispose());
+    // Cleanup is best-effort: one broken disposer must not prevent later
+    // resources from being released or mask the original allocation failure.
+    for (const resource of resources) {
+      try {
+        resource.dispose();
+      } catch {
+        // Preserve the factory error as the primary failure.
+      }
+    }
     throw error;
   }
 }
