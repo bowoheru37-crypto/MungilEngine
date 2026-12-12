@@ -140,3 +140,20 @@ test('incremental application is immutable and rejects replayed event ids', () =
   assert.equal(initial.snapshot.lastSequence, 1);
   assert.equal(initial.snapshot.tasks.task_a?.status, 'pending');
 });
+
+
+test('rejects task cancellation without a preceding run cancellation request', () => {
+  const result = replayProductionRunJournal([
+    event(1, 'evt_create', 'run_created', {
+      taskIds: ['task_a'], maxAttempts: 1, graphFingerprint: 'graph_fingerprint_1',
+    }),
+    event(2, 'evt_start', 'task_started', {
+      taskId: 'task_a', attempt: 1, idempotencyKey: 'task_a_attempt_1',
+    }),
+    event(3, 'evt_cancel_task', 'task_cancelled', {
+      taskId: 'task_a', attempt: 1, reasonCode: 'USER_REQUEST',
+    }),
+  ]);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error, 'INVALID_TASK_CANCELLATION');
+});
