@@ -119,6 +119,15 @@ Earlier RUN40/RUN41 audits recorded 25 extracted ZIP archives, 2,151 regular fil
 - OWASP ASVS: https://asvs.owasp.org/
 - NIST SSDF SP 800-218: https://csrc.nist.gov/pubs/sp/800/218/final
 
+### Godot architecture and licensing
+- Godot architecture overview (Scene, Server, Drivers/Platform, Core and Main): https://docs.godotengine.org/en/stable/engine_details/architecture/godot_architecture_diagram.html
+- Godot optimization using Servers (low-level RenderingServer, PhysicsServer and AudioServer APIs): https://docs.godotengine.org/en/stable/tutorials/performance/using_servers.html
+- Godot RenderingServer and opaque resource identifiers (RIDs): https://docs.godotengine.org/en/stable/classes/class_renderingserver.html
+- Godot 4.8 stable release archive (10 December 2026): https://godotengine.org/download/archive/4.8-stable/
+- Godot MIT license: https://godotengine.org/license/
+- Godot license compliance and third-party notices: https://docs.godotengine.org/en/stable/about/complying_with_licenses.html
+- Upstream per-file copyright/license inventory: https://github.com/godotengine/godot/blob/master/COPYRIGHT.txt
+
 ### Graphics and assets
 - Godot 4.8 importing 3D scenes: https://docs.godotengine.org/en/4.8/tutorials/assets_pipeline/importing_3d_scenes/index.html
 - Khronos glTF 2.0: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
