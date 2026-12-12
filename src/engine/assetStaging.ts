@@ -228,51 +228,40 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function normalizeCompanionKey(raw: string): string {
-  return raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '').trim();
+function stripOptionalQuotes(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
 }
 
-function resolveCompanionEntry(
-  companions: ReadonlyMap<string, Uint8Array>,
-  basePath: string,
-  refUri: string
-): { path: string; bytes: Uint8Array } | null {
-  if (!refUri || refUri.startsWith('data:') || /^[a-z]+:/i.test(refUri) || refUri.startsWith('//')) {
-    return null;
-  }
-  const cleanRef = normalizeCompanionKey(refUri.split('#')[0]?.split('?')[0] ?? '');
-  if (!cleanRef || cleanRef.includes('..')) return null;
-
-  const cleanBase = normalizeCompanionKey(basePath);
-  const slashIdx = cleanBase.lastIndexOf('/');
-  const baseDir = slashIdx >= 0 ? cleanBase.slice(0, slashIdx + 1) : '';
-  const candidates = baseDir ? [`${baseDir}${cleanRef}`, cleanRef] : [cleanRef];
-
-  for (const candidate of candidates) {
-    const exact = companions.get(candidate);
-    if (exact) return { path: candidate, bytes: exact };
-  }
-
-  const refLower = cleanRef.toLowerCase();
-  const baseNameLower = refLower.slice(refLower.lastIndexOf('/') + 1);
-  for (const [key, bytes] of companions) {
-    const normKey = normalizeCompanionKey(key).toLowerCase();
-    if (normKey === refLower || normKey.endsWith(`/${refLower}`)) {
-      return { path: key, bytes };
+function extractMtlTextureRefs(mtlSource: string): string[] {
+  const refs: string[] = [];
+  const directiveRegex = /^\s*(?:map_Ka|map_Kd|map_Ks|map_Ns|map_Ke|map_d|map_Bump|bump|disp|decal)\s+(.+?)\s*(?:#.*)?$/gim;
+  for (const match of mtlSource.matchAll(directiveRegex)) {
+    const rest = match[1]?.trim();
+    if (!rest) continue;
+    const quoted = /"([^"]+)"\s*$/.exec(rest);
+    if (quoted?.[1]) {
+      refs.push(quoted[1].trim());
+      continue;
+    }
+    const tokens = rest.split(/\s+/);
+    const candidate = tokens[tokens.length - 1];
+    if (candidate && !candidate.startsWith('-')) {
+      refs.push(candidate);
     }
   }
-  for (const [key, bytes] of companions) {
-    const normKey = normalizeCompanionKey(key).toLowerCase();
-    if (normKey.slice(normKey.lastIndexOf('/') + 1) === baseNameLower) {
-      return { path: key, bytes };
-    }
-  }
-  return null;
+  return refs;
 }
 
 /**
- * Resolves a glTF URI only against its package-relative path. Unlike the legacy
- * OBJ/MTL companion lookup, it never guesses by basename or suffix.
+ * Resolves a glTF, OBJ, or MTL companion URI strictly against its package-relative
+ * path, rejecting traversal, remote URIs, encoded separators, and basename guessing.
  */
 function resolveGltfPackageCompanionEntry(
   companions: ReadonlyMap<string, Uint8Array>,
@@ -673,12 +662,26 @@ export async function stageWorkshopAssetBatch(
       }
     } else if (file.ext === 'obj') {
       const objSource = new TextDecoder('utf-8', { fatal: false }).decode(file.bytes);
-      const mtlMatch = /^\s*mtllib\s+(.+)$/im.exec(objSource);
-      if (mtlMatch?.[1]) {
-        const mtlUri = mtlMatch[1].trim();
-        const hit = resolveCompanionEntry(companionPool, file.path, mtlUri);
+      for (const mtlMatch of objSource.matchAll(/^\s*mtllib\s+(.+?)\s*(?:#.*)?$/gim)) {
+        const rawMtl = mtlMatch[1] ? stripOptionalQuotes(mtlMatch[1]) : '';
+        if (!rawMtl) continue;
+        const hit = resolveGltfPackageCompanionEntry(companionPool, file.path, rawMtl);
         if (!hit) {
-          missingDependencies.push({ assetPath: file.path, missingUri: mtlUri, kind: 'material' });
+          missingDependencies.push({ assetPath: file.path, missingUri: rawMtl, kind: 'material' });
+        } else {
+          const mtlSource = new TextDecoder('utf-8', { fatal: false }).decode(hit.bytes);
+          for (const texUri of extractMtlTextureRefs(mtlSource)) {
+            if (!resolveGltfPackageCompanionEntry(companionPool, hit.path, texUri)) {
+              missingDependencies.push({ assetPath: hit.path, missingUri: texUri, kind: 'image' });
+            }
+          }
+        }
+      }
+    } else if (file.ext === 'mtl') {
+      const mtlSource = new TextDecoder('utf-8', { fatal: false }).decode(file.bytes);
+      for (const texUri of extractMtlTextureRefs(mtlSource)) {
+        if (!resolveGltfPackageCompanionEntry(companionPool, file.path, texUri)) {
+          missingDependencies.push({ assetPath: file.path, missingUri: texUri, kind: 'image' });
         }
       }
     }
