@@ -106,3 +106,11 @@ Test families include scalar boundaries, matrix conditioning, degenerate geometr
 - [ ] Add additional backends only after exact-head conformance and compatibility tests pass.
 
 This inventory records evidence only. It does not close Issue #265 or claim that planned math ABI v2, general source intrinsics, cross-backend parity or device support is implemented.
+
+### Latest source audit — 12 December 2026
+
+The current host-reference module `src/engine/mungilStdMath.ts` contains 90 exported declarations and the registered `src/engine/mungilStdMath.test.ts` suite contains 18 tests before the new orientation predicate slice. The host API now includes quaternion operations, perspective/orthographic/look-at matrices, 2D segment/AABB geometry, bisection, adaptive Simpson, RK4, spring-damper, swept-circle time-of-impact and elastic 2D collision helpers. These remain **HOST-REFERENCE** APIs unless independently implemented in a source/backend contract.
+
+A focused exact `orient2DSign` predicate is being added on a separate PR: it uses a filtered binary64 determinant and an exact dyadic `BigInt` fallback for ambiguous/underflow/overflow cases. Its regression cases cover near-collinear, exactly collinear, subnormal and overflowing coordinates. This does not make the predicate available to `.mg` source or any non-TypeScript backend.
+
+The old 9 December baseline above is historical and is superseded for the TypeScript host inventory by this source audit. The outstanding acceptance remains unchanged: reconcile every export/test owner; normalize TypeScript/C99 fixtures; ratify the proposed numeric ABI; complete a source-callable vertical slice; verify target-by-target MBIN2/WASM/C99/Kotlin parity; and measure size/performance on supported devices. Issue #265 remains OPEN.
