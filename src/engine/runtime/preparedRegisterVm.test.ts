@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runRegisterVm } from '../bytecode';
+import { ASM_PRESET_PROGRAMS, compileAssembly, runRegisterVm } from '../bytecode';
 import {
   RegisterVmBuffers,
   prepareRegisterProgram,
@@ -52,6 +52,51 @@ test('prepared register VM matches canonical VM output using stable typed buffer
   assert.equal(buffers.yawDeg, canonical.yawDeg);
 });
 
+
+test('prepared VM matches canonical execution for every verified ISA opcode family', () => {
+  const sources = [
+    ...ASM_PRESET_PROGRAMS.filter((preset) => preset.id !== 'oob_trap').map((preset) => preset.source),
+    `
+      NOP
+      LOADI R0, #0
+      JZ R0, finished
+      LOADI R1, #99
+    finished:
+      MOV R2, R1
+      HALT
+    `,
+  ];
+
+  for (const source of sources) {
+    const compiled = compileAssembly(source);
+    assert.deepEqual(compiled.errors, []);
+    const canonical = runRegisterVm(compiled.instructions, 256);
+    assert.equal(canonical.verified, true);
+    const prepared = prepareRegisterProgram(compiled.instructions);
+    assert.ok(prepared);
+    const buffers = new RegisterVmBuffers();
+    const status = executePreparedRegisterProgram(prepared, buffers, 256);
+    assert.equal(
+      status,
+      canonical.trap === 'GAS_LIMIT' ? VM_STATUS_GAS_LIMIT : VM_STATUS_HALTED,
+      `prepared status must match canonical VM for source:\\n${source}`,
+    );
+    assert.equal(buffers.steps, canonical.steps);
+    assert.deepEqual(Array.from(buffers.registers), canonical.registers);
+    assert.deepEqual(
+      Array.from(buffers.memory, (value, slot) => value === 0 ? null : ({ slot, value })).filter(Boolean),
+      canonical.memoryNonZero,
+    );
+    assert.deepEqual(
+      Array.from({ length: buffers.spawnCount }, (_, index) => ({
+        x: buffers.spawnedX[index], y: buffers.spawnedY[index], z: buffers.spawnedZ[index],
+      })),
+      canonical.spawned3d,
+    );
+    assert.equal(buffers.yawDeg, canonical.yawDeg);
+  }
+});
+
 test('prepared instruction snapshot cannot be mutated or forged after verification', () => {
   const words = new Uint32Array([op(0x01, 0, 0, 0, 17), op(0x0f)]);
   const prepared = prepareRegisterProgram(words);
@@ -64,6 +109,11 @@ test('prepared instruction snapshot cannot be mutated or forged after verificati
   assert.equal(buffers.registers[0], 17, 'source mutation cannot alter verified executable bytes');
   assert.equal(executePreparedRegisterProgram({ instructionCount: 2 }, buffers), 2,
     'caller-created handles without a private verified snapshot are rejected');
+  assert.equal(
+    executePreparedRegisterProgram(prepared, null as unknown as RegisterVmBuffers),
+    VM_STATUS_INVALID,
+    'untrusted/missing output buffers must not crash the execution API',
+  );
 });
 
 test('prepared VM enforces gas budget and rejects invalid bytecode before execution', () => {
