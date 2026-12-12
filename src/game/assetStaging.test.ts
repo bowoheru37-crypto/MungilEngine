@@ -6,7 +6,7 @@ import {
   stageWorkshopAssetBatch,
 } from '../engine/assetStaging.ts';
 import { createZipArchive } from '../engine/zipArchive.ts';
-import { getWorkshopPortablePathKey } from '../engine/assetIntake.ts';
+import { getWorkshopPortablePathKey, normalizeWorkshopFileName } from '../engine/assetIntake.ts';
 
 const VALID_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -287,6 +287,13 @@ test('glTF image packaging checks declared MIME against the actual signature and
   );
   assert.equal(extensionOnlyKtx2.ok, false);
 });
+test('portable filename validation rejects Windows metacharacters and superscript device aliases', () => {
+  for (const name of ['bad<name>.png', 'bad>name.png', 'bad:name.png', 'bad"name.png', 'bad|name.png', 'bad?name.png', 'bad*name.png', 'COM¹.txt', 'COM²', 'COM³.log', 'LPT¹.txt', 'LPT²', 'LPT³.log']) {
+    assert.equal(normalizeWorkshopFileName(name), null, name);
+  }
+  assert.equal(normalizeWorkshopFileName('safe-name_01.png'), 'safe-name_01.png');
+});
+
 test('portable path keys fold sharp-s, capital sharp-s, long-s and Greek final sigma', () => {
   assert.equal(getWorkshopPortablePathKey('assets/straße.json'), getWorkshopPortablePathKey('assets/STRASSE.json'));
   assert.equal(getWorkshopPortablePathKey('assets/ẞ.json'), getWorkshopPortablePathKey('assets/ss.json'));
