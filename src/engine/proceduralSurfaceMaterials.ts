@@ -82,6 +82,28 @@ function createTexture(bytes: Uint8Array, size: number, colorSpace: THREE.ColorS
   return texture;
 }
 
+/** @internal Transactional resource factory used to guarantee cleanup after partial allocation. */
+export function createProceduralTextureResources<T extends { dispose: () => void }>(
+  factories: readonly (() => T)[]
+): T[] {
+  const resources: T[] = [];
+  try {
+    for (const factory of factories) resources.push(factory());
+    return resources;
+  } catch (error) {
+    // Cleanup is best-effort: one broken disposer must not prevent later
+    // resources from being released or mask the original allocation failure.
+    for (const resource of resources) {
+      try {
+        resource.dispose();
+      } catch {
+        // Preserve the factory error as the primary failure.
+      }
+    }
+    throw error;
+  }
+}
+
 const PROFILES: Record<ProceduralSurfaceProfile, {
   relief: number;
   roughnessVariation: number;
@@ -104,7 +126,7 @@ const PROFILES: Record<ProceduralSurfaceProfile, {
 
 /**
  * Builds four seamless, deterministic maps. The 32–256 texture-size ceiling
- * bounds peak typed-array working memory to roughly 1.5 MiB of typed-array storage per invocation.
+ * bounds peak typed-array working memory to approximately 2.25 MiB at 256×256: four RGBA Uint8Array maps (1 MiB) and five Float32Array fields (1.25 MiB).
  * Results are CPU-generated DataTextures; callers own and must dispose them.
  */
 export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOptions = {}): ProceduralSurfaceMapSet {
@@ -191,12 +213,14 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
     }
   }
 
-  const maps = [
-    createTexture(base, size, THREE.SRGBColorSpace),
-    createTexture(normal, size, THREE.NoColorSpace),
-    createTexture(roughness, size, THREE.NoColorSpace),
-    createTexture(metalness, size, THREE.NoColorSpace),
-  ];
+  // Texture construction is transactional: if a later DataTexture allocation
+  // throws (for example under memory pressure), release every earlier texture.
+  const maps = createProceduralTextureResources<THREE.DataTexture>([
+    () => createTexture(base, size, THREE.SRGBColorSpace),
+    () => createTexture(normal, size, THREE.NoColorSpace),
+    () => createTexture(roughness, size, THREE.NoColorSpace),
+    () => createTexture(metalness, size, THREE.NoColorSpace),
+  ]);
   let disposed = false;
   return {
     baseColorMap: maps[0]!,
