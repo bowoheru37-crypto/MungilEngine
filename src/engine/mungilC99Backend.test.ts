@@ -401,10 +401,14 @@ test('cross-target parity across Typed IR, MBIN2 VM, WAT/WASM, and C99 for edge 
     '  let wrapped_abs: i32 = abs(min_val)',
     '  let a: i32 = min(-50, 12)',
     '  let b: i32 = max(-50, 12)',
+    '  let a_rev: i32 = min(12, -50)',
+    '  let b_rev: i32 = max(12, -50)',
     '  let c: i32 = clamp(999, -10, 42)',
     '  let d: i32 = clamp(-999, -10, 42)',
+    '  let c_rev: i32 = clamp(999, 42, -10)',
+    '  let d_rev: i32 = clamp(-999, 42, -10)',
     '  let e: i32 = sign(min_val) + sign(max_val)',
-    '  let sum: i32 = a + b + c + d + e + abs(-17)',
+    '  let sum: i32 = a + b + a_rev + b_rev + c + d + c_rev + d_rev + e + abs(-17)',
     '  emit(sum)',
     '  emit(wrapped_abs)',
     '  return sum',
@@ -415,6 +419,23 @@ test('cross-target parity across Typed IR, MBIN2 VM, WAT/WASM, and C99 for edge 
   assert.equal(edgeC99.ok, true, JSON.stringify(edgeC99.diagnostics));
   const edgeIr = evaluateTypedIr(edgeC99.ir!, { allowedCapabilities: ['emit'] });
   assert.equal(edgeIr.trap, 'OK');
+  assert.equal(edgeIr.returnValue, 5);
+  assert.deepEqual(edgeIr.log, ['EMIT=5', 'EMIT=-2147483648']);
+
+  // Exercise the exact same source fixture on MBIN2 as well as Typed IR, WASM and C99.
+  // Both optimization modes are required because lowering and constant propagation
+  // must preserve signed min/max and reversed-bound clamp semantics.
+  for (const optimize of [false, true] as const) {
+    const edgeMbin2 = compileMungilSource(scalarEdgeSrc, { optimize, allowedCapabilities: ['emit'] });
+    assert.equal(edgeMbin2.ok, true, JSON.stringify(edgeMbin2.diagnostics));
+    assert.ok(edgeMbin2.assembly);
+    const edgeVm = runRegisterVm(edgeMbin2.assembly!.instructions, 512);
+    assert.equal(edgeVm.trap, 'OK');
+    assert.deepEqual(
+      edgeVm.log.map((line) => line.replace(/^EMIT R\\d+=/, 'EMIT=')),
+      edgeIr.log
+    );
+  }
 
   const edgeWat = compileMungilToWat(scalarEdgeSrc, { optimize: true, allowedCapabilities: ['emit'] });
   assert.equal(edgeWat.ok, true);
