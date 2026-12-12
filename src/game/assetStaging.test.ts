@@ -286,3 +286,53 @@ test('glTF image packaging checks declared MIME against the actual signature and
   );
   assert.equal(extensionOnlyKtx2.ok, false);
 });
+test('staging rejects every entry in an NFC and case-insensitive path collision group', async () => {
+  const first = new TextEncoder().encode('{"kind":"first"}');
+  const second = new TextEncoder().encode('{"kind":"second"}');
+  const third = new TextEncoder().encode('{"kind":"third"}');
+  const result = await stageWorkshopAssetBatch([
+    { path: 'Settings/player.json', bytes: first },
+    { path: 'settings/PLAYER.JSON', bytes: second },
+    { path: 'SETTINGS/Player.json', bytes: third },
+    { path: 'settings/audio.json', bytes: new TextEncoder().encode('{"kind":"audio"}') },
+  ], []);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.stagedRecords.length, 1);
+  assert.equal(result.stagedRecords[0]?.path, 'settings/audio.json');
+  assert.deepEqual(result.unsupportedFiles.map((item) => item.path).sort(), [
+    'SETTINGS/Player.json', 'Settings/player.json', 'settings/PLAYER.JSON',
+  ].sort());
+  assert.ok(result.unsupportedFiles.every((item) => /path collision/i.test(item.reason)));
+});
+
+test('staging normalizes Unicode path segments, rejects Windows devices, and deduplicates identical bytes', async () => {
+  const bytes = new TextEncoder().encode('{"kind":"same"}');
+  const result = await stageWorkshopAssetBatch([
+    { path: 'assets/cafe\u0301.json', bytes },
+    { path: 'assets/café.json', bytes: bytes.slice() },
+    { path: 'assets/CON.txt', bytes: new TextEncoder().encode('{"kind":"device"}') },
+  ], []);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.stagedRecords.length, 1);
+  assert.equal(result.stagedRecords[0]?.path, 'assets/café.json');
+  assert.deepEqual(result.unsupportedFiles.map((item) => item.path), ['assets/CON.txt']);
+});
+
+test('ZIP member paths receive the same portable collision validation before staging', async () => {
+  const archive = createZipArchive([
+    { path: 'models/Ship.json', bytes: new TextEncoder().encode('{"source":1}') },
+    { path: 'MODELS/ship.JSON', bytes: new TextEncoder().encode('{"source":2}') },
+  ]);
+  const result = await stageWorkshopAssetBatch([
+    { path: 'bundle.zip', bytes: archive, isZip: true },
+  ], []);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.stagedRecords.length, 0);
+  assert.deepEqual(result.unsupportedFiles.map((item) => item.path).sort(), [
+    'MODELS/ship.JSON', 'models/Ship.json',
+  ].sort());
+  assert.ok(result.unsupportedFiles.every((item) => /path collision/i.test(item.reason)));
+});
