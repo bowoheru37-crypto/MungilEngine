@@ -241,3 +241,11 @@ This correction supersedes the 14:12 inventory above. It includes this documenta
 - Commits: 120f257dc2474330f68557b06b47b73f8572bbcf (transactional cleanup), 8002d8741c2d41f30c209b4f374f3d7d8b118aa6 (contract documentation).
 - PR #390 remains Draft. Exact head 8002d8741c2d41f30c209b4f374f3d7d8b118aa6 had no workflow runs returned during inspection and GitHub reported mergeable=false; no test/CI success is claimed. No review threads were returned in the preceding inspection.
 - The cleanup implementation has been reviewed statically, but deterministic fault-injection coverage for a failure on the Nth DataTexture construction is still desirable. The current change must not be described as test-verified until that coverage and exact-head CI are available.
+
+
+## 12. Exact orientation differential regression expansion — 12 December 2026
+
+- PR #392 adds 512 deterministic integer-coordinate triples checked against a separate BigInt determinant oracle. Each case also checks B/C reversal, cyclic permutation, translation invariance and positive uniform scaling invariance.
+- The test coordinates remain exactly representable as binary64 integers, making the oracle independent of the implementation's dyadic decoding path. Existing focused cases still cover near-collinear, exactly collinear, subnormal and overflowing determinants.
+- PR #392 commits: 4e959c0f36ebd078583231963891342aa4bc179a (seeded differential/property test), c2908ca0fb52db26ab9815f46e82acbc90cb2130 (math contract documentation).
+- Exact head c2908ca0fb52db26ab9815f46e82acbc90cb2130 returned no workflow runs during inspection; PR remains Draft and GitHub reported mergeable=false. Do not claim tests or CI passed until exact-head workflows complete.
