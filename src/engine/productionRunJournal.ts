@@ -204,8 +204,6 @@ export function applyProductionRunJournalEvent(
       if (cancelReasonCode === undefined || task.status !== 'running' || event.attempt !== task.attempt
         || !validToken(event.reasonCode, PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength)) return fail('INVALID_TASK_CANCELLATION', event.sequence);
       tasks[event.taskId] = Object.freeze({ ...task, status: 'cancelled', retryable: false });
-    } else {
-      return fail('UNKNOWN_EVENT_TYPE', event.sequence);
     }
   }
   const snapshot: ProductionRunSnapshot = Object.freeze({
