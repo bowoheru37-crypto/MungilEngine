@@ -155,3 +155,11 @@ Do not mark this system production-ready until the relevant gates pass:
 8. Security, performance, recovery and release acceptance with reproducible CI evidence.
 
 Current implementation must be described accurately in the feature inventory. This contract is a roadmap and test oracle, not evidence that unfinished adapters or services exist.
+
+
+
+## Latest local intake hardening — 12 December 2026
+
+The canonical Asset Workshop staging path now normalizes every expanded path (including ZIP members) to NFC, validates each filename segment for portable Windows/macOS/Linux naming, rejects reserved device names and performs case-insensitive collision detection before classification or registry mutation. Byte-identical entries at the exact same normalized path are deduplicated; all members of an ambiguous case/Unicode collision group are rejected rather than silently choosing a winner. Regression tests cover three-way case collisions, composed/decomposed Unicode aliases, reserved device names and identical-byte deduplication.
+
+This is an incremental local staging gate. It does not implement resumable remote transfer, complete archive/project fidelity, FBX/KTX2 adapters, browser GLB texture export, Android/desktop native file adapters or physical low-memory device acceptance.

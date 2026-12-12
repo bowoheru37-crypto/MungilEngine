@@ -203,7 +203,7 @@ test('staging resolves Unicode-normalized path aliases against existing assets',
     [{ path: existingPath, size: VALID_PNG.byteLength }],
     { conflictPolicy: 'skip' }
   );
-  assert.equal(result.skippedConflicts.includes(decomposedPath), true);
+  assert.equal(result.skippedConflicts.includes(existingPath), true, 'staged conflict paths are reported in NFC canonical form');
   assert.equal(result.stagedRecords.length, 0);
 });
 
@@ -285,4 +285,70 @@ test('glTF image packaging checks declared MIME against the actual signature and
     new Map([['models/textures/albedo.ktx2', new Uint8Array([1, 2, 3, 4])]])
   );
   assert.equal(extensionOnlyKtx2.ok, false);
+});
+test('staging rejects every entry in an NFC and case-insensitive path collision group', async () => {
+  const first = new TextEncoder().encode('{"kind":"first"}');
+  const second = new TextEncoder().encode('{"kind":"second"}');
+  const third = new TextEncoder().encode('{"kind":"third"}');
+  const result = await stageWorkshopAssetBatch([
+    { path: 'Settings/player.json', bytes: first },
+    { path: 'settings/PLAYER.JSON', bytes: second },
+    { path: 'SETTINGS/Player.json', bytes: third },
+    { path: 'settings/audio.json', bytes: new TextEncoder().encode('{"kind":"audio"}') },
+  ], []);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.stagedRecords.length, 1);
+  assert.equal(result.stagedRecords[0]?.path, 'settings/audio.json');
+  assert.deepEqual(result.unsupportedFiles.map((item) => item.path).sort(), [
+    'SETTINGS/Player.json', 'Settings/player.json', 'settings/PLAYER.JSON',
+  ].sort());
+  assert.ok(result.unsupportedFiles.every((item) => /path collision/i.test(item.reason)));
+});
+
+test('staging normalizes Unicode path segments, rejects Windows devices, and deduplicates identical bytes', async () => {
+  const bytes = new TextEncoder().encode('{"kind":"same"}');
+  const result = await stageWorkshopAssetBatch([
+    { path: 'assets/cafe\u0301.json', bytes },
+    { path: 'assets/café.json', bytes: bytes.slice() },
+    { path: 'assets/CON.txt', bytes: new TextEncoder().encode('{"kind":"device"}') },
+  ], []);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.stagedRecords.length, 1);
+  assert.equal(result.stagedRecords[0]?.path, 'assets/café.json');
+  assert.deepEqual(result.unsupportedFiles.map((item) => item.path), ['assets/CON.txt']);
+});
+
+test('externally-produced ZIP aliases are rejected before any staged record is created', async () => {
+  // The ZIP writer correctly rejects duplicate aliases. Build a non-conflicting
+  // archive, then mutate both local and central-directory names to model an
+  // archive created by an untrusted external tool.
+  const archive = createZipArchive([
+    { path: 'models/Ship.json', bytes: new TextEncoder().encode('{"source":1}') },
+    { path: 'models/boat.JSON', bytes: new TextEncoder().encode('{"source":2}') },
+  ]);
+  const from = new TextEncoder().encode('models/boat.JSON');
+  const to = new TextEncoder().encode('MODELS/ship.JSON');
+  assert.equal(from.byteLength, to.byteLength);
+  let replacements = 0;
+  for (let offset = 0; offset <= archive.byteLength - from.byteLength; offset += 1) {
+    let matches = true;
+    for (let index = 0; index < from.byteLength; index += 1) {
+      if (archive[offset + index] !== from[index]) { matches = false; break; }
+    }
+    if (!matches) continue;
+    archive.set(to, offset);
+    replacements += 1;
+    offset += from.byteLength - 1;
+  }
+  assert.equal(replacements, 2, 'both local and central ZIP filename records must be changed');
+
+  const result = await stageWorkshopAssetBatch([
+    { path: 'bundle.zip', bytes: archive, isZip: true },
+  ], []);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.stagedRecords.length, 0);
+  assert.match(result.error ?? '', /ZIP_DUPLICATE_PATH/);
 });

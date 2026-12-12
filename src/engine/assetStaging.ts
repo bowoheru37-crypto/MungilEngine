@@ -2,7 +2,7 @@ import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfP
 import { sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
 import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
-import { classifyWorkshopIntake, getWorkshopPortablePathKey } from './assetIntake.ts';
+import { classifyWorkshopIntake, deduplicateWorkshopIntake, getWorkshopPortablePathKey, normalizeWorkshopFileName } from './assetIntake.ts';
 
 export type WorkshopAssetSupportStatus = 'supported' | 'blocked' | 'unsupported';
 export type ConflictPolicy = 'overwrite' | 'keep_both' | 'skip';
@@ -578,6 +578,44 @@ export async function stageWorkshopAssetBatch(
       expanded.push({ path: safePath, bytes: input.bytes });
     }
   }
+
+  // Normalize every expanded path (including ZIP members) to NFC and reject
+  // non-portable segments before collision detection or registry mutation.
+  for (let index = expanded.length - 1; index >= 0; index -= 1) {
+    const item = expanded[index]!;
+    const sanitized = sanitizeAssetPath(item.path);
+    if (!sanitized.valid) {
+      unsupportedFiles.push({
+        path: item.path,
+        ext: getWorkshopExtension(item.path),
+        reason: 'Unsafe or invalid relative asset path.',
+      });
+      expanded.splice(index, 1);
+      continue;
+    }
+    const segments = sanitized.normalized.split('/');
+    const normalizedSegments = segments.map((segment) => normalizeWorkshopFileName(segment));
+    if (normalizedSegments.some((segment) => segment === null)) {
+      unsupportedFiles.push({
+        path: item.path,
+        ext: getWorkshopExtension(item.path),
+        reason: 'Path contains a non-portable filename segment or reserved device name.',
+      });
+      expanded.splice(index, 1);
+      continue;
+    }
+    item.path = (normalizedSegments as string[]).join('/');
+  }
+
+  const deduplicated = deduplicateWorkshopIntake(expanded);
+  for (const path of deduplicated.conflictingPaths) {
+    unsupportedFiles.push({
+      path,
+      ext: getWorkshopExtension(path),
+      reason: 'NFC/case-insensitive path collision; all colliding entries were rejected.',
+    });
+  }
+  expanded.splice(0, expanded.length, ...deduplicated.accepted);
 
   const rawSupported: StagedWorkshopFile[] = [];
   for (const item of expanded) {
