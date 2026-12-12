@@ -191,12 +191,18 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
     }
   }
 
-  const maps = [
-    createTexture(base, size, THREE.SRGBColorSpace),
-    createTexture(normal, size, THREE.NoColorSpace),
-    createTexture(roughness, size, THREE.NoColorSpace),
-    createTexture(metalness, size, THREE.NoColorSpace),
-  ];
+  // Texture construction is transactional: if a later DataTexture allocation
+  // throws (for example under memory pressure), release every earlier texture.
+  const maps: THREE.DataTexture[] = [];
+  try {
+    maps.push(createTexture(base, size, THREE.SRGBColorSpace));
+    maps.push(createTexture(normal, size, THREE.NoColorSpace));
+    maps.push(createTexture(roughness, size, THREE.NoColorSpace));
+    maps.push(createTexture(metalness, size, THREE.NoColorSpace));
+  } catch (error) {
+    maps.forEach((map) => map.dispose());
+    throw error;
+  }
   let disposed = false;
   return {
     baseColorMap: maps[0]!,
