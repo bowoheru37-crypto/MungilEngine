@@ -232,3 +232,12 @@ This correction supersedes the 14:12 inventory above. It includes this documenta
 - Exact head `592c379873cac3980680a489ff1844f37fa4da04` had no workflow runs returned at the time of inspection. Do not infer success or failure; await GitHub Actions and inspect all jobs at this exact SHA.
 - PR #391 remains Draft. The added folding is explicitly a limited profile (sharp-s, capital sharp-s, long-s and Greek final sigma), not full Unicode Default Case Folding. A complete Unicode table/version and conformance suite remains future acceptance work if the project requires the broader contract.
 - PR #390 and #392 diffs were re-inspected. #390 adds semantic palette-based PBR assignment for the generated humanoid path and strengthens group validation; its documentation correctly distinguishes estimated typed-array storage from actual GPU/heap use. #392 adds exact dyadic BigInt fallback for robust 2D orientation and documents its host-only status. Neither PR is approved for merge by this inspection alone.
+
+
+## 11. Procedural PBR allocation hardening — 12 December 2026
+
+- PR #390 (feat/humanoid-semantic-pbr-regions-2026-12) now constructs its four PBR DataTexture resources transactionally in src/engine/proceduralSurfaceMaterials.ts: if a later texture constructor throws, every earlier successfully-created texture is disposed before rethrowing.
+- The PBR contract in docs/PROCEDURAL_PBR_SURFACES.md now records this partial-allocation guarantee and retains caller ownership/idempotent disposal for successfully returned map sets.
+- Commits: 120f257dc2474330f68557b06b47b73f8572bbcf (transactional cleanup), 8002d8741c2d41f30c209b4f374f3d7d8b118aa6 (contract documentation).
+- PR #390 remains Draft. Exact head 8002d8741c2d41f30c209b4f374f3d7d8b118aa6 had no workflow runs returned during inspection and GitHub reported mergeable=false; no test/CI success is claimed. No review threads were returned in the preceding inspection.
+- The cleanup implementation has been reviewed statically, but deterministic fault-injection coverage for a failure on the Nth DataTexture construction is still desirable. The current change must not be described as test-verified until that coverage and exact-head CI are available.
