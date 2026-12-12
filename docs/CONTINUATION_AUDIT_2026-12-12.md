@@ -366,3 +366,9 @@ No PR was merged and no issue was closed in this continuation.
 - After fixing the duplicate-event validation order, the next exact-head Web run found a TypeScript test-helper issue: generic `Omit` retained the discriminant `type`, so test payloads lacked a required property.
 - Updated the test helper to omit the discriminant explicitly in commit `4a661810f7d61558407ae78e89d0235120dba398`. No production type checks were weakened.
 - Fresh Web, Android and Cloud Run workflows for this SHA were pending/queued at the latest poll. Continue to wait for exact-head completion and inspect any further failures.
+
+
+### PR #395 follow-up TypeScript correction
+- At head `4a661810f7d61558407ae78e89d0235120dba398`, all 752 executed tests passed (one skipped), but `tsc --noEmit` found the final `UNKNOWN_EVENT_TYPE` fallback unreachable after exhaustive discriminated-union handling.
+- Removed only the unreachable branch in commit `afb4b87e79a4f0e1003b6587e4954a0671a841ba`; no checks were disabled and no production type assertions were weakened.
+- Fresh exact-head workflows are pending/not yet returned. PR #395 remains Draft until the new head passes all required checks.
