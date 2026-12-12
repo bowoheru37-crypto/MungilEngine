@@ -78,6 +78,7 @@ export interface ProductionRunSnapshot {
   readonly status: ProductionRunStatus;
   readonly lastSequence: number;
   readonly lastOccurredAtMs: number;
+  readonly eventIds: readonly string[];
   readonly cancelReasonCode?: string;
   readonly tasks: Readonly<Record<string, ProductionRunTaskSnapshot>>;
 }
@@ -143,12 +144,14 @@ export function applyProductionRunJournalEvent(
       status: 'created',
       lastSequence: 1,
       lastOccurredAtMs: event.occurredAtMs,
+      eventIds: Object.freeze([event.eventId]),
       tasks: Object.freeze(tasks),
     });
     return { ok: true, snapshot };
   }
   if (!previous) return fail('RUN_NOT_CREATED', event.sequence);
   if (event.runId !== previous.runId) return fail('RUN_ID_MISMATCH', event.sequence);
+  if (previous.eventIds.includes(event.eventId)) return fail('DUPLICATE_EVENT_ID', event.sequence);
   if (event.sequence !== previous.lastSequence + 1) return fail('NON_CONTIGUOUS_SEQUENCE', event.sequence);
   if (event.occurredAtMs < previous.lastOccurredAtMs) return fail('EVENT_TIME_REGRESSION', event.sequence);
   if (previous.lastSequence >= PRODUCTION_RUN_JOURNAL_LIMITS.maxEvents) return fail('EVENT_LIMIT_EXCEEDED', event.sequence);
@@ -208,6 +211,7 @@ export function applyProductionRunJournalEvent(
     status: deriveRunStatus({ ...previous, lastSequence: event.sequence, tasks, cancelReasonCode }),
     lastSequence: event.sequence,
     lastOccurredAtMs: event.occurredAtMs,
+    eventIds: Object.freeze([...previous.eventIds, event.eventId]),
     ...(cancelReasonCode !== undefined ? { cancelReasonCode } : {}),
     tasks: Object.freeze(tasks),
   });
@@ -224,6 +228,7 @@ export function replayProductionRunJournal(
   let snapshot: ProductionRunSnapshot | null = null;
   const eventIds = new Set<string>();
   for (const event of events) {
+    if (!event || typeof event !== 'object' || typeof event.eventId !== 'string') return fail('INVALID_EVENT', 0);
     if (eventIds.has(event.eventId)) return fail('DUPLICATE_EVENT_ID', event.sequence);
     eventIds.add(event.eventId);
     const result = applyProductionRunJournalEvent(snapshot, event);
