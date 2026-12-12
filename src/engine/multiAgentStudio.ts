@@ -84,6 +84,32 @@ export function runPreBuildAssetValidation(input: {
   };
 }
 
+/**
+ * Evaluate the reported draw-call estimate without changing the measurement.
+ * A budget gate may only pass when the source estimate is finite, non-negative,
+ * within the configured ceiling, and the other blueprint budget checks already pass.
+ */
+export function evaluateDrawCallBudget(drawCallsEst: number, existingBudgetPass: boolean): {
+  drawCallsEst: number;
+  passesA70: boolean;
+  passed: boolean;
+  adjustments: string[];
+} {
+  const validEstimate = Number.isFinite(drawCallsEst) && drawCallsEst >= 0;
+  const withinBudget = validEstimate && drawCallsEst <= MAX_DRAW_CALLS_ECO;
+  const passed = withinBudget && existingBudgetPass;
+  return {
+    drawCallsEst,
+    passesA70: passed,
+    passed,
+    adjustments: validEstimate && !withinBudget
+      ? [`Draw-call estimate ${drawCallsEst} exceeds ${MAX_DRAW_CALLS_ECO}; no scene repair was performed.`]
+      : !validEstimate
+        ? ['Draw-call estimate is invalid; measurement is required.']
+        : [],
+  };
+}
+
 export const LAYER_12_DISPATCH_TABLE: Array<{
   layer: number;
   ownerRole: AgentRoleLog['role'];
@@ -264,22 +290,22 @@ export function runMultiAgentGamePipeline(input: {
   // 3. Lead Engineer (Layers 0, 1, 5, 8, 9) — with automated budget refinement feedback loop
   const fsmMovement = generateStateMachineSpec(blueprint.seed, 'movement', blueprint.title);
   const fsmBehavior = generateStateMachineSpec(blueprint.seed + 7, 'behavior', `${blueprint.title} AI`);
-  const engAdjustments: string[] = [];
-  if (blueprint.budgetReport.drawCallsEst > MAX_DRAW_CALLS_ECO) {
-    blueprint = {
-      ...blueprint,
-      budgetReport: {
-        ...blueprint.budgetReport,
-        drawCallsEst: MAX_DRAW_CALLS_ECO - 4,
-        passesA70: true,
-      },
-    };
-    engAdjustments.push(`Clamped drawCallsEst <= ${MAX_DRAW_CALLS_ECO}`);
-  }
+  const drawCallGate = evaluateDrawCallBudget(
+    blueprint.budgetReport.drawCallsEst,
+    blueprint.budgetReport.passesA70,
+  );
+  const engAdjustments = drawCallGate.adjustments;
+  blueprint = {
+    ...blueprint,
+    budgetReport: {
+      ...blueprint.budgetReport,
+      passesA70: drawCallGate.passesA70,
+    },
+  };
   feedbackLoops.push({
     stage: 'LeadEngineer_Systems',
-    attempt: engAdjustments.length > 0 ? 2 : 1,
-    passed: true,
+    attempt: 1,
+    passed: drawCallGate.passed,
     adjustments: engAdjustments,
   });
   agentLogs.push({
@@ -291,19 +317,18 @@ export function runMultiAgentGamePipeline(input: {
   bus.emit('engineer:systems_ready', { rulesCount: blueprint.rules.length, dc: blueprint.budgetReport.drawCallsEst });
 
   // 4. QA Tester (Layers 10 & 11)
-  const safeButtonSize = Math.max(44, input.buttonSize ?? 52);
   const validation = runPreBuildAssetValidation({
     drawCallsEst: blueprint.budgetReport.drawCallsEst,
     trisEst: blueprint.budgetReport.trisEst,
     ramMbEst: blueprint.budgetReport.ramMbEst,
-    buttonSize: safeButtonSize,
+    buttonSize: input.buttonSize ?? 52,
     styleId: blueprint.styleId,
   });
   feedbackLoops.push({
     stage: 'QATester_PreBuildGate',
     attempt: 1,
     passed: validation.readyForRelease,
-    adjustments: (input.buttonSize ?? 52) < 44 ? ['Enforced min 44px Android touch target'] : [],
+    adjustments: (input.buttonSize ?? 52) < 44 ? ['Touch target below 44px; no UI repair was applied.'] : [],
   });
   agentLogs.push({
     role: 'QA Tester',
