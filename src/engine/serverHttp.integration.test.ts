@@ -451,7 +451,7 @@ test('Brave web search authenticates browser origin, enforces server spend budge
     const productionBlocked = await fetch(`${baseUrl}/api/ai/web/search`, {
       method: 'POST',
       headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: 'Mungil Engine', count: 5 }),
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5, apiKey: 'attacker-controlled-token' }),
     });
     assert.equal(productionBlocked.status, 429);
     const blockedPayload = await productionBlocked.json() as { code?: string };
