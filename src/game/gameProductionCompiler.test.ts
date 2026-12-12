@@ -218,6 +218,14 @@ test('multi-agent studio publishes the same adaptive decision and compiled graph
 });
 
 
+test('reports an unsupported platform diagnostic exactly once', () => {
+  const result = compileGameProductionRequest({
+    prompt: 'Build a small 2D platform game.',
+    platform: 'unsupported-platform',
+  });
+  assert.equal(result.diagnostics.filter((item) => item === 'UNSUPPORTED_PLATFORM:unsupported-platform').length, 1);
+});
+
 test('orders independent nodes lexically and ignores presentation-only edges', () => {
   const graph = {
     schemaVersion: '1.0' as const,
