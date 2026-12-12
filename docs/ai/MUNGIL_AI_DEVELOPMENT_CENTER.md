@@ -19,6 +19,10 @@ Mungil AI Development Center is the single server-side orchestration surface for
 
 Provider capabilities in the registry are separated from implemented task adapters. A listed capability is not proof that a task adapter exists.
 
+## Prompt generator production acceptance
+
+Provider availability and model catalog entries are not proof of a working generator. Every modality must be mapped to a tested adapter, actual artifact retrieval/verification and target-specific acceptance as defined in [the Production-Grade Prompt Generator Standard](PROMPT_GENERATOR_MATURITY_STANDARD.md). Preserve the free-only and offline policies below; never silently route to paid inference or claim an unsupported modality.
+
 ## Free-only policy
 
 `MUNGIL_AI_FREE_ONLY` defaults to `true`. In this mode the structured text router:

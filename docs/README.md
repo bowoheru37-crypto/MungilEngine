@@ -37,6 +37,7 @@ This directory contains maintained product, architecture, implementation-contrac
 ## AI, creative and workflow references
 
 - [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider registry, model routing, credentials, privacy, failover and validation boundaries.
+- [Production-Grade Prompt Generator Standard](ai/PROMPT_GENERATOR_MATURITY_STANDARD.md) — normative lifecycle, artifact acceptance, evaluation gates and maturity vocabulary.
 - [Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) — modality-specific reusable prompt contracts.
 - [Game Prompt Generation Playbook](ai/GAME_PROMPT_GENERATION_PLAYBOOK.md) — prompt composition and production guidance.
 - [Game Prompt Workflow Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — canonical prompt-to-playable stages, validation and evidence gates.
