@@ -287,6 +287,53 @@ test('glTF image packaging checks declared MIME against the actual signature and
   );
   assert.equal(extensionOnlyKtx2.ok, false);
 });
+
+test('OBJ/MTL companion staging enforces strict package-relative paths and detects missing MTL textures', async () => {
+  const objBody = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+  const crossDir = await stageWorkshopAssetBatch(
+    [
+      { path: 'models/hero.obj', bytes: new TextEncoder().encode(`mtllib hero.mtl\n${objBody}`) },
+      { path: 'other/hero.mtl', bytes: new TextEncoder().encode('newmtl Mat\nKd 1 1 1\n') },
+    ],
+    [],
+    { conflictPolicy: 'overwrite' },
+  );
+  assert.equal(crossDir.missingDependencies.some((d) => d.kind === 'material' && d.missingUri === 'hero.mtl'), true);
+
+  const traversalObj = await stageWorkshopAssetBatch(
+    [
+      { path: 'models/hero.obj', bytes: new TextEncoder().encode(`mtllib ../../secret.mtl\n${objBody}`) },
+    ],
+    [],
+    { conflictPolicy: 'overwrite' },
+  );
+  assert.equal(traversalObj.missingDependencies.some((d) => d.kind === 'material' && d.missingUri === '../../secret.mtl'), true);
+
+  const withTexOk = await stageWorkshopAssetBatch(
+    [
+      { path: 'models/hero.obj', bytes: new TextEncoder().encode(`mtllib hero.mtl\n${objBody}`) },
+      { path: 'models/hero.mtl', bytes: new TextEncoder().encode('newmtl Mat\nmap_Kd -s 1 1 1 textures/albedo.png\n') },
+      { path: 'models/textures/albedo.png', bytes: VALID_PNG },
+    ],
+    [],
+    { conflictPolicy: 'overwrite' },
+  );
+  assert.equal(withTexOk.missingDependencies.length, 0);
+
+  const withMissingTex = await stageWorkshopAssetBatch(
+    [
+      { path: 'models/hero.obj', bytes: new TextEncoder().encode(`mtllib hero.mtl\n${objBody}`) },
+      { path: 'models/hero.mtl', bytes: new TextEncoder().encode('newmtl Mat\nmap_Kd textures/missing.png\n') },
+    ],
+    [],
+    { conflictPolicy: 'overwrite' },
+  );
+  assert.equal(
+    withMissingTex.missingDependencies.some((d) => d.assetPath === 'models/hero.mtl' && d.kind === 'image' && d.missingUri === 'textures/missing.png'),
+    true,
+  );
+});
+
 test('portable filename validation rejects Windows metacharacters and superscript device aliases', () => {
   for (const name of ['bad<name>.png', 'bad>name.png', 'bad:name.png', 'bad"name.png', 'bad|name.png', 'bad?name.png', 'bad*name.png', 'COM¹.txt', 'COM²', 'COM³.log', 'LPT¹.txt', 'LPT²', 'LPT³.log']) {
     assert.equal(normalizeWorkshopFileName(name), null, name);
