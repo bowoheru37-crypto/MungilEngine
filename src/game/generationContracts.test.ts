@@ -187,14 +187,17 @@ test('artifact byte verification rejects forged hashes, lengths and MIME-like de
 });
 
 test('GLB byte verification requires a structurally bounded JSON chunk, not only a header', async () => {
-  const glb = new Uint8Array(24);
+  const json = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' } }));
+  const jsonChunkLength = Math.ceil(json.byteLength / 4) * 4;
+  const glb = new Uint8Array(20 + jsonChunkLength);
+  glb.fill(0x20, 20); // GLB JSON chunk padding must be JSON whitespace.
   glb.set([0x67, 0x6c, 0x54, 0x46], 0);
   const view = new DataView(glb.buffer);
   view.setUint32(4, 2, true);
   view.setUint32(8, glb.byteLength, true);
-  view.setUint32(12, 4, true);
+  view.setUint32(12, jsonChunkLength, true);
   view.setUint32(16, 0x4e4f534a, true); // JSON chunk
-  glb.set(new TextEncoder().encode('{}  '), 20);
+  glb.set(json, 20);
   const digest = await globalThis.crypto.subtle.digest('SHA-256', glb.slice().buffer);
   const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   const artifact = {
@@ -257,4 +260,37 @@ test('SVG byte verification rejects external references, event handlers and acti
       ok: false, error: 'GENERATION_ARTIFACT_SIGNATURE_MISMATCH',
     });
   }
+});
+
+test('artifact byte verification rejects malformed descriptor metadata before hashing', async () => {
+  const bytes = new TextEncoder().encode('{}');
+  assert.deepEqual(await verifyEngineGenerationArtifactBytes(null as never, bytes), {
+    ok: false, error: 'INVALID_GENERATION_ARTIFACT_DESCRIPTOR',
+  });
+  assert.deepEqual(await verifyEngineGenerationArtifactBytes({
+    artifactId: 'asset_json', target: 'game_blueprint', format: 'json',
+    byteLength: bytes.byteLength, sha256: 'not-a-digest', status: 'pending',
+  }, bytes), {
+    ok: false, error: 'INVALID_GENERATION_ARTIFACT_DESCRIPTOR',
+  });
+});
+
+test('GLB byte verification rejects JSON without the required glTF asset version', async () => {
+  const json = new TextEncoder().encode('{}  ');
+  const glb = new Uint8Array(20 + json.byteLength);
+  glb.set([0x67, 0x6c, 0x54, 0x46], 0);
+  const view = new DataView(glb.buffer);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, glb.byteLength, true);
+  view.setUint32(12, json.byteLength, true);
+  view.setUint32(16, 0x4e4f534a, true);
+  glb.set(json, 20);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', glb.slice().buffer);
+  const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  assert.deepEqual(await verifyEngineGenerationArtifactBytes({
+    artifactId: 'invalid_glb', target: 'glb', format: 'glb',
+    byteLength: glb.byteLength, sha256, status: 'pending',
+  }, glb), {
+    ok: false, error: 'GENERATION_ARTIFACT_SIGNATURE_MISMATCH',
+  });
 });
