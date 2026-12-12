@@ -244,7 +244,7 @@ export function classifyWorkshopIntake(
 /** Browser File.name should be a basename; reject path-like and control-character names. */
 export function normalizeWorkshopFileName(rawName: string): string | null {
   if (typeof rawName !== 'string' || rawName.length < 1 || rawName.length > 320 ||
-      /[\\/:\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
+      /[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
 
   const normalized = rawName.normalize('NFC');
   if (normalized.length < 1 || normalized.length > 160 ||
@@ -254,7 +254,7 @@ export function normalizeWorkshopFileName(rawName: string): string | null {
   // Keep single-file imports portable across Windows, macOS and Linux.
   // Windows device names remain reserved even when an extension is present.
   const deviceStem = normalized.split('.')[0]!.toLowerCase();
-  if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem)) return null;
+  if (/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/.test(deviceStem)) return null;
   return normalized;
 }
 
