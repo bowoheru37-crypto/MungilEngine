@@ -346,7 +346,7 @@ test('matrix inversion reuses one flat scratch buffer and remains numerically co
 
 test('orient2DSign returns exact orientation for near-collinear, subnormal and overflowing determinants', () => {
   const origin = vec2(0, 0)!;
-  const near = vec2(2, 2 + Number.EPSILON)!;
+  const near = vec2(2, 2 + 2 * Number.EPSILON)!; // one representable ULP above 2
   assert.equal(orient2DSign(origin, vec2(1, 1)!, near), 1);
   assert.equal(orient2DSign(origin, near, vec2(1, 1)!), -1);
   assert.equal(orient2DSign(origin, vec2(1, 1)!, vec2(2, 2)!), 0);
