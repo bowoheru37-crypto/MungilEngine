@@ -839,17 +839,6 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       return;
     }
 
-    const budget = await consumeServerUpstreamBudget(true);
-    if (!budget.allowed) {
-      res.setHeader('Retry-After', String(budget.retryAfterSec));
-      res.status(429).json({
-        ok: false,
-        error: 'Hourly server-managed upstream AI budget exceeded.',
-        code: 'WEB_SEARCH_UPSTREAM_BUDGET_EXCEEDED',
-      });
-      return;
-    }
-
     const release = aiConcurrencyGuard.tryAcquire();
     if (!release) {
       res.setHeader('Retry-After', '2');
@@ -857,6 +846,18 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       return;
     }
     try {
+      // Reserve concurrency before consuming the shared spend budget so a full
+      // queue does not charge an upstream request that will never be sent.
+      const budget = await consumeServerUpstreamBudget(true);
+      if (!budget.allowed) {
+        res.setHeader('Retry-After', String(budget.retryAfterSec));
+        res.status(429).json({
+          ok: false,
+          error: 'Hourly server-managed upstream AI budget exceeded.',
+          code: 'WEB_SEARCH_UPSTREAM_BUDGET_EXCEEDED',
+        });
+        return;
+      }
       const result = await searchBraveWeb(query, {
         apiKey,
         count: typeof req.body.count === 'number' ? req.body.count : 8,
