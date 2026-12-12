@@ -438,4 +438,14 @@ test('procedural PBR resource allocation disposes every partial resource on fact
   assert.deepEqual(disposed, []);
   complete.forEach((item) => item.dispose());
   assert.deepEqual(disposed, [5, 6]);
+
+  disposed.length = 0;
+  const allocationFailure = new Error('primary allocation failure');
+  const cleanupFailure = new Error('secondary disposal failure');
+  assert.throws(() => createProceduralTextureResources([
+    () => ({ dispose: () => { disposed.push(7); throw cleanupFailure; } }),
+    () => ({ dispose: () => { disposed.push(8); } }),
+    () => { throw allocationFailure; },
+  ]), (error: unknown) => error === allocationFailure);
+  assert.deepEqual(disposed, [7, 8], 'all allocated resources must receive a disposal attempt');
 });
