@@ -232,6 +232,59 @@ End Map`;
 });
 
 
+
+test('Godot TSCN import preserves bounded read-only hierarchy, resource and signal metadata', () => {
+  const source = [
+    '[gd_scene format=3 uid="uid://scene_test"]',
+    '[ext_resource type="PackedScene" uid="uid://enemy" path="res://Actors/Enemy.tscn" id="1_enemy"]',
+    '[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]',
+    '[node name="World" type="Node3D" unique_id=100]',
+    '[node name="Actors" type="Node3D" parent="." unique_id=101]',
+    '[node name="Sentinel" type="CharacterBody3D" parent="Actors" unique_id=102 instance=ExtResource("1_enemy")]',
+    '[node name="Camera" type="Camera3D" parent="Actors/Sentinel" unique_id=103]',
+    '[connection signal="body_entered" from="Actors/Sentinel/Area3D" to="Actors/Sentinel" method="_on_body_entered"]',
+  ].join('\n');
+  const result = importExternalEngineProjectBytes(encoder.encode(source), 'World.tscn');
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+
+  const analysis = result.sourceAnalysis;
+  assert.ok(analysis);
+  assert.equal(analysis!.formatVersion, 3);
+  assert.equal(analysis!.sceneUid, 'uid://scene_test');
+  assert.equal(analysis!.rootNodeName, 'World');
+  assert.equal(analysis!.nodeCount, 4);
+  assert.equal(analysis!.nodes[2]?.nodePath, 'World/Actors/Sentinel');
+  assert.equal(analysis!.nodes[2]?.parentPath, 'Actors');
+  assert.equal(analysis!.nodes[2]?.instanceReference, 'ExtResource("1_enemy")');
+  assert.equal(analysis!.externalResourceCount, 1);
+  assert.equal(analysis!.externalResources[0]?.path, 'res://Actors/Enemy.tscn');
+  assert.equal(analysis!.subResourceCount, 1);
+  assert.equal(analysis!.subResources[0]?.type, 'StandardMaterial3D');
+  assert.equal(analysis!.connectionCount, 1);
+  assert.equal(analysis!.connections[0]?.method, '_on_body_entered');
+  assert.deepEqual(analysis!.diagnostics, []);
+  assert.equal(result.conversionReport.reviewRequired, true);
+  assert.ok(result.conversionReport.omittedFeatures.some((feature) => feature.includes('not materialized')));
+});
+
+test('Godot TSCN source analysis reports malformed root and unresolved parent paths without resolving assets', () => {
+  const malformed = [
+    '[gd_scene format=3]',
+    '[ext_resource type="Texture2D" path="https://example.invalid/texture.png" id="remote_texture"]',
+    '[node name="World" type="Node2D"]',
+    '[node name="Child" type="Node2D" parent="Missing"]',
+    '[node name="SecondRoot" type="Node2D"]',
+  ].join('\n');
+  const result = importExternalEngineProjectBytes(encoder.encode(malformed), 'Malformed.tscn');
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.ok(result.sourceAnalysis?.diagnostics.includes('SCENE_ROOT_COUNT_INVALID'));
+  assert.equal(result.sourceAnalysis?.externalResources[0]?.path, 'https://example.invalid/texture.png');
+  assert.ok(result.sourceAnalysis?.diagnostics.includes('SCENE_ROOT_COUNT_INVALID'));
+  assert.equal(result.sourceAnalysis?.truncated, false);
+});
+
 test('GLTF byte preflight blocks remote resources and active image data URIs for safe previews', () => {
   const encodeDocument = (document: unknown) => encoder.encode(JSON.stringify(document));
   const external = encodeDocument({
