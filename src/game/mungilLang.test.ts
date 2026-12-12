@@ -1633,17 +1633,17 @@ test('MBIN2 min/max select the correct signed operand in both argument orders', 
   ] as const;
 
   for (const item of cases) {
-    const src = \`
-      module mungil.math_min_max_regression
-      capability mem
-      fn main() -> i32 {
-        let lo: i32 = min(\${item.a}, \${item.b})
-        let hi: i32 = max(\${item.a}, \${item.b})
-        mem_store(0, lo)
-        mem_store(1, hi)
-        return hi
-      }
-    \`;
+    const src = [
+      'module mungil.math_min_max_regression',
+      'capability mem',
+      'fn main() -> i32 {',
+      '  let lo: i32 = min(' + item.a + ', ' + item.b + ')',
+      '  let hi: i32 = max(' + item.a + ', ' + item.b + ')',
+      '  mem_store(0, lo)',
+      '  mem_store(1, hi)',
+      '  return hi',
+      '}',
+    ].join('\\n');
     for (const optimize of [false, true] as const) {
       const run = compileAndRunMungilSource(src, { optimize, maxSteps: 2048 });
       assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
