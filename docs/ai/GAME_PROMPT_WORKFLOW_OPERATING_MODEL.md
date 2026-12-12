@@ -153,3 +153,10 @@ Persist run/task checkpoints only through existing canonical storage/diagnostics
 
 **QA integrity rule:** never change a reported estimate or pass flag to manufacture a gate pass. Repair the underlying scene/build input and recompute or measure the post-repair result. A generation run is complete only when every required task's acceptance predicate passes; otherwise report partial/blocked/failed accurately.
 
+
+
+## Dependency ordering primitive — 12 December 2026
+
+The canonical production compiler now exposes a deterministic dependency-first ordering primitive for an already validated executable asset graph. The graph contract orients each `requires` edge from the dependent node to its prerequisite; the scheduler therefore emits prerequisites before dependents. Ready nodes are selected in lexical ID order so identical graph input yields identical output. Binding/presentation edges do not create execution dependencies. Invalid graphs and cycles are rejected before an order is returned.
+
+This is a planning/scheduling primitive only. It does not execute providers, persist run journals, retry work, resume partial runs, or claim artifact completion. Those remain explicit acceptance requirements in issue #386 and the prompt execution requirements in #382.

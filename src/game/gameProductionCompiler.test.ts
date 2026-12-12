@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileGameProductionRequest, validateExecutableAssetGraph, validateProductionAssetBinding } from '../engine/gameProductionCompiler.ts';
+import { compileGameProductionRequest, orderExecutableAssetGraph, validateExecutableAssetGraph, validateProductionAssetBinding } from '../engine/gameProductionCompiler.ts';
 import { buildUnifiedAssetContract } from '../engine/canonicalContracts.ts';
 import { createAdaptiveGamePlan } from '../engine/adaptiveGamePipeline.ts';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio.ts';
@@ -96,6 +96,50 @@ test('rejects malformed graph identifiers and dangling dependencies', () => {
   assert.ok(errors.includes('DANGLING_GRAPH_EDGE'));
 });
 
+test('orders production DAG prerequisites before dependents deterministically', () => {
+  const graph = {
+    schemaVersion: '1.0' as const,
+    graphId: 'dag_order_test',
+    nodes: [
+      { id: 'scene_main', kind: 'scene' as const, label: 'Main scene', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+      { id: 'asset_hero', kind: 'asset' as const, label: 'Hero', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+      { id: 'anim_idle', kind: 'animation' as const, label: 'Idle', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+      { id: 'asset_backdrop', kind: 'asset' as const, label: 'Backdrop', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+    ],
+    edges: [
+      { from: 'scene_main', to: 'asset_hero', kind: 'requires' as const },
+      { from: 'anim_idle', to: 'asset_hero', kind: 'requires' as const },
+      { from: 'scene_main', to: 'asset_backdrop', kind: 'requires' as const },
+    ],
+  };
+  const ordered = orderExecutableAssetGraph(graph);
+  assert.equal(ordered.ok, true);
+  if (!ordered.ok) return;
+  const index = (id: string) => ordered.orderedNodeIds.indexOf(id);
+  assert.ok(index('asset_hero') < index('scene_main'));
+  assert.ok(index('asset_backdrop') < index('scene_main'));
+  assert.ok(index('asset_hero') < index('anim_idle'));
+  assert.deepEqual(ordered, orderExecutableAssetGraph(graph));
+});
+
+test('rejects dependency cycles before production scheduling', () => {
+  const graph = {
+    schemaVersion: '1.0' as const,
+    graphId: 'dag_cycle_test',
+    nodes: [
+      { id: 'node_a', kind: 'asset' as const, label: 'A', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+      { id: 'node_b', kind: 'asset' as const, label: 'B', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+    ],
+    edges: [
+      { from: 'node_a', to: 'node_b', kind: 'requires' as const },
+      { from: 'node_b', to: 'node_a', kind: 'requires' as const },
+    ],
+  };
+  const result = orderExecutableAssetGraph(graph);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.ok(result.errors.includes('DEPENDENCY_CYCLE'));
+});
+
 test('requires real canonical asset metadata before graph binding', () => {
   const result = compileGameProductionRequest({
     prompt: 'Buat game platformer 2D dengan karakter robot.',
@@ -171,4 +215,45 @@ test('multi-agent studio publishes the same adaptive decision and compiled graph
   assert.equal(run.productionCompile.adaptiveGamePlan.decisions.platform, run.blueprint.adaptiveGamePlan.decisions.platform);
   assert.equal(run.productionCompile.adaptiveGamePlan.decisions.dimension, run.blueprint.adaptiveGamePlan.decisions.dimension);
   assert.deepEqual(validateExecutableAssetGraph(run.productionCompile.assetGraph), []);
+});
+
+
+test('reports an unsupported platform diagnostic exactly once', () => {
+  const result = compileGameProductionRequest({
+    prompt: 'Build a small 2D platform game.',
+    platform: 'unsupported-platform',
+  });
+  assert.equal(result.diagnostics.filter((item) => item === 'UNSUPPORTED_PLATFORM:unsupported-platform').length, 1);
+});
+
+test('orders independent nodes lexically and ignores presentation-only edges', () => {
+  const graph = {
+    schemaVersion: '1.0' as const,
+    graphId: 'dag_non_execution_edges',
+    nodes: [
+      { id: 'z_asset', kind: 'asset' as const, label: 'Z', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+      { id: 'a_scene', kind: 'scene' as const, label: 'A', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+      { id: 'm_animation', kind: 'animation' as const, label: 'M', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+    ],
+    edges: [
+      { from: 'a_scene', to: 'z_asset', kind: 'bound_to' as const },
+      { from: 'm_animation', to: 'a_scene', kind: 'plays_in' as const },
+    ],
+  };
+  const result = orderExecutableAssetGraph(graph);
+  assert.deepEqual(result, { ok: true, orderedNodeIds: ['a_scene', 'm_animation', 'z_asset'] });
+});
+
+test('does not return a partial order for an invalid production graph', () => {
+  const graph = {
+    schemaVersion: '1.0' as const,
+    graphId: 'dag_invalid_edge',
+    nodes: [
+      { id: 'asset_valid', kind: 'asset' as const, label: 'Asset', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+    ],
+    edges: [{ from: 'asset_valid', to: 'missing_asset', kind: 'requires' as const }],
+  };
+  const result = orderExecutableAssetGraph(graph);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.ok(result.errors.includes('DANGLING_GRAPH_EDGE'));
 });
