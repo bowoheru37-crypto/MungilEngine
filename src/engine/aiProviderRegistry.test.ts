@@ -137,3 +137,22 @@ test('LM Studio is registered with multi-task SDK support and enforces environme
   });
   assert.deepEqual(vercelPublicWss.map((item) => item.id), ['lm-studio']);
 });
+
+
+test('Brave Search is registered only for web-search and never exposes server credentials', () => {
+  assert.equal(isAiTask('web-search'), true);
+  assert.equal(getAiProviderRegistry({}).find((item) => item.id === 'brave-search')?.configured, false);
+  assert.deepEqual(
+    getConfiguredProvidersForTask('web-search', { BRAVE_SEARCH_API_KEY: 'brave-secret' }).map((item) => item.id),
+    ['brave-search'],
+  );
+  assert.deepEqual(
+    getConfiguredProvidersForTask('web-search', { MUNGIL_WEB_01_API_KEY: 'legacy-brave-secret' }).map((item) => item.id),
+    ['brave-search'],
+  );
+  assert.equal(
+    JSON.stringify(getConfiguredProvidersForTask('web-search', { BRAVE_SEARCH_API_KEY: 'brave-secret' })).includes('brave-secret'),
+    false,
+  );
+  assert.deepEqual(getConfiguredProvidersForTask('text', { BRAVE_SEARCH_API_KEY: 'brave-secret' }), []);
+});
