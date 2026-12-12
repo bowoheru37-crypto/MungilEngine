@@ -8,8 +8,8 @@ test('multi-pass generator exposes executable Mungil procedural kernel artifacts
     seed: 90210,
     variationSalt: 3,
   };
-  const first = constructMultiPassContext(input);
-  const replay = constructMultiPassContext(input);
+  const first = constructMultiPassContext({ ...input, includeProceduralKernel: true });
+  const replay = constructMultiPassContext({ ...input, includeProceduralKernel: true });
   assert.equal(first.proceduralKernel.parityVerified, true);
   assert.equal(first.proceduralKernel.checksum, replay.proceduralKernel.checksum);
   assert.deepEqual(first.proceduralKernel.points, replay.proceduralKernel.points);
