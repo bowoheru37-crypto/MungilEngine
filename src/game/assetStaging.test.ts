@@ -302,9 +302,10 @@ test('staging rejects multi-code-point Unicode case-fold aliases as one collisio
     { path: 'assets/straße.json', bytes: first },
     { path: 'assets/STRASSE.json', bytes: second },
   ], []);
-  // A rejected collision group is reported as an unsupported-file warning;
-  // unrelated staging remains a successful batch, matching the established API.
-  assert.equal(result.ok, true);
+  // A collision-only batch has no committable records, so the staging API
+  // reports its established NO_SUPPORTED_ASSETS_STAGED failure.
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'NO_SUPPORTED_ASSETS_STAGED');
   assert.equal(result.stagedRecords.length, 0);
   assert.equal(result.unsupportedFiles.length, 2);
   assert.ok(result.unsupportedFiles.every((item) => /path collision/i.test(item.reason)));
