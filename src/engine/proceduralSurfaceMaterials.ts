@@ -35,7 +35,7 @@ const fract = (v: number) => v - Math.floor(v);
 
 function finiteOption(name: string, value: number | undefined, fallback: number): number {
   const resolved = value ?? fallback;
-  if (!Number.isFinite(resolved)) throw new RangeError(\`PROCEDURAL_SURFACE_\${name.toUpperCase()}_MUST_BE_FINITE\`);
+  if (!Number.isFinite(resolved)) throw new RangeError(`PROCEDURAL_SURFACE_${name.toUpperCase()}_MUST_BE_FINITE`);
   return resolved;
 }
 
