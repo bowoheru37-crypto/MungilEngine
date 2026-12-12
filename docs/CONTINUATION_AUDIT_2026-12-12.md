@@ -223,3 +223,12 @@ This correction supersedes the 14:12 inventory above. It includes this documenta
 5. Re-fetch all heads, reviews, required checks and main before any merge. Do not mark aggregate CodeQL neutral or skipped deployment as a pass for a required gate.
 6. Continue #110/#183 only with verifiable production/dependency evidence; continue #382/#386 against actual provider/artifact/runtime behavior.
 7. Update this audit and roadmap after every material state change. Keep external credential, deployment, provider and physical-device prerequisites explicit; do not fabricate evidence or close issues to force a zero count.
+
+
+## 10. Follow-up execution — 12 December 2026
+
+- PR #391 received a follow-up correctness fix after reviewing the new regression test against the existing staging API contract. Collision-only batches report `ok: true` while listing rejected entries in `unsupportedFiles`; the new test now asserts that established behavior rather than incorrectly expecting a batch-level hard failure.
+- PR #391 commits: `6ed8e06bc40a9191c1e78446185817ebb368af05` (Unicode fold profile), `41455976333f045f3171a645dc2bf13e0f023e51` (regression tests), `7ca5e91c7e4334996f656c0f39c79be5fa4fbb50` (contract documentation), `592c379873cac3980680a489ff1844f37fa4da04` (align collision result assertion).
+- Exact head `592c379873cac3980680a489ff1844f37fa4da04` had no workflow runs returned at the time of inspection. Do not infer success or failure; await GitHub Actions and inspect all jobs at this exact SHA.
+- PR #391 remains Draft. The added folding is explicitly a limited profile (sharp-s, capital sharp-s, long-s and Greek final sigma), not full Unicode Default Case Folding. A complete Unicode table/version and conformance suite remains future acceptance work if the project requires the broader contract.
+- PR #390 and #392 diffs were re-inspected. #390 adds semantic palette-based PBR assignment for the generated humanoid path and strengthens group validation; its documentation correctly distinguishes estimated typed-array storage from actual GPU/heap use. #392 adds exact dyadic BigInt fallback for robust 2D orientation and documents its host-only status. Neither PR is approved for merge by this inspection alone.
