@@ -62,6 +62,7 @@ export function executePreparedRegisterProgram(
   buffers: RegisterVmBuffers,
   maxSteps = 512
 ): number {
+  if (!(buffers instanceof RegisterVmBuffers)) return VM_STATUS_INVALID;
   const instructions = program && preparedInstructionSnapshots.get(program);
   const count = program?.instructionCount ?? 0;
   const budget = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
