@@ -249,3 +249,13 @@ This correction supersedes the 14:12 inventory above. It includes this documenta
 - The test coordinates remain exactly representable as binary64 integers, making the oracle independent of the implementation's dyadic decoding path. Existing focused cases still cover near-collinear, exactly collinear, subnormal and overflowing determinants.
 - PR #392 commits: 4e959c0f36ebd078583231963891342aa4bc179a (seeded differential/property test), c2908ca0fb52db26ab9815f46e82acbc90cb2130 (math contract documentation).
 - Exact head c2908ca0fb52db26ab9815f46e82acbc90cb2130 returned no workflow runs during inspection; PR remains Draft and GitHub reported mergeable=false. Do not claim tests or CI passed until exact-head workflows complete.
+
+
+## 13. PBR allocation fault-injection coverage — 12 December 2026
+
+- PR #390 now factors transactional cleanup through the internal createProceduralTextureResources factory. The production map builder uses this same helper for all four DataTexture allocations.
+- The existing humanoid test suite now injects a failure in the third factory and asserts that the first two resources are disposed, the fourth factory is never invoked, and successful allocations remain caller-owned until explicit disposal.
+- Commits: 87658a92bb5e2193527a4faffb99161c13925525 (internal transactional factory), 6bdc661899e3e7c86bbb62f561da0c6939229f48 (fault-injection regression test), 7b4d5a35189b8c95cba38af5bee517fc5eba6a8d (contract documentation).
+- PR #390 exact head is 7b4d5a35189b8c95cba38af5bee517fc5eba6a8d. GitHub returned no pull_request or push workflow runs and no submitted reviews/review threads during the latest check. The PR remains Draft and merge readiness is not established. The test is authored but not executed/verified in this session.
+- Security blockers #110 and #183 remain open: production secrets/Redis/identity/tenant authorization/edge controls/live deployment are not evidenced for #110; affected Zod 3.25.76 remains in the LM Studio SDK dependency path for #183. Do not claim either is remediated by source-only work.
+- Prompt generation and multi-agent execution issues #382 and #386 remain open. #382 requires end-to-end provider execution plus verified modality artifact bytes and target-specific import/playability acceptance. #386 requires validated DAG execution, bounded retry/cancellation, durable checkpoints/resume and run evidence; the merged #388 fix only prevents QA metric fabrication.
