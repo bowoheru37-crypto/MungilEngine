@@ -334,3 +334,24 @@ PR #394 remains Draft and unmerged. No issue was closed.
 - Preserve provider uncertainty: stable local task identity does not prove exactly-once provider side effects unless the provider supports idempotency keys and confirms the operation.
 
 No PR was merged and no issue was closed in this continuation. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21.
+
+
+## 19. Exact DAG CI completion and run-journal contract PR — 12 December 2026
+
+### PR #394 final exact-head CI
+- Exact head `58306f7d1b69e5aff2b4cefdf167163555515b88` completed successfully:
+  - Web & TypeScript CI `48978378738`: Node 22/24/26, TypeScript/build/test, Dependency Review and all CodeQL jobs passed.
+  - Android CI `48978378743`: JVM, instrumentation and explicit API 21 compatibility jobs passed.
+  - Cloud Run workflow `48978378815`: container build/start and HTTP health/frontend smoke passed. Actual Google Cloud Run deployment job was skipped because deployment configuration was absent.
+- This is exact-head CI evidence, not a production deployment claim. #394 remains Draft and awaits independent review.
+
+### PR #395 — provider-neutral run journal contract
+- Opened Draft PR #395: `https://github.com/bowoheru37-crypto/MungilEngine/pull/395`.
+- Current head at this audit: `8b8733feb34cf067cda3a8f30abfa27065b8c390`.
+- Adds `src/engine/productionRunJournal.ts`: versioned event union, immutable deterministic replay, contiguous sequence/time validation, unique event IDs, bounded task attempts, per-attempt idempotency-key uniqueness, artifact-reference requirement, and cancellation lifecycle.
+- Adds `src/game/productionRunJournal.test.ts` with eight lifecycle/replay/fault-path tests; registers it in the canonical `npm test` script. Updates the workflow operating model to distinguish a pure event journal contract from durable persistence.
+- Exact-head Web, Android and Cloud Run workflows were created and were pending/queued at the latest poll. No CI pass is claimed for #395 yet.
+- This is intentionally **not** a durable store, provider executor, scheduler, exactly-once guarantee, artifact verifier or crash-resume implementation. The next storage adapter must provide atomic append-if-next-sequence, durable commit acknowledgement, run-scoped authorization and deployment-topology-aware concurrency. Diagnostic stores are not reused.
+- #386 received an update comment. It remains open.
+
+No PR was merged and no issue was closed in this continuation.
