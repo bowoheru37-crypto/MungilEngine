@@ -157,3 +157,23 @@ test('rejects task cancellation without a preceding run cancellation request', (
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error, 'INVALID_TASK_CANCELLATION');
 });
+
+
+test('rejects idempotency-key reuse across task attempts', () => {
+  const result = replayProductionRunJournal([
+    event(1, 'evt_create', 'run_created', {
+      taskIds: ['task_a'], maxAttempts: 2, graphFingerprint: 'graph_fingerprint_1',
+    }),
+    event(2, 'evt_start_1', 'task_started', {
+      taskId: 'task_a', attempt: 1, idempotencyKey: 'same_provider_key',
+    }),
+    event(3, 'evt_fail_1', 'task_failed', {
+      taskId: 'task_a', attempt: 1, errorCode: 'TIMEOUT', retryable: true,
+    }),
+    event(4, 'evt_start_2', 'task_started', {
+      taskId: 'task_a', attempt: 2, idempotencyKey: 'same_provider_key',
+    }),
+  ]);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error, 'DUPLICATE_IDEMPOTENCY_KEY');
+});
