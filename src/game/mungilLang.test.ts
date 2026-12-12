@@ -1763,3 +1763,45 @@ test('runtime constant shift (<<) and multiply (*) lowering + asm peephole maint
 });
 
 
+
+
+test('Typed IR optimizer collapses copy-alias chains beyond eight registers without changing execution', () => {
+  const source = `
+    module mungil.alias_depth
+    capability emit
+    fn relay(value: i32) -> i32 {
+      let a1: i32 = value
+      let a2: i32 = a1
+      let a3: i32 = a2
+      let a4: i32 = a3
+      let a5: i32 = a4
+      let a6: i32 = a5
+      let a7: i32 = a6
+      let a8: i32 = a7
+      let a9: i32 = a8
+      let a10: i32 = a9
+      let a11: i32 = a10
+      let a12: i32 = a11
+      return a12
+    }
+    fn main() -> void {
+      emit(relay(37))
+    }
+  `;
+  const parsed = parseMungilSource(source);
+  assert.ok(parsed.ast);
+  const checked = checkAndLowerAstToIr(parsed.ast);
+  assert.ok(checked.ir);
+  const optimized = optimizeTypedIr(checked.ir);
+  const beforeRelay = checked.ir.functions.find((fn) => fn.name === 'relay');
+  const afterRelay = optimized.functions.find((fn) => fn.name === 'relay');
+  assert.ok(beforeRelay && afterRelay);
+  assert.ok(beforeRelay.instrs.filter((ins) => ins.op === 'copy').length >= 12);
+  assert.equal(afterRelay.instrs.filter((ins) => ins.op === 'copy').length, 0);
+  const before = evaluateTypedIr(checked.ir);
+  const after = evaluateTypedIr(optimized);
+  assert.equal(before.halted, true);
+  assert.equal(after.halted, true);
+  assert.deepEqual(after.log, before.log);
+  assert.equal(after.returnValue, before.returnValue);
+});
