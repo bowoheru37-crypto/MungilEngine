@@ -494,7 +494,7 @@ test('Brave web search authenticates browser origin, enforces server spend budge
       headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: 'Mungil Engine' }),
     });
-    assert.equal(untrustedOrigin.status, 401);
+    assert.equal(untrustedOrigin.status, 403, 'untrusted Origin without the configured Bearer token must be forbidden');
     assert.equal(upstreamCalls, 1, 'untrusted Origin must be rejected before reaching Brave Search');
   } finally {
     globalThis.fetch = originalFetch;
