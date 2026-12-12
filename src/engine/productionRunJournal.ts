@@ -79,6 +79,7 @@ export interface ProductionRunSnapshot {
   readonly lastSequence: number;
   readonly lastOccurredAtMs: number;
   readonly eventIds: readonly string[];
+  readonly idempotencyKeys: readonly string[];
   readonly cancelReasonCode?: string;
   readonly tasks: Readonly<Record<string, ProductionRunTaskSnapshot>>;
 }
@@ -145,6 +146,7 @@ export function applyProductionRunJournalEvent(
       lastSequence: 1,
       lastOccurredAtMs: event.occurredAtMs,
       eventIds: Object.freeze([event.eventId]),
+      idempotencyKeys: Object.freeze([]),
       tasks: Object.freeze(tasks),
     });
     return { ok: true, snapshot };
@@ -177,7 +179,7 @@ export function applyProductionRunJournalEvent(
         || !Number.isSafeInteger(event.attempt) || event.attempt !== task.attempt + 1
         || !(task.status === 'pending' || (task.status === 'failed' && task.retryable))
         || event.attempt > previous.maxAttempts) return fail('INVALID_TASK_START', event.sequence);
-      if (Object.values(tasks).some((candidate) => candidate.idempotencyKey === event.idempotencyKey)) {
+      if (previous.idempotencyKeys.includes(event.idempotencyKey)) {
         return fail('DUPLICATE_IDEMPOTENCY_KEY', event.sequence);
       }
       tasks[event.taskId] = Object.freeze({
@@ -212,6 +214,9 @@ export function applyProductionRunJournalEvent(
     lastSequence: event.sequence,
     lastOccurredAtMs: event.occurredAtMs,
     eventIds: Object.freeze([...previous.eventIds, event.eventId]),
+    idempotencyKeys: Object.freeze(event.type === 'task_started'
+      ? [...previous.idempotencyKeys, event.idempotencyKey]
+      : [...previous.idempotencyKeys]),
     ...(cancelReasonCode !== undefined ? { cancelReasonCode } : {}),
     tasks: Object.freeze(tasks),
   });
