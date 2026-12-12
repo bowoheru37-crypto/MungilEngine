@@ -800,17 +800,21 @@ class Mbin2VmBufferPool(val capacity: Int = DEFAULT_POOL_SLOTS) {
         return _effectiveCapacity
     }
 
+    /**
+     * Applies the requested capacity tier and scrubs every inactive slot.
+     * Returns the number of effective slots removed from the previous tier;
+     * this is not the number of slots scrubbed (all inactive slots are scrubbed).
+     */
     fun trimMemory(pressure: VmMemoryPressure = VmMemoryPressure.MODERATE): Int {
         if (disposed) return 0
+        val previousCapacity = _effectiveCapacity
         setMemoryPressure(pressure)
-        var scrubbed = 0
         for (slot in 0 until capacity) {
             if (activeFlags[slot].toInt() == 0) {
                 zeroSlot(slot)
-                scrubbed++
             }
         }
-        return scrubbed
+        return maxOf(0, previousCapacity - _effectiveCapacity)
     }
 
     fun acquireSlot(): Int {
