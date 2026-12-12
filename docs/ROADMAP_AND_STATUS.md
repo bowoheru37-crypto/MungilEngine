@@ -666,3 +666,12 @@ Refresh this snapshot after each merge/issue transition and use exact current co
 ### Post-#385 / #389 merge reconciliation
 
 Current main HEAD: `647b9e14c14470e54f8e767e2ee3de369b5fa664`. PR #385 is merged and its narrow actual-byte descriptor/SHA/signature gate is now in main; GLB JSON chunks must contain glTF asset version 2.0 and malformed descriptors are rejected. PR #389 is merged and the prompt-aware constructive planner now has specialist guides with bounded prompt work and safe-integer seed validation. #387 and #390 are rebased directly onto this mainline; their CI must run against their new head commits. The active issue inventory remains 12; no issue was closed by these merges because byte validation and prompt guidance are only partial portions of their broader end-to-end acceptance.
+
+
+### Live continuation update — 12 December 2026
+
+- PR #394 adds deterministic dependency-first ordering to the canonical production graph. Prior exact head `afa284d98bcaca05f5c22b48992ab50210817b33` passed Web/TypeScript, Android (JVM + API 36 instrumentation + API 21 install/launch), and Cloud Run container build/HTTP smoke workflows. Actual Google Cloud Run deployment was skipped because deployment configuration is absent.
+- PR #394 gained regression tests for lexical ordering of independent nodes, ignoring presentation-only edges, and rejecting dangling dependencies without partial output. New head `58306f7d1b69e5aff2b4cefdf167163555515b88` has fresh Web/Android/Cloud Run runs `48978378738`, `48978378743`, `48978378815` in progress at the latest poll; do not transfer the prior-head green status to this SHA.
+- #386 remains open: `multiAgentStudio.ts` is in-memory/sequential. The bounded, sanitizing `PersistentBrowserLogStore` is diagnostic telemetry, not an authoritative append-only workflow journal. Asset/project/cloud-save stores are separate ownership domains. Durable run/task journaling and safe checkpoint/resume need a purpose-fit contract and explicit adapter; no completion is claimed.
+- PR #390/#391/#392/#393 remain Draft and have no submitted reviews/review threads in the latest audit. PR #330 remains a divergent 58-file integration workspace and is not a merge candidate. No PR merged and no issue closed in this continuation.
+- Release posture remains **HOLD** while #110/#183 and target runtime acceptance gaps remain. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21.
