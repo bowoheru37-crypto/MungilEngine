@@ -285,6 +285,22 @@ test('LM Studio HTTP endpoint seamlessly falls back to OpenAI-compatible REST wh
         return;
       }
       if (req.url === '/v1/embeddings') {
+        const request = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { input?: unknown };
+        const inputs = Array.isArray(request.input) ? request.input : [request.input];
+        if (inputs[0] === 'inconsistent-dimensions') {
+          res.end(JSON.stringify({
+            model: 'embed-local',
+            data: [{ embedding: [0.25, 0.5, 0.75] }, { embedding: [0.5, 0.75] }],
+          }));
+          return;
+        }
+        if (inputs[0] === 'non-finite-value') {
+          res.end(JSON.stringify({
+            model: 'embed-local',
+            data: [{ embedding: [0.25, null, 0.75] }, { embedding: [0.5, 0.75, 1] }],
+          }));
+          return;
+        }
         res.end(JSON.stringify({
           model: 'embed-local',
           data: [{ embedding: [0.25, 0.5, 0.75] }],
@@ -335,6 +351,25 @@ test('LM Studio HTTP endpoint seamlessly falls back to OpenAI-compatible REST wh
         env: { NODE_ENV: 'test' },
       }),
       /unexpected number of embedding vectors/,
+    );
+
+    await assert.rejects(
+      embedLmStudioTexts({
+        endpointUrl: httpUrl,
+        model: 'embed-local',
+        texts: ['inconsistent-dimensions', 'second'],
+        env: { NODE_ENV: 'test' },
+      }),
+      /inconsistent or non-finite embedding values/,
+    );
+    await assert.rejects(
+      embedLmStudioTexts({
+        endpointUrl: httpUrl,
+        model: 'embed-local',
+        texts: ['non-finite-value', 'second'],
+        env: { NODE_ENV: 'test' },
+      }),
+      /inconsistent or non-finite embedding values/,
     );
   } finally {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
