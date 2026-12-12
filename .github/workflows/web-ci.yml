@@ -4,10 +4,13 @@ on:
     branches: ["main"]
     paths:
       - "docs/**"
+      - "contracts/**"
       - "stdlib/**"
       - "src/**"
       - "app/**"
       - "api/**"
+      - "public/**"
+      - "index.html"
       - "server.ts"
       - "Dockerfile"
       - "vercel.json"
@@ -19,6 +22,9 @@ on:
       - "package-lock.json"
       - "tsconfig.json"
       - "vite.config.ts"
+      - "eslint.config.mjs"
+      - "firestore.rules"
+      - "security_spec.md"
       - "build.gradle*"
       - "settings.gradle*"
       - "gradle.properties"
@@ -28,10 +34,13 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "contracts/**"
       - "stdlib/**"
       - "src/**"
       - "app/**"
       - "api/**"
+      - "public/**"
+      - "index.html"
       - "server.ts"
       - "Dockerfile"
       - "vercel.json"
@@ -43,6 +52,9 @@ on:
       - "package-lock.json"
       - "tsconfig.json"
       - "vite.config.ts"
+      - "eslint.config.mjs"
+      - "firestore.rules"
+      - "security_spec.md"
       - "build.gradle*"
       - "settings.gradle*"
       - "gradle.properties"
@@ -74,8 +86,10 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Test KayKit GLB importer
-        run: python scripts/test_import_kaykit_animations.py
+      - name: Test KayKit GLB importer and archive ledger
+        run: |
+          python scripts/test_import_kaykit_animations.py
+          python scripts/test_archive_deduplication_ledger.py
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -88,8 +102,12 @@ jobs:
         run: bun ci
       - name: Run unit tests
         run: npm test
+      - name: Run API token generator tests
+        run: node --test scripts/mungil-api-token.test.mjs
       - name: Type-check
         run: npm run lint
+      - name: Lint Firestore security rules
+        run: npx eslint firestore.rules
       - name: Build production web app
         run: npm run build
 

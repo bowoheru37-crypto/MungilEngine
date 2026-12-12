@@ -94,8 +94,11 @@ export class ServerDiagnosticLogStore {
           const obj = JSON.parse(line) as unknown;
           if (!obj || typeof obj !== 'object' || Array.isArray(obj)) continue;
           const row = obj as Record<string, unknown>;
+          const incomingSeq = typeof row.sequence === 'number' && Number.isSafeInteger(row.sequence) && row.sequence > this.sequenceCounter
+            ? row.sequence
+            : this.sequenceCounter + 1;
           const ev = normalizeDiagnosticEventInput({
-            sequence: typeof row.sequence === 'number' ? row.sequence : ++this.sequenceCounter,
+            sequence: incomingSeq,
             timestamp: typeof row.timestamp === 'number' ? row.timestamp : Date.now(),
             severity: (row.severity as DiagnosticSeverity) ?? 'info',
             category: (row.category as DiagnosticCategory) ?? 'unknown',
@@ -149,14 +152,24 @@ export class ServerDiagnosticLogStore {
     },
     source: 'client' | 'server' = 'server',
   ): ServerStoredDiagnosticRecord {
+    const normalizedSource = source === 'client' ? 'client' : 'server';
+    const nextSequence = normalizedSource === 'client'
+      ? ++this.sequenceCounter
+      : (typeof input.sequence === 'number' && Number.isSafeInteger(input.sequence) && input.sequence > this.sequenceCounter
+          ? input.sequence
+          : ++this.sequenceCounter);
+    const mergedFields = normalizedSource === 'client' && typeof input.sequence === 'number' && Number.isSafeInteger(input.sequence) && input.sequence > 0
+      ? { ...(input.fields ?? {}), clientSequence: input.sequence }
+      : input.fields;
     const ev = normalizeDiagnosticEventInput({
       ...input,
-      sequence: input.sequence && input.sequence > 0 ? input.sequence : ++this.sequenceCounter,
+      fields: mergedFields,
+      sequence: nextSequence,
     });
     this.sequenceCounter = Math.max(this.sequenceCounter, ev.sequence);
     const record: ServerStoredDiagnosticRecord = Object.freeze({
       ...ev,
-      source: source === 'client' ? 'client' : 'server',
+      source: normalizedSource,
       storedAtIso: new Date().toISOString(),
     });
 

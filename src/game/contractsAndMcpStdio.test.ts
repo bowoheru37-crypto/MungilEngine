@@ -27,7 +27,8 @@ import {
   validateMcpProtocolHeader,
 } from '../engine/mcpHttpSecurity';
 import { dispatchMcpToolCall, MCP_TOOL_CATALOG } from '../engine/mcpRouter';
-import { SCENE3D_MAX_NODES } from '../engine/runtime/math3d';
+import { intersectSegments2, normalizeVec2, vec2 } from '../engine/mungilStdMath';
+import { intersectRayAabb, multiplyQuat, normalizeVec3, SCENE3D_MAX_NODES } from '../engine/runtime/math3d';
 import { decodeMidiMpak7ToWav } from '../engine/optimizedAssetRuntime';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
 import { importExternalEngineProjectBytes } from '../engine/projectImporters';
@@ -73,6 +74,24 @@ test('shared conformance_v1.json remains the single fixture for TypeScript canon
       quatA: { x: number; y: number; z: number; w: number };
       quatB: { x: number; y: number; z: number; w: number };
       quatMultiplyExpected: { x: number; y: number; z: number; w: number };
+      rayAabbHitCase: {
+        origin: { x: number; y: number; z: number };
+        direction: { x: number; y: number; z: number };
+        boxMin: { x: number; y: number; z: number };
+        boxMax: { x: number; y: number; z: number };
+        expectedHit: boolean;
+        expectedDistance: number;
+      };
+    };
+    geometry2d: {
+      vec2NormalizeInput: { x: number; y: number };
+      vec2NormalizeExpected: { x: number; y: number };
+      segmentIntersection: {
+        a: [[number, number], [number, number]];
+        b: [[number, number], [number, number]];
+        expectedHit: boolean;
+        expectedPoint: [number, number];
+      };
     };
   };
 
@@ -112,8 +131,30 @@ test('shared conformance_v1.json remains the single fixture for TypeScript canon
     slot: 17, generation: 1, active: true, x: 0, y: 256, vx: 0, vy: 64,
   });
 
-  assert.deepEqual(fixture.math3dVectors.vec3NormalizeInput, { x: 3, y: 4, z: 0 });
-  assert.deepEqual(fixture.math3dVectors.vec3NormalizeExpected, { x: 0.6, y: 0.8, z: 0 });
+  assert.deepEqual(normalizeVec2(vec2(fixture.geometry2d.vec2NormalizeInput.x, fixture.geometry2d.vec2NormalizeInput.y)), fixture.geometry2d.vec2NormalizeExpected);
+  const segHit = intersectSegments2(
+    vec2(fixture.geometry2d.segmentIntersection.a[0][0], fixture.geometry2d.segmentIntersection.a[0][1]),
+    vec2(fixture.geometry2d.segmentIntersection.a[1][0], fixture.geometry2d.segmentIntersection.a[1][1]),
+    vec2(fixture.geometry2d.segmentIntersection.b[0][0], fixture.geometry2d.segmentIntersection.b[0][1]),
+    vec2(fixture.geometry2d.segmentIntersection.b[1][0], fixture.geometry2d.segmentIntersection.b[1][1]),
+  );
+  assert.ok(segHit);
+  assert.ok(Math.abs(segHit.x - fixture.geometry2d.segmentIntersection.expectedPoint[0]) < 1e-12);
+  assert.ok(Math.abs(segHit.y - fixture.geometry2d.segmentIntersection.expectedPoint[1]) < 1e-12);
+
+  assert.deepEqual(normalizeVec3(fixture.math3dVectors.vec3NormalizeInput), fixture.math3dVectors.vec3NormalizeExpected);
+  const qProd = multiplyQuat(fixture.math3dVectors.quatA, fixture.math3dVectors.quatB);
+  assert.ok(qProd);
+  assert.ok(Math.abs(qProd.x - fixture.math3dVectors.quatMultiplyExpected.x) < 1e-5);
+  assert.ok(Math.abs(qProd.y - fixture.math3dVectors.quatMultiplyExpected.y) < 1e-5);
+  assert.ok(Math.abs(qProd.z - fixture.math3dVectors.quatMultiplyExpected.z) < 1e-5);
+  assert.ok(Math.abs(qProd.w - fixture.math3dVectors.quatMultiplyExpected.w) < 1e-5);
+  const aabbHit = intersectRayAabb(
+    { origin: fixture.math3dVectors.rayAabbHitCase.origin, dir: fixture.math3dVectors.rayAabbHitCase.direction },
+    { min: fixture.math3dVectors.rayAabbHitCase.boxMin, max: fixture.math3dVectors.rayAabbHitCase.boxMax },
+  );
+  assert.equal(aabbHit.hit, fixture.math3dVectors.rayAabbHitCase.expectedHit);
+  assert.ok(Math.abs(aabbHit.tMin - fixture.math3dVectors.rayAabbHitCase.expectedDistance) < 1e-6);
 });
 
 

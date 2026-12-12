@@ -731,6 +731,11 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     });
   });
 
+  let lastReadinessDegradedKey = '';
+  let lastReadinessDegradedLoggedAtMs = 0;
+  let wasReadinessDegraded = false;
+  const READINESS_DEGRADED_LOG_COOLDOWN_MS = 60_000;
+
   app.get('/api/health/ready', async (_req: Request, res: Response) => {
     const { ready, checks } = await evaluateReadiness();
     const payload = {
@@ -745,11 +750,41 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       checks,
     };
     if (!ready) {
+      const degradedKey = [
+        checks.frontendBundle.ok,
+        checks.canonicalContracts.ok,
+        checks.mungilCompiler.ok,
+        checks.quotaStore.ok,
+        checks.apiAuth.ok,
+      ].join('|');
+      const nowMs = Date.now();
+      if (!wasReadinessDegraded || degradedKey !== lastReadinessDegradedKey || (nowMs - lastReadinessDegradedLoggedAtMs) >= READINESS_DEGRADED_LOG_COOLDOWN_MS) {
+        serverLogStore.append({
+          severity: 'warning',
+          category: 'runtime',
+          code: 'SERVER.READINESS_DEGRADED',
+          message: 'Readiness probe failed one or more dependency gates.',
+          fields: {
+            bundleOk: checks.frontendBundle.ok,
+            contractsOk: checks.canonicalContracts.ok,
+            compilerOk: checks.mungilCompiler.ok,
+            quotaOk: checks.quotaStore.ok,
+            authOk: checks.apiAuth.ok,
+          },
+        }, 'server');
+        lastReadinessDegradedKey = degradedKey;
+        lastReadinessDegradedLoggedAtMs = nowMs;
+      }
+      wasReadinessDegraded = true;
+      res.status(503).json(payload);
+      return;
+    }
+    if (wasReadinessDegraded) {
       serverLogStore.append({
-        severity: 'warning',
+        severity: 'info',
         category: 'runtime',
-        code: 'SERVER.READINESS_DEGRADED',
-        message: 'Readiness probe failed one or more dependency gates.',
+        code: 'SERVER.READINESS_RECOVERED',
+        message: 'Readiness probe dependency gates recovered.',
         fields: {
           bundleOk: checks.frontendBundle.ok,
           contractsOk: checks.canonicalContracts.ok,
@@ -758,8 +793,9 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
           authOk: checks.apiAuth.ok,
         },
       }, 'server');
-      res.status(503).json(payload);
-      return;
+      wasReadinessDegraded = false;
+      lastReadinessDegradedKey = '';
+      lastReadinessDegradedLoggedAtMs = 0;
     }
     res.json(payload);
   });
@@ -1552,8 +1588,8 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       : rawPrompt
         ? [{ role: 'user' as const, content: rawPrompt }]
         : null;
-    if (!messages) {
-      res.status(400).json({ error: 'Provide either messages array or a non-empty prompt.', code: 'LM_STUDIO_MESSAGES_REQUIRED' });
+    if (!messages || messages.length === 0) {
+      res.status(400).json({ error: 'Provide either non-empty messages array or a non-empty prompt.', code: 'LM_STUDIO_MESSAGES_REQUIRED' });
       return;
     }
     const stream = body.stream === true;
@@ -3062,6 +3098,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       }
     }
 
+    res.setHeader('Vary', 'Accept, MCP-Protocol-Version, Mcp-Session-Id');
     // The 2026-07-28 lifecycle is stateless and uses per-request metadata.
     // Route it before legacy header/session negotiation; keep older handshakes intact.
     if (isModernMcpCandidate(req.body, req.get('mcp-protocol-version'))) {
@@ -3087,7 +3124,8 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       res.status(406).json({ error: 'Accept header must permit application/json.' });
       return;
     }
-    const protoCheck = validateMcpProtocolHeader(req.get('mcp-protocol-version'));
+    const rawProtoHeader = req.get('mcp-protocol-version');
+    const protoCheck = validateMcpProtocolHeader(rawProtoHeader);
     if (!protoCheck.ok) {
       res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: protoCheck.reason } });
       return;
@@ -3100,6 +3138,11 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     const body = req.body;
     const isInitialize = body.method === 'initialize';
     const incomingSessionId = req.get('mcp-session-id');
+    if (incomingSessionId !== undefined && hasHeaderControlChars(incomingSessionId)) {
+      res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Malformed Mcp-Session-Id header.' } });
+      return;
+    }
+    let activeProtocolVersion: '2024-11-05' | '2025-03-26' | '2025-11-25' = protoCheck.version;
     if (incomingSessionId !== undefined && !isInitialize) {
       const existingSession = mcpSessions.validate(incomingSessionId);
       if (!existingSession) {
@@ -3110,11 +3153,20 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         });
         return;
       }
+      if (rawProtoHeader !== undefined && protoCheck.version !== existingSession.protocolVersion) {
+        res.status(400).json({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32600, message: 'MCP-Protocol-Version header conflicts with active session version.' },
+        });
+        return;
+      }
+      activeProtocolVersion = existingSession.protocolVersion;
       res.setHeader('Mcp-Session-Id', existingSession.id);
       res.setHeader('MCP-Protocol-Version', existingSession.protocolVersion);
     }
 
-    const reply = handleMcpJsonRpc(body as Parameters<typeof handleMcpJsonRpc>[0]);
+    const reply = handleMcpJsonRpc(body as Parameters<typeof handleMcpJsonRpc>[0], { protocolVersion: activeProtocolVersion });
     if (!reply) {
       res.status(202).end();
       return;
@@ -3187,9 +3239,21 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   });
 
   app.delete('/api/mcp', (req: Request, res: Response) => {
+    const rawProto = req.get('mcp-protocol-version');
+    if (rawProto !== undefined) {
+      if (rawProto.trim() === '2026-07-28') {
+        res.status(400).json({ error: 'MCP 2026-07-28 is stateless and does not use DELETE sessions.' });
+        return;
+      }
+      const protoCheck = validateMcpProtocolHeader(rawProto);
+      if (!protoCheck.ok) {
+        res.status(400).json({ error: protoCheck.reason });
+        return;
+      }
+    }
     const incomingSessionId = req.get('mcp-session-id');
-    if (!incomingSessionId || !incomingSessionId.trim()) {
-      res.status(400).json({ error: 'Mcp-Session-Id header is required to terminate an MCP session.' });
+    if (!incomingSessionId || !incomingSessionId.trim() || hasHeaderControlChars(incomingSessionId)) {
+      res.status(400).json({ error: 'Valid Mcp-Session-Id header is required to terminate an MCP session.' });
       return;
     }
     const deleted = mcpSessions.delete(incomingSessionId);

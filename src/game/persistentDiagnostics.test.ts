@@ -176,9 +176,30 @@ test('ServerDiagnosticLogStore confines paths, rotates NDJSON files, survives di
     assert.ok(q.events.length > 0);
     assert.equal(q.logFileName, 'mungil-diagnostics.ndjson');
 
+    const beforeSeq = reloaded.query({ limit: 1 }).events[0]?.sequence ?? 0;
+    const batch = reloaded.appendBatch([
+      { sequence: 1, severity: 'info', category: 'audio', code: 'CLIENT.EV_1', message: 'Client batch item 1' },
+      { sequence: 2, severity: 'warning', category: 'audio', code: 'CLIENT.EV_2', message: 'Client batch item 2' },
+    ], 'client');
+    assert.equal(batch.length, 2);
+    assert.equal(batch[0]!.sequence, beforeSeq + 1);
+    assert.equal(batch[1]!.sequence, beforeSeq + 2);
+    assert.equal(batch[0]!.fields.clientSequence, 1);
+
     reloaded.clear();
     assert.equal(fs.existsSync(store.activeFilePath), false);
     assert.equal(fs.existsSync(store.archiveFilePath), false);
+
+    // Duplicate sequences in pre-existing NDJSON on disk must normalize strictly monotonically.
+    fs.writeFileSync(
+      path.join(dir, 'dup.ndjson'),
+      `${JSON.stringify({ sequence: 5, timestamp: 1000, severity: 'info', category: 'runtime', code: 'A', message: 'one', source: 'server' })}\n` +
+      `${JSON.stringify({ sequence: 5, timestamp: 1001, severity: 'info', category: 'runtime', code: 'B', message: 'two', source: 'server' })}\n`,
+      'utf8',
+    );
+    const dupStore = new ServerDiagnosticLogStore({ baseDir: dir, fileName: 'dup.ndjson' });
+    const restored = dupStore.query({ limit: 10 }).events;
+    assert.deepEqual(restored.map((e) => e.sequence), [5, 6]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

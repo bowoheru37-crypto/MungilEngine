@@ -78,6 +78,27 @@ test('validateDecisionRequest rejects empty inputs, bad question keys, non-https
   });
   assert.equal(httpUri.ok, false);
 
+  for (const blockedUri of [
+    'https://user:pass@cdn.example.com/a.png',
+    'https://127.0.0.1/a.png',
+    'https://169.254.169.254/latest/meta-data',
+    'https://10.0.0.5/a.png',
+    'https://192.168.1.10/a.png',
+    'https://100.64.0.1/a.png',
+    'https://[::1]/a.png',
+    'https://[fe80::1]/a.png',
+    'https://[fd00::1]/a.png',
+    'https://localhost./a.png',
+    'https://metadata.google.internal/a.png',
+    'https://2130706433/a.png',
+  ]) {
+    const rejected = validateDecisionRequest({
+      input: [{ type: 'image', uri: blockedUri, mime_type: 'image/png' }],
+      questions: { q: { type: 'noul', instructions: 'Check?' } },
+    });
+    assert.equal(rejected.ok, false, `Expected decision URI to be rejected: ${blockedUri}`);
+  }
+
   const badDocMime = validateDecisionRequest({
     input: [{ type: 'document', data: 'AAAA', mime_type: 'text/plain' }],
     questions: { q: { type: 'noul', instructions: 'Check?' } },

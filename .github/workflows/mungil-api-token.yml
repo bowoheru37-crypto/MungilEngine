@@ -12,14 +12,20 @@ on:
       - 'scripts/mungil-api-token.mjs'
       - 'scripts/mungil-api-token.test.mjs'
       - '.github/workflows/mungil-api-token.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: mungil-api-token-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   token-generator:
     name: Token generator tests (Node 24)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out source
         uses: actions/checkout@v7

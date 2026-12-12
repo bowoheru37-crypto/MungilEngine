@@ -22,6 +22,7 @@ jobs:
   prune:
     name: Verify and optionally prune merged refs
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout current main
         uses: actions/checkout@v7

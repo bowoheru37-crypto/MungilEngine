@@ -105,13 +105,71 @@ function stripDataUrlPrefix(raw: string): { base64: string; inferredMime?: strin
   return { base64: trimmed.replace(/\s+/g, '') };
 }
 
+function parseIpv4Quad(host: string): [number, number, number, number] | null {
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
+  const parts = host.split('.').map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  return [parts[0]!, parts[1]!, parts[2]!, parts[3]!];
+}
+
+function isBlockedDecisionHost(rawHostname: string): boolean {
+  const host = rawHostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+
+  // Literal IPv6 special/non-global ranges (unspecified, loopback, ULA, link-local, multicast, IPv4-mapped)
+  if (host.includes(':')) {
+    const cleanIpv6 = host.split('%')[0] ?? host;
+    if (
+      cleanIpv6 === '::' ||
+      cleanIpv6 === '::0' ||
+      cleanIpv6 === '::1' ||
+      /^0*:0*:0*:0*:0*:0*:0*:[01]$/.test(cleanIpv6) ||
+      cleanIpv6.startsWith('fc') ||
+      cleanIpv6.startsWith('fd') ||
+      cleanIpv6.startsWith('fe') ||
+      cleanIpv6.startsWith('ff') ||
+      cleanIpv6.includes('::ffff:') ||
+      /^::[0-9a-f.:]+$/.test(cleanIpv6)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  // Reject single-integer/hex/octal IPv4 obfuscation or IPv4 special-use ranges
+  if (/^(?:\d+|0x[0-9a-f]+)$/i.test(host)) return true;
+  const octets = parseIpv4Quad(host);
+  if (octets) {
+    const [a, b] = octets;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // Carrier-grade NAT RFC 6598
+    if (a === 169 && b === 254) return true; // Link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 192 && b === 0 && (octets[2] === 0 || octets[2] === 2)) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true; // Benchmarking RFC 2544
+  }
+  return false;
+}
+
 function isValidHttpsUri(raw: unknown): raw is string {
   if (typeof raw !== 'string') return false;
   const trimmed = raw.trim();
-  if (trimmed.length < 10 || trimmed.length > 2048) return false;
+  if (trimmed.length < 10 || trimmed.length > 2048 || /[\u0000-\u001f\u007f]/.test(trimmed)) return false;
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:';
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    if (isBlockedDecisionHost(parsed.hostname)) return false;
+    return true;
   } catch {
     return false;
   }

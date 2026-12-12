@@ -1032,7 +1032,10 @@ function jsonRpcError(
   return { jsonrpc: '2.0', id, error: { code, message, ...(data ? { data } : {}) } };
 }
 
-export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | null {
+export function handleMcpJsonRpc(
+  message: unknown,
+  options: { protocolVersion?: '2024-11-05' | '2025-03-26' | '2025-11-25' | '2026-07-28' } = {},
+): Record<string, unknown> | null {
   if (!isPlainRecord(message) || !hasOnlyDataProperties(message)) return jsonRpcError(null, -32600, 'Invalid Request');
   const hasId = Object.prototype.hasOwnProperty.call(message, 'id');
   const rawId = message.id;
@@ -1083,7 +1086,7 @@ export function handleMcpJsonRpc(message: unknown): Record<string, unknown> | nu
     return respond({ jsonrpc: '2.0', id, result: { resources: MCP_ENGINE_RESOURCES } });
   }
   if (message.method === 'resources/read') {
-    const res = readMcpResource(params.uri, '2024-11-05');
+    const res = readMcpResource(params.uri, options.protocolVersion ?? '2024-11-05');
     if (!res.ok) {
       return respond(jsonRpcError(id, -32602, res.error, { uri: params.uri }));
     }

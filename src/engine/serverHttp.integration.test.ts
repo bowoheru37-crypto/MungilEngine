@@ -753,6 +753,24 @@ test('LM Studio HTTP routes proxy probe, completion, SSE streaming, and prompt-d
     assert.equal(probeJson.transport, 'http-openai');
     assert.equal(probeJson.loadedModels?.[0]?.identifier, 'qwen2.5-7b-instruct');
 
+    const emptyStreamRes = await fetch(`${baseUrl}/api/ai/lm-studio/complete`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        'Content-Type': 'application/json',
+        'X-Mungil-AI-Endpoint': lmEndpoint,
+      },
+      body: JSON.stringify({
+        messages: [],
+        model: 'qwen2.5-7b-instruct',
+        stream: true,
+      }),
+    });
+    assert.equal(emptyStreamRes.status, 400);
+    assert.match(emptyStreamRes.headers.get('content-type') ?? '', /application\/json/);
+    const emptyStreamJson = await emptyStreamRes.json() as { code?: string };
+    assert.equal(emptyStreamJson.code, 'LM_STUDIO_MESSAGES_REQUIRED');
+
     const streamRes = await fetch(`${baseUrl}/api/ai/lm-studio/complete`, {
       method: 'POST',
       headers: {
@@ -1227,6 +1245,53 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
     });
     assert.equal(legacyList.status, 200);
 
+    // 4b. resources/read reflects negotiated 2025-11-25 protocolVersion
+    const legacyReadCap = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 22, method: 'resources/read', params: { uri: 'mungil://engine/capabilities' } }),
+    });
+    assert.equal(legacyReadCap.status, 200);
+    const readCapJson = await legacyReadCap.json() as { result?: { contents?: Array<{ text?: string }> } };
+    assert.equal(JSON.parse(readCapJson.result?.contents?.[0]?.text ?? '{}').protocolVersion, '2025-11-25');
+
+    // 4c. Mismatched protocol header on existing session is rejected with 400
+    const protoMismatch = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2024-11-05',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 23, method: 'ping' }),
+    });
+    assert.equal(protoMismatch.status, 400);
+
+    // 4d. GET /api/mcp returns 405 Allow: POST, DELETE; DELETE rejects 2026-07-28 and unknown sessions
+    const getMcp = await fetch(`${baseUrl}/api/mcp`, {
+      headers: { Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes' },
+    });
+    assert.equal(getMcp.status, 405);
+    assert.equal(getMcp.headers.get('allow'), 'POST, DELETE');
+
+    const modernDelete = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2026-07-28',
+      },
+    });
+    assert.equal(modernDelete.status, 400);
+
     const legacyDelete = await fetch(`${baseUrl}/api/mcp`, {
       method: 'DELETE',
       headers: {
@@ -1235,6 +1300,15 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
       },
     });
     assert.equal(legacyDelete.status, 200);
+
+    const deleteMissing = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Mcp-Session-Id': sessionId,
+      },
+    });
+    assert.equal(deleteMissing.status, 404);
   } finally {
     if (prevToken !== undefined) process.env.MUNGIL_API_TOKEN = prevToken;
     else delete process.env.MUNGIL_API_TOKEN;
@@ -1298,6 +1372,21 @@ test('/api/diagnostics/logs enforces auth/origin, validates payloads, persists N
   });
   const afterJson = await afterDel.json() as { events?: unknown[] };
   assert.deepEqual(afterJson.events, []);
+
+  // Repeated identical readiness failures must be deduplicated within cooldown window
+  const prevReadinessRes1 = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(prevReadinessRes1.status, 503);
+  const afterFirstPoll = await fetch(`${baseUrl}/api/diagnostics/logs?search=READINESS_DEGRADED`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  const countAfterFirst = ((await afterFirstPoll.json()) as { events?: unknown[] }).events?.length ?? 0;
+  const prevReadinessRes2 = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(prevReadinessRes2.status, 503);
+  const afterSecondPoll = await fetch(`${baseUrl}/api/diagnostics/logs?search=READINESS_DEGRADED`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  const countAfterSecond = ((await afterSecondPoll.json()) as { events?: unknown[] }).events?.length ?? 0;
+  assert.equal(countAfterSecond, countAfterFirst);
 });
 
 test('POST /api/ai/playable-world/session enforces origin/auth, bounds reference images <= 45 KB, and fails closed without API key', async () => {
