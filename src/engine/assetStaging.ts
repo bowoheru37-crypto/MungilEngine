@@ -270,13 +270,67 @@ function resolveCompanionEntry(
   return null;
 }
 
+/**
+ * Resolves a glTF URI only against its package-relative path. Unlike the legacy
+ * OBJ/MTL companion lookup, it never guesses by basename or suffix.
+ */
+function resolveGltfPackageCompanionEntry(
+  companions: ReadonlyMap<string, Uint8Array>,
+  gltfPath: string,
+  refUri: string
+): { path: string; bytes: Uint8Array } | null {
+  if (typeof refUri !== 'string' || refUri.length === 0 || refUri.length > 2048 ||
+      refUri !== refUri.trim() || /^data:/i.test(refUri) ||
+      /^[a-z][a-z0-9+.-]*:/i.test(refUri) || refUri.startsWith('/') ||
+      refUri.startsWith('//') || refUri.includes('\\\\') ||
+      /[?#\\u0000-\\u001f\\u007f-\\u009f]/.test(refUri) ||
+      /%(?:2f|5c)/i.test(refUri)) {
+    return null;
+  }
+
+  const safeModelPath = sanitizeAssetPath(gltfPath);
+  if (!safeModelPath.valid) return null;
+
+  let decodedUri: string;
+  try {
+    decodedUri = decodeURIComponent(refUri).normalize('NFC');
+  } catch {
+    return null;
+  }
+  if (!decodedUri || decodedUri.length > 2048 || decodedUri.startsWith('/') ||
+      decodedUri.includes('\\\\') || decodedUri.includes(':') ||
+      /[?#\\u0000-\\u001f\\u007f-\\u009f]/.test(decodedUri)) {
+    return null;
+  }
+
+  const modelSegments = safeModelPath.normalized.split('/');
+  const stack = modelSegments.slice(0, -1);
+  for (const segment of decodedUri.split('/')) {
+    if (!segment) return null;
+    if (segment === '.') continue;
+    if (segment === '..') {
+      if (stack.length === 0) return null;
+      stack.pop();
+      continue;
+    }
+    stack.push(segment);
+  }
+  if (stack.length === 0) return null;
+
+  const resolvedPath = stack.join('/');
+  const safeResolvedPath = sanitizeAssetPath(resolvedPath);
+  if (!safeResolvedPath.valid || safeResolvedPath.normalized !== resolvedPath) return null;
+  const bytes = companions.get(resolvedPath);
+  return bytes instanceof Uint8Array ? { path: resolvedPath, bytes } : null;
+}
+
 function detectGltfImageMime(path: string, bytes: Uint8Array): string | null {
   if (hasValidBinarySignature('png', bytes)) return 'image/png';
   if (hasValidBinarySignature('jpg', bytes)) return 'image/jpeg';
   if (hasValidBinarySignature('webp', bytes)) return 'image/webp';
   if (hasValidBinarySignature('avif', bytes)) return 'image/avif';
-  const ext = getWorkshopExtension(path);
-  if (ext === 'ktx2') return 'image/ktx2';
+  // Do not infer KTX2 support from the filename alone; add it only with a
+  // bounded container/signature validator and decoder contract.
   return null;
 }
 
@@ -342,13 +396,24 @@ export function resolveGltfWithCompanions(
       if (!entry || typeof entry !== 'object') continue;
       const buf = entry as Record<string, unknown>;
       if (typeof buf.uri === 'string' && !buf.uri.startsWith('data:')) {
-        const hit = resolveCompanionEntry(companionFiles, gltfPath, buf.uri);
+        const hit = resolveGltfPackageCompanionEntry(companionFiles, gltfPath, buf.uri);
         if (!hit) {
           missingDependencies.push({ assetPath: gltfPath, missingUri: buf.uri, kind: 'buffer' });
           continue;
         }
-        buf.uri = `data:application/gltf-buffer;base64,${uint8ArrayToBase64(hit.bytes)}`;
-        buf.byteLength = hit.bytes.byteLength;
+        const declaredByteLength = buf.byteLength;
+        if (typeof declaredByteLength !== 'number' || !Number.isSafeInteger(declaredByteLength) ||
+            declaredByteLength < 1 || declaredByteLength > hit.bytes.byteLength) {
+          return {
+            ok: false,
+            missingDependencies,
+            issues: [],
+            error: `GLTF_BUFFER_LENGTH_MISMATCH: ${hit.path}`,
+          };
+        }
+        // glTF byteLength describes the referenced prefix; do not silently include
+        // trailing sidecar bytes or rewrite the document's declared buffer length.
+        buf.uri = `data:application/gltf-buffer;base64,${uint8ArrayToBase64(hit.bytes.subarray(0, declaredByteLength))}`;
         resolvedCompanions.push(hit.path);
       }
     }
@@ -359,7 +424,7 @@ export function resolveGltfWithCompanions(
       if (!entry || typeof entry !== 'object') continue;
       const img = entry as Record<string, unknown>;
       if (typeof img.uri === 'string' && !img.uri.startsWith('data:')) {
-        const hit = resolveCompanionEntry(companionFiles, gltfPath, img.uri);
+        const hit = resolveGltfPackageCompanionEntry(companionFiles, gltfPath, img.uri);
         if (!hit) {
           missingDependencies.push({ assetPath: gltfPath, missingUri: img.uri, kind: 'image' });
           continue;
@@ -373,8 +438,17 @@ export function resolveGltfWithCompanions(
             error: `Unsupported or corrupt glTF texture "${hit.path}".`,
           };
         }
+        if (img.mimeType !== undefined &&
+            (typeof img.mimeType !== 'string' || img.mimeType.toLowerCase() !== mime)) {
+          return {
+            ok: false,
+            missingDependencies,
+            issues: [],
+            error: `GLTF_IMAGE_MIME_MISMATCH: ${hit.path}`,
+          };
+        }
         img.uri = `data:${mime};base64,${uint8ArrayToBase64(hit.bytes)}`;
-        if (img.mimeType !== undefined) img.mimeType = mime;
+        img.mimeType = mime;
         resolvedCompanions.push(hit.path);
       }
     }
