@@ -104,7 +104,7 @@ const PROFILES: Record<ProceduralSurfaceProfile, {
 
 /**
  * Builds four seamless, deterministic maps. The 32–256 texture-size ceiling
- * bounds peak typed-array working memory to roughly 1.5 MiB of typed-array storage per invocation.
+ * bounds peak typed-array working memory to approximately 2.25 MiB at 256×256: four RGBA Uint8Array maps (1 MiB) and five Float32Array fields (1.25 MiB).
  * Results are CPU-generated DataTextures; callers own and must dispose them.
  */
 export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOptions = {}): ProceduralSurfaceMapSet {
