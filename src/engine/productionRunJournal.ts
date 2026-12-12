@@ -121,6 +121,7 @@ export function applyProductionRunJournalEvent(
     || !Number.isFinite(event.occurredAtMs) || event.occurredAtMs < 0) {
     return fail('INVALID_EVENT_ENVELOPE', event.sequence);
   }
+  if (previous?.eventIds.includes(event.eventId)) return fail('DUPLICATE_EVENT_ID', event.sequence);
   if (event.type === 'run_created') {
     if (previous !== null || event.sequence !== 1) return fail('RUN_ALREADY_CREATED_OR_SEQUENCE_INVALID', event.sequence);
     if (!validToken(event.graphFingerprint, 128) || !Array.isArray(event.taskIds)
@@ -153,7 +154,6 @@ export function applyProductionRunJournalEvent(
   }
   if (!previous) return fail('RUN_NOT_CREATED', event.sequence);
   if (event.runId !== previous.runId) return fail('RUN_ID_MISMATCH', event.sequence);
-  if (previous.eventIds.includes(event.eventId)) return fail('DUPLICATE_EVENT_ID', event.sequence);
   if (event.sequence !== previous.lastSequence + 1) return fail('NON_CONTIGUOUS_SEQUENCE', event.sequence);
   if (event.occurredAtMs < previous.lastOccurredAtMs) return fail('EVENT_TIME_REGRESSION', event.sequence);
   if (previous.lastSequence >= PRODUCTION_RUN_JOURNAL_LIMITS.maxEvents) return fail('EVENT_LIMIT_EXCEEDED', event.sequence);
