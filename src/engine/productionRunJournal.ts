@@ -103,7 +103,7 @@ function deriveRunStatus(snapshot: ProductionRunSnapshot): ProductionRunStatus {
     return tasks.some((task) => task.status === 'running') ? 'cancelling' : 'cancelled';
   }
   if (tasks.length > 0 && tasks.every((task) => task.status === 'succeeded')) return 'completed';
-  if (tasks.length > 0 && tasks.every((task) => ['succeeded', 'failed', 'cancelled'].includes(task.status))) return 'failed';
+  if (tasks.length > 0 && tasks.every((task) => task.status === 'succeeded' || task.status === 'cancelled' || (task.status === 'failed' && !task.retryable))) return 'failed';
   return snapshot.lastSequence === 1 ? 'created' : 'running';
 }
 
