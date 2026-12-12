@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAdaptiveGamePlan, discoverAndDownloadAssets, searchBuiltInAssetsForRequest, validateAdaptiveGamePlan, type AssetAcquisitionProvider } from '../engine/adaptiveGamePipeline.ts';
-import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio.ts';
+import { evaluateDrawCallBudget, runMultiAgentGamePipeline, runPreBuildAssetValidation } from '../engine/multiAgentStudio.ts';
 import { parsePromptToGameSpecV2 } from '../engine/gameSpecV2.ts';
 import { validateExecutableAssetGraph } from '../engine/gameProductionCompiler.ts';
 
@@ -132,4 +132,38 @@ test('rejects malformed nested adaptive plans without throwing', () => {
   const assetErrors = validateAdaptiveGamePlan(malformedAsset);
   assert.ok(assetErrors.includes('Asset plan count is out of bounds'));
   assert.ok(assetErrors.includes('Asset request is malformed at index 0'));
+});
+
+
+test('draw-call budget evaluation preserves measurements and never manufactures a passing result', () => {
+  const overBudget = evaluateDrawCallBudget(99, true);
+  assert.equal(overBudget.drawCallsEst, 99);
+  assert.equal(overBudget.passesA70, false);
+  assert.equal(overBudget.passed, false);
+  assert.match(overBudget.adjustments[0] ?? '', /no scene repair was performed/);
+
+  const invalid = evaluateDrawCallBudget(Number.NaN, true);
+  assert.equal(Number.isNaN(invalid.drawCallsEst), true);
+  assert.equal(invalid.passed, false);
+
+  const withinBudget = evaluateDrawCallBudget(20, true);
+  assert.equal(withinBudget.drawCallsEst, 20);
+  assert.equal(withinBudget.passesA70, true);
+  assert.equal(withinBudget.passed, true);
+
+  const otherBudgetFailed = evaluateDrawCallBudget(20, false);
+  assert.equal(otherBudgetFailed.passed, false);
+});
+
+test('pre-build QA measures the supplied touch target and draw-call estimate without clamping', () => {
+  const report = runPreBuildAssetValidation({
+    drawCallsEst: 99,
+    trisEst: 100,
+    ramMbEst: 1,
+    buttonSize: 32,
+    styleId: 'pixel',
+  });
+  assert.equal(report.readyForRelease, false);
+  assert.equal(report.checks.find(check => check.id === 'dc_cap')?.passed, false);
+  assert.equal(report.checks.find(check => check.id === 'touch_hit')?.passed, false);
 });
