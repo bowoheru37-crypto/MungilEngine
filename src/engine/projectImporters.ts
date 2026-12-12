@@ -54,6 +54,299 @@ export interface ImportedEngineStats {
 
 export type EngineImportFidelity = 'native_subset' | 'approximate_scene_subset' | 'descriptor_scaffold';
 
+export interface GodotSceneNodeMetadata {
+  name: string;
+  type: string;
+  parentPath: string | null;
+  nodePath: string | null;
+  uniqueId?: string;
+  instanceReference?: string;
+}
+
+export interface GodotSceneResourceMetadata {
+  id: string;
+  type: string;
+  path?: string;
+  uid?: string;
+}
+
+export interface GodotSceneConnectionMetadata {
+  signal: string;
+  from: string;
+  to: string;
+  method: string;
+  flags?: string;
+}
+
+/**
+ * Read-only structural inventory of a Godot text scene. Resource paths are
+ * recorded as metadata only: they are never opened, fetched, instantiated or run.
+ */
+export interface GodotTscnAnalysis {
+  schemaVersion: '1.0';
+  formatVersion: number | null;
+  sceneUid: string | null;
+  rootNodeName: string | null;
+  nodeCount: number;
+  externalResourceCount: number;
+  subResourceCount: number;
+  connectionCount: number;
+  nodes: GodotSceneNodeMetadata[];
+  externalResources: GodotSceneResourceMetadata[];
+  subResources: GodotSceneResourceMetadata[];
+  connections: GodotSceneConnectionMetadata[];
+  diagnostics: string[];
+  truncated: boolean;
+}
+
+const MAX_GODOT_SCENE_ANALYSIS_RECORDS = 256;
+const MAX_GODOT_SCENE_ANALYSIS_DIAGNOSTICS = 32;
+
+interface GodotTscnSectionHeader {
+  section: string;
+  attributes: Record<string, string>;
+}
+
+/** Small linear tokenizer for the quoted key/value attributes in TSCN headers. */
+function parseGodotTscnSectionHeader(line: string): GodotTscnSectionHeader | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('[')) return null;
+  const closingBracket = trimmed.indexOf(']');
+  if (closingBracket < 0) return null;
+  const body = trimmed.slice(1, closingBracket);
+  let index = 0;
+  const isIdentifierChar = (value: string) => /[A-Za-z0-9_]/.test(value);
+  while (index < body.length && /\s/.test(body[index] ?? '')) index++;
+  const sectionStart = index;
+  while (index < body.length && isIdentifierChar(body[index] ?? '')) index++;
+  if (index === sectionStart) return null;
+  const section = body.slice(sectionStart, index);
+  const attributes: Record<string, string> = Object.create(null) as Record<string, string>;
+  let parsedCount = 0;
+
+  while (index < body.length && parsedCount < 32) {
+    while (index < body.length && /\s/.test(body[index] ?? '')) index++;
+    const keyStart = index;
+    while (index < body.length && isIdentifierChar(body[index] ?? '')) index++;
+    if (index === keyStart) {
+      index++;
+      continue;
+    }
+    const key = body.slice(keyStart, index);
+    while (index < body.length && /\s/.test(body[index] ?? '')) index++;
+    if (body[index] !== '=') continue;
+    index++;
+    while (index < body.length && /\s/.test(body[index] ?? '')) index++;
+
+    let value = '';
+    if (body[index] === '"') {
+      index++;
+      let closed = false;
+      while (index < body.length) {
+        const character = body[index] ?? '';
+        if (character === '"') {
+          index++;
+          closed = true;
+          break;
+        }
+        if (character === '\\' && index + 1 < body.length) {
+          const escaped = body[index + 1] ?? '';
+          const decoded = escaped === 'n' ? '\n'
+            : escaped === 'r' ? '\r'
+              : escaped === 't' ? '\t'
+                : escaped;
+          value += decoded;
+          index += 2;
+        } else {
+          value += character;
+          index++;
+        }
+        if (value.length > 512) value = value.slice(0, 512);
+      }
+      if (!closed) return null;
+    } else {
+      const valueStart = index;
+      while (index < body.length && !/\s/.test(body[index] ?? '')) index++;
+      value = body.slice(valueStart, Math.min(index, valueStart + 512));
+    }
+    attributes[key] = value;
+    parsedCount++;
+  }
+  return { section, attributes };
+}
+
+/**
+ * Extracts bounded TSCN hierarchy/resource/connection metadata without trying
+ * to recreate Godot's loader. This is a review aid, not a native scene converter.
+ */
+export function analyzeGodotTscn(text: string): GodotTscnAnalysis {
+  const diagnostics: string[] = [];
+  const addDiagnostic = (code: string) => {
+    if (diagnostics.length < MAX_GODOT_SCENE_ANALYSIS_DIAGNOSTICS && !diagnostics.includes(code)) {
+      diagnostics.push(code);
+    }
+  };
+  const nodes: GodotSceneNodeMetadata[] = [];
+  const externalResources: GodotSceneResourceMetadata[] = [];
+  const subResources: GodotSceneResourceMetadata[] = [];
+  const connections: GodotSceneConnectionMetadata[] = [];
+  const externalIds = new Set<string>();
+  const subResourceIds = new Set<string>();
+  let formatVersion: number | null = null;
+  let sceneUid: string | null = null;
+  let nodeCount = 0;
+  let externalResourceCount = 0;
+  let subResourceCount = 0;
+  let connectionCount = 0;
+  let sceneHeaderSeen = false;
+  let truncated = false;
+
+  const lines = text.split(/\r?\n/);
+  const lineLimit = Math.min(lines.length, MAX_IMPORT_SCAN_LINES);
+  if (lines.length > lineLimit) {
+    truncated = true;
+    addDiagnostic('SCENE_SCAN_LINE_LIMIT_REACHED');
+  }
+
+  for (let lineIndex = 0; lineIndex < lineLimit; lineIndex++) {
+    const line = lines[lineIndex] ?? '';
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('[') || trimmed.startsWith(';')) continue;
+    const header = parseGodotTscnSectionHeader(trimmed);
+    if (!header) {
+      if (trimmed.startsWith('[gd_scene')) addDiagnostic('SCENE_HEADER_MALFORMED');
+      continue;
+    }
+    const attributes = header.attributes;
+
+    if (header.section === 'gd_scene') {
+      if (sceneHeaderSeen) addDiagnostic('SCENE_HEADER_DUPLICATED');
+      sceneHeaderSeen = true;
+      const parsedFormat = Number.parseInt(attributes.format ?? '', 10);
+      formatVersion = Number.isInteger(parsedFormat) ? parsedFormat : null;
+      sceneUid = attributes.uid ?? null;
+    } else if (header.section === 'node') {
+      nodeCount++;
+      if (nodes.length >= MAX_GODOT_SCENE_ANALYSIS_RECORDS) {
+        truncated = true;
+        continue;
+      }
+      const name = attributes.name ?? '';
+      const type = attributes.type ?? '';
+      const parentValue = attributes.parent;
+      if (!name || !type) addDiagnostic('NODE_HEADER_NAME_OR_TYPE_MISSING');
+      nodes.push({
+        name: name.slice(0, 96),
+        type: type.slice(0, 128),
+        parentPath: parentValue === undefined || parentValue === '' ? null : parentValue.slice(0, 512),
+        nodePath: null,
+        ...(attributes.unique_id ? { uniqueId: attributes.unique_id.slice(0, 64) } : {}),
+        ...(attributes.instance ? { instanceReference: attributes.instance.slice(0, 256) } : {}),
+      });
+    } else if (header.section === 'ext_resource') {
+      externalResourceCount++;
+      const id = attributes.id ?? '';
+      if (!id || !attributes.type) addDiagnostic('EXTERNAL_RESOURCE_HEADER_INCOMPLETE');
+      if (id && externalIds.has(id)) addDiagnostic('EXTERNAL_RESOURCE_ID_DUPLICATED');
+      if (id) externalIds.add(id);
+      if (externalResources.length < MAX_GODOT_SCENE_ANALYSIS_RECORDS) {
+        externalResources.push({
+          id: id.slice(0, 128),
+          type: (attributes.type ?? '').slice(0, 128),
+          ...(attributes.path ? { path: attributes.path.slice(0, 512) } : {}),
+          ...(attributes.uid ? { uid: attributes.uid.slice(0, 128) } : {}),
+        });
+      } else {
+        truncated = true;
+      }
+    } else if (header.section === 'sub_resource') {
+      subResourceCount++;
+      const id = attributes.id ?? '';
+      if (!id || !attributes.type) addDiagnostic('SUB_RESOURCE_HEADER_INCOMPLETE');
+      if (id && subResourceIds.has(id)) addDiagnostic('SUB_RESOURCE_ID_DUPLICATED');
+      if (id) subResourceIds.add(id);
+      if (subResources.length < MAX_GODOT_SCENE_ANALYSIS_RECORDS) {
+        subResources.push({
+          id: id.slice(0, 128),
+          type: (attributes.type ?? '').slice(0, 128),
+        });
+      } else {
+        truncated = true;
+      }
+    } else if (header.section === 'connection') {
+      connectionCount++;
+      if (connections.length < MAX_GODOT_SCENE_ANALYSIS_RECORDS) {
+        connections.push({
+          signal: (attributes.signal ?? '').slice(0, 128),
+          from: (attributes.from ?? '').slice(0, 512),
+          to: (attributes.to ?? '').slice(0, 512),
+          method: (attributes.method ?? '').slice(0, 128),
+          ...(attributes.flags ? { flags: attributes.flags.slice(0, 32) } : {}),
+        });
+      } else {
+        truncated = true;
+      }
+      if (!attributes.signal || !attributes.from || !attributes.to || !attributes.method) {
+        addDiagnostic('CONNECTION_HEADER_INCOMPLETE');
+      }
+    }
+  }
+
+  if (!sceneHeaderSeen) addDiagnostic('SCENE_HEADER_MISSING');
+  if (nodeCount > nodes.length || externalResourceCount > externalResources.length ||
+      subResourceCount > subResources.length || connectionCount > connections.length) {
+    truncated = true;
+  }
+
+  const roots = nodes.filter((node) => node.parentPath === null);
+  const rootNodeName = roots[0]?.name || null;
+  if (roots.length !== 1) addDiagnostic('SCENE_ROOT_COUNT_INVALID');
+
+  if (nodeCount <= MAX_GODOT_SCENE_ANALYSIS_RECORDS && roots.length === 1 && rootNodeName) {
+    const nodePathSet = new Set<string>();
+    for (const node of nodes) {
+      let nodePath: string | null = null;
+      if (node.parentPath === null) {
+        nodePath = node.name;
+      } else if (node.parentPath === '.') {
+        nodePath = rootNodeName + '/' + node.name;
+      } else if (node.parentPath && !node.parentPath.split('/').some((part) => !part || part === '.' || part === '..')) {
+        nodePath = rootNodeName + '/' + node.parentPath + '/' + node.name;
+      }
+      node.nodePath = nodePath;
+      if (nodePath) {
+        if (nodePathSet.has(nodePath)) addDiagnostic('NODE_PATH_DUPLICATED');
+        nodePathSet.add(nodePath);
+      }
+    }
+    for (const node of nodes) {
+      if (node.parentPath === null || node.parentPath === '.') continue;
+      const parentPath = rootNodeName + '/' + (node.parentPath ?? '');
+      if (!nodePathSet.has(parentPath)) addDiagnostic('UNRESOLVED_NODE_PARENT_PATH');
+    }
+  } else if (nodeCount > MAX_GODOT_SCENE_ANALYSIS_RECORDS) {
+    addDiagnostic('NODE_HIERARCHY_VALIDATION_TRUNCATED');
+  }
+
+  return {
+    schemaVersion: '1.0',
+    formatVersion,
+    sceneUid,
+    rootNodeName,
+    nodeCount,
+    externalResourceCount,
+    subResourceCount,
+    connectionCount,
+    nodes,
+    externalResources,
+    subResources,
+    connections,
+    diagnostics,
+    truncated,
+  };
+}
+
+
 export interface EngineImportConversionReport {
   schemaVersion: '1.0';
   fidelity: EngineImportFidelity;
@@ -86,7 +379,7 @@ function buildConversionReport(params: {
   const normalizationAddedEntityCount = boundedNodes.some((node) => node.kind === 'player') ? 0 : 1;
   const omittedByEngine: Record<SupportedExternalEngine, string[]> = {
     mungil: ['External asset byte payloads and live slot bindings absent from the imported MPAK7 JSON payload.'],
-    godot: ['Node parent paths, inherited scenes, subresources, external resource resolution, signals, groups, animation tracks and script behavior.'],
+    godot: ['The read-only hierarchy/resource/signal inventory is not materialized into the Mungil runtime graph; inherited scenes, subresource payloads, resource resolution, groups, animation tracks and script behavior remain unsupported.'],
     unity: ['Transform hierarchy, component property graphs, prefab overrides, GUID-backed asset references, animation controllers and script behavior.'],
     unreal: ['Blueprint graphs, actor component hierarchies, material graphs, mesh/texture/audio package payloads and opaque .uasset/.umap data.'],
     rpgmaker: ['Event command execution, plugin behavior, tileset binaries, battle/database semantics and script extensions.'],
@@ -110,6 +403,7 @@ function buildConversionReport(params: {
       'Adapter-emitted entity names and coarse gameplay kinds, where exposed by the source adapter.',
       'Normalized Mungil positions and generated physics presets for entities represented in the target project.',
       'Selected project descriptor metadata explicitly surfaced by the adapter.',
+      ...(params.engineId === 'godot' ? ['Godot TSCN node hierarchy, resource identifiers/paths and signal connections are retained as read-only source metadata only.'] : []),
     ],
     normalizationNotes: [
       'Entity IDs are regenerated for the target project; source GUIDs and native identifiers are not retained as identity contracts.',
@@ -140,6 +434,7 @@ export type EngineImportResult =
       warnings: string[];
       summary: string;
       conversionReport: EngineImportConversionReport;
+      sourceAnalysis?: GodotTscnAnalysis;
       snapshotOverride?: {
         level?: number;
         score?: number;
@@ -322,6 +617,7 @@ function buildSuccessResult(params: {
   styleId: ArtStyleId;
   entities: SceneEntityNode[];
   warnings?: string[];
+  sourceAnalysis?: GodotTscnAnalysis;
   snapshotOverride?: { level?: number; score?: number; hp?: number; shardsCollected?: number };
 }): EngineImportResult {
   const finalEntities = finalizeEntityList(params.entities, params.title);
@@ -356,6 +652,7 @@ function buildSuccessResult(params: {
     stats,
     warnings,
     conversionReport: buildConversionReport({ engineId: params.engineId, sourceFormat: params.sourceFormat, adapterNodes: params.entities, finalEntities }),
+    ...(params.sourceAnalysis ? { sourceAnalysis: params.sourceAnalysis } : {}),
     summary: `${params.engineLabel} (${params.sourceFormat}) imported: "${doc.title}" · ${stats.total} entities (${stats.enemies} enemies, ${stats.platforms} platforms)`,
     ...(params.snapshotOverride ? { snapshotOverride: params.snapshotOverride } : {}),
   };
@@ -363,6 +660,10 @@ function buildSuccessResult(params: {
 
 function parseGodotTscn(text: string, filename: string): EngineImportResult {
   const warnings: string[] = [];
+  const sourceAnalysis = analyzeGodotTscn(text);
+  for (const diagnostic of sourceAnalysis.diagnostics.slice(0, 4)) {
+    warnings.push('Godot source analysis: ' + diagnostic);
+  }
   const is3D = /Node3D|CharacterBody3D|RigidBody3D|StaticBody3D|MeshInstance3D|Transform3D/.test(text);
   const entities: SceneEntityNode[] = [];
   let rootTitle = filename.replace(/\.[^.]+$/, '');
@@ -441,6 +742,7 @@ function parseGodotTscn(text: string, filename: string): EngineImportResult {
     styleId: inferStyleFromText(text + ' ' + filename),
     entities,
     warnings,
+    sourceAnalysis,
   });
 }
 
