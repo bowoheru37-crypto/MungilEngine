@@ -275,3 +275,28 @@ This correction supersedes the 14:12 inventory above. It includes this documenta
 - PR #390 CI on head `cafe67e381f8c36a371d887c29e281c31c7620fe` exposed a TypeScript control-flow narrowing error in the new disposal-failure regression: `assert.deepEqual(disposed, [])` narrowed the tracker such that later `push(7)` / `push(8)` calls were typed as `never`. Replaced that empty-array deep equality assertion with a length assertion; no production behavior changed.
 - Fix commit: `705fa6f5ba9eb43b0034ff87e45ca6c68e1826b5`. A fresh exact-head CI run is required; the previous #390 web jobs failed at type-check and are not accepted as validation.
 - PR #391 test correction commit `321a15b1adcac27707cd263869af8ad1db65f5e4` and contract clarification `29ae02a1e14091088613adc2a6e1dcc70cb41663` are now on its head. Fresh CI was queued/pending at inspection; prior failed Web test run was on the previous SHA and must not be carried forward.
+
+## 16. Full PR/issue re-audit and green exact-head CI — 12 December 2026
+
+### Exact-head workflow results
+- PR #390 head `705fa6f5ba9eb43b0034ff87e45ca6c68e1826b5`: Web/TypeScript, Android (including `android-api21-compatibility`), and Cloud Run workflows completed successfully. Web matrix jobs (Node 22/24/26), CodeQL analyzers, and Dependency Review all succeeded. The previous TypeScript failure in the disposal-failure test was fixed in this head.
+- PR #391 head `29ae02a1e14091088613adc2a6e1dcc70cb41663`: Web/TypeScript (Node 22/24/26), CodeQL analyzers, Dependency Review, Android (including API 21 compatibility), and Cloud Run workflows completed successfully. This supersedes the earlier one-test failure on the previous head.
+- PR #392 head `c2908ca0fb52db26ab9815f46e82acbc90cb2130`: Web/TypeScript, Android, and Cloud Run succeeded at the inspected head.
+- PR #393 head `ca8e340e1c6cafb81332c1a42aad8f41c6fce6d0`: Web/TypeScript matrix, CodeQL analyzers, Dependency Review, Android JVM/instrumentation, and explicit `android-api21-compatibility` all succeeded. Cloud Run workflow was not returned for this head; do not claim it succeeded.
+- PRs #390, #391, #392 and #393 remain Draft. No submitted reviews or review threads were returned for these four PRs. Green CI alone is not approval; retain Draft until independent review and compatibility/security checks are complete.
+
+### Integration PR #330 dependency collision
+- PR #330 remains Draft and GitHub reports `mergeable=false`. It changes 58 files and overlaps focused PR #390 in `src/engine/humanoidGenerator.ts`, `src/engine/proceduralSurfaceMaterials.ts`, `src/game/humanoidGenerator.test.ts`; it overlaps #391 in `docs/ASSET_IO_PRODUCTION_CONTRACT.md`, `src/engine/assetIntake.ts`, `src/engine/assetStaging.ts`, `src/game/assetStaging.test.ts`.
+- PR #330's last inspected CI (SHA `ab0ad313377ebc1fcd6faab2cda858253d92dd6a`) succeeded, but this does not validate the later focused changes. Its existing review explicitly says it remains draft and records outstanding asset I/O, PBR export, live provider credential integration, #110 production security, and #183 dependency advisory gaps.
+- Treat #330 as an extraction/integration workspace, not a merge candidate. Rebase/reconcile it only after focused PRs are reviewed and their ownership is resolved; do not merge overlapping implementations in parallel.
+
+### Open issue disposition
+- #110 remains a production security blocker: actual production server-only Redis secrets, live multi-instance quota/fail-closed evidence, browser identity/CSRF, tenant/project authorization, edge WAF/bot/DDoS controls, vendor billing caps and live deployment verification are outstanding.
+- #183 remains a dependency security blocker: LM Studio SDK still resolves affected Zod 3.25.76; do not force incompatible Zod 4 override.
+- #328: #391 now has exact-head green CI for local path/collision hardening, but is still Draft/unmerged. Remote resumable transfer, atomic project round-trip, FBX/KTX2, native platform adapters and physical-device acceptance remain open.
+- #265: #392 adds a host-side exact orient2d predicate and differential oracle coverage, but does not make it a Mungil-language intrinsic or cross-backend ABI. Broader language/math/platform acceptance remains partial.
+- #382: prompt profiles/contracts exist, but provider execution, verified artifact bytes/hashes, modality/target-specific import/playability and end-to-end quality gates remain open.
+- #386: the prior QA metric fabrication fix is not durable DAG execution. Persistent journal, idempotency, retry/cancellation, partial resume and human approval gates remain open.
+- #106, #113, #114, #121, #134 and #353 remain open; their acceptance includes cross-subsystem conformance, typed language stages, complete MCP transport, read-only import adapters and coordinated Android/Kotlin/Compose toolchain evidence. Do not infer completion from adjacent PR CI.
+
+No PR was merged and no issue was closed during this audit. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and current Android minimum/API 21 compatibility gates.
