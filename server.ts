@@ -34,6 +34,7 @@ import {
 } from './src/engine/mungilVideoProxy.ts';
 import { GoogleGenAI } from '@google/genai';
 import { callMetaMuse } from './src/engine/metaProvider.ts';
+import { BraveSearchError, searchBraveWeb } from './src/engine/braveSearch.ts';
 import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.ts';
 import { generateStructuredPrompt } from './src/engine/aiPromptRouter.ts';
 import {
@@ -265,6 +266,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   const promptDirectorRateStore = createRateLimitStore('prompt-director', 12);
   const lmStudioRateStore = createRateLimitStore('lm-studio', 30);
   const providerRegistryRateStore = createRateLimitStore('provider-registry', 60);
+  const webSearchRateStore = createRateLimitStore('web-search', 30);
   const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
   const imageRateStore = createRateLimitStore('images', 120);
   const geminiImageRateStore = createRateLimitStore('gemini-images', 30);
@@ -574,6 +576,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   app.post('/api/canonical/validate', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: canonicalRateStore, message: { error: 'Canonical validation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/lm-studio', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: lmStudioRateStore, message: { error: 'LM Studio rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '64kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
+  app.use('/api/ai/web/search', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: webSearchRateStore, message: { error: 'Web search rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/meta/mcp', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: metaMcpRateStore, message: { error: 'Meta MCP rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/images/gemini', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: geminiImageRateStore, message: { error: 'Gemini image rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
   app.post('/api/ai/music', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: musicRateStore, message: { error: 'Music generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
@@ -817,6 +820,63 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     serverLogStore.clear();
     res.status(200).json({ ok: true, cleared: true });
   });
+
+  app.post('/api/ai/web/search', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body) || typeof req.body.query !== 'string') {
+      res.status(400).json({ error: 'A JSON object with a query string is required.' });
+      return;
+    }
+    const query = req.body.query.trim();
+    if (!query || query.length > 600 || query.split(/\\s+/).length > 75) {
+      res.status(400).json({ error: 'Query must contain 1–600 characters and at most 75 words.' });
+      return;
+    }
+
+    // Credentials are server-managed only; never accept a provider token from the browser body.
+    const apiKey = process.env.BRAVE_SEARCH_API_KEY?.trim() || process.env.MUNGIL_WEB_01_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(503).json({ ok: false, error: 'Brave Search is not configured.', code: 'PROVIDER_NOT_CONFIGURED' });
+      return;
+    }
+
+    const budget = await consumeServerUpstreamBudget(true);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({
+        ok: false,
+        error: 'Hourly server-managed upstream AI budget exceeded.',
+        code: 'WEB_SEARCH_UPSTREAM_BUDGET_EXCEEDED',
+      });
+      return;
+    }
+
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '2');
+      res.status(503).json({ ok: false, error: 'Web search queue is busy. Retry shortly.', code: 'WEB_SEARCH_QUEUE_BUSY' });
+      return;
+    }
+    try {
+      const result = await searchBraveWeb(query, {
+        apiKey,
+        count: typeof req.body.count === 'number' ? req.body.count : 8,
+        country: typeof req.body.country === 'string' ? req.body.country : 'ID',
+        searchLang: typeof req.body.searchLang === 'string' ? req.body.searchLang : 'id',
+      });
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      if (error instanceof BraveSearchError) {
+        if (error.retryable) res.setHeader('Retry-After', String(error.retryAfterSec));
+        const status = error.status === 400 ? 400 : error.status === 429 ? 429 : error.status === 503 ? 503 : 502;
+        res.status(status).json({ ok: false, error: error.message, code: error.code, retryable: error.retryable });
+        return;
+      }
+      res.status(502).json({ ok: false, error: 'Web search provider failed.' });
+    } finally {
+      release();
+    }
+  });
+
   app.get('/api/ai/providers', (req: Request, res: Response) => {
     const taskRaw = typeof req.query.task === 'string' ? req.query.task : '';
     if (taskRaw && !isAiTask(taskRaw)) {
