@@ -483,6 +483,86 @@ export function closestPointOnSegment2(point: Vec2 | null, start: Vec2 | null, e
   return vec2(start.x + t * dx, start.y + t * dy);
 }
 
+/**
+ * Return the exact orientation sign of three finite binary64 points.
+ *
+ * A Shewchuk-style error filter handles well-separated cases using ordinary
+ * floating point. Ambiguous, underflowed or overflowing cases fall back to an
+ * exact dyadic-integer determinant. BigInt is consulted only on that rare path;
+ * when the host has no BigInt support, the function returns null rather than
+ * manufacturing a possibly incorrect sign.
+ *
+ * Returns 1 for counter-clockwise, -1 for clockwise, 0 for exactly collinear,
+ * and null for invalid inputs or an unavailable exact fallback.
+ */
+export function orient2DSign(a: Vec2 | null, b: Vec2 | null, c: Vec2 | null): -1 | 0 | 1 | null {
+  if (!finiteVec2(a) || !finiteVec2(b) || !finiteVec2(c)) return null;
+
+  const acx = a.x - c.x;
+  const bcx = b.x - c.x;
+  const acy = a.y - c.y;
+  const bcy = b.y - c.y;
+  const left = acx * bcy;
+  const right = acy * bcx;
+  const determinant = left - right;
+  const determinantSum = Math.abs(left) + Math.abs(right);
+  const errorBound = (3 + 16 * Number.EPSILON) * Number.EPSILON * determinantSum;
+
+  if (Number.isFinite(acx) && Number.isFinite(bcx) &&
+      Number.isFinite(acy) && Number.isFinite(bcy) &&
+      Number.isFinite(left) && Number.isFinite(right) &&
+      Number.isFinite(determinant) && Number.isFinite(errorBound) &&
+      errorBound > 0 && Math.abs(determinant) > errorBound) {
+    return determinant > 0 ? 1 : -1;
+  }
+
+  if (typeof BigInt !== 'function') return null;
+
+  const zero = BigInt(0);
+  const one = BigInt(1);
+  const two = BigInt(2);
+  const fractionMask = (one << BigInt(52)) - one;
+  const parts = [a.x, a.y, b.x, b.y, c.x, c.y].map((value) => {
+    const buffer = new ArrayBuffer(8);
+    const view = new DataView(buffer);
+    view.setFloat64(0, value, false);
+    const high = view.getUint32(0, false);
+    const low = view.getUint32(4, false);
+    const bits = (BigInt(high) << BigInt(32)) | BigInt(low);
+    const negative = (bits >> BigInt(63)) !== zero;
+    const exponentField = Number((bits >> BigInt(52)) & BigInt(0x7ff));
+    const fraction = bits & fractionMask;
+    const magnitude = exponentField === 0 ? fraction : (one << BigInt(52)) | fraction;
+    const mantissa = magnitude === zero ? zero : (negative ? -magnitude : magnitude);
+    return {
+      mantissa,
+      exponent: exponentField === 0 ? -1074 : exponentField - 1023 - 52,
+    };
+  });
+
+  let minimumExponent = Infinity;
+  for (const part of parts) {
+    if (part.mantissa !== zero && part.exponent < minimumExponent) {
+      minimumExponent = part.exponent;
+    }
+  }
+  if (minimumExponent === Infinity) return 0;
+
+  const integerCoordinates = parts.map((part) =>
+    part.mantissa === zero
+      ? zero
+      : part.mantissa << BigInt(part.exponent - minimumExponent)
+  );
+  const ax = integerCoordinates[0]!;
+  const ay = integerCoordinates[1]!;
+  const bx = integerCoordinates[2]!;
+  const by = integerCoordinates[3]!;
+  const cx = integerCoordinates[4]!;
+  const cy = integerCoordinates[5]!;
+  const exactDeterminant = (ax - cx) * (by - cy) - (ay - cy) * (bx - cx);
+  return exactDeterminant > zero ? 1 : exactDeterminant < zero ? -1 : 0;
+}
+
 /** Signed triangle area; positive means counter-clockwise vertex order. */
 export function signedTriangleArea2(a: Vec2 | null, b: Vec2 | null, c: Vec2 | null): number | null {
   if (!finiteVec2(a) || !finiteVec2(b) || !finiteVec2(c)) return null;
