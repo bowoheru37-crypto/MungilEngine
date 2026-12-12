@@ -282,8 +282,8 @@ function resolveGltfPackageCompanionEntry(
   if (typeof refUri !== 'string' || refUri.length === 0 || refUri.length > 2048 ||
       refUri !== refUri.trim() || /^data:/i.test(refUri) ||
       /^[a-z][a-z0-9+.-]*:/i.test(refUri) || refUri.startsWith('/') ||
-      refUri.startsWith('//') || refUri.includes('\\\\') ||
-      /[?#\\u0000-\\u001f\\u007f-\\u009f]/.test(refUri) ||
+      refUri.startsWith('//') || refUri.includes('\\') ||
+      /[?#\u0000-\u001f\u007f-\u009f]/.test(refUri) ||
       /%(?:2f|5c)/i.test(refUri)) {
     return null;
   }
@@ -298,7 +298,7 @@ function resolveGltfPackageCompanionEntry(
     return null;
   }
   if (!decodedUri || decodedUri.length > 2048 || decodedUri.startsWith('/') ||
-      decodedUri.includes('\\\\') || decodedUri.includes(':') ||
+      decodedUri.includes('\\') || decodedUri.includes(':') ||
       /[?#\\u0000-\\u001f\\u007f-\\u009f]/.test(decodedUri)) {
     return null;
   }
@@ -324,7 +324,7 @@ function resolveGltfPackageCompanionEntry(
   return bytes instanceof Uint8Array ? { path: resolvedPath, bytes } : null;
 }
 
-function detectGltfImageMime(path: string, bytes: Uint8Array): string | null {
+function detectGltfImageMime(_path: string, bytes: Uint8Array): string | null {
   if (hasValidBinarySignature('png', bytes)) return 'image/png';
   if (hasValidBinarySignature('jpg', bytes)) return 'image/jpeg';
   if (hasValidBinarySignature('webp', bytes)) return 'image/webp';
