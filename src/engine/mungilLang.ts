@@ -3999,6 +3999,55 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
     return true;
   };
 
+  // Extract the signed high bit without adding an opcode: four Q8.8 multiplies
+  // by raw 1 map every nonnegative i32 to 0 and every negative i32 to -1.
+  // R14/R15 are reserved scratch registers and never overlap allocated values.
+  const emitNegativeFlag = (target: string, source: string) => {
+    if (source !== 'R15') asmLines.push(`MOV R15, ${source}`);
+    asmLines.push('LOADI R14, #1');
+    for (let i = 0; i < 4; i += 1) asmLines.push('MULQ R15, R15, R14');
+    if (target !== 'R15') asmLines.push(`MOV ${target}, R15`);
+  };
+
+  // Signed comparison using sign partitioning. Subtraction is only used when
+  // both operands have the same sign, so the difference cannot overflow.
+  const emitSignedLessThan = (dst: string, left: string, right: string) => {
+    const sameSign = `slt_same_${cmpSeq}`;
+    const leftNegative = `slt_left_negative_${cmpSeq}`;
+    const less = `slt_true_${cmpSeq}`;
+    const done = `slt_done_${cmpSeq++}`;
+    emitNegativeFlag(dst, left);
+    emitNegativeFlag('R15', right);
+    asmLines.push(`SUB R14, ${dst}, R15`);
+    asmLines.push(`JZ R14, ${sameSign}`);
+    asmLines.push(`JNZ ${dst}, ${leftNegative}`);
+    asmLines.push(`LOADI ${dst}, #0`);
+    asmLines.push(`JMP ${done}`);
+    asmLines.push(`${leftNegative}:`);
+    asmLines.push(`LOADI ${dst}, #1`);
+    asmLines.push(`JMP ${done}`);
+    asmLines.push(`${sameSign}:`);
+    asmLines.push(`SUB R14, ${left}, ${right}`);
+    emitNegativeFlag('R14', 'R14');
+    asmLines.push(`JNZ R14, ${less}`);
+    asmLines.push(`LOADI ${dst}, #0`);
+    asmLines.push(`JMP ${done}`);
+    asmLines.push(`${less}:`);
+    asmLines.push(`LOADI ${dst}, #1`);
+    asmLines.push(`${done}:`);
+  };
+
+  const emitInvertBoolean = (reg: string) => {
+    const wasTrue = `invert_true_${cmpSeq}`;
+    const done = `invert_done_${cmpSeq++}`;
+    asmLines.push(`JNZ ${reg}, ${wasTrue}`);
+    asmLines.push(`LOADI ${reg}, #1`);
+    asmLines.push(`JMP ${done}`);
+    asmLines.push(`${wasTrue}:`);
+    asmLines.push(`LOADI ${reg}, #0`);
+    asmLines.push(`${done}:`);
+  };
+
   const vConst = new Map<number, number>();
   for (const ins of loweredFlat) {
     switch (ins.op) {
@@ -4139,6 +4188,10 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
           asmLines.push(`${eqLbl}:`);
           asmLines.push(`LOADI ${d}, #1`);
           asmLines.push(`${doneLbl}:`);
+        } else if (ins.binop === '<' || ins.binop === '<=' || ins.binop === '>' || ins.binop === '>=') {
+          const reverse = ins.binop === '>' || ins.binop === '<=';
+          emitSignedLessThan(d, reverse ? r : l, reverse ? l : r);
+          if (ins.binop === '<=' || ins.binop === '>=') emitInvertBoolean(d);
         } else if (ins.binop === '&&' || ins.binop === '||') {
           const tLbl = `log_t_${cmpSeq}`;
           const fLbl = `log_f_${cmpSeq}`;
@@ -4232,6 +4285,64 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
           asmLines.push(`${zLbl}:`);
           asmLines.push(`LOADI ${d}, #0`);
           asmLines.push(`${endLbl}:`);
+        } else if (ins.name === 'abs') {
+          const d = phys(ins.dst!);
+          const s = phys(ins.args[0]!);
+          const negative = `abs_negative_${cmpSeq}`;
+          const done = `abs_done_${cmpSeq++}`;
+          emitNegativeFlag('R15', s);
+          asmLines.push(`JNZ R15, ${negative}`);
+          if (d !== s) asmLines.push(`MOV ${d}, ${s}`);
+          asmLines.push(`JMP ${done}`);
+          asmLines.push(`${negative}:`);
+          asmLines.push('LOADI R14, #0');
+          asmLines.push(`SUB ${d}, R14, ${s}`);
+          asmLines.push(`${done}:`);
+        } else if (ins.name === 'min' || ins.name === 'max') {
+          const d = phys(ins.dst!);
+          const a = phys(ins.args[0]!);
+          const b = phys(ins.args[1]!);
+          const takeA = `minmax_take_a_${cmpSeq}`;
+          const done = `minmax_done_${cmpSeq++}`;
+          // Compare a < b for both operations; the selected branch determines min versus max.
+          emitSignedLessThan(d, a, b);
+          asmLines.push(`JNZ ${d}, ${takeA}`);
+          asmLines.push(`MOV ${d}, ${ins.name === 'min' ? b : a}`);
+          asmLines.push(`JMP ${done}`);
+          asmLines.push(`${takeA}:`);
+          asmLines.push(`MOV ${d}, ${ins.name === 'min' ? a : b}`);
+          asmLines.push(`${done}:`);
+        } else if (ins.name === 'clamp') {
+          const d = phys(ins.dst!);
+          const value = phys(ins.args[0]!);
+          const lower = phys(ins.args[1]!);
+          const upper = phys(ins.args[2]!);
+          const ordered = `clamp_ordered_${cmpSeq}`;
+          const chooseLower = `clamp_lower_${cmpSeq}`;
+          const chooseUpper = `clamp_upper_${cmpSeq}`;
+          const done = `clamp_done_${cmpSeq++}`;
+          emitSignedLessThan(d, lower, upper);
+          asmLines.push(`JNZ ${d}, ${ordered}`);
+          // Reversed bounds are sorted exactly as in the reference evaluator.
+          emitSignedLessThan(d, value, upper);
+          asmLines.push(`JNZ ${d}, ${chooseUpper}`);
+          emitSignedLessThan(d, lower, value);
+          asmLines.push(`JNZ ${d}, ${chooseLower}`);
+          asmLines.push(`MOV ${d}, ${value}`);
+          asmLines.push(`JMP ${done}`);
+          asmLines.push(`${ordered}:`);
+          emitSignedLessThan(d, value, lower);
+          asmLines.push(`JNZ ${d}, ${chooseLower}`);
+          emitSignedLessThan(d, upper, value);
+          asmLines.push(`JNZ ${d}, ${chooseUpper}`);
+          asmLines.push(`MOV ${d}, ${value}`);
+          asmLines.push(`JMP ${done}`);
+          asmLines.push(`${chooseLower}:`);
+          asmLines.push(`MOV ${d}, ${lower}`);
+          asmLines.push(`JMP ${done}`);
+          asmLines.push(`${chooseUpper}:`);
+          asmLines.push(`MOV ${d}, ${upper}`);
+          asmLines.push(`${done}:`);
         } else if (ins.name === 'roty') {
           asmLines.push(`ROTY ${phys(ins.dst!)}, ${phys(ins.args[0]!)}`);
         } else if (ins.name === 'emit') {

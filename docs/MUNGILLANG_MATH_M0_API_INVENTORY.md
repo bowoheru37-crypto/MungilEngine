@@ -48,7 +48,8 @@ This file answers only: **what is implemented, where is the evidence, and what r
 | Fixed-step RK4 | portable-core/src/ode_rk4.c | portable-core/tests/test_numerics.c; numerics_conformance_v1.json | C-API | Non-stiff fixed-step solver; bounded dimension and step count. |
 | Fixed-size Mat4 determinant/inverse/point transform | portable-core/src/linear_algebra.c | portable-core/tests/test_linear_algebra.c | C-API | Mat4 slice only; no general BLAS, SVD or eigen solver. |
 | uint64 GCD/LCM/isqrt/modular arithmetic/primality | portable-core/src/number_theory.c | portable-core/tests/test_number_theory.c; number_theory_conformance_v1.json | C-API | Mathematical utility, not cryptography. |
-| std.math.number_theory i32 module | Optional Mungil source module and compiler owners | Source-driven regression tests in its module specification | SOURCE-PARTIAL | Reference evaluator, WAT and C99 lowering documented; MBIN2 execution not claimed. |
+| Q8.8 scalar/vector intrinsics and integer scalar helpers | `src/engine/mungilLang.ts` intrinsic/type checker, Typed IR evaluator and MBIN2 lowering | `src/game/mungilLang.test.ts`; `src/engine/mungilC99Backend.test.ts` | SOURCE-PARTIAL | Existing `sinq`, `cosq`, `mulq`, `lerpq`, `dot2q`, `dist2sq_q`, `to_q8`, `from_q8`, `sign`; this PR adds MBIN2 software lowering for signed ordering, `abs`, `min`, `max`, `clamp` using existing v2 opcodes only. Shared all-target fixture and complete intrinsic coverage remain outstanding. |
+| std.math.number_theory i32 module | Optional Mungil source module and compiler owners | Source-driven regression tests in its module specification | SOURCE-PARTIAL | Reference evaluator, WAT and C99 lowering documented; MBIN2 execution not claimed because runtime division/remainder/ordering lowering is still incomplete. |
 | Proposed numeric profiles, typed aggregates and common math ABI | [Math ABI v2 Plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) | Planned shared fixtures and verifier-negative tests | PROPOSED | No new ABI or language support implied. |
 
 ### Backend support snapshot
@@ -57,8 +58,8 @@ This file answers only: **what is implemented, where is the evidence, and what r
 |---|---|
 | TypeScript host reference | Existing functions in the host reference module and its tests. |
 | Portable C99 | Numerical, fixed-size Mat4 and uint64 number-theory library slices with dedicated tests. |
-| Mungil source / Typed IR | Only the bounded source number-theory module; no general math intrinsic ABI. |
-| MBIN2 v2 | No general math/vector/matrix opcode set. The source number-theory module is not MBIN2-executable. |
+| Mungil source / Typed IR | Existing deterministic Q8.8 scalar/vector intrinsics and integer helpers; optional number-theory source module remains partial. No general floating-point or aggregate math ABI. |
+| MBIN2 v2 | Existing deterministic Q8.8 scalar/vector slice; signed ordering and abs/min/max/clamp can be software-lowered to existing opcodes. No new opcode or wire-format change. Division/remainder and source number-theory remain unsupported on MBIN2. |
 | WASM | The source number-theory module has WAT lowering coverage; this is not a general WASM math host ABI. |
 | Kotlin / Android | No canonical math adapter or shared cross-backend math conformance established by this inventory. |
 
@@ -71,7 +72,7 @@ A support statement is per operation and exact target, never inferred from the e
 | M0 | Repository-wide symbol and test ownership reconciliation | Each exported operation linked to source, tests, IR/verifier/backend owner or explicitly marked missing. |
 | M0 | Shared fixture schema | Versioned typed inputs, expected result/error, tolerances, work budget and target applicability. |
 | M1 | Numeric ABI and verifier | Approved layouts, alignment, ownership, calling convention, units, traps and negative verifier fixtures. |
-| M2 | Source-callable scalar vertical slice | Typed source declarations through reference evaluator and at least one backend with exact-head CI. |
+| M2 | Source-callable scalar vertical slice | Extend the existing Q8.8 source/Typed IR slice; MBIN2 signed-ordering and abs/min/max/clamp lowering is in progress. Require shared fixtures and exact-head CI before marking complete. |
 | M3 | Aggregate ABI and geometry | Canonical Vec/Mat/Quat representation, robust predicate policy and shared boundary/degenerate fixtures. |
 | M4 | Numerical and advanced modules | Stable algorithms, explicit tolerances/convergence status and bounded work/memory for each optional module. |
 | M5 | Cross-platform parity | Same fixtures on each claimed backend, including Android API 21+ where supported. |
@@ -95,13 +96,13 @@ Test families include scalar boundaries, matrix conditioning, degenerate geometr
 
 ## 7. Completion status and next actions
 
-**M0: PARTIAL.** The TypeScript host API now also has a bounded eight-domain reference catalogue under `src/engine/math/`, exported through `src/engine/math/index.ts` and exercised by `mathDomains.test.ts`. These additional domain modules are HOST-REFERENCE only. The portable C numerical/linear-algebra/number-theory slices and source-level number-theory module retain their separate maturity labels. Repository-wide symbol ownership, a normalized cross-backend fixture corpus and complete backend parity remain outstanding.
+**M0: PARTIAL.** The TypeScript host API has a bounded eight-domain reference catalogue under `src/engine/math/`, exported through `src/engine/math/index.ts` and exercised by `mathDomains.test.ts`; those modules remain HOST-REFERENCE only. Separately, the language already exposes a deliberately narrow deterministic Q8.8 scalar/vector intrinsic slice. This continuation adds software lowering for signed ordering and `abs`/`min`/`max`/`clamp` to existing MBIN2 v2 instructions, without a new opcode. The optional number-theory module still cannot execute on MBIN2 because division/remainder remain unsupported there. Repository-wide symbol ownership, a normalized cross-backend fixture corpus and complete backend parity remain outstanding.
 
 - [x] Establish one optional TypeScript domain entry point and a focused test owner for the eight reference-domain groups; this is host-reference coverage, not language/backend support.
 - [ ] Reconcile all exported math symbols and tests across the repository.
 - [ ] Ratify the numeric ABI decision record before adding aggregate instructions or changing numeric behavior.
 - [ ] Normalize existing TypeScript and C regression cases into the shared fixture schema without changing semantics.
-- [ ] Complete one source-callable vertical slice end-to-end before broadening the API.
+- [ ] Complete one source-callable vertical slice end-to-end before broadening the API; the Q8.8 slice now has additional MBIN2 lowering but still needs shared fixtures and complete target coverage.
 - [ ] Add additional backends only after exact-head conformance and compatibility tests pass.
 
 This inventory records evidence only. It does not close Issue #265 or claim that planned math ABI v2, general source intrinsics, cross-backend parity or device support is implemented.

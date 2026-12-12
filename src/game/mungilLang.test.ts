@@ -1550,6 +1550,115 @@ test('dot2q and dist2sq_q Q8 geometry intrinsics maintain bit-for-bit parity acr
   }
 });
 
+test('MBIN2 lowers signed comparisons and abs/min/max/clamp with exact i32 parity', () => {
+  const scoreCases = [
+    { a: -12, b: 7, x: 20, expected: 17 },
+    { a: 7, b: -12, x: -20, expected: 2 },
+    { a: 5, b: 5, x: 5, expected: 30 },
+    { a: 7, b: 12, x: 9, expected: 38 },
+    { a: -12, b: -7, x: -10, expected: -14 },
+  ] as const;
+
+  for (const item of scoreCases) {
+    const src = `
+      module mungil.math_scalar_ordering
+      capability mem
+
+      fn score(a: i32, b: i32, x: i32) -> i32 {
+        let lt: i32 = 0
+        let le: i32 = 0
+        let gt: i32 = 0
+        let ge: i32 = 0
+        if a < b { lt = 1 }
+        if a <= b { le = 1 }
+        if a > b { gt = 1 }
+        if a >= b { ge = 1 }
+        return abs(a) + min(a, b) + max(a, b) + clamp(x, a, b) + lt + le * 2 + gt * 4 + ge * 8
+      }
+
+      fn main() -> i32 {
+        let result: i32 = score(${item.a}, ${item.b}, ${item.x})
+        mem_store(0, result)
+        return result
+      }
+    `;
+
+    for (const optimize of [false, true] as const) {
+      const run = compileAndRunMungilSource(src, { optimize, maxSteps: 2048 });
+      assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+      assert.ok(run.vm && run.irOracle && run.compile.assembly);
+      assert.equal(run.vm.trap, 'OK');
+      assert.equal(run.irOracle.trap, 'OK');
+      assert.equal(run.irOracle.returnValue, item.expected);
+      assert.deepEqual(run.vm.memoryNonZero, [{ slot: 0, value: item.expected }]);
+      assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+    }
+  }
+
+  const extremeCompare = `
+    module mungil.math_scalar_ordering_extremes
+    capability mem
+    fn compare(a: i32, b: i32) -> i32 {
+      let lt: i32 = 0
+      let le: i32 = 0
+      let gt: i32 = 0
+      let ge: i32 = 0
+      if a < b { lt = 1 }
+      if a <= b { le = 1 }
+      if a > b { gt = 1 }
+      if a >= b { ge = 1 }
+      return lt + le * 2 + gt * 4 + ge * 8
+    }
+    fn main() -> i32 {
+      let result: i32 = compare(-2147483647 - 1, 2147483647)
+      mem_store(0, result)
+      return result
+    }
+  `;
+  const extreme = compileAndRunMungilSource(extremeCompare, { optimize: false, maxSteps: 2048 });
+  assert.equal(extreme.compile.ok, true, formatMungilDiagnostics(extreme.compile.diagnostics));
+  assert.ok(extreme.vm && extreme.irOracle);
+  assert.equal(extreme.irOracle.returnValue, 3);
+  assert.deepEqual(extreme.vm.memoryNonZero, [{ slot: 0, value: 3 }]);
+  assert.deepEqual(extreme.vm.memoryNonZero, extreme.irOracle.memoryNonZero);
+});
+
+test('MBIN2 min/max select the correct signed operand in both argument orders', () => {
+  const cases = [
+    { a: -12, b: 7, min: -12, max: 7 },
+    { a: 7, b: -12, min: -12, max: 7 },
+    { a: -7, b: -12, min: -12, max: -7 },
+    { a: 12, b: 7, min: 7, max: 12 },
+    { a: 5, b: 5, min: 5, max: 5 },
+  ] as const;
+
+  for (const item of cases) {
+    const src = [
+      'module mungil.math_min_max_regression',
+      'capability mem',
+      'fn main() -> i32 {',
+      '  let lo: i32 = min(' + item.a + ', ' + item.b + ')',
+      '  let hi: i32 = max(' + item.a + ', ' + item.b + ')',
+      '  mem_store(0, lo)',
+      '  mem_store(1, hi)',
+      '  return hi',
+      '}',
+    ].join('\n');
+    for (const optimize of [false, true] as const) {
+      const run = compileAndRunMungilSource(src, { optimize, maxSteps: 2048 });
+      assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+      assert.ok(run.vm && run.irOracle);
+      assert.equal(run.vm.trap, 'OK');
+      assert.equal(run.irOracle.trap, 'OK');
+      assert.deepEqual(run.vm.memoryNonZero, [
+        { slot: 0, value: item.min },
+        { slot: 1, value: item.max },
+      ]);
+      assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+    }
+  }
+});
+
 test('runtime constant shift (<<) and multiply (*) lowering + asm peephole maintain 4-way IR/MBIN2/WASM/C99 parity', async () => {
   const { spawnSync } = await import('node:child_process');
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
