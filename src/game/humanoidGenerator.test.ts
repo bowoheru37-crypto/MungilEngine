@@ -370,14 +370,28 @@ test('realistic humanoids assign deterministic semantic skin, cloth, hair and me
   replay.dispose();
 });
 
-test('humanoid material validation rejects malformed geometry group ranges and material indices', () => {
-  const asset = generateHumanoidAsset({ prompt: 'Stylized test hero', seed: 17, qualityTier: 'mobile' });
+test('humanoid material validation rejects missing, incomplete and out-of-range PBR groups', () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Realistic test hero',
+    seed: 17,
+    qualityTier: 'mobile',
+    artStyle: 'realistic',
+  });
   const indexCount = asset.mesh.geometry.index!.count;
+
   asset.mesh.geometry.clearGroups();
-  asset.mesh.geometry.addGroup(0, indexCount + 3, 0);
+  assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUPS_MISSING'));
+
+  asset.mesh.geometry.addGroup(0, indexCount - 3, 0);
   assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUP_INVALID'));
+
   asset.mesh.geometry.clearGroups();
-  asset.mesh.geometry.addGroup(0, indexCount, 1);
+  asset.mesh.geometry.addGroup(0, indexCount, 4);
+  assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUP_INVALID'));
+
+  asset.mesh.geometry.clearGroups();
+  asset.mesh.geometry.addGroup(0, indexCount, 0);
+  asset.mesh.geometry.addGroup(indexCount, 3, 1);
   assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUP_INVALID'));
   asset.dispose();
 });
