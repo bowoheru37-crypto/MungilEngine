@@ -465,7 +465,11 @@ export function validateExecutableAssetGraph(graph: ExecutableAssetGraph): strin
     const key = edge.from + ':' + edge.kind + ':' + edge.to;
     if (edgeKeys.has(key)) errors.push('DUPLICATE_GRAPH_EDGE');
     edgeKeys.add(key);
-    if (edge.kind === 'requires') adjacency.set(edge.from, [...(adjacency.get(edge.from) ?? []), edge.to]);
+    if (edge.kind === 'requires') {
+      const dependencies = adjacency.get(edge.from);
+      if (dependencies) dependencies.push(edge.to);
+      else adjacency.set(edge.from, [edge.to]);
+    }
   }
   const visiting = new Set<string>();
   const visited = new Set<string>();
@@ -563,7 +567,6 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
   const assumptions: string[] = [...adaptiveGamePlan.assumptions];
   if (!platformValid) diagnostics.push('UNSUPPORTED_PLATFORM:' + requestedPlatform);
   if (adaptivePlanErrors.length) diagnostics.push(...adaptivePlanErrors.map((item) => 'INVALID_ADAPTIVE_GAME_PLAN:' + item));
-  if (!platformValid) diagnostics.push('UNSUPPORTED_PLATFORM:' + requestedPlatform);
   if (concept.conflicts.length) diagnostics.push(...concept.conflicts.map((item) => 'PROMPT_CONFLICT:' + item));
   if (concept.ambiguities.length) diagnostics.push(...concept.ambiguities.map((item) => 'PROMPT_AMBIGUITY:' + item));
 
