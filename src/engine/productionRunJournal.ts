@@ -199,7 +199,7 @@ export function applyProductionRunJournalEvent(
         ...task, status: 'failed', lastErrorCode: event.errorCode, retryable: event.retryable,
       });
     } else if (event.type === 'task_cancelled') {
-      if (task.status !== 'running' || event.attempt !== task.attempt
+      if (cancelReasonCode === undefined || task.status !== 'running' || event.attempt !== task.attempt
         || !validToken(event.reasonCode, PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength)) return fail('INVALID_TASK_CANCELLATION', event.sequence);
       tasks[event.taskId] = Object.freeze({ ...task, status: 'cancelled', retryable: false });
     } else {
