@@ -196,3 +196,30 @@ No review submissions were present for #390, #391 or #392 at this observation. P
 ### Current execution boundary
 
 This audit pass only refreshed GitHub state and recorded the next work queue. It did not merge PRs, close Issues, modify production settings, or claim runtime acceptance. The next coding batch should start with a source-level audit of #391, #390 and #392 and the current #110/#183 blockers, then create narrowly scoped PRs from current main.
+
+
+## 9. Live continuation correction — 12 December 2026, 19:36 Asia/Jakarta
+
+This correction supersedes the 14:12 inventory above. It includes this documentation PR (#393), which was absent from the earlier count because that snapshot preceded its creation.
+
+- Main base remains `3fa7385c922a908dce7ff40385754a59cd7f8b48`; PR #393 head before this documentation refresh: `cf4a9a027f6f178b712b861dc0d82f58d18b5d26`.
+- Open PRs: 5 — #330, #390, #391, #392 and #393.
+- Open Issues: 12 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
+- #390 exact head `089501331df6455d040be6e5e7deb32b1231dc9c`: Web, Android and Cloud Run workflow runs report success. Aggregate CodeQL was previously reported neutral; deployment is skipped without deployment configuration. No submitted review or inline review thread. Hold Draft pending failure-injection cleanup coverage and explicit non-realistic single-material/no-map regression.
+- #391 exact head `31e5f080ffd0523e0b83a1bcb6328c7b4de8bece`: Web, Android and Cloud Run workflow runs report success. No submitted review or inline review thread. Hold Draft: current NFC + JavaScript lowercase portable key is not full Unicode case folding. Add explicit behavior/tests for sigma variants and multi-code-point folds, or narrow the contract to a precisely documented filesystem equivalence model.
+- #392 exact head `689e2bbec6e78a3894585ad7346c005aa14bcb33`: Web, Android and Cloud Run workflow runs report success. No submitted review or inline review thread. Hold Draft pending seeded property/differential tests against an independent exact BigInt oracle, including signed zero, subnormals, exponent extremes, translation/scaling and permutations.
+- #393 exact head before this refresh `cf4a9a027f6f178b712b861dc0d82f58d18b5d26`: Web CI succeeded. Android JVM and GLES3 instrumentation succeeded, but the API 21 compatibility job was cancelled during install/launch; therefore Android/API 21 acceptance is incomplete for this PR and must be rerun/verified at the new exact head.
+- #330 remains Draft and non-mergeable; 227 commits, 58 changed files, stale base and integration divergence. Continue narrow extraction only; no wholesale merge.
+- No PR review submissions or inline review threads were present on #390/#391/#392 at this observation. Existing conversation comments identify the concrete acceptance gaps above.
+- Security issues #110 and #183 remain release blockers. #110 requires live production secrets, multi-instance Redis, authenticated identity/CSRF, tenant authorization, edge controls and vendor spend limits. #183 still resolves affected Zod 3 through the LM Studio SDK; do not force an incompatible Zod 4 override.
+- #382 and #386 are now explicit open workstreams; the 14:12 issue triage remains applicable. The previously merged #381/#383/#384/#385/#387/#388 have individually verified merge SHAs recorded in the PR #393 conversation correction.
+
+### Next execution batch
+
+1. Resolve #391 Unicode equivalence semantics and add the missing edge-case regression tests.
+2. Add #390 partial-allocation failure injection and non-realistic style-path tests.
+3. Add #392 exact-oracle property/differential tests with deterministic seeds.
+4. Rerun #393's API 21 compatibility job at its updated exact head.
+5. Re-fetch all heads, reviews, required checks and main before any merge. Do not mark aggregate CodeQL neutral or skipped deployment as a pass for a required gate.
+6. Continue #110/#183 only with verifiable production/dependency evidence; continue #382/#386 against actual provider/artifact/runtime behavior.
+7. Update this audit and roadmap after every material state change. Keep external credential, deployment, provider and physical-device prerequisites explicit; do not fabricate evidence or close issues to force a zero count.
