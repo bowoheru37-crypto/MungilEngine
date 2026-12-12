@@ -268,7 +268,7 @@ test('Godot TSCN import preserves bounded read-only hierarchy, resource and sign
   assert.ok(result.conversionReport.omittedFeatures.some((feature) => feature.includes('not materialized')));
 });
 
-test('Godot TSCN source analysis reports malformed root and unresolved parent paths without resolving assets', () => {
+test('Godot TSCN source analysis reports multiple roots and preserves unresolved external paths', () => {
   const malformed = [
     '[gd_scene format=3]',
     '[ext_resource type="Texture2D" path="https://example.invalid/texture.png" id="remote_texture"]',
@@ -281,8 +281,60 @@ test('Godot TSCN source analysis reports malformed root and unresolved parent pa
   if (!result.ok) return;
   assert.ok(result.sourceAnalysis?.diagnostics.includes('SCENE_ROOT_COUNT_INVALID'));
   assert.equal(result.sourceAnalysis?.externalResources[0]?.path, 'https://example.invalid/texture.png');
-  assert.ok(result.sourceAnalysis?.diagnostics.includes('SCENE_ROOT_COUNT_INVALID'));
   assert.equal(result.sourceAnalysis?.truncated, false);
+  assert.equal(result.sourceAnalysis?.truncated, false);
+});
+
+
+test('Godot TSCN hierarchy validation detects unresolved parents when one root is present', () => {
+  const source = [
+    '[gd_scene format=3]',
+    '[node name="World" type="Node2D"]',
+    '[node name="Child" type="Node2D" parent="Missing"]',
+  ].join('\n');
+  const result = importExternalEngineProjectBytes(encoder.encode(source), 'BrokenHierarchy.tscn');
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.ok(result.sourceAnalysis?.diagnostics.includes('UNRESOLVED_NODE_PARENT_PATH'));
+});
+
+test('Godot TSCN parser recognizes a scene fixture shaped like the supplied upstream Android sample', () => {
+  const source = [
+    '[gd_scene format=3 uid="uid://cg3hylang5fxn"]',
+    '[ext_resource type="Script" uid="uid://bv6y7in6otgcm" path="res://main.gd" id="1_j0gfq"]',
+    '[node name="Main" type="Node2D" unique_id=852911723]',
+    'script = ExtResource("1_j0gfq")',
+    '[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1839352715]',
+    '[node name="PluginToastButton" type="Button" parent="VBoxContainer" unique_id=1670434164]',
+    '[node name="VibrationButton" type="Button" parent="VBoxContainer" unique_id=648980813]',
+    '[node name="GDScriptToastButton" type="Button" parent="VBoxContainer" unique_id=95554078]',
+    '[connection signal="pressed" from="VBoxContainer/PluginToastButton" to="." method="_on_plugin_toast_button_pressed"]',
+    '[connection signal="pressed" from="VBoxContainer/VibrationButton" to="." method="_on_vibration_button_pressed"]',
+    '[connection signal="pressed" from="VBoxContainer/GDScriptToastButton" to="." method="_on_gd_script_toast_button_pressed"]',
+  ].join('\n');
+  const result = importExternalEngineProjectBytes(encoder.encode(source), 'main.tscn');
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.sourceAnalysis?.rootNodeName, 'Main');
+  assert.equal(result.sourceAnalysis?.nodeCount, 5);
+  assert.equal(result.sourceAnalysis?.nodes[3]?.nodePath, 'Main/VBoxContainer/VibrationButton');
+  assert.equal(result.sourceAnalysis?.externalResourceCount, 1);
+  assert.equal(result.sourceAnalysis?.connectionCount, 3);
+  assert.deepEqual(result.sourceAnalysis?.diagnostics, []);
+});
+
+test('Godot TSCN analysis counts complete scene entries while bounding retained metadata', () => {
+  const nodes = ['[gd_scene format=3]', '[node name="Root" type="Node2D"]'];
+  for (let index = 0; index < 260; index++) {
+    nodes.push('[node name="Node' + index + '" type="Node2D" parent="."]');
+  }
+  const result = importExternalEngineProjectBytes(encoder.encode(nodes.join('\n')), 'LargeScene.tscn');
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.sourceAnalysis?.nodeCount, 261);
+  assert.equal(result.sourceAnalysis?.nodes.length, 256);
+  assert.equal(result.sourceAnalysis?.truncated, true);
+  assert.ok(result.sourceAnalysis?.diagnostics.includes('NODE_HIERARCHY_VALIDATION_TRUNCATED'));
 });
 
 test('GLTF byte preflight blocks remote resources and active image data URIs for safe previews', () => {
