@@ -4304,7 +4304,8 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
           const b = phys(ins.args[1]!);
           const takeA = `minmax_take_a_${cmpSeq}`;
           const done = `minmax_done_${cmpSeq++}`;
-          emitSignedLessThan(d, ins.name === 'min' ? a : b, ins.name === 'min' ? b : a);
+          // Compare a < b for both operations; the selected branch determines min versus max.
+          emitSignedLessThan(d, a, b);
           asmLines.push(`JNZ ${d}, ${takeA}`);
           asmLines.push(`MOV ${d}, ${ins.name === 'min' ? b : a}`);
           asmLines.push(`JMP ${done}`);
