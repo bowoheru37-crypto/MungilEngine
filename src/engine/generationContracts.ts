@@ -298,3 +298,124 @@ export function buildEngineGenerationMessages(input: unknown): EngineGenerationM
     },
   };
 }
+
+export type EngineArtifactByteVerification =
+  | { ok: true; byteLength: number; sha256: string }
+  | { ok: false; error: string };
+
+function hasArtifactSignature(format: EngineArtifactFormat, bytes: Uint8Array): boolean {
+  const ascii = (start: number, length: number): string =>
+    String.fromCharCode(...bytes.subarray(start, start + length));
+  switch (format) {
+    case 'json': {
+      try {
+        JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+        return true;
+      } catch { return false; }
+    }
+    case 'png':
+      return bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 3) === 'PNG' &&
+        bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+    case 'webp':
+      return bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+    case 'svg': {
+      try {
+        const svg = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        return /^(?:\uFEFF?\s*)(?:<\?xml[\s\S]*?\?>\s*)?<svg\b/i.test(svg) &&
+          // This lightweight gate accepts only self-contained SVG markup. Reject
+          // every href/src (including relative URLs) rather than trying to infer
+          // whether an untrusted reference can escape the artifact boundary.
+          !/<script\b|<foreignObject\b|<!DOCTYPE|<!ENTITY|@import|url\s*\(|\bon\w+\s*=|\b(?:href|src)\s*=/i.test(svg);
+      } catch { return false; }
+    }
+    case 'glb': {
+      // A GLB header alone is not a valid container. Require a complete first JSON
+      // chunk and validate every chunk boundary before accepting the container.
+      if (bytes.length < 24 || ascii(0, 4) !== 'glTF') return false;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      if (view.getUint32(4, true) !== 2 || view.getUint32(8, true) !== bytes.byteLength) return false;
+      let offset = 12;
+      let chunkIndex = 0;
+      let jsonChunkValid = false;
+      while (offset < bytes.byteLength) {
+        if (bytes.byteLength - offset < 8) return false;
+        const chunkLength = view.getUint32(offset, true);
+        const chunkType = view.getUint32(offset + 4, true);
+        offset += 8;
+        if (chunkLength === 0 || chunkLength % 4 !== 0 || chunkLength > bytes.byteLength - offset) return false;
+        if (chunkIndex === 0) {
+          if (chunkType !== 0x4e4f534a) return false; // JSON must be the first chunk.
+          try {
+            const json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(offset, offset + chunkLength)));
+            if (json === null || typeof json !== 'object' || Array.isArray(json) ||
+                !('asset' in json) || json.asset === null || typeof json.asset !== 'object' ||
+                !('version' in json.asset) || json.asset.version !== '2.0') return false;
+          } catch { return false; }
+          jsonChunkValid = true;
+        } else if (chunkType === 0x4e4f534a) {
+          return false; // GLB must not contain a second JSON chunk.
+        }
+        offset += chunkLength;
+        chunkIndex += 1;
+      }
+      return offset === bytes.byteLength && chunkIndex >= 1 && jsonChunkValid;
+    }
+    case 'wav':
+      return bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE';
+    case 'ogg':
+      return bytes.length >= 4 && ascii(0, 4) === 'OggS';
+    case 'mg': {
+      try {
+        const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        return source.trim().length > 0 && !source.includes('\u0000');
+      } catch { return false; }
+    }
+    case 'mpak7':
+      return false; // No verified package signature is defined by this contract yet.
+  }
+}
+
+/**
+ * Verify provider-declared artifact metadata against the bytes actually retrieved.
+ * This is an integrity/signature gate, not a substitute for full image/audio/GLB
+ * decoding, semantic validation, malware scanning or engine import validation.
+ */
+export async function verifyEngineGenerationArtifactBytes(
+  artifact: EngineGenerationArtifact,
+  bytes: Uint8Array,
+): Promise<EngineArtifactByteVerification> {
+  if (!artifact || typeof artifact !== 'object' ||
+      typeof artifact.artifactId !== 'string' || artifact.artifactId.length < 1 || artifact.artifactId.length > 128 ||
+      !ENGINE_GENERATION_TARGETS.includes(artifact.target) ||
+      !['json', 'png', 'webp', 'svg', 'glb', 'wav', 'ogg', 'mpak7', 'mg'].includes(artifact.format) ||
+      !Number.isSafeInteger(artifact.byteLength) || artifact.byteLength < 1 ||
+      artifact.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes ||
+      typeof artifact.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(artifact.sha256) ||
+      !['validated', 'pending', 'rejected'].includes(artifact.status)) {
+    return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_DESCRIPTOR' };
+  }
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 ||
+      bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+    return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_BYTES' };
+  }
+  if (bytes.byteLength !== artifact.byteLength) {
+    return { ok: false, error: 'GENERATION_ARTIFACT_BYTE_LENGTH_MISMATCH' };
+  }
+  if (!hasArtifactSignature(artifact.format, bytes)) {
+    return { ok: false, error: 'GENERATION_ARTIFACT_SIGNATURE_MISMATCH' };
+  }
+  if (!globalThis.crypto?.subtle) {
+    return { ok: false, error: 'GENERATION_ARTIFACT_CRYPTO_UNAVAILABLE' };
+  }
+  try {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes.slice().buffer);
+    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (sha256.toLowerCase() !== artifact.sha256.toLowerCase()) {
+      return { ok: false, error: 'GENERATION_ARTIFACT_HASH_MISMATCH' };
+    }
+    return { ok: true, byteLength: bytes.byteLength, sha256 };
+  } catch {
+    return { ok: false, error: 'GENERATION_ARTIFACT_HASH_FAILED' };
+  }
+}
+
