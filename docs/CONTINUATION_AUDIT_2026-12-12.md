@@ -360,3 +360,9 @@ No PR was merged and no issue was closed in this continuation.
 ### PR #395 CI correction note
 - Initial test run for head `8b8733feb34cf067cda3a8f30abfa27065b8c390` found one failing incremental replay assertion (751 passed, 1 failed, 1 skipped in the Web test run). Root cause: the reducer dispatched `run_created` before checking whether its event ID was already present in the prior snapshot.
 - Corrected validation order in `1b3053316a5b7a854ee9439b9b131ef9022e4e18`; duplicate event identity is now checked before event-type dispatch. Fresh exact-head Web/Android/Cloud Run workflows are queued/pending; no pass is claimed until completion.
+
+
+### PR #395 follow-up CI correction
+- After fixing the duplicate-event validation order, the next exact-head Web run found a TypeScript test-helper issue: generic `Omit` retained the discriminant `type`, so test payloads lacked a required property.
+- Updated the test helper to omit the discriminant explicitly in commit `4a661810f7d61558407ae78e89d0235120dba398`. No production type checks were weakened.
+- Fresh Web, Android and Cloud Run workflows for this SHA were pending/queued at the latest poll. Continue to wait for exact-head completion and inspect any further failures.
