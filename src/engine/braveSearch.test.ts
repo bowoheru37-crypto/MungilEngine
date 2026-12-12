@@ -100,6 +100,24 @@ test('Brave Search rejects lying Content-Length and malformed UTF-8/JSON as boun
     }),
     (error: unknown) => error instanceof BraveSearchError && error.code === 'UPSTREAM_RESPONSE_TOO_LARGE',
   );
+  await assert.rejects(
+    () => searchBraveWeb('query', {
+      apiKey: 'secret',
+      fetchImpl: (async () => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(1_048_577));
+            controller.close();
+          },
+        });
+        // The declared length lies; the streamed byte count must still win.
+        return new Response(body, {
+          headers: { 'Content-Type': 'application/json', 'Content-Length': '1' },
+        });
+      }) as typeof fetch,
+    }),
+    (error: unknown) => error instanceof BraveSearchError && error.code === 'UPSTREAM_RESPONSE_TOO_LARGE',
+  );
 
   await assert.rejects(
     () => searchBraveWeb('query', {
