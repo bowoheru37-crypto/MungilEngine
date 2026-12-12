@@ -347,7 +347,9 @@ function hasArtifactSignature(format: EngineArtifactFormat, bytes: Uint8Array): 
           if (chunkType !== 0x4e4f534a) return false; // JSON must be the first chunk.
           try {
             const json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(offset, offset + chunkLength)));
-            if (json === null || typeof json !== 'object' || Array.isArray(json)) return false;
+            if (json === null || typeof json !== 'object' || Array.isArray(json) ||
+                !('asset' in json) || json.asset === null || typeof json.asset !== 'object' ||
+                !('version' in json.asset) || json.asset.version !== '2.0') return false;
           } catch { return false; }
           jsonChunkValid = true;
         } else if (chunkType === 0x4e4f534a) {
@@ -382,6 +384,16 @@ export async function verifyEngineGenerationArtifactBytes(
   artifact: EngineGenerationArtifact,
   bytes: Uint8Array,
 ): Promise<EngineArtifactByteVerification> {
+  if (!artifact || typeof artifact !== 'object' ||
+      typeof artifact.artifactId !== 'string' || artifact.artifactId.length < 1 || artifact.artifactId.length > 128 ||
+      !ENGINE_GENERATION_TARGETS.includes(artifact.target) ||
+      !['json', 'png', 'webp', 'svg', 'glb', 'wav', 'ogg', 'mpak7', 'mg'].includes(artifact.format) ||
+      !Number.isSafeInteger(artifact.byteLength) || artifact.byteLength < 1 ||
+      artifact.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes ||
+      typeof artifact.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(artifact.sha256) ||
+      !['validated', 'pending', 'rejected'].includes(artifact.status)) {
+    return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_DESCRIPTOR' };
+  }
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 ||
       bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
     return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_BYTES' };
