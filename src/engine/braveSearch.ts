@@ -51,7 +51,7 @@ function safeHttpUrl(value: unknown): string | null {
  */
 async function readBoundedJson(response: Response, maxBytes: number): Promise<unknown> {
   const declaredLength = response.headers.get('content-length');
-  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
     await response.body?.cancel().catch(() => undefined);
     throw new BraveSearchError(
       'Brave Search returned an oversized response.',
