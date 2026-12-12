@@ -300,3 +300,13 @@ This correction supersedes the 14:12 inventory above. It includes this documenta
 - #106, #113, #114, #121, #134 and #353 remain open; their acceptance includes cross-subsystem conformance, typed language stages, complete MCP transport, read-only import adapters and coordinated Android/Kotlin/Compose toolchain evidence. Do not infer completion from adjacent PR CI.
 
 No PR was merged and no issue was closed during this audit. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and current Android minimum/API 21 compatibility gates.
+## 17. Production DAG ordering foundation — 12 December 2026
+
+- Opened Draft PR #394: `https://github.com/bowoheru37-crypto/MungilEngine/pull/394` on branch `feat/production-dag-topological-order-2026-12`.
+- Exact current head at creation: `afa284d98bcaca05f5c22b48992ab50210817b33`; commits include `5260859901afa9148971982875502a97e00113b0` (compiler primitive), `8a96294893939e33e860ce2669a127f4006ce570` (tests), and `afa284d98bcaca05f5c22b48992ab50210817b33` (workflow documentation).
+- Adds `orderExecutableAssetGraph()` to the existing `gameProductionCompiler` owner. It validates before ordering, honors dependent-to-prerequisite `requires` edges, emits prerequisites first, uses lexical ready-node tie-breaking, and rejects malformed/cyclic graphs. It does not add a parallel orchestrator.
+- Regression tests cover prerequisite ordering, stable repeatability and cycle rejection. Exact-head CI had not yet returned at the time of this audit; no test pass is claimed until Actions completes.
+- Issue #386 received an execution update comment. This is only a deterministic DAG ordering primitive; durable run journal, task idempotency, bounded retries, cancellation propagation, resume, human approval checkpoints and actual artifact QA remain unimplemented/unverified.
+- Issue #382 remains separate: prompt profiles/contracts are not proof of provider execution or artifact bytes/hash/import/playability acceptance.
+
+PR #394 remains Draft and unmerged. No issue was closed.
