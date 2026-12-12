@@ -43,3 +43,5 @@ export * from '../canonicalContracts';
 export * from '../mungilLang';
 export * from '../mungilEngineHost';
 export * from './soaWorld';
+
+export * from './preparedRegisterVm';
