@@ -67,7 +67,7 @@ test('seeded category construction changes silhouettes, not only palette colors'
 
 test('prompt-selected visual focus adds specialized construction passes without replacing category grammar', () => {
   const plan = buildConstructiveDrawingPlan(
-    'Anime portrait of a warrior with braided hair, satin cloak, detailed hands, polished bronze armor and isometric temple architecture',
+    'Anime portrait of a warrior with braided hair, satin cloth cloak, detailed hands, polished bronze armor and isometric temple architecture',
     23
   );
   assert.equal(plan.category, 'humanoid');
@@ -102,4 +102,19 @@ test('construction planner validates runtime inputs and bounds prompt analysis',
   const plan = buildConstructiveDrawingPlan(longPrompt, 7);
   assert.equal(plan.category, 'object', 'content beyond the work bound must not affect category or focus inference');
   assert.deepEqual(plan.visualFocusGuides, []);
+});
+
+test('specialist construction rules cover perspective, MMD, pixel art, CAD, pose and coloring', () => {
+  const cases: Array<[string, string]> = [
+    ['two-point perspective drawing of a tower', 'Perspective pass:'],
+    ['MMD PMX VMD model with IK bones', 'MMD interoperability pass:'],
+    ['pixel art sprite sheet', 'Pixel-art pass:'],
+    ['parametric CAD mechanical bracket blueprint', 'CAD pass:'],
+    ['a dancer jumping pose with balanced support', 'Pose construction:'],
+    ['digital coloring and shading palette', 'Digital coloring pass:'],
+  ];
+  for (const [prompt, expected] of cases) {
+    const plan = buildConstructiveDrawingPlan(prompt, 11);
+    assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith(expected)), prompt);
+  }
 });
