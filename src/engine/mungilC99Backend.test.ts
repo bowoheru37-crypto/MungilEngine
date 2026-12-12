@@ -401,10 +401,14 @@ test('cross-target parity across Typed IR, MBIN2 VM, WAT/WASM, and C99 for edge 
     '  let wrapped_abs: i32 = abs(min_val)',
     '  let a: i32 = min(-50, 12)',
     '  let b: i32 = max(-50, 12)',
+    '  let a_rev: i32 = min(12, -50)',
+    '  let b_rev: i32 = max(12, -50)',
     '  let c: i32 = clamp(999, -10, 42)',
     '  let d: i32 = clamp(-999, -10, 42)',
+    '  let c_rev: i32 = clamp(999, 42, -10)',
+    '  let d_rev: i32 = clamp(-999, 42, -10)',
     '  let e: i32 = sign(min_val) + sign(max_val)',
-    '  let sum: i32 = a + b + c + d + e + abs(-17)',
+    '  let sum: i32 = a + b + a_rev + b_rev + c + d + c_rev + d_rev + e + abs(-17)',
     '  emit(sum)',
     '  emit(wrapped_abs)',
     '  return sum',
@@ -415,6 +419,47 @@ test('cross-target parity across Typed IR, MBIN2 VM, WAT/WASM, and C99 for edge 
   assert.equal(edgeC99.ok, true, JSON.stringify(edgeC99.diagnostics));
   const edgeIr = evaluateTypedIr(edgeC99.ir!, { allowedCapabilities: ['emit'] });
   assert.equal(edgeIr.trap, 'OK');
+  assert.equal(edgeIr.returnValue, 5);
+  assert.deepEqual(edgeIr.log, ['EMIT=5', 'EMIT=-2147483648']);
+
+  // Run the same scalar edge cases as small MBIN2 programs. Keeping each case
+  // isolated respects the verifier's hard 512-instruction artifact ceiling while
+  // still checking both optimization modes against the Typed IR oracle.
+  const mbin2ScalarCases = [
+    { expression: 'min(-50, 12)', expected: -50 },
+    { expression: 'max(-50, 12)', expected: 12 },
+    { expression: 'min(12, -50)', expected: -50 },
+    { expression: 'max(12, -50)', expected: 12 },
+    { expression: 'clamp(999, -10, 42)', expected: 42 },
+    { expression: 'clamp(-999, -10, 42)', expected: -10 },
+    { expression: 'clamp(999, 42, -10)', expected: 42 },
+    { expression: 'clamp(-999, 42, -10)', expected: -10 },
+    { expression: 'abs(-2147483647 - 1)', expected: -2147483648 },
+    { expression: 'abs(-17)', expected: 17 },
+  ] as const;
+  for (const item of mbin2ScalarCases) {
+    const source = [
+      'module conformance.mbin2.scalar_case',
+      'capability emit',
+      'fn main() -> i32 {',
+      '  let value: i32 = ' + item.expression,
+      '  emit(value)',
+      '  return value',
+      '}',
+    ].join('\n');
+    for (const optimize of [false, true] as const) {
+      const compiled = compileMungilSource(source, { optimize, allowedCapabilities: ['emit'] });
+      assert.equal(compiled.ok, true, JSON.stringify(compiled.diagnostics));
+      assert.ok(compiled.ir && compiled.assembly);
+      const oracle = evaluateTypedIr(compiled.ir!, { allowedCapabilities: ['emit'] });
+      assert.equal(oracle.trap, 'OK');
+      assert.equal(oracle.returnValue, item.expected);
+      assert.deepEqual(oracle.log, ['EMIT=' + item.expected]);
+      const vm = runRegisterVm(compiled.assembly!.instructions, 512);
+      assert.equal(vm.trap, 'OK');
+      assert.deepEqual(vm.log.map((line) => line.replace(/^EMIT R\d+=/, 'EMIT=')), oracle.log);
+    }
+  }
 
   const edgeWat = compileMungilToWat(scalarEdgeSrc, { optimize: true, allowedCapabilities: ['emit'] });
   assert.equal(edgeWat.ok, true);
