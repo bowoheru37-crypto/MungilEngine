@@ -310,3 +310,27 @@ No PR was merged and no issue was closed during this audit. Preserve MBIN2 v2, T
 - Issue #382 remains separate: prompt profiles/contracts are not proof of provider execution or artifact bytes/hash/import/playability acceptance.
 
 PR #394 remains Draft and unmerged. No issue was closed.
+
+## 18. DAG exact-head verification and persistence-owner audit — 12 December 2026
+
+### PR #394 workflow completion at prior head
+- PR #394 head `afa284d98bcaca05f5c22b48992ab50210817b33` completed all three workflow runs successfully: Web & TypeScript CI `48977780386`, Android CI `48977780371`, and Cloud Run Backup Deployment workflow `48977780376`.
+- Web job matrix Node 22/24/26, TypeScript checks, production build, multi-platform failover smoke, repository security policy scan, cross-platform static analysis, Dependency Review and all five CodeQL analyzers completed successfully.
+- Android JVM tests, APK debug/release assembly, GLES3 instrumentation API 36, and explicit API 21 debug/release install/launch compatibility job completed successfully.
+- Cloud Run workflow's container build/start/HTTP health/frontend smoke job succeeded. Its actual Google Cloud Run deploy job was skipped because deployment configuration was missing; this is not a deployed-service acceptance claim.
+- No reviews or review threads existed for #394 at this audit.
+
+### Additional regression coverage and current exact head
+- Added tests for lexical ordering of independent nodes, ignoring `bound_to`/`plays_in` presentation edges during execution ordering, and rejecting a dangling dependency without returning a partial order.
+- Test commit: `58306f7d1b69e5aff2b4cefdf167163555515b88`.
+- Current #394 head is now `58306f7d1b69e5aff2b4cefdf167163555515b88`. Fresh Web, Android and Cloud Run workflow runs `48978378738`, `48978378743`, and `48978378815` were in progress at the latest poll. The prior SHA's green results do not validate this new head; wait for exact-head completion.
+- #394 remains Draft, unmerged, and has no independent review. Do not mark ready or merge based only on prior-head CI.
+
+### #386 execution persistence owner audit
+- `multiAgentStudio.ts` is still a sequential in-process coordinator over an in-memory event bus. Its result/event traces are not a durable run journal.
+- `PersistentBrowserLogStore` in `src/engine/diagnostics/logStorage.ts` supports IndexedDB/localStorage/memory, but it is a bounded diagnostic log with retention/clear behavior and sanitized diagnostic fields. It must not be reused as an authoritative append-only workflow journal or artifact checkpoint store.
+- `assetRegistry.ts` is the asset metadata/bytes IndexedDB owner; `runtime/projectDocument.ts` and `cloudSaveSync.ts` own project/save persistence. Neither is a production-run/task journal.
+- The procedural adoption standard already calls for P2 bounded scheduler and P3 append-only events/checkpoints using appropriate existing persistence owners. No durable workflow persistence adapter was found in the inspected canonical owners. Next implementation must define explicit journal semantics and storage ownership before claiming restart/replay/resume.
+- Preserve provider uncertainty: stable local task identity does not prove exactly-once provider side effects unless the provider supports idempotency keys and confirms the operation.
+
+No PR was merged and no issue was closed in this continuation. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21.
