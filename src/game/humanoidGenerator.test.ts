@@ -435,7 +435,7 @@ test('procedural PBR resource allocation disposes every partial resource on fact
     () => resource(6),
   ]);
   assert.equal(complete.length, 2);
-  assert.deepEqual(disposed, []);
+  assert.equal(disposed.length, 0);
   complete.forEach((item) => item.dispose());
   assert.deepEqual(disposed, [5, 6]);
 
