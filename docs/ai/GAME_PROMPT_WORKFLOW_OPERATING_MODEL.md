@@ -153,3 +153,12 @@ Persist run/task checkpoints only through existing canonical storage/diagnostics
 
 **QA integrity rule:** never change a reported estimate or pass flag to manufacture a gate pass. Repair the underlying scene/build input and recompute or measure the post-repair result. A generation run is complete only when every required task's acceptance predicate passes; otherwise report partial/blocked/failed accurately.
 
+
+
+## 5.1 Production run journal boundary
+
+`src/engine/productionRunJournal.ts` owns the provider-neutral event vocabulary and deterministic replay reducer for a single production run. It validates contiguous sequence numbers, monotonic event time, unique event IDs, task attempt progression, per-attempt idempotency keys, bounded retries, artifact-reference presence, and cancellation transitions. The reducer is pure: replaying the same valid event stream yields the same snapshot, and invalid transitions do not mutate prior snapshots.
+
+This is a **journal contract and state projection**, not durable persistence or a task executor. Before enabling crash recovery or multiple workers, a storage adapter must implement atomic append-if-next-sequence (compare-and-append), durable commit acknowledgement, run-scoped authorization, retention/compaction policy, and concurrency behavior across the actual deployment topology. Browser diagnostic IndexedDB/localStorage and rotating server diagnostic NDJSON are not workflow journals and must not be reused as such.
+
+A task success event requires artifact references, but those references still require a separate verifier to check bytes, hashes, media semantics and engine import/playability. A local idempotency key does not guarantee exactly-once provider side effects: provider dispatch adapters must pass a stable key where supported and reconcile uncertain outcomes before retrying. The current reducer does not implement provider dispatch, backoff timers, concurrency scheduling, human approval, or resume from a durable store.
