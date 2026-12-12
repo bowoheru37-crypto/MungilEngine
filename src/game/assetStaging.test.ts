@@ -6,6 +6,7 @@ import {
   stageWorkshopAssetBatch,
 } from '../engine/assetStaging.ts';
 import { createZipArchive } from '../engine/zipArchive.ts';
+import { getWorkshopPortablePathKey, normalizeWorkshopFileName } from '../engine/assetIntake.ts';
 
 const VALID_PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -203,7 +204,7 @@ test('staging resolves Unicode-normalized path aliases against existing assets',
     [{ path: existingPath, size: VALID_PNG.byteLength }],
     { conflictPolicy: 'skip' }
   );
-  assert.equal(result.skippedConflicts.includes(decomposedPath), true);
+  assert.equal(result.skippedConflicts.includes(existingPath), true, 'staged conflict paths are reported in NFC canonical form');
   assert.equal(result.stagedRecords.length, 0);
 });
 
@@ -331,4 +332,102 @@ test('OBJ/MTL companion staging enforces strict package-relative paths and detec
     withMissingTex.missingDependencies.some((d) => d.assetPath === 'models/hero.mtl' && d.kind === 'image' && d.missingUri === 'textures/missing.png'),
     true,
   );
+});
+
+test('portable filename validation rejects Windows metacharacters and superscript device aliases', () => {
+  for (const name of ['bad<name>.png', 'bad>name.png', 'bad:name.png', 'bad"name.png', 'bad|name.png', 'bad?name.png', 'bad*name.png', 'COM¹.txt', 'COM²', 'COM³.log', 'LPT¹.txt', 'LPT²', 'LPT³.log']) {
+    assert.equal(normalizeWorkshopFileName(name), null, name);
+  }
+  assert.equal(normalizeWorkshopFileName('safe-name_01.png'), 'safe-name_01.png');
+});
+
+test('portable path keys fold sharp-s, capital sharp-s, long-s and Greek final sigma', () => {
+  assert.equal(getWorkshopPortablePathKey('assets/straße.json'), getWorkshopPortablePathKey('assets/STRASSE.json'));
+  assert.equal(getWorkshopPortablePathKey('assets/ẞ.json'), getWorkshopPortablePathKey('assets/ss.json'));
+  assert.equal(getWorkshopPortablePathKey('assets/ſound.json'), getWorkshopPortablePathKey('assets/SOUND.json'));
+  assert.equal(getWorkshopPortablePathKey('assets/ΟΣ.json'), getWorkshopPortablePathKey('assets/οσ.json'));
+  assert.equal(getWorkshopPortablePathKey('assets/ος.json'), getWorkshopPortablePathKey('assets/οσ.json'));
+});
+
+test('staging rejects multi-code-point Unicode case-fold aliases as one collision group', async () => {
+  const first = new TextEncoder().encode('{"kind":"first"}');
+  const second = new TextEncoder().encode('{"kind":"second"}');
+  const result = await stageWorkshopAssetBatch([
+    { path: 'assets/straße.json', bytes: first },
+    { path: 'assets/STRASSE.json', bytes: second },
+  ], []);
+  // A collision-only batch has no committable records, so the staging API
+  // reports its established NO_SUPPORTED_ASSETS_STAGED failure.
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'NO_SUPPORTED_ASSETS_STAGED');
+  assert.equal(result.stagedRecords.length, 0);
+  assert.equal(result.unsupportedFiles.length, 2);
+  assert.ok(result.unsupportedFiles.every((item) => /path collision/i.test(item.reason)));
+});
+
+test('staging rejects every entry in an NFC and case-insensitive path collision group', async () => {
+  const first = new TextEncoder().encode('{"kind":"first"}');
+  const second = new TextEncoder().encode('{"kind":"second"}');
+  const third = new TextEncoder().encode('{"kind":"third"}');
+  const result = await stageWorkshopAssetBatch([
+    { path: 'Settings/player.json', bytes: first },
+    { path: 'settings/PLAYER.JSON', bytes: second },
+    { path: 'SETTINGS/Player.json', bytes: third },
+    { path: 'settings/audio.json', bytes: new TextEncoder().encode('{"kind":"audio"}') },
+  ], []);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.stagedRecords.length, 1);
+  assert.equal(result.stagedRecords[0]?.path, 'settings/audio.json');
+  assert.deepEqual(result.unsupportedFiles.map((item) => item.path).sort(), [
+    'SETTINGS/Player.json', 'Settings/player.json', 'settings/PLAYER.JSON',
+  ].sort());
+  assert.ok(result.unsupportedFiles.every((item) => /path collision/i.test(item.reason)));
+});
+
+test('staging normalizes Unicode path segments, rejects Windows devices, and deduplicates identical bytes', async () => {
+  const bytes = new TextEncoder().encode('{"kind":"same"}');
+  const result = await stageWorkshopAssetBatch([
+    { path: 'assets/cafe\u0301.json', bytes },
+    { path: 'assets/café.json', bytes: bytes.slice() },
+    { path: 'assets/CON.txt', bytes: new TextEncoder().encode('{"kind":"device"}') },
+  ], []);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.stagedRecords.length, 1);
+  assert.equal(result.stagedRecords[0]?.path, 'assets/café.json');
+  assert.deepEqual(result.unsupportedFiles.map((item) => item.path), ['assets/CON.txt']);
+});
+
+test('externally-produced ZIP aliases are rejected before any staged record is created', async () => {
+  // The ZIP writer correctly rejects duplicate aliases. Build a non-conflicting
+  // archive, then mutate both local and central-directory names to model an
+  // archive created by an untrusted external tool.
+  const archive = createZipArchive([
+    { path: 'models/Ship.json', bytes: new TextEncoder().encode('{"source":1}') },
+    { path: 'models/boat.JSON', bytes: new TextEncoder().encode('{"source":2}') },
+  ]);
+  const from = new TextEncoder().encode('models/boat.JSON');
+  const to = new TextEncoder().encode('MODELS/ship.JSON');
+  assert.equal(from.byteLength, to.byteLength);
+  let replacements = 0;
+  for (let offset = 0; offset <= archive.byteLength - from.byteLength; offset += 1) {
+    let matches = true;
+    for (let index = 0; index < from.byteLength; index += 1) {
+      if (archive[offset + index] !== from[index]) { matches = false; break; }
+    }
+    if (!matches) continue;
+    archive.set(to, offset);
+    replacements += 1;
+    offset += from.byteLength - 1;
+  }
+  assert.equal(replacements, 2, 'both local and central ZIP filename records must be changed');
+
+  const result = await stageWorkshopAssetBatch([
+    { path: 'bundle.zip', bytes: archive, isZip: true },
+  ], []);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.stagedRecords.length, 0);
+  assert.match(result.error ?? '', /ZIP_DUPLICATE_PATH/);
 });

@@ -155,3 +155,11 @@ Do not mark this system production-ready until the relevant gates pass:
 8. Security, performance, recovery and release acceptance with reproducible CI evidence.
 
 Current implementation must be described accurately in the feature inventory. This contract is a roadmap and test oracle, not evidence that unfinished adapters or services exist.
+
+
+
+## Latest local intake hardening — 12 December 2026
+
+The canonical Asset Workshop staging path now normalizes every expanded path (including ZIP members) to NFC, validates each filename segment for portable Windows/macOS/Linux naming, rejects reserved device names and performs case-insensitive collision detection before classification or registry mutation. Its portable key additionally folds sharp-s (including capital sharp-s), long-s and Greek final sigma, including multi-code-point expansions such as ß → ss. This is an explicitly limited compatibility profile, not full Unicode Default Case Folding; broader mappings require a versioned Unicode CaseFolding.txt table and conformance fixtures before being claimed. Byte-identical entries at the exact same normalized path are deduplicated; all members of an ambiguous collision group are rejected rather than silently choosing a winner. If a batch contains only rejected collisions and therefore has no committable records, the established staging API returns `ok: false` with `NO_SUPPORTED_ASSETS_STAGED` while retaining per-file collision diagnostics in `unsupportedFiles`. Regression tests cover three-way case collisions, composed/decomposed Unicode aliases, sharp-s/long-s/final-sigma folds, reserved device names and identical-byte deduplication.
+
+This is an incremental local staging gate. It does not implement resumable remote transfer, complete archive/project fidelity, FBX/KTX2 adapters, browser GLB texture export, Android/desktop native file adapters or physical low-memory device acceptance.

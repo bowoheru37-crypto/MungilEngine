@@ -20,10 +20,28 @@ function extension(path: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-/** Canonical key for case- and Unicode-insensitive portable asset paths. */
+/**
+ * Canonical key for portable path comparisons.
+ *
+ * JavaScript lowercasing is not Unicode default case folding: notably it leaves
+ * sharp-s distinct from "ss", long-s distinct from "s", and Greek final sigma
+ * distinct from ordinary sigma. Apply the multi-character/special folds needed
+ * for portable collision detection, then normalize again because folding can
+ * introduce combining sequences.
+ *
+ * This is a deliberately versioned compatibility profile, not a claim to
+ * implement every Unicode CaseFolding.txt mapping. Extend it only with
+ * conformance fixtures and an explicit Unicode data-version update.
+ */
 export function getWorkshopPortablePathKey(path: string): string {
   if (typeof path !== 'string') throw new TypeError('WORKSHOP_INVALID_ASSET_PATH');
-  return path.normalize('NFC').toLowerCase();
+  return path.normalize('NFC')
+    .toLowerCase()
+    .replace(/\u00df/g, 'ss')
+    .replace(/\u1e9e/g, 'ss')
+    .replace(/\u017f/g, 's')
+    .replace(/\u03c2/g, '\u03c3')
+    .normalize('NFC');
 }
 
 function isSafeRelativeAssetPath(path: string): boolean {
@@ -226,7 +244,7 @@ export function classifyWorkshopIntake(
 /** Browser File.name should be a basename; reject path-like and control-character names. */
 export function normalizeWorkshopFileName(rawName: string): string | null {
   if (typeof rawName !== 'string' || rawName.length < 1 || rawName.length > 320 ||
-      /[\\/:\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
+      /[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
 
   const normalized = rawName.normalize('NFC');
   if (normalized.length < 1 || normalized.length > 160 ||
@@ -236,7 +254,7 @@ export function normalizeWorkshopFileName(rawName: string): string | null {
   // Keep single-file imports portable across Windows, macOS and Linux.
   // Windows device names remain reserved even when an extension is present.
   const deviceStem = normalized.split('.')[0]!.toLowerCase();
-  if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem)) return null;
+  if (/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/.test(deviceStem)) return null;
   return normalized;
 }
 
