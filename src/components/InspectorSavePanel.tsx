@@ -1598,6 +1598,76 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     <span>Play Scene</span>
                   </button>
                 )}
+
+                {lastImportedProject.sourceAnalysis && (
+                  <details
+                    data-testid="godot-source-analysis"
+                    className="basis-full min-w-0 rounded-lg border border-emerald-200 dark:border-emerald-800 px-3 py-2"
+                  >
+                    <summary className="cursor-pointer text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
+                      Godot scene manifest · {lastImportedProject.sourceAnalysis.nodeCount} nodes ·{' '}
+                      {lastImportedProject.sourceAnalysis.externalResourceCount} external resources ·{' '}
+                      {lastImportedProject.sourceAnalysis.subResourceCount} subresources ·{' '}
+                      {lastImportedProject.sourceAnalysis.connectionCount} connections
+                    </summary>
+                    <div className="mt-2 space-y-2 text-[11px] text-slate-700 dark:text-slate-300">
+                      <p>
+                        Read-only source inventory. Resource paths are not opened or downloaded; scripts,
+                        shaders and plugins are never executed. The current Mungil scene remains an
+                        approximate conversion and does not yet materialize this full hierarchy.
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 font-mono">
+                        <span>Format: {lastImportedProject.sourceAnalysis.formatVersion ?? 'unknown'}</span>
+                        <span>Root: {lastImportedProject.sourceAnalysis.rootNodeName ?? 'invalid'}</span>
+                        <span>Scene UID: {lastImportedProject.sourceAnalysis.sceneUid ?? 'not supplied'}</span>
+                        <span>Metadata truncated: {lastImportedProject.sourceAnalysis.truncated ? 'yes' : 'no'}</span>
+                      </div>
+                      {lastImportedProject.sourceAnalysis.diagnostics.length > 0 && (
+                        <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 p-2 text-amber-800 dark:text-amber-200">
+                          <div className="font-bold">Review diagnostics</div>
+                          {lastImportedProject.sourceAnalysis.diagnostics.map((diagnostic) => (
+                            <div key={diagnostic} className="font-mono">{diagnostic}</div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="space-y-1">
+                        <div className="font-bold">Node hierarchy sample</div>
+                        {lastImportedProject.sourceAnalysis.nodes.slice(0, 12).map((node, index) => (
+                          <div key={node.nodePath ?? node.name + index} className="rounded bg-white/70 dark:bg-slate-900/60 px-2 py-1">
+                            <span className="font-semibold">{node.name}</span>
+                            <span className="text-slate-500 dark:text-slate-400"> · {node.type}</span>
+                            <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                              {node.nodePath ?? 'path unavailable'}{node.instanceReference ? ' · ' + node.instanceReference : ''}
+                            </div>
+                          </div>
+                        ))}
+                        {lastImportedProject.sourceAnalysis.nodeCount > lastImportedProject.sourceAnalysis.nodes.length && (
+                          <div className="text-slate-500">Additional nodes were counted but omitted from the bounded metadata sample.</div>
+                        )}
+                      </div>
+                      {lastImportedProject.sourceAnalysis.externalResources.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="font-bold">External resource references (sample)</div>
+                          {lastImportedProject.sourceAnalysis.externalResources.slice(0, 8).map((resource) => (
+                            <div key={resource.id} className="font-mono break-all">
+                              {resource.type} · {resource.path ?? 'path unavailable'} · {resource.id}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {lastImportedProject.sourceAnalysis.connectionCount > 0 && (
+                        <div className="space-y-1">
+                          <div className="font-bold">Signal connections (sample)</div>
+                          {lastImportedProject.sourceAnalysis.connections.slice(0, 8).map((connection, index) => (
+                            <div key={connection.signal + connection.from + index} className="font-mono break-all">
+                              {connection.from} —{connection.signal}→ {connection.to} · {connection.method}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                )}
               </div>
             )}
 
