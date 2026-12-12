@@ -17,7 +17,7 @@ Supported semantic profiles are `neutral`, `skin`, `cloth`, `leather`, `metal`, 
 - Seed and scalar inputs are validated; non-finite values are rejected.
 - Noise is deterministic and periodic; no ambient random source, network, canvas or browser API is used.
 - A fixed seed, size and profile produce byte-identical channel data.
-- Peak typed-array storage is bounded to approximately 1.5 MiB at the maximum 256×256 size.
+- Peak typed-array storage is approximately 2.25 MiB at the maximum 256×256 size: four RGBA `Uint8Array` maps (1 MiB total) plus five `Float32Array` working fields (1.25 MiB). This excludes Three.js object overhead and any renderer/driver upload copies.
 - The caller owns all returned textures and must call `dispose()`; disposal is idempotent.
 - This module creates data textures only. It does not automatically attach maps to generated models or claim visual parity across WebGL/GLES backends.
 
