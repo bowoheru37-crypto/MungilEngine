@@ -299,7 +299,7 @@ function resolveGltfPackageCompanionEntry(
   }
   if (!decodedUri || decodedUri.length > 2048 || decodedUri.startsWith('/') ||
       decodedUri.includes('\\') || decodedUri.includes(':') ||
-      /[?#\\u0000-\\u001f\\u007f-\\u009f]/.test(decodedUri)) {
+      /[?#\u0000-\u001f\u007f-\u009f]/.test(decodedUri)) {
     return null;
   }
 
