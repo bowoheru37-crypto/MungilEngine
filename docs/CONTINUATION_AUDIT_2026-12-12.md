@@ -143,3 +143,56 @@ This section supersedes earlier PR inventory and next-action snapshots above. Li
 4. Continue issue #113/#114/#121/#134/#265/#328 with one canonical owner per domain, preserving MBIN2 v2, Typed IR/WASM Host ABI v1 and Android API 21.
 5. Keep #330 Draft; review its current diff against latest main and extract only non-duplicative, independently testable units.
 6. Update this audit and the canonical `docs/ROADMAP_AND_STATUS.md` after each meaningful merge or blocker transition.
+
+
+## 8. Live continuation update — 12 December 2026, 14:12 Asia/Jakarta
+
+This section supersedes the 12:06 snapshot above. Live GitHub was queried again against the repository's current default branch.
+
+- Main HEAD at observation: `3fa7385c922a908dce7ff40385754a59cd7f8b48`.
+- Open PRs: 4 — #330, #390, #391, #392.
+- Open Issues: 12 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386.
+- The earlier open PRs #381, #383, #384, #385, #387 and #388 no longer appear in the open-PR search. Their final disposition must be cross-checked against merged/closed PR records and mainline commit history before counting each as delivered.
+- No repository source changes or merges were made during this audit pass.
+
+### PR exact-head audit
+
+| PR | Head | Observed state | Exact-head checks | Disposition |
+|---:|---|---|---|---|
+| #391 | `31e5f080ffd0523e0b83a1bcb6328c7b4de8bece` | Draft, mergeable metadata true | Node 22/24/26, Android, instrumentation, API 21, Dependency Review, Cloud Run image smoke and individual CodeQL analyzers successful; aggregate CodeQL neutral; deployment skipped | Hold Draft pending independent diff review and required-review confirmation |
+| #390 | `089501331df6455d040be6e5e7deb32b1231dc9c` | Draft, mergeable metadata true | Same check disposition as #391 | Hold Draft pending mesh/material ownership, lifecycle and cleanup review |
+| #392 | `689e2bbec6e78a3894585ad7346c005aa14bcb33` | Draft, mergeable metadata true | Same check disposition as #391 | Hold Draft pending numerical proof review and language/backend boundary review |
+| #330 | `ab0ad313377ebc1fcd6faab2cda858253d92dd6a` | Draft, GitHub reports non-mergeable | Existing recorded checks are from an older integration snapshot | Do not merge wholesale; branch base is stale/divergent and must be reconciled or decomposed |
+
+No review submissions were present for #390, #391 or #392 at this observation. Passing individual CI jobs is not a substitute for review or branch-protection required checks. Cloud Run deployment is not verified merely because container build/smoke passes.
+
+### Live issue risk triage
+
+| Issue | Current interpretation | Required next proof |
+|---:|---|---|
+| #110 | Production security blocker | Production Redis secret configuration, multi-instance quota/fail-closed proof, authenticated identity/session + CSRF, tenant/project authorization, edge protections, vendor spend limits and live authenticated/anonymous smoke |
+| #183 | Dependency security blocker | Remove affected Zod 3 runtime from LM Studio SDK path through compatible vendor release or fully tested adapter migration; do not force incompatible Zod 4 override |
+| #353 | Coordinated Android toolchain blocker | Select supported AGP/Gradle/Kotlin/compileSdk set and pass CodeQL plus Android/API 21 gates without bypasses |
+| #114 | Typed language/compiler workstream | Re-read staged L0–L9 checklist; distinguish completed frontend/IR slices from remaining verifier/backend and cross-target work |
+| #121 | MCP compatibility partial | Pin official protocol fixtures and complete Streamable HTTP transport/conformance before claiming full modern transport support |
+| #328 | Asset I/O partial | #391 only covers local staging path hardening; remote resumable transfer, atomic project round-trip, adapters and physical-device validation remain |
+| #382 | Prompt workflow partial | Verify each modality through provider execution and actual artifact byte/hash/import acceptance; prompt templates alone are not end-to-end completion |
+| #386 | Multi-agent procedure partial | Durable journal/replay, cancellation, idempotency, bounded retry, approval gates and post-repair measured QA are still acceptance requirements |
+| #265 | Mungil domain standard-library roadmap | Versioned APIs and platform target must be implemented incrementally; do not claim all domains or Android API 21 complete from a host reference library |
+| #113 | Canonical subsystem contracts | Evidence-based inventory, single-owner contracts, deterministic replay and cross-target conformance |
+| #134 | Cross-engine/optical-media analysis | Read-only bounded parsers, golden fixtures, provenance, no protected-content circumvention |
+| #106 | Quality governance | Exact release gates, security/reliability evidence, benchmark and maturity matrix; branch protection remains unchanged per repository instruction |
+
+### Mandatory execution loop
+
+1. Refresh `main`, open PRs, open Issues, branch heads, reviews, exact-head checks and relevant logs before every work batch.
+2. Inspect PR diff and owning implementation/tests. Resolve stacked dependencies first; do not merge Draft PRs or stale integration branches.
+3. Implement one coherent slice on a focused branch, add regression/property/fuzz tests as appropriate, and update the existing canonical contract and roadmap rather than creating duplicate documents.
+4. Run narrow tests, full relevant Node 22/24/26 checks, TypeScript/build, CodeQL, Dependency Review, Android JVM/instrumentation and API 21 checks as applicable.
+5. Re-fetch the exact head immediately before merge. Merge only non-Draft, review-approved, current-base PRs with all required checks passing. Re-fetch main and rerun post-merge checks after each merge.
+6. Re-audit every open Issue against source, tests and runtime. Close only when every acceptance criterion is verified; otherwise keep open with precise completed/remaining evidence and blocker ownership.
+7. Repeat until no open PRs and no open Issues remain. External prerequisites (production credentials, physical devices, provider accounts, WAF configuration) must be surfaced as explicit blockers; never fabricate evidence or close the tracking issue to manufacture a zero count.
+
+### Current execution boundary
+
+This audit pass only refreshed GitHub state and recorded the next work queue. It did not merge PRs, close Issues, modify production settings, or claim runtime acceptance. The next coding batch should start with a source-level audit of #391, #390 and #392 and the current #110/#183 blockers, then create narrowly scoped PRs from current main.
