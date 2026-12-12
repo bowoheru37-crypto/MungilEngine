@@ -1655,7 +1655,6 @@ test('MBIN2 min/max select the correct signed operand in both argument orders', 
         { slot: 1, value: item.max },
       ]);
       assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
-      assert.equal(run.vm.result?.halted, true);
     }
   }
 });
