@@ -233,7 +233,8 @@ export function replayProductionRunJournal(
   let snapshot: ProductionRunSnapshot | null = null;
   const eventIds = new Set<string>();
   for (const event of events) {
-    // The public API is statically typed; runtime envelope validation is centralized in applyProductionRunJournalEvent.
+    // Validate the runtime boundary before reading discriminant or identity fields.
+    if (!event || typeof event !== 'object') return fail('INVALID_EVENT', 0);
     if (eventIds.has(event.eventId)) return fail('DUPLICATE_EVENT_ID', event.sequence);
     eventIds.add(event.eventId);
     const result = applyProductionRunJournalEvent(snapshot, event);
