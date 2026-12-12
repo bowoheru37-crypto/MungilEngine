@@ -32,6 +32,7 @@ Sources:
 - A floating-point error filter handles clearly separated cases. Near-collinear, underflowed and overflowed determinants use an exact dyadic-integer fallback built from the original coordinate bit patterns; no epsilon changes the classification.
 - The fallback uses JavaScript `BigInt` only when needed. If BigInt is unavailable and the fast filter cannot certify the sign, the function returns `null` rather than an uncertain answer.
 - This is a host-side TypeScript predicate only. It is not yet a Mungil source intrinsic, Typed IR operation, MBIN2 opcode, WASM export, C99 API or Kotlin adapter. It does not yet replace the legacy floating-point `signedTriangleArea2`/segment-intersection helpers.
+- Regression coverage includes near-collinear, exact-collinear, subnormal and overflowing determinants plus 512 seeded integer triples checked against an independent BigInt determinant oracle, with B/C swap, cyclic permutation, translation and positive-scaling invariants. Exact-head CI is still required before treating this as accepted conformance evidence.
 
 ### 2D geometry
 - Segment intersection with unique finite intersection parameters; parallel/collinear cases return `null`.
