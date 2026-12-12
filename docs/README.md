@@ -22,6 +22,7 @@ This directory contains maintained product, architecture, implementation-contrac
 | Compact language/container format | [MGC1 format](MUNGILLANG_COMPACT_FORMAT_MGC1.md) | MGC1 wire format only; does not redefine MBIN2 v2. |
 | Language portability and artifact size | [Language Portability and Size](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | Runtime profiles, portability and reproducible size accounting. |
 | Features and asset formats | [Features and Assets](FEATURES_AND_ASSETS.md) | Product capabilities, asset workflows and format support. |
+| Procedural PBR surface-map primitive | [Procedural PBR Surface Maps](PROCEDURAL_PBR_SURFACES.md) | Deterministic CPU-generated DataTextures, channel semantics, memory bounds and caller-owned disposal; not automatic model integration. |
 | Development, verification and quality | [Development and Quality](DEVELOPMENT_AND_QUALITY.md) | Toolchains, CI, test classes, security and release acceptance. |
 | Current execution status | [Roadmap and Status](ROADMAP_AND_STATUS.md) | Current baseline, active PRs/issues, blockers and acceptance order. |
 | Product and engineering priorities | [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, priority packages and dependency order. |
