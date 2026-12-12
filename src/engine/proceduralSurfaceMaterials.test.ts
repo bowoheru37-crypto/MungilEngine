@@ -72,7 +72,7 @@ test('texture color spaces, wrapping, filtering and upload metadata match PBR ch
       assert.equal(texture.generateMipmaps, true);
       assert.equal(texture.flipY, false);
       assert.equal(texture.unpackAlignment, 1);
-      assert.equal(texture.needsUpdate, true);
+      assert.ok(texture.version > 0, 'texture upload version must be marked dirty');
     }
   } finally {
     maps.dispose();
