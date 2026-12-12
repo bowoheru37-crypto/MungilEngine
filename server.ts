@@ -827,7 +827,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       return;
     }
     const query = req.body.query.trim();
-    if (!query || query.length > 600 || query.split(/\\s+/).length > 75) {
+    if (!query || query.length > 600 || query.split(/\s+/).length > 75) {
       res.status(400).json({ error: 'Query must contain 1–600 characters and at most 75 words.' });
       return;
     }
