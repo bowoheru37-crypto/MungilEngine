@@ -56,4 +56,39 @@ class Mbin2RegisterVmTest {
         assertFalse(blocked.verified)
         assertEquals(RegisterVmTrap.VERIFIER_BLOCKED, blocked.trap)
     }
+
+    @Test
+    fun pooledVmEnforcesMemoryPressureTrimmingAndGenerationIsolation() {
+        val pool = Mbin2VmBufferPool(capacity = 4)
+        assertEquals(2, pool.trimMemory(VmMemoryPressure.CRITICAL))
+
+        val s1 = pool.acquireSlot()
+        val g1 = pool.generationOf(s1)
+        val s2 = pool.acquireSlot()
+        val g2 = pool.generationOf(s2)
+        assertTrue(s1 >= 0 && s2 >= 0)
+        assertEquals(-1, pool.acquireSlot())
+
+        val counter = intArrayOf(
+            asmWord(AsmOpcodes.LOADM, 1, 0, 0),
+            asmImm(AsmOpcodes.LOADI, 2, 1),
+            asmWord(AsmOpcodes.ADD, 1, 1, 2),
+            asmWord(AsmOpcodes.STOREM, 1, 0, 0),
+            asmWord(AsmOpcodes.EMIT, 1),
+            asmWord(AsmOpcodes.HALT),
+        )
+        assertEquals(Mbin2VmBufferPool.VM_STATUS_HALTED, pool.executeSlot(counter, s1, g1, preserveMemory = true))
+        assertEquals(Mbin2VmBufferPool.VM_STATUS_HALTED, pool.executeSlot(counter, s1, g1, preserveMemory = true))
+        assertEquals(2, pool.readMemory(s1, g1, 0))
+        assertEquals(2, pool.readEmitted(s1, g1, 0))
+
+        assertTrue(pool.releaseSlot(s1, g1))
+        assertFalse(pool.isSlotActive(s1, g1))
+        assertEquals(Mbin2VmBufferPool.VM_STATUS_INVALID, pool.executeSlot(counter, s1, g1))
+
+        assertTrue(pool.releaseSlot(s2, g2))
+        pool.dispose()
+        assertEquals(0L, pool.slabByteLength)
+        assertEquals(-1, pool.acquireSlot())
+    }
 }

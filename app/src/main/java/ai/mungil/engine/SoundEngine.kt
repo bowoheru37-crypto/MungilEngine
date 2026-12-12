@@ -7,6 +7,7 @@ import ai.mungil.engine.SpatialVec3
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,7 @@ object SoundEngine {
     private const val SAMPLE_RATE = 22050
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val voicePool = AudioPool16()
+    private val pcmScratch = PcmScratchBuffer(SAMPLE_RATE)
     private val audioLock = Any()
     private val activeTracks = HashMap<Int, AudioTrack>()
 
@@ -262,8 +264,8 @@ object SoundEngine {
         duck: Float
     ) {
         val durSec = 0.16f
-        val samples = (SAMPLE_RATE * durSec).toInt()
-        val pcm = ShortArray(samples)
+        val samples = (SAMPLE_RATE * durSec).toInt().coerceIn(1, SAMPLE_RATE)
+        val pcm = pcmScratch.acquire(samples)
         var leadPhase = 0f
         var bassPhase = 0f
         var kickPhase = 0f
@@ -291,7 +293,7 @@ object SoundEngine {
             }
             pcm[i] = (v.coerceIn(-0.95f, 0.95f) * Short.MAX_VALUE).toInt().toShort()
         }
-        writePcmStatic(pcm)
+        writePcmStatic(pcm, samples)
     }
 
     fun playCustomSfx(spec: GeneratedSfxSpec) {
@@ -382,8 +384,8 @@ object SoundEngine {
         wave: String,
         volume: Float
     ) {
-        val count = (SAMPLE_RATE * durationSec).toInt().coerceAtLeast(256)
-        val pcm = ShortArray(count)
+        val count = (SAMPLE_RATE * durationSec).toInt().coerceIn(256, SAMPLE_RATE)
+        val pcm = pcmScratch.acquire(count)
         var phase = 0f
         for (i in 0 until count) {
             val t = i.toFloat() / count
@@ -393,7 +395,7 @@ object SoundEngine {
             val s = waveSample(wave, phase) * volume * env
             pcm[i] = (s.coerceIn(-0.95f, 0.95f) * Short.MAX_VALUE).toInt().toShort()
         }
-        writePcmStatic(pcm)
+        writePcmStatic(pcm, count)
     }
 
     private fun waveSample(wave: String, phase: Float): Float {
@@ -457,23 +459,22 @@ object SoundEngine {
         if (slot < 0) return
         var track: AudioTrack? = null
         try {
-            val createdTrack = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                        .build()
-                )
-                .setBufferSizeInBytes(stereo.size * 2)
-                .setTransferMode(AudioTrack.MODE_STATIC)
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SAMPLE_RATE)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                .build()
+            val createdTrack = AudioTrack(
+                attributes,
+                format,
+                stereo.size * 2,
+                AudioTrack.MODE_STATIC,
+                AudioManager.AUDIO_SESSION_ID_GENERATE
+            )
             track = createdTrack
             if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
                 createdTrack.release()
@@ -505,30 +506,30 @@ object SoundEngine {
         }
     }
 
-    private fun writePcmStatic(pcm: ShortArray) {
-        val durMs = (pcm.size * 1000L / SAMPLE_RATE) + 40L
+    private fun writePcmStatic(pcm: ShortArray, sampleCount: Int = pcm.size) {
+        if (sampleCount !in 1..pcm.size) return
+        val durMs = (sampleCount * 1000L / SAMPLE_RATE) + 40L
         val slot = voicePool.acquireVoice(System.currentTimeMillis(), durMs)
         if (slot < 0) return
         var track: AudioTrack? = null
         try {
-            val byteSize = pcm.size * 2
-            val createdTrack = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(byteSize)
-                .setTransferMode(AudioTrack.MODE_STATIC)
+            val byteSize = sampleCount * 2
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SAMPLE_RATE)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            val createdTrack = AudioTrack(
+                attributes,
+                format,
+                byteSize,
+                AudioTrack.MODE_STATIC,
+                AudioManager.AUDIO_SESSION_ID_GENERATE
+            )
             track = createdTrack
             if (createdTrack.state != AudioTrack.STATE_INITIALIZED) {
                 createdTrack.release()
@@ -536,8 +537,8 @@ object SoundEngine {
                 voicePool.releaseVoice(slot)
                 return
             }
-            val written = createdTrack.write(pcm, 0, pcm.size)
-            if (written != pcm.size) {
+            val written = createdTrack.write(pcm, 0, sampleCount)
+            if (written != sampleCount) {
                 createdTrack.release()
                 track = null
                 voicePool.releaseVoice(slot)

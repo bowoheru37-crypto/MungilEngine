@@ -12,6 +12,20 @@ import {
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, Number.isFinite(value) ? value : min));
 
+function sanitizePhysicsProfile(physics: SceneEntityNode['physics']): SceneEntityNode['physics'] {
+  return {
+    ...physics,
+    mass: clamp(physics.mass, 0.1, 100),
+    restitution: clamp(physics.restitution, 0, 1),
+    friction: clamp(physics.friction, 0, 1),
+    gravityScale: clamp(physics.gravityScale, 0, 4),
+    linearDamping: clamp(physics.linearDamping, 0, 1),
+    width: clamp(physics.width, 8, 512),
+    height: clamp(physics.height, 8, 512),
+    radius: clamp(physics.radius, 4, 256),
+  };
+}
+
 function stableRandom(seed: number, index: number): number {
   let value = (seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0;
   value ^= value >>> 16;
@@ -40,13 +54,14 @@ function enemyFromPrefab(prefab: SceneEntityNode, index: number): BowoEnemy {
     telegraph: 0,
     attackCd: 0.8 + index * 0.15,
     dead: false,
-    physics: { ...prefab.physics },
+    physics: sanitizePhysicsProfile(prefab.physics),
   };
 }
 
 function zoneFromPrefab(prefab: SceneEntityNode, index: number): BowoHazardZone {
-  const width = clamp(prefab.physics.width, 48, 320);
-  const height = clamp(prefab.physics.height, 28, 180);
+  const safePhysics = sanitizePhysicsProfile(prefab.physics);
+  const width = clamp(safePhysics.width, 48, 320);
+  const height = clamp(safePhysics.height, 28, 180);
   return {
     id: `generated_zone_${index + 1}`,
     name: prefab.name.trim().slice(0, 80) || `Generated Terrain ${index + 1}`,
@@ -54,7 +69,7 @@ function zoneFromPrefab(prefab: SceneEntityNode, index: number): BowoHazardZone 
     y: clamp(prefab.y - height / 2, 32, WORLD_HEIGHT - height - 32),
     w: width,
     h: height,
-    physics: { ...prefab.physics },
+    physics: safePhysics,
   };
 }
 
@@ -107,7 +122,7 @@ export function createPlayableWorldFromBlueprint(blueprint: GameBlueprint): Bowo
   if (playerPrefab) {
     world.player.x = clamp(playerPrefab.x, 42, WORLD_WIDTH - 42);
     world.player.y = clamp(playerPrefab.y, 42, WORLD_HEIGHT - 42);
-    world.player.physics = { ...playerPrefab.physics };
+    world.player.physics = sanitizePhysicsProfile(playerPrefab.physics);
   }
 
   const enemyPrefabs = blueprint.prefabs.filter((item) => item.kind === 'enemy' && item.visible).slice(0, 12);

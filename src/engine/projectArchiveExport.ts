@@ -355,6 +355,12 @@ export function buildProjectZipBundle(input: {
   };
 }
 
+function throwIfArchiveExportAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new Error('ARCHIVE_EXPORT_ABORTED');
+  }
+}
+
 /**
  * Collects stored IndexedDB assets via metadata-only cursor enumeration and sequential
  * on-demand byte reads so mobile browsers (e.g. 3 GB RAM Itel A70) do not bulk-load blobs.
@@ -365,7 +371,9 @@ export async function collectAssetRegistryEntriesForExport(options?: {
   listMetadata?: () => Promise<AssetRegistryMetadata[]>;
   readBytes?: (id: string) => Promise<Uint8Array | null>;
   onProgress?: (progress: ArchiveExportProgress) => void;
+  signal?: AbortSignal;
 }): Promise<CollectedArchiveAssets> {
+  throwIfArchiveExportAborted(options?.signal);
   const maxAssets = Math.max(1, Math.min(MUNGIL_ARCHIVE_MAX_ASSETS, options?.maxAssets ?? MUNGIL_ARCHIVE_MAX_ASSETS));
   const maxTotalBytes = Math.max(
     1,
@@ -387,6 +395,7 @@ export async function collectAssetRegistryEntriesForExport(options?: {
   }
 
   const rows = await listMetadataFn();
+  throwIfArchiveExportAborted(options?.signal);
   const sorted = [...rows].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const assets: ProjectArchiveAssetInput[] = [];
   const skippedAssets: ProjectArchiveSkippedAsset[] = [];
@@ -406,6 +415,7 @@ export async function collectAssetRegistryEntriesForExport(options?: {
   });
 
   for (let i = 0; i < sorted.length; i += 1) {
+    throwIfArchiveExportAborted(options?.signal);
     const meta = sorted[i]!;
     let zipPath: string;
     try {
@@ -481,6 +491,7 @@ export async function collectAssetRegistryEntriesForExport(options?: {
     }
 
     const bytes = await readBytesFn(meta.id);
+    throwIfArchiveExportAborted(options?.signal);
     if (!(bytes instanceof Uint8Array) || bytes.byteLength <= 0) {
       skippedAssets.push({ path: meta.path, reason: 'MISSING_ASSET_BYTES', size: meta.size });
       options?.onProgress?.({
@@ -548,7 +559,10 @@ export async function exportProjectArchiveWithProgress(input: {
   onProgress?: (progress: ArchiveExportProgress) => void;
   downloadFn?: (filename: string, data: Uint8Array | string, mimeType: string) => boolean;
   yieldTick?: () => Promise<void>;
+  signal?: AbortSignal;
 }): Promise<ProjectArchiveExportSummary> {
+  const signal = input.signal ?? input.collectOptions?.signal;
+  throwIfArchiveExportAborted(signal);
   const yieldStep = input.yieldTick ?? defaultExportYield;
   const download = input.downloadFn ?? triggerArchiveDownload;
 
@@ -561,6 +575,7 @@ export async function exportProjectArchiveWithProgress(input: {
     message: `Validating ${input.doc.title || 'project'} document…`,
   });
   await yieldStep();
+  throwIfArchiveExportAborted(signal);
 
   if (input.format === 'json') {
     const bundle = buildProjectJsonBundle(input.doc);
@@ -573,6 +588,7 @@ export async function exportProjectArchiveWithProgress(input: {
       message: `Preparing ${bundle.filename} (${formatArchiveBytes(bundle.byteLength)})…`,
     });
     await yieldStep();
+    throwIfArchiveExportAborted(signal);
     const downloaded = download(bundle.filename, bundle.bytes, 'application/json');
     input.onProgress?.({
       phase: 'complete',
@@ -598,6 +614,7 @@ export async function exportProjectArchiveWithProgress(input: {
     input.includeVaultAssets !== false
       ? await collectAssetRegistryEntriesForExport({
           ...input.collectOptions,
+          signal,
           onProgress: (assetProgress) => {
             input.collectOptions?.onProgress?.(assetProgress);
             input.onProgress?.(assetProgress);
@@ -605,6 +622,7 @@ export async function exportProjectArchiveWithProgress(input: {
         })
       : { assets: [], skippedAssets: [], totalBytes: 0, scannedCount: 0 };
 
+  throwIfArchiveExportAborted(signal);
   input.onProgress?.({
     phase: 'packaging_zip',
     percent: computeArchiveExportPercent('packaging_zip'),
@@ -614,6 +632,7 @@ export async function exportProjectArchiveWithProgress(input: {
     message: `Packaging ZIP (${collected.assets.length} asset${collected.assets.length === 1 ? '' : 's'})…`,
   });
   await yieldStep();
+  throwIfArchiveExportAborted(signal);
 
   const zipBundle = buildProjectZipBundle({
     doc: input.doc,
@@ -630,6 +649,7 @@ export async function exportProjectArchiveWithProgress(input: {
     message: `Starting download (${formatArchiveBytes(zipBundle.byteLength)})…`,
   });
   await yieldStep();
+  throwIfArchiveExportAborted(signal);
 
   const downloaded = download(zipBundle.filename, zipBundle.archiveBytes, 'application/zip');
   input.onProgress?.({

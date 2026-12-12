@@ -304,3 +304,56 @@ test('exportProjectArchiveWithProgress reports ordered progress phases and accur
   assert.equal(zipPercents[0], 10);
   assert.equal(zipPercents.at(-1), 100);
 });
+
+test('archive export honors AbortSignal mid-collection and prevents download dispatch', async () => {
+  const { exportProjectArchiveWithProgress } = await import('../engine/projectArchiveExport');
+  const controller = new AbortController();
+  let downloaded = false;
+  let reads = 0;
+
+  await assert.rejects(
+    () =>
+      exportProjectArchiveWithProgress({
+        doc: makeSampleProject(),
+        format: 'zip',
+        signal: controller.signal,
+        collectOptions: {
+          listMetadata: async () => [
+            {
+              id: 'asset_1',
+              path: 'sprites/a.png',
+              name: 'a.png',
+              category: 'Image',
+              mime: 'image/png',
+              size: 4,
+              createdAt: '2026-12-11T00:00:00.000Z',
+              updatedAt: '2026-12-11T00:00:00.000Z',
+            },
+            {
+              id: 'asset_2',
+              path: 'sprites/b.png',
+              name: 'b.png',
+              category: 'Image',
+              mime: 'image/png',
+              size: 4,
+              createdAt: '2026-12-11T00:00:00.000Z',
+              updatedAt: '2026-12-11T00:00:00.000Z',
+            },
+          ],
+          readBytes: async () => {
+            reads += 1;
+            controller.abort();
+            return new Uint8Array([1, 2, 3, 4]);
+          },
+        },
+        downloadFn: () => {
+          downloaded = true;
+          return true;
+        },
+      }),
+    /ARCHIVE_EXPORT_ABORTED/,
+  );
+
+  assert.equal(reads, 1);
+  assert.equal(downloaded, false);
+});

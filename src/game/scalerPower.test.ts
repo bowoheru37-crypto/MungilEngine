@@ -155,3 +155,154 @@ test('Foundational engine modules separate Rendering, Input, Physics, and State 
   assert.equal(moveOut.y, 0);
   assert.equal(hub.isHeld('combat.attack'), false);
 });
+
+test('BatterySaverUtility supports progressive deep idle, thermal hysteresis, scheduler decisions, and wake callbacks', async () => {
+  const { createMungilAudioBus } = await import('../engine/audio');
+
+  const saver = new BatterySaverUtility({
+    profile: 'auto',
+    activeFps: 60,
+    idleFps: 12,
+    deepIdleFps: 4,
+    idleThresholdMs: 5000,
+    deepIdleThresholdMs: 15000,
+    thermalTriggerFrames: 4,
+    thermalRecoveryFrames: 10,
+    nowMs: 1000,
+  });
+
+  let wakeSignals = 0;
+  const unsubWake = saver.onWake(() => {
+    wakeSignals += 1;
+  });
+
+  // Active schedule uses RAF, no timeout
+  const activeSched = saver.getScheduleDecision(1500);
+  assert.equal(activeSched.mode, 'active');
+  assert.equal(activeSched.useTimeout, false);
+  assert.equal(activeSched.shouldPauseLoop, false);
+  assert.equal(activeSched.audioLowPower, false);
+
+  // Sustained slow frames (>82% of 16.6ms budget) engage thermal throttle
+  for (let i = 0; i < 4; i += 1) {
+    saver.recordFrameWorkMs(15);
+  }
+  const thermalSnap = saver.evaluate(2000);
+  assert.equal(thermalSnap.thermalThrottled, true);
+  assert.equal(thermalSnap.allowShadows, false);
+  assert.ok(thermalSnap.targetFps <= 30);
+  assert.ok(thermalSnap.recommendedMaxScale <= 0.78);
+  assert.equal(thermalSnap.audioLowPower, true);
+
+  // Sustained fast frames recover thermal throttle
+  for (let i = 0; i < 10; i += 1) {
+    saver.recordFrameWorkMs(4);
+  }
+  assert.equal(saver.thermalThrottled, false);
+
+  // Regular idle drops to 12 FPS + timeout scheduler
+  const idleSched = saver.getScheduleDecision(7000);
+  assert.equal(idleSched.mode, 'idle_throttled');
+  assert.equal(idleSched.targetFps, 12);
+  assert.equal(idleSched.useTimeout, true);
+  assert.ok(idleSched.delayMs >= 80);
+  assert.equal(idleSched.deepIdle, false);
+
+  // Progressive deep idle drops further to 4 FPS (250ms timeout) and cuts particle budget
+  const deepSched = saver.getScheduleDecision(20000);
+  assert.equal(deepSched.mode, 'idle_throttled');
+  assert.equal(deepSched.deepIdle, true);
+  assert.equal(deepSched.targetFps, 4);
+  assert.equal(deepSched.delayMs, 250);
+  assert.equal(deepSched.particleCapScale, 0.25);
+
+  // Hidden tab pauses loop completely; returning visible fires instant wake callback
+  saver.setHidden(true, 20100);
+  const pausedSched = saver.getScheduleDecision(20200);
+  assert.equal(pausedSched.shouldPauseLoop, true);
+  assert.equal(pausedSched.shouldSimulate, false);
+  assert.equal(pausedSched.shouldRender, false);
+
+  saver.setHidden(false, 20300);
+  assert.equal(wakeSignals, 1);
+  assert.equal(saver.evaluate(20350).mode, 'active');
+  unsubWake();
+
+  // Audio bus cooperates cleanly with low-power flag
+  const bus = createMungilAudioBus({ audioContextFactory: () => null });
+  assert.equal(bus.getStats().lowPowerMode, false);
+  bus.setLowPowerMode?.(true);
+  assert.equal(bus.getStats().lowPowerMode, true);
+  bus.setLowPowerMode?.(false);
+  assert.equal(bus.getStats().lowPowerMode, false);
+  bus.dispose();
+});
+
+test('BatterySaverUtility handles 30 FPS vsync jitter, severity-2 thermal escalation without ping-pong, and FixedStepClock substep caps', () => {
+  const saver = new BatterySaverUtility({
+    profile: 'auto',
+    activeFps: 30,
+    thermalTriggerFrames: 4,
+    thermalRecoveryFrames: 10,
+    nowMs: 1000,
+  });
+
+  // 60Hz display jitter at 30 FPS (e.g. 32.2ms callback vs 33.33ms nominal) must still render at 30 FPS
+  assert.equal(saver.shouldRenderFrame(1000), true);
+  assert.equal(saver.shouldRenderFrame(1016.6), false);
+  assert.equal(saver.shouldRenderFrame(1032.2), true);
+
+  // Escalate from severity 1 to severity 2 under sustained heavy load, and ensure 60Hz -> 30Hz drop doesn't ping-pong
+  const throttler = new BatterySaverUtility({
+    profile: 'auto',
+    activeFps: 60,
+    thermalTriggerFrames: 4,
+    thermalRecoveryFrames: 10,
+    nowMs: 1000,
+  });
+  let wakeCount = 0;
+  const unsub = throttler.onWake(() => {
+    wakeCount += 1;
+  });
+
+  for (let i = 0; i < 4; i += 1) throttler.recordFrameWorkMs(15);
+  assert.equal(throttler.thermalSeverity, 1);
+  // 15ms is still above 60Hz * 0.55 (9.17ms), so it must NOT prematurely clear thermal throttle
+  for (let i = 0; i < 12; i += 1) throttler.recordFrameWorkMs(15);
+  assert.equal(throttler.thermalThrottled, true);
+
+  // Sustained severe frames (>= 1.15 * 16.67 = 19.2ms) escalate to severity 2
+  for (let i = 0; i < 4; i += 1) throttler.recordFrameWorkMs(21);
+  assert.equal(throttler.thermalSeverity, 2);
+  const sev2 = throttler.getScheduleDecision(1100);
+  assert.equal(sev2.targetFps, 24);
+  assert.equal(sev2.recommendedMaxScale, 0.65);
+  assert.equal(sev2.simSubstepCap, 1);
+  assert.equal(sev2.particleCapScale, 0.35);
+  assert.equal(throttler.getRecommendedMaxScale(1100), sev2.recommendedMaxScale);
+
+  // Fast frames step down smoothly from 2 -> 1 -> 0
+  for (let i = 0; i < 10; i += 1) throttler.recordFrameWorkMs(5);
+  assert.equal(throttler.thermalSeverity, 1);
+  for (let i = 0; i < 10; i += 1) throttler.recordFrameWorkMs(5);
+  assert.equal(throttler.thermalSeverity, 0);
+
+  // OS thermal pressure hook + profile switch fire wake listeners
+  throttler.setThermalPressure('critical');
+  assert.equal(throttler.thermalSeverity, 2);
+  assert.equal(throttler.getScheduleDecision(1200).targetFps, 20);
+  throttler.setThermalPressure('none');
+  throttler.setProfile('balanced');
+  assert.ok(wakeCount >= 3);
+  unsub();
+
+  // FixedStepClock honors thermal substep cap override without breaking normal step count
+  const clock = new PhysicsModule.FixedStepClock({ stepSec: 1 / 30, maxDeltaSec: 0.1, maxSubsteps: 3 });
+  clock.tick(1000, () => {});
+  let steps = 0;
+  const res = clock.tick(1099, () => {
+    steps += 1;
+  }, undefined, 1);
+  assert.equal(steps, 1);
+  assert.equal(res.stepsRun, 1);
+});

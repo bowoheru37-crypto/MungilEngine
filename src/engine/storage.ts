@@ -219,6 +219,15 @@ export class Mpak7BinaryAssetCache {
     return this.entries.has(Mpak7BinaryAssetCache.normalizeKey(rawKey));
   }
 
+  keys(): string[] {
+    return [...this.entries.keys()];
+  }
+
+  peek(rawKey: string): Mpak7BinaryEntry | null {
+    const key = Mpak7BinaryAssetCache.normalizeKey(rawKey);
+    return this.entries.get(key) ?? null;
+  }
+
   delete(rawKey: string): boolean {
     const key = Mpak7BinaryAssetCache.normalizeKey(rawKey);
     const existing = this.entries.get(key);
@@ -718,6 +727,58 @@ export interface StoredVaultEntry extends InspectedAssetMeta {
   bytesData: Uint8Array;
 }
 
+export interface VaultLruPlanEntry {
+  id: string;
+  byteLength: number;
+  lastAccessedAt: number;
+  pinned: boolean;
+}
+
+/**
+ * Pure deterministic LRU eviction planner for `AssetVault`.
+ * Excludes the incoming/replaced `incomingId`, evicts oldest unpinned entries first,
+ * and evicts oldest pinned entries only if required to honor `maxBytes`.
+ */
+export function planVaultLruEvictions(
+  existing: readonly VaultLruPlanEntry[],
+  incomingId: string,
+  incomingBytes: number,
+  maxBytes: number
+): { ok: boolean; evictIds: string[]; projectedTotalBytes: number } {
+  const safeMax = Math.max(1024 * 1024, Math.floor(maxBytes));
+  if (!Number.isFinite(incomingBytes) || incomingBytes < 0 || incomingBytes > safeMax) {
+    return { ok: false, evictIds: [], projectedTotalBytes: 0 };
+  }
+  const remaining = existing.filter((e) => e.id !== incomingId);
+  let total = remaining.reduce((acc, e) => acc + Math.max(0, e.byteLength), 0);
+  if (total + incomingBytes <= safeMax) {
+    return { ok: true, evictIds: [], projectedTotalBytes: total + incomingBytes };
+  }
+  const unpinned = remaining
+    .filter((e) => !e.pinned)
+    .sort((a, b) => a.lastAccessedAt - b.lastAccessedAt);
+  const pinned = remaining
+    .filter((e) => e.pinned)
+    .sort((a, b) => a.lastAccessedAt - b.lastAccessedAt);
+
+  const evictIds: string[] = [];
+  for (const item of unpinned) {
+    if (total + incomingBytes <= safeMax) break;
+    evictIds.push(item.id);
+    total = Math.max(0, total - Math.max(0, item.byteLength));
+  }
+  for (const item of pinned) {
+    if (total + incomingBytes <= safeMax) break;
+    evictIds.push(item.id);
+    total = Math.max(0, total - Math.max(0, item.byteLength));
+  }
+  return {
+    ok: total + incomingBytes <= safeMax,
+    evictIds,
+    projectedTotalBytes: total + incomingBytes,
+  };
+}
+
 /**
  * Offline IndexedDB binary asset vault with bounded capacity (gracefully no-ops outside browser).
  */
@@ -754,7 +815,7 @@ export class AssetVault {
     });
   }
 
-  async put(meta: InspectedAssetMeta, bytesData: Uint8Array, pinned = false): Promise<{ ok: boolean; error?: string }> {
+  async put(meta: InspectedAssetMeta, bytesData: Uint8Array, pinned = false): Promise<{ ok: boolean; error?: string; evictedCount?: number }> {
     if (bytesData.byteLength > this.maxBytes) return { ok: false, error: 'ASSET_EXCEEDS_VAULT_LIMIT' };
     const db = await this.openDb();
     if (!db) return { ok: false, error: 'INDEXEDDB_UNAVAILABLE' };
@@ -762,14 +823,45 @@ export class AssetVault {
       try {
         const tx = db.transaction(this.storeName, 'readwrite');
         const store = tx.objectStore(this.storeName);
-        const entry: StoredVaultEntry = {
-          ...meta,
-          lastAccessedAt: Date.now(),
-          pinned,
-          bytesData,
+        const listReq = store.getAll();
+        let evictedCount = 0;
+
+        listReq.onsuccess = () => {
+          try {
+            const rows = Array.isArray(listReq.result) ? (listReq.result as StoredVaultEntry[]) : [];
+            const plan = planVaultLruEvictions(
+              rows.map((r) => ({
+                id: r.id,
+                byteLength: r.bytesData instanceof Uint8Array ? r.bytesData.byteLength : Math.max(0, r.bytes || 0),
+                lastAccessedAt: typeof r.lastAccessedAt === 'number' ? r.lastAccessedAt : 0,
+                pinned: Boolean(r.pinned),
+              })),
+              meta.id,
+              bytesData.byteLength,
+              this.maxBytes
+            );
+            if (!plan.ok) {
+              tx.abort();
+              resolve({ ok: false, error: 'ASSET_EXCEEDS_VAULT_LIMIT' });
+              return;
+            }
+            for (const victimId of plan.evictIds) {
+              store.delete(victimId);
+              evictedCount += 1;
+            }
+            const entry: StoredVaultEntry = {
+              ...meta,
+              lastAccessedAt: Date.now(),
+              pinned,
+              bytesData,
+            };
+            store.put(entry);
+          } catch {
+            resolve({ ok: false, error: 'VAULT_WRITE_FAILED' });
+          }
         };
-        store.put(entry);
-        tx.oncomplete = () => resolve({ ok: true });
+        listReq.onerror = () => resolve({ ok: false, error: 'VAULT_WRITE_FAILED' });
+        tx.oncomplete = () => resolve({ ok: true, evictedCount });
         tx.onerror = () => resolve({ ok: false, error: 'VAULT_WRITE_FAILED' });
       } catch {
         resolve({ ok: false, error: 'VAULT_WRITE_FAILED' });

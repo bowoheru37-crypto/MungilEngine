@@ -334,3 +334,71 @@ test('trusted proxy hops are deployment-specific, bounded and fail closed', () =
     assert.throws(() => resolveTrustedProxyHops('1', invalid), RangeError);
   }
 });
+
+test('base44Gateway strips prototype-polluting keys, rejects circular/deep payloads, and caps query filter length', async () => {
+  const { sanitizeBoundedJson, validateBase44Payload, handleBase44Gateway } = await import('../engine/base44Gateway');
+
+  const poisoned = JSON.parse('{"__proto__":{"polluted":true},"constructor":{"bad":1},"title":"Lantern","idea":"Explore"}') as unknown;
+  const validated = validateBase44Payload(poisoned, true);
+  assert.ok(validated);
+  assert.equal(validated.title, 'Lantern');
+  assert.equal(Object.hasOwn(validated, '__proto__'), false);
+  assert.equal(Object.hasOwn(validated, 'constructor'), false);
+  assert.equal(({} as { polluted?: boolean }).polluted, undefined);
+
+  const cyclic: Record<string, unknown> = { a: 1 };
+  cyclic.self = cyclic;
+  assert.throws(() => sanitizeBoundedJson(cyclic), /circular/);
+  assert.equal(validateBase44Payload({ title: 'T', idea: 'I', blueprint: cyclic }, true), null);
+
+  let deep: Record<string, unknown> = { leaf: 1 };
+  for (let i = 0; i < 10; i += 1) deep = { nested: deep };
+  const bounded = sanitizeBoundedJson(deep) as Record<string, unknown>;
+  let cursor: unknown = bounded;
+  let depth = 0;
+  while (cursor && typeof cursor === 'object' && 'nested' in cursor) {
+    cursor = (cursor as { nested: unknown }).nested;
+    depth += 1;
+  }
+  assert.ok(depth <= 8);
+
+  // Oversized req.query.q (> 4096 chars) is rejected with 400 before JSON.parse
+  const prevToken = process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+  process.env.BASE44_PERSONAL_ACCESS_TOKEN = 'test_token_value';
+  try {
+    let statusCode = 0;
+    let body: unknown = null;
+    const mockRes = {
+      status(code: number) {
+        statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        body = payload;
+        return this;
+      },
+      setHeader() {
+        return this;
+      },
+      end() {
+        return this;
+      },
+    };
+    const mockReq = {
+      path: '/projects',
+      method: 'GET',
+      query: { q: JSON.stringify({ title: 'x'.repeat(4200) }) },
+      body: undefined,
+    };
+    await handleBase44Gateway(
+      mockReq as unknown as Parameters<typeof handleBase44Gateway>[0],
+      mockRes as unknown as Parameters<typeof handleBase44Gateway>[1],
+      () => {},
+    );
+    assert.equal(statusCode, 400);
+    assert.deepEqual(body, { error: 'Invalid JSON query filter.' });
+  } finally {
+    if (prevToken === undefined) delete process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+    else process.env.BASE44_PERSONAL_ACCESS_TOKEN = prevToken;
+  }
+});

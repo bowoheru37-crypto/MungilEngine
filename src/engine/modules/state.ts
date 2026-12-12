@@ -9,6 +9,7 @@ export {
   type BatterySaverSnapshot,
   type PowerModeState,
   type PowerProfile,
+  type ThermalPressureLevel,
 } from '../powerScaler';
 export {
   FixedObjectPool,

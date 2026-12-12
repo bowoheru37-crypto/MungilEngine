@@ -175,3 +175,53 @@ test('prompt-to-playable factory rejects empty prompts, out-of-range seeds, and 
     context: { DimensionMode: '3D', ArtStyle: 'pixel_art' },
   }), /THREE_D_BLUEPRINT_RUNTIME_NOT_CONNECTED/);
 });
+
+test('blueprintRuntimeAdapter clamps NaN, Infinity, and negative physics metadata on player, enemies, and zones', () => {
+  const blueprint = makeBlueprint();
+  const mutated = {
+    ...blueprint,
+    prefabs: blueprint.prefabs.map((prefab, index) => {
+      if (prefab.kind === 'player' || (prefab.kind === 'enemy' && index % 2 === 0) || prefab.kind === 'platform') {
+        return {
+          ...prefab,
+          x: Number.NaN,
+          y: Number.POSITIVE_INFINITY,
+          physics: {
+            ...prefab.physics,
+            mass: Number.NaN,
+            restitution: 99,
+            friction: -5,
+            gravityScale: Number.POSITIVE_INFINITY,
+            linearDamping: -0.5,
+            width: -200,
+            height: 99999,
+            radius: Number.NEGATIVE_INFINITY,
+          },
+        };
+      }
+      return prefab;
+    }),
+  };
+
+  const world = createPlayableWorldFromBlueprint(mutated);
+  assert.ok(Number.isFinite(world.player.x) && Number.isFinite(world.player.y));
+  for (const enemy of world.enemies) {
+    assert.ok(Number.isFinite(enemy.x) && Number.isFinite(enemy.y));
+    assert.ok(enemy.physics);
+    assert.ok(enemy.physics.mass >= 0.1 && enemy.physics.mass <= 100);
+    assert.ok(enemy.physics.restitution >= 0 && enemy.physics.restitution <= 1);
+    assert.ok(enemy.physics.friction >= 0 && enemy.physics.friction <= 1);
+    assert.ok(enemy.physics.gravityScale >= 0 && enemy.physics.gravityScale <= 4);
+    assert.ok(enemy.physics.linearDamping >= 0 && enemy.physics.linearDamping <= 1);
+    assert.ok(enemy.physics.width >= 8 && enemy.physics.width <= 512);
+    assert.ok(enemy.physics.height >= 8 && enemy.physics.height <= 512);
+    assert.ok(enemy.physics.radius >= 4 && enemy.physics.radius <= 256);
+  }
+  for (const zone of world.zones) {
+    assert.ok(zone.w >= 48 && zone.w <= 320);
+    assert.ok(zone.h >= 28 && zone.h <= 180);
+    assert.ok(zone.physics);
+    assert.ok(zone.physics.mass >= 0.1 && zone.physics.mass <= 100);
+    assert.ok(zone.physics.radius >= 4 && zone.physics.radius <= 256);
+  }
+});

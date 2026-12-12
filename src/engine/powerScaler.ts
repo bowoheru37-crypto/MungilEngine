@@ -7,6 +7,7 @@
 export type PowerProfile = 'auto' | 'battery_saver' | 'balanced' | 'performance';
 export type PowerModeState = 'active' | 'idle_throttled' | 'low_battery' | 'battery_saver' | 'background_paused';
 export type EffectTier = 'minimal' | 'balanced' | 'crisp';
+export type ThermalPressureLevel = 'none' | 'light' | 'moderate' | 'severe' | 'critical';
 
 export interface DynamicResolutionOptions {
   targetFps?: number;
@@ -232,8 +233,13 @@ export interface BatterySaverOptions {
   profile?: PowerProfile;
   activeFps?: number;
   idleFps?: number;
+  deepIdleFps?: number;
   idleThresholdMs?: number;
+  deepIdleThresholdMs?: number;
   lowBatteryThreshold?: number;
+  thermalTriggerFrames?: number;
+  thermalRecoveryFrames?: number;
+  thermalPressure?: ThermalPressureLevel;
   nowMs?: number;
 }
 
@@ -243,10 +249,34 @@ export interface BatterySaverSnapshot {
   targetFps: number;
   recommendedMaxScale: number;
   allowShadows: boolean;
+  allowPostProcessing: boolean;
+  particleCapScale: number;
+  simSubstepCap: number;
+  audioLowPower: boolean;
+  thermalThrottled: boolean;
+  deepIdle: boolean;
   idleMs: number;
   batteryLevel: number;
   batteryCharging: boolean;
   documentHidden: boolean;
+}
+
+export interface PowerScheduleDecision {
+  mode: PowerModeState;
+  targetFps: number;
+  shouldSimulate: boolean;
+  shouldRender: boolean;
+  shouldPauseLoop: boolean;
+  useTimeout: boolean;
+  delayMs: number;
+  recommendedMaxScale: number;
+  allowShadows: boolean;
+  allowPostProcessing: boolean;
+  particleCapScale: number;
+  simSubstepCap: number;
+  audioLowPower: boolean;
+  thermalThrottled: boolean;
+  deepIdle: boolean;
 }
 
 interface BatteryManagerLike {
@@ -268,8 +298,12 @@ interface DocumentVisibilityLike {
 
 export class BatterySaverUtility {
   readonly idleFps: number;
+  readonly deepIdleFps: number;
   readonly idleThresholdMs: number;
+  readonly deepIdleThresholdMs: number;
   readonly lowBatteryThreshold: number;
+  readonly thermalTriggerFrames: number;
+  readonly thermalRecoveryFrames: number;
 
   private _profile: PowerProfile;
   private _activeFps: number;
@@ -278,17 +312,55 @@ export class BatterySaverUtility {
   private batteryLevel = 1.0;
   private batteryCharging = true;
   private documentHidden = false;
+  private thermalSlowStreak = 0;
+  private thermalFastStreak = 0;
+  private _thermalSeverity: 0 | 1 | 2 = 0;
+  private _thermalPressure: ThermalPressureLevel = 'none';
+  private readonly wakeListeners = new Set<() => void>();
+
+  // Zero-allocation scalar evaluation scratch state updated in-place by computeDecisionValues().
+  private _evalMode: PowerModeState = 'active';
+  private _evalTargetFps = 30;
+  private _evalRecommendedMaxScale = 1.0;
+  private _evalAllowShadows = true;
+  private _evalAllowPostProcessing = true;
+  private _evalParticleCapScale = 1.0;
+  private _evalSimSubstepCap = 4;
+  private _evalAudioLowPower = false;
+  private _evalThermalThrottled = false;
+  private _evalDeepIdle = false;
+  private _evalIdleMs = 0;
 
   constructor(options: BatterySaverOptions = {}) {
     this._profile = options.profile ?? 'auto';
     this._activeFps = clamp(Number.isFinite(options.activeFps) ? options.activeFps! : 30, 15, 120);
     this.idleFps = clamp(Number.isFinite(options.idleFps) ? options.idleFps! : 12, 4, this._activeFps);
+    this.deepIdleFps = clamp(
+      Number.isFinite(options.deepIdleFps) ? options.deepIdleFps! : 4,
+      2,
+      this.idleFps
+    );
     this.idleThresholdMs = Math.max(1000, Number.isFinite(options.idleThresholdMs) ? options.idleThresholdMs! : 8000);
+    this.deepIdleThresholdMs = Math.max(
+      this.idleThresholdMs + 2000,
+      Number.isFinite(options.deepIdleThresholdMs) ? options.deepIdleThresholdMs! : 25000
+    );
     this.lowBatteryThreshold = clamp(
       Number.isFinite(options.lowBatteryThreshold) ? options.lowBatteryThreshold! : 0.2,
       0.05,
       0.5
     );
+    this.thermalTriggerFrames = clamp(
+      Number.isFinite(options.thermalTriggerFrames) ? Math.floor(options.thermalTriggerFrames!) : 12,
+      4,
+      120
+    );
+    this.thermalRecoveryFrames = clamp(
+      Number.isFinite(options.thermalRecoveryFrames) ? Math.floor(options.thermalRecoveryFrames!) : 45,
+      10,
+      300
+    );
+    this._thermalPressure = options.thermalPressure ?? 'none';
     this.lastInteractionMs = Number.isFinite(options.nowMs) ? options.nowMs! : 0;
   }
 
@@ -300,20 +372,77 @@ export class BatterySaverUtility {
     return this._activeFps;
   }
 
+  get thermalPressure(): ThermalPressureLevel {
+    return this._thermalPressure;
+  }
+
+  get thermalSeverity(): number {
+    return Math.max(this._thermalSeverity, this.externalPressureSeverity());
+  }
+
+  get thermalThrottled(): boolean {
+    return this.thermalSeverity > 0 && this._profile !== 'performance';
+  }
+
+  private externalPressureSeverity(): 0 | 1 | 2 {
+    if (this._thermalPressure === 'severe' || this._thermalPressure === 'critical') return 2;
+    if (this._thermalPressure === 'moderate') return 1;
+    return 0;
+  }
+
+  private notifyWakeListeners(): void {
+    for (const listener of this.wakeListeners) {
+      listener();
+    }
+  }
+
   setProfile(profile: PowerProfile): void {
+    const prev = this._profile;
     this._profile = profile;
     this.lastRenderMs = 0;
+    if (profile === 'performance') {
+      this._thermalSeverity = 0;
+      this.thermalSlowStreak = 0;
+      this.thermalFastStreak = 0;
+    }
+    if (prev !== profile && !this.documentHidden) {
+      this.notifyWakeListeners();
+    }
   }
 
   setActiveFps(fps: number): void {
     if (!Number.isFinite(fps)) return;
-    this._activeFps = clamp(fps, 15, 120);
+    const next = clamp(fps, 15, 120);
+    const prev = this._activeFps;
+    this._activeFps = next;
+    this.lastRenderMs = 0;
+    if (prev !== next && !this.documentHidden) {
+      this.notifyWakeListeners();
+    }
+  }
+
+  setThermalPressure(level: ThermalPressureLevel): void {
+    const prevSeverity = this.thermalSeverity;
+    this._thermalPressure = level;
+    if (level === 'none') {
+      this.thermalSlowStreak = 0;
+    }
+    if (!this.documentHidden && this.thermalSeverity !== prevSeverity) {
+      this.lastRenderMs = 0;
+      this.notifyWakeListeners();
+    }
   }
 
   setHidden(hidden: boolean, nowMs?: number): void {
+    const wasHidden = this.documentHidden;
     this.documentHidden = Boolean(hidden);
-    if (!this.documentHidden && typeof nowMs === 'number' && Number.isFinite(nowMs)) {
-      this.recordInteraction(nowMs);
+    if (!this.documentHidden) {
+      if (typeof nowMs === 'number' && Number.isFinite(nowMs)) {
+        this.recordInteraction(nowMs);
+      } else if (wasHidden) {
+        this.lastRenderMs = 0;
+        this.notifyWakeListeners();
+      }
     }
   }
 
@@ -321,7 +450,15 @@ export class BatterySaverUtility {
     if (Number.isFinite(nowMs)) {
       this.lastInteractionMs = nowMs;
       this.lastRenderMs = 0;
+      this.notifyWakeListeners();
     }
+  }
+
+  onWake(listener: () => void): () => void {
+    this.wakeListeners.add(listener);
+    return () => {
+      this.wakeListeners.delete(listener);
+    };
   }
 
   updateBattery(level: number, charging: boolean): void {
@@ -329,6 +466,51 @@ export class BatterySaverUtility {
       this.batteryLevel = clamp(level, 0, 1);
     }
     this.batteryCharging = Boolean(charging);
+  }
+
+  /**
+   * Tracks sustained slow frame execution relative to active frame budget and engages
+   * tiered hysteretic thermal/CPU throttling before the OS downclocks the SoC.
+   */
+  recordFrameWorkMs(workMs: number): boolean {
+    if (this._profile === 'performance' || !Number.isFinite(workMs) || workMs < 0 || workMs > 1000) {
+      return this.thermalThrottled;
+    }
+    // Evaluate thresholds against the configured base active budget so dropping target FPS
+    // under thermal throttle does not immediately self-clear on the next frame (ping-pong guard).
+    const baseBudgetMs = 1000 / this._activeFps;
+    if (workMs >= baseBudgetMs * 0.82) {
+      this.thermalSlowStreak += 1;
+      this.thermalFastStreak = 0;
+      if (this._thermalSeverity === 0 && this.thermalSlowStreak >= this.thermalTriggerFrames) {
+        this._thermalSeverity = 1;
+        this.thermalSlowStreak = 0;
+      } else if (
+        this._thermalSeverity === 1 &&
+        (this.thermalSlowStreak >= this.thermalTriggerFrames * 2 ||
+          (workMs >= baseBudgetMs * 1.15 && this.thermalSlowStreak >= this.thermalTriggerFrames))
+      ) {
+        this._thermalSeverity = 2;
+        this.thermalSlowStreak = 0;
+      }
+    } else if (workMs <= baseBudgetMs * 0.55) {
+      this.thermalFastStreak += 1;
+      this.thermalSlowStreak = 0;
+      if (this._thermalSeverity > 0 && this.thermalFastStreak >= this.thermalRecoveryFrames) {
+        this._thermalSeverity = (this._thermalSeverity - 1) as 0 | 1;
+        this.thermalFastStreak = 0;
+      }
+    } else {
+      this.thermalSlowStreak = Math.max(0, this.thermalSlowStreak - 1);
+      this.thermalFastStreak = 0;
+    }
+    return this.thermalThrottled;
+  }
+
+  resetThermalThrottle(): void {
+    this._thermalSeverity = 0;
+    this.thermalSlowStreak = 0;
+    this.thermalFastStreak = 0;
   }
 
   /**
@@ -378,10 +560,12 @@ export class BatterySaverUtility {
     };
   }
 
-  evaluate(nowMs: number): BatterySaverSnapshot {
-    const idleMs = Math.max(0, (Number.isFinite(nowMs) ? nowMs : 0) - this.lastInteractionMs);
+  private computeDecisionValues(nowMs: number): void {
+    const safeNow = Number.isFinite(nowMs) ? nowMs : 0;
+    const idleMs = Math.max(0, safeNow - this.lastInteractionMs);
     const lowBattery = !this.batteryCharging && this.batteryLevel <= this.lowBatteryThreshold;
     const isIdle = this._profile !== 'performance' && idleMs >= this.idleThresholdMs;
+    const isDeepIdle = this._profile !== 'performance' && idleMs >= this.deepIdleThresholdMs;
 
     let mode: PowerModeState = 'active';
     if (this.documentHidden) {
@@ -397,36 +581,132 @@ export class BatterySaverUtility {
     let targetFps = this._activeFps;
     let recommendedMaxScale = 1.0;
     let allowShadows = true;
+    let allowPostProcessing = this._profile !== 'battery_saver';
+    let particleCapScale = 1.0;
+    let simSubstepCap = 4;
 
     if (mode === 'background_paused') {
       targetFps = 0;
       recommendedMaxScale = 0.65;
       allowShadows = false;
+      allowPostProcessing = false;
+      particleCapScale = 0;
+      simSubstepCap = 0;
     } else if (mode === 'low_battery') {
-      targetFps = isIdle ? Math.min(this.idleFps, 12) : Math.min(this._activeFps, 30);
+      targetFps = isDeepIdle
+        ? this.deepIdleFps
+        : isIdle
+          ? Math.min(this.idleFps, 12)
+          : Math.min(this._activeFps, 30);
       recommendedMaxScale = 0.72;
       allowShadows = false;
+      allowPostProcessing = false;
+      particleCapScale = isDeepIdle ? 0.25 : 0.45;
+      simSubstepCap = 2;
     } else if (mode === 'battery_saver') {
       targetFps = Math.min(this._activeFps, 30);
       recommendedMaxScale = 0.78;
       allowShadows = false;
+      allowPostProcessing = false;
+      particleCapScale = 0.6;
+      simSubstepCap = 2;
     } else if (mode === 'idle_throttled') {
-      targetFps = this.idleFps;
-      recommendedMaxScale = 0.85;
+      targetFps = isDeepIdle ? this.deepIdleFps : this.idleFps;
+      recommendedMaxScale = isDeepIdle ? 0.75 : 0.85;
       allowShadows = false;
+      allowPostProcessing = false;
+      particleCapScale = isDeepIdle ? 0.25 : 0.5;
+      simSubstepCap = 2;
     } else if (this._profile === 'balanced') {
       targetFps = Math.min(this._activeFps, 45);
       recommendedMaxScale = 0.92;
       allowShadows = true;
+      allowPostProcessing = false;
+      particleCapScale = 0.8;
+      simSubstepCap = 3;
     }
 
+    const activeSeverity =
+      mode !== 'background_paused' && this._profile !== 'performance' ? this.thermalSeverity : 0;
+    const thermal = activeSeverity > 0;
+    if (activeSeverity === 1) {
+      targetFps = Math.min(targetFps, 30);
+      recommendedMaxScale = Math.min(recommendedMaxScale, 0.78);
+      allowShadows = false;
+      allowPostProcessing = false;
+      particleCapScale = Math.min(particleCapScale, 0.55);
+      simSubstepCap = Math.min(simSubstepCap, 2);
+    } else if (activeSeverity >= 2) {
+      const severeCap = this._thermalPressure === 'critical' ? 20 : 24;
+      targetFps = Math.min(targetFps, severeCap);
+      recommendedMaxScale = Math.min(recommendedMaxScale, 0.65);
+      allowShadows = false;
+      allowPostProcessing = false;
+      particleCapScale = Math.min(particleCapScale, 0.35);
+      simSubstepCap = Math.min(simSubstepCap, 1);
+    } else if (this._thermalPressure === 'light' && mode !== 'background_paused' && this._profile !== 'performance') {
+      allowPostProcessing = false;
+      particleCapScale = Math.min(particleCapScale, 0.8);
+    }
+
+    this._evalMode = mode;
+    this._evalTargetFps = targetFps;
+    this._evalRecommendedMaxScale = recommendedMaxScale;
+    this._evalAllowShadows = allowShadows;
+    this._evalAllowPostProcessing = allowPostProcessing;
+    this._evalParticleCapScale = particleCapScale;
+    this._evalSimSubstepCap = simSubstepCap;
+    this._evalAudioLowPower =
+      mode === 'background_paused' ||
+      mode === 'low_battery' ||
+      mode === 'battery_saver' ||
+      mode === 'idle_throttled' ||
+      thermal;
+    this._evalThermalThrottled = thermal;
+    this._evalDeepIdle = isDeepIdle && mode !== 'background_paused' && mode !== 'active';
+    this._evalIdleMs = idleMs;
+  }
+
+  private shouldEmitFrame(safeNow: number, targetFps: number): boolean {
+    if (targetFps <= 0) {
+      return false;
+    }
+    const minIntervalMs = 1000 / targetFps;
+    // Adaptive vsync jitter tolerance for >=24 FPS loops keeps 30 FPS on 60Hz panels
+    // from dropping to 20 FPS when RAF callbacks arrive 1–2.8ms early.
+    const jitterToleranceMs = targetFps >= 24 ? Math.min(2.8, minIntervalMs * 0.085) : 0.5;
+    if (
+      this.lastRenderMs === 0 ||
+      safeNow < this.lastRenderMs ||
+      safeNow - this.lastRenderMs >= minIntervalMs - jitterToleranceMs
+    ) {
+      this.lastRenderMs = safeNow;
+      return true;
+    }
+    return false;
+  }
+
+  /** Zero-allocation ceiling query for resolution sync without constructing a snapshot. */
+  getRecommendedMaxScale(nowMs: number): number {
+    this.computeDecisionValues(nowMs);
+    return this._evalRecommendedMaxScale;
+  }
+
+  evaluate(nowMs: number): BatterySaverSnapshot {
+    this.computeDecisionValues(nowMs);
     return {
-      mode,
+      mode: this._evalMode,
       profile: this._profile,
-      targetFps,
-      recommendedMaxScale,
-      allowShadows,
-      idleMs,
+      targetFps: this._evalTargetFps,
+      recommendedMaxScale: this._evalRecommendedMaxScale,
+      allowShadows: this._evalAllowShadows,
+      allowPostProcessing: this._evalAllowPostProcessing,
+      particleCapScale: this._evalParticleCapScale,
+      simSubstepCap: this._evalSimSubstepCap,
+      audioLowPower: this._evalAudioLowPower,
+      thermalThrottled: this._evalThermalThrottled,
+      deepIdle: this._evalDeepIdle,
+      idleMs: this._evalIdleMs,
       batteryLevel: this.batteryLevel,
       batteryCharging: this.batteryCharging,
       documentHidden: this.documentHidden,
@@ -434,16 +714,57 @@ export class BatterySaverUtility {
   }
 
   shouldRenderFrame(nowMs: number): boolean {
-    const snap = this.evaluate(nowMs);
-    if (snap.targetFps <= 0) {
-      return false;
-    }
-    const minIntervalMs = 1000 / snap.targetFps;
-    if (this.lastRenderMs === 0 || nowMs - this.lastRenderMs >= minIntervalMs - 0.5) {
-      this.lastRenderMs = nowMs;
-      return true;
-    }
-    return false;
+    const safeNow = Number.isFinite(nowMs) ? nowMs : 0;
+    this.computeDecisionValues(safeNow);
+    return this.shouldEmitFrame(safeNow, this._evalTargetFps);
+  }
+
+  /** Zero-allocation frame scheduler decision for viewport RAF/timeout loops. */
+  getScheduleDecisionInto(nowMs: number, out: PowerScheduleDecision): PowerScheduleDecision {
+    const safeNow = Number.isFinite(nowMs) ? nowMs : 0;
+    this.computeDecisionValues(safeNow);
+    const targetFps = this._evalTargetFps;
+    const paused = this._evalMode === 'background_paused' || targetFps <= 0;
+    const shouldRender = paused ? false : this.shouldEmitFrame(safeNow, targetFps);
+    const useTimeout = !paused && targetFps <= 15;
+    const delayMs = paused ? 0 : useTimeout ? Math.max(40, Math.min(300, Math.round(1000 / targetFps))) : 0;
+
+    out.mode = this._evalMode;
+    out.targetFps = targetFps;
+    out.shouldSimulate = !paused && (targetFps >= 20 || shouldRender);
+    out.shouldRender = shouldRender;
+    out.shouldPauseLoop = paused;
+    out.useTimeout = useTimeout;
+    out.delayMs = delayMs;
+    out.recommendedMaxScale = this._evalRecommendedMaxScale;
+    out.allowShadows = this._evalAllowShadows;
+    out.allowPostProcessing = this._evalAllowPostProcessing;
+    out.particleCapScale = this._evalParticleCapScale;
+    out.simSubstepCap = this._evalSimSubstepCap;
+    out.audioLowPower = this._evalAudioLowPower;
+    out.thermalThrottled = this._evalThermalThrottled;
+    out.deepIdle = this._evalDeepIdle;
+    return out;
+  }
+
+  getScheduleDecision(nowMs: number): PowerScheduleDecision {
+    return this.getScheduleDecisionInto(nowMs, {
+      mode: 'active',
+      targetFps: this._activeFps,
+      shouldSimulate: true,
+      shouldRender: true,
+      shouldPauseLoop: false,
+      useTimeout: false,
+      delayMs: 0,
+      recommendedMaxScale: 1,
+      allowShadows: true,
+      allowPostProcessing: true,
+      particleCapScale: 1,
+      simSubstepCap: 4,
+      audioLowPower: false,
+      thermalThrottled: false,
+      deepIdle: false,
+    });
   }
 }
 

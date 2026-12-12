@@ -808,13 +808,11 @@ export class MungilAssetManager {
   }
 
   private listMaterializedKeys(): string[] {
-    const internalEntries = (this.cache as unknown as { entries?: Map<string, Mpak7BinaryEntry> }).entries;
-    return internalEntries ? [...internalEntries.keys()] : [];
+    return this.cache.keys();
   }
 
   private peekEntryWithoutTouch(key: string): Mpak7BinaryEntry | null {
-    const internalEntries = (this.cache as unknown as { entries?: Map<string, Mpak7BinaryEntry> }).entries;
-    return internalEntries?.get(key) ?? null;
+    return this.cache.peek(key);
   }
 
   putBinaryAsset(
@@ -972,20 +970,27 @@ export class MungilAssetManager {
     return next;
   }
 
-  unloadUnused(options: { includePinned?: boolean } = {}): number {
+  private unloadUnusedCacheEntries(includePinned: boolean): number {
     let freed = 0;
     for (const key of this.listMaterializedKeys()) {
       if ((this.refCounts.get(key) ?? 0) > 0) continue;
       const entry = this.peekEntryWithoutTouch(key);
       if (!entry) continue;
-      if (entry.pinned && !options.includePinned) continue;
+      if (entry.pinned && !includePinned) continue;
       if (this.cache.delete(key)) {
         freed += 1;
         this.tierEvictions += 1;
       }
     }
-    freed += this.texturePool.trimIdle(0, options.includePinned ? 0 : Math.floor(this.policy.maxIdlePooledTextures / 2));
     return freed;
+  }
+
+  unloadUnused(options: { includePinned?: boolean } = {}): number {
+    const freed = this.unloadUnusedCacheEntries(Boolean(options.includePinned));
+    return (
+      freed +
+      this.texturePool.trimIdle(0, options.includePinned ? 0 : Math.floor(this.policy.maxIdlePooledTextures / 2))
+    );
   }
 
   acquireDataTexture(options: AcquireDataTextureOptions): PooledDataTextureHandle {
@@ -1006,6 +1011,16 @@ export class MungilAssetManager {
 
   trimIdleTextures(maxAgeMs?: number, maxKeepIdle?: number): number {
     return this.texturePool.trimIdle(maxAgeMs, maxKeepIdle);
+  }
+
+  trimForMemoryPressure(level: 'moderate' | 'critical' = 'moderate'): {
+    unloadedAssets: number;
+    trimmedTextures: number;
+  } {
+    const includePinned = level === 'critical';
+    const unloadedAssets = this.unloadUnusedCacheEntries(includePinned);
+    const trimmedTextures = this.texturePool.trimIdle(0, includePinned ? 0 : 1);
+    return { unloadedAssets, trimmedTextures };
   }
 
   disposePools(): void {

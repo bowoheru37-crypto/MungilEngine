@@ -30,7 +30,11 @@ import java.io.IOException
  * HandlerThread. Frame callbacks only read primitive timings and update fixed counters.
  * No network upload or user-content collection is performed.
  */
-class AndroidRuntimeMonitor(context: Context, private val window: Window) : Closeable {
+class AndroidRuntimeMonitor(
+    context: Context,
+    private val window: Window,
+    private val onMemoryTrim: ((Int) -> Unit)? = null,
+) : Closeable {
     private val appContext = context.applicationContext
     private val diagnosticsThread = HandlerThread(
         "mungil-runtime-diagnostics",
@@ -120,11 +124,13 @@ class AndroidRuntimeMonitor(context: Context, private val window: Window) : Clos
             else -> return
         }
         RuntimeDiagnostics.recordEvent(code, level.toLong(), SystemClock.elapsedRealtime())
+        onMemoryTrim?.invoke(level)
         if (started && !closed) diagnosticsHandler.post { persistReport() }
     }
 
     fun recordLowMemory() {
         RuntimeDiagnostics.recordEvent(RuntimeEventCode.LOW_MEMORY, elapsedMs = SystemClock.elapsedRealtime())
+        onMemoryTrim?.invoke(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
         if (started && !closed) diagnosticsHandler.post { persistReport() }
     }
 

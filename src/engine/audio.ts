@@ -56,6 +56,7 @@ export interface AudioPoolStats {
   activeStyleId?: ArtStyleId;
   chapter?: number;
   sequencerRunning?: boolean;
+  lowPowerMode?: boolean;
 }
 
 export class BoundedAudioVoicePool {
@@ -405,6 +406,7 @@ export interface MungilAudioBus {
   setMuted: (muted: boolean) => void;
   toggleMuted: () => boolean;
   isMuted: () => boolean;
+  setLowPowerMode?: (enabled: boolean) => void;
   setChapter: (chapter: number) => void;
   setStyleTheme: (styleId: ArtStyleId | string) => void;
   getStyleTheme: () => ArtStyleId;
@@ -482,6 +484,7 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
   let stepIdx = 0;
   let seqTimer = 0;
   let appActive = true;
+  let lowPowerMode = false;
   const lastSfxByChannel = new Map<string, number>();
   let shardStreak = 0;
   let lastShardMs = -Infinity;
@@ -731,7 +734,8 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
     if (stepIdx % 2 === 0) {
       scheduleTone('music', step.bassHz, Math.min(0.45, step.noteDurationSec * 1.45), step.bassWave, step.bassGain, undefined, 0);
     }
-    if (step.arpHz !== null) {
+    // Skip optional arpeggio voice in low-power mode to cut oscillator CPU wakeups by ~33%.
+    if (!lowPowerMode && step.arpHz !== null) {
       scheduleTone('music', step.arpHz, Math.max(0.08, step.noteDurationSec * 0.68), step.arpWave, step.arpGain, undefined, -step.pan);
     }
     stepIdx = (stepIdx + 1) % 8;
@@ -868,6 +872,18 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       return muted;
     },
     isMuted: () => muted,
+    setLowPowerMode(enabled: boolean) {
+      const next = Boolean(enabled);
+      if (next === lowPowerMode) return;
+      lowPowerMode = next;
+      if (musicGain && ctx) {
+        setAudioParamSmooth(musicGain.gain, next ? 0.055 : 0.08);
+      }
+      if (sfxWetGain && ctx) {
+        const wet = !next && audioFxConfig.enabled ? audioFxConfig.reverbWetMix : 0;
+        setAudioParamSmooth(sfxWetGain.gain, wet);
+      }
+    },
     setChapter(nextChapter: number) {
       const clamped = nextChapter === 2 ? 2 : nextChapter === 3 ? 3 : 1;
       if (clamped !== chapter) {
@@ -902,6 +918,7 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       scheduleTone('sfx', startHz, heavy ? 0.14 : 0.095, 'triangle', heavy ? 0.19 : 0.15, endHz);
       scheduleTone('sfx', startHz * 1.45, 0.065, 'sawtooth', 0.065, endHz * 1.1, 0, 0.004);
       if (
+        !lowPowerMode &&
         !disposed &&
         ctx &&
         sfxGain &&
@@ -1081,6 +1098,7 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
         activeStyleId: currentStyleId,
         chapter,
         sequencerRunning: seqTimer !== 0 || Boolean(customBgmSource),
+        lowPowerMode,
       };
     },
     async setCustomBgmFromBytes(bytes: Uint8Array | null, mime = 'audio/ogg') {

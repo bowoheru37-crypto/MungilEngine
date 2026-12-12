@@ -106,3 +106,17 @@ test('default controller map preserves standard shoulder and trigger aliases', (
     assert.deepEqual([...mapped], [item.action], `controller-map action for button ${item.button}`);
   }
 });
+
+test('readStandardGamepadInput handles null, undefined, and ArrayLike gamepad collections directly', () => {
+  assert.equal(readStandardGamepadInput(null).connected, false);
+  assert.equal(readStandardGamepadInput(undefined).connected, false);
+  const arrayLike: ArrayLike<GamepadLike | null> = {
+    length: 2,
+    0: null,
+    1: makePad([0.8, 0], [0]),
+  };
+  const snap = readStandardGamepadInput(arrayLike);
+  assert.equal(snap.connected, true);
+  assert.equal(snap.jumpPressed, true);
+  assert.ok(snap.moveX > 0.7);
+});

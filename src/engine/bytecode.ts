@@ -791,9 +791,10 @@ export function runRegisterVmReuse(
   while (pc < safeInstructions.length && steps < safeMaxSteps) {
     const word = (safeInstructions[pc] ?? 0) >>> 0;
     const op = (word >>> 24) & 0xff;
-    const a = (word >>> 16) & 0xff;
-    const b = (word >>> 8) & 0xff;
-    const c = word & 0xff;
+    const a = (word >>> 16) & 0x0f;
+    const b = (word >>> 8) & 0x0f;
+    const cRaw = word & 0xff;
+    const c = cRaw & 0x0f;
     const imm16 = ((word & 0xffff) << 16) >> 16;
     const target = word & 0xffff;
     pc += 1;
@@ -821,19 +822,19 @@ export function runRegisterVmReuse(
         regs[a] = SIN_Q8_LUT[(((regs[b] ?? 0) % 64) + 64) % 64] ?? 0;
         break;
       case AsmOpcodes.LOADM:
-        if (c >= ASM_SANDBOX_MEM_WORDS) {
+        if (cRaw >= ASM_SANDBOX_MEM_WORDS) {
           trap = 'TRAP_MEM_OOB';
           pc = safeInstructions.length;
         } else {
-          regs[a] = mem[c] ?? 0;
+          regs[a] = mem[cRaw] ?? 0;
         }
         break;
       case AsmOpcodes.STOREM:
-        if (c >= ASM_SANDBOX_MEM_WORDS) {
+        if (cRaw >= ASM_SANDBOX_MEM_WORDS) {
           trap = 'TRAP_MEM_OOB';
           pc = safeInstructions.length;
         } else {
-          mem[c] = regs[a] ?? 0;
+          mem[cRaw] = regs[a] ?? 0;
         }
         break;
       case AsmOpcodes.JMP:
@@ -870,11 +871,13 @@ export function runRegisterVmReuse(
         }
         log.push(`SPAWN3D (${regs[a]}, ${regs[b]}, ${regs[c]})`);
         break;
-      case AsmOpcodes.ROTY:
-        yawDeg = (Math.imul(regs[b] ?? 0, 360) >> 6) % 360;
+      case AsmOpcodes.ROTY: {
+        const rawYaw = (Math.imul(regs[b] ?? 0, 360) >> 6) % 360;
+        yawDeg = rawYaw === 0 ? 0 : rawYaw;
         regs[a] = yawDeg;
         log.push(`ROTY yaw=${yawDeg}°`);
         break;
+      }
       case AsmOpcodes.EMIT:
         log.push(`EMIT R${a}=${regs[a]}`);
         break;
@@ -1039,9 +1042,10 @@ export function runRegisterVmWithDiagnostics(
     const word = (safeInstructions[execPc] ?? 0) >>> 0;
     const op = (word >>> 24) & 0xff;
     const opName = ASM_OP_NAMES[op] ?? `OP_0x${op.toString(16)}`;
-    const a = (word >>> 16) & 0xff;
-    const b = (word >>> 8) & 0xff;
-    const c = word & 0xff;
+    const a = (word >>> 16) & 0x0f;
+    const b = (word >>> 8) & 0x0f;
+    const cRaw = word & 0xff;
+    const c = cRaw & 0x0f;
     const imm16 = ((word & 0xffff) << 16) >> 16;
     const target = word & 0xffff;
     pc += 1;
@@ -1070,26 +1074,26 @@ export function runRegisterVmWithDiagnostics(
         regs[a] = SIN_Q8_LUT[(((regs[b] ?? 0) % 64) + 64) % 64] ?? 0;
         break;
       case AsmOpcodes.LOADM:
-        if (c >= ASM_SANDBOX_MEM_WORDS) {
+        if (cRaw >= ASM_SANDBOX_MEM_WORDS) {
           trap = 'TRAP_MEM_OOB';
           trapPc = execPc;
           trapWordHex = `0x${word.toString(16).padStart(8, '0')}`;
           trapOpcode = opName;
           pc = safeInstructions.length;
         } else {
-          regs[a] = mem[c] ?? 0;
+          regs[a] = mem[cRaw] ?? 0;
           memoryReads += 1;
         }
         break;
       case AsmOpcodes.STOREM:
-        if (c >= ASM_SANDBOX_MEM_WORDS) {
+        if (cRaw >= ASM_SANDBOX_MEM_WORDS) {
           trap = 'TRAP_MEM_OOB';
           trapPc = execPc;
           trapWordHex = `0x${word.toString(16).padStart(8, '0')}`;
           trapOpcode = opName;
           pc = safeInstructions.length;
         } else {
-          mem[c] = regs[a] ?? 0;
+          mem[cRaw] = regs[a] ?? 0;
           memoryWrites += 1;
         }
         break;
@@ -1142,11 +1146,13 @@ export function runRegisterVmWithDiagnostics(
         }
         log.push(`SPAWN3D (${regs[a]}, ${regs[b]}, ${regs[c]})`);
         break;
-      case AsmOpcodes.ROTY:
-        yawDeg = (Math.imul(regs[b] ?? 0, 360) >> 6) % 360;
+      case AsmOpcodes.ROTY: {
+        const rawYaw = (Math.imul(regs[b] ?? 0, 360) >> 6) % 360;
+        yawDeg = rawYaw === 0 ? 0 : rawYaw;
         regs[a] = yawDeg;
         log.push(`ROTY yaw=${yawDeg}°`);
         break;
+      }
       case AsmOpcodes.EMIT:
         log.push(`EMIT R${a}=${regs[a]}`);
         break;

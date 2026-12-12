@@ -7,7 +7,7 @@ import {
   createAssetManager,
   TexturePool,
 } from '../engine/assetManager';
-import { Mpak7BinaryAssetCache } from '../engine/storage';
+import { Mpak7BinaryAssetCache, planVaultLruEvictions } from '../engine/storage';
 
 test('assetManager registers core assets lazily with zero startup binary allocation and materializes on demand', () => {
   const manager = createAssetManager({
@@ -243,3 +243,74 @@ test('createGroundNaturePbrTextureSet reuses pooled DataTextures across scene di
     assetManager.setTier(prevTier);
   }
 });
+
+test('Mpak7 keys/peek preserve LRU order, trimForMemoryPressure frees assets, and planVaultLruEvictions enforces cumulative cap', () => {
+  const cache = new Mpak7BinaryAssetCache(4 * 1024 * 1024, 2 * 1024 * 1024);
+  const manager = createAssetManager({ tier: 0, cache });
+
+  manager.putBinaryAsset('sprites/a.mpak7', 'sprite', new Uint8Array([1, 2]), 32, 32);
+  manager.putBinaryAsset('sprites/b.mpak7', 'sprite', new Uint8Array([3, 4]), 32, 32, { pinned: true });
+  manager.putBinaryAsset('sprites/c.mpak7', 'sprite', new Uint8Array([5, 6]), 32, 32);
+  manager.retainAsset('sprites/c.mpak7');
+
+  // peek() and keys() must not alter LRU insertion order (a -> b -> c)
+  assert.deepEqual(cache.keys(), ['sprites/a.mpak7', 'sprites/b.mpak7', 'sprites/c.mpak7']);
+  const peekedA = cache.peek('sprites/a.mpak7');
+  assert.ok(peekedA);
+  assert.deepEqual(cache.keys(), ['sprites/a.mpak7', 'sprites/b.mpak7', 'sprites/c.mpak7']);
+
+  // Allocate idle pooled texture
+  const tex = manager.acquireDataTexture({ width: 64, height: 64, kind: 'ui' });
+  tex.release();
+  assert.equal(manager.texturePool.getStats().idleCount, 1);
+
+  // Moderate pressure evicts unpinned zero-ref assets (a) but preserves pinned (b) & retained (c)
+  const modTrim = manager.trimForMemoryPressure('moderate');
+  assert.equal(modTrim.unloadedAssets, 1);
+  assert.equal(cache.has('sprites/a.mpak7'), false);
+  assert.equal(cache.has('sprites/b.mpak7'), true);
+  assert.equal(cache.has('sprites/c.mpak7'), true);
+
+  // Critical pressure evicts remaining zero-ref assets including pinned (b) and drains idle textures
+  const critTrim = manager.trimForMemoryPressure('critical');
+  assert.ok(critTrim.unloadedAssets >= 1);
+  assert.equal(cache.has('sprites/b.mpak7'), false);
+  assert.equal(cache.has('sprites/c.mpak7'), true);
+  assert.equal(manager.texturePool.getStats().idleCount, 0);
+
+  // planVaultLruEvictions enforces maxBytes, evicts oldest unpinned first, then oldest pinned if required
+  const maxBytes = 1024 * 1024;
+  const plan = planVaultLruEvictions(
+    [
+      { id: 'pinned_old', byteLength: 400_000, lastAccessedAt: 100, pinned: true },
+      { id: 'unpinned_old', byteLength: 450_000, lastAccessedAt: 200, pinned: false },
+      { id: 'unpinned_new', byteLength: 300_000, lastAccessedAt: 500, pinned: false },
+    ],
+    'incoming',
+    300_000,
+    maxBytes,
+  );
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.evictIds, ['unpinned_old']);
+  assert.equal(plan.projectedTotalBytes, 1_000_000);
+  assert.ok(plan.projectedTotalBytes <= maxBytes);
+
+  // When unpinned evictions are not enough, pinned entries are evicted oldest-first
+  const hardPlan = planVaultLruEvictions(
+    [
+      { id: 'pinned_oldest', byteLength: 500_000, lastAccessedAt: 50, pinned: true },
+      { id: 'pinned_newer', byteLength: 400_000, lastAccessedAt: 300, pinned: true },
+    ],
+    'big_incoming',
+    600_000,
+    maxBytes,
+  );
+  assert.equal(hardPlan.ok, true);
+  assert.deepEqual(hardPlan.evictIds, ['pinned_oldest']);
+  assert.equal(hardPlan.projectedTotalBytes, 1_000_000);
+
+  // Single asset larger than maxBytes is rejected cleanly
+  const tooLarge = planVaultLruEvictions([], 'huge', maxBytes + 1, maxBytes);
+  assert.equal(tooLarge.ok, false);
+});
+

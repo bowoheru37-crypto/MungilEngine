@@ -52,11 +52,19 @@ function applyDeadZone(value: number, deadZone: number): number {
  * Actions are edge-triggered so a held button cannot enqueue actions every frame.
  */
 export function readStandardGamepadInput(
-  gamepads: readonly (GamepadLike | null)[],
+  gamepads: ArrayLike<GamepadLike | null> | null | undefined,
   previousPressed: readonly boolean[] = [],
   deadZone = 0.18,
 ): StandardGamepadInput {
-  const pad = gamepads.find((candidate) => candidate?.connected && candidate.mapping === 'standard');
+  if (!gamepads || gamepads.length === 0) return ZERO_INPUT;
+  let pad: GamepadLike | null = null;
+  for (let i = 0; i < gamepads.length; i += 1) {
+    const candidate = gamepads[i];
+    if (candidate?.connected && candidate.mapping === 'standard') {
+      pad = candidate;
+      break;
+    }
+  }
   if (!pad) return ZERO_INPUT;
 
   const safeDeadZone = Number.isFinite(deadZone) ? Math.max(0, Math.min(0.95, deadZone)) : 0.18;

@@ -111,7 +111,7 @@ export function App() {
     if (typeof document === 'undefined') return;
     const onVisibilityChange = () => {
       if (document.hidden) {
-        assetManager.trimIdleTextures(0);
+        assetManager.trimForMemoryPressure('moderate');
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -452,7 +452,7 @@ export function App() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => handleSelectWorkspace(item.id)}
-                className={`min-h-[44px] px-1 text-xs sm:text-sm font-medium transition whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
+                className={`min-h-[44px] min-w-[44px] px-1.5 text-xs sm:text-sm font-medium transition whitespace-nowrap shrink-0 cursor-pointer border-b-2 text-center ${
                   active
                     ? 'border-amber-500 text-slate-950 dark:text-white font-semibold'
                     : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -489,7 +489,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="relative min-h-0 min-w-0 flex-1 flex flex-col">
+      <main className={`relative min-h-0 min-w-0 flex-1 flex flex-col ${workspaceMode === 'vault' ? '[@media(max-height:480px)]:overflow-y-auto' : ''}`}>
         {workspaceMode === 'vault' && (
           <div className="mungil-vault-bar flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-slate-200 bg-white px-3 py-1.5 sm:px-6 dark:border-slate-800/80 dark:bg-[#0d1320]">
             <div className="inline-flex shrink-0 rounded-xl bg-slate-100 p-1 dark:bg-[#090d16]" role="tablist" aria-label="Vault sections">

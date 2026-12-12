@@ -56,15 +56,25 @@ export class FixedStepClock {
 
   /**
    * Advances clock to `nowMs` (or explicit `explicitDeltaSec`) and runs `onStep(stepSec)`
-   * up to `maxSubsteps` times. Any excess backlog beyond `maxSubsteps * stepSec` is dropped
-   * cleanly so mobile devices (Itel A70) never enter a spiral of death after GC/resume.
+   * up to `maxSubsteps` (or an optional lower `maxSubstepsOverride`) times. Any excess backlog
+   * beyond the substep cap is dropped cleanly so mobile devices (Itel A70) never enter a spiral of death.
    */
-  tick(nowMs: number, onStep: (dtSec: number) => void, explicitDeltaSec?: number): {
+  tick(
+    nowMs: number,
+    onStep: (dtSec: number) => void,
+    explicitDeltaSec?: number,
+    maxSubstepsOverride?: number
+  ): {
     stepsRun: number;
     alpha: number;
     rawDeltaSec: number;
   } {
-    if (this.paused) {
+    const substepCap =
+      typeof maxSubstepsOverride === 'number' && Number.isFinite(maxSubstepsOverride)
+        ? Math.max(0, Math.min(this.maxSubsteps, Math.floor(maxSubstepsOverride)))
+        : this.maxSubsteps;
+
+    if (this.paused || substepCap === 0) {
       this.lastTimestampMs = Number.isFinite(nowMs) ? nowMs : this.lastTimestampMs;
       return { stepsRun: 0, alpha: 0, rawDeltaSec: 0 };
     }
@@ -89,7 +99,7 @@ export class FixedStepClock {
 
     this.accumulatorSec += clampedDelta;
     let stepsRun = 0;
-    while (this.accumulatorSec >= this.stepSec && stepsRun < this.maxSubsteps) {
+    while (this.accumulatorSec >= this.stepSec && stepsRun < substepCap) {
       onStep(this.stepSec);
       this.accumulatorSec -= this.stepSec;
       stepsRun += 1;

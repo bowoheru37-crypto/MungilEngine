@@ -20,7 +20,7 @@ import {
   createDriftingCloudDeck,
   createNatureShaderUniforms,
 } from '../engine/natureShaders';
-import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState } from '../engine/powerScaler';
+import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState, type PowerScheduleDecision } from '../engine/powerScaler';
 import {
   computeGroundAwareCameraPosition,
   createGroundNaturePbrTextureSet,
@@ -1179,7 +1179,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     let liveFps = 30;
     let hudTimer = 0;
     let loopHandle = 0;
-    let loopMode: 'raf' | 'timeout' = 'raf';
+    let loopMode: 'raf' | 'timeout' | 'paused' = 'raf';
     let contextLost = false;
 
     // Hot-apply style theme and Eco 30FPS toggles without recreating WebGL context
@@ -1233,15 +1233,32 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
 
+    let pendingSync: WebGLSync | null = null;
+    let pendingSyncGl: WebGL2RenderingContext | null = null;
+    const clearPendingSync = () => {
+      if (pendingSync && pendingSyncGl) {
+        pendingSyncGl.deleteSync?.(pendingSync);
+      }
+      pendingSync = null;
+      pendingSyncGl = null;
+    };
+
     const afterDraw = (cb: () => void) => {
       if (!sceneAlive || contextLost) return;
       const gl2 = renderer.getContext() as WebGL2RenderingContext;
       if (typeof gl2.fenceSync === 'function') {
+        clearPendingSync();
         const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        pendingSync = sync;
+        pendingSyncGl = gl2;
         gl2.flush();
         const poll = () => {
-          if (!sceneAlive || contextLost) {
+          if (!sceneAlive || contextLost || pendingSync !== sync) {
             if (sync) gl2.deleteSync?.(sync);
+            if (pendingSync === sync) {
+              pendingSync = null;
+              pendingSyncGl = null;
+            }
             return;
           }
           const state = sync && gl2.getSyncParameter(sync, gl2.SYNC_STATUS);
@@ -1249,7 +1266,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             loopMode = 'timeout';
             loopHandle = window.setTimeout(poll, 5);
           } else {
-            if (sync) gl2.deleteSync?.(sync);
+            clearPendingSync();
             loopMode = 'timeout';
             loopHandle = window.setTimeout(cb, 80);
           }
@@ -1289,6 +1306,24 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       desiredZ: 0,
     };
 
+    const scheduleScratch: PowerScheduleDecision = {
+      mode: 'active',
+      targetFps: eco30FpsRef.current ? 30 : 60,
+      shouldSimulate: true,
+      shouldRender: true,
+      shouldPauseLoop: false,
+      useTimeout: false,
+      delayMs: 0,
+      recommendedMaxScale: 1,
+      allowShadows: true,
+      allowPostProcessing: false,
+      particleCapScale: 1,
+      simSubstepCap: 4,
+      audioLowPower: false,
+      thermalThrottled: false,
+      deepIdle: false,
+    };
+
     const tick = (nowArg?: number) => {
       if (!sceneAlive) return;
       if (contextLost) {
@@ -1299,13 +1334,23 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       const now = typeof nowArg === 'number' ? nowArg : performance.now();
       const frameDeltaSec = Math.min(0.05, Math.max(0.001, (now - lastFrameNow) / 1000));
       lastFrameNow = now;
+      const sched = powerGovRef.current.getScheduleDecisionInto(now, scheduleScratch);
+      audioRef.current?.setLowPowerMode?.(sched.audioLowPower);
+
+      if (sched.shouldPauseLoop) {
+        loopMode = 'paused';
+        loopHandle = 0;
+        setHud((prev) => (prev.powerMode === 'background_paused' ? prev : { ...prev, powerMode: 'background_paused' }));
+        return;
+      }
+
       const s = simRef.current;
 
       if (s.needsReset) {
         populateWave();
       }
 
-      if (s.status === 'playing') {
+      if (s.status === 'playing' && sched.shouldSimulate) {
         clock.tick(now, (dt) => {
           const keys = keysRef.current;
           let ix = touchDirRef.current.x;
@@ -1315,16 +1360,26 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           if (keys.has('w') || keys.has('arrowup')) iz -= 1;
           if (keys.has('s') || keys.has('arrowdown')) iz += 1;
 
-          let connectedGamepads: (Gamepad | null)[] = [];
+          let rawGamepads: ArrayLike<Gamepad | null> | null = null;
           try {
             if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
-              connectedGamepads = Array.from(navigator.getGamepads());
+              rawGamepads = navigator.getGamepads();
             }
           } catch {
-            connectedGamepads = [];
+            rawGamepads = null;
           }
-          const gamepadInput = readStandardGamepadInput(connectedGamepads, gamepadButtonsRef.current);
+          const gamepadInput = readStandardGamepadInput(rawGamepads, gamepadButtonsRef.current);
           gamepadButtonsRef.current = gamepadInput.pressedButtons;
+          if (
+            gamepadInput.moveX !== 0 ||
+            gamepadInput.moveY !== 0 ||
+            gamepadInput.attackPressed ||
+            gamepadInput.dashPressed ||
+            gamepadInput.healPressed ||
+            gamepadInput.jumpPressed
+          ) {
+            powerGovRef.current.recordInteraction(now);
+          }
           ix += gamepadInput.moveX;
           iz += gamepadInput.moveY;
           if (gamepadInput.attackPressed) actionRef.current.attack = true;
@@ -1636,52 +1691,53 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           }
           heroAnimator?.update(dt);
           npcAnimator?.update(dt);
-        });
+        }, undefined, sched.simSubstepCap);
       }
 
-      // Advance shared coastal sky, drifting clouds & water shaders smoothly
-      natureUniforms.uTime.value = now * 0.001;
-      cloudDeck.step(frameDeltaSec);
-      particleRig.syncAndStep(frameDeltaSec);
-
-      // Sync hero visual transform + attack swing animation + optional GLB AnimationMixers
-      heroRig.group.position.set(s.playerX, s.dashTimer > 0 ? 0.18 : 0, s.playerZ);
-      heroRig.group.rotation.y = s.playerYaw;
-      heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
-      heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
-
-      // Camera smooth follow with minor shake & ground anti-clipping
-      const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
-      const shakeZ = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
-      _tmpLook.set(s.playerX, 1.5, s.playerZ - 2.6);
-      computeGroundAwareCameraPosition(
-        {
-          targetX: _tmpLook.x,
-          targetY: _tmpLook.y,
-          targetZ: _tmpLook.z,
-          desiredX: s.playerX * 0.74 + shakeX,
-          desiredY: 6.4,
-          desiredZ: s.playerZ * 0.76 + 13.4 + shakeZ,
-          sampleHeight: sanctumIslandHeightAt,
-          minGroundClearance: 1.5,
-        },
-        _camGuard
-      );
-      _tmpCamPos.set(_camGuard.x, _camGuard.y, _camGuard.z);
-      camera.position.lerp(_tmpCamPos, 1 - Math.exp(-7.5 * frameDeltaSec));
-      camera.lookAt(_tmpLook);
-
-      // Battery + Idle + Dynamic Resolution Scaler gate
-      const powerSnap = powerGovRef.current.evaluate(now);
+      const shouldRender = sched.shouldRender;
       const isEco = eco30FpsRef.current;
-      scaler.setMaxScaleCap(isEco ? Math.min(0.88, powerSnap.recommendedMaxScale) : powerSnap.recommendedMaxScale);
-      sun.castShadow = !isSoftwareGl && !isEco && powerSnap.allowShadows && scaler.shadowsRecommended;
-      const shouldRender = powerGovRef.current.shouldRenderFrame(now);
+      scaler.setMaxScaleCap(isEco ? Math.min(0.88, sched.recommendedMaxScale) : sched.recommendedMaxScale);
+      sun.castShadow = !isSoftwareGl && !isEco && sched.allowShadows && scaler.shadowsRecommended;
+
       if (shouldRender) {
+        // Advance shared coastal sky, drifting clouds & water shaders only on rendered frames
+        natureUniforms.uTime.value = now * 0.001;
+        cloudDeck.step(frameDeltaSec);
+        particleRig.syncAndStep(frameDeltaSec);
+
+        // Sync hero visual transform + attack swing animation + optional GLB AnimationMixers
+        heroRig.group.position.set(s.playerX, s.dashTimer > 0 ? 0.18 : 0, s.playerZ);
+        heroRig.group.rotation.y = s.playerYaw;
+        heroRig.bladeGroup.rotation.y = s.attackTimer > 0 ? (0.24 - s.attackTimer) * 14 - 1.2 : 0;
+        heroRig.lanternMat.emissiveIntensity = s.invulnTimer > 0 ? 2.4 : 1.4;
+
+        // Camera smooth follow with minor shake & ground anti-clipping
+        const shakeX = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
+        const shakeZ = s.shakeTimer > 0 ? (Math.random() - 0.5) * 0.45 : 0;
+        _tmpLook.set(s.playerX, 1.5, s.playerZ - 2.6);
+        computeGroundAwareCameraPosition(
+          {
+            targetX: _tmpLook.x,
+            targetY: _tmpLook.y,
+            targetZ: _tmpLook.z,
+            desiredX: s.playerX * 0.74 + shakeX,
+            desiredY: 6.4,
+            desiredZ: s.playerZ * 0.76 + 13.4 + shakeZ,
+            sampleHeight: sanctumIslandHeightAt,
+            minGroundClearance: 1.5,
+          },
+          _camGuard
+        );
+        _tmpCamPos.set(_camGuard.x, _camGuard.y, _camGuard.z);
+        camera.position.lerp(_tmpCamPos, 1 - Math.exp(-7.5 * frameDeltaSec));
+        camera.lookAt(_tmpLook);
+
         const workStart = performance.now();
         resizeIfNeeded();
         renderer.render(scene, camera);
-        scaler.recordFrame(performance.now() - workStart, liveFps);
+        const workMs = performance.now() - workStart;
+        powerGovRef.current.recordFrameWorkMs(workMs);
+        scaler.recordFrame(workMs, liveFps);
         frameCounter += 1;
       }
 
@@ -1703,7 +1759,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           shardsCollected: s.shardsCollected,
           shardsTotal: s.shardsTotal,
           fps: liveFps,
-          powerMode: powerSnap.mode,
+          powerMode: sched.mode,
           renderScale: scaler.renderScale,
           banner: s.banner,
         });
@@ -1714,13 +1770,35 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           afterDraw(() => tick());
         } else {
           loopMode = 'timeout';
-          loopHandle = window.setTimeout(() => tick(), 95);
+          loopHandle = window.setTimeout(() => tick(), Math.max(95, sched.delayMs || 95));
         }
+      } else if (sched.useTimeout) {
+        loopMode = 'timeout';
+        loopHandle = window.setTimeout(() => tick(), sched.delayMs);
       } else {
         loopMode = 'raf';
         loopHandle = requestAnimationFrame(tick);
       }
     };
+
+    const wakeLoop = () => {
+      if (!sceneAlive || contextLost) return;
+      if (loopMode === 'paused' || loopMode === 'timeout') {
+        if (loopMode === 'timeout') {
+          clearTimeout(loopHandle);
+          clearPendingSync();
+        }
+        lastFrameNow = performance.now();
+        if (isSoftwareGl) {
+          loopMode = 'timeout';
+          loopHandle = window.setTimeout(() => tick(), 0);
+        } else {
+          loopMode = 'raf';
+          loopHandle = requestAnimationFrame(tick);
+        }
+      }
+    };
+    const unsubWake = powerGovRef.current.onWake(wakeLoop);
 
     if (isSoftwareGl) {
       loopMode = 'timeout';
@@ -1732,9 +1810,11 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
 
     return () => {
       sceneAlive = false;
+      unsubWake();
       unsub3DAssets();
       if (loopMode === 'raf') cancelAnimationFrame(loopHandle);
-      else clearTimeout(loopHandle);
+      else if (loopMode === 'timeout') clearTimeout(loopHandle);
+      clearPendingSync();
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       if (customNpcLoaded?.group.parent) {
@@ -1789,43 +1869,48 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     >
       <canvas ref={canvasRef} data-testid="canvas-3d" className="w-full h-full block" />
 
-      {/* Top HUD Bar (wraps cleanly at 360px with zero horizontal overflow) */}
+      {/* Top HUD Bar (single-row crisp on 360px-1440px) */}
       {hud.status !== 'title' && (
-        <div className="pointer-events-none absolute top-2 inset-x-2 sm:top-2.5 sm:inset-x-2.5 flex flex-wrap items-start justify-between gap-2 z-10">
-          <div className="pointer-events-auto flex items-center gap-2 bg-[#0f1623]/92 border border-slate-700/70 rounded-xl px-2.5 py-1 sm:px-3 sm:py-1.5 shadow-lg">
-            <div>
-              <div className="text-[10px] sm:text-[11px] uppercase tracking-wider text-cyan-300 font-bold whitespace-nowrap">
-                3D W{hud.wave} · {hud.shardsCollected}/{hud.shardsTotal} Shards
+        <div className="pointer-events-none absolute top-2 inset-x-2 sm:top-2.5 sm:inset-x-2.5 flex items-start justify-between gap-1.5 sm:gap-2 z-10">
+          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 bg-[#0f1623]/92 border border-slate-700/70 rounded-xl px-2 py-1 sm:px-3 sm:py-1.5 shadow-lg min-w-0">
+            <div className="min-w-0">
+              <div className="text-[10px] sm:text-[11px] uppercase tracking-wider text-cyan-300 font-bold whitespace-nowrap truncate">
+                3D W{hud.wave} · {hud.shardsCollected}/{hud.shardsTotal}
+                <span className="hidden sm:inline"> Shards</span>
               </div>
-              <div className="flex items-center gap-2 mt-0.5">
-                <div className="w-16 sm:w-28 h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5">
+                <div className="w-12 sm:w-28 h-2 bg-slate-800 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all"
                     style={{ width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%` }}
                   />
                 </div>
-                <span className="font-mono text-xs text-slate-200 tabular-nums">{hud.hp}</span>
-                <span className="font-mono text-xs font-bold text-amber-300 tabular-nums">{hud.score}p</span>
+                <span className="font-mono text-[11px] sm:text-xs text-slate-200 tabular-nums">{hud.hp}</span>
+                <span className="font-mono text-[11px] sm:text-xs font-bold text-amber-300 tabular-nums">{hud.score}p</span>
               </div>
             </div>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1.5 ml-auto">
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 ml-auto shrink-0">
             <button
               type="button"
               onClick={onSwitchTo2D}
-              className="min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-xs font-semibold text-cyan-300 hover:border-cyan-400 whitespace-nowrap"
+              aria-label="Switch to 2D View"
+              className="min-w-[44px] min-h-[44px] px-2 sm:px-3 rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-xs font-semibold text-cyan-300 hover:border-cyan-400 whitespace-nowrap"
             >
-              2D View
+              <span className="sm:hidden">2D</span>
+              <span className="hidden sm:inline">2D View</span>
             </button>
             <button
               type="button"
               onClick={onToggleEco30Fps}
-              className="min-h-[42px] sm:min-h-[44px] px-2.5 rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-xs font-mono text-slate-200 whitespace-nowrap"
-              title="Dynamic Resolution + Idle Power Governor"
+              className="min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-[11px] sm:text-xs font-mono text-slate-200 whitespace-nowrap"
+              title="Dynamic Resolution + Idle Battery Governor"
             >
-              {hud.fps} FPS<span className="hidden sm:inline"> · {Math.round(hud.renderScale * 100)}%</span>
-              {hud.powerMode !== 'active' ? ' (Eco)' : ''}
+              {hud.fps}
+              <span className="sm:hidden">Hz</span>
+              <span className="hidden sm:inline"> FPS · {Math.round(hud.renderScale * 100)}%</span>
+              {hud.powerMode !== 'active' ? <span className="hidden sm:inline"> (Eco)</span> : null}
             </button>
             <button
               type="button"
@@ -1836,7 +1921,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
                 setIsMuted(next);
               }}
               aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
-              className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-slate-100"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-slate-100"
             >
               {isMuted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-amber-300" />}
             </button>
@@ -1844,7 +1929,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               type="button"
               onClick={togglePause}
               aria-label={hud.status === 'paused' ? 'Resume Game' : 'Pause Game'}
-              className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-slate-100"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/90 border border-slate-700/70 text-slate-100"
             >
               {hud.status === 'paused' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
             </button>
@@ -1859,7 +1944,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             {hud.banner}
           </div>
 
-          <div data-testid="touch-movement-controls-3d" aria-hidden={!touchControlsVisible} className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[124px] sm:w-[138px] z-10 md:opacity-80 hover:opacity-100" style={{ display: touchControlsVisible ? 'grid' : 'none' }}>
+          <div data-testid="touch-movement-controls-3d" aria-hidden={!touchControlsVisible} className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[140px] z-10 md:opacity-80 hover:opacity-100" style={{ display: touchControlsVisible ? 'grid' : 'none' }}>
             <div />
             <button
               type="button"
@@ -1868,7 +1953,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
               onPointerCancel={() => setTouchPad(0, 0)}
-              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
             >
               ▲
             </button>
@@ -1880,7 +1965,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
               onPointerCancel={() => setTouchPad(0, 0)}
-              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
             >
               ◀
             </button>
@@ -1891,7 +1976,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
               onPointerCancel={() => setTouchPad(0, 0)}
-              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
             >
               ▼
             </button>
@@ -1902,7 +1987,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
               onPointerCancel={() => setTouchPad(0, 0)}
-              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold"
             >
               ▶
             </button>
@@ -1963,7 +2048,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
               <button
                 type="button"
                 onClick={onSwitchTo2D}
-                className="w-full min-h-[42px] sm:min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs cursor-pointer"
               >
                 Switch to 2D Modes
               </button>

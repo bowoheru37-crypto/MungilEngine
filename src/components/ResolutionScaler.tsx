@@ -165,8 +165,9 @@ export const ResolutionScaler = forwardRef<ResolutionScalerHandle, ResolutionSca
         if (typeof maxScaleCapOverride === 'number' && Number.isFinite(maxScaleCapOverride)) {
           scaler.setMaxScaleCap(maxScaleCapOverride);
         } else if (batterySaver) {
-          const bSnap = batterySaver.evaluate(typeof performance !== 'undefined' ? performance.now() : 0);
-          scaler.setMaxScaleCap(bSnap.recommendedMaxScale);
+          scaler.setMaxScaleCap(
+            batterySaver.getRecommendedMaxScale(typeof performance !== 'undefined' ? performance.now() : 0)
+          );
         }
 
         const container = containerRef.current;
@@ -234,13 +235,14 @@ export const ResolutionScaler = forwardRef<ResolutionScalerHandle, ResolutionSca
     const recordFrame = useCallback(
       (frameWorkMs: number, observedFps?: number, maxScaleCap?: number): ResolutionScaleState => {
         const scaler = scalerRef.current!;
+        batterySaver?.recordFrameWorkMs(frameWorkMs);
         if (typeof maxScaleCap === 'number' && Number.isFinite(maxScaleCap)) {
           scaler.setMaxScaleCap(maxScaleCap);
         }
         scaler.recordFrame(frameWorkMs, observedFps);
         return syncCanvasSize(maxScaleCap);
       },
-      [syncCanvasSize]
+      [batterySaver, syncCanvasSize]
     );
 
     useImperativeHandle(

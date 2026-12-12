@@ -89,7 +89,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        runtimeMonitor = AndroidRuntimeMonitor(applicationContext, window)
+        runtimeMonitor = AndroidRuntimeMonitor(applicationContext, window) { level ->
+            when (level) {
+                android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN,
+                android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE,
+                android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                    SoundEngine.suspend()
+                }
+                android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW,
+                android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE,
+                android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
+                    SoundEngine.stopTracker()
+                }
+            }
+        }
         RuntimeDiagnostics.recordEvent(RuntimeEventCode.APP_STARTED)
 
         setContent {

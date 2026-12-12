@@ -18,6 +18,7 @@ import {
   computeBytesChecksumUint32,
   computeChecksum,
   computeChecksumUint32,
+  createRegisterVmScratch,
   MAX_CHECKSUM_INPUT_CHARS,
   decodeBinaryProgramMBIN2,
   disassembleAssemblyBytecode,
@@ -25,6 +26,8 @@ import {
   packRleBytes,
   runBytecodeVm,
   runRegisterVm,
+  runRegisterVmReuse,
+  runRegisterVmWithDiagnostics,
   unpackRleBytes,
   verifyAssemblyBytecode,
 } from '../engine/bytecode';
@@ -661,6 +664,49 @@ test('Stage 3 unified hex color helpers, FNV-1a helper, and heap-free crowd stee
   assert.deepEqual(rForward, rReverse);
   assert.equal(rForward.neighborCount, 2);
 });
+
+test('register VM masks high register index bits while preserving 0..63 RAM bounds and +0 ROTY normalization', () => {
+  // Craft instruction words where register nibble has upper bits set (0x12 & 0x0f === 2) and ROTY negative-multiple (-64 -> -0)
+  const scratch = createRegisterVmScratch();
+  const maskedProgram = new Uint32Array([
+    ((0x01 << 24) | (0x12 << 16) | 11) >>> 0,       // LOADI R(0x12 -> R2), #11
+    ((0x01 << 24) | (0x23 << 16) | ((-64) & 0xffff)) >>> 0, // LOADI R(0x23 -> R3), #-64
+    ((0x03 << 24) | (0x44 << 16) | (0x12 << 8) | 0x12) >>> 0, // ADD R4, R2, R2 => 22
+    ((0x08 << 24) | (0x44 << 16) | 42) >>> 0,       // STOREM R4, M42 (valid RAM slot 42 >= 16)
+    ((0x07 << 24) | (0x55 << 16) | 42) >>> 0,       // LOADM R5, M42 => 22
+    ((0x0d << 24) | (0x66 << 16) | (0x23 << 8)) >>> 0, // ROTY R6, R3 => yaw = 0 (not -0)
+    0x0f000000,                                     // HALT
+  ]);
+  const reuseRes = runRegisterVmReuse(maskedProgram, scratch, 64, { skipVerify: true });
+  assert.equal(reuseRes.halted, true);
+  assert.equal(reuseRes.registers[2], 11);
+  assert.equal(reuseRes.registers[4], 22);
+  assert.equal(reuseRes.registers[5], 22);
+  assert.equal(reuseRes.registers.length, 16);
+  assert.equal(Object.is(reuseRes.yawDeg, 0), true);
+  assert.equal(Object.is(reuseRes.registers[6], 0), true);
+  assert.deepEqual(reuseRes.memoryNonZero, [{ slot: 42, value: 22 }]);
+
+  // Diagnostic VM must reject M64 via verifier, and skipVerify reuse path traps cleanly with TRAP_MEM_OOB
+  const oobProgram = new Uint32Array([
+    ((0x01 << 24) | (0 << 16) | 9) >>> 0,
+    ((0x08 << 24) | (0 << 16) | 64) >>> 0,
+    0x0f000000,
+  ]);
+  const diagOob = runRegisterVmWithDiagnostics(oobProgram, 64);
+  assert.equal(diagOob.result.trap, 'VERIFIER_BLOCKED');
+  const runtimeOob = runRegisterVmReuse(oobProgram, scratch, 64, { skipVerify: true });
+  assert.equal(runtimeOob.trap, 'TRAP_MEM_OOB');
+
+  // Diagnostic VM also normalizes ROTY -0 to +0 on verified assembly
+  const rotyAsm = compileAssembly('LOADI R1, #-64\nROTY R0, R1\nHALT');
+  assert.deepEqual(rotyAsm.errors, []);
+  const diagRoty = runRegisterVmWithDiagnostics(rotyAsm.instructions, 64);
+  assert.equal(diagRoty.result.halted, true);
+  assert.equal(Object.is(diagRoty.result.yawDeg, 0), true);
+  assert.equal(Object.is(diagRoty.result.registers[0], 0), true);
+});
+
 
 
 

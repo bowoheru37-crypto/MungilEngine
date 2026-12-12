@@ -258,22 +258,44 @@ object BytecodeVm {
             packed.size > MAX_RLE_PACKED_BYTES ||
             (packed.size - 5) % 2 != 0
         ) return ""
-        if (!packed.copyOfRange(0, 5).contentEquals("MPAK7".encodeToByteArray())) return ""
-        val initialCapacity = minOf(MAX_RLE_UNPACKED_BYTES.toLong(), (packed.size - 5L) * 2L).toInt()
-        val out = java.io.ByteArrayOutputStream(initialCapacity)
+        if (
+            packed[0] != 'M'.code.toByte() ||
+            packed[1] != 'P'.code.toByte() ||
+            packed[2] != 'A'.code.toByte() ||
+            packed[3] != 'K'.code.toByte() ||
+            packed[4] != '7'.code.toByte()
+        ) return ""
+
+        // Pass 1: validate runs & exact output byte length before any heap allocation (API 21 Eco OOM guard).
+        var totalBytes = 0L
         var i = 5
         while (i < packed.size) {
             val count = packed[i].toInt() and 0xFF
-            if (count == 0 || out.size().toLong() + count > MAX_RLE_UNPACKED_BYTES) return ""
+            if (count == 0) return ""
+            totalBytes += count.toLong()
+            if (totalBytes > MAX_RLE_UNPACKED_BYTES) return ""
+            i += 2
+        }
+
+        val outBytes = try {
+            ByteArray(totalBytes.toInt())
+        } catch (_: OutOfMemoryError) {
+            return ""
+        }
+        var writePos = 0
+        i = 5
+        while (i < packed.size) {
+            val count = packed[i].toInt() and 0xFF
             val value = packed[i + 1]
-            repeat(count) { out.write(value.toInt()) }
+            outBytes.fill(value, writePos, writePos + count)
+            writePos += count
             i += 2
         }
         return try {
             Charsets.UTF_8.newDecoder()
                 .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
                 .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                .decode(java.nio.ByteBuffer.wrap(out.toByteArray()))
+                .decode(java.nio.ByteBuffer.wrap(outBytes))
                 .toString()
         } catch (_: java.nio.charset.CharacterCodingException) {
             ""
@@ -582,9 +604,10 @@ object Mbin2RegisterVm {
         while (pc < instructions.size && steps < safeMaxSteps) {
             val word = instructions[pc++]
             val op = (word ushr 24) and 0xFF
-            val a = (word ushr 16) and 0xFF
-            val b = (word ushr 8) and 0xFF
-            val c = word and 0xFF
+            val a = (word ushr 16) and 0x0F
+            val b = (word ushr 8) and 0x0F
+            val cRaw = word and 0xFF
+            val c = cRaw and 0x0F
             val imm16 = (word and 0xFFFF).toShort().toInt()
             val target = word and 0xFFFF
             steps++
@@ -601,19 +624,19 @@ object Mbin2RegisterVm {
                     regs[a] = SIN_Q8_LUT[idx]
                 }
                 AsmOpcodes.LOADM -> {
-                    if (c >= SANDBOX_MEM_WORDS) {
+                    if (cRaw >= SANDBOX_MEM_WORDS) {
                         trap = RegisterVmTrap.TRAP_MEM_OOB
                         pc = instructions.size
                     } else {
-                        regs[a] = mem[c]
+                        regs[a] = mem[cRaw]
                     }
                 }
                 AsmOpcodes.STOREM -> {
-                    if (c >= SANDBOX_MEM_WORDS) {
+                    if (cRaw >= SANDBOX_MEM_WORDS) {
                         trap = RegisterVmTrap.TRAP_MEM_OOB
                         pc = instructions.size
                     } else {
-                        mem[c] = regs[a]
+                        mem[cRaw] = regs[a]
                     }
                 }
                 AsmOpcodes.JMP -> {
@@ -705,5 +728,345 @@ object Mbin2RegisterVm {
 
     fun runRegisterVm(instructions: IntArray, maxSteps: Int = 512): RegisterVmResult =
         runRegisterVmReuse(instructions, RegisterVmScratchState(), maxSteps)
+
+    internal fun sinQ8Lut(index: Int): Int = SIN_Q8_LUT[((index % 64) + 64) % 64]
 }
+
+enum class VmMemoryPressure {
+    NORMAL,
+    MODERATE,
+    CRITICAL,
+}
+
+/**
+ * Contiguous zero-GC IntArray slab pool for Android API 21+ ECS VM execution.
+ * Matches TypeScript `RegisterVmBufferPool` so Eco devices (e.g. Itel A70) allocate
+ * fixed primitive backing arrays once at scene startup and support `trimMemory()`.
+ */
+class Mbin2VmBufferPool(val capacity: Int = DEFAULT_POOL_SLOTS) {
+    init {
+        require(capacity in 1..MAX_POOL_SLOTS) {
+            "VM pool capacity must be between 1 and $MAX_POOL_SLOTS"
+        }
+    }
+
+    private val intSlab = IntArray(capacity * INT_STRIDE)
+    private val spawnXSlab = IntArray(capacity * MAX_SPAWNED)
+    private val spawnYSlab = IntArray(capacity * MAX_SPAWNED)
+    private val spawnZSlab = IntArray(capacity * MAX_SPAWNED)
+    private val generations = IntArray(capacity)
+    private val freeSlots = IntArray(capacity) { capacity - 1 - it }
+    private val activeFlags = ByteArray(capacity)
+    private val slotSteps = IntArray(capacity)
+    private val slotSpawnCount = IntArray(capacity)
+    private val slotEmitCount = IntArray(capacity)
+    private val slotYawDeg = IntArray(capacity)
+    private val slotStatus = IntArray(capacity) { VM_STATUS_HALTED }
+
+    private var freeTop = capacity
+    private var _effectiveCapacity = capacity
+    private var _memoryPressure = VmMemoryPressure.NORMAL
+    var activeCount: Int = 0
+        private set
+    var peakActive: Int = 0
+        private set
+    var exhaustedCount: Int = 0
+        private set
+    var disposed: Boolean = false
+        private set
+
+    val effectiveCapacity: Int
+        get() = if (disposed) 0 else _effectiveCapacity
+
+    val memoryPressure: VmMemoryPressure
+        get() = _memoryPressure
+
+    val availableCount: Int
+        get() = if (disposed) 0 else maxOf(0, minOf(freeTop, _effectiveCapacity - activeCount))
+
+    val slabByteLength: Long
+        get() = if (disposed) 0L else {
+            (intSlab.size.toLong() + spawnXSlab.size + spawnYSlab.size + spawnZSlab.size) * 4L
+        }
+
+    fun setMemoryPressure(pressure: VmMemoryPressure): Int {
+        if (disposed) return 0
+        _memoryPressure = pressure
+        _effectiveCapacity = when (pressure) {
+            VmMemoryPressure.NORMAL -> capacity
+            VmMemoryPressure.MODERATE -> maxOf(1, (capacity * 3 + 3) / 4)
+            VmMemoryPressure.CRITICAL -> maxOf(1, (capacity + 1) / 2)
+        }.coerceAtMost(capacity)
+        return _effectiveCapacity
+    }
+
+    fun trimMemory(pressure: VmMemoryPressure = VmMemoryPressure.MODERATE): Int {
+        if (disposed) return 0
+        setMemoryPressure(pressure)
+        var scrubbed = 0
+        for (slot in 0 until capacity) {
+            if (activeFlags[slot].toInt() == 0) {
+                zeroSlot(slot)
+                scrubbed++
+            }
+        }
+        return scrubbed
+    }
+
+    fun acquireSlot(): Int {
+        if (disposed || freeTop == 0 || activeCount >= _effectiveCapacity) {
+            if (!disposed) exhaustedCount++
+            return -1
+        }
+        val slot = freeSlots[--freeTop]
+        activeFlags[slot] = 1
+        val nextGen = generations[slot] + 1
+        generations[slot] = if (nextGen <= 0) 1 else nextGen
+        activeCount++
+        if (activeCount > peakActive) peakActive = activeCount
+        zeroSlot(slot)
+        return slot
+    }
+
+    fun generationOf(slot: Int): Int =
+        if (!disposed && slot in 0 until capacity && activeFlags[slot].toInt() == 1) generations[slot] else 0
+
+    fun isSlotActive(slot: Int, generation: Int): Boolean =
+        !disposed && slot in 0 until capacity && generation > 0 &&
+            activeFlags[slot].toInt() == 1 && generations[slot] == generation
+
+    fun releaseSlot(slot: Int, generation: Int): Boolean {
+        if (!isSlotActive(slot, generation)) return false
+        activeFlags[slot] = 0
+        zeroSlot(slot)
+        activeCount = maxOf(0, activeCount - 1)
+        freeSlots[freeTop++] = slot
+        return true
+    }
+
+    fun clearSlotState(slot: Int, generation: Int): Boolean {
+        if (!isSlotActive(slot, generation)) return false
+        zeroSlot(slot)
+        return true
+    }
+
+    fun executeSlot(
+        verifiedInstructions: IntArray,
+        slot: Int,
+        generation: Int,
+        maxSteps: Int = 512,
+        preserveMemory: Boolean = false,
+        seedR0: Int = 0,
+        seedR1: Int = 0,
+        seedR2: Int = 0,
+        seedR3: Int = 0,
+        seedR4: Int = 0,
+    ): Int {
+        if (!isSlotActive(slot, generation)) return VM_STATUS_INVALID
+        val count = verifiedInstructions.size
+        if (count == 0 || count > Mbin2RegisterVm.MAX_PROGRAM_WORDS) {
+            slotStatus[slot] = VM_STATUS_INVALID
+            return VM_STATUS_INVALID
+        }
+        val budget = maxSteps.coerceIn(1, Mbin2RegisterVm.MAX_STEPS)
+        val regBase = slot * INT_STRIDE
+        val memBase = regBase + MEM_OFFSET
+        val emitBase = regBase + EMIT_OFFSET
+
+        intSlab.fill(0, regBase, regBase + Mbin2RegisterVm.REGISTER_COUNT)
+        if (!preserveMemory) {
+            intSlab.fill(0, memBase, memBase + Mbin2RegisterVm.SANDBOX_MEM_WORDS)
+        }
+        intSlab.fill(0, emitBase, emitBase + MAX_EMITTED)
+        intSlab[regBase] = seedR0
+        intSlab[regBase + 1] = seedR1
+        intSlab[regBase + 2] = seedR2
+        intSlab[regBase + 3] = seedR3
+        intSlab[regBase + 4] = seedR4
+
+        val spawnBase = slot * MAX_SPAWNED
+        var pc = 0
+        var steps = 0
+        var halted = false
+        var trap = false
+        var spawnCount = 0
+        var emitCount = 0
+        var yawDeg = 0
+
+        while (pc < count && steps < budget) {
+            val word = verifiedInstructions[pc++]
+            val op = (word ushr 24) and 0xFF
+            val a = (word ushr 16) and 0x0F
+            val b = (word ushr 8) and 0x0F
+            val cRaw = word and 0xFF
+            val c = cRaw and 0x0F
+            val imm16 = (word and 0xFFFF).toShort().toInt()
+            val target = word and 0xFFFF
+            steps++
+
+            when (op) {
+                AsmOpcodes.NOP -> {}
+                AsmOpcodes.LOADI -> intSlab[regBase + a] = imm16
+                AsmOpcodes.MOV -> intSlab[regBase + a] = intSlab[regBase + b]
+                AsmOpcodes.ADD -> intSlab[regBase + a] = intSlab[regBase + b] + intSlab[regBase + c]
+                AsmOpcodes.SUB -> intSlab[regBase + a] = intSlab[regBase + b] - intSlab[regBase + c]
+                AsmOpcodes.MULQ -> intSlab[regBase + a] = (intSlab[regBase + b] * intSlab[regBase + c]) shr 8
+                AsmOpcodes.SINQ -> intSlab[regBase + a] = Mbin2RegisterVm.sinQ8Lut(intSlab[regBase + b])
+                AsmOpcodes.LOADM -> {
+                    if (cRaw >= Mbin2RegisterVm.SANDBOX_MEM_WORDS) {
+                        trap = true
+                        pc = count
+                    } else {
+                        intSlab[regBase + a] = intSlab[memBase + cRaw]
+                    }
+                }
+                AsmOpcodes.STOREM -> {
+                    if (cRaw >= Mbin2RegisterVm.SANDBOX_MEM_WORDS) {
+                        trap = true
+                        pc = count
+                    } else {
+                        intSlab[memBase + cRaw] = intSlab[regBase + a]
+                    }
+                }
+                AsmOpcodes.JMP -> {
+                    if (target >= count) {
+                        trap = true
+                        pc = count
+                    } else {
+                        pc = target
+                    }
+                }
+                AsmOpcodes.JNZ -> {
+                    if (intSlab[regBase + a] != 0) {
+                        if (target >= count) {
+                            trap = true
+                            pc = count
+                        } else {
+                            pc = target
+                        }
+                    }
+                }
+                AsmOpcodes.JZ -> {
+                    if (intSlab[regBase + a] == 0) {
+                        if (target >= count) {
+                            trap = true
+                            pc = count
+                        } else {
+                            pc = target
+                        }
+                    }
+                }
+                AsmOpcodes.SPAWN3D -> {
+                    if (spawnCount < MAX_SPAWNED) {
+                        val idx = spawnBase + spawnCount
+                        spawnXSlab[idx] = intSlab[regBase + a]
+                        spawnYSlab[idx] = intSlab[regBase + b]
+                        spawnZSlab[idx] = intSlab[regBase + c]
+                        spawnCount++
+                    }
+                }
+                AsmOpcodes.ROTY -> {
+                    yawDeg = ((intSlab[regBase + b] * 360) shr 6) % 360
+                    intSlab[regBase + a] = yawDeg
+                }
+                AsmOpcodes.EMIT -> {
+                    if (emitCount < MAX_EMITTED) {
+                        intSlab[emitBase + emitCount] = intSlab[regBase + a]
+                        emitCount++
+                    }
+                }
+                AsmOpcodes.HALT -> {
+                    halted = true
+                    pc = count
+                }
+                else -> {
+                    trap = true
+                    pc = count
+                }
+            }
+        }
+
+        val status = when {
+            trap -> VM_STATUS_TRAP
+            halted -> VM_STATUS_HALTED
+            else -> VM_STATUS_GAS_LIMIT
+        }
+        slotSteps[slot] = steps
+        slotSpawnCount[slot] = spawnCount
+        slotEmitCount[slot] = emitCount
+        slotYawDeg[slot] = yawDeg
+        slotStatus[slot] = status
+        return status
+    }
+
+    fun readRegister(slot: Int, generation: Int, regIndex: Int): Int =
+        if (isSlotActive(slot, generation) && regIndex in 0 until Mbin2RegisterVm.REGISTER_COUNT) {
+            intSlab[slot * INT_STRIDE + regIndex]
+        } else 0
+
+    fun readMemory(slot: Int, generation: Int, addr: Int): Int =
+        if (isSlotActive(slot, generation) && addr in 0 until Mbin2RegisterVm.SANDBOX_MEM_WORDS) {
+            intSlab[slot * INT_STRIDE + MEM_OFFSET + addr]
+        } else 0
+
+    fun readEmitted(slot: Int, generation: Int, index: Int): Int =
+        if (isSlotActive(slot, generation) && index in 0 until slotEmitCount[slot]) {
+            intSlab[slot * INT_STRIDE + EMIT_OFFSET + index]
+        } else 0
+
+    fun readSteps(slot: Int): Int = if (!disposed && slot in 0 until capacity) slotSteps[slot] else 0
+    fun readYawDeg(slot: Int): Int = if (!disposed && slot in 0 until capacity) slotYawDeg[slot] else 0
+    fun readEmitCount(slot: Int): Int = if (!disposed && slot in 0 until capacity) slotEmitCount[slot] else 0
+    fun readSpawnCount(slot: Int): Int = if (!disposed && slot in 0 until capacity) slotSpawnCount[slot] else 0
+
+    fun dispose() {
+        if (disposed) return
+        intSlab.fill(0)
+        spawnXSlab.fill(0)
+        spawnYSlab.fill(0)
+        spawnZSlab.fill(0)
+        activeFlags.fill(0)
+        slotSteps.fill(0)
+        slotSpawnCount.fill(0)
+        slotEmitCount.fill(0)
+        slotYawDeg.fill(0)
+        slotStatus.fill(VM_STATUS_HALTED)
+        freeTop = 0
+        activeCount = 0
+        _effectiveCapacity = 0
+        disposed = true
+    }
+
+    private fun zeroSlot(slot: Int) {
+        val intBase = slot * INT_STRIDE
+        intSlab.fill(0, intBase, intBase + INT_STRIDE)
+        val spawnBase = slot * MAX_SPAWNED
+        spawnXSlab.fill(0, spawnBase, spawnBase + MAX_SPAWNED)
+        spawnYSlab.fill(0, spawnBase, spawnBase + MAX_SPAWNED)
+        spawnZSlab.fill(0, spawnBase, spawnBase + MAX_SPAWNED)
+        slotSteps[slot] = 0
+        slotSpawnCount[slot] = 0
+        slotEmitCount[slot] = 0
+        slotYawDeg[slot] = 0
+        slotStatus[slot] = VM_STATUS_HALTED
+    }
+
+    companion object {
+        const val DEFAULT_POOL_SLOTS = 16
+        const val MAX_POOL_SLOTS = 256
+        const val MAX_SPAWNED = 32
+        const val MAX_EMITTED = 16
+
+        const val VM_STATUS_HALTED = 0
+        const val VM_STATUS_GAS_LIMIT = 1
+        const val VM_STATUS_INVALID = 2
+        const val VM_STATUS_TRAP = 3
+
+        private const val MEM_OFFSET = Mbin2RegisterVm.REGISTER_COUNT
+        private const val EMIT_OFFSET = Mbin2RegisterVm.REGISTER_COUNT + Mbin2RegisterVm.SANDBOX_MEM_WORDS
+        private const val INT_STRIDE =
+            Mbin2RegisterVm.REGISTER_COUNT + Mbin2RegisterVm.SANDBOX_MEM_WORDS + MAX_EMITTED
+    }
+}
+
 

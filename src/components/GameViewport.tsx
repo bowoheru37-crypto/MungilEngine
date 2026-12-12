@@ -13,7 +13,7 @@ import { captureArenaAudioSnapshot, dispatchArenaAudioEvents } from '../engine/s
 import { cloudSaveManager } from '../engine/cloudSaveSync';
 import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
-import { BatterySaverUtility, type PowerModeState } from '../engine/powerScaler';
+import { BatterySaverUtility, type PowerModeState, type PowerScheduleDecision } from '../engine/powerScaler';
 import { ResolutionScaler, type ResolutionScalerHandle } from './ResolutionScaler';
 import { FixedStepClock, FramePacingProbe } from '../engine/runtime/core';
 import { readStandardGamepadInput } from '../engine/runtime/deviceInput';
@@ -103,6 +103,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   companionOrderRef.current = companionOrder;
   const [isMuted, setIsMuted] = useState(false);
   const [powerMode, setPowerMode] = useState<PowerModeState>('active');
+  const [hudAccent, setHudAccent] = useState<string | null>(() => liveAssetBridge.getLiveHudAccent());
   const arenaRef = useRef<ArenaWorld>(createArenaWorld('coplay', { title: gameTitle, styleId }));
   const powerGovRef = useRef(
     new BatterySaverUtility({
@@ -162,8 +163,12 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       document
     );
     const detachAudioSlots = attachLiveAudioSlots(bus);
+    const unsubHudAccent = liveAssetBridge.subscribe(() => {
+      setHudAccent(liveAssetBridge.getLiveHudAccent());
+    });
 
     return () => {
+      unsubHudAccent();
       detachAudioSlots();
       detachBattery();
       document.removeEventListener('visibilitychange', onVis);
@@ -395,16 +400,48 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     if (playMode === 'arena3d') return;
     const clock = new FixedStepClock({ stepSec: eco30Fps ? 1 / 30 : 1 / 60, maxDeltaSec: 0.1 });
     const pacingProbe = new FramePacingProbe({ capacity: 90, targetFps: eco30Fps ? 30 : 60, longFrameMs: 42 });
-    let rafId = 0;
+    let loopHandle = 0;
+    let loopMode: 'raf' | 'timeout' | 'paused' = 'raf';
+    let disposed = false;
     let lastTs = performance.now();
     let hudTimer = 0;
     let appliedScale = 0.85;
+    const scheduleScratch: PowerScheduleDecision = {
+      mode: 'active',
+      targetFps: eco30Fps ? 30 : 60,
+      shouldSimulate: true,
+      shouldRender: true,
+      shouldPauseLoop: false,
+      useTimeout: false,
+      delayMs: 0,
+      recommendedMaxScale: 1,
+      allowShadows: true,
+      allowPostProcessing: true,
+      particleCapScale: 1,
+      simSubstepCap: 4,
+      audioLowPower: false,
+      thermalThrottled: false,
+      deepIdle: false,
+    };
 
-    const tick = (now: number) => {
-      rafId = requestAnimationFrame(tick);
+    const tick = (nowArg?: number) => {
+      if (disposed) return;
+      const now = typeof nowArg === 'number' ? nowArg : performance.now();
       const rawDtMs = Math.min(100, Math.max(1, now - lastTs));
       lastTs = now;
-      pacingProbe.push(now);
+
+      const sched = powerGovRef.current.getScheduleDecisionInto(now, scheduleScratch);
+      audioRef.current?.setLowPowerMode?.(sched.audioLowPower);
+      if (sched.shouldPauseLoop) {
+        loopMode = 'paused';
+        loopHandle = 0;
+        setPowerMode('background_paused');
+        return;
+      }
+
+      if (sched.shouldRender) {
+        pacingProbe.push(now);
+      }
 
       const keys = keysRef.current;
       let moveX = touchDirRef.current.x;
@@ -414,17 +451,27 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       if (keys.has('w') || keys.has('arrowup')) moveY -= 1;
       if (keys.has('s') || keys.has('arrowdown')) moveY += 1;
 
-      // Browser Gamepad API is polled in the fixed input path; no platform setup is required.
-      let connectedGamepads: (Gamepad | null)[] = [];
+      // Browser Gamepad API is polled directly without Array.from overhead on idle frames.
+      let rawGamepads: ArrayLike<Gamepad | null> | null = null;
       try {
         if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
-          connectedGamepads = Array.from(navigator.getGamepads());
+          rawGamepads = navigator.getGamepads();
         }
       } catch {
-        connectedGamepads = [];
+        rawGamepads = null;
       }
-      const gamepadInput = readStandardGamepadInput(connectedGamepads, gamepadButtonsRef.current);
+      const gamepadInput = readStandardGamepadInput(rawGamepads, gamepadButtonsRef.current);
       gamepadButtonsRef.current = gamepadInput.pressedButtons;
+      if (
+        gamepadInput.moveX !== 0 ||
+        gamepadInput.moveY !== 0 ||
+        gamepadInput.attackPressed ||
+        gamepadInput.dashPressed ||
+        gamepadInput.healPressed ||
+        gamepadInput.jumpPressed
+      ) {
+        powerGovRef.current.recordInteraction(now);
+      }
       moveX += gamepadInput.moveX;
       moveY += gamepadInput.moveY;
       if (gamepadInput.attackPressed) pendingActionRef.current.attack = true;
@@ -445,7 +492,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       pendingActionRef.current.heal = false;
       pendingActionRef.current.jump = false;
 
-      if (worldRef.current.status === 'playing') {
+      if (worldRef.current.status === 'playing' && sched.shouldSimulate) {
         clock.tick(now, (dtSec) => {
           if (playMode === 'story') {
             stepBowoWorld(worldRef.current, dtSec, input);
@@ -484,15 +531,14 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           input.dashPressed = false;
           input.healPressed = false;
           input.jumpPressed = false;
-        });
+        }, undefined, sched.simSubstepCap);
       }
 
       const workStart = performance.now();
-      const powerSnap = powerGovRef.current.evaluate(now);
-      const maxScaleCap = eco30Fps ? Math.min(0.9, powerSnap.recommendedMaxScale) : powerSnap.recommendedMaxScale;
+      const maxScaleCap = eco30Fps ? Math.min(0.9, sched.recommendedMaxScale) : sched.recommendedMaxScale;
 
       // Throttle Canvas2D redraw cleanly when user is idle, hidden, or unplugged battery <= 20%
-      const shouldDraw = powerGovRef.current.shouldRenderFrame(now);
+      const shouldDraw = sched.shouldRender;
 
       // Render Canvas2D scene cleanly (<= 35 draw calls)
       const canvas = canvasRef.current;
@@ -808,12 +854,11 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       }
 
       hudTimer += rawDtMs;
-      if (hudTimer >= 120) {
+      if (hudTimer >= 120 || sched.mode !== powerMode) {
         hudTimer = 0;
-        const pSnap = powerGovRef.current.evaluate(now);
-        setPowerMode(pSnap.mode);
+        setPowerMode(sched.mode);
         const avgMs = pacingProbe.averageMs();
-        const fpsVal = avgMs > 0 ? Math.min(pSnap.targetFps, Math.max(1, Math.round(1000 / avgMs))) : pSnap.targetFps;
+        const fpsVal = avgMs > 0 ? Math.min(sched.targetFps, Math.max(1, Math.round(1000 / avgMs))) : sched.targetFps;
         setHud((prev) => {
           const w = worldRef.current;
           const a = arenaRef.current;
@@ -843,10 +888,39 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           };
         });
       }
+
+      if (sched.useTimeout) {
+        loopMode = 'timeout';
+        loopHandle = window.setTimeout(() => tick(), sched.delayMs);
+      } else {
+        loopMode = 'raf';
+        loopHandle = requestAnimationFrame(tick);
+      }
     };
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const wakeLoop = () => {
+      if (disposed) return;
+      if (loopMode === 'paused') {
+        lastTs = performance.now();
+        loopMode = 'raf';
+        loopHandle = requestAnimationFrame(tick);
+      } else if (loopMode === 'timeout') {
+        clearTimeout(loopHandle);
+        lastTs = performance.now();
+        loopMode = 'raf';
+        loopHandle = requestAnimationFrame(tick);
+      }
+    };
+    const unsubWake = powerGovRef.current.onWake(wakeLoop);
+
+    loopMode = 'raf';
+    loopHandle = requestAnimationFrame(tick);
+    return () => {
+      disposed = true;
+      unsubWake();
+      if (loopMode === 'raf') cancelAnimationFrame(loopHandle);
+      else if (loopMode === 'timeout') clearTimeout(loopHandle);
+    };
   }, [eco30Fps, playMode, worldRef]);
 
   const setTouchPad = (dx: number, dy: number) => {
@@ -897,24 +971,24 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       {/* Unified Top HUD + Optional AI Coach Bar in one flow container (Zero overlap on 360px-1440px) */}
       {hud.status !== 'title' && (
         <div className="pointer-events-none absolute top-2 inset-x-2 sm:top-3 sm:inset-x-3 flex flex-col gap-1.5 z-10">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-start justify-between gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
               <div
-                className="pointer-events-auto bg-[#0f1623]/94 border border-slate-700/60 rounded-xl px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center gap-2 sm:gap-3 shadow-lg"
+                className="pointer-events-auto bg-[#0f1623]/94 border border-slate-700/60 rounded-xl px-2 py-1 sm:px-3 sm:py-1.5 flex items-center gap-1.5 sm:gap-3 shadow-lg"
                 style={
-                  liveAssetBridge.getLiveHudAccent()
-                    ? { borderColor: liveAssetBridge.getLiveHudAccent() ?? undefined }
+                  hudAccent
+                    ? { borderColor: hudAccent }
                     : undefined
                 }
               >
-                <div className="flex flex-col min-w-[68px] sm:min-w-[96px]">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300 gap-1">
+                <div className="flex flex-col min-w-[54px] sm:min-w-[96px]">
+                  <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-semibold text-slate-300 gap-1">
                     <span>HP</span>
                     <span className="tabular-nums text-emerald-400">
                       {hud.hp}/{hud.maxHp}
                     </span>
                   </div>
-                  <div className="w-16 sm:w-24 h-1.5 rounded-full bg-slate-800 overflow-hidden mt-1">
+                  <div className="w-14 sm:w-24 h-1.5 rounded-full bg-slate-800 overflow-hidden mt-1">
                     <div
                       className="h-full bg-emerald-400 transition-all"
                       style={{ width: `${Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100))}%` }}
@@ -922,8 +996,8 @@ export const GameViewport: React.FC<GameViewportProps> = ({
                   </div>
                 </div>
                 <div className="h-6 w-px bg-slate-700/70" />
-                <div className="text-[11px] sm:text-xs">
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                <div className="text-[10px] sm:text-xs">
+                  <div className="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400">
                     {playMode === 'story' ? `Ch.${hud.level}/3` : `AI ${playMode.toUpperCase()}`}
                   </div>
                   <div className="font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">
@@ -932,34 +1006,38 @@ export const GameViewport: React.FC<GameViewportProps> = ({
                 </div>
               </div>
               {hud.gateOpen && (
-                <div className="bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 rounded-lg px-2.5 py-1 text-xs font-semibold">
+                <div className="bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 rounded-lg px-2 py-1 text-[11px] font-semibold">
                   Gate Open →
                 </div>
               )}
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 ml-auto">
+            <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 ml-auto shrink-0">
               <button
                 type="button"
                 onClick={() => setPlayMode('arena3d')}
-                className="min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-[#0f1623]/92 border border-cyan-500/40 text-xs font-semibold text-cyan-300 hover:border-cyan-400 transition whitespace-nowrap"
+                aria-label="Switch to 3D Arena"
+                className="min-w-[44px] min-h-[44px] px-2 sm:px-3 rounded-xl bg-[#0f1623]/92 border border-cyan-500/40 text-xs font-semibold text-cyan-300 hover:border-cyan-400 transition whitespace-nowrap"
               >
-                3D Arena
+                <span className="sm:hidden">3D</span>
+                <span className="hidden sm:inline">3D Arena</span>
               </button>
               <button
                 type="button"
                 onClick={onToggleEco30Fps}
-                className="min-h-[42px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-[#0f1623]/92 border border-slate-700/60 text-xs font-mono text-slate-200 hover:border-amber-400/60 transition whitespace-nowrap"
+                className="min-w-[44px] min-h-[44px] px-2 sm:px-3 rounded-xl bg-[#0f1623]/92 border border-slate-700/60 text-[11px] sm:text-xs font-mono text-slate-200 hover:border-amber-400/60 transition whitespace-nowrap"
                 title="Toggle Itel A70 30 FPS Eco Cap + Idle Power Governor"
               >
-                {hud.fps} FPS<span className="hidden sm:inline"> · {Math.round(hud.renderScale * 100)}%</span>
-                {powerMode !== 'active' ? ' (Eco)' : ''}
+                {hud.fps}
+                <span className="sm:hidden">Hz</span>
+                <span className="hidden sm:inline"> FPS · {Math.round(hud.renderScale * 100)}%</span>
+                {powerMode !== 'active' ? <span className="hidden sm:inline"> (Eco)</span> : null}
               </button>
               <button
                 type="button"
                 onClick={toggleMute}
                 aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
-                className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/88 border border-slate-700/60 text-slate-100 hover:border-amber-400/60 transition"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/88 border border-slate-700/60 text-slate-100 hover:border-amber-400/60 transition"
               >
                 {isMuted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-amber-300" />}
               </button>
@@ -967,7 +1045,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
                 type="button"
                 onClick={togglePause}
                 aria-label={hud.status === 'paused' ? 'Resume Game' : 'Pause Game'}
-                className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/88 border border-slate-700/60 text-slate-100 hover:border-amber-400/60 transition"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/88 border border-slate-700/60 text-slate-100 hover:border-amber-400/60 transition"
               >
                 {hud.status === 'paused' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
               </button>
@@ -1023,7 +1101,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           </div>
 
           {/* Mobile/Touch D-Pad (bottom-left) */}
-          <div data-testid="touch-movement-controls" aria-hidden={!touchControlsVisible} className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[124px] sm:w-[138px] z-10 md:opacity-75 hover:opacity-100 transition" style={{ display: touchControlsVisible ? 'grid' : 'none' }}>
+          <div data-testid="touch-movement-controls" aria-hidden={!touchControlsVisible} className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 grid grid-cols-3 gap-1 w-[140px] z-10 md:opacity-75 hover:opacity-100 transition" style={{ display: touchControlsVisible ? 'grid' : 'none' }}>
             <div />
             <button
               type="button"
@@ -1032,7 +1110,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
               onPointerCancel={() => setTouchPad(0, 0)}
-              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
             >
               ▲
             </button>
@@ -1044,7 +1122,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
               onPointerCancel={() => setTouchPad(0, 0)}
-              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
             >
               ◀
             </button>
@@ -1055,7 +1133,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
               onPointerCancel={() => setTouchPad(0, 0)}
-              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
             >
               ▼
             </button>
@@ -1066,7 +1144,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               onPointerUp={() => setTouchPad(0, 0)}
               onPointerLeave={() => setTouchPad(0, 0)}
               onPointerCancel={() => setTouchPad(0, 0)}
-              className="min-w-[38px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0f1623]/85 border border-slate-700 text-slate-200 text-xs font-bold active:bg-amber-500/30"
             >
               ▶
             </button>

@@ -13,6 +13,7 @@ import {
   Flame,
   Hammer,
   MessageCircle,
+  MoreHorizontal,
   Pause,
   RotateCcw,
   Save,
@@ -63,7 +64,7 @@ import {
   createNatureShaderUniforms,
   type NatureShaderUniforms,
 } from '../engine/natureShaders';
-import { BatterySaverUtility, DynamicResolutionScaler } from '../engine/powerScaler';
+import { BatterySaverUtility, DynamicResolutionScaler, type PowerScheduleDecision } from '../engine/powerScaler';
 import {
   buildInstancedMeadowTuftsSpec,
   computeGroundAwareCameraPosition,
@@ -666,6 +667,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const [seedInput, setSeedInput] = useState(String(safeInitialSeed));
   const [qualityState, setQualityState] = useState<QualityPreset>('medium');
   const [touchControlsVisible, setTouchControlsVisible] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [initialWorld] = useState(() => {
     const world = createSandboxWorld(safeInitialSeed, 'medium', autoStart);
     if (initialBrief.trim()) world.lastEventText = initialBrief.trim().slice(0, 180);
@@ -1672,7 +1674,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const simClock = new FixedStepClock({ stepSec: 1 / 30, maxDeltaSec: 0.1, maxSubsteps: 3 });
     let disposed = false;
     let contextLost = false;
-    let timerType: 'raf' | 'timeout' = 'raf';
+    let timerType: 'raf' | 'timeout' | 'paused' = 'raf';
     let loopHandle = 0;
     let lastNow = performance.now();
     let fpsCounter = 0;
@@ -1695,15 +1697,32 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
 
+    let pendingSync: WebGLSync | null = null;
+    let pendingSyncGl: WebGL2RenderingContext | null = null;
+    const clearPendingSync = () => {
+      if (pendingSync && pendingSyncGl) {
+        pendingSyncGl.deleteSync?.(pendingSync);
+      }
+      pendingSync = null;
+      pendingSyncGl = null;
+    };
+
     const afterDraw = (cb: () => void) => {
       if (disposed || contextLost) return;
       const gl = renderer.getContext() as WebGL2RenderingContext;
       if (typeof gl.fenceSync === 'function') {
+        clearPendingSync();
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        pendingSync = sync;
+        pendingSyncGl = gl;
         gl.flush();
         const poll = () => {
-          if (disposed || contextLost) {
-            if (sync) gl.deleteSync(sync);
+          if (disposed || contextLost || pendingSync !== sync) {
+            if (sync) gl.deleteSync?.(sync);
+            if (pendingSync === sync) {
+              pendingSync = null;
+              pendingSyncGl = null;
+            }
             return;
           }
           const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
@@ -1711,7 +1730,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             timerType = 'timeout';
             loopHandle = window.setTimeout(poll, 5);
           } else {
-            if (sync) gl.deleteSync(sync);
+            clearPendingSync();
             timerType = 'timeout';
             loopHandle = window.setTimeout(cb, 80);
           }
@@ -1724,6 +1743,24 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       }
     };
 
+    const scheduleScratch: PowerScheduleDecision = {
+      mode: 'active',
+      targetFps: 45,
+      shouldSimulate: true,
+      shouldRender: true,
+      shouldPauseLoop: false,
+      useTimeout: false,
+      delayMs: 0,
+      recommendedMaxScale: 1,
+      allowShadows: true,
+      allowPostProcessing: true,
+      particleCapScale: 1,
+      simSubstepCap: 4,
+      audioLowPower: false,
+      thermalThrottled: false,
+      deepIdle: false,
+    };
+
     const tick = (nowArg?: number) => {
       if (disposed) return;
       if (contextLost) {
@@ -1734,17 +1771,29 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       const now = typeof nowArg === 'number' ? nowArg : performance.now();
       const frameDeltaMs = Math.max(1, now - lastNow);
       lastNow = now;
+      const sched = batterySaverRef.current.getScheduleDecisionInto(now, scheduleScratch);
+      audioRef.current?.setLowPowerMode?.(sched.audioLowPower);
+
+      if (sched.shouldPauseLoop) {
+        timerType = 'paused';
+        loopHandle = 0;
+        setMetrics((prev) => (prev.powerMode === 'background_paused' ? prev : { ...prev, powerMode: 'background_paused' }));
+        return;
+      }
+
       const w = worldRef.current;
 
       if (w.status === 'title') {
         cameraNeedsSnap = true;
         // Live World Camera Tour orbiting the sunlit 3-biome island
-        flyAngle += Math.min(0.05, frameDeltaMs / 1000) * 0.16;
-        _camDesired.set(Math.cos(flyAngle) * 36, 17, Math.sin(flyAngle) * 36);
-        camera.position.copy(_camDesired);
-        _camTarget.set(0, 2.2, -2);
-        camera.lookAt(_camTarget);
-      } else {
+        if (sched.shouldRender) {
+          flyAngle += Math.min(0.05, frameDeltaMs / 1000) * 0.16;
+          _camDesired.set(Math.cos(flyAngle) * 36, 17, Math.sin(flyAngle) * 36);
+          camera.position.copy(_camDesired);
+          _camTarget.set(0, 2.2, -2);
+          camera.lookAt(_camTarget);
+        }
+      } else if (sched.shouldSimulate) {
         simClock.tick(now, (dt) => {
           const keys = keysRef.current;
           let mx = joyRef.current.active ? joyRef.current.x : 0;
@@ -1754,16 +1803,26 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           if (keys.has('w') || keys.has('arrowup')) mz -= 1;
           if (keys.has('s') || keys.has('arrowdown')) mz += 1;
 
-          let connectedGamepads: (Gamepad | null)[] = [];
+          let rawGamepads: ArrayLike<Gamepad | null> | null = null;
           try {
             if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
-              connectedGamepads = Array.from(navigator.getGamepads());
+              rawGamepads = navigator.getGamepads();
             }
           } catch {
-            connectedGamepads = [];
+            rawGamepads = null;
           }
-          const gamepadInput = readStandardGamepadInput(connectedGamepads, gamepadButtonsRef.current);
+          const gamepadInput = readStandardGamepadInput(rawGamepads, gamepadButtonsRef.current);
           gamepadButtonsRef.current = gamepadInput.pressedButtons;
+          if (
+            gamepadInput.moveX !== 0 ||
+            gamepadInput.moveY !== 0 ||
+            gamepadInput.attackPressed ||
+            gamepadInput.dashPressed ||
+            gamepadInput.healPressed ||
+            gamepadInput.jumpPressed
+          ) {
+            batterySaverRef.current.recordInteraction(now);
+          }
           mx += gamepadInput.moveX;
           mz += gamepadInput.moveY;
           if (gamepadInput.jumpPressed) jumpQueuedRef.current = true;
@@ -1791,7 +1850,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             audioRef.current?.unlock();
             audioRef.current?.playJump();
           }
-        });
+        }, undefined, sched.simSubstepCap);
 
         // Sync Hero & Villager Kael transforms + optional custom GLB mixers
         heroRig.group.position.set(w.player.x, w.player.y, w.player.z);
@@ -1850,198 +1909,199 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         camera.lookAt(_camTarget);
       }
 
-      // Advance shared nature shaders, solar arc & drifting cloud deck
-      const dtSec = Math.min(0.05, frameDeltaMs / 1000);
-      natureUniforms.uTime.value = now * 0.001;
-      const dayPhase = ((w.worldTimeSec % w.dayCycleSec) / w.dayCycleSec) * Math.PI * 2;
-      const sunElev = 0.52 + 0.32 * Math.sin(dayPhase + 0.45);
-      const sunAzim = 0.65 + 0.35 * Math.cos(dayPhase);
-      natureUniforms.uSunDir.value.set(Math.cos(sunAzim), sunElev, Math.sin(sunAzim)).normalize();
-      cloudDeck.step(dtSec);
+      const scaler = resolutionScalerRef.current;
+      scaler.setMaxScaleCap(sched.recommendedMaxScale);
+      const qCfg = QUALITY_PRESETS[activeQuality];
+      const refX = w.status === 'title' ? 0 : w.player.x;
+      const refZ = w.status === 'title' ? 0 : w.player.z;
+      const allowShadows =
+        qCfg.shadowsEnabled && !isSoftwareGl && sched.allowShadows && scaler.shadowsRecommended;
+      sun.castShadow = allowShadows;
 
-      // Subtle Hearth animation
-      if (hearthFlameRef) {
-        const s = 0.92 + Math.sin(now * 0.012) * 0.14;
-        hearthFlameRef.scale.set(s, 0.95 + Math.cos(now * 0.015) * 0.18, s);
-      }
+      const shouldRender = sched.shouldRender;
+      let lod0 = 0;
+      let lod1 = 0;
+      let visibleChunks = 0;
+      let renderWorkMs = scaler.averageWorkMs || 8;
 
-      // Advance configurable Three.js particle emitter (Sparks / Dust / Magic Aura)
-      const pCfg = particleConfigRef.current;
-      const tierParticleCap =
-        isSoftwareGl || activeQuality === 'low' ? 64 : activeQuality === 'medium' ? 128 : 160;
-      const anchorOrigin =
-        w.status === 'title' || pCfg.anchor === 'hearth'
-          ? hearthCoordRef.current
-          : { x: w.player.x, y: w.player.y + 0.45, z: w.player.z };
-      if (particleClearQueueRef.current) {
-        particleRig.pool.clear();
-        particleEmitter.resetAccumulator();
-        particleClearQueueRef.current = false;
-      }
-      if (particleBurstQueueRef.current > 0) {
-        particleEmitter.triggerBurst(
+      if (shouldRender) {
+        // Advance shared nature shaders, solar arc & drifting cloud deck only on rendered frames
+        const dtSec = Math.min(0.05, frameDeltaMs / 1000);
+        natureUniforms.uTime.value = now * 0.001;
+        const dayPhase = ((w.worldTimeSec % w.dayCycleSec) / w.dayCycleSec) * Math.PI * 2;
+        const sunElev = 0.52 + 0.32 * Math.sin(dayPhase + 0.45);
+        const sunAzim = 0.65 + 0.35 * Math.cos(dayPhase);
+        natureUniforms.uSunDir.value.set(Math.cos(sunAzim), sunElev, Math.sin(sunAzim)).normalize();
+        cloudDeck.step(dtSec);
+
+        // Subtle Hearth animation
+        if (hearthFlameRef) {
+          const s = 0.92 + Math.sin(now * 0.012) * 0.14;
+          hearthFlameRef.scale.set(s, 0.95 + Math.cos(now * 0.015) * 0.18, s);
+        }
+
+        // Advance configurable Three.js particle emitter scaled by power-saving particle budget
+        const pCfg = particleConfigRef.current;
+        const baseParticleCap =
+          isSoftwareGl || activeQuality === 'low' ? 64 : activeQuality === 'medium' ? 128 : 160;
+        const tierParticleCap = Math.max(12, Math.round(baseParticleCap * sched.particleCapScale));
+        const anchorOrigin =
+          w.status === 'title' || pCfg.anchor === 'hearth'
+            ? hearthCoordRef.current
+            : { x: w.player.x, y: w.player.y + 0.45, z: w.player.z };
+        if (particleClearQueueRef.current) {
+          particleRig.pool.clear();
+          particleEmitter.resetAccumulator();
+          particleClearQueueRef.current = false;
+        }
+        if (particleBurstQueueRef.current > 0) {
+          particleEmitter.triggerBurst(
+            particleRig.pool,
+            anchorOrigin.x,
+            anchorOrigin.y,
+            anchorOrigin.z,
+            pCfg,
+            particleBurstQueueRef.current,
+            tierParticleCap
+          );
+          particleBurstQueueRef.current = 0;
+        }
+        particleRig.material.size = pCfg.pointSize;
+        particleEmitter.step(
           particleRig.pool,
+          dtSec,
           anchorOrigin.x,
           anchorOrigin.y,
           anchorOrigin.z,
           pCfg,
-          particleBurstQueueRef.current,
           tierParticleCap
         );
-        particleBurstQueueRef.current = 0;
-      }
-      particleRig.material.size = pCfg.pointSize;
-      particleEmitter.step(
-        particleRig.pool,
-        dtSec,
-        anchorOrigin.x,
-        anchorOrigin.y,
-        anchorOrigin.z,
-        pCfg,
-        tierParticleCap
-      );
-      (particleRig.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-      (particleRig.points.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+        (particleRig.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+        (particleRig.points.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
 
-      // Tiered World Streaming / Distance LOD & Frustum Culling per chunk/node
-      camera.updateMatrixWorld();
-      _projScreenMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      _frustum.setFromProjectionMatrix(_projScreenMat);
+        // Tiered World Streaming / Distance LOD & Frustum Culling per chunk/node
+        camera.updateMatrixWorld();
+        _projScreenMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        _frustum.setFromProjectionMatrix(_projScreenMat);
 
-      const qCfg = QUALITY_PRESETS[activeQuality];
-      const refX = w.status === 'title' ? 0 : w.player.x;
-      const refZ = w.status === 'title' ? 0 : w.player.z;
+        if (resourcePool) {
+          let shadowIdx = 0;
+          let woodHIdx = 0;
+          let woodLIdx = 0;
+          let stoneHIdx = 0;
+          let stoneLIdx = 0;
+          let oreHIdx = 0;
+          let oreLIdx = 0;
+          let berryHIdx = 0;
+          let berryLIdx = 0;
 
-      let lod0 = 0;
-      let lod1 = 0;
-      if (resourcePool) {
-        let shadowIdx = 0;
-        let woodHIdx = 0;
-        let woodLIdx = 0;
-        let stoneHIdx = 0;
-        let stoneLIdx = 0;
-        let oreHIdx = 0;
-        let oreLIdx = 0;
-        let berryHIdx = 0;
-        let berryLIdx = 0;
+          for (const node of w.island.nodes) {
+            if (node.harvested) continue;
+            const dist = Math.hypot(node.x - refX, node.z - refZ);
+            if (dist > qCfg.chunkDrawRadius) continue;
+            _sphere.center.set(node.x, node.y + 1.5, node.z);
+            _sphere.radius = 3.2;
+            if (!_frustum.intersectsSphere(_sphere)) continue;
 
-        for (const node of w.island.nodes) {
-          if (node.harvested) continue;
-          const dist = Math.hypot(node.x - refX, node.z - refZ);
-          if (dist > qCfg.chunkDrawRadius) continue;
-          _sphere.center.set(node.x, node.y + 1.5, node.z);
-          _sphere.radius = 3.2;
-          if (!_frustum.intersectsSphere(_sphere)) continue;
+            _dummy.position.set(node.x, node.y, node.z);
+            _dummy.rotation.set(0, node.rotationY, 0);
+            _dummy.scale.setScalar(node.scale);
+            _dummy.updateMatrix();
 
-          _dummy.position.set(node.x, node.y, node.z);
-          _dummy.rotation.set(0, node.rotationY, 0);
-          _dummy.scale.setScalar(node.scale);
-          _dummy.updateMatrix();
+            const tintVar = ((node.x * 13.7 + node.z * 7.3) % 1 + 1) % 1;
+            const useHigh = dist <= qCfg.lod0Distance;
+            if (useHigh) lod0++;
+            else lod1++;
 
-          const tintVar = ((node.x * 13.7 + node.z * 7.3) % 1 + 1) % 1;
-          const useHigh = dist <= qCfg.lod0Distance;
-          if (useHigh) lod0++;
-          else lod1++;
-
-          if (node.kind === 'wood') {
-            if (useHigh) {
-              resourcePool.woodTrunk.setMatrixAt(woodHIdx, _dummy.matrix);
-              resourcePool.woodCanopyHigh.setMatrixAt(woodHIdx, _dummy.matrix);
-              _instTint.setRGB(0.86 + tintVar * 0.24, 0.92 + tintVar * 0.14, 0.84 + tintVar * 0.16);
-              resourcePool.woodCanopyHigh.setColorAt(woodHIdx, _instTint);
-              woodHIdx++;
+            if (node.kind === 'wood') {
+              if (useHigh) {
+                resourcePool.woodTrunk.setMatrixAt(woodHIdx, _dummy.matrix);
+                resourcePool.woodCanopyHigh.setMatrixAt(woodHIdx, _dummy.matrix);
+                _instTint.setRGB(0.86 + tintVar * 0.24, 0.92 + tintVar * 0.14, 0.84 + tintVar * 0.16);
+                resourcePool.woodCanopyHigh.setColorAt(woodHIdx, _instTint);
+                woodHIdx++;
+              } else {
+                resourcePool.woodLow.setMatrixAt(woodLIdx, _dummy.matrix);
+                _instTint.setRGB(0.86 + tintVar * 0.24, 0.92 + tintVar * 0.14, 0.84 + tintVar * 0.16);
+                resourcePool.woodLow.setColorAt(woodLIdx, _instTint);
+                woodLIdx++;
+              }
+            } else if (node.kind === 'stone') {
+              _instTint.setRGB(0.88 + tintVar * 0.2, 0.9 + tintVar * 0.18, 0.93 + tintVar * 0.15);
+              if (useHigh) {
+                resourcePool.stoneHigh.setMatrixAt(stoneHIdx, _dummy.matrix);
+                resourcePool.stoneHigh.setColorAt(stoneHIdx, _instTint);
+                stoneHIdx++;
+              } else {
+                resourcePool.stoneLow.setMatrixAt(stoneLIdx, _dummy.matrix);
+                resourcePool.stoneLow.setColorAt(stoneLIdx, _instTint);
+                stoneLIdx++;
+              }
+            } else if (node.kind === 'ore') {
+              if (useHigh) {
+                resourcePool.oreBase.setMatrixAt(oreHIdx, _dummy.matrix);
+                resourcePool.oreCrystal.setMatrixAt(oreHIdx, _dummy.matrix);
+                oreHIdx++;
+              } else {
+                resourcePool.oreLow.setMatrixAt(oreLIdx++, _dummy.matrix);
+              }
             } else {
-              resourcePool.woodLow.setMatrixAt(woodLIdx, _dummy.matrix);
-              _instTint.setRGB(0.86 + tintVar * 0.24, 0.92 + tintVar * 0.14, 0.84 + tintVar * 0.16);
-              resourcePool.woodLow.setColorAt(woodLIdx, _instTint);
-              woodLIdx++;
+              if (useHigh) {
+                resourcePool.berryBushHigh.setMatrixAt(berryHIdx, _dummy.matrix);
+                resourcePool.berryFruit.setMatrixAt(berryHIdx, _dummy.matrix);
+                berryHIdx++;
+              } else {
+                resourcePool.berryLow.setMatrixAt(berryLIdx++, _dummy.matrix);
+              }
             }
-          } else if (node.kind === 'stone') {
-            _instTint.setRGB(0.88 + tintVar * 0.2, 0.9 + tintVar * 0.18, 0.93 + tintVar * 0.15);
-            if (useHigh) {
-              resourcePool.stoneHigh.setMatrixAt(stoneHIdx, _dummy.matrix);
-              resourcePool.stoneHigh.setColorAt(stoneHIdx, _instTint);
-              stoneHIdx++;
-            } else {
-              resourcePool.stoneLow.setMatrixAt(stoneLIdx, _dummy.matrix);
-              resourcePool.stoneLow.setColorAt(stoneLIdx, _instTint);
-              stoneLIdx++;
-            }
-          } else if (node.kind === 'ore') {
-            if (useHigh) {
-              resourcePool.oreBase.setMatrixAt(oreHIdx, _dummy.matrix);
-              resourcePool.oreCrystal.setMatrixAt(oreHIdx, _dummy.matrix);
-              oreHIdx++;
-            } else {
-              resourcePool.oreLow.setMatrixAt(oreLIdx++, _dummy.matrix);
-            }
-          } else {
-            if (useHigh) {
-              resourcePool.berryBushHigh.setMatrixAt(berryHIdx, _dummy.matrix);
-              resourcePool.berryFruit.setMatrixAt(berryHIdx, _dummy.matrix);
-              berryHIdx++;
-            } else {
-              resourcePool.berryLow.setMatrixAt(berryLIdx++, _dummy.matrix);
-            }
+
+            const sSize = (node.kind === 'wood' ? 2.4 : 1.5) * node.scale;
+            _dummy.scale.set(sSize, 1, sSize);
+            _dummy.updateMatrix();
+            resourcePool.shadowMesh.setMatrixAt(shadowIdx++, _dummy.matrix);
           }
 
-          const sSize = (node.kind === 'wood' ? 2.4 : 1.5) * node.scale;
-          _dummy.scale.set(sSize, 1, sSize);
-          _dummy.updateMatrix();
-          resourcePool.shadowMesh.setMatrixAt(shadowIdx++, _dummy.matrix);
+          const applyInstCount = (inst: THREE.InstancedMesh, count: number) => {
+            inst.count = count;
+            if (count > 0) {
+              inst.instanceMatrix.needsUpdate = true;
+              if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+              inst.computeBoundingSphere();
+            }
+          };
+          applyInstCount(resourcePool.shadowMesh, shadowIdx);
+          applyInstCount(resourcePool.woodTrunk, woodHIdx);
+          applyInstCount(resourcePool.woodCanopyHigh, woodHIdx);
+          applyInstCount(resourcePool.woodLow, woodLIdx);
+          applyInstCount(resourcePool.stoneHigh, stoneHIdx);
+          applyInstCount(resourcePool.stoneLow, stoneLIdx);
+          applyInstCount(resourcePool.oreBase, oreHIdx);
+          applyInstCount(resourcePool.oreCrystal, oreHIdx);
+          applyInstCount(resourcePool.oreLow, oreLIdx);
+          applyInstCount(resourcePool.berryBushHigh, berryHIdx);
+          applyInstCount(resourcePool.berryFruit, berryHIdx);
+          applyInstCount(resourcePool.berryLow, berryLIdx);
         }
 
-        const applyInstCount = (inst: THREE.InstancedMesh, count: number) => {
-          inst.count = count;
-          if (count > 0) {
-            inst.instanceMatrix.needsUpdate = true;
-            if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-            inst.computeBoundingSphere();
-          }
-        };
-        applyInstCount(resourcePool.shadowMesh, shadowIdx);
-        applyInstCount(resourcePool.woodTrunk, woodHIdx);
-        applyInstCount(resourcePool.woodCanopyHigh, woodHIdx);
-        applyInstCount(resourcePool.woodLow, woodLIdx);
-        applyInstCount(resourcePool.stoneHigh, stoneHIdx);
-        applyInstCount(resourcePool.stoneLow, stoneLIdx);
-        applyInstCount(resourcePool.oreBase, oreHIdx);
-        applyInstCount(resourcePool.oreCrystal, oreHIdx);
-        applyInstCount(resourcePool.oreLow, oreLIdx);
-        applyInstCount(resourcePool.berryBushHigh, berryHIdx);
-        applyInstCount(resourcePool.berryFruit, berryHIdx);
-        applyInstCount(resourcePool.berryLow, berryLIdx);
-      }
+        for (const ch of w.island.chunks) {
+          const d = Math.hypot(ch.centerX - refX, ch.centerZ - refZ);
+          if (d <= qCfg.chunkDrawRadius) visibleChunks++;
+        }
 
-      let visibleChunks = 0;
-      for (const ch of w.island.chunks) {
-        const d = Math.hypot(ch.centerX - refX, ch.centerZ - refZ);
-        if (d <= qCfg.chunkDrawRadius) visibleChunks++;
-      }
+        if (allowShadows) {
+          sun.target.position.set(refX, 0, refZ);
+          sun.target.updateMatrixWorld();
+          sun.position.set(
+            refX + natureUniforms.uSunDir.value.x * 46,
+            natureUniforms.uSunDir.value.y * 46 + 8,
+            refZ + natureUniforms.uSunDir.value.z * 46
+          );
+        }
 
-      const powerSnap = batterySaverRef.current.evaluate(now);
-      const scaler = resolutionScalerRef.current;
-      scaler.setMaxScaleCap(powerSnap.recommendedMaxScale);
-      const allowShadows =
-        qCfg.shadowsEnabled && !isSoftwareGl && powerSnap.allowShadows && scaler.shadowsRecommended;
-      sun.castShadow = allowShadows;
-      if (allowShadows) {
-        sun.target.position.set(refX, 0, refZ);
-        sun.target.updateMatrixWorld();
-        sun.position.set(
-          refX + natureUniforms.uSunDir.value.x * 46,
-          natureUniforms.uSunDir.value.y * 46 + 8,
-          refZ + natureUniforms.uSunDir.value.z * 46
-        );
-      }
-
-      const shouldRender = batterySaverRef.current.shouldRenderFrame(now);
-      let renderWorkMs = scaler.averageWorkMs || 8;
-      if (shouldRender) {
         const workStart = performance.now();
         resizeIfNeeded();
         const usePost = Boolean(
-          composer && !isSoftwareGl && activeQuality === 'high' && powerSnap.mode === 'active'
+          composer && !isSoftwareGl && activeQuality === 'high' && sched.allowPostProcessing && sched.mode === 'active'
         );
         if (usePost && composer) {
           composer.render();
@@ -2049,6 +2109,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           renderer.render(scene, camera);
         }
         renderWorkMs = performance.now() - workStart;
+        batterySaverRef.current.recordFrameWorkMs(renderWorkMs);
         scaler.recordFrame(renderWorkMs);
         fpsCounter++;
       }
@@ -2068,7 +2129,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           visibleChunks,
           lodTierSummary: `L0:${lod0} L1:${lod1}`,
           renderScale: scaler.renderScale,
-          powerMode: powerSnap.mode,
+          powerMode: sched.mode,
         });
         setActiveParticleCount(particleRig.pool.getActiveCount());
         fpsCounter = 0;
@@ -2086,13 +2147,35 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           afterDraw(() => tick());
         } else {
           timerType = 'timeout';
-          loopHandle = window.setTimeout(() => tick(), 95);
+          loopHandle = window.setTimeout(() => tick(), Math.max(95, sched.delayMs || 95));
         }
+      } else if (sched.useTimeout) {
+        timerType = 'timeout';
+        loopHandle = window.setTimeout(() => tick(), sched.delayMs);
       } else {
         timerType = 'raf';
         loopHandle = requestAnimationFrame(tick);
       }
     };
+
+    const wakeLoop = () => {
+      if (disposed || contextLost) return;
+      if (timerType === 'paused' || timerType === 'timeout') {
+        if (timerType === 'timeout') {
+          clearTimeout(loopHandle);
+          clearPendingSync();
+        }
+        lastNow = performance.now();
+        if (isSoftwareGl) {
+          timerType = 'timeout';
+          loopHandle = window.setTimeout(() => tick(), 0);
+        } else {
+          timerType = 'raf';
+          loopHandle = requestAnimationFrame(tick);
+        }
+      }
+    };
+    const unsubWake = batterySaverRef.current.onWake(wakeLoop);
 
     if (isSoftwareGl) {
       timerType = 'timeout';
@@ -2105,11 +2188,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     return () => {
       disposed = true;
       sceneAlive = false;
+      unsubWake();
       unsubSandboxAssets();
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       if (timerType === 'raf') cancelAnimationFrame(loopHandle);
-      else clearTimeout(loopHandle);
+      else if (timerType === 'timeout') clearTimeout(loopHandle);
+      clearPendingSync();
       while (structuresGroup.children.length > 0) {
         const child = structuresGroup.children[0]!;
         structuresGroup.remove(child);
@@ -2365,68 +2450,84 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
             {/* Cluster 2: Objective + Quick Utility Actions */}
             <div className="pointer-events-auto min-w-0 flex-1 flex flex-col items-end gap-1.5 relative">
-              <div className="flex items-center justify-end gap-1 sm:gap-1.5 flex-nowrap">
+              <div className="flex flex-nowrap items-center justify-end gap-1 sm:gap-1.5 max-w-full">
+                {/* Mobile < sm overflow trigger so top HUD never wraps */}
                 <button
                   type="button"
-                  onClick={() => setActiveModal((m) => (m === 'quest' ? 'none' : 'quest'))}
-                  aria-label={questGoalText[hud.questStage]}
-                  className="min-h-[44px] min-w-[44px] px-2 sm:px-3 rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-xs font-bold text-slate-100 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span className="hidden sm:inline">{questGoalText[hud.questStage]}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="sandbox-particles-toggle"
-                  aria-expanded={particlesOpen}
-                  aria-controls="sandbox-particles-overlay"
-                  onClick={() =>
-                    setParticlesOpen((open) => {
-                      const next = !open;
-                      if (next) setAudioFxOpen(false);
-                      return next;
-                    })
-                  }
-                  className={`min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap shrink-0 ${
-                    particlesOpen
+                  aria-label="Toggle HUD Tools"
+                  aria-expanded={mobileToolsOpen}
+                  onClick={() => setMobileToolsOpen((open) => !open)}
+                  className={`sm:hidden min-w-[44px] min-h-[44px] px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
+                    mobileToolsOpen || particlesOpen || audioFxOpen
                       ? 'bg-amber-500 text-slate-950 border-amber-400'
-                      : 'bg-[#0b1520]/88 border-slate-700/75 text-cyan-300 hover:border-cyan-400/60'
+                      : 'bg-[#0b1520]/88 border-slate-700/75 text-slate-100'
                   }`}
                 >
-                  <Sparkles className="w-4 h-4 shrink-0" />
-                  <span className="hidden sm:inline">Particles</span>
+                  <MoreHorizontal className="w-4 h-4 shrink-0" />
                 </button>
-                <button
-                  type="button"
-                  data-testid="sandbox-audio-fx-toggle"
-                  aria-label="Audio Equalizer and Reverb"
-                  aria-expanded={audioFxOpen}
-                  aria-controls="sandbox-audio-fx-overlay"
-                  onClick={() =>
-                    setAudioFxOpen((open) => {
-                      const next = !open;
-                      if (next) setParticlesOpen(false);
-                      return next;
-                    })
-                  }
-                  className={`min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap shrink-0 ${
-                    audioFxOpen
-                      ? 'bg-cyan-500 text-slate-950 border-cyan-400'
-                      : 'bg-[#0b1520]/88 border-slate-700/75 text-cyan-300 hover:border-cyan-400/60'
-                  }`}
-                >
-                  <SlidersHorizontal className="w-4 h-4 shrink-0" />
-                  <span className="hidden sm:inline">Audio FX</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveWorld}
-                  aria-label="Quick Save World"
-                  className="min-w-[44px] min-h-[44px] px-2 sm:px-2.5 rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-emerald-300 flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
-                >
-                  <Save className="w-4 h-4 shrink-0" />
-                  <span className="hidden sm:inline">Save</span>
-                </button>
+                <div className="hidden sm:flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal((m) => (m === 'quest' ? 'none' : 'quest'))}
+                    aria-label={questGoalText[hud.questStage]}
+                    className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-xs font-bold text-slate-100 flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span className="hidden md:inline max-w-[200px] truncate">{questGoalText[hud.questStage]}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="sandbox-particles-toggle"
+                    aria-expanded={particlesOpen}
+                    aria-controls="sandbox-particles-overlay"
+                    onClick={() =>
+                      setParticlesOpen((open) => {
+                        const next = !open;
+                        if (next) setAudioFxOpen(false);
+                        return next;
+                      })
+                    }
+                    className={`min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap shrink-0 ${
+                      particlesOpen
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-[#0b1520]/88 border-slate-700/75 text-cyan-300 hover:border-cyan-400/60'
+                    }`}
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span className="hidden lg:inline">Particles</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="sandbox-audio-fx-toggle"
+                    aria-label="Audio Equalizer and Reverb"
+                    aria-expanded={audioFxOpen}
+                    aria-controls="sandbox-audio-fx-overlay"
+                    onClick={() =>
+                      setAudioFxOpen((open) => {
+                        const next = !open;
+                        if (next) setParticlesOpen(false);
+                        return next;
+                      })
+                    }
+                    className={`min-w-[44px] min-h-[44px] px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition whitespace-nowrap shrink-0 ${
+                      audioFxOpen
+                        ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                        : 'bg-[#0b1520]/88 border-slate-700/75 text-cyan-300 hover:border-cyan-400/60'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                    <span className="hidden lg:inline">Audio FX</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveWorld}
+                    aria-label="Quick Save World"
+                    className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl bg-[#0b1520]/88 border border-slate-700/75 text-emerald-300 flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
+                  >
+                    <Save className="w-4 h-4 shrink-0" />
+                    <span className="hidden lg:inline">Save</span>
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={toggleMute}
@@ -2447,6 +2548,60 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                   <Pause className="w-4 h-4" />
                 </button>
               </div>
+              {mobileToolsOpen && (
+                <div className="sm:hidden flex items-center gap-1.5 rounded-xl bg-[#0b1520]/94 border border-slate-700/80 p-1 shadow-xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setActiveModal((m) => (m === 'quest' ? 'none' : 'quest'));
+                    }}
+                    aria-label={questGoalText[hud.questStage]}
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-900/90 border border-slate-700 text-amber-300 flex items-center justify-center cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Particle FX"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setAudioFxOpen(false);
+                      setParticlesOpen((open) => !open);
+                    }}
+                    className={`min-w-[44px] min-h-[44px] rounded-lg border flex items-center justify-center cursor-pointer ${
+                      particlesOpen ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900/90 border-slate-700 text-cyan-300'
+                    }`}
+                  >
+                    <Sparkles className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Audio Equalizer and Reverb"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      setParticlesOpen(false);
+                      setAudioFxOpen((open) => !open);
+                    }}
+                    className={`min-w-[44px] min-h-[44px] rounded-lg border flex items-center justify-center cursor-pointer ${
+                      audioFxOpen ? 'bg-cyan-500 text-slate-950 border-cyan-400' : 'bg-slate-900/90 border-slate-700 text-cyan-300'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Quick Save World"
+                    onClick={() => {
+                      setMobileToolsOpen(false);
+                      handleSaveWorld();
+                    }}
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-900/90 border border-slate-700 text-emerald-300 flex items-center justify-center cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
               {hud.banner && (
                 <div className="max-w-[205px] sm:max-w-sm truncate rounded-lg bg-[#0b1520]/85 border border-slate-700/60 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] text-slate-200">
                   {hud.banner}
@@ -2821,12 +2976,12 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
             </div>
 
             {/* Right Touch Action Buttons (2-row stack on <640px for ample center clearance) */}
-            <div className="pointer-events-auto flex flex-col items-end gap-1.5 shrink-0">
+            <div className="pointer-events-auto ml-auto flex flex-col items-end gap-1.5 shrink-0">
               {hud.npcNear && (
                 <button
                   type="button"
                   onClick={handleOpenDialogueOrInteract}
-                  className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg cursor-pointer"
+                  className="min-h-[44px] px-3 sm:px-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4" />
                   <span>Talk to Kael [E]</span>
@@ -2856,7 +3011,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                       worldRef.current.selectedHotbar = order[(idx + 1) % order.length]!;
                       syncHudFromWorld();
                     }}
-                    className="md:hidden min-w-[40px] min-h-[40px] sm:min-w-[46px] sm:min-h-[46px] px-1.5 rounded-xl bg-[#0b1520]/90 border border-slate-600 text-cyan-200 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
+                    className="md:hidden min-w-[44px] min-h-[44px] sm:min-w-[46px] sm:min-h-[46px] px-1.5 rounded-xl bg-[#0b1520]/90 border border-slate-600 text-cyan-200 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5 text-cyan-300" />
                     <span>{hud.selectedHotbar === 'tool_action' ? 'Tool' : hud.selectedHotbar === 'eat_food' ? 'Food' : 'Blk'}</span>
@@ -2865,7 +3020,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                     type="button"
                     aria-label="Open Backpack & Craft"
                     onClick={() => setActiveModal((m) => (m === 'bag' ? 'none' : 'bag'))}
-                    className="min-w-[40px] min-h-[40px] sm:min-w-[46px] sm:min-h-[46px] rounded-xl bg-[#0b1520]/90 border border-slate-600 text-slate-100 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] sm:min-w-[46px] sm:min-h-[46px] rounded-xl bg-[#0b1520]/90 border border-slate-600 text-slate-100 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
                   >
                     <Backpack className="w-3.5 h-3.5 text-amber-300" />
                     <span>Bag</span>
@@ -2874,7 +3029,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                     type="button"
                     aria-label="Remove Nearby Block"
                     onClick={handleRemoveAction}
-                    className="min-w-[40px] min-h-[40px] sm:min-w-[46px] sm:min-h-[46px] rounded-xl bg-[#0b1520]/90 border border-slate-600 text-rose-200 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] sm:min-w-[46px] sm:min-h-[46px] rounded-xl bg-[#0b1520]/90 border border-slate-600 text-rose-200 flex flex-col items-center justify-center text-[10px] font-bold cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Del</span>

@@ -6,7 +6,9 @@ import {
   ENGINE_FUSION_MATRIX,
   MAX_MOBILE_ASSET_DIMENSION,
   MAX_MOBILE_ASSET_INSTANCES,
+  WORLD_ENGINE_51_SYSTEMS,
   auditUnifiedEngineArchitecture,
+  evaluateLayerCapabilitiesForTier,
   optimizeAssetForMobileHardware,
   selectFusedEngineStack,
 } from './engineFusion.ts';
@@ -95,3 +97,32 @@ test('engine pattern mappings expose 13 layers and enforce bounded Itel A70 fram
     sourceClass: 'unreal_3d_model', archetype: 'not-a-profile' as never,
   }), /INVALID_MOBILE_ASSET_ARCHETYPE/);
 });
+
+test('WORLD_ENGINE_51_SYSTEMS covers all 11 layers and gates heavy systems by hardware tier', () => {
+  assert.equal(WORLD_ENGINE_51_SYSTEMS.length, 51);
+  const uniqueIds = new Set(WORLD_ENGINE_51_SYSTEMS.map((s) => s.id));
+  const uniqueLayers = new Set(WORLD_ENGINE_51_SYSTEMS.map((s) => s.layerIndex));
+  assert.equal(uniqueIds.size, 51);
+  assert.equal(uniqueLayers.size, 11);
+  for (let layer = 0; layer <= 10; layer += 1) {
+    assert.equal(uniqueLayers.has(layer), true, `Missing Layer ${layer}`);
+  }
+  assert.equal(WORLD_ENGINE_51_SYSTEMS.every((s) => s.canonicalModules.length > 0), true);
+
+  const eco = evaluateLayerCapabilitiesForTier('eco');
+  assert.equal(eco.layerCount, 11);
+  assert.equal(eco.systemCount, 51);
+  assert.equal(eco.systems.find((s) => s.id === '2.2')?.mode, 'disabled_for_tier'); // Hybrid Ray Tracing
+  assert.equal(eco.systems.find((s) => s.id === '3.2')?.mode, 'disabled_for_tier'); // Dynamic Cloth & Hair
+  assert.equal(eco.systems.find((s) => s.id === '5.1')?.mode, 'degraded_eco');      // 10,000+ NPC Autonomous Sim
+
+  const mid = evaluateLayerCapabilitiesForTier('mid');
+  assert.equal(mid.systems.find((s) => s.id === '2.2')?.mode, 'disabled_for_tier');
+  assert.equal(mid.systems.find((s) => s.id === '1.1')?.mode, 'native'); // Virtual Texturing minTier: mid
+
+  const hd = evaluateLayerCapabilitiesForTier('hd');
+  assert.equal(hd.degradedCount, 0);
+  assert.equal(hd.systems.find((s) => s.id === '5.1')?.mode, 'native');
+  assert.equal(hd.systems.find((s) => s.id === '2.2')?.mode, 'disabled_for_tier'); // status === 'planned'
+});
+
