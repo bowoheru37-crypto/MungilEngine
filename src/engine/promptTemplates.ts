@@ -134,7 +134,16 @@ const PROFILE_INSTRUCTIONS: Readonly<Record<MungilPromptProfile, readonly string
 };
 
 function truncateCodePoints(value: string, max: number): string {
-  return Array.from(value).slice(0, max).join('');
+  if (max <= 0) return '';
+  // Avoid materializing every code point of an untrusted, potentially huge brief.
+  // The fast path is safe because UTF-16 code units are never fewer than code points.
+  if (value.length <= max) return value;
+  const points: string[] = [];
+  for (const point of value) {
+    if (points.length >= max) break;
+    points.push(point);
+  }
+  return points.join('');
 }
 
 function clean(value: string | undefined, max = 2_000): string {
