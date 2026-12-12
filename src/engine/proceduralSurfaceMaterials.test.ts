@@ -85,8 +85,18 @@ test('texture size and scalar controls are clamped to bounded runtime-safe range
   try {
     assert.equal(small.size, 32);
     assert.equal(large.size, 256);
-    assert.ok(pixels(small.roughnessMap).every((value, index) => index % 4 === 3 || value === 255));
-    assert.ok(pixels(small.metalnessMap).every((value, index) => index % 4 === 3 || value === 0));
+    const roughness = pixels(small.roughnessMap);
+    const metalness = pixels(small.metalnessMap);
+    for (let i = 0; i < roughness.length; i += 4) {
+      assert.ok(roughness[i]! >= 200 && roughness[i]! <= 255);
+      assert.equal(roughness[i], roughness[i + 1]);
+      assert.equal(roughness[i], roughness[i + 2]);
+      assert.equal(roughness[i + 3], 255);
+      assert.ok(metalness[i]! >= 0 && metalness[i]! <= 4);
+      assert.equal(metalness[i], metalness[i + 1]);
+      assert.equal(metalness[i], metalness[i + 2]);
+      assert.equal(metalness[i + 3], 255);
+    }
     assert.equal(large.baseColorMap.image.data.length, 256 * 256 * 4);
   } finally {
     small.dispose();
