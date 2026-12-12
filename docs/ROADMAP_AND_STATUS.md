@@ -683,3 +683,6 @@ Current main HEAD: `647b9e14c14470e54f8e767e2ee3de369b5fa664`. PR #385 is merged
 - PR #395 adds a pure, versioned production-run journal event contract and deterministic reducer with replay, lifecycle, bounded retry, unique event/idempotency identities, artifact-reference and cancellation validation. Eight regression tests are registered in the canonical test command.
 - PR #395 exact head `8b8733feb34cf067cda3a8f30abfa27065b8c390` has Web, Android and Cloud Run workflow runs queued/pending at the latest poll. No result is claimed until those exact-head workflows complete.
 - #395 is a contract/reducer only. Durable compare-and-append storage, provider dispatch, concurrency/backoff, approval, artifact byte/hash verification and crash recovery remain unimplemented. #386 remains open; no PR merged or issue closed.
+
+
+- PR #395 CI follow-up: exact head `4a661810f7d61558407ae78e89d0235120dba398` passed 752 tests (one skipped) but failed TypeScript on an unreachable fallback branch after exhaustive event-union handling. Corrected in `afb4b87e79a4f0e1003b6587e4954a0671a841ba`; fresh exact-head Web/Android/Cloud Run workflows are pending. Keep Draft; no CI pass claimed for this head.
