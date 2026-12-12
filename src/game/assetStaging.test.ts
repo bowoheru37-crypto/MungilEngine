@@ -203,7 +203,7 @@ test('staging resolves Unicode-normalized path aliases against existing assets',
     [{ path: existingPath, size: VALID_PNG.byteLength }],
     { conflictPolicy: 'skip' }
   );
-  assert.equal(result.skippedConflicts.includes(decomposedPath), true);
+  assert.equal(result.skippedConflicts.includes(existingPath), true, 'staged conflict paths are reported in NFC canonical form');
   assert.equal(result.stagedRecords.length, 0);
 });
 
@@ -320,19 +320,35 @@ test('staging normalizes Unicode path segments, rejects Windows devices, and ded
   assert.deepEqual(result.unsupportedFiles.map((item) => item.path), ['assets/CON.txt']);
 });
 
-test('ZIP member paths receive the same portable collision validation before staging', async () => {
+test('externally-produced ZIP aliases are rejected before any staged record is created', async () => {
+  // The ZIP writer correctly rejects duplicate aliases. Build a non-conflicting
+  // archive, then mutate both local and central-directory names to model an
+  // archive created by an untrusted external tool.
   const archive = createZipArchive([
     { path: 'models/Ship.json', bytes: new TextEncoder().encode('{"source":1}') },
-    { path: 'MODELS/ship.JSON', bytes: new TextEncoder().encode('{"source":2}') },
+    { path: 'models/boat.JSON', bytes: new TextEncoder().encode('{"source":2}') },
   ]);
+  const from = new TextEncoder().encode('models/boat.JSON');
+  const to = new TextEncoder().encode('MODELS/ship.JSON');
+  assert.equal(from.byteLength, to.byteLength);
+  let replacements = 0;
+  for (let offset = 0; offset <= archive.byteLength - from.byteLength; offset += 1) {
+    let matches = true;
+    for (let index = 0; index < from.byteLength; index += 1) {
+      if (archive[offset + index] !== from[index]) { matches = false; break; }
+    }
+    if (!matches) continue;
+    archive.set(to, offset);
+    replacements += 1;
+    offset += from.byteLength - 1;
+  }
+  assert.equal(replacements, 2, 'both local and central ZIP filename records must be changed');
+
   const result = await stageWorkshopAssetBatch([
     { path: 'bundle.zip', bytes: archive, isZip: true },
   ], []);
 
   assert.equal(result.ok, false);
   assert.equal(result.stagedRecords.length, 0);
-  assert.deepEqual(result.unsupportedFiles.map((item) => item.path).sort(), [
-    'MODELS/ship.JSON', 'models/Ship.json',
-  ].sort());
-  assert.ok(result.unsupportedFiles.every((item) => /path collision/i.test(item.reason)));
+  assert.match(result.error ?? '', /ZIP_DUPLICATE_PATH/);
 });
