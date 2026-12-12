@@ -446,7 +446,7 @@ test('cross-target parity across Typed IR, MBIN2 VM, WAT/WASM, and C99 for edge 
       '  emit(value)',
       '  return value',
       '}',
-    ].join('\\n');
+    ].join('\n');
     for (const optimize of [false, true] as const) {
       const compiled = compileMungilSource(source, { optimize, allowedCapabilities: ['emit'] });
       assert.equal(compiled.ok, true, JSON.stringify(compiled.diagnostics));
@@ -457,7 +457,7 @@ test('cross-target parity across Typed IR, MBIN2 VM, WAT/WASM, and C99 for edge 
       assert.deepEqual(oracle.log, ['EMIT=' + item.expected]);
       const vm = runRegisterVm(compiled.assembly!.instructions, 512);
       assert.equal(vm.trap, 'OK');
-      assert.deepEqual(vm.log.map((line) => line.replace(/^EMIT R\\d+=/, 'EMIT=')), oracle.log);
+      assert.deepEqual(vm.log.map((line) => line.replace(/^EMIT R\d+=/, 'EMIT=')), oracle.log);
     }
   }
 
