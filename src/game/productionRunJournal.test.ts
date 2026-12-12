@@ -10,7 +10,7 @@ function event<T extends ProductionRunJournalEvent['type']>(
   sequence: number,
   eventId: string,
   type: T,
-  fields: Omit<Extract<ProductionRunJournalEvent, { type: T }>, 'journalVersion' | 'runId' | 'eventId' | 'sequence' | 'occurredAtMs'>,
+  fields: Omit<Extract<ProductionRunJournalEvent, { type: T }>, 'journalVersion' | 'runId' | 'eventId' | 'sequence' | 'occurredAtMs' | 'type'>,
   occurredAtMs = sequence * 100,
 ): Extract<ProductionRunJournalEvent, { type: T }> {
   return {
