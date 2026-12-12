@@ -10,7 +10,7 @@
 
 **Audit date:** 12 December 2026, live GitHub audit (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Latest merged runtime/code baseline:** `d86f396cc685b4eff819a842349849d13ca22731` (PRs #388, #384 and #381 merged; post-merge CI pending at latest audit)  
+**Latest merged runtime/code baseline:** `d86f396cc685b4eff819a842349849d13ca22731` (PRs #388, #384 and #381); **latest main HEAD:** `20ed3d70ba85286f4a629a62ace2685385b4a121` (PR #383 documentation merged).  
 **Open issues:** 12 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386)  
 **Main branch protection:** unchanged; no ruleset/protection changes were made.
 
@@ -620,3 +620,47 @@ Continue in dependency order: inspect all open PRs (including Draft and stacked 
 - PR #384 merge: `6ff6ecc4c9f7d04f6c51a7d308dc3747fca2c3d9`.
 - PR #381 merge: `d86f396cc685b4eff819a842349849d13ca22731`.
 - Main HEAD is now `d86f396cc685b4eff819a842349849d13ca22731`; poll its exact merge-commit checks before certifying post-merge CI. PR #383's documentation baseline now includes the merged PBR/prompt changes in live main, so its mergeability must be recalculated before merge. PR #387 remains stacked on the earlier #383 branch head and must be reconciled only after #383 lands.
+
+
+## Latest continuation — 12 December 2026, post-PR #383 merge
+
+**Repository main HEAD at this rebase:** `647b9e14c14470e54f8e767e2ee3de369b5fa664`. PR #385 (artifact byte/signature integrity) merged at `3c1443b3a36634bec389887cb9fa76e19baed12e`; PR #389 (constructive drawing specialist guidance) merged at `647b9e14c14470e54f8e767e2ee3de369b5fa664`. Earlier merges #383, #388, #384 and #381 remain in main.
+
+### Live pull-request inventory
+
+There are **3 open PRs** at this audit:
+ 
+| PR | Status | Verified next step |
+|---:|---|---|
+| #330 | Draft integration workspace | Divergent integration branch. Do not wholesale merge. Extract only useful deltas after canonical-owner comparison. |
+| #387 | Draft procedural workflow reference | Directly targets latest main; exact-head CI and final cross-link review are the remaining gates. |
+| #390 | Draft humanoid semantic PBR | Directly targets latest main; deterministic region segmentation, map lifecycle and exact-head runtime/Android CI are under validation. |
+
+PRs #381, #383, #384 and #388 are closed/merged. Do not close #330 solely to reduce the open PR count; its unresolved delta must be reconciled or explicitly superseded with evidence.
+
+### Live open-issue inventory
+
+There are **12 open issues**: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. These are implementation/acceptance workstreams, not administrative backlog.
+
+- #382: prompt generation end-to-end remains partial. #384 prompt hardening is merged; #385 artifact integrity work remains in review. Provider execution, modality decoding/semantic validation, engine import, bounded repair and prompt-to-playable acceptance still need evidence.
+- #386: PR #388 fixed the QA false-pass defect. DAG validation, bounded orchestration/retries, cancellation, durable checkpoint/resume, approval and auditable run reports remain open.
+- #183/#110: dependency vulnerability and production identity/tenant/CSRF/Redis/WAF/spend controls remain security blockers.
+- #114/#265: extend the existing frontend/Typed IR/MBIN2/WASM/C99 foundations without duplicating compiler/VM owners; broader type and domain standard-library parity remain incomplete.
+- #121/#113: MCP transport conformance and canonical cross-subsystem deterministic contracts still need implementation/evidence.
+- #134/#328: cross-engine importer fidelity, asset I/O, resumability, lifecycle and platform adapters are not fully accepted.
+- #353: Compose/Android/Kotlin/CodeQL toolchain compatibility is unresolved; do not bypass AAR metadata or weaken CodeQL.
+- #106 remains the governance umbrella and must only close when its full security/reliability/performance acceptance matrix is satisfied.
+
+### Compatibility and release posture
+
+Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21. A source build, schema contract or image smoke does not establish physical device performance, live deployment, vendor credentials, console certification or full playable generation. Release disposition remains **HOLD** while security/runtime acceptance blockers remain.
+
+Refresh this snapshot after each merge/issue transition and use exact current commit SHA for every CI claim. Do not mark issues complete or remove open PRs without test/runtime evidence.
+
+
+- PR #387 was retargeted directly to `main` after its original stacked dependency #383 merged. The branch now has a single-parent base on current main; its exact PR workflow must be triggered and inspected before merge.
+
+
+### Post-#385 / #389 merge reconciliation
+
+Current main HEAD: `647b9e14c14470e54f8e767e2ee3de369b5fa664`. PR #385 is merged and its narrow actual-byte descriptor/SHA/signature gate is now in main; GLB JSON chunks must contain glTF asset version 2.0 and malformed descriptors are rejected. PR #389 is merged and the prompt-aware constructive planner now has specialist guides with bounded prompt work and safe-integer seed validation. #387 and #390 are rebased directly onto this mainline; their CI must run against their new head commits. The active issue inventory remains 12; no issue was closed by these merges because byte validation and prompt guidance are only partial portions of their broader end-to-end acceptance.

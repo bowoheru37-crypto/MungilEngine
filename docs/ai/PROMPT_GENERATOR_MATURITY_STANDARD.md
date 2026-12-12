@@ -206,3 +206,12 @@ OpenGame's published benchmark emphasizes build health, visual usability and int
 - [Mungil AI Development Center](MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider capabilities, free-only policy and credential boundaries.
 - [AI evaluation corpus](eval/README.md) — versioned local fixtures.
 - [Issue #382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382) — implementation workstream and acceptance checklist.
+
+## 7. Procedural workflow maturity
+
+Prompt quality depends on the procedure that turns user intent into accepted output. Follow [Procedural Workflow Reference and Adoption Standard](PROCEDURAL_WORKFLOW_REFERENCE_ADOPTION.md) for the source audit, open-source reference decisions, DAG contract, retries, idempotency, checkpoint/resume, human approval, telemetry and staged adoption plan.
+
+Do not describe the current in-memory Multi-Agent Studio event bus as durable orchestration. Durable replay, safe resume, task cancellation, retry guarantees and exactly-once external effects require explicit persistence/adapter semantics and fault-injection evidence. The Temporal, LangGraph.js, Lightflow and OpenWOP references are design inputs with runtime/license boundaries, not dependencies already integrated into MungilEngine.
+
+A QA gate must consume the actual post-repair scene/build/runtime measurement. Mutating an estimate or pass flag is not optimization and must never count as successful repair. Procedural maturity is tracked separately from modality maturity in [Issue #386](https://github.com/bowoheru37-crypto/MungilEngine/issues/386).
+
