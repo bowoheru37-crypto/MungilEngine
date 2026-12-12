@@ -64,3 +64,57 @@ test('seeded category construction changes silhouettes, not only palette colors'
     Array.from({ length: rgba.length / 4 }, (_, index) => rgba[index * 4 + 3]! > 0 ? '1' : '0').join('');
   assert.notEqual(alphaMask(first.rgba), alphaMask(second.rgba));
 });
+
+test('prompt-selected visual focus adds specialized construction passes without replacing category grammar', () => {
+  const plan = buildConstructiveDrawingPlan(
+    'Anime portrait of a warrior with braided hair, satin cloth cloak, detailed hands, polished bronze armor and isometric temple architecture',
+    23
+  );
+  assert.equal(plan.category, 'humanoid');
+  assert.match(plan.artDirectionGuide, /Mungil Signature/);
+  assert.match(plan.valueStructureGuide, /thumbnail scale/);
+  assert.match(plan.materialResponseGuide, /metals/);
+  assert.match(plan.edgeHierarchyGuide, /focal/);
+  assert.match(plan.compositionGuide, /negative space/);
+  assert.match(plan.detailBudgetGuide, /mobile performance budget/);
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith('Face construction:')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith('Hair construction:')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith('Garment construction:')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith('Stylized character pass:')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith('Hand and foot construction:')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith('Material study:')));
+  assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith('Architectural pass:')));
+  assert.match(plan.promptGuidance, /preserve intentional asymmetry/);
+  assert.match(plan.promptGuidance, /do not imitate a named living artist/);
+});
+
+test('construction planner validates runtime inputs and bounds prompt analysis', () => {
+  assert.throws(() => buildConstructiveDrawingPlan(null as never), {
+    name: 'TypeError', message: 'DRAWING_PROMPT_MUST_BE_A_STRING',
+  });
+  assert.throws(() => buildConstructiveDrawingPlan('valid prompt', Number.NaN), {
+    name: 'RangeError', message: 'DRAWING_SEED_MUST_BE_A_SAFE_INTEGER',
+  });
+  assert.throws(() => buildConstructiveDrawingPlan('valid prompt', Number.MAX_SAFE_INTEGER + 1), {
+    name: 'RangeError', message: 'DRAWING_SEED_MUST_BE_A_SAFE_INTEGER',
+  });
+  const longPrompt = 'x'.repeat(16_384) + ' face portrait';
+  const plan = buildConstructiveDrawingPlan(longPrompt, 7);
+  assert.equal(plan.category, 'object', 'content beyond the work bound must not affect category or focus inference');
+  assert.deepEqual(plan.visualFocusGuides, []);
+});
+
+test('specialist construction rules cover perspective, MMD, pixel art, CAD, pose and coloring', () => {
+  const cases: Array<[string, string]> = [
+    ['two-point perspective drawing of a tower', 'Perspective pass:'],
+    ['MMD PMX VMD model with IK bones', 'MMD interoperability pass:'],
+    ['pixel art sprite sheet', 'Pixel-art pass:'],
+    ['parametric CAD mechanical bracket blueprint', 'CAD pass:'],
+    ['a dancer jumping pose with balanced support', 'Pose construction:'],
+    ['digital coloring and shading palette', 'Digital coloring pass:'],
+  ];
+  for (const [prompt, expected] of cases) {
+    const plan = buildConstructiveDrawingPlan(prompt, 11);
+    assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith(expected)), prompt);
+  }
+});
