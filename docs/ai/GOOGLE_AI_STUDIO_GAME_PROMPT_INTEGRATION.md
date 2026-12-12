@@ -107,3 +107,21 @@ A change is ready only when all applicable gates pass:
 ## Known limitation
 
 This document records the integration contract and research findings. It does not claim that AI Studio secrets were populated, a live Gemini request was executed, the account has quota, or every multimodal provider is connected. Those require explicit configuration and live verification in the relevant environment.
+
+## Procedural workflow references and adoption policy
+
+For multi-step generation, use the existing MungilEngine production compiler, dependency graph and Multi-Agent Studio as canonical owners. The detailed source audit and staged adoption plan are in [Procedural Workflow Reference and Adoption Standard](PROCEDURAL_WORKFLOW_REFERENCE_ADOPTION.md).
+
+The reviewed external source code provides targeted patterns:
+- Temporal TypeScript SDK (MIT): durable activity/workflow semantics, retry, idempotency and recovery. Its worker runtime is Node-specific and is not a browser/Android dependency.
+- LangGraph.js (MIT): graph/checkpoint and interrupt/resume approval patterns. Do not add a second orchestrator.
+- Google Lightflow (Apache-2.0): declarative DAG validation and dry-run; relatively new, research only until maturity/security review.
+- Promptfoo (MIT): optional CI prompt evaluation and red-team harness, not shipped runtime.
+- OpenTelemetry: adopt semantic event/trace/metric naming and redaction discipline before considering an SDK.
+- Ajv (MIT): conditional only if an actual JSON Schema compatibility gap exists; do not duplicate current validators.
+- OpenWOP: protocol comparison only; no interoperability or production adoption is implied.
+
+No external workflow framework is approved as a runtime dependency by this document. Copy source only after pinning the exact commit and reviewing license, notices, dependencies, security and runtime compatibility.
+
+**Historical procedural audit finding — corrected:** the draw-call feedback path previously rewrote the estimate and pass flag without proving the scene/runtime had been optimized. PR #388 merged at `bab9cf2dac3055efde87e422bca8ffb2592524e5` prevents that false pass and adds regression tests. It does not implement real scene optimization, durable orchestration or runtime draw-call measurement; those remain tracked in [Issue #386](https://github.com/bowoheru37-crypto/MungilEngine/issues/386).
+

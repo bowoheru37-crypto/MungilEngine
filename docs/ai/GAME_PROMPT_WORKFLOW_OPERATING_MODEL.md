@@ -142,3 +142,14 @@ Compare changes using the same corpus, engine SHA, provider/model, settings, dev
 A prompt package may be described as **validated** only when strict schema and local semantic validation pass. A blueprint may be described as **compiled** only when the production compiler result confirms it. A game may be described as **playable** only when a built artifact runs and the named acceptance scenarios pass. Performance may be described as **within budget** only with measured target-device evidence.
 
 For all other cases use precise labels such as proposed, generated, schema-valid, partially integrated, untested or unverified.
+
+## 10. Procedural execution contract
+
+The canonical procedural reference and adoption decisions are in [Procedural Workflow Reference and Adoption Standard](PROCEDURAL_WORKFLOW_REFERENCE_ADOPTION.md), tracked by [Issue #386](https://github.com/bowoheru37-crypto/MungilEngine/issues/386). Extend the existing production compiler/task graph and Multi-Agent Studio; do not add another orchestrator.
+
+Every execution should preflight a typed dependency DAG, reject cycles/missing references/unsupported capabilities before side effects, dispatch only dependency-ready tasks under bounded concurrency and budgets, and preserve stable logical task identity across retries. Classify failures; retry only transient errors with capped backoff/jitter and provider idempotency where supported. Cancellation must stop downstream work, while remote cancellation is reported only when acknowledged.
+
+Persist run/task checkpoints only through existing canonical storage/diagnostics owners. Resume only when task input, dependency fingerprints, schema and engine versions still match. Preserve accepted partial artifacts. Pause for explicit approval before destructive writes, approved-asset replacement or paid actions when required. Repairs must be minimal, evidence-based and bounded.
+
+**QA integrity rule:** never change a reported estimate or pass flag to manufacture a gate pass. Repair the underlying scene/build input and recompute or measure the post-repair result. A generation run is complete only when every required task's acceptance predicate passes; otherwise report partial/blocked/failed accurately.
+

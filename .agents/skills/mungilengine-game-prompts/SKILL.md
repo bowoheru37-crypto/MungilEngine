@@ -196,3 +196,23 @@ A prompt workflow change is complete only when:
 - [ ] Positive, negative, malformed, adversarial and boundary tests pass.
 - [ ] Provider claims, performance claims and playable status are supported by current evidence.
 - [ ] Canonical docs and provenance are updated where contracts changed.
+
+## Mandatory procedural execution rules
+
+Before implementing or claiming a procedural workflow improvement, read [Procedural Workflow Reference and Adoption Standard](../../../docs/ai/PROCEDURAL_WORKFLOW_REFERENCE_ADOPTION.md) and inspect the exact current source/tests for the canonical owner.
+
+- Extend the existing production compiler/task graph and Multi-Agent Studio; do not add a second orchestrator or graph registry.
+- Validate dependency references, cycles, capability/format compatibility and aggregate budgets before side effects.
+- Give logical tasks stable IDs/input fingerprints/idempotency keys; distinguish attempt IDs and record actual provider operation IDs when available.
+- Dispatch only dependency-ready work under bounded concurrency, timeout, output-size and cost limits.
+- Retry only classified transient errors; respect Retry-After and cap attempts/time/spend. Never blindly retry schema, authorization, policy or unsupported-capability failures.
+- Propagate cancellation to downstream tasks; state clearly when remote cancellation is unconfirmed.
+- Preserve accepted partial artifacts; resume only if input/dependency/schema/engine fingerprints still match.
+- Require explicit approval for destructive project writes, approved asset replacement and policy-sensitive paid actions.
+- Repair only failing nodes using exact evidence. Never mutate QA estimates/pass flags to force success; recompute or measure after changing actual scene/build inputs.
+- Emit a redacted, correlated run report with task state, dependencies, attempts, artifact hashes, validators, approvals, engine SHA and residual risks.
+- Mandatory CI must use offline deterministic fixtures and mocked providers; live provider evals are opt-in and budgeted.
+- Do not claim durable execution, replay, exactly-once side effects or production acceptance until implementation and fault-injection tests prove those properties.
+
+Track procedural execution in [Issue #386](https://github.com/bowoheru37-crypto/MungilEngine/issues/386) and generator end-to-end quality in [Issue #382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382).
+
