@@ -109,7 +109,7 @@ This inventory records evidence only. It does not close Issue #265 or claim that
 
 ### Latest source audit — 12 December 2026
 
-The current host-reference module `src/engine/mungilStdMath.ts` contains 90 exported declarations and the registered `src/engine/mungilStdMath.test.ts` suite contains 18 tests before the new orientation predicate slice. The host API now includes quaternion operations, perspective/orthographic/look-at matrices, 2D segment/AABB geometry, bisection, adaptive Simpson, RK4, spring-damper, swept-circle time-of-impact and elastic 2D collision helpers. These remain **HOST-REFERENCE** APIs unless independently implemented in a source/backend contract.
+The current host-reference module `src/engine/mungilStdMath.ts` contains 91 exported declarations after the new `orient2DSign` addition; the registered `src/engine/mungilStdMath.test.ts` suite now contains 19 tests (18 existing host-reference tests plus the new orientation edge-case test). The host API now includes quaternion operations, perspective/orthographic/look-at matrices, 2D segment/AABB geometry, bisection, adaptive Simpson, RK4, spring-damper, swept-circle time-of-impact and elastic 2D collision helpers. These remain **HOST-REFERENCE** APIs unless independently implemented in a source/backend contract.
 
 A focused exact `orient2DSign` predicate is being added on a separate PR: it uses a filtered binary64 determinant and an exact dyadic `BigInt` fallback for ambiguous/underflow/overflow cases. Its regression cases cover near-collinear, exactly collinear, subnormal and overflowing coordinates. This does not make the predicate available to `.mg` source or any non-TypeScript backend.
 
