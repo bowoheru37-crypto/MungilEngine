@@ -65,14 +65,15 @@ async function readBoundedJson(response: Response, maxBytes: number): Promise<un
     throw new Error('Brave Search response body is empty.');
   }
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  // A single bounded allocation avoids retaining an attacker-controlled number
+  // of tiny stream chunks in a second array.
+  const bytes = new Uint8Array(maxBytes);
   let totalBytes = 0;
   try {
     while (true) {
       const item = await reader.read();
       if (item.done) break;
-      totalBytes += item.value.byteLength;
-      if (totalBytes > maxBytes) {
+      if (item.value.byteLength > maxBytes - totalBytes) {
         await reader.cancel().catch(() => undefined);
         throw new BraveSearchError(
           'Brave Search returned an oversized response.',
@@ -81,19 +82,14 @@ async function readBoundedJson(response: Response, maxBytes: number): Promise<un
           false,
         );
       }
-      chunks.push(item.value);
+      bytes.set(item.value, totalBytes);
+      totalBytes += item.value.byteLength;
     }
   } finally {
     reader.releaseLock();
   }
 
-  const bytes = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, totalBytes));
   return JSON.parse(text) as unknown;
 }
 
