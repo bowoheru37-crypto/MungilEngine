@@ -97,6 +97,22 @@ Useful traditions: industrial design sketching, exploded-view drawing, orthograp
 - **Pixel art:** cluster discipline, limited palettes, silhouette readability and deliberate pixel-scale value grouping.
 - **Low-poly design:** plane hierarchy, controlled edge breaks and topology-aware simplification.
 
+
+
+## Prompt-selected construction and visual-quality passes
+
+The current `buildConstructiveDrawingPlan` remains a deterministic planning/prompt-guidance primitive. It does not itself generate a mesh, image or physically simulated cloth. The prompt planner now layers shared visual-direction constraints over the existing category grammar:
+
+- **Art direction:** coherent shape language, intentional asymmetry, real-world structure and one controlled imaginative motif; it explicitly avoids named living-artist imitation and protected-character copying.
+- **Value and composition:** thumbnail-scale value grouping, focal hierarchy, negative space, depth separation and camera-aware silhouette.
+- **Material and edge response:** define dielectric/conductor behavior and material identity before microtexture; vary edge sharpness by focal and structural importance.
+- **Detail budget:** allocate detail according to output resolution and mobile performance constraints.
+- **Prompt-selected specialist passes:** face/head, hair, garments, stylized character, MMD interoperability, pixel art, perspective, CAD/parametric drawings, architecture, hands/feet, pose, material study and digital coloring.
+
+Rules are additive and deterministic: the existing subject-category grammar remains the primary construction scaffold, while specialist passes are included only when the bounded prompt contains matching intent. Prompt work is capped at 16,384 characters and seeds must be safe integers. See the regression cases in `src/engine/constructiveDrawing.test.ts`.
+
+**Acceptance boundary:** richer instructions are not proof of correct geometry, anatomy, UVs, cloth simulation or generated-art quality. Each downstream raster/mesh/animation path must validate its own output; measure quality and performance on its actual target.
+
 ## Procedural implementation rules
 
 - Keep category classification deterministic, bounded and explainable.
