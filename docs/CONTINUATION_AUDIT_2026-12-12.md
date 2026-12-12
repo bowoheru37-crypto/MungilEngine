@@ -21,7 +21,7 @@
 ### Stale branches superseded
 - #333 and #335 were ported to clean current-main candidates #354 and #355.
 - #341 and #342 were ported to clean documentation candidates #350 and #351.
-- #344 was ported to clean current-main documentation candidate #352.
+- #344 was ported to clean documentation candidate #352.
 - Earlier rebased candidates #348 and #349 were replaced by #354 and #355 after main advanced.
 - The superseded PRs were closed with links/reasons in their conversations; their source branches remain available for provenance. PR #352 was superseded by #357 after the Game Prompt-to-Playable documentation merged.
 
@@ -42,7 +42,7 @@
 | PR | Scope | Last observed CI state | Merge gate |
 |---:|---|---|---|
 
-PRs #350, #351, #354, #357, #358, #360 and #361 have been merged. No narrow code candidate remains open from this audit; only this continuation-audit PR remains alongside Draft integration workspace #330. do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
+PRs #350, #351, #354, #357, #358, #360 and #361 have been merged. No narrow code candidate remains open from this audit; only this continuation-audit PR remains alongside Draft integration workspace #330. Do not merge based on results from superseded PR heads. Re-check exact head SHA and current mergeability immediately before each merge.
 
 ### PR #357 — merged
 - Google AI Studio integration guide and documentation index merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, instrumentation and API 21 compatibility passed.
@@ -52,11 +52,6 @@ PRs #350, #351, #354, #357, #358, #360 and #361 have been merged. No narrow code
 - Fixed-capacity SoA ECS storage, generation-checked handles, dense compaction, Float32 overflow protection and regression tests merged after Web/TypeScript Node 22/24/26, all CodeQL, Dependency Review, Android build, GLES3 instrumentation, API 21 compatibility and Cloud Run container smoke test passed.
 - Merge commit: `5acf0ef8ab434f186787eaa239fa6bb3c35bc449`.
 - Cloud Run deployment itself was skipped because deployment configuration is not present; the container build/smoke test passed.
-
-### PR #360 — current input-map candidate
-- Aligns W3C standard gamepad face buttons and shoulder/trigger aliases with `readStandardGamepadInput`.
-- Uses Space and Gamepad south/A for jump, KeyC as an alternate, J and Gamepad west/X for attack, B for dash, and Y for heal.
-- Initial CI exposed two tests still asserting the former Space=attack behavior. The tests were updated to assert the intended Space=jump contract and the latest branch head `99dab88aed4eb60148357d3d7147acb039b172f0` is under fresh CI; do not merge until all exact-head checks pass.
 
 ### PR #360 — merged
 - Aligns the standard Gamepad API face buttons and shoulder/trigger aliases with the runtime input reader.
@@ -112,3 +107,39 @@ Before every subsequent task:
 - Refresh main SHA, open PRs, branch heads, CI runs and issues from GitHub.
 - Reuse existing implementations/tests and record exact changed files and commits.
 - Update this audit when status changes; never treat this dated snapshot as live after a later merge.
+
+
+## 7. Latest continuation update — 12 December 2026, 12:06 Asia/Jakarta
+
+This section supersedes earlier PR inventory and next-action snapshots above. Live GitHub was re-queried before work.
+
+### PR #380 — merged
+- Added `src/engine/creativeVariation.ts`: deterministic prompt-driven art-direction planner covering style, camera, palette, line language, surface technique, composition, art-director voice, lighting, silhouette and detail density.
+- Added `src/engine/creativeVariation.test.ts`: deterministic replay, Unicode NFC/case normalization, variation diversity, preservation of explicit constraints, fingerprint behavior and invalid-input rejection.
+- Updated `package.json` so the new suite runs in canonical `npm test`; existing suites were retained.
+- Exact PR head: `901a6c52a840b9d3f6bdb02028104d9d6235d0f7`.
+- Exact-head Web/TypeScript Node 22/24/26 tests, type-check, production build, failover smoke, security policy scan and static analysis passed.
+- CodeQL JavaScript/TypeScript, Python, Java/Kotlin, C/C++ and Actions passed; Dependency Review passed.
+- Android JVM tests, debug/release APK builds, API 36 GLES3 instrumentation and API 21 install/launch compatibility passed.
+- Cloud Run container build and HTTP/frontend smoke passed. Actual Cloud Run deployment was skipped because deployment configuration was unavailable.
+- No PR review threads or review submissions were present at merge.
+- Squash merge commit: `062512b999e1c1b1f3a86836c60accdc4ff4c4ca`.
+- Post-merge push CI was triggered for the merge commit: Android run `48934492161` (in progress at audit), Web/TypeScript run `48934492204` (queued), Cloud Run run `48934492254` (queued). These are distinct from the already-passed exact PR-head checks; poll them before treating mainline post-merge CI as complete.
+
+### Current live PR disposition
+- PR #380 is merged and closed.
+- PR #330 remains open Draft integration workspace; its recorded head is `ab0ad313377ebc1fcd6faab2cda858253d92dd6a`. Its branch is divergent from current main and must not be merged wholesale. Extract narrow, independently tested changes only.
+- No other open PR was returned by the current open-PR search.
+
+### Highest-priority unresolved work
+- Issue #110 remains a production security blocker: production Redis secrets, multi-instance atomic quota proof, authenticated browser identity/session, CSRF, tenant/project authorization, edge WAF/bot controls, vendor spend caps and authenticated production smoke are still unverified.
+- Issue #183 remains a dependency security blocker: LM Studio SDK still resolves affected Zod 3.25.76. Do not force Zod 4 into the incompatible SDK.
+- Other open issues remain #106, #113, #114, #121, #134, #265, #328 and #353. Their acceptance criteria must be re-read from live issue bodies before implementation; related merged subtasks do not close the parent issues.
+
+### Next execution sequence
+1. Poll post-merge Web, Android and Cloud Run runs for `062512b999e1c1b1f3a86836c60accdc4ff4c4ca`; inspect failed job logs if any.
+2. Re-fetch current `main`, open PRs and all 10 open issues. Do not rely on the prior 12 December morning snapshot.
+3. Prioritize #110 and #183 through evidence-backed, narrowly scoped work. Production secrets, vendor credentials and live identity acceptance cannot be fabricated or declared complete from source-only CI.
+4. Continue issue #113/#114/#121/#134/#265/#328 with one canonical owner per domain, preserving MBIN2 v2, Typed IR/WASM Host ABI v1 and Android API 21.
+5. Keep #330 Draft; review its current diff against latest main and extract only non-duplicative, independently testable units.
+6. Update this audit and the canonical `docs/ROADMAP_AND_STATUS.md` after each meaningful merge or blocker transition.
