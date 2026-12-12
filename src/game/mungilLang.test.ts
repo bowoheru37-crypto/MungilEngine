@@ -1623,6 +1623,43 @@ test('MBIN2 lowers signed comparisons and abs/min/max/clamp with exact i32 parit
   assert.deepEqual(extreme.vm.memoryNonZero, extreme.irOracle.memoryNonZero);
 });
 
+test('MBIN2 min/max select the correct signed operand in both argument orders', () => {
+  const cases = [
+    { a: -12, b: 7, min: -12, max: 7 },
+    { a: 7, b: -12, min: -12, max: 7 },
+    { a: -7, b: -12, min: -12, max: -7 },
+    { a: 12, b: 7, min: 7, max: 12 },
+    { a: 5, b: 5, min: 5, max: 5 },
+  ] as const;
+
+  for (const item of cases) {
+    const src = \`
+      module mungil.math_min_max_regression
+      capability mem
+      fn main() -> i32 {
+        let lo: i32 = min(\${item.a}, \${item.b})
+        let hi: i32 = max(\${item.a}, \${item.b})
+        mem_store(0, lo)
+        mem_store(1, hi)
+        return hi
+      }
+    \`;
+    for (const optimize of [false, true] as const) {
+      const run = compileAndRunMungilSource(src, { optimize, maxSteps: 2048 });
+      assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+      assert.ok(run.vm && run.irOracle);
+      assert.equal(run.vm.trap, 'OK');
+      assert.equal(run.irOracle.trap, 'OK');
+      assert.deepEqual(run.vm.memoryNonZero, [
+        { slot: 0, value: item.min },
+        { slot: 1, value: item.max },
+      ]);
+      assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+      assert.equal(run.vm.result?.halted, true);
+    }
+  }
+});
+
 test('runtime constant shift (<<) and multiply (*) lowering + asm peephole maintain 4-way IR/MBIN2/WASM/C99 parity', async () => {
   const { spawnSync } = await import('node:child_process');
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
