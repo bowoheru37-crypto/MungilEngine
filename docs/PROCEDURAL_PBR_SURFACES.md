@@ -19,7 +19,8 @@ Supported semantic profiles are `neutral`, `skin`, `cloth`, `leather`, `metal`, 
 - A fixed seed, size and profile produce byte-identical channel data.
 - Peak typed-array storage is approximately 2.25 MiB at the maximum 256×256 size: four RGBA `Uint8Array` maps (1 MiB total) plus five `Float32Array` working fields (1.25 MiB). This excludes Three.js object overhead and any renderer/driver upload copies.
 - The caller owns all returned textures and must call `dispose()`; disposal is idempotent.
-- This module creates data textures only. It does not automatically attach maps to generated models or claim visual parity across WebGL/GLES backends.
+- The map primitive itself does not infer semantic regions. The canonical humanoid generator attaches four profiles (skin, cloth, hair and metal) for `realistic` / `semi_realistic` styles. It classifies generated triangles by nearest average vertex-colour swatch and writes contiguous material groups. This is deterministic palette-based segmentation, not an authored semantic UV mask or a general importer/material-assignment system.
+- The humanoid generator allocates map sets only after mesh generation and structural validation succeeds; its returned `dispose()` releases geometry/material resources and all map sets. Texture attachment is not evidence of visual parity across WebGL/GLES backends.
 
 ## API
 
@@ -29,4 +30,17 @@ The returned object contains `baseColorMap`, `normalMap`, `roughnessMap`, `metal
 
 ## Maturity
 
-The module is a tested asset-generation primitive. Automatic material assignment, UV/semantic-region mapping, browser GLB export and physical low-end-device performance measurements remain separate acceptance work under the asset/runtime roadmap.
+The module is a tested asset-generation primitive, and automatic semantic material assignment is implemented for the generated humanoid path described above. Remaining acceptance includes authored region masks and general-model assignment, UV/tangent and seam-quality analysis, browser GLB texture export/round-trip, renderer visual parity and physical low-end-device CPU/GPU/frame-time measurements. A procedural texture being attached is not evidence of photoreal quality.
+
+
+### Humanoid aggregate typed-array budget
+
+The four-profile humanoid path retains four RGBA maps per profile (base color, normal, roughness and metalness) for skin, cloth, hair and metal. At the current tier resolutions this is approximately:
+
+| Tier | Resolution | Retained map bytes (all four profiles) |
+|---|---:|---:|
+| Mobile | 64×64 | 0.25 MiB |
+| Hero | 128×128 | 1.00 MiB |
+| Cinematic | 192×192 | 2.25 MiB |
+
+During creation of one profile, five Float32 working fields are also live. At 192×192 this adds about 0.70 MiB at the peak, before Three.js object overhead, allocator behavior and renderer/driver upload copies. The figures are typed-array estimates, not measured total heap or GPU residency. Physical low-end Android profiling is still required before declaring these tiers production-safe.

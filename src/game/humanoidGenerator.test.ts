@@ -324,3 +324,92 @@ test('maps Universal Animation Library snake_case humanoid bones to the canonica
   assert.equal(map.LeftIndexProximal, 'index_01_l');
   assert.equal(map.RightThumbProximal, 'thumb_01_r');
 });
+
+test('realistic humanoids assign deterministic semantic skin, cloth, hair and metal PBR regions', () => {
+  const options = {
+    prompt: 'Realistic knight with leather cloak and dark hair',
+    seed: 812,
+    qualityTier: 'mobile' as const,
+    artStyle: 'realistic' as const,
+  };
+  const first = generateHumanoidAsset(options);
+  const replay = generateHumanoidAsset(options);
+  assert.equal(first.report.valid, true);
+  assert.equal(first.report.materialCount, 4);
+  assert.deepEqual(first.root.userData.surfaceMaterialRegions, ['skin', 'cloth', 'hair', 'metal']);
+  assert.equal(first.root.userData.surfacePipeline, 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2');
+  assert.equal(first.root.userData.surfaceMapResolution, 64);
+  const a = first.mesh.material as THREE.MeshStandardMaterial[];
+  const b = replay.mesh.material as THREE.MeshStandardMaterial[];
+  assert.deepEqual(a.map((m) => [m.roughness, m.metalness]), [
+    [0.48, 0.015], [0.86, 0.005], [0.57, 0.005], [0.29, 0.82],
+  ]);
+  for (let i = 0; i < a.length; i++) {
+    assert.ok(a[i]!.map && a[i]!.normalMap && a[i]!.roughnessMap && a[i]!.metalnessMap);
+    assert.deepEqual(
+      Array.from((a[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array),
+      Array.from((b[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array),
+    );
+    assert.equal(a[i]!.map!.colorSpace, THREE.SRGBColorSpace);
+    assert.equal(a[i]!.normalMap!.colorSpace, THREE.NoColorSpace);
+  }
+  assert.deepEqual(first.mesh.geometry.groups, replay.mesh.geometry.groups);
+  assert.ok(first.mesh.geometry.groups.length > 0);
+  assert.deepEqual(
+    [...new Set(first.mesh.geometry.groups.map((group) => group.materialIndex))].sort(),
+    [0, 1, 2, 3],
+  );
+  let nextStart = 0;
+  for (const group of first.mesh.geometry.groups) {
+    assert.equal(group.start, nextStart, 'semantic groups must be ordered and contiguous');
+    nextStart += group.count;
+  }
+  assert.equal(nextStart, first.mesh.geometry.index!.count);
+  first.dispose();
+  first.dispose();
+  replay.dispose();
+});
+
+test('humanoid material validation rejects missing, incomplete and out-of-range PBR groups', () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Realistic test hero',
+    seed: 17,
+    qualityTier: 'mobile',
+    artStyle: 'realistic',
+  });
+  const indexCount = asset.mesh.geometry.index!.count;
+
+  asset.mesh.geometry.clearGroups();
+  assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUPS_MISSING'));
+
+  asset.mesh.geometry.addGroup(0, indexCount - 3, 0);
+  assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUP_INVALID'));
+
+  asset.mesh.geometry.clearGroups();
+  asset.mesh.geometry.addGroup(0, indexCount, 4);
+  assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUP_INVALID'));
+
+  asset.mesh.geometry.clearGroups();
+  asset.mesh.geometry.addGroup(0, indexCount, 0);
+  asset.mesh.geometry.addGroup(indexCount, 3, 1);
+  assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUP_INVALID'));
+  asset.dispose();
+});
+
+test('humanoid generator rejects malformed runtime options with stable errors', () => {
+  assert.throws(() => generateHumanoidAsset({ prompt: null as never }), {
+    name: 'TypeError', message: 'HUMANOID_PROMPT_MUST_BE_A_STRING',
+  });
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', seed: Number.NaN }), {
+    name: 'RangeError', message: 'HUMANOID_SEED_MUST_BE_A_SAFE_INTEGER',
+  });
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', qualityTier: 'ultra' as never }), {
+    name: 'RangeError', message: 'HUMANOID_QUALITY_TIER_UNSUPPORTED',
+  });
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', artStyle: 'oil-paint' as never }), {
+    name: 'RangeError', message: 'HUMANOID_ART_STYLE_UNSUPPORTED',
+  });
+  assert.throws(() => generateHumanoidAsset({ prompt: 'hero', bodyType: 'giant' as never }), {
+    name: 'RangeError', message: 'HUMANOID_BODY_TYPE_UNSUPPORTED',
+  });
+});
