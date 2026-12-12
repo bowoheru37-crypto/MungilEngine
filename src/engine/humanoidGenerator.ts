@@ -386,19 +386,27 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
   if (triangleCount < 1) issues.push('HUMANOID_TRIANGLES_MISSING');
   const materialCount = Array.isArray(asset.mesh.material) ? asset.mesh.material.length : 1;
   const elementCount = asset.mesh.geometry.index?.count ?? vertexCount;
-  if (asset.mesh.userData.surfacePipeline === 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2' && asset.mesh.geometry.groups.length === 0) {
+  const requiresCompleteMaterialGroups = asset.mesh.userData.surfacePipeline === 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2';
+  if (requiresCompleteMaterialGroups && asset.mesh.geometry.groups.length === 0) {
     issues.push('HUMANOID_MATERIAL_GROUPS_MISSING');
   }
+  let expectedGroupStart = 0;
   for (const group of asset.mesh.geometry.groups) {
     const materialIndex = group.materialIndex;
     if (!Number.isInteger(group.start) || !Number.isInteger(group.count) ||
         typeof materialIndex !== 'number' || !Number.isInteger(materialIndex) ||
         group.start < 0 || group.count <= 0 ||
         group.start + group.count > elementCount || group.start % 3 !== 0 || group.count % 3 !== 0 ||
-        materialIndex < 0 || materialIndex >= materialCount) {
+        materialIndex < 0 || materialIndex >= materialCount ||
+        (requiresCompleteMaterialGroups && group.start !== expectedGroupStart)) {
       issues.push('HUMANOID_MATERIAL_GROUP_INVALID');
       break;
     }
+    expectedGroupStart = group.start + group.count;
+  }
+  if (requiresCompleteMaterialGroups && asset.mesh.geometry.groups.length > 0 &&
+      expectedGroupStart !== elementCount && !issues.includes('HUMANOID_MATERIAL_GROUP_INVALID')) {
+    issues.push('HUMANOID_MATERIAL_GROUP_INVALID');
   }
   if (maxInfluencesPerVertex > 4) issues.push('HUMANOID_INFLUENCE_LIMIT_EXCEEDED');
   if (vertexCount > 65_535) warnings.push('VERTEX_COUNT_EXCEEDS_16BIT_INDEX_BUDGET');
