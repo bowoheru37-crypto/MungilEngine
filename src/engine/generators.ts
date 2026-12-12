@@ -1,5 +1,6 @@
 import { getStyleSpec } from './artStyles.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
+import { buildMungilProceduralKernel, type ProceduralKernelArtifact } from './proceduralKernel.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
@@ -206,6 +207,7 @@ export interface MultiPassPromptResult {
   descriptivePrompt: string;
   variationSalt: number;
   effectiveSeed: number;
+  proceduralKernel?: ProceduralKernelArtifact;
 }
 
 /**
@@ -223,6 +225,8 @@ export function constructMultiPassContext(input: {
   variationSalt?: number;
   diversification?: ConceptDiversificationPackage;
   pinStylisticParams?: boolean;
+  /** Compile the canonical Mungil kernel only for game-generation callers that need the artifact. */
+  includeProceduralKernel?: boolean;
 }): MultiPassPromptResult {
   const cleanPrompt = input.basePrompt.trim() || 'Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail';
   const mergedBase: GenerationContext = {
@@ -232,6 +236,14 @@ export function constructMultiPassContext(input: {
   const variationSalt =
     input.variationSalt !== undefined ? (input.variationSalt >>> 0) : allocateVariationSalt();
   const effectiveSeed = ((input.seed >>> 0) ^ Math.imul(variationSalt, 2654435761)) >>> 0;
+  const proceduralKernel = input.includeProceduralKernel
+    ? buildMungilProceduralKernel({
+        seed: effectiveSeed,
+        variationIndex: variationSalt,
+        pointCount: 8,
+        radius: 8,
+      })
+    : undefined;
 
   const styledContext = injectSeededStylisticContext(mergedBase, input.seed, variationSalt, {
     basePrompt: cleanPrompt,
@@ -302,6 +314,7 @@ export function constructMultiPassContext(input: {
     descriptivePrompt,
     variationSalt,
     effectiveSeed,
+    ...(proceduralKernel ? { proceduralKernel } : {}),
   };
 }
 
@@ -510,6 +523,7 @@ export function generateCompleteGameBlueprint(
     context,
     variationSalt: salt,
     pinStylisticParams: salt === 0,
+    includeProceduralKernel: true,
   });
   const effectiveSeed = multiPass.effectiveSeed;
   const mergedContext = multiPass.context;
@@ -661,5 +675,6 @@ export function generateCompleteGameBlueprint(
     fusedEngines: fusion.activeEngines,
     generationContext: mergedContext,
     conceptDiversification: diversification,
+    proceduralKernel: multiPass.proceduralKernel,
   };
 }
