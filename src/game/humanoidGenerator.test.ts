@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
 import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibrary';
+import { createProceduralTextureResources } from '../engine/proceduralSurfaceMaterials';
 
 import { Buffer } from 'node:buffer';
 
@@ -412,4 +413,29 @@ test('humanoid generator rejects malformed runtime options with stable errors', 
   assert.throws(() => generateHumanoidAsset({ prompt: 'hero', bodyType: 'giant' as never }), {
     name: 'RangeError', message: 'HUMANOID_BODY_TYPE_UNSUPPORTED',
   });
+});
+
+
+test('procedural PBR resource allocation disposes every partial resource on factory failure', () => {
+  const disposed: number[] = [];
+  const resource = (id: number) => ({
+    dispose: () => { disposed.push(id); },
+  });
+  assert.throws(() => createProceduralTextureResources([
+    () => resource(1),
+    () => resource(2),
+    () => { throw new Error('injected texture allocation failure'); },
+    () => resource(4),
+  ]), /injected texture allocation failure/);
+  assert.deepEqual(disposed, [1, 2]);
+
+  disposed.length = 0;
+  const complete = createProceduralTextureResources([
+    () => resource(5),
+    () => resource(6),
+  ]);
+  assert.equal(complete.length, 2);
+  assert.deepEqual(disposed, []);
+  complete.forEach((item) => item.dispose());
+  assert.deepEqual(disposed, [5, 6]);
 });
