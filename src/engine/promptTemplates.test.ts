@@ -176,9 +176,9 @@ test('prompt builder rejects unsupported profiles and malformed inputs with stab
 test('prompt truncation counts Unicode code points and never splits surrogate pairs', () => {
   const brief = 'Lantern ' + '😀'.repeat(12_010);
   const prompt = buildMungilProductionPrompt('image', { brief });
-  const source = prompt.split('ORIGINAL USER BRIEF (preserve meaning and distinctive details):\\n')[1]!.split('\\n\\n')[0]!;
+  const source = prompt.split('ORIGINAL USER BRIEF (preserve meaning and distinctive details):\n')[1]!.split('\n\n')[0]!;
   assert.equal(Array.from(source).length, 12_000);
-  assert.equal(source.includes('\\uFFFD'), false);
+  assert.equal(source.includes('\uFFFD'), false);
   assert.ok(source.includes('😀'));
 });
 
