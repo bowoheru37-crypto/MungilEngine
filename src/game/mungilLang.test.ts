@@ -1643,7 +1643,7 @@ test('MBIN2 min/max select the correct signed operand in both argument orders', 
       '  mem_store(1, hi)',
       '  return hi',
       '}',
-    ].join('\\n');
+    ].join('\n');
     for (const optimize of [false, true] as const) {
       const run = compileAndRunMungilSource(src, { optimize, maxSteps: 2048 });
       assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
