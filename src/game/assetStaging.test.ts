@@ -206,3 +206,83 @@ test('staging resolves Unicode-normalized path aliases against existing assets',
   assert.equal(result.skippedConflicts.includes(decomposedPath), true);
   assert.equal(result.stagedRecords.length, 0);
 });
+
+
+test('glTF companion resolution is package-relative, rejects URI aliases and preserves declared buffer lengths', () => {
+  const sourceFor = (uri: string, byteLength = 4) => new TextEncoder().encode(JSON.stringify({
+    asset: { version: '2.0' },
+    buffers: [{ uri, byteLength }],
+  }));
+  const sidecar = new Uint8Array([1, 2, 3, 4, 5, 6]);
+  const valid = resolveGltfWithCompanions(
+    'models/characters/hero.gltf',
+    sourceFor('../shared/mesh.bin'),
+    new Map([['models/shared/mesh.bin', sidecar]])
+  );
+  assert.equal(valid.ok, true, valid.ok ? '' : valid.error);
+  if (!valid.ok) return;
+  const output = JSON.parse(new TextDecoder().decode(valid.bundledBytes));
+  assert.equal(output.buffers[0].byteLength, 4);
+  assert.equal(output.buffers[0].uri, 'data:application/gltf-buffer;base64,AQIDBA==');
+  assert.deepEqual(valid.resolvedCompanions, ['models/shared/mesh.bin']);
+
+  // A matching basename in another directory must never be selected as a fallback.
+  const wrongDirectory = resolveGltfWithCompanions(
+    'models/characters/hero.gltf',
+    sourceFor('mesh.bin'),
+    new Map([['other/mesh.bin', sidecar]])
+  );
+  assert.equal(wrongDirectory.ok, false);
+
+  for (const uri of [
+    '../../escape.bin',
+    'https://example.invalid/mesh.bin',
+    '%2e%2e/%2e%2e/escape.bin',
+    'mesh%2fsecret.bin',
+    '/absolute/mesh.bin',
+    'folder//empty.bin',
+    'folder\\\\mesh.bin',
+    'mesh.bin?download=1',
+    'mesh.bin#fragment',
+    'bad%ZZ.bin',
+  ]) {
+    const result = resolveGltfWithCompanions(
+      'models/characters/hero.gltf',
+      sourceFor(uri),
+      new Map([['models/characters/mesh.bin', sidecar]])
+    );
+    assert.equal(result.ok, false, `unsafe or non-canonical URI must fail: ${uri}`);
+  }
+
+  const oversizedDeclaration = resolveGltfWithCompanions(
+    'models/hero.gltf',
+    sourceFor('mesh.bin', 7),
+    new Map([['models/mesh.bin', sidecar]])
+  );
+  assert.equal(oversizedDeclaration.ok, false);
+  if (!oversizedDeclaration.ok) assert.match(oversizedDeclaration.error, /GLTF_BUFFER_LENGTH_MISMATCH/);
+});
+
+test('glTF image packaging checks declared MIME against the actual signature and does not infer KTX2 from extension', () => {
+  const png = VALID_PNG;
+  const mismatch = resolveGltfWithCompanions(
+    'models/hero.gltf',
+    new TextEncoder().encode(JSON.stringify({
+      asset: { version: '2.0' },
+      images: [{ uri: 'textures/albedo.png', mimeType: 'image/jpeg' }],
+    })),
+    new Map([['models/textures/albedo.png', png]])
+  );
+  assert.equal(mismatch.ok, false);
+  if (!mismatch.ok) assert.match(mismatch.error, /GLTF_IMAGE_MIME_MISMATCH/);
+
+  const extensionOnlyKtx2 = resolveGltfWithCompanions(
+    'models/hero.gltf',
+    new TextEncoder().encode(JSON.stringify({
+      asset: { version: '2.0' },
+      images: [{ uri: 'textures/albedo.ktx2', mimeType: 'image/ktx2' }],
+    })),
+    new Map([['models/textures/albedo.ktx2', new Uint8Array([1, 2, 3, 4])]])
+  );
+  assert.equal(extensionOnlyKtx2.ok, false);
+});
