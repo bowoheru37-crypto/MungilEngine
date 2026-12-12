@@ -82,6 +82,20 @@ function createTexture(bytes: Uint8Array, size: number, colorSpace: THREE.ColorS
   return texture;
 }
 
+/** @internal Transactional resource factory used to guarantee cleanup after partial allocation. */
+export function createProceduralTextureResources<T extends { dispose: () => void }>(
+  factories: readonly (() => T)[]
+): T[] {
+  const resources: T[] = [];
+  try {
+    for (const factory of factories) resources.push(factory());
+    return resources;
+  } catch (error) {
+    resources.forEach((resource) => resource.dispose());
+    throw error;
+  }
+}
+
 const PROFILES: Record<ProceduralSurfaceProfile, {
   relief: number;
   roughnessVariation: number;
@@ -193,16 +207,12 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
 
   // Texture construction is transactional: if a later DataTexture allocation
   // throws (for example under memory pressure), release every earlier texture.
-  const maps: THREE.DataTexture[] = [];
-  try {
-    maps.push(createTexture(base, size, THREE.SRGBColorSpace));
-    maps.push(createTexture(normal, size, THREE.NoColorSpace));
-    maps.push(createTexture(roughness, size, THREE.NoColorSpace));
-    maps.push(createTexture(metalness, size, THREE.NoColorSpace));
-  } catch (error) {
-    maps.forEach((map) => map.dispose());
-    throw error;
-  }
+  const maps = createProceduralTextureResources<THREE.DataTexture>([
+    () => createTexture(base, size, THREE.SRGBColorSpace),
+    () => createTexture(normal, size, THREE.NoColorSpace),
+    () => createTexture(roughness, size, THREE.NoColorSpace),
+    () => createTexture(metalness, size, THREE.NoColorSpace),
+  ]);
   let disposed = false;
   return {
     baseColorMap: maps[0]!,
