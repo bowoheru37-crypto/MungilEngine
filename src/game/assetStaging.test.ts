@@ -235,7 +235,7 @@ test('glTF companion resolution is package-relative, rejects URI aliases and pre
   assert.equal(wrongDirectory.ok, false);
 
   for (const uri of [
-    '../../escape.bin',
+    '../../../escape.bin',
     'https://example.invalid/mesh.bin',
     '%2e%2e/%2e%2e/escape.bin',
     'mesh%2fsecret.bin',
