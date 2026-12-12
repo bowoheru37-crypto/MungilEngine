@@ -425,12 +425,15 @@ test('Brave web search authenticates browser origin, enforces server spend budge
   const previousKey = process.env.BRAVE_SEARCH_API_KEY;
   const previousLegacyKey = process.env.MUNGIL_WEB_01_API_KEY;
   const previousNodeEnv = process.env.NODE_ENV;
+  const previousApiToken = process.env.MUNGIL_API_TOKEN;
   const originalFetch = globalThis.fetch;
   let upstreamToken = '';
+  let upstreamCalls = 0;
   process.env.BRAVE_SEARCH_API_KEY = 'brave-integration-secret';
   delete process.env.MUNGIL_WEB_01_API_KEY;
   globalThis.fetch = (async (input, init) => {
     if (String(input).startsWith('https://api.search.brave.com/')) {
+      upstreamCalls += 1;
       upstreamToken = new Headers(init?.headers).get('X-Subscription-Token') ?? '';
       assert.equal(init?.redirect, 'error');
       return Response.json({
@@ -481,12 +484,18 @@ test('Brave web search authenticates browser origin, enforces server spend budge
     });
     assert.equal(invalid.status, 400);
 
+    // Untrusted Origin is rejected in production when machine authentication is configured.
+    // In test/development mode, the shared requireApiToken middleware intentionally has a
+    // zero-config bypass, so this assertion must exercise the production guard explicitly.
+    process.env.NODE_ENV = 'production';
+    process.env.MUNGIL_API_TOKEN = 'integration-only-api-token';
     const untrustedOrigin = await fetch(`${baseUrl}/api/ai/web/search`, {
       method: 'POST',
       headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
       body: JSON.stringify({ query: 'Mungil Engine' }),
     });
-    assert.ok([401, 503].includes(untrustedOrigin.status));
+    assert.equal(untrustedOrigin.status, 401);
+    assert.equal(upstreamCalls, 1, 'untrusted Origin must be rejected before reaching Brave Search');
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
@@ -495,6 +504,8 @@ test('Brave web search authenticates browser origin, enforces server spend budge
     else process.env.MUNGIL_WEB_01_API_KEY = previousLegacyKey;
     if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousNodeEnv;
+    if (previousApiToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousApiToken;
   }
 });
 
