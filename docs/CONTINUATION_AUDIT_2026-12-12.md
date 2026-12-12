@@ -355,3 +355,8 @@ No PR was merged and no issue was closed in this continuation. Preserve MBIN2 v2
 - #386 received an update comment. It remains open.
 
 No PR was merged and no issue was closed in this continuation.
+
+
+### PR #395 CI correction note
+- Initial test run for head `8b8733feb34cf067cda3a8f30abfa27065b8c390` found one failing incremental replay assertion (751 passed, 1 failed, 1 skipped in the Web test run). Root cause: the reducer dispatched `run_created` before checking whether its event ID was already present in the prior snapshot.
+- Corrected validation order in `1b3053316a5b7a854ee9439b9b131ef9022e4e18`; duplicate event identity is now checked before event-type dispatch. Fresh exact-head Web/Android/Cloud Run workflows are queued/pending; no pass is claimed until completion.
