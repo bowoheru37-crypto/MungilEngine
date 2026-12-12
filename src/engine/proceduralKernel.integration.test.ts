@@ -10,6 +10,9 @@ test('multi-pass generator exposes executable Mungil procedural kernel artifacts
   };
   const first = constructMultiPassContext({ ...input, includeProceduralKernel: true });
   const replay = constructMultiPassContext({ ...input, includeProceduralKernel: true });
+  const imageOnly = constructMultiPassContext(input);
+  assert.equal(imageOnly.proceduralKernel, undefined, 'sprite-oriented multipass work should not compile a kernel by default');
+  assert.ok(first.proceduralKernel && replay.proceduralKernel);
   assert.equal(first.proceduralKernel.parityVerified, true);
   assert.equal(first.proceduralKernel.checksum, replay.proceduralKernel.checksum);
   assert.deepEqual(first.proceduralKernel.points, replay.proceduralKernel.points);
