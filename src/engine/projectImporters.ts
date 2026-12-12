@@ -195,6 +195,7 @@ export function analyzeGodotTscn(text: string): GodotTscnAnalysis {
   let formatVersion: number | null = null;
   let sceneUid: string | null = null;
   let nodeCount = 0;
+  let rootNodeCount = 0;
   let externalResourceCount = 0;
   let subResourceCount = 0;
   let connectionCount = 0;
@@ -224,6 +225,7 @@ export function analyzeGodotTscn(text: string): GodotTscnAnalysis {
       sceneHeaderSeen = true;
       const parsedFormat = Number.parseInt(attributes.format ?? '', 10);
       formatVersion = Number.isInteger(parsedFormat) ? parsedFormat : null;
+      if (formatVersion !== 2 && formatVersion !== 3) addDiagnostic('SCENE_FORMAT_VERSION_UNSUPPORTED');
       sceneUid = attributes.uid ?? null;
     } else if (header.section === 'node') {
       nodeCount++;
@@ -234,6 +236,7 @@ export function analyzeGodotTscn(text: string): GodotTscnAnalysis {
       const name = attributes.name ?? '';
       const type = attributes.type ?? '';
       const parentValue = attributes.parent;
+      if (parentValue === undefined || parentValue === '') rootNodeCount++;
       if (!name || !type) addDiagnostic('NODE_HEADER_NAME_OR_TYPE_MISSING');
       nodes.push({
         name: name.slice(0, 96),
@@ -300,9 +303,9 @@ export function analyzeGodotTscn(text: string): GodotTscnAnalysis {
 
   const roots = nodes.filter((node) => node.parentPath === null);
   const rootNodeName = roots[0]?.name || null;
-  if (roots.length !== 1) addDiagnostic('SCENE_ROOT_COUNT_INVALID');
+  if (rootNodeCount !== 1) addDiagnostic('SCENE_ROOT_COUNT_INVALID');
 
-  if (nodeCount <= MAX_GODOT_SCENE_ANALYSIS_RECORDS && roots.length === 1 && rootNodeName) {
+  if (nodeCount <= MAX_GODOT_SCENE_ANALYSIS_RECORDS && rootNodeCount === 1 && rootNodeName) {
     const nodePathSet = new Set<string>();
     for (const node of nodes) {
       let nodePath: string | null = null;
@@ -379,7 +382,7 @@ function buildConversionReport(params: {
   const normalizationAddedEntityCount = boundedNodes.some((node) => node.kind === 'player') ? 0 : 1;
   const omittedByEngine: Record<SupportedExternalEngine, string[]> = {
     mungil: ['External asset byte payloads and live slot bindings absent from the imported MPAK7 JSON payload.'],
-    godot: ['The read-only hierarchy/resource/signal inventory is not materialized into the Mungil runtime graph; inherited scenes, subresource payloads, resource resolution, groups, animation tracks and script behavior remain unsupported.'],
+    godot: ['Inherited scenes, subresource payloads, resource resolution, groups, animation tracks and script behavior remain unsupported.'],
     unity: ['Transform hierarchy, component property graphs, prefab overrides, GUID-backed asset references, animation controllers and script behavior.'],
     unreal: ['Blueprint graphs, actor component hierarchies, material graphs, mesh/texture/audio package payloads and opaque .uasset/.umap data.'],
     rpgmaker: ['Event command execution, plugin behavior, tileset binaries, battle/database semantics and script extensions.'],
@@ -413,7 +416,7 @@ function buildConversionReport(params: {
       'This report describes the selected parser subset; it is not a native-engine round-trip guarantee.',
     ],
     omittedFeatures: [
-      'Native scene hierarchy and parent-child relationships.',
+      'Parent-child scene structure is retained only as source metadata until an adapter explicitly maps it into the target runtime graph.',
       'Source scripts, shaders, plugins, visual graphs and executable event logic are never imported or executed.',
       'Native renderer/material settings and referenced mesh, texture, animation, audio and font bytes are not automatically registered.',
       'Complete input/action maps, save-state semantics, collision layers and gameplay rules.',
