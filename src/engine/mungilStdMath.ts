@@ -520,7 +520,6 @@ export function orient2DSign(a: Vec2 | null, b: Vec2 | null, c: Vec2 | null): -1
 
   const zero = BigInt(0);
   const one = BigInt(1);
-  const two = BigInt(2);
   const fractionMask = (one << BigInt(52)) - one;
   const parts = [a.x, a.y, b.x, b.y, c.x, c.y].map((value) => {
     const buffer = new ArrayBuffer(8);
