@@ -210,7 +210,7 @@ export function applyProductionRunJournalEvent(
   }
   const snapshot: ProductionRunSnapshot = Object.freeze({
     ...previous,
-    status: deriveRunStatus({ ...previous, lastSequence: event.sequence, tasks, cancelReasonCode }),
+    status: deriveRunStatus({ ...previous, lastSequence: previous.lastSequence + 1, tasks, cancelReasonCode }),
     lastSequence: event.sequence,
     lastOccurredAtMs: event.occurredAtMs,
     eventIds: Object.freeze([...previous.eventIds, event.eventId]),
