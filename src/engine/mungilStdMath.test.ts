@@ -133,9 +133,11 @@ test('2D segment intersection and bounded root finding reject ambiguous or unsaf
 });
 
 
-test('bounded 2D geometry handles AABB boundaries, segment projection and winding', async () => {
-  const { aabb2, containsPointAabb2, intersectAabb2, closestPointOnSegment2, signedTriangleArea2 } =
-    await import('./mungilStdMath.ts');
+test('bounded 2D geometry handles AABB boundaries, segment projection, polygon containment and winding', async () => {
+  const {
+    aabb2, containsPointAabb2, intersectAabb2, closestPointOnSegment2, signedTriangleArea2,
+    MAX_POLYGON_VERTICES, signedPolygonArea2, containsPointPolygon2,
+  } = await import('./mungilStdMath.ts');
   const a = aabb2(vec2(0, 0), vec2(4, 4));
   const b = aabb2(vec2(4, 1), vec2(6, 3));
   assert.ok(a && b);
@@ -152,6 +154,29 @@ test('bounded 2D geometry handles AABB boundaries, segment projection and windin
   assert.equal(signedTriangleArea2(vec2(0, 0), vec2(2, 0), vec2(0, 2)), 2);
   assert.equal(signedTriangleArea2(vec2(0, 0), vec2(0, 2), vec2(2, 0)), -2);
   assert.equal(signedTriangleArea2(vec2(0, 0), vec2(Number.MAX_VALUE, 0), vec2(0, Number.MAX_VALUE)), null);
+
+  const lShape = [
+    vec2(0, 0)!, vec2(4, 0)!, vec2(4, 1)!, vec2(1, 1)!, vec2(1, 4)!, vec2(0, 4)!,
+  ];
+  assert.equal(signedPolygonArea2(lShape), 7);
+  assert.equal(signedPolygonArea2([...lShape].reverse()), -7);
+  assert.equal(containsPointPolygon2(lShape, vec2(0.5, 3)), true);
+  assert.equal(containsPointPolygon2(lShape, vec2(2, 2)), false);
+  assert.equal(containsPointPolygon2(lShape, vec2(4, 0.5)), true);
+  assert.equal(containsPointPolygon2(lShape, vec2(1, 1)), true);
+  assert.equal(signedPolygonArea2([vec2(0, 0)!, vec2(1, 0)!]), null);
+  assert.equal(containsPointPolygon2([vec2(0, 0)!, vec2(1, 0)!], vec2(0.5, 0)), false);
+
+  const oversized = Array.from({ length: MAX_POLYGON_VERTICES + 1 }, (_, i) => vec2(Math.cos(i), Math.sin(i)));
+  assert.equal(signedPolygonArea2(oversized), null);
+  assert.equal(containsPointPolygon2(oversized, vec2(0, 0)), false);
+
+  const sparse = new Array(4);
+  sparse[0] = vec2(0, 0);
+  sparse[1] = vec2(2, 0);
+  sparse[2] = vec2(2, 2);
+  assert.equal(signedPolygonArea2(sparse), null);
+  assert.equal(containsPointPolygon2(sparse, vec2(1, 0)), false);
 });
 
 
@@ -341,4 +366,43 @@ test('matrix inversion reuses one flat scratch buffer and remains numerically co
   }
   const singular = new Float64Array(16);
   assert.equal(inverseMat4(singular), null);
+});
+
+test('Q16.16 fixed-point, i16 packing, LFSR16, easing curves, 2:1 isometric transforms, and RGBA blend modes are exact', async () => {
+  const {
+    floatToQ16, q16ToFloat, q16Mul, q16Div,
+    packCoordsI16, unpackCoordX, unpackCoordY,
+    stepLfsr16, evaluateEasing,
+    gridToIsoScreen, isoScreenToGrid, blendRgbaPixel,
+  } = await import('./mungilStdMath.ts');
+
+  const qA = floatToQ16(2.5)!;
+  const qB = floatToQ16(1.5)!;
+  assert.equal(q16ToFloat(q16Mul(qA, qB)!), 3.75);
+  assert.ok(Math.abs(q16ToFloat(q16Div(qA, qB)!)! - 2.5 / 1.5) < 1e-4);
+  assert.equal(q16Div(qA, 0), null);
+  assert.equal(floatToQ16(Number.NaN), null);
+
+  const packed = packCoordsI16(-42, 319)!;
+  assert.equal(unpackCoordX(packed), -42);
+  assert.equal(unpackCoordY(packed), 319);
+  assert.equal(packCoordsI16(40000, 0), null);
+
+  const s1 = stepLfsr16(0xace1);
+  const s2 = stepLfsr16(s1);
+  assert.notEqual(s1, 0);
+  assert.notEqual(s1, s2);
+
+  assert.equal(evaluateEasing(0, 'easeOutBounce'), 0);
+  assert.equal(evaluateEasing(1, 'easeOutBounce'), 1);
+  assert.ok(evaluateEasing(0.8, 'easeOutBack') > 0.9);
+  assert.equal(evaluateEasing(Number.NaN, 'linear'), 0);
+
+  const screen = gridToIsoScreen(5, 2, 64, 32)!;
+  const roundTrip = isoScreenToGrid(screen.sx, screen.sy, 64, 32)!;
+  assert.ok(Math.abs(roundTrip.gx - 5) < 1e-9);
+  assert.ok(Math.abs(roundTrip.gy - 2) < 1e-9);
+
+  assert.deepEqual(blendRgbaPixel(200, 100, 50, 255, 128, 128, 128, 255, 'multiply'), [100, 50, 25, 255]);
+  assert.deepEqual(blendRgbaPixel(200, 200, 200, 255, 100, 100, 100, 255, 'add'), [255, 255, 255, 255]);
 });

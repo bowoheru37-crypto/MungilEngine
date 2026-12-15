@@ -71,6 +71,44 @@ function isWebm(bytes: Uint8Array): boolean {
     bytes[2] === 0xdf && bytes[3] === 0xa3;
 }
 
+function isBoundedBmp(bytes: Uint8Array): boolean {
+  if (bytes.length < 54 || !ascii(bytes, 0, 'BM')) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const dibSize = view.getUint32(14, true);
+  if (dibSize < 40) return false;
+  const width = view.getInt32(18, true);
+  const height = Math.abs(view.getInt32(22, true));
+  return width > 0 && height > 0 &&
+    width <= MAX_RASTER_DIMENSION && height <= MAX_RASTER_DIMENSION &&
+    width * height <= MAX_RASTER_PIXELS;
+}
+
+function isMidi(bytes: Uint8Array): boolean {
+  if (bytes.length < 14 || !ascii(bytes, 0, 'MThd')) return false;
+  const headerLen = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, false);
+  return headerLen === 6;
+}
+
+const MAX_BINARY_STL_TRIANGLES = 200_000;
+
+function isBoundedStl(bytes: Uint8Array): boolean {
+  if (bytes.length >= 84) {
+    const triCount = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(80, true);
+    if (triCount <= MAX_BINARY_STL_TRIANGLES && 84 + triCount * 50 === bytes.byteLength) {
+      return true;
+    }
+  }
+  const probe = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, Math.min(bytes.byteLength, 4096)));
+  return /^\s*solid\b/i.test(probe) && /\bfacet\s+normal\b/i.test(probe);
+}
+
+function isBoundedPly(bytes: Uint8Array): boolean {
+  if (bytes.length < 24 || !(ascii(bytes, 0, 'ply\n') || ascii(bytes, 0, 'ply\r\n'))) return false;
+  const header = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, Math.min(bytes.byteLength, 8192)));
+  return /\r?\nformat\s+(?:ascii|binary_little_endian|binary_big_endian)\s+1\.0\r?\n/.test(header) &&
+    /\r?\nend_header\r?\n/.test(header);
+}
+
 /** Hard limits applied before the browser's GIF decoder is allowed to run. */
 const MAX_GIF_DIMENSION = 8192;
 const MAX_GIF_CANVAS_PIXELS = 8_388_608;
@@ -176,6 +214,12 @@ export function classifyWorkshopIntake(
       ? { category: '3D', mime: ext === 'glb' ? 'model/gltf-binary' : ext === 'gltf' ? 'model/gltf+json' : 'model/obj' }
       : null;
   }
+  if (ext === 'stl' && isBoundedStl(bytes)) {
+    return { category: '3D', mime: 'model/stl' };
+  }
+  if (ext === 'ply' && isBoundedPly(bytes)) {
+    return { category: '3D', mime: 'model/ply' };
+  }
   if (ext === 'svg') {
     const inspected = inspectAssetBytes(bytes, basename, { maxSingleBytes: maxBytes });
     return inspected.ok && inspected.asset.kind === 'image'
@@ -192,6 +236,9 @@ export function classifyWorkshopIntake(
   if (ext === 'webp' && bytes.length >= 12 && ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) {
     return { category: 'Image', mime: 'image/webp' };
   }
+  if (ext === 'bmp' && isBoundedBmp(bytes)) {
+    return { category: 'Image', mime: 'image/bmp' };
+  }
   if (ext === 'gif' && isBoundedGif(bytes)) {
     return { category: 'Image', mime: 'image/gif' };
   }
@@ -204,6 +251,12 @@ export function classifyWorkshopIntake(
   }
   if ((ext === 'ogg' || ext === 'oga') && bytes.length >= 4 && ascii(bytes, 0, 'OggS')) {
     return { category: 'Audio', mime: 'audio/ogg' };
+  }
+  if (ext === 'flac' && bytes.length >= 42 && ascii(bytes, 0, 'fLaC')) {
+    return { category: 'Audio', mime: 'audio/flac' };
+  }
+  if ((ext === 'mid' || ext === 'midi') && isMidi(bytes)) {
+    return { category: 'Audio', mime: 'audio/midi' };
   }
   if (ext === 'mp3' && bytes.length >= 3 &&
       (ascii(bytes, 0, 'ID3') || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0))) {

@@ -100,4 +100,37 @@ class CanonicalEngineContractsTest {
 
         assertEquals(listOf(SimEvent("keep")), existing)
     }
+
+    @Test
+    fun spatialHashGridGuardsBoundsAndDeduplicatesZeroAllocQueries() {
+        val grid = SpatialHashGrid(32f)
+        grid.insert(1, 0f, 0f, 40f, 40f)
+        grid.insert(2, 200f, 200f, 16f, 16f)
+        // Non-finite and pathological negative/huge spans must remain safe and bounded.
+        grid.insert(99, Float.NaN, 0f, 16f, 16f)
+        grid.insert(98, 0f, 0f, -4f, 16f)
+        grid.insert(3, 5000f, 5000f, 1000000f, 1000000f)
+
+        val out = IntArray(8)
+        val count = grid.queryInto(0f, 0f, 48f, 48f, out)
+        assertEquals(1, count)
+        assertEquals(1, out[0])
+
+        val legacyList = grid.query(190f, 190f, 32f, 32f)
+        assertEquals(listOf(2), legacyList)
+
+        grid.clear()
+        assertEquals(0, grid.queryInto(0f, 0f, 400f, 400f, out))
+    }
+
+    @Test
+    fun soundEngineBytebeatEvaluatesBoundedEightBitSamples() {
+        for (formula in SoundEngine.BytebeatFormula.entries) {
+            for (t in listOf(-10L, 0L, 128L, 1024L, 16384L)) {
+                val sample = SoundEngine.evaluateBytebeatSample(t, formula)
+                assertTrue("Sample out of 0..255 range for $formula at t=$t", sample in 0..255)
+            }
+        }
+    }
 }
+

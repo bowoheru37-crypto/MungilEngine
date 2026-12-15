@@ -88,215 +88,283 @@ function stableUnit(seed: number, label: string): number {
   return (h >>> 0) / 0xffffffff;
 }
 
-function makeRotationTrack(
-  name: string,
-  times: number[],
-  values: Array<readonly [number, number, number]>
-): THREE.QuaternionKeyframeTrack {
-  const data: number[] = [];
-  for (const [x, y, z] of values) {
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'XYZ')).normalize();
-    data.push(q.x, q.y, q.z, q.w);
+const _animEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+const _animQuat = new THREE.Quaternion();
+
+const SAMPLE_BONE_NAMES = [
+  'Root',
+  'Chest',
+  'Head',
+  'LeftUpperLeg',
+  'RightUpperLeg',
+  'LeftLowerLeg',
+  'RightLowerLeg',
+  'LeftFoot',
+  'RightFoot',
+  'LeftUpperArm',
+  'RightUpperArm',
+  'LeftLowerArm',
+  'RightLowerArm',
+  'Hips',
+] as const;
+
+const BONE_ROOT = 0;
+const BONE_CHEST = 1;
+const BONE_HEAD = 2;
+const BONE_LEFT_UPPER_LEG = 3;
+const BONE_RIGHT_UPPER_LEG = 4;
+const BONE_LEFT_LOWER_LEG = 5;
+const BONE_RIGHT_LOWER_LEG = 6;
+const BONE_LEFT_FOOT = 7;
+const BONE_RIGHT_FOOT = 8;
+const BONE_LEFT_UPPER_ARM = 9;
+const BONE_RIGHT_UPPER_ARM = 10;
+const BONE_LEFT_LOWER_ARM = 11;
+const BONE_RIGHT_LOWER_ARM = 12;
+const BONE_HIPS = 13;
+const SAMPLE_BONE_COUNT = SAMPLE_BONE_NAMES.length;
+const MAX_SAMPLE_FRAMES = 241;
+
+function sampleProfileFrames(
+  profile: ProceduralAnimationProfile,
+  numFrames: number,
+  phase: number,
+  amp: number,
+  rootMotion: boolean,
+  hipsBaseY: number,
+  rotBuf: Float64Array,
+  hipsYBuf: Float64Array,
+  rootBuf: Float32Array,
+  boneUsed: Uint8Array,
+  activeBones: number[]
+): { hipsChanged: boolean; hasRootDelta: boolean } {
+  activeBones.length = 0;
+  boneUsed.fill(0);
+  rotBuf.fill(0, 0, numFrames * SAMPLE_BONE_COUNT * 3);
+
+  const frameDenom = numFrames - 1;
+  if (profile.name === 'A_TPose') {
+    boneUsed[BONE_ROOT] = 1;
+    activeBones.push(BONE_ROOT);
+    hipsYBuf.fill(hipsBaseY, 0, numFrames);
+    return { hipsChanged: false, hasRootDelta: false };
   }
-  return new THREE.QuaternionKeyframeTrack(name + '.quaternion', times, data);
-}
 
-function makePositionTrack(name: string, times: number[], values: Array<readonly [number, number, number]>): THREE.VectorKeyframeTrack {
-  return new THREE.VectorKeyframeTrack(name + '.position', times, values.flatMap((v) => [...v]));
-}
-
-interface PoseSample {
-  rotations: Map<string, [number, number, number]>;
-  hipsY: number;
-  root: [number, number, number];
-}
-
-function sampleProfile(profile: ProceduralAnimationProfile, t: number, phase: number, amp: number, rootMotion: boolean, hipsBaseY: number): PoseSample {
-  if (profile.name === 'A_TPose') return { rotations: new Map([['Root', [0, 0, 0]]]), hipsY: hipsBaseY, root: [0, 0, 0] };
   const p = profile.side ?? 1;
-  const wave = Math.sin(TAU * t + phase);
-  const envelope = Math.sin(Math.PI * t);
-  const strike = pulse(0.18, 0.34, 0.52, 0.76, t);
-  const rotations = new Map<string, [number, number, number]>();
-  const put = (bone: string, x = 0, y = 0, z = 0) => rotations.set(bone, [x * amp, y * amp, z * amp]);
-  let hipsY = hipsBaseY;
-  let root: [number, number, number] = [0, 0, 0];
   const stride = (profile.stride ?? 0.4) * amp;
+  const rootDelta = profile.rootDelta;
+  let hipsChanged = false;
+  let hasRootDelta = false;
 
-  switch (profile.family) {
-    case 'idle':
-      put('Chest', 0.012 * wave, 0, 0.018 * wave);
-      put('Head', 0, 0.018 * Math.sin(TAU * t + phase + 0.4), 0);
-      hipsY += 0.012 * Math.sin(TAU * t + phase);
-      break;
-    case 'locomotion': {
-      const gait = Math.sin(TAU * t + phase);
-      const kneeL = Math.max(0, -gait);
-      const kneeR = Math.max(0, gait);
-      put('LeftUpperLeg', stride * gait, 0, 0);
-      put('RightUpperLeg', -stride * gait, 0, 0);
-      put('LeftLowerLeg', 0.68 * kneeL * amp, 0, 0);
-      put('RightLowerLeg', 0.68 * kneeR * amp, 0, 0);
-      put('LeftFoot', -0.28 * kneeL * amp, 0, 0);
-      put('RightFoot', -0.28 * kneeR * amp, 0, 0);
-      put('LeftUpperArm', -stride * gait * 0.72, 0, 0.04);
-      put('RightUpperArm', stride * gait * 0.72, 0, -0.04);
-      put('LeftLowerArm', 0.12 + 0.18 * kneeR, 0, 0);
-      put('RightLowerArm', 0.12 + 0.18 * kneeL, 0, 0);
-      put('Chest', 0.035 * Math.abs(gait), 0, -0.035 * gait);
-      hipsY += 0.025 * Math.abs(Math.cos(TAU * t + phase));
-      if (rootMotion && profile.rootDelta) {
-        const eased = profile.loop ? t : smooth(0, 1, t);
-        root = [profile.rootDelta[0] * eased, 0, profile.rootDelta[2] * eased];
+  for (let frame = 0; frame < numFrames; frame++) {
+    const t = frame / frameDenom;
+    const wave = Math.sin(TAU * t + phase);
+    const envelope = Math.sin(Math.PI * t);
+    const strike = pulse(0.18, 0.34, 0.52, 0.76, t);
+    const frameBoneBase = frame * SAMPLE_BONE_COUNT * 3;
+    const put = (boneIdx: number, x = 0, y = 0, z = 0) => {
+      if (!boneUsed[boneIdx]) {
+        boneUsed[boneIdx] = 1;
+        activeBones.push(boneIdx);
       }
-      break;
+      const off = frameBoneBase + boneIdx * 3;
+      rotBuf[off] = x * amp;
+      rotBuf[off + 1] = y * amp;
+      rotBuf[off + 2] = z * amp;
+    };
+
+    let hipsY = hipsBaseY;
+    let rx = 0;
+    let ry = 0;
+    let rz = 0;
+
+    switch (profile.family) {
+      case 'idle':
+        put(BONE_CHEST, 0.012 * wave, 0, 0.018 * wave);
+        put(BONE_HEAD, 0, 0.018 * Math.sin(TAU * t + phase + 0.4), 0);
+        hipsY += 0.012 * Math.sin(TAU * t + phase);
+        break;
+      case 'locomotion': {
+        const gait = wave;
+        const kneeL = Math.max(0, -gait);
+        const kneeR = Math.max(0, gait);
+        put(BONE_LEFT_UPPER_LEG, stride * gait, 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, -stride * gait, 0, 0);
+        put(BONE_LEFT_LOWER_LEG, 0.68 * kneeL * amp, 0, 0);
+        put(BONE_RIGHT_LOWER_LEG, 0.68 * kneeR * amp, 0, 0);
+        put(BONE_LEFT_FOOT, -0.28 * kneeL * amp, 0, 0);
+        put(BONE_RIGHT_FOOT, -0.28 * kneeR * amp, 0, 0);
+        put(BONE_LEFT_UPPER_ARM, -stride * gait * 0.72, 0, 0.04);
+        put(BONE_RIGHT_UPPER_ARM, stride * gait * 0.72, 0, -0.04);
+        put(BONE_LEFT_LOWER_ARM, 0.12 + 0.18 * kneeR, 0, 0);
+        put(BONE_RIGHT_LOWER_ARM, 0.12 + 0.18 * kneeL, 0, 0);
+        put(BONE_CHEST, 0.035 * Math.abs(gait), 0, -0.035 * gait);
+        hipsY += 0.025 * Math.abs(Math.cos(TAU * t + phase));
+        if (rootMotion && rootDelta) {
+          const eased = profile.loop ? t : smooth(0, 1, t);
+          rx = rootDelta[0] * eased;
+          rz = rootDelta[2] * eased;
+          hasRootDelta = true;
+        }
+        break;
+      }
+      case 'crouch':
+        put(BONE_LEFT_UPPER_LEG, -0.62 + stride * wave, 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, -0.62 - stride * wave, 0, 0);
+        put(BONE_LEFT_LOWER_LEG, 1.05 + 0.12 * wave, 0, 0);
+        put(BONE_RIGHT_LOWER_LEG, 1.05 - 0.12 * wave, 0, 0);
+        put(BONE_CHEST, 0.32, 0, 0);
+        hipsY -= 0.16 + (profile.loop ? 0.012 * wave : 0);
+        break;
+      case 'jump': {
+        const lift = profile.name === 'Jump_Loop' ? 0.12 + 0.08 * Math.sin(TAU * t) : 0.28 * envelope;
+        const crouch = profile.name === 'Jump_Start' ? 0.28 * (1 - smooth(0.15, 1, t)) : 0;
+        hipsY += lift - crouch;
+        put(BONE_LEFT_UPPER_ARM, -0.9 * envelope, 0, 0.14);
+        put(BONE_RIGHT_UPPER_ARM, -0.9 * envelope, 0, -0.14);
+        put(BONE_LEFT_UPPER_LEG, 0.42 * envelope, 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, 0.42 * envelope, 0, 0);
+        put(BONE_LEFT_LOWER_LEG, 0.45 * envelope, 0, 0);
+        put(BONE_RIGHT_LOWER_LEG, 0.45 * envelope, 0, 0);
+        break;
+      }
+      case 'attack':
+        put(BONE_CHEST, 0.05 * strike, 0.22 * p * strike, -0.12 * p * strike);
+        put(p > 0 ? BONE_RIGHT_UPPER_ARM : BONE_LEFT_UPPER_ARM, -1.0 * strike, 0, -0.5 * p * strike);
+        put(p > 0 ? BONE_RIGHT_LOWER_ARM : BONE_LEFT_LOWER_ARM, -0.72 * strike, 0, 0);
+        put(BONE_HIPS, 0, 0.16 * p * strike, 0);
+        break;
+      case 'hit':
+        put(BONE_CHEST, -0.3 * envelope, 0.12 * p * envelope, 0.18 * envelope);
+        put(BONE_HEAD, 0.24 * envelope, -0.08 * p * envelope, 0);
+        put(BONE_LEFT_UPPER_ARM, -0.22 * envelope, 0, 0.24 * envelope);
+        put(BONE_RIGHT_UPPER_ARM, -0.22 * envelope, 0, -0.24 * envelope);
+        break;
+      case 'death':
+        put(BONE_HIPS, 1.2 * smooth(0.05, 1, t), 0, 0.22 * smooth(0.05, 1, t));
+        put(BONE_CHEST, 0.62 * smooth(0.05, 1, t), 0, 0.12 * smooth(0.05, 1, t));
+        put(BONE_LEFT_UPPER_ARM, 0.15, 0, 0.9 * smooth(0.1, 1, t));
+        put(BONE_RIGHT_UPPER_ARM, 0.15, 0, -0.9 * smooth(0.1, 1, t));
+        hipsY -= 0.22 * smooth(0.25, 1, t);
+        break;
+      case 'gesture':
+        put(BONE_RIGHT_UPPER_ARM, -1.0, 0, -0.2 + 0.22 * wave);
+        put(BONE_RIGHT_LOWER_ARM, -0.35 + 0.32 * Math.sin(TAU * t * 2 + phase), 0, 0);
+        put(BONE_HEAD, 0, 0.05 * wave, 0);
+        put(BONE_CHEST, 0.025 * wave, 0, 0);
+        break;
+      case 'swim':
+        put(BONE_LEFT_UPPER_ARM, 0.85 * wave, 0, 0.1);
+        put(BONE_RIGHT_UPPER_ARM, -0.85 * wave, 0, -0.1);
+        put(BONE_LEFT_LOWER_ARM, 0.45 + 0.35 * wave, 0, 0);
+        put(BONE_RIGHT_LOWER_ARM, 0.45 - 0.35 * wave, 0, 0);
+        put(BONE_LEFT_UPPER_LEG, 0.3 * Math.sin(TAU * t + phase + 1), 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, -0.3 * Math.sin(TAU * t + phase + 1), 0, 0);
+        put(BONE_CHEST, -0.16, 0, 0);
+        hipsY += 0.025 * wave;
+        if (rootMotion && rootDelta) {
+          rz = rootDelta[2] * t;
+          hasRootDelta = true;
+        }
+        break;
+      case 'sit':
+        put(BONE_LEFT_UPPER_LEG, -1.2, 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, -1.2, 0, 0);
+        put(BONE_LEFT_LOWER_LEG, 1.15, 0, 0);
+        put(BONE_RIGHT_LOWER_LEG, 1.15, 0, 0);
+        put(BONE_CHEST, -0.08, 0, 0);
+        if (profile.name === 'Sitting_Enter') hipsY -= 0.18 * smooth(0, 1, t);
+        if (profile.name === 'Sitting_Exit') hipsY -= 0.18 * (1 - smooth(0, 1, t));
+        break;
+      case 'kneel':
+        put(BONE_LEFT_UPPER_LEG, -0.82, 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, -0.82, 0, 0);
+        put(BONE_LEFT_LOWER_LEG, 1.3, 0, 0);
+        put(BONE_RIGHT_LOWER_LEG, 1.3, 0, 0);
+        put(BONE_CHEST, 0.16, 0, 0);
+        put(BONE_RIGHT_UPPER_ARM, -0.55, 0, -0.15);
+        hipsY -= 0.18;
+        break;
+      case 'dance':
+        put(BONE_CHEST, 0.08 * wave, 0.18 * Math.sin(TAU * t + phase + 1), 0.14 * Math.sin(TAU * t * 2 + phase));
+        put(BONE_HIPS, 0, 0.2 * wave, 0.12 * wave);
+        put(BONE_LEFT_UPPER_ARM, -0.7 + 0.3 * wave, 0, 0.45);
+        put(BONE_RIGHT_UPPER_ARM, -0.7 - 0.3 * wave, 0, -0.45);
+        put(BONE_LEFT_UPPER_LEG, 0.22 * wave, 0, 0.12);
+        put(BONE_RIGHT_UPPER_LEG, -0.22 * wave, 0, -0.12);
+        break;
+      case 'roll':
+        put(BONE_HIPS, 0, 0, TAU * smooth(0, 1, t));
+        put(BONE_CHEST, 0.42 * envelope, 0, 0.2 * envelope);
+        put(BONE_LEFT_UPPER_ARM, -0.5 * envelope, 0, 0.45);
+        put(BONE_RIGHT_UPPER_ARM, -0.5 * envelope, 0, -0.45);
+        hipsY -= 0.08 * envelope;
+        break;
+      case 'spell':
+        put(BONE_LEFT_UPPER_ARM, -0.72 - 0.12 * wave, 0, 0.28);
+        put(BONE_RIGHT_UPPER_ARM, -0.95 - 0.12 * wave, 0, -0.28);
+        put(BONE_LEFT_LOWER_ARM, -0.35, 0, 0);
+        put(BONE_RIGHT_LOWER_ARM, -0.55 + 0.12 * wave, 0, 0);
+        put(BONE_CHEST, -0.06, 0.04 * wave, 0);
+        break;
+      case 'aim':
+        put(BONE_RIGHT_UPPER_ARM, -0.88 + (profile.side ?? 0) * 0.12, 0, -0.18);
+        put(BONE_RIGHT_LOWER_ARM, -0.18, 0, 0);
+        put(BONE_LEFT_UPPER_ARM, -0.78, 0, 0.2);
+        put(BONE_LEFT_LOWER_ARM, -0.12, 0, 0);
+        put(BONE_HEAD, 0, 0.025 * wave, 0);
+        break;
+      case 'interact':
+        put(BONE_RIGHT_UPPER_ARM, -0.62 * envelope, 0, -0.12);
+        put(BONE_RIGHT_LOWER_ARM, -0.52 * envelope, 0, 0);
+        put(BONE_CHEST, 0.12 * envelope, 0, 0);
+        if (profile.name === 'Pistol_Reload') put(BONE_LEFT_UPPER_ARM, -0.55 * envelope, 0, 0.2);
+        break;
+      case 'pickup':
+        put(BONE_LEFT_UPPER_LEG, -0.68 * envelope, 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, -0.68 * envelope, 0, 0);
+        put(BONE_LEFT_LOWER_LEG, 0.9 * envelope, 0, 0);
+        put(BONE_RIGHT_LOWER_LEG, 0.9 * envelope, 0, 0);
+        put(BONE_CHEST, 0.48 * envelope, 0, 0);
+        put(BONE_RIGHT_UPPER_ARM, -0.72 * envelope, 0, -0.15);
+        hipsY -= 0.14 * envelope;
+        break;
+      case 'drive':
+        put(BONE_LEFT_UPPER_LEG, -1.15, 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, -1.15, 0, 0);
+        put(BONE_LEFT_LOWER_LEG, 1.1, 0, 0);
+        put(BONE_RIGHT_LOWER_LEG, 1.1, 0, 0);
+        put(BONE_LEFT_UPPER_ARM, -0.72, 0, 0.22);
+        put(BONE_RIGHT_UPPER_ARM, -0.72, 0, -0.22);
+        put(BONE_LEFT_LOWER_ARM, -0.35, 0, 0);
+        put(BONE_RIGHT_LOWER_ARM, -0.35, 0, 0);
+        break;
+      case 'push':
+        put(BONE_CHEST, 0.22 + 0.04 * wave, 0, 0);
+        put(BONE_LEFT_UPPER_ARM, -1.12, 0, 0.18);
+        put(BONE_RIGHT_UPPER_ARM, -1.12, 0, -0.18);
+        put(BONE_LEFT_LOWER_ARM, -0.18, 0, 0);
+        put(BONE_RIGHT_LOWER_ARM, -0.18, 0, 0);
+        put(BONE_LEFT_UPPER_LEG, -0.18, 0, 0);
+        put(BONE_RIGHT_UPPER_LEG, -0.18, 0, 0);
+        break;
     }
-    case 'crouch':
-      put('LeftUpperLeg', -0.62 + stride * wave, 0, 0);
-      put('RightUpperLeg', -0.62 - stride * wave, 0, 0);
-      put('LeftLowerLeg', 1.05 + 0.12 * wave, 0, 0);
-      put('RightLowerLeg', 1.05 - 0.12 * wave, 0, 0);
-      put('Chest', 0.32, 0, 0);
-      hipsY -= 0.16 + (profile.loop ? 0.012 * wave : 0);
-      break;
-    case 'jump': {
-      const lift = profile.name === 'Jump_Loop' ? 0.12 + 0.08 * Math.sin(TAU * t) : 0.28 * Math.sin(Math.PI * t);
-      const crouch = profile.name === 'Jump_Start' ? 0.28 * (1 - smooth(0.15, 1, t)) : 0;
-      hipsY += lift - crouch;
-      put('LeftUpperArm', -0.9 * envelope, 0, 0.14);
-      put('RightUpperArm', -0.9 * envelope, 0, -0.14);
-      put('LeftUpperLeg', 0.42 * envelope, 0, 0);
-      put('RightUpperLeg', 0.42 * envelope, 0, 0);
-      put('LeftLowerLeg', 0.45 * envelope, 0, 0);
-      put('RightLowerLeg', 0.45 * envelope, 0, 0);
-      break;
-    }
-    case 'attack':
-      put('Chest', 0.05 * strike, 0.22 * p * strike, -0.12 * p * strike);
-      put(p > 0 ? 'RightUpperArm' : 'LeftUpperArm', -1.0 * strike, 0, -0.5 * p * strike);
-      put(p > 0 ? 'RightLowerArm' : 'LeftLowerArm', -0.72 * strike, 0, 0);
-      put('Hips', 0, 0.16 * p * strike, 0);
-      break;
-    case 'hit':
-      put('Chest', -0.3 * envelope, 0.12 * p * envelope, 0.18 * envelope);
-      put('Head', 0.24 * envelope, -0.08 * p * envelope, 0);
-      put('LeftUpperArm', -0.22 * envelope, 0, 0.24 * envelope);
-      put('RightUpperArm', -0.22 * envelope, 0, -0.24 * envelope);
-      break;
-    case 'death':
-      put('Hips', 1.2 * smooth(0.05, 1, t), 0, 0.22 * smooth(0.05, 1, t));
-      put('Chest', 0.62 * smooth(0.05, 1, t), 0, 0.12 * smooth(0.05, 1, t));
-      put('LeftUpperArm', 0.15, 0, 0.9 * smooth(0.1, 1, t));
-      put('RightUpperArm', 0.15, 0, -0.9 * smooth(0.1, 1, t));
-      hipsY -= 0.22 * smooth(0.25, 1, t);
-      break;
-    case 'gesture':
-      put('RightUpperArm', -1.0, 0, -0.2 + 0.22 * wave);
-      put('RightLowerArm', -0.35 + 0.32 * Math.sin(TAU * t * 2 + phase), 0, 0);
-      put('Head', 0, 0.05 * wave, 0);
-      put('Chest', 0.025 * wave, 0, 0);
-      break;
-    case 'swim':
-      put('LeftUpperArm', 0.85 * Math.sin(TAU * t + phase), 0, 0.1);
-      put('RightUpperArm', -0.85 * Math.sin(TAU * t + phase), 0, -0.1);
-      put('LeftLowerArm', 0.45 + 0.35 * wave, 0, 0);
-      put('RightLowerArm', 0.45 - 0.35 * wave, 0, 0);
-      put('LeftUpperLeg', 0.3 * Math.sin(TAU * t + phase + 1), 0, 0);
-      put('RightUpperLeg', -0.3 * Math.sin(TAU * t + phase + 1), 0, 0);
-      put('Chest', -0.16, 0, 0);
-      hipsY += 0.025 * wave;
-      if (rootMotion && profile.rootDelta) root = [0, 0, profile.rootDelta[2] * t];
-      break;
-    case 'sit':
-      put('LeftUpperLeg', -1.2, 0, 0);
-      put('RightUpperLeg', -1.2, 0, 0);
-      put('LeftLowerLeg', 1.15, 0, 0);
-      put('RightLowerLeg', 1.15, 0, 0);
-      put('Chest', -0.08, 0, 0);
-      if (profile.name === 'Sitting_Enter') hipsY -= 0.18 * smooth(0, 1, t);
-      if (profile.name === 'Sitting_Exit') hipsY -= 0.18 * (1 - smooth(0, 1, t));
-      break;
-    case 'kneel':
-      put('LeftUpperLeg', -0.82, 0, 0);
-      put('RightUpperLeg', -0.82, 0, 0);
-      put('LeftLowerLeg', 1.3, 0, 0);
-      put('RightLowerLeg', 1.3, 0, 0);
-      put('Chest', 0.16, 0, 0);
-      put('RightUpperArm', -0.55, 0, -0.15);
-      hipsY -= 0.18;
-      break;
-    case 'dance':
-      put('Chest', 0.08 * wave, 0.18 * Math.sin(TAU * t + phase + 1), 0.14 * Math.sin(TAU * t * 2 + phase));
-      put('Hips', 0, 0.2 * Math.sin(TAU * t + phase), 0.12 * wave);
-      put('LeftUpperArm', -0.7 + 0.3 * wave, 0, 0.45);
-      put('RightUpperArm', -0.7 - 0.3 * wave, 0, -0.45);
-      put('LeftUpperLeg', 0.22 * wave, 0, 0.12);
-      put('RightUpperLeg', -0.22 * wave, 0, -0.12);
-      break;
-    case 'roll':
-      put('Hips', 0, 0, TAU * smooth(0, 1, t));
-      put('Chest', 0.42 * envelope, 0, 0.2 * envelope);
-      put('LeftUpperArm', -0.5 * envelope, 0, 0.45);
-      put('RightUpperArm', -0.5 * envelope, 0, -0.45);
-      hipsY -= 0.08 * envelope;
-      break;
-    case 'spell':
-      put('LeftUpperArm', -0.72 - 0.12 * wave, 0, 0.28);
-      put('RightUpperArm', -0.95 - 0.12 * wave, 0, -0.28);
-      put('LeftLowerArm', -0.35, 0, 0);
-      put('RightLowerArm', -0.55 + 0.12 * wave, 0, 0);
-      put('Chest', -0.06, 0.04 * wave, 0);
-      break;
-    case 'aim':
-      put('RightUpperArm', -0.88 + (profile.side ?? 0) * 0.12, 0, -0.18);
-      put('RightLowerArm', -0.18, 0, 0);
-      put('LeftUpperArm', -0.78, 0, 0.2);
-      put('LeftLowerArm', -0.12, 0, 0);
-      put('Head', 0, 0.025 * wave, 0);
-      break;
-    case 'interact':
-      put('RightUpperArm', -0.62 * envelope, 0, -0.12);
-      put('RightLowerArm', -0.52 * envelope, 0, 0);
-      put('Chest', 0.12 * envelope, 0, 0);
-      if (profile.name === 'Pistol_Reload') put('LeftUpperArm', -0.55 * envelope, 0, 0.2);
-      break;
-    case 'pickup':
-      put('LeftUpperLeg', -0.68 * envelope, 0, 0);
-      put('RightUpperLeg', -0.68 * envelope, 0, 0);
-      put('LeftLowerLeg', 0.9 * envelope, 0, 0);
-      put('RightLowerLeg', 0.9 * envelope, 0, 0);
-      put('Chest', 0.48 * envelope, 0, 0);
-      put('RightUpperArm', -0.72 * envelope, 0, -0.15);
-      hipsY -= 0.14 * envelope;
-      break;
-    case 'drive':
-      put('LeftUpperLeg', -1.15, 0, 0);
-      put('RightUpperLeg', -1.15, 0, 0);
-      put('LeftLowerLeg', 1.1, 0, 0);
-      put('RightLowerLeg', 1.1, 0, 0);
-      put('LeftUpperArm', -0.72, 0, 0.22);
-      put('RightUpperArm', -0.72, 0, -0.22);
-      put('LeftLowerArm', -0.35, 0, 0);
-      put('RightLowerArm', -0.35, 0, 0);
-      break;
-    case 'push':
-      put('Chest', 0.22 + 0.04 * wave, 0, 0);
-      put('LeftUpperArm', -1.12, 0, 0.18);
-      put('RightUpperArm', -1.12, 0, -0.18);
-      put('LeftLowerArm', -0.18, 0, 0);
-      put('RightLowerArm', -0.18, 0, 0);
-      put('LeftUpperLeg', -0.18, 0, 0);
-      put('RightUpperLeg', -0.18, 0, 0);
-      break;
+
+    if (profile.name === 'Pistol_Aim_Up') put(BONE_CHEST, -0.08, 0, 0);
+    if (profile.name === 'Pistol_Aim_Down') put(BONE_CHEST, 0.12, 0, 0);
+    if (profile.name === 'Jump_Land') hipsY -= 0.16 * Math.exp(-Math.pow((t - 0.2) * 8, 2));
+    if (profile.name === 'Spell_Simple_Shoot') put(BONE_RIGHT_UPPER_ARM, -1.25 + 0.12 * envelope, 0, -0.22);
+    if (profile.name === 'Pistol_Shoot') put(BONE_RIGHT_UPPER_ARM, -0.9, 0, -0.18);
+
+    hipsYBuf[frame] = hipsY;
+    if (!hipsChanged && Math.abs(hipsY - hipsBaseY) > 1e-6) hipsChanged = true;
+    const rOff = frame * 3;
+    rootBuf[rOff] = rx;
+    rootBuf[rOff + 1] = ry;
+    rootBuf[rOff + 2] = rz;
   }
 
-  if (profile.name === 'Pistol_Aim_Up') put('Chest', -0.08, 0, 0);
-  if (profile.name === 'Pistol_Aim_Down') put('Chest', 0.12, 0, 0);
-  if (profile.name === 'Jump_Land') hipsY -= 0.16 * Math.exp(-Math.pow((t - 0.2) * 8, 2));
-  if (profile.name === 'Spell_Simple_Shoot') put('RightUpperArm', -1.25 + 0.12 * envelope, 0, -0.22);
-  if (profile.name === 'Pistol_Shoot') put('RightUpperArm', -0.9, 0, -0.18);
-
-  return { rotations, hipsY, root };
+  return { hipsChanged, hasRootDelta: hasRootDelta || Boolean(rootMotion && rootDelta) };
 }
 
 /**
@@ -312,27 +380,70 @@ export function createUniversalAnimationLibrary(
   const fps = Number.isFinite(requestedFps) ? clamp(Math.floor(requestedFps), 12, 60) : 30;
   const seed = Number.isFinite(options.seed) ? Math.trunc(options.seed!) : 0;
   const rootMotion = options.rootMotion === true;
+  const hipsBaseY = bones.get('Hips')?.position.y ?? 0.91;
+  const hasHipsBone = bones.has('Hips');
+  const hasRootBone = bones.has('Root');
+
+  const rotBuf = new Float64Array(MAX_SAMPLE_FRAMES * SAMPLE_BONE_COUNT * 3);
+  const hipsYBuf = new Float64Array(MAX_SAMPLE_FRAMES);
+  const rootBuf = new Float32Array(MAX_SAMPLE_FRAMES * 3);
+  const boneUsed = new Uint8Array(SAMPLE_BONE_COUNT);
+  const activeBones: number[] = [];
+
   return UNIVERSAL_ANIMATION_PROFILES.map((profile) => {
     const frameCount = clamp(Math.ceil(profile.duration * fps), 2, 240);
-    const times = Array.from({ length: frameCount + 1 }, (_, index) => profile.duration * index / frameCount);
+    const numFrames = frameCount + 1;
+    const times = new Float32Array(numFrames);
+    for (let i = 0; i < numFrames; i++) {
+      times[i] = (profile.duration * i) / frameCount;
+    }
     const phase = stableUnit(seed, profile.name) * 0.08;
     const amp = 0.985 + stableUnit(seed ^ 0x6d2b79f5, profile.name) * 0.03;
-    const hipsBaseY = bones.get('Hips')?.position.y ?? 0.91;
-    const samples = times.map((time) => sampleProfile(profile, time / profile.duration, phase, amp, rootMotion, hipsBaseY));
+
+    const { hipsChanged } = sampleProfileFrames(
+      profile,
+      numFrames,
+      phase,
+      amp,
+      rootMotion,
+      hipsBaseY,
+      rotBuf,
+      hipsYBuf,
+      rootBuf,
+      boneUsed,
+      activeBones
+    );
+
     const tracks: THREE.KeyframeTrack[] = [];
-    const targetBones = new Set<string>();
-    for (const sample of samples) for (const name of sample.rotations.keys()) targetBones.add(name);
-    for (const name of targetBones) {
-      if (!bones.has(name)) continue;
-      const values = samples.map((sample) => sample.rotations.get(name) ?? [0, 0, 0] as [number, number, number]);
-      tracks.push(makeRotationTrack(name, times, values));
+    for (let b = 0; b < activeBones.length; b++) {
+      const boneIdx = activeBones[b]!;
+      const boneName = SAMPLE_BONE_NAMES[boneIdx]!;
+      if (!bones.has(boneName)) continue;
+      const quatData = new Float32Array(numFrames * 4);
+      for (let f = 0; f < numFrames; f++) {
+        const off = (f * SAMPLE_BONE_COUNT + boneIdx) * 3;
+        _animEuler.set(rotBuf[off]!, rotBuf[off + 1]!, rotBuf[off + 2]!, 'XYZ');
+        _animQuat.setFromEuler(_animEuler).normalize();
+        const qOff = f * 4;
+        quatData[qOff] = _animQuat.x;
+        quatData[qOff + 1] = _animQuat.y;
+        quatData[qOff + 2] = _animQuat.z;
+        quatData[qOff + 3] = _animQuat.w;
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(boneName + '.quaternion', times as unknown as number[], quatData as unknown as number[]));
     }
-    if (samples.some((sample) => Math.abs(sample.hipsY - hipsBaseY) > 1e-6) && bones.has('Hips')) {
-      tracks.push(makePositionTrack('Hips', times, samples.map((sample) => [0, sample.hipsY, 0] as const)));
+    if (hipsChanged && hasHipsBone) {
+      const hipsPosData = new Float32Array(numFrames * 3);
+      for (let f = 0; f < numFrames; f++) {
+        hipsPosData[f * 3 + 1] = hipsYBuf[f]!;
+      }
+      tracks.push(new THREE.VectorKeyframeTrack('Hips.position', times as unknown as number[], hipsPosData as unknown as number[]));
     }
-    if (rootMotion && profile.rootDelta && bones.has('Root')) {
-      tracks.push(makePositionTrack('Root', times, samples.map((sample) => sample.root)));
+    if (rootMotion && profile.rootDelta && hasRootBone) {
+      const rootPosData = rootBuf.slice(0, numFrames * 3);
+      tracks.push(new THREE.VectorKeyframeTrack('Root.position', times as unknown as number[], rootPosData as unknown as number[]));
     }
+
     const clip = new THREE.AnimationClip(profile.name, profile.duration, tracks);
     clip.userData = {
       generator: 'MUNGIL_PROCEDURAL_ANIMATION_LIBRARY',

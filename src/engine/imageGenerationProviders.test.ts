@@ -342,3 +342,41 @@ test('serverless provider selection rejects trailing-dot internal hostnames', as
     else process.env.VERCEL = previousVercel;
   }
 });
+
+test('Hugging Face FLUX.1-schnell inference adapter sends allowlisted model and bearer token', async () => {
+  let calledUrl = '';
+  let authorization = '';
+  let bodyJson: { inputs?: string; parameters?: { seed?: number; width?: number; height?: number } } | undefined;
+  const fetchMock: typeof fetch = async (input, init) => {
+    calledUrl = String(input);
+    authorization = (init?.headers as Record<string, string>).Authorization;
+    bodyJson = JSON.parse(String(init?.body)) as typeof bodyJson;
+    return pngResponse();
+  };
+  const result = await generateImageWithProvider(
+    {
+      provider: 'huggingface',
+      model: 'untrusted/custom-repo',
+      prompt: 'Low-poly solar shield crest',
+      seed: 17,
+      variationSalt: 5,
+      width: 512,
+      height: 512,
+    },
+    {},
+    fetchMock,
+    { provider: 'huggingface', apiKey: 'hf_session_test_token' },
+  );
+  assert.equal(calledUrl, 'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell');
+  assert.equal(authorization, 'Bearer hf_session_test_token');
+  assert.equal(result.provider, 'huggingface');
+  assert.equal(result.model, 'black-forest-labs/FLUX.1-schnell');
+  assert.equal(bodyJson?.inputs, 'Low-poly solar shield crest');
+  assert.equal(bodyJson?.parameters?.width, 512);
+  assert.equal(JSON.stringify(result).includes('hf_session_test_token'), false);
+
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'huggingface', prompt: 'crest' }, {}),
+    /HF_TOKEN_MISSING/,
+  );
+});

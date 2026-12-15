@@ -103,6 +103,7 @@ class GameWorld(
     val turrets = mutableListOf<SimTurret>()
     val particles = ParticlePool(160)
     val spatial = SpatialHashGrid(32f)
+    val meleeQueryScratch = IntArray(64)
     val motionMatcher = MotionMatch120()
     val fastFmt = FastFormatter()
     val companion = AiCompanionState(x = def.playerSpawnX - 28f, y = def.playerSpawnY - 26f)
@@ -231,8 +232,12 @@ object GameSimulation {
                 world.companion.healCooldown = 6f
                 world.companion.lastActionText = "Luma Auto-Heal (+15 HP)"
             } else {
-                val threat = world.projectiles.firstOrNull {
-                    !it.fromPlayer && hypot(it.x - world.player.x, it.y - world.player.y) < 88f
+                val threat = world.projectiles.firstOrNull { pr ->
+                    if (pr.fromPlayer) false else {
+                        val dx = pr.x - world.player.x
+                        val dy = pr.y - world.player.y
+                        dx * dx + dy * dy < 88f * 88f
+                    }
                 }
                 if (threat != null) {
                     threat.fromPlayer = true
@@ -250,8 +255,12 @@ object GameSimulation {
             return null
         }
 
-        val incoming = world.projectiles.any {
-            !it.fromPlayer && hypot(it.x - world.player.x, it.y - world.player.y) < 60f
+        val incoming = world.projectiles.any { pr ->
+            if (pr.fromPlayer) false else {
+                val dx = pr.x - world.player.x
+                val dy = pr.y - world.player.y
+                dx * dx + dy * dy < 60f * 60f
+            }
         }
         val targetShard = world.shards.firstOrNull { !it.collected }
         val targetSwitch = world.switches.firstOrNull { !it.active }
@@ -509,8 +518,12 @@ object GameSimulation {
                 world.particles.spawn(p.x + p.w * 0.5f, p.y + p.h * 0.5f, cos(a) * 140f, sin(a) * 140f, 0.45f, 4f, 1)
             }
             for (e in world.enemies) {
-                if (!e.dead && hypot(e.x - p.x, e.y - p.y) < 120f) {
-                    damageEnemy(world, e, 36, events, cfg)
+                if (!e.dead) {
+                    val edx = e.x - p.x
+                    val edy = e.y - p.y
+                    if (edx * edx + edy * edy < 120f * 120f) {
+                        damageEnemy(world, e, 36, events, cfg)
+                    }
                 }
             }
         }
@@ -523,8 +536,9 @@ object GameSimulation {
         if (p.attackTimer > 0.12f) {
             val atkX = if (p.facing > 0) p.x + p.w * 0.5f else p.x - 42f
             val atkY = p.y - 6f
-            val candidateIds = world.spatial.query(atkX, atkY, 46f, p.h + 12f)
-            for (eid in candidateIds) {
+            val candidateCount = world.spatial.queryInto(atkX, atkY, 46f, p.h + 12f, world.meleeQueryScratch)
+            for (idx in 0 until candidateCount) {
+                val eid = world.meleeQueryScratch[idx]
                 val e = world.enemies.getOrNull(eid) ?: continue
                 if (!e.dead && e.hurtFlash <= 0f && rectsOverlap(atkX, atkY, 46f, p.h + 12f, e.x - e.w * 0.5f, e.y - e.h * 0.5f, e.w, e.h)) {
                     damageEnemy(world, e, 22, events, cfg)
@@ -533,28 +547,37 @@ object GameSimulation {
         }
 
         // Pickups: Shards & Coins
+        val playerCenterX = p.x + p.w * 0.5f
+        val playerCenterY = p.y + p.h * 0.5f
         for (sh in world.shards) {
-            if (!sh.collected && hypot(sh.x - (p.x + p.w * 0.5f), sh.y - (p.y + p.h * 0.5f)) < 28f) {
-                sh.collected = true
-                world.shardsTotal++
-                world.score += 100
-                world.lastPickupFlash = 0.25f
-                events.add(SimEvent("shard", sh.x - world.cameraX))
-                applyEventRule(world, "shard_collect", cfg)
+            if (!sh.collected) {
+                val sdx = sh.x - playerCenterX
+                val sdy = sh.y - playerCenterY
+                if (sdx * sdx + sdy * sdy < 28f * 28f) {
+                    sh.collected = true
+                    world.shardsTotal++
+                    world.score += 100
+                    world.lastPickupFlash = 0.25f
+                    events.add(SimEvent("shard", sh.x - world.cameraX))
+                    applyEventRule(world, "shard_collect", cfg)
+                }
             }
         }
         for (coin in world.coins) {
             if (coin.collected) continue
             if (world.simKind == GenreSimulationKind.COLLECTOR) {
-                val dx = (p.x + p.w * 0.5f) - coin.x
-                val dy = (p.y + p.h * 0.5f) - coin.y
-                val d = hypot(dx, dy)
-                if (d < 160f && d > 1f) {
+                val dx = playerCenterX - coin.x
+                val dy = playerCenterY - coin.y
+                val dSq = dx * dx + dy * dy
+                if (dSq < 160f * 160f && dSq > 1f) {
+                    val d = kotlin.math.sqrt(dSq)
                     coin.x += (dx / d) * 170f * dt
                     coin.y += (dy / d) * 170f * dt
                 }
             }
-            if (hypot(coin.x - (p.x + p.w * 0.5f), coin.y - (p.y + p.h * 0.5f)) < 24f) {
+            val cdx = coin.x - playerCenterX
+            val cdy = coin.y - playerCenterY
+            if (cdx * cdx + cdy * cdy < 24f * 24f) {
                 coin.collected = true
                 world.coinsTotal++
                 world.score += 25
@@ -563,12 +586,17 @@ object GameSimulation {
             }
         }
 
+        val playerFootY = p.y + p.h
         for (sw in world.switches) {
-            if (!sw.active && hypot(sw.x - (p.x + p.w * 0.5f), sw.y - (p.y + p.h)) < 30f) {
-                sw.active = true
-                world.score += 75
-                events.add(SimEvent("switch", sw.x - world.cameraX))
-                applyEventRule(world, "switch_activated", cfg)
+            if (!sw.active) {
+                val swdx = sw.x - playerCenterX
+                val swdy = sw.y - playerFootY
+                if (swdx * swdx + swdy * swdy < 30f * 30f) {
+                    sw.active = true
+                    world.score += 75
+                    events.add(SimEvent("switch", sw.x - world.cameraX))
+                    applyEventRule(world, "switch_activated", cfg)
+                }
             }
         }
 
@@ -665,7 +693,14 @@ object GameSimulation {
                 continue
             }
             if (pr.fromPlayer) {
-                val hitEnemy = world.enemies.firstOrNull { !it.dead && hypot(it.x - pr.x, it.y - pr.y) < it.w * 0.6f + pr.r }
+                val hitEnemy = world.enemies.firstOrNull { e ->
+                    if (e.dead) false else {
+                        val hdx = e.x - pr.x
+                        val hdy = e.y - pr.y
+                        val threshold = e.w * 0.6f + pr.r
+                        hdx * hdx + hdy * hdy < threshold * threshold
+                    }
+                }
                 if (hitEnemy != null) {
                     damageEnemy(world, hitEnemy, pr.damage, events, cfg)
                     itProj.remove()

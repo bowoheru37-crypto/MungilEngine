@@ -48,6 +48,7 @@ object BytecodeVm {
         BytecodeOpcodes.END
     )
     private const val MAX_LOG_ENTRIES = 256
+    private val WHITESPACE_REGEX = Regex("\\s+")
 
     fun compileBytecode(source: String): CompiledBytecode {
         if (source.length > MAX_SOURCE_CHARS) {
@@ -65,7 +66,7 @@ object BytecodeVm {
         val errors = ArrayList<String>()
 
         for ((lineNumber, line) in lines) {
-            val parts = line.split(Regex("\\s+"))
+            val parts = line.split(WHITESPACE_REGEX)
             val opName = parts[0].uppercase()
             val opCode = when (opName) {
                 "NOP" -> BytecodeOpcodes.NOP

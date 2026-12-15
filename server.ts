@@ -1294,7 +1294,21 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     const modelHeader = req.get('x-mungil-ai-model');
     const endpointHeader = req.get('x-mungil-ai-endpoint');
     const allowPrivateNetwork = safeBody.allowPrivateNetwork === true;
-    const supportedTextProviders = ['meta-model-api', 'lm-studio', 'google-gemini', 'groq', 'cloudflare-workers-ai', 'openrouter', 'nvidia-nim', 'cohere'] as const;
+    const supportedTextProviders = [
+      'meta-model-api',
+      'lm-studio',
+      'ollama',
+      'google-gemini',
+      'groq',
+      'cerebras',
+      'mistral',
+      'huggingface',
+      'github-models',
+      'cloudflare-workers-ai',
+      'openrouter',
+      'nvidia-nim',
+      'cohere',
+    ] as const;
     type SupportedTextProvider = typeof supportedTextProviders[number];
     let providerOverride: {
       provider: SupportedTextProvider;
@@ -1795,7 +1809,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       ? (Math.floor(rawSalt) >>> 0)
       : allocateVariationSalt();
     const providerRaw = typeof body.provider === 'string' ? body.provider : 'local-fast-raster';
-    const allowedProviders: ImageProviderId[] = ['auto', 'local-fast-raster', 'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'stability-ai'];
+    const allowedProviders: ImageProviderId[] = ['auto', 'local-fast-raster', 'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai', 'huggingface', 'stability-ai'];
     if (!allowedProviders.includes(providerRaw as ImageProviderId)) {
       res.status(400).json({ error: 'Unsupported image generation provider.', code: 'IMAGE_PROVIDER_UNSUPPORTED' });
       return;
@@ -1804,10 +1818,10 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     const imageCredentialProvider = req.get('x-mungil-image-provider');
     const imageKeyHeader = req.get('x-mungil-image-key');
     const imageAccountHeader = req.get('x-mungil-image-account');
-    let imageCredentials: { provider: 'cloudflare-workers-ai' | 'stability-ai'; apiKey: string; accountId?: string } | undefined;
+    let imageCredentials: { provider: 'cloudflare-workers-ai' | 'stability-ai' | 'huggingface'; apiKey: string; accountId?: string } | undefined;
     if (imageCredentialProvider || imageKeyHeader || imageAccountHeader) {
       if (!imageCredentialProvider || !imageKeyHeader ||
-          (imageCredentialProvider !== 'cloudflare-workers-ai' && imageCredentialProvider !== 'stability-ai') ||
+          (imageCredentialProvider !== 'cloudflare-workers-ai' && imageCredentialProvider !== 'stability-ai' && imageCredentialProvider !== 'huggingface') ||
           imageCredentialProvider !== provider) {
         res.status(400).json({ error: 'Image credentials must match the selected hosted image provider.', code: 'IMAGE_CREDENTIAL_PROVIDER_MISMATCH' });
         return;
@@ -1825,8 +1839,8 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         res.status(400).json({ error: 'Cloudflare image generation requires an account ID.', code: 'IMAGE_ACCOUNT_ID_REQUIRED' });
         return;
       }
-      if (imageCredentialProvider === 'stability-ai' && imageAccountHeader) {
-        res.status(400).json({ error: 'Stability AI does not use an account ID.', code: 'IMAGE_ACCOUNT_ID_UNEXPECTED' });
+      if ((imageCredentialProvider === 'stability-ai' || imageCredentialProvider === 'huggingface') && imageAccountHeader) {
+        res.status(400).json({ error: `${imageCredentialProvider === 'huggingface' ? 'Hugging Face' : 'Stability AI'} does not use an account ID.`, code: 'IMAGE_ACCOUNT_ID_UNEXPECTED' });
         return;
       }
       imageCredentials = {
@@ -3269,6 +3283,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   });
 
   app.delete('/api/mcp', (req: Request, res: Response) => {
+    res.setHeader('Vary', 'Accept, MCP-Protocol-Version, Mcp-Session-Id');
     const rawProto = req.get('mcp-protocol-version');
     if (rawProto !== undefined) {
       if (rawProto.trim() === '2026-07-28') {
@@ -3295,6 +3310,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   });
 
   app.get('/api/mcp', (_req: Request, res: Response) => {
+    res.setHeader('Vary', 'Accept, MCP-Protocol-Version, Mcp-Session-Id');
     res.setHeader('Allow', 'POST, DELETE');
     res.status(405).json({ error: 'Method Not Allowed: server-initiated SSE streams are disabled.' });
   });

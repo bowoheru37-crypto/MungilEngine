@@ -423,3 +423,290 @@ export function renderTilemap2D(
 
   return { drawCalls, renderedTiles, skippedTiles, visibleCells };
 }
+
+export const CARDINAL_MASK_NORTH = 1;
+export const CARDINAL_MASK_EAST = 2;
+export const CARDINAL_MASK_SOUTH = 4;
+export const CARDINAL_MASK_WEST = 8;
+export const MAX_TILEMAP_BFS_CELLS = 250_000;
+
+export interface CardinalAutoTileMask {
+  bitmask: number;
+  north: boolean;
+  east: boolean;
+  south: boolean;
+  west: boolean;
+}
+
+export interface TilemapPlayabilityInput {
+  width: number;
+  height: number;
+  walkable: ArrayLike<number>;
+  spawnCol: number;
+  spawnRow: number;
+  goalCol: number;
+  goalRow: number;
+  hazards?: ArrayLike<number>;
+  walkableThreshold?: number;
+}
+
+export interface TilemapPlayabilityReport {
+  valid: boolean;
+  reachable: boolean;
+  shortestSteps: number;
+  visitedCount: number;
+  hazardHitsOnPath: number;
+  reason?: string;
+}
+
+function isMatchingTileCell(
+  grid: ArrayLike<number>,
+  width: number,
+  height: number,
+  col: number,
+  row: number,
+  matchValue?: number
+): boolean {
+  if (col < 0 || col >= width || row < 0 || row >= height) return false;
+  const val = grid[row * width + col] ?? 0;
+  return matchValue === undefined ? val > 0 : val === matchValue;
+}
+
+/**
+ * Computes the 4-bit cardinal neighbor mask (N=1, E=2, S=4, W=8) with zero heap allocations.
+ * When `matchValue` is omitted, any positive tile ID (> 0) counts as connected.
+ */
+export function computeCardinalAutoTileMaskInt(
+  grid: ArrayLike<number>,
+  width: number,
+  height: number,
+  col: number,
+  row: number,
+  matchValue?: number
+): number {
+  if (
+    !grid ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width * height > 1_000_000 ||
+    grid.length < width * height ||
+    !Number.isSafeInteger(col) ||
+    !Number.isSafeInteger(row) ||
+    col < 0 ||
+    col >= width ||
+    row < 0 ||
+    row >= height
+  ) {
+    return 0;
+  }
+  if (!isMatchingTileCell(grid, width, height, col, row, matchValue)) {
+    return 0;
+  }
+  let mask = 0;
+  if (isMatchingTileCell(grid, width, height, col, row - 1, matchValue)) mask |= CARDINAL_MASK_NORTH;
+  if (isMatchingTileCell(grid, width, height, col + 1, row, matchValue)) mask |= CARDINAL_MASK_EAST;
+  if (isMatchingTileCell(grid, width, height, col, row + 1, matchValue)) mask |= CARDINAL_MASK_SOUTH;
+  if (isMatchingTileCell(grid, width, height, col - 1, row, matchValue)) mask |= CARDINAL_MASK_WEST;
+  return mask;
+}
+
+export function computeCardinalAutoTileMask(
+  grid: ArrayLike<number>,
+  width: number,
+  height: number,
+  col: number,
+  row: number,
+  matchValue?: number
+): CardinalAutoTileMask {
+  const bitmask = computeCardinalAutoTileMaskInt(grid, width, height, col, row, matchValue);
+  return {
+    bitmask,
+    north: (bitmask & CARDINAL_MASK_NORTH) !== 0,
+    east: (bitmask & CARDINAL_MASK_EAST) !== 0,
+    south: (bitmask & CARDINAL_MASK_SOUTH) !== 0,
+    west: (bitmask & CARDINAL_MASK_WEST) !== 0,
+  };
+}
+
+/**
+ * Batch-populates 4-bit cardinal masks into caller-owned `Uint8Array`/`Int32Array` storage.
+ * Returns the number of cells written, or 0 if dimensions or buffer capacity are invalid.
+ */
+export function writeCardinalAutoTileMasks(
+  grid: ArrayLike<number>,
+  width: number,
+  height: number,
+  out: Uint8Array | Int32Array,
+  matchValue?: number
+): number {
+  if (
+    !grid ||
+    !out ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    width * height > 1_000_000
+  ) {
+    return 0;
+  }
+  const total = width * height;
+  if (grid.length < total || out.length < total) return 0;
+
+  for (let row = 0; row < height; row += 1) {
+    const rowOffset = row * width;
+    for (let col = 0; col < width; col += 1) {
+      const idx = rowOffset + col;
+      const cell = grid[idx] ?? 0;
+      const matches = matchValue === undefined ? cell > 0 : cell === matchValue;
+      if (!matches) {
+        out[idx] = 0;
+        continue;
+      }
+      let mask = 0;
+      if (row > 0) {
+        const nVal = grid[idx - width] ?? 0;
+        if (matchValue === undefined ? nVal > 0 : nVal === matchValue) mask |= CARDINAL_MASK_NORTH;
+      }
+      if (col + 1 < width) {
+        const eVal = grid[idx + 1] ?? 0;
+        if (matchValue === undefined ? eVal > 0 : eVal === matchValue) mask |= CARDINAL_MASK_EAST;
+      }
+      if (row + 1 < height) {
+        const sVal = grid[idx + width] ?? 0;
+        if (matchValue === undefined ? sVal > 0 : sVal === matchValue) mask |= CARDINAL_MASK_SOUTH;
+      }
+      if (col > 0) {
+        const wVal = grid[idx - 1] ?? 0;
+        if (matchValue === undefined ? wVal > 0 : wVal === matchValue) mask |= CARDINAL_MASK_WEST;
+      }
+      out[idx] = mask;
+    }
+  }
+  return total;
+}
+
+/**
+ * Bounded flat-TypedArray BFS reachability validator verifying a connected path
+ * from spawn to goal and tracking hazard crossings along the shortest path.
+ */
+export function validateTilemapPlayability(input: TilemapPlayabilityInput): TilemapPlayabilityReport {
+  const { width, height, walkable, spawnCol, spawnRow, goalCol, goalRow, hazards } = input;
+  const threshold = Number.isFinite(input.walkableThreshold) ? (input.walkableThreshold as number) : 1;
+
+  if (
+    !walkable ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return { valid: false, reachable: false, shortestSteps: -1, visitedCount: 0, hazardHitsOnPath: 0, reason: 'INVALID_GRID' };
+  }
+  const total = width * height;
+  if (!Number.isSafeInteger(total) || total > MAX_TILEMAP_BFS_CELLS) {
+    return { valid: false, reachable: false, shortestSteps: -1, visitedCount: 0, hazardHitsOnPath: 0, reason: 'GRID_TOO_LARGE' };
+  }
+  if (walkable.length < total || (hazards !== undefined && hazards.length < total)) {
+    return { valid: false, reachable: false, shortestSteps: -1, visitedCount: 0, hazardHitsOnPath: 0, reason: 'GRID_LENGTH_MISMATCH' };
+  }
+  if (
+    !Number.isSafeInteger(spawnCol) ||
+    !Number.isSafeInteger(spawnRow) ||
+    !Number.isSafeInteger(goalCol) ||
+    !Number.isSafeInteger(goalRow) ||
+    spawnCol < 0 ||
+    spawnCol >= width ||
+    spawnRow < 0 ||
+    spawnRow >= height ||
+    goalCol < 0 ||
+    goalCol >= width ||
+    goalRow < 0 ||
+    goalRow >= height
+  ) {
+    return { valid: false, reachable: false, shortestSteps: -1, visitedCount: 0, hazardHitsOnPath: 0, reason: 'OUT_OF_BOUNDS_ENDPOINT' };
+  }
+
+  const spawnIdx = spawnRow * width + spawnCol;
+  const goalIdx = goalRow * width + goalCol;
+  if ((walkable[spawnIdx] ?? 0) < threshold) {
+    return { valid: true, reachable: false, shortestSteps: -1, visitedCount: 0, hazardHitsOnPath: 0, reason: 'SPAWN_BLOCKED' };
+  }
+  if ((walkable[goalIdx] ?? 0) < threshold) {
+    return { valid: true, reachable: false, shortestSteps: -1, visitedCount: 0, hazardHitsOnPath: 0, reason: 'GOAL_BLOCKED' };
+  }
+
+  const dist = new Int32Array(total);
+  dist.fill(-1);
+  const hazardHits = new Int32Array(total);
+  const queue = new Int32Array(total);
+
+  const isHazard = (idx: number): number => (hazards && (hazards[idx] ?? 0) > 0 ? 1 : 0);
+  dist[spawnIdx] = 0;
+  hazardHits[spawnIdx] = isHazard(spawnIdx);
+  let head = 0;
+  let tail = 0;
+  queue[tail++] = spawnIdx;
+
+  while (head < tail) {
+    const idx = queue[head++]!;
+    if (idx === goalIdx) {
+      return {
+        valid: true,
+        reachable: true,
+        shortestSteps: dist[idx]!,
+        visitedCount: tail,
+        hazardHitsOnPath: hazardHits[idx]!,
+      };
+    }
+    const col = idx % width;
+    const row = (idx - col) / width;
+    const nextDist = dist[idx]! + 1;
+    const curHazards = hazardHits[idx]!;
+
+    if (row > 0) {
+      const nIdx = idx - width;
+      if (dist[nIdx] === -1 && (walkable[nIdx] ?? 0) >= threshold) {
+        dist[nIdx] = nextDist;
+        hazardHits[nIdx] = curHazards + isHazard(nIdx);
+        queue[tail++] = nIdx;
+      }
+    }
+    if (col + 1 < width) {
+      const eIdx = idx + 1;
+      if (dist[eIdx] === -1 && (walkable[eIdx] ?? 0) >= threshold) {
+        dist[eIdx] = nextDist;
+        hazardHits[eIdx] = curHazards + isHazard(eIdx);
+        queue[tail++] = eIdx;
+      }
+    }
+    if (row + 1 < height) {
+      const sIdx = idx + width;
+      if (dist[sIdx] === -1 && (walkable[sIdx] ?? 0) >= threshold) {
+        dist[sIdx] = nextDist;
+        hazardHits[sIdx] = curHazards + isHazard(sIdx);
+        queue[tail++] = sIdx;
+      }
+    }
+    if (col > 0) {
+      const wIdx = idx - 1;
+      if (dist[wIdx] === -1 && (walkable[wIdx] ?? 0) >= threshold) {
+        dist[wIdx] = nextDist;
+        hazardHits[wIdx] = curHazards + isHazard(wIdx);
+        queue[tail++] = wIdx;
+      }
+    }
+  }
+
+  return {
+    valid: true,
+    reachable: false,
+    shortestSteps: -1,
+    visitedCount: tail,
+    hazardHitsOnPath: 0,
+    reason: 'GOAL_UNREACHABLE',
+  };
+}
+

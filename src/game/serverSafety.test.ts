@@ -34,7 +34,13 @@ import {
   validateGenerationPrompt,
   validateGuideQuestion,
   validateImageEditOp,
+  delayWithSignal,
+  isAbortError,
+  throwIfAborted,
+  withAbortSignal,
+  withTransientRetry,
 } from '../engine/serverSafety';
+import { isAllowedMcpHost, normalizeMcpHost } from '../engine/mcpHttpSecurity';
 
 test('API body budgets are explicit and ordered by route cost', () => {
   assert.equal(MAX_MCP_HTTP_BODY_BYTES, 96 * 1024);
@@ -402,3 +408,60 @@ test('base44Gateway strips prototype-polluting keys, rejects circular/deep paylo
     else process.env.BASE44_PERSONAL_ACCESS_TOKEN = prevToken;
   }
 });
+
+test('AbortSignal lifecycle, bounded transient retry, and strict MCP Host canonicalization work fail-closed', async () => {
+  const preAborted = new AbortController();
+  preAborted.abort();
+  assert.throws(() => throwIfAborted(preAborted.signal), (err) => isAbortError(err));
+
+  const controller = new AbortController();
+  const delayed = delayWithSignal(500, controller.signal);
+  controller.abort();
+  await assert.rejects(delayed, (err) => isAbortError(err));
+
+  const neverController = new AbortController();
+  const raced = withAbortSignal(new Promise<string>(() => {}), neverController.signal, 'hang');
+  neverController.abort();
+  await assert.rejects(raced, (err) => isAbortError(err));
+
+  // Transient error retries up to recovery
+  let attempts = 0;
+  const recovered = await withTransientRetry(
+    async () => {
+      attempts += 1;
+      if (attempts < 2) {
+        const err = new Error('temporary gateway error') as Error & { status: number };
+        err.status = 503;
+        throw err;
+      }
+      return 'ok';
+    },
+    { maxRetries: 3, baseDelayMs: 1, maxDelayMs: 5 }
+  );
+  assert.equal(recovered, 'ok');
+  assert.equal(attempts, 2);
+
+  // Non-transient 400 fails immediately without retry
+  let badAttempts = 0;
+  await assert.rejects(
+    withTransientRetry(
+      async () => {
+        badAttempts += 1;
+        const err = new Error('bad request') as Error & { status: number };
+        err.status = 400;
+        throw err;
+      },
+      { maxRetries: 3, baseDelayMs: 1 }
+    )
+  );
+  assert.equal(badAttempts, 1);
+
+  // DNS trailing dot & spoofing defense
+  assert.equal(normalizeMcpHost('Localhost.:3000'), 'localhost:3000');
+  assert.equal(normalizeMcpHost('user@evil.test'), null);
+  assert.equal(normalizeMcpHost('localhost:3000/admin'), null);
+  assert.equal(isAllowedMcpHost('localhost.:3000', 'localhost:3000,studio.example.com'), true);
+  assert.equal(isAllowedMcpHost('localhost:3001', 'localhost:3000'), false);
+  assert.equal(isAllowedMcpHost('evil.test', undefined), false);
+});
+

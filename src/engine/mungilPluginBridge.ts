@@ -104,3 +104,51 @@ export function routeWithLocalKnowledgeAi(prompt: string): LocalKnowledgeRouteRe
     notes: `Routed "${cleanPrompt.slice(0, 64)}" -> ${adapter.freeReplacement} (${adapter.capability}).`,
   };
 }
+
+export type PolyglotLanguageId =
+  | 'mungil'
+  | 'c99'
+  | 'wasm'
+  | 'typescript'
+  | 'kotlin'
+  | 'glsl'
+  | 'rust'
+  | 'go'
+  | 'python'
+  | 'lua'
+  | 'gdscript';
+
+export interface PolyglotLanguageTarget {
+  readonly id: PolyglotLanguageId;
+  readonly label: string;
+  readonly runtimeRole: string;
+  readonly executionModel: 'sandboxed-vm' | 'native-portable' | 'browser-jit' | 'android-jvm' | 'gpu-shader' | 'transpile-only';
+  readonly itelA70Compatible: boolean;
+}
+
+export const POLYGLOT_LANGUAGE_TARGETS: ReadonlyArray<PolyglotLanguageTarget> = [
+  { id: 'mungil', label: 'Mungil (.mg)', runtimeRole: 'Authoritative gameplay FSM & MBIN2 v2 register VM', executionModel: 'sandboxed-vm', itelA70Compatible: true },
+  { id: 'c99', label: 'Portable C99', runtimeRole: 'Zero-GC math, RLE, world SoA, Fixed32x32 physics', executionModel: 'native-portable', itelA70Compatible: true },
+  { id: 'wasm', label: 'WebAssembly (WASM)', runtimeRole: 'Narrow versioned browser math/physics accelerator', executionModel: 'native-portable', itelA70Compatible: true },
+  { id: 'typescript', label: 'TypeScript', runtimeRole: 'Web runtime, asset pipeline, MCP & tooling', executionModel: 'browser-jit', itelA70Compatible: true },
+  { id: 'kotlin', label: 'Kotlin / Compose', runtimeRole: 'Android API 21 native game loop & SoundEngine', executionModel: 'android-jvm', itelA70Compatible: true },
+  { id: 'glsl', label: 'GLSL ES 1.0/3.0', runtimeRole: 'Mobile forward lighting & post-FX shaders', executionModel: 'gpu-shader', itelA70Compatible: true },
+  { id: 'rust', label: 'Rust (via WASM ABI)', runtimeRole: 'Memory-safe deterministic kernel modules', executionModel: 'native-portable', itelA70Compatible: true },
+  { id: 'go', label: 'Go (Server/Tooling)', runtimeRole: 'Headless asset relay & build workers', executionModel: 'transpile-only', itelA70Compatible: true },
+  { id: 'python', label: 'Python (Offline QA/Pipeline)', runtimeRole: 'Sprite verification & batch asset checks', executionModel: 'transpile-only', itelA70Compatible: true },
+  { id: 'lua', label: 'Lua (PICO-8 / LÖVE / Defold)', runtimeRole: 'Imported external script metadata & behavior mapping', executionModel: 'transpile-only', itelA70Compatible: true },
+  { id: 'gdscript', label: 'GDScript (Godot Import)', runtimeRole: 'Scene & node intent mapping for Godot migration', executionModel: 'transpile-only', itelA70Compatible: true },
+];
+
+export function resolvePolyglotTargetForCapability(capabilityQuery: string): PolyglotLanguageTarget {
+  const q = (capabilityQuery || '').toLowerCase();
+  if (/shader|glsl|fragment|vertex|gpu/.test(q)) return POLYGLOT_LANGUAGE_TARGETS[5]!;
+  if (/android|kotlin|compose|audiotrack/.test(q)) return POLYGLOT_LANGUAGE_TARGETS[4]!;
+  if (/wasm|webassembly|simd/.test(q)) return POLYGLOT_LANGUAGE_TARGETS[2]!;
+  if (/c99|native|fixed|rle|zero-gc/.test(q)) return POLYGLOT_LANGUAGE_TARGETS[1]!;
+  if (/rust/.test(q)) return POLYGLOT_LANGUAGE_TARGETS[6]!;
+  if (/godot|tscn|gdscript/.test(q)) return POLYGLOT_LANGUAGE_TARGETS[10]!;
+  if (/lua|love2d|pico8|defold/.test(q)) return POLYGLOT_LANGUAGE_TARGETS[9]!;
+  if (/typescript|react|three|browser|web/.test(q)) return POLYGLOT_LANGUAGE_TARGETS[3]!;
+  return POLYGLOT_LANGUAGE_TARGETS[0]!;
+}

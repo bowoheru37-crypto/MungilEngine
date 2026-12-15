@@ -35,6 +35,7 @@ async function loadCanonicalRouter() {
 
 const handleMcpJsonRpc = await loadCanonicalRouter();
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
+let negotiatedProtocolVersion = '2024-11-05';
 
 rl.on('line', (line) => {
   if (Buffer.byteLength(line, 'utf8') > MAX_STDIO_LINE_BYTES) {
@@ -52,7 +53,23 @@ rl.on('line', (line) => {
     return;
   }
 
-  const reply = handleMcpJsonRpc(msg);
+  const reply = handleMcpJsonRpc(msg, {
+    protocolVersion: negotiatedProtocolVersion,
+    transportMode: 'stdio',
+  });
+  if (
+    msg &&
+    typeof msg === 'object' &&
+    !Array.isArray(msg) &&
+    msg.method === 'initialize' &&
+    reply &&
+    typeof reply === 'object' &&
+    reply.result &&
+    typeof reply.result === 'object' &&
+    typeof reply.result.protocolVersion === 'string'
+  ) {
+    negotiatedProtocolVersion = reply.result.protocolVersion;
+  }
   if (reply !== null) {
     send(reply);
   }

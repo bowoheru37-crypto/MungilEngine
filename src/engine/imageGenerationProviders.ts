@@ -9,9 +9,16 @@ import { createHash } from 'node:crypto';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
 import { clampFinite, clampInt, readBoundedResponseBytes } from './runtime/core.ts';
 
-export type ImageProviderId = 'auto' | 'local-fast-raster' | 'stable-diffusion-webui' | 'comfyui' | 'cloudflare-workers-ai' | 'stability-ai';
+export type ImageProviderId =
+  | 'auto'
+  | 'local-fast-raster'
+  | 'stable-diffusion-webui'
+  | 'comfyui'
+  | 'cloudflare-workers-ai'
+  | 'stability-ai'
+  | 'huggingface';
 export interface ImageProviderRequestCredentials {
-  provider: 'cloudflare-workers-ai' | 'stability-ai';
+  provider: 'cloudflare-workers-ai' | 'stability-ai' | 'huggingface';
   apiKey: string;
   accountId?: string;
 }
@@ -54,6 +61,9 @@ export interface ImageProviderEnvironment {
   CLOUDFLARE_API_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_IMAGE_MODEL?: string;
+  HF_TOKEN?: string;
+  HUGGINGFACE_API_KEY?: string;
+  HF_IMAGE_MODEL?: string;
   STABLE_DIFFUSION_WEBUI_URL?: string;
   STABLE_DIFFUSION_WEBUI_USERNAME?: string;
   STABLE_DIFFUSION_WEBUI_PASSWORD?: string;
@@ -412,6 +422,64 @@ async function runStability(input: ReturnType<typeof buildNormalized>, env: Imag
     ['width', 'height', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale', ...(input.model ? ['model'] : [])]);
 }
 
+const HUGGINGFACE_IMAGE_MODEL_ALLOWLIST = new Set([
+  'black-forest-labs/FLUX.1-schnell',
+  'stabilityai/stable-diffusion-xl-base-1.0',
+]);
+
+async function runHuggingFace(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
+  const token = env.HF_TOKEN?.trim() || env.HUGGINGFACE_API_KEY?.trim();
+  if (!token) throw new Error('HF_TOKEN_MISSING');
+  const candidateModel = input.model?.trim() || env.HF_IMAGE_MODEL?.trim() || 'black-forest-labs/FLUX.1-schnell';
+  const model = HUGGINGFACE_IMAGE_MODEL_ALLOWLIST.has(candidateModel) ? candidateModel : 'black-forest-labs/FLUX.1-schnell';
+  const seed = input.seed ?? 2026;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+  let response: Response;
+  try {
+    response = await fetchImpl(`https://router.huggingface.co/hf-inference/models/${model}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'image/png',
+      },
+      body: JSON.stringify({
+        inputs: input.prompt,
+        parameters: {
+          ...(input.negativePrompt ? { negative_prompt: input.negativePrompt } : {}),
+          width: input.width,
+          height: input.height,
+          ...(input.steps ? { num_inference_steps: input.steps } : {}),
+          ...(input.cfgScale ? { guidance_scale: input.cfgScale } : {}),
+          seed,
+        },
+      }),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+  return readImageResponse(
+    response,
+    'huggingface',
+    model,
+    seed,
+    input.salt,
+    input.width,
+    input.height,
+    {
+      seed,
+      width: input.width,
+      height: input.height,
+      ...(input.negativePrompt ? { negativePrompt: true } : {}),
+      ...(input.steps ? { steps: input.steps } : {}),
+      ...(input.cfgScale ? { cfgScale: input.cfgScale } : {}),
+    },
+    ['sampler', 'scheduler', 'denoise', 'guidanceScale', 'aspectRatio', 'stylePreset'],
+  );
+}
+
 /**
  * Executes an actual image model. Auto mode only selects configured adapters;
  * it never silently labels a text-only model as an image generator.
@@ -433,6 +501,8 @@ export async function generateImageWithProvider(
     const scopedEnv: ImageProviderEnvironment = { ...env };
     if (requestCredentials.provider === 'stability-ai') {
       scopedEnv.STABILITY_API_KEY = requestCredentials.apiKey.trim();
+    } else if (requestCredentials.provider === 'huggingface') {
+      scopedEnv.HF_TOKEN = requestCredentials.apiKey.trim();
     } else {
       if (!requestCredentials.accountId || !/^[A-Za-z0-9_-]{4,128}$/.test(requestCredentials.accountId.trim())) {
         throw new Error('IMAGE_ACCOUNT_ID_REQUIRED');
@@ -451,12 +521,14 @@ export async function generateImageWithProvider(
     }
   }
   if (requested === 'auto' || requested === 'cloudflare-workers-ai') attempts.push({ id: 'cloudflare-workers-ai', run: () => runCloudflare(input, env, fetchImpl) });
+  if (requested === 'auto' || requested === 'huggingface') attempts.push({ id: 'huggingface', run: () => runHuggingFace(input, env, fetchImpl) });
   if (requested === 'auto' || requested === 'stability-ai') attempts.push({ id: 'stability-ai', run: () => runStability(input, env, fetchImpl) });
   if (requested === 'auto' && process.env.VERCEL) {
     // Vercel functions cannot reach private LAN inference hosts and have a
     // bounded request lifetime. Prefer one configured hosted provider.
     const hosted = attempts.filter(attempt =>
       (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim()) && (!env.CLOUDFLARE_IMAGE_MODEL?.trim() || ['@cf/black-forest-labs/flux-2-dev', '@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-2-klein-9b'].includes(env.CLOUDFLARE_IMAGE_MODEL.trim()))) ||
+      (attempt.id === 'huggingface' && Boolean(env.HF_TOKEN?.trim() || env.HUGGINGFACE_API_KEY?.trim())) ||
       (attempt.id === 'stability-ai' && Boolean(env.STABILITY_API_KEY?.trim())) ||
       (attempt.id === 'stable-diffusion-webui' && isPublicHttpsImageEndpoint(env.STABLE_DIFFUSION_WEBUI_URL)) ||
       (attempt.id === 'comfyui' && isPublicHttpsImageEndpoint(env.COMFYUI_BASE_URL) && Boolean(env.COMFYUI_WORKFLOW_JSON && env.COMFYUI_NODE_MAP_JSON))
@@ -464,8 +536,9 @@ export async function generateImageWithProvider(
     hosted.sort((a, b) => {
       const priority = (attempt: typeof hosted[number]) =>
         attempt.id === 'stability-ai' ? 0 :
-        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 1 :
-        attempt.id === 'cloudflare-workers-ai' ? 2 : 3;
+        attempt.id === 'huggingface' ? 1 :
+        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 2 :
+        attempt.id === 'cloudflare-workers-ai' ? 3 : 4;
       return priority(a) - priority(b);
     });
     attempts.splice(0, attempts.length, ...hosted.slice(0, 1));

@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CARDINAL_MASK_EAST,
+  CARDINAL_MASK_NORTH,
+  CARDINAL_MASK_SOUTH,
+  CARDINAL_MASK_WEST,
+  computeCardinalAutoTileMask,
+  computeCardinalAutoTileMaskInt,
   getTileAtWorldPos,
+  MAX_TILEMAP_BFS_CELLS,
   renderTilemap2D,
   resolveAabbVsTilemap,
   resolveAnimatedTileId,
+  validateTilemapPlayability,
+  writeCardinalAutoTileMasks,
   type Tilemap2D,
 } from './tilemap2d';
 
@@ -166,4 +175,90 @@ test('resolveAabbVsTilemap enforces solid walls, one-way platforms, and hazard h
   assert.equal(landTop.grounded, true);
   assert.equal(landTop.box.maxY, 16);
 });
+
+test('cardinal auto-tile bitmasking computes N/E/S/W masks with zero heap churn and matchValue filtering', () => {
+  // 3x3 grid:
+  // [1, 1, 0]
+  // [2, 1, 1]
+  // [0, 1, 0]
+  const grid = [
+    1, 1, 0,
+    2, 1, 1,
+    0, 1, 0,
+  ];
+  // Center cell (1,1) with matchValue=1 has N(1), E(2), S(4) neighbors (west is tileId=2) -> 7
+  const centerExact = computeCardinalAutoTileMask(grid, 3, 3, 1, 1, 1);
+  assert.equal(centerExact.bitmask, CARDINAL_MASK_NORTH | CARDINAL_MASK_EAST | CARDINAL_MASK_SOUTH);
+  assert.equal(centerExact.north, true);
+  assert.equal(centerExact.east, true);
+  assert.equal(centerExact.south, true);
+  assert.equal(centerExact.west, false);
+
+  // Without matchValue, any >0 tile connects -> west (tileId=2) also matches -> 15
+  assert.equal(
+    computeCardinalAutoTileMaskInt(grid, 3, 3, 1, 1),
+    CARDINAL_MASK_NORTH | CARDINAL_MASK_EAST | CARDINAL_MASK_SOUTH | CARDINAL_MASK_WEST
+  );
+
+  // Batch write into preallocated Uint8Array
+  const out = new Uint8Array(9);
+  assert.equal(writeCardinalAutoTileMasks(grid, 3, 3, out, 1), 9);
+  assert.equal(out[0], CARDINAL_MASK_EAST);
+  assert.equal(out[1], CARDINAL_MASK_SOUTH | CARDINAL_MASK_WEST);
+  assert.equal(out[3], 0); // tileId=2 excluded when matchValue=1
+  assert.equal(out[4], 7);
+});
+
+test('validateTilemapPlayability computes shortest BFS steps, hazard count, and rejects invalid/oversized grids', () => {
+  const walkable = [
+    1, 1, 1,
+    0, 0, 1,
+    1, 1, 1,
+  ];
+  const hazards = [
+    0, 1, 0,
+    0, 0, 0,
+    0, 0, 0,
+  ];
+  const ok = validateTilemapPlayability({
+    width: 3,
+    height: 3,
+    walkable,
+    hazards,
+    spawnCol: 0,
+    spawnRow: 0,
+    goalCol: 0,
+    goalRow: 2,
+  });
+  assert.equal(ok.valid, true);
+  assert.equal(ok.reachable, true);
+  assert.equal(ok.shortestSteps, 6);
+  assert.equal(ok.hazardHitsOnPath, 1);
+
+  const blocked = validateTilemapPlayability({
+    width: 3,
+    height: 3,
+    walkable: [1, 0, 1, 0, 0, 0, 1, 0, 1],
+    spawnCol: 0,
+    spawnRow: 0,
+    goalCol: 2,
+    goalRow: 0,
+  });
+  assert.equal(blocked.valid, true);
+  assert.equal(blocked.reachable, false);
+  assert.equal(blocked.reason, 'GOAL_UNREACHABLE');
+
+  const tooBig = validateTilemapPlayability({
+    width: MAX_TILEMAP_BFS_CELLS + 1,
+    height: 1,
+    walkable: [1],
+    spawnCol: 0,
+    spawnRow: 0,
+    goalCol: 0,
+    goalRow: 0,
+  });
+  assert.equal(tooBig.valid, false);
+  assert.equal(tooBig.reason, 'GRID_TOO_LARGE');
+});
+
 

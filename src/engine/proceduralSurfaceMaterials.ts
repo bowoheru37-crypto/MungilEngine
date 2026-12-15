@@ -46,26 +46,82 @@ function hash2(x: number, y: number, seed: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 0xffffffff;
 }
 
-function periodicNoise(x: number, y: number, cells: number, seed: number): number {
-  const px = x * cells;
-  const py = y * cells;
-  const ix = Math.floor(px);
-  const iy = Math.floor(py);
-  const fx = fract(px);
-  const fy = fract(py);
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const x0 = ((ix % cells) + cells) % cells;
-  const y0 = ((iy % cells) + cells) % cells;
-  const x1 = x0 + 1 === cells ? 0 : x0 + 1;
-  const y1 = y0 + 1 === cells ? 0 : y0 + 1;
-  const a = hash2(x0, y0, seed);
-  const b = hash2(x1, y0, seed);
-  const c = hash2(x0, y1, seed);
-  const d = hash2(x1, y1, seed);
-  const ab = a + (b - a) * sx;
-  const cd = c + (d - c) * sx;
-  return ab + (cd - ab) * sy;
+interface PeriodicOctaveTable {
+  cells: number;
+  x0: Uint16Array;
+  x1: Uint16Array;
+  sx: Float64Array;
+  y0: Uint16Array;
+  y1: Uint16Array;
+  sy: Float64Array;
+  grid: Float64Array | null;
+}
+
+function buildOctaveTable(size: number, cells: number, seed: number, pixelCount: number): PeriodicOctaveTable {
+  const x0 = new Uint16Array(size);
+  const x1 = new Uint16Array(size);
+  const sx = new Float64Array(size);
+  const y0 = new Uint16Array(size);
+  const y1 = new Uint16Array(size);
+  const sy = new Float64Array(size);
+
+  for (let i = 0; i < size; i++) {
+    const p = (i / size) * cells;
+    const ip = Math.floor(p);
+    const f = p - ip;
+    const s = f * f * (3 - 2 * f);
+    const c0 = ((ip % cells) + cells) % cells;
+    const c1 = c0 + 1 === cells ? 0 : c0 + 1;
+    x0[i] = c0;
+    x1[i] = c1;
+    sx[i] = s;
+    y0[i] = c0;
+    y1[i] = c1;
+    sy[i] = s;
+  }
+
+  let grid: Float64Array | null = null;
+  if (cells * cells <= pixelCount) {
+    grid = new Float64Array(cells * cells);
+    for (let gy = 0; gy < cells; gy++) {
+      const row = gy * cells;
+      for (let gx = 0; gx < cells; gx++) {
+        grid[row + gx] = hash2(gx, gy, seed);
+      }
+    }
+  }
+
+  return { cells, x0, x1, sx, y0, y1, sy, grid };
+}
+
+function sampleOctaveAt(table: PeriodicOctaveTable, x: number, y: number, seed: number): number {
+  const gx0 = table.x0[x]!;
+  const gx1 = table.x1[x]!;
+  const gy0 = table.y0[y]!;
+  const gy1 = table.y1[y]!;
+  const tsx = table.sx[x]!;
+  const tsy = table.sy[y]!;
+  const grid = table.grid;
+  let a: number;
+  let b: number;
+  let c: number;
+  let d: number;
+  if (grid !== null) {
+    const row0 = gy0 * table.cells;
+    const row1 = gy1 * table.cells;
+    a = grid[row0 + gx0]!;
+    b = grid[row0 + gx1]!;
+    c = grid[row1 + gx0]!;
+    d = grid[row1 + gx1]!;
+  } else {
+    a = hash2(gx0, gy0, seed);
+    b = hash2(gx1, gy0, seed);
+    c = hash2(gx0, gy1, seed);
+    d = hash2(gx1, gy1, seed);
+  }
+  const ab = a + (b - a) * tsx;
+  const cd = c + (d - c) * tsx;
+  return ab + (cd - ab) * tsy;
 }
 
 function createTexture(bytes: Uint8Array, size: number, colorSpace: THREE.ColorSpace): THREE.DataTexture {
@@ -126,7 +182,7 @@ const PROFILES: Record<ProceduralSurfaceProfile, {
 
 /**
  * Builds four seamless, deterministic maps. The 32–256 texture-size ceiling
- * bounds peak typed-array working memory to approximately 2.25 MiB at 256×256: four RGBA Uint8Array maps (1 MiB) and five Float32Array fields (1.25 MiB).
+ * bounds peak typed-array working memory to approximately 1.25 MiB at 256×256: four RGBA Uint8Array maps (1 MiB) and one Float32Array height field (0.25 MiB).
  * Results are CPU-generated DataTextures; callers own and must dispose them.
  */
 export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOptions = {}): ProceduralSurfaceMapSet {
@@ -150,46 +206,63 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
   const roughness = new Uint8Array(pixels);
   const metalness = new Uint8Array(pixels);
   const height = new Float32Array(pixelCount);
-  const broadField = new Float32Array(pixelCount);
-  const fineField = new Float32Array(pixelCount);
-  const metalField = new Float32Array(pixelCount);
-  const directionField = new Float32Array(pixelCount);
+
+  const seedMeso = seed ^ 0x51ed270b;
+  const seedMicro = seed ^ 0x2c1b3c6d;
+  const seedGrain = seed ^ 0x297a2d39;
+  const seedBroad = seed ^ 0x1b873593;
+  const seedFine = seed ^ 0x85ebca6b;
+  const seedMetal = seed ^ 0x9e3779b9;
+  const seedDirection = seed ^ 0x27d4eb2f;
+
+  const tMacro = buildOctaveTable(size, 4, seed, pixelCount);
+  const tMeso = buildOctaveTable(size, 12, seedMeso, pixelCount);
+  const tMicro = buildOctaveTable(size, 32, seedMicro, pixelCount);
+  const tGrain = buildOctaveTable(size, 64, seedGrain, pixelCount);
+
+  const wMacro = profileConfig.macro;
+  const wMeso = profileConfig.meso;
+  const wMicro = profileConfig.micro;
+  const wGrain = profileConfig.grain;
 
   for (let y = 0; y < size; y++) {
-    const v = y / size;
+    const row = y * size;
     for (let x = 0; x < size; x++) {
-      const i = y * size + x;
-      const u = x / size;
-      const macro = periodicNoise(u, v, 4, seed);
-      const meso = periodicNoise(u, v, 12, seed ^ 0x51ed270b);
-      const micro = periodicNoise(u, v, 32, seed ^ 0x2c1b3c6d);
-      const grain = periodicNoise(u, v, 64, seed ^ 0x297a2d39);
-      height[i] = macro * profileConfig.macro + meso * profileConfig.meso +
-        micro * profileConfig.micro + grain * profileConfig.grain;
-      broadField[i] = periodicNoise(u, v, 5, seed ^ 0x1b873593);
-      fineField[i] = periodicNoise(u, v, 48, seed ^ 0x85ebca6b);
-      metalField[i] = periodicNoise(u, v, 7, seed ^ 0x9e3779b9);
-      directionField[i] = periodicNoise(u, v, 40, seed ^ 0x27d4eb2f);
+      const macro = sampleOctaveAt(tMacro, x, y, seed);
+      const meso = sampleOctaveAt(tMeso, x, y, seedMeso);
+      const micro = sampleOctaveAt(tMicro, x, y, seedMicro);
+      const grain = sampleOctaveAt(tGrain, x, y, seedGrain);
+      height[row + x] = macro * wMacro + meso * wMeso + micro * wMicro + grain * wGrain;
     }
   }
 
-  const sample = (x: number, y: number) => {
-    const sx = (x + size) % size;
-    const sy = (y + size) % size;
-    return height[sy * size + sx]!;
-  };
+  const tBroad = buildOctaveTable(size, 5, seedBroad, pixelCount);
+  const tFine = buildOctaveTable(size, 48, seedFine, pixelCount);
+  const tMetal = buildOctaveTable(size, 7, seedMetal, pixelCount);
+  const dirWeight = profileConfig.direction;
+  const tDirection = dirWeight !== 0 ? buildOctaveTable(size, 40, seedDirection, pixelCount) : null;
+  const roughVar = profileConfig.roughnessVariation;
+  const metalVar = profileConfig.metalVariation;
+  const sizeMinus1 = size - 1;
 
   for (let y = 0; y < size; y++) {
+    const row = y * size;
+    const rowYm = (y === 0 ? sizeMinus1 : y - 1) * size;
+    const rowYp = (y === sizeMinus1 ? 0 : y + 1) * size;
     for (let x = 0; x < size; x++) {
-      const i = y * size + x;
+      const i = row + x;
       const p = i * 4;
       const h = height[i]!;
-      const broad = broadField[i]!;
-      const fine = fineField[i]!;
-      const anisotropic = profileConfig.direction * (directionField[i]! - 0.5) * 0.035;
+      const broad = Math.fround(sampleOctaveAt(tBroad, x, y, seedBroad));
+      const fine = Math.fround(sampleOctaveAt(tFine, x, y, seedFine));
+      const dirVal = tDirection !== null ? Math.fround(sampleOctaveAt(tDirection, x, y, seedDirection)) : 0.5;
+      const anisotropic = dirWeight * (dirVal - 0.5) * 0.035;
       const albedo = clamp(0.955 + (h - 0.5) * 0.075 + (fine - 0.5) * 0.018, 0.88, 1);
-      const dx = (sample(x + 1, y) - sample(x - 1, y)) * reliefStrength;
-      const dy = (sample(x, y + 1) - sample(x, y - 1)) * reliefStrength;
+
+      const xm = x === 0 ? sizeMinus1 : x - 1;
+      const xp = x === sizeMinus1 ? 0 : x + 1;
+      const dx = (height[row + xp]! - height[row + xm]!) * reliefStrength;
+      const dy = (height[rowYp + x]! - height[rowYm + x]!) * reliefStrength;
       let nx = -dx - anisotropic;
       let ny = -dy;
       let nz = 1;
@@ -197,9 +270,10 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
       nx *= inv;
       ny *= inv;
       nz *= inv;
-      const r = clamp(roughnessBase + (broad - 0.5) * 0.13 * profileConfig.roughnessVariation +
-        (fine - 0.5) * 0.07 * profileConfig.roughnessVariation + Math.abs(anisotropic), 0.08, 1);
-      const m = clamp(metalnessBase + (metalField[i]! - 0.5) * 0.025 * profileConfig.metalVariation, 0, 1);
+      const r = clamp(roughnessBase + (broad - 0.5) * 0.13 * roughVar +
+        (fine - 0.5) * 0.07 * roughVar + Math.abs(anisotropic), 0.08, 1);
+      const metalNoise = Math.fround(sampleOctaveAt(tMetal, x, y, seedMetal));
+      const m = clamp(metalnessBase + (metalNoise - 0.5) * 0.025 * metalVar, 0, 1);
       const srgb = Math.round(albedo * 255);
       base[p] = srgb; base[p + 1] = srgb; base[p + 2] = srgb; base[p + 3] = 255;
       normal[p] = Math.round((nx * 0.5 + 0.5) * 255);

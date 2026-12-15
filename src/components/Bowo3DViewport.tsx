@@ -688,6 +688,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       spreadRadius: 0.42,
       maxParticles: particleMaxCap,
     });
+    const defeatBurstScratch = { ...enemyBurstCfg };
     const shardBurstCfg = createParticlePresetConfig('magic_aura', {
       colorHex: '#38bdf8',
       secondaryColorHex: '#fbbf24',
@@ -1479,13 +1480,12 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
                 anyEnemyDefeated = true;
                 en.group.visible = false;
                 const liveVfx = liveAssetBridge.getLiveVfxConfig();
-                const defeatColorCfg = liveVfx
-                  ? {
-                      ...enemyBurstCfg,
-                      colorHex: liveVfx.primaryHex,
-                      secondaryColorHex: liveVfx.secondaryHex,
-                    }
-                  : enemyBurstCfg;
+                let defeatColorCfg = enemyBurstCfg;
+                if (liveVfx) {
+                  defeatBurstScratch.colorHex = liveVfx.primaryHex;
+                  defeatBurstScratch.secondaryColorHex = liveVfx.secondaryHex;
+                  defeatColorCfg = defeatBurstScratch;
+                }
                 burstEmitter.triggerBurst(
                   particleRig.pool,
                   en.x,
@@ -1519,7 +1519,9 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
           for (const sh of s.shards) {
             if (sh.collected) continue;
             sh.group.rotation.y += dt * 1.9;
-            if (Math.hypot(sh.x - s.playerX, sh.z - s.playerZ) <= 1.45) {
+            const dx = sh.x - s.playerX;
+            const dz = sh.z - s.playerZ;
+            if (dx * dx + dz * dz <= 2.1025) {
               sh.collected = true;
               sh.group.visible = false;
               s.shardsCollected += 1;

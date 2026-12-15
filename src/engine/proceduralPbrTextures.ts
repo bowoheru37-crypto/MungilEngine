@@ -33,18 +33,41 @@ function tileHash2D(ix: number, iz: number, size: number, seed: number): number 
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
-function tileValueNoise(x: number, y: number, period: number, seed: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const a = tileHash2D(ix, iy, period, seed);
-  const b = tileHash2D(ix + 1, iy, period, seed);
-  const c = tileHash2D(ix, iy + 1, period, seed);
-  const d = tileHash2D(ix + 1, iy + 1, period, seed);
-  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+interface ReliefOctaveTable {
+  period: number;
+  idx0: Uint16Array;
+  idx1: Uint16Array;
+  u: Float64Array;
+  grid: Float64Array | null;
+}
+
+function buildReliefOctaveTable(safeSize: number, period: number, seed: number, total: number): ReliefOctaveTable {
+  const idx0 = new Uint16Array(safeSize);
+  const idx1 = new Uint16Array(safeSize);
+  const u = new Float64Array(safeSize);
+
+  for (let i = 0; i < safeSize; i++) {
+    const coord = (i / safeSize) * period;
+    const ic = Math.floor(coord);
+    const fc = coord - ic;
+    const c0 = ((ic % period) + period) % period;
+    idx0[i] = c0;
+    idx1[i] = c0 + 1 === period ? 0 : c0 + 1;
+    u[i] = fc * fc * (3 - 2 * fc);
+  }
+
+  let grid: Float64Array | null = null;
+  if (period * period <= total) {
+    grid = new Float64Array(period * period);
+    for (let gy = 0; gy < period; gy++) {
+      const row = gy * period;
+      for (let gx = 0; gx < period; gx++) {
+        grid[row + gx] = tileHash2D(gx, gy, period, seed);
+      }
+    }
+  }
+
+  return { period, idx0, idx1, u, grid };
 }
 
 /**
@@ -54,12 +77,64 @@ export function sampleTileableReliefField(size: number, seed = 4207, out?: Float
   const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
   const total = safeSize * safeSize;
   const field = out && out.length >= total ? out : new Float32Array(total);
-  for (let y = 0; y < safeSize; y++) {
-    for (let x = 0; x < safeSize; x++) {
-      const n1 = tileValueNoise((x / safeSize) * 8, (y / safeSize) * 8, 8, seed);
-      const n2 = tileValueNoise((x / safeSize) * 16, (y / safeSize) * 16, 16, seed + 17);
-      const n3 = tileValueNoise((x / safeSize) * 32, (y / safeSize) * 32, 32, seed + 53);
-      field[y * safeSize + x] = n1 * 0.52 + n2 * 0.32 + n3 * 0.16;
+  const seed2 = seed + 17;
+  const seed3 = seed + 53;
+  const t1 = buildReliefOctaveTable(safeSize, 8, seed, total);
+  const t2 = buildReliefOctaveTable(safeSize, 16, seed2, total);
+  const t3 = buildReliefOctaveTable(safeSize, 32, seed3, total);
+
+  const g1 = t1.grid;
+  const g2 = t2.grid;
+  const g3 = t3.grid;
+  const p1 = t1.period;
+  const p2 = t2.period;
+  const p3 = t3.period;
+
+  if (g1 !== null && g2 !== null && g3 !== null) {
+    const t1Idx0 = t1.idx0, t1Idx1 = t1.idx1, t1U = t1.u;
+    const t2Idx0 = t2.idx0, t2Idx1 = t2.idx1, t2U = t2.u;
+    const t3Idx0 = t3.idx0, t3Idx1 = t3.idx1, t3U = t3.u;
+
+    for (let y = 0; y < safeSize; y++) {
+      const row = y * safeSize;
+      const r1_0 = t1Idx0[y]! * p1, r1_1 = t1Idx1[y]! * p1, ty1 = t1U[y]!;
+      const r2_0 = t2Idx0[y]! * p2, r2_1 = t2Idx1[y]! * p2, ty2 = t2U[y]!;
+      const r3_0 = t3Idx0[y]! * p3, r3_1 = t3Idx1[y]! * p3, ty3 = t3U[y]!;
+
+      for (let x = 0; x < safeSize; x++) {
+        const x10 = t1Idx0[x]!, x11 = t1Idx1[x]!, tx1 = t1U[x]!;
+        const a1 = g1[r1_0 + x10]!, b1 = g1[r1_0 + x11]!, c1 = g1[r1_1 + x10]!, d1 = g1[r1_1 + x11]!;
+        const n1 = a1 + (b1 - a1) * tx1 + (c1 - a1) * ty1 + (a1 - b1 - c1 + d1) * tx1 * ty1;
+
+        const x20 = t2Idx0[x]!, x21 = t2Idx1[x]!, tx2 = t2U[x]!;
+        const a2 = g2[r2_0 + x20]!, b2 = g2[r2_0 + x21]!, c2 = g2[r2_1 + x20]!, d2 = g2[r2_1 + x21]!;
+        const n2 = a2 + (b2 - a2) * tx2 + (c2 - a2) * ty2 + (a2 - b2 - c2 + d2) * tx2 * ty2;
+
+        const x30 = t3Idx0[x]!, x31 = t3Idx1[x]!, tx3 = t3U[x]!;
+        const a3 = g3[r3_0 + x30]!, b3 = g3[r3_0 + x31]!, c3 = g3[r3_1 + x30]!, d3 = g3[r3_1 + x31]!;
+        const n3 = a3 + (b3 - a3) * tx3 + (c3 - a3) * ty3 + (a3 - b3 - c3 + d3) * tx3 * ty3;
+
+        field[row + x] = n1 * 0.52 + n2 * 0.32 + n3 * 0.16;
+      }
+    }
+  } else {
+    const sampleFallback = (tbl: ReliefOctaveTable, x: number, y: number, s: number): number => {
+      const gx0 = tbl.idx0[x]!, gx1 = tbl.idx1[x]!, tx = tbl.u[x]!;
+      const gy0 = tbl.idx0[y]!, gy1 = tbl.idx1[y]!, ty = tbl.u[y]!;
+      const a = tbl.grid ? tbl.grid[gy0 * tbl.period + gx0]! : tileHash2D(gx0, gy0, tbl.period, s);
+      const b = tbl.grid ? tbl.grid[gy0 * tbl.period + gx1]! : tileHash2D(gx1, gy0, tbl.period, s);
+      const c = tbl.grid ? tbl.grid[gy1 * tbl.period + gx0]! : tileHash2D(gx0, gy1, tbl.period, s);
+      const d = tbl.grid ? tbl.grid[gy1 * tbl.period + gx1]! : tileHash2D(gx1, gy1, tbl.period, s);
+      return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+    };
+    for (let y = 0; y < safeSize; y++) {
+      const row = y * safeSize;
+      for (let x = 0; x < safeSize; x++) {
+        const n1 = sampleFallback(t1, x, y, seed);
+        const n2 = sampleFallback(t2, x, y, seed2);
+        const n3 = sampleFallback(t3, x, y, seed3);
+        field[row + x] = n1 * 0.52 + n2 * 0.32 + n3 * 0.16;
+      }
     }
   }
   return field;
@@ -76,9 +151,10 @@ export function buildProceduralNatureAlbedoBytes(
 ): Uint8Array {
   const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
   const relief = sharedRelief ?? sampleTileableReliefField(safeSize, seed);
-  const needed = safeSize * safeSize * 4;
+  const pixelCount = safeSize * safeSize;
+  const needed = pixelCount * 4;
   const out = outBuffer && outBuffer.length >= needed ? outBuffer : new Uint8Array(needed);
-  for (let i = 0; i < safeSize * safeSize; i++) {
+  for (let i = 0; i < pixelCount; i++) {
     const v = relief[i]!;
     const lum = Math.max(150, Math.min(248, Math.round(192 + (v - 0.5) * 78)));
     const p = i * 4;
@@ -105,28 +181,28 @@ export function buildProceduralTangentNormalBytes(
   const relief = sharedRelief ?? sampleTileableReliefField(safeSize, seed);
   const needed = safeSize * safeSize * 4;
   const out = outBuffer && outBuffer.length >= needed ? outBuffer : new Uint8Array(needed);
-  const sample = (x: number, y: number): number => {
-    const wx = ((x % safeSize) + safeSize) % safeSize;
-    const wy = ((y % safeSize) + safeSize) % safeSize;
-    return relief[wy * safeSize + wx]!;
-  };
+  const sizeMinus1 = safeSize - 1;
 
   for (let y = 0; y < safeSize; y++) {
+    const row = y * safeSize;
+    const rowYm = (y === 0 ? sizeMinus1 : y - 1) * safeSize;
+    const rowYp = (y === sizeMinus1 ? 0 : y + 1) * safeSize;
     for (let x = 0; x < safeSize; x++) {
-      const dx = (sample(x + 1, y) - sample(x - 1, y)) * strength;
-      const dy = (sample(x, y + 1) - sample(x, y - 1)) * strength;
-      let nx = -dx;
-      let ny = -dy;
-      let nz = 1.0;
-      const invLen = 1 / Math.hypot(nx, ny, nz);
-      nx *= invLen;
-      ny *= invLen;
-      nz *= invLen;
+      const xm = x === 0 ? sizeMinus1 : x - 1;
+      const xp = x === sizeMinus1 ? 0 : x + 1;
+      const dx = (relief[row + xp]! - relief[row + xm]!) * strength;
+      const dy = (relief[rowYp + x]! - relief[rowYm + x]!) * strength;
+      const nx = -dx;
+      const ny = -dy;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1.0);
+      const rx = nx * invLen;
+      const ry = ny * invLen;
+      const rz = invLen;
 
-      const p = (y * safeSize + x) * 4;
-      out[p] = Math.max(0, Math.min(255, Math.round((nx * 0.5 + 0.5) * 255)));
-      out[p + 1] = Math.max(0, Math.min(255, Math.round((ny * 0.5 + 0.5) * 255)));
-      out[p + 2] = Math.max(128, Math.min(255, Math.round((nz * 0.5 + 0.5) * 255)));
+      const p = (row + x) * 4;
+      out[p] = Math.max(0, Math.min(255, Math.round((rx * 0.5 + 0.5) * 255)));
+      out[p + 1] = Math.max(0, Math.min(255, Math.round((ry * 0.5 + 0.5) * 255)));
+      out[p + 2] = Math.max(128, Math.min(255, Math.round((rz * 0.5 + 0.5) * 255)));
       out[p + 3] = 255;
     }
   }

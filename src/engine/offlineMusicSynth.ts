@@ -562,3 +562,81 @@ export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): O
     notes: `${plan.bpm} BPM · ${plan.keyLabel} · ${plan.timbre.toUpperCase()} · ${durationSec}s · ${plan.moodSummary}`,
   };
 }
+
+export type BytebeatFormulaId =
+  | 'sierpinski_harmony'
+  | 'ancient_automaton'
+  | 'cosmic_pulse'
+  | 'glitch_matrix';
+
+export interface BytebeatSynthesisOptions {
+  readonly formula: BytebeatFormulaId;
+  readonly durationSec?: number;
+  readonly sampleRate?: number;
+  readonly volume?: number;
+}
+
+export interface BytebeatSynthesisResult {
+  readonly formula: BytebeatFormulaId;
+  readonly mimeType: 'audio/wav';
+  readonly audioBytes: Uint8Array;
+  readonly audioDataUrl: string;
+  readonly sampleRate: number;
+  readonly durationSec: number;
+}
+
+/**
+ * Pure integer bitwise Bytebeat oscillator returning 0..255 per tick (DevMber DSP bridge).
+ */
+export function evaluateBytebeatSample(t: number, formula: BytebeatFormulaId): number {
+  const n = Math.max(0, Math.floor(Number.isFinite(t) ? t : 0)) | 0;
+  let value = 128;
+  switch (formula) {
+    case 'sierpinski_harmony':
+      value = n & (n >> 8);
+      break;
+    case 'ancient_automaton':
+      value = (n * ((n >> 5) | (n >> 8))) >> (n >> 16);
+      break;
+    case 'cosmic_pulse':
+      value = ((n * ((n >> 8) | (n >> 9))) & 46 & (n >> 8)) ^ ((n & (n >> 13)) | (n >> 6));
+      break;
+    case 'glitch_matrix':
+      value = ((n * 5) & (n >> 7)) | ((n * 3) & (n >> 10));
+      break;
+  }
+  return value & 0xff;
+}
+
+/**
+ * Synthesizes a compact, click-free 16-bit PCM WAV buffer from a Bytebeat DSP formula.
+ */
+export function synthesizeBytebeatWav(options: BytebeatSynthesisOptions): BytebeatSynthesisResult {
+  const sampleRate = normalizeAudioSampleRate(options.sampleRate ?? 11_025);
+  const durationSec = Math.max(0.25, Math.min(8, Number.isFinite(options.durationSec) ? Number(options.durationSec) : 2.5));
+  const volume = Math.max(0.1, Math.min(0.95, Number.isFinite(options.volume) ? Number(options.volume) : 0.72));
+  const maxFrames = Math.floor((OFFLINE_MUSIC_MAX_BYTES - 44) / 2);
+  const totalFrames = Math.max(256, Math.min(maxFrames, Math.floor(sampleRate * durationSec)));
+  const pcm = new Int16Array(totalFrames);
+  const fadeSamples = Math.min(256, Math.floor(totalFrames / 8));
+  const clockScale = 8000 / sampleRate;
+
+  for (let i = 0; i < totalFrames; i += 1) {
+    const tick = Math.floor(i * clockScale);
+    const rawByte = evaluateBytebeatSample(tick, options.formula);
+    let normalized = ((rawByte - 128) / 128) * volume;
+    if (i < fadeSamples) normalized *= i / Math.max(1, fadeSamples);
+    else if (i >= totalFrames - fadeSamples) normalized *= (totalFrames - 1 - i) / Math.max(1, fadeSamples);
+    pcm[i] = Math.max(-32767, Math.min(32767, Math.round(normalized * 32767)));
+  }
+
+  const audioBytes = encodeMonoPcm16Wav(pcm, sampleRate);
+  return {
+    formula: options.formula,
+    mimeType: 'audio/wav',
+    audioBytes,
+    audioDataUrl: `data:audio/wav;base64,${uint8ToBase64(audioBytes)}`,
+    sampleRate,
+    durationSec: Number((totalFrames / sampleRate).toFixed(3)),
+  };
+}

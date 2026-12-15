@@ -156,3 +156,38 @@ test('Brave Search is registered only for web-search and never exposes server cr
   );
   assert.deepEqual(getConfiguredProvidersForTask('text', { BRAVE_SEARCH_API_KEY: 'brave-secret' }), []);
 });
+
+test('free/open-tier providers (Ollama, Cerebras, Mistral, Hugging Face, GitHub Models) register without leaking secrets', () => {
+  const fullEnv = {
+    OLLAMA_BASE_URL: 'http://127.0.0.1:11434',
+    CEREBRAS_API_KEY: 'cerebras-secret-key',
+    MISTRAL_API_KEY: 'mistral-secret-key',
+    HF_TOKEN: 'hf_secret_token_123',
+    GITHUB_MODELS_TOKEN: 'ghm_secret_token_123',
+  };
+  const registry = getAiProviderRegistry(fullEnv);
+  for (const id of ['ollama', 'cerebras', 'mistral', 'huggingface', 'github-models'] as const) {
+    assert.equal(registry.find((entry) => entry.id === id)?.configured, true, `${id} should be configured`);
+  }
+  const serialized = JSON.stringify(registry);
+  assert.equal(serialized.includes('cerebras-secret-key'), false);
+  assert.equal(serialized.includes('mistral-secret-key'), false);
+  assert.equal(serialized.includes('hf_secret_token_123'), false);
+  assert.equal(serialized.includes('ghm_secret_token_123'), false);
+
+  const imgProviders = getConfiguredProvidersForTask('image-generation', fullEnv).map((entry) => entry.id);
+  assert.ok(imgProviders.includes('huggingface'));
+  assert.ok(imgProviders.includes('local-fast-raster'));
+
+  const vercelPrivateOllama = getConfiguredProvidersForTask('text', {
+    VERCEL: '1',
+    OLLAMA_BASE_URL: 'http://127.0.0.1:11434',
+  });
+  assert.deepEqual(vercelPrivateOllama, []);
+
+  const vercelHttpsOllama = getConfiguredProvidersForTask('text', {
+    VERCEL: '1',
+    OLLAMA_BASE_URL: 'https://ollama.example.test',
+  });
+  assert.deepEqual(vercelHttpsOllama.map((entry) => entry.id), ['ollama']);
+});

@@ -2441,6 +2441,11 @@ export function checkAndLowerAstToIr(
   };
 }
 
+const PURE_OPT_INTRINSICS = new Set([
+  'sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q',
+  'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8',
+]);
+
 /**
  * Deterministic constant-folding + algebraic-identity + copy-propagation +
  * unreachable-code + dead-code optimization pass over Typed IR.
@@ -2450,8 +2455,23 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
   const optimizedFunctions = program.functions.map((fn) => {
     const knownConsts = new Map<number, { type: Exclude<MungilType, 'void'>; value: number }>();
     const copyAlias = new Map<number, number>();
+    const reverseCopyAlias = new Map<number, Set<number>>();
     const out: IrInstr[] = [];
     let inDeadRegion = false;
+
+    const setCopyAlias = (dst: number, src: number) => {
+      const prev = copyAlias.get(dst);
+      if (prev !== undefined && prev !== src) {
+        reverseCopyAlias.get(prev)?.delete(dst);
+      }
+      copyAlias.set(dst, src);
+      let rev = reverseCopyAlias.get(src);
+      if (!rev) {
+        rev = new Set<number>();
+        reverseCopyAlias.set(src, rev);
+      }
+      rev.add(dst);
+    };
 
     const resolveSrc = (r: number): number => {
       let cur = r;
@@ -2466,21 +2486,28 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
         path.push(cur);
         cur = next;
       }
-      for (const alias of path) copyAlias.set(alias, cur);
+      for (let i = 0; i < path.length; i += 1) setCopyAlias(path[i]!, cur);
       return cur;
     };
 
     const invalidateReg = (r: number) => {
       knownConsts.delete(r);
-      copyAlias.delete(r);
-      for (const [k, v] of copyAlias) {
-        if (v === r) copyAlias.delete(k);
+      const oldSrc = copyAlias.get(r);
+      if (oldSrc !== undefined) {
+        reverseCopyAlias.get(oldSrc)?.delete(r);
+        copyAlias.delete(r);
+      }
+      const dependents = reverseCopyAlias.get(r);
+      if (dependents) {
+        for (const dep of dependents) copyAlias.delete(dep);
+        reverseCopyAlias.delete(r);
       }
     };
 
     const flushStraightLine = () => {
       knownConsts.clear();
       copyAlias.clear();
+      reverseCopyAlias.clear();
     };
 
     for (const rawIns of fn.instrs) {
@@ -2511,7 +2538,7 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
           knownConsts.set(rawIns.dst, { type: rawIns.type, value: k.value });
           out.push({ op: 'const', dst: rawIns.dst, type: rawIns.type, value: k.value, span: rawIns.span });
         } else {
-          copyAlias.set(rawIns.dst, src);
+          setCopyAlias(rawIns.dst, src);
           out.push({ ...rawIns, src });
         }
         continue;
@@ -2580,7 +2607,7 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
         };
         const emitAlias = (src: number) => {
           if (src !== rawIns.dst) {
-            copyAlias.set(rawIns.dst, src);
+            setCopyAlias(rawIns.dst, src);
             out.push({ op: 'copy', dst: rawIns.dst, src, type: rawIns.type, span: rawIns.span });
           }
         };
@@ -2794,7 +2821,6 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
     let cleaned = noFallthroughJumps.filter((ins) => ins.op !== 'label' || referencedLabels.has(ins.id));
 
     // Fixed-point dead pure-instruction elimination (zero observable effect removed)
-    const pureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
     for (let pass = 0; pass < 8; pass += 1) {
       const readRegs = new Set<number>();
       for (const ins of cleaned) {
@@ -2814,7 +2840,7 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
         if (ins.op === 'const' || ins.op === 'copy' || ins.op === 'unary' || ins.op === 'binop') {
           return readRegs.has(ins.dst);
         }
-        if (ins.op === 'intrinsic' && pureIntrinsics.has(ins.name) && ins.dst !== null) {
+        if (ins.op === 'intrinsic' && PURE_OPT_INTRINSICS.has(ins.name) && ins.dst !== null) {
           return readRegs.has(ins.dst);
         }
         return true;
@@ -3492,6 +3518,17 @@ export function evaluateTypedIr(
   let steps = 0;
   let trap: MungilIrExecutionResult['trap'] = 'OK';
 
+  const labelPcByFn = new Map<TypedIrFunction, Map<string, number>>();
+  for (const fn of program.functions) {
+    const labelPc = new Map<string, number>();
+    for (let i = 0; i < fn.instrs.length; i += 1) {
+      const ins = fn.instrs[i]!;
+      if (ins.op === 'label') labelPc.set(ins.id, i);
+    }
+    labelPcByFn.set(fn, labelPc);
+  }
+  const EMPTY_CALL_ARGS: number[] = [];
+
   const runFn = (fn: TypedIrFunction, argVals: number[], depth: number): number | null => {
     if (depth >= MAX_MUNGIL_STATIC_CALL_DEPTH) {
       trap = 'RUNTIME_ERROR';
@@ -3501,11 +3538,7 @@ export function evaluateTypedIr(
     for (let i = 0; i < fn.params.length; i += 1) {
       regs[fn.params[i]!.reg] = (argVals[i] ?? 0) | 0;
     }
-    const labelPc = new Map<string, number>();
-    for (let i = 0; i < fn.instrs.length; i += 1) {
-      const ins = fn.instrs[i]!;
-      if (ins.op === 'label') labelPc.set(ins.id, i);
-    }
+    const labelPc = labelPcByFn.get(fn) ?? new Map<string, number>();
 
     let pc = 0;
     while (pc < fn.instrs.length && steps < maxSteps && trap === 'OK') {
@@ -3653,7 +3686,12 @@ export function evaluateTypedIr(
             trap = 'RUNTIME_ERROR';
             return null;
           }
-          const argValues = ins.args.map((r) => regs[r] ?? 0);
+          const argc = ins.args.length;
+          let argValues = EMPTY_CALL_ARGS;
+          if (argc > 0) {
+            argValues = new Array<number>(argc);
+            for (let i = 0; i < argc; i += 1) argValues[i] = regs[ins.args[i]!] ?? 0;
+          }
           const retVal = runFn(callee, argValues, depth + 1);
           if (ins.dst !== null) regs[ins.dst] = (retVal ?? 0) | 0;
           break;

@@ -102,7 +102,7 @@ object ArtStyles {
             ValidatorCheck(22, "Multi-Language I18n (5 Langs)", true, "ID/EN/JA/KO/ES"),
             ValidatorCheck(23, "Accessibility Font Scaling", true, "12sp..18sp"),
             ValidatorCheck(24, "MPAK7 RLE Roundtrip Verified", true, "Lossless"),
-            ValidatorCheck(25, "Itel A70 Android SDK 24-36", true, "Verified")
+            ValidatorCheck(25, "Itel A70 Android SDK 21-36", true, "Verified")
         )
     }
 }

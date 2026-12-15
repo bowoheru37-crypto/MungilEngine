@@ -91,6 +91,38 @@ export const OPEN_CC0_REFERENCE_HUBS: readonly OpenCc0ReferenceHub[] = [
     url: 'https://freesound.org/browse/tags/cc0/',
     searchTip: 'Crisp sword swings, pickup chimes, footsteps, and ambient loops.',
   },
+  {
+    id: 'kaykit',
+    name: 'KayKit Low-Poly 3D',
+    formats: 'GLB, GLTF, FBX, PNG',
+    license: 'CC0 1.0 Public Domain',
+    url: 'https://kaylousberg.itch.io/',
+    searchTip: 'Modular dungeon pillars, skeletons, knights, and prototype props ready in GLB.',
+  },
+  {
+    id: 'gameicons',
+    name: 'Game-Icons.net SVG',
+    formats: 'SVG, PNG',
+    license: 'CC-BY 3.0',
+    url: 'https://game-icons.net/',
+    searchTip: 'Over 4,000 crisp vector HUD, spell, weapon, and inventory icons in SVG.',
+  },
+  {
+    id: 'lospec',
+    name: 'Lospec Palette List',
+    formats: 'HEX, PAL, GPL, PNG',
+    license: 'CC0 Public Domain',
+    url: 'https://lospec.com/palette-list',
+    searchTip: 'Curated pixel-art palettes to lock mobile readability and style consistency.',
+  },
+  {
+    id: 'sonniss',
+    name: 'Sonniss GameAudioGDC',
+    formats: 'WAV (Royalty-Free)',
+    license: 'Royalty-Free Commercial',
+    url: 'https://sonniss.com/gameaudiogdc/',
+    searchTip: 'Studio foley, ambience, and combat impacts free for commercial projects.',
+  },
 ];
 
 export const ASSET_REFERENCE_CATALOG: readonly AssetReferenceItem[] = [
@@ -134,6 +166,34 @@ export const ASSET_REFERENCE_CATALOG: readonly AssetReferenceItem[] = [
     polyBudgetLabel: 'Vector 128px · <2 KB',
     accentHex: '#10b981',
     secondaryHex: '#b45309',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_solar_valkyrie',
+    title: 'Solar Winged Valkyrie',
+    category: '2d',
+    slotId: '2d_hero',
+    formatLabel: 'SVG',
+    filename: 'ref-solar-valkyrie-hero.svg',
+    tags: ['hero', 'valkyrie', 'solar', 'wing', 'rpg', '2d', 'sprite'],
+    description: 'Radiant winged guardian with golden spear silhouette for top-down or side-scroll stages.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#facc15',
+    secondaryHex: '#dc2626',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_shadow_shinobi',
+    title: 'Moonshadow Agile Shinobi',
+    category: '2d',
+    slotId: '2d_hero',
+    formatLabel: 'SVG',
+    filename: 'ref-shadow-shinobi-hero.svg',
+    tags: ['hero', 'shinobi', 'shadow', 'ninja', 'stealth', '2d', 'sprite'],
+    description: 'Midnight violet scarf silhouette with dualkunai accents tuned for fast movement.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#a855f7',
+    secondaryHex: '#38bdf8',
     sourceCredit: 'Mungil Built-In CC0 Pack',
   },
   {
@@ -263,6 +323,20 @@ export const ASSET_REFERENCE_CATALOG: readonly AssetReferenceItem[] = [
     sourceCredit: 'Mungil GLB Forge',
   },
   {
+    id: 'ref_3d_dungeon_crystal_glb',
+    title: '3D Astral Dungeon Pillar',
+    category: '3d',
+    slotId: '3d_prop',
+    formatLabel: 'GLB 2.0',
+    filename: 'ref-astral-dungeon-pillar.glb',
+    tags: ['3d', 'prop', 'crystal', 'pillar', 'dungeon', 'landmark', 'glb'],
+    description: 'Floating violet prism crystal anchored over a beveled basalt dungeon plinth.',
+    polyBudgetLabel: '48 tris · ~3 KB GLB',
+    accentHex: '#c084fc',
+    secondaryHex: '#334155',
+    sourceCredit: 'Mungil GLB Forge',
+  },
+  {
     id: 'ref_3d_crate_prop_glb',
     title: '3D Expedition Supply Shrine',
     category: '3d',
@@ -360,6 +434,20 @@ export const ASSET_REFERENCE_CATALOG: readonly AssetReferenceItem[] = [
     secondaryHex: '#38bdf8',
     sourceCredit: 'Mungil Audio Synth',
   },
+  {
+    id: 'ref_audio_bytebeat_cosmic',
+    title: 'Cosmic Bytebeat Chip Loop',
+    category: 'audio',
+    slotId: 'audio_bgm',
+    formatLabel: 'WAV PCM',
+    filename: 'ref-cosmic-bytebeat-bgm.wav',
+    tags: ['audio', 'bgm', 'bytebeat', 'chiptune', 'cosmic', 'music', 'wav'],
+    description: 'Bitwise procedural 8-bit chiptune BGM synthesized cleanly via integer harmonic masks.',
+    polyBudgetLabel: '3.2s Loop · 70 KB',
+    accentHex: '#818cf8',
+    secondaryHex: '#22d3ee',
+    sourceCredit: 'Mungil Audio Synth',
+  },
 ];
 
 export function searchAssetReferences(
@@ -421,6 +509,32 @@ function buildSvgMarkupForReference(item: AssetReferenceItem): string {
   <path d="M45 34 Q64 8 83 34 Z" fill="${c1}" stroke="#064e3b" stroke-width="3"/>
   <path d="M92 28 Q112 64 92 98" fill="none" stroke="${c2}" stroke-width="5" stroke-linecap="round"/>
   <line x1="92" y1="28" x2="92" y2="98" stroke="#e2e8f0" stroke-width="2"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_solar_valkyrie') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="none"/>
+  <ellipse cx="64" cy="112" rx="28" ry="7" fill="#000000" fill-opacity="0.35"/>
+  <path d="M18 46 L48 56 L36 74 Z" fill="#fef08a" stroke="${c1}" stroke-width="3"/>
+  <path d="M110 46 L80 56 L92 74 Z" fill="#fef08a" stroke="${c1}" stroke-width="3"/>
+  <path d="M42 96 L50 50 L78 50 L86 96 Z" fill="${c2}" stroke="#450a0a" stroke-width="3"/>
+  <circle cx="64" cy="36" r="15" fill="#fde68a" stroke="#78350f" stroke-width="3"/>
+  <polygon points="48,30 64,12 80,30" fill="${c1}" stroke="#78350f" stroke-width="3"/>
+  <line x1="98" y1="18" x2="98" y2="104" stroke="${c1}" stroke-width="5" stroke-linecap="round"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_shadow_shinobi') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="none"/>
+  <ellipse cx="64" cy="112" rx="28" ry="7" fill="#000000" fill-opacity="0.4"/>
+  <path d="M26 58 Q46 52 54 68 L30 78 Z" fill="${c1}" stroke="#1e1b4b" stroke-width="2"/>
+  <path d="M42 96 L48 52 L80 52 L86 96 Z" fill="#0f172a" stroke="${c1}" stroke-width="3"/>
+  <circle cx="64" cy="36" r="15" fill="#1e293b" stroke="${c1}" stroke-width="3"/>
+  <rect x="52" y="31" width="24" height="8" rx="4" fill="${c2}"/>
+  <line x1="22" y1="88" x2="46" y2="62" stroke="${c2}" stroke-width="4" stroke-linecap="round"/>
+  <line x1="106" y1="88" x2="82" y2="62" stroke="${c2}" stroke-width="4" stroke-linecap="round"/>
 </svg>`;
   }
 
@@ -734,6 +848,15 @@ function buildGlbForReference(item: AssetReferenceItem): Uint8Array {
     ]);
   }
 
+  if (item.id === 'ref_3d_dungeon_crystal_glb') {
+    return buildMultiPartGlbBytes(item.id, [
+      { cx: 0, cy: 0.18, cz: 0, sx: 1.35, sy: 0.36, sz: 1.35, rgba: c2, roughness: 0.85 },
+      { cx: 0, cy: 0.78, cz: 0, sx: 0.86, sy: 0.84, sz: 0.86, rgba: dark, roughness: 0.75 },
+      { cx: 0, cy: 1.68, cz: 0, sx: 0.44, sy: 0.78, sz: 0.44, rgba: c1, metallic: 0.5, roughness: 0.22 },
+      { cx: 0, cy: 2.25, cz: 0, sx: 0.22, sy: 0.26, sz: 0.22, rgba: steel, metallic: 0.75, roughness: 0.18 },
+    ]);
+  }
+
   // Humanoid/Mech 6-part rig (legs, torso, pack, head, visor/crest, weapon/staff)
   return buildMultiPartGlbBytes(item.id, [
     { cx: -0.18, cy: 0.32, cz: 0, sx: 0.26, sy: 0.64, sz: 0.28, rgba: dark, roughness: 0.8 },
@@ -748,7 +871,7 @@ function buildGlbForReference(item: AssetReferenceItem): Uint8Array {
 function buildWavForReference(item: AssetReferenceItem): Uint8Array {
   const sampleRate = 11025;
   const isBgm = item.slotId === 'audio_bgm';
-  const durationSec = isBgm ? (item.id === 'ref_audio_cyber_bgm' ? 3.2 : 4.0) : item.id === 'ref_audio_chime_sfx' ? 0.28 : 0.22;
+  const durationSec = isBgm ? (item.id === 'ref_audio_cyber_bgm' || item.id === 'ref_audio_bytebeat_cosmic' ? 3.2 : 4.0) : item.id === 'ref_audio_chime_sfx' ? 0.28 : 0.22;
   const numSamples = Math.max(512, Math.floor(sampleRate * durationSec));
   const dataBytes = numSamples * 2;
   const buf = new Uint8Array(44 + dataBytes);
@@ -779,7 +902,12 @@ function buildWavForReference(item: AssetReferenceItem): Uint8Array {
   for (let i = 0; i < numSamples; i++) {
     const t = i / sampleRate;
     let sample = 0;
-    if (isBgm) {
+    if (item.id === 'ref_audio_bytebeat_cosmic') {
+      const n = Math.floor((i * 8000) / sampleRate);
+      const rawByte = ((n * ((n >> 8) | (n >> 9)) & 46 & (n >> 8)) ^ ((n & (n >> 13)) | (n >> 6))) & 0xff;
+      const edgeFade = Math.min(1, i / 128, (numSamples - 1 - i) / 128);
+      sample = ((rawByte - 128) / 128) * 0.65 * edgeFade;
+    } else if (isBgm) {
       const stepIdx = Math.floor((t / durationSec) * 8) % pentatonic.length;
       const noteFreq = pentatonic[stepIdx]!;
       const bassFreq = noteFreq * 0.5;

@@ -453,7 +453,19 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     e.target.value = '';
 
     const lower = file.name.toLowerCase();
-    if (/\.(tscn|godot|unity|prefab|asset|uproject|t3d|tmj|tmx|c3proj|rpy|lua|mpak7)$/.test(lower)) {
+    if (lower.endsWith('.mungil-bundle.zip')) {
+      const bundleRes = await importExternalEngineProjectFile(file);
+      if (!bundleRes.ok) {
+        setStatusMsg(`Import rejected: ${bundleRes.error}`);
+        return;
+      }
+      setLastImportedProject(bundleRes);
+      onImportEngineProject?.(bundleRes, false);
+      setStatusMsg(bundleRes.summary);
+      return;
+    }
+
+    if (/\.(tscn|godot|unity|prefab|asset|uproject|t3d|tmj|tmx|c3proj|rpy|lua|mpak7|zip)$/.test(lower)) {
       const projRes = await importExternalEngineProjectFile(file);
       if (projRes.ok) {
         setLastImportedProject(projRes);
@@ -1543,7 +1555,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                   ref={projectImportInputRef}
                   type="file"
                   data-testid="engine-project-upload"
-                  accept=".json,.mpak7,.tscn,.godot,.unity,.prefab,.asset,.uproject,.t3d,.tmj,.tmx,.c3proj,.rpy,.lua"
+                  accept=".json,.mpak7,.zip,.mungil-bundle.zip,.tscn,.godot,.unity,.prefab,.asset,.uproject,.t3d,.tmj,.tmx,.c3proj,.rpy,.lua"
                   onChange={(ev) => void handleImportExternalProject(ev)}
                   className="hidden"
                 />
@@ -1645,7 +1657,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                   ref={fileInputRef}
                   type="file"
                   data-testid="vault-asset-upload"
-                  accept=".png,.svg,.webp,.jpg,.jpeg,.gif,.ktx2,.ogg,.webm,.wav,.mp3,.glb,.gltf,.obj,.json,.mpak7,.tscn,.godot,.unity,.prefab,.uproject,.t3d,.tmj,.tmx,.c3proj,.rpy,.lua"
+                  accept=".png,.svg,.webp,.jpg,.jpeg,.gif,.ktx2,.ogg,.webm,.wav,.mp3,.glb,.gltf,.obj,.json,.mpak7,.zip,.mungil-bundle.zip,.tscn,.godot,.unity,.prefab,.uproject,.t3d,.tmj,.tmx,.c3proj,.rpy,.lua"
                   onChange={(ev) => void handleImportFiles(ev)}
                   className="hidden"
                 />

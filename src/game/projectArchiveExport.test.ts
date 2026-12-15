@@ -357,3 +357,115 @@ test('archive export honors AbortSignal mid-collection and prevents download dis
   assert.equal(reads, 1);
   assert.equal(downloaded, false);
 });
+
+test('importExternalEngineProjectBytesAsync round-trips .mungil-bundle.zip and rejects tampered archives', async () => {
+  const { createZipArchive } = await import('../engine/zipArchive');
+  const {
+    SUPPORTED_ENGINE_FORMATS,
+    importExternalEngineProjectBytes,
+    importExternalEngineProjectBytesAsync,
+    importExternalEngineProjectFile,
+  } = await import('../engine/projectImporters');
+
+  const mungilFmt = SUPPORTED_ENGINE_FORMATS.find((fmt) => fmt.id === 'mungil');
+  assert.ok(mungilFmt?.extensions.includes('.mungil-bundle.zip'));
+
+  const doc = makeSampleProject();
+  const spriteBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 8, 7, 6]);
+  const audioBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 12, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]);
+  const bundle = buildProjectZipBundle({
+    doc,
+    assets: [
+      { path: 'sprites/bowo.png', bytes: spriteBytes, mime: 'image/png', category: 'Image' },
+      { path: 'audio/jump.wav', bytes: audioBytes, mime: 'audio/wav', category: 'Audio' },
+    ],
+    exportedAt: '2026-12-12T00:00:00.000Z',
+  });
+
+  // Sync entrypoint directs ZIP callers cleanly to async importer instead of UTF-8 error
+  const syncRes = importExternalEngineProjectBytes(bundle.archiveBytes, bundle.filename);
+  assert.equal(syncRes.ok, false);
+  if (!syncRes.ok) {
+    assert.equal(syncRes.error, 'USE_ASYNC_ZIP_ARCHIVE_IMPORTER');
+  }
+
+  // Async round-trip verifies project document + every asset payload + CRC32
+  const asyncRes = await importExternalEngineProjectBytesAsync(bundle.archiveBytes, bundle.filename);
+  assert.equal(asyncRes.ok, true);
+  if (asyncRes.ok) {
+    assert.equal(asyncRes.engineId, 'mungil');
+    assert.equal(asyncRes.projectDocument.checksum, doc.checksum);
+    assert.equal(asyncRes.projectDocument.title, doc.title);
+    assert.equal(asyncRes.importedArchiveAssets?.length, 2);
+    assert.deepEqual(asyncRes.importedArchiveAssets?.[0]?.bytes, audioBytes);
+    assert.deepEqual(asyncRes.importedArchiveAssets?.[1]?.bytes, spriteBytes);
+    assert.equal(asyncRes.importedArchiveAssets?.[1]?.mime, 'image/png');
+    assert.equal(asyncRes.importedArchiveAssets?.[1]?.category, 'Image');
+  }
+
+  // File wrapper round-trip
+  if (typeof File !== 'undefined') {
+    const fileCopy = new Uint8Array(bundle.archiveBytes.byteLength);
+    fileCopy.set(bundle.archiveBytes);
+    const zipFile = new File([fileCopy.buffer], bundle.filename, { type: 'application/zip' });
+    const fileRes = await importExternalEngineProjectFile(zipFile);
+    assert.equal(fileRes.ok, true);
+    if (fileRes.ok) {
+      assert.equal(fileRes.importedArchiveAssets?.length, 2);
+    }
+  }
+
+  const encoder = new TextEncoder();
+  const projectBytes = buildProjectJsonBundle(doc).bytes;
+
+  // Tamper 1: missing manifest.json
+  const missingManifestZip = createZipArchive([{ path: 'project.json', bytes: projectBytes }]);
+  const missingManifestRes = await importExternalEngineProjectBytesAsync(missingManifestZip, 'broken.mungil-bundle.zip');
+  assert.deepEqual(missingManifestRes, { ok: false, error: 'ARCHIVE_MISSING_REQUIRED_FILES' });
+
+  // Tamper 2: mismatched projectChecksum
+  const badChecksumManifest = { ...bundle.manifest, projectChecksum: '00000000' };
+  const badChecksumZip = createZipArchive([
+    { path: 'manifest.json', bytes: encoder.encode(JSON.stringify(badChecksumManifest)) },
+    { path: 'project.json', bytes: projectBytes },
+    { path: 'assets/audio/jump.wav', bytes: audioBytes },
+    { path: 'assets/sprites/bowo.png', bytes: spriteBytes },
+  ]);
+  const badChecksumRes = await importExternalEngineProjectBytesAsync(badChecksumZip, 'tampered.mungil-bundle.zip');
+  assert.deepEqual(badChecksumRes, { ok: false, error: 'ARCHIVE_CHECKSUM_MISMATCH' });
+
+  // Tamper 3: mismatched asset CRC32
+  const badCrcManifest = {
+    ...bundle.manifest,
+    assets: bundle.manifest.assets.map((item, idx) =>
+      idx === 0 ? { ...item, crc32: 'deadbeef' } : item
+    ),
+  };
+  const badCrcZip = createZipArchive([
+    { path: 'manifest.json', bytes: encoder.encode(JSON.stringify(badCrcManifest)) },
+    { path: 'project.json', bytes: projectBytes },
+    { path: 'assets/audio/jump.wav', bytes: audioBytes },
+    { path: 'assets/sprites/bowo.png', bytes: spriteBytes },
+  ]);
+  const badCrcRes = await importExternalEngineProjectBytesAsync(badCrcZip, 'bad-crc.mungil-bundle.zip');
+  assert.deepEqual(badCrcRes, { ok: false, error: 'ARCHIVE_ASSET_CRC_MISMATCH' });
+
+  // Tamper 4: undeclared extra entry in ZIP
+  const extraEntryZip = createZipArchive([
+    { path: 'manifest.json', bytes: encoder.encode(JSON.stringify(bundle.manifest)) },
+    { path: 'project.json', bytes: projectBytes },
+    { path: 'assets/audio/jump.wav', bytes: audioBytes },
+    { path: 'assets/sprites/bowo.png', bytes: spriteBytes },
+    { path: 'assets/extra/rogue.bin', bytes: new Uint8Array([1, 2, 3, 4]) },
+  ]);
+  const extraEntryRes = await importExternalEngineProjectBytesAsync(extraEntryZip, 'extra.mungil-bundle.zip');
+  assert.deepEqual(extraEntryRes, { ok: false, error: 'ARCHIVE_UNDECLARED_ZIP_ENTRY' });
+
+  // Tamper 5: prototype-polluting manifest key
+  const poisonedManifestZip = createZipArchive([
+    { path: 'manifest.json', bytes: encoder.encode('{"__proto__":{"polluted":true},"format":"mungil-project-archive-v1"}') },
+    { path: 'project.json', bytes: projectBytes },
+  ]);
+  const poisonedRes = await importExternalEngineProjectBytesAsync(poisonedManifestZip, 'poisoned.mungil-bundle.zip');
+  assert.deepEqual(poisonedRes, { ok: false, error: 'ARCHIVE_UNSAFE_MANIFEST_KEYS' });
+});

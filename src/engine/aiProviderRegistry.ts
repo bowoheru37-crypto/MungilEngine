@@ -45,6 +45,17 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     privacyNote: 'Runs against your configured LM Studio server via @lmstudio/sdk; private endpoints are disabled in hosted cloud deployments.',
   },
   {
+    id: 'ollama',
+    label: 'Ollama (Local / Open Weights)',
+    envKeys: ['OLLAMA_BASE_URL'],
+    capabilities: ['text', 'coding', 'vision'],
+    implementedTasks: ['text', 'coding', 'vision'],
+    routingPriority: 16,
+    freeTier: 'recurring',
+    quotaUnit: 'none',
+    privacyNote: 'Runs locally or on your configured Ollama host; private network hosts are blocked on hosted serverless runtimes.',
+  },
+  {
     id: 'google-gemini',
     label: 'Google Gemini API',
     envKeys: ['GEMINI_API_KEY'],
@@ -65,6 +76,17 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     freeTier: 'recurring',
     quotaUnit: 'requests-and-tokens',
     privacyNote: 'Limits vary by model and organization; verify current account limits.',
+  },
+  {
+    id: 'cerebras',
+    label: 'Cerebras Inference',
+    envKeys: ['CEREBRAS_API_KEY'],
+    capabilities: ['text', 'coding'],
+    implementedTasks: ['text', 'coding'],
+    routingPriority: 32,
+    freeTier: 'recurring',
+    quotaUnit: 'requests-and-tokens',
+    privacyNote: 'Free developer tier offers recurring rate-limited token quotas; verify current terms and quotas.',
   },
   {
     id: 'cloudflare-workers-ai',
@@ -89,6 +111,17 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     privacyNote: 'Hosted free endpoints are model-specific and intended for prototyping; verify endpoint availability and terms before each release.',
   },
   {
+    id: 'mistral',
+    label: 'Mistral La Plateforme',
+    envKeys: ['MISTRAL_API_KEY'],
+    capabilities: ['text', 'coding'],
+    implementedTasks: ['text', 'coding'],
+    routingPriority: 38,
+    freeTier: 'conditional',
+    quotaUnit: 'requests-and-tokens',
+    privacyNote: 'Experiment/free tier eligibility and retention policies depend on your Mistral workspace tier.',
+  },
+  {
     id: 'cohere',
     label: 'Cohere API',
     envKeys: ['COHERE_API_KEY'],
@@ -98,6 +131,28 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     freeTier: 'conditional',
     quotaUnit: 'provider-defined',
     privacyNote: 'Trial/free API access and request limits depend on the account and model; do not assume unlimited or production access.',
+  },
+  {
+    id: 'huggingface',
+    label: 'Hugging Face Inference Router',
+    envKeys: ['HF_TOKEN', 'HUGGINGFACE_API_KEY'],
+    capabilities: ['text', 'coding', 'image-generation'],
+    implementedTasks: ['text', 'coding', 'image-generation'],
+    routingPriority: 46,
+    freeTier: 'conditional',
+    quotaUnit: 'requests-and-tokens',
+    privacyNote: 'Routes open-weight text and image models under your HF token free monthly quota.',
+  },
+  {
+    id: 'github-models',
+    label: 'GitHub Models',
+    envKeys: ['GITHUB_MODELS_TOKEN'],
+    capabilities: ['text', 'coding'],
+    implementedTasks: ['text', 'coding'],
+    routingPriority: 48,
+    freeTier: 'conditional',
+    quotaUnit: 'requests-and-tokens',
+    privacyNote: 'Free prototyping quota bound to a dedicated GITHUB_MODELS_TOKEN.',
   },
   {
     id: 'openrouter',
@@ -195,6 +250,31 @@ function isPublicHttpsEndpoint(value: string | undefined): boolean {
   }
 }
 
+function isOllamaConfigured(env: Record<string, string | undefined>): boolean {
+  const raw = env.OLLAMA_BASE_URL?.trim();
+  if (!raw) return false;
+  if (env.VERCEL) return isPublicHttpsEndpoint(raw);
+  try {
+    const url = new URL(raw);
+    if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return false;
+    if (url.protocol === 'https:') return true;
+    if (url.protocol !== 'http:') return false;
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '10.0.2.2';
+  } catch {
+    return false;
+  }
+}
+
+function isHuggingFaceImageConfigured(env: Record<string, string | undefined>): boolean {
+  if (!hasEnvValue(env, 'HF_TOKEN') && !hasEnvValue(env, 'HUGGINGFACE_API_KEY')) return false;
+  const model = env.HF_IMAGE_MODEL?.trim();
+  return !model || [
+    'black-forest-labs/FLUX.1-schnell',
+    'stabilityai/stable-diffusion-xl-base-1.0',
+  ].includes(model);
+}
+
 function isCloudflareImageConfigured(env: Record<string, string | undefined>): boolean {
   if (!hasEnvValue(env, 'CLOUDFLARE_API_TOKEN') || !hasEnvValue(env, 'CLOUDFLARE_ACCOUNT_ID')) return false;
   const model = env.CLOUDFLARE_IMAGE_MODEL?.trim();
@@ -236,6 +316,8 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
       ? true
       : provider.id === 'lm-studio'
         ? isLmStudioConfigured(env)
+      : provider.id === 'ollama'
+        ? isOllamaConfigured(env)
       : provider.id === 'cloudflare-workers-ai'
         ? hasEnvValue(env, 'CLOUDFLARE_API_TOKEN') && hasEnvValue(env, 'CLOUDFLARE_ACCOUNT_ID')
       : provider.id === 'comfyui'
@@ -268,7 +350,8 @@ export function getConfiguredProvidersForTask(
 ) {
   return getAiProviderRegistry(env)
     .filter((provider) => provider.configured && provider.implementedTasks.includes(task) &&
-      (provider.id !== 'cloudflare-workers-ai' || task !== 'image-generation' || isCloudflareImageConfigured(env)))
+      (provider.id !== 'cloudflare-workers-ai' || task !== 'image-generation' || isCloudflareImageConfigured(env)) &&
+      (provider.id !== 'huggingface' || task !== 'image-generation' || isHuggingFaceImageConfigured(env)))
     .sort((a, b) => a.routingPriority - b.routingPriority);
 }
 

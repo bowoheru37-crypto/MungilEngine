@@ -1245,7 +1245,22 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
     });
     assert.equal(legacyList.status, 200);
 
-    // 4b. resources/read reflects negotiated 2025-11-25 protocolVersion
+    // 4b. notifications/initialized returns 202 Accepted with session/protocol headers; resources/read reflects 2025-11-25
+    const legacyNotify = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+    assert.equal(legacyNotify.status, 202);
+    assert.equal(legacyNotify.headers.get('mcp-session-id'), sessionId);
+    assert.equal(legacyNotify.headers.get('mcp-protocol-version'), '2025-11-25');
+
     const legacyReadCap = await fetch(`${baseUrl}/api/mcp`, {
       method: 'POST',
       headers: {
@@ -1259,7 +1274,13 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
     });
     assert.equal(legacyReadCap.status, 200);
     const readCapJson = await legacyReadCap.json() as { result?: { contents?: Array<{ text?: string }> } };
-    assert.equal(JSON.parse(readCapJson.result?.contents?.[0]?.text ?? '{}').protocolVersion, '2025-11-25');
+    const capDoc = JSON.parse(readCapJson.result?.contents?.[0]?.text ?? '{}') as {
+      protocolVersion?: string;
+      transport?: { lifecycle?: string; sessionIds?: boolean };
+    };
+    assert.equal(capDoc.protocolVersion, '2025-11-25');
+    assert.equal(capDoc.transport?.lifecycle, 'streamable-http-json');
+    assert.equal(capDoc.transport?.sessionIds, true);
 
     // 4c. Mismatched protocol header on existing session is rejected with 400
     const protoMismatch = await fetch(`${baseUrl}/api/mcp`, {
@@ -1275,12 +1296,13 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
     });
     assert.equal(protoMismatch.status, 400);
 
-    // 4d. GET /api/mcp returns 405 Allow: POST, DELETE; DELETE rejects 2026-07-28 and unknown sessions
+    // 4d. GET /api/mcp returns 405 Allow: POST, DELETE with Vary; DELETE rejects 2026-07-28 and unknown sessions
     const getMcp = await fetch(`${baseUrl}/api/mcp`, {
       headers: { Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes' },
     });
     assert.equal(getMcp.status, 405);
     assert.equal(getMcp.headers.get('allow'), 'POST, DELETE');
+    assert.match(getMcp.headers.get('vary') ?? '', /MCP-Protocol-Version/i);
 
     const modernDelete = await fetch(`${baseUrl}/api/mcp`, {
       method: 'DELETE',

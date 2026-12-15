@@ -189,7 +189,7 @@ License: MIT / Apache-2.0 compatible cleanroom implementation."""
             listOf(
                 Triple("4ian/GDevelop + GMR DSL", "MIT", "No-Code WHEN -> THEN + Rive/GMR state machines"),
                 Triple("awesome-mcp-servers", "MIT", "1-prompt Complete Game Blueprint + MCP manifest"),
-                Triple("Android/AGP-Kotlin-Compose", "Apache-2.0", "Native Itel A70 SDK 24-36 APK target")
+                Triple("Android/AGP-Kotlin-Compose", "Apache-2.0", "Native Itel A70 SDK 21-36 APK target")
             )
         )
     )

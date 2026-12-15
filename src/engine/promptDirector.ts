@@ -776,3 +776,32 @@ export function buildPromptDirectorPackageFallback(
   };
 }
 
+/**
+ * Strips markdown code fences and extracts bounded JSON object text from raw model output.
+ */
+export function extractJsonFromModelText(raw: string): string {
+  const cleaned = raw
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    return cleaned.slice(start, end + 1);
+  }
+  return cleaned;
+}
+
+/**
+ * Normalizes untrusted AI director output by stripping control characters and compacting whitespace.
+ */
+export function sanitizeAiDirectorOutput(raw: string, maxChars = 65_536): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, maxChars);
+}
+
+

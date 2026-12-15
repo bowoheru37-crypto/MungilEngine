@@ -22,6 +22,10 @@ class SceneGraph3D(val capacity: Int = 512) {
     private val canonicalRootPositions: Array<WorldPosition?>
     private var count = 0
 
+    private companion object {
+        val NODE_ID_REGEX = Regex("[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}")
+    }
+
     init {
         require(capacity in 1..4096) { "Scene graph capacity must be between 1 and 4096." }
         ids = arrayOfNulls(capacity)
@@ -226,7 +230,7 @@ class SceneGraph3D(val capacity: Int = 512) {
     fun contains(id: String): Boolean = findIndex(id) >= 0
 
     private fun isValidId(id: String): Boolean =
-        id.length in 1..64 && id.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}"))
+        id.length in 1..64 && NODE_ID_REGEX.matches(id)
 
     private fun isValidTransform(transform: Transform3D): Boolean {
         val p = transform.position

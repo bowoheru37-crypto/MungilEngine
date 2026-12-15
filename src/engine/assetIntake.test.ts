@@ -161,3 +161,32 @@ test('deduplication reports every member of a repeated collision group', () => {
     'ASSETS/HERO.PNG',
   ]);
 });
+
+test('intake recognizes valid FLAC, MIDI, BMP, STL, and PLY signatures while rejecting corrupt payloads', () => {
+  const flac = new Uint8Array(48);
+  flac.set(enc.encode('fLaC'));
+  assert.deepEqual(classifyWorkshopIntake('audio/theme.flac', flac), { category: 'Audio', mime: 'audio/flac' });
+  assert.equal(classifyWorkshopIntake('audio/bad.flac', enc.encode('fLaCshort')), null);
+
+  const midi = Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 0x01, 0xe0]);
+  assert.deepEqual(classifyWorkshopIntake('audio/bgm.mid', midi), { category: 'Audio', mime: 'audio/midi' });
+  assert.equal(classifyWorkshopIntake('audio/bad.midi', Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0])), null);
+
+  const bmp = new Uint8Array(58);
+  bmp[0] = 0x42;
+  bmp[1] = 0x4d;
+  const bmpView = new DataView(bmp.buffer);
+  bmpView.setUint32(14, 40, true);
+  bmpView.setInt32(18, 32, true);
+  bmpView.setInt32(22, 32, true);
+  assert.deepEqual(classifyWorkshopIntake('sprites/tile.bmp', bmp), { category: 'Image', mime: 'image/bmp' });
+
+  const binStl = new Uint8Array(84 + 50);
+  new DataView(binStl.buffer).setUint32(80, 1, true);
+  assert.deepEqual(classifyWorkshopIntake('meshes/rock.stl', binStl), { category: '3D', mime: 'model/stl' });
+  assert.equal(classifyWorkshopIntake('meshes/bad.stl', enc.encode('solid fake\nno facets here')), null);
+
+  const ply = enc.encode('ply\nformat ascii 1.0\nelement vertex 3\nend_header\n0 0 0\n1 0 0\n0 1 0\n');
+  assert.deepEqual(classifyWorkshopIntake('meshes/prop.ply', ply), { category: '3D', mime: 'model/ply' });
+  assert.equal(classifyWorkshopIntake('meshes/bad.ply', enc.encode('ply\nformat unknown 2.0\n')), null);
+});

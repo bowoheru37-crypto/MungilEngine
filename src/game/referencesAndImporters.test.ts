@@ -61,6 +61,8 @@ test('Asset Reference Synthesizer builds valid SVG, binary GLB 2.0 (passing glTF
 
 test('Universal Game Engine Project Importer supports 11 popular game engines and rejects corrupt files', () => {
   assert.ok(SUPPORTED_ENGINE_FORMATS.length >= 11);
+  const mungilEntry = SUPPORTED_ENGINE_FORMATS.find((entry) => entry.id === 'mungil');
+  assert.ok(mungilEntry?.extensions.includes('.mungil-bundle.zip'));
 
   // 1. Godot .tscn
   const godotScene = `[gd_scene load_steps=2 format=3]
@@ -291,4 +293,52 @@ test('cross-engine imports expose an explicit, review-required conversion loss r
     assert.ok(descriptorResult.conversionReport.normalizationAddedEntityCount >= 0);
     assert.ok(descriptorResult.conversionReport.omittedFeatures.some((feature) => feature.includes('Lua module behavior')));
   }
+});
+
+test('expanded CC0 hubs and PICO-8, Bitsy, Defold, GameMaker, Twine importers work deterministically', () => {
+  assert.ok(OPEN_CC0_REFERENCE_HUBS.length >= 11);
+  assert.ok(OPEN_CC0_REFERENCE_HUBS.some((h) => h.id === 'kaykit'));
+  assert.ok(SUPPORTED_ENGINE_FORMATS.length >= 16);
+
+  const p8 = importExternalEngineProjectBytes(
+    encoder.encode('pico-8 cartridge // http://www.pico-8.com\n-- Dawn Runner Cart\n__lua__\nfunction _init() end\n__gfx__\n'),
+    'dawn.p8'
+  );
+  assert.equal(p8.ok, true);
+  if (p8.ok) assert.equal(p8.engineId, 'pico8');
+
+  const bitsy = importExternalEngineProjectBytes(
+    encoder.encode('Twilight Walk\n# BITSY VERSION 8.0\nSPR A\nNAME hero\nPOS 4 6\n'),
+    'twilight.bitsy'
+  );
+  assert.equal(bitsy.ok, true);
+  if (bitsy.ok) assert.equal(bitsy.engineId, 'bitsy');
+
+  const defold = importExternalEngineProjectBytes(
+    encoder.encode('[project]\ntitle = Defold Sky Blade\n[display]\nwidth = 1280\nheight = 720\n'),
+    'game.project'
+  );
+  assert.equal(defold.ok, true);
+  if (defold.ok) assert.equal(defold.engineId, 'defold');
+
+  const gamemaker = importExternalEngineProjectBytes(
+    encoder.encode(JSON.stringify({
+      name: 'GM Dungeon Rush',
+      resources: [{ id: { name: 'obj_player' } }, { id: { name: 'obj_slime_enemy' } }],
+      RoomOrderNodes: [],
+    })),
+    'dungeon.yyp'
+  );
+  assert.equal(gamemaker.ok, true);
+  if (gamemaker.ok) {
+    assert.equal(gamemaker.engineId, 'gamemaker');
+    assert.ok(gamemaker.stats.enemies >= 1);
+  }
+
+  const twine = importExternalEngineProjectBytes(
+    encoder.encode(':: StoryTitle\nRain Lantern Tale\n:: Start\nYou step onto the bridge.\n:: Shrine Gate\nA lamp flickers.\n'),
+    'rain_lantern.twee'
+  );
+  assert.equal(twine.ok, true);
+  if (twine.ok) assert.equal(twine.engineId, 'twine');
 });

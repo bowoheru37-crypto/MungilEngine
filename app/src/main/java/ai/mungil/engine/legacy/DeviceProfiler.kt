@@ -6,6 +6,9 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import androidx.annotation.DoNotInline
+import androidx.annotation.Keep
+import androidx.annotation.RequiresApi
 
 data class ViewportBounds(
     val left: Float,
@@ -109,7 +112,15 @@ object DeviceProfiler {
         }
         val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             ?: return ThermalPressure.NONE
-        return mapThermalStatus(power.currentThermalStatus)
+        return mapThermalStatus(Api29ThermalStatus.currentThermalStatus(power))
+    }
+
+    @Keep
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private object Api29ThermalStatus {
+        @DoNotInline
+        fun currentThermalStatus(powerManager: PowerManager): Int =
+            powerManager.currentThermalStatus
     }
 
     /** Pure mapping for platform-independent regression tests. */

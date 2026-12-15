@@ -288,7 +288,7 @@ fun StudioExportTab(
         item {
             Card(shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Android SDK 24-36 Build Pack (Itel A70)", style = MaterialTheme.typography.titleMedium)
+                    Text("Android SDK 21-36 Build Pack (Itel A70)", style = MaterialTheme.typography.titleMedium)
                     val targetSpec = Generators.generatePlatformTargetSpec(700, "apk", state.gameName)
                     Text(targetSpec.configJson, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                     Button(

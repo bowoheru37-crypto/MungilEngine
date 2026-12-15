@@ -239,15 +239,7 @@ class AndroidRuntimeMonitor(
     private fun networkTransport(connectivity: ConnectivityManager?): String {
         if (connectivity == null) return "OFFLINE"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val network = connectivity.activeNetwork ?: return "OFFLINE"
-            val capabilities = connectivity.getNetworkCapabilities(network) ?: return "OFFLINE"
-            return when {
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
-                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "BLUETOOTH"
-                else -> "OTHER"
-            }
+            return Api23NetworkTransport.read(connectivity)
         }
         return legacyNetworkTransport(connectivity)
     }
@@ -267,7 +259,7 @@ class AndroidRuntimeMonitor(
 
     private fun thermalStatus(powerManager: PowerManager?): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || powerManager == null) return "UNAVAILABLE"
-        return when (powerManager.currentThermalStatus) {
+        return when (Api29ThermalMonitor.currentThermalStatus(powerManager)) {
             PowerManager.THERMAL_STATUS_NONE -> "NONE"
             PowerManager.THERMAL_STATUS_LIGHT -> "LIGHT"
             PowerManager.THERMAL_STATUS_MODERATE -> "MODERATE"
@@ -339,5 +331,30 @@ private object Api24FrameMetrics {
     fun remove(window: Window, listener: Any) {
         window.removeOnFrameMetricsAvailableListener(listener as Window.OnFrameMetricsAvailableListener)
     }
+}
+
+@Keep
+@RequiresApi(Build.VERSION_CODES.M)
+private object Api23NetworkTransport {
+    @DoNotInline
+    fun read(connectivity: ConnectivityManager): String {
+        val network = connectivity.activeNetwork ?: return "OFFLINE"
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return "OFFLINE"
+        return when {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "BLUETOOTH"
+            else -> "OTHER"
+        }
+    }
+}
+
+@Keep
+@RequiresApi(Build.VERSION_CODES.Q)
+private object Api29ThermalMonitor {
+    @DoNotInline
+    fun currentThermalStatus(powerManager: PowerManager): Int =
+        powerManager.currentThermalStatus
 }
 

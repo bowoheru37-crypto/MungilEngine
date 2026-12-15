@@ -16,6 +16,83 @@ data class Aabb3f(
         minX.isFinite() && minY.isFinite() && minZ.isFinite() &&
             maxX.isFinite() && maxY.isFinite() && maxZ.isFinite() &&
             minX <= maxX && minY <= maxY && minZ <= maxZ
+
+    fun centerX(): Float = (minX + maxX) * 0.5f
+    fun centerY(): Float = (minY + maxY) * 0.5f
+    fun centerZ(): Float = (minZ + maxZ) * 0.5f
+
+    fun containsPoint(px: Float, py: Float, pz: Float): Boolean =
+        isValid() && px.isFinite() && py.isFinite() && pz.isFinite() &&
+            px >= minX && px <= maxX &&
+            py >= minY && py <= maxY &&
+            pz >= minZ && pz <= maxZ
+
+    /**
+     * Unboxed slab ray-AABB intersection. Returns nearest non-negative hit distance
+     * (>= 0f, or 0f if ray starts inside box), or -1f on miss or non-finite inputs.
+     */
+    fun intersectsRay(
+        originX: Float,
+        originY: Float,
+        originZ: Float,
+        dirX: Float,
+        dirY: Float,
+        dirZ: Float
+    ): Float {
+        if (!isValid() ||
+            !originX.isFinite() || !originY.isFinite() || !originZ.isFinite() ||
+            !dirX.isFinite() || !dirY.isFinite() || !dirZ.isFinite()
+        ) {
+            return -1f
+        }
+        val dirLenSq = dirX * dirX + dirY * dirY + dirZ * dirZ
+        if (!dirLenSq.isFinite() || dirLenSq <= 1e-16f) return -1f
+
+        var tMin = Float.NEGATIVE_INFINITY
+        var tMax = Float.POSITIVE_INFINITY
+
+        if (kotlin.math.abs(dirX) < 1e-8f) {
+            if (originX < minX || originX > maxX) return -1f
+        } else {
+            val invDx = 1f / dirX
+            val t1 = (minX - originX) * invDx
+            val t2 = (maxX - originX) * invDx
+            val near = if (t1 < t2) t1 else t2
+            val far = if (t1 > t2) t1 else t2
+            if (near > tMin) tMin = near
+            if (far < tMax) tMax = far
+            if (tMin > tMax) return -1f
+        }
+
+        if (kotlin.math.abs(dirY) < 1e-8f) {
+            if (originY < minY || originY > maxY) return -1f
+        } else {
+            val invDy = 1f / dirY
+            val t1 = (minY - originY) * invDy
+            val t2 = (maxY - originY) * invDy
+            val near = if (t1 < t2) t1 else t2
+            val far = if (t1 > t2) t1 else t2
+            if (near > tMin) tMin = near
+            if (far < tMax) tMax = far
+            if (tMin > tMax) return -1f
+        }
+
+        if (kotlin.math.abs(dirZ) < 1e-8f) {
+            if (originZ < minZ || originZ > maxZ) return -1f
+        } else {
+            val invDz = 1f / dirZ
+            val t1 = (minZ - originZ) * invDz
+            val t2 = (maxZ - originZ) * invDz
+            val near = if (t1 < t2) t1 else t2
+            val far = if (t1 > t2) t1 else t2
+            if (near > tMin) tMin = near
+            if (far < tMax) tMax = far
+            if (tMin > tMax) return -1f
+        }
+
+        if (tMax < 0f) return -1f
+        return if (tMin >= 0f) tMin else 0f
+    }
 }
 
 /**

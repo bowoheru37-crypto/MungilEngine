@@ -123,12 +123,104 @@ const PLATFORM_TERMS: Array<{ term: string; platform: string }> = [
   { term: 'nintendo switch', platform: 'switch' },
 ];
 
-function matchSignals(prompt: string, entries: LexiconEntry[]): ConceptSignal[] {
+type CompiledLexiconEntry = {
+  id: string;
+  label: string;
+  terms: Array<{ term: string; regex: RegExp }>;
+};
+
+const CONTRAST_SPLIT_RE = /(?:[,;.!?]|\b(?:but|however|instead|rather|yet|tetapi|melainkan|namun|sebaliknya)\b)/giu;
+const CLAUSE_NEGATION_RE = /\b(?:no|not|without|avoid|exclude|excluding|disable|disabled|never|bukan|tidak|tanpa|jangan|hindari|hilangkan|kecuali)\b/iu;
+const BOUNDED_TERM_FLAGS = 'giu';
+
+function escapeRegexLiteral(term: string): string {
+  return term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function compileLexicon(entries: LexiconEntry[]): CompiledLexiconEntry[] {
+  return entries.map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+    terms: entry.terms.map((term) => ({
+      term,
+      regex: new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegexLiteral(term)}(?![\\p{L}\\p{N}])`, BOUNDED_TERM_FLAGS),
+    })),
+  }));
+}
+
+const COMPILED_GAME_TERMS = compileLexicon(GAME_TERMS);
+const COMPILED_CHARACTER_TERMS = compileLexicon(CHARACTER_TERMS);
+const COMPILED_GENRE_TERMS = compileLexicon(GENRE_TERMS);
+const COMPILED_STYLE_TERMS = compileLexicon(STYLE_TERMS);
+const COMPILED_MECHANIC_TERMS = compileLexicon(MECHANIC_TERMS);
+const COMPILED_PLATFORM_TERMS = PLATFORM_TERMS.map(({ term, platform }) => ({
+  term,
+  platform,
+  regex: new RegExp(`\\b${escapeRegexLiteral(term)}\\b`, 'gi'),
+}));
+
+const DIMENSION_2D_RE = /\b2d\b/gi;
+const DIMENSION_25D_RE = /\b2[.,]5d\b/gi;
+const DIMENSION_3D_RE = /\b3d\b/gi;
+const FPS_RE = /\b(24|30|60|90|120|144|165|240)\s*fps\b/i;
+const OFFLINE_PHRASE_RE = /\boffline\b|tanpa internet|tanpa koneksi/gi;
+const ONLINE_ONLY_PHRASE_RE = /\bonline only\b|wajib online|always online/gi;
+
+/**
+ * Inspects a bounded lookback clause before `index` (up to 96 characters, split on
+ * punctuation and English/Indonesian contrast conjunctions) for negation cue words.
+ */
+export function isPromptClauseNegatedAt(prompt: string, index: number): boolean {
+  if (typeof prompt !== 'string' || !Number.isFinite(index) || index <= 0) return false;
+  const clampedIndex = Math.min(prompt.length, Math.max(0, Math.floor(index)));
+  const start = Math.max(0, clampedIndex - 96);
+  const windowText = prompt.slice(start, clampedIndex);
+  let lastBreakEnd = 0;
+  CONTRAST_SPLIT_RE.lastIndex = 0;
+  let splitMatch: RegExpExecArray | null;
+  while ((splitMatch = CONTRAST_SPLIT_RE.exec(windowText)) !== null) {
+    lastBreakEnd = splitMatch.index + splitMatch[0].length;
+  }
+  const localClause = windowText.slice(lastBreakEnd);
+  return CLAUSE_NEGATION_RE.test(localClause);
+}
+
+/**
+ * Returns true when `term` appears in `prompt` and every occurrence is negated
+ * in its local English/Indonesian clause.
+ */
+export function promptExcludesTerm(prompt: string, term: string): boolean {
+  if (typeof prompt !== 'string' || typeof term !== 'string' || !term.trim()) return false;
+  const regex = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegexLiteral(term.trim())}(?![\\p{L}\\p{N}])`, BOUNDED_TERM_FLAGS);
+  let found = false;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(prompt)) !== null) {
+    found = true;
+    if (!isPromptClauseNegatedAt(prompt, match.index)) {
+      return false;
+    }
+    if (regex.lastIndex === match.index) regex.lastIndex += 1;
+  }
+  return found;
+}
+
+function hasPositiveMatch(prompt: string, regex: RegExp): boolean {
+  regex.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(prompt)) !== null) {
+    if (!isPromptClauseNegatedAt(prompt, match.index)) {
+      return true;
+    }
+    if (regex.lastIndex === match.index) regex.lastIndex += 1;
+  }
+  return false;
+}
+
+function matchSignals(prompt: string, entries: CompiledLexiconEntry[]): ConceptSignal[] {
   return entries.flatMap((entry) => {
-    const matchedTerms = entry.terms.filter((term) => {
-      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, 'iu').test(prompt);
-    });
+    const matchedTerms = entry.terms
+      .filter(({ regex }) => hasPositiveMatch(prompt, regex))
+      .map(({ term }) => term);
     return matchedTerms.length > 0 ? [{ id: entry.id, label: entry.label, matchedTerms }] : [];
   });
 }
@@ -177,11 +269,11 @@ export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
   const sourcePrompt = truncateCodePoints(input, MAX_CONCEPT_PROMPT_LENGTH);
   const normalizedPrompt = sourcePrompt.normalize('NFKC').trim().replace(/\s+/g, ' ');
   const boundedPrompt = truncateCodePoints(normalizedPrompt, MAX_CONCEPT_PROMPT_LENGTH);
-  const game = matchSignals(boundedPrompt, GAME_TERMS);
-  const character = matchSignals(boundedPrompt, CHARACTER_TERMS);
-  const genre = matchSignals(boundedPrompt, GENRE_TERMS);
-  const visualStyle = matchSignals(boundedPrompt, STYLE_TERMS);
-  const mechanics = matchSignals(boundedPrompt, MECHANIC_TERMS);
+  const game = matchSignals(boundedPrompt, COMPILED_GAME_TERMS);
+  const character = matchSignals(boundedPrompt, COMPILED_CHARACTER_TERMS);
+  const genre = matchSignals(boundedPrompt, COMPILED_GENRE_TERMS);
+  const visualStyle = matchSignals(boundedPrompt, COMPILED_STYLE_TERMS);
+  const mechanics = matchSignals(boundedPrompt, COMPILED_MECHANIC_TERMS);
 
   const characterScore = character.length;
   const gameScore = game.length + (characterScore === 0 ? genre.length + mechanics.length : 0);
@@ -190,23 +282,29 @@ export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
       gameScore > 0 ? 'game' :
         characterScore > 0 ? 'character' : 'unknown';
 
-  const platforms = unique(PLATFORM_TERMS.filter(({ term }) => new RegExp(`\\b${term}\\b`, 'i').test(boundedPrompt)).map(({ platform }) => platform));
+  const platforms = unique(
+    COMPILED_PLATFORM_TERMS
+      .filter(({ regex }) => hasPositiveMatch(boundedPrompt, regex))
+      .map(({ platform }) => platform)
+  );
   const dimensions: ConceptDimension[] = [];
-  if (/\b2d\b/i.test(boundedPrompt)) dimensions.push('2D');
-  if (/\b2[.,]5d\b/i.test(boundedPrompt)) dimensions.push('2.5D');
-  if (/\b3d\b/i.test(boundedPrompt)) dimensions.push('3D');
+  if (hasPositiveMatch(boundedPrompt, DIMENSION_2D_RE)) dimensions.push('2D');
+  if (hasPositiveMatch(boundedPrompt, DIMENSION_25D_RE)) dimensions.push('2.5D');
+  if (hasPositiveMatch(boundedPrompt, DIMENSION_3D_RE)) dimensions.push('3D');
 
-  const fpsMatch = boundedPrompt.match(/\b(24|30|60|90|120|144|165|240)\s*fps\b/i);
-  const offlineRequired = /\boffline\b|tanpa internet|tanpa koneksi/i.test(boundedPrompt)
+  const fpsMatch = boundedPrompt.match(FPS_RE);
+  const hasOfflineCue = hasPositiveMatch(boundedPrompt, OFFLINE_PHRASE_RE);
+  const hasOnlineOnlyCue = hasPositiveMatch(boundedPrompt, ONLINE_ONLY_PHRASE_RE);
+  const offlineRequired = hasOfflineCue
     ? true
-    : /\bonline only\b|wajib online|always online/i.test(boundedPrompt) ? false : null;
+    : hasOnlineOnlyCue ? false : null;
 
   const ambiguities: string[] = [];
   const conflicts: string[] = [];
   const missingInformation: string[] = [];
   if (intent === 'unknown') ambiguities.push('Prompt belum cukup jelas untuk mengidentifikasi apakah yang diminta game atau karakter.');
   if (dimensions.length > 1) conflicts.push(`Beberapa dimensi disebut bersamaan: ${dimensions.join(', ')}. Tentukan apakah ini target multi-output atau konflik.`);
-  if (/\b(offline|tanpa internet)\b/i.test(boundedPrompt) && /\b(online only|wajib online|always online)\b/i.test(boundedPrompt)) {
+  if (hasOfflineCue && hasOnlineOnlyCue) {
     conflicts.push('Persyaratan offline dan online-only saling bertentangan.');
   }
   if (intent === 'game' || intent === 'hybrid') {

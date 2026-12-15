@@ -122,4 +122,32 @@ class Math3DTest {
             )
         )
     }
+
+    @Test
+    fun vec3DistanceSquaredAndLerpRemainAllocationFree() {
+        val a = Vec3f(1f, 2f, 3f)
+        val b = Vec3f(5f, 6f, 7f)
+        assertEquals(48f, a.distanceSquaredTo(b), 1e-5f)
+
+        val out = Vec3f()
+        Vec3f.lerp(a, b, 0.25f, out)
+        assertEquals(2f, out.x, 1e-5f)
+        assertEquals(3f, out.y, 1e-5f)
+        assertEquals(4f, out.z, 1e-5f)
+    }
+
+    @Test
+    fun aabb3RayIntersectionAndContainmentHandleHitMissAndInvalidInputs() {
+        val box = Aabb3f(-1f, -1f, -1f, 1f, 1f, 1f)
+        assertTrue(box.containsPoint(0f, 0f, 0f))
+        assertFalse(box.containsPoint(2f, 0f, 0f))
+
+        val hitDist = box.intersectsRay(0f, 0f, -5f, 0f, 0f, 1f)
+        assertEquals(4f, hitDist, 1e-5f)
+        assertEquals(0f, box.intersectsRay(0f, 0f, 0f, 0f, 1f, 0f), 1e-5f)
+        assertTrue(box.intersectsRay(0f, 0f, -5f, 0f, 0f, -1f) < 0f)
+        assertTrue(box.intersectsRay(Float.NaN, 0f, -5f, 0f, 0f, 1f) < 0f)
+        assertTrue(Aabb3f(2f, 0f, 0f, 1f, 1f, 1f).intersectsRay(0f, 0f, -5f, 0f, 0f, 1f) < 0f)
+    }
 }
+

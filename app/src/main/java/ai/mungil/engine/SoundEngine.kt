@@ -559,4 +559,25 @@ object SoundEngine {
             voicePool.releaseVoice(slot)
         }
     }
+
+    enum class BytebeatFormula {
+        SIERPINSKI_HARMONY,
+        ANCIENT_AUTOMATON,
+        COSMIC_PULSE,
+        GLITCH_MATRIX
+    }
+
+    /**
+     * Pure bitwise Bytebeat DSP sample evaluator (0..255) for retro procedural loops.
+     */
+    fun evaluateBytebeatSample(t: Long, formula: BytebeatFormula): Int {
+        val n = t.coerceAtLeast(0L)
+        val raw = when (formula) {
+            BytebeatFormula.SIERPINSKI_HARMONY -> n and (n shr 8)
+            BytebeatFormula.ANCIENT_AUTOMATON -> (n * ((n shr 5) or (n shr 8))) shr ((n shr 16) and 31L).toInt()
+            BytebeatFormula.COSMIC_PULSE -> ((n * ((n shr 8) or (n shr 9))) and 46L and (n shr 8)) xor ((n and (n shr 13)) or (n shr 6))
+            BytebeatFormula.GLITCH_MATRIX -> ((n * 5L) and (n shr 7)) or ((n * 3L) and (n shr 10))
+        }
+        return (raw and 0xFFL).toInt()
+    }
 }

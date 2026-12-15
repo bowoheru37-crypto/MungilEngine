@@ -807,22 +807,41 @@ export const MCP_ENGINE_RESOURCES = [
 export function readMcpResource(
   uri: unknown,
   protocolVersion = '2026-07-28',
+  transportMode: 'http' | 'stdio' = 'http',
 ): { ok: true; uri: string; mimeType: 'application/json'; text: string } | { ok: false; error: string } {
   if (typeof uri !== 'string') {
     return { ok: false, error: 'Resource not found.' };
   }
   if (uri === MCP_ENGINE_CAPABILITIES_URI) {
+    const transport =
+      transportMode === 'stdio'
+        ? {
+            lifecycle: 'stdio-ndjson',
+            method: 'STDIO',
+            sessionIds: false,
+            getStreamEndpoint: false,
+          }
+        : protocolVersion === '2026-07-28'
+          ? {
+              lifecycle: 'stateless-per-request',
+              method: 'POST',
+              sessionIds: false,
+              getStreamEndpoint: false,
+              requestScopedSse: 'not-advertised; JSON responses only',
+            }
+          : {
+              lifecycle: 'streamable-http-json',
+              method: 'POST',
+              sessionIds: true,
+              deleteSessionEndpoint: true,
+              getStreamEndpoint: false,
+              requestScopedSse: 'not-advertised; JSON responses only',
+            };
     const text = JSON.stringify({
       schemaVersion: '1.0',
       protocolVersion,
       server: { name: 'mungil-engine-mcp', version: '7.1.0' },
-      transport: {
-        lifecycle: 'stateless-per-request',
-        method: 'POST',
-        sessionIds: false,
-        getStreamEndpoint: false,
-        requestScopedSse: 'not-advertised; JSON responses only',
-      },
+      transport,
       methods: [
         'server/discover',
         'tools/list',
@@ -1031,7 +1050,10 @@ export function jsonRpcError(
 
 export function handleMcpJsonRpc(
   message: unknown,
-  options: { protocolVersion?: '2024-11-05' | '2025-03-26' | '2025-11-25' | '2026-07-28' } = {},
+  options: {
+    protocolVersion?: '2024-11-05' | '2025-03-26' | '2025-11-25' | '2026-07-28';
+    transportMode?: 'http' | 'stdio';
+  } = {},
 ): Record<string, unknown> | null {
   if (!isPlainRecord(message) || !hasOnlyDataProperties(message)) return jsonRpcError(null, -32600, 'Invalid Request');
   const hasId = Object.prototype.hasOwnProperty.call(message, 'id');
@@ -1083,7 +1105,11 @@ export function handleMcpJsonRpc(
     return respond({ jsonrpc: '2.0', id, result: { resources: MCP_ENGINE_RESOURCES } });
   }
   if (message.method === 'resources/read') {
-    const res = readMcpResource(params.uri, options.protocolVersion ?? '2024-11-05');
+    const res = readMcpResource(
+      params.uri,
+      options.protocolVersion ?? '2024-11-05',
+      options.transportMode ?? 'http',
+    );
     if (!res.ok) {
       return respond(jsonRpcError(id, -32602, res.error, { uri: params.uri }));
     }

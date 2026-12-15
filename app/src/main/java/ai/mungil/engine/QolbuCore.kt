@@ -315,40 +315,114 @@ class ParticlePool(val capacity: Int = 160) {
 }
 
 class SpatialHashGrid(private val cellSize: Float = 32f) {
-    private val buckets = HashMap<Long, MutableList<Int>>(64)
+    private val safeCellSize = if (cellSize.isFinite() && cellSize > 0.1f) cellSize else 32f
+    private val bucketCounts = IntArray(BUCKET_COUNT)
+    private val bucketItems = IntArray(BUCKET_COUNT * BUCKET_CAP)
+    private val seenEpochs = IntArray(FAST_ID_CAP)
+    private val queryScratch = IntArray(QUERY_CAP)
     private val queryCache = ArrayList<Int>(32)
+    private var queryEpoch = 1
 
-    private fun key(cx: Int, cy: Int): Long = (cx.toLong() shl 32) or (cy.toLong() and 0xffffffffL)
+    private fun hashCell(cx: Int, cy: Int): Int =
+        ((cx * 73856093) xor (cy * 19349663)) and BUCKET_MASK
 
     fun clear() {
-        buckets.values.forEach { it.clear() }
+        bucketCounts.fill(0)
     }
 
     fun insert(id: Int, x: Float, y: Float, w: Float, h: Float) {
-        val minCx = floor(x / cellSize).toInt()
-        val maxCx = floor((x + w) / cellSize).toInt()
-        val minCy = floor(y / cellSize).toInt()
-        val maxCy = floor((y + h) / cellSize).toInt()
+        if (!x.isFinite() || !y.isFinite() || !w.isFinite() || !h.isFinite() || w < 0f || h < 0f) {
+            return
+        }
+        val minCx = floor(x / safeCellSize).toInt()
+        val rawMaxCx = floor((x + w) / safeCellSize).toInt()
+        val minCy = floor(y / safeCellSize).toInt()
+        val rawMaxCy = floor((y + h) / safeCellSize).toInt()
+        val maxCx = rawMaxCx.coerceAtMost(minCx + MAX_CELL_SPAN)
+        val maxCy = rawMaxCy.coerceAtMost(minCy + MAX_CELL_SPAN)
         for (cy in minCy..maxCy) {
             for (cx in minCx..maxCx) {
-                val list = buckets.getOrPut(key(cx, cy)) { ArrayList(8) }
-                list.add(id)
+                val bucket = hashCell(cx, cy)
+                val base = bucket * BUCKET_CAP
+                val count = bucketCounts[bucket]
+                var dup = false
+                for (i in 0 until count) {
+                    if (bucketItems[base + i] == id) {
+                        dup = true
+                        break
+                    }
+                }
+                if (!dup && count < BUCKET_CAP) {
+                    bucketItems[base + count] = id
+                    bucketCounts[bucket] = count + 1
+                }
             }
         }
+    }
+
+    /** Zero-allocation broadphase query populating caller-owned `out` array and returning hit count. */
+    fun queryInto(x: Float, y: Float, w: Float, h: Float, out: IntArray): Int {
+        if (out.isEmpty() || !x.isFinite() || !y.isFinite() || !w.isFinite() || !h.isFinite() || w < 0f || h < 0f) {
+            return 0
+        }
+        if (queryEpoch == Int.MAX_VALUE) {
+            seenEpochs.fill(0)
+            queryEpoch = 1
+        } else {
+            queryEpoch++
+        }
+        val epoch = queryEpoch
+        val minCx = floor(x / safeCellSize).toInt()
+        val rawMaxCx = floor((x + w) / safeCellSize).toInt()
+        val minCy = floor(y / safeCellSize).toInt()
+        val rawMaxCy = floor((y + h) / safeCellSize).toInt()
+        val maxCx = rawMaxCx.coerceAtMost(minCx + MAX_CELL_SPAN)
+        val maxCy = rawMaxCy.coerceAtMost(minCy + MAX_CELL_SPAN)
+        var outCount = 0
+        for (cy in minCy..maxCy) {
+            for (cx in minCx..maxCx) {
+                val bucket = hashCell(cx, cy)
+                val base = bucket * BUCKET_CAP
+                val count = bucketCounts[bucket]
+                for (i in 0 until count) {
+                    if (outCount >= out.size) return outCount
+                    val id = bucketItems[base + i]
+                    if (id in 0 until FAST_ID_CAP) {
+                        if (seenEpochs[id] == epoch) continue
+                        seenEpochs[id] = epoch
+                    } else {
+                        var already = false
+                        for (j in 0 until outCount) {
+                            if (out[j] == id) {
+                                already = true
+                                break
+                            }
+                        }
+                        if (already) continue
+                    }
+                    out[outCount++] = id
+                }
+            }
+        }
+        return outCount
     }
 
     fun query(x: Float, y: Float, w: Float, h: Float): List<Int> {
         queryCache.clear()
-        val minCx = floor(x / cellSize).toInt()
-        val maxCx = floor((x + w) / cellSize).toInt()
-        val minCy = floor(y / cellSize).toInt()
-        val maxCy = floor((y + h) / cellSize).toInt()
-        for (cy in minCy..maxCy) {
-            for (cx in minCx..maxCx) {
-                buckets[key(cx, cy)]?.let { queryCache.addAll(it) }
-            }
+        val count = queryInto(x, y, w, h, queryScratch)
+        for (i in 0 until count) {
+            queryCache.add(queryScratch[i])
         }
         return queryCache
+    }
+
+    companion object {
+        private const val BUCKET_COUNT = 256
+        private const val BUCKET_MASK = BUCKET_COUNT - 1
+        private const val BUCKET_CAP = 16
+        private const val MAX_CELL_SPAN = 32
+        private const val FAST_ID_CAP = 1024
+        private const val QUERY_CAP = 128
     }
 }
 

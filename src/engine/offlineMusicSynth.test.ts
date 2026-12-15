@@ -5,8 +5,10 @@ import { inspectAssetBytes } from './storage.ts';
 import {
   OFFLINE_MUSIC_MAX_BYTES,
   OFFLINE_MUSIC_MODEL_ID,
+  evaluateBytebeatSample,
   extractImageMusicalMood,
   planOfflineMusicComposition,
+  synthesizeBytebeatWav,
   synthesizeOfflineMusicWav,
 } from './offlineMusicSynth.ts';
 
@@ -88,4 +90,20 @@ test('offline music synthesizer honors modes and visual mood modulation from ref
 
   assert.notEqual(planWarm.seed, planCool.seed);
   assert.notEqual(planWarm.keyLabel, planCool.keyLabel);
+});
+
+test('Bytebeat DSP synthesizer generates bounded 0..255 samples and valid PCM WAV buffers across all formulas', () => {
+  const formulas = ['sierpinski_harmony', 'ancient_automaton', 'cosmic_pulse', 'glitch_matrix'] as const;
+  for (const formula of formulas) {
+    const sample = evaluateBytebeatSample(1024, formula);
+    assert.ok(Number.isInteger(sample) && sample >= 0 && sample <= 255);
+
+    const wav = synthesizeBytebeatWav({ formula, durationSec: 0.6, sampleRate: 11025 });
+    assert.equal(wav.mimeType, 'audio/wav');
+    assert.ok(wav.audioDataUrl.startsWith('data:audio/wav;base64,'));
+    const decoded = parseWavPcm(wav.audioBytes);
+    assert.ok(decoded && decoded.samples.length >= 6000);
+    const inspected = inspectAssetBytes(wav.audioBytes, `bytebeat_${formula}.wav`);
+    assert.equal(inspected.ok, true);
+  }
 });

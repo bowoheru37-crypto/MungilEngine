@@ -142,21 +142,32 @@ export class SoAWorld {
   /** Integrates only entities with both transform and velocity components. */
   integratePositions(dtSec: number): number {
     if (this.disposed || !Number.isFinite(dtSec) || dtSec < 0 || dtSec > 0.1) return -1;
-    for (let i = 0; i < this.denseCount; i += 1) {
-      const slot = this.activeSlots[i]!;
-      if ((this.componentMask[slot]! & 3) !== 3) continue;
+    const count = this.denseCount;
+    const activeSlots = this.activeSlots;
+    const componentMask = this.componentMask;
+    const position = this.position;
+    const velocity = this.velocity;
+    for (let i = 0; i < count; i += 1) {
+      const slot = activeSlots[i]!;
+      if ((componentMask[slot]! & 3) !== 3) continue;
       const p = slot * 3;
-      const nextX = this.position[p]! + this.velocity[p]! * dtSec;
-      const nextY = this.position[p + 1]! + this.velocity[p + 1]! * dtSec;
-      const nextZ = this.position[p + 2]! + this.velocity[p + 2]! * dtSec;
+      const nextX = position[p]! + velocity[p]! * dtSec;
+      const nextY = position[p + 1]! + velocity[p + 1]! * dtSec;
+      const nextZ = position[p + 2]! + velocity[p + 2]! * dtSec;
       // Float32Array silently converts finite-but-too-large JS numbers to Infinity.
       // Keep the previous transform intact rather than poisoning the world state.
-      if (!isFiniteFloat32(nextX) || !isFiniteFloat32(nextY) || !isFiniteFloat32(nextZ)) continue;
-      this.position[p] = nextX;
-      this.position[p + 1] = nextY;
-      this.position[p + 2] = nextZ;
+      if (
+        !(nextX >= -MAX_FLOAT32 && nextX <= MAX_FLOAT32) ||
+        !(nextY >= -MAX_FLOAT32 && nextY <= MAX_FLOAT32) ||
+        !(nextZ >= -MAX_FLOAT32 && nextZ <= MAX_FLOAT32)
+      ) {
+        continue;
+      }
+      position[p] = nextX;
+      position[p + 1] = nextY;
+      position[p + 2] = nextZ;
     }
-    return this.denseCount;
+    return count;
   }
 
   slotAtDenseIndex(index: number): number {

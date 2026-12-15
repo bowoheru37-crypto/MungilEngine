@@ -27,7 +27,16 @@ import {
   validateMcpProtocolHeader,
 } from '../engine/mcpHttpSecurity';
 import { dispatchMcpToolCall, MCP_TOOL_CATALOG } from '../engine/mcpRouter';
-import { intersectSegments2, normalizeVec2, vec2 } from '../engine/mungilStdMath';
+import {
+  bisectRoot,
+  containsPointPolygon2,
+  integrateAdaptiveSimpson,
+  integrateRk4,
+  intersectSegments2,
+  normalizeVec2,
+  signedPolygonArea2,
+  vec2,
+} from '../engine/mungilStdMath';
 import { intersectRayAabb, multiplyQuat, normalizeVec3, SCENE3D_MAX_NODES } from '../engine/runtime/math3d';
 import { decodeMidiMpak7ToWav } from '../engine/optimizedAssetRuntime';
 import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
@@ -92,6 +101,13 @@ test('shared conformance_v1.json remains the single fixture for TypeScript canon
         expectedHit: boolean;
         expectedPoint: [number, number];
       };
+      polygon: {
+        vertices: Array<[number, number]>;
+        expectedSignedArea: number;
+        insidePoint: [number, number];
+        outsidePoint: [number, number];
+        boundaryPoint: [number, number];
+      };
     };
   };
 
@@ -155,6 +171,102 @@ test('shared conformance_v1.json remains the single fixture for TypeScript canon
   );
   assert.equal(aabbHit.hit, fixture.math3dVectors.rayAabbHitCase.expectedHit);
   assert.ok(Math.abs(aabbHit.tMin - fixture.math3dVectors.rayAabbHitCase.expectedDistance) < 1e-6);
+
+  const polygonVertices = fixture.geometry2d.polygon.vertices.map(([px, py]) => vec2(px, py));
+  assert.equal(signedPolygonArea2(polygonVertices), fixture.geometry2d.polygon.expectedSignedArea);
+  assert.equal(
+    containsPointPolygon2(
+      polygonVertices,
+      vec2(fixture.geometry2d.polygon.insidePoint[0], fixture.geometry2d.polygon.insidePoint[1]),
+    ),
+    true,
+  );
+  assert.equal(
+    containsPointPolygon2(
+      polygonVertices,
+      vec2(fixture.geometry2d.polygon.outsidePoint[0], fixture.geometry2d.polygon.outsidePoint[1]),
+    ),
+    false,
+  );
+  assert.equal(
+    containsPointPolygon2(
+      polygonVertices,
+      vec2(fixture.geometry2d.polygon.boundaryPoint[0], fixture.geometry2d.polygon.boundaryPoint[1]),
+    ),
+    true,
+  );
+});
+
+test('shared numerics_conformance_v1.json fixture aligns TypeScript mungilStdMath with portable-core numerics', async () => {
+  const numericsFixture = JSON.parse(
+    await readFile(new URL('../../portable-core/tests/numerics_conformance_v1.json', import.meta.url), 'utf8'),
+  ) as {
+    schemaVersion: string;
+    contract: string;
+    numericProfile: string;
+    angleUnit: string;
+    cases: Array<Record<string, any>>;
+  };
+
+  assert.equal(numericsFixture.schemaVersion, '1.0.0');
+  assert.equal(numericsFixture.contract, 'mungil-numerics-v1');
+  assert.equal(numericsFixture.numericProfile, 'f64');
+  assert.equal(numericsFixture.angleUnit, 'radian');
+
+  for (const item of numericsFixture.cases) {
+    if (item.operation === 'integrate_adaptive_simpson') {
+      const tolerance = Math.max(Number(item.absTolerance ?? 0), Number(item.relTolerance ?? 0));
+      const res = integrateAdaptiveSimpson(
+        (x) => {
+          const x2 = x * x;
+          return x2 * x2;
+        },
+        item.a,
+        item.b,
+        tolerance,
+        item.maxEvaluations,
+        item.maxDepth,
+      );
+      if (item.expectedStatus === 'ok') {
+        assert.ok(res, `Expected ok for ${item.id}`);
+        assert.ok(Math.abs(res.value - item.expectedValue) <= item.absoluteTolerance, item.id);
+        if (typeof item.expectedEvaluations === 'number') {
+          assert.equal(res.evaluations, item.expectedEvaluations, item.id);
+        }
+      } else {
+        assert.equal(res, null, `Expected fail-closed null for ${item.id}`);
+      }
+    } else if (item.operation === 'bisect_root') {
+      const res = bisectRoot(
+        (x) => x * x * x - 2,
+        item.a,
+        item.b,
+        item.xTolerance,
+        item.maxIterations,
+      );
+      if (item.expectedStatus === 'ok') {
+        assert.ok(res, `Expected ok for ${item.id}`);
+        assert.ok(Math.abs(res.value - item.expectedValue) <= item.absoluteTolerance, item.id);
+      } else {
+        assert.equal(res, null, `Expected fail-closed null for ${item.id}`);
+      }
+    } else if (item.operation === 'integrate_rk4') {
+      const derivative =
+        item.id === 'ode-rk4-exponential'
+          ? (_t: number, s: ArrayLike<number>) => [s[0]!]
+          : item.id === 'ode-rk4-harmonic-oscillator'
+            ? (_t: number, s: ArrayLike<number>) => [s[1]!, -s[0]!]
+            : () => [1];
+      const res = integrateRk4(derivative, item.startTime, item.endTime, item.initialState, item.steps);
+      assert.ok(res, `Expected ok for ${item.id}`);
+      assert.equal(res.evaluations, item.expectedEvaluations, item.id);
+      for (let i = 0; i < item.expectedState.length; i += 1) {
+        assert.ok(Math.abs(res.state[i]! - item.expectedState[i]!) <= item.absoluteTolerance, item.id);
+      }
+    } else {
+      assert.fail(`Unhandled numerics conformance operation: ${item.operation}`);
+    }
+  }
 });
 
 
@@ -228,6 +340,8 @@ test('MCP HTTP protocol negotiation, headers, and bounded session store behave s
   assert.equal(validateMcpAcceptHeader('application/json;q=0.1234'), false);
   assert.equal(validateMcpAcceptHeader('application/json;q=0.5;q=0.8'), false);
   assert.equal(validateMcpAcceptHeader('application/json,'), false);
+  assert.equal(validateMcpAcceptHeader('application/json; profile="mcp,v1"; q=0.9'), true);
+  assert.equal(validateMcpAcceptHeader('application/json; profile="unterminated'), false);
   assert.equal(validateMcpAcceptHeader('a'.repeat(8_193)), false);
 
   const store = new McpSessionStore({ maxSessions: 2, ttlMs: 5_000 });
@@ -250,10 +364,12 @@ test('MCP HTTP protocol negotiation, headers, and bounded session store behave s
 test('tools/mcp-server.mjs CLI maintains 100% parity with in-app mcpRouter over stdio', async () => {
   const requests = [
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }),
+    JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
     JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
-    JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mungil.world_rebase', arguments: { x: 1500, y: 10, z: -2500, dx: 50 } } }),
-    JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'mungil.world_rebase', arguments: { x: 'bad', y: 0, z: 0 } } }),
-    JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'mungil.unknown_tool', arguments: {} } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'resources/read', params: { uri: 'mungil://engine/capabilities' } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'mungil.world_rebase', arguments: { x: 1500, y: 10, z: -2500, dx: 50 } } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'mungil.world_rebase', arguments: { x: 'bad', y: 0, z: 0 } } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'mungil.unknown_tool', arguments: {} } }),
   ].join('\n') + '\n';
 
   const child = execFileAsync(process.execPath, ['tools/mcp-server.mjs'], { maxBuffer: 1024 * 1024 });
@@ -264,16 +380,22 @@ test('tools/mcp-server.mjs CLI maintains 100% parity with in-app mcpRouter over 
     .split('\n')
     .map((line) => JSON.parse(line) as { id: number; result?: Record<string, unknown> });
 
-  assert.equal(responses.length, 5);
+  assert.equal(responses.length, 6);
   assert.equal((responses[0]?.result as { protocolVersion?: string }).protocolVersion, '2025-11-25');
   const listedTools = ((responses[1]?.result as { tools?: Array<{ name: string }> }).tools ?? []).map((t) => t.name);
   assert.deepEqual(
     listedTools,
     MCP_TOOL_CATALOG.map((t) => t.name)
   );
-  assert.equal((responses[2]?.result as { isError?: boolean }).isError, false);
-  assert.equal((responses[3]?.result as { isError?: boolean }).isError, true);
+  const capPayload = JSON.parse(
+    String(((responses[2]?.result as { contents?: Array<{ text?: string }> }).contents?.[0])?.text ?? '{}'),
+  ) as { protocolVersion?: string; transport?: { lifecycle?: string; sessionIds?: boolean } };
+  assert.equal(capPayload.protocolVersion, '2025-11-25');
+  assert.equal(capPayload.transport?.lifecycle, 'stdio-ndjson');
+  assert.equal(capPayload.transport?.sessionIds, false);
+  assert.equal((responses[3]?.result as { isError?: boolean }).isError, false);
   assert.equal((responses[4]?.result as { isError?: boolean }).isError, true);
+  assert.equal((responses[5]?.result as { isError?: boolean }).isError, true);
 });
 
 test('server safety helpers enforce optional bearer auth, AI concurrency bounds, and timeouts', async () => {

@@ -69,18 +69,52 @@ export function validateMcpProtocolHeader(
   return { ok: true, version: trimmed as McpSupportedProtocolVersion };
 }
 
+function splitHeaderOutsideQuotes(value: string, separator: ',' | ';'): string[] | null {
+  const parts: string[] = [];
+  let current = '';
+  let quoted = false;
+  let escaped = false;
+  for (const ch of value) {
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (quoted && ch === '\\') {
+      current += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') quoted = !quoted;
+    if (!quoted && ch === separator) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (quoted || escaped) return null;
+  parts.push(current);
+  return parts;
+}
+
 /** Validate Streamable HTTP `Accept` header for JSON-RPC POST requests. */
 export function validateMcpAcceptHeader(acceptHeader: string | undefined): boolean {
   if (acceptHeader === undefined || !acceptHeader.trim()) return true;
   // Bound parsing work even when this helper is called outside the HTTP server.
-  if (acceptHeader.length > 8_192) return false;
+  if (acceptHeader.length > 8_192 || /[\r\n\0]/.test(acceptHeader)) return false;
 
   const tokenPattern = /^[!#$%&'*+.^_`|~0-9a-z-]+$/i;
+  const rawRanges = splitHeaderOutsideQuotes(acceptHeader, ',');
+  if (!rawRanges) return false;
+
   let bestSpecificity = -1;
   let bestQuality = 0;
 
-  for (const rawRange of acceptHeader.split(',')) {
-    const [rawMediaType, ...parameters] = rawRange.split(';');
+  for (const rawRange of rawRanges) {
+    const splitParts = splitHeaderOutsideQuotes(rawRange, ';');
+    if (!splitParts || splitParts.length === 0) return false;
+    const [rawMediaType, ...parameters] = splitParts;
     const mediaType = rawMediaType?.trim().toLowerCase();
     if (!mediaType) return false;
 
@@ -253,3 +287,58 @@ export function isMcpOriginAllowed(
     }
   });
 }
+
+/**
+ * Canonicalizes an untrusted HTTP `Host` header value for DNS-rebinding defense.
+ * Strips an RFC 3986 trailing root DNS dot, validates strict host[:port] syntax,
+ * and rejects control chars, whitespace, userinfo, and path suffixes.
+ */
+export function normalizeMcpHost(rawHost: string | undefined): string | null {
+  if (typeof rawHost !== 'string') return null;
+  const trimmed = rawHost.trim();
+  if (
+    !trimmed ||
+    trimmed.length > 255 ||
+    /[\u0000-\u0020\u007f/@\\?#]/.test(trimmed)
+  ) {
+    return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(`http://${trimmed}`);
+  } catch {
+    return null;
+  }
+  if (parsed.username !== '' || parsed.password !== '' || parsed.pathname !== '/') {
+    return null;
+  }
+  const hostname = parsed.hostname.replace(/\.+$/, '').toLowerCase();
+  if (!hostname) return null;
+  return parsed.port ? `${hostname}:${parsed.port}` : hostname;
+}
+
+/**
+ * Validates HTTP `Host` header strictly against explicit allowed hostnames / host:port entries.
+ * Fails closed when the allow-list is empty or malformed.
+ */
+export function isAllowedMcpHost(
+  hostHeader: string | undefined,
+  allowedHosts: string | readonly string[] | undefined
+): boolean {
+  const normalizedHeader = normalizeMcpHost(hostHeader);
+  if (!normalizedHeader) return false;
+  const entries = Array.isArray(allowedHosts)
+    ? allowedHosts
+    : typeof allowedHosts === 'string'
+      ? allowedHosts.split(',')
+      : [];
+  for (const entry of entries) {
+    if (typeof entry !== 'string') continue;
+    const normalizedEntry = normalizeMcpHost(entry);
+    if (normalizedEntry && normalizedEntry === normalizedHeader) {
+      return true;
+    }
+  }
+  return false;
+}
+

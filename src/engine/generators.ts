@@ -678,3 +678,273 @@ export function generateCompleteGameBlueprint(
     proceduralKernel: multiPass.proceduralKernel,
   };
 }
+
+export type TerrainBiomePreset =
+  | 'verdant_forest'
+  | 'cyber_grid_plains'
+  | 'volcanic_caldera'
+  | 'desert_dunes'
+  | 'alpine_glacier';
+
+export const TERRAIN_BIOME_PRESETS: Record<TerrainBiomePreset, {
+  readonly label: string;
+  readonly flatHex: string;
+  readonly slopeHex: string;
+  readonly peakHex: string;
+  readonly defaultRidged: boolean;
+}> = {
+  verdant_forest: {
+    label: 'Verdant Forest',
+    flatHex: '#339940',
+    slopeHex: '#736659',
+    peakHex: '#e6f2ff',
+    defaultRidged: false,
+  },
+  cyber_grid_plains: {
+    label: 'Cyber Neon Grid',
+    flatHex: '#0a1429',
+    slopeHex: '#142e59',
+    peakHex: '#00f2ff',
+    defaultRidged: false,
+  },
+  volcanic_caldera: {
+    label: 'Volcanic Caldera',
+    flatHex: '#33140d',
+    slopeHex: '#592614',
+    peakHex: '#ff590d',
+    defaultRidged: true,
+  },
+  desert_dunes: {
+    label: 'Golden Desert Dunes',
+    flatHex: '#d9b366',
+    slopeHex: '#b38c4d',
+    peakHex: '#f2d98c',
+    defaultRidged: false,
+  },
+  alpine_glacier: {
+    label: 'Alpine Glacier',
+    flatHex: '#99bfd9',
+    slopeHex: '#59738c',
+    peakHex: '#fafcff',
+    defaultRidged: true,
+  },
+};
+
+export interface ProceduralTerrainOptions {
+  readonly width?: number;
+  readonly height?: number;
+  readonly seed?: number;
+  readonly biome?: TerrainBiomePreset;
+  readonly scale?: number;
+  readonly octaves?: number;
+  readonly ridgedMountains?: boolean;
+  readonly terraceSteps?: number;
+  readonly erosionDroplets?: number;
+}
+
+export interface ProceduralTerrainResult {
+  readonly width: number;
+  readonly height: number;
+  readonly biome: TerrainBiomePreset;
+  readonly heights: Float32Array;
+  readonly minHeight: number;
+  readonly maxHeight: number;
+}
+
+function hashTerrainCell(x: number, y: number, seed: number): number {
+  let n = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 9624587)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177) | 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 0x7fffffff;
+}
+
+function smoothTerrainNoise(x: number, y: number, seed: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hashTerrainCell(ix, iy, seed) % 1;
+  const b = hashTerrainCell(ix + 1, iy, seed) % 1;
+  const c = hashTerrainCell(ix, iy + 1, seed) % 1;
+  const d = hashTerrainCell(ix + 1, iy + 1, seed) % 1;
+  const ab = a + (b - a) * ux;
+  const cd = c + (d - c) * ux;
+  return ab + (cd - ab) * uy;
+}
+
+/**
+ * Deterministic T3d-Engine FBM + ridged + terrace + bounded hydraulic erosion heightfield synthesizer.
+ */
+export function generateProceduralTerrainHeightmap(
+  options: ProceduralTerrainOptions = {}
+): ProceduralTerrainResult {
+  const width = Math.max(4, Math.min(128, Math.floor(options.width ?? 32)));
+  const height = Math.max(4, Math.min(128, Math.floor(options.height ?? 32)));
+  const seed = (options.seed ?? 1337) | 0;
+  const biome: TerrainBiomePreset = options.biome ?? 'verdant_forest';
+  const preset = TERRAIN_BIOME_PRESETS[biome];
+  const scale = Math.max(0.01, Math.min(1.0, options.scale ?? 0.12));
+  const octaves = Math.max(1, Math.min(6, Math.floor(options.octaves ?? 4)));
+  const ridged = options.ridgedMountains ?? preset.defaultRidged;
+  const terraceSteps = Math.max(0, Math.min(16, Math.floor(options.terraceSteps ?? 0)));
+  const erosionDroplets = Math.max(0, Math.min(512, Math.floor(options.erosionDroplets ?? 48)));
+
+  const heights = new Float32Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      let amp = 1.0;
+      let freq = scale;
+      let sum = 0;
+      let ampSum = 0;
+      for (let o = 0; o < octaves; o += 1) {
+        let sample = smoothTerrainNoise(x * freq, y * freq, seed + o * 101);
+        if (ridged) {
+          sample = 1 - Math.abs(sample * 2 - 1);
+          sample *= sample;
+        }
+        sum += sample * amp;
+        ampSum += amp;
+        amp *= 0.5;
+        freq *= 2.0;
+      }
+      let h = ampSum > 0 ? sum / ampSum : 0;
+      if (terraceSteps > 1) {
+        h = Math.floor(h * terraceSteps) / terraceSteps;
+      }
+      heights[y * width + x] = h;
+    }
+  }
+
+  // Bounded deterministic hydraulic smoothing droplets
+  for (let d = 0; d < erosionDroplets; d += 1) {
+    let cx = Math.floor((hashTerrainCell(d, 7, seed) % 1) * (width - 2)) + 1;
+    let cy = Math.floor((hashTerrainCell(d, 19, seed) % 1) * (height - 2)) + 1;
+    for (let step = 0; step < 12; step += 1) {
+      const idx = cy * width + cx;
+      let bestX = cx;
+      let bestY = cy;
+      let lowest = heights[idx]!;
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = cx + ox;
+        const ny = cy + oy;
+        if (nx <= 0 || nx >= width - 1 || ny <= 0 || ny >= height - 1) continue;
+        const nh = heights[ny * width + nx]!;
+        if (nh < lowest) {
+          lowest = nh;
+          bestX = nx;
+          bestY = ny;
+        }
+      }
+      if (bestX === cx && bestY === cy) break;
+      const delta = (heights[idx]! - lowest) * 0.18;
+      heights[idx] = heights[idx]! - delta;
+      heights[bestY * width + bestX] = heights[bestY * width + bestX]! + delta * 0.65;
+      cx = bestX;
+      cy = bestY;
+    }
+  }
+
+  let minHeight = Number.POSITIVE_INFINITY;
+  let maxHeight = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < heights.length; i += 1) {
+    const v = heights[i]!;
+    if (v < minHeight) minHeight = v;
+    if (v > maxHeight) maxHeight = v;
+  }
+
+  return { width, height, biome, heights, minHeight, maxHeight };
+}
+
+/**
+ * Deterministic 2D DDA grid raycaster returning hit point and normalized distance.
+ */
+export function castGridLightingRay(
+  solidGrid: ReadonlyArray<number> | Uint8Array,
+  gridWidth: number,
+  gridHeight: number,
+  originX: number,
+  originY: number,
+  angleRad: number,
+  maxDist = 16
+): { hit: boolean; hitX: number; hitY: number; distance: number } {
+  const w = Math.max(1, Math.min(256, Math.floor(gridWidth)));
+  const h = Math.max(1, Math.min(256, Math.floor(gridHeight)));
+  const limit = Math.max(0.5, Math.min(64, Number.isFinite(maxDist) ? maxDist : 16));
+  const dx = Math.cos(angleRad);
+  const dy = Math.sin(angleRad);
+  const stepSize = 0.2;
+  const maxSteps = Math.ceil(limit / stepSize);
+  for (let s = 1; s <= maxSteps; s += 1) {
+    const dist = Math.min(limit, s * stepSize);
+    const px = originX + dx * dist;
+    const py = originY + dy * dist;
+    const gx = Math.floor(px);
+    const gy = Math.floor(py);
+    if (gx < 0 || gy < 0 || gx >= w || gy >= h) {
+      return { hit: true, hitX: px, hitY: py, distance: dist };
+    }
+    if ((solidGrid[gy * w + gx] ?? 0) !== 0) {
+      return { hit: true, hitX: px, hitY: py, distance: dist };
+    }
+  }
+  return {
+    hit: false,
+    hitX: originX + dx * limit,
+    hitY: originY + dy * limit,
+    distance: limit,
+  };
+}
+
+/**
+ * Computes bounded 2D radial falloff + shadow occlusion light map (0..1 per cell).
+ */
+export function compute2DRadialLightingGrid(
+  solidGrid: ReadonlyArray<number> | Uint8Array,
+  gridWidth: number,
+  gridHeight: number,
+  lightX: number,
+  lightY: number,
+  radius = 8
+): Float32Array {
+  const w = Math.max(1, Math.min(128, Math.floor(gridWidth)));
+  const h = Math.max(1, Math.min(128, Math.floor(gridHeight)));
+  const rad = Math.max(1, Math.min(32, Number.isFinite(radius) ? radius : 8));
+  const out = new Float32Array(w * h);
+
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const dx = x + 0.5 - lightX;
+      const dy = y + 0.5 - lightY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > rad) continue;
+      const angle = Math.atan2(dy, dx);
+      const ray = castGridLightingRay(solidGrid, w, h, lightX, lightY, angle, dist);
+      if (ray.hit && ray.distance + 0.35 < dist) continue;
+      const falloff = Math.max(0, 1 - dist / rad);
+      out[y * w + x] = Number((falloff * falloff).toFixed(4));
+    }
+  }
+  return out;
+}
+
+export function suggestGeneratorRecipeFromPrompt(prompt: string): {
+  mode: '2d' | '2.5d' | '3d' | 'racing' | 'terrain';
+  suggestedBiome: TerrainBiomePreset;
+  suggestedStyleId: ArtStyleId;
+} {
+  const lower = (prompt || '').toLowerCase();
+  if (/race|racing|drift|kart|circuit|speed|car/.test(lower)) {
+    return { mode: 'racing', suggestedBiome: 'desert_dunes', suggestedStyleId: 'cyberpunk' };
+  }
+  if (/volcan|lava|caldera|magma|inferno/.test(lower)) {
+    return { mode: 'terrain', suggestedBiome: 'volcanic_caldera', suggestedStyleId: 'dark' };
+  }
+  if (/ice|snow|glacier|alpine|frost/.test(lower)) {
+    return { mode: '3d', suggestedBiome: 'alpine_glacier', suggestedStyleId: 'clay' };
+  }
+  if (/cyber|neon|sci-fi|scifi|synth|laser/.test(lower)) {
+    return { mode: '3d', suggestedBiome: 'cyber_grid_plains', suggestedStyleId: 'cyberpunk' };
+  }
+  return { mode: '2.5d', suggestedBiome: 'verdant_forest', suggestedStyleId: 'pixel' };
+}

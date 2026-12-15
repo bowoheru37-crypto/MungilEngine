@@ -500,3 +500,151 @@ export function resolveTrustedProxyHops(
   }
   return Number(raw);
 }
+
+export const MAX_TRANSIENT_RETRIES = 5;
+const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const TRANSIENT_ERROR_CODES = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'UND_ERR_SOCKET',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+export function createAbortError(message = 'Operation aborted.'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError';
+}
+
+export function throwIfAborted(signal?: AbortSignal | null): void {
+  if (signal?.aborted) {
+    throw createAbortError('Request cancelled before completion.');
+  }
+}
+
+export function delayWithSignal(ms: number, signal?: AbortSignal | null): Promise<void> {
+  if (!Number.isFinite(ms) || ms < 0) {
+    return Promise.reject(new RangeError('Delay milliseconds must be non-negative and finite.'));
+  }
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError('Delay aborted.'));
+  }
+  const safeMs = Math.floor(ms);
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(createAbortError('Delay aborted.'));
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, safeMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export async function withAbortSignal<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal | null,
+  label = 'operation'
+): Promise<T> {
+  throwIfAborted(signal);
+  if (!signal) return promise;
+  return await new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      reject(createAbortError(`${label} aborted.`));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+export interface TransientRetryOptions {
+  maxRetries?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  signal?: AbortSignal | null;
+  shouldRetry?: (error: unknown, attempt: number) => boolean;
+}
+
+export function isTransientNetworkError(error: unknown): boolean {
+  if (isAbortError(error) || !error || typeof error !== 'object') return false;
+  const candidate = error as { status?: unknown; code?: unknown; cause?: unknown };
+  if (typeof candidate.status === 'number' && TRANSIENT_HTTP_STATUSES.has(candidate.status)) {
+    return true;
+  }
+  if (typeof candidate.code === 'string' && TRANSIENT_ERROR_CODES.has(candidate.code)) {
+    return true;
+  }
+  if (candidate.cause && typeof candidate.cause === 'object') {
+    const causeCode = (candidate.cause as { code?: unknown }).code;
+    if (typeof causeCode === 'string' && TRANSIENT_ERROR_CODES.has(causeCode)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function withTransientRetry<T>(
+  fn: (attempt: number) => Promise<T>,
+  options: TransientRetryOptions = {}
+): Promise<T> {
+  const maxRetriesRaw = options.maxRetries ?? 2;
+  const maxRetries = Number.isSafeInteger(maxRetriesRaw)
+    ? Math.max(0, Math.min(MAX_TRANSIENT_RETRIES, maxRetriesRaw))
+    : 2;
+  const baseDelayMs =
+    Number.isFinite(options.baseDelayMs) && (options.baseDelayMs as number) >= 0
+      ? Math.min(30_000, Math.floor(options.baseDelayMs as number))
+      : 100;
+  const maxDelayMs =
+    Number.isFinite(options.maxDelayMs) && (options.maxDelayMs as number) >= baseDelayMs
+      ? Math.min(30_000, Math.floor(options.maxDelayMs as number))
+      : 2_000;
+  const predicate = options.shouldRetry ?? ((err: unknown) => isTransientNetworkError(err));
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    throwIfAborted(options.signal);
+    try {
+      return await withAbortSignal(fn(attempt), options.signal, 'retry-attempt');
+    } catch (error) {
+      lastError = error;
+      if (isAbortError(error) || attempt >= maxRetries || !predicate(error, attempt)) {
+        throw error;
+      }
+      const backoff = Math.min(maxDelayMs, baseDelayMs * (1 << attempt));
+      await delayWithSignal(backoff, options.signal);
+    }
+  }
+  throw lastError;
+}
+

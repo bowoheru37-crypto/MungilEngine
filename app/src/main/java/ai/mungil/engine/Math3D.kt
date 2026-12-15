@@ -46,6 +46,21 @@ class Vec3f(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f) {
 
     fun isFinite(): Boolean = x.isFinite() && y.isFinite() && z.isFinite()
 
+    fun distanceSquaredTo(other: Vec3f): Float {
+        val dx = x - other.x
+        val dy = y - other.y
+        val dz = z - other.z
+        return dx * dx + dy * dy + dz * dz
+    }
+
+    fun lerp(target: Vec3f, t: Float): Vec3f {
+        val clampedT = if (t.isFinite()) t else 0f
+        x += (target.x - x) * clampedT
+        y += (target.y - y) * clampedT
+        z += (target.z - z) * clampedT
+        return this
+    }
+
     companion object {
         fun cross(a: Vec3f, b: Vec3f, out: Vec3f): Vec3f {
             val x = a.y * b.z - a.z * b.y
@@ -56,6 +71,15 @@ class Vec3f(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f) {
 
         fun subtract(a: Vec3f, b: Vec3f, out: Vec3f): Vec3f =
             out.set(a.x - b.x, a.y - b.y, a.z - b.z)
+
+        fun lerp(a: Vec3f, b: Vec3f, t: Float, out: Vec3f): Vec3f {
+            val clampedT = if (t.isFinite()) t else 0f
+            return out.set(
+                a.x + (b.x - a.x) * clampedT,
+                a.y + (b.y - a.y) * clampedT,
+                a.z + (b.z - a.z) * clampedT
+            )
+        }
     }
 }
 

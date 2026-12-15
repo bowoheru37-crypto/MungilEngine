@@ -15,6 +15,13 @@
  * into a unified MungilProjectDocument ready for live editing & gameplay.
  */
 
+import {
+  hasUnsafePlainKeys,
+  MUNGIL_PROJECT_ARCHIVE_FORMAT,
+  normalizeArchiveAssetPath,
+  type ProjectArchiveAssetManifestEntry,
+  type ProjectArchiveManifest,
+} from './projectArchiveExport';
 import { createPhysicsConfig } from './engineCore';
 import { stripUnsafeKeysDeep } from './runtime/core';
 import {
@@ -23,6 +30,7 @@ import {
   type MungilProjectDocument,
 } from './runtime/projectDocument';
 import { Mpak7BinaryAssetCache, rleDecode } from './storage';
+import { crc32, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile } from './zipArchive';
 import type {
   ArtStyleId,
   CollisionShapeKind,
@@ -42,7 +50,12 @@ export type SupportedExternalEngine =
   | 'tiled'
   | 'renpy'
   | 'love2d'
-  | 'phaser';
+  | 'phaser'
+  | 'pico8'
+  | 'bitsy'
+  | 'defold'
+  | 'gamemaker'
+  | 'twine';
 
 export interface ImportedEngineStats {
   players: number;
@@ -96,6 +109,11 @@ function buildConversionReport(params: {
     renpy: ['Dialogue flow, branching labels, screens, image/audio resources, Python statements and runtime script behavior.'],
     love2d: ['Lua module behavior, callbacks, physics-world state, asset bytes and arbitrary game logic.'],
     phaser: ['Scene lifecycle, runtime systems, plugin behavior, physics-world state and external asset payloads.'],
+    pico8: ['Lua cart token code, embedded __gfx__/__sfx__/__music__ hex streams and PICO-8 memory pokes.'],
+    bitsy: ['Dialogue scripts, palette animations, room exits/endings and 8x8 tile pixel bitmaps.'],
+    defold: ['Lua game object scripts, collection proxies, Spine/particle binaries and native extension builds.'],
+    gamemaker: ['GML event scripts, tile layer matrices, shader sources and external sprite/sound resources.'],
+    twine: ['Interactive passage macros, CSS/JS story hooks and conditional variable state.'],
   };
   return {
     schemaVersion: '1.0',
@@ -128,6 +146,14 @@ function buildConversionReport(params: {
   };
 }
 
+export interface ImportedArchiveAsset {
+  path: string;
+  mime: string;
+  category: string;
+  bytes: Uint8Array;
+  crc32: string;
+}
+
 export type EngineImportResult =
   | {
       ok: true;
@@ -140,6 +166,8 @@ export type EngineImportResult =
       warnings: string[];
       summary: string;
       conversionReport: EngineImportConversionReport;
+      importedArchiveAssets?: ReadonlyArray<ImportedArchiveAsset>;
+      archiveManifest?: ProjectArchiveManifest;
       snapshotOverride?: {
         level?: number;
         score?: number;
@@ -167,10 +195,16 @@ export const SUPPORTED_ENGINE_FORMATS: ReadonlyArray<{
   { id: 'renpy', label: "Ren'Py", extensions: '.rpy' },
   { id: 'love2d', label: 'LÖVE2D', extensions: 'conf.lua, .lua' },
   { id: 'phaser', label: 'Phaser 3', extensions: '.json' },
-  { id: 'mungil', label: 'Mungil Engine', extensions: '.json, .mpak7' },
+  { id: 'pico8', label: 'PICO-8', extensions: '.p8' },
+  { id: 'bitsy', label: 'Bitsy', extensions: '.bitsy, .txt' },
+  { id: 'defold', label: 'Defold Engine', extensions: 'game.project' },
+  { id: 'gamemaker', label: 'GameMaker', extensions: '.yyp' },
+  { id: 'twine', label: 'Twine / Twee', extensions: '.twee, .tw' },
+  { id: 'mungil', label: 'Mungil Engine', extensions: '.json, .mpak7, .mungil-bundle.zip' },
 ];
 
 export const MAX_PROJECT_IMPORT_BYTES = 8 * 1024 * 1024;
+export const MAX_PROJECT_ARCHIVE_IMPORT_BYTES = ZIP_IMPORT_LIMITS.maxArchiveBytes;
 export const MAX_IMPORT_ENTITIES = 128;
 export const MAX_IMPORT_SCAN_LINES = 50_000;
 const LOGICAL_W = 960;
@@ -662,6 +696,130 @@ function parseLove2dLua(text: string, filename: string): EngineImportResult {
   });
 }
 
+function parsePico8Cart(text: string, filename: string): EngineImportResult {
+  const titleMatch = text.match(/--\s*([^\r\n]+)/);
+  const title = titleMatch?.[1]?.trim() || filename.replace(/\.[^.]+$/, '');
+  const hasGfx = /__gfx__/.test(text);
+  const hasMap = /__map__/.test(text);
+  const hasSfx = /__sfx__/.test(text);
+  return buildSuccessResult({
+    engineId: 'pico8',
+    engineLabel: 'PICO-8 Fantasy Console',
+    sourceFormat: '.p8 Cart',
+    title,
+    genreId: 'arcade',
+    preferredDimension: '2D',
+    styleId: 'retro',
+    entities: [
+      makeNode('p8_player', `${title.slice(0, 14)} Runner`, 'player', 140, 270, { tag: 'pico8_actor' }),
+      makeNode('p8_enemy', 'Pixel Hazard', 'enemy', 560, 250, { tag: 'pico8_enemy' }),
+      makeNode('p8_floor', '128x128 Cart Stage', 'platform', 480, 380, { width: 200, height: 48 }),
+    ],
+    warnings: [`PICO-8 cart sections detected (${[hasGfx && 'gfx', hasMap && 'map', hasSfx && 'sfx'].filter(Boolean).join(', ') || 'lua'}).`],
+  });
+}
+
+function parseBitsyWorld(text: string, filename: string): EngineImportResult {
+  const lines = text.split(/\r?\n/);
+  const firstLine = lines[0]?.trim() || '';
+  const title = firstLine && !firstLine.startsWith('#') && !firstLine.startsWith('!')
+    ? firstLine
+    : filename.replace(/\.[^.]+$/, '');
+  const entities: SceneEntityNode[] = [];
+  let currentName = '';
+  for (let i = 0; i < lines.length && i < MAX_IMPORT_SCAN_LINES && entities.length < MAX_IMPORT_ENTITIES; i++) {
+    const line = lines[i]!.trim();
+    const sprM = line.match(/^SPR\s+([A-Za-z0-9_]+)/);
+    if (sprM) {
+      currentName = sprM[1]!;
+      continue;
+    }
+    const nameM = line.match(/^NAME\s+(.+)/);
+    if (nameM && currentName) {
+      currentName = nameM[1]!.trim();
+      continue;
+    }
+    const posM = line.match(/^POS\s+(\d+)\s+(\d+)/);
+    if (posM && currentName) {
+      const gx = Number(posM[1]);
+      const gy = Number(posM[2]);
+      const isAvatar = currentName.toUpperCase() === 'A' || /avatar|player/i.test(currentName);
+      entities.push(makeNode(
+        `bitsy_${entities.length + 1}`,
+        isAvatar ? 'Bitsy Avatar' : currentName,
+        isAvatar ? 'player' : inferEntityKind(currentName),
+        (gx / 16) * LOGICAL_W,
+        (gy / 16) * LOGICAL_H,
+        { tag: 'bitsy_sprite' }
+      ));
+      currentName = '';
+    }
+  }
+  return buildSuccessResult({
+    engineId: 'bitsy',
+    engineLabel: 'Bitsy Game Maker',
+    sourceFormat: '.bitsy World',
+    title,
+    genreId: 'narrative-rpg',
+    preferredDimension: '2D',
+    styleId: 'pixel',
+    entities,
+  });
+}
+
+function parseDefoldProject(text: string, filename: string): EngineImportResult {
+  const title = text.match(/^title\s*=\s*(.+)$/m)?.[1]?.trim() || filename.replace(/\.[^.]+$/, '');
+  const width = Number(text.match(/^width\s*=\s*(\d+)$/m)?.[1] || 960);
+  const height = Number(text.match(/^height\s*=\s*(\d+)$/m)?.[1] || 540);
+  const is3D = /render_order|3d|forward/i.test(text);
+  return buildSuccessResult({
+    engineId: 'defold',
+    engineLabel: 'Defold Engine',
+    sourceFormat: 'game.project',
+    title,
+    genreId: 'arcade',
+    preferredDimension: is3D ? '3D' : '2.5D',
+    styleId: inferStyleFromText(text),
+    entities: [
+      makeNode('defold_player', `${title.slice(0, 14)} Hero`, 'player', 140, 270),
+      makeNode('defold_enemy', 'Defold Sentinel', 'enemy', 580, 240),
+    ],
+    warnings: [`Defold display ${width}x${height} mapped to responsive Mungil 960x540 stage.`],
+  });
+}
+
+function parseTwineTwee(text: string, filename: string): EngineImportResult {
+  const titleMatch = text.match(/::\s*StoryTitle\s*\r?\n+([^\r\n]+)/);
+  const title = titleMatch?.[1]?.trim() || filename.replace(/\.[^.]+$/, '');
+  const entities: SceneEntityNode[] = [];
+  const passageMatches = text.matchAll(/^::\s*([^[\r\n{]+)/gm);
+  let idx = 0;
+  for (const m of passageMatches) {
+    if (entities.length >= MAX_IMPORT_ENTITIES) break;
+    const pName = m[1]!.trim();
+    if (!pName || /^Story(?:Title|Data)$/i.test(pName)) continue;
+    entities.push(makeNode(
+      `twee_${idx + 1}`,
+      pName,
+      idx === 0 ? 'player' : 'trigger',
+      140 + ((idx * 155) % 660),
+      150 + ((idx * 95) % 240),
+      { tag: 'twine_passage' }
+    ));
+    idx++;
+  }
+  return buildSuccessResult({
+    engineId: 'twine',
+    engineLabel: 'Twine / Twee',
+    sourceFormat: '.twee Narrative',
+    title,
+    genreId: 'narrative-rpg',
+    preferredDimension: '2D',
+    styleId: 'anime',
+    entities,
+  });
+}
+
 function parseJsonProject(raw: Record<string, unknown>, filename: string): EngineImportResult {
   const lowerName = filename.toLowerCase();
 
@@ -913,9 +1071,258 @@ function parseJsonProject(raw: Record<string, unknown>, filename: string): Engin
     });
   }
 
+  // 9. GameMaker .yyp Project JSON
+  if (lowerName.endsWith('.yyp') || (Array.isArray(raw.resources) && Array.isArray(raw.RoomOrderNodes))) {
+    const title = typeof raw.name === 'string' && raw.name.trim() ? raw.name : filename.replace(/\.[^.]+$/, '');
+    const entities: SceneEntityNode[] = [];
+    const resources = Array.isArray(raw.resources) ? (raw.resources as Array<Record<string, unknown>>) : [];
+    for (let i = 0; i < resources.length && entities.length < MAX_IMPORT_ENTITIES; i++) {
+      const entry = resources[i];
+      const idObj = entry && typeof entry.id === 'object' && entry.id !== null ? (entry.id as Record<string, unknown>) : null;
+      const name = String(idObj?.name || `GMObj_${i + 1}`);
+      entities.push(makeNode(
+        `gm_${i + 1}`,
+        name,
+        inferEntityKind(name),
+        150 + ((entities.length * 145) % 660),
+        140 + ((entities.length * 90) % 260),
+        { tag: 'gamemaker_resource' }
+      ));
+    }
+    return buildSuccessResult({
+      engineId: 'gamemaker',
+      engineLabel: 'GameMaker',
+      sourceFormat: '.yyp Project',
+      title,
+      genreId: 'arcade',
+      preferredDimension: '2D',
+      styleId: 'pixel',
+      entities,
+    });
+  }
+
   return {
     ok: false,
     error: 'UNRECOGNIZED_JSON_PROJECT_SCHEMA',
+  };
+}
+
+function isZipMagicBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.byteLength >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06))
+  );
+}
+
+async function parseMungilZipBundle(bytes: Uint8Array, _filename: string): Promise<EngineImportResult> {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 22 || bytes.byteLength > MAX_PROJECT_ARCHIVE_IMPORT_BYTES) {
+    return { ok: false, error: 'ARCHIVE_SIZE_OUT_OF_RANGE' };
+  }
+
+  let entries: ZipAssetFile[];
+  try {
+    entries = await parseZipArchive(bytes, {
+      maxArchiveBytes: MAX_PROJECT_ARCHIVE_IMPORT_BYTES,
+      maxEntries: 256,
+      maxSingleEntryBytes: ZIP_IMPORT_LIMITS.maxSingleEntryBytes,
+      maxTotalBytes: ZIP_IMPORT_LIMITS.maxTotalBytes,
+    });
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'ZIP_ARCHIVE_PARSE_FAILED' };
+  }
+
+  const byPath = new Map<string, ZipAssetFile>();
+  for (const entry of entries) {
+    if (byPath.has(entry.path)) {
+      return { ok: false, error: 'ARCHIVE_DUPLICATE_ASSET_ENTRY' };
+    }
+    byPath.set(entry.path, entry);
+  }
+
+  const manifestEntry = byPath.get('manifest.json');
+  const projectEntry = byPath.get('project.json');
+  if (!manifestEntry || !projectEntry) {
+    return { ok: false, error: 'ARCHIVE_MISSING_REQUIRED_FILES' };
+  }
+
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+  let rawManifest: unknown;
+  try {
+    rawManifest = JSON.parse(utf8.decode(manifestEntry.bytes)) as unknown;
+  } catch {
+    return { ok: false, error: 'ARCHIVE_INVALID_MANIFEST_JSON' };
+  }
+  if (!rawManifest || typeof rawManifest !== 'object' || Array.isArray(rawManifest) || hasUnsafePlainKeys(rawManifest)) {
+    return { ok: false, error: 'ARCHIVE_UNSAFE_MANIFEST_KEYS' };
+  }
+
+  const manifestObj = stripUnsafeKeysDeep(rawManifest as Record<string, unknown>) as Partial<ProjectArchiveManifest>;
+  if (manifestObj.format !== MUNGIL_PROJECT_ARCHIVE_FORMAT) {
+    return { ok: false, error: 'ARCHIVE_UNSUPPORTED_FORMAT' };
+  }
+  if (
+    manifestObj.projectFile !== 'project.json' ||
+    typeof manifestObj.projectChecksum !== 'string' ||
+    !manifestObj.projectChecksum ||
+    !Array.isArray(manifestObj.assets) ||
+    !Number.isSafeInteger(manifestObj.assetCount) ||
+    manifestObj.assetCount !== manifestObj.assets.length ||
+    !Number.isSafeInteger(manifestObj.totalAssetBytes) ||
+    (manifestObj.totalAssetBytes as number) < 0
+  ) {
+    return { ok: false, error: 'ARCHIVE_INVALID_MANIFEST' };
+  }
+
+  let rawProject: unknown;
+  try {
+    rawProject = JSON.parse(utf8.decode(projectEntry.bytes)) as unknown;
+  } catch {
+    return { ok: false, error: 'ARCHIVE_INVALID_PROJECT_JSON' };
+  }
+  if (!rawProject || typeof rawProject !== 'object' || Array.isArray(rawProject) || hasUnsafePlainKeys(rawProject)) {
+    return { ok: false, error: 'ARCHIVE_UNSAFE_PROJECT_KEYS' };
+  }
+
+  const validated = validateAndMigrateProjectDocument(rawProject);
+  if (!validated.ok || !validated.doc) {
+    return { ok: false, error: validated.error ?? 'ARCHIVE_INVALID_PROJECT_DOCUMENT' };
+  }
+  if (manifestObj.projectChecksum !== validated.doc.checksum) {
+    return { ok: false, error: 'ARCHIVE_CHECKSUM_MISMATCH' };
+  }
+  if (typeof manifestObj.projectId === 'string' && manifestObj.projectId !== validated.doc.projectId) {
+    return { ok: false, error: 'ARCHIVE_PROJECT_ID_MISMATCH' };
+  }
+
+  const importedAssets: ImportedArchiveAsset[] = [];
+  const normalizedManifestAssets: ProjectArchiveAssetManifestEntry[] = [];
+  const matchedPaths = new Set<string>(['manifest.json', 'project.json']);
+  let sumAssetBytes = 0;
+
+  for (const rawAsset of manifestObj.assets as unknown[]) {
+    if (!rawAsset || typeof rawAsset !== 'object' || Array.isArray(rawAsset) || hasUnsafePlainKeys(rawAsset)) {
+      return { ok: false, error: 'ARCHIVE_INVALID_MANIFEST_ASSET' };
+    }
+    const assetEntry = rawAsset as Partial<ProjectArchiveAssetManifestEntry>;
+    if (
+      typeof assetEntry.path !== 'string' ||
+      typeof assetEntry.crc32 !== 'string' ||
+      !/^[0-9a-f]{8}$/i.test(assetEntry.crc32) ||
+      !Number.isSafeInteger(assetEntry.bytes) ||
+      (assetEntry.bytes as number) <= 0
+    ) {
+      return { ok: false, error: 'ARCHIVE_INVALID_MANIFEST_ASSET' };
+    }
+
+    let normalizedPath: string;
+    try {
+      normalizedPath = normalizeArchiveAssetPath(assetEntry.path);
+    } catch {
+      return { ok: false, error: 'ARCHIVE_INVALID_ASSET_PATH' };
+    }
+    if (assetEntry.path !== normalizedPath) {
+      return { ok: false, error: 'ARCHIVE_NONCANONICAL_ASSET_PATH' };
+    }
+    if (matchedPaths.has(normalizedPath)) {
+      return { ok: false, error: 'ARCHIVE_DUPLICATE_ASSET_ENTRY' };
+    }
+
+    const zipAsset = byPath.get(normalizedPath);
+    if (!zipAsset) {
+      return { ok: false, error: 'ARCHIVE_MISSING_ASSET_ENTRY' };
+    }
+    if (zipAsset.bytes.byteLength !== assetEntry.bytes) {
+      return { ok: false, error: 'ARCHIVE_ASSET_SIZE_MISMATCH' };
+    }
+
+    const actualCrcHex = crc32(zipAsset.bytes).toString(16).padStart(8, '0');
+    if (actualCrcHex !== assetEntry.crc32.toLowerCase()) {
+      return { ok: false, error: 'ARCHIVE_ASSET_CRC_MISMATCH' };
+    }
+
+    matchedPaths.add(normalizedPath);
+    sumAssetBytes += zipAsset.bytes.byteLength;
+    const mime =
+      typeof assetEntry.mime === 'string' && assetEntry.mime.trim().length > 0
+        ? assetEntry.mime.trim().slice(0, 128)
+        : 'application/octet-stream';
+    const category =
+      typeof assetEntry.category === 'string' && assetEntry.category.trim().length > 0
+        ? assetEntry.category.trim().slice(0, 32)
+        : 'Other';
+
+    importedAssets.push({
+      path: normalizedPath,
+      mime,
+      category,
+      bytes: zipAsset.bytes,
+      crc32: actualCrcHex,
+    });
+    normalizedManifestAssets.push({
+      path: normalizedPath,
+      mime,
+      category,
+      bytes: zipAsset.bytes.byteLength,
+      crc32: actualCrcHex,
+    });
+  }
+
+  if (sumAssetBytes !== manifestObj.totalAssetBytes) {
+    return { ok: false, error: 'ARCHIVE_TOTAL_BYTES_MISMATCH' };
+  }
+  if (matchedPaths.size !== byPath.size) {
+    return { ok: false, error: 'ARCHIVE_UNDECLARED_ZIP_ENTRY' };
+  }
+
+  const doc = validated.doc;
+  const dim = doc.renderMode === '3D' ? '3D' : doc.renderMode === '2D' ? '2D' : '2.5D';
+  const warnings: string[] = [];
+  if (validated.migrated) warnings.push('Migrated project schema to v7.1.0.');
+  const skippedList = Array.isArray(manifestObj.skippedAssets)
+    ? manifestObj.skippedAssets
+        .filter((item): item is { path: string; reason: string; size?: number } =>
+          Boolean(item && typeof item === 'object' && typeof item.path === 'string' && typeof item.reason === 'string')
+        )
+        .slice(0, 64)
+    : [];
+  if (skippedList.length > 0) {
+    warnings.push(`Source archive recorded ${skippedList.length} skipped asset(s) during export.`);
+  }
+
+  const cleanManifest: ProjectArchiveManifest = {
+    format: MUNGIL_PROJECT_ARCHIVE_FORMAT,
+    schemaVersion: typeof manifestObj.schemaVersion === 'string' ? manifestObj.schemaVersion : doc.schemaVersion,
+    projectId: doc.projectId,
+    title: doc.title,
+    exportedAt: typeof manifestObj.exportedAt === 'string' ? manifestObj.exportedAt : '',
+    projectChecksum: doc.checksum,
+    projectFile: 'project.json',
+    assetCount: importedAssets.length,
+    totalAssetBytes: sumAssetBytes,
+    assets: normalizedManifestAssets,
+    skippedAssets: skippedList,
+  };
+
+  return {
+    ok: true,
+    engineId: 'mungil',
+    engineLabel: 'Mungil Engine',
+    sourceFormat: '.mungil-bundle.zip Archive',
+    preferredDimension: dim,
+    projectDocument: doc,
+    stats: computeStats(doc.entities),
+    warnings,
+    summary: `Mungil Bundle "${doc.title}" loaded (${doc.entities.length} entities, ${importedAssets.length} verified assets).`,
+    conversionReport: buildConversionReport({
+      engineId: 'mungil',
+      sourceFormat: '.mungil-bundle.zip Archive',
+      adapterNodes: doc.entities,
+      finalEntities: doc.entities,
+    }),
+    importedArchiveAssets: importedAssets,
+    archiveManifest: cleanManifest,
   };
 }
 
@@ -927,6 +1334,12 @@ export function importExternalEngineProjectBytes(
     return { ok: false, error: 'PROJECT_FILE_SIZE_OUT_OF_RANGE' };
   }
   const lower = filename.toLowerCase();
+  if (isZipMagicBytes(bytes) || lower.endsWith('.zip')) {
+    return { ok: false, error: 'USE_ASYNC_ZIP_ARCHIVE_IMPORTER' };
+  }
+  if (isZipMagicBytes(bytes) || lower.endsWith('.zip')) {
+    return { ok: false, error: 'USE_ASYNC_ZIP_ARCHIVE_IMPORTER' };
+  }
 
   // Binary MPAK7 Packet
   if (lower.endsWith('.mpak7')) {
@@ -992,6 +1405,18 @@ export function importExternalEngineProjectBytes(
   if (lower.endsWith('.lua') || /function\s+love\.conf/.test(text)) {
     return parseLove2dLua(text, filename);
   }
+  if (lower.endsWith('.p8') || /pico-8\s+cartridge/i.test(text)) {
+    return parsePico8Cart(text, filename);
+  }
+  if (lower.endsWith('.bitsy') || (/#\s*BITSY VERSION/i.test(text) && /\n(?:ROOM|SPR)\s+/.test(text))) {
+    return parseBitsyWorld(text, filename);
+  }
+  if (lower.endsWith('game.project') || (/^\[project\]/m.test(text) && /^\[display\]/m.test(text))) {
+    return parseDefoldProject(text, filename);
+  }
+  if (lower.endsWith('.twee') || lower.endsWith('.tw') || /^::\s*Story(?:Title|Data)/m.test(text)) {
+    return parseTwineTwee(text, filename);
+  }
 
   // JSON-backed formats (Mungil, Unreal .uproject, RPG Maker, GDevelop, Construct 3, Tiled .tmj, Phaser)
   try {
@@ -1006,13 +1431,29 @@ export function importExternalEngineProjectBytes(
   }
 }
 
+export async function importExternalEngineProjectBytesAsync(
+  bytes: Uint8Array,
+  filename: string
+): Promise<EngineImportResult> {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 4) {
+    return { ok: false, error: 'PROJECT_FILE_SIZE_OUT_OF_RANGE' };
+  }
+  const lower = filename.toLowerCase();
+  if (isZipMagicBytes(bytes) || lower.endsWith('.zip')) {
+    return parseMungilZipBundle(bytes, filename);
+  }
+  return importExternalEngineProjectBytes(bytes, filename);
+}
+
 export async function importExternalEngineProjectFile(file: File): Promise<EngineImportResult> {
-  if (file.size > MAX_PROJECT_IMPORT_BYTES) {
-    return { ok: false, error: 'PROJECT_FILE_EXCEEDS_8MB_LIMIT' };
+  const isZipName = file.name.toLowerCase().endsWith('.zip');
+  const maxBytes = isZipName ? MAX_PROJECT_ARCHIVE_IMPORT_BYTES : MAX_PROJECT_IMPORT_BYTES;
+  if (file.size > maxBytes) {
+    return { ok: false, error: isZipName ? 'ARCHIVE_SIZE_OUT_OF_RANGE' : 'PROJECT_FILE_EXCEEDS_8MB_LIMIT' };
   }
   try {
     const buf = await file.arrayBuffer();
-    return importExternalEngineProjectBytes(new Uint8Array(buf), file.name);
+    return await importExternalEngineProjectBytesAsync(new Uint8Array(buf), file.name);
   } catch {
     return { ok: false, error: 'PROJECT_FILE_READ_FAILED' };
   }

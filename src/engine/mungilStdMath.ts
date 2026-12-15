@@ -493,6 +493,83 @@ export function signedTriangleArea2(a: Vec2 | null, b: Vec2 | null, c: Vec2 | nu
   return finite(area) ? area : null;
 }
 
+export const MAX_POLYGON_VERTICES = 256;
+
+const validatePolygonVertices = (
+  vertices: ReadonlyArray<Vec2 | null> | null | undefined,
+): vertices is ReadonlyArray<Vec2> => {
+  if (!Array.isArray(vertices) || vertices.length < 3 || vertices.length > MAX_POLYGON_VERTICES) {
+    return false;
+  }
+  for (let i = 0; i < vertices.length; i += 1) {
+    if (!Object.prototype.hasOwnProperty.call(vertices, i) || !finiteVec2(vertices[i])) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const pointOnSegment2 = (point: Vec2, start: Vec2, end: Vec2): boolean => {
+  const scale = Math.max(
+    1,
+    Math.abs(point.x),
+    Math.abs(point.y),
+    Math.abs(start.x),
+    Math.abs(start.y),
+    Math.abs(end.x),
+    Math.abs(end.y),
+  );
+  const eps = MUNGIL_EPSILON * scale * scale;
+  if (!finite(eps)) return false;
+  const orient = (end.x - start.x) * (point.y - start.y) - (end.y - start.y) * (point.x - start.x);
+  if (!finite(orient) || Math.abs(orient) > eps) return false;
+  const sqrtEps = Math.sqrt(eps);
+  return (
+    point.x >= Math.min(start.x, end.x) - sqrtEps &&
+    point.x <= Math.max(start.x, end.x) + sqrtEps &&
+    point.y >= Math.min(start.y, end.y) - sqrtEps &&
+    point.y <= Math.max(start.y, end.y) + sqrtEps
+  );
+};
+
+/** Signed simple polygon area using shoelace summation; positive means CCW winding. */
+export function signedPolygonArea2(
+  vertices: ReadonlyArray<Vec2 | null> | null | undefined,
+): number | null {
+  if (!validatePolygonVertices(vertices)) return null;
+  let sum = 0;
+  const n = vertices.length;
+  for (let i = 0; i < n; i += 1) {
+    const a = vertices[i]!;
+    const b = vertices[(i + 1) % n]!;
+    sum += a.x * b.y - b.x * a.y;
+  }
+  if (!finite(sum)) return null;
+  const area = sum * 0.5;
+  return finite(area) ? area : null;
+}
+
+/** Boundary-inclusive polygon point containment matching portable-core geometry2d. */
+export function containsPointPolygon2(
+  vertices: ReadonlyArray<Vec2 | null> | null | undefined,
+  point: Vec2 | null,
+): boolean {
+  if (!finiteVec2(point) || !validatePolygonVertices(vertices)) return false;
+  const n = vertices.length;
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const a = vertices[j]!;
+    const b = vertices[i]!;
+    if (pointOnSegment2(point, a, b)) return true;
+    if ((b.y > point.y) !== (a.y > point.y)) {
+      const xCross = ((a.x - b.x) * (point.y - b.y)) / (a.y - b.y) + b.x;
+      if (!finite(xCross)) return false;
+      if (point.x < xCross) inside = !inside;
+    }
+  }
+  return inside;
+}
+
 export type RootResult = Readonly<{ value: number; iterations: number }>;
 
 /** Bounded bisection root finder. The bracket must contain a sign change. */
@@ -1172,5 +1249,180 @@ export function resolveElasticCollision2D(
   b.vy += impulse * invMassB * ny;
 
   return { collided: true, impulse, penetration, a, b };
+}
+
+// ── Fixed-Point Q16.16, Packing, LFSR, Easing, Isometric & Layer Blend Math ──
+
+const Q16_SCALE = 65536;
+
+export function floatToQ16(value: number): number | null {
+  if (!finite(value) || value < -32768 || value >= 32768) return null;
+  return Math.round(value * Q16_SCALE) | 0;
+}
+
+export function q16ToFloat(q16: number): number | null {
+  if (!Number.isSafeInteger(q16) || q16 < -0x80000000 || q16 > 0x7fffffff) return null;
+  return q16 / Q16_SCALE;
+}
+
+export function q16Mul(a: number, b: number): number | null {
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b)) return null;
+  const prod = Number((BigInt(a | 0) * BigInt(b | 0)) >> 16n);
+  if (!Number.isSafeInteger(prod)) return null;
+  return Math.max(-0x80000000, Math.min(0x7fffffff, prod)) | 0;
+}
+
+export function q16Div(a: number, b: number): number | null {
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || (b | 0) === 0) return null;
+  const num = BigInt(a | 0) << 16n;
+  const den = BigInt(b | 0);
+  const res = Number(num / den);
+  if (!Number.isSafeInteger(res) || res < -0x80000000 || res > 0x7fffffff) return null;
+  return res | 0;
+}
+
+export function packCoordsI16(x: number, y: number): number | null {
+  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return null;
+  if (x < -32768 || x > 32767 || y < -32768 || y > 32767) return null;
+  return (((x & 0xffff) << 16) | (y & 0xffff)) | 0;
+}
+
+export function unpackCoordX(packed: number): number {
+  return (packed >> 16) << 16 >> 16;
+}
+
+export function unpackCoordY(packed: number): number {
+  return (packed << 16) >> 16;
+}
+
+export function stepLfsr16(state: number): number {
+  const s = (state & 0xffff) || 0xace1;
+  const lsb = s & 1;
+  let next = s >>> 1;
+  if (lsb !== 0) next ^= 0xb400;
+  return next & 0xffff;
+}
+
+export type TweenEasingId =
+  | 'linear'
+  | 'easeInQuad'
+  | 'easeOutQuad'
+  | 'easeInOutCubic'
+  | 'easeOutBack'
+  | 'easeOutBounce';
+
+export function evaluateEasing(t: number, mode: TweenEasingId): number {
+  if (!finite(t)) return 0;
+  const u = Math.max(0, Math.min(1, t));
+  switch (mode) {
+    case 'linear':
+      return u;
+    case 'easeInQuad':
+      return u * u;
+    case 'easeOutQuad':
+      return 1 - (1 - u) * (1 - u);
+    case 'easeInOutCubic':
+      return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    case 'easeOutBack': {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+    }
+    case 'easeOutBounce': {
+      const n1 = 7.5625;
+      const d1 = 2.75;
+      if (u < 1 / d1) return n1 * u * u;
+      if (u < 2 / d1) {
+        const k = u - 1.5 / d1;
+        return n1 * k * k + 0.75;
+      }
+      if (u < 2.5 / d1) {
+        const k = u - 2.25 / d1;
+        return n1 * k * k + 0.9375;
+      }
+      const k = u - 2.625 / d1;
+      return n1 * k * k + 0.984375;
+    }
+  }
+}
+
+export function gridToIsoScreen(
+  gx: number,
+  gy: number,
+  tileWidth = 64,
+  tileHeight = 32
+): { sx: number; sy: number } | null {
+  if (!finite(gx) || !finite(gy) || !finite(tileWidth) || !finite(tileHeight) || tileWidth <= 0 || tileHeight <= 0) {
+    return null;
+  }
+  return {
+    sx: (gx - gy) * (tileWidth * 0.5),
+    sy: (gx + gy) * (tileHeight * 0.5),
+  };
+}
+
+export function isoScreenToGrid(
+  sx: number,
+  sy: number,
+  tileWidth = 64,
+  tileHeight = 32
+): { gx: number; gy: number } | null {
+  if (!finite(sx) || !finite(sy) || !finite(tileWidth) || !finite(tileHeight) || tileWidth <= 0 || tileHeight <= 0) {
+    return null;
+  }
+  const halfW = tileWidth * 0.5;
+  const halfH = tileHeight * 0.5;
+  return {
+    gx: (sx / halfW + sy / halfH) * 0.5,
+    gy: (sy / halfH - sx / halfW) * 0.5,
+  };
+}
+
+export type LayerBlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'add';
+
+export function blendRgbaPixel(
+  dstR: number, dstG: number, dstB: number, dstA: number,
+  srcR: number, srcG: number, srcB: number, srcA: number,
+  mode: LayerBlendMode = 'normal'
+): [number, number, number, number] {
+  const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(finite(v) ? v : 0)));
+  const dr = clampByte(dstR) / 255;
+  const dg = clampByte(dstG) / 255;
+  const db = clampByte(dstB) / 255;
+  const da = clampByte(dstA) / 255;
+  const sr = clampByte(srcR) / 255;
+  const sg = clampByte(srcG) / 255;
+  const sb = clampByte(srcB) / 255;
+  const sa = clampByte(srcA) / 255;
+
+  const mixChannel = (d: number, s: number): number => {
+    switch (mode) {
+      case 'normal':
+        return s;
+      case 'multiply':
+        return d * s;
+      case 'screen':
+        return 1 - (1 - d) * (1 - s);
+      case 'overlay':
+        return d < 0.5 ? 2 * d * s : 1 - 2 * (1 - d) * (1 - s);
+      case 'add':
+        return Math.min(1, d + s);
+    }
+  };
+
+  const outA = sa + da * (1 - sa);
+  if (outA <= 1e-6) return [0, 0, 0, 0];
+  const br = mixChannel(dr, sr);
+  const bg = mixChannel(dg, sg);
+  const bb = mixChannel(db, sb);
+  const cr = ((1 - sa) * da * dr + sa * (1 - da) * sr + sa * da * br) / outA;
+  const cg = ((1 - sa) * da * dg + sa * (1 - da) * sg + sa * da * bg) / outA;
+  const cb = ((1 - sa) * da * db + sa * (1 - da) * sb + sa * da * bb) / outA;
+  return [
+    clampByte(cr * 255),
+    clampByte(cg * 255),
+    clampByte(cb * 255),
+    clampByte(outA * 255),
+  ];
 }
 
