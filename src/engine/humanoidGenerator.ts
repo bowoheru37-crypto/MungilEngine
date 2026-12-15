@@ -170,32 +170,6 @@ function normalizedInfluences(
   return { indices, weights };
 }
 
-function single(name: string): WeightFunction {
-  return () => [[name, 1]];
-}
-
-function blendAtHeight(low: string, high: string, minY: number, maxY: number): WeightFunction {
-  return (p) => {
-    const t = smoothstep(minY, maxY, p.y);
-    return [[low, 1 - t], [high, t]];
-  };
-}
-
-function segmentWeights(
-  start: THREE.Vector3,
-  end: THREE.Vector3,
-  startBone: string,
-  endBone: string
-): WeightFunction {
-  const axis = end.clone().sub(start);
-  const lengthSq = Math.max(1e-8, axis.lengthSq());
-  return (p) => {
-    const t = clamp01(p.clone().sub(start).dot(axis) / lengthSq);
-    const blend = smoothstep(0.18, 0.82, t);
-    return [[startBone, 1 - blend], [endBone, blend]];
-  };
-}
-
 function eulerQuaternion(x: number, y: number, z: number): THREE.Quaternion {
   return new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'XYZ'));
 }

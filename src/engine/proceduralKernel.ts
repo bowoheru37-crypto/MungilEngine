@@ -12,6 +12,7 @@ import {
   type MungilDiagnostic,
 } from './mungilLang.ts';
 import { lowerTypedIrToWat, MUNGIL_WASM_HOST_ABI_VERSION } from './mungilWatBackend.ts';
+import { fnv1a32BytesHex } from './runtime/core.ts';
 
 export interface ProceduralKernelPoint {
   readonly x: number;
@@ -50,14 +51,7 @@ function assertBoundedInteger(value: number, name: string, min: number, max: num
   }
 }
 
-function fnv1a(bytes: Uint8Array): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i += 1) {
-    hash ^= bytes[i]!;
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
-}
+const fnv1a = fnv1a32BytesHex;
 
 /**
  * Compiles and executes a bounded 3D control-ring kernel.

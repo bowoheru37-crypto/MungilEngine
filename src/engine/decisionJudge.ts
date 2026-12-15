@@ -5,6 +5,7 @@
  * IMPORTANT: Never synthesize or fabricate fallback decision answers on client or server;
  * callers must handle missing credentials or API failures as explicit errors.
  */
+import { isPlainRecord } from './runtime/core.ts';
 
 export const DECISION_MODEL_ID = 'gemini-decision-1' as const;
 export const DECISION_QUESTION_KEY_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -89,12 +90,6 @@ const VALID_RESOLUTIONS = new Set<string>(['low', 'medium', 'high', 'ultra_high'
 const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const AUDIO_MIMES = new Set(['audio/wav', 'audio/x-wav', 'audio/mp3', 'audio/mpeg', 'audio/ogg', 'audio/webm', 'audio/aac', 'audio/flac']);
 const VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime', 'video/mpeg']);
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
 
 function stripDataUrlPrefix(raw: string): { base64: string; inferredMime?: string } {
   const trimmed = raw.trim();

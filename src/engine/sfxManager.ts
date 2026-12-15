@@ -14,6 +14,7 @@
  * - Pre-generated reusable mono white-noise `AudioBuffer` (zero GC churn per attack)
  * - Graceful degradation on minimal `AudioContext` mocks or headless/autoplay-restricted browsers
  */
+import { clampFinite } from './runtime/core.ts';
 
 export const SFX_MAX_VOICES = 16;
 export const SHARD_COMBO_WINDOW_MS = 2500;
@@ -90,11 +91,6 @@ export interface WebAudioSfxManager {
   resetShardCombo: () => void;
   getStats: () => WebAudioSfxStats;
   dispose: () => void;
-}
-
-function clampFinite(raw: number, min: number, max: number, fallback: number): number {
-  if (!Number.isFinite(raw)) return fallback;
-  return Math.max(min, Math.min(max, raw));
 }
 
 export function computeShardStreakMultiplier(streakIndex: number): number {

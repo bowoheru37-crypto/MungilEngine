@@ -58,12 +58,26 @@ import {
 } from '../engine/runtime/math3d';
 import { WebGL2PbrMeshRenderer } from '../engine/webgl2Backend';
 import {
+  clamp,
+  clampByte,
+  clampFinite,
+  clampInt,
+  fnv1a32BytesHex,
+  fnv1a32Text,
+  isPlainRecord,
+  isValidBase64,
   parseHexRgb,
   parseHexRgba,
+  readBoundedResponseBytes,
+  readBoundedResponseText,
   sanitizeAssetPath,
   stripUnsafeKeysDeep,
+  truncateCodePoints,
+  uint8ToBase64,
   writeHexRgbNorm,
 } from '../engine/runtime/core';
+import { formatBytes } from '../engine/runtime/domUtils';
+import { BoundedParticlePool, ConfigurableParticleEmitter, createParticlePresetConfig } from '../engine/vfxParticles';
 import { computeCrowdSteering3D } from '../engine/runtime/crowdAvoidance3d';
 import {
   Mpak7BinaryAssetCache,
@@ -706,6 +720,100 @@ test('register VM masks high register index bits while preserving 0..63 RAM boun
   assert.equal(Object.is(diagRoty.result.yawDeg, 0), true);
   assert.equal(Object.is(diagRoty.result.registers[0], 0), true);
 });
+
+test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils, and particle color caching', async () => {
+  assert.equal(clamp(-5, 0, 10), 0);
+  assert.equal(clamp(15, 0, 10), 10);
+  assert.equal(clamp(4.5, 0, 10), 4.5);
+
+  assert.equal(clampByte(-3), 0);
+  assert.equal(clampByte(300), 255);
+  assert.equal(clampByte(127.9), 127);
+
+  assert.equal(clampFinite(NaN, 1, 5, 3), 3);
+  assert.equal(clampFinite('4' as unknown as number, 1, 5, 3), 3);
+  assert.equal(clampFinite(9, 1, 5, 3), 5);
+  assert.equal(clampFinite(2.5, 1, 5, 3), 2.5);
+
+  assert.equal(clampInt(4.9, 1, 10, 2), 4);
+  assert.equal(clampInt(Infinity, 1, 10, 2), 2);
+  assert.equal(clampInt(-8, 1, 10, 2), 1);
+
+  assert.equal(isPlainRecord({ a: 1 }), true);
+  assert.equal(isPlainRecord(Object.create(null)), true);
+  assert.equal(isPlainRecord([]), false);
+  assert.equal(isPlainRecord(null), false);
+  assert.equal(isPlainRecord(new Date()), false);
+
+  assert.equal(isValidBase64('AQID'), true);
+  assert.equal(isValidBase64('AQ=='), true);
+  assert.equal(isValidBase64('===='), false);
+  assert.equal(isValidBase64(''), false);
+  assert.equal(isValidBase64('bad!'), false);
+
+  const bytes = new Uint8Array([77, 117, 110, 103, 105, 108]);
+  assert.equal(uint8ToBase64(bytes), 'TXVuZ2ls');
+  assert.equal(fnv1a32BytesHex(bytes), 'a8dde9b1');
+  assert.equal(fnv1a32Text('Mungil').toString(16).padStart(8, '0'), 'a8dde9b1');
+  assert.notEqual(fnv1a32Text('Mungil'), fnv1a32Text('mungil'));
+
+  assert.equal(truncateCodePoints('abc', 5), 'abc');
+  assert.equal(truncateCodePoints('a😀b🚀c', 3), 'a😀b');
+  assert.equal(truncateCodePoints('hello', 0), '');
+
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(2048), '2.0 KB');
+  assert.equal(formatBytes(1024 * 1024), '1.00 MB');
+
+  // Within-limit streamed read
+  const okStream = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      ctrl.enqueue(new TextEncoder().encode('hello '));
+      ctrl.enqueue(new TextEncoder().encode('mungil'));
+      ctrl.close();
+    },
+  });
+  const okRes = new Response(okStream, { headers: { 'content-length': '12' } });
+  assert.equal(await readBoundedResponseText(okRes, 32, { checkContentLength: true }), 'hello mungil');
+
+  // Content-Length early reject (null vs onExceedError)
+  const oversizedHeaderNull = new Response('0123456789', { headers: { 'content-length': '10' } });
+  assert.equal(await readBoundedResponseBytes(oversizedHeaderNull, 4, { checkContentLength: true }), null);
+
+  const oversizedHeaderThrow = new Response('0123456789', { headers: { 'content-length': '10' } });
+  await assert.rejects(
+    () => readBoundedResponseBytes(oversizedHeaderThrow, 4, { checkContentLength: true, onExceedError: () => new Error('too big') }),
+    /too big/
+  );
+
+  // Oversize body stream aborts cleanly
+  const bigStream = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      ctrl.enqueue(new Uint8Array([1, 2, 3]));
+      ctrl.enqueue(new Uint8Array([4, 5, 6]));
+      ctrl.close();
+    },
+  });
+  assert.equal(await readBoundedResponseBytes(new Response(bigStream), 4), null);
+
+  // !response.body with emptyIfNoBody option
+  const emptyRes = new Response(null, { status: 204 });
+  assert.equal(await readBoundedResponseText(emptyRes, 16, { emptyIfNoBody: true }), '');
+  assert.deepEqual(await readBoundedResponseBytes(new Response(null, { status: 204 }), 16, { emptyIfNoBody: true }), new Uint8Array(0));
+
+  // ConfigurableParticleEmitter updates cached hex colors cleanly when config colors change
+  const emitter = new ConfigurableParticleEmitter();
+  const pool = new BoundedParticlePool(16);
+  const cfg = createParticlePresetConfig('sparks', { colorHex: '#ff0000', secondaryColorHex: '#ff0000' });
+  emitter.emitOne(pool, 0, 0, 0, cfg, 16);
+  assert.ok(pool.col[0]! > 0.99 && pool.col[1]! < 0.01 && pool.col[2]! < 0.01);
+
+  cfg.colorHex = '#0000ff';
+  cfg.secondaryColorHex = '#0000ff';
+  emitter.emitOne(pool, 0, 0, 0, cfg, 16);
+  assert.ok(pool.col[3]! < 0.01 && pool.col[4]! < 0.01 && pool.col[5]! > 0.99);
+});
+
 
 
 

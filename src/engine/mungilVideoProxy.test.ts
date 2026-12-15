@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  resolveTrustedMungilVideoRedirect,
   signMungilVideoFileId,
   verifyMungilVideoFileSignature,
   signMungilVideoJobId,
   verifyMungilVideoJobSignature,
 } from './mungilVideoProxy.ts';
-import { resolveTrustedMungilVideoRedirect } from './mungilVideoRedirect.ts';
 
 test('video file references are signed, bounded and expire after 24 hours', () => {
   const secret = 'a-test-secret-with-sufficient-entropy';

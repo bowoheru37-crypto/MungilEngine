@@ -1,10 +1,21 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
+    alias: [
+      { find: /^react$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/index.js') },
+      { find: /^react\/jsx-runtime$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/jsx-runtime.js') },
+      { find: /^react\/jsx-dev-runtime$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/jsx-dev-runtime.js') },
+      { find: /^react-dom$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react-dom/index.js') },
+      { find: /^react-dom\/client$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react-dom/client.js') },
+    ],
     dedupe: [
       'react',
       'react-dom',
@@ -19,6 +30,9 @@ export default defineConfig({
       'src/main.tsx',
       'src/App.tsx',
       'src/components/*.tsx',
+      'src/engine/**/*.ts',
+      'src/game/**/*.ts',
+      'src/workers/**/*.ts',
     ],
     include: [
       'react',
@@ -30,6 +44,7 @@ export default defineConfig({
       'three',
       'three/examples/jsm/controls/OrbitControls.js',
       'three/examples/jsm/environments/RoomEnvironment.js',
+      'three/examples/jsm/exporters/GLTFExporter.js',
       'three/examples/jsm/loaders/GLTFLoader.js',
       'three/examples/jsm/objects/MarchingCubes.js',
       'three/examples/jsm/postprocessing/EffectComposer.js',
@@ -59,16 +74,21 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
-          if (id.includes('/three/') || id.includes('\\three\\')) return 'three-vendor';
-          if (id.includes('/@google/genai') || id.includes('\\@google\\genai')) return 'genai-vendor';
-          if (id.includes('/wabt/') || id.includes('\\wabt\\')) return 'wasm-tools';
-          if (id.includes('/firebase/') || id.includes('\\firebase\\') || id.includes('@firebase')) {
+          const normalized = id.replaceAll('\\', '/');
+          if (normalized.includes('/node_modules/three/')) return 'three-vendor';
+          if (normalized.includes('/node_modules/@google/genai/')) return 'genai-vendor';
+          if (normalized.includes('/node_modules/wabt/')) return 'wasm-tools';
+          if (normalized.includes('/node_modules/firebase/') || normalized.includes('/node_modules/@firebase/')) {
             return 'firebase-vendor';
           }
-          if (id.includes('/lucide-react/') || id.includes('\\lucide-react\\') || id.includes('/motion/') || id.includes('\\motion\\')) {
+          if (normalized.includes('/node_modules/lucide-react/') || normalized.includes('/node_modules/motion/')) {
             return 'ui-vendor';
           }
-          if (id.includes('/react-dom/') || id.includes('\\react-dom\\') || id.includes('/react/') || id.includes('\\react\\')) {
+          if (
+            normalized.includes('/node_modules/react/') ||
+            normalized.includes('/node_modules/react-dom/') ||
+            normalized.includes('/node_modules/scheduler/')
+          ) {
             return 'react-vendor';
           }
           return undefined;

@@ -1,4 +1,5 @@
 import { computeChecksum } from './bytecode.ts';
+import { truncateCodePoints, uniqueItems as unique } from './runtime/core.ts';
 
 export const CONCEPT_SCHEMA_VERSION = '1.0' as const;
 export const MAX_CONCEPT_PROMPT_LENGTH = 4000;
@@ -71,15 +72,26 @@ const GENRE_TERMS: LexiconEntry[] = [
   { id: 'adventure', label: 'Adventure', terms: ['adventure', 'petualangan'] },
   { id: 'rhythm', label: 'Rhythm', terms: ['rhythm', 'ritme', 'music game', 'game musik'] },
   { id: 'tower_defense', label: 'Tower defense', terms: ['tower defense', 'tower defence'] },
+  { id: 'racing', label: 'Racing', terms: ['racing', 'balap', 'kart racing', 'drift'] },
+  { id: 'puzzle', label: 'Puzzle', terms: ['puzzle', 'teka-teki', 'teka teki', 'sokoban'] },
+  { id: 'fighting', label: 'Fighting / Brawler', terms: ['fighting game', 'arena brawler', 'brawler', 'beat em up'] },
+  { id: 'survival', label: 'Survival', terms: ['survival', 'bertahan hidup'] },
+  { id: 'harvest', label: 'Harvest / Farming', terms: ['farming', 'berkebun', 'harvest game', 'farm sim'] },
 ];
 
 const STYLE_TERMS: LexiconEntry[] = [
   { id: 'pixel_art', label: 'Pixel art', terms: ['pixel art', 'pixel-art', 'pixel'] },
+  { id: 'retro', label: 'Retro 8-bit', terms: ['8-bit', '8 bit', '16-bit', 'retro arcade', 'chiptune'] },
   { id: 'anime', label: 'Anime', terms: ['anime', 'manga', 'cel shading', 'cel-shaded'] },
+  { id: 'clay', label: 'Clay pastel', terms: ['claymation', 'clay style', 'clay', 'pastel'] },
   { id: 'low_poly', label: 'Low-poly 3D', terms: ['low poly', 'low-poly', 'lowpoly'] },
   { id: 'realistic', label: 'Realistic', terms: ['realistic', 'realistis', 'photorealistic', 'pbr'] },
   { id: 'watercolor', label: 'Watercolor', terms: ['watercolor', 'cat air'] },
+  { id: 'gothic', label: 'Dark Gothic', terms: ['gothic', 'dark fantasy', 'gelap gotik'] },
   { id: 'cyberpunk', label: 'Cyberpunk', terms: ['cyberpunk', 'neon'] },
+  { id: 'isometric', label: 'Isometric', terms: ['isometric', 'isometrik'] },
+  { id: 'raycast', label: 'Retro raycast', terms: ['raycast', 'pseudo-3d', 'pseudo 3d'] },
+  { id: 'flat_vector', label: 'Flat vector', terms: ['flat vector', 'minimalist vector', 'vector art'] },
   { id: 'stylized', label: 'Stylized', terms: ['stylized', 'stylised', 'semi-realistic', 'semi realistic', 'kartun', 'cartoon', 'hand-painted', 'hand painted', 'gaya anime'] },
 ];
 
@@ -121,10 +133,6 @@ function matchSignals(prompt: string, entries: LexiconEntry[]): ConceptSignal[] 
   });
 }
 
-function unique<T>(items: T[]): T[] {
-  return [...new Set(items)];
-}
-
 function scoreCompleteness(input: {
   prompt: string;
   intent: ConceptIntent;
@@ -154,23 +162,13 @@ function scoreCompleteness(input: {
  * not an LLM: it never invents missing facts and reports uncertainty explicitly.
  */
 function exceedsCodePointLimit(value: string, maxCodePoints: number): boolean {
+  if (value.length <= maxCodePoints) return false;
   let count = 0;
   for (const _codePoint of value) {
     count += 1;
     if (count > maxCodePoints) return true;
   }
   return false;
-}
-
-function truncateCodePoints(value: string, maxCodePoints: number): string {
-  let result = '';
-  let count = 0;
-  for (const codePoint of value) {
-    if (count >= maxCodePoints) break;
-    result += codePoint;
-    count += 1;
-  }
-  return result;
 }
 
 export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {

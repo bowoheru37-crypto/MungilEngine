@@ -17,6 +17,7 @@ import {
   type MungilCompiledImagePackage,
   type MungilImageAssetRole,
 } from './mungilImageCompiler.ts';
+import { clampByte, readU32BE } from './runtime/core.ts';
 import type { UniversalStateName } from './universalMovementSystem.ts';
 
 export interface DecodedRgbaImage {
@@ -92,10 +93,6 @@ export interface AutoCharacterSpriteSheetResult {
   compiledPackage: MungilCompiledImagePackage | null;
 }
 
-function clampByte(n: number): number {
-  return n < 0 ? 0 : n > 255 ? 255 : n | 0;
-}
-
 function toHexColor(r: number, g: number, b: number): string {
   return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
 }
@@ -112,16 +109,6 @@ function writeU32BE(buf: Uint8Array, offset: number, val: number): void {
   buf[offset + 1] = (val >>> 16) & 0xff;
   buf[offset + 2] = (val >>> 8) & 0xff;
   buf[offset + 3] = val & 0xff;
-}
-
-function readU32BE(buf: Uint8Array, offset: number): number {
-  return (
-    ((buf[offset]! << 24) |
-      (buf[offset + 1]! << 16) |
-      (buf[offset + 2]! << 8) |
-      buf[offset + 3]!) >>>
-    0
-  );
 }
 
 function adler32(data: Uint8Array): number {

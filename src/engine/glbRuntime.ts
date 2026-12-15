@@ -243,3 +243,22 @@ export function loadTextureFromImageBytes(
     img.src = url;
   });
 }
+
+export function createContactShadowTexture(opacity = 0.5): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const clampedOpacity = Math.max(0, Math.min(1, opacity));
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, `rgba(0, 0, 0, ${clampedOpacity})`);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+

@@ -49,6 +49,7 @@ import {
   type ParticleEmitterPresetId,
 } from '../engine/vfxParticles';
 import {
+  createContactShadowTexture,
   disposeThreeTree,
   loadStandardizedGlbFromBytes,
   loadTextureFromImageBytes,
@@ -139,23 +140,7 @@ const _projScreenMat = new THREE.Matrix4();
 const _sphere = new THREE.Sphere();
 const _dummy = new THREE.Object3D();
 const _instTint = new THREE.Color();
-
-function createContactShadowTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-    grad.addColorStop(0, 'rgba(0,0,0,0.48)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 64, 64);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
+const _particleOrigin = { x: 0, y: 0, z: 0 };
 
 function buildTerrainGeometry(seed: number): THREE.PlaneGeometry {
   const size = 160;
@@ -1287,7 +1272,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       respectTierCap: true,
     });
     const terrainTex = terrainPbr.albedoMap;
-    const shadowTex = createContactShadowTexture();
+    const shadowTex = createContactShadowTexture(0.48);
 
     // Animated surrounding coastal water plane + shallow turquoise shoreline ring
     const waterGeo = new THREE.CircleGeometry(180, 40);
@@ -1945,10 +1930,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         const baseParticleCap =
           isSoftwareGl || activeQuality === 'low' ? 64 : activeQuality === 'medium' ? 128 : 160;
         const tierParticleCap = Math.max(12, Math.round(baseParticleCap * sched.particleCapScale));
-        const anchorOrigin =
-          w.status === 'title' || pCfg.anchor === 'hearth'
-            ? hearthCoordRef.current
-            : { x: w.player.x, y: w.player.y + 0.45, z: w.player.z };
+        let anchorOrigin = hearthCoordRef.current;
+        if (w.status !== 'title' && pCfg.anchor !== 'hearth') {
+          _particleOrigin.x = w.player.x;
+          _particleOrigin.y = w.player.y + 0.45;
+          _particleOrigin.z = w.player.z;
+          anchorOrigin = _particleOrigin;
+        }
         if (particleClearQueueRef.current) {
           particleRig.pool.clear();
           particleEmitter.resetAccumulator();

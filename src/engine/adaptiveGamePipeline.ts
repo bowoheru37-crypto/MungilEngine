@@ -159,6 +159,52 @@ function buildAssetRequests(prompt: string, dimension: GameDimension, mode: Game
   return requests;
 }
 
+const MODE_VERBS: Readonly<Record<GameplayMode, readonly string[]>> = {
+  platformer: ['run', 'jump', 'dash', 'land on ledges'],
+  top_down_action: ['move', 'dash', 'strike', 'interact'],
+  arena_brawler: ['move', 'combo strike', 'dodge', 'parry'],
+  shooter: ['aim', 'fire', 'reload', 'take cover'],
+  rpg: ['explore', 'battle', 'equip', 'complete quests'],
+  roguelite: ['delve', 'fight', 'pick relic', 'adapt build'],
+  metroidvania: ['traverse', 'unlock ability', 'backtrack', 'defeat guardian'],
+  puzzle: ['observe', 'manipulate', 'test hypothesis', 'solve'],
+  stealth: ['crouch', 'observe patrol', 'distract', 'infiltrate'],
+  survival: ['gather', 'craft', 'manage vitals', 'shelter'],
+  simulation: ['configure', 'observe system', 'tune parameters', 'iterate'],
+  management: ['allocate resources', 'build', 'assign tasks', 'balance upkeep'],
+  strategy: ['scout', 'position units', 'counter', 'capture objective'],
+  tower_defense: ['place towers', 'upgrade lanes', 'trigger ability', 'defend core'],
+  racing: ['accelerate', 'steer', 'drift', 'use boost'],
+  rhythm: ['read beat cue', 'tap on timing', 'hold', 'chain combo'],
+  narrative: ['read scene', 'inspect clue', 'choose response', 'shape outcome'],
+  sandbox: ['explore freely', 'build', 'combine elements', 'experiment'],
+  harvest: ['plant', 'tend', 'harvest', 'trade'],
+  unknown: ['move or navigate', 'interact with the world', 'make a meaningful choice'],
+};
+
+const MODE_CORE_LOOPS: Readonly<Record<GameplayMode, readonly string[]>> = {
+  platformer: ['Read platform gap and hazard rhythm', 'Time jump/dash across obstacles', 'Reach checkpoint or collectible shard', 'Advance to tighter traversal sequence'],
+  top_down_action: ['Scout room layout and threats', 'Reposition and strike openings', 'Collect drops or trigger switches', 'Unlock next chamber'],
+  arena_brawler: ['Read enemy telegraph pose', 'Dodge or parry into combo strike', 'Clear active wave before overwhelm', 'Earn upgrade for stronger foes'],
+  shooter: ['Acquire target sightline and cover', 'Fire controlled bursts and reposition', 'Manage ammo/cooldowns under pressure', 'Secure zone objective'],
+  rpg: ['Accept quest and prepare loadout', 'Explore area and overcome encounters', 'Gain XP/items to unlock abilities', 'Confront chapter boss or milestone'],
+  roguelite: ['Enter procedural chamber', 'Clear enemies using current build', 'Choose one high-impact relic upgrade', 'Push deeper or restart smarter'],
+  metroidvania: ['Explore connected biome routes', 'Discover ability-gated barrier', 'Acquire new traversal skill', 'Revisit routes to unlock secrets'],
+  puzzle: ['Inspect rule constraints and state', 'Perform reversible state manipulation', 'Observe immediate system reaction', 'Solve chamber to unlock next'],
+  stealth: ['Study guard cones and light zones', 'Slip past or create a distraction', 'Acquire target objective undetected', 'Extract before alarm locks route'],
+  survival: ['Scavenge raw materials before dusk', 'Craft tools and maintain stamina/HP', 'Defend shelter from hazards', 'Expand sustainable territory'],
+  simulation: ['Set initial system inputs', 'Run live fixed-step simulation', 'Inspect emergent telemetry', 'Refine configuration for targets'],
+  management: ['Review income, upkeep and queue', 'Invest resources in production nodes', 'Resolve bottleneck or demand spike', 'Scale operations efficiently'],
+  strategy: ['Assess terrain and unit matchups', 'Execute turn or real-time maneuvers', 'Trade efficiently for map control', 'Secure decisive win condition'],
+  tower_defense: ['Inspect incoming enemy pathing', 'Place and space complementary towers', 'Survive wave and spend earned gold', 'Upgrade defenses for boss wave'],
+  racing: ['Hit clean apexes along track', 'Drift corners to charge boost', 'Overtake rivals and avoid hazards', 'Cross finish line with fastest split'],
+  rhythm: ['Track approaching beat markers', 'Input accurately on beat window', 'Sustain combo multiplier for score', 'Clear track above pass threshold'],
+  narrative: ['Observe character dialogue and mood', 'Investigate key environmental details', 'Make consequential story choices', 'Experience branching scene payoff'],
+  sandbox: ['Gather world materials freely', 'Combine props or rules creatively', 'Test emergent physics reactions', 'Share or save custom creation'],
+  harvest: ['Clear plot and sow seasonal seeds', 'Water crops and tend livestock', 'Harvest produce and fulfill orders', 'Reinvest earnings in farm tools'],
+  unknown: ['Player observes a readable opportunity or threat', 'Player performs a meaningful verb', 'World state changes and gives immediate feedback', 'Consequence creates a new decision, reward or risk'],
+};
+
 export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameOptions = {}): AdaptiveGamePlan {
   const prompt = (typeof rawPrompt === 'string' ? rawPrompt : '').slice(0, 16_384);
   const analysis = analyzeConceptPrompt(prompt);
@@ -198,8 +244,7 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
     ...(analysis.signals.mechanics.some(x => x.id === 'combat') ? ['attack or defend'] : []),
     ...(analysis.signals.mechanics.some(x => x.id === 'exploration') ? ['explore'] : []),
     ...(analysis.signals.mechanics.some(x => x.id === 'interaction') ? ['interact'] : []),
-    ...(mode.mode === 'harvest' ? ['plant','tend','harvest','trade'] : []),
-    ...(mode.mode === 'puzzle' ? ['observe','manipulate','solve'] : []),
+    ...MODE_VERBS[mode.mode],
   ]);
   return {
     schemaVersion: '1.0', sourcePrompt: prompt, analysis,
@@ -213,8 +258,8 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
       offlineRequired: options.offlineRequired ?? analysis.constraints.offlineRequired ?? (platform === 'android' || platform === 'ios'), scope: options.scope || 'vertical_slice',
     },
     gameplay: {
-      playerVerbs: verbs.length ? verbs : ['move or navigate', 'interact with the world', 'make a meaningful choice'],
-      coreLoop: ['Player observes a readable opportunity or threat', 'Player performs a meaningful verb', 'World state changes and gives immediate feedback', 'Consequence creates a new decision, reward or risk'],
+      playerVerbs: verbs.length ? verbs : [...MODE_VERBS.unknown],
+      coreLoop: [...MODE_CORE_LOOPS[mode.mode]],
       rulesToDefine: ['Win, loss and fail-forward conditions', 'Input mapping and accessibility', 'Movement, collision and interaction ranges', 'Resource costs, cooldowns and state transitions', 'Enemy/NPC perception, intent and response', 'Save, pause, restart and offline behavior'],
       acceptanceChecks: ['A first-time player can identify the primary goal', 'Every core verb changes game state and provides readable feedback', 'Win/loss conditions are reachable and testable', 'All controls work on the selected input device', 'No required asset is missing or silently substituted'],
     },

@@ -1,4 +1,5 @@
 import { buildEngineGenerationSystemPrompt } from './promptTemplates.ts';
+import { isStrictOwnDataRecord as isRecord } from './runtime/core.ts';
 
 /**
  * Canonical, provider-neutral request contract for the Mungil generation pipeline.
@@ -98,16 +99,6 @@ const INTENT_SET = new Set<string>(['game', 'character', 'hybrid', 'unknown']);
 const DIMENSION_SET = new Set<string>(['2D', '2.5D', '3D']);
 const PLATFORM_PATTERN = /^[a-z0-9_-]{1,32}$/;
 const REQUEST_ID_PATTERN = /^[a-zA-Z0-9_-]{1,96}$/;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return false;
-  const descriptors = Object.getOwnPropertyDescriptors(value);
-  return Reflect.ownKeys(value).every((key) =>
-    typeof key === 'string' && Object.prototype.hasOwnProperty.call(descriptors, key) && 'value' in descriptors[key]!
-  );
-}
 
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const actual = Object.keys(value).sort();

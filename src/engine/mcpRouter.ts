@@ -44,6 +44,7 @@ import {
 } from './mungilCompact.ts';
 import { lowerTypedIrToC99 } from './mungilC99Backend.ts';
 import { lowerTypedIrToWat } from './mungilWatBackend.ts';
+import { isPlainRecord } from './runtime/core.ts';
 import { translateWorldPoint, worldPointFromMeters } from './worldScale.ts';
 import type { PhysicsPresetId, SceneEntityNode } from './types.ts';
 
@@ -225,11 +226,7 @@ export function serializeBoundedMcpToolOutput(value: unknown): string {
   return encoded;
 }
 
-export function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
+export { isPlainRecord };
 export function hasOnlyDataProperties(value: Record<string, unknown>): boolean {
   const descriptors = Object.getOwnPropertyDescriptors(value);
   return Reflect.ownKeys(value).every((key) =>
@@ -1023,7 +1020,7 @@ export function completeMcpArgument(
   };
 }
 
-function jsonRpcError(
+export function jsonRpcError(
   id: string | number | null,
   code: number,
   message: string,

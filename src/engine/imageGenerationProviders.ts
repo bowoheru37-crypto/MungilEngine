@@ -7,6 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
+import { clampFinite, clampInt, readBoundedResponseBytes } from './runtime/core.ts';
 
 export type ImageProviderId = 'auto' | 'local-fast-raster' | 'stable-diffusion-webui' | 'comfyui' | 'cloudflare-workers-ai' | 'stability-ai';
 export interface ImageProviderRequestCredentials {
@@ -65,14 +66,6 @@ const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const responseTimeouts = new WeakMap<Response, ReturnType<typeof setTimeout>>();
 const DEFAULT_TIMEOUT_MS = process.env.VERCEL ? 25_000 : 90_000;
 
-function clampInt(value: unknown, fallback: number, min: number, max: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, Math.floor(value))) : fallback;
-}
-function clampFloat(value: unknown, fallback: number, min: number, max: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, value)) : fallback;
-}
 function normalizeSeed(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? (Math.floor(value) >>> 0) : 2026;
 }
@@ -115,33 +108,15 @@ async function readBoundedBytes(response: Response, limit: number): Promise<Uint
   const timeout = responseTimeouts.get(response);
   responseTimeouts.delete(response);
   try {
-  const declared = Number(response.headers.get('content-length') || 0);
-  if (declared > limit) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
-  if (!response.body) {
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > limit) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
+    const bytes = await readBoundedResponseBytes(response, limit, {
+      checkContentLength: true,
+      onExceedError: () => new Error('IMAGE_OUTPUT_SIZE_INVALID'),
+    });
+    if (!bytes) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
     return bytes;
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > limit) {
-        await reader.cancel('response size limit exceeded').catch(() => undefined);
-        throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
-      }
-      chunks.push(value);
-    }
-  } finally { reader.releaseLock(); }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return bytes;
-  } finally { if (timeout) clearTimeout(timeout); }
 }
 async function readBoundedText(response: Response, limit: number): Promise<string> {
   const bytes = await readBoundedBytes(response, limit);
@@ -219,8 +194,8 @@ function buildNormalized(input: ImageGenerationOptions) {
   const baseSeed = normalizeSeed(input.seed);
   const salt = normalizeSeed(input.variationSalt);
   const seed = deriveImageVariationSeed(baseSeed, salt);
-  const width = clampInt(input.width, 1024, 256, 2048);
-  const height = clampInt(input.height, 1024, 256, 2048);
+  const width = clampInt(input.width, 256, 2048, 1024);
+  const height = clampInt(input.height, 256, 2048, 1024);
   const negativePrompt = (input.negativePrompt || '').slice(0, 8_192);
   const structuredPrompt = input.promptProfile
     ? buildMungilProductionPrompt(input.promptProfile, {
@@ -236,12 +211,12 @@ function buildNormalized(input: ImageGenerationOptions) {
     prompt,
     negativePrompt,
     seed, salt, width, height,
-    steps: clampInt(input.steps, 28, 1, 100),
-    cfgScale: clampFloat(input.cfgScale, 7, 0, 30),
+    steps: clampInt(input.steps, 1, 100, 28),
+    cfgScale: clampFinite(input.cfgScale, 0, 30, 7),
     sampler: (input.sampler || 'DPM++ 2M').slice(0, 80),
     scheduler: (input.scheduler || 'karras').slice(0, 80),
-    denoise: clampFloat(input.denoise, 1, 0, 1),
-    guidanceScale: clampFloat(input.guidanceScale, 7, 0, 30),
+    denoise: clampFinite(input.denoise, 0, 1, 1),
+    guidanceScale: clampFinite(input.guidanceScale, 0, 30, 7),
     aspectRatio: (input.aspectRatio || '1:1').slice(0, 16),
     stylePreset: (input.stylePreset || '').slice(0, 80),
     model: (input.model || '').slice(0, 160),

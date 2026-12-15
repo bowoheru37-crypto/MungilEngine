@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { clampFinite, isPlainRecord } from './runtime/core.ts';
 
 export const MAX_GENERATION_PROMPT_CHARS = 4_000;
 export const MAX_GUIDE_QUESTION_CHARS = 1_500;
@@ -88,13 +89,7 @@ export function boundedString(value: unknown, fallback: string, maxCodePoints: n
   return Array.from(normalized).slice(0, maxCodePoints).join('');
 }
 
-export function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
+export const isPlainJsonObject = isPlainRecord;
 
 export type GenerationPromptValidation =
   | { ok: true; prompt: string }
@@ -170,10 +165,7 @@ export function normalizeFiniteSeed(value: unknown, fallback = 2026): number {
   return (Math.floor(value) >>> 0);
 }
 
-export function clampFiniteNumber(value: unknown, min: number, max: number, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  return Math.max(min, Math.min(max, value));
-}
+export const clampFiniteNumber = clampFinite;
 
 export interface RateLimitCheckResult {
   allowed: boolean;

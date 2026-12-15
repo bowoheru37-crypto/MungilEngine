@@ -172,3 +172,39 @@ test('multi-agent studio publishes the same adaptive decision and compiled graph
   assert.equal(run.productionCompile.adaptiveGamePlan.decisions.dimension, run.blueprint.adaptiveGamePlan.decisions.dimension);
   assert.deepEqual(validateExecutableAssetGraph(run.productionCompile.assetGraph), []);
 });
+
+test('computes deterministic topological production waves and deduplicates unsupported platform diagnostics', async () => {
+  const { computeProductionSchedule } = await import('../engine/gameProductionCompiler.ts');
+
+  const compiled = compileGameProductionRequest({
+    prompt: 'Build a 2D pixel platformer with a robot hero and energy pickups.',
+    platform: 'invalid_console_x',
+    promptDirector: director as never,
+  });
+  const unsupportedCount = compiled.diagnostics.filter((d) => d.startsWith('UNSUPPORTED_PLATFORM:')).length;
+  assert.equal(unsupportedCount, 1);
+
+  const animTask = compiled.promptTasks.find((t) => t.kind === 'animation');
+  const heroTask = compiled.promptTasks.find((t) => t.target === '2d_hero');
+  const videoTask = compiled.promptTasks.find((t) => t.kind === 'video');
+  assert.ok(animTask && heroTask && videoTask);
+  assert.ok(animTask.dependsOn.includes(heroTask.id));
+  assert.ok(videoTask.dependsOn.includes(heroTask.id));
+
+  const schedule = computeProductionSchedule(compiled.promptTasks);
+  assert.equal(schedule.hasCycle, false);
+  assert.deepEqual(schedule.unresolvedDependencies, []);
+  assert.ok(schedule.waves.length >= 2);
+  assert.ok(schedule.orderedTaskIds.indexOf(heroTask.id) < schedule.orderedTaskIds.indexOf(animTask.id));
+  assert.ok(schedule.orderedTaskIds.indexOf(animTask.id) < schedule.orderedTaskIds.indexOf(videoTask.id));
+  assert.ok(schedule.criticalPathIds.includes(heroTask.id));
+
+  // Cycle detection safety
+  const cyclicSchedule = computeProductionSchedule([
+    { ...compiled.promptTasks[0]!, id: 'task_a', dependsOn: ['task_b'], requiredForVerticalSlice: true },
+    { ...compiled.promptTasks[1]!, id: 'task_b', dependsOn: ['task_a', 'missing_dep'], requiredForVerticalSlice: false },
+  ]);
+  assert.equal(cyclicSchedule.hasCycle, true);
+  assert.equal(cyclicSchedule.unresolvedDependencies.length, 1);
+});
+

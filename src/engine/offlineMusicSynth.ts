@@ -8,6 +8,7 @@
 
 import { STYLE_MUSIC_THEMES, normalizeAudioSampleRate } from './audio.ts';
 import type { MungilMusicMode } from './mungilMusic.ts';
+import { fnv1a32Text, uint8ToBase64 } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export const OFFLINE_MUSIC_MODEL_ID = 'offline-studio-synth' as const;
@@ -70,15 +71,6 @@ export interface OfflineMusicGenerationResult {
   readonly notes: string;
 }
 
-function fnv1aHash(text: string, seed = 2166136261): number {
-  let h = seed >>> 0;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h >>> 0;
-}
-
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -87,18 +79,6 @@ function mulberry32(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-function uint8ToBase64(bytes: Uint8Array): string {
-  if (typeof Buffer !== 'undefined') {
-    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
-  }
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
 }
 
 /**
@@ -289,7 +269,7 @@ export function planOfflineMusicComposition(input: OfflineMusicGenerationInput):
             [0, 2, 4], // I
           ];
 
-  const seedBase = fnv1aHash(`${prompt}|${mode}|${input.variationSeed ?? 0}`);
+  const seedBase = fnv1a32Text(`${prompt}|${mode}|${input.variationSeed ?? 0}`);
   const seed = mood ? (seedBase ^ mood.pixelHash) >>> 0 : seedBase;
 
   return {

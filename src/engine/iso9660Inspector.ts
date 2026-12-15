@@ -1,3 +1,5 @@
+import { readU32BE } from './runtime/core.ts';
+
 export const ISO9660_LOGICAL_BLOCK_SIZE = 2048;
 export const ISO9660_PRIMARY_VOLUME_DESCRIPTOR_SECTOR = 16;
 export const ISO9660_MAX_VOLUME_DESCRIPTORS = 64;
@@ -68,15 +70,6 @@ function readU32LE(bytes: Uint8Array, offset: number): number {
     (bytes[offset + 1]! << 8) |
     (bytes[offset + 2]! << 16) |
     (bytes[offset + 3]! << 24)
-  ) >>> 0;
-}
-
-function readU32BE(bytes: Uint8Array, offset: number): number {
-  return (
-    (bytes[offset]! << 24) |
-    (bytes[offset + 1]! << 16) |
-    (bytes[offset + 2]! << 8) |
-    bytes[offset + 3]!
   ) >>> 0;
 }
 

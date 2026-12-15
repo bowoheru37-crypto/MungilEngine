@@ -1,4 +1,5 @@
 import { validateCanonicalV1Envelope, type CanonicalV1ReferenceValidation } from './canonicalContractV1.ts';
+import { hasUniqueStrings as unique } from './runtime/core.ts';
 
 type RecordValue = Record<string, unknown>;
 const MISSING = Symbol('missing');
@@ -80,9 +81,6 @@ function isInt(value: unknown, min: number, max: number): value is number {
 }
 function isText(value: unknown, min: number, max: number): value is string {
   return typeof value === 'string' && value.length >= min && value.length <= max;
-}
-function unique(values: readonly string[]): boolean {
-  return new Set(values).size === values.length;
 }
 function enumValue(value: unknown, allowed: readonly string[]): boolean {
   return typeof value === 'string' && allowed.includes(value);

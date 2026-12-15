@@ -3,6 +3,7 @@
  * Designed for entry-level Android devices (e.g., Itel A70 / Android 5+) to sustain
  * steady 30–60 FPS pacing while minimizing thermal load, GPU fill-rate, and battery drain.
  */
+import { clamp } from './runtime/core.ts';
 
 export type PowerProfile = 'auto' | 'battery_saver' | 'balanced' | 'performance';
 export type PowerModeState = 'active' | 'idle_throttled' | 'low_battery' | 'battery_saver' | 'background_paused';
@@ -35,10 +36,6 @@ export interface ScaledCanvasSize {
   height: number;
   pixelRatio: number;
   effectiveScale: number;
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
 }
 
 export class DynamicResolutionScaler {

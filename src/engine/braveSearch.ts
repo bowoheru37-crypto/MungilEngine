@@ -1,3 +1,5 @@
+import { readBoundedResponseText } from './runtime/core.ts';
+
 export const BRAVE_SEARCH_MAX_RESPONSE_BYTES = 1_048_576;
 const BRAVE_SEARCH_MAX_ERROR_BYTES = 16_384;
 
@@ -50,47 +52,26 @@ function safeHttpUrl(value: unknown): string | null {
  * or when an upstream server lies about the header.
  */
 async function readBoundedJson(response: Response, maxBytes: number): Promise<unknown> {
-  const declaredLength = response.headers.get('content-length');
-  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new BraveSearchError(
+  const oversizeError = () =>
+    new BraveSearchError(
       'Brave Search returned an oversized response.',
       502,
       'UPSTREAM_RESPONSE_TOO_LARGE',
       false,
     );
-  }
-
   if (!response.body) {
+    const declaredLength = response.headers.get('content-length');
+    if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+      throw oversizeError();
+    }
     throw new Error('Brave Search response body is empty.');
   }
-  const reader = response.body.getReader();
-  // A single bounded allocation avoids retaining an attacker-controlled number
-  // of tiny stream chunks in a second array.
-  const bytes = new Uint8Array(maxBytes);
-  let totalBytes = 0;
-  try {
-    while (true) {
-      const item = await reader.read();
-      if (item.done) break;
-      if (item.value.byteLength > maxBytes - totalBytes) {
-        await reader.cancel().catch(() => undefined);
-        throw new BraveSearchError(
-          'Brave Search returned an oversized response.',
-          502,
-          'UPSTREAM_RESPONSE_TOO_LARGE',
-          false,
-        );
-      }
-      bytes.set(item.value, totalBytes);
-      totalBytes += item.value.byteLength;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, totalBytes));
-  return JSON.parse(text) as unknown;
+  const text = await readBoundedResponseText(response, maxBytes, {
+    checkContentLength: true,
+    fatalUtf8: true,
+    onExceedError: oversizeError,
+  });
+  return JSON.parse(text ?? '') as unknown;
 }
 
 export async function searchBraveWeb(

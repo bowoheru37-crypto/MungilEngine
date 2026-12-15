@@ -4,6 +4,8 @@
  * objects; it can only stage bounded commands for a caller-owned simulation tick.
  */
 
+import { isInt32 } from './runtime/core.ts';
+
 export const MAX_MUNGIL_HOST_COMMANDS_PER_BATCH = 256;
 export const DEFAULT_MUNGIL_ENGINE_COMMAND_QUEUE_CAPACITY = 1024;
 export const MAX_MUNGIL_SIMULATION_TICK = 0xffff_ffff;
@@ -32,10 +34,6 @@ export interface MungilCommandDrainReport {
   drained: number;
   pending: number;
   failedSequence: number | null;
-}
-
-function isInt32(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= -0x8000_0000 && (value as number) <= 0x7fff_ffff;
 }
 
 function isValidTick(tick: unknown): tick is number {

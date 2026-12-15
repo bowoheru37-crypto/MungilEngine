@@ -1,5 +1,6 @@
 import type { ArtStyleId } from './types.ts';
 import { ART_STYLES } from './artStyles.ts';
+import { fnv1a32Text } from './runtime/core.ts';
 
 export type ArtCameraPreset = 'portrait' | 'full-body' | 'three-quarter' | 'isometric' | 'orthographic' | 'wide-cinematic' | 'macro-detail';
 export type ArtPaletteDirection = 'warm-analogous' | 'cool-analogous' | 'complementary' | 'earth-muted' | 'high-key-pastel' | 'low-key-dramatic' | 'limited-accent' | 'naturalistic';
@@ -53,15 +54,6 @@ const DIRECTORS: readonly ArtDirectorVoice[] = ['form-and-gesture', 'atelier-pai
 const LIGHTS = ['front-soft', 'side-key', 'back-rim', 'top-diffuse', 'underlight', 'environment-wrap'] as const;
 const SILHOUETTES = ['mass-contrast', 'graphic-shape', 'anatomical-flow', 'architectural-rhythm', 'layered-overlap', 'negative-space'] as const;
 const DETAILS = ['sparse-focal', 'balanced', 'ornamental', 'micro-dense'] as const;
-
-function hash32(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
 
 /**
  * Stable 64-bit non-cryptographic fingerprint. This is for reproducible plan
@@ -122,7 +114,7 @@ export function buildCreativeVariationPlan(input: CreativeVariationInput): Creat
   // Lowercase is deliberately locale-independent for reproducible Node/browser output.
   const prompt = input.prompt.slice(0, 16_384).normalize('NFC');
   const normalizedPrompt = prompt.toLowerCase();
-  const base = hash32(`${normalizedPrompt}|seed:${input.seed >>> 0}`);
+  const base = fnv1a32Text(`${normalizedPrompt}|seed:${input.seed >>> 0}`, 0x811c9dc5);
   const variation = input.variationIndex;
   if (input.styleId !== undefined && !STYLE_IDS.includes(input.styleId)) throw new RangeError('CREATIVE_STYLE_ID_UNSUPPORTED');
   if (input.camera !== undefined && !CAMERAS.includes(input.camera)) throw new RangeError('CREATIVE_CAMERA_UNSUPPORTED');

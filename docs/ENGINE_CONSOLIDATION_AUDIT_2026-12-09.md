@@ -167,3 +167,27 @@ These references inform design decisions; they do not replace tests against this
 ## 9. Immediate priority
 
 The next engineering unit should complete canonical contract ownership and cross-target fixture conformance on top of the merged PR #254 validator and current schema. PR #259's MCP negotiation correction is complete, but full Streamable HTTP transport conformance remains a separate issue #121 workstream. After cross-target contract fixtures are executable, use the same evidence to reconcile fixed-step/runtime, physics/transform, audio-event and asset-reference boundaries. Avoid broad code moves, new dependencies or sibling-repository merges until those contracts are executable and stable.
+
+## 10. Consolidation and Low-Entry Mobile Optimization Checkpoint (15 December 2026, Asia/Jakarta)
+
+Workspace inspection and consolidation performed directly on the current `/app/applet` snapshot (note: `.git` history is absent in this workspace container):
+
+- **Shared isomorphic runtime primitives (`src/engine/runtime/core.ts`)**: Consolidated `clamp`, `clampByte`, `clampFinite`, `clampInt`, `isPlainRecord`, `isValidBase64`, `uint8ToBase64`, `truncateCodePoints` (with UTF-16 fast path), `fnv1a32Text`, `fnv1a32BytesHex`, `readBoundedResponseBytes`, and `readBoundedResponseText` with zero `node:*` imports so browser modules never pull server Node dependencies.
+- **Shared server / protocol / DOM / Three.js owners**:
+  - `src/engine/serverSafety.ts` aliases `isPlainJsonObject` and `clampFiniteNumber` to `runtime/core.ts` while retaining its Node crypto/SSRF boundary.
+  - `src/engine/mcpRouter.ts` owns canonical `jsonRpcError` and re-exports `isPlainRecord` for `src/engine/mcpModernProtocol.ts`.
+  - `src/engine/runtime/domUtils.ts` owns `triggerBlobDownload` and `formatBytes` for browser studio panels (`AssetWorkshopPanel.tsx`, `DeveloperToolsPanel.tsx`).
+  - `src/engine/glbRuntime.ts` owns `createContactShadowTexture(opacity)` for `Bowo3DViewport.tsx` and `SandboxViewport.tsx`.
+- **Register VM & dead-code cleanup**:
+  - `src/engine/runtime/preparedRegisterVm.ts` consolidates `executePreparedRegisterProgram` and zero-GC `RegisterVmBufferPool.executeSlot` onto a single shared `runInstructionSlice` loop without allocating on hot calls.
+  - Removed unreachable helper functions in `src/engine/humanoidGenerator.ts`.
+- **Low-entry mobile hot-path optimizations (targeting constrained 2–3 GB RAM / 4-core Android devices such as Itel A70)**:
+  - `src/engine/vfxParticles.ts`: `ConfigurableParticleEmitter.emitOne` caches parsed `Float32Array` primary/secondary RGB vectors across frames via `writeHexRgbNorm` instead of per-particle regex matching.
+  - `src/components/SandboxViewport.tsx` & `src/components/GameViewport.tsx`: pre-allocated scratch particle origin and `BowoInputState` objects remove per-frame object allocations during `tick()`.
+  - `src/components/Bowo3DViewport.tsx`: clamps `DynamicResolutionScaler` DPR (`initialScale: 0.82`, `maxDpr: 1.25` when `detectLowEndHardwareHeuristic()` triggers) to reduce fill-rate and thermal pressure while preserving identical desktop/mobile UI layout and existing file structure.
+- **Verified workspace checks**:
+  - `npm test`: 791 tests run (`786` pass, `0` fail, `5` skipped), including `src/game/coreHardening.test.ts` coverage for consolidated utilities, bounded response stream readers, and `ConfigurableParticleEmitter` dynamic color updates.
+  - `scripts/run-static-analysis.sh`: passed (`0` errors, `1` pre-existing `window.open` warning in `GuideMcpPanel.tsx`).
+  - `scripts/run-security-scan.sh`: passed (`0` security errors, `0` security warnings).
+  - Note: physical Android device telemetry (e.g., on physical Itel A70 hardware) and GitHub PR CI status remain outside this workspace container and unverified on physical device hardware.
+

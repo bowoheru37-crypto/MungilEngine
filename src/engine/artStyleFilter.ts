@@ -1,6 +1,6 @@
 import { ART_STYLES, getStyleSpec, type ArtStyleSpec } from './artStyles.ts';
 import { encodeRgbaToCrispDataUrl } from './imageForge.ts';
-import { parseHexRgb } from './runtime/core.ts';
+import { clampByte, parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export const ALL_ART_STYLE_IDS: readonly ArtStyleId[] = [
@@ -36,10 +36,6 @@ const BAYER_4X4 = [
   3, 11, 1, 9,
   15, 7, 13, 5,
 ] as const;
-
-function clampByte(value: number): number {
-  return value < 0 ? 0 : value > 255 ? 255 : value | 0;
-}
 
 function luma(r: number, g: number, b: number): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;

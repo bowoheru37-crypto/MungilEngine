@@ -47,6 +47,7 @@ import {
 } from '../engine/unifiedAssetPipeline';
 import { liveAssetBridge } from '../engine/liveAssetBridge';
 import type { AssetDeviceTier } from '../engine/assetManager';
+import { formatBytes, triggerBlobDownload } from '../engine/runtime/domUtils';
 import {
   Activity, Binary, Bot, CheckCircle2, Copy, Cpu, Download,
   FileCode2, FileUp, Image as ImageIcon, Play, Search, Sparkles, Terminal,
@@ -61,28 +62,12 @@ type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat' | 'c99';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const HEX_PAGE_BYTES = 512;
 
-function formatBytes(value: number): string {
-  if (value < 1024) return value + ' B';
-  if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB';
-  return (value / (1024 * 1024)).toFixed(2) + ' MB';
-}
-
 function downloadText(name: string, content: string, type = 'text/plain'): void {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  triggerBlobDownload(name, content, type);
 }
 
 function downloadBytes(name: string, bytes: Uint8Array): void {
-  const url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/wasm' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  triggerBlobDownload(name, bytes.slice().buffer as ArrayBuffer, 'application/wasm');
 }
 
 function describeWasm(bytes: Uint8Array): string | null {

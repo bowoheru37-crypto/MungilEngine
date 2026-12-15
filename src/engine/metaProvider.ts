@@ -1,4 +1,5 @@
 import { extractMetaResponseText } from './promptDirector.ts';
+import { readBoundedResponseText as readBoundedText } from './runtime/core.ts';
 
 /**
  * Optional Meta Muse (muse-wonder-1.0) provider adapter.
@@ -9,37 +10,6 @@ import { extractMetaResponseText } from './promptDirector.ts';
  * - bounded prompt / output size
  * - null on any failure so callers can fall back to local deterministic forge
  */
-
-async function readBoundedText(response: Response, maxBytes: number): Promise<string | null> {
-  if (!response.body) {
-    const text = await response.text();
-    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null;
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel('response size limit exceeded').catch(() => undefined);
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(merged);
-}
 
 const META_API_URL = 'https://api.meta.ai/v1/responses';
 const DEFAULT_MODEL = 'muse-wonder-1.0';

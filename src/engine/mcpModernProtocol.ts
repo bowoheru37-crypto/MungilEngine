@@ -5,6 +5,7 @@ import {
   hasOnlyDataProperties,
   isBoundedJsonData,
   isPlainRecord,
+  jsonRpcError,
   MCP_ENGINE_PROMPTS,
   MCP_ENGINE_RESOURCES,
   readMcpResource,
@@ -37,19 +38,6 @@ export interface ModernMcpHttpResult {
 function isValidRequestId(value: unknown): value is string | number {
   return typeof value === 'string' ||
     (typeof value === 'number' && Number.isSafeInteger(value));
-}
-
-function jsonRpcError(
-  id: string | number | null,
-  code: number,
-  message: string,
-  data?: Record<string, unknown>,
-): Record<string, unknown> {
-  return {
-    jsonrpc: '2.0',
-    id,
-    error: { code, message, ...(data ? { data } : {}) },
-  };
 }
 
 const ACCEPT_TOKEN_PATTERN = /^[!#$%&'*+.^_\x60|~0-9a-z-]+$/i;

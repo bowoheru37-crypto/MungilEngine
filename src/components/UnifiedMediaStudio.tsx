@@ -28,6 +28,7 @@ import {
 import { ART_STYLES } from '../engine/artStyles';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce, backendUrl } from '../engine/backendConfig';
+import { uint8ToBase64 } from '../engine/runtime/core';
 import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
 import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
@@ -325,15 +326,6 @@ const ANIM_STATE_LABELS: Partial<Record<UniversalStateName, string>> = {
   stagger_hit: 'Hit',
   death: 'KO',
 };
-
-function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
 
 function base64ToUint8(base64: string): Uint8Array {
   const bin = atob(base64);

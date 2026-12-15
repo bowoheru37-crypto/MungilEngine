@@ -423,6 +423,14 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       thermalThrottled: false,
       deepIdle: false,
     };
+    const inputScratch: BowoInputState = {
+      moveX: 0,
+      moveY: 0,
+      attackPressed: false,
+      dashPressed: false,
+      healPressed: false,
+      jumpPressed: false,
+    };
 
     const tick = (nowArg?: number) => {
       if (disposed) return;
@@ -479,14 +487,13 @@ export const GameViewport: React.FC<GameViewportProps> = ({
       if (gamepadInput.healPressed) pendingActionRef.current.heal = true;
       if (gamepadInput.jumpPressed) pendingActionRef.current.jump = true;
 
-      const input: BowoInputState = {
-        moveX: Math.max(-1, Math.min(1, moveX)),
-        moveY: Math.max(-1, Math.min(1, moveY)),
-        attackPressed: pendingActionRef.current.attack,
-        dashPressed: pendingActionRef.current.dash,
-        healPressed: pendingActionRef.current.heal,
-        jumpPressed: pendingActionRef.current.jump,
-      };
+      inputScratch.moveX = Math.max(-1, Math.min(1, moveX));
+      inputScratch.moveY = Math.max(-1, Math.min(1, moveY));
+      inputScratch.attackPressed = pendingActionRef.current.attack;
+      inputScratch.dashPressed = pendingActionRef.current.dash;
+      inputScratch.healPressed = pendingActionRef.current.heal;
+      inputScratch.jumpPressed = pendingActionRef.current.jump;
+      const input = inputScratch;
       pendingActionRef.current.attack = false;
       pendingActionRef.current.dash = false;
       pendingActionRef.current.heal = false;

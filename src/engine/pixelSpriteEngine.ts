@@ -7,7 +7,7 @@ import { getStyleSpec } from './artStyles.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
 import { computeChecksum } from './bytecode.ts';
 import type { HarmonicTriad, SilhouetteCraftSpec } from './conceptDiversifier.ts';
-import { parseHexRgba } from './runtime/core.ts';
+import { clampByte, parseHexRgba } from './runtime/core.ts';
 import type { ArtStyleId, BrushTechniquePreset, CameraAnglePreset, CharacterAnimState, LightingBiasPreset } from './types.ts';
 
 export interface RenderedPixelSprite {
@@ -38,10 +38,6 @@ export interface RenderPixelSpriteOptions {
   brushTechnique?: BrushTechniquePreset;
   stylisticSalt?: number;
   constructionPlan?: ConstructiveDrawingPlan;
-}
-
-function clampByte(n: number): number {
-  return n < 0 ? 0 : n > 255 ? 255 : n | 0;
 }
 
 function scaleRgba(c: [number, number, number, number], mul: number): [number, number, number, number] {

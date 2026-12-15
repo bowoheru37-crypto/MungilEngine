@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import { clampFinite, writeHexRgbNorm } from './runtime/core.ts';
 
 export type VfxParticleKind = 'ember' | 'mist' | 'spark' | 'heal' | 'dash';
 export type ParticleEmitterPresetId = 'sparks' | 'dust' | 'magic_aura';
@@ -89,12 +90,6 @@ export function parseHexColorRgb(hex: string, fallback: [number, number, number]
     ((intVal >> 8) & 0xff) / 255,
     (intVal & 0xff) / 255,
   ];
-}
-
-function clampFinite(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(min, Math.min(max, value))
-    : fallback;
 }
 
 export function createParticlePresetConfig(
@@ -406,6 +401,11 @@ export function createThreeParticleRig(capacity = 72, pointSize = 0.42): ThreePa
 export class ConfigurableParticleEmitter {
   private emitAccum = 0;
   private rngState = 0x9e3779b9;
+  private lastPrimaryHex = '';
+  private lastSecondaryHex = '';
+  private readonly cachedPrimaryRgb = new Float32Array([1, 0.85, 0.35]);
+  private readonly cachedSecondaryRgb = new Float32Array([1, 0.85, 0.35]);
+  private readonly primaryFallbackScratch: [number, number, number] = [1, 0.85, 0.35];
 
   private nextRand(): number {
     this.rngState = (this.rngState * 1664525 + 1013904223) >>> 0;
@@ -424,12 +424,25 @@ export class ConfigurableParticleEmitter {
     config: ParticleEmitterConfig,
     maxActiveAllowed: number
   ): void {
-    const primary = parseHexColorRgb(config.colorHex, [1, 0.85, 0.35]);
-    const secondary = parseHexColorRgb(config.secondaryColorHex, primary);
+    const primaryHex = typeof config.colorHex === 'string' ? config.colorHex : '';
+    const secondaryHex = typeof config.secondaryColorHex === 'string' ? config.secondaryColorHex : '';
+    let primaryDirty = false;
+    if (primaryHex !== this.lastPrimaryHex) {
+      this.lastPrimaryHex = primaryHex;
+      writeHexRgbNorm(primaryHex, this.cachedPrimaryRgb, [1, 0.85, 0.35]);
+      this.primaryFallbackScratch[0] = this.cachedPrimaryRgb[0]!;
+      this.primaryFallbackScratch[1] = this.cachedPrimaryRgb[1]!;
+      this.primaryFallbackScratch[2] = this.cachedPrimaryRgb[2]!;
+      primaryDirty = true;
+    }
+    if (primaryDirty || secondaryHex !== this.lastSecondaryHex) {
+      this.lastSecondaryHex = secondaryHex;
+      writeHexRgbNorm(secondaryHex, this.cachedSecondaryRgb, this.primaryFallbackScratch);
+    }
     const mix = this.nextRand();
-    const r = primary[0] * (1 - mix) + secondary[0] * mix;
-    const g = primary[1] * (1 - mix) + secondary[1] * mix;
-    const b = primary[2] * (1 - mix) + secondary[2] * mix;
+    const r = this.cachedPrimaryRgb[0]! * (1 - mix) + this.cachedSecondaryRgb[0]! * mix;
+    const g = this.cachedPrimaryRgb[1]! * (1 - mix) + this.cachedSecondaryRgb[1]! * mix;
+    const b = this.cachedPrimaryRgb[2]! * (1 - mix) + this.cachedSecondaryRgb[2]! * mix;
 
     const ang = this.nextRand() * Math.PI * 2;
     const radial = (config.preset === 'magic_aura' ? 0.55 + this.nextRand() * 0.45 : this.nextRand()) * config.spreadRadius;

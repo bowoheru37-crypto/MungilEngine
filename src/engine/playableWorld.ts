@@ -14,6 +14,7 @@
  */
 
 import { backendFetch } from './backendConfig.ts';
+import { clamp, fnv1a32Text } from './runtime/core.ts';
 
 export const OFFLINE_WORLD_MODEL_ID = 'offline-interactive-world' as const;
 export const GENIE_WORLD_MODEL_ID = 'models/genie-4' as const;
@@ -134,17 +135,8 @@ export const PLAYABLE_WORLD_PRESETS: ReadonlyArray<{
   },
 ];
 
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
-
 function hashSeed(text: string, seed = 2026): number {
-  let h = (seed ^ 0x811c9dc5) >>> 0;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h || 1;
+  return fnv1a32Text(text, (seed ^ 0x811c9dc5) >>> 0) || 1;
 }
 
 function nextRand(state: { value: number }): number {

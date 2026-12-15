@@ -1,4 +1,5 @@
 import type { ConceptAnalysis, ConceptIntent } from './conceptIntelligence';
+import { uniqueItems as unique } from './runtime/core';
 import {
   validateEngineGenerationRequest,
   type EngineGenerationModule,
@@ -49,12 +50,17 @@ export interface ConceptAssetRequestHints {
 
 const GENERATION_ART_STYLES: Record<string, ArtStyle> = {
   pixel_art: 'pixel_art',
+  retro: 'retro_8bit',
   anime: 'anime_cel',
+  clay: 'clay_pastel',
   low_poly: 'lowpoly_3d',
   realistic: 'semi_realistic_pbr',
   watercolor: 'watercolor_hand',
   gothic: 'dark_gothic',
   cyberpunk: 'cyberpunk_neon',
+  isometric: 'isometric_tactical',
+  raycast: 'retro_raycast',
+  flat_vector: 'flat_vector',
 };
 
 const HUMANOID_ART_STYLES: Record<string, HumanoidArtStyle> = {
@@ -119,10 +125,6 @@ function escapeRegExp(value: string): string {
 
 function containsTerm(prompt: string, term: string): boolean {
   return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(term)}($|[^\\p{L}\\p{N}])`, 'iu').test(prompt);
-}
-
-function unique<T>(values: T[]): T[] {
-  return [...new Set(values)];
 }
 
 function matchValues<T extends string>(

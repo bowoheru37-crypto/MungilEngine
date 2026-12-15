@@ -1,5 +1,5 @@
 import { computeChecksum } from './bytecode.ts';
-import { safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
+import { clampInt, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export type CloudSaveSlotId = 'primary' | 'slot_1' | 'slot_2' | 'slot_3';
@@ -85,11 +85,6 @@ const VALID_DIMENSIONS = new Set<string>(['2D', '2.5D', '3D']);
 const VALID_QUALITY_TIERS = new Set<string>(['low', 'balanced', 'high']);
 const LOCAL_PRIMARY_KEY = 'mungil_cloud_save_primary_v1';
 const LOCAL_OUTBOX_KEY = 'mungil_cloud_save_outbox_v1';
-
-function clampInt(raw: unknown, min: number, max: number, fallback: number): number {
-  const num = typeof raw === 'number' && Number.isFinite(raw) ? Math.floor(raw) : fallback;
-  return Math.max(min, Math.min(max, num));
-}
 
 export function createDefaultCloudSaveSettings(): CloudSaveSettings {
   return {

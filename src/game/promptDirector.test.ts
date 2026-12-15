@@ -173,3 +173,44 @@ test('reusable prompt brief contains gameplay, visual and audio direction and re
   assert.match(brief, /SCENE PLAN:/);
   assert.ok(brief.length <= MAX_PROMPT_DIRECTOR_BRIEF_CHARS);
 });
+
+test('detailed prompt director validation reports actionable field issues and fallback adapts to gameplay mode and language', async () => {
+  const {
+    validatePromptDirectorPackageDetailed,
+    buildPromptDirectorPackageFallback,
+  } = await import('../engine/promptDirector');
+
+  const detailed = validatePromptDirectorPackageDetailed({
+    ...validPackage,
+    scenes: [],
+    recommendedSettings: { ...validPackage.recommendedSettings, artStyle: 'invalid-style' },
+  });
+  assert.equal(detailed.ok, false);
+  if (!detailed.ok) {
+    assert.ok(detailed.issues.some((item) => item.includes('scenes:')));
+    assert.ok(detailed.issues.some((item) => item.includes('recommendedSettings.artStyle')));
+  }
+
+  const racingFallback = buildPromptDirectorPackageFallback(
+    'Buat game balap mobil drift 3D cepat di lintasan pegunungan untuk Android offline',
+    {
+      CameraPerspective: 'third_person',
+      ArtStyle: 'semi_realistic_pbr',
+      SkillMovement: 'dash_slash',
+      BehavioralStyle: 'agile_trickster',
+      DressStyle: 'Jaket pembalap merah',
+      HairStyle: 'Helm aerodinamis',
+      DimensionMode: '3D',
+      ColorMood: 'Sunset orange and slate',
+    },
+  );
+  assert.equal(validatePromptDirectorPackage(racingFallback), true);
+  assert.match(racingFallback.gameplay.genre, /Racing/i);
+  assert.match(racingFallback.gameplay.playerGoal, /lintasan|drift/i);
+  assert.match(racingFallback.visual.assetPrompts[0]!.positivePrompt, /ID=char_/);
+
+  const puzzleFallback = buildPromptDirectorPackageFallback('Build an isometric 2D spatial switch puzzle chamber game');
+  assert.equal(validatePromptDirectorPackage(puzzleFallback), true);
+  assert.match(puzzleFallback.gameplay.genre, /Puzzle/i);
+});
+

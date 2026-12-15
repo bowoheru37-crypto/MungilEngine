@@ -11,6 +11,7 @@ import type {
   MungilVideoContentKind,
   MungilVideoResolution,
 } from './mungilVideo.ts';
+import { clampByte, fnv1a32Text, uint8ToBase64 } from './runtime/core.ts';
 
 export const OFFLINE_VIDEO_MODEL_ID = 'offline-animator' as const;
 export const OFFLINE_VIDEO_FPS = 24;
@@ -75,29 +76,10 @@ export interface OfflineVideoGenerationResult {
   readonly notes: string;
 }
 
-function fnv1a(text: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h >>> 0;
-}
+const fnv1a = fnv1a32Text;
 
-function clampByte(n: number): number {
-  return n < 0 ? 0 : n > 255 ? 255 : Math.round(n);
-}
-
-function uint8ToBase64(bytes: Uint8Array): string {
-  if (typeof Buffer !== 'undefined') {
-    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
-  }
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
+function clampByteRound(n: number): number {
+  return clampByte(Math.round(n));
 }
 
 /**
@@ -341,9 +323,9 @@ export function renderOfflineVideoFrameRgba(
       const sheen = diagDist < w * 0.08 ? (1 - diagDist / (w * 0.08)) * 28 : 0;
 
       const off = (y * w + x) * 4;
-      buf[off] = clampByte(baseR * vignette + accentRgb[0] * glowFalloff + sheen);
-      buf[off + 1] = clampByte(baseG * vignette + accentRgb[1] * glowFalloff + sheen);
-      buf[off + 2] = clampByte(baseB * vignette + secRgb[2] * glowFalloff * 0.8 + sheen);
+      buf[off] = clampByteRound(baseR * vignette + accentRgb[0] * glowFalloff + sheen);
+      buf[off + 1] = clampByteRound(baseG * vignette + accentRgb[1] * glowFalloff + sheen);
+      buf[off + 2] = clampByteRound(baseB * vignette + secRgb[2] * glowFalloff * 0.8 + sheen);
       buf[off + 3] = 255;
     }
   }
@@ -379,9 +361,9 @@ export function renderOfflineVideoFrameRgba(
 
         const dstOff = (y * w + x) * 4;
         const inv = 1 - alpha;
-        buf[dstOff] = clampByte(sourceImage.rgba[srcOff]! * alpha + buf[dstOff]! * inv);
-        buf[dstOff + 1] = clampByte(sourceImage.rgba[srcOff + 1]! * alpha + buf[dstOff + 1]! * inv);
-        buf[dstOff + 2] = clampByte(sourceImage.rgba[srcOff + 2]! * alpha + buf[dstOff + 2]! * inv);
+        buf[dstOff] = clampByteRound(sourceImage.rgba[srcOff]! * alpha + buf[dstOff]! * inv);
+        buf[dstOff + 1] = clampByteRound(sourceImage.rgba[srcOff + 1]! * alpha + buf[dstOff + 1]! * inv);
+        buf[dstOff + 2] = clampByteRound(sourceImage.rgba[srcOff + 2]! * alpha + buf[dstOff + 2]! * inv);
       }
     }
   } else {
@@ -400,9 +382,9 @@ export function renderOfflineVideoFrameRgba(
         if (dSq > rSq) continue;
         const strength = (1 - dSq / rSq) * 0.65;
         const off = (y * w + x) * 4;
-        buf[off] = clampByte(buf[off]! + accentRgb[0] * strength);
-        buf[off + 1] = clampByte(buf[off + 1]! + accentRgb[1] * strength);
-        buf[off + 2] = clampByte(buf[off + 2]! + secRgb[2] * strength * 0.7);
+        buf[off] = clampByteRound(buf[off]! + accentRgb[0] * strength);
+        buf[off + 1] = clampByteRound(buf[off + 1]! + accentRgb[1] * strength);
+        buf[off + 2] = clampByteRound(buf[off + 2]! + secRgb[2] * strength * 0.7);
       }
     }
   }
@@ -422,9 +404,9 @@ export function renderOfflineVideoFrameRgba(
         const px = sx + dx;
         if (px < 0 || px >= w) continue;
         const off = (py * w + px) * 4;
-        buf[off] = clampByte(buf[off]! + accentRgb[0] * 0.55);
-        buf[off + 1] = clampByte(buf[off + 1]! + accentRgb[1] * 0.55);
-        buf[off + 2] = clampByte(buf[off + 2]! + 90);
+        buf[off] = clampByteRound(buf[off]! + accentRgb[0] * 0.55);
+        buf[off + 1] = clampByteRound(buf[off + 1]! + accentRgb[1] * 0.55);
+        buf[off + 2] = clampByteRound(buf[off + 2]! + 90);
       }
     }
   }

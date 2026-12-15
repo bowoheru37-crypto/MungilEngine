@@ -193,3 +193,64 @@ test('optional prompt context remains bounded', () => {
   assert.match(prompt, /rule-11/);
   assert.doesNotMatch(prompt, /rule-12/);
 });
+
+test('cross-modal identity anchor, contradiction detector, and budget-aware IR compiler operate deterministically', async () => {
+  const {
+    buildCharacterIdentityAnchor,
+    formatCharacterIdentityAnchor,
+    detectPromptContradictions,
+    compileMungilPromptProgram,
+  } = await import('./promptTemplates.ts');
+
+  const anchorA = buildCharacterIdentityAnchor({
+    name: 'Sora Lantern Keeper',
+    brief: 'A lantern fox carrying a brass compass and red cloak across flooded rooftops.',
+    visualStyle: 'pixel_art',
+    palette: ['#d97706', '#1e293b', '#991b1b'],
+  });
+  const anchorB = buildCharacterIdentityAnchor({
+    name: 'Sora Lantern Keeper',
+    brief: 'A lantern fox carrying a brass compass and red cloak across flooded rooftops.',
+    visualStyle: 'pixel_art',
+    palette: ['#d97706', '#1e293b', '#991b1b'],
+  });
+  assert.equal(anchorA.id, anchorB.id);
+  assert.ok(anchorA.equipment.includes('lantern'));
+  assert.ok(anchorA.equipment.includes('compass'));
+  assert.ok(anchorA.equipment.includes('cloak'));
+  const formatted = formatCharacterIdentityAnchor(anchorA);
+  assert.match(formatted, /Sora Lantern Keeper/);
+  assert.match(formatted, /lantern, compass, cloak/);
+
+  const contradictions = detectPromptContradictions('sprite', {
+    brief: 'A pixel art lantern fox in a red cloak',
+    negativePrompt: 'No lantern, no red cloak, no text',
+    camera: 'First-person fisheye 3d perspective',
+  });
+  assert.ok(contradictions.some((c) => c.code === 'POSITIVE_NEGATIVE_OVERLAP'));
+  assert.ok(contradictions.some((c) => c.code === 'CAMERA_PROJECTION_CONFLICT'));
+
+  const spriteInput = {
+    brief: 'A nimble lantern fox crossing bamboo rooftops.',
+    title: 'Optional Rooftop Sprite Title',
+    purpose: 'Optional explanatory purpose block explaining stage usage and proportions in crisp detail.',
+    constraints: ['Keep 48x64 transparent frame padding'],
+    palette: ['#d97706', '#1e293b', '#f8fafc'],
+    camera: 'Side-on orthographic 2D',
+  };
+  const unbounded = compileMungilPromptProgram('sprite', spriteInput, {
+    identityAnchor: anchorA,
+  });
+  const targetTokens = Math.max(128, unbounded.estimatedTokens - 45);
+  const compiled = compileMungilPromptProgram('sprite', spriteInput, {
+    maxEstimatedTokens: targetTokens,
+    identityAnchor: anchorA,
+  });
+  assert.ok(compiled.estimatedTokens <= targetTokens);
+  assert.ok(compiled.text.includes('A nimble lantern fox crossing bamboo rooftops.'));
+  assert.ok(compiled.text.includes('IDENTITY / CONTINUITY ANCHORS'));
+  assert.ok(compiled.text.includes('HARD CONSTRAINTS'));
+  assert.ok(compiled.droppedOptionalSections.length > 0);
+  assert.ok(compiled.droppedOptionalSections.includes('final_check'));
+});
+

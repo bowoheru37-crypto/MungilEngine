@@ -711,5 +711,201 @@ export function writeHexRgbNorm(
   out[2] = fallback[2];
 }
 
+export function clamp(value: number, min: number, max: number): number {
+  return value < min ? min : value > max ? max : value;
+}
+
+export function clampByte(value: number): number {
+  return value < 0 ? 0 : value > 255 ? 255 : value | 0;
+}
+
+export function clampFinite(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value < min
+      ? min
+      : value > max
+        ? max
+        : value
+    : fallback;
+}
+
+export function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : fallback;
+  return n < min ? min : n > max ? max : n;
+}
+
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+export function isStrictOwnDataRecord(value: unknown, enumerableOnly = false): value is Record<string, unknown> {
+  if (!isPlainRecord(value)) return false;
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  return Reflect.ownKeys(value).every((key) => {
+    if (typeof key !== 'string') return false;
+    const descriptor = descriptors[key];
+    return Boolean(descriptor && 'value' in descriptor && (!enumerableOnly || descriptor.enumerable));
+  });
+}
+
+export function isInt32(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= -0x8000_0000 && (value as number) <= 0x7fff_ffff;
+}
+
+export function readU32BE(bytes: Uint8Array, offset: number): number {
+  return (
+    ((bytes[offset]! << 24) |
+      (bytes[offset + 1]! << 16) |
+      (bytes[offset + 2]! << 8) |
+      bytes[offset + 3]!) >>>
+    0
+  );
+}
+
+export function hasUniqueStrings(values: readonly string[]): boolean {
+  return new Set(values).size === values.length;
+}
+
+export function uniqueItems<T>(items: readonly T[]): T[] {
+  return [...new Set(items)];
+}
+
+export function isValidBase64(value: string): boolean {
+  if (!value || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return false;
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+  return value.length - padding > 0;
+}
+
+export function uint8ToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+  }
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+export function truncateCodePoints(value: string, maxCodePoints: number): string {
+  if (maxCodePoints <= 0) return '';
+  // UTF-16 code units are never fewer than Unicode code points, making length check a safe O(1) fast path.
+  if (value.length <= maxCodePoints) return value;
+  const points: string[] = [];
+  for (const point of value) {
+    if (points.length >= maxCodePoints) break;
+    points.push(point);
+  }
+  return points.join('');
+}
+
+export function fnv1a32Text(text: string, seed = 2166136261): number {
+  let h = seed >>> 0;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+export function fnv1a32BytesHex(bytes: Uint8Array): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i += 1) {
+    hash ^= bytes[i]!;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export interface BoundedReadOptions {
+  checkContentLength?: boolean;
+  onExceedError?: () => Error;
+  emptyIfNoBody?: boolean;
+  fatalUtf8?: boolean;
+}
+
+export async function readBoundedResponseBytes(
+  response: Response,
+  maxBytes: number,
+  options?: BoundedReadOptions
+): Promise<Uint8Array | null> {
+  if (options?.checkContentLength) {
+    const rawLen = response.headers.get('content-length');
+    const declared = rawLen !== null && /^\d+$/.test(rawLen.trim()) ? Number(rawLen.trim()) : NaN;
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel('response size limit exceeded').catch(() => undefined);
+      if (options.onExceedError) throw options.onExceedError();
+      return null;
+    }
+  }
+  if (!response.body) {
+    if (options?.emptyIfNoBody) return new Uint8Array(0);
+    const ab = await response.arrayBuffer();
+    if (ab.byteLength > maxBytes) {
+      if (options?.onExceedError) throw options.onExceedError();
+      return null;
+    }
+    return new Uint8Array(ab);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel('response size limit exceeded').catch(() => undefined);
+        if (options?.onExceedError) throw options.onExceedError();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
+
+export async function readBoundedResponseText(
+  response: Response,
+  maxBytes: number,
+  options?: BoundedReadOptions
+): Promise<string | null> {
+  if (!response.body) {
+    if (options?.checkContentLength) {
+      const rawLen = response.headers.get('content-length');
+      const declared = rawLen !== null && /^\d+$/.test(rawLen.trim()) ? Number(rawLen.trim()) : NaN;
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        if (options.onExceedError) throw options.onExceedError();
+        return null;
+      }
+    }
+    if (options?.emptyIfNoBody) return '';
+    const text = await response.text();
+    const byteLength = typeof Buffer !== 'undefined'
+      ? Buffer.byteLength(text, 'utf8')
+      : new TextEncoder().encode(text).byteLength;
+    if (byteLength > maxBytes) {
+      if (options?.onExceedError) throw options.onExceedError();
+      return null;
+    }
+    return text;
+  }
+  const bytes = await readBoundedResponseBytes(response, maxBytes, options);
+  if (!bytes) return null;
+  return new TextDecoder('utf-8', options?.fatalUtf8 ? { fatal: true } : undefined).decode(bytes);
+}
 
 

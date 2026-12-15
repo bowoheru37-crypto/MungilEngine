@@ -1,4 +1,5 @@
 import { LMStudioClient, rawFunctionTool, type ChatMessageInput, type FileHandle, type Tool } from '@lmstudio/sdk';
+import { readBoundedResponseText } from './runtime/core.ts';
 import { clampFiniteNumber, sanitizeSafeErrorMessage, stripControlChars } from './serverSafety.ts';
 
 export const LM_STUDIO_DEFAULT_ENDPOINT = 'http://127.0.0.1:1234';
@@ -484,37 +485,6 @@ function mapLoadedModel(raw: Record<string, unknown>): LmStudioModelSummary {
     ...(typeof raw.maxContextLength === 'number' && Number.isFinite(raw.maxContextLength) ? { maxContextLength: raw.maxContextLength } : {}),
     ...(typeof raw.contextLength === 'number' && Number.isFinite(raw.contextLength) ? { contextLength: raw.contextLength } : {}),
   };
-}
-
-async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string | null> {
-  if (!response.body) {
-    const text = await response.text();
-    return Buffer.byteLength(text, 'utf8') <= maxBytes ? text : null;
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel('response size limit exceeded').catch(() => undefined);
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(merged);
 }
 
 function combineSignals(parentSignal: AbortSignal | undefined, timeoutMs: number): {

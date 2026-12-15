@@ -4,6 +4,7 @@
  * (30s clip) and `lyria-3-pro-preview` (full track).
  */
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
+import { isPlainRecord, isValidBase64 } from './runtime/core.ts';
 
 export const MUNGIL_MUSIC_MODELS = [
   'lyria-3-clip-preview',
@@ -53,20 +54,6 @@ const IMAGE_MIME_SET = new Set<MungilMusicImageMimeType>([
   'image/jpeg',
   'image/webp',
 ]);
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-function isValidBase64(value: string): boolean {
-  if (!value || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) {
-    return false;
-  }
-  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
-  return value.length - padding > 0;
-}
 
 function decodeBase64ToBytes(base64: string): Uint8Array {
   if (typeof Buffer !== 'undefined') {

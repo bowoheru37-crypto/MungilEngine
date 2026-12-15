@@ -82,9 +82,11 @@ function runInstructionSlice(
   instructions: Uint32Array,
   count: number,
   budget: number,
-  intSlab: Int32Array,
+  regBuf: Int32Array,
   regBase: number,
+  memBuf: Int32Array,
   memBase: number,
+  emitBuf: Int32Array,
   emitBase: number,
   spawnX: Float32Array,
   spawnY: Float32Array,
@@ -115,23 +117,23 @@ function runInstructionSlice(
       case AsmOpcodes.NOP:
         break;
       case AsmOpcodes.LOADI:
-        intSlab[regBase + a] = imm16;
+        regBuf[regBase + a] = imm16;
         break;
       case AsmOpcodes.MOV:
-        intSlab[regBase + a] = intSlab[regBase + b]!;
+        regBuf[regBase + a] = regBuf[regBase + b]!;
         break;
       case AsmOpcodes.ADD:
-        intSlab[regBase + a] = (intSlab[regBase + b]! + intSlab[regBase + c]!) | 0;
+        regBuf[regBase + a] = (regBuf[regBase + b]! + regBuf[regBase + c]!) | 0;
         break;
       case AsmOpcodes.SUB:
-        intSlab[regBase + a] = (intSlab[regBase + b]! - intSlab[regBase + c]!) | 0;
+        regBuf[regBase + a] = (regBuf[regBase + b]! - regBuf[regBase + c]!) | 0;
         break;
       case AsmOpcodes.MULQ:
-        intSlab[regBase + a] = Math.imul(intSlab[regBase + b]!, intSlab[regBase + c]!) >> 8;
+        regBuf[regBase + a] = Math.imul(regBuf[regBase + b]!, regBuf[regBase + c]!) >> 8;
         break;
       case AsmOpcodes.SINQ: {
-        const phase = ((intSlab[regBase + b]! % 64) + 64) % 64;
-        intSlab[regBase + a] = ZERO_GC_SIN_Q8_LUT[phase]!;
+        const phase = ((regBuf[regBase + b]! % 64) + 64) % 64;
+        regBuf[regBase + a] = ZERO_GC_SIN_Q8_LUT[phase]!;
         break;
       }
       case AsmOpcodes.LOADM:
@@ -139,7 +141,7 @@ function runInstructionSlice(
           trap = true;
           pc = count;
         } else {
-          intSlab[regBase + a] = intSlab[memBase + cRaw]!;
+          regBuf[regBase + a] = memBuf[memBase + cRaw]!;
         }
         break;
       case AsmOpcodes.STOREM:
@@ -147,7 +149,7 @@ function runInstructionSlice(
           trap = true;
           pc = count;
         } else {
-          intSlab[memBase + cRaw] = intSlab[regBase + a]!;
+          memBuf[memBase + cRaw] = regBuf[regBase + a]!;
         }
         break;
       case AsmOpcodes.JMP:
@@ -159,7 +161,7 @@ function runInstructionSlice(
         }
         break;
       case AsmOpcodes.JNZ:
-        if (intSlab[regBase + a] !== 0) {
+        if (regBuf[regBase + a] !== 0) {
           if (target >= count) {
             trap = true;
             pc = count;
@@ -169,7 +171,7 @@ function runInstructionSlice(
         }
         break;
       case AsmOpcodes.JZ:
-        if (intSlab[regBase + a] === 0) {
+        if (regBuf[regBase + a] === 0) {
           if (target >= count) {
             trap = true;
             pc = count;
@@ -182,18 +184,18 @@ function runInstructionSlice(
         if (spawnCount < PREPARED_VM_MAX_SPAWNED) {
           const index = spawnStrideOffset + spawnCount;
           spawnCount += 1;
-          spawnX[index] = intSlab[regBase + a]!;
-          spawnY[index] = intSlab[regBase + b]!;
-          spawnZ[index] = intSlab[regBase + c]!;
+          spawnX[index] = regBuf[regBase + a]!;
+          spawnY[index] = regBuf[regBase + b]!;
+          spawnZ[index] = regBuf[regBase + c]!;
         }
         break;
       case AsmOpcodes.ROTY:
-        yawDeg = ((Math.imul(intSlab[regBase + b]!, 360) >> 6) % 360) | 0;
-        intSlab[regBase + a] = yawDeg;
+        yawDeg = ((Math.imul(regBuf[regBase + b]!, 360) >> 6) % 360) | 0;
+        regBuf[regBase + a] = yawDeg;
         break;
       case AsmOpcodes.EMIT:
         if (emitCount < PREPARED_VM_MAX_EMITTED) {
-          intSlab[emitBase + emitCount] = intSlab[regBase + a]!;
+          emitBuf[emitBase + emitCount] = regBuf[regBase + a]!;
           emitCount += 1;
         }
         break;
@@ -249,122 +251,32 @@ export function executePreparedRegisterProgram(
     if (options.seedR4 !== undefined && Number.isFinite(options.seedR4)) regs[4] = options.seedR4 | 0;
   }
   buffers.emittedValues.fill(0);
-  buffers.steps = 0;
-  buffers.spawnCount = 0;
-  buffers.emitCount = 0;
-  buffers.yawDeg = 0;
+  buffers.spawnedX.fill(0);
+  buffers.spawnedY.fill(0);
+  buffers.spawnedZ.fill(0);
 
-  let pc = 0;
-  let halted = false;
-  let trap = false;
-  let steps = 0;
-  while (pc < count && steps < budget) {
-    const word: number = (instructions[pc] as number) >>> 0;
-    const op = word >>> 24;
-    const a = (word >>> 16) & 0x0f;
-    const b = (word >>> 8) & 0x0f;
-    const cRaw = word & 0xff;
-    const c = cRaw & 0x0f;
-    const imm16 = (word << 16) >> 16;
-    const target = word & 0xffff;
-    pc += 1;
-    steps += 1;
-    switch (op) {
-      case AsmOpcodes.NOP:
-        break;
-      case AsmOpcodes.LOADI:
-        regs[a] = imm16;
-        break;
-      case AsmOpcodes.MOV:
-        regs[a] = regs[b]!;
-        break;
-      case AsmOpcodes.ADD:
-        regs[a] = (regs[b]! + regs[c]!) | 0;
-        break;
-      case AsmOpcodes.SUB:
-        regs[a] = (regs[b]! - regs[c]!) | 0;
-        break;
-      case AsmOpcodes.MULQ:
-        regs[a] = Math.imul(regs[b]!, regs[c]!) >> 8;
-        break;
-      case AsmOpcodes.SINQ: {
-        const phase = ((regs[b]! % 64) + 64) % 64;
-        regs[a] = ZERO_GC_SIN_Q8_LUT[phase]!;
-        break;
-      }
-      case AsmOpcodes.LOADM:
-        if (cRaw >= ASM_SANDBOX_MEM_WORDS) {
-          trap = true;
-          pc = count;
-        } else {
-          regs[a] = mem[cRaw]!;
-        }
-        break;
-      case AsmOpcodes.STOREM:
-        if (cRaw >= ASM_SANDBOX_MEM_WORDS) {
-          trap = true;
-          pc = count;
-        } else {
-          mem[cRaw] = regs[a]!;
-        }
-        break;
-      case AsmOpcodes.JMP:
-        if (target >= count) {
-          trap = true;
-          pc = count;
-        } else {
-          pc = target;
-        }
-        break;
-      case AsmOpcodes.JNZ:
-        if (regs[a] !== 0) {
-          if (target >= count) {
-            trap = true;
-            pc = count;
-          } else {
-            pc = target;
-          }
-        }
-        break;
-      case AsmOpcodes.JZ:
-        if (regs[a] === 0) {
-          if (target >= count) {
-            trap = true;
-            pc = count;
-          } else {
-            pc = target;
-          }
-        }
-        break;
-      case AsmOpcodes.SPAWN3D:
-        if (buffers.spawnCount < PREPARED_VM_MAX_SPAWNED) {
-          const index = buffers.spawnCount++;
-          buffers.spawnedX[index] = regs[a]!;
-          buffers.spawnedY[index] = regs[b]!;
-          buffers.spawnedZ[index] = regs[c]!;
-        }
-        break;
-      case AsmOpcodes.ROTY:
-        buffers.yawDeg = ((Math.imul(regs[b]!, 360) >> 6) % 360) | 0;
-        regs[a] = buffers.yawDeg;
-        break;
-      case AsmOpcodes.EMIT:
-        if (buffers.emitCount < PREPARED_VM_MAX_EMITTED) {
-          buffers.emittedValues[buffers.emitCount++] = regs[a]!;
-        }
-        break;
-      case AsmOpcodes.HALT:
-        halted = true;
-        pc = count;
-        break;
-      default:
-        trap = true;
-        pc = count;
-        break;
-    }
-  }
-  buffers.steps = steps;
-  buffers.status = trap ? VM_STATUS_TRAP : halted ? VM_STATUS_HALTED : VM_STATUS_GAS_LIMIT;
+  runInstructionSlice(
+    instructions,
+    count,
+    budget,
+    regs,
+    0,
+    mem,
+    0,
+    buffers.emittedValues,
+    0,
+    buffers.spawnedX,
+    buffers.spawnedY,
+    buffers.spawnedZ,
+    0,
+    SHARED_META_SCRATCH
+  );
+
+  buffers.steps = SHARED_META_SCRATCH.steps;
+  buffers.spawnCount = SHARED_META_SCRATCH.spawnCount;
+  buffers.emitCount = SHARED_META_SCRATCH.emitCount;
+  buffers.yawDeg = SHARED_META_SCRATCH.yawDeg;
+  buffers.status = SHARED_META_SCRATCH.status;
   return buffers.status;
 }
 
@@ -628,7 +540,9 @@ export class RegisterVmBufferPool {
       budget,
       this.intSlab,
       intBase,
+      this.intSlab,
       memBase,
+      this.intSlab,
       emitBase,
       this.spawnXSlab,
       this.spawnYSlab,
@@ -997,11 +911,13 @@ export class SoAVmExecutor {
     const dtMs = Math.round(dtSec * 1000) | 0;
     let remainingGas = maxTickGas;
     let processed = 0;
+    let inspected = 0;
     const total = this.boundCount;
     const startCursor = this.roundRobinCursor % total;
 
     for (let offset = 0; offset < total; offset += 1) {
       if (remainingGas <= 0) break;
+      inspected += 1;
       const denseIdx = (startCursor + offset) % total;
       const entitySlot = this.boundEntities[denseIdx]!;
       const entityGen = this.entityGens[entitySlot]!;
@@ -1060,7 +976,7 @@ export class SoAVmExecutor {
     }
 
     outStats.deferredCount = Math.max(0, total - processed);
-    this.roundRobinCursor = (startCursor + processed) % total;
+    this.roundRobinCursor = (startCursor + (inspected || 1)) % total;
     return outStats;
   }
 

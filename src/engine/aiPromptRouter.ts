@@ -10,11 +10,38 @@ import {
   type LmStudioClientFactory,
   validateLmStudioEndpoint,
 } from './lmStudioAdapter.ts';
+import { isPlainRecord, readBoundedResponseText } from './runtime/core.ts';
+
+export type AiFailureKind =
+  | 'rate_limited'
+  | 'schema_invalid'
+  | 'budget_exceeded'
+  | 'timeout'
+  | 'oversized'
+  | 'network_error'
+  | 'auth_error'
+  | 'invalid_json';
+
+export interface StructuredPromptAttemptTelemetry {
+  provider: string;
+  model: string;
+  durationMs: number;
+  outcome: 'ok' | AiFailureKind;
+  repaired?: boolean;
+}
 
 export interface StructuredPromptResult {
   provider: string;
   model: string;
   text: string;
+  repaired?: boolean;
+  repairAttempts?: number;
+  attempts?: StructuredPromptAttemptTelemetry[];
+}
+
+export interface StructuredPromptOptions {
+  diagnoseText?: (text: string) => string[];
+  maxRepairAttempts?: number;
 }
 
 export type TextAiProviderId =
@@ -76,7 +103,7 @@ type ProviderAttempt =
       model: string;
       url: string;
       apiKey: string;
-      buildBody: () => unknown;
+      buildBody: (repairInstruction?: string) => unknown;
       readText: (payload: unknown) => string;
       headers?: Record<string, string>;
     }
@@ -91,9 +118,7 @@ type ProviderAttempt =
       clientFactory?: LmStudioClientFactory;
     };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
+const isRecord = isPlainRecord;
 
 function openAiText(payload: unknown): string {
   if (!isRecord(payload) || !Array.isArray(payload.choices)) return '';
@@ -119,36 +144,7 @@ function cohereText(payload: unknown): string {
   return payload.message.content.flatMap((part) => isRecord(part) && part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
 }
 
-async function readBoundedResponse(response: Response, maxBytes: number): Promise<string | null> {
-  if (!response.body) {
-    const text = await response.text();
-    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null;
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel('response size limit exceeded').catch(() => undefined);
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(merged);
-}
+const readBoundedResponse = readBoundedResponseText;
 
 function buildAttempts(input: unknown, env: Record<string, string | undefined>, override?: TextAiProviderOverride): ProviderAttempt[] {
   let effectiveEnv = env;
@@ -221,7 +217,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       url: 'https://api.meta.ai/v1/responses',
       apiKey: metaKey,
       headers: {},
-      buildBody: () => ({
+      buildBody: (repairInstruction?: string) => ({
         model: metaModel,
         reasoning: { effort: 'high' },
         max_output_tokens: 6500,
@@ -229,7 +225,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
         text: { format: { type: 'json_schema', name: 'mungil_game_prompt_package', strict: true, schema: PROMPT_DIRECTOR_JSON_SCHEMA } },
         input: [
           { role: 'developer', content: [{ type: 'input_text', text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
-          { role: 'user', content: [{ type: 'input_text', text: serialized }] },
+          { role: 'user', content: [{ type: 'input_text', text: repairInstruction ?? serialized }] },
         ],
       }),
       readText: extractMetaResponseText,
@@ -268,10 +264,10 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(effectiveEnv.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini']) + ':generateContent',
       apiKey: geminiKey,
       headers: { 'x-goog-api-key': geminiKey },
-      buildBody: () => ({
+      buildBody: (repairInstruction?: string) => ({
         systemInstruction: { parts: [{ text: PROMPT_DIRECTOR_SYSTEM_PROMPT }] },
-        contents: [{ role: 'user', parts: [{ text: serialized }] }],
-        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: PROMPT_DIRECTOR_JSON_SCHEMA, temperature: 0.6, maxOutputTokens: 6500 },
+        contents: [{ role: 'user', parts: [{ text: repairInstruction ?? serialized }] }],
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: PROMPT_DIRECTOR_JSON_SCHEMA, maxOutputTokens: 6500 },
       }),
       readText: geminiText,
     });
@@ -285,14 +281,14 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       model: effectiveEnv.GROQ_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.groq,
       url: 'https://api.groq.com/openai/v1/chat/completions',
       apiKey: groqKey,
-      buildBody: () => ({
+      buildBody: (repairInstruction?: string) => ({
         model: effectiveEnv.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
         temperature: 0.6,
         max_tokens: 6500,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-          { role: 'user', content: serialized },
+          { role: 'user', content: repairInstruction ?? serialized },
         ],
       }),
       readText: openAiText,
@@ -308,7 +304,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       model,
       url: 'https://integrate.api.nvidia.com/v1/chat/completions',
       apiKey: nvidiaKey,
-      buildBody: () => ({
+      buildBody: (repairInstruction?: string) => ({
         model,
         temperature: 0.6,
         max_tokens: 6500,
@@ -316,7 +312,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
         stream: false,
         messages: [
           { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-          { role: 'user', content: serialized },
+          { role: 'user', content: repairInstruction ?? serialized },
         ],
       }),
       readText: openAiText,
@@ -332,7 +328,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       model,
       url: 'https://api.cohere.com/v2/chat',
       apiKey: cohereKey,
-      buildBody: () => ({
+      buildBody: (repairInstruction?: string) => ({
         model,
         stream: false,
         temperature: 0.6,
@@ -340,7 +336,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-          { role: 'user', content: serialized },
+          { role: 'user', content: repairInstruction ?? serialized },
         ],
       }),
       readText: cohereText,
@@ -357,14 +353,14 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       model,
       url: 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(cloudflareAccount) + '/ai/v1/chat/completions',
       apiKey: cloudflareToken,
-      buildBody: () => ({
+      buildBody: (repairInstruction?: string) => ({
         model,
         temperature: 0.6,
         max_tokens: 6500,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-          { role: 'user', content: serialized },
+          { role: 'user', content: repairInstruction ?? serialized },
         ],
       }),
       readText: openAiText,
@@ -380,14 +376,14 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       model,
       url: 'https://openrouter.ai/api/v1/chat/completions',
       apiKey: openRouterKey,
-      buildBody: () => ({
+      buildBody: (repairInstruction?: string) => ({
         model,
         temperature: 0.6,
         max_tokens: 6500,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-          { role: 'user', content: serialized },
+          { role: 'user', content: repairInstruction ?? serialized },
         ],
       }),
       readText: openAiText,
@@ -402,9 +398,30 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
   return eligibleAttempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
 }
 
+function classifyHttpFailure(status: number): AiFailureKind {
+  if (status === 429) return 'rate_limited';
+  if (status === 401 || status === 403) return 'auth_error';
+  if (status === 402 || status === 409) return 'budget_exceeded';
+  return 'network_error';
+}
+
+function buildRepairMessage(rawInput: unknown, brokenOutput: string, issues: string[]): string {
+  const inputExcerpt = (JSON.stringify(rawInput) ?? '{}').slice(0, 1_500);
+  const brokenExcerpt = brokenOutput.slice(0, 3_500);
+  const issueList = issues.slice(0, 8).map((item, idx) => `${idx + 1}. ${item}`).join('\n');
+  return [
+    'REPAIR TASK: The previous JSON output failed local schema validation.',
+    'Fix ONLY the failing fields while keeping all valid creative intent intact. Return strictly valid JSON matching the schema.',
+    `Validation errors:\n${issueList || 'Output did not satisfy schema constraints.'}`,
+    `Original request:\n${inputExcerpt}`,
+    `Previous invalid output:\n${brokenExcerpt}`,
+  ].join('\n\n');
+}
+
 /**
  * Routes one structured prompt request through configured text providers in priority order.
- * Invalid outputs and upstream failures fall through to the next provider. No secret is returned.
+ * Supports a bounded 1-turn diagnostic schema repair loop before falling through to the next provider.
+ * No secret is returned.
  */
 export async function generateStructuredPrompt(
   input: unknown,
@@ -412,9 +429,14 @@ export async function generateStructuredPrompt(
   env: Record<string, string | undefined> = process.env,
   fetchImpl: typeof fetch = fetch,
   providerOverride?: TextAiProviderOverride,
+  options?: StructuredPromptOptions,
 ): Promise<StructuredPromptResult | null> {
   const deadline = Date.now() + 24_000;
   const attempts = buildAttempts(input, env, providerOverride);
+  const telemetry: StructuredPromptAttemptTelemetry[] = [];
+  const maxRepairs = Math.max(0, Math.min(1, Math.floor(options?.maxRepairAttempts ?? (options?.diagnoseText ? 1 : 0))));
+  let totalRepairAttempts = 0;
+
   for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex += 1) {
     const attempt = attempts[attemptIndex];
     const remainingMs = deadline - Date.now();
@@ -423,6 +445,18 @@ export async function generateStructuredPrompt(
     const timeoutMs = Math.min(20_000, remainingMs, Math.max(2_000, Math.floor(remainingMs / remainingAttempts)));
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const attemptStart = Date.now();
+
+    const recordAttempt = (outcome: 'ok' | AiFailureKind, model: string, repaired = false) => {
+      telemetry.push({
+        provider: attempt.provider,
+        model,
+        durationMs: Math.max(0, Date.now() - attemptStart),
+        outcome,
+        ...(repaired ? { repaired } : {}),
+      });
+    };
+
     try {
       if (attempt.kind === 'lm-studio') {
         const result = await completeLmStudioChat({
@@ -444,13 +478,54 @@ export async function generateStructuredPrompt(
           fetchImpl,
           clientFactory: attempt.clientFactory,
         });
+        const resolvedModel = result.model || attempt.model;
         if (result.text && validateText(result.text)) {
+          recordAttempt('ok', resolvedModel, false);
           return {
             provider: 'lm-studio',
-            model: result.model || attempt.model,
+            model: resolvedModel,
             text: result.text,
+            repairAttempts: totalRepairAttempts,
+            attempts: telemetry,
           };
         }
+        if (result.text && maxRepairs > 0 && options?.diagnoseText && deadline - Date.now() > 2_500) {
+          const issues = options.diagnoseText(result.text);
+          if (issues.length > 0) {
+            totalRepairAttempts += 1;
+            const repairResult = await completeLmStudioChat({
+              endpointUrl: attempt.endpointUrl,
+              apiToken: attempt.apiKey,
+              model: attempt.model === DEFAULT_MODEL_IDS['lm-studio'] ? undefined : attempt.model,
+              allowPrivateNetwork: attempt.allowPrivateNetwork,
+              messages: [
+                { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+                { role: 'user', content: buildRepairMessage(input, result.text, issues) },
+              ],
+              structuredSchema: PROMPT_DIRECTOR_JSON_SCHEMA as unknown as Record<string, unknown>,
+              schemaName: 'mungil_game_prompt_package',
+              maxTokens: 6_500,
+              temperature: 0.2,
+              timeoutMs: Math.max(1_500, deadline - Date.now()),
+              signal: controller.signal,
+              env,
+              fetchImpl,
+              clientFactory: attempt.clientFactory,
+            });
+            if (repairResult.text && validateText(repairResult.text)) {
+              recordAttempt('ok', repairResult.model || resolvedModel, true);
+              return {
+                provider: 'lm-studio',
+                model: repairResult.model || resolvedModel,
+                text: repairResult.text,
+                repaired: true,
+                repairAttempts: totalRepairAttempts,
+                attempts: telemetry,
+              };
+            }
+          }
+        }
+        recordAttempt('schema_invalid', resolvedModel, false);
         continue;
       }
 
@@ -469,16 +544,71 @@ export async function generateStructuredPrompt(
       });
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
+        recordAttempt(classifyHttpFailure(response.status), attempt.model, false);
         continue;
       }
       const responseText = await readBoundedResponse(response, 256 * 1024);
-      if (responseText === null) continue;
+      if (responseText === null) {
+        recordAttempt('oversized', attempt.model, false);
+        continue;
+      }
       let payload: unknown;
-      try { payload = JSON.parse(responseText) as unknown; } catch { continue; }
+      try { payload = JSON.parse(responseText) as unknown; } catch {
+        recordAttempt('invalid_json', attempt.model, false);
+        continue;
+      }
       const text = attempt.readText(payload);
-      if (text && validateText(text)) return { provider: attempt.provider, model: attempt.model, text };
-    } catch {
-      // Provider timeouts, network errors and malformed payloads fall through safely.
+      if (text && validateText(text)) {
+        recordAttempt('ok', attempt.model, false);
+        return {
+          provider: attempt.provider,
+          model: attempt.model,
+          text,
+          repairAttempts: totalRepairAttempts,
+          attempts: telemetry,
+        };
+      }
+
+      if (text && maxRepairs > 0 && options?.diagnoseText && deadline - Date.now() > 2_500) {
+        const issues = options.diagnoseText(text);
+        if (issues.length > 0) {
+          totalRepairAttempts += 1;
+          const repairRes = await fetchImpl(attempt.url, {
+            method: 'POST',
+            headers,
+            signal: controller.signal,
+            body: JSON.stringify(attempt.buildBody(buildRepairMessage(input, text, issues))),
+          });
+          if (repairRes.ok) {
+            const repairRaw = await readBoundedResponse(repairRes, 256 * 1024);
+            if (repairRaw !== null) {
+              try {
+                const repairPayload = JSON.parse(repairRaw) as unknown;
+                const repairedText = attempt.readText(repairPayload);
+                if (repairedText && validateText(repairedText)) {
+                  recordAttempt('ok', attempt.model, true);
+                  return {
+                    provider: attempt.provider,
+                    model: attempt.model,
+                    text: repairedText,
+                    repaired: true,
+                    repairAttempts: totalRepairAttempts,
+                    attempts: telemetry,
+                  };
+                }
+              } catch {
+                // Fall through to next provider
+              }
+            }
+          } else {
+            await repairRes.body?.cancel().catch(() => undefined);
+          }
+        }
+      }
+      recordAttempt('schema_invalid', attempt.model, false);
+    } catch (error) {
+      const isTimeout = error instanceof Error && error.name === 'AbortError';
+      recordAttempt(isTimeout ? 'timeout' : 'network_error', attempt.model, false);
     } finally {
       clearTimeout(timeout);
     }

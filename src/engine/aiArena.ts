@@ -3,6 +3,7 @@
  * Logical coordinate space: 360 x 240 with bounded movement, 15Hz AI steering, and tactile combat feedback.
  */
 
+import { clamp } from './runtime/core.ts';
 import type {
   ArenaCoachDirective,
   ArenaCompanionOrder,
@@ -72,10 +73,6 @@ export interface ArenaWorld {
   companion: ArenaCompanion;
   enemies: ArenaEnemy[];
   items: ArenaItem[];
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
 }
 
 export function createArenaWorld(

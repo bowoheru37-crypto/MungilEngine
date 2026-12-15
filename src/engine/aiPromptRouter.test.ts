@@ -279,3 +279,50 @@ test('router defaults google-gemini to gemini-4-hydrogen and permits approved AI
   assert.match(calledUrls[1]!, /models\/gemini-4-neon:generateContent/);
 });
 
+test('google-gemini omits sampling knobs for Gemini 4 compliance and router performs bounded 1-turn schema repair', async () => {
+  const requestBodies: Array<Record<string, unknown>> = [];
+  let callCount = 0;
+  const fetchMock: typeof fetch = async (_input, init) => {
+    callCount += 1;
+    requestBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+    const text = callCount === 1
+      ? '{"title":"Draft","scenes":[]}'
+      : '{"title":"Fixed","scenes":["s1","s2"]}';
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text }] } }],
+    }), { status: 200 });
+  };
+
+  const result = await generateStructuredPrompt(
+    { prompt: 'Build a compact crystal harvest adventure' },
+    (text) => {
+      const parsed = JSON.parse(text) as { scenes?: unknown[] };
+      return Array.isArray(parsed.scenes) && parsed.scenes.length >= 2;
+    },
+    { GEMINI_API_KEY: 'gem-test-key' },
+    fetchMock,
+    undefined,
+    {
+      maxRepairAttempts: 1,
+      diagnoseText: (text) => {
+        const parsed = JSON.parse(text) as { scenes?: unknown[] };
+        return Array.isArray(parsed.scenes) && parsed.scenes.length >= 2
+          ? []
+          : ['scenes: expected 2..8 scenes'];
+      },
+    },
+  );
+
+  assert.equal(callCount, 2);
+  assert.equal(result?.provider, 'google-gemini');
+  assert.equal(result?.repaired, true);
+  assert.equal(result?.repairAttempts, 1);
+  const firstConfig = (requestBodies[0]!.generationConfig ?? {}) as Record<string, unknown>;
+  assert.equal('temperature' in firstConfig, false);
+  assert.equal('topP' in firstConfig, false);
+  assert.equal('topK' in firstConfig, false);
+  const secondContents = JSON.stringify(requestBodies[1]!.contents);
+  assert.match(secondContents, /scenes: expected 2\.\.8 scenes/);
+});
+
+

@@ -35,6 +35,7 @@ import { validateCanonicalV1Envelope, type CanonicalV1ReferenceValidation } from
 import { LIVE_GAMEPLAY_SLOTS } from './liveAssetBridge.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
+import { uniqueItems as unique } from './runtime/core.ts';
 
 export const GAME_PRODUCTION_COMPILER_VERSION = '1.0.0' as const;
 export const GAME_PRODUCTION_GRAPH_LIMITS = Object.freeze({
@@ -120,10 +121,6 @@ function stableId(prefix: string, value: string, index = 0): string {
   return (prefix + '_' + slug + '_' + digest).slice(0, GAME_PRODUCTION_GRAPH_LIMITS.maxIdLength);
 }
 
-function unique<T>(items: T[]): T[] {
-  return [...new Set(items)];
-}
-
 function selectTargets(concept: ConceptAnalysis): EngineGenerationTarget[] {
   const targets: EngineGenerationTarget[] = ['game_blueprint'];
   if (concept.intent === 'character' || concept.intent === 'hybrid' || concept.signals.character.length > 0) {
@@ -172,7 +169,7 @@ function buildPromptTasks(
   const sceneNodes: ProductionGraphNode[] = [];
   if (!director) {
     const gameplayId = stableId('task', 'gameplay vertical slice');
-    tasks.push({
+    const gameplayTask: ProductionPromptTask = {
       id: gameplayId,
       kind: 'gameplay',
       target: 'mungil_gameplay',
@@ -185,7 +182,8 @@ function buildPromptTasks(
       ].join(' '),
       negativePrompt: 'No unrestricted native code, arbitrary scripts, or unverified runtime capabilities.',
       dependsOn: [], requiredForVerticalSlice: true, status: 'planned',
-    });
+    };
+    tasks.push(gameplayTask);
 
     const canonicalClassFor = (request: AdaptiveAssetRequest): UnifiedAssetClass => {
       if (request.kind === 'sprite') return 'sprite';
@@ -205,6 +203,8 @@ function buildPromptTasks(
       if (request.kind === 'sprite') return 'sprite';
       return 'image';
     };
+    let heroTaskId: string | undefined;
+    const animationTaskIndices: number[] = [];
     adaptivePlan.assets.slice(0, GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks - 1).forEach((request, index) => {
       const assetId = stableId('asset', request.id, index);
       const taskId = stableId('task', request.id, index);
@@ -213,6 +213,9 @@ function buildPromptTasks(
         ? request.targetSlot as LiveGameplaySlotId
         : undefined;
       const taskKind = taskKindFor(request);
+      if (!heroTaskId && request.role === 'player' && (taskKind === 'sprite' || taskKind === 'model')) {
+        heroTaskId = taskId;
+      }
       const profile = request.kind === 'model' ? 'model3d'
         : request.kind === 'sprite' ? 'sprite'
           : request.kind === 'texture' ? 'texture'
@@ -243,6 +246,8 @@ function buildPromptTasks(
         sourcePrompt,
         sourceType: 'deterministic_planner',
       });
+      const requiredForVerticalSlice = ['player', 'environment', 'hud', 'music', 'sfx'].includes(request.role);
+      const taskIndex = tasks.length;
       tasks.push({
         id: taskId,
         kind: taskKind,
@@ -251,9 +256,15 @@ function buildPromptTasks(
         negativePrompt: 'Do not use unknown-license assets, active scripts, shaders, or unsupported runtime formats.',
         dependsOn: [],
         outputNodeId: assetId,
-        requiredForVerticalSlice: ['player', 'environment', 'hud', 'music', 'sfx'].includes(request.role),
+        requiredForVerticalSlice,
         status: 'planned',
       });
+      if (taskKind === 'animation') {
+        animationTaskIndices.push(taskIndex);
+      }
+      if (requiredForVerticalSlice) {
+        gameplayTask.dependsOn.push(taskId);
+      }
       if (request.kind === 'audio' && targetSlot) {
         const eventId = stableId('event', request.id, index);
         nodes.push({
@@ -267,6 +278,14 @@ function buildPromptTasks(
         edges.push({ from: eventId, to: assetId, kind: 'requires' });
       }
     });
+    if (heroTaskId) {
+      for (const animIdx of animationTaskIndices) {
+        const animTask = tasks[animIdx];
+        if (animTask && !animTask.dependsOn.includes(heroTaskId)) {
+          animTask.dependsOn.push(heroTaskId);
+        }
+      }
+    }
     return { tasks, nodes, edges, sceneNodes };
   }
 
@@ -343,6 +362,7 @@ function buildPromptTasks(
     addAudioTask('SFX ' + effect.event, 'audio', effect.prompt, index + 3, 'audio_sfx');
   });
 
+  const heroAssetTask = tasks.find((task) => task.target === '2d_hero' || task.target === '3d_humanoid');
   director.visual.animationPrompts.forEach((animation, index) => {
     if (tasks.length >= GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks) return;
     const id = stableId('animation', animation, index);
@@ -359,7 +379,7 @@ function buildPromptTasks(
         constraints: ['Preserve rig, pivot, facing direction and approved character proportions.', 'State loop/one-shot, duration, frame rate and root-motion behavior explicitly.'],
       }),
       negativePrompt: 'No inconsistent character redesign, invalid sprite grid, foot sliding, pose popping, or collision inferred from visual pixels.',
-      dependsOn: [], requiredForVerticalSlice: index === 0, status: 'planned',
+      dependsOn: heroAssetTask ? [heroAssetTask.id] : [], requiredForVerticalSlice: index === 0, status: 'planned',
     });
   });
 
@@ -387,8 +407,9 @@ function buildPromptTasks(
     const trailerBrief = director.scenes.map((scene, index) =>
       'Beat ' + (index + 1) + ' — ' + scene.name + ': ' + scene.visualPrompt +
       ' Gameplay: ' + scene.gameplayBeats.join('; ') + '. Audio: ' + scene.audioCues.join('; ')
-    ).join('\\n');
+    ).join('\n');
     const id = stableId('task', 'gameplay trailer');
+    const sliceDependencies = tasks.filter((task) => task.requiredForVerticalSlice).map((task) => task.id);
     tasks.push({
       id, kind: 'video', target: 'game_trailer',
       prompt: buildMungilProductionPrompt('video', {
@@ -404,7 +425,7 @@ function buildPromptTasks(
         constraints: ['Show only mechanics and scenes described in the approved game package.', 'Keep player silhouette and gameplay feedback readable.'],
       }),
       negativePrompt: 'No invented gameplay features, identity drift, flicker, morphing, duplicated characters or incoherent screen direction.',
-      dependsOn: [], requiredForVerticalSlice: false, status: 'planned',
+      dependsOn: sliceDependencies, requiredForVerticalSlice: false, status: 'planned',
     });
   }
 
@@ -481,6 +502,147 @@ export function validateExecutableAssetGraph(graph: ExecutableAssetGraph): strin
   return unique(errors);
 }
 
+export interface ProductionScheduleWave {
+  waveIndex: number;
+  taskIds: string[];
+}
+
+export interface ProductionSchedule {
+  waves: ProductionScheduleWave[];
+  orderedTaskIds: string[];
+  criticalPathIds: string[];
+  verticalSliceTaskIds: string[];
+  hasCycle: boolean;
+  unresolvedDependencies: Array<{ taskId: string; missingDepId: string }>;
+}
+
+/**
+ * Deterministic topological DAG scheduler for ProductionPromptTask pipelines.
+ * Produces parallel execution waves, vertical-slice closure, and critical path.
+ */
+export function computeProductionSchedule(tasks: readonly ProductionPromptTask[]): ProductionSchedule {
+  const indexById = new Map<string, number>();
+  const taskById = new Map<string, ProductionPromptTask>();
+  for (let i = 0; i < tasks.length; i += 1) {
+    const task = tasks[i]!;
+    if (!indexById.has(task.id)) {
+      indexById.set(task.id, i);
+      taskById.set(task.id, task);
+    }
+  }
+
+  const inDegree = new Map<string, number>();
+  const dependents = new Map<string, string[]>();
+  const validDeps = new Map<string, string[]>();
+  const unresolvedDependencies: Array<{ taskId: string; missingDepId: string }> = [];
+
+  for (const task of tasks) {
+    if (!inDegree.has(task.id)) inDegree.set(task.id, 0);
+    if (!dependents.has(task.id)) dependents.set(task.id, []);
+    if (!validDeps.has(task.id)) validDeps.set(task.id, []);
+  }
+
+  for (const task of tasks) {
+    const seenDeps = new Set<string>();
+    for (const depId of task.dependsOn) {
+      if (depId === task.id) continue;
+      if (!taskById.has(depId)) {
+        unresolvedDependencies.push({ taskId: task.id, missingDepId: depId });
+        continue;
+      }
+      if (seenDeps.has(depId)) continue;
+      seenDeps.add(depId);
+      validDeps.get(task.id)!.push(depId);
+      dependents.get(depId)!.push(task.id);
+      inDegree.set(task.id, (inDegree.get(task.id) ?? 0) + 1);
+    }
+  }
+
+  const waves: ProductionScheduleWave[] = [];
+  const orderedTaskIds: string[] = [];
+  const longestDist = new Map<string, number>();
+  const predecessor = new Map<string, string | null>();
+
+  let frontier = Array.from(taskById.keys())
+    .filter((id) => (inDegree.get(id) ?? 0) === 0)
+    .sort((a, b) => (indexById.get(a) ?? 0) - (indexById.get(b) ?? 0));
+
+  for (const id of frontier) {
+    longestDist.set(id, 1);
+    predecessor.set(id, null);
+  }
+
+  while (frontier.length > 0) {
+    waves.push({ waveIndex: waves.length, taskIds: frontier });
+    const nextFrontierSet = new Set<string>();
+    for (const id of frontier) {
+      orderedTaskIds.push(id);
+      const baseDist = longestDist.get(id) ?? 1;
+      for (const nextId of dependents.get(id) ?? []) {
+        const candDist = baseDist + 1;
+        if (candDist > (longestDist.get(nextId) ?? 0)) {
+          longestDist.set(nextId, candDist);
+          predecessor.set(nextId, id);
+        }
+        const remaining = (inDegree.get(nextId) ?? 0) - 1;
+        inDegree.set(nextId, remaining);
+        if (remaining === 0) {
+          nextFrontierSet.add(nextId);
+        }
+      }
+    }
+    frontier = Array.from(nextFrontierSet).sort(
+      (a, b) => (indexById.get(a) ?? 0) - (indexById.get(b) ?? 0),
+    );
+  }
+
+  const hasCycle = orderedTaskIds.length < taskById.size;
+
+  // Reconstruct deterministic longest chain (critical path) across scheduled nodes.
+  let bestEndId: string | null = null;
+  let bestLen = 0;
+  for (const id of orderedTaskIds) {
+    const dist = longestDist.get(id) ?? 1;
+    if (dist > bestLen) {
+      bestLen = dist;
+      bestEndId = id;
+    }
+  }
+  const criticalPathIds: string[] = [];
+  let cursor = bestEndId;
+  while (cursor) {
+    criticalPathIds.push(cursor);
+    cursor = predecessor.get(cursor) ?? null;
+  }
+  criticalPathIds.reverse();
+
+  // Compute transitive vertical-slice closure preserving topological/input order.
+  const sliceSet = new Set<string>();
+  const stack = tasks.filter((t) => t.requiredForVerticalSlice).map((t) => t.id);
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (sliceSet.has(current)) continue;
+    sliceSet.add(current);
+    for (const depId of validDeps.get(current) ?? []) {
+      if (!sliceSet.has(depId)) stack.push(depId);
+    }
+  }
+  const orderedLookup = new Set(orderedTaskIds);
+  const verticalSliceTaskIds = [
+    ...orderedTaskIds.filter((id) => sliceSet.has(id)),
+    ...tasks.map((t) => t.id).filter((id) => sliceSet.has(id) && !orderedLookup.has(id)),
+  ];
+
+  return {
+    waves,
+    orderedTaskIds,
+    criticalPathIds,
+    verticalSliceTaskIds,
+    hasCycle,
+    unresolvedDependencies,
+  };
+}
+
 /** Compile one user brief into existing canonical contracts plus production planning metadata. */
 export function compileGameProductionRequest(input: GameProductionCompileInput): GameProductionCompileResult {
   if (!input || typeof input.prompt !== 'string' || input.prompt.trim().length === 0) {
@@ -519,7 +681,6 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
   const assumptions: string[] = [...adaptiveGamePlan.assumptions];
   if (!platformValid) diagnostics.push('UNSUPPORTED_PLATFORM:' + requestedPlatform);
   if (adaptivePlanErrors.length) diagnostics.push(...adaptivePlanErrors.map((item) => 'INVALID_ADAPTIVE_GAME_PLAN:' + item));
-  if (!platformValid) diagnostics.push('UNSUPPORTED_PLATFORM:' + requestedPlatform);
   if (concept.conflicts.length) diagnostics.push(...concept.conflicts.map((item) => 'PROMPT_CONFLICT:' + item));
   if (concept.ambiguities.length) diagnostics.push(...concept.ambiguities.map((item) => 'PROMPT_AMBIGUITY:' + item));
 

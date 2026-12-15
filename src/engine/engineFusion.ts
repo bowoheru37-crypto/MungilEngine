@@ -592,3 +592,150 @@ export function auditUnifiedEngineArchitecture(): UnifiedEngineArchitectureAudit
   };
 }
 
+export type UnifiedEcosystemRepoId =
+  | 'qengine'
+  | 'litember'
+  | 't3d_engine'
+  | 'devmber'
+  | 'mungil_engine_v'
+  | 'mungil_engine_prompt'
+  | 'graphics_design_editor';
+
+export interface UnifiedEcosystemRepoEntry {
+  readonly id: UnifiedEcosystemRepoId;
+  readonly displayName: string;
+  readonly domain: string;
+  readonly canonicalModules: readonly string[];
+  readonly worldLayerIds: readonly string[];
+  readonly fusedEngineIds: readonly FusedEngineId[];
+  readonly ecoInvariant: string;
+}
+
+export const UNIFIED_ECOSYSTEM_REPOSITORIES: readonly UnifiedEcosystemRepoEntry[] = [
+  {
+    id: 'qengine',
+    displayName: 'QEngine',
+    domain: 'Web/PWA IDE, Multi-Tab Scripting, Scene Inspector & Live Runtime Shell',
+    canonicalModules: ['engineCore.ts', 'gameProductionCompiler.ts', 'blueprintRuntimeAdapter.ts', 'mcpRouter.ts'],
+    worldLayerIds: ['0.2', '6.5', '8.2', '8.4'],
+    fusedEngineIds: ['godot', 'unity'],
+    ecoInvariant: '30Hz fixed-step authoritative shell with sandboxed VM dispatch',
+  },
+  {
+    id: 'litember',
+    displayName: 'LiteMber',
+    domain: 'Entry-Level Android / Itel A70 Power-Aware Frame & Zero-GC Runtime',
+    canonicalModules: ['powerScaler.ts', 'runtime/preparedRegisterVm.ts', 'runtime/soaWorld.ts'],
+    worldLayerIds: ['1.4', '5.1', '9.2'],
+    fusedEngineIds: ['love2d', 'unity'],
+    ecoInvariant: 'Zero-GC typed slabs + thermal FPS cap <=30Hz & <=300MB RAM',
+  },
+  {
+    id: 't3d_engine',
+    displayName: 'T3d-Engine',
+    domain: 'Forward-Mobile 3D Geometry, LOD0-LOD2 Decimation, Navigation & Shaders',
+    canonicalModules: ['qolbuSpace3d.ts', 'navigation3d.ts', 'crowdAvoidance3d.ts', 'natureShaders.ts'],
+    worldLayerIds: ['0.1', '1.2', '2.1', '2.4', '2.5'],
+    fusedEngineIds: ['unreal', 'godot'],
+    ecoInvariant: 'LOD0<=800 tris/char, <=44k tris/frame, <=35 draw calls',
+  },
+  {
+    id: 'devmber',
+    displayName: 'DevMber',
+    domain: 'MungilLang Compiler, MBIN2 Bytecode Verifier, C99/WASM Backends & Diagnostics',
+    canonicalModules: ['mungilLang.ts', 'bytecode.ts', 'mungilC99Backend.ts', 'wasmWatCompiler.ts', 'diagnostics/mungilDiagnostics.ts'],
+    worldLayerIds: ['7.3', '8.3', '10.1', '10.2'],
+    fusedEngineIds: ['godot', 'love2d'],
+    ecoInvariant: 'Deterministic MBIN2 v2 verification & bounded execution gas',
+  },
+  {
+    id: 'mungil_engine_v',
+    displayName: 'Mungil-Engine-v',
+    domain: 'Unified Engine Core, Audio Synth, Video Capture, Physics & MPAK7 Storage',
+    canonicalModules: ['audio.ts', 'offlineMusicSynth.ts', 'offlineVideoAnimator.ts', 'storage.ts', 'universalMovementSystem.ts'],
+    worldLayerIds: ['0.3', '1.5', '3.4', '4.1', '4.3', '10.3'],
+    fusedEngineIds: ['rpg_maker', 'mugen', 'renpy'],
+    ecoInvariant: 'Tier-0 offline synthesis & MPAK7 compressed single-bundle export',
+  },
+  {
+    id: 'mungil_engine_prompt',
+    displayName: 'Mungil-engine-prompt-',
+    domain: 'Cross-Modal Prompt Compiler, Concept Intelligence, Identity Anchor & AI Router',
+    canonicalModules: ['promptTemplates.ts', 'promptDirector.ts', 'conceptIntelligence.ts', 'adaptiveGamePipeline.ts', 'aiPromptRouter.ts'],
+    worldLayerIds: ['5.5', '6.1', '6.5', '8.1'],
+    fusedEngineIds: ['renpy', 'rpg_maker'],
+    ecoInvariant: 'Schema-validated JSON contracts with zero LLM calls in the frame loop',
+  },
+  {
+    id: 'graphics_design_editor',
+    displayName: 'graphics-design-editor',
+    domain: '2D Vector/Pixel Sprite Forge, Atlas Packing, PBR Procedural Textures & VFX',
+    canonicalModules: ['imageForge.ts', 'pixelSpriteEngine.ts', 'proceduralPbrTextures.ts', 'artStyles.ts', 'vfxParticles.ts'],
+    worldLayerIds: ['2.4', '3.3', '6.2', '8.1'],
+    fusedEngineIds: ['mugen', 'cocos', 'love2d'],
+    ecoInvariant: '<=1024px ASTC/WebP texture atlases & pooled zero-overdraw VFX bursts',
+  },
+];
+
+export interface UnifiedEcosystemBridgeResolution {
+  readonly tier: EngineHardwareTier;
+  readonly activeRepos: readonly UnifiedEcosystemRepoId[];
+  readonly canonicalModules: readonly string[];
+  readonly worldSystemIds: readonly string[];
+  readonly fusedEngines: readonly FusedEngineId[];
+  readonly maxDrawCalls: number;
+  readonly maxTrianglesPerFrame: number;
+  readonly maxManagedHeapMb: number;
+}
+
+/**
+ * Resolves a cohesive cross-repository subsystem slice without spawning duplicate
+ * registries or exceeding the canonical Itel A70 / Android API 21 hardware budget.
+ */
+export function resolveUnifiedEcosystemBridge(
+  prompt: string,
+  tier: EngineHardwareTier = 'eco',
+): UnifiedEcosystemBridgeResolution {
+  const lower = prompt.toLowerCase();
+  const activeSet = new Set<UnifiedEcosystemRepoId>([
+    'qengine',
+    'litember',
+    'devmber',
+    'mungil_engine_v',
+    'mungil_engine_prompt',
+  ]);
+  if (/\b(3d|mesh|glb|gltf|unreal|lowpoly|terrain|navigation|camera|fps|racing)\b/.test(lower)) {
+    activeSet.add('t3d_engine');
+  }
+  if (/\b(sprite|pixel|vector|texture|pbr|vfx|poster|shader|ui|hud|image|portrait|editor)\b/.test(lower) || !activeSet.has('t3d_engine')) {
+    activeSet.add('graphics_design_editor');
+  }
+
+  const activeRepos = UNIFIED_ECOSYSTEM_REPOSITORIES
+    .filter((entry) => activeSet.has(entry.id))
+    .map((entry) => entry.id);
+
+  const modules = new Set<string>();
+  const worldIds = new Set<string>();
+  const fused = new Set<FusedEngineId>();
+
+  for (const entry of UNIFIED_ECOSYSTEM_REPOSITORIES) {
+    if (!activeSet.has(entry.id)) continue;
+    entry.canonicalModules.forEach((m) => modules.add(m));
+    entry.worldLayerIds.forEach((id) => worldIds.add(id));
+    entry.fusedEngineIds.forEach((f) => fused.add(f));
+  }
+
+  return {
+    tier,
+    activeRepos,
+    canonicalModules: Array.from(modules),
+    worldSystemIds: Array.from(worldIds),
+    fusedEngines: Array.from(fused),
+    maxDrawCalls: tier === 'eco' ? CANONICAL_MOBILE_BUDGETS.maxDrawCalls : tier === 'mid' ? 64 : 120,
+    maxTrianglesPerFrame: tier === 'eco' ? CANONICAL_MOBILE_BUDGETS.maxTrianglesPerFrame : tier === 'mid' ? 110_000 : 250_000,
+    maxManagedHeapMb: tier === 'eco' ? CANONICAL_MOBILE_BUDGETS.maxManagedHeapMb : tier === 'mid' ? 512 : 1024,
+  };
+}
+
+

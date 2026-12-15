@@ -5,6 +5,7 @@
  * receives network credentials, media bytes, or provider-specific objects.
  */
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
+import { isPlainRecord, isValidBase64 } from './runtime/core.ts';
 
 export const MUNGIL_VIDEO_CONTRACT_VERSION = '1.0.0' as const;
 export const MUNGIL_VIDEO_MODEL_ID = 'gemini-omni-1.2-flash' as const;
@@ -47,20 +48,8 @@ const CONTENT_KINDS = new Set<MungilVideoContentKind>([
 const RESOLUTIONS = new Set<MungilVideoResolution>(['360p', '720p', '1080p', '4k']);
 const MIME_TYPES = new Set<MungilVideoMimeType>(['image/png', 'image/jpeg', 'image/webp']);
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
 function isValidProxyVideoUri(value: string): boolean {
   return /^\/api\/ai\/video\/files\/[A-Za-z0-9_-]{1,160}\/download\?exp=\d{9,12}&sig=[a-f0-9]{64}$/i.test(value);
-}
-
-function isValidBase64(value: string): boolean {
-  if (!value || value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return false;
-  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
-  return value.length - padding > 0;
 }
 
 /** Validate and normalize untrusted JSON before it reaches a model or runtime. */

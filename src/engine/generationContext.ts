@@ -1,3 +1,4 @@
+import { isPlainRecord } from './runtime/core.ts';
 import type {
   ArtStyle,
   BehavioralStyle,
@@ -65,9 +66,7 @@ const STRING_LIMITS: Record<string, number> = {
 
 const ALLOWED_KEYS = new Set(Object.keys(STRING_LIMITS));
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
+const isRecord = isPlainRecord;
 
 function boundedString(value: unknown, fallback: string, maxLength: number): string {
   if (typeof value !== 'string') return fallback;

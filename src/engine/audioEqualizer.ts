@@ -5,6 +5,7 @@
  * - Bounded stereo exponential-decay impulse response synthesis
  * - Finite clamping and safe localStorage persistence
  */
+import { clampFinite } from './runtime/core.ts';
 
 export type AudioFxPresetId =
   | 'balanced'
@@ -42,11 +43,6 @@ export interface AudioFxPresetMeta {
 export const AUDIO_FX_STORAGE_KEY = 'mungil_sandbox_audio_fx_v1';
 export const AUDIO_FX_MAX_REVERB_DECAY_SEC = 3.5;
 export const AUDIO_FX_MAX_REVERB_WET = 0.75;
-
-function clampFinite(value: number, min: number, max: number, fallback: number): number {
-  if (!Number.isFinite(value)) return fallback;
-  return Math.max(min, Math.min(max, value));
-}
 
 export const AUDIO_FX_PRESETS: Readonly<Record<AudioFxPresetId, AudioFxPresetMeta>> = {
   balanced: {

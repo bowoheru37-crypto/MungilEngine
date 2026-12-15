@@ -11,7 +11,7 @@ import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
 import { DEFAULT_GENERATION_CONTEXT, mapArtStyleToEngineId, proceduralSpriteEngine } from './generators.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
-import { parseHexRgb } from './runtime/core.ts';
+import { clampByte, parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
 export type ImageForgeEditOp =
@@ -40,10 +40,6 @@ export interface ForgedImageAsset {
   variantSignature?: string;
   creativeAngle?: string;
   silhouetteLabel?: string;
-}
-
-function clampByte(v: number): number {
-  return v < 0 ? 0 : v > 255 ? 255 : v | 0;
 }
 
 function rgbToHex(r: number, g: number, b: number): string {

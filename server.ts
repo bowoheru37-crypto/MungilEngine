@@ -27,6 +27,7 @@ import {
 } from './src/engine/playableWorld.ts';
 import {
   isValidMungilVideoFileId,
+  resolveTrustedMungilVideoRedirect,
   signMungilVideoFileId,
   verifyMungilVideoFileSignature,
   signMungilVideoJobId,
@@ -47,7 +48,12 @@ import {
   validateLmStudioEndpoint,
   type LmStudioMessage,
 } from './src/engine/lmStudioAdapter.ts';
-import { MAX_PROMPT_DIRECTOR_PROMPT_CHARS, validatePromptDirectorPackage } from './src/engine/promptDirector.ts';
+import {
+  MAX_PROMPT_DIRECTOR_PROMPT_CHARS,
+  buildPromptDirectorPackageFallback,
+  validatePromptDirectorPackage,
+  validatePromptDirectorPackageDetailed,
+} from './src/engine/promptDirector.ts';
 import { buildMungilProductionPrompt } from './src/engine/promptTemplates.ts';
 import { handleMetaMcpMessage } from './src/engine/metaMcp.ts';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.ts';
@@ -66,7 +72,6 @@ import {
 } from './src/engine/mcpHttpSecurity.ts';
 import { stripUnsafeKeysDeep } from './src/engine/runtime/core.ts';
 import { buildDeploymentOriginAllowList } from './src/engine/deploymentOrigins.ts';
-import { resolveTrustedMungilVideoRedirect } from './src/engine/mungilVideoRedirect.ts';
 import {
   CANONICAL_CONTRACT_VERSION,
   verifyCanonicalContractInvariants,
@@ -74,8 +79,7 @@ import {
   type RuntimeReadinessChecks,
 } from './src/engine/canonicalContracts.ts';
 import { validateCanonicalV1Envelope } from './src/engine/canonicalContractV1.ts';
-import { buildPromptDirectorPackageFallback } from './src/engine/promptDirector.ts';
-import { compilePromptToCanonicalProject } from './src/engine/gameProductionCompiler.ts';
+import { compilePromptToCanonicalProject, computeProductionSchedule } from './src/engine/gameProductionCompiler.ts';
 import {
   DECISION_MODEL_ID,
   normalizeDecisionResponse,
@@ -135,7 +139,12 @@ import {
 } from './src/engine/serverSafety.ts';
 
 const rawPort = Number(process.env.PORT || 3000);
-const PORT = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 3000;
+const isAiStudioDevContainer = process.env.NODE_ENV !== 'production' && /^ais-dev-/i.test(process.env.K_SERVICE?.trim() ?? '');
+const PORT = isAiStudioDevContainer && rawPort === 8080
+  ? 3000
+  : Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535
+    ? rawPort
+    : 3000;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
 interface GenerationJobRecord {
@@ -1370,17 +1379,35 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       return;
     }
     try {
+      const diagnoseText = (text: string): string[] => {
+        try {
+          const validation = validatePromptDirectorPackageDetailed(JSON.parse(text) as unknown);
+          return validation.ok ? [] : validation.issues;
+        } catch (err) {
+          return ['JSON_PARSE_ERROR: ' + sanitizeSafeErrorMessage(err, 'Response is not valid JSON.')];
+        }
+      };
       const generated = await generateStructuredPrompt(
         inputContext,
-        (text) => {
-          try { return validatePromptDirectorPackage(JSON.parse(text) as unknown); }
-          catch { return false; }
-        },
+        (text) => diagnoseText(text).length === 0,
         process.env,
         fetch,
         providerOverride,
+        {
+          diagnoseText,
+          maxRepairAttempts: 1,
+        },
       );
       if (!generated) {
+        serverLogStore.append({
+          severity: 'warning',
+          category: 'integration',
+          code: 'AI.PROMPT_DIRECTOR_UNAVAILABLE',
+          message: 'No configured AI text provider returned a valid prompt director package.',
+          fields: {
+            requestedProvider: providerOverride?.provider ?? 'auto',
+          },
+        }, 'server');
         res.setHeader('Retry-After', '10');
         res.status(503).json({
           error: 'No configured AI text provider completed a valid prompt package. Configure a provider and check its quota/model access.',
@@ -1392,6 +1419,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       res.json({
         provider: generated.provider,
         model: generated.model,
+        repaired: Boolean(generated.repaired),
         result: parsed,
         localContext: { analysisProvided: true, knowledgeItemsUsed: localKnowledge.length },
       });
@@ -2744,10 +2772,12 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       platform,
       promptDirector,
     });
+    const schedule = computeProductionSchedule(compiled.production.promptTasks);
     res.status(200).json({
       ok: compiled.canonicalValidation.ok,
       status: compiled.production.status,
       production: compiled.production,
+      schedule,
       canonicalEnvelope: compiled.canonicalEnvelope,
       canonicalValidation: compiled.canonicalValidation,
     });

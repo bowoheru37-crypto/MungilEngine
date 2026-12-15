@@ -3,7 +3,7 @@ import {
   PROMPT_DIRECTOR_MODEL,
   PROMPT_DIRECTOR_SYSTEM_PROMPT,
   extractMetaResponseText,
-  validatePromptDirectorPackage,
+  validatePromptDirectorPackageDetailed,
 } from './promptDirector.ts';
 import { BoundedConcurrencyGuard, MAX_AI_CONCURRENCY } from './serverSafety.ts';
 import {
@@ -16,6 +16,7 @@ import {
   validateGenerationContextInput,
 } from './generationContext.ts';
 import { negotiateMcpProtocolVersion } from './mcpHttpSecurity.ts';
+import { isStrictOwnDataRecord, readBoundedResponseText } from './runtime/core.ts';
 
 const concurrency = new BoundedConcurrencyGuard(Math.min(2, MAX_AI_CONCURRENCY));
 const MAX_OUTPUT_BYTES = 256 * 1024;
@@ -48,46 +49,10 @@ const TOOL = {
   },
 } as const;
 
-async function readBoundedResponse(response: Response, maxBytes: number): Promise<string | null> {
-  if (!response.body) {
-    const text = await response.text();
-    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null;
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel('response size limit exceeded').catch(() => undefined);
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(merged);
-}
+const readBoundedResponse = readBoundedResponseText;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return false;
-  return Reflect.ownKeys(value).every((key) => {
-    if (typeof key !== 'string') return false;
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    return Boolean(descriptor && descriptor.enumerable && 'value' in descriptor);
-  });
+  return isStrictOwnDataRecord(value, true);
 }
 
 function validateMetaPromptArguments(args: Record<string, unknown>): string | null {
@@ -217,8 +182,16 @@ export async function handleMetaMcpMessage(
     try { parsed = JSON.parse(outputText); } catch {
       return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'Meta returned invalid JSON.' }) }], isError: true } });
     }
-    if (!validatePromptDirectorPackage(parsed)) {
-      return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'Generated package failed local validation.' }) }], isError: true } });
+    const validation = validatePromptDirectorPackageDetailed(parsed);
+    if (!validation.ok) {
+      return respond({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [{ type: 'text', text: JSON.stringify({ error: 'Generated package failed local validation.', issues: validation.issues.slice(0, 8) }) }],
+          isError: true,
+        },
+      });
     }
     const output = JSON.stringify({ provider: 'meta-model-api', model: PROMPT_DIRECTOR_MODEL, result: parsed });
     if (new TextEncoder().encode(output).byteLength > MAX_OUTPUT_BYTES) {

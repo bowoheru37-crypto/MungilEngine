@@ -6,6 +6,7 @@ import { getStyleSpec } from '../engine/artStyles';
 import { createMungilAudioBus, type MungilAudioBus } from '../engine/audio';
 import { mungilDiagnostics } from '../engine/diagnostics/logStorage';
 import {
+  createContactShadowTexture,
   disposeThreeTree,
   loadStandardizedGlbFromBytes,
   loadTextureFromImageBytes,
@@ -20,7 +21,13 @@ import {
   createDriftingCloudDeck,
   createNatureShaderUniforms,
 } from '../engine/natureShaders';
-import { BatterySaverUtility, DynamicResolutionScaler, type PowerModeState, type PowerScheduleDecision } from '../engine/powerScaler';
+import {
+  BatterySaverUtility,
+  DynamicResolutionScaler,
+  detectLowEndHardwareHeuristic,
+  type PowerModeState,
+  type PowerScheduleDecision,
+} from '../engine/powerScaler';
 import {
   computeGroundAwareCameraPosition,
   createGroundNaturePbrTextureSet,
@@ -135,23 +142,6 @@ function createStoneFloorTexture(primary: string, accent: string): THREE.CanvasT
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(8, 8);
-  return tex;
-}
-
-function createContactShadowTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0.52)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 64, 64);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -891,7 +881,7 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
       arenaGroup.add(monolith);
     }
 
-    const shadowTex = createContactShadowTexture();
+    const shadowTex = createContactShadowTexture(0.52);
     const heroRig = buildHeroGroup(styleSpec.palette[4] || '#2563eb', styleSpec.palette[5] || '#fbbf24', shadowTex);
     heroRig.group.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.geometry.type !== 'PlaneGeometry') {
@@ -1162,12 +1152,15 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
     const playerController = movementControllerRef.current!;
     const attackHitsThisState = new Set<number>();
     let activeAttackState: UniversalStateName | null = null;
+    const isLowEndHardware = detectLowEndHardwareHeuristic(
+      typeof navigator !== 'undefined' ? (navigator as unknown as { deviceMemory?: number; hardwareConcurrency?: number; userAgent?: string }) : null
+    );
     const scaler = new DynamicResolutionScaler({
       targetFps: eco30FpsRef.current ? 30 : 60,
       minScale: 0.58,
       maxScale: 1.0,
-      initialScale: eco30FpsRef.current ? 0.82 : 0.95,
-      maxDpr: 1.5,
+      initialScale: eco30FpsRef.current || isLowEndHardware ? 0.82 : 0.95,
+      maxDpr: isLowEndHardware ? 1.25 : 1.5,
       sampleCount: 36,
     });
     let lastWidth = 0;

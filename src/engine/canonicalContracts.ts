@@ -6,7 +6,7 @@
  * - C99 `MNG1` v2 full-slot binary save codec (`portable-core/src/mungil.c` parity)
  */
 
-import { FixedStepClock } from './runtime/core.ts';
+import { FixedStepClock, isInt32 } from './runtime/core.ts';
 import {
   computeCrc32,
   MNG1_MAGIC,
@@ -59,10 +59,6 @@ export interface PortableC99EntitySlot {
 export interface PortableC99WorldSnapshot {
   tick: number;
   slots: PortableC99EntitySlot[];
-}
-
-function isInt32(n: number): boolean {
-  return Number.isInteger(n) && n >= -0x80000000 && n <= 0x7fffffff;
 }
 
 /**
