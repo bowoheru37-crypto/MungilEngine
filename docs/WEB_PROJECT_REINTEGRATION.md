@@ -1,0 +1,94 @@
+# Web Project Reintegration and Production Completion
+
+**Owner scope:** Web project continuation  
+**Repository:** `bowoheru37-crypto/MungilEngine`  
+**Observation date:** 16 December 2026 (Asia/Jakarta)  
+**Web source baseline:** `45492fb63acfe915b620d2dff79f5ffe156b50e5`  
+**Current Android main baseline:** `0514bf51cd74b6bfbe0905f85302c756776d39ce`  
+**Working PR:** [#426](https://github.com/bowoheru37-crypto/MungilEngine/pull/426)  
+**Disposition:** RESTORED / VALIDATION IN PROGRESS / RELEASE HOLD
+
+## 1. Scope decision
+
+The Web Studio, browser game runtime, TypeScript engine, Express API and Web assets are not considered intentionally retired. The product owner has explicitly assigned completion of the Web project while preserving the current Android mainline.
+
+Web and Android remain separate platform hosts over versioned shared contracts. Do not replace Android main with the historical Web commit, bulk-merge the stale #330 integration workspace, or restore legacy Android source files as part of Web recovery.
+
+## 2. Recovery evidence
+
+The last Web-containing baseline immediately before the Android-focused mainline transition is `45492fb63acfe915b620d2dff79f5ffe156b50e5`.
+
+The transition commit `b3e1f8aac7ffb6eade9482e267432ba2581ae4c6` removed the Web package/runtime, Express API, Vite configuration, public Web assets and related scripts. The recovery PR is based on current main `0514bf51cd74b6bfbe0905f85302c756776d39ce` and restores 386 missing Web/runtime/API/assets/tooling files from the exact baseline tree.
+
+The recovery deliberately excludes 16 legacy Android source/test files. It preserves current Android Kotlin/Compose sources, Gradle configuration, API/platform contracts and the current mainline history.
+
+## 3. Canonical Web architecture to preserve
+
+- Browser Studio: React + TypeScript + Vite.
+- 2D/2.5D/3D preview and browser runtime: Three.js and browser rendering/input adapters.
+- Backend/API: Express `server.ts`, Vercel API adapter and Cloud Run container entrypoint.
+- AI: provider-neutral registry/router, prompt director, deterministic local fallback, generation QA and optional provider adapters.
+- Game creation: GameSpec, production DAG/compiler, canonical asset contracts, playable runtime materialization and automatic touch/keyboard/mouse/Gamepad input.
+- Asset pipeline: staged validation, canonical registry, import/export, GLB/OBJ/media processing, bounded resource ownership.
+- Offline/PWA: manifest, service worker, offline shell and local persistence.
+- Portable targets: C99 and narrow versioned WASM adapter; do not claim parity beyond shared golden fixtures.
+
+One owner remains authoritative for each project, scene, simulation, asset identity, decoded resource lifetime, persistence and permission boundary.
+
+## 4. Exact-head initial validation
+
+Initial recovery commit: `0f2ae9029dedec6267948477cac545231e092f2f`.
+
+Observed on the initial PR head:
+- Web CI Node 22, 24 and 26 unit-test, type-check, production-build, security-policy and static-analysis stages succeeded.
+- Dependency Review succeeded.
+- API token generator tests succeeded.
+- Cloud Run container build and local HTTP/frontend smoke succeeded. Actual deployment was skipped; this is not production deployment evidence.
+- JavaScript/TypeScript, C/C++, Python and Actions CodeQL jobs succeeded.
+- Kotlin CodeQL source build failed because the Google Services Gradle task required an absent `google-services.json`.
+- Android JVM and GLES3 instrumentation jobs failed for the same missing Firebase configuration; API 21 job was consequently skipped.
+
+A follow-up change on this branch excludes only `:app:processDebugGoogleServices` from the Kotlin CodeQL compile invocation. It does not invent Firebase configuration or change Android application behavior. The new exact-head CI result must be re-checked before accepting this workflow fix.
+
+## 5. Security and production blockers
+
+### LM Studio / Zod — Issue #183
+
+The restored Web package currently declares `@lmstudio/sdk@^2.1.0`; the retained Bun lockfile resolves the SDK dependency to Zod 3.25.76. This is an unresolved security blocker. Do not force a Zod 4 override into the incompatible SDK, suppress the advisory, or claim lockfile deletion alone fixes the Web runtime.
+
+Preferred migration target is the vendor-supported LM Studio native REST v1 API and OpenAI-compatible endpoints, with bounded HTTP/SSE transport, endpoint validation, cancellation, response caps, model list/load/unload, structured output, vision, embeddings and bounded tool calls. Exact token-ID tokenization must be explicitly marked unsupported unless a documented API or tested local tokenizer supplies it. Preserve the user-device-to-local-LM-Studio network boundary; never proxy local credentials through hosted MungilEngine servers.
+
+### Backend security — Issue #110
+
+Production remains blocked pending real server-only shared quota configuration, multi-instance Redis proof, authenticated user/session and CSRF contract, tenant/project ownership checks, edge WAF/bot/DDoS controls, provider billing caps, TLS/proxy verification and live authenticated/anonymous production smoke tests.
+
+### Other release gates
+
+- PWA offline install/update/cache behavior and stale service-worker recovery.
+- Web responsive/accessibility and low-memory/mobile browser performance.
+- Asset staging/import/export atomicity, format-specific validation and decoded-resource cleanup.
+- Prompt-to-playable acceptance across supported 2D/2.5D/3D templates, reproducible seeds, automatic input and artifact integrity.
+- AI provider live integration, cancellation, rate/quota handling and secret isolation.
+- Reproducible dependency installation and lockfile/advisory audit.
+- Exact-head Web Node 22/24/26, TypeScript, tests, production build, CodeQL and Dependency Review.
+- Cloud Run container smoke plus actual production deployment/health evidence where authorized and configured.
+
+## 6. No-repeat continuation order
+
+1. Re-check current main, PR #426 head and exact-head Actions; do not reuse prior run outcomes for a new SHA.
+2. Complete the LM Studio SDK/Zod migration on a narrow stacked PR; update tests and docs from the actual supported native REST contract.
+3. Reconcile package manifest, lockfile and deterministic installation; remove every stale SDK/Zod path.
+4. Audit backend security and deployment controls against Issue #110; keep unavailable provider credentials as explicit blockers.
+5. Run focused Web tests, full Node matrix, type-check, production build, security scans and container smoke.
+6. Audit PWA, assets, mobile performance, accessibility and prompt-to-playable end-to-end behavior.
+7. Update canonical README, architecture, roadmap, feature matrix and issue acceptance with exact commit/test/deployment evidence.
+8. Merge only after required checks, independent review and acceptance evidence pass. Keep release HOLD until live production gates are verified.
+
+## 7. Preservation constraints
+
+- Continue from the latest branch/PR state; do not repeat completed audits or re-create existing modules.
+- Preserve Android API 21 target, MBIN2 v2, Mungil Host ABI v1, portable C99 and narrow WASM contracts.
+- Do not reintroduce Zod or force an incompatible SDK override.
+- Do not create parallel parsers, game engines, registries, orchestrators or mutable state owners.
+- Do not claim arbitrary AI-produced code is safe or executable.
+- A passing CI workflow proves only the exact commands and SHA tested; it is not production certification.
