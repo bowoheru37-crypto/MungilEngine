@@ -8,9 +8,11 @@ import {
 import { readBoundedResponseText } from './runtime/core.ts';
 
 export const UPSTASH_RUN_JOURNAL_LIMITS = Object.freeze({
-  maxEventBytes: 8 * 1024,
+  maxEventBytes: 24 * 1024,
+  minEventBytes: 256,
+  maxConfigurableEventBytes: 32 * 1024,
   maxResponseBytes: 512 * 1024,
-  pageSize: 32,
+  pageSize: 16,
   maxEvents: 8192,
   minTimeoutMs: 100,
   maxTimeoutMs: 10_000,
@@ -27,6 +29,7 @@ export interface UpstashProductionRunJournalOptions {
   timeoutMs?: number;
   ttlSeconds?: number;
   maxEvents?: number;
+  maxEventBytes?: number;
 }
 
 export type ProductionRunAppendResult =
@@ -108,6 +111,7 @@ export class UpstashProductionRunJournalStore {
   private readonly timeoutMs: number;
   private readonly ttlSeconds: number;
   private readonly maxEvents: number;
+  private readonly maxEventBytes: number;
 
   constructor(options: UpstashProductionRunJournalOptions) {
     this.url = validateRestUrl(options.url);
@@ -117,6 +121,7 @@ export class UpstashProductionRunJournalStore {
     const timeoutMs = options.timeoutMs ?? UPSTASH_RUN_JOURNAL_LIMITS.defaultTimeoutMs;
     const ttlSeconds = options.ttlSeconds ?? UPSTASH_RUN_JOURNAL_LIMITS.defaultTtlSeconds;
     const maxEvents = options.maxEvents ?? UPSTASH_RUN_JOURNAL_LIMITS.maxEvents;
+    const maxEventBytes = options.maxEventBytes ?? UPSTASH_RUN_JOURNAL_LIMITS.maxEventBytes;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < UPSTASH_RUN_JOURNAL_LIMITS.minTimeoutMs ||
         timeoutMs > UPSTASH_RUN_JOURNAL_LIMITS.maxTimeoutMs) {
       throw new RangeError('timeoutMs is outside the supported run-journal range.');
@@ -128,11 +133,16 @@ export class UpstashProductionRunJournalStore {
     if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > UPSTASH_RUN_JOURNAL_LIMITS.maxEvents) {
       throw new RangeError('maxEvents is outside the supported run-journal range.');
     }
+    if (!Number.isSafeInteger(maxEventBytes) || maxEventBytes < UPSTASH_RUN_JOURNAL_LIMITS.minEventBytes ||
+        maxEventBytes > UPSTASH_RUN_JOURNAL_LIMITS.maxConfigurableEventBytes) {
+      throw new RangeError('maxEventBytes is outside the supported run-journal range.');
+    }
     this.token = options.token.trim();
     this.prefix = (options.prefix ?? 'mungil:run').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 48) || 'mungil:run';
     this.timeoutMs = timeoutMs;
     this.ttlSeconds = ttlSeconds;
     this.maxEvents = maxEvents;
+    this.maxEventBytes = maxEventBytes;
   }
 
   private async command<T>(command: unknown[], maxResponseBytes = UPSTASH_RUN_JOURNAL_LIMITS.maxResponseBytes): Promise<T> {
@@ -177,7 +187,7 @@ export class UpstashProductionRunJournalStore {
         }
         const expectedId = String(events.length + 1) + '-0';
         if (id !== expectedId) throw new Error('Shared run journal stream sequence is not contiguous.');
-        if (new TextEncoder().encode(fields[1]).byteLength > UPSTASH_RUN_JOURNAL_LIMITS.maxEventBytes) {
+        if (new TextEncoder().encode(fields[1]).byteLength > this.maxEventBytes) {
           throw new Error('Shared run journal event exceeds its configured byte limit.');
         }
         let event: unknown;
