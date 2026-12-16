@@ -466,6 +466,7 @@ test('procedural image edit sessions are isolated by authenticated OAuth subject
   const createdResponse = await fetchWithoutTestAuth(`${baseUrl}/api/images/generate`, {
     method: 'POST',
     headers: {
+      Origin: 'https://studio.example.com',
       Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
       'Content-Type': 'application/json',
     },
@@ -484,6 +485,7 @@ test('procedural image edit sessions are isolated by authenticated OAuth subject
   const crossUserEdit = await fetchWithoutTestAuth(`${baseUrl}/api/images/edit`, {
     method: 'POST',
     headers: {
+      Origin: 'https://studio.example.com',
       Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionB.sessionId}`,
       'Content-Type': 'application/json',
     },
@@ -494,6 +496,7 @@ test('procedural image edit sessions are isolated by authenticated OAuth subject
   const ownerEdit = await fetchWithoutTestAuth(`${baseUrl}/api/images/edit`, {
     method: 'POST',
     headers: {
+      Origin: 'https://studio.example.com',
       Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
       'Content-Type': 'application/json',
     },
@@ -1257,6 +1260,16 @@ test('generation jobs enforce OAuth subject ownership and hide internal owner me
     provider: 'google-oidc',
     authenticatedAtMs: now,
   }, now);
+
+  const missingOriginMutation = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prompt: 'This request has no Origin header', provider: 'local' }),
+  });
+  assert.equal(missingOriginMutation.status, 403);
 
   const created = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
     method: 'POST',
