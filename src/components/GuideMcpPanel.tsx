@@ -29,13 +29,6 @@ import {
 } from '../engine/decisionJudge';
 import { ENGINE_FUSION_MATRIX } from '../engine/engineFusion';
 import {
-  createLmStudioClient,
-  disposeLmStudioClient,
-  generateLmStudioChat,
-  probeLmStudioClient,
-  type LmStudioSdkClient,
-} from '../engine/lmStudioSdk';
-import {
   dispatchMcpToolCall,
   handleMcpJsonRpc,
   MCP_ENGINE_PROMPTS,
@@ -239,17 +232,6 @@ export const GuideMcpPanel: React.FC = () => {
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState<string>('');
 
-  // Local AI (LM Studio) Bridge
-  const [lmEndpoint, setLmEndpoint] = useState('ws://127.0.0.1:1234');
-  const [allowLan, setAllowLan] = useState(false);
-  const [lmConnecting, setLmConnecting] = useState(false);
-  const [lmConnected, setLmConnected] = useState(false);
-  const [lmModels, setLmModels] = useState<string[]>([]);
-  const [selectedLmModel, setSelectedLmModel] = useState<string>('');
-  const [useLmForGuide, setUseLmForGuide] = useState(false);
-  const [lmFeedback, setLmFeedback] = useState<string>('');
-  const lmClientRef = useRef<LmStudioSdkClient | null>(null);
-
   // Interactive MCP Runner
   const [mcpRunnerTab, setMcpRunnerTab] = useState<'tools' | 'resources' | 'prompts'>('tools');
   const [selectedMcpTool, setSelectedMcpTool] = useState<string>(MCP_TOOL_CATALOG[0]?.name ?? 'mungil.explain_engine');
@@ -331,13 +313,6 @@ export const GuideMcpPanel: React.FC = () => {
   useEffect(() => {
     void refreshAiStudioStatus();
     void refreshAuthStatus();
-    return () => {
-      const client = lmClientRef.current;
-      lmClientRef.current = null;
-      if (client) {
-        void disposeLmStudioClient(client).catch(() => undefined);
-      }
-    };
   }, [refreshAiStudioStatus, refreshAuthStatus]);
 
   useEffect(() => {
@@ -361,91 +336,6 @@ export const GuideMcpPanel: React.FC = () => {
     return () => window.removeEventListener('message', onMessage);
   }, [refreshAuthStatus]);
 
-  const handleDisconnectLmStudio = async () => {
-    const client = lmClientRef.current;
-    lmClientRef.current = null;
-    if (client) {
-      await disposeLmStudioClient(client).catch(() => undefined);
-    }
-    setLmConnected(false);
-    setLmModels([]);
-    setSelectedLmModel('');
-    setUseLmForGuide(false);
-    setLmFeedback('Disconnected from LM Studio.');
-  };
-
-  const handleProbeLmStudio = async () => {
-    const endpoint = lmEndpoint.trim();
-    if (!endpoint) {
-      setLmFeedback('Enter an LM Studio WebSocket (ws://127.0.0.1:1234) or HTTP URL.');
-      return;
-    }
-    setLmConnecting(true);
-    setLmFeedback('');
-
-    try {
-      if (/^wss?:/i.test(endpoint)) {
-        if (lmClientRef.current) {
-          await disposeLmStudioClient(lmClientRef.current).catch(() => undefined);
-          lmClientRef.current = null;
-        }
-        const client = await createLmStudioClient({
-          baseUrl: endpoint,
-          allowInsecurePrivateNetwork: allowLan,
-        });
-        const probe = await probeLmStudioClient(client);
-        lmClientRef.current = client;
-        const models = Array.from(
-          new Set([
-            ...probe.loadedLlmModels,
-            ...probe.downloadedModels.filter((m) => m.type === 'llm').map((m) => m.modelKey),
-          ])
-        );
-        setLmConnected(true);
-        setLmModels(models);
-        setSelectedLmModel(models[0] ?? '');
-        setLmFeedback(
-          models.length > 0
-            ? `Connected via WebSocket (${probe.loadedLlmModels.length} loaded, ${models.length} LLM models).`
-            : 'Connected to LM Studio, but no LLM models are loaded yet.'
-        );
-      } else {
-        const resp = await backendFetch('/api/ai/lm-studio/probe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endpointUrl: endpoint, allowPrivateNetwork: allowLan }),
-        });
-        const data = (await resp.json()) as {
-          ok?: boolean;
-          reachable?: boolean;
-          loadedModels?: Array<{ modelKey: string }>;
-          downloadedModels?: Array<{ modelKey: string }>;
-          error?: string;
-        };
-        if (!resp.ok || !data.reachable) {
-          setLmConnected(false);
-          setLmFeedback(data.error || 'LM Studio server probe was unreachable from backend.');
-        } else {
-          const models = Array.from(
-            new Set([
-              ...(data.loadedModels ?? []).map((m) => m.modelKey),
-              ...(data.downloadedModels ?? []).map((m) => m.modelKey),
-            ])
-          );
-          setLmConnected(true);
-          setLmModels(models);
-          setSelectedLmModel(models[0] ?? '');
-          setLmFeedback(`Backend HTTP connected (${models.length} models discovered).`);
-        }
-      }
-    } catch (err) {
-      setLmConnected(false);
-      setLmFeedback(err instanceof Error ? err.message : 'Unable to connect to LM Studio.');
-    } finally {
-      setLmConnecting(false);
-    }
-  };
-
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = question.trim();
@@ -458,55 +348,6 @@ export const GuideMcpPanel: React.FC = () => {
         topic: clean.slice(0, 256),
       }) as { entries?: GuideEvidence[] };
       const localEntries = Array.isArray(localKnowledge.entries) ? localKnowledge.entries.slice(0, 6) : [];
-
-      if (useLmForGuide && lmConnected && selectedLmModel) {
-        if (lmClientRef.current) {
-          const text = await generateLmStudioChat(
-            lmClientRef.current,
-            selectedLmModel,
-            [
-              {
-                role: 'system',
-                content:
-                  'You are Qolbu AI Guide for MungilEngine. Use the supplied evidence accurately and distinguish tested behavior from design targets.',
-              },
-              {
-                role: 'user',
-                content: `Evidence:\n${localEntries.map((x) => `${x.title}: ${x.content}`).join('\n') || 'None'}\n\nQuestion: ${clean}`,
-              },
-            ],
-            { maxTokens: 512, temperature: 0.3 }
-          );
-          setAnswer(`[lm-studio · ${selectedLmModel}] ${text}`);
-          setEvidence(localEntries);
-          return;
-        }
-        const lmHttp = await backendFetch('/api/ai/lm-studio/complete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            endpointUrl: lmEndpoint.trim(),
-            allowPrivateNetwork: allowLan,
-            model: selectedLmModel,
-            messages: [
-              {
-                role: 'system',
-                content: 'You are Qolbu AI Guide for MungilEngine. Keep answers concise and factual.',
-              },
-              { role: 'user', content: clean },
-            ],
-            maxTokens: 512,
-          }),
-        });
-        if (lmHttp.ok) {
-          const payload = (await lmHttp.json()) as { text?: string; model?: string };
-          if (payload.text) {
-            setAnswer(`[lm-studio · ${payload.model || selectedLmModel}] ${payload.text}`);
-            setEvidence(localEntries);
-            return;
-          }
-        }
-      }
 
       const resp = await backendFetch('/api/ai/guide', {
         method: 'POST',
@@ -975,100 +816,7 @@ export const GuideMcpPanel: React.FC = () => {
         )}
       </div>
 
-      {/* 3. Local AI (LM Studio) Bridge */}
-      <div className="bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-            <Cpu className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>Local AI (LM Studio)</span>
-          </div>
-          <span
-            className={`text-[11px] font-mono font-semibold ${
-              lmConnected ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            {lmConnected ? 'Connected' : 'Standby'}
-          </span>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            aria-label="LM Studio endpoint URL"
-            value={lmEndpoint}
-            onChange={(e) => setLmEndpoint(e.target.value)}
-            placeholder="ws://127.0.0.1:1234"
-            className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-amber-400"
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={lmConnecting}
-              onClick={() => void handleProbeLmStudio()}
-              className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            >
-              <Server className="w-3.5 h-3.5" />
-              <span>{lmConnecting ? 'Probing...' : 'Connect'}</span>
-            </button>
-            {lmConnected && (
-              <button
-                type="button"
-                onClick={() => void handleDisconnectLmStudio()}
-                aria-label="Disconnect LM Studio"
-                className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#090d16] text-slate-700 dark:text-slate-300 flex items-center justify-center cursor-pointer"
-              >
-                <Unplug className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <label className="inline-flex min-h-[36px] items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={allowLan}
-              onChange={(e) => setAllowLan(e.target.checked)}
-              className="h-4 w-4 accent-amber-500"
-            />
-            <span>Allow private LAN host</span>
-          </label>
-          {lmModels.length > 0 && (
-            <label className="inline-flex min-h-[36px] items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={useLmForGuide}
-                onChange={(e) => setUseLmForGuide(e.target.checked)}
-                className="h-4 w-4 accent-emerald-500"
-              />
-              <span>Use Local AI in Qolbu Guide</span>
-            </label>
-          )}
-        </div>
-
-        {lmModels.length > 0 && (
-          <select
-            aria-label="LM Studio model"
-            value={selectedLmModel}
-            onChange={(e) => setSelectedLmModel(e.target.value)}
-            className="w-full min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-mono text-slate-900 dark:text-white"
-          >
-            {lmModels.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        )}
-
-        {lmFeedback && (
-          <div className="rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
-            {lmFeedback}
-          </div>
-        )}
-      </div>
-
-      {/* 3b. Sort, Score & Decide (gemini-decision-1) */}
+      {/* 3. Sort, Score & Decide (gemini-decision-1) */}
       <div
         data-testid="decisions-judge-card"
         className="bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3"
