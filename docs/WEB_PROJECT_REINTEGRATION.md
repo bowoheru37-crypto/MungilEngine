@@ -148,3 +148,36 @@ Production remains blocked pending real server-only shared quota configuration, 
 **Finding: production security blocker; PR #426 / `server.ts`, `requireBrowserOrApiToken`.** The middleware accepts a request without a bearer token when its `Origin` (or GET/HEAD `Referer`) matches a configured deployment origin. Origin and Referer are browser context headers, not caller authentication credentials; non-browser HTTP clients can forge them. Consequently this branch's public API routes can be reached by a machine client that supplies an allowed Origin value, including server-managed AI routes and diagnostics endpoints protected only by this middleware. CORS does not prevent such direct HTTP clients. This does not establish tenant identity or project ownership.
 
 **Required remediation:** replace Origin/Referer-as-authentication with a real user/session or scoped access-token identity; bind authorization to tenant/project ownership on every read/write; use Origin/Fetch Metadata only as an additional browser CSRF/cross-origin control. Keep server gateway credentials server-side. Add regression tests proving that forged allowed Origin/Referer without valid identity is denied, legitimate authenticated sessions succeed, and cross-tenant access is denied. Until this is implemented and independently verified, keep Issue #110 open and production release HOLD.
+
+
+## Continuation audit — 17 December 2026, 01:04 Asia/Jakarta
+
+**Current PR:** #426  
+**Audited head:** `af96b2bd2563d7f952a899f9de9338ada8aa287d`  
+**Base recorded by GitHub:** `0514bf51cd74b6bfbe0905f85302c756776d39ce`
+
+### Exact-head workflow recheck
+
+- Workflow run `49866471181` (Mungil Web & TypeScript CI) completed with overall failure.
+- Web Node 22, 24 and 26 jobs passed.
+- Dependency Review passed.
+- CodeQL JavaScript/TypeScript, Python, Actions and C/C++ passed.
+- CodeQL Java/Kotlin failed while tracing Android source. This Web continuation changes no Android source; do not repair Android code in this Web branch or bypass the required check.
+- Android CI run `49866471263` failed. The recorded blockers include missing private Firebase configuration and emulator/ADB startup failure; API 21 compatibility was skipped.
+- Cloud Run backup workflow completed successfully, but this is not evidence of an authorized production deployment or live authenticated health.
+
+### Web-specific status
+
+- The latest recorded Web matrix on this head reports 820/824 tests per Node version, zero failures and four skips; the API-token tests passed.
+- The no-Zod policy scan and Dependency Review passed. Keep the installed-dependency scan in CI and rerun after dependency changes.
+- The earlier Origin/Referer authentication bypass has been removed; protected routes require a verified OAuth session or server bearer token.
+- **Production blocker remains:** `McpOAuthAuthorizationServer` defaults to a process-local `globalThis` store containing OAuth states, clients, codes, refresh tokens, sessions, revocations and signing keys. This is not shared or durable across Cloud Run instances/restarts. A global in-process Map is not a production session store.
+- Do not attempt a superficial Redis wrapper: the current OAuth server API is synchronous and the signing-key material includes Node crypto KeyObjects. A durable adapter needs an explicit atomic/async storage contract, safe key serialization/rotation, single-use code and refresh-token semantics, replay/revocation handling, TTL/cap enforcement, and concurrency/fault-injection tests.
+- Tenant/project authorization, real production secrets, live authenticated deployment verification, PWA lifecycle, asset lifecycle, accessibility/mobile performance and end-to-end prompt-to-playable acceptance remain unproven.
+
+### Other open PR disposition
+
+- #423 is documentation-only but its branch is based on an older main SHA and its appended inventory is superseded by later PR activity. Reconcile it against current main before merge; do not merge the stale checkpoint as-is.
+- #330 remains a divergent, non-mergeable integration workspace with overlapping canonical owners and an unresolved glTF staging finding. Do not bulk merge; extract only unique deltas after source-level tests.
+
+**Disposition: #426 remains Draft / not merge-ready. Production release remains HOLD.** Do not claim full completion while required repository checks fail or the shared OAuth/session and tenant-authorization acceptance gates remain open.
