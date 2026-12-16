@@ -2,7 +2,7 @@
 
 **Repository:** bowoheru37-crypto/MungilEngine  
 **Canonical branch:** main  
-**Current main SHA:** a65ff74c143d0777a839133ead7b490d691f5779  
+**Current main SHA at initial audit:** a65ff74c143d0777a839133ead7b490d691f5779  
 **Audit date:** 16 December 2026 (Asia/Jakarta)  
 **Disposition:** implementation continues; release status HOLD.
 
@@ -33,9 +33,9 @@ PR #399 is merged at a65ff74c143d0777a839133ead7b490d691f5779. It:
 
 PR #399's exact-head validation also recorded Node 22/24/26, Android JVM/instrumentation/API 21, CodeQL, Dependency Review and Cloud Run image build/smoke success. Actual Cloud Run deployment was skipped because deployment configuration was unavailable. Main's post-merge API 21 job must finish before mainline compatibility is marked fully verified.
 
-## 3. Open pull requests
+## 3. Open pull requests (initial snapshot)
 
-There are seven active open PRs.
+The initial audit snapshot had seven active open PRs. This inventory is historical and is superseded by the reconciliation after PR #413 at the end of this file.
 
 | PR | Head SHA | Scope | CI snapshot / decision |
 |---:|---|---|---|
@@ -214,7 +214,7 @@ This is the current continuation checkpoint and supersedes the earlier live inve
 - PR #409 was squash-merged at `ece2b4556c98486ae9153f1c1eadb6f655dc339a` (bounded deterministic in-memory production run journal).
 - PR #413 was squash-merged at `1ab37286adba3940eedc89725a67ade4b4f71e43` (portable asset-staging filename/path/collision hardening).
 - PR #413 exact-head required checks passed: Web 22/24/26, Android JVM, Android instrumentation, API 21 compatibility, Dependency Review, and language-specific CodeQL jobs. The Cloud Run image build/smoke succeeded; actual deployment and missing-config report were skipped because production deployment configuration is not available. Aggregate CodeQL wrapper was neutral due a missing workflow language declaration; the separate language jobs passed.
-- Post-merge mainline Web and Android workflows triggered for `1ab37286adba3940eedc89725a67ade4b4f71e43`; Web and Cloud Run were queued and Android was still in progress at the time of this audit. Post-merge verification is therefore PENDING.
+- Post-merge checks on `1ab37286adba3940eedc89725a67ade4b4f71e43` completed successfully: Web Node 22/24/26, Android JVM/build, instrumentation, API 21, Dependency Review and language-specific CodeQL all passed; the Cloud Run image build/smoke passed. The actual backup deployment was skipped because production deployment configuration was unavailable.
 - The Library archive remains a source collection, not a merged product build: 52 unavailable required dependency entries, 10 lockfile issues and four controlled package targets blocked before compilation. Its own local tests do not certify those packages within MungilEngine.
 - The focused PR for portable asset staging (#413) has merged. The previous #414 branch is duplicate/superseded.
 - Documentation integration is consolidated in the current follow-up PR; earlier #415/#416/#417/#418 branches are historical/superseded.
