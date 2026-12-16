@@ -107,10 +107,26 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
       state: 'state_abcdef_1234',
       scope: 'openid mcp:tools',
       nonce: 'nonce_12345678',
+      resource: `${issuer}/api/mcp///`,
     },
     issuer,
   );
   assert.equal(authCheck.ok, true);
+
+  const oversizedResource = server.validateAuthorizeRequest(
+    {
+      responseType: 'code',
+      clientId: reg.client.client_id,
+      redirectUri: 'https://app.example.com/oauth/cb',
+      codeChallenge: pkce.challenge,
+      codeChallengeMethod: 'S256',
+      state: 'state_abcdef_1234',
+      scope: 'openid mcp:tools',
+      resource: `${issuer}/api/mcp${'/'.repeat(10_000)}`,
+    },
+    issuer,
+  );
+  assert.equal(oversizedResource.ok, false);
   if (!authCheck.ok) return;
 
   const authCode = server.issueAuthorizationCode(
