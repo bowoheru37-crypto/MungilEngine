@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  addVec2, addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3, dotVec2,
+  addVec2, addVec3, clamp, crossVec3, degToRad, derivativeCentral, distanceVec3, dotVec2, orient2DSign,
   dotVec3, identityMat4, integrateRk4, integrateSimpson, inverseMat4, lerp, lengthVec2, lengthVec3,
   multiplyMat4, normalizeVec2, normalizeVec3, radToDeg, rotationZMat4, scaleVec2, scalingMat4,
   smoothstep, subVec2, subVec3, transformPointMat4, translationMat4, vec2, vec3, wrapRadians,
@@ -405,4 +405,70 @@ test('Q16.16 fixed-point, i16 packing, LFSR16, easing curves, 2:1 isometric tran
 
   assert.deepEqual(blendRgbaPixel(200, 100, 50, 255, 128, 128, 128, 255, 'multiply'), [100, 50, 25, 255]);
   assert.deepEqual(blendRgbaPixel(200, 200, 200, 255, 100, 100, 100, 255, 'add'), [255, 255, 255, 255]);
+});
+
+test('orient2DSign returns exact orientation for near-collinear, subnormal and overflowing determinants', () => {
+  const origin = vec2(0, 0)!;
+  const near = vec2(2, 2 + 2 * Number.EPSILON)!; // one representable ULP above 2
+  assert.equal(orient2DSign(origin, vec2(1, 1)!, near), 1);
+  assert.equal(orient2DSign(origin, near, vec2(1, 1)!), -1);
+  assert.equal(orient2DSign(origin, vec2(1, 1)!, vec2(2, 2)!), 0);
+
+  // The exact product is positive but underflows to zero in binary64.
+  assert.equal(orient2DSign(
+    origin,
+    vec2(Number.MIN_VALUE, 0)!,
+    vec2(0, Number.MIN_VALUE)!
+  ), 1);
+
+  // The exact product is positive but overflows to Infinity in binary64.
+  assert.equal(orient2DSign(
+    origin,
+    vec2(1e308, 0)!,
+    vec2(0, 1e308)!
+  ), 1);
+
+  assert.equal(orient2DSign(null, vec2(1, 0)!, vec2(0, 1)!), null);
+  assert.equal(orient2DSign(origin, vec2(Number.NaN, 1)!, vec2(0, 1)!), null);
+});
+
+
+test('orient2DSign matches an independent BigInt oracle across seeded integer triples and affine invariants', () => {
+  // Integer coordinates are represented exactly in binary64 within this range,
+  // so this oracle is independent of the predicate's dyadic decomposition.
+  const exactOracle = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): -1 | 0 | 1 => {
+    const determinant =
+      (BigInt(bx) - BigInt(ax)) * (BigInt(cy) - BigInt(ay)) -
+      (BigInt(by) - BigInt(ay)) * (BigInt(cx) - BigInt(ax));
+    return determinant > 0n ? 1 : determinant < 0n ? -1 : 0;
+  };
+  let state = 0x6d2b79f5;
+  const nextInt = () => {
+    state = (Math.imul(state ^ (state >>> 15), state | 1) + 0x6d2b79f5) | 0;
+    state ^= state + Math.imul(state ^ (state >>> 7), state | 61);
+    return (state ^ (state >>> 14)) % 1_000_000_000;
+  };
+
+  for (let i = 0; i < 512; i++) {
+    const ax = nextInt(), ay = nextInt();
+    const bx = nextInt(), by = nextInt();
+    const cx = nextInt(), cy = nextInt();
+    const a = vec2(ax, ay)!;
+    const b = vec2(bx, by)!;
+    const c = vec2(cx, cy)!;
+    const expected = exactOracle(ax, ay, bx, by, cx, cy);
+    assert.equal(orient2DSign(a, b, c), expected, 'seeded case ' + i);
+    assert.equal(orient2DSign(a, c, b), expected === 0 ? 0 : -expected, 'swap B/C ' + i);
+    assert.equal(orient2DSign(b, c, a), expected, 'cyclic permutation ' + i);
+
+    const translatedA = vec2(ax + 1234567, ay - 7654321)!;
+    const translatedB = vec2(bx + 1234567, by - 7654321)!;
+    const translatedC = vec2(cx + 1234567, cy - 7654321)!;
+    assert.equal(orient2DSign(translatedA, translatedB, translatedC), expected, 'translation ' + i);
+
+    const scaledA = vec2(ax * 2, ay * 2)!;
+    const scaledB = vec2(bx * 2, by * 2)!;
+    const scaledC = vec2(cx * 2, cy * 2)!;
+    assert.equal(orient2DSign(scaledA, scaledB, scaledC), expected, 'positive scale ' + i);
+  }
 });
