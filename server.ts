@@ -155,7 +155,8 @@ interface GenerationJobRecord {
 }
 
 function toPublicGenerationJob(record: GenerationJobRecord): Omit<GenerationJobRecord, 'owner'> {
-  const { owner: _owner, ...publicRecord } = record;
+  const { owner, ...publicRecord } = record;
+  void owner;
   return publicRecord;
 }
 
