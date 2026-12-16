@@ -19,7 +19,7 @@ This document records the first repository-side reconciliation. It does **not** 
 
 - Repository: `bowoheru37-crypto/MungilEngine`
 - Default branch: `main`
-- Audited main SHA: `7b237cf37c8dde319d85aeffe0910835556adf06`
+- Initial audit main SHA: `7b237cf37c8dde319d85aeffe0910835556adf06` (historical first-pass baseline; current state is reconciled at the end of this document)
 - Existing repository architecture: Vite/React/TypeScript web app, Express backend, Kotlin/Compose Android host, C99 portable core, WASM adapter, canonical Mungil compiler/runtime and existing AI/asset pipelines.
 - Existing canonical agent skills: `.agents/skills/mungilengine/SKILL.md` and `.agents/skills/mungilengine-game-prompts/SKILL.md`. These already provide broader and more current repository-specific guidance than the 11 skills bundled in the Library archive. Do not duplicate them.
 
@@ -40,7 +40,7 @@ This document records the first repository-side reconciliation. It does **not** 
 
 ## Existing PR reconciliation
 
-The open PR inventory was checked against current `main`:
+The initial open PR inventory was checked against the first-pass `main` baseline above (historical snapshot):
 
 | PR | Current status | Integration decision |
 |---|---|---|
