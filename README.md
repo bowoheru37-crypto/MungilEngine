@@ -1,6 +1,8 @@
-# Mungil Engine (Android)
+# MungilEngine — Android and Web
 
-Mungil Engine is a lightweight, offline-first 2D, 2.5D, and pseudo-3D game engine and mobile creation studio built with **Kotlin** and **Jetpack Compose** for Android (API 21+), with an optional **GLES3** hardware rendering slice and bounded memory/CPU profiling for entry-level devices.
+MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The Android host uses Kotlin and Jetpack Compose (API 21+); the Web Studio uses React, TypeScript, Vite, Three.js and an Express API, with browser gameplay, PWA/offline support and optional AI provider adapters. Platform-specific hosts remain separate and share only versioned contracts where conformance is tested.
+
+**Web continuation:** the Web source/runtime recovery is tracked in [PR #426](https://github.com/bowoheru37-crypto/MungilEngine/pull/426) and [Web Project Reintegration](docs/WEB_PROJECT_REINTEGRATION.md). The PR is a recovery checkpoint, not a production-readiness claim. Keep release status HOLD until exact-head CI, security, runtime and deployment acceptance gates pass.
 
 ## Core Features
 
@@ -14,11 +16,22 @@ Mungil Engine is a lightweight, offline-first 2D, 2.5D, and pseudo-3D game engin
   - **16x16 Pixel Sprite & 12x8 Tilemap Editors** with local LRU Asset Manager (2 MB budget).
   - **Bytecode VM, MPAK7 & Project Library**: 16-bit register VM, lossless MPAK7 RLE packing, 3-slot + auto save with checksum migration, multi-project library dashboard, and on-device runtime diagnostics.
 
+## Web Studio and Browser Runtime
+
+- **Studio and gameplay:** React/TypeScript authoring interface, Three.js previews, browser 2D/2.5D/3D runtime and automatic touch/keyboard/mouse/Gamepad input.
+- **Generation:** provider-neutral AI routing, prompt director, deterministic local fallback, production planning graph, artifact validation and prompt-to-playable vertical slice.
+- **Backend:** Express API, bounded provider adapters, Vercel route adapter and Cloud Run container entrypoint; hosted secrets remain server-side.
+- **Assets and offline:** staged asset validation/import/export, local project persistence, PWA manifest and service-worker shell.
+- **Portable targets:** C99 core and narrow WebAssembly adapter; parity is limited to tested shared contracts and fixtures.
+
 ## Project Structure
 
 - `app/src/main/java/ai/mungil/engine/` — Core deterministic simulation, Island Sandbox (`SandboxEngine.kt`), 3D math, GLES3 renderer contracts, Bytecode VM, procedural audio, Qolbu AI, LM Studio client, and local persistence (`StorageRepository.kt`).
 - `app/src/main/java/com/example/` — Android `MainActivity`, `MainViewModel`, Jetpack Compose screens (`LandingScreen`, `GameShellScreen`, `SandboxScreen`, `StudioWorkspaceScreen`), Canvas renderers, and Material 3 theme.
 - `app/src/test/java/` — JVM unit tests covering simulation, sandbox quests, VM/MPAK7, security guards, and canonical engine contracts.
+- `src/`, `index.html`, `vite.config.ts` — React/TypeScript Web Studio, browser runtime, Three.js adapters and PWA client.
+- `server.ts`, `api/`, `Dockerfile`, `vercel.json` — Express API, Vercel adapter and Cloud Run container deployment entrypoints.
+- `public/`, `scripts/`, `stdlib/` — Web assets, service worker, build/import tooling and language modules.
 - `contracts/`, `portable-core/tests/` — Canonical contract fixtures verified by Android unit tests.
 
 ## Building and Testing
@@ -27,3 +40,14 @@ Mungil Engine is a lightweight, offline-first 2D, 2.5D, and pseudo-3D game engin
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
 ```
+
+## Web Building and Testing
+
+```sh
+bun ci
+npm test
+npm run lint
+npm run build
+```
+
+The Web matrix is validated separately from Android. See [Web Project Reintegration](docs/WEB_PROJECT_REINTEGRATION.md) for current branch-specific gates and unresolved production blockers.
