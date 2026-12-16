@@ -789,3 +789,11 @@ This section supersedes the 12 December inventory above. It is based on a fresh 
 - Issue #386 remains open. #405 is a pure in-memory replay contract only; durable compare-and-append storage, provider dispatch, worker concurrency, retries, recovery and production acceptance remain unimplemented.
 
 No security blocker is closed by this update. #110 and #183 remain release blockers, and API 21 remains the minimum Android runtime target.
+
+### Verified continuation update — after PR #404 merge, 16 December 2026
+
+- #403 merged at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee; #404 merged at 1e373865d7d542f1e925ed9d2001878cd01cdf5e. Both exact-head CI matrices passed, including Android API 21.
+- Recheck the newest post-merge mainline workflow for 1e373865d7d542f1e925ed9d2001878cd01cdf5e; earlier mainline runs were superseded by the later merge.
+- #405 latest head 2521fb7144b6a51c932a71bdf9518f5dfee93bd3 has a TypeScript fix; fresh CI is running. #406 latest head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296 contains the corrected NFC conflict-path assertion; fresh CI is running/pending.
+- #398 and #401 are documentation-only Drafts pending their latest full checks. #330 remains Draft as the broad integration/recovery workspace and must not be merged wholesale.
+- Current active open PRs: #330, #398, #401, #405 and #406.
