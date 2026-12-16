@@ -556,6 +556,17 @@ test('prompt director rejects custom AI endpoints and does not expose the legacy
 
 });
 
+test('retired local-model proxy endpoints are no longer mounted', async () => {
+  for (const route of ['/api/ai/lm-studio/probe', '/api/ai/lm-studio/complete']) {
+    const response = await fetch(`${baseUrl}${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(response.status, 404, `${route} must remain unavailable after provider retirement`);
+  }
+});
+
 test('node server.ts starts cleanly in production mode without tsx and answers health checks', async () => {
   const port = await new Promise<number>((resolve, reject) => {
     const probe = net.createServer();
