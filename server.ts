@@ -142,9 +142,9 @@ type AuthenticatedPrincipal =
   | { kind: 'service'; subject: 'server-api-token' };
 
 function canAccessOwnedResource(owner: AuthenticatedPrincipal, principal: AuthenticatedPrincipal): boolean {
+  // The server-only bearer is a privileged service principal; browser sessions are owner-scoped.
   return principal.kind === 'service' ||
-    (owner.kind === 'user' && principal.kind === 'user' && owner.subject === principal.subject) ||
-    (owner.kind === 'service' && principal.kind === 'service' && owner.subject === principal.subject);
+    (owner.kind === 'user' && principal.kind === 'user' && owner.subject === principal.subject);
 }
 
 interface GenerationJobRecord {
