@@ -299,54 +299,6 @@ test('server bearer token authenticates protected APIs without an Origin header'
   assert.equal(response.status, 200);
 });
 
-test('generation jobs are visible only to their authenticated OAuth subject', async () => {
-  const oauth = new McpOAuthAuthorizationServer();
-  const now = Date.now();
-  const sessionA = oauth.createSession({
-    sub: 'google:generation-owner-a',
-    email: 'owner-a@example.test',
-    emailVerified: true,
-    name: 'Generation Owner A',
-    provider: 'google-oidc',
-    authenticatedAtMs: now,
-  }, now);
-  const sessionB = oauth.createSession({
-    sub: 'google:generation-owner-b',
-    email: 'owner-b@example.test',
-    emailVerified: true,
-    name: 'Generation Owner B',
-    provider: 'google-oidc',
-    authenticatedAtMs: now,
-  }, now);
-
-  const createdResponse = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
-    method: 'POST',
-    headers: {
-      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      prompt: 'Create a compact side-scrolling platformer prototype',
-      kind: 'guide',
-      provider: 'local',
-    }),
-  });
-  assert.equal(createdResponse.status, 201);
-  const created = await createdResponse.json() as { id: string; owner?: unknown };
-  assert.equal(typeof created.id, 'string');
-  assert.equal('owner' in created, false);
-
-  const ownerARead = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/${created.id}`, {
-    headers: { Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}` },
-  });
-  assert.equal(ownerARead.status, 200);
-
-  const ownerBRead = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/${created.id}`, {
-    headers: { Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionB.sessionId}` },
-  });
-  assert.equal(ownerBRead.status, 404);
-});
-
 test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge base', async () => {
   const response = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
@@ -1249,11 +1201,11 @@ test('generation jobs enforce OAuth subject ownership and hide internal owner me
     authenticatedAtMs: now,
   }, now);
 
-  const created = await fetch(`${baseUrl}/v1/generations`, {
+  const created = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
     method: 'POST',
     headers: {
       Origin: 'https://studio.example.com',
-      Cookie: `oauth_session=${sessionA.sessionId}`,
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ prompt: 'Tenant A private generation fixture', provider: 'local' }),
@@ -1263,15 +1215,15 @@ test('generation jobs enforce OAuth subject ownership and hide internal owner me
   assert.equal(record.prompt, 'Tenant A private generation fixture');
   assert.equal('owner' in record, false);
 
-  const crossTenant = await fetch(`${baseUrl}/v1/generations/${record.id}`, {
+  const crossTenant = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/${record.id}`, {
     headers: {
       Origin: 'https://studio.example.com',
-      Cookie: `oauth_session=${sessionB.sessionId}`,
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionB.sessionId}`,
     },
   });
   assert.equal(crossTenant.status, 404);
 
-  const ownerRead = await fetch(`${baseUrl}/v1/generations/${record.id}`, {
+  const ownerRead = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/${record.id}`, {
     headers: {
       Origin: 'https://studio.example.com',
       Cookie: `oauth_session=${sessionA.sessionId}`,
@@ -1294,19 +1246,26 @@ test('ordinary OAuth users cannot inspect or clear global diagnostics', async ()
   });
   const headers = {
     Origin: 'https://studio.example.com',
-    Cookie: `oauth_session=${session.sessionId}`,
+    Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${session.sessionId}`,
   };
 
-  const read = await fetch(`${baseUrl}/api/diagnostics/logs`, { headers });
+  const read = await fetchWithoutTestAuth(`${baseUrl}/api/diagnostics/logs`, { headers });
   assert.equal(read.status, 401);
 
-  const clear = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+  const clear = await fetchWithoutTestAuth(`${baseUrl}/api/diagnostics/logs`, {
     method: 'DELETE',
     headers,
   });
   assert.equal(clear.status, 401);
 
-  const ingest = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+  const serviceToken = process.env.MUNGIL_API_TOKEN;
+  assert.ok(serviceToken);
+  const serviceRead = await fetchWithoutTestAuth(`${baseUrl}/api/diagnostics/logs`, {
+    headers: { Authorization: `Bearer ${serviceToken}` },
+  });
+  assert.equal(serviceRead.status, 200);
+
+  const ingest = await fetchWithoutTestAuth(`${baseUrl}/api/diagnostics/logs`, {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
     body: JSON.stringify({
