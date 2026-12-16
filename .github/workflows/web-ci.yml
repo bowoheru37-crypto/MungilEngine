@@ -209,3 +209,28 @@ jobs:
           base-ref: ${{ github.event.pull_request.base.sha || github.event.before }}
           head-ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+
+
+  temporary-lockfile-refresh:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 426
+    name: Temporary Bun lockfile refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - name: Regenerate lockfile with the pinned Bun resolver
+        run: bun install
+      - name: Upload regenerated lockfile for repository reconciliation
+        uses: actions/upload-artifact@v4
+        with:
+          name: regenerated-bun-lockfile
+          path: bun.lock
+          if-no-files-found: error
+          retention-days: 1
