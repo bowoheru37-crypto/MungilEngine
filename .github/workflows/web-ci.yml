@@ -176,7 +176,7 @@ jobs:
 
       - name: Build Android sources for CodeQL tracing
         if: matrix.language == 'java-kotlin'
-        run: gradle --no-daemon --no-build-cache --rerun-tasks :app:compileDebugKotlin
+        run: gradle --no-daemon --no-build-cache --rerun-tasks -x :app:processDebugGoogleServices :app:compileDebugKotlin
 
       - name: Build portable C99 core for CodeQL tracing
         if: matrix.language == 'c-cpp'
