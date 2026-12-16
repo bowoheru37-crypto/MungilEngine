@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SPACE3D_CONSTANTS } from './qolbuSpace3d.ts';
+import { SUPPORTED_ENGINE_FORMATS } from './projectImporters.ts';
 import {
   ENGINE_ARCHITECTURE_LAYERS,
   ENGINE_FUSION_MATRIX,
@@ -124,5 +125,49 @@ test('WORLD_ENGINE_51_SYSTEMS covers all 11 layers and gates heavy systems by ha
   assert.equal(hd.degradedCount, 0);
   assert.equal(hd.systems.find((s) => s.id === '5.1')?.mode, 'native');
   assert.equal(hd.systems.find((s) => s.id === '2.2')?.mode, 'disabled_for_tier'); // status === 'planned'
+
+  // Import capability metadata belongs to the canonical project-importer owner,
+  // not the engine pattern catalog. Keep this test tied to the real registry.
+  assert.ok(SUPPORTED_ENGINE_FORMATS.length >= 15);
+  assert.equal(SUPPORTED_ENGINE_FORMATS.find((adapter) => adapter.id === 'pico8')?.extensions.includes('.p8'), true);
+  assert.equal(SUPPORTED_ENGINE_FORMATS.find((adapter) => adapter.id === 'gamemaker')?.extensions.includes('.yyp'), true);
 });
+
+test('UNIFIED_ECOSYSTEM_REPOSITORIES bridges all 7 ecosystem domains cleanly within mobile hardware budgets', async () => {
+  const {
+    UNIFIED_ECOSYSTEM_REPOSITORIES,
+    resolveUnifiedEcosystemBridge,
+  } = await import('./engineFusion.ts');
+
+  assert.equal(UNIFIED_ECOSYSTEM_REPOSITORIES.length, 7);
+  const repoIds = new Set(UNIFIED_ECOSYSTEM_REPOSITORIES.map((r) => r.id));
+  for (const expected of [
+    'qengine',
+    'litember',
+    't3d_engine',
+    'devmber',
+    'mungil_engine_v',
+    'mungil_engine_prompt',
+    'graphics_design_editor',
+  ] as const) {
+    assert.equal(repoIds.has(expected), true);
+  }
+  const validWorldIds = new Set(WORLD_ENGINE_51_SYSTEMS.map((s) => s.id));
+  for (const repo of UNIFIED_ECOSYSTEM_REPOSITORIES) {
+    assert.ok(repo.canonicalModules.length > 0);
+    assert.ok(repo.worldLayerIds.every((id) => validWorldIds.has(id)));
+  }
+
+  const eco3d = resolveUnifiedEcosystemBridge('Build a 3D racing terrain game with lowpoly camera', 'eco');
+  assert.ok(eco3d.activeRepos.includes('t3d_engine'));
+  assert.ok(eco3d.activeRepos.includes('litember'));
+  assert.ok(eco3d.maxDrawCalls <= 35);
+  assert.ok(eco3d.maxTrianglesPerFrame <= 44_000);
+  assert.ok(eco3d.maxManagedHeapMb <= 300);
+
+  const sprite2d = resolveUnifiedEcosystemBridge('Build a 2D pixel sprite puzzle game with crisp HUD', 'eco');
+  assert.ok(sprite2d.activeRepos.includes('graphics_design_editor'));
+  assert.equal(sprite2d.activeRepos.includes('t3d_engine'), false);
+});
+
 
