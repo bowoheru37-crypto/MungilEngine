@@ -1,16 +1,16 @@
 # Roadmap and Live Repository Status
 
-> **Current verified status — 16 December 2026, Asia/Jakarta:** Latest main is 7b237cf37c8dde319d85aeffe0910835556adf06. PR #403 merged at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee and PR #404 merged at 1e373865d7d542f1e925ed9d2001878cd01cdf5e. Main also contains the selective Open Generative AI adoption research document at 7b237cf; this is documentation, not runtime adoption. Four PRs remain open (#330, #401, #405, #406) and 12 issues remain open. Latest main Web CI is queued and Android CI is running. Release remains **HOLD**.
+> **Current verified status — 16 December 2026, Asia/Jakarta:** Main is `1ab37286adba3940eedc89725a67ade4b4f71e43`. PR #407 (DAG ordering), #409 (bounded in-memory run journal) and #413 (local asset-staging portability hardening) are merged. The post-merge mainline checks at `1ab3728...` passed Web Node 22/24/26, Android JVM/build, instrumentation, API 21 compatibility, Dependency Review and language-specific CodeQL; Cloud Run image build/smoke passed, but actual backup deployment was skipped because production deployment configuration is unavailable. Twelve product/security issues remain open. Release remains **HOLD**.
 >
 > **Playable generation:** The 2D/2.5D prompt-to-playable route and deterministic built-in/procedural vertical slice exist. External asset-provider execution, modality-specific byte decoding/semantic acceptance, arbitrary 3D blueprint event execution and sandboxed end-to-end playability are not certified.
 >
-> **PR handling:** #403/#404 are merged; #405/#406 remain narrow Draft candidates; #401 is the current documentation update. #330 remains a 58-file Draft integration branch, 227 commits ahead and 48 behind main; it is divergent and not mergeable.
+> **PR handling:** #407/#409/#413 are merged. #330 remains Draft, divergent and not mergeable as a 58-file integration workspace. #419 is the current consolidated documentation/quality-audit PR; #420 is a duplicate, narrower documentation PR that should be closed after #419 is accepted.
 >
 > **Release and security:** Source CI is not production readiness. #110 and #183 remain release blockers; do not claim production security, live deployment, complete cross-platform parity or physical-device performance without acceptance evidence.
 
 **Audit date:** 16 December 2026, live GitHub audit (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Latest main HEAD:** 7b237cf37c8dde319d85aeffe0910835556adf06; latest code merges: #404 at 1e373865d7d542f1e925ed9d2001878cd01cdf5e, #403 at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee, #399 at a65ff74c143d0777a839133ead7b490d691f5779.  
+**Latest main HEAD:** `1ab37286adba3940eedc89725a67ade4b4f71e43`; latest code merges in this continuation: #407 at `24069957421885ae9836cf92e44fc8f246a4decf`, #409 at `ece2b4556c98486ae9153f1c1eadb6f655dc339a`, and #413 at `1ab37286adba3940eedc89725a67ade4b4f71e43`.  
 **Open issues:** 12 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386)  
 **Main protection/rules:** the legacy branch-protection endpoint reports `protected:false`, but repository ruleset `Mungil` (ID `28879770`) is active for the default branch and enforces required CI/security/status checks. Its approval count is 0; independent reviews are added as a separate quality gate. See the current ruleset verification addendum below.
 
