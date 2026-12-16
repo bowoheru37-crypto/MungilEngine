@@ -183,3 +183,12 @@ The documentation updates themselves create a new PR #401 head. The earlier reco
 The final append in this audit changes PR #401's head again. Earlier run IDs on predecessor commits are not valid for the resulting final SHA. Re-query exact-head Web/TypeScript, Android/API 21, CodeQL and Dependency Review checks after this documentation commit; keep #401 Draft in the meantime.
 
 There remain 4 open PRs and 12 open issues. #110 and #183 remain release blockers; overall release remains HOLD.
+
+### Final CI completion poll — 16 December 2026
+
+- Main SHA 7b237cf37c8dde319d85aeffe0910835556adf06: Web/TypeScript run 49803641780 passed; Android run 49803641860 passed, including JVM/build, instrumentation and API 21.
+- PR #405 head 354859bb3f29b08cbb6d783928d8b4fe381c2354: Web run 49804071899 passed Node 22/24/26, all configured CodeQL and Dependency Review. Android run 49804071863 passed JVM/build, instrumentation and API 21. Cloud Run image build/smoke run 49804072405 passed; actual deployment was skipped because deployment configuration was unavailable. GitHub reports mergeable=true; PR remains Draft pending review.
+- PR #406 head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296: Web run 49803056818 passed Node 22/24/26, all configured CodeQL and Dependency Review. Android run 49803056913 passed JVM/build, instrumentation and API 21. Cloud Run image build/smoke run 49803056820 passed; actual deployment was skipped because deployment configuration was unavailable. GitHub reports mergeable=true; PR remains Draft pending review.
+- PR #401 remains Draft. The audit update itself creates a newer documentation head; predecessor workflow runs cannot validate that final head. Re-query the PR's final exact-head checks before review/merge.
+
+Open PRs remain #330/#401/#405/#406; open issues remain 12. Release remains HOLD because #110 production security, #183 dependency security and broader product/platform acceptance are still open.
