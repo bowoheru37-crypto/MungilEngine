@@ -5,6 +5,7 @@ import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { McpOAuthAuthorizationServer, OAUTH_SESSION_COOKIE_NAME } from './mcpOAuthServer.js';
 
 process.env.NODE_ENV = 'production';
 process.env.VERCEL = '1';
@@ -289,6 +290,54 @@ test('server bearer token authenticates protected APIs without an Origin header'
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.equal(response.status, 200);
+});
+
+test('generation jobs are visible only to their authenticated OAuth subject', async () => {
+  const oauth = new McpOAuthAuthorizationServer();
+  const now = Date.now();
+  const sessionA = oauth.createSession({
+    sub: 'google:generation-owner-a',
+    email: 'owner-a@example.test',
+    emailVerified: true,
+    name: 'Generation Owner A',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+  const sessionB = oauth.createSession({
+    sub: 'google:generation-owner-b',
+    email: 'owner-b@example.test',
+    emailVerified: true,
+    name: 'Generation Owner B',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+
+  const createdResponse = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      prompt: 'Create a compact side-scrolling platformer prototype',
+      kind: 'guide',
+      provider: 'local',
+    }),
+  });
+  assert.equal(createdResponse.status, 201);
+  const created = await createdResponse.json() as { id: string; owner?: unknown };
+  assert.equal(typeof created.id, 'string');
+  assert.equal('owner' in created, false);
+
+  const ownerARead = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/${created.id}`, {
+    headers: { Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}` },
+  });
+  assert.equal(ownerARead.status, 200);
+
+  const ownerBRead = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/${created.id}`, {
+    headers: { Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionB.sessionId}` },
+  });
+  assert.equal(ownerBRead.status, 404);
 });
 
 test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge base', async () => {
