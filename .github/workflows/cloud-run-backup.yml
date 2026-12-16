@@ -7,6 +7,7 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "package.json"
+      - "bun.lock"
       - "src/**"
       - "public/**"
       - "server.ts"
@@ -20,6 +21,7 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "package.json"
+      - "bun.lock"
       - "src/**"
       - "public/**"
       - "server.ts"
@@ -169,7 +171,6 @@ jobs:
           CLOUDFLARE_API_TOKEN=cloudflare-api-token
           CLOUDFLARE_ACCOUNT_ID=cloudflare-account-id
           STABILITY_API_KEY=stability-api-key
-          LM_STUDIO_API_TOKEN=lm-studio-api-token
           EOF
 
           gcloud run deploy "$SERVICE" \

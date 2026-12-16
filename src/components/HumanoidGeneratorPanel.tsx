@@ -1,0 +1,504 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
+import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import { preflightGltf } from '../engine/gltfPreflight';
+import { disposeThreeTree } from '../engine/glbRuntime';
+import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
+
+const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
+  { value: 'mobile', label: 'Mobile' },
+  { value: 'hero', label: 'Hero' },
+  { value: 'cinematic', label: 'Cinematic' },
+];
+const STYLE_OPTIONS: Array<{ value: HumanoidArtStyle; label: string }> = [
+  { value: 'stylized', label: 'Stylized' },
+  { value: 'anime', label: 'Anime' },
+  { value: 'cyberpunk', label: 'Cyberpunk' },
+  { value: 'lowpoly', label: 'Low-poly' },
+  { value: 'semi_realistic', label: 'Semi-realistic' },
+  { value: 'realistic', label: 'Realistic' },
+];
+const BODY_OPTIONS: Array<{ value: HumanoidBodyType; label: string }> = [
+  { value: 'athletic', label: 'Athletic' },
+  { value: 'slender', label: 'Slender' },
+  { value: 'broad', label: 'Broad' },
+  { value: 'heavy', label: 'Heavy' },
+  { value: 'chibi', label: 'Chibi' },
+];
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
+function assertSafeEmbeddedGlb(bytes: Uint8Array, code: string): void {
+  const report = preflightGltf(bytes, { requireEmbeddedResources: true });
+  if (!report.ok) {
+    throw new Error(code + ':' + (report.issues.find((issue) => issue.severity === 'error')?.code ?? 'INVALID'));
+  }
+  if (report.format !== 'glb') throw new Error('HUMANOID_SOURCE_GLB_REQUIRED');
+}
+
+function safeFilename(prompt: string): string {
+  return (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'humanoid-character');
+}
+
+interface HumanoidGeneratorPanelProps {
+  conceptDraft?: ConceptGenerationDraft;
+}
+
+export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ conceptDraft }) => {
+  const [prompt, setPrompt] = useState('Fantasy guardian with layered armor, practical boots and a flowing cloak');
+  const [seed, setSeed] = useState(2026);
+  const [qualityTier, setQualityTier] = useState<HumanoidQualityTier>('hero');
+  const [artStyle, setArtStyle] = useState<HumanoidArtStyle>('stylized');
+  const [bodyType, setBodyType] = useState<HumanoidBodyType>('athletic');
+  const [rootMotion, setRootMotion] = useState(false);
+  const [selectedAnimation, setSelectedAnimation] = useState('Idle');
+  const [animationLoop, setAnimationLoop] = useState(true);
+  const [animationPlaying, setAnimationPlaying] = useState(true);
+  const [slot, setSlot] = useState<LiveGameplaySlotId>('3d_hero');
+  const [asset, setAsset] = useState<HumanoidAsset | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [previewError, setPreviewError] = useState('');
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const generate = () => {
+    try {
+      const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType, rootMotion });
+      setAsset(next);
+      setStatus(`${next.report.triangleCount.toLocaleString()} tris · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips`);
+      setPreviewError('');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'HUMANOID_GENERATION_FAILED');
+    }
+  };
+
+  useEffect(() => {
+    if (!asset || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    } catch {
+      setPreviewError('WebGL preview unavailable. GLB export remains active.');
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x101827);
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+    camera.position.set(2.55, 1.55, 3.6);
+    camera.lookAt(0, 0.95, 0);
+    scene.add(new THREE.HemisphereLight(0xdcecff, 0x30303c, 2.1));
+    const key = new THREE.DirectionalLight(0xffe2bd, 2.5);
+    key.position.set(3, 5, 4);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0x8cbaff, 1.1);
+    fill.position.set(-4, 2, -3);
+    scene.add(fill);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshStandardMaterial({ color: 0x263347, roughness: 0.95 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.015;
+    scene.add(floor);
+    const previewRoot = new THREE.Group();
+    previewRoot.name = 'HumanoidPreviewTurntable';
+    previewRoot.add(asset.root);
+    scene.add(previewRoot);
+    const mixer = new THREE.AnimationMixer(asset.root);
+    mixerRef.current = mixer;
+    const clock = new THREE.Clock();
+    let active = true;
+    let rafId = 0;
+    let contextLost = false;
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      contextLost = true;
+      if (mountedRef.current) setPreviewError('WebGL context lost.');
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      if (mountedRef.current) setPreviewError('');
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
+
+    const resize = () => {
+      const width = Math.max(1, canvas.clientWidth);
+      const height = Math.max(1, canvas.clientHeight);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    observer?.observe(canvas);
+    resize();
+    const frame = () => {
+      if (!active) return;
+      if (!contextLost) {
+        const delta = Math.min(clock.getDelta(), 0.05);
+        mixer.update(delta);
+        previewRoot.rotation.y += delta * 0.12;
+        renderer.render(scene, camera);
+      }
+      rafId = requestAnimationFrame(frame);
+    };
+    rafId = requestAnimationFrame(frame);
+    return () => {
+      active = false;
+      cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      mixer.stopAllAction();
+      if (mixerRef.current === mixer) mixerRef.current = null;
+      scene.remove(previewRoot);
+      floor.geometry.dispose();
+      (floor.material as THREE.Material).dispose();
+      renderer.renderLists.dispose();
+      renderer.dispose();
+    };
+  }, [asset]);
+
+  useEffect(() => {
+    if (!asset || !mixerRef.current) return;
+    const clip = asset.animations.find((item) => item.name === selectedAnimation) ?? asset.animations[0];
+    if (!clip) return;
+    const mixer = mixerRef.current;
+    mixer.stopAllAction();
+    const action = mixer.clipAction(clip);
+    action.reset();
+    action.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
+    action.clampWhenFinished = !animationLoop;
+    if (animationPlaying) action.play();
+    return () => { action.stop(); };
+  }, [asset, selectedAnimation, animationLoop, animationPlaying]);
+
+  useEffect(() => {
+    const clip = asset?.animations.find((item) => item.name === selectedAnimation);
+    if (asset && !clip) {
+      const fallback = asset.animations.find((item) => item.name === 'Idle') ?? asset.animations[0];
+      if (fallback) setSelectedAnimation(fallback.name);
+      return;
+    }
+    const previewLoop = clip?.userData.previewLoop ?? clip?.userData.loop;
+    if (typeof previewLoop === 'boolean') setAnimationLoop(previewLoop);
+  }, [asset, selectedAnimation]);
+
+  useEffect(() => () => asset?.dispose(), [asset]);
+
+  const handleAutoRigUpload = async (file?: File) => {
+    if (!file || busy) return;
+    setBusy(true);
+    setStatus('Auto-rigging GLB…');
+    let importedScene: THREE.Group | null = null;
+    try {
+      if (file.size < 20 || file.size > 32 * 1024 * 1024) throw new Error('HUMANOID_SOURCE_SIZE_OUT_OF_RANGE');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      assertSafeEmbeddedGlb(bytes, 'HUMANOID_SOURCE_GLTF_INVALID');
+      const loader = new GLTFLoader();
+      const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+      importedScene = parsed.scene;
+      let sourceMesh: THREE.Mesh | null = null;
+      importedScene.traverse((object) => {
+        if (!sourceMesh && (object as THREE.Mesh).isMesh && !(object as THREE.SkinnedMesh).isSkinnedMesh) {
+          sourceMesh = object as THREE.Mesh;
+        }
+      });
+      if (!sourceMesh) throw new Error('HUMANOID_SOURCE_STATIC_MESH_NOT_FOUND');
+      const rigged = autoRigHumanoidMesh(sourceMesh, file.name);
+      if (!mountedRef.current) {
+        rigged.dispose();
+        return;
+      }
+      setAsset(rigged);
+      setStatus(`Auto-rigged · ${rigged.report.boneCount} bones · ${rigged.report.animationNames.length} clips`);
+      setPreviewError('');
+    } catch (error) {
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_AUTO_RIG_FAILED');
+    } finally {
+      if (importedScene) disposeThreeTree(importedScene);
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const handleRetargetUpload = async (file?: File) => {
+    if (!file || !asset || busy) return;
+    setBusy(true);
+    setStatus('Retargeting animation…');
+    let importedScene: THREE.Group | null = null;
+    const previousAnimations = [...asset.animations];
+    const previousReport = asset.report;
+    try {
+      if (file.size < 20 || file.size > 32 * 1024 * 1024) throw new Error('HUMANOID_RETARGET_SOURCE_SIZE_OUT_OF_RANGE');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      assertSafeEmbeddedGlb(bytes, 'HUMANOID_RETARGET_GLTF_INVALID');
+      const loader = new GLTFLoader();
+      const parsed = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+      importedScene = parsed.scene;
+      let sourceMesh: THREE.SkinnedMesh | null = null;
+      importedScene.traverse((object) => {
+        if (!sourceMesh && (object as THREE.SkinnedMesh).isSkinnedMesh) sourceMesh = object as THREE.SkinnedMesh;
+      });
+      if (!sourceMesh) throw new Error('HUMANOID_RETARGET_SOURCE_SKIN_NOT_FOUND');
+      if (!parsed.animations.length) throw new Error('HUMANOID_RETARGET_SOURCE_CLIPS_NOT_FOUND');
+      const clips = parsed.animations.map((clip) =>
+        retargetHumanoidClip(asset, importedScene!, sourceMesh!.skeleton, clip)
+      );
+      if (mountedRef.current) setStatus(`Retargeted ${clips.length} clip(s)`);
+    } catch (error) {
+      asset.animations.splice(0, asset.animations.length, ...previousAnimations);
+      asset.report = previousReport;
+      asset.root.userData.qualityReport = previousReport;
+      asset.mesh.userData.qualityReport = previousReport;
+      const previousRetargetedNames = previousAnimations.filter((clip) => clip.name.startsWith('Retargeted_')).map((clip) => clip.name);
+      asset.root.userData.retargetedClipNames = previousRetargetedNames;
+      asset.mesh.userData.retargetedClipNames = previousRetargetedNames;
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_RETARGET_FAILED');
+    } finally {
+      if (importedScene) disposeThreeTree(importedScene);
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const exportLodSet = async () => {
+    if (busy) return;
+    setBusy(true);
+    setStatus('Exporting LOD0–LOD2…');
+    let variants: ReturnType<typeof generateHumanoidLodSet> | null = null;
+    try {
+      variants = generateHumanoidLodSet({ prompt, seed, artStyle, bodyType, rootMotion });
+      const entries = [
+        { level: 0, key: 'lod0' as const, asset: variants.lod0 },
+        { level: 1, key: 'lod1' as const, asset: variants.lod1 },
+        { level: 2, key: 'lod2' as const, asset: variants.lod2 },
+      ];
+      const exported = await Promise.all(entries.map(async (entry) => ({
+        ...entry,
+        bytes: await exportHumanoidGlb(entry.asset),
+      })));
+      const preferredLevel = qualityTier === 'cinematic' ? 0 : qualityTier === 'hero' ? 1 : 2;
+      for (const entry of exported) {
+        const filename = `${safeFilename(prompt)}_LOD${entry.level}.glb`;
+        const bytesBuffer = toArrayBuffer(entry.bytes);
+        const file = new File([bytesBuffer], filename, { type: 'model/gltf-binary' });
+        const result = await liveAssetBridge.importAndBindFile(file, entry.level === preferredLevel ? slot : 'none');
+        if (!result.ok) throw new Error(result.error);
+        triggerBlobDownload(filename, bytesBuffer, 'model/gltf-binary', 1500);
+      }
+      if (mountedRef.current) setStatus(`Exported LOD0–LOD2 · bound LOD${preferredLevel} to ${slot}`);
+    } catch (error) {
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_LOD_EXPORT_FAILED');
+    } finally {
+      variants?.lod0.dispose();
+      variants?.lod1.dispose();
+      variants?.lod2.dispose();
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const exportAndBind = async () => {
+    if (!asset || busy) return;
+    setBusy(true);
+    setStatus('Exporting GLB…');
+    mixerRef.current?.stopAllAction();
+    try {
+      const bytes = await exportHumanoidGlb(asset);
+      const filename = `${safeFilename(prompt)}.glb`;
+      const bytesBuffer = toArrayBuffer(bytes);
+      const file = new File([bytesBuffer], filename, { type: 'model/gltf-binary' });
+      const bound = await liveAssetBridge.importAndBindFile(file, slot);
+      if (!bound.ok) throw new Error(bound.error);
+      triggerBlobDownload(filename, bytesBuffer, 'model/gltf-binary', 1000);
+      if (mountedRef.current) setStatus(`Exported ${filename} · bound to ${slot}`);
+    } catch (error) {
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_EXPORT_FAILED');
+    } finally {
+      if (mountedRef.current && asset) {
+        resetHumanoidRestPose(asset);
+        const selectedClip = asset.animations.find((clip) => clip.name === selectedAnimation) ?? asset.animations[0];
+        if (selectedClip) {
+          const action = mixerRef.current?.clipAction(selectedClip);
+          action?.reset();
+          action?.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
+          if (animationPlaying) action?.play();
+        }
+      }
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const inputCls = 'mt-1 w-full min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white';
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 lg:col-span-6 dark:border-slate-800 dark:bg-[#101725]">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">3D Humanoid</h2>
+          <div className="flex items-center gap-2">
+            {conceptDraft && (conceptDraft.intent === 'character' || conceptDraft.intent === 'hybrid') && (
+              <button
+                type="button"
+                onClick={() => {
+                  const options = toHumanoidGenerationOptions(conceptDraft, seed);
+                  setPrompt(options.prompt);
+                  if (options.artStyle) setArtStyle(options.artStyle);
+                  if (options.bodyType) setBodyType(options.bodyType);
+                  if (options.qualityTier) setQualityTier(options.qualityTier);
+                }}
+                className="min-h-9 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Sync Concept
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={generate}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Generate</span>
+            </button>
+          </div>
+        </div>
+
+        <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+          Character prompt
+          <textarea
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            rows={3}
+            maxLength={4000}
+            className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Quality
+            <select value={qualityTier} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className={inputCls}>
+              {QUALITY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Style
+            <select value={artStyle} onChange={(event) => setArtStyle(event.target.value as HumanoidArtStyle)} className={inputCls}>
+              {STYLE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Proportions
+            <select value={bodyType} onChange={(event) => setBodyType(event.target.value as HumanoidBodyType)} className={inputCls}>
+              {BODY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+            Slot
+            <select value={slot} onChange={(event) => setSlot(event.target.value as LiveGameplaySlotId)} className={inputCls}>
+              <option value="3d_hero">3D Hero</option>
+              <option value="3d_npc">3D NPC / Boss</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input type="checkbox" checked={rootMotion} onChange={(event) => setRootMotion(event.target.checked)} className="accent-amber-500" />
+            Root motion
+          </label>
+          <button
+            type="button"
+            onClick={() => setSeed((value) => value + 1)}
+            className="min-h-9 rounded-lg border border-slate-200 px-2.5 font-mono text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300 cursor-pointer"
+          >
+            Seed {seed}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2 pt-1">
+          <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+            Auto-rig GLB
+            <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={busy} onChange={(event) => { void handleAutoRigUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+          </label>
+          <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+            Retarget GLB
+            <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={!asset || busy} onChange={(event) => { void handleRetargetUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+          </label>
+          <button
+            type="button"
+            onClick={exportAndBind}
+            disabled={!asset || busy}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-950 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export GLB</span>
+          </button>
+          <button
+            type="button"
+            onClick={exportLodSet}
+            disabled={busy}
+            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+          >
+            LOD0–LOD2
+          </button>
+        </div>
+
+        {status && <p role="status" className="font-mono text-xs text-slate-500 dark:text-slate-400">{status}</p>}
+      </div>
+
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 lg:col-span-6 dark:border-slate-800 dark:bg-[#101725]">
+        <div className="relative h-[340px] w-full overflow-hidden rounded-xl border border-slate-200 bg-[#101827] dark:border-slate-800">
+          <canvas ref={canvasRef} className="h-full w-full block" aria-label="Generated humanoid 3D preview" />
+          {!asset && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
+              <Sparkles className="h-6 w-6 opacity-50" />
+              <span>Click Generate to preview 3D rig</span>
+            </div>
+          )}
+        </div>
+        {asset && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Animation clip"
+              value={selectedAnimation}
+              onChange={(event) => setSelectedAnimation(event.target.value)}
+              className="min-h-10 min-w-[160px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
+            >
+              {asset.animations.map((clip) => (
+                <option key={clip.name} value={clip.name}>{clip.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setAnimationPlaying((value) => !value)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              {animationPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <span>{animationPlaying ? 'Pause' : 'Play'}</span>
+            </button>
+            <label className="flex min-h-10 items-center gap-1.5 px-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" checked={animationLoop} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-amber-500" />
+              Loop
+            </label>
+          </div>
+        )}
+        {previewError && <p className="text-xs text-amber-600 dark:text-amber-300">{previewError}</p>}
+      </div>
+    </div>
+  );
+};
