@@ -312,6 +312,15 @@ test('trusted Origin alone never authenticates protected browser APIs', async ()
   assert.equal(machineRequest.status, 401);
 });
 
+test('server bearer token authenticates protected APIs without an Origin header', async () => {
+  const token = process.env.MUNGIL_API_TOKEN;
+  assert.ok(token);
+  const response = await fetchWithoutTestAuth(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(response.status, 200);
+});
+
 test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge base', async () => {
   const response = await fetch(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
@@ -370,7 +379,7 @@ test('Referer and Fetch Metadata do not authenticate protected GET routes', asyn
   assert.equal(crossSiteMetadata.status, 401);
 });
 
-test('provider registry is browser-readable but never returns provider credentials', async () => {
+test('authenticated browser/API callers can read provider registry without exposing credentials', async () => {
   const response = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
     headers: { Origin: 'https://studio.example.com' },
   });
@@ -391,7 +400,7 @@ test('same-origin Fetch Metadata alone cannot authorize POST mutations', async (
   assert.equal(originlessPost.status, 401);
 });
 
-test('prompt director browser route is origin-protected and reports missing providers safely', async () => {
+test('prompt director route requires authentication and reports missing providers safely', async () => {
   const response = await fetch(`${baseUrl}/api/ai/prompt-director`, {
     method: 'POST',
     headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
@@ -1268,7 +1277,7 @@ test('/api/diagnostics/logs enforces auth/origin, validates payloads, persists N
   assert.equal(countAfterSecond, countAfterFirst);
 });
 
-test('POST /api/ai/playable-world/session enforces origin/auth, bounds reference images <= 45 KB, and fails closed without API key', async () => {
+test('POST /api/ai/playable-world/session requires authentication, bounds reference images <= 45 KB, and fails closed without API key', async () => {
   const unauthed = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1311,13 +1320,13 @@ test('POST /api/ai/playable-world/session enforces origin/auth, bounds reference
   }
 });
 
-test('POST /api/ai/decisions enforces origin/auth, validates noul/choice/score + multimodal schemas, and fails closed without API key', async () => {
+test('POST /api/ai/decisions requires authentication, validates noul/choice/score + multimodal schemas, and fails closed without API key', async () => {
   const unauthed = await fetch(`${baseUrl}/api/ai/decisions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ input: 'Test', questions: { q: { type: 'noul', instructions: 'Ok?' } } }),
   });
-  assert.equal(unauthed.status, 503);
+  assert.equal(unauthed.status, 401);
 
   const invalid = await fetch(`${baseUrl}/api/ai/decisions`, {
     method: 'POST',
