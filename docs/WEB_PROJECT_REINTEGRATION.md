@@ -204,3 +204,28 @@ Production remains blocked pending real server-only shared quota configuration, 
 - PR #426 currently has 74 commits ahead of `main`, zero behind, and GitHub reports mergeable metadata. It remains Draft; a mergeable graph does not override failing/incomplete required checks or open acceptance gates.
 - PR #423 is now diverged (2 ahead / 3 behind) and contains a documentation checkpoint based on an older main SHA. Reconcile or retire it only after confirming every unique record is preserved in the canonical continuation log.
 - PR #330 is divergent (227 ahead / 55 behind) and remains a non-mergeable integration workspace. Do not bulk merge.
+
+## Exact-head verification on Web recovery PR #426 — 17 December 2026
+
+Verified against branch `feat/web-ecosystem-reintegration-2026-12`, commit `611471edff8e4681ae4cbdeacb3048982d5d57aa`:
+
+- Root `package.json` has no `zod`, `@lmstudio/sdk` or `@lmstudio/lms-isomorphic` dependency.
+- Canonical `bun.lock` root workspace and package graph contain no prohibited Zod/LM Studio package record or dependency edge. Incidental character matches inside integrity hashes are not package records.
+- The previous `src/engine/lmStudioAdapter.ts` and `src/engine/lmStudioSdk.ts` modules are absent from this Web branch. LM Studio SDK functionality is therefore retired here; do not claim model lifecycle, structured output, streaming, tools, tokenization, embeddings or vision parity.
+- The `verify:no-zod` guard passed in Node 22, 24 and 26 jobs, each inspecting 665 installed package manifests and finding no prohibited package or import.
+- Web Node 22/24/26 test/type-check/build jobs completed successfully; Dependency Review and CodeQL Actions/C++ also passed at the time of this audit. JavaScript/TypeScript, Python and Java/Kotlin CodeQL were still running in the current workflow poll.
+- This branch evidence does not remediate the default `main` branch until PR #426 is accepted and merged. Keep Issue #183 open until that dependency removal is on main and required repository checks are green.
+
+The earlier Issue #183 statement that the current PR branch still resolves the LM Studio SDK/Zod 3 path is stale for #426's current tree; the mainline remains the unresolved target until integration.
+
+## Latest CI and review re-poll — 17 December 2026
+
+- Latest exact-head workflow run for this SHA: Web run `49867874724`; Android run `49867874930`; Cloud Run run `49867874720`.
+- Web Node 22/24/26 and Dependency Review passed. CodeQL Actions and C/C++ passed. CodeQL JavaScript/TypeScript, Python and Java/Kotlin were in progress at the latest job poll.
+- Android JVM and instrumentation jobs were still in progress; no Android source changes are authorized in this Web workstream.
+- Cloud Run image build/smoke was still in progress; the missing-deployment-configuration report was skipped. No live production deployment is certified.
+- GitHub reports PR #426 mergeable, but it remains Draft. This indicates no current merge conflict only; it is not a release gate.
+- Existing CodeQL review threads are resolved and outdated; no unresolved inline review thread was returned in this poll. Independent review and production acceptance remain outstanding.
+- PR #423 remains a separate documentation-only Draft; reconcile its checkpoint against this canonical log rather than merging stale history. PR #330 remains divergent and non-mergeable; do not bulk merge it.
+
+Next: finish route-by-route tenant ownership and CSRF review, then design the OAuth durable asynchronous storage boundary. Do not replace the synchronous OAuth Map with a superficial Redis adapter; authorization-code/refresh-token consumption, revocation, key rotation, TTL, concurrency and fault-injection semantics must be covered first.
