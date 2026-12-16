@@ -23,7 +23,13 @@ function extension(path: string): string {
 /** Canonical key for case- and Unicode-insensitive portable asset paths. */
 export function getWorkshopPortablePathKey(path: string): string {
   if (typeof path !== 'string') throw new TypeError('WORKSHOP_INVALID_ASSET_PATH');
-  return path.normalize('NFC').toLowerCase();
+  return path.normalize('NFC')
+    .toLowerCase()
+    .replace(/\u00df/g, 'ss')
+    .replace(/\u1e9e/g, 'ss')
+    .replace(/\u017f/g, 's')
+    .replace(/\u03c2/g, '\u03c3')
+    .normalize('NFC');
 }
 
 function isSafeRelativeAssetPath(path: string): boolean {
@@ -39,7 +45,7 @@ function isSafeRelativeAssetPath(path: string): boolean {
     if (!segment || segment === '.' || segment === '..' ||
         segment.endsWith('.') || segment.endsWith(' ')) return false;
     const deviceStem = segment.split('.')[0]!.toLowerCase();
-    return !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem);
+    return !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/.test(deviceStem);
   });
 }
 
@@ -279,7 +285,7 @@ export function classifyWorkshopIntake(
 /** Browser File.name should be a basename; reject path-like and control-character names. */
 export function normalizeWorkshopFileName(rawName: string): string | null {
   if (typeof rawName !== 'string' || rawName.length < 1 || rawName.length > 320 ||
-      /[\\/:\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
+      /[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
 
   const normalized = rawName.normalize('NFC');
   if (normalized.length < 1 || normalized.length > 160 ||
