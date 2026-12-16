@@ -12,7 +12,7 @@
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Latest main HEAD:** 7b237cf37c8dde319d85aeffe0910835556adf06; latest code merges: #404 at 1e373865d7d542f1e925ed9d2001878cd01cdf5e, #403 at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee, #399 at a65ff74c143d0777a839133ead7b490d691f5779.  
 **Open issues:** 12 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386)  
-**Main branch protection:** currently reported unprotected (protection.enabled=false); left unchanged by instruction. No ruleset/protection changes were made.
+**Main protection/rules:** the legacy branch-protection endpoint reports `protected:false`, but repository ruleset `Mungil` (ID `28879770`) is active for the default branch and enforces required CI/security/status checks. Its approval count is 0; independent reviews are added as a separate quality gate. See the current ruleset verification addendum below.
 
 This is the canonical live status record. The supplemental continuation audit preserves detailed PR activity and continuity notes. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
 
@@ -894,3 +894,12 @@ Open PRs remain #330/#401/#405/#406; open issues remain 12. Release remains HOLD
 - Post-merge mainline workflows for the current SHA were queued/in progress at checkpoint; post-merge green status remains pending.
 - Library archive still has 52 unavailable dependency entries, 10 lockfile issues and 4 blocked package build targets. This does not certify the Library packages as built or production-integrated.
 - Open issues remain #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. Overall release remains HOLD.
+
+
+## Repository ruleset verification — 16 December 2026
+
+A direct read of repository rulesets confirms that the `Mungil` ruleset (ID `28879770`) is **active** for `refs/heads/~DEFAULT_BRANCH`. Earlier statements in historical snapshots that described `GET /branches/main/protection` as `protected:false` referred only to the legacy branch-protection endpoint and must not be interpreted as meaning no active rules exist.
+
+The active repository ruleset currently enforces: non-fast-forward rejection; code-quality errors; CodeQL code-scanning thresholds (medium-or-higher security alerts and errors/warnings); required pull requests with review-thread resolution; deletion/update/creation restrictions; linear history; and required status checks `web (22)`, `web (24)`, `web (26)`, `android`, `android-instrumentation`, `android-api21-compatibility` and `Dependency Review`.
+
+Important nuance: the ruleset's `required_approving_review_count` is configured as **0** and no Code Owner or last-push approval is configured. Independent review comments add useful review evidence but are not a mandated approval under this current rule. Do not describe approval as required by the ruleset until that rule is deliberately changed. This audit did not change repository rulesets or branch protection.
