@@ -892,7 +892,7 @@ export async function completeLmStudioChat(opts: {
       };
       signal.addEventListener('abort', onAbortCancel, { once: true });
 
-      let totalChars = 0;
+      let totalStreamedBytes = 0;
       let streamedText = '';
       try {
         if (opts.onFragment) {
@@ -900,8 +900,8 @@ export async function completeLmStudioChat(opts: {
             if (signal.aborted) break;
             const textChunk = typeof fragment.content === 'string' ? fragment.content : '';
             if (textChunk) {
-              totalChars += textChunk.length;
-              if (totalChars > LM_STUDIO_MAX_RESPONSE_BYTES) {
+              totalStreamedBytes += Buffer.byteLength(textChunk, 'utf8');
+              if (totalStreamedBytes > LM_STUDIO_MAX_RESPONSE_BYTES) {
                 await prediction.cancel?.().catch(() => undefined);
                 throw new Error('LM Studio response exceeded size limit.');
               }
