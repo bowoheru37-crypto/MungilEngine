@@ -115,7 +115,8 @@ function applyProductionRunJournalEventInternal(
   knownEventIds?: ReadonlySet<string>,
 ): ProductionRunJournalResult {
   if (!event || typeof event !== 'object') return fail('INVALID_EVENT', 0);
-  if (event.journalVersion !== PRODUCTION_RUN_JOURNAL_VERSION) return fail('UNSUPPORTED_JOURNAL_VERSION', event.sequence);
+  const eventSequence = event.sequence;
+  if (event.journalVersion !== PRODUCTION_RUN_JOURNAL_VERSION) return fail('UNSUPPORTED_JOURNAL_VERSION', eventSequence);
   if (!validToken(event.runId, PRODUCTION_RUN_JOURNAL_LIMITS.maxIdLength)
     || !validToken(event.eventId, PRODUCTION_RUN_JOURNAL_LIMITS.maxIdLength)
     || !Number.isSafeInteger(event.sequence) || event.sequence < 1
@@ -156,7 +157,7 @@ function applyProductionRunJournalEventInternal(
     return { ok: true, snapshot };
   }
   if (!['task_started', 'task_succeeded', 'task_failed', 'task_cancelled', 'run_cancel_requested'].includes(event.type)) {
-    return fail('UNKNOWN_EVENT_TYPE', event.sequence);
+    return fail('UNKNOWN_EVENT_TYPE', eventSequence);
   }
   if (!previous) return fail('RUN_NOT_CREATED', event.sequence);
   if (event.runId !== previous.runId) return fail('RUN_ID_MISMATCH', event.sequence);
