@@ -37,7 +37,13 @@ delete process.env.CLOUDFLARE_IMAGE_MODEL;
 
 const testLogsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mungil-http-diag-'));
 const { createApp } = await import('../../server');
-const app = await createApp({ serveFrontend: false, diagnosticsLogDir: testLogsDir });
+const { McpOAuthAuthorizationServer } = await import('./mcpOAuthServer');
+const oauthServerForTests = new McpOAuthAuthorizationServer();
+const app = await createApp({
+  serveFrontend: false,
+  diagnosticsLogDir: testLogsDir,
+  oauthServer: oauthServerForTests,
+});
 const server = app.listen(0, '127.0.0.1');
 await new Promise<void>((resolve, reject) => {
   server.once('listening', resolve);
@@ -68,7 +74,8 @@ globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     method !== 'OPTIONS' &&
     (origin === 'https://studio.example.com' || origin === 'https://external.example') &&
     token &&
-    !headers.has('authorization')
+    !headers.has('authorization') &&
+    !headers.has('cookie')
   ) {
     headers.set('Authorization', `Bearer ${token}`);
     return fetchWithoutTestAuth(input, { ...init, headers });
@@ -1221,6 +1228,97 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
     if (prevToken !== undefined) process.env.MUNGIL_API_TOKEN = prevToken;
     else delete process.env.MUNGIL_API_TOKEN;
   }
+});
+
+test('generation jobs enforce OAuth subject ownership and hide internal owner metadata', async () => {
+  const now = Date.now();
+  const sessionA = oauthServerForTests.createSession({
+    sub: 'google:tenant-a-user',
+    email: 'tenant-a@example.test',
+    emailVerified: true,
+    name: 'Tenant A',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+  const sessionB = oauthServerForTests.createSession({
+    sub: 'google:tenant-b-user',
+    email: 'tenant-b@example.test',
+    emailVerified: true,
+    name: 'Tenant B',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+
+  const created = await fetch(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `oauth_session=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prompt: 'Tenant A private generation fixture', provider: 'local' }),
+  });
+  assert.equal(created.status, 201);
+  const record = await created.json() as { id: string; owner?: unknown; prompt: string };
+  assert.equal(record.prompt, 'Tenant A private generation fixture');
+  assert.equal('owner' in record, false);
+
+  const crossTenant = await fetch(`${baseUrl}/v1/generations/${record.id}`, {
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `oauth_session=${sessionB.sessionId}`,
+    },
+  });
+  assert.equal(crossTenant.status, 404);
+
+  const ownerRead = await fetch(`${baseUrl}/v1/generations/${record.id}`, {
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `oauth_session=${sessionA.sessionId}`,
+    },
+  });
+  assert.equal(ownerRead.status, 200);
+  const ownerRecord = await ownerRead.json() as { id: string; prompt: string };
+  assert.equal(ownerRecord.id, record.id);
+  assert.equal(ownerRecord.prompt, 'Tenant A private generation fixture');
+});
+
+test('ordinary OAuth users cannot inspect or clear global diagnostics', async () => {
+  const session = oauthServerForTests.createSession({
+    sub: 'google:ordinary-user',
+    email: 'ordinary@example.test',
+    emailVerified: true,
+    name: 'Ordinary User',
+    provider: 'google-oidc',
+    authenticatedAtMs: Date.now(),
+  });
+  const headers = {
+    Origin: 'https://studio.example.com',
+    Cookie: `oauth_session=${session.sessionId}`,
+  };
+
+  const read = await fetch(`${baseUrl}/api/diagnostics/logs`, { headers });
+  assert.equal(read.status, 401);
+
+  const clear = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'DELETE',
+    headers,
+  });
+  assert.equal(clear.status, 401);
+
+  const ingest = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      events: [{
+        severity: 'info',
+        category: 'runtime',
+        code: 'TEST.USER_DIAGNOSTIC',
+        message: 'bounded client diagnostic event',
+      }],
+    }),
+  });
+  assert.equal(ingest.status, 201);
 });
 
 test('/api/diagnostics/logs enforces auth/origin, validates payloads, persists NDJSON, scrubs secrets, and clears cleanly', async () => {
