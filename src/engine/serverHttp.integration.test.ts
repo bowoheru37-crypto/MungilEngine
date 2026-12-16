@@ -37,7 +37,6 @@ delete process.env.CLOUDFLARE_IMAGE_MODEL;
 
 const testLogsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mungil-http-diag-'));
 const { createApp } = await import('../../server');
-const { McpOAuthAuthorizationServer } = await import('./mcpOAuthServer');
 const oauthServerForTests = new McpOAuthAuthorizationServer();
 const app = await createApp({
   serveFrontend: false,
