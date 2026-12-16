@@ -105,4 +105,9 @@ Test families include scalar boundaries, matrix conditioning, degenerate geometr
 - [ ] Complete one source-callable vertical slice end-to-end before broadening the API; the Q8.8 slice now has additional MBIN2 lowering but still needs shared fixtures and complete target coverage.
 - [ ] Add additional backends only after exact-head conformance and compatibility tests pass.
 
+
+## Exact filtered 2D orientation predicate — 16 December 2026
+
+The host-side TypeScript reference now exports `orient2DSign`: a conservative floating-point error filter handles well-separated determinants, with an exact dyadic-integer `BigInt` fallback for ambiguous, subnormal, underflowed or overflowing cases. Invalid points return `null`; if exact fallback is required but `BigInt` is unavailable, the function also returns `null` rather than guessing. This is a TypeScript host-reference addition only: it is not yet callable from `.mg` source, MBIN2, WASM, C99 or Kotlin and does not close Issue #265.
+
 This inventory records evidence only. It does not close Issue #265 or claim that planned math ABI v2, general source intrinsics, cross-backend parity or device support is implemented.
