@@ -39,16 +39,6 @@ import { BraveSearchError, searchBraveWeb } from './src/engine/braveSearch.ts';
 import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.ts';
 import { generateStructuredPrompt, type TextAiProviderId } from './src/engine/aiPromptRouter.ts';
 import {
-  completeLmStudioChat,
-  embedLmStudioTexts,
-  loadLmStudioModel,
-  probeLmStudioServer,
-  tokenizeLmStudioText,
-  unloadLmStudioModel,
-  validateLmStudioEndpoint,
-  type LmStudioMessage,
-} from './src/engine/lmStudioAdapter.ts';
-import {
   MAX_PROMPT_DIRECTOR_PROMPT_CHARS,
   buildPromptDirectorPackageFallback,
   validatePromptDirectorPackage,
@@ -273,7 +263,6 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   const generationRateStore = createRateLimitStore('generation', 60);
   const guideRateStore = createRateLimitStore('guide', 60);
   const promptDirectorRateStore = createRateLimitStore('prompt-director', 12);
-  const lmStudioRateStore = createRateLimitStore('lm-studio', 30);
   const providerRegistryRateStore = createRateLimitStore('provider-registry', 60);
   const webSearchRateStore = createRateLimitStore('web-search', 30);
   const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
@@ -417,7 +406,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-AI-Endpoint, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
       }
@@ -584,7 +573,6 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   app.post('/api/ai/decisions', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: decisionsRateStore, message: { error: 'Decisions API rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '16mb', inflate: false }), sanitizeJsonBody);
   app.post('/api/ai/compile-production', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: compileProdRateStore, message: { error: 'Compile production rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
   app.post('/api/canonical/validate', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: canonicalRateStore, message: { error: 'Canonical validation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
-  app.use('/api/ai/lm-studio', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: lmStudioRateStore, message: { error: 'LM Studio rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '64kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
   app.use('/api/ai/web/search', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: webSearchRateStore, message: { error: 'Web search rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/meta/mcp', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: metaMcpRateStore, message: { error: 'Meta MCP rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
@@ -1293,12 +1281,10 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     const accountHeader = req.get('x-mungil-ai-account');
     const modelHeader = req.get('x-mungil-ai-model');
     const endpointHeader = req.get('x-mungil-ai-endpoint');
-    const allowPrivateNetwork = safeBody.allowPrivateNetwork === true;
     // Keep this endpoint aligned with the providers implemented by generateStructuredPrompt.
     // Other text providers remain available through their own provider-specific routes.
     const supportedTextProviders: readonly TextAiProviderId[] = [
       'meta-model-api',
-      'lm-studio',
       'google-gemini',
       'groq',
       'cloudflare-workers-ai',
@@ -1311,8 +1297,6 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       apiKey?: string;
       accountId?: string;
       model?: string;
-      endpointUrl?: string;
-      allowPrivateNetwork?: boolean;
     } | undefined;
     if (apiKeyHeader && !providerHeader) {
       res.status(400).json({ error: 'Select an AI provider before supplying its API key.', code: 'AI_PROVIDER_REQUIRED' });
@@ -1323,7 +1307,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         res.status(400).json({ error: 'Unsupported text AI provider.', code: 'AI_PROVIDER_UNSUPPORTED' });
         return;
       }
-      const minKeyLen = providerHeader === 'lm-studio' ? 4 : 9;
+      const minKeyLen = 9;
       if (apiKeyHeader !== undefined && (apiKeyHeader.trim().length < minKeyLen || apiKeyHeader.length > 512 || apiKeyHeader.includes(String.fromCharCode(13)) || apiKeyHeader.includes(String.fromCharCode(10)))) {
         res.status(400).json({ error: `API key must contain ${minKeyLen}-512 characters without line breaks.`, code: 'AI_API_KEY_INVALID' });
         return;
@@ -1345,24 +1329,14 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         return;
       }
       if (endpointHeader !== undefined) {
-        if (providerHeader !== 'lm-studio') {
-          res.status(400).json({ error: 'Custom AI endpoint is only supported for LM Studio.', code: 'AI_ENDPOINT_UNEXPECTED' });
-          return;
-        }
-        try {
-          validateLmStudioEndpoint(endpointHeader, { allowPrivateNetwork, env: process.env });
-        } catch (err) {
-          res.status(400).json({ error: sanitizeSafeErrorMessage(err, 'LM Studio endpoint is invalid.'), code: 'AI_ENDPOINT_INVALID' });
-          return;
-        }
+        res.status(400).json({ error: 'Custom AI endpoints are not supported.', code: 'AI_ENDPOINT_UNEXPECTED' });
+        return;
       }
       providerOverride = {
         provider: providerHeader as TextAiProviderId,
         ...(apiKeyHeader ? { apiKey: apiKeyHeader.trim() } : {}),
         ...(accountHeader ? { accountId: accountHeader.trim() } : {}),
         ...(modelHeader ? { model: modelHeader.trim() } : {}),
-        ...(endpointHeader ? { endpointUrl: endpointHeader.trim() } : {}),
-        ...(providerHeader === 'lm-studio' ? { allowPrivateNetwork } : {}),
       };
     } else if (accountHeader || modelHeader || endpointHeader) {
       res.status(400).json({ error: 'Select a provider before supplying account, model, or endpoint settings.', code: 'AI_PROVIDER_REQUIRED' });
@@ -1370,7 +1344,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     }
 
     const hasServerTextProvider = getConfiguredProvidersForTask('text').length > 0;
-    if (!providerOverride?.apiKey && !providerOverride?.endpointUrl && hasServerTextProvider) {
+    if (!providerOverride?.apiKey && hasServerTextProvider) {
       const budget = await consumeServerUpstreamBudget(true);
       if (!budget.allowed) {
         res.setHeader('Retry-After', String(budget.retryAfterSec));
@@ -1434,356 +1408,6 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         localContext: { analysisProvided: true, knowledgeItemsUsed: localKnowledge.length },
       });
     } finally {
-      release();
-    }
-  });
-
-  function readLmStudioRequestCredentials(req: Request, body: Record<string, unknown>): {
-    ok: true;
-    endpointUrl?: string;
-    apiToken?: string;
-    model?: string;
-    allowPrivateNetwork: boolean;
-  } | { ok: false; status: number; error: string; code: string } {
-    const endpointHeader = req.get('x-mungil-ai-endpoint');
-    const apiKeyHeader = req.get('x-mungil-ai-key');
-    const modelHeader = req.get('x-mungil-ai-model');
-    const allowPrivateNetwork = body.allowPrivateNetwork === true;
-    const rawEndpoint = endpointHeader ?? (typeof body.endpointUrl === 'string' ? body.endpointUrl : undefined);
-    const rawToken = apiKeyHeader ?? undefined;
-    const rawModel = modelHeader ?? (typeof body.model === 'string' ? body.model : undefined);
-
-    if (rawToken !== undefined && (hasHeaderControlChars(rawToken) || rawToken.trim().length > 512)) {
-      return { ok: false, status: 400, error: 'LM Studio API key header is malformed.', code: 'AI_API_KEY_INVALID' };
-    }
-    if (rawEndpoint !== undefined) {
-      try {
-        validateLmStudioEndpoint(rawEndpoint, { allowPrivateNetwork, env: process.env });
-      } catch (err) {
-        return { ok: false, status: 400, error: sanitizeSafeErrorMessage(err, 'LM Studio endpoint is invalid.'), code: 'AI_ENDPOINT_INVALID' };
-      }
-    } else if (!process.env.LM_STUDIO_WS_URL?.trim() && !process.env.LM_STUDIO_BASE_URL?.trim()) {
-      // Check default loopback policy against current environment.
-      try {
-        validateLmStudioEndpoint(undefined, { allowPrivateNetwork, env: process.env });
-      } catch (err) {
-        return { ok: false, status: 400, error: sanitizeSafeErrorMessage(err, 'LM Studio endpoint is required in this environment.'), code: 'AI_ENDPOINT_REQUIRED' };
-      }
-    }
-    return {
-      ok: true,
-      ...(rawEndpoint?.trim() ? { endpointUrl: rawEndpoint.trim() } : {}),
-      ...(rawToken?.trim() ? { apiToken: rawToken.trim() } : {}),
-      ...(rawModel?.trim() ? { model: rawModel.trim() } : {}),
-      allowPrivateNetwork,
-    };
-  }
-
-  app.post('/api/ai/lm-studio/probe', async (req: Request, res: Response) => {
-    const body = isPlainJsonObject(req.body) ? stripUnsafeKeysDeep(req.body) as Record<string, unknown> : {};
-    const creds = readLmStudioRequestCredentials(req, body);
-    if (!creds.ok) {
-      res.status(creds.status).json({ error: creds.error, code: creds.code });
-      return;
-    }
-    const release = aiConcurrencyGuard.tryAcquire();
-    if (!release) {
-      res.setHeader('Retry-After', '2');
-      res.status(503).json({ error: 'LM Studio request queue is busy.', code: 'AI_QUEUE_BUSY' });
-      return;
-    }
-    const controller = new AbortController();
-    const onResClose = () => { if (!res.writableEnded) controller.abort(); };
-    res.once('close', onResClose);
-    try {
-      const probe = await probeLmStudioServer({
-        endpointUrl: creds.endpointUrl,
-        apiToken: creds.apiToken,
-        allowPrivateNetwork: creds.allowPrivateNetwork,
-        signal: controller.signal,
-      });
-      res.json(probe);
-    } catch (err) {
-      res.status(400).json({
-        ok: false,
-        reachable: false,
-        error: sanitizeSafeErrorMessage(err, 'Unable to probe LM Studio.'),
-        code: 'LM_STUDIO_PROBE_FAILED',
-      });
-    } finally {
-      res.removeListener('close', onResClose);
-      release();
-    }
-  });
-
-  app.post('/api/ai/lm-studio/models/load', async (req: Request, res: Response) => {
-    if (!isPlainJsonObject(req.body)) {
-      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
-      return;
-    }
-    const body = stripUnsafeKeysDeep(req.body) as Record<string, unknown>;
-    const creds = readLmStudioRequestCredentials(req, body);
-    if (!creds.ok) {
-      res.status(creds.status).json({ error: creds.error, code: creds.code });
-      return;
-    }
-    const modelKey = typeof body.modelKey === 'string' ? body.modelKey.trim() : creds.model ?? '';
-    if (!modelKey) {
-      res.status(400).json({ error: 'modelKey is required.', code: 'LM_STUDIO_MODEL_REQUIRED' });
-      return;
-    }
-    const release = aiConcurrencyGuard.tryAcquire();
-    if (!release) {
-      res.setHeader('Retry-After', '3');
-      res.status(503).json({ error: 'LM Studio queue is busy.', code: 'AI_QUEUE_BUSY' });
-      return;
-    }
-    const controller = new AbortController();
-    const onResClose = () => { if (!res.writableEnded) controller.abort(); };
-    res.once('close', onResClose);
-    try {
-      const loaded = await loadLmStudioModel({
-        modelKey,
-        identifier: typeof body.identifier === 'string' ? body.identifier : undefined,
-        contextLength: typeof body.contextLength === 'number' ? body.contextLength : undefined,
-        gpuRatio: typeof body.gpuRatio === 'number' ? body.gpuRatio : undefined,
-        endpointUrl: creds.endpointUrl,
-        apiToken: creds.apiToken,
-        allowPrivateNetwork: creds.allowPrivateNetwork,
-        signal: controller.signal,
-      });
-      res.json(loaded);
-    } catch (err) {
-      res.status(502).json({
-        error: sanitizeSafeErrorMessage(err, 'Failed to load model in LM Studio.'),
-        code: 'LM_STUDIO_LOAD_FAILED',
-      });
-    } finally {
-      res.removeListener('close', onResClose);
-      release();
-    }
-  });
-
-  app.post('/api/ai/lm-studio/models/unload', async (req: Request, res: Response) => {
-    if (!isPlainJsonObject(req.body)) {
-      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
-      return;
-    }
-    const body = stripUnsafeKeysDeep(req.body) as Record<string, unknown>;
-    const creds = readLmStudioRequestCredentials(req, body);
-    if (!creds.ok) {
-      res.status(creds.status).json({ error: creds.error, code: creds.code });
-      return;
-    }
-    const identifier = typeof body.identifier === 'string' ? body.identifier.trim() : '';
-    if (!identifier) {
-      res.status(400).json({ error: 'identifier is required.', code: 'LM_STUDIO_IDENTIFIER_REQUIRED' });
-      return;
-    }
-    const release = aiConcurrencyGuard.tryAcquire();
-    if (!release) {
-      res.setHeader('Retry-After', '2');
-      res.status(503).json({ error: 'LM Studio queue is busy.', code: 'AI_QUEUE_BUSY' });
-      return;
-    }
-    const controller = new AbortController();
-    const onResClose = () => { if (!res.writableEnded) controller.abort(); };
-    res.once('close', onResClose);
-    try {
-      const unloaded = await unloadLmStudioModel({
-        identifier,
-        endpointUrl: creds.endpointUrl,
-        apiToken: creds.apiToken,
-        allowPrivateNetwork: creds.allowPrivateNetwork,
-        signal: controller.signal,
-      });
-      res.json(unloaded);
-    } catch (err) {
-      res.status(502).json({
-        error: sanitizeSafeErrorMessage(err, 'Failed to unload model in LM Studio.'),
-        code: 'LM_STUDIO_UNLOAD_FAILED',
-      });
-    } finally {
-      res.removeListener('close', onResClose);
-      release();
-    }
-  });
-
-  app.post('/api/ai/lm-studio/complete', async (req: Request, res: Response) => {
-    if (!isPlainJsonObject(req.body)) {
-      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
-      return;
-    }
-    const body = stripUnsafeKeysDeep(req.body) as Record<string, unknown>;
-    const creds = readLmStudioRequestCredentials(req, body);
-    if (!creds.ok) {
-      res.status(creds.status).json({ error: creds.error, code: creds.code });
-      return;
-    }
-    const rawPrompt = typeof body.prompt === 'string' ? body.prompt : undefined;
-    const messages = Array.isArray(body.messages)
-      ? body.messages as LmStudioMessage[]
-      : rawPrompt
-        ? [{ role: 'user' as const, content: rawPrompt }]
-        : null;
-    if (!messages || messages.length === 0) {
-      res.status(400).json({ error: 'Provide either non-empty messages array or a non-empty prompt.', code: 'LM_STUDIO_MESSAGES_REQUIRED' });
-      return;
-    }
-    const stream = body.stream === true;
-    const release = aiConcurrencyGuard.tryAcquire();
-    if (!release) {
-      res.setHeader('Retry-After', '3');
-      res.status(503).json({ error: 'LM Studio queue is busy.', code: 'AI_QUEUE_BUSY' });
-      return;
-    }
-    const controller = new AbortController();
-    res.once('close', () => {
-      if (!res.writableEnded) controller.abort();
-    });
-
-    try {
-      if (stream) {
-        res.status(200);
-        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.flushHeaders?.();
-      }
-      const completed = await completeLmStudioChat({
-        messages,
-        model: creds.model,
-        endpointUrl: creds.endpointUrl,
-        apiToken: creds.apiToken,
-        allowPrivateNetwork: creds.allowPrivateNetwork,
-        maxTokens: typeof body.maxTokens === 'number' ? body.maxTokens : undefined,
-        temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
-        structuredSchema: isPlainJsonObject(body.structuredSchema) ? body.structuredSchema : undefined,
-        schemaName: typeof body.schemaName === 'string' ? body.schemaName : undefined,
-        signal: controller.signal,
-        ...(stream
-          ? {
-              onFragment: (content, meta) => {
-                if (!res.writableEnded) {
-                  res.write(`data: ${JSON.stringify({ type: 'delta', content, reasoningType: meta.reasoningType ?? null })}\n\n`);
-                }
-              },
-            }
-          : {}),
-      });
-      if (stream) {
-        if (!res.writableEnded) {
-          res.write(`data: ${JSON.stringify({ type: 'done', result: completed })}\n\n`);
-          res.end();
-        }
-      } else {
-        res.json(completed);
-      }
-    } catch (err) {
-      const msg = sanitizeSafeErrorMessage(err, 'LM Studio completion failed.');
-      if (stream) {
-        if (!res.writableEnded) {
-          res.write(`data: ${JSON.stringify({ type: 'error', error: msg })}\n\n`);
-          res.end();
-        }
-      } else {
-        res.status(502).json({ error: msg, code: 'LM_STUDIO_COMPLETION_FAILED' });
-      }
-    } finally {
-      release();
-    }
-  });
-
-  app.post('/api/ai/lm-studio/tokenize', async (req: Request, res: Response) => {
-    if (!isPlainJsonObject(req.body)) {
-      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
-      return;
-    }
-    const body = stripUnsafeKeysDeep(req.body) as Record<string, unknown>;
-    const creds = readLmStudioRequestCredentials(req, body);
-    if (!creds.ok) {
-      res.status(creds.status).json({ error: creds.error, code: creds.code });
-      return;
-    }
-    if (typeof body.text !== 'string' || !body.text.trim()) {
-      res.status(400).json({ error: 'text is required.', code: 'LM_STUDIO_TEXT_REQUIRED' });
-      return;
-    }
-    const release = aiConcurrencyGuard.tryAcquire();
-    if (!release) {
-      res.setHeader('Retry-After', '2');
-      res.status(503).json({ error: 'LM Studio queue is busy.', code: 'AI_QUEUE_BUSY' });
-      return;
-    }
-    const controller = new AbortController();
-    const onResClose = () => { if (!res.writableEnded) controller.abort(); };
-    res.once('close', onResClose);
-    try {
-      const result = await tokenizeLmStudioText({
-        text: body.text,
-        model: creds.model,
-        endpointUrl: creds.endpointUrl,
-        apiToken: creds.apiToken,
-        allowPrivateNetwork: creds.allowPrivateNetwork,
-        signal: controller.signal,
-      });
-      res.json(result);
-    } catch (err) {
-      res.status(502).json({
-        error: sanitizeSafeErrorMessage(err, 'LM Studio tokenization failed.'),
-        code: 'LM_STUDIO_TOKENIZE_FAILED',
-      });
-    } finally {
-      res.removeListener('close', onResClose);
-      release();
-    }
-  });
-
-  app.post('/api/ai/lm-studio/embeddings', async (req: Request, res: Response) => {
-    if (!isPlainJsonObject(req.body)) {
-      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
-      return;
-    }
-    const body = stripUnsafeKeysDeep(req.body) as Record<string, unknown>;
-    const creds = readLmStudioRequestCredentials(req, body);
-    if (!creds.ok) {
-      res.status(creds.status).json({ error: creds.error, code: creds.code });
-      return;
-    }
-    const texts = Array.isArray(body.texts)
-      ? body.texts.filter((t): t is string => typeof t === 'string')
-      : typeof body.text === 'string'
-        ? [body.text]
-        : [];
-    if (!texts.length) {
-      res.status(400).json({ error: 'Provide text or texts array for embeddings.', code: 'LM_STUDIO_TEXT_REQUIRED' });
-      return;
-    }
-    const release = aiConcurrencyGuard.tryAcquire();
-    if (!release) {
-      res.setHeader('Retry-After', '2');
-      res.status(503).json({ error: 'LM Studio queue is busy.', code: 'AI_QUEUE_BUSY' });
-      return;
-    }
-    const controller = new AbortController();
-    const onResClose = () => { if (!res.writableEnded) controller.abort(); };
-    res.once('close', onResClose);
-    try {
-      const result = await embedLmStudioTexts({
-        texts,
-        model: creds.model,
-        endpointUrl: creds.endpointUrl,
-        apiToken: creds.apiToken,
-        allowPrivateNetwork: creds.allowPrivateNetwork,
-        signal: controller.signal,
-      });
-      res.json(result);
-    } catch (err) {
-      res.status(502).json({
-        error: sanitizeSafeErrorMessage(err, 'LM Studio embeddings failed.'),
-        code: 'LM_STUDIO_EMBEDDINGS_FAILED',
-      });
-    } finally {
-      res.removeListener('close', onResClose);
       release();
     }
   });
