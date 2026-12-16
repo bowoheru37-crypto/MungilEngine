@@ -87,3 +87,24 @@ test('backendFetchOnce sends one non-retried request to the configured primary b
   assert.equal(result.status, 503);
   assert.deepEqual(calls, ['https://primary.example.test/api/ai/video']);
 });
+
+test('backendFetch includes browser OAuth cookies by default and respects explicit credentials policy', async () => {
+  const { backendFetch } = await import('./backendConfig');
+  const originalFetch = globalThis.fetch;
+  const seen: Array<RequestInit | undefined> = [];
+  globalThis.fetch = async (_input, init) => {
+    seen.push(init);
+    return new Response('{}', { status: 200 });
+  };
+  try {
+    const defaultResponse = await backendFetch('/api/auth/status');
+    assert.equal(defaultResponse.status, 200);
+    assert.equal(seen[0]?.credentials, 'include');
+
+    const omittedResponse = await backendFetch('/api/health', { credentials: 'omit' });
+    assert.equal(omittedResponse.status, 200);
+    assert.equal(seen[1]?.credentials, 'omit');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
