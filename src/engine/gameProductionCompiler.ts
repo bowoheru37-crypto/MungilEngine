@@ -666,24 +666,57 @@ export function orderExecutableAssetGraph(graph: ExecutableAssetGraph): Executab
   for (const edge of graph.edges) {
     if (edge.kind !== 'requires') continue;
     remainingDependencies.set(edge.from, (remainingDependencies.get(edge.from) ?? 0) + 1);
-    dependentsByPrerequisite.set(edge.to, [...(dependentsByPrerequisite.get(edge.to) ?? []), edge.from]);
+    const dependents = dependentsByPrerequisite.get(edge.to);
+    if (dependents) dependents.push(edge.from);
+    else dependentsByPrerequisite.set(edge.to, [edge.from]);
   }
 
-  const ready = [...remainingDependencies]
-    .filter(([, count]) => count === 0)
-    .map(([id]) => id)
-    .sort();
+  // A min-heap preserves lexical tie-breaking without Array.shift() or repeated full sorts.
+  const ready: string[] = [];
+  const pushReady = (value: string): void => {
+    let index = ready.length;
+    ready.push(value);
+    while (index > 0) {
+      const parentIndex = (index - 1) >> 1;
+      const parent = ready[parentIndex]!;
+      if (parent <= value) break;
+      ready[index] = parent;
+      index = parentIndex;
+    }
+    ready[index] = value;
+  };
+  const popReady = (): string | undefined => {
+    if (ready.length === 0) return undefined;
+    const first = ready[0]!;
+    const last = ready.pop()!;
+    if (ready.length === 0) return first;
+    let index = 0;
+    while (true) {
+      const left = index * 2 + 1;
+      if (left >= ready.length) break;
+      const right = left + 1;
+      let smallest = left;
+      if (right < ready.length && ready[right]! < ready[left]!) smallest = right;
+      if (ready[smallest]! >= last) break;
+      ready[index] = ready[smallest]!;
+      index = smallest;
+    }
+    ready[index] = last;
+    return first;
+  };
+
+  for (const node of graph.nodes) {
+    if (remainingDependencies.get(node.id) === 0) pushReady(node.id);
+  }
   const orderedNodeIds: string[] = [];
   while (ready.length > 0) {
-    const id = ready.shift()!;
+    const id = popReady();
+    if (id === undefined) break;
     orderedNodeIds.push(id);
     for (const dependent of dependentsByPrerequisite.get(id) ?? []) {
       const remaining = (remainingDependencies.get(dependent) ?? 0) - 1;
       remainingDependencies.set(dependent, remaining);
-      if (remaining === 0) {
-        ready.push(dependent);
-        ready.sort();
-      }
+      if (remaining === 0) pushReady(dependent);
     }
   }
 
