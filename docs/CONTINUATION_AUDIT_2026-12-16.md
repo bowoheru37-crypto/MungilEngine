@@ -229,3 +229,48 @@ A direct read of repository rulesets confirms that the `Mungil` ruleset (ID `288
 The active repository ruleset currently enforces: non-fast-forward rejection; code-quality errors; CodeQL code-scanning thresholds (medium-or-higher security alerts and errors/warnings); required pull requests with review-thread resolution; deletion/update/creation restrictions; linear history; and required status checks `web (22)`, `web (24)`, `web (26)`, `android`, `android-instrumentation`, `android-api21-compatibility` and `Dependency Review`.
 
 Important nuance: the ruleset's `required_approving_review_count` is configured as **0** and no Code Owner or last-push approval is configured. Independent review comments add useful review evidence but are not a mandated approval under this current rule. Do not describe approval as required by the ruleset until that rule is deliberately changed. This audit did not change repository rulesets or branch protection.
+
+
+## Web-only continuation — 17 December 2026
+
+**Scope:** Web Project only. Android feature development is explicitly out of this workstream; Android source and platform behavior are not to be modified here. Existing repository-required Android CI may still execute as a gate, but failures are recorded as external merge blockers rather than invitations to expand scope.
+
+**Web branch:** `feat/web-ecosystem-reintegration-2026-12`  
+**PR:** [#426](https://github.com/bowoheru37-crypto/MungilEngine/pull/426)  
+**Starting audited head:** `277a644419d717338de7a3506d18a7ead603f4cb`
+
+### Completed in this continuation
+
+- Replaced prompt-derived slug regular expressions in `src/engine/gameProductionCompiler.ts` with a bounded ASCII character scan to avoid the CodeQL polynomial-regex finding on repeated separators.
+- Replaced OAuth resource URI trailing-slash regex normalization in `src/engine/mcpOAuthServer.ts` with bounded input validation and iterative normalization.
+- Added OAuth regression coverage for accepted canonical resource URIs with trailing slashes and rejection of oversized resource values in `src/game/mcpOAuthServer.test.ts`.
+- Tightened the NVIDIA provider fallback test to compare parsed URL hostnames rather than searching for a hostname substring.
+
+### Commits created
+
+- `9f89e72a6fad79dcda8b6f2d10363ef2e5f9dfc5` — prompt-derived stable ID regex removal.
+- `21a4b772c037ec6008f7a8a257fb50ceb89a39cc` — bounded OAuth resource normalization.
+- `e4463bffced858fe9f17738901eea6dbff9624d4` — OAuth resource normalization regression tests.
+- `f846fa0eda4a61168e647c62be021c1633344f4d` — URL-host assertion in provider fallback test.
+
+### Verification state at log time
+
+- PR #426 head: `f846fa0eda4a61168e647c62be021c1633344f4d`.
+- Mergeability: GitHub reported mergeable, but merge state remained `unstable`; PR remains Draft.
+- The preceding exact head `277a644419d717338de7a3506d18a7ead603f4cb` had Web Node 22/24/26 jobs pass, TypeScript lint/type-check, unit tests, production web build, failover smoke test, repository security scan and Dependency Review pass. The aggregate Web workflow still failed because its Java/Kotlin CodeQL tracing job failed while compiling Android sources; Android CI also failed. Those are Android-only gates and were not modified in this Web-only work.
+- New workflow runs were queued/in progress for the subsequent commits. No passing result is claimed for `f846fa0eda4a61168e647c62be021c1633344f4d` until its exact-head checks complete.
+- Cloud Run image build/smoke passed on the prior head, but production deployment was skipped due unavailable production configuration. This is not production deployment evidence.
+
+### Open Web release blockers
+
+- Issue #183 remains a security blocker: restored Web `package.json` still declares `@lmstudio/sdk@^2.1.0`, which resolves through the affected Zod 3 dependency path. PR #424 removes an orphaned lockfile from the earlier Android-only mainline; it does **not** remediate the dependency in the restored Web workspace. Do not force a Zod 4 override; prior runtime testing broke SDK compatibility. A complete replacement must preserve and test LM Studio discovery/load/unload, structured output, streaming/cancellation, tools, tokenization, embeddings and image/vision behavior.
+- PR #426 still contains a large restored surface (390 changed files; 141,483 additions). Continue focused audits of web runtime, API authorization, tenant/project boundaries, quotas, provider limits, secrets, PWA/offline, asset lifecycle, accessibility and prompt-to-playable acceptance.
+- The CodeQL test-fixture alert in `src/game/persistentDiagnostics.test.ts` points at an intentionally malicious URL used to verify redaction. Keep the regression fixture; verify the production sanitizer implementation rather than deleting the test.
+- Keep PR #426 Draft and do not merge until exact-head Web checks, dependency remediation, independent review and production acceptance evidence are complete.
+
+### Next actions
+
+1. Inspect and remove the affected LM Studio SDK/Zod 3 dependency path through a capability-preserving, tested HTTP/WebSocket adapter migration or an officially patched compatible vendor SDK.
+2. Run the full Web test/typecheck/build/security matrix on the latest head and inspect new CodeQL results.
+3. Continue Web-specific authorization, runtime, deployment and end-to-end acceptance audits.
+4. Update this ledger and the canonical roadmap after each verified work unit; do not repeat completed checks on unchanged commits.
