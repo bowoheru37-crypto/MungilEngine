@@ -779,3 +779,13 @@ This section supersedes the 12 December inventory above. It is based on a fresh 
 7. Update this canonical roadmap and the continuation log after each verified state transition. Keep dated history rather than silently rewriting prior audit evidence.
 
 **Audit integrity:** this refresh records the state returned by GitHub at the time of inspection. In-progress workflows may finish later; re-poll their exact run IDs before changing any status. No merge, issue closure, branch deletion, production secret change or live deployment was performed by this documentation audit.
+
+### Verified continuation update — 16 December 2026
+
+- PR #399 is merged at a65ff74c143d0777a839133ead7b490d691f5779 after Node 22/24/26, Android JVM/instrumentation/API 21, CodeQL and Dependency Review passed. Cloud Run image smoke passed; deployment itself was skipped for missing deployment configuration.
+- #402 and #393 were closed as superseded; #396 was closed because the proposed Gradle updates require Kotlin metadata 2.4.0 but the current project compiler is 2.2.0.
+- Stale stacked PRs #391/#392/#394/#395 were closed after their focused deltas were re-extracted to current-main PRs #406/#403/#404/#405 respectively. These replacement PRs remain Draft pending exact-head CI.
+- Active open PRs at this update: #330, #398, #401, #403, #404, #405 and #406. #330 remains a Draft integration/recovery workspace; do not merge wholesale.
+- Issue #386 remains open. #405 is a pure in-memory replay contract only; durable compare-and-append storage, provider dispatch, worker concurrency, retries, recovery and production acceptance remain unimplemented.
+
+No security blocker is closed by this update. #110 and #183 remain release blockers, and API 21 remains the minimum Android runtime target.
