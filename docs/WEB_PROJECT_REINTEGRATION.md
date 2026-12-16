@@ -181,3 +181,13 @@ Production remains blocked pending real server-only shared quota configuration, 
 - #330 remains a divergent, non-mergeable integration workspace with overlapping canonical owners and an unresolved glTF staging finding. Do not bulk merge; extract only unique deltas after source-level tests.
 
 **Disposition: #426 remains Draft / not merge-ready. Production release remains HOLD.** Do not claim full completion while required repository checks fail or the shared OAuth/session and tenant-authorization acceptance gates remain open.
+
+
+## Follow-up security verification — 17 December 2026
+
+- Rechecked PR #426 `server.ts` and `src/engine/serverHttp.integration.test.ts` after the earlier preliminary Origin finding.
+- Correction: the reviewed source does **not** authenticate by Origin/Referer. `requireBrowserOrApiToken` accepts a server-verified OAuth session or falls through to `requireApiToken`; the latter validates the configured bearer token. The integration suite explicitly expects 401 for trusted-Origin-only and Referer/Fetch-Metadata-only requests, and verifies bearer access without Origin.
+- The prior Issue #110 text alleging an Origin-only bypass was superseded with this correction and exact source/test evidence.
+- Remaining security blockers are materially different: OAuth state/session/code/refresh/revocation/signing-key storage is process-local `globalThis` Map; multi-instance durability and atomic single-use semantics are not proven; authenticated user identity is not equivalent to tenant/project ownership; production credentials, CSRF contract, edge controls, vendor spend caps and live authenticated smoke remain unverified.
+- Next implementation should be a separately reviewed asynchronous durable OAuth repository contract, not a synchronous Redis shim. It must cover atomic authorization-code and refresh-token consumption, replay/revocation, session lookup/deletion, signing-key persistence/rotation, bounded TTL/capacity, concurrency and outage tests. Route-level tenant ownership remains a separate acceptance track.
+- Exact-head workflow run IDs after the preceding documentation commit: Web CI `49867395245`, Android CI `49867395022`, Cloud Run backup `49867394990`. At the last poll, Web Node 22/24/26 and Dependency Review passed; CodeQL/Android/Cloud Run image smoke were still in progress. Re-poll after the latest commit; do not inherit earlier green statuses.
