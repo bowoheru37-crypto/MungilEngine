@@ -7,6 +7,17 @@ on:
   pull_request:
     branches:
       - main
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "**/*.gradle"
+      - "**/*.gradle.kts"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - "public/assets/optimized/pipeline-report.json"
+      - ".github/scripts/android-*"
+      - "scripts/android-*"
 
 permissions:
   contents: read
