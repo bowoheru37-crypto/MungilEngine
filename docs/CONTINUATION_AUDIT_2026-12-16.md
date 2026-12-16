@@ -379,3 +379,29 @@ Important nuance: the ruleset's `required_approving_review_count` is configured 
 3. Review Cloud Run image size/runtime behavior and verify Node 24 starts `server.ts` with only production dependencies.
 4. Continue focused audits of Web authorization, provider budgets, asset lifecycle, PWA/offline, accessibility, prompt-to-playable and production deployment.
 5. Update this ledger and the canonical roadmap after each verified unit. Keep release status **HOLD** until live security/deployment and product acceptance evidence exists.
+
+
+## Historical checkpoint consolidated from superseded PR #423 — 16 December 2026
+
+This snapshot preserves the unique mainline checkpoint originally recorded by documentation-only PR #423. The bullets below describe the state at that time, not current release status.
+
+- Mainline advanced to `45492fb63acfe915b620d2dff79f5ffe156b50e5` through PR #422, the LM Studio streaming UTF-8 response-budget correction. Its exact PR-head Node 22/24/26, Dependency Review, configured CodeQL language scans, Android JVM/build, instrumentation and API 21 compatibility checks passed before squash merge.
+- PR #422 verified streamed response size using UTF-8 bytes and cancelled oversized responses before waiting for the final SDK result. It did not remediate the LM Studio SDK Zod 3 advisory tracked in #183.
+- PR #421 latest reviewed head was `09a36d8494f5d75fc921c48090228f62346a752c`. It corrected duplicate retries to return a Redis-replayed canonical snapshot, recognized an exact historical duplicate even when later events were already committed, and added a two-page Redis stream replay regression. Real Upstash timeout/concurrency fault tests and distributed orchestration remained outstanding.
+- PR #423 was the documentation continuation for this checkpoint. Its unique history is now consolidated here; PR #423 is closed as superseded. No code changes from that stale branch were merged.
+- Post-merge checks for main `45492fb...` were still running at this checkpoint. Cloud Run backup deployment was skipped due missing production deployment configuration. A mainline `submit-gradle` dependency-submission job first failed to resolve the Kotlin Compose plugin marker from configured repositories; a failed-job retry was queued. This historical failure was not a required PR merge check.
+- The open product/security issue set was 12 at that time: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. No issue was closed by PR #422 or by that checkpoint.
+- Release remained **HOLD**. In particular, there was no production backend identity/tenant security, affected Zod dependency removal, full multi-agent crash recovery, complete cross-platform asset I/O, full Mungil backend parity or production deployment certification.
+
+## Latest Web continuation checkpoint — 17 December 2026
+
+- Verified code head: `1ab72f6412e516a7a858fe86fb7a215959f6b01d`. Subsequent commit `3beb9e19ee9e1ffc0d74a0cb908d5e31065ecf23` only clarifies exact-origin CORS comments; documentation head later advanced to `4ea5a7c003ebb3547495e21dcd35159fcdaacf3b`. A fresh exact-current-head run is still required after those follow-ups.
+- Web Node 22/24/26 each passed 822 of 826 tests, 0 failed, 4 skipped. API-token suite passed 2/2. Dependency policy inspected 665 installed package manifests per matrix and found no prohibited Zod/LM Studio packages or imports. Authenticated Vercel-outage → Cloud Run backup → primary recovery smoke passed.
+- CodeQL JavaScript/TypeScript passed and reported two CORS credential findings at the exact-origin reflection points. The code rejects origins outside exact configured allowlists and never combines wildcard origins with credentials; these are documented allowlist-related analyzer findings, not claimed as zero findings. CodeQL C/C++, Python and Actions passed. CodeQL Java/Kotlin failed while building Android sources, including unresolved Android symbols; this is outside the Web-only workstream.
+- Cloud Run production image build and smoke passed. Actual deployment was skipped because production deployment configuration/secrets are absent; no live deployment is certified.
+- Android CI's JVM lane failed because `app/google-services.json` is absent; emulator instrumentation also failed during the separate Android lane. Android source was not modified.
+- Security changes now cover OAuth-session or server-bearer authentication (Origin/Referer/Fetch Metadata are not authentication), trusted-Origin checks for cookie-authenticated mutations, per-subject generation and procedural image ownership, owner-scoped video HMAC references, and server-token-only diagnostics read/clear. Regression coverage exercises missing/untrusted Origin, token-only requests, cross-user generation/image access, and wrong-owner video signatures.
+- Remaining blockers: OAuth and legacy MCP state are process-local Maps; generation and image session stores are process-local Maps; tenant/project and remaining MCP resource ownership require a complete route-by-route audit; production identity/secrets, cross-instance quotas, provider spend caps and authenticated live deployment smoke remain unverified.
+- Open PR inventory at this checkpoint: #426 is the active Web recovery PR and remains Draft; #330 is divergent and must not be bulk-merged; #423 has been closed after its unique historical checkpoint was consolidated. There are 13 open issues; close none without acceptance evidence.
+
+**Disposition: HOLD.** Do not merge #426 or claim production readiness until exact-current-head Web/CodeQL/Dependency Review gates pass, durable shared state and remaining authorization acceptance are complete, and live deployment smoke evidence exists.
