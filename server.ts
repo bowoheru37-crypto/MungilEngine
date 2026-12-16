@@ -455,6 +455,14 @@ export async function createApp(options: {
     const sessionId = parseCookieHeader(req.get('cookie'))[OAUTH_SESSION_COOKIE_NAME];
     const session = sessionId ? mcpOAuth.getSession(sessionId) : null;
     if (session) {
+      const isMutation = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+      const origin = req.get('origin');
+      const originAllowed = isAllowedCookieMutationOrigin(origin, PORT) ||
+        Boolean(origin && backendAllowedOrigins.has(origin));
+      if (isMutation && !originAllowed) {
+        res.status(403).json({ error: 'Forbidden: valid Origin required for cookie-authenticated mutations.' });
+        return;
+      }
       res.locals.authPrincipal = { kind: 'user', subject: session.user.sub } satisfies AuthenticatedPrincipal;
       next();
       return;
