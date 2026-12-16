@@ -71,15 +71,37 @@ test('uses an atomic sequence compare-and-append Redis stream script', async () 
   }
 });
 
-test('makes a timed-out retry idempotent when the exact event already exists', async () => {
-  globalThis.fetch = (async () => new Response(JSON.stringify({ result: [2, 1] }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
-  })) as typeof fetch;
+test('returns the persisted canonical snapshot when a timed-out retry finds the exact event', async () => {
+  const event = createdEvent();
+  let calls = 0;
+  globalThis.fetch = (async (_input: URL | RequestInfo, init?: RequestInit) => {
+    calls += 1;
+    const command = JSON.parse(String(init?.body ?? '[]')) as unknown[];
+    if (calls === 1) {
+      assert.equal(command[0], 'EVAL');
+      return new Response(JSON.stringify({ result: [2, 1] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    assert.equal(command[0], 'XRANGE');
+    return new Response(JSON.stringify({
+      result: [['1-0', ['event', JSON.stringify(event)]]],
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
   try {
-    const result = await store().append(createdEvent(), null);
+    const result = await store().append(event, null);
+    assert.equal(calls, 2, 'duplicate retries must reload the authoritative Redis history');
     assert.equal(result.ok, true);
-    if (result.ok) assert.equal(result.status, 'duplicate');
+    if (result.ok) {
+      assert.equal(result.status, 'duplicate');
+      assert.equal(result.snapshot.status, 'created');
+      assert.equal(result.snapshot.lastSequence, 1);
+      assert.deepEqual(result.snapshot.taskIds, ['task_a']);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
