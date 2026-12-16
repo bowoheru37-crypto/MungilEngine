@@ -267,6 +267,50 @@ test('LM Studio SDK adapter handles probe, load/unload, streaming structured com
   assert.equal(disposedCount, 7);
 });
 
+
+
+test('LM Studio streaming response budget counts UTF-8 bytes and cancels oversized Unicode before final result', async () => {
+  let cancelCalled = false;
+  let resultCalled = false;
+  const baseFactory = createFakeClientFactory();
+  const factory: LmStudioClientFactory = (opts) => {
+    const client = baseFactory(opts);
+    const originalModel = client.llm.model;
+    client.llm.model = async (modelKey) => {
+      const model = await originalModel(modelKey);
+      model.respond = (() => {
+        const finalResult = { content: 'small final result', nonReasoningContent: 'small final result' };
+        const promise = Promise.resolve(finalResult);
+        return Object.assign(promise, {
+          async *[Symbol.asyncIterator]() {
+            // UTF-16 length is 140,000, but UTF-8 size is 280,000 bytes (> 256 KiB).
+            yield { content: '💡'.repeat(70_000) };
+          },
+          result: async () => {
+            resultCalled = true;
+            return finalResult;
+          },
+          cancel: async () => {
+            cancelCalled = true;
+          },
+        });
+      }) as LmStudioSdkModelHandle['respond'];
+      return model;
+    };
+    return client;
+  };
+
+  await assert.rejects(completeLmStudioChat({
+    endpointUrl: 'ws://127.0.0.1:1234',
+    messages: [{ role: 'user', content: 'produce a large unicode response' }],
+    onFragment: () => undefined,
+    env: { NODE_ENV: 'test' },
+    clientFactory: factory,
+  }), /LM Studio response exceeded size limit/);
+  assert.equal(cancelCalled, true);
+  assert.equal(resultCalled, false, 'the final SDK result must not be awaited after the byte budget is exceeded');
+});
+
 test('LM Studio HTTP endpoint seamlessly falls back to OpenAI-compatible REST when WS RPC is unavailable', async () => {
   const srv = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
