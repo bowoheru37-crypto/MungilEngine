@@ -654,6 +654,7 @@ test('node server.ts starts cleanly in production mode without tsx and answers h
     PORT: String(port),
     HOST: '127.0.0.1',
     K_SERVICE: 'mungil-cloudrun-backup',
+    MUNGIL_API_TOKEN: '',
   };
   delete env.VERCEL;
 
