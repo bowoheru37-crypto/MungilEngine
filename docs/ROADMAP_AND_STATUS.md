@@ -797,3 +797,12 @@ No security blocker is closed by this update. #110 and #183 remain release block
 - #405 latest head 2521fb7144b6a51c932a71bdf9518f5dfee93bd3 has a TypeScript fix; fresh CI is running. #406 latest head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296 contains the corrected NFC conflict-path assertion; fresh CI is running/pending.
 - #398 and #401 are documentation-only Drafts pending their latest full checks. #330 remains Draft as the broad integration/recovery workspace and must not be merged wholesale.
 - Current active open PRs: #330, #398, #401, #405 and #406.
+
+### Verified continuation update — after PR #398 merge, 16 December 2026
+
+- PR #398 merged at 7b237cf37c8dde319d85aeffe0910835556adf06 as advisory documentation only.
+- PR #403 and #404 remain merged. Latest main is 7b237cf37c8dde319d85aeffe0910835556adf06; post-merge Web, Android, CodeQL and Cloud Run workflows are still running.
+- #405: Node 22/24/26 tests and TypeScript pass; remaining Java/Kotlin CodeQL and Android instrumentation/API 21 checks are in progress. Cloud Run image smoke passes; deployment is skipped because deployment configuration is unavailable.
+- #406: Android JVM and instrumentation pass; API 21 compatibility is in progress; Web CI has not yet produced job results on the latest head. Cloud Run image smoke passes.
+- #401 remains Draft until its latest documentation-only CI matrix completes. #330 remains the broad integration/recovery workspace and must not be merged wholesale.
+- Current active open PRs: #330, #401, #405 and #406.
