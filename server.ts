@@ -137,8 +137,13 @@ const PORT = isAiStudioDevContainer && rawPort === 8080
     : 3000;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
+type AuthenticatedPrincipal =
+  | { kind: 'user'; subject: string }
+  | { kind: 'service'; subject: 'server-api-token' };
+
 interface GenerationJobRecord {
   id: string;
+  owner: AuthenticatedPrincipal;
   kind: 'sprite' | 'blueprint' | 'guide' | 'audio' | 'haiku' | 'creative';
   status: 'completed' | 'failed';
   prompt: string;
@@ -147,6 +152,11 @@ interface GenerationJobRecord {
   model: string;
   createdAt: string;
   result: Record<string, unknown>;
+}
+
+function toPublicGenerationJob(record: GenerationJobRecord): Omit<GenerationJobRecord, 'owner'> {
+  const { owner: _owner, ...publicRecord } = record;
+  return publicRecord;
 }
 
 const generationStore = new Map<string, GenerationJobRecord>();
@@ -432,11 +442,17 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   // server-only gateway bearer token.
   const requireBrowserOrApiToken = (req: Request, res: Response, next: NextFunction) => {
     const sessionId = parseCookieHeader(req.get('cookie'))[OAUTH_SESSION_COOKIE_NAME];
-    if (sessionId && mcpOAuth.getSession(sessionId)) {
+    const session = sessionId ? mcpOAuth.getSession(sessionId) : null;
+    if (session) {
+      res.locals.authPrincipal = { kind: 'user', subject: session.user.sub } satisfies AuthenticatedPrincipal;
       next();
       return;
     }
-    requireApiToken(req, res, next);
+    requireApiToken(req, res, () => {
+      // The shared server-only bearer token is an explicitly privileged service principal.
+      res.locals.authPrincipal = { kind: 'service', subject: 'server-api-token' } satisfies AuthenticatedPrincipal;
+      next();
+    });
   };
   const resolveOAuthIssuer = (): string => {
     const raw = process.env.OAUTH_ISSUER?.trim() || process.env.APP_URL?.trim() || `http://localhost:${PORT}`;
@@ -1053,8 +1069,14 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       aiNotes = `Synthesized locally [${variantSignature}]: ${creativeAngle}`;
     }
 
+    const principal = res.locals.authPrincipal as AuthenticatedPrincipal | undefined;
+    if (!principal) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
     const record: GenerationJobRecord = {
       id,
+      owner: principal,
       kind,
       status: 'completed',
       prompt: rawPrompt.slice(0, 280),
@@ -1078,7 +1100,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
 
     trimOldestEntriesBeforeInsert(generationStore, MAX_GENERATION_STORE_ENTRIES);
     generationStore.set(id, record);
-    res.status(201).json(record);
+    res.status(201).json(toPublicGenerationJob(record));
   });
 
   app.get('/v1/generations/:id', (req: Request, res: Response) => {
@@ -1092,7 +1114,19 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       res.status(404).json({ error: 'Generation job not found.' });
       return;
     }
-    res.json(found);
+    const principal = res.locals.authPrincipal as AuthenticatedPrincipal | undefined;
+    if (!principal) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const isOwner = principal.kind === 'service' ||
+      (found.owner.kind === 'user' && found.owner.subject === principal.subject);
+    if (!isOwner) {
+      // Do not reveal whether another user's generation ID exists.
+      res.status(404).json({ error: 'Generation job not found.' });
+      return;
+    }
+    res.json(toPublicGenerationJob(found));
   });
 
   app.post('/api/ai/guide', async (req: Request, res: Response) => {
