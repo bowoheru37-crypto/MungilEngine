@@ -259,9 +259,21 @@ export class UpstashProductionRunJournalStore {
     }
     const code = Number(result[0]);
     const persistedSequence = Number(result[1]);
-    if (code === 1 || code === 2) {
+    if (code === 1) {
       if (persistedSequence !== event.sequence) throw new Error('Shared run journal append sequence mismatch.');
-      return { ok: true, status: code === 1 ? 'appended' : 'duplicate', snapshot: transition.snapshot };
+      return { ok: true, status: 'appended', snapshot: transition.snapshot };
+    }
+    if (code === 2) {
+      if (persistedSequence !== event.sequence) throw new Error('Shared run journal duplicate sequence mismatch.');
+      // A retry may arrive with a stale caller snapshot after the original write committed.
+      // Return the snapshot reconstructed from Redis, never the caller-derived transition.
+      const persisted = await this.load(event.runId);
+      const persistedEvent = persisted?.events[persisted.events.length - 1];
+      if (!persisted || persisted.snapshot.lastSequence !== persistedSequence ||
+          !persistedEvent || JSON.stringify(persistedEvent) !== eventJson) {
+        throw new Error('Shared run journal duplicate event could not be verified from persisted history.');
+      }
+      return { ok: true, status: 'duplicate', snapshot: persisted.snapshot };
     }
     if (code === -2) return { ok: false, status: 'limit', error: 'EVENT_LIMIT_EXCEEDED', snapshot: previous ?? undefined };
     if (code === -1) return { ok: false, status: 'conflict', error: 'STALE_OR_CONFLICTING_SEQUENCE', snapshot: previous ?? undefined };
