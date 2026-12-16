@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SPACE3D_CONSTANTS } from './qolbuSpace3d.ts';
+import { SUPPORTED_ENGINE_FORMATS } from './projectImporters.ts';
 import {
   ENGINE_ARCHITECTURE_LAYERS,
   ENGINE_FUSION_MATRIX,
   MAX_MOBILE_ASSET_DIMENSION,
   MAX_MOBILE_ASSET_INSTANCES,
-  TOP_ECOSYSTEM_ENGINE_ADAPTERS,
   WORLD_ENGINE_51_SYSTEMS,
   auditUnifiedEngineArchitecture,
   evaluateLayerCapabilitiesForTier,
   optimizeAssetForMobileHardware,
-  resolveEngineMigrationAdapter,
   selectFusedEngineStack,
 } from './engineFusion.ts';
 
@@ -127,9 +126,11 @@ test('WORLD_ENGINE_51_SYSTEMS covers all 11 layers and gates heavy systems by ha
   assert.equal(hd.systems.find((s) => s.id === '5.1')?.mode, 'native');
   assert.equal(hd.systems.find((s) => s.id === '2.2')?.mode, 'disabled_for_tier'); // status === 'planned'
 
-  assert.equal(TOP_ECOSYSTEM_ENGINE_ADAPTERS.length >= 15, true);
-  assert.equal(resolveEngineMigrationAdapter('dawn.p8')?.id, 'pico8');
-  assert.equal(resolveEngineMigrationAdapter('dungeon.yyp')?.id, 'gamemaker');
+  // Import capability metadata belongs to the canonical project-importer owner,
+  // not the engine pattern catalog. Keep this test tied to the real registry.
+  assert.ok(SUPPORTED_ENGINE_FORMATS.length >= 15);
+  assert.equal(SUPPORTED_ENGINE_FORMATS.find((adapter) => adapter.id === 'pico8')?.extensions.includes('.p8'), true);
+  assert.equal(SUPPORTED_ENGINE_FORMATS.find((adapter) => adapter.id === 'gamemaker')?.extensions.includes('.yyp'), true);
 });
 
 test('UNIFIED_ECOSYSTEM_REPOSITORIES bridges all 7 ecosystem domains cleanly within mobile hardware budgets', async () => {
