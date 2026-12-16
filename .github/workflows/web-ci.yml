@@ -100,6 +100,8 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Install dependencies from committed Bun lockfile
         run: bun ci
+      - name: Enforce repository Zod removal policy
+        run: npm run verify:no-zod
       - name: Run unit tests
         run: npm test
       - name: Run API token generator tests
