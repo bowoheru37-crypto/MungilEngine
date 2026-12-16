@@ -204,7 +204,7 @@ test('staging resolves Unicode-normalized path aliases against existing assets',
     [{ path: existingPath, size: VALID_PNG.byteLength }],
     { conflictPolicy: 'skip' }
   );
-  assert.equal(result.skippedConflicts.includes(decomposedPath), true);
+  assert.equal(result.skippedConflicts.includes(existingPath), true, 'staged conflict paths are reported in NFC canonical form');
   assert.equal(result.stagedRecords.length, 0);
 });
 
