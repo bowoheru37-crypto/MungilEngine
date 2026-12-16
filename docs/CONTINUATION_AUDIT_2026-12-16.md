@@ -192,3 +192,16 @@ There remain 4 open PRs and 12 open issues. #110 and #183 remain release blocker
 - PR #401 remains Draft. The audit update itself creates a newer documentation head; predecessor workflow runs cannot validate that final head. Re-query the PR's final exact-head checks before review/merge.
 
 Open PRs remain #330/#401/#405/#406; open issues remain 12. Release remains HOLD because #110 production security, #183 dependency security and broader product/platform acceptance are still open.
+
+## Mainline follow-up — 16 December 2026 (after merge 2406995)
+
+This is the current continuation checkpoint and supersedes the earlier live inventories in this file. Historical snapshots are retained for traceability.
+
+- Current main at checkpoint: `24069957421885ae9836cf92e44fc8f246a4decf` (PR #407 merged after exact-head review and required checks).
+- Mainline post-merge checks were still in progress when recorded; the merge is not a production release.
+- PR #405 and #406 had their reviewed source changes reapplied to fresh branches based on current main: PR #409 (bounded in-memory production run journal) and PR #410 (portable asset staging collision hardening). Exact-head CI was pending at checkpoint.
+- PR #408 is an earlier integration-audit draft based on the previous main SHA. A refreshed audit is in PR #411.
+- PR #401's previous branch was based on merge base `15e84d79d1980bd57302047d2c86bd912b674715`; its five documentation files are being ported to current main in this continuation. The live inventory must not rely on that older base.
+- PR #330 remains a divergent, non-mergeable extraction workspace. It is not a bulk integration candidate.
+- Open production gates remain: #110 security/deployment evidence, #183 dependency advisory remediation, #353 Android toolchain compatibility, #328 cross-platform asset I/O, #382 prompt-generator end-to-end acceptance, and #386 evidence-driven/resumable generation workflow.
+- The merged Library archive still has 52 unavailable required dependency entries and 10 lockfile issues across its packages; four controlled build targets were blocked before compilation. Do not claim those packages are production-built.
