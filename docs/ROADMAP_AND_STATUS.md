@@ -891,7 +891,7 @@ Open PRs remain #330/#401/#405/#406; open issues remain 12. Release remains HOLD
 - PR #409 merged: bounded deterministic in-memory production-run journal contract, tests registered.
 - PR #413 merged: portable asset staging path normalization, filename validation, collision rejection and identical-byte deduplication.
 - PR #413 exact-head Web 22/24/26, Android JVM, instrumentation, API 21, Dependency Review and language-specific CodeQL passed; Cloud Run image smoke passed while actual deployment remained skipped for missing configuration.
-- Post-merge mainline workflows for the current SHA were queued/in progress at checkpoint; post-merge green status remains pending.
+- Post-merge checks for `1ab37286adba3940eedc89725a67ade4b4f71e43` have completed successfully: Web Node 22/24/26, Android JVM/build, instrumentation, API 21 compatibility, Dependency Review and language-specific CodeQL passed; Cloud Run image build/smoke passed. Actual backup deployment remains skipped because production deployment configuration is unavailable.
 - Library archive still has 52 unavailable dependency entries, 10 lockfile issues and 4 blocked package build targets. This does not certify the Library packages as built or production-integrated.
 - Open issues remain #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. Overall release remains HOLD.
 
