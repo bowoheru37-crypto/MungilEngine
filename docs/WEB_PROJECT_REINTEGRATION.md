@@ -241,3 +241,13 @@ A concrete tenant-isolation defect was found in the generation-job API:
 **State: confirmed, fix pending.** Add two-subject integration tests (A creates; B cannot read; A can read), define a typed request principal and explicit machine-token policy, persist the owner identity and enforce it on reads, and decide how ownerless legacy records fail closed. Preserve bounded storage behavior. Do not introduce a second store abstraction before inspecting canonical persistence owners.
 
 Other private-data routes remain under audit; this finding must not be generalized to every route without source evidence. The OAuth store's process-local durability blocker also remains separate.
+
+## Additional privileged diagnostics finding — 17 December 2026
+
+`/api/diagnostics/logs` is mounted behind `requireBrowserOrApiToken`, which accepts any valid OAuth browser session or the shared machine bearer token. The handlers access a single process-global `ServerDiagnosticLogStore`:
+
+- `GET /api/diagnostics/logs` returns retained server/client diagnostic events without an admin role or tenant filter.
+- `DELETE /api/diagnostics/logs` clears the global store for every user/session.
+- A normal signed-in user therefore has operational log-read and global log-delete capability despite no administrative authorization check.
+
+**State: confirmed privilege-boundary defect; fix pending.** Split client event ingestion from privileged query/clear routes. Require a dedicated administrative credential/role for global log reads and deletion; add integration tests proving ordinary OAuth sessions cannot GET or DELETE, while an authorized operator can. Keep ingestion bounded and sanitized. Origin/CORS is not authorization.
