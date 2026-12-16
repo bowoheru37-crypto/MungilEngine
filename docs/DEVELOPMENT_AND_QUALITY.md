@@ -51,7 +51,7 @@ Keep the current validated baseline unless a single candidate matrix passes the 
 
 - The official [AGP 9.6.0 release notes](https://developer.android.com/build/releases/agp-9-6-0-release-notes) specify Gradle 9.9.3, JDK 17, maximum supported API 37, and built-in Kotlin with KGP 2.5.0 as the default and 2.2.10 as the minimum. This makes AGP 9.6 a candidate for a future toolchain experiment, not proof that the existing KGP/Compose plugin combination is already compatible.
 - The [Kotlin Gradle compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html) must be checked for the exact KGP/Gradle/AGP versions, not inferred from the AGP release notes alone.
-- The current [CodeQL language support matrix](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/) lists Kotlin 1.8.0 through 2.4.1x. Keep Kotlin 2.2.21 until the selected CodeQL bundle explicitly supports the proposed Kotlin compiler; do not disable Java/Kotlin analysis to force a dependency upgrade.
+- The current [CodeQL language support matrix](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/) lists Kotlin 1.8.0 through 2.4.2x. Keep Kotlin 2.2.21 until the selected CodeQL bundle explicitly supports the proposed Kotlin compiler; do not disable Java/Kotlin analysis to force a dependency upgrade.
 - Keep compileSdk 36 and minSdk 21 until the candidate build, instrumentation and API 21 install/launch checks pass. Raising compileSdk does not automatically require raising minSdk.
 
 ### Portable C99
