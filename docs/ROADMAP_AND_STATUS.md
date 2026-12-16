@@ -1,16 +1,16 @@
 # Roadmap and Live Repository Status
 
-> **Current verified status — 16 December 2026, Asia/Jakarta:** Canonical main is a65ff74c143d0777a839133ead7b490d691f5779. PR #399 is the latest merged code change and corrected Android SpatialHashGrid bounds/deduplication, VM pool-trim accounting, canonical importer tests and the Prompt Director provider allowlist. Main Web/TypeScript CI and Android JVM/instrumentation have passed; the post-merge Android API 21 compatibility job is still running. The Cloud Run backup workflow succeeded; this is not proof of a production deployment. There are 7 open PRs and 12 open issues. Release remains **HOLD** while production security (#110), the affected LM Studio/Zod dependency (#183), cross-platform contracts, MCP transport, asset interchange, generator acceptance and physical-device evidence remain incomplete.
+> **Current verified status — 16 December 2026, Asia/Jakarta:** Latest main is 7b237cf37c8dde319d85aeffe0910835556adf06. PR #403 merged at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee and PR #404 merged at 1e373865d7d542f1e925ed9d2001878cd01cdf5e. Main also contains the selective Open Generative AI adoption research document at 7b237cf; this is documentation, not runtime adoption. Four PRs remain open (#330, #401, #405, #406) and 12 issues remain open. Latest main Web CI is queued and Android CI is running. Release remains **HOLD**.
 >
-> **Playable generation:** The existing 2D/2.5D prompt-to-playable route and deterministic built-in/procedural vertical slice are present. External asset-provider execution, modality-specific byte decoding/semantic acceptance, arbitrary 3D blueprint event execution and sandboxed end-to-end playability are not certified.
+> **Playable generation:** The 2D/2.5D prompt-to-playable route and deterministic built-in/procedural vertical slice exist. External asset-provider execution, modality-specific byte decoding/semantic acceptance, arbitrary 3D blueprint event execution and sandboxed end-to-end playability are not certified.
 >
-> **PR handling:** #403–#406 are narrow replacements for closed/stale #392/#394/#395/#391 respectively. Their scopes and exact-head CI are tracked below. #330 remains a 58-file Draft integration branch, 227 commits ahead and 45 behind main; it is divergent and not mergeable.
+> **PR handling:** #403/#404 are merged; #405/#406 remain narrow Draft candidates; #401 is the current documentation update. #330 remains a 58-file Draft integration branch, 227 commits ahead and 48 behind main; it is divergent and not mergeable.
 >
-> **Release and security:** Main source CI is not equivalent to production readiness. #110 and #183 remain release blockers; do not claim production security, live deployment, complete cross-platform parity or physical-device performance without acceptance evidence.
+> **Release and security:** Source CI is not production readiness. #110 and #183 remain release blockers; do not claim production security, live deployment, complete cross-platform parity or physical-device performance without acceptance evidence.
 
 **Audit date:** 16 December 2026, live GitHub audit (Asia/Jakarta)  
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Latest merged code baseline / main HEAD:** a65ff74c143d0777a839133ead7b490d691f5779 (PR #399).  
+**Latest main HEAD:** 7b237cf37c8dde319d85aeffe0910835556adf06; latest code merges: #404 at 1e373865d7d542f1e925ed9d2001878cd01cdf5e, #403 at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee, #399 at a65ff74c143d0777a839133ead7b490d691f5779.  
 **Open issues:** 12 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386)  
 **Main branch protection:** currently reported unprotected (protection.enabled=false); left unchanged by instruction. No ruleset/protection changes were made.
 
@@ -806,3 +806,29 @@ No security blocker is closed by this update. #110 and #183 remain release block
 - #406: Android JVM and instrumentation pass; API 21 compatibility is in progress; Web CI has not yet produced job results on the latest head. Cloud Run image smoke passes.
 - #401 remains Draft until its latest documentation-only CI matrix completes. #330 remains the broad integration/recovery workspace and must not be merged wholesale.
 - Current active open PRs: #330, #401, #405 and #406.
+
+
+---
+
+## Latest continuation update — after PR #403 and #404 merges (16 December 2026)
+
+Main is now 7b237cf37c8dde319d85aeffe0910835556adf06. PR #403 merged at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee (exact filtered orient2D host reference and tests). PR #404 merged at 1e373865d7d542f1e925ed9d2001878cd01cdf5e (deterministic dependency-first production DAG ordering and tests). Commit 7b237cf adds docs/ai/OPEN_GENERATIVE_AI_ADOPTION_AUDIT.md; it is a selective adoption/research decision only.
+
+### Current PR inventory
+
+Four PRs remain open:
+- #330 — Draft integration workspace; 58 files, 227 commits ahead / 48 behind main, diverged and mergeable=false. Do not bulk-merge.
+- #401 — Draft documentation refresh; current head aa6149ea7216fe7017289004cc43a69c49c0592c. Web run 49803523669 has Node 22 in progress and remaining matrix/CodeQL queued; Android run 49803524125 has instrumentation in progress and Android build queued.
+- #405 — Draft in-memory production-run journal; current head 2521fb7144b6a51c932a71bdf9518f5dfee93bd3. Web Node 22/24/26 passed; Java/Kotlin and JS CodeQL in progress; other CodeQL and Dependency Review passed. Android build passed; instrumentation/API 21 in progress. Cloud Run image workflow passed. This is not durable storage or a provider execution engine.
+- #406 — Draft asset staging path hardening; current head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296. Web workflow pending; Android build passed and instrumentation/API 21 in progress; Cloud Run image workflow passed. Local intake/staging only.
+
+PR #398 is closed and is not active. The selective Open Generative AI adoption research document is present on main in commit 7b237cf; it does not claim runtime integration. PR #403/#404 are merged, not open. PR #391/#392/#394/#395 are superseded by #406/#403/#404/#405.
+
+### Current main CI
+
+- Web/TypeScript run 49803641780: queued.
+- Android run 49803641860: in progress.
+- No complete green CI claim is made for main SHA 7b237cf at this snapshot.
+- Android target remains minSdk 21, compileSdk 36, targetSdk 36. Branch protection remains disabled and unchanged.
+- There are still 12 open issues; issue maturity and acceptance gates remain listed in this roadmap and the dated continuation audit.
+- Release remains HOLD; #110 and #183 remain security blockers.
