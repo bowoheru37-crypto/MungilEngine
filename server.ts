@@ -141,6 +141,12 @@ type AuthenticatedPrincipal =
   | { kind: 'user'; subject: string }
   | { kind: 'service'; subject: 'server-api-token' };
 
+function canAccessOwnedResource(owner: AuthenticatedPrincipal, principal: AuthenticatedPrincipal): boolean {
+  return principal.kind === 'service' ||
+    (owner.kind === 'user' && principal.kind === 'user' && owner.subject === principal.subject) ||
+    (owner.kind === 'service' && principal.kind === 'service' && owner.subject === principal.subject);
+}
+
 interface GenerationJobRecord {
   id: string;
   owner: AuthenticatedPrincipal;
@@ -1127,9 +1133,7 @@ export async function createApp(options: {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
-    const isOwner = principal.kind === 'service' ||
-      (found.owner.kind === 'user' && found.owner.subject === principal.subject);
-    if (!isOwner) {
+    if (!canAccessOwnedResource(found.owner, principal)) {
       // Do not reveal whether another user's generation ID exists.
       res.status(404).json({ error: 'Generation job not found.' });
       return;
@@ -1214,7 +1218,11 @@ export async function createApp(options: {
   });
 
   // Fast, high-volume zero-paid-key Text-to-Image Create & Edit Forge endpoints
-  const imageSessions = new Map<string, ForgedImageAsset>();
+  interface ImageSessionRecord {
+    owner: AuthenticatedPrincipal;
+    asset: ForgedImageAsset;
+  }
+  const imageSessions = new Map<string, ImageSessionRecord>();
   const {
     createForgedImageFromPrompt,
     editForgedImage,
@@ -1608,9 +1616,14 @@ export async function createApp(options: {
       }
     }
 
+    const principal = res.locals.authPrincipal as AuthenticatedPrincipal | undefined;
+    if (!principal) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
     const forged = createForgedImageFromPrompt({ prompt: imagePrompt, seed, salt: synthesized.variationSalt, size, context: synthesized.context });
     trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
-    imageSessions.set(forged.id, forged);
+    imageSessions.set(forged.id, { owner: principal, asset: forged });
     res.status(201).json({
       id: forged.id,
       prompt: forged.prompt,
@@ -1645,7 +1658,17 @@ export async function createApp(options: {
       res.status(400).json({ error: 'Unsupported image edit operation.' });
       return;
     }
-    const existing = id ? imageSessions.get(id) : undefined;
+    const principal = res.locals.authPrincipal as AuthenticatedPrincipal | undefined;
+    if (!principal) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const existingRecord = id ? imageSessions.get(id) : undefined;
+    if (existingRecord && !canAccessOwnedResource(existingRecord.owner, principal)) {
+      res.status(404).json({ error: 'Image session not found.' });
+      return;
+    }
+    const existing = existingRecord?.asset;
     const source =
       existing ||
       createForgedImageFromPrompt({
@@ -1660,7 +1683,7 @@ export async function createApp(options: {
     if (!imageSessions.has(updated.id)) {
       trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
     }
-    imageSessions.set(updated.id, updated);
+    imageSessions.set(updated.id, { owner: existingRecord?.owner ?? principal, asset: updated });
 
     res.json({
       id: updated.id,
