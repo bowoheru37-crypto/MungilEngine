@@ -240,7 +240,8 @@ export const GuideMcpPanel: React.FC = () => {
   const [statusError, setStatusError] = useState<string>('');
 
   // Local AI (LM Studio) Bridge
-  const [lmEndpoint, setLmEndpoint] = useState('ws://127.0.0.1:1234');
+  const [lmEndpoint, setLmEndpoint] = useState('http://127.0.0.1:1234');
+  const [lmApiToken, setLmApiToken] = useState('');
   const [allowLan, setAllowLan] = useState(false);
   const [lmConnecting, setLmConnecting] = useState(false);
   const [lmConnected, setLmConnected] = useState(false);
@@ -377,69 +378,39 @@ export const GuideMcpPanel: React.FC = () => {
   const handleProbeLmStudio = async () => {
     const endpoint = lmEndpoint.trim();
     if (!endpoint) {
-      setLmFeedback('Enter an LM Studio WebSocket (ws://127.0.0.1:1234) or HTTP URL.');
+      setLmFeedback('Enter an LM Studio HTTP endpoint such as http://127.0.0.1:1234.');
       return;
     }
     setLmConnecting(true);
     setLmFeedback('');
-
     try {
-      if (/^wss?:/i.test(endpoint)) {
-        if (lmClientRef.current) {
-          await disposeLmStudioClient(lmClientRef.current).catch(() => undefined);
-          lmClientRef.current = null;
-        }
-        const client = await createLmStudioClient({
-          baseUrl: endpoint,
-          allowInsecurePrivateNetwork: allowLan,
-        });
-        const probe = await probeLmStudioClient(client);
-        lmClientRef.current = client;
-        const models = Array.from(
-          new Set([
-            ...probe.loadedLlmModels,
-            ...probe.downloadedModels.filter((m) => m.type === 'llm').map((m) => m.modelKey),
-          ])
-        );
-        setLmConnected(true);
-        setLmModels(models);
-        setSelectedLmModel(models[0] ?? '');
-        setLmFeedback(
-          models.length > 0
-            ? `Connected via WebSocket (${probe.loadedLlmModels.length} loaded, ${models.length} LLM models).`
-            : 'Connected to LM Studio, but no LLM models are loaded yet.'
-        );
-      } else {
-        const resp = await backendFetch('/api/ai/lm-studio/probe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endpointUrl: endpoint, allowPrivateNetwork: allowLan }),
-        });
-        const data = (await resp.json()) as {
-          ok?: boolean;
-          reachable?: boolean;
-          loadedModels?: Array<{ modelKey: string }>;
-          downloadedModels?: Array<{ modelKey: string }>;
-          error?: string;
-        };
-        if (!resp.ok || !data.reachable) {
-          setLmConnected(false);
-          setLmFeedback(data.error || 'LM Studio server probe was unreachable from backend.');
-        } else {
-          const models = Array.from(
-            new Set([
-              ...(data.loadedModels ?? []).map((m) => m.modelKey),
-              ...(data.downloadedModels ?? []).map((m) => m.modelKey),
-            ])
-          );
-          setLmConnected(true);
-          setLmModels(models);
-          setSelectedLmModel(models[0] ?? '');
-          setLmFeedback(`Backend HTTP connected (${models.length} models discovered).`);
-        }
+      if (lmClientRef.current) {
+        await disposeLmStudioClient(lmClientRef.current).catch(() => undefined);
+        lmClientRef.current = null;
       }
+      const client = await createLmStudioClient({
+        baseUrl: endpoint,
+        apiToken: lmApiToken,
+        allowInsecurePrivateNetwork: allowLan,
+      });
+      const probe = await probeLmStudioClient(client);
+      lmClientRef.current = client;
+      const models = Array.from(new Set([
+        ...probe.loadedLlmModels,
+        ...probe.downloadedModels.filter((model) => model.type === 'llm' || model.type === 'decision').map((model) => model.modelKey),
+      ]));
+      setLmConnected(true);
+      setLmModels(models);
+      setSelectedLmModel(models[0] ?? '');
+      setLmFeedback(
+        models.length > 0
+          ? `Connected via LM Studio REST API (${probe.loadedLlmModels.length} loaded, ${models.length} LLM models).`
+          : 'Connected to LM Studio, but no LLM models are available.',
+      );
     } catch (err) {
       setLmConnected(false);
+      setLmModels([]);
+      setSelectedLmModel('');
       setLmFeedback(err instanceof Error ? err.message : 'Unable to connect to LM Studio.');
     } finally {
       setLmConnecting(false);
@@ -460,52 +431,26 @@ export const GuideMcpPanel: React.FC = () => {
       const localEntries = Array.isArray(localKnowledge.entries) ? localKnowledge.entries.slice(0, 6) : [];
 
       if (useLmForGuide && lmConnected && selectedLmModel) {
-        if (lmClientRef.current) {
-          const text = await generateLmStudioChat(
-            lmClientRef.current,
-            selectedLmModel,
-            [
-              {
-                role: 'system',
-                content:
-                  'You are Qolbu AI Guide for MungilEngine. Use the supplied evidence accurately and distinguish tested behavior from design targets.',
-              },
-              {
-                role: 'user',
-                content: `Evidence:\n${localEntries.map((x) => `${x.title}: ${x.content}`).join('\n') || 'None'}\n\nQuestion: ${clean}`,
-              },
-            ],
-            { maxTokens: 512, temperature: 0.3 }
-          );
-          setAnswer(`[lm-studio · ${selectedLmModel}] ${text}`);
-          setEvidence(localEntries);
-          return;
-        }
-        const lmHttp = await backendFetch('/api/ai/lm-studio/complete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            endpointUrl: lmEndpoint.trim(),
-            allowPrivateNetwork: allowLan,
-            model: selectedLmModel,
-            messages: [
-              {
-                role: 'system',
-                content: 'You are Qolbu AI Guide for MungilEngine. Keep answers concise and factual.',
-              },
-              { role: 'user', content: clean },
-            ],
-            maxTokens: 512,
-          }),
-        });
-        if (lmHttp.ok) {
-          const payload = (await lmHttp.json()) as { text?: string; model?: string };
-          if (payload.text) {
-            setAnswer(`[lm-studio · ${payload.model || selectedLmModel}] ${payload.text}`);
-            setEvidence(localEntries);
-            return;
-          }
-        }
+        const client = lmClientRef.current;
+        if (!client) throw new Error('LM Studio connection expired. Reconnect before using local AI.');
+        const text = await generateLmStudioChat(
+          client,
+          selectedLmModel,
+          [
+            {
+              role: 'system',
+              content: 'You are Qolbu AI Guide for MungilEngine. Use supplied evidence accurately and distinguish tested behavior from design targets.',
+            },
+            {
+              role: 'user',
+              content: `Evidence:\\n${localEntries.map((x) => `${x.title}: ${x.content}`).join('\\n') || 'None'}\\n\\nQuestion: ${clean}`,
+            },
+          ],
+          { maxTokens: 512, temperature: 0.3 },
+        );
+        setAnswer(`[lm-studio · ${selectedLmModel}] ${text}`);
+        setEvidence(localEntries);
+        return;
       }
 
       const resp = await backendFetch('/api/ai/guide', {
@@ -997,7 +942,7 @@ export const GuideMcpPanel: React.FC = () => {
             aria-label="LM Studio endpoint URL"
             value={lmEndpoint}
             onChange={(e) => setLmEndpoint(e.target.value)}
-            placeholder="ws://127.0.0.1:1234"
+            placeholder="http://127.0.0.1:1234"
             className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-amber-400"
           />
           <div className="flex gap-2">
@@ -1022,6 +967,19 @@ export const GuideMcpPanel: React.FC = () => {
             )}
           </div>
         </div>
+
+        <input
+          type="password"
+          aria-label="LM Studio API token (optional)"
+          autoComplete="off"
+          value={lmApiToken}
+          onChange={(e) => setLmApiToken(e.target.value)}
+          placeholder="API token (only if LM Studio authentication is enabled)"
+          className="w-full min-h-[44px] rounded-xl bg-slate-50 dark:bg-[#090d16] border border-slate-300 dark:border-slate-700 px-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-amber-400"
+        />
+        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+          Uses the native HTTP REST API directly from this browser. Enable CORS in LM Studio server settings. Private-LAN access requires explicit opt-in; public remote endpoints must use HTTPS.
+        </p>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <label className="inline-flex min-h-[36px] items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
