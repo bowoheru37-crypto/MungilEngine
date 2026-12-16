@@ -1,0 +1,1689 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net, { type AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { McpOAuthAuthorizationServer, OAUTH_SESSION_COOKIE_NAME } from './mcpOAuthServer.js';
+
+process.env.NODE_ENV = 'production';
+process.env.VERCEL = '1';
+process.env.PUBLIC_APP_ORIGIN = 'https://studio.example.com';
+process.env.BACKEND_ALLOWED_ORIGINS = 'https://external.example';
+delete process.env.MCP_ALLOWED_ORIGINS;
+delete process.env.GEMINI_API_KEY;
+delete process.env.GROQ_API_KEY;
+delete process.env.CLOUDFLARE_API_TOKEN;
+delete process.env.CLOUDFLARE_ACCOUNT_ID;
+delete process.env.OPENROUTER_API_KEY;
+delete process.env.NVIDIA_API_KEY;
+delete process.env.COHERE_API_KEY;
+delete process.env.META_MODEL_API_KEY;
+delete process.env.META_API_KEY;
+delete process.env.MODEL_API_KEY;
+delete process.env.mungil_production_meta;
+process.env.MUNGIL_API_TOKEN = 'test-mungil-http-api-token-2026-minimum-32-bytes';
+delete process.env.MUNGIL_REDIS_REST_URL;
+delete process.env.MUNGIL_REDIS_REST_TOKEN;
+delete process.env.STABILITY_API_KEY;
+delete process.env.STABLE_DIFFUSION_WEBUI_URL;
+delete process.env.STABLE_DIFFUSION_WEBUI_USERNAME;
+delete process.env.STABLE_DIFFUSION_WEBUI_PASSWORD;
+delete process.env.COMFYUI_BASE_URL;
+delete process.env.COMFYUI_WORKFLOW_JSON;
+delete process.env.COMFYUI_NODE_MAP_JSON;
+delete process.env.CLOUDFLARE_IMAGE_MODEL;
+
+const testLogsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mungil-http-diag-'));
+const { createApp } = await import('../../server');
+const oauthServerForTests = new McpOAuthAuthorizationServer();
+const app = await createApp({
+  serveFrontend: false,
+  diagnosticsLogDir: testLogsDir,
+  oauthServer: oauthServerForTests,
+});
+const server = app.listen(0, '127.0.0.1');
+await new Promise<void>((resolve, reject) => {
+  server.once('listening', resolve);
+  server.once('error', reject);
+});
+const address = server.address() as AddressInfo;
+const baseUrl = `http://127.0.0.1:${address.port}`;
+
+// Default authenticated test requests simulate the browser's post-OIDC session using the
+// server-only test bearer token. Security regression cases call fetchWithoutTestAuth directly.
+const fetchWithoutTestAuth = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+  const target = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  if (!target.startsWith(baseUrl)) return fetchWithoutTestAuth(input, init);
+  const requestUrl = new URL(target, baseUrl);
+  const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+  const protectedPath = requestUrl.pathname === '/v1/generations' ||
+    requestUrl.pathname.startsWith('/v1/generations/') ||
+    requestUrl.pathname.startsWith('/api/ai/') ||
+    requestUrl.pathname.startsWith('/api/images') ||
+    requestUrl.pathname.startsWith('/api/diagnostics/logs') ||
+    requestUrl.pathname === '/api/canonical/validate';
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  const origin = headers.get('origin');
+  const token = process.env.MUNGIL_API_TOKEN;
+  if (
+    protectedPath &&
+    method !== 'OPTIONS' &&
+    (origin === 'https://studio.example.com' || origin === 'https://external.example') &&
+    token &&
+    !headers.has('authorization') &&
+    !headers.has('cookie')
+  ) {
+    headers.set('Authorization', `Bearer ${token}`);
+    return fetchWithoutTestAuth(input, { ...init, headers });
+  }
+  return fetchWithoutTestAuth(input, init);
+};
+
+after(async () => {
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  });
+  fs.rmSync(testLogsDir, { recursive: true, force: true });
+});
+
+test('serverless app factory serves health without exposing provider configuration', async () => {
+  const response = await fetch(`${baseUrl}/api/health`);
+  assert.equal(response.status, 200);
+  const body = await response.json() as Record<string, unknown>;
+  assert.equal(body.ok, true);
+  assert.equal('geminiConfigured' in body, false);
+  assert.equal('apiKey' in body, false);
+});
+
+test('external backend CORS preflight is exact-origin and denies unknown origins', async () => {
+  const trusted = await fetch(`${baseUrl}/api/health`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://external.example', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(trusted.status, 204);
+  assert.equal(trusted.headers.get('access-control-allow-origin'), 'https://external.example');
+  assert.equal(trusted.headers.get('access-control-allow-credentials'), 'true');
+  assert.match(trusted.headers.get('access-control-allow-methods') ?? '', /DELETE/);
+
+  const untrusted = await fetch(`${baseUrl}/api/health`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://attacker.example', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(untrusted.status, 403);
+});
+
+test('OAuth CORS credentials are limited to exact configured origins', async () => {
+  const trusted = await fetch(`${baseUrl}/oauth/authorize`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://external.example', 'Access-Control-Request-Method': 'GET' },
+  });
+  assert.equal(trusted.status, 204);
+  assert.equal(trusted.headers.get('access-control-allow-origin'), 'https://external.example');
+  assert.equal(trusted.headers.get('access-control-allow-credentials'), 'true');
+
+  const untrusted = await fetch(`${baseUrl}/oauth/authorize`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://attacker.example', 'Access-Control-Request-Method': 'GET' },
+  });
+  assert.equal(untrusted.status, 204);
+  assert.equal(untrusted.headers.get('access-control-allow-origin'), null);
+  assert.equal(untrusted.headers.get('access-control-allow-credentials'), null);
+});
+
+test('Google OIDC initiation stores its one-time state nonce in a restricted cookie', async () => {
+  const previousClientId = process.env.GOOGLE_CLIENT_ID;
+  const previousClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  process.env.GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
+  process.env.GOOGLE_CLIENT_SECRET = 'test-google-client-secret';
+
+  try {
+    const response = await fetch(`${baseUrl}/api/auth/google/url`, {
+      headers: { Origin: 'https://external.example' },
+    });
+    assert.equal(response.status, 200);
+    const cookie = response.headers.get('set-cookie') ?? '';
+    assert.ok(cookie.includes('Path=/auth/callback'));
+    assert.match(cookie, /Max-Age=600/i);
+    assert.match(cookie, /HttpOnly/i);
+    assert.match(cookie, /Secure/i);
+    assert.match(cookie, /SameSite=Lax/i);
+  } finally {
+    if (previousClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = previousClientId;
+    if (previousClientSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+    else process.env.GOOGLE_CLIENT_SECRET = previousClientSecret;
+  }
+});
+
+test('MCP CORS exposes negotiated session headers and permits DELETE preflight', async () => {
+  const response = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Access-Control-Request-Method': 'DELETE',
+      'Access-Control-Request-Headers': 'mcp-session-id,mcp-protocol-version,x-meta-api-key',
+    },
+  });
+  assert.equal(response.status, 204);
+  assert.match(response.headers.get('access-control-allow-methods') ?? '', /DELETE/);
+  assert.match(response.headers.get('access-control-allow-headers') ?? '', /Mcp-Session-Id/);
+  assert.match(response.headers.get('access-control-allow-headers') ?? '', /X-Meta-Api-Key/);
+  assert.match(response.headers.get('access-control-expose-headers') ?? '', /MCP-Protocol-Version/);
+});
+
+test('Base44 gateway requires the Mungil bearer token before checking upstream credentials', async () => {
+  const previousToken = process.env.MUNGIL_API_TOKEN;
+  const previousPat = process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+  const previousBaseUrl = process.env.BASE44_API_BASE_URL;
+  delete process.env.MUNGIL_API_TOKEN;
+  delete process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+  process.env.BASE44_API_BASE_URL = 'https://qolbu-core-build.base44.app/api';
+
+  try {
+    const unconfigured = await fetch(`${baseUrl}/api/base44/projects`);
+    assert.equal(unconfigured.status, 503);
+    assert.deepEqual(await unconfigured.json(), {
+      error: 'API authentication is not configured for this deployment.',
+    });
+
+    process.env.MUNGIL_API_TOKEN = 'test-mungil-base44-gateway-token-32-bytes';
+    const unauthorized = await fetch(`${baseUrl}/api/base44/projects`);
+    assert.equal(unauthorized.status, 401);
+    assert.equal(unauthorized.headers.get('www-authenticate'), 'Bearer realm="mungil-engine"');
+
+    const wrongToken = await fetch(`${baseUrl}/api/base44/projects`, {
+      headers: { Authorization: 'Bearer incorrect-token' },
+    });
+    assert.equal(wrongToken.status, 401);
+
+    const authorizedButMissingUpstream = await fetch(`${baseUrl}/api/base44/projects`, {
+      headers: { Authorization: 'Bearer test-mungil-base44-gateway-token-32-bytes' },
+    });
+    assert.equal(authorizedButMissingUpstream.status, 503);
+    assert.deepEqual(await authorizedButMissingUpstream.json(), {
+      error: 'Base44 integration is not configured.',
+    });
+  } finally {
+    if (previousToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousToken;
+    if (previousPat === undefined) delete process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+    else process.env.BASE44_PERSONAL_ACCESS_TOKEN = previousPat;
+    if (previousBaseUrl === undefined) delete process.env.BASE44_API_BASE_URL;
+    else process.env.BASE44_API_BASE_URL = previousBaseUrl;
+  }
+});
+
+test('Base44 gateway parses bounded JSON bodies for authenticated create and update requests', async () => {
+  const previousToken = process.env.MUNGIL_API_TOKEN;
+  const previousPat = process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+  const previousBaseUrl = process.env.BASE44_API_BASE_URL;
+  const originalFetch = globalThis.fetch;
+  const upstreamCalls: Array<{ method: string; body?: unknown }> = [];
+  process.env.MUNGIL_API_TOKEN = 'test-mungil-base44-gateway-token-32-bytes';
+  process.env.BASE44_PERSONAL_ACCESS_TOKEN = 'test-qolbu-core-pat';
+  process.env.BASE44_API_BASE_URL = 'https://qolbu-core-build.base44.app/api';
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).startsWith('https://qolbu-core-build.base44.app/')) {
+      upstreamCalls.push({
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    const authorization = { Authorization: 'Bearer test-mungil-base44-gateway-token-32-bytes' };
+    const created = await fetch(`${baseUrl}/api/base44/projects`, {
+      method: 'POST',
+      headers: { ...authorization, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Integration fixture', idea: 'Verify parsed gateway payloads' }),
+    });
+    assert.equal(created.status, 200);
+    assert.deepEqual(await created.json(), { ok: true });
+
+    const updated = await fetch(`${baseUrl}/api/base44/projects/project-1`, {
+      method: 'PUT',
+      headers: { ...authorization, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Updated integration fixture' }),
+    });
+    assert.equal(updated.status, 200);
+    assert.deepEqual(await updated.json(), { ok: true });
+    assert.deepEqual(upstreamCalls, [
+      { method: 'POST', body: { title: 'Integration fixture', idea: 'Verify parsed gateway payloads' } },
+      { method: 'PUT', body: { title: 'Updated integration fixture' } },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousToken;
+    if (previousPat === undefined) delete process.env.BASE44_PERSONAL_ACCESS_TOKEN;
+    else process.env.BASE44_PERSONAL_ACCESS_TOKEN = previousPat;
+    if (previousBaseUrl === undefined) delete process.env.BASE44_API_BASE_URL;
+    else process.env.BASE44_API_BASE_URL = previousBaseUrl;
+  }
+});
+
+test('trusted Origin alone never authenticates protected browser APIs', async () => {
+  const browserRead = await fetchWithoutTestAuth(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(browserRead.status, 401);
+
+  const browserMutation = await fetchWithoutTestAuth(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'How do I start a small platformer?' }),
+  });
+  assert.equal(browserMutation.status, 401);
+
+  const machineRequest = await fetchWithoutTestAuth(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'How do I start a small platformer?' }),
+  });
+  assert.equal(machineRequest.status, 401);
+});
+
+test('server bearer token authenticates protected APIs without an Origin header', async () => {
+  const token = process.env.MUNGIL_API_TOKEN;
+  assert.ok(token);
+  const response = await fetchWithoutTestAuth(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(response.status, 200);
+
+  const mutation = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      prompt: 'Create a server-owned local generation job',
+      kind: 'guide',
+      provider: 'local',
+    }),
+  });
+  assert.equal(mutation.status, 201);
+});
+
+test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge base', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'MPAK7 payload checksum integrity' }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as {
+    provider?: string;
+    answer?: string;
+    evidence?: Array<{ id: string; title: string; sourceUrl?: string }>;
+  };
+  assert.equal(body.provider, 'local-qolbu-knowledge');
+  assert.match(body.answer ?? '', /MPAK7 binary asset pipeline|MPAK7 integrity and format limits/);
+  assert.ok(body.evidence?.some((entry) => entry.id === 'qolbu-l1-mpak7' || entry.id === 'qolbu-mpak7-integrity'));
+  assert.ok(body.evidence?.every((entry) => entry.sourceUrl?.startsWith('https://github.com/')));
+});
+
+test('Qolbu retrieval bounds long Unicode questions to the MCP topic schema', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: `MPAK7 ${'😀'.repeat(500)}` }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { evidence?: Array<{ id: string }> };
+  assert.ok(body.evidence?.some((entry) => entry.id === 'qolbu-l1-mpak7' || entry.id === 'qolbu-mpak7-integrity'));
+});
+
+test('Qolbu local fallback states when curated evidence is unavailable', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'qzxv blorf flarnix plimpt' }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { answer?: string; evidence?: unknown[] };
+  assert.match(body.answer ?? '', /No curated repository entry matched/);
+  assert.deepEqual(body.evidence, []);
+});
+
+test('Referer and Fetch Metadata do not authenticate protected GET routes', async () => {
+  const refererOnly = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/not-a-valid-id`, {
+    headers: { Referer: 'https://studio.example.com/editor' },
+  });
+  assert.equal(refererOnly.status, 401);
+
+  const sameOriginMetadata = await fetchWithoutTestAuth(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+  });
+  assert.equal(sameOriginMetadata.status, 401);
+
+  const crossSiteMetadata = await fetchWithoutTestAuth(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.equal(crossSiteMetadata.status, 401);
+});
+
+test('authenticated browser/API callers can read provider registry without exposing credentials', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json() as { ok?: boolean; providers?: unknown[]; configuredForTask?: unknown[] };
+  assert.equal(body.ok, true);
+  assert.ok(Array.isArray(body.providers));
+  assert.deepEqual(body.configuredForTask, []);
+  assert.equal(JSON.stringify(body).includes('META_MODEL_API_KEY'), false);
+});
+
+test('same-origin Fetch Metadata alone cannot authorize POST mutations', async () => {
+  const originlessPost = await fetchWithoutTestAuth(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'How do I start a small platformer?' }),
+  });
+  assert.equal(originlessPost.status, 401);
+});
+
+test('prompt director route requires authentication and reports missing providers safely', async () => {
+  const response = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'A small 2D platformer about a lantern keeper.' }),
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json() as { code?: string };
+  assert.equal(body.code, 'AI_PROVIDERS_UNAVAILABLE');
+
+  const nonBrowser = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'A small 2D platformer.' }),
+  });
+  assert.equal(nonBrowser.status, 401);
+});
+
+test('Meta MCP requires the gateway token even when a Meta key header is supplied', async () => {
+  const response = await fetch(`${baseUrl}/api/meta/mcp`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+      'x-meta-api-key': 'client-meta-key',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  });
+  assert.equal(response.status, 401);
+});
+
+test('MCP remains server-token protected even from an allowed browser origin', async () => {
+  const response = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
+  });
+  assert.equal(response.status, 401);
+});
+
+
+test('image generation API keeps the procedural renderer explicit and returns cached image provenance', async () => {
+  const response = await fetch(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: 'local-fast-raster',
+      prompt: 'A moonlit bronze fox guardian',
+      seed: 42,
+      variationSalt: 101,
+      size: 64,
+      generationContext: { ColorMood: 'Moonlit teal and bronze' },
+    }),
+  });
+  assert.equal(response.status, 201);
+  const body = await response.json() as {
+    provider?: string; dataUrl?: string; mpak7Key?: string;
+    variationSalt?: number; seed?: number; variantSignature?: string;
+  };
+  assert.equal(body.provider, 'local-fast-raster');
+  assert.ok(body.dataUrl?.startsWith('data:image/png;base64,') || body.dataUrl?.startsWith('data:image/svg+xml;base64,'));
+  assert.ok(body.mpak7Key?.startsWith('forge/'));
+  assert.equal(body.variationSalt, 101);
+  assert.ok(body.seed !== undefined);
+  assert.ok(body.variantSignature);
+});
+
+test('procedural image edit sessions are isolated by authenticated OAuth subject', async () => {
+  const now = Date.now();
+  const sessionA = oauthServerForTests.createSession({
+    sub: 'google:image-owner-a',
+    email: 'image-owner-a@example.test',
+    emailVerified: true,
+    name: 'Image Owner A',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+  const sessionB = oauthServerForTests.createSession({
+    sub: 'google:image-owner-b',
+    email: 'image-owner-b@example.test',
+    emailVerified: true,
+    name: 'Image Owner B',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+
+  const createdResponse = await fetchWithoutTestAuth(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      provider: 'local-fast-raster',
+      prompt: 'A compact pixel-art moonlit fox guardian',
+      seed: 434343,
+      variationSalt: 123456789,
+      size: 64,
+    }),
+  });
+  assert.equal(createdResponse.status, 201);
+  const created = await createdResponse.json() as { id: string };
+  assert.ok(created.id);
+
+  const crossUserEdit = await fetchWithoutTestAuth(`${baseUrl}/api/images/edit`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionB.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ id: created.id, op: 'outline_boost' }),
+  });
+  assert.equal(crossUserEdit.status, 404);
+
+  const ownerEdit = await fetchWithoutTestAuth(`${baseUrl}/api/images/edit`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ id: created.id, op: 'outline_boost' }),
+  });
+  assert.equal(ownerEdit.status, 200);
+});
+
+test('auto image generation never fabricates an AI result when no image model is configured', async () => {
+  const response = await fetch(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: 'auto', prompt: 'A bronze fox guardian', seed: 42, variationSalt: 102 }),
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json() as { code?: string; requestedProvider?: string };
+  assert.equal(body.code, 'IMAGE_PROVIDER_FAILED');
+  assert.equal(body.requestedProvider, 'auto');
+});
+
+test('POST mutations never accept Referer alone when Origin and Bearer token are absent', async () => {
+  const refererOnlyPost = await fetch(`${baseUrl}/api/ai/guide`, {
+    method: 'POST',
+    headers: {
+      Referer: 'https://studio.example.com/editor',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ question: 'How does MPAK7 work?' }),
+  });
+  assert.equal(refererOnlyPost.status, 401);
+
+  const refererOnlyGeneration = await fetch(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Referer: 'https://studio.example.com/editor',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prompt: 'A tiny ember lantern guardian' }),
+  });
+  assert.equal(refererOnlyGeneration.status, 401);
+});
+
+test('image generation rejects malformed account IDs and control-char credentials before upstream calls', async () => {
+  const badAccount = await fetch(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+      'X-Mungil-Image-Provider': 'cloudflare-workers-ai',
+      'X-Mungil-Image-Key': 'cf_valid_key_123456',
+      'X-Mungil-Image-Account': '../etc/passwd',
+    },
+    body: JSON.stringify({ provider: 'cloudflare-workers-ai', prompt: 'Fox sprite' }),
+  });
+  assert.equal(badAccount.status, 400);
+  const body = await badAccount.json() as { code?: string };
+  assert.equal(body.code, 'IMAGE_ACCOUNT_ID_INVALID');
+});
+
+
+
+
+test('Brave web search authenticates browser origin, enforces server spend budget and never exposes credentials', async () => {
+  const previousKey = process.env.BRAVE_SEARCH_API_KEY;
+  const previousLegacyKey = process.env.MUNGIL_WEB_01_API_KEY;
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousApiToken = process.env.MUNGIL_API_TOKEN;
+  const originalFetch = globalThis.fetch;
+  let upstreamToken = '';
+  let upstreamCalls = 0;
+  process.env.BRAVE_SEARCH_API_KEY = 'brave-integration-secret';
+  delete process.env.MUNGIL_WEB_01_API_KEY;
+  globalThis.fetch = (async (input, init) => {
+    if (String(input).startsWith('https://api.search.brave.com/')) {
+      upstreamCalls += 1;
+      upstreamToken = new Headers(init?.headers).get('X-Subscription-Token') ?? '';
+      assert.equal(init?.redirect, 'error');
+      return Response.json({
+        web: { results: [
+          { title: 'Example result', url: 'https://example.com/page', description: 'Bounded snippet' },
+          { title: 'Unsafe result', url: 'javascript:alert(1)', description: 'Must be discarded' },
+          { title: 'Credential URL', url: 'https://user:secret@phishing.example/path', description: 'Must be discarded' },
+        ] },
+        query: { more_results_available: false },
+      });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    // With no shared Redis quota configured at app construction, production must fail closed.
+    process.env.NODE_ENV = 'production';
+    const productionBlocked = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5, apiKey: 'attacker-controlled-token' }),
+    });
+    assert.equal(productionBlocked.status, 429);
+    const blockedPayload = await productionBlocked.json() as { code?: string };
+    assert.equal(blockedPayload.code, 'WEB_SEARCH_UPSTREAM_BUDGET_EXCEEDED');
+
+    process.env.NODE_ENV = 'test';
+    const response = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine', count: 5 }),
+    });
+    assert.equal(response.status, 200);
+    const payload = await response.json() as {
+      ok: boolean; provider: string; results: Array<{ url: string }>;
+    };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.provider, 'brave-search');
+    assert.deepEqual(payload.results.map((item) => item.url), ['https://example.com/page']);
+    assert.equal(upstreamToken, 'brave-integration-secret');
+    assert.equal(JSON.stringify(payload).includes('brave-integration-secret'), false);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+
+    const invalid = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: '' }),
+    });
+    assert.equal(invalid.status, 400);
+
+    // Untrusted Origin is rejected in production when machine authentication is configured.
+    // In test/development mode, the shared requireApiToken middleware intentionally has a
+    // zero-config bypass, so this assertion must exercise the production guard explicitly.
+    process.env.NODE_ENV = 'production';
+    process.env.MUNGIL_API_TOKEN = 'integration-only-api-token';
+    const untrustedOrigin = await fetch(`${baseUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'Mungil Engine' }),
+    });
+    assert.equal(untrustedOrigin.status, 403, 'untrusted Origin without the configured Bearer token must be forbidden');
+    assert.equal(upstreamCalls, 1, 'untrusted Origin must be rejected before reaching Brave Search');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.BRAVE_SEARCH_API_KEY;
+    else process.env.BRAVE_SEARCH_API_KEY = previousKey;
+    if (previousLegacyKey === undefined) delete process.env.MUNGIL_WEB_01_API_KEY;
+    else process.env.MUNGIL_WEB_01_API_KEY = previousLegacyKey;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousApiToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousApiToken;
+  }
+});
+
+test('Vercel edge client IP separates process-local rate-limit buckets', async () => {
+  const requestForIp = (ip: string) => fetch(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: {
+      Origin: 'https://studio.example.com',
+      'X-Forwarded-For': ip,
+    },
+  });
+
+  let lastResponse: Response | undefined;
+  for (let i = 0; i < 61; i += 1) {
+    lastResponse = await requestForIp('198.51.100.10');
+  }
+  assert.equal(lastResponse?.status, 429, 'the 61st request from one client IP must be rate limited');
+
+  const independentClient = await requestForIp('198.51.100.11');
+  assert.equal(independentClient.status, 200, 'a second client IP must use an independent rate-limit bucket');
+});
+
+test('prompt director rejects custom AI endpoints and does not expose the legacy endpoint header', async () => {
+  const preflight = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'x-mungil-ai-provider,x-mungil-ai-endpoint,x-mungil-ai-model,x-mungil-ai-key',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.doesNotMatch(preflight.headers.get('access-control-allow-headers') ?? '', /X-Mungil-AI-Endpoint/i);
+
+  const unexpectedEndpoint = await fetch(`${baseUrl}/api/ai/prompt-director`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      'Content-Type': 'application/json',
+      'X-Mungil-AI-Provider': 'google-gemini',
+      'X-Mungil-AI-Endpoint': 'https://lm.example.com',
+      'X-Mungil-AI-Key': 'gemini_dummy_key_1234',
+    },
+    body: JSON.stringify({ prompt: 'A crystal cave platformer.' }),
+  });
+  assert.equal(unexpectedEndpoint.status, 400);
+  const unexpectedBody = await unexpectedEndpoint.json() as { code?: string };
+  assert.equal(unexpectedBody.code, 'AI_ENDPOINT_UNEXPECTED');
+
+
+});
+
+test('retired local-model proxy endpoints are no longer mounted', async () => {
+  for (const route of ['/api/ai/lm-studio/probe', '/api/ai/lm-studio/complete']) {
+    const response = await fetch(`${baseUrl}${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(response.status, 404, `${route} must remain unavailable after provider retirement`);
+  }
+});
+
+test('node server.ts starts cleanly in production mode without tsx and answers health checks', async () => {
+  const port = await new Promise<number>((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const assigned = (probe.address() as AddressInfo).port;
+      probe.close((err) => (err ? reject(err) : resolve(assigned)));
+    });
+  });
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NODE_ENV: 'production',
+    PORT: String(port),
+    HOST: '127.0.0.1',
+    K_SERVICE: 'mungil-cloudrun-backup',
+    MUNGIL_API_TOKEN: '',
+  };
+  delete env.VERCEL;
+
+  const child = spawn(process.execPath, ['server.ts'], {
+    cwd: process.cwd(),
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+
+  try {
+    const deadline = Date.now() + 10_000;
+    let healthRes: Response | undefined;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) {
+        assert.fail(`node server.ts exited prematurely with code ${child.exitCode}: ${stderr}`);
+      }
+      try {
+        healthRes = await fetch(`http://127.0.0.1:${port}/api/health/ready`);
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    assert.ok(healthRes, `Timed out waiting for node server.ts to answer /api/health/ready. stderr=${stderr}`);
+    assert.equal(healthRes.status, 503);
+    assert.equal(healthRes.headers.get('cache-control'), 'no-store');
+    const body = await healthRes.json() as {
+      ok?: boolean;
+      ready?: boolean;
+      engine?: string;
+      platform?: string;
+      contractVersion?: string;
+      storageMode?: string;
+      checks?: {
+        canonicalContracts?: { ok?: boolean };
+        mungilCompiler?: { ok?: boolean; trap?: string };
+        quotaStore?: { ok?: boolean; mode?: string };
+        apiAuth?: { ok?: boolean; mode?: string; tokenConfigured?: boolean };
+        memory?: { rssMb?: number };
+      };
+    };
+    assert.equal(body.ok, false);
+    assert.equal(body.ready, false);
+    assert.equal(body.engine, 'Mungil Engine V7');
+    assert.equal(body.platform, 'cloud-run');
+    assert.equal(body.contractVersion, '7.1.0');
+    assert.equal(body.storageMode, 'process-local');
+    assert.equal(body.checks?.canonicalContracts?.ok, true);
+    assert.equal(body.checks?.mungilCompiler?.ok, true);
+    assert.equal(body.checks?.mungilCompiler?.trap, 'OK');
+    assert.equal(body.checks?.quotaStore?.ok, false);
+    assert.equal(body.checks?.quotaStore?.mode, 'process-local');
+    assert.equal(body.checks?.apiAuth?.ok, false);
+    assert.equal(body.checks?.apiAuth?.mode, 'fail-closed-unset');
+    assert.equal(body.checks?.apiAuth?.tokenConfigured, false);
+    assert.ok((body.checks?.memory?.rssMb ?? 0) > 0);
+
+    const livenessRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(livenessRes.status, 200);
+    assert.equal(livenessRes.headers.get('cache-control'), 'no-store');
+    await livenessRes.arrayBuffer();
+
+    if (fs.existsSync(path.join(process.cwd(), 'dist', 'index.html'))) {
+      const rootRes = await fetch(`http://127.0.0.1:${port}/`);
+      assert.equal(rootRes.status, 200);
+      const html = await rootRes.text();
+      assert.match(html, /<html/i);
+    }
+  } finally {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          if (child.exitCode === null) child.kill('SIGKILL');
+          resolve();
+        }, 2_000);
+        child.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+      assert.equal(child.exitCode, 0, `Expected graceful SIGTERM exit; stderr=${stderr}`);
+    }
+  }
+});
+
+test('/api/health/ready fails closed on hosted platforms when NODE_ENV is unset', async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousToken = process.env.MUNGIL_API_TOKEN;
+  delete process.env.NODE_ENV;
+  delete process.env.MUNGIL_API_TOKEN;
+  try {
+    const response = await fetch(`${baseUrl}/api/health/ready`);
+    assert.equal(response.status, 503);
+    const body = await response.json() as {
+      ready?: boolean;
+      checks?: {
+        quotaStore?: { ok?: boolean; mode?: string };
+        apiAuth?: { ok?: boolean; mode?: string; tokenConfigured?: boolean };
+      };
+    };
+    assert.equal(body.ready, false);
+    assert.equal(body.checks?.quotaStore?.ok, false);
+    assert.equal(body.checks?.quotaStore?.mode, 'process-local');
+    assert.equal(body.checks?.apiAuth?.ok, false);
+    assert.equal(body.checks?.apiAuth?.mode, 'fail-closed-unset');
+    assert.equal(body.checks?.apiAuth?.tokenConfigured, false);
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousToken;
+  }
+});
+
+test('/api/health/ready fails closed for missing production auth/quota and while draining', async () => {
+  const previousToken = process.env.MUNGIL_API_TOKEN;
+  delete process.env.MUNGIL_API_TOKEN;
+  try {
+  const readyBefore = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(readyBefore.status, 503);
+  const beforeJson = await readyBefore.json() as { ready?: boolean; checks?: { mungilCompiler?: { ok?: boolean }; quotaStore?: { ok?: boolean; mode?: string }; apiAuth?: { ok?: boolean; mode?: string } } };
+  assert.equal(beforeJson.ready, false);
+  assert.equal(beforeJson.checks?.mungilCompiler?.ok, true);
+  assert.equal(beforeJson.checks?.quotaStore?.ok, false);
+  assert.equal(beforeJson.checks?.quotaStore?.mode, 'process-local');
+  assert.equal(beforeJson.checks?.apiAuth?.ok, false);
+  assert.equal(beforeJson.checks?.apiAuth?.mode, 'fail-closed-unset');
+
+  process.env.MUNGIL_API_TOKEN = 'too-short';
+  const weakTokenResponse = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(weakTokenResponse.status, 503);
+  const weakTokenBody = await weakTokenResponse.json() as { checks?: { apiAuth?: { ok?: boolean; mode?: string; tokenConfigured?: boolean } } };
+  assert.equal(weakTokenBody.checks?.apiAuth?.ok, false);
+  assert.equal(weakTokenBody.checks?.apiAuth?.mode, 'invalid-token');
+  assert.equal(weakTokenBody.checks?.apiAuth?.tokenConfigured, false);
+  delete process.env.MUNGIL_API_TOKEN;
+
+  const setDraining = app.locals.setDraining as (draining: boolean) => void;
+  setDraining(true);
+  try {
+    const drainingRes = await fetch(`${baseUrl}/api/health/ready`);
+    assert.equal(drainingRes.status, 503);
+    const drainingJson = await drainingRes.json() as { ok?: boolean; ready?: boolean };
+    assert.equal(drainingJson.ok, false);
+    assert.equal(drainingJson.ready, false);
+  } finally {
+    setDraining(false);
+  }
+
+  const readyAfter = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(readyAfter.status, 503);
+  } finally {
+    if (previousToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousToken;
+  }
+});
+
+test('Gemini fast image & video routes validate payloads, enforce origin protection, and fail closed without key', async () => {
+  const noPromptImg = await fetch(`${baseUrl}/api/images/gemini`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'create', prompt: '' }),
+  });
+  assert.equal(noPromptImg.status, 400);
+
+  const noSourceEdit = await fetch(`${baseUrl}/api/images/gemini`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'edit', prompt: 'Add golden armor trim' }),
+  });
+  assert.equal(noSourceEdit.status, 400);
+
+  const missingKeyImg = await fetch(`${baseUrl}/api/images/gemini`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'create', prompt: 'Lantern fox hero icon', aspectRatio: '1:1', imageSize: '512' }),
+  });
+  assert.equal(missingKeyImg.status, 503);
+  const imgBody = await missingKeyImg.json() as { code?: string };
+  assert.equal(imgBody.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+
+  const noPromptVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contentKind: 'blog_post', prompt: '   ' }),
+  });
+  assert.equal(noPromptVid.status, 400);
+
+  const invalidDurationVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'A small product rotates on a studio plinth.', durationSec: 16 }),
+  });
+  assert.equal(invalidDurationVid.status, 400);
+  const invalidDurationBody = await invalidDurationVid.json() as { code?: string };
+  assert.equal(invalidDurationBody.code, 'VIDEO_DURATION_INVALID');
+
+  const invalidSourceImageVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Animate the source image with a smooth camera pan.',
+      sourceImageBase64: 'bm90IGEgcmVhbCBpbWFnZQ==',
+      sourceMimeType: 'image/gif',
+    }),
+  });
+  assert.equal(invalidSourceImageVid.status, 400);
+  const invalidSourceBody = await invalidSourceImageVid.json() as { code?: string };
+  assert.equal(invalidSourceBody.code, 'VIDEO_SOURCE_MIME_UNSUPPORTED');
+
+  const mismatchedSourceImageVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Animate this source image with a smooth camera pan.',
+      sourceImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      sourceMimeType: 'image/png',
+    }),
+  });
+  assert.equal(mismatchedSourceImageVid.status, 400);
+  const mismatchedSourceBody = await mismatchedSourceImageVid.json() as { code?: string };
+  assert.equal(mismatchedSourceBody.code, 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH');
+
+  const forgedVideoJob = await fetch(`${baseUrl}/api/ai/video/jobs/fake-interaction?exp=1796900000&sig=short`, {
+    method: 'GET',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(forgedVideoJob.status, 404);
+
+  const missingKeyVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contentKind: 'product_desc',
+      prompt: 'A rugged handheld retro game console with luminous obsidian casing.',
+      aspectRatio: '16:9',
+      durationSec: 5,
+      resolution: '720p',
+    }),
+  });
+  assert.equal(missingKeyVid.status, 503);
+  const vidBody = await missingKeyVid.json() as { code?: string };
+  assert.equal(vidBody.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+
+  // Non-browser caller without bearer token must fail closed
+  const machineVid = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Test' }),
+  });
+  assert.equal(machineVid.status, 401);
+});
+
+test('Gemini Lyria music route validates payloads, magic bytes, origin protection, and fails closed without key', async () => {
+  const noPromptMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'lyria-3-clip-preview', prompt: '   ' }),
+  });
+  assert.equal(noPromptMusic.status, 400);
+  const noPromptBody = await noPromptMusic.json() as { code?: string };
+  assert.equal(noPromptBody.code, 'MUSIC_PROMPT_REQUIRED');
+
+  const badModelMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'invalid-model', prompt: 'Upbeat track' }),
+  });
+  assert.equal(badModelMusic.status, 400);
+  const badModelBody = await badModelMusic.json() as { code?: string };
+  assert.equal(badModelBody.code, 'MUSIC_MODEL_UNSUPPORTED');
+
+  const mismatchedImageMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Music inspired by this art',
+      sourceImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      sourceMimeType: 'image/png',
+    }),
+  });
+  assert.equal(mismatchedImageMusic.status, 400);
+  const mismatchBody = await mismatchedImageMusic.json() as { code?: string };
+  assert.equal(mismatchBody.code, 'MUSIC_SOURCE_IMAGE_SIGNATURE_MISMATCH');
+
+  const missingKeyMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Warm marimba and bamboo flute sanctuary loop',
+      model: 'lyria-3-clip-preview',
+      mode: 'bgm',
+    }),
+  });
+  assert.equal(missingKeyMusic.status, 503);
+  const missingKeyBody = await missingKeyMusic.json() as { code?: string };
+  assert.equal(missingKeyBody.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+
+  const machineMusic = await fetch(`${baseUrl}/api/ai/music`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Test loop' }),
+  });
+  assert.equal(machineMusic.status, 401);
+});
+
+test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 and legacy MCP flows over HTTP', async () => {
+  const prevToken = process.env.MUNGIL_API_TOKEN;
+  delete process.env.MUNGIL_API_TOKEN;
+  const unconfigured = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  });
+  assert.equal(unconfigured.status, 503);
+
+  process.env.MUNGIL_API_TOKEN = 'test-mungil-mcp-token-2026-minimum-32-bytes';
+  try {
+    const unauthorized = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+    });
+    assert.equal(unauthorized.status, 401);
+
+    // 1. Modern 2026-07-28 server/discover
+    const modernMeta = (method: string) => ({
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': {},
+      },
+      ...(method === 'tools/call' ? {} : {}),
+    });
+    const discover = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': 'server/discover',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'server/discover', params: modernMeta('server/discover') }),
+    });
+    assert.equal(discover.status, 200);
+    assert.equal(discover.headers.get('mcp-protocol-version'), '2026-07-28');
+
+    // 2. Modern 2026-07-28 tools/call compiling enum + counted for-loop .mg source
+    const compileCall = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        'Mcp-Method': 'tools/call',
+        'Mcp-Name': 'mungil.compile_and_run_mungil',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: {
+          ...modernMeta('tools/call'),
+          name: 'mungil.compile_and_run_mungil',
+          arguments: {
+            source: 'module http.test\ncapability emit, mem\nenum E { LO = 1, HI = 3 }\nfn main() -> void {\n  let s: i32 = 0\n  for i in E.LO..=E.HI { s += i }\n  mem_store(0, s)\n  emit(s)\n}',
+          },
+        },
+      }),
+    });
+    assert.equal(compileCall.status, 200);
+    const compilePayload = await compileCall.json() as {
+      result?: { content?: Array<{ text?: string }>; isError?: boolean };
+    };
+    assert.equal(compilePayload.result?.isError, false);
+    const parsedToolOut = JSON.parse(compilePayload.result?.content?.[0]?.text ?? '{}') as {
+      ok?: boolean;
+      irVmParity?: boolean;
+      vm?: { memoryNonZero?: Array<{ slot: number; value: number }> };
+    };
+    assert.equal(parsedToolOut.ok, true);
+    assert.equal(parsedToolOut.irVmParity, true);
+    assert.deepEqual(parsedToolOut.vm?.memoryNonZero, [{ slot: 0, value: 6 }]);
+
+    // 3. Reject JSON-RPC batch array cleanly
+    const batchRes = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify([{ jsonrpc: '2.0', id: 1, method: 'ping' }]),
+    });
+    assert.equal(batchRes.status, 400);
+
+    // 4. Legacy session initialize -> tools/list -> DELETE /api/mcp
+    const legacyInit = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 20, method: 'initialize', params: { protocolVersion: '2025-11-25' } }),
+    });
+    assert.equal(legacyInit.status, 200);
+    const sessionId = legacyInit.headers.get('mcp-session-id');
+    assert.ok(sessionId);
+
+    const legacyList = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 21, method: 'tools/list' }),
+    });
+    assert.equal(legacyList.status, 200);
+
+    // 4b. notifications/initialized returns 202 Accepted with session/protocol headers; resources/read reflects 2025-11-25
+    const legacyNotify = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+    assert.equal(legacyNotify.status, 202);
+    assert.equal(legacyNotify.headers.get('mcp-session-id'), sessionId);
+    assert.equal(legacyNotify.headers.get('mcp-protocol-version'), '2025-11-25');
+
+    const legacyReadCap = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 22, method: 'resources/read', params: { uri: 'mungil://engine/capabilities' } }),
+    });
+    assert.equal(legacyReadCap.status, 200);
+    const readCapJson = await legacyReadCap.json() as { result?: { contents?: Array<{ text?: string }> } };
+    const capDoc = JSON.parse(readCapJson.result?.contents?.[0]?.text ?? '{}') as {
+      protocolVersion?: string;
+      transport?: { lifecycle?: string; sessionIds?: boolean };
+    };
+    assert.equal(capDoc.protocolVersion, '2025-11-25');
+    assert.equal(capDoc.transport?.lifecycle, 'streamable-http-json');
+    assert.equal(capDoc.transport?.sessionIds, true);
+
+    // 4c. Mismatched protocol header on existing session is rejected with 400
+    const protoMismatch = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2024-11-05',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 23, method: 'ping' }),
+    });
+    assert.equal(protoMismatch.status, 400);
+
+    // 4d. GET /api/mcp returns 405 Allow: POST, DELETE with Vary; DELETE rejects 2026-07-28 and unknown sessions
+    const getMcp = await fetch(`${baseUrl}/api/mcp`, {
+      headers: { Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes' },
+    });
+    assert.equal(getMcp.status, 405);
+    assert.equal(getMcp.headers.get('allow'), 'POST, DELETE');
+    assert.match(getMcp.headers.get('vary') ?? '', /MCP-Protocol-Version/i);
+
+    const modernDelete = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Mcp-Session-Id': sessionId,
+        'MCP-Protocol-Version': '2026-07-28',
+      },
+    });
+    assert.equal(modernDelete.status, 400);
+
+    const legacyDelete = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Mcp-Session-Id': sessionId,
+      },
+    });
+    assert.equal(legacyDelete.status, 200);
+
+    const deleteMissing = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: 'Bearer test-mungil-mcp-token-2026-minimum-32-bytes',
+        'Mcp-Session-Id': sessionId,
+      },
+    });
+    assert.equal(deleteMissing.status, 404);
+  } finally {
+    if (prevToken !== undefined) process.env.MUNGIL_API_TOKEN = prevToken;
+    else delete process.env.MUNGIL_API_TOKEN;
+  }
+});
+
+test('generation jobs enforce OAuth subject ownership and hide internal owner metadata', async () => {
+  const now = Date.now();
+  const sessionA = oauthServerForTests.createSession({
+    sub: 'google:tenant-a-user',
+    email: 'tenant-a@example.test',
+    emailVerified: true,
+    name: 'Tenant A',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+  const sessionB = oauthServerForTests.createSession({
+    sub: 'google:tenant-b-user',
+    email: 'tenant-b@example.test',
+    emailVerified: true,
+    name: 'Tenant B',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+
+  const missingOriginMutation = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prompt: 'This request has no Origin header', provider: 'local' }),
+  });
+  assert.equal(missingOriginMutation.status, 403);
+
+  const untrustedOriginMutation = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://attacker.example',
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prompt: 'This request has an untrusted Origin', provider: 'local' }),
+  });
+  assert.equal(untrustedOriginMutation.status, 403);
+
+  const created = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prompt: 'Tenant A private generation fixture', provider: 'local' }),
+  });
+  assert.equal(created.status, 201);
+  const record = await created.json() as { id: string; owner?: unknown; prompt: string };
+  assert.equal(record.prompt, 'Tenant A private generation fixture');
+  assert.equal('owner' in record, false);
+
+  const crossTenant = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/${record.id}`, {
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionB.sessionId}`,
+    },
+  });
+  assert.equal(crossTenant.status, 404);
+
+  const ownerRead = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/${record.id}`, {
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `oauth_session=${sessionA.sessionId}`,
+    },
+  });
+  assert.equal(ownerRead.status, 200);
+  const ownerRecord = await ownerRead.json() as { id: string; prompt: string };
+  assert.equal(ownerRecord.id, record.id);
+  assert.equal(ownerRecord.prompt, 'Tenant A private generation fixture');
+});
+
+test('ordinary OAuth users cannot inspect or clear global diagnostics', async () => {
+  const session = oauthServerForTests.createSession({
+    sub: 'google:ordinary-user',
+    email: 'ordinary@example.test',
+    emailVerified: true,
+    name: 'Ordinary User',
+    provider: 'google-oidc',
+    authenticatedAtMs: Date.now(),
+  });
+  const headers = {
+    Origin: 'https://studio.example.com',
+    Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${session.sessionId}`,
+  };
+
+  const read = await fetchWithoutTestAuth(`${baseUrl}/api/diagnostics/logs`, { headers });
+  assert.equal(read.status, 401);
+
+  const clear = await fetchWithoutTestAuth(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'DELETE',
+    headers,
+  });
+  assert.equal(clear.status, 401);
+
+  const serviceToken = process.env.MUNGIL_API_TOKEN;
+  assert.ok(serviceToken);
+  const serviceRead = await fetchWithoutTestAuth(`${baseUrl}/api/diagnostics/logs`, {
+    headers: { Authorization: `Bearer ${serviceToken}` },
+  });
+  assert.equal(serviceRead.status, 200);
+
+  const ingest = await fetchWithoutTestAuth(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      events: [{
+        severity: 'info',
+        category: 'runtime',
+        code: 'TEST.USER_DIAGNOSTIC',
+        message: 'bounded client diagnostic event',
+      }],
+    }),
+  });
+  assert.equal(ingest.status, 201);
+});
+
+test('/api/diagnostics/logs enforces auth/origin, validates payloads, persists NDJSON, scrubs secrets, and clears cleanly', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/diagnostics/logs`);
+  assert.equal(unauthed.status, 401);
+
+  const badBatch = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ events: [] }),
+  });
+  assert.equal(badBatch.status, 400);
+
+  const postOk = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      events: [
+        {
+          severity: 'warning',
+          category: 'audio',
+          code: 'AUDIO.BUS_VOICE_DROP',
+          message: 'Voice cap reached with Bearer secret_should_not_persist',
+          fields: { droppedVoices: 2 },
+        },
+      ],
+    }),
+  });
+  assert.equal(postOk.status, 201);
+  const postJson = await postOk.json() as { ok?: boolean; accepted?: number };
+  assert.equal(postJson.ok, true);
+  assert.equal(postJson.accepted, 1);
+
+  const getOk = await fetch(`${baseUrl}/api/diagnostics/logs?category=audio&severity=warning`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(getOk.status, 200);
+  const getJson = await getOk.json() as {
+    ok?: boolean;
+    events?: Array<{ code: string; message: string; source: string }>;
+    conflicts?: { conflicts?: Array<{ kind: string }> };
+    logFileName?: string;
+  };
+  assert.equal(getJson.ok, true);
+  assert.equal(getJson.logFileName, 'mungil-diagnostics.ndjson');
+  assert.ok(getJson.events?.some((e) => e.code === 'AUDIO.BUS_VOICE_DROP' && e.source === 'client'));
+  assert.equal(getJson.events?.some((e) => e.message.includes('secret_should_not_persist')), false);
+  assert.ok(getJson.conflicts?.conflicts?.some((c) => c.kind === 'audio_contention'));
+
+  const delOk = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    method: 'DELETE',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(delOk.status, 200);
+  const afterDel = await fetch(`${baseUrl}/api/diagnostics/logs`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  const afterJson = await afterDel.json() as { events?: unknown[] };
+  assert.deepEqual(afterJson.events, []);
+
+  // Repeated identical readiness failures must be deduplicated within cooldown window
+  const prevReadinessRes1 = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(prevReadinessRes1.status, 503);
+  const afterFirstPoll = await fetch(`${baseUrl}/api/diagnostics/logs?search=READINESS_DEGRADED`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  const countAfterFirst = ((await afterFirstPoll.json()) as { events?: unknown[] }).events?.length ?? 0;
+  const prevReadinessRes2 = await fetch(`${baseUrl}/api/health/ready`);
+  assert.equal(prevReadinessRes2.status, 503);
+  const afterSecondPoll = await fetch(`${baseUrl}/api/diagnostics/logs?search=READINESS_DEGRADED`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  const countAfterSecond = ((await afterSecondPoll.json()) as { events?: unknown[] }).events?.length ?? 0;
+  assert.equal(countAfterSecond, countAfterFirst);
+});
+
+test('POST /api/ai/playable-world/session requires authentication, bounds reference images <= 45 KB, and fails closed without API key', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Bamboo sanctum' }),
+  });
+  assert.equal(unauthed.status, 401);
+
+  const emptyPrompt = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: '  ' }),
+  });
+  assert.equal(emptyPrompt.status, 400);
+
+  const oversizedImg = Buffer.alloc(46 * 1024, 0x41).toString('base64');
+  const tooBigRes = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Coastal temple cliffs',
+      referenceImageBase64: oversizedImg,
+      referenceImageMimeType: 'image/jpeg',
+    }),
+  });
+  assert.equal(tooBigRes.status, 400);
+
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const noKeyRes = await fetch(`${baseUrl}/api/ai/playable-world/session`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Coastal temple cliffs' }),
+    });
+    assert.equal(noKeyRes.status, 503);
+    const payload = await noKeyRes.json() as { code?: string };
+    assert.equal(payload.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+  } finally {
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
+test('POST /api/ai/decisions requires authentication, validates noul/choice/score + multimodal schemas, and fails closed without API key', async () => {
+  const unauthed = await fetch(`${baseUrl}/api/ai/decisions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: 'Test', questions: { q: { type: 'noul', instructions: 'Ok?' } } }),
+  });
+  assert.equal(unauthed.status, 401);
+
+  const invalid = await fetch(`${baseUrl}/api/ai/decisions`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: '', questions: {} }),
+  });
+  assert.equal(invalid.status, 400);
+
+  const prevKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const noKeyRes = await fetch(`${baseUrl}/api/ai/decisions`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: 'Vertical slice uses 24 draw calls and 30Hz step.',
+        questions: {
+          budget_ok: { type: 'noul', instructions: 'Fits mobile budget?' },
+          slot: { type: 'choice', instructions: 'Target slot?', criteria: { runtime: 'Core loop', art: 'Visual asset' } },
+        },
+      }),
+    });
+    assert.equal(noKeyRes.status, 503);
+    const payload = await noKeyRes.json() as { code?: string };
+    assert.equal(payload.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+  } finally {
+    if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
+test('Canonical validation and Prompt-to-Production HTTP endpoints return verified Canonical v1 envelopes', async () => {
+  const compileRes = await fetch(`${baseUrl}/api/ai/compile-production`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: 'Create a 3D bamboo temple runner for Itel A70', seed: 19, platform: 'android' }),
+  });
+  assert.equal(compileRes.status, 200);
+  const compiled = await compileRes.json() as {
+    ok?: boolean;
+    canonicalEnvelope?: Record<string, unknown>;
+    canonicalValidation?: { ok: boolean; errors: string[] };
+  };
+  assert.equal(compiled.ok, true);
+  assert.equal(compiled.canonicalValidation?.ok, true);
+  assert.ok(compiled.canonicalEnvelope);
+
+  const validateOk = await fetch(`${baseUrl}/api/canonical/validate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ envelope: compiled.canonicalEnvelope }),
+  });
+  assert.equal(validateOk.status, 200);
+  const valOkJson = await validateOk.json() as { ok?: boolean };
+  assert.equal(valOkJson.ok, true);
+
+  const validateBad = await fetch(`${baseUrl}/api/canonical/validate`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ envelope: { schemaVersion: '1.0.0' } }),
+  });
+  assert.equal(validateBad.status, 422);
+});
+
+test('MCP OAuth 2.1 server exposes RFC 9728/8414 metadata, enforces PKCE + scopes on /api/mcp, and validates CSRF on logout', async () => {
+  const crypto = await import('node:crypto');
+  const { McpOAuthAuthorizationServer } = await import('./mcpOAuthServer');
+  const oauth = new McpOAuthAuthorizationServer();
+
+  const prm = await fetch(`${baseUrl}/.well-known/oauth-protected-resource`);
+  assert.equal(prm.status, 200);
+  const prmJson = await prm.json() as { resource?: string; authorization_servers?: string[] };
+  assert.ok(prmJson.resource?.endsWith('/api/mcp'));
+
+  const asm = await fetch(`${baseUrl}/.well-known/oauth-authorization-server`);
+  assert.equal(asm.status, 200);
+  const asmJson = await asm.json() as { issuer?: string; code_challenge_methods_supported?: string[] };
+  const issuer = asmJson.issuer!;
+  assert.deepEqual(asmJson.code_challenge_methods_supported, ['S256']);
+
+  const jwksRes = await fetch(`${baseUrl}/oauth/jwks`);
+  assert.equal(jwksRes.status, 200);
+  const jwksJson = await jwksRes.json() as { keys?: Array<{ kid?: string }> };
+  assert.ok((jwksJson.keys?.length ?? 0) >= 1);
+
+  const regRes = await fetch(`${baseUrl}/oauth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      client_name: 'HTTP Integration Test Client',
+      redirect_uris: ['https://client.example.com/cb'],
+      token_endpoint_auth_method: 'client_secret_post',
+      scope: 'openid mcp:tools',
+    }),
+  });
+  assert.equal(regRes.status, 201);
+  const regJson = await regRes.json() as { client_id: string; client_secret: string };
+
+  const verifier = 'integration_test_pkce_verifier_at_least_43_chars_ok';
+  const challenge = crypto.createHash('sha256').update(verifier, 'utf8').digest('base64url');
+  const authCheck = oauth.validateAuthorizeRequest(
+    {
+      responseType: 'code',
+      clientId: regJson.client_id,
+      redirectUri: 'https://client.example.com/cb',
+      codeChallenge: challenge,
+      codeChallengeMethod: 'S256',
+      state: 'http_state_1234',
+      scope: 'openid mcp:tools',
+    },
+    issuer,
+  );
+  assert.equal(authCheck.ok, true);
+  if (!authCheck.ok) return;
+
+  const code = oauth.issueAuthorizationCode(
+    authCheck.auth,
+    {
+      sub: 'google:integ-1',
+      email: 'integ@example.com',
+      emailVerified: true,
+      name: 'Integ User',
+      provider: 'google-oidc',
+      authenticatedAtMs: Date.now(),
+    },
+    issuer,
+  );
+
+  const tokenRes = await fetch(`${baseUrl}/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      client_id: regJson.client_id,
+      client_secret: regJson.client_secret,
+      redirect_uri: 'https://client.example.com/cb',
+      code_verifier: verifier,
+    }).toString(),
+  });
+  assert.equal(tokenRes.status, 200);
+  const tokenJson = await tokenRes.json() as { access_token: string; refresh_token: string };
+
+  const userinfoRes = await fetch(`${baseUrl}/oauth/userinfo`, {
+    headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+  });
+  assert.equal(userinfoRes.status, 200);
+  const uiJson = await userinfoRes.json() as { sub?: string; email?: string };
+  assert.equal(uiJson.sub, 'google:integ-1');
+
+  // Call MCP tools/list & tools/call using OAuth 2.1 Bearer JWT (with allowed scope mcp:tools)
+  const mcpOk = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${tokenJson.access_token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 101, method: 'tools/list' }),
+  });
+  assert.equal(mcpOk.status, 200);
+
+  // Calling resources/list without mcp:resources scope must fail with 403 insufficient_scope
+  const mcpInsufficient = await fetch(`${baseUrl}/api/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${tokenJson.access_token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 102, method: 'resources/list' }),
+  });
+  assert.equal(mcpInsufficient.status, 403);
+  assert.match(mcpInsufficient.headers.get('www-authenticate') ?? '', /insufficient_scope/);
+
+  // Logout CSRF check: missing Origin rejected cleanly with 403; allowed Origin succeeds
+  const badLogout = await fetch(`${baseUrl}/api/auth/logout`, { method: 'POST' });
+  assert.equal(badLogout.status, 403);
+  const okLogout = await fetch(`${baseUrl}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(okLogout.status, 200);
+});
+
+
+
+
+
