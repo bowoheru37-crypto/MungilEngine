@@ -1,6 +1,6 @@
 # MungilEngine — Android and Web
 
-MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The Android host uses Kotlin and Jetpack Compose (API 21+); the Web Studio uses React, TypeScript, Vite, Three.js and an Express API, with browser gameplay, PWA/offline support and optional AI provider adapters. Platform-specific hosts remain separate and share only versioned contracts where conformance is tested.
+MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The Android host uses Kotlin and Jetpack Compose (product target API 21+; current Gradle minSdk is 24 and remains under compatibility review); the Web Studio uses React, TypeScript, Vite, Three.js and an Express API, with browser gameplay, PWA/offline support and optional AI provider adapters. Platform-specific hosts remain separate and share only versioned contracts where conformance is tested.
 
 **Web continuation:** the Web source/runtime recovery is tracked in [PR #426](https://github.com/bowoheru37-crypto/MungilEngine/pull/426) and [Web Project Reintegration](docs/WEB_PROJECT_REINTEGRATION.md). The PR is a recovery checkpoint, not a production-readiness claim. Keep release status HOLD until exact-head CI, security, runtime and deployment acceptance gates pass.
 
