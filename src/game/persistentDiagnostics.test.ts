@@ -67,12 +67,7 @@ function createMockAudioContext() {
 test('sanitizeDiagnosticText redacts Bearer tokens, URLs, API keys, and control chars', () => {
   const dirty = 'Auth fail Bearer secret_token_12345 at https://evil.example/cb?key=1 AIzaSyDummyKey1234567890\n\x00';
   const clean = sanitizeDiagnosticText(dirty);
-  assert.equal(clean.includes('secret_token_12345'), false);
-  assert.equal(clean.includes('https://evil.example'), false);
-  assert.equal(clean.includes('AIzaSyDummyKey1234567890'), false);
-  assert.match(clean, /Bearer \[redacted\]/);
-  assert.match(clean, /\[redacted-url\]/);
-  assert.match(clean, /\[redacted-key\]/);
+  assert.equal(clean, 'Auth fail Bearer [redacted] at [redacted-url] [redacted-key]  ');
 });
 
 test('analyzeDiagnosticConflicts detects repeated errors, audio contention, asset conflicts, performance drops, compiler traps, and security rejections', () => {
