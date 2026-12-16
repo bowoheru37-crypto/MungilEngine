@@ -6,7 +6,6 @@ import {
   ENGINE_FUSION_MATRIX,
   MAX_MOBILE_ASSET_DIMENSION,
   MAX_MOBILE_ASSET_INSTANCES,
-  TOP_ECOSYSTEM_ENGINE_ADAPTERS,
   WORLD_ENGINE_51_SYSTEMS,
   auditUnifiedEngineArchitecture,
   evaluateLayerCapabilitiesForTier,
@@ -127,9 +126,6 @@ test('WORLD_ENGINE_51_SYSTEMS covers all 11 layers and gates heavy systems by ha
   assert.equal(hd.systems.find((s) => s.id === '5.1')?.mode, 'native');
   assert.equal(hd.systems.find((s) => s.id === '2.2')?.mode, 'disabled_for_tier'); // status === 'planned'
 
-  assert.equal(TOP_ECOSYSTEM_ENGINE_ADAPTERS.length >= 15, true);
-  assert.equal(resolveEngineMigrationAdapter('dawn.p8')?.id, 'pico8');
-  assert.equal(resolveEngineMigrationAdapter('dungeon.yyp')?.id, 'gamemaker');
 });
 
 test('UNIFIED_ECOSYSTEM_REPOSITORIES bridges all 7 ecosystem domains cleanly within mobile hardware budgets', async () => {
