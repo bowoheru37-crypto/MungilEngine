@@ -112,7 +112,8 @@ test('validates event transitions and payload size before contacting Redis', asy
     const result = await store().append(invalid, null);
     assert.equal(result.ok, false);
     assert.equal(calls, 0);
-    const oversized = await store({ maxEventBytes: 256 }).append(createdEvent(), null);
+    const oversizedEvent = { ...createdEvent(), taskIds: Array.from({ length: 32 }, (_, index) => 'task_' + String(index).padStart(2, '0')) };
+    const oversized = await store({ maxEventBytes: 256 }).append(oversizedEvent, null);
     assert.equal(oversized.ok, false);
     if (!oversized.ok) assert.equal(oversized.error, 'EVENT_TOO_LARGE');
     assert.equal(calls, 0);
