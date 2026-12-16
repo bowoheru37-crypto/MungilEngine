@@ -54,7 +54,7 @@ function isLoopbackHost(hostname: string): boolean {
 function isBlockedSpecialHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (!host || host === '0.0.0.0' || host === '::' || host === '::0' ||
-      host.startsWith('fe') || host.startsWith('ff') || host.startsWith('fc') || host.startsWith('fd') ||
+      host.startsWith('fe') || host.startsWith('ff') ||
       host.startsWith('::ffff:')) return true;
   const values = parseIpv4(host);
   if (!values) return false;
