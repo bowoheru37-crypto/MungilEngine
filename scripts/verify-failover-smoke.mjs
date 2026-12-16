@@ -183,7 +183,10 @@ async function main() {
       '/api/ai/providers',
       {
         method: 'GET',
-        headers: { Origin: primaryUrl },
+        headers: {
+          Origin: primaryUrl,
+          Authorization: `Bearer ${smokeToken}`,
+        },
       },
       {
         primaryBaseUrl: primaryUrl,
