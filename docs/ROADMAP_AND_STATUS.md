@@ -696,3 +696,86 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
    - **#121 (MCP HTTP & Stdio Transport Parity — Implemented & Tested):** Aligned `tools/mcp-server.mjs` and HTTP `src/engine/mcpRouter.ts` / `server.ts` protocol negotiation (`2024-11-05`, `2025-03-26`, `2025-11-25` Streamable HTTP with `Mcp-Session-Id` + `2026-07-28` stateless mode, negotiated `MCP-Protocol-Version` validation/response headers, SSE `Accept` negotiation hints, and shared 10-tool/3-resource/2-prompt/2-skill surface) with tests in `contractsAndMcpStdio.test.ts` and `serverHttp.integration.test.ts`.
    - **#353 (Android API 21–36 & R8 Hardening — Implemented, Android Gradle/APK/Emulator `NEEDS VERIFICATION`):** Isolated `PowerManager.currentThermalStatus` (API 29) and `ConnectivityManager` `activeNetwork`/`getNetworkCapabilities` (API 23) behind out-of-line `@Keep @RequiresApi` `@DoNotInline` helpers in `ai.mungil.engine.AndroidRuntimeMonitor` and `ai.mungil.engine.legacy.DeviceProfiler`, added targeted `@Keep`/`InnerClasses,EnclosingMethod` rules in `app/proguard-rules.pro` without package-wide keeps, and synced stale `"SDK 24-36"` UI/validator labels in `Catalogs.kt`, `ArtStyles.kt`, `legacy/ArtStyles.kt`, and `StudioServicesExportTabs.kt` to `minSdk 21` (`SDK 21-36`). Android Gradle unit tests, debug/release APK builds, API 21/36 instrumentation, and remote GitHub CI remain `NEEDS VERIFICATION` because this container has no JDK/Gradle/Android SDK CLI or `.git`/root Gradle wrapper.
 
+
+
+---
+
+## Live repository refresh — 16 December 2026, 15:xx Asia/Jakarta
+
+This section supersedes the 12 December inventory above. It is based on a fresh GitHub repository, open-PR, open-issue, branch, commit and workflow-run inspection. The source snapshot used for this audit is main base `15e84d79d1980bd57302047d2c86bd912b674715`; the active audit is proposed separately and is not yet merged.
+
+### Repository and release disposition
+
+- Canonical repository: `bowoheru37-crypto/MungilEngine`; default branch: `main`; repository is public and not archived.
+- Release disposition remains **HOLD**. Source-level checks do not prove live production security, deployment readiness, physical-device performance or complete platform parity.
+- No mainline code merge was performed as part of this audit. No issue was closed, no branch deleted, and no CI/security gate was weakened.
+- The open-PR search returned 10 PRs. The open-issue search returned 12 issues. These counts are scoped to the GitHub search results at audit time.
+
+### Open pull requests — live snapshot
+
+| PR | Head SHA (short) | Scope | Current disposition |
+|---:|---|---|---|
+| #400 | `cda57f1` | Align engine-import test assertions with canonical `projectImporters.ts` registry | Draft; Web type-check fails at `server.ts:1409` because a provider union is not assignable to `TextAiProviderOverride`. Android JVM also fails on two existing regression cases described below. Cloud Run image workflow passed. |
+| #399 | `9847867` | Reject pathological SpatialHashGrid insertion spans | Draft; Web Node 22/24/26 unit tests fail in `engineFusion.test.ts` due to stale/nonexistent import contract. Android JVM was still running at the last poll; do not claim pass. |
+| #398 | `d682af5` | Selective Open Generative AI adoption audit | Draft documentation-only PR; one commit. No runtime adoption or production readiness is implied. |
+| #397 | `f621e30` | Correct MBIN2 VM memory-trim return count | Open, non-Draft; exact-head Web and Android CI fail. Android failure includes `CanonicalEngineContractsTest.spatialHashGridGuardsBoundsAndDeduplicatesZeroAllocQueries`; Web suite has a failing test and needs its full assertion output inspected. |
+| #395 | `20ad576` | Deterministic production-run journal contract | Open, non-Draft; recorded Web and Android workflow runs fail. Cloud Run image workflow passed. |
+| #394 | `3fe1a57` | Deterministic production DAG ordering | Open, non-Draft; recorded Web and Android workflow runs fail. Cloud Run image workflow passed; GitHub reports mergeable=false. |
+| #393 | `551fb53` | 12 December PR/issue audit refresh | Draft; GitHub reports mergeable=false. Its inventory is superseded by this 16 December refresh. |
+| #392 | `0f32a28` | Filtered exact 2D orientation predicate | Open, non-Draft; recorded Web and Android workflow runs fail. Cloud Run image workflow passed; GitHub reports mergeable=false. |
+| #391 | `c2c0983` | Portable asset-staging path collision guards | Draft; recorded Web and Android workflow runs fail. Cloud Run image workflow passed. |
+| #330 | `ab0ad31` | Large ecosystem / Zero-GC integration workspace | Draft; GitHub reports mergeable=false. Keep as an integration reference only; do not merge wholesale or force-update. Extract only narrow, independently validated changes. |
+
+#### CI failure evidence and relationships
+
+- PR #399 Web run `49785652939`: Node 22/24/26 each fail the same `src/engine/engineFusion.test.ts` suite; Dependency Review and configured CodeQL jobs shown in that run passed. This is a test-to-canonical-importer contract mismatch, not evidence that importer runtime support is absent or present.
+- PR #400 Web run `49785796847`: Node 22/24/26 type-check fails at `server.ts:1409`; the supplied provider union includes IDs such as `cerebras` that are not part of `TextAiProviderId`. Its unit test stage reports 797 pass, 0 fail, 5 skipped, but the overall Web workflow is not green because type-check fails.
+- PR #400 Android run `49785796801`: JVM suite reports 322 tests with 2 failures: `CanonicalEngineContractsTest.spatialHashGridGuardsBoundsAndDeduplicatesZeroAllocQueries` and `Mbin2RegisterVmTest.pooledVmEnforcesMemoryPressureTrimmingAndGenerationIsolation`. Instrumentation was still running at last poll; API 21 compatibility was skipped. Do not call Android green.
+- PR #397 Android run `49768262487`: 323 tests, 1 failure in the SpatialHashGrid bounds/deduplication test. This is the defect addressed by PR #399, but #399 must itself pass exact-head Android tests before closure.
+- PR #397 Web run `49768262490`: Node 22/24/26 unit-test jobs fail; inspect the full failing assertion rather than treating a partial pass count as green.
+- PR #391/#392/#394/#395 have historical exact-head Web and Android failures in the currently recorded workflow runs. Cloud Run image builds/smokes passing do not override those failures.
+- PR #400 and #399 are separate candidate branches; their changes are not combined. After the individual fixes are proven, reconcile the minimum required commits on a clean current-main branch and rerun the full matrix on that final head.
+
+### Open issues — live inventory
+
+| Issue | Workstream | Current priority / disposition |
+|---:|---|---|
+| #353 | Android Compose/API/Kotlin toolchain coordination | P1 compatibility blocker; do not bypass AAR metadata or disable CodeQL. |
+| #113 | Canonical engine contracts and deterministic subsystem integration | P1 architecture; verify TS/Kotlin/C99 contracts and cross-platform fixtures before claiming parity. |
+| #134 | Safe cross-engine project and optical-media analysis adapters | Scope must remain bounded to existing importer owners; verify loss reporting and round-trip behavior. |
+| #106 | Quality governance | Cross-cutting release gate: correctness, security, performance, reliability and maturity evidence. |
+| #382 | Production-grade prompt generator workflow and end-to-end quality | Partial; byte validation exists, but provider execution, semantic acceptance, repair and golden evaluation remain. |
+| #386 | Evidence-driven and resumable multi-agent generation | Partial; QA metric false-pass was fixed by merged PR #388, while durable resume, retry, cancellation and approval semantics remain. |
+| #265 | MungilLang standard library and Android API 21 target | Preserve API 21 minimum and validate every target against shared fixtures. |
+| #328 | Unified asset I/O across browser, Android and desktop | Partial; local intake hardening does not prove complete cross-platform transfer/export/sync. |
+| #183 | LM Studio SDK / Zod 3 advisory | **Security blocker**; current issue records affected Zod 3.25.76 under SDK 2.1.0. Do not force Zod 4 into the incompatible SDK. |
+| #110 | Production backend exposure, abuse controls and cleartext policy | **Production security blocker**; actual production secrets, multi-instance Redis, identity, tenant authorization, WAF and vendor spend caps remain unverified. |
+| #114 | Typed Mungil source language, AST, semantic checker and deterministic IR | Language foundation remains incomplete across all target backends; preserve existing versioned ABI contracts. |
+| #121 | MCP 2026-07-28 discovery and legacy handshake | Protocol conformance gaps remain; test stateless/session behavior and lifecycle semantics before claiming complete compatibility. |
+
+### External and deployment acceptance blockers
+
+**Issue #110:** source-level request bounds, token checks and Redis adapter code are not sufficient. Production still needs server-only `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN`, live two-or-more-instance atomic quota tests, browser identity/session and CSRF contract, tenant/project ownership checks, edge WAF/bot protection, vendor-side billing caps and authenticated production smoke. Vercel deployment quota/configuration constraints must be reported as external blockers, not represented as code failures or success.
+
+**Issue #183:** no unsafe dependency override is acceptable. A compatible upstream SDK must remove the affected Zod 3 runtime path, or the existing adapter must be migrated to reviewed REST/WebSocket calls with parity coverage for model discovery/load/unload, structured output, streaming/cancellation, tools, tokenization, embeddings, image/vision and disposal.
+
+**Issue #353:** choose a documented AGP/Gradle/Kotlin/Compose/compileSdk set and compatible CodeQL extractor together. Keep Android API 21 as the minimum runtime contract; a newer compileSdk does not raise minSdk.
+
+### Branch and history policy
+
+- Branch search shows a large historical inventory, including backup, audit, feature, docs and dependency branches. Search pagination is still required for a complete count.
+- Do not delete branches by age or name alone. Before cleanup, map each branch to open/closed PRs, unique commits, backup/recovery value and current mainline ancestry. Keep main and active PR heads; retain backups until their replacement commits and provenance are verified.
+- The user preference to minimize active branches does not justify deleting a branch that is still the source of an open PR or the only recovery copy.
+- This audit creates no claim that all historical branches have been cleaned.
+
+### Required execution order
+
+1. Resolve the shared baseline failures without weakening tests: importer test owner contract, provider ID type mismatch, SpatialHashGrid pathological-span behavior and VM memory-trim accounting.
+2. Reconcile narrow fixes on a clean current-main branch; run Node 22/24/26, type-check, build, Android JVM, instrumentation, API 21 compatibility, CodeQL, Dependency Review and applicable Cloud Run image smoke on the exact final SHA.
+3. Merge only PRs that are non-Draft, based on current main, mergeable, independently reviewed as required and green on the exact head. Re-check base/head SHA immediately before merge.
+4. After each merge, record merge SHA, rerun mainline CI, update linked issue acceptance checkboxes only when evidence supports them, and refresh this status ledger.
+5. Continue #110 and #183 as release blockers until deployment-side and dependency-path evidence exists. Do not invent secrets, provider credentials, live identity or production deployment evidence.
+6. Continue #113/#114/#121/#134/#265/#328/#382/#386 through their existing canonical owners; no duplicate engine, compiler, registry, provider router, workflow orchestrator or runtime is authorized by this audit.
+7. Update this canonical roadmap and the continuation log after each verified state transition. Keep dated history rather than silently rewriting prior audit evidence.
+
+**Audit integrity:** this refresh records the state returned by GitHub at the time of inspection. In-progress workflows may finish later; re-poll their exact run IDs before changing any status. No merge, issue closure, branch deletion, production secret change or live deployment was performed by this documentation audit.
