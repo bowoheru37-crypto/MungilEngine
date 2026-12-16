@@ -1,6 +1,6 @@
 # MungilEngine Master Product & Engineering Roadmap
 
-> **Live-status pointer — 16 December 2026:** Do not use this product-strategy document as a current PR/issue/CI dashboard. The canonical mainline SHA is 7b237cf37c8dde319d85aeffe0910835556adf06; the live implementation inventory, open PRs/issues, exact-head workflow states, blockers and next execution order are maintained in [Roadmap and Status](ROADMAP_AND_STATUS.md) and the [16 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md). The 9 December deployment/tooling note below is historical. Release remains HOLD.
+> **Live-status pointer — 16 December 2026:** Do not use this product-strategy document as a current PR/issue/CI dashboard. The canonical mainline SHA at this audit is 1ab37286adba3940eedc89725a67ade4b4f71e43; the live implementation inventory, open PRs/issues, exact-head workflow states, blockers and next execution order are maintained in [Roadmap and Status](ROADMAP_AND_STATUS.md) and the [16 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md). The 9 December deployment/tooling note below is historical. Release remains HOLD.
 
 **Historical baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175` (superseded by the live reconciliation addendum below)  
 **Strategy baseline date:** 8 December 2026 (Asia/Jakarta; historical baseline; see live-status pointer above)  
