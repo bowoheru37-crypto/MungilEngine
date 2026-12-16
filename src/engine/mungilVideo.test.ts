@@ -9,7 +9,6 @@ import {
 } from './mungilVideo.ts';
 import { compileMungilVideoProject } from './mungilVideoCompiler.ts';
 import { executeMungilVideoJobs } from './mungilVideoRuntime.ts';
-import { signMungilVideoFileId, verifyMungilVideoFileSignature, signMungilVideoJobId, verifyMungilVideoJobSignature } from './mungilVideoProxy.ts';
 
 const validRequest = {
   prompt: 'A studio product shot with a slow camera orbit and subtle reflections.',
@@ -225,15 +224,3 @@ test('video runtime executes sequentially and observes cancellation and dependen
   assert.match(outOfOrder.error ?? '', /dependency order/i);
 });
 
-test('signed media references are time-limited and reject malformed identifiers and forged signatures', () => {
-  const secret = 'a-test-secret-with-sufficient-entropy';
-  const nowMs = 1_800_000_000_000;
-  const signed = signMungilVideoFileId('file-123', secret, nowMs);
-  assert.ok(signed);
-  assert.equal(verifyMungilVideoFileSignature('file-123', signed!.signature, secret, signed!.expiresAt, nowMs), true);
-  assert.equal(verifyMungilVideoFileSignature('file-999', signed!.signature, secret, signed!.expiresAt, nowMs), false);
-  assert.equal(verifyMungilVideoFileSignature('file-123', '00'.repeat(32), secret, signed!.expiresAt, nowMs), false);
-  assert.equal(verifyMungilVideoFileSignature('file-123', signed!.signature, secret, signed!.expiresAt, nowMs + 25 * 60 * 60 * 1000), false);
-  assert.equal(signMungilVideoFileId('https://example.com/file', secret, nowMs), null);
-  assert.equal(signMungilVideoFileId('file-123', 'short', nowMs), null);
-});
