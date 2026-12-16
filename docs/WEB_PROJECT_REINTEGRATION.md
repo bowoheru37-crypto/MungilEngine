@@ -141,3 +141,10 @@ Production remains blocked pending real server-only shared quota configuration, 
 6. Re-run exact-head Web Node 22/24/26, dependency, CodeQL, build and container checks after every change. Merge only after all repository-required checks and acceptance evidence pass.
 
 **Release disposition: HOLD.** No production deployment, authenticated tenant isolation, full LM Studio parity, end-to-end prompt-to-playable acceptance or complete cross-platform compatibility is certified by this audit.
+
+
+## Web route authorization audit — 17 December 2026
+
+**Finding: production security blocker; PR #426 / `server.ts`, `requireBrowserOrApiToken`.** The middleware accepts a request without a bearer token when its `Origin` (or GET/HEAD `Referer`) matches a configured deployment origin. Origin and Referer are browser context headers, not caller authentication credentials; non-browser HTTP clients can forge them. Consequently this branch's public API routes can be reached by a machine client that supplies an allowed Origin value, including server-managed AI routes and diagnostics endpoints protected only by this middleware. CORS does not prevent such direct HTTP clients. This does not establish tenant identity or project ownership.
+
+**Required remediation:** replace Origin/Referer-as-authentication with a real user/session or scoped access-token identity; bind authorization to tenant/project ownership on every read/write; use Origin/Fetch Metadata only as an additional browser CSRF/cross-origin control. Keep server gateway credentials server-side. Add regression tests proving that forged allowed Origin/Referer without valid identity is denied, legitimate authenticated sessions succeed, and cross-tenant access is denied. Until this is implemented and independently verified, keep Issue #110 open and production release HOLD.
