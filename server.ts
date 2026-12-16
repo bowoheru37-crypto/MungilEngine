@@ -231,7 +231,11 @@ function getGeminiClient(apiVersion?: 'v1' | 'v1beta'): GoogleGenAI | null {
   });
 }
 
-export async function createApp(options: { serveFrontend?: boolean; diagnosticsLogDir?: string } = {}) {
+export async function createApp(options: {
+  serveFrontend?: boolean;
+  diagnosticsLogDir?: string;
+  oauthServer?: McpOAuthAuthorizationServer;
+} = {}) {
   const app = express();
   const serverStartedAtMs = Date.now();
   let isDraining = false;
@@ -436,7 +440,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
 
 
 
-  const mcpOAuth = new McpOAuthAuthorizationServer();
+  const mcpOAuth = options.oauthServer ?? new McpOAuthAuthorizationServer();
 
   // Origin, Referer and Fetch Metadata are browser/CORS signals only, never authentication.
   // Browser API access requires a server-verified OAuth session; machine clients use the
@@ -803,7 +807,9 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     res.json(payload);
   });
 
-  app.get('/api/diagnostics/logs', (req: Request, res: Response) => {
+  // Global operational logs are privileged: a normal OAuth user may submit client events,
+  // but only the server-only API credential can inspect retained logs.
+  app.get('/api/diagnostics/logs', requireApiToken, (req: Request, res: Response) => {
     const severityRaw = typeof req.query.severity === 'string' ? req.query.severity : 'all';
     const categoryRaw = typeof req.query.category === 'string' ? req.query.category : 'all';
     const sourceRaw = typeof req.query.source === 'string' ? req.query.source : 'all';
@@ -856,7 +862,8 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     res.status(201).json({ ok: true, accepted: accepted.length, totalRetained: after.totalRetained });
   });
 
-  app.delete('/api/diagnostics/logs', (_req: Request, res: Response) => {
+  // Clearing the process-wide diagnostic store is an administrative operation.
+  app.delete('/api/diagnostics/logs', requireApiToken, (_req: Request, res: Response) => {
     serverLogStore.clear();
     res.status(200).json({ ok: true, cleared: true });
   });
