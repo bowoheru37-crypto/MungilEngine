@@ -58,6 +58,16 @@ class Mbin2RegisterVmTest {
     }
 
     @Test
+    fun trimMemoryReportsCapacityDeltaRatherThanAllScrubbedSlots() {
+        val pool = Mbin2VmBufferPool(capacity = 4)
+        assertEquals(2, pool.trimMemory(VmMemoryPressure.CRITICAL))
+        assertEquals(0, pool.trimMemory(VmMemoryPressure.CRITICAL))
+        assertEquals(0, pool.trimMemory(VmMemoryPressure.NORMAL))
+        assertEquals(4, pool.effectiveCapacity)
+        assertEquals(0, pool.trimMemory(VmMemoryPressure.NORMAL))
+    }
+
+    @Test
     fun pooledVmEnforcesMemoryPressureTrimmingAndGenerationIsolation() {
         val pool = Mbin2VmBufferPool(capacity = 4)
         assertEquals(2, pool.trimMemory(VmMemoryPressure.CRITICAL))
