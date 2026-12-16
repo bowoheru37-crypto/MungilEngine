@@ -38,6 +38,7 @@ test('rejects unsafe endpoint, credentials, token and resource settings', () => 
   assert.throws(() => store({ timeoutMs: 20_000 }), /timeoutMs/);
   assert.throws(() => store({ ttlSeconds: 10 }), /ttlSeconds/);
   assert.throws(() => store({ maxEvents: 9000 }), /maxEvents/);
+  assert.throws(() => store({ maxEventBytes: 64 }), /maxEventBytes/);
 });
 
 test('uses an atomic sequence compare-and-append Redis stream script', async () => {
@@ -111,11 +112,7 @@ test('validates event transitions and payload size before contacting Redis', asy
     const result = await store().append(invalid, null);
     assert.equal(result.ok, false);
     assert.equal(calls, 0);
-    const tooLarge = {
-      ...createdEvent(),
-      taskIds: Array.from({ length: 128 }, (_, index) => 'task_' + String(index).padEnd(96, 'x')),
-    };
-    const oversized = await store().append(tooLarge, null);
+    const oversized = await store({ maxEventBytes: 256 }).append(createdEvent(), null);
     assert.equal(oversized.ok, false);
     if (!oversized.ok) assert.equal(oversized.error, 'EVENT_TOO_LARGE');
     assert.equal(calls, 0);
