@@ -5,7 +5,6 @@ import {
   Check,
   Compass,
   Copy,
-  Cpu,
   KeyRound,
   LogIn,
   LogOut,
@@ -14,10 +13,8 @@ import {
   RefreshCw,
   Scale,
   Send,
-  Server,
   ShieldCheck,
   Terminal,
-  Unplug,
   X,
 } from 'lucide-react';
 import { backendFetch } from '../engine/backendConfig';
@@ -678,11 +675,6 @@ export const GuideMcpPanel: React.FC = () => {
             <Bot className="w-4 h-4 text-cyan-500 shrink-0" />
             <span>Qolbu AI Guide</span>
           </div>
-          {useLmForGuide && lmConnected && selectedLmModel && (
-            <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 truncate max-w-[165px]">
-              Local: {selectedLmModel}
-            </span>
-          )}
         </div>
 
         <form onSubmit={handleAsk} className="flex flex-col sm:flex-row gap-2">
