@@ -545,3 +545,16 @@ The authoritative operational test and release gate is now documented in [Vercel
 - Bundle split and performance work; current build still reports a >500 kB chunk warning.
 
 **Release decision: HOLD.** A Vercel deployment marked `READY` is not sufficient evidence of production backend readiness. See the operational runbook for the full acceptance matrix and official references.
+
+
+## Web-only dependency policy reconciliation — 17 December 2026
+
+This addendum supersedes earlier status lines above that described the Zod advisory as an unresolved dependency path in the restored Web manifest. Those statements remain historical evidence of the original condition, not the current branch state.
+
+- Product-owner decision: Zod is prohibited repository-wide. No direct or transitive Zod package may be reintroduced. If an SDK or LLM provider requires Zod and no safe dependency-free integration is available, remove that integration.
+- On `feat/web-ecosystem-reintegration-2026-12`, root Web `package.json` no longer declares `@lmstudio/sdk`; the Web AI registry/router no longer registers or invokes LM Studio; Web SDK adapters and SDK-only tests have been deleted.
+- Root `bun.lock` no longer contains package records or dependency keys for `zod`, `zod-to-json-schema`, `@lmstudio/sdk`, `@lmstudio/lms-isomorphic` or SDK-only `jsonschema`. The remaining textual substring `zod` in unrelated integrity hashes is not a dependency entry.
+- Other HTTP-based Web AI providers remain in the provider registry and structured-prompt router. Android Kotlin source and Gradle configuration were not changed by this Web-only work.
+- Issue #183 remains OPEN until exact-head frozen-lockfile installation, installed dependency-tree inspection, full Web tests, typecheck, production build, Dependency Review and CodeQL all pass. Do not close the issue based solely on manifest/lockfile edits.
+- The lockfile was pruned surgically to remove the isolated SDK dependency records; `bun ci` must validate the resulting lockfile with the repository-pinned Bun version. Regenerate with Bun if the frozen install reports inconsistency.
+- The release remains HOLD until all other Web security, runtime, end-to-end and deployment acceptance criteria are met.
