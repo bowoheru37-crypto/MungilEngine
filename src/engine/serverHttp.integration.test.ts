@@ -444,6 +444,64 @@ test('image generation API keeps the procedural renderer explicit and returns ca
   assert.ok(body.variantSignature);
 });
 
+test('procedural image edit sessions are isolated by authenticated OAuth subject', async () => {
+  const now = Date.now();
+  const sessionA = oauthServerForTests.createSession({
+    sub: 'google:image-owner-a',
+    email: 'image-owner-a@example.test',
+    emailVerified: true,
+    name: 'Image Owner A',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+  const sessionB = oauthServerForTests.createSession({
+    sub: 'google:image-owner-b',
+    email: 'image-owner-b@example.test',
+    emailVerified: true,
+    name: 'Image Owner B',
+    provider: 'google-oidc',
+    authenticatedAtMs: now,
+  }, now);
+
+  const createdResponse = await fetchWithoutTestAuth(`${baseUrl}/api/images/generate`, {
+    method: 'POST',
+    headers: {
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      provider: 'local-fast-raster',
+      prompt: 'A compact pixel-art moonlit fox guardian',
+      seed: 434343,
+      variationSalt: 123456789,
+      size: 64,
+    }),
+  });
+  assert.equal(createdResponse.status, 201);
+  const created = await createdResponse.json() as { id: string };
+  assert.ok(created.id);
+
+  const crossUserEdit = await fetchWithoutTestAuth(`${baseUrl}/api/images/edit`, {
+    method: 'POST',
+    headers: {
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionB.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ id: created.id, op: 'outline_boost' }),
+  });
+  assert.equal(crossUserEdit.status, 404);
+
+  const ownerEdit = await fetchWithoutTestAuth(`${baseUrl}/api/images/edit`, {
+    method: 'POST',
+    headers: {
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ id: created.id, op: 'outline_boost' }),
+  });
+  assert.equal(ownerEdit.status, 200);
+});
+
 test('auto image generation never fabricates an AI result when no image model is configured', async () => {
   const response = await fetch(`${baseUrl}/api/images/generate`, {
     method: 'POST',
