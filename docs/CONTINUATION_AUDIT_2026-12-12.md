@@ -247,3 +247,15 @@ Keep MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21 unchange
 ### Current active open PR inventory
 
 #330, #398, #401, #405 and #406. Re-query GitHub before any merge or branch cleanup; this inventory is time-sensitive.
+
+## Verified continuation update — after PR #398 merge, 16 December 2026
+
+- PR #398 merged at 7b237cf37c8dde319d85aeffe0910835556adf06. It is an advisory research document only; no external runtime or dependency was imported.
+- The last confirmed merged code changes remain #403 (9fd8f58dfa2f85fa5134a21066247dae35d2e8ee) and #404 (1e373865d7d542f1e925ed9d2001878cd01cdf5e). Latest main after the documentation merge is 7b237cf37c8dde319d85aeffe0910835556adf06; its post-merge workflows are still running.
+- #405 latest head 2521fb7144b6a51c932a71bdf9518f5dfee93bd3: Node 22/24/26 Web tests and TypeScript pass, Dependency Review and non-Java CodeQL checks pass; Java/Kotlin CodeQL, Android instrumentation and API 21 compatibility remain in progress. Cloud Run image smoke passes; deployment is skipped due unavailable configuration.
+- #406 latest head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296: Android JVM/instrumentation passed; API 21 compatibility is in progress. Web CI has not yet produced job results for this head; Cloud Run image smoke passes. Do not merge until Web/TypeScript and all remaining checks pass.
+- #401 is this documentation-only audit refresh; its latest full CI matrix is pending/running. #330 remains Draft as the broad integration/recovery workspace and is not merge-ready.
+
+### Current active open PR inventory
+
+#330, #401, #405 and #406. Re-query before any merge or cleanup.
