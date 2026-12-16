@@ -143,12 +143,9 @@ Production remains blocked pending real server-only shared quota configuration, 
 **Release disposition: HOLD.** No production deployment, authenticated tenant isolation, full LM Studio parity, end-to-end prompt-to-playable acceptance or complete cross-platform compatibility is certified by this audit.
 
 
-## Web route authorization audit — 17 December 2026
+## Superseded preliminary Origin audit — 17 December 2026
 
-**Finding: production security blocker; PR #426 / `server.ts`, `requireBrowserOrApiToken`.** The middleware accepts a request without a bearer token when its `Origin` (or GET/HEAD `Referer`) matches a configured deployment origin. Origin and Referer are browser context headers, not caller authentication credentials; non-browser HTTP clients can forge them. Consequently this branch's public API routes can be reached by a machine client that supplies an allowed Origin value, including server-managed AI routes and diagnostics endpoints protected only by this middleware. CORS does not prevent such direct HTTP clients. This does not establish tenant identity or project ownership.
-
-**Required remediation:** replace Origin/Referer-as-authentication with a real user/session or scoped access-token identity; bind authorization to tenant/project ownership on every read/write; use Origin/Fetch Metadata only as an additional browser CSRF/cross-origin control. Keep server gateway credentials server-side. Add regression tests proving that forged allowed Origin/Referer without valid identity is denied, legitimate authenticated sessions succeed, and cross-tenant access is denied. Until this is implemented and independently verified, keep Issue #110 open and production release HOLD.
-
+The initial claim that trusted Origin/Referer headers bypassed authentication was incorrect. The exact `server.ts` middleware and integration tests confirm that Origin/Referer/Fetch Metadata are not credentials: access requires a verified OAuth session or the server-only bearer token. The correction and regression evidence are recorded in the later follow-up security verification section. Do not use the superseded preliminary finding as an active defect.
 
 ## Continuation audit — 17 December 2026, 01:04 Asia/Jakarta
 
@@ -230,16 +227,42 @@ The earlier Issue #183 statement that the current PR branch still resolves the L
 
 Next: finish route-by-route tenant ownership and CSRF review, then design the OAuth durable asynchronous storage boundary. Do not replace the synchronous OAuth Map with a superficial Redis adapter; authorization-code/refresh-token consumption, revocation, key rotation, TTL, concurrency and fault-injection semantics must be covered first.
 
-## Generation-job ownership recheck — 17 December 2026 (correction)
+## Generation-job ownership recheck — 17 December 2026
 
-The preliminary generation-route finding was incorrect and is superseded by exact source inspection. The current PR #426 tree already defines a user/service `AuthenticatedPrincipal`, attaches the OAuth subject in `requireBrowserOrApiToken`, stores it in `GenerationJobRecord.owner`, checks subject equality in `GET /v1/generations/:id`, returns 404 for a cross-user read, and omits owner metadata from public responses. No generation ownership vulnerability is confirmed. A two-subject integration regression test remains useful to preserve this existing invariant; do not implement a duplicate owner mechanism.
+The preliminary generation-route finding was incorrect and is superseded. The current PR #426 tree stores a user/service `AuthenticatedPrincipal` in `GenerationJobRecord.owner`, compares the requesting OAuth subject in `GET /v1/generations/:id`, returns 404 for cross-user reads, and omits owner metadata from public responses. A two-subject HTTP integration regression test now covers owner creation/read, cross-user denial, and public owner-field omission.
 
-## Additional privileged diagnostics finding — 17 December 2026
+## Privileged diagnostics boundary — 17 December 2026 (fix implemented)
 
-`/api/diagnostics/logs` is mounted behind `requireBrowserOrApiToken`, which accepts any valid OAuth browser session or the shared machine bearer token. The handlers access a single process-global `ServerDiagnosticLogStore`:
+`GET /api/diagnostics/logs` and `DELETE /api/diagnostics/logs` now require the server-only API bearer token after the existing authentication/rate-limit middleware. Ordinary OAuth users may still submit bounded/sanitized client diagnostic events but cannot read or clear the process-global operational log store. Integration tests cover ordinary-user read/clear denial, privileged service read access, and authenticated client-event ingestion. Exact-head CI remains the acceptance gate; this is not yet on `main`.
 
-- `GET /api/diagnostics/logs` returns retained server/client diagnostic events without an admin role or tenant filter.
-- `DELETE /api/diagnostics/logs` clears the global store for every user/session.
-- A normal signed-in user therefore has operational log-read and global log-delete capability despite no administrative authorization check.
+## Private-resource and CI continuation — 17 December 2026
 
-**State: confirmed privilege-boundary defect; fix pending.** Split client event ingestion from privileged query/clear routes. Require a dedicated administrative credential/role for global log reads and deletion; add integration tests proving ordinary OAuth sessions cannot GET or DELETE, while an authorized operator can. Keep ingestion bounded and sanitized. Origin/CORS is not authorization.
+**Current reviewed PR head:** `2914e3570980fb82f117b45a18c3fcb2f6118c1d` (PR #426, Draft; 93 commits; 399 changed files; 93 ahead / 0 behind `main`). GitHub currently reports the branch graph mergeable, but the PR remains Draft and production release remains HOLD.
+
+### Ownership controls added
+
+- Generation records retain their authenticated principal; cross-user reads fail closed with 404. The two-subject integration regression test passes only when ownership and public-response projection remain correct.
+- Procedural image sessions retain their authenticated principal; `POST /api/images/edit` denies cross-user edits with 404. A two-subject integration test verifies owner edit and non-owner denial.
+- Video job and file HMAC signatures now include a versioned authenticated owner scope (`user:<OIDC subject>` or the privileged service principal). Download, poll, cancel, and creation/signing call sites use that scope. Helper tests verify that a signature for one user is invalid for another. The versioned namespaces intentionally invalidate old unscoped links; active video jobs may need to restart after deployment.
+- Global diagnostic read/clear now requires the server-only API bearer token; ordinary OAuth users can submit bounded client events but cannot inspect or clear global logs.
+
+### Remaining state and durability risks
+
+- `generationStore` and `imageSessions` remain bounded process-local Maps. They are not shared or durable across Cloud Run instances/restarts; a valid owner may receive a missing-resource result if a later request lands on another instance. Define the intended retention contract and move to a shared durable artifact/job store or a stateless signed artifact model before claiming durable multi-instance workflows.
+- `McpOAuthAuthorizationServer` still keeps signing keys, clients, authorization codes, refresh tokens, revocations, Google OIDC states and sessions in a process-local `globalThis` Map. A proper asynchronous repository contract is required; do not wrap the current synchronous API with a superficial Redis adapter. Preserve atomic one-time code/refresh consumption, replay/revocation, key rotation, TTL/capacity and concurrency/fault-injection semantics.
+- Video signed references are bearer capabilities with owner binding now implemented. Old signatures are intentionally invalidated by the namespace version change; validate the client recovery/restart UX.
+- Project/history/score and MCP resource ownership, cookie-mutation CSRF, production identity/secrets, cross-instance quotas, provider spend caps and authenticated live smoke remain unverified.
+
+### Exact-head CI poll
+
+- Web workflow run `49870028666` for the reviewed head was still `pending` with no jobs materialized at the latest poll; do not inherit results from earlier commits.
+- Android workflow run `49870028675` failed: `:app:processDebugGoogleServices` cannot find `app/google-services.json`; instrumentation also failed while preparing the emulator system image/ADB. API 21 compatibility was skipped. This is outside the Web-only workstream; do not fabricate Firebase configuration or change Android source here.
+- Cloud Run backup run `49870028676` was still in progress; deployment configuration report was skipped. No live production deployment is certified.
+- The immediately preceding Web run `49869123078` failed because of a duplicate `McpOAuthAuthorizationServer` import in `serverHttp.integration.test.ts` (TS2440). The duplicate top-level dynamic import was removed. The next exact-head Web workflow is still required to prove the fix and the new owner-isolation tests.
+
+### Open work inventory
+
+- Open PRs: #426 (active Web recovery, Draft); #423 (documentation-only, 2 ahead / 3 behind, stale checkpoint); #330 (divergent integration workspace, 227 ahead / 55 behind; do not bulk merge).
+- Open issues: 13 total. Web-relevant: #110 security/production acceptance, #183 Zod/LM Studio removal integration, #106 quality governance, #113 canonical contracts, #114 typed Mungil language, #121 MCP compatibility, #134 safe import, #382 prompt-generator acceptance, #386 resumable multi-agent procedure. Android-specific #265/#328/#353 and cross-platform audit #425 remain outside this Web-only implementation pass.
+
+**Disposition: HOLD.** Do not merge #426 or claim production readiness until exact-head Web/CodeQL/Dependency Review gates pass, remaining security and durability acceptance is satisfied, and live deployment smoke evidence exists.
