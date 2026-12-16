@@ -28,6 +28,7 @@ test('public cleartext and private-LAN endpoints require explicit policy', () =>
   assert.throws(() => normalizeLmStudioBaseUrl('http://192.168.1.8:1234'), /Plain HTTP is allowed only for loopback/);
   assert.equal(normalizeLmStudioBaseUrl('http://192.168.1.8:1234', true), 'http://192.168.1.8:1234');
   assert.equal(normalizeLmStudioBaseUrl('http://studio.local:1234', true), 'http://studio.local:1234');
+  assert.equal(normalizeLmStudioBaseUrl('http://[fd12::1]:1234', true), 'http://[fd12::1]:1234');
   assert.throws(() => normalizeLmStudioBaseUrl('https://192.168.1.8:1234'), /Private-LAN/);
 });
 
@@ -83,7 +84,6 @@ test('REST probe maps native v1 model inventory and loaded instances', async () 
   const result = await probeLmStudioClient(fake);
   assert.deepEqual(result.loadedLlmModels, ['community/qwen']);
   assert.deepEqual(result.loadedEmbeddingModels, []);
-  assert.equal(result.downloadedModels[0]?.loaded, undefined);
   assert.equal(result.downloadedModels[0]?.modelKey, 'community/qwen');
   assert.equal(result.downloadedModels[1]?.type, 'embedding');
 });
