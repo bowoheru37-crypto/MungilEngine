@@ -54,9 +54,9 @@ A follow-up change on this branch excludes only `:app:processDebugGoogleServices
 
 ### LM Studio / Zod — Issue #183
 
-The restored Web package currently declares `@lmstudio/sdk@^2.1.0`; the retained Bun lockfile resolves the SDK dependency to Zod 3.25.76. This is an unresolved security blocker. Do not force a Zod 4 override into the incompatible SDK, suppress the advisory, or claim lockfile deletion alone fixes the Web runtime.
+The Web SDK integration has been removed on `feat/web-ecosystem-reintegration-2026-12` under the repository owner's explicit dependency policy: Zod must not remain in the repository, including transitively. The root Web manifest no longer declares `@lmstudio/sdk`; the Web provider registry/router no longer exposes LM Studio; the SDK adapters and SDK-only tests were deleted; and the Bun lockfile entries for Zod and SDK-only packages were pruned. The Kotlin Android integration was not modified.
 
-Preferred migration target is the vendor-supported LM Studio native REST v1 API and OpenAI-compatible endpoints, with bounded HTTP/SSE transport, endpoint validation, cancellation, response caps, model list/load/unload, structured output, vision, embeddings and bounded tool calls. Exact token-ID tokenization must be explicitly marked unsupported unless a documented API or tested local tokenizer supplies it. Preserve the user-device-to-local-LM-Studio network boundary; never proxy local credentials through hosted MungilEngine servers.
+Issue #183 remains open until the exact resulting PR head passes frozen-lockfile installation, full Web tests, typecheck, production build, Dependency Review and CodeQL, and the installed dependency tree proves no Zod package remains. Do not reintroduce Zod or a provider SDK that requires it. Other HTTP-based Web AI providers remain available. Local LM Studio is no longer a supported Web provider unless a future separately reviewed dependency-free HTTP/SSE implementation is approved.
 
 ### Backend security — Issue #110
 
@@ -76,8 +76,8 @@ Production remains blocked pending real server-only shared quota configuration, 
 ## 6. No-repeat continuation order
 
 1. Re-check current main, PR #426 head and exact-head Actions; do not reuse prior run outcomes for a new SHA.
-2. Complete the LM Studio SDK/Zod migration on a narrow stacked PR; update tests and docs from the actual supported native REST contract.
-3. Reconcile package manifest, lockfile and deterministic installation; remove every stale SDK/Zod path.
+2. Verify the completed removal of the Zod-dependent LM Studio Web SDK; do not restore the provider merely to preserve optional local inference.
+3. Reconcile package manifest, lockfile and deterministic installation; prove the installed Web dependency graph contains no Zod package or stale SDK path.
 4. Audit backend security and deployment controls against Issue #110; keep unavailable provider credentials as explicit blockers.
 5. Run focused Web tests, full Node matrix, type-check, production build, security scans and container smoke.
 6. Audit PWA, assets, mobile performance, accessibility and prompt-to-playable end-to-end behavior.
@@ -88,7 +88,7 @@ Production remains blocked pending real server-only shared quota configuration, 
 
 - Continue from the latest branch/PR state; do not repeat completed audits or re-create existing modules.
 - Preserve the Android API 21 product target and existing Android behavior; current `minSdk = 24` discrepancy remains tracked under #265. Preserve MBIN2 v2, Mungil Host ABI v1, portable C99 and narrow WASM contracts.
-- Do not reintroduce Zod or force an incompatible SDK override.
+- Zod is prohibited repository-wide. Do not reintroduce direct or transitive Zod dependencies, nor any SDK/LLM provider that requires Zod. Remove the dependent integration if no safe dependency-free path exists.
 - Do not create parallel parsers, game engines, registries, orchestrators or mutable state owners.
 - Do not claim arbitrary AI-produced code is safe or executable.
 - A passing CI workflow proves only the exact commands and SHA tested; it is not production certification.
