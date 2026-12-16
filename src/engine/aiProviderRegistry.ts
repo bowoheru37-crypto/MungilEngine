@@ -1,5 +1,3 @@
-import { validateLmStudioEndpoint } from './lmStudioAdapter.ts';
-
 /**
  * Mungil AI Provider Hub registry.
  * This is a capability/configuration registry, not a claim that a provider quota
@@ -33,17 +31,7 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     quotaUnit: 'requests-and-tokens',
     privacyNote: 'Search queries are sent to Brave Search; provider plan quotas, retention and terms apply.',
   },
-  {
-    id: 'lm-studio',
-    label: 'LM Studio (Local / SDK)',
-    envKeys: ['LM_STUDIO_WS_URL', 'LM_STUDIO_BASE_URL'],
-    capabilities: ['text', 'coding', 'vision'],
-    implementedTasks: ['text', 'coding', 'vision'],
-    routingPriority: 15,
-    freeTier: 'unknown',
-    quotaUnit: 'none',
-    privacyNote: 'Runs against your configured LM Studio server via @lmstudio/sdk; private endpoints are disabled in hosted cloud deployments.',
-  },
+
   {
     id: 'ollama',
     label: 'Ollama (Local / Open Weights)',
@@ -222,17 +210,6 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
   },
 ] as const;
 
-function isLmStudioConfigured(env: Record<string, string | undefined>): boolean {
-  const endpoint = env.LM_STUDIO_WS_URL?.trim() || env.LM_STUDIO_BASE_URL?.trim();
-  if (!endpoint) return false;
-  try {
-    validateLmStudioEndpoint(endpoint, { env });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function isPublicHttpsEndpoint(value: string | undefined): boolean {
   if (!value) return false;
   try {
@@ -314,8 +291,6 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
   return DEFINITIONS.map((provider) => {
     const configured = provider.id === 'local-fast-raster'
       ? true
-      : provider.id === 'lm-studio'
-        ? isLmStudioConfigured(env)
       : provider.id === 'ollama'
         ? isOllamaConfigured(env)
       : provider.id === 'cloudflare-workers-ai'
