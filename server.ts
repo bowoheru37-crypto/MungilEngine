@@ -383,7 +383,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   };
 
   // Exact-origin CORS policy for browser clients. MCP origins are scoped to MCP only.
-  // Local loopback origins are allowed only outside production; cookies/credentials are never enabled.
+  // Credentialed browser sessions are enabled only for exact backend deployment origins, never MCP.
   app.use(['/api', '/v1'], (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
     if (origin) {
@@ -404,6 +404,11 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         return;
       }
       res.setHeader('Access-Control-Allow-Origin', origin);
+      if (!isMcpRoute && backendAllowedOrigins.has(origin)) {
+        // Exact deployment allowlist; no wildcard origin is ever combined with credentials.
+        // codeql[js/cors-misconfiguration-for-credentials]
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+      }
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account');
@@ -419,37 +424,21 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     next();
   });
 
-  // Browser routes rely on exact Origin/CORS policy plus bounded rate/concurrency controls.
-  // Machine clients without an allowed browser Origin must use the server-only gateway token.
-  // Same-origin Fetch Metadata (Sec-Fetch-Site: same-origin) and Referer fallback apply strictly
-  // to idempotent GET/HEAD reads when Referrer-Policy: no-referrer omits Referer; POST mutations
-  // continue to require an explicit allowed Origin or Bearer token.
+
+
+  const mcpOAuth = new McpOAuthAuthorizationServer();
+
+  // Origin, Referer and Fetch Metadata are browser/CORS signals only, never authentication.
+  // Browser API access requires a server-verified OAuth session; machine clients use the
+  // server-only gateway bearer token.
   const requireBrowserOrApiToken = (req: Request, res: Response, next: NextFunction) => {
-    const origin = req.get('origin');
-    let refererOrigin: string | undefined;
-    if (!origin && (req.method === 'GET' || req.method === 'HEAD')) {
-      const secFetchSite = req.get('sec-fetch-site')?.trim().toLowerCase();
-      if (secFetchSite === 'same-origin') {
-        next();
-        return;
-      }
-      const referer = req.get('referer');
-      if (referer) {
-        try { refererOrigin = new URL(referer).origin; } catch { /* malformed referrer is not trusted */ }
-      }
-    }
-    const browserOrigin = origin ?? refererOrigin;
-    if (browserOrigin && (
-      backendAllowedOrigins.has(browserOrigin) ||
-      (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(browserOrigin))
-    )) {
+    const sessionId = parseCookieHeader(req.get('cookie'))[OAUTH_SESSION_COOKIE_NAME];
+    if (sessionId && mcpOAuth.getSession(sessionId)) {
       next();
       return;
     }
     requireApiToken(req, res, next);
   };
-
-  const mcpOAuth = new McpOAuthAuthorizationServer();
   const resolveOAuthIssuer = (): string => {
     const raw = process.env.OAUTH_ISSUER?.trim() || process.env.APP_URL?.trim() || `http://localhost:${PORT}`;
     return raw.replace(/\/+$/, '');
@@ -2637,7 +2626,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     res.json({ ok: true, action: 'rotate_signing_key', ...rotated });
   });
 
-  app.get('/api/auth/google/url', requireBrowserOrApiToken, (_req: Request, res: Response) => {
+  app.get('/api/auth/google/url', (_req: Request, res: Response) => {
     const googleReq = mcpOAuth.createGoogleOidcAuthRequest({ fallbackPort: PORT });
     if (!googleReq.ok) {
       res.status(503).json({ ok: false, error: googleReq.error, code: 'GOOGLE_OIDC_NOT_CONFIGURED' });
@@ -2710,7 +2699,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     }
   });
 
-  app.get('/api/auth/status', requireBrowserOrApiToken, (req: Request, res: Response) => {
+  app.get('/api/auth/status', (req: Request, res: Response) => {
     const cookies = parseCookieHeader(req.get('cookie'));
     const session = mcpOAuth.getSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
     const issuer = resolveOAuthIssuer();
