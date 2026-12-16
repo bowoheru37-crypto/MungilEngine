@@ -873,3 +873,12 @@ There remain 4 open PRs and 12 open issues. #110 and #183 remain release blocker
 - PR #401 remains Draft. The audit update itself creates a newer documentation head; predecessor workflow runs cannot validate that final head. Re-query the PR's final exact-head checks before review/merge.
 
 Open PRs remain #330/#401/#405/#406; open issues remain 12. Release remains HOLD because #110 production security, #183 dependency security and broader product/platform acceptance are still open.
+
+## Current mainline checkpoint — 16 December 2026
+
+- Mainline includes PR #407 at merge commit `24069957421885ae9836cf92e44fc8f246a4decf`; its post-merge Web and Android/API 21 workflows are being verified separately.
+- PR #409 and #410 are rebased, focused replacements for the reviewed PR #405 and #406 changes. Do not merge until exact-head required CI, review and mergeability are verified.
+- PR #411 refreshes the ChatGPT Library integration audit. PR #408 is an older draft based on the previous main SHA.
+- PR #330 remains a divergent extraction workspace. No bulk merge is authorized.
+- Release remains **HOLD**: security/deployment (#110), dependency advisory (#183), Android toolchain (#353), cross-platform asset I/O (#328), prompt generator acceptance (#382), and resumable generation (#386) remain open.
+- The Library archive's package builds remain blocked by 52 unavailable dependency entries and 10 lockfile issues; this archive-level evidence is not replaced by passing canonical repository CI.
