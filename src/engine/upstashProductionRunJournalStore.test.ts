@@ -100,7 +100,7 @@ test('returns the persisted canonical snapshot when a timed-out retry finds the 
       assert.equal(result.status, 'duplicate');
       assert.equal(result.snapshot.status, 'created');
       assert.equal(result.snapshot.lastSequence, 1);
-      assert.deepEqual(result.snapshot.taskIds, ['task_a']);
+      assert.equal(result.snapshot.tasks.task_a?.status, 'pending');
     }
   } finally {
     globalThis.fetch = originalFetch;
