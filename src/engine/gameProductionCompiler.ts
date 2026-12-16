@@ -486,7 +486,11 @@ export function validateExecutableAssetGraph(graph: ExecutableAssetGraph): strin
     const key = edge.from + ':' + edge.kind + ':' + edge.to;
     if (edgeKeys.has(key)) errors.push('DUPLICATE_GRAPH_EDGE');
     edgeKeys.add(key);
-    if (edge.kind === 'requires') adjacency.set(edge.from, [...(adjacency.get(edge.from) ?? []), edge.to]);
+    if (edge.kind === 'requires') {
+      const dependencies = adjacency.get(edge.from);
+      if (dependencies) dependencies.push(edge.to);
+      else adjacency.set(edge.from, [edge.to]);
+    }
   }
   const visiting = new Set<string>();
   const visited = new Set<string>();
@@ -641,6 +645,50 @@ export function computeProductionSchedule(tasks: readonly ProductionPromptTask[]
     hasCycle,
     unresolvedDependencies,
   };
+}
+
+export type ExecutableAssetGraphOrder =
+  | { ok: true; orderedNodeIds: string[] }
+  | { ok: false; errors: string[] };
+
+/**
+ * Return a deterministic dependency-first order for a validated production graph.
+ * A requires edge is oriented dependent -> prerequisite, so prerequisites are
+ * emitted before their dependents. Presentation/binding edges do not schedule work.
+ */
+export function orderExecutableAssetGraph(graph: ExecutableAssetGraph): ExecutableAssetGraphOrder {
+  const errors = validateExecutableAssetGraph(graph);
+  if (errors.length > 0) return { ok: false, errors };
+
+  const remainingDependencies = new Map<string, number>();
+  const dependentsByPrerequisite = new Map<string, string[]>();
+  for (const node of graph.nodes) remainingDependencies.set(node.id, 0);
+  for (const edge of graph.edges) {
+    if (edge.kind !== 'requires') continue;
+    remainingDependencies.set(edge.from, (remainingDependencies.get(edge.from) ?? 0) + 1);
+    dependentsByPrerequisite.set(edge.to, [...(dependentsByPrerequisite.get(edge.to) ?? []), edge.from]);
+  }
+
+  const ready = [...remainingDependencies]
+    .filter(([, count]) => count === 0)
+    .map(([id]) => id)
+    .sort();
+  const orderedNodeIds: string[] = [];
+  while (ready.length > 0) {
+    const id = ready.shift()!;
+    orderedNodeIds.push(id);
+    for (const dependent of dependentsByPrerequisite.get(id) ?? []) {
+      const remaining = (remainingDependencies.get(dependent) ?? 0) - 1;
+      remainingDependencies.set(dependent, remaining);
+      if (remaining === 0) {
+        ready.push(dependent);
+        ready.sort();
+      }
+    }
+  }
+
+  if (orderedNodeIds.length !== graph.nodes.length) return { ok: false, errors: ['DEPENDENCY_CYCLE'] };
+  return { ok: true, orderedNodeIds };
 }
 
 /** Compile one user brief into existing canonical contracts plus production planning metadata. */
