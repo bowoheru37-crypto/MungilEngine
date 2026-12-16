@@ -54,6 +54,21 @@ Keep the current validated baseline unless a single candidate matrix passes the 
 - The current [CodeQL language support matrix](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/) lists Kotlin 1.8.0 through 2.4.2x. Keep Kotlin 2.2.21 until the selected CodeQL bundle explicitly supports the proposed Kotlin compiler; do not disable Java/Kotlin analysis to force a dependency upgrade.
 - Keep compileSdk 36 and minSdk 21 until the candidate build, instrumentation and API 21 install/launch checks pass. Raising compileSdk does not automatically require raising minSdk.
 
+
+
+**AGP 9 built-in Kotlin compatibility note — 16 December 2026**
+
+The current app applies AGP 9.5.3 plus the Kotlin Compose and Serialization plugins at 2.2.21; it does not apply the legacy `org.jetbrains.kotlin.android` plugin. AGP 9.0–9.5 provides built-in Kotlin with KGP 2.2.10 as the default/minimum runtime dependency. Android's built-in Kotlin migration guide states that Compose/Serialization plugins at 2.2.10 or higher align the KGP runtime to the declared plugin version. Therefore the current 2.2.21 Compose/Serialization plugins are consistent with the AGP 9 built-in Kotlin path; the older standalone KGP compatibility table should not be used in isolation to label this exact AGP 9 configuration unsupported.
+
+AGP 9.5 requires Gradle 9.6.0 or newer; the CI-pinned Gradle 9.9.3 satisfies that minimum. AGP 9.5 supports up to API 37; the repository remains on compile/target API 36 and minSdk 21. AGP 9.6 separates KGP default 2.5.0 from its 2.2.10 minimum, but an upgrade is not justified only by a release note: the complete Kotlin/Compose/Serialization/CodeQL/API 21 matrix must be run on one exact candidate commit.
+
+Primary references:
+- [AGP 9.5 release notes and compatibility](https://developer.android.com/build/releases/agp-9-5-0-release-notes)
+- [Android built-in Kotlin migration and KGP alignment](https://developer.android.com/build/migrate-to-built-in-kotlin)
+- [AGP/Gradle minimum-version table](https://developer.android.com/build/releases/about-agp)
+- [Kotlin Gradle plugin compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html)
+- [CodeQL supported languages/frameworks](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/)
+
 ### Portable C99
 
 Portable Core CI builds with GCC and Clang, warnings enabled, plus AddressSanitizer/UndefinedBehaviorSanitizer and native tests. A local native build uses CMake:
