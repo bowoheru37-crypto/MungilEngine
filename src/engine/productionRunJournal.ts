@@ -220,7 +220,7 @@ function applyProductionRunJournalEventInternal(
     status: deriveRunStatus({ ...previous, lastSequence: previous.lastSequence + 1, tasks, cancelReasonCode }),
     lastSequence: event.sequence,
     lastOccurredAtMs: event.occurredAtMs,
-    eventIds: Object.freeze([...previous.eventIds, event.eventId]),
+    eventIds: Object.freeze(knownEventIds ? [...previous.eventIds] : [...previous.eventIds, event.eventId]),
     idempotencyKeys: Object.freeze(event.type === 'task_started'
       ? [...previous.idempotencyKeys, event.idempotencyKey]
       : [...previous.idempotencyKeys]),
@@ -255,5 +255,7 @@ export function replayProductionRunJournal(
     eventIds.add(event.eventId);
     snapshot = result.snapshot;
   }
-  return snapshot ? { ok: true, snapshot } : fail('EMPTY_EVENT_BATCH', 0);
+  return snapshot
+    ? { ok: true, snapshot: Object.freeze({ ...snapshot, eventIds: Object.freeze([...eventIds]) }) }
+    : fail('EMPTY_EVENT_BATCH', 0);
 }
