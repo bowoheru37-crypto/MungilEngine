@@ -24,6 +24,7 @@ This directory contains maintained product, architecture, implementation-contrac
 | Features and asset formats | [Features and Assets](FEATURES_AND_ASSETS.md) | Product capabilities, asset workflows and format support. |
 | Development, verification and quality | [Development and Quality](DEVELOPMENT_AND_QUALITY.md) | Toolchains, CI, test classes, security and release acceptance. |
 | Current execution status | [Roadmap and Status](ROADMAP_AND_STATUS.md) | Current baseline, active PRs/issues, blockers and acceptance order. |
+| Latest continuation log | [Continuation Audit — 16 December 2026](CONTINUATION_AUDIT_2026-12-16.md) | Dated evidence snapshot for main, PR/issue state, exact-head CI and dependency-ordered development stages. |
 | Product and engineering priorities | [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, priority packages and dependency order. |
 | Research and provenance | [Research and Provenance](RESEARCH_AND_PROVENANCE.md) | External references, comparisons and historical design rationale. |
 | Repository maintenance | [Repository Maintenance](REPOSITORY_MAINTENANCE.md) | Documentation migration, cleanup and branch-retirement policy. |
@@ -71,7 +72,7 @@ This directory contains maintained product, architecture, implementation-contrac
 
 Implementation is defined by source, tests, CI and current GitHub PR/issue state. Historical audits do not override current repository evidence.
 
-Updated 12 December 2026 (Asia/Jakarta).
+Updated 16 December 2026 (Asia/Jakarta).
 
 ### AI generation procedures
 
