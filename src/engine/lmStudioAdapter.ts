@@ -1,9 +1,9 @@
-import { LMStudioClient, rawFunctionTool, type ChatMessageInput, type FileHandle, type Tool } from '@lmstudio/sdk';
 import { readBoundedResponseText } from './runtime/core.ts';
 import { clampFiniteNumber, sanitizeSafeErrorMessage, stripControlChars } from './serverSafety.ts';
 
 export const LM_STUDIO_DEFAULT_ENDPOINT = 'http://127.0.0.1:1234';
-export const LM_STUDIO_SDK_VERSION = '2.1.0';
+/** Compatibility field retained on the API response; transport is the native REST v1 API. */
+export const LM_STUDIO_SDK_VERSION = 'native-rest-v1';
 export const LM_STUDIO_MAX_MESSAGES = 64;
 export const LM_STUDIO_MAX_MESSAGE_CHARS = 32_768;
 export const LM_STUDIO_MAX_OUTPUT_TOKENS = 8_192;
@@ -102,7 +102,7 @@ export interface LmStudioProbeResult {
   ok: boolean;
   reachable: boolean;
   provider: 'lm-studio';
-  transport: 'sdk-ws' | 'http-openai' | 'offline';
+  transport: 'http-rest' | 'http-openai' | 'offline';
   sdkVersion: string;
   endpoint: string;
   lmStudioVersion?: string;
@@ -129,7 +129,7 @@ export interface LmStudioLoadResult {
 
 export interface LmStudioCompletionResult {
   provider: 'lm-studio';
-  transport: 'sdk-ws' | 'http-openai';
+  transport: 'http-rest' | 'http-openai';
   model: string;
   text: string;
   reasoningContent?: string;
@@ -172,57 +172,6 @@ export interface LmStudioActResult {
   totalExecutionTimeSeconds: number;
   messages: Array<{ role: string; text: string }>;
   finalText: string;
-}
-
-export interface LmStudioSdkModelHandle {
-  identifier?: string;
-  modelKey?: string;
-  displayName?: string;
-  respond: (chat: unknown, opts?: Record<string, unknown>) => AsyncIterable<{ content?: string; reasoningType?: string }> & Promise<{
-    content?: string;
-    nonReasoningContent?: string;
-    reasoningContent?: string;
-    stats?: Record<string, unknown>;
-  }> & { cancel?: () => Promise<void>; result?: () => Promise<{ content?: string; nonReasoningContent?: string; reasoningContent?: string; stats?: Record<string, unknown> }> };
-  act?: (chat: unknown, tools: Tool[], opts?: Record<string, unknown>) => Promise<{ rounds: number; totalExecutionTimeSeconds: number }>;
-  tokenize?: (inputString: string) => Promise<number[]>;
-  countTokens?: (inputString: string) => Promise<number>;
-  getContextLength?: () => Promise<number>;
-  getModelInfo?: () => Promise<Record<string, unknown> | undefined>;
-}
-
-export interface LmStudioSdkClientLike {
-  llm: {
-    listLoaded: () => Promise<Array<Record<string, unknown>>>;
-    model: (identifier?: string) => Promise<LmStudioSdkModelHandle>;
-    load: (modelKey: string, opts?: Record<string, unknown>) => Promise<Record<string, unknown>>;
-    unload: (identifier: string) => Promise<void>;
-  };
-  embedding: {
-    model: (identifier?: string) => Promise<{
-      identifier?: string;
-      embed: (input: string | string[]) => Promise<{ embedding: number[] } | Array<{ embedding: number[] }>>;
-      getModelInfo?: () => Promise<Record<string, unknown> | undefined>;
-    }>;
-  };
-  system: {
-    listDownloadedModels: () => Promise<Array<Record<string, unknown>>>;
-    getLMStudioVersion?: () => Promise<{ version: string; build: number }>;
-  };
-  files: {
-    prepareImageBase64: (fileName: string, contentBase64: string) => Promise<FileHandle>;
-  };
-  [Symbol.asyncDispose]?: () => Promise<void>;
-}
-
-export type LmStudioClientFactory = (opts: { baseUrl: string; apiToken?: string }) => LmStudioSdkClientLike;
-
-function defaultClientFactory(opts: { baseUrl: string; apiToken?: string }): LmStudioSdkClientLike {
-  return new LMStudioClient({
-    baseUrl: opts.baseUrl,
-    ...(opts.apiToken ? { apiToken: opts.apiToken } : {}),
-    verboseErrorMessages: false,
-  }) as unknown as LmStudioSdkClientLike;
 }
 
 function parseIpv4Octets(hostname: string): number[] | null {
@@ -443,50 +392,6 @@ function sanitizeImages(images: unknown): LmStudioImageAttachment[] {
   });
 }
 
-function mapDownloadedModel(raw: Record<string, unknown>, loadedSet: Set<string>): LmStudioModelSummary {
-  const modelKey = typeof raw.modelKey === 'string' ? raw.modelKey : String(raw.path ?? raw.displayName ?? 'unknown');
-  const quantObj = raw.quantization && typeof raw.quantization === 'object' ? raw.quantization as { name?: unknown } : undefined;
-  const rawType = raw.type;
-  const type: LmStudioModelSummary['type'] =
-    rawType === 'llm' || rawType === 'embedding' || rawType === 'decision' ? rawType : 'unknown';
-  return {
-    modelKey,
-    identifier: modelKey,
-    displayName: typeof raw.displayName === 'string' ? raw.displayName : modelKey,
-    type,
-    loaded: loadedSet.has(modelKey),
-    ...(typeof raw.format === 'string' ? { format: raw.format } : {}),
-    ...(typeof raw.sizeBytes === 'number' && Number.isFinite(raw.sizeBytes) ? { sizeBytes: raw.sizeBytes } : {}),
-    ...(typeof raw.paramsString === 'string' ? { paramsString: raw.paramsString } : {}),
-    ...(typeof raw.architecture === 'string' ? { architecture: raw.architecture } : {}),
-    ...(typeof quantObj?.name === 'string' ? { quantizationName: quantObj.name } : {}),
-    ...(typeof raw.vision === 'boolean' ? { vision: raw.vision } : {}),
-    ...(typeof raw.trainedForToolUse === 'boolean' ? { trainedForToolUse: raw.trainedForToolUse } : {}),
-    ...(typeof raw.maxContextLength === 'number' && Number.isFinite(raw.maxContextLength) ? { maxContextLength: raw.maxContextLength } : {}),
-  };
-}
-
-function mapLoadedModel(raw: Record<string, unknown>): LmStudioModelSummary {
-  const identifier = typeof raw.identifier === 'string' ? raw.identifier : typeof raw.modelKey === 'string' ? raw.modelKey : 'loaded-model';
-  const modelKey = typeof raw.modelKey === 'string' ? raw.modelKey : identifier;
-  const rawType = raw.type;
-  const type: LmStudioModelSummary['type'] =
-    rawType === 'llm' || rawType === 'embedding' || rawType === 'decision' ? rawType : 'llm';
-  return {
-    modelKey,
-    identifier,
-    displayName: typeof raw.displayName === 'string' ? raw.displayName : identifier,
-    type,
-    loaded: true,
-    ...(typeof raw.format === 'string' ? { format: raw.format } : {}),
-    ...(typeof raw.sizeBytes === 'number' && Number.isFinite(raw.sizeBytes) ? { sizeBytes: raw.sizeBytes } : {}),
-    ...(typeof raw.vision === 'boolean' ? { vision: raw.vision } : {}),
-    ...(typeof raw.trainedForToolUse === 'boolean' ? { trainedForToolUse: raw.trainedForToolUse } : {}),
-    ...(typeof raw.maxContextLength === 'number' && Number.isFinite(raw.maxContextLength) ? { maxContextLength: raw.maxContextLength } : {}),
-    ...(typeof raw.contextLength === 'number' && Number.isFinite(raw.contextLength) ? { contextLength: raw.contextLength } : {}),
-  };
-}
-
 function combineSignals(parentSignal: AbortSignal | undefined, timeoutMs: number): {
   signal: AbortSignal;
   cleanup: () => void;
@@ -518,58 +423,153 @@ function combineSignals(parentSignal: AbortSignal | undefined, timeoutMs: number
   };
 }
 
-async function runWithTimeout<T>(
-  work: Promise<T>,
-  timeoutMs: number,
-  signal?: AbortSignal,
+async function requestLmStudioJson<T>(
+  endpoint: LmStudioValidatedEndpoint,
+  token: string | undefined,
+  path: string,
+  init: RequestInit = {},
+  fetchImpl: typeof fetch = fetch,
 ): Promise<T> {
-  if (signal?.aborted) {
-    throw new Error('Request aborted.');
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const response = await fetchImpl(endpoint.httpUrl + path, {
+    ...init,
+    headers: { ...headers, ...(init.headers as Record<string, string> | undefined) },
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('LM Studio HTTP ' + response.status + ' request failed for ' + path + '.');
   }
-  return await new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(new Error(`LM Studio operation timed out after ${timeoutMs}ms.`));
-    }, timeoutMs);
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new Error('LM Studio operation was cancelled.'));
+  const text = await readBoundedResponseText(response, LM_STUDIO_MAX_RESPONSE_BYTES);
+  if (text === null) throw new Error('LM Studio response exceeded size limit.');
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error('LM Studio returned invalid JSON for ' + path + '.');
+  }
+}
+
+function mapRestModel(raw: Record<string, unknown>, loaded: boolean): LmStudioModelSummary {
+  const modelKey = typeof raw.key === 'string' ? raw.key : '';
+  const quantization = raw.quantization && typeof raw.quantization === 'object'
+    ? raw.quantization as Record<string, unknown>
+    : {};
+  const instances = Array.isArray(raw.loaded_instances) ? raw.loaded_instances : [];
+  const firstInstance = instances[0] && typeof instances[0] === 'object'
+    ? instances[0] as Record<string, unknown>
+    : {};
+  const config = firstInstance.config && typeof firstInstance.config === 'object'
+    ? firstInstance.config as Record<string, unknown>
+    : {};
+  const type = raw.type === 'llm' || raw.type === 'embedding' || raw.type === 'decision'
+    ? raw.type
+    : 'unknown';
+  const instanceId = typeof firstInstance.id === 'string' ? firstInstance.id : modelKey;
+  return {
+    modelKey,
+    identifier: loaded ? instanceId : modelKey,
+    displayName: typeof raw.display_name === 'string' ? raw.display_name : modelKey,
+    type,
+    loaded,
+    ...(typeof raw.format === 'string' ? { format: raw.format } : {}),
+    ...(typeof raw.size_bytes === 'number' && Number.isFinite(raw.size_bytes) ? { sizeBytes: raw.size_bytes } : {}),
+    ...(typeof raw.params_string === 'string' ? { paramsString: raw.params_string } : {}),
+    ...(typeof raw.architecture === 'string' ? { architecture: raw.architecture } : {}),
+    ...(typeof quantization.name === 'string' ? { quantizationName: quantization.name } : {}),
+    ...(typeof raw.vision === 'boolean' ? { vision: raw.vision } : {}),
+    ...(typeof raw.trained_for_tool_use === 'boolean' ? { trainedForToolUse: raw.trained_for_tool_use } : {}),
+    ...(typeof raw.max_context_length === 'number' && Number.isFinite(raw.max_context_length) ? { maxContextLength: raw.max_context_length } : {}),
+    ...(typeof config.context_length === 'number' && Number.isFinite(config.context_length) ? { contextLength: config.context_length } : {}),
+  };
+}
+
+function toOpenAiMessages(
+  messages: LmStudioMessage[],
+  images: LmStudioImageAttachment[],
+): Array<Record<string, unknown>> {
+  const lastUserIndex = messages.map((message) => message.role).lastIndexOf('user');
+  return messages.map((message, index) => {
+    if (images.length === 0 || index !== lastUserIndex) {
+      return { role: message.role === 'tool' ? 'user' : message.role, content: message.content };
+    }
+    return {
+      role: 'user',
+      content: [
+        { type: 'text', text: message.content },
+        ...images.map((image) => ({
+          type: 'image_url',
+          image_url: { url: 'data:' + (image.mimeType ?? 'image/png') + ';base64,' + image.base64 },
+        })),
+      ],
     };
-    signal?.addEventListener('abort', onAbort, { once: true });
-    work.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (err) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        reject(err);
-      },
-    );
   });
 }
 
-async function withSdkClient<T>(
-  endpoint: LmStudioValidatedEndpoint,
-  apiToken: string | undefined,
-  clientFactory: LmStudioClientFactory,
-  fn: (client: LmStudioSdkClientLike) => Promise<T>,
-): Promise<T> {
-  const client = clientFactory({ baseUrl: endpoint.wsUrl, apiToken });
+async function readLmStudioSse(
+  response: Response,
+  signal: AbortSignal,
+  onFragment?: (fragment: string, meta: { reasoningType?: string }) => void,
+): Promise<{ text: string; reasoning: string; model?: string; usage?: Record<string, unknown>; finishReason?: string }> {
+  if (!response.body) throw new Error('LM Studio streaming response has no body.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let totalBytes = 0;
+  let text = '';
+  let reasoning = '';
+  let model: string | undefined;
+  let usage: Record<string, unknown> | undefined;
+  let finishReason: string | undefined;
   try {
-    return await fn(client);
+    while (true) {
+      if (signal.aborted) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('LM Studio request aborted.');
+      }
+      const { value, done } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > LM_STUDIO_MAX_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('LM Studio response exceeded size limit.');
+      }
+      buffer += decoder.decode(value, { stream: true });
+      let newline = buffer.indexOf('\n');
+      while (newline >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        newline = buffer.indexOf('\n');
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        let event: {
+          model?: unknown;
+          choices?: Array<{ delta?: { content?: unknown; reasoning_content?: unknown }; finish_reason?: unknown }>;
+          usage?: Record<string, unknown>;
+        };
+        try { event = JSON.parse(data) as typeof event; } catch { continue; }
+        if (typeof event.model === 'string') model = event.model;
+        if (event.usage) usage = event.usage;
+        const choice = event.choices?.[0];
+        if (typeof choice?.finish_reason === 'string') finishReason = choice.finish_reason;
+        const fragment = choice?.delta?.content;
+        if (typeof fragment === 'string' && fragment) {
+          text += fragment;
+          if (Buffer.byteLength(text, 'utf8') > LM_STUDIO_MAX_RESPONSE_BYTES) {
+            await reader.cancel().catch(() => undefined);
+            throw new Error('LM Studio response exceeded size limit.');
+          }
+          onFragment?.(fragment, {});
+        }
+        const reasoningFragment = choice?.delta?.reasoning_content;
+        if (typeof reasoningFragment === 'string' && reasoningFragment) reasoning += reasoningFragment;
+      }
+    }
+    buffer += decoder.decode();
+    return { text, reasoning, ...(model ? { model } : {}), ...(usage ? { usage } : {}), ...(finishReason ? { finishReason } : {}) };
   } finally {
-    await client[Symbol.asyncDispose]?.().catch(() => undefined);
+    reader.releaseLock();
   }
 }
 
@@ -581,167 +581,69 @@ export async function probeLmStudioServer(opts: {
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
-  clientFactory?: LmStudioClientFactory;
 } = {}): Promise<LmStudioProbeResult> {
   const env = opts.env ?? process.env;
-  const endpoint = validateLmStudioEndpoint(opts.endpointUrl, {
-    allowPrivateNetwork: opts.allowPrivateNetwork,
-    env,
-  });
+  const endpoint = validateLmStudioEndpoint(opts.endpointUrl, { allowPrivateNetwork: opts.allowPrivateNetwork, env });
   const token = normalizeLmStudioToken(opts.apiToken, env);
   const timeoutMs = clampFiniteNumber(opts.timeoutMs, 1_000, 30_000, LM_STUDIO_PROBE_TIMEOUT_MS);
-  const clientFactory = opts.clientFactory ?? defaultClientFactory;
   const fetchImpl = opts.fetchImpl ?? fetch;
-
+  const { signal, cleanup } = combineSignals(opts.signal, timeoutMs);
   try {
-    return await runWithTimeout(
-      withSdkClient(endpoint, token, clientFactory, async (client) => {
-        const [loadedSettled, downloadedSettled, versionSettled] = await Promise.allSettled([
-          client.llm.listLoaded(),
-          client.system.listDownloadedModels(),
-          client.system.getLMStudioVersion?.() ?? Promise.resolve(undefined),
-        ]);
-        if (loadedSettled.status === 'rejected' && downloadedSettled.status === 'rejected') {
-          throw loadedSettled.reason ?? downloadedSettled.reason ?? new Error('LM Studio SDK WebSocket endpoint unreachable.');
-        }
-        const loadedRaw = loadedSettled.status === 'fulfilled' ? loadedSettled.value : [];
-        const downloadedRaw = downloadedSettled.status === 'fulfilled' ? downloadedSettled.value : [];
-        const versionInfo = versionSettled.status === 'fulfilled' ? versionSettled.value : undefined;
-        const loadedModels = loadedRaw.slice(0, LM_STUDIO_MAX_MODELS).map(mapLoadedModel);
-        const loadedKeys = new Set(loadedModels.map((m) => m.modelKey));
-        const downloadedModels = downloadedRaw
-          .slice(0, LM_STUDIO_MAX_MODELS)
-          .map((item) => mapDownloadedModel(item, loadedKeys));
-        const hasVision = loadedModels.some((m) => m.vision) || downloadedModels.some((m) => m.vision);
-        const hasToolUse = loadedModels.some((m) => m.trainedForToolUse) || downloadedModels.some((m) => m.trainedForToolUse);
-        const hasEmbeddings = downloadedModels.some((m) => m.type === 'embedding');
-        return {
-          ok: true,
-          reachable: true,
-          provider: 'lm-studio',
-          transport: 'sdk-ws',
-          sdkVersion: LM_STUDIO_SDK_VERSION,
-          endpoint: endpoint.wsUrl,
-          ...(versionInfo?.version ? { lmStudioVersion: `${versionInfo.version} (build ${versionInfo.build})` } : {}),
-          loadedModels,
-          downloadedModels,
-          capabilities: {
-            chat: true,
-            structuredJson: true,
-            streaming: true,
-            embeddings: hasEmbeddings || downloadedModels.length > 0,
-            tokenization: true,
-            modelManagement: true,
-            toolCalling: hasToolUse || true,
-            vision: hasVision,
-          },
-        };
-      }),
-      timeoutMs,
-      opts.signal,
+    const data = await requestLmStudioJson<{ models?: Array<Record<string, unknown>> }>(
+      endpoint, token, '/api/v1/models', { method: 'GET', signal }, fetchImpl,
     );
-  } catch (sdkErr) {
+    const rawModels = Array.isArray(data.models) ? data.models.slice(0, LM_STUDIO_MAX_MODELS) : [];
+    const downloadedModels = rawModels.map((model) => mapRestModel(model, Array.isArray(model.loaded_instances) && model.loaded_instances.length > 0));
+    const loadedModels = rawModels
+      .filter((model) => Array.isArray(model.loaded_instances) && model.loaded_instances.length > 0)
+      .flatMap((model) => {
+        const instances = model.loaded_instances as Array<Record<string, unknown>>;
+        return instances.map((instance) => mapRestModel({
+          ...model,
+          loaded_instances: [instance],
+        }, true));
+      });
+    const hasEmbeddings = rawModels.some((model) => model.type === 'embedding');
+    const hasVision = rawModels.some((model) => model.type === 'vlm' || model.vision === true);
+    return {
+      ok: true,
+      reachable: true,
+      provider: 'lm-studio',
+      transport: 'http-rest',
+      sdkVersion: LM_STUDIO_SDK_VERSION,
+      endpoint: endpoint.httpUrl,
+      loadedModels,
+      downloadedModels,
+      capabilities: {
+        chat: rawModels.some((model) => model.type === 'llm' || model.type === 'decision'),
+        structuredJson: true,
+        streaming: true,
+        embeddings: hasEmbeddings,
+        tokenization: false,
+        modelManagement: true,
+        toolCalling: true,
+        vision: hasVision,
+      },
+    };
+  } catch (error) {
     if (opts.signal?.aborted) {
       return {
-        ok: false,
-        reachable: false,
-        provider: 'lm-studio',
-        transport: 'offline',
-        sdkVersion: LM_STUDIO_SDK_VERSION,
-        endpoint: endpoint.wsUrl,
-        loadedModels: [],
-        downloadedModels: [],
-        capabilities: {
-          chat: false,
-          structuredJson: false,
-          streaming: false,
-          embeddings: false,
-          tokenization: false,
-          modelManagement: false,
-          toolCalling: false,
-          vision: false,
-        },
+        ok: false, reachable: false, provider: 'lm-studio', transport: 'offline',
+        sdkVersion: LM_STUDIO_SDK_VERSION, endpoint: endpoint.httpUrl,
+        loadedModels: [], downloadedModels: [],
+        capabilities: { chat: false, structuredJson: false, streaming: false, embeddings: false, tokenization: false, modelManagement: false, toolCalling: false, vision: false },
         error: 'Probe cancelled.',
       };
     }
-
-    if (endpoint.inputProtocol === 'http:' || endpoint.inputProtocol === 'https:') {
-      const { signal, cleanup } = combineSignals(opts.signal, timeoutMs);
-      try {
-        const headers: Record<string, string> = { Accept: 'application/json' };
-        if (token) headers.Authorization = `Bearer ${token}`;
-        const response = await fetchImpl(`${endpoint.httpUrl}/v1/models`, {
-          method: 'GET',
-          headers,
-          signal,
-        });
-        if (response.ok) {
-          const text = await readBoundedResponseText(response, LM_STUDIO_MAX_RESPONSE_BYTES);
-          if (text !== null) {
-            const parsed = JSON.parse(text) as { data?: Array<{ id?: unknown }> };
-            const models = Array.isArray(parsed.data)
-              ? parsed.data
-                .map((m) => (typeof m?.id === 'string' ? m.id.trim() : ''))
-                .filter(Boolean)
-                .slice(0, LM_STUDIO_MAX_MODELS)
-                .map((id): LmStudioModelSummary => ({
-                  modelKey: id,
-                  identifier: id,
-                  displayName: id,
-                  type: 'llm',
-                  loaded: true,
-                }))
-              : [];
-            return {
-              ok: true,
-              reachable: true,
-              provider: 'lm-studio',
-              transport: 'http-openai',
-              sdkVersion: LM_STUDIO_SDK_VERSION,
-              endpoint: endpoint.httpUrl,
-              loadedModels: models,
-              downloadedModels: models,
-              capabilities: {
-                chat: true,
-                structuredJson: true,
-                streaming: true,
-                embeddings: true,
-                tokenization: false,
-                modelManagement: false,
-                toolCalling: true,
-                vision: false,
-              },
-            };
-          }
-        }
-      } catch {
-        // Fall through to structured offline result.
-      } finally {
-        cleanup();
-      }
-    }
-
     return {
-      ok: false,
-      reachable: false,
-      provider: 'lm-studio',
-      transport: 'offline',
-      sdkVersion: LM_STUDIO_SDK_VERSION,
-      endpoint: endpoint.wsUrl,
-      loadedModels: [],
-      downloadedModels: [],
-      capabilities: {
-        chat: false,
-        structuredJson: false,
-        streaming: false,
-        embeddings: false,
-        tokenization: false,
-        modelManagement: false,
-        toolCalling: false,
-        vision: false,
-      },
-      error: sanitizeSafeErrorMessage(sdkErr, 'LM Studio server is not reachable at the configured endpoint.'),
+      ok: false, reachable: false, provider: 'lm-studio', transport: 'offline',
+      sdkVersion: LM_STUDIO_SDK_VERSION, endpoint: endpoint.httpUrl,
+      loadedModels: [], downloadedModels: [],
+      capabilities: { chat: false, structuredJson: false, streaming: false, embeddings: false, tokenization: false, modelManagement: false, toolCalling: false, vision: false },
+      error: sanitizeSafeErrorMessage(error, 'LM Studio server is not reachable at the configured endpoint.'),
     };
+  } finally {
+    cleanup();
   }
 }
 
@@ -756,39 +658,52 @@ export async function loadLmStudioModel(opts: {
   timeoutMs?: number;
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
-  clientFactory?: LmStudioClientFactory;
+  fetchImpl?: typeof fetch;
 }): Promise<LmStudioLoadResult> {
   const env = opts.env ?? process.env;
   const modelKey = validateLmStudioModelKey(opts.modelKey, true)!;
-  const identifier = opts.identifier ? validateLmStudioModelKey(opts.identifier, false) : undefined;
   const endpoint = validateLmStudioEndpoint(opts.endpointUrl, { allowPrivateNetwork: opts.allowPrivateNetwork, env });
   const token = normalizeLmStudioToken(opts.apiToken, env);
   const timeoutMs = clampFiniteNumber(opts.timeoutMs, 2_000, 120_000, 60_000);
-  const clientFactory = opts.clientFactory ?? defaultClientFactory;
-  const config: Record<string, unknown> = {};
-  if (typeof opts.contextLength === 'number' && Number.isFinite(opts.contextLength)) {
-    config.contextLength = Math.floor(clampFiniteNumber(opts.contextLength, 256, 32_768, 4_096));
+  if (opts.contextLength !== undefined && (!Number.isSafeInteger(opts.contextLength) || opts.contextLength < 256 || opts.contextLength > 131_072)) {
+    throw new Error('LM Studio context length must be an integer between 256 and 131072.');
   }
-  if (typeof opts.gpuRatio === 'number' && Number.isFinite(opts.gpuRatio)) {
-    config.gpu = { ratio: clampFiniteNumber(opts.gpuRatio, 0, 1, 1) };
+  if (opts.gpuRatio !== undefined && (!Number.isFinite(opts.gpuRatio) || opts.gpuRatio < 0 || opts.gpuRatio > 1)) {
+    throw new Error('LM Studio GPU offload ratio must be between 0 and 1.');
   }
-
-  const loaded = await runWithTimeout(
-    withSdkClient(endpoint, token, clientFactory, async (client) => {
-      const handle = await client.llm.load(modelKey, {
-        ...(identifier ? { identifier } : {}),
-        ...(Object.keys(config).length ? { config } : {}),
-        ...(opts.signal ? { signal: opts.signal } : {}),
-      });
-      const info = typeof handle.getModelInfo === 'function'
-        ? await (handle.getModelInfo as () => Promise<Record<string, unknown> | undefined>)().catch(() => undefined)
-        : undefined;
-      return mapLoadedModel({ ...handle, ...(info ?? {}) });
-    }),
-    timeoutMs,
-    opts.signal,
-  );
-  return { ok: true, provider: 'lm-studio', model: loaded };
+  if (opts.gpuRatio !== undefined) {
+    throw new Error('The native LM Studio REST API exposes boolean KV-cache offload, not a GPU ratio. Omit gpuRatio and configure the model in LM Studio.');
+  }
+  const { signal, cleanup } = combineSignals(opts.signal, timeoutMs);
+  try {
+    const result = await requestLmStudioJson<{
+      instance_id?: unknown;
+      type?: unknown;
+      load_config?: { context_length?: unknown };
+    }>(endpoint, token, '/api/v1/models/load', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        model: modelKey,
+        ...(opts.contextLength !== undefined ? { context_length: opts.contextLength } : {}),
+      }),
+    }, opts.fetchImpl ?? fetch);
+    const identifier = typeof result.instance_id === 'string' ? result.instance_id : modelKey;
+    return {
+      ok: true,
+      provider: 'lm-studio',
+      model: {
+        modelKey,
+        identifier,
+        displayName: modelKey,
+        type: result.type === 'embedding' ? 'embedding' : result.type === 'decision' ? 'decision' : 'llm',
+        loaded: true,
+        ...(typeof result.load_config?.context_length === 'number' ? { contextLength: result.load_config.context_length } : {}),
+      },
+    };
+  } finally {
+    cleanup();
+  }
 }
 
 export async function unloadLmStudioModel(opts: {
@@ -799,23 +714,22 @@ export async function unloadLmStudioModel(opts: {
   timeoutMs?: number;
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
-  clientFactory?: LmStudioClientFactory;
+  fetchImpl?: typeof fetch;
 }): Promise<{ ok: true; provider: 'lm-studio'; unloaded: string }> {
   const env = opts.env ?? process.env;
   const identifier = validateLmStudioModelKey(opts.identifier, true)!;
   const endpoint = validateLmStudioEndpoint(opts.endpointUrl, { allowPrivateNetwork: opts.allowPrivateNetwork, env });
   const token = normalizeLmStudioToken(opts.apiToken, env);
   const timeoutMs = clampFiniteNumber(opts.timeoutMs, 1_000, 30_000, 10_000);
-  const clientFactory = opts.clientFactory ?? defaultClientFactory;
-
-  await runWithTimeout(
-    withSdkClient(endpoint, token, clientFactory, async (client) => {
-      await client.llm.unload(identifier);
-    }),
-    timeoutMs,
-    opts.signal,
-  );
-  return { ok: true, provider: 'lm-studio', unloaded: identifier };
+  const { signal, cleanup } = combineSignals(opts.signal, timeoutMs);
+  try {
+    await requestLmStudioJson(endpoint, token, '/api/v1/models/unload', {
+      method: 'POST', signal, body: JSON.stringify({ instance_id: identifier }),
+    }, opts.fetchImpl ?? fetch);
+    return { ok: true, provider: 'lm-studio', unloaded: identifier };
+  } finally {
+    cleanup();
+  }
 }
 
 export async function completeLmStudioChat(opts: {
@@ -834,7 +748,6 @@ export async function completeLmStudioChat(opts: {
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
-  clientFactory?: LmStudioClientFactory;
 }): Promise<LmStudioCompletionResult> {
   const env = opts.env ?? process.env;
   const endpoint = validateLmStudioEndpoint(opts.endpointUrl, { allowPrivateNetwork: opts.allowPrivateNetwork, env });
@@ -842,6 +755,7 @@ export async function completeLmStudioChat(opts: {
   const messages = sanitizeMessages(opts.messages);
   const images = sanitizeImages(opts.images);
   const requestedModel = validateLmStudioModelKey(opts.model ?? env.LM_STUDIO_MODEL, false);
+  if (!requestedModel) throw new Error('Select an LM Studio model before generating.');
   const maxTokens = Math.floor(clampFiniteNumber(opts.maxTokens, 1, LM_STUDIO_MAX_OUTPUT_TOKENS, 1024));
   const temperature = clampFiniteNumber(opts.temperature, 0, 2, 0.3);
   const timeoutMs = clampFiniteNumber(opts.timeoutMs, 1_000, 120_000, LM_STUDIO_DEFAULT_TIMEOUT_MS);
@@ -849,189 +763,88 @@ export async function completeLmStudioChat(opts: {
   if (opts.structuredSchema && !/^[A-Za-z0-9_-]{1,64}$/.test(schemaName)) {
     throw new Error('Structured output schema name is invalid.');
   }
-
-  const clientFactory = opts.clientFactory ?? defaultClientFactory;
-  const fetchImpl = opts.fetchImpl ?? fetch;
   const { signal, cleanup, wasTimedOut } = combineSignals(opts.signal, timeoutMs);
-
-  let sdkConnectionAttempted = false;
-  let sdkConnected = false;
-
   try {
-    return await withSdkClient(endpoint, token, clientFactory, async (client) => {
-      sdkConnectionAttempted = true;
-      const modelHandle = await client.llm.model(requestedModel);
-      sdkConnected = true;
-
-      let preparedFiles: FileHandle[] = [];
-      if (images.length > 0) {
-        preparedFiles = await Promise.all(
-          images.map((img) => client.files.prepareImageBase64(img.fileName, img.base64)),
-        );
-      }
-
-      const lastUserIndex = messages.map((m) => m.role).lastIndexOf('user');
-      const sdkMessages: ChatMessageInput[] = messages.map((m, idx) => ({
-        role: m.role === 'tool' ? 'user' : m.role,
-        content: m.content,
-        ...(preparedFiles.length > 0 && idx === lastUserIndex ? { images: preparedFiles } : {}),
-      }));
-
-      const predictOpts: Record<string, unknown> = {
-        maxTokens,
-        temperature,
-        signal,
-        ...(opts.structuredSchema
-          ? { structured: { type: 'json', jsonSchema: opts.structuredSchema } }
-          : {}),
-      };
-
-      const prediction = modelHandle.respond(sdkMessages, predictOpts);
-      const onAbortCancel = () => {
-        prediction.cancel?.().catch(() => undefined);
-      };
-      signal.addEventListener('abort', onAbortCancel, { once: true });
-
-      let totalStreamedBytes = 0;
-      let streamedText = '';
-      try {
-        if (opts.onFragment) {
-          for await (const fragment of prediction) {
-            if (signal.aborted) break;
-            const textChunk = typeof fragment.content === 'string' ? fragment.content : '';
-            if (textChunk) {
-              totalStreamedBytes += Buffer.byteLength(textChunk, 'utf8');
-              if (totalStreamedBytes > LM_STUDIO_MAX_RESPONSE_BYTES) {
-                await prediction.cancel?.().catch(() => undefined);
-                throw new Error('LM Studio response exceeded size limit.');
-              }
-              streamedText += textChunk;
-              opts.onFragment(textChunk, { reasoningType: fragment.reasoningType });
-            }
-          }
-        }
-        const finalResult = typeof prediction.result === 'function' ? await prediction.result() : await prediction;
-        if (signal.aborted) {
-          throw new Error(wasTimedOut() ? `LM Studio request timed out after ${timeoutMs}ms.` : 'LM Studio request aborted.');
-        }
-        const resolvedContent =
-          (typeof finalResult.nonReasoningContent === 'string' && finalResult.nonReasoningContent.trim()) ||
-          (typeof finalResult.content === 'string' && finalResult.content.trim()) ||
-          streamedText.trim();
-        if (Buffer.byteLength(resolvedContent, 'utf8') > LM_STUDIO_MAX_RESPONSE_BYTES) {
-          throw new Error('LM Studio response exceeded size limit.');
-        }
-        const modelInfo = await modelHandle.getModelInfo?.().catch(() => undefined);
-        const resolvedModel =
-          (typeof modelInfo?.modelKey === 'string' && modelInfo.modelKey) ||
-          (typeof modelInfo?.identifier === 'string' && modelInfo.identifier) ||
-          modelHandle.modelKey ||
-          modelHandle.identifier ||
-          requestedModel ||
-          'lm-studio-loaded';
-        const stats = finalResult.stats;
-        return {
-          provider: 'lm-studio',
-          transport: 'sdk-ws',
-          model: resolvedModel,
-          text: resolvedContent,
-          ...(typeof finalResult.reasoningContent === 'string' && finalResult.reasoningContent ? { reasoningContent: finalResult.reasoningContent } : {}),
-          ...(stats && typeof stats === 'object'
-            ? {
-                stats: {
-                  ...(typeof stats.stopReason === 'string' ? { stopReason: stats.stopReason } : {}),
-                  ...(typeof stats.predictedTokensCount === 'number' ? { predictedTokensCount: stats.predictedTokensCount } : {}),
-                  ...(typeof stats.promptTokensCount === 'number' ? { promptTokensCount: stats.promptTokensCount } : {}),
-                  ...(typeof stats.totalTokensCount === 'number' ? { totalTokensCount: stats.totalTokensCount } : {}),
-                  ...(typeof stats.tokensPerSecond === 'number' ? { tokensPerSecond: stats.tokensPerSecond } : {}),
-                  ...(typeof stats.timeToFirstTokenSec === 'number' ? { timeToFirstTokenSec: stats.timeToFirstTokenSec } : {}),
-                },
-              }
-            : {}),
-        };
-      } finally {
-        signal.removeEventListener('abort', onAbortCancel);
-      }
-    });
-  } catch (sdkErr) {
-    if (sdkConnected || !sdkConnectionAttempted || signal.aborted || endpoint.inputProtocol.startsWith('ws')) {
-      throw sdkErr;
-    }
-
-    // Graceful OpenAI-compatible HTTP fallback when connecting to an http(s) reverse-proxied LM Studio server
-    // whose WebSocket RPC port isn't exposed.
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    };
-    if (token) headers.Authorization = `Bearer ${token}`;
-
-    const httpMessages = messages.map((m) => ({ role: m.role, content: m.content }));
     const payload: Record<string, unknown> = {
-      ...(requestedModel ? { model: requestedModel } : {}),
-      messages: httpMessages,
+      model: requestedModel,
+      messages: toOpenAiMessages(messages, images),
       max_tokens: maxTokens,
       temperature,
-      stream: false,
-      ...(opts.structuredSchema
-        ? {
-            response_format: {
-              type: 'json_schema',
-              json_schema: {
-                name: schemaName,
-                strict: true,
-                schema: opts.structuredSchema,
-              },
-            },
-          }
-        : {}),
+      stream: Boolean(opts.onFragment),
+      ...(opts.structuredSchema ? {
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: schemaName, strict: true, schema: opts.structuredSchema },
+        },
+      } : {}),
     };
-
-    const response = await fetchImpl(`${endpoint.httpUrl}/v1/chat/completions`, {
+    const response = await (opts.fetchImpl ?? fetch)(endpoint.httpUrl + '/v1/chat/completions', {
       method: 'POST',
-      headers,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: opts.onFragment ? 'text/event-stream' : 'application/json',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      },
       signal,
       body: JSON.stringify(payload),
     });
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
-      throw new Error(`LM Studio HTTP ${response.status} completion failed.`);
+      throw new Error('LM Studio HTTP ' + response.status + ' completion failed.');
+    }
+    if (opts.onFragment) {
+      const streamed = await readLmStudioSse(response, signal, opts.onFragment);
+      if (signal.aborted) throw new Error(wasTimedOut() ? 'LM Studio request timed out.' : 'LM Studio request aborted.');
+      const text = streamed.text.trim();
+      if (!text) throw new Error('LM Studio returned an empty assistant response.');
+      return {
+        provider: 'lm-studio', transport: 'http-openai',
+        model: streamed.model ?? requestedModel, text,
+        ...(streamed.reasoning ? { reasoningContent: streamed.reasoning } : {}),
+        ...(streamed.usage ? {
+          stats: {
+            ...(typeof streamed.finishReason === 'string' ? { stopReason: streamed.finishReason } : {}),
+            ...(typeof streamed.usage.completion_tokens === 'number' ? { predictedTokensCount: streamed.usage.completion_tokens } : {}),
+            ...(typeof streamed.usage.prompt_tokens === 'number' ? { promptTokensCount: streamed.usage.prompt_tokens } : {}),
+            ...(typeof streamed.usage.total_tokens === 'number' ? { totalTokensCount: streamed.usage.total_tokens } : {}),
+          },
+        } : {}),
+      };
     }
     const rawText = await readBoundedResponseText(response, LM_STUDIO_MAX_RESPONSE_BYTES);
-    if (rawText === null) {
-      throw new Error('LM Studio HTTP response exceeded size limit.');
-    }
+    if (rawText === null) throw new Error('LM Studio HTTP response exceeded size limit.');
     const parsed = JSON.parse(rawText) as {
       model?: unknown;
-      choices?: Array<{ message?: { content?: unknown } }>;
+      choices?: Array<{ message?: { content?: unknown; reasoning_content?: unknown }; finish_reason?: unknown }>;
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     };
-    const content = parsed.choices?.[0]?.message?.content;
+    const choice = parsed.choices?.[0];
+    const content = choice?.message?.content;
     const text = typeof content === 'string' ? content.trim() : '';
-    if (!text) {
-      throw new Error('LM Studio returned an empty assistant response.');
-    }
-    opts.onFragment?.(text, {});
+    if (!text) throw new Error('LM Studio returned an empty assistant response.');
     return {
-      provider: 'lm-studio',
-      transport: 'http-openai',
-      model: typeof parsed.model === 'string' && parsed.model ? parsed.model : (requestedModel || 'lm-studio'),
+      provider: 'lm-studio', transport: 'http-openai',
+      model: typeof parsed.model === 'string' ? parsed.model : requestedModel,
       text,
-      ...(parsed.usage
-        ? {
-            stats: {
-              promptTokensCount: parsed.usage.prompt_tokens,
-              predictedTokensCount: parsed.usage.completion_tokens,
-              totalTokensCount: parsed.usage.total_tokens,
-            },
-          }
-        : {}),
+      ...(typeof choice?.message?.reasoning_content === 'string' ? { reasoningContent: choice.message.reasoning_content } : {}),
+      ...(parsed.usage ? {
+        stats: {
+          ...(typeof choice?.finish_reason === 'string' ? { stopReason: choice.finish_reason } : {}),
+          ...(typeof parsed.usage.completion_tokens === 'number' ? { predictedTokensCount: parsed.usage.completion_tokens } : {}),
+          ...(typeof parsed.usage.prompt_tokens === 'number' ? { promptTokensCount: parsed.usage.prompt_tokens } : {}),
+          ...(typeof parsed.usage.total_tokens === 'number' ? { totalTokensCount: parsed.usage.total_tokens } : {}),
+        },
+      } : {}),
     };
+  } catch (error) {
+    if (signal.aborted) throw new Error(wasTimedOut() ? 'LM Studio request timed out.' : 'LM Studio request aborted.');
+    throw error;
   } finally {
     cleanup();
   }
 }
 
+/** LM Studio's documented REST endpoints do not expose raw token IDs. */
 export async function tokenizeLmStudioText(opts: {
   text: string;
   model?: string;
@@ -1041,43 +854,11 @@ export async function tokenizeLmStudioText(opts: {
   timeoutMs?: number;
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
-  clientFactory?: LmStudioClientFactory;
 }): Promise<LmStudioTokenizeResult> {
-  const env = opts.env ?? process.env;
   if (typeof opts.text !== 'string' || !opts.text.length || Array.from(opts.text).length > LM_STUDIO_MAX_TOKENIZE_CHARS) {
-    throw new Error(`Tokenization text must be 1-${LM_STUDIO_MAX_TOKENIZE_CHARS} characters.`);
+    throw new Error(\`Tokenization text must be 1-\${LM_STUDIO_MAX_TOKENIZE_CHARS} characters.\`);
   }
-  const endpoint = validateLmStudioEndpoint(opts.endpointUrl, { allowPrivateNetwork: opts.allowPrivateNetwork, env });
-  const token = normalizeLmStudioToken(opts.apiToken, env);
-  const requestedModel = validateLmStudioModelKey(opts.model ?? env.LM_STUDIO_MODEL, false);
-  const timeoutMs = clampFiniteNumber(opts.timeoutMs, 1_000, 30_000, 10_000);
-  const clientFactory = opts.clientFactory ?? defaultClientFactory;
-
-  return await runWithTimeout(
-    withSdkClient(endpoint, token, clientFactory, async (client) => {
-      const modelHandle = await client.llm.model(requestedModel);
-      if (typeof modelHandle.tokenize !== 'function') {
-        throw new Error('Loaded LM Studio model handle does not support tokenization.');
-      }
-      const tokens = await modelHandle.tokenize(opts.text);
-      const count = typeof modelHandle.countTokens === 'function' ? await modelHandle.countTokens(opts.text) : tokens.length;
-      const info = await modelHandle.getModelInfo?.().catch(() => undefined);
-      const model =
-        (typeof info?.modelKey === 'string' && info.modelKey) ||
-        modelHandle.modelKey ||
-        modelHandle.identifier ||
-        requestedModel ||
-        'lm-studio-loaded';
-      return {
-        provider: 'lm-studio',
-        model,
-        tokenCount: count,
-        tokens: tokens.slice(0, 8_192),
-      };
-    }),
-    timeoutMs,
-    opts.signal,
-  );
+  throw new Error('Exact token IDs are not exposed by the LM Studio native REST API. Use inference usage counts; do not substitute an estimate.');
 }
 
 export async function embedLmStudioTexts(opts: {
@@ -1090,90 +871,41 @@ export async function embedLmStudioTexts(opts: {
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
-  clientFactory?: LmStudioClientFactory;
 }): Promise<LmStudioEmbeddingResult> {
   const env = opts.env ?? process.env;
   if (!Array.isArray(opts.texts) || opts.texts.length === 0 || opts.texts.length > LM_STUDIO_MAX_EMBED_INPUTS) {
-    throw new Error(`Embedding input must contain 1-${LM_STUDIO_MAX_EMBED_INPUTS} text entries.`);
+    throw new Error(\`Embedding input must contain 1-\${LM_STUDIO_MAX_EMBED_INPUTS} text entries.\`);
   }
   const cleanedTexts = opts.texts.map((text) => {
     if (typeof text !== 'string' || !text.trim() || Array.from(text).length > LM_STUDIO_MAX_EMBED_CHARS) {
-      throw new Error(`Each embedding text must be 1-${LM_STUDIO_MAX_EMBED_CHARS} characters.`);
+      throw new Error(\`Each embedding text must be 1-\${LM_STUDIO_MAX_EMBED_CHARS} characters.\`);
     }
     return stripControlChars(text, true);
   });
-
   const endpoint = validateLmStudioEndpoint(opts.endpointUrl, { allowPrivateNetwork: opts.allowPrivateNetwork, env });
   const token = normalizeLmStudioToken(opts.apiToken, env);
   const requestedModel = validateLmStudioModelKey(opts.model ?? env.LM_STUDIO_EMBED_MODEL, false);
+  if (!requestedModel) throw new Error('Select an LM Studio embedding model before generating embeddings.');
   const timeoutMs = clampFiniteNumber(opts.timeoutMs, 1_000, 60_000, LM_STUDIO_DEFAULT_TIMEOUT_MS);
-  const clientFactory = opts.clientFactory ?? defaultClientFactory;
-  const fetchImpl = opts.fetchImpl ?? fetch;
-
-  let connected = false;
+  const { signal, cleanup } = combineSignals(opts.signal, timeoutMs);
   try {
-    return await runWithTimeout(
-      withSdkClient(endpoint, token, clientFactory, async (client) => {
-        const embedModel = await client.embedding.model(requestedModel);
-        connected = true;
-        const result = await embedModel.embed(cleanedTexts);
-        const rows = Array.isArray(result) ? result : [result];
-        const vectors = normalizeEmbeddingVectors(rows, cleanedTexts.length);
-        const info = await embedModel.getModelInfo?.().catch(() => undefined);
-        const model =
-          (typeof info?.modelKey === 'string' && info.modelKey) ||
-          embedModel.identifier ||
-          requestedModel ||
-          'lm-studio-embedding';
-        return {
-          provider: 'lm-studio',
-          transport: 'sdk-ws',
-          model,
-          dimensions: vectors[0]?.length ?? 0,
-          embeddings: vectors,
-        };
-      }),
-      timeoutMs,
-      opts.signal,
-    );
-  } catch (sdkErr) {
-    if (connected || opts.signal?.aborted || endpoint.inputProtocol.startsWith('ws')) {
-      throw sdkErr;
-    }
-    const { signal, cleanup } = combineSignals(opts.signal, timeoutMs);
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const response = await fetchImpl(`${endpoint.httpUrl}/v1/embeddings`, {
-        method: 'POST',
-        headers,
-        signal,
-        body: JSON.stringify({
-          ...(requestedModel ? { model: requestedModel } : {}),
-          input: cleanedTexts,
-        }),
-      });
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => undefined);
-        throw new Error(`LM Studio HTTP ${response.status} embeddings request failed.`);
-      }
-      const rawText = await readBoundedResponseText(response, LM_STUDIO_MAX_RESPONSE_BYTES);
-      if (rawText === null) throw new Error('LM Studio embeddings response exceeded size limit.');
-      const parsed = JSON.parse(rawText) as {
-        model?: unknown;
-        data?: Array<{ embedding?: unknown }>;
-      };
-      const vectors = normalizeEmbeddingVectors(parsed.data, cleanedTexts.length);
-      return {
-        provider: 'lm-studio',
-        transport: 'http-openai',
-        model: typeof parsed.model === 'string' && parsed.model ? parsed.model : (requestedModel || 'lm-studio-embedding'),
-        dimensions: vectors[0].length,
-        embeddings: vectors,
-      };
-    } finally {
-      cleanup();
-    }
+    const parsed = await requestLmStudioJson<{
+      model?: unknown;
+      data?: Array<{ embedding?: unknown }>;
+    }>(endpoint, token, '/v1/embeddings', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ model: requestedModel, input: cleanedTexts }),
+    }, opts.fetchImpl ?? fetch);
+    const vectors = normalizeEmbeddingVectors(parsed.data, cleanedTexts.length);
+    return {
+      provider: 'lm-studio', transport: 'http-openai',
+      model: typeof parsed.model === 'string' && parsed.model ? parsed.model : requestedModel,
+      dimensions: vectors[0]!.length,
+      embeddings: vectors,
+    };
+  } finally {
+    cleanup();
   }
 }
 
@@ -1190,69 +922,91 @@ export async function runLmStudioSafeAct(opts: {
   timeoutMs?: number;
   signal?: AbortSignal;
   env?: Record<string, string | undefined>;
-  clientFactory?: LmStudioClientFactory;
+  fetchImpl?: typeof fetch;
 }): Promise<LmStudioActResult> {
+  const startedAt = Date.now();
   const env = opts.env ?? process.env;
   const endpoint = validateLmStudioEndpoint(opts.endpointUrl, { allowPrivateNetwork: opts.allowPrivateNetwork, env });
   const token = normalizeLmStudioToken(opts.apiToken, env);
-  const messages = sanitizeMessages(opts.messages);
+  const messages = sanitizeMessages(opts.messages).map((message) => ({
+    role: message.role === 'tool' ? 'user' : message.role,
+    content: message.content,
+  })) as Array<Record<string, unknown>>;
   const requestedModel = validateLmStudioModelKey(opts.model ?? env.LM_STUDIO_MODEL, false);
+  if (!requestedModel) throw new Error('Select an LM Studio model before invoking tools.');
+  const tools = opts.tools.slice(0, 8);
+  if (tools.some((tool) => !/^[A-Za-z0-9_-]{1,64}$/.test(tool.name) || tool.description.length > 1024)) {
+    throw new Error('LM Studio tool specification contains an invalid name or description.');
+  }
   const roundsCap = Math.floor(clampFiniteNumber(opts.maxPredictionRounds, 1, LM_STUDIO_MAX_ACT_ROUNDS, 2));
   const maxTokens = Math.floor(clampFiniteNumber(opts.maxTokens, 1, LM_STUDIO_MAX_OUTPUT_TOKENS, 1024));
   const temperature = clampFiniteNumber(opts.temperature, 0, 2, 0.2);
   const timeoutMs = clampFiniteNumber(opts.timeoutMs, 1_000, 120_000, 30_000);
-  const clientFactory = opts.clientFactory ?? defaultClientFactory;
-  const { signal, cleanup } = combineSignals(opts.signal, timeoutMs);
-
-  const sdkTools: Tool[] = opts.tools.slice(0, 8).map((spec) =>
-    rawFunctionTool({
-      name: spec.name,
-      description: spec.description,
-      parametersJsonSchema: spec.parametersJsonSchema,
-      implementation: async (params) => await spec.execute(params),
-    }),
-  );
-
+  const { signal, cleanup, wasTimedOut } = combineSignals(opts.signal, timeoutMs);
+  const toolMap = new Map(tools.map((tool) => [tool.name, tool]));
+  const captured: Array<{ role: string; text: string }> = [];
+  let rounds = 0;
+  let finalText = '';
   try {
-    return await withSdkClient(endpoint, token, clientFactory, async (client) => {
-      const modelHandle = await client.llm.model(requestedModel);
-      if (typeof modelHandle.act !== 'function') {
-        throw new Error('Loaded LM Studio model handle does not support .act() tool calls.');
-      }
-      const capturedMessages: Array<{ role: string; text: string }> = [];
-      const sdkMessages = messages.map((m) => ({
-        role: (m.role === 'tool' ? 'user' : m.role) as 'system' | 'user' | 'assistant',
-        content: m.content,
-      }));
-      const actResult = await modelHandle.act(sdkMessages, sdkTools, {
-        maxPredictionRounds: roundsCap,
-        maxTokens,
-        temperature,
+    for (; rounds < roundsCap; rounds += 1) {
+      const parsed = await requestLmStudioJson<{
+        choices?: Array<{ message?: { role?: string; content?: unknown; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> } }>;
+      }>(endpoint, token, '/v1/chat/completions', {
+        method: 'POST',
         signal,
-        allowParallelToolExecution: false,
-        onMessage: (message: { getRole?: () => string; getText?: () => string; toString?: () => string }) => {
-          const role = typeof message.getRole === 'function' ? message.getRole() : 'assistant';
-          const text = typeof message.getText === 'function' ? message.getText() : String(message.toString?.() ?? '');
-          capturedMessages.push({ role, text });
-        },
-      });
-      const info = await modelHandle.getModelInfo?.().catch(() => undefined);
-      const resolvedModel =
-        (typeof info?.modelKey === 'string' && info.modelKey) ||
-        modelHandle.modelKey ||
-        modelHandle.identifier ||
-        requestedModel ||
-        'lm-studio-loaded';
-      const lastAssistant = [...capturedMessages].reverse().find((m) => m.role === 'assistant');
-      return {
-        provider: 'lm-studio',
-        model: resolvedModel,
-        rounds: actResult.rounds,
-        totalExecutionTimeSeconds: actResult.totalExecutionTimeSeconds,
-        messages: capturedMessages,
-        finalText: lastAssistant?.text ?? '',
-      };
-    });
+        body: JSON.stringify({
+          model: requestedModel,
+          messages,
+          tools: tools.map((tool) => ({
+            type: 'function',
+            function: { name: tool.name, description: tool.description, parameters: tool.parametersJsonSchema },
+          })),
+          tool_choice: 'auto',
+          max_tokens: maxTokens,
+          temperature,
+        }),
+      }, opts.fetchImpl ?? fetch);
+      const assistant = parsed.choices?.[0]?.message;
+      if (!assistant) throw new Error('LM Studio returned an empty tool-call response.');
+      const content = typeof assistant.content === 'string' ? assistant.content : '';
+      captured.push({ role: 'assistant', text: content });
+      finalText = content;
+      const calls = Array.isArray(assistant.tool_calls) ? assistant.tool_calls.slice(0, 8) : [];
+      if (calls.length === 0) break;
+      messages.push({ role: 'assistant', content: assistant.content ?? null, tool_calls: calls });
+      for (const call of calls) {
+        const callId = typeof call.id === 'string' ? call.id : '';
+        const name = call.function?.name ?? '';
+        const tool = toolMap.get(name);
+        let result: unknown;
+        try {
+          const argsValue = JSON.parse(call.function?.arguments ?? '{}') as unknown;
+          if (!argsValue || typeof argsValue !== 'object' || Array.isArray(argsValue)) {
+            throw new Error('Tool arguments must be a JSON object.');
+          }
+          if (!tool) throw new Error('Tool is not in the allowlist.');
+          result = await tool.execute(argsValue as Record<string, unknown>);
+        } catch (error) {
+          result = { error: sanitizeSafeErrorMessage(error, 'Tool execution failed.') };
+        }
+        const resultText = typeof result === 'string' ? result : JSON.stringify(result ?? null);
+        if (Buffer.byteLength(resultText, 'utf8') > 32 * 1024) {
+          throw new Error('LM Studio tool output exceeded the 32 KiB limit.');
+        }
+        messages.push({ role: 'tool', tool_call_id: callId, content: resultText });
+        captured.push({ role: 'tool', text: resultText });
+      }
+    }
+    if (signal.aborted) throw new Error(wasTimedOut() ? 'LM Studio tool request timed out.' : 'LM Studio tool request aborted.');
+    if (rounds >= roundsCap && !finalText) throw new Error('LM Studio tool execution exceeded the prediction-round budget.');
+    return {
+      provider: 'lm-studio',
+      model: requestedModel,
+      rounds: Math.min(rounds + 1, roundsCap),
+      totalExecutionTimeSeconds: (Date.now() - startedAt) / 1000,
+      messages: captured,
+      finalText,
+    };
   } finally {
     cleanup();
   }
