@@ -64,6 +64,7 @@ test('uses an atomic sequence compare-and-append Redis stream script', async () 
     assert.match(String(command[1]), /XADD/);
     assert.match(String(command[1]), /EXPIRE/);
     assert.match(String(command[1]), /expected ~= current/);
+    assert.match(String(command[1]), /sequence <= current/);
     assert.equal(command[4], '0');
     assert.equal(command[5], '1');
   } finally {
@@ -101,6 +102,55 @@ test('returns the persisted canonical snapshot when a timed-out retry finds the 
       assert.equal(result.snapshot.status, 'created');
       assert.equal(result.snapshot.lastSequence, 1);
       assert.equal(result.snapshot.tasks.task_a?.status, 'pending');
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test('recognizes a delayed exact retry after a later event and returns the latest replay snapshot', async () => {
+  const retriedEvent = createdEvent();
+  const laterEvent: ProductionRunJournalEvent = {
+    journalVersion: 1,
+    runId: 'run_alpha',
+    eventId: 'evt_start_a',
+    sequence: 2,
+    occurredAtMs: 101,
+    type: 'task_started',
+    taskId: 'task_a',
+    attempt: 1,
+    idempotencyKey: 'idem_task_a',
+  };
+  let calls = 0;
+  globalThis.fetch = (async (_input: URL | RequestInfo, init?: RequestInit) => {
+    calls += 1;
+    const command = JSON.parse(String(init?.body ?? '[]')) as unknown[];
+    if (calls === 1) {
+      assert.equal(command[0], 'EVAL');
+      return new Response(JSON.stringify({ result: [2, 2] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    assert.equal(command[0], 'XRANGE');
+    return new Response(JSON.stringify({
+      result: [
+        ['1-0', ['event', JSON.stringify(retriedEvent)]],
+        ['2-0', ['event', JSON.stringify(laterEvent)]],
+      ],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+
+  try {
+    const result = await store().append(retriedEvent, null);
+    assert.equal(calls, 2);
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.status, 'duplicate');
+      assert.equal(result.snapshot.lastSequence, 2);
+      assert.equal(result.snapshot.status, 'running');
+      assert.equal(result.snapshot.tasks.task_a?.status, 'running');
     }
   } finally {
     globalThis.fetch = originalFetch;
