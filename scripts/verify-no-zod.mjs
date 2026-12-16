@@ -16,7 +16,7 @@ function fail(message) {
 
 function readJsonc(filePath) {
   const raw = fs.readFileSync(filePath, 'utf8');
-  return JSON.parse(raw.replace(/,\\s*([}\\]])/g, '$1'));
+  return JSON.parse(raw.replace(/,\s*([}\]])/g, '$1'));
 }
 
 function packageNameIsBlocked(name) {
@@ -57,7 +57,7 @@ if (!workspace || !lock.packages || typeof lock.packages !== 'object') {
   }
 }
 
-const importPattern = /(?:from\\s*|import\\s*\\(|require\\s*\\()\\s*['"](?:zod|zod-to-json-schema|@lmstudio\\/sdk)(?:\\/[^'"]*)?['"]/;
+const importPattern = /(?:from\s*|import\s*\(|require\s*\()\s*['"](?:zod|zod-to-json-schema|@lmstudio\/sdk)(?:\/[^'"]*)?['"]/;
 const extensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 
 function scanDirectory(directory) {
