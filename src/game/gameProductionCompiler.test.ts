@@ -291,3 +291,28 @@ test('does not return a partial order for an invalid production graph', () => {
   assert.equal(result.ok, false);
   if (!result.ok) assert.ok(result.errors.includes('DANGLING_GRAPH_EDGE'));
 });
+
+
+test('orders maximum-size production DAGs deterministically without insertion-order dependence', () => {
+  const nodeIds = Array.from({ length: 127 }, (_, index) => 'node_' + String(index).padStart(3, '0'));
+  const nodes = [
+    ...nodeIds.map((id) => ({
+      id,
+      kind: 'asset' as const,
+      label: id,
+      status: 'planned' as const,
+      sourceType: 'deterministic_planner' as const,
+    })),
+    { id: 'zz_final', kind: 'scene' as const, label: 'Final scene', status: 'planned' as const, sourceType: 'deterministic_planner' as const },
+  ];
+  const edges = nodeIds.map((id) => ({ from: 'zz_final', to: id, kind: 'requires' as const }));
+  const expected = { ok: true as const, orderedNodeIds: [...nodeIds, 'zz_final'] };
+
+  assert.deepEqual(orderExecutableAssetGraph({ schemaVersion: '1.0', graphId: 'dag_heap_stress', nodes, edges }), expected);
+  assert.deepEqual(orderExecutableAssetGraph({
+    schemaVersion: '1.0',
+    graphId: 'dag_heap_stress',
+    nodes: [...nodes].reverse(),
+    edges: [...edges].reverse(),
+  }), expected);
+});
