@@ -19,12 +19,14 @@ import ai.mungil.engine.GameShellState
 import ai.mungil.engine.I18n
 import ai.mungil.engine.StudioTab
 import com.example.ui.AppUiState
+import com.example.ui.GeminiStudioViewModel
 import com.example.ui.MainViewModel
 
 @Composable
 fun StudioWorkspaceScreen(
     state: AppUiState,
     viewModel: MainViewModel,
+    geminiViewModel: GeminiStudioViewModel,
     onExportFile: (String, String, ByteArray) -> Unit,
     onCopyText: (String, String) -> Unit,
     onImportSaveFile: () -> Unit
@@ -122,13 +124,13 @@ fun StudioWorkspaceScreen(
                 when (state.studioTab) {
                     StudioTab.PLAY -> StudioPlayTab(state, viewModel)
                     StudioTab.SCENE -> StudioSceneEditorTab(state, viewModel)
-                    StudioTab.AGENT -> StudioAgentTab(state, viewModel)
+                    StudioTab.AGENT -> StudioAgentTab(state, viewModel, geminiViewModel, onExportFile)
                     StudioTab.ARENA -> StudioArenaAiTab(state, viewModel)
                     StudioTab.ASSETS -> StudioAssetsTab(state, viewModel)
-                    StudioTab.GENERATORS -> StudioGeneratorsTab(state, viewModel, onExportFile)
+                    StudioTab.GENERATORS -> StudioGeneratorsTab(state, viewModel, geminiViewModel, onExportFile)
                     StudioTab.CONTROLS -> StudioControlsTab(state, viewModel)
                     StudioTab.ART -> StudioArtTab(state, viewModel)
-                    StudioTab.LAB -> StudioLabTab(state, viewModel)
+                    StudioTab.LAB -> StudioLabTab(state, viewModel, geminiViewModel)
                     StudioTab.SKILLS -> StudioSkillsTab(onCopyText, onExportFile)
                     StudioTab.SERVICES -> StudioServicesTab(state, viewModel, onExportFile, onImportSaveFile)
                     StudioTab.EXPORT -> StudioExportTab(state, viewModel, onExportFile, onCopyText)

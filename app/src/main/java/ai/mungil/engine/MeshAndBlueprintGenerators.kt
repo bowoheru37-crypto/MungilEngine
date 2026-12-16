@@ -9,7 +9,7 @@ object MeshAndBlueprintGenerators {
         seed: Int,
         prompt: String,
         category: String = "character",
-        sourceRepoId: String = "gh_tripo_sr",
+        sourceModuleId: String = "mungil_lowpoly_loft",
         boxOnly: Boolean = false
     ): GeneratedMesh3DSpec {
         val vertices = mutableListOf<Mesh3DVertex>()
@@ -84,7 +84,7 @@ object MeshAndBlueprintGenerators {
             seed = seed,
             prompt = prompt,
             category = category,
-            sourceRepo = sourceRepoId,
+            sourceModule = sourceModuleId,
             vertices = vertices,
             triangles = triangles,
             lodCounts = Triple(t0, maxOf(8, (t0 * 0.6f).toInt()), maxOf(4, (t0 * 0.3f).toInt())),
@@ -97,7 +97,7 @@ object MeshAndBlueprintGenerators {
     fun generateCompleteGameBlueprint(
         seed: Int,
         prompt: String,
-        activeRepoId: String = "gh_axmol"
+        activeModuleId: String = "mungil_fdlite_batch"
     ): GeneratedGameBlueprintSpec {
         val q = prompt.lowercase()
         val cameraPreset = when {
@@ -186,7 +186,7 @@ object MeshAndBlueprintGenerators {
             styleId = styleId,
             weather = weather,
             aiMode = aiMode,
-            repoStack = listOf(activeRepoId, "gh_rive", "gh_axmol", "gh_mcp_game_deck"),
+            moduleStack = listOf(activeModuleId, "mungil_fsm_table", "mungil_fdlite_batch", "mungil_mcp_bridge"),
             prefabs = prefabs,
             levelQuests = listOf(
                 "Ch 1: Collect Shards & Awaken Shrine",
@@ -204,7 +204,7 @@ object MeshAndBlueprintGenerators {
                 heapMbEst = 21.5f,
                 passesA70 = true
             ),
-            stateMachineJson = fsm.riveJson,
+            stateMachineJson = fsm.stateMachineJson,
             atlasSpecSummary = "${SpriteAtlas1024.ATLAS_SIZE_PX}x${SpriteAtlas1024.ATLAS_SIZE_PX} ${SpriteAtlas1024.COMPRESSION_FORMAT} + ${SpriteAtlas1024.LUT_SIZE_DESC}"
         )
     }

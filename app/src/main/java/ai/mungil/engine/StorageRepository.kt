@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 class StorageRepository(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("mungil_v7_prefs", Context.MODE_PRIVATE)
@@ -40,7 +41,9 @@ class StorageRepository(context: Context) {
         val updatedAt: String = ""
     )
 
-    private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
+    private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date())
 
     fun buildSavePayload(
         slotId: String,
@@ -90,9 +93,11 @@ class StorageRepository(context: Context) {
     )
 
     fun parseAndMigrateSave(rawJson: String, fallbackSlotId: String = "1"): ParsedSaveResult {
+        val inspection = SaveImportGuard.inspect(rawJson)
+        require(inspection.accepted) { inspection.reason }
         val obj = Json.parseToJsonElement(rawJson).jsonObject
-        val ver = obj["version"]?.jsonPrimitive?.content ?: "6.1.0"
-        val migrated = !ver.startsWith("7.")
+        val ver = inspection.version
+        val migrated = ver.startsWith("6.")
         if (migrated) {
             val chapter = (obj["chapter"]?.jsonPrimitive?.intOrNull ?: obj["level"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 3)
             val hp = (obj["hp"]?.jsonPrimitive?.intOrNull ?: 100).coerceIn(0, 100)
@@ -130,15 +135,18 @@ class StorageRepository(context: Context) {
     }
 
     fun saveSlotLocal(slotId: String, payload: SaveSlotData): Pair<Boolean, Int> {
+        require(slotId in setOf("auto", "1", "2", "3")) { "Invalid save slot." }
         val text = json.encodeToString(payload)
+        val byteLen = text.encodeToByteArray().size
+        require(byteLen <= SaveImportGuard.MAX_IMPORT_BYTES) { "Save payload exceeds the 64 KB limit." }
         prefs.edit().putString("$KEY_SAVE_PREFIX$slotId", text).apply()
-        return true to text.encodeToByteArray().size
+        return true to byteLen
     }
 
     fun loadSlotLocal(slotId: String): ParsedSaveResult? {
         val raw = prefs.getString("$KEY_SAVE_PREFIX$slotId", null) ?: return null
         return try {
-            parseAndMigrateSave(raw, slotId)
+            parseAndMigrateSave(raw, slotId).takeIf { it.checksumValid }
         } catch (_: Throwable) {
             null
         }
@@ -408,10 +416,9 @@ class StorageRepository(context: Context) {
 
     fun loadEventRules(): List<EventRuleSpec> {
         val raw = prefs.getString(KEY_EVENT_RULES, null)
-        if (raw != null) {
-            try {
-                return json.decodeFromString(raw)
-            } catch (_: Throwable) {}
+        if (raw != null && raw.length <= ProjectDataBounds.MAX_EVENT_RULES_JSON_CHARS) {
+            val decoded = runCatching { json.decodeFromString<List<EventRuleSpec>>(raw) }.getOrNull()
+            if (decoded != null) return ProjectDataBounds.normalizeEventRules(decoded)
         }
         return listOf(
             EventRuleSpec("r1", "shard_collect", "score_100", true),
@@ -421,46 +428,68 @@ class StorageRepository(context: Context) {
     }
 
     fun saveEventRules(rules: List<EventRuleSpec>) {
-        prefs.edit().putString(KEY_EVENT_RULES, json.encodeToString(rules)).apply()
+        val bounded = ProjectDataBounds.normalizeEventRules(rules)
+        val encoded = json.encodeToString(bounded)
+        require(encoded.length <= ProjectDataBounds.MAX_EVENT_RULES_JSON_CHARS) {
+            "Event rule data exceeds the configured storage limit."
+        }
+        prefs.edit().putString(KEY_EVENT_RULES, encoded).apply()
     }
 
     fun loadWizardGames(): List<WizardGameSpec> {
         val raw = prefs.getString(KEY_WIZARD_GAMES, null)
-        if (raw != null) {
-            try {
-                val list = json.decodeFromString<List<WizardGameSpec>>(raw)
-                if (list.isNotEmpty()) return list
-            } catch (_: Throwable) {}
-        }
-        return AiMcpAgent.STARTER_WIZARD_GAMES
+        val decoded = raw
+            ?.takeIf { it.length <= ProjectDataBounds.MAX_WIZARD_GAMES_JSON_CHARS }
+            ?.let { runCatching { json.decodeFromString<List<WizardGameSpec>>(it) }.getOrNull() }
+        return ProjectDataBounds.resolveWizardGames(decoded, AiMcpAgent.STARTER_WIZARD_GAMES)
     }
 
     fun saveWizardGames(games: List<WizardGameSpec>) {
-        prefs.edit().putString(KEY_WIZARD_GAMES, json.encodeToString(games)).apply()
+        val bounded = ProjectDataBounds.normalizeWizardGames(games)
+        val encoded = json.encodeToString(bounded)
+        require(encoded.length <= ProjectDataBounds.MAX_WIZARD_GAMES_JSON_CHARS) {
+            "Wizard game data exceeds the configured storage limit."
+        }
+        prefs.edit().putString(KEY_WIZARD_GAMES, encoded).apply()
     }
 
     fun loadPixelGrid(size: Int = 16): List<Int> {
+        require(size in 1..64) { "Pixel grid size must be between 1 and 64." }
+        val expectedCount = size * size
         val raw = prefs.getString(KEY_PIXEL_GRID, null)
-        if (raw != null) {
-            val parts = raw.split(",").mapNotNull { it.toIntOrNull() }
-            if (parts.size == size * size) return parts
+        if (raw != null && raw.length <= expectedCount * 4) {
+            val parts = raw.split(',')
+            if (parts.size == expectedCount) {
+                val parsed = parts.map { it.toIntOrNull() }
+                if (parsed.all { it != null && it in 0..255 }) {
+                    return parsed.filterNotNull()
+                }
+            }
         }
-        return List(size * size) { idx ->
+        return List(expectedCount) { idx ->
             val x = idx % size
             val y = idx / size
-            if (x in 5..10 && y in 4..11) 1 else 0
+            if (size == 16 && x in 5..10 && y in 4..11) 1 else 0
         }
     }
 
     fun savePixelGrid(grid: List<Int>) {
+        require(grid.size == 16 * 16 && grid.all { it in 0..255 }) {
+            "Pixel grid must contain exactly 256 values in the range 0..255."
+        }
         prefs.edit().putString(KEY_PIXEL_GRID, grid.joinToString(",")).apply()
     }
 
     fun loadTilemap(): List<Int> {
         val raw = prefs.getString(KEY_TILEMAP, null)
-        if (raw != null) {
-            val parts = raw.split(",").mapNotNull { it.toIntOrNull() }
-            if (parts.size == 12 * 8) return parts
+        if (raw != null && raw.length <= 12 * 8 * 2) {
+            val parts = raw.split(',')
+            if (parts.size == 12 * 8) {
+                val parsed = parts.map { it.toIntOrNull() }
+                if (parsed.all { it != null && it in 0..3 }) {
+                    return parsed.filterNotNull()
+                }
+            }
         }
         return List(12 * 8) { idx ->
             val y = idx / 12
@@ -475,6 +504,9 @@ class StorageRepository(context: Context) {
     }
 
     fun saveTilemap(tiles: List<Int>) {
+        require(tiles.size == 12 * 8 && tiles.all { it in 0..3 }) {
+            "Tilemap must contain exactly 96 tile IDs in the range 0..3."
+        }
         prefs.edit().putString(KEY_TILEMAP, tiles.joinToString(",")).apply()
     }
 }

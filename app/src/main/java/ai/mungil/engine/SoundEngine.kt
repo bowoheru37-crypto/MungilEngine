@@ -10,6 +10,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,6 +51,7 @@ internal class PcmScratchBuffer(private val maxSamples: Int) {
 
 object SoundEngine {
     private const val SAMPLE_RATE = 22050
+    private const val MAX_TRACK_STEPS = 64
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val voicePool = AudioPool16()
     private val pcmScratch = PcmScratchBuffer(SAMPLE_RATE)
@@ -61,13 +63,14 @@ object SoundEngine {
     @Volatile private var suspended = false
     @Volatile private var duckUntilMs = 0L
 
-    private var activeLevel = 1
-    private var customTrack: LevelTrackConfig? = null
+    @Volatile private var activeLevel = 1
+    @Volatile private var customTrack: LevelTrackConfig? = null
     private var bgmJob: Job? = null
     private var bgmStep = 0
-    private var lastUiHoverMs = 0L
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    private var lastUiHoverMs = -70L
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
+    @Volatile private var ttsGeneration = 0
 
     val LEVEL_TRACKS: Map<Int, LevelTrackConfig> = mapOf(
         1 to LevelTrackConfig(
@@ -90,42 +93,52 @@ object SoundEngine {
         )
     )
 
+    @Synchronized
     fun initTts(context: Context) {
         if (tts != null) return
+        val generation = ++ttsGeneration
         try {
             tts = TextToSpeech(context.applicationContext) { status ->
-                ttsReady = status == TextToSpeech.SUCCESS
+                if (generation == ttsGeneration) {
+                    ttsReady = status == TextToSpeech.SUCCESS
+                }
             }
         } catch (_: Throwable) {
             ttsReady = false
         }
     }
 
+    @Synchronized
     fun shutdownTts() {
         stopTracker()
+        ttsGeneration++
+        ttsReady = false
+        val engine = tts
+        tts = null
         try {
-            tts?.stop()
-            tts?.shutdown()
+            engine?.stop()
         } catch (_: Throwable) {
-        } finally {
-            tts = null
-            ttsReady = false
+        }
+        try {
+            engine?.shutdown()
+        } catch (_: Throwable) {
         }
     }
 
     fun speakText(text: String, langCode: String = "id", pitch: Float = 1f, rate: Float = 1f) {
-        if (muted || !ttsReady) return
+        if (muted || !ttsReady || text.isBlank()) return
         val engine = tts ?: return
         try {
             engine.language = Locale.forLanguageTag(if (langCode == "id") "id-ID" else langCode)
-            engine.setPitch(pitch.coerceIn(0.6f, 1.6f))
-            engine.setSpeechRate(rate.coerceIn(0.6f, 1.6f))
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
+            engine.setPitch(if (pitch.isFinite()) pitch.coerceIn(0.6f, 1.6f) else 1f)
+            engine.setSpeechRate(if (rate.isFinite()) rate.coerceIn(0.6f, 1.6f) else 1f)
+            engine.speak(text.take(4_000), TextToSpeech.QUEUE_FLUSH, null, "mungil_dub_${System.currentTimeMillis()}")
         } catch (_: Throwable) {}
     }
 
     fun getTrackConfig(level: Int): LevelTrackConfig = LEVEL_TRACKS[level.coerceIn(1, 3)] ?: LEVEL_TRACKS.getValue(1)
 
+    @Synchronized
     fun setMuted(value: Boolean) {
         muted = value
         if (value) {
@@ -136,6 +149,7 @@ object SoundEngine {
 
     fun isMuted(): Boolean = muted
 
+    @Synchronized
     fun setBgmEnabled(enabled: Boolean) {
         bgmEnabled = enabled
         if (!enabled) stopTracker()
@@ -196,6 +210,7 @@ object SoundEngine {
         voicePool.releaseVoice(slot)
     }
 
+    @Synchronized
     fun startTracker(level: Int) {
         val clamped = level.coerceIn(1, 3)
         val changed = activeLevel != clamped
@@ -207,27 +222,51 @@ object SoundEngine {
         launchTrackerLoop()
     }
 
+    @Synchronized
     fun playCustomTrack(spec: GeneratedTrackSpec) {
         stopTracker()
-        customTrack = LevelTrackConfig(
+        customTrack = normalizeTrackSpec(spec)
+        if (!muted && bgmEnabled && !suspended) {
+            launchTrackerLoop()
+        }
+    }
+
+    /** Sanitizes externally generated track data and bounds work per playback step. */
+    internal fun normalizeTrackSpec(spec: GeneratedTrackSpec): LevelTrackConfig {
+        val fallback = LEVEL_TRACKS.getValue(1)
+        val lead = spec.leadNotes.asSequence()
+            .take(MAX_TRACK_STEPS)
+            .map { if (it.isFinite()) it.coerceIn(0f, 8_000f) else 0f }
+            .toList()
+            .ifEmpty { fallback.lead }
+        val bass = spec.bassNotes.asSequence()
+            .take(MAX_TRACK_STEPS)
+            .map { if (it.isFinite()) it.coerceIn(0f, 4_000f) else 0f }
+            .toList()
+            .ifEmpty { fallback.bass }
+        val percussion = spec.percHits.asSequence()
+            .take(MAX_TRACK_STEPS)
+            .map { it.coerceIn(0, 2) }
+            .toList()
+            .ifEmpty { fallback.perc }
+
+        return LevelTrackConfig(
             level = 1,
-            title = spec.title,
-            bpm = spec.bpm,
+            title = spec.title.take(80).ifBlank { fallback.title },
+            bpm = spec.bpm.coerceIn(40, 240),
             leadWave = when (spec.scale) {
                 "phrygian" -> "sawtooth"
                 "dorian" -> "square"
                 else -> "triangle"
             },
             bassWave = "triangle",
-            lead = spec.leadNotes,
-            bass = spec.bassNotes,
-            perc = spec.percHits
+            lead = lead,
+            bass = bass,
+            perc = percussion
         )
-        if (!muted && bgmEnabled && !suspended) {
-            launchTrackerLoop()
-        }
     }
 
+    @Synchronized
     fun stopTracker() {
         bgmJob?.cancel()
         bgmJob = null
@@ -296,15 +335,34 @@ object SoundEngine {
         writePcmStatic(pcm, samples)
     }
 
+    /** Clamps model/user supplied synthesis values before they reach the audio hot path. */
+    internal fun normalizeSfxSpec(spec: GeneratedSfxSpec): GeneratedSfxSpec {
+        fun bounded(value: Float, fallback: Float, min: Float, max: Float): Float =
+            if (value.isFinite()) value.coerceIn(min, max) else fallback
+
+        val safeWave = when (spec.wave) {
+            "sine", "triangle", "square", "sawtooth" -> spec.wave
+            else -> "sine"
+        }
+        return spec.copy(
+            wave = safeWave,
+            freqStart = bounded(spec.freqStart, 440f, 40f, 8_000f),
+            freqEnd = bounded(spec.freqEnd, 440f, 35f, 8_000f),
+            durationSec = bounded(spec.durationSec, 0.08f, 0.03f, 0.5f),
+            volume = bounded(spec.volume, 0.15f, 0.05f, 0.35f)
+        )
+    }
+
     fun playCustomSfx(spec: GeneratedSfxSpec) {
         if (muted || suspended) return
+        val safeSpec = normalizeSfxSpec(spec)
         scope.launch {
             playTone(
-                startFreq = spec.freqStart.coerceAtLeast(40f),
-                endFreq = spec.freqEnd.coerceAtLeast(35f),
-                durationSec = spec.durationSec.coerceIn(0.03f, 0.5f),
-                wave = spec.wave,
-                volume = spec.volume.coerceIn(0.05f, 0.35f)
+                startFreq = safeSpec.freqStart,
+                endFreq = safeSpec.freqEnd,
+                durationSec = safeSpec.durationSec,
+                wave = safeSpec.wave,
+                volume = safeSpec.volume
             )
         }
     }
@@ -500,6 +558,10 @@ object SoundEngine {
                 delay(durationMs)
                 retireTrack(slot, activeTrack)
             }
+        } catch (cancelled: CancellationException) {
+            try { track?.release() } catch (_: Throwable) {}
+            voicePool.releaseVoice(slot)
+            throw cancelled
         } catch (_: Throwable) {
             try { track?.release() } catch (_: Throwable) {}
             voicePool.releaseVoice(slot)
@@ -554,6 +616,10 @@ object SoundEngine {
                 delay(durMs)
                 retireTrack(slot, createdTrack)
             }
+        } catch (cancelled: CancellationException) {
+            try { track?.release() } catch (_: Throwable) {}
+            voicePool.releaseVoice(slot)
+            throw cancelled
         } catch (_: Throwable) {
             try { track?.release() } catch (_: Throwable) {}
             voicePool.releaseVoice(slot)

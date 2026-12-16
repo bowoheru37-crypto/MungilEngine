@@ -343,13 +343,59 @@ fun StudioExportTab(
                         ) { Text("MPAK7 .PAK") }
                     }
                     Text(pakStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    OutlinedButton(
-                        onClick = {
-                            val html = "<!doctype html><html><body><h1>${state.gameName}</h1><pre>$projectJson</pre></body></html>"
-                            onExportFile("mungil_standalone.html", "text/html", html.encodeToByteArray())
-                        },
-                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("exp_html_btn")
-                    ) { Text("Export Standalone HTML Summary") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                val (s3d1Bytes, status) = viewModel.exportVerifiedS3d1Scene()
+                                pakStatus = status
+                                if (s3d1Bytes != null) {
+                                    onExportFile("mungil_scene.s3d1", "application/octet-stream", s3d1Bytes)
+                                }
+                            },
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("exp_s3d1_btn")
+                        ) { Text("Export S3D1 Scene") }
+                        OutlinedButton(
+                            onClick = {
+                                val html = "<!doctype html><html><body><h1>${state.gameName}</h1><pre>$projectJson</pre></body></html>"
+                                onExportFile("mungil_standalone.html", "text/html", html.encodeToByteArray())
+                            },
+                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("exp_html_btn")
+                        ) { Text("Export HTML") }
+                    }
+                }
+            }
+        }
+
+        item {
+            val matrix = remember(state.sceneEntities) { MungilServerHub.snapshotCapabilities(state.sceneEntities) }
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Standalone Mungil Server Matrix (${matrix.servers.count { it.operational }}/${matrix.servers.size} Ready)",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        "Core v${matrix.engineVersion} · SceneGraph3D ${matrix.activeSceneNodes} nodes · MCP ${matrix.implementedMcpTools}/${matrix.totalMcpTools}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    matrix.servers.forEach { srv ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(srv.title, style = MaterialTheme.typography.bodySmall)
+                                Text("${srv.ownerClass} · ${srv.budgetSummary}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                if (srv.operational) "READY" else "INIT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -385,13 +431,13 @@ fun StudioExportTab(
         item {
             Card(shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Engine Docs & Cleanroom Notices", style = MaterialTheme.typography.titleMedium)
+                    Text("Engine Docs & Mungil Ecosystem Notice", style = MaterialTheme.typography.titleMedium)
                     Catalogs.ENGINE_DOCS_SECTIONS.forEach { (title, body) ->
                         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         Text(body, style = MaterialTheme.typography.bodySmall)
                     }
                     HorizontalDivider()
-                    Text(Catalogs.THIRD_PARTY_NOTICES_TEXT, style = MaterialTheme.typography.labelSmall)
+                    Text(Catalogs.MUNGIL_ECOSYSTEM_NOTICE, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

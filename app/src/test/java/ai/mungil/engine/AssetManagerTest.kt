@@ -1,6 +1,4 @@
-package ai.mungil.engine.legacy
-
-import ai.mungil.engine.*
+package ai.mungil.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

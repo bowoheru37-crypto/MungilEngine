@@ -22,14 +22,17 @@ import ai.mungil.engine.*
 import com.example.ui.AppUiState
 import com.example.ui.GeminiBlueprintUiState
 import com.example.ui.GeminiChatUiState
+import com.example.ui.GeminiStudioViewModel
 import com.example.ui.MainViewModel
 
 @Composable
 fun StudioAgentTab(
     state: AppUiState,
-    viewModel: MainViewModel
+    viewModel: MainViewModel,
+    geminiViewModel: GeminiStudioViewModel,
+    onExportFile: (String, String, ByteArray) -> Unit
 ) {
-    var section by remember { mutableIntStateOf(0) } // 0=Qolbu AI & Wizard, 1=Local MCP Hub, 2=Connectors & GitHub, 3=Qolbu Audit
+    var section by remember { mutableIntStateOf(0) } // 0=Qolbu AI & Wizard, 1=Local MCP Hub, 2=3D & Modules, 3=Qolbu Audit
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
@@ -41,7 +44,7 @@ fun StudioAgentTab(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("AI & Wizard", "MCP (16 Tools)", "3D & GitHub", "Qolbu Audit").forEachIndexed { idx, lbl ->
+                listOf("AI & Wizard", "MCP (16 Tools)", "3D & Modules", "Qolbu Audit").forEachIndexed { idx, lbl ->
                     FilterChip(
                         selected = section == idx,
                         onClick = { section = idx },
@@ -55,9 +58,9 @@ fun StudioAgentTab(
         when (section) {
             0 -> {
                 item {
-                    val chatState by viewModel.geminiChatState.collectAsStateWithLifecycle()
-                    val chatHistory by viewModel.geminiChatHistory.collectAsStateWithLifecycle()
-                    val bpState by viewModel.geminiBlueprintState.collectAsStateWithLifecycle()
+                    val chatState by geminiViewModel.chatState.collectAsStateWithLifecycle()
+                    val chatHistory by geminiViewModel.chatHistory.collectAsStateWithLifecycle()
+                    val bpState by geminiViewModel.blueprintState.collectAsStateWithLifecycle()
                     var geminiPrompt by remember { mutableStateOf("") }
                     var bpPrompt by remember { mutableStateOf("Stealth lantern knight defending an archipelago village") }
 
@@ -78,7 +81,7 @@ fun StudioAgentTab(
                                 }
                                 if (chatHistory.isNotEmpty()) {
                                     TextButton(
-                                        onClick = { viewModel.clearGeminiChat() },
+                                        onClick = { geminiViewModel.clearChat() },
                                         modifier = Modifier.minimumInteractiveComponentSize().testTag("gemini_clear_chat_btn")
                                     ) { Text("Clear") }
                                 }
@@ -96,7 +99,7 @@ fun StudioAgentTab(
                                 Button(
                                     onClick = {
                                         val q = geminiPrompt.trim().ifBlank { "Give me 3 tips to make Bowo's Boss Kala fight exciting at 60 FPS." }
-                                        viewModel.sendGeminiChat(q)
+                                        geminiViewModel.sendChat(q)
                                         geminiPrompt = ""
                                     },
                                     enabled = chatState !is GeminiChatUiState.Loading && chatState !is GeminiChatUiState.Streaming,
@@ -112,7 +115,7 @@ fun StudioAgentTab(
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        viewModel.sendGeminiChat("Suggest a fun crafting progression update for the Island Survival Sandbox.")
+                                        geminiViewModel.sendChat("Suggest a fun crafting progression update for the Island Survival Sandbox.")
                                     },
                                     enabled = chatState !is GeminiChatUiState.Loading && chatState !is GeminiChatUiState.Streaming,
                                     modifier = Modifier.minimumInteractiveComponentSize().testTag("gemini_idea_btn")
@@ -169,7 +172,7 @@ fun StudioAgentTab(
                                 modifier = Modifier.fillMaxWidth().testTag("gemini_bp_input")
                             )
                             Button(
-                                onClick = { viewModel.generateGeminiBlueprint(bpPrompt) },
+                                onClick = { geminiViewModel.generateBlueprint(bpPrompt, state.activeMungilModuleId) },
                                 enabled = bpState !is GeminiBlueprintUiState.Loading && bpPrompt.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gemini_bp_generate_btn")
                             ) {
@@ -216,6 +219,26 @@ fun StudioAgentTab(
                             }
                         }
                     }
+                }
+
+                item {
+                    GeminiScriptGeneratorCard(
+                        activeGenreId = state.activeGenreId,
+                        geminiViewModel = geminiViewModel,
+                        onApplyToEngine = { res ->
+                            viewModel.applyGeneratedScriptRules(res.eventRules, res.scriptTitle)
+                            viewModel.openStudioTab(StudioTab.LAB)
+                        }
+                    )
+                }
+
+                item {
+                    GeminiProceduralAssetCard(
+                        styleId = state.styleId,
+                        geminiViewModel = geminiViewModel,
+                        onApplyAsset = { viewModel.applyGeneratedProceduralAsset(it) },
+                        onExportSprite = onExportFile
+                    )
                 }
 
                 item {
@@ -591,7 +614,7 @@ fun StudioAgentTab(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("${conn.title} (${conn.drawCallBudget} DC)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                        Text("${conn.githubInspiration} · ${conn.summary}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${conn.subsystemModule} · ${conn.summary}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     RadioButton(selected = state.perspectiveConnector == conn.id, onClick = { viewModel.updateSettings { it.copy(perspectiveConnector = conn.id) } })
                                 }
@@ -601,72 +624,57 @@ fun StudioAgentTab(
                 }
 
                 item {
-                    var ghQuery by remember { mutableStateOf("") }
-                    var ghCategory by remember { mutableStateOf(GitHubRepoCategory.ALL) }
-                    var ghPlugins by remember { mutableStateOf(GitHubConnectors.CURATED_GITHUB_PLUGINS) }
-                    var ghStatus by remember { mutableStateOf("${GitHubConnectors.CURATED_GITHUB_PLUGINS.size} Curated Offline Cleanroom Plugins") }
-                    var searching by remember { mutableStateOf(false) }
+                    var moduleQuery by remember { mutableStateOf("") }
+                    var moduleCategory by remember { mutableStateOf(MungilModuleCategory.ALL) }
+                    var modules by remember { mutableStateOf(Catalogs.MUNGIL_ECOSYSTEM_MODULES) }
+                    val moduleStatus = "${modules.size}/${Catalogs.MUNGIL_ECOSYSTEM_MODULES.size} Native Mungil Ecosystem Modules"
 
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("GitHub Engine Plugin Hub", style = MaterialTheme.typography.titleMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = ghQuery,
-                                    onValueChange = {
-                                        ghQuery = it
-                                        ghPlugins = GitHubConnectors.filterCuratedGitHubPlugins(it, ghCategory)
-                                    },
-                                    label = { Text("Filter / Search GitHub") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f).testTag("gh_search_input")
-                                )
-                                Button(
-                                    onClick = {
-                                        searching = true
-                                        viewModel.loadGitHubLiveSearch(ghQuery, ghCategory) { resp ->
-                                            ghPlugins = resp.results
-                                            ghStatus = "${resp.mode}: ${resp.note}"
-                                            searching = false
-                                        }
-                                    },
-                                    enabled = !searching,
-                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("gh_live_sync_btn")
-                                ) { Text(if (searching) "..." else "Sync") }
-                            }
+                            Text("Mungil Ecosystem Module Hub", style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(
+                                value = moduleQuery,
+                                onValueChange = {
+                                    moduleQuery = it
+                                    modules = Catalogs.filterMungilModules(it, moduleCategory)
+                                },
+                                label = { Text("Filter Mungil Modules") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("module_search_input")
+                            )
                             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                GitHubRepoCategory.entries.forEach { cat ->
+                                MungilModuleCategory.entries.forEach { cat ->
                                     FilterChip(
-                                        selected = ghCategory == cat,
+                                        selected = moduleCategory == cat,
                                         onClick = {
-                                            ghCategory = cat
-                                            ghPlugins = GitHubConnectors.filterCuratedGitHubPlugins(ghQuery, cat)
+                                            moduleCategory = cat
+                                            modules = Catalogs.filterMungilModules(moduleQuery, cat)
                                         },
                                         label = { Text(cat.label) },
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     )
                                 }
                             }
-                            Text(ghStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            ghPlugins.take(8).forEach { p ->
+                            Text(moduleStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            modules.take(8).forEach { m ->
                                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                                        Text("${p.repo} (${p.starsLabel})", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                        Text(p.dnaPattern, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${m.name} (${m.badgeLabel})", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                        Text(m.capabilitySummary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     FilledTonalButton(
                                         onClick = {
                                             viewModel.updateSettings {
                                                 it.copy(
-                                                    activeGitHubRepoId = p.id,
-                                                    hybridMode = p.recommendedHybridMode,
-                                                    cameraPreset = p.recommendedCamera
+                                                    activeMungilModuleId = m.id,
+                                                    hybridMode = m.recommendedHybridMode,
+                                                    cameraPreset = m.recommendedCamera
                                                 )
                                             }
-                                            viewModel.showBanner("Activated plugin ${p.repo}")
+                                            viewModel.showBanner("Activated module ${m.name}")
                                         },
                                         modifier = Modifier.minimumInteractiveComponentSize()
-                                    ) { Text(if (state.activeGitHubRepoId == p.id) "Active" else "Use") }
+                                    ) { Text(if (state.activeMungilModuleId == m.id) "Active" else "Use") }
                                 }
                             }
                         }

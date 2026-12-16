@@ -13,22 +13,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import ai.mungil.engine.*
-import ai.mungil.engine.legacy.BytecodeVm as BoundedBytecodeVm
-import ai.mungil.engine.legacy.BytecodeVmResult as BoundedBytecodeVmResult
 import com.example.ui.AppUiState
+import com.example.ui.GeminiStudioViewModel
 import com.example.ui.MainViewModel
 
 @Composable
 fun StudioLabTab(
     state: AppUiState,
-    viewModel: MainViewModel
+    viewModel: MainViewModel,
+    geminiViewModel: GeminiStudioViewModel
 ) {
     var bytecodeSrc by remember { mutableStateOf("SET 10\nADD 5\nSPAWN 2\nSAY 77\nEND") }
-    var compiled by remember { mutableStateOf(BoundedBytecodeVm.compileBytecode("SET 10\nADD 5\nSPAWN 2\nSAY 77\nEND")) }
-    var vmResult by remember { mutableStateOf<BoundedBytecodeVmResult?>(BoundedBytecodeVm.runBytecodeVm(compiled.instructions)) }
+    var compiled by remember { mutableStateOf(BytecodeVm.compileBytecode("SET 10\nADD 5\nSPAWN 2\nSAY 77\nEND")) }
+    var vmResult by remember { mutableStateOf<BytecodeVmResult?>(BytecodeVm.runBytecodeVm(compiled.instructions)) }
 
     var worldSeed by remember { mutableStateOf("777") }
-    var seedWorld by remember { mutableStateOf(BoundedBytecodeVm.generateSeedWorld(777)) }
+    var seedWorld by remember { mutableStateOf(BytecodeVm.generateSeedWorld(777)) }
 
     var newCond by remember { mutableStateOf("shard_collect") }
     var newAct by remember { mutableStateOf("score_100") }
@@ -55,20 +55,32 @@ fun StudioLabTab(
         contentPadding = PaddingValues(vertical = 14.dp)
     ) {
         item {
+            GeminiScriptGeneratorCard(
+                activeGenreId = state.activeGenreId,
+                geminiViewModel = geminiViewModel,
+                onApplyToEngine = { res ->
+                    bytecodeSrc = res.bytecodeSource
+                    compiled = BytecodeVm.compileBytecode(res.bytecodeSource)
+                    vmResult = if (compiled.errors.isEmpty()) BytecodeVm.runBytecodeVm(compiled.instructions) else null
+                    viewModel.applyGeneratedScriptRules(res.eventRules, res.scriptTitle)
+                }
+            )
+        }
+        item {
             Card(shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("16-bit Bytecode VM & Compiler", style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(
                         value = bytecodeSrc,
-                        onValueChange = { if (it.length <= BoundedBytecodeVm.MAX_SOURCE_CHARS) bytecodeSrc = it },
+                        onValueChange = { if (it.length <= BytecodeVm.MAX_SOURCE_CHARS) bytecodeSrc = it },
                         minLines = 4,
                         textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
                         modifier = Modifier.fillMaxWidth().testTag("lab_bytecode_input")
                     )
                     Button(
                         onClick = {
-                            compiled = BoundedBytecodeVm.compileBytecode(bytecodeSrc)
-                            vmResult = if (compiled.errors.isEmpty()) BoundedBytecodeVm.runBytecodeVm(compiled.instructions) else null
+                            compiled = BytecodeVm.compileBytecode(bytecodeSrc)
+                            vmResult = if (compiled.errors.isEmpty()) BytecodeVm.runBytecodeVm(compiled.instructions) else null
                         },
                         modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("lab_bytecode_run_btn")
                     ) { Text("Compile & Run VM") }
@@ -133,7 +145,7 @@ fun StudioLabTab(
                     Text("Deterministic Seed World (xorshift32)", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = worldSeed, onValueChange = { worldSeed = it }, label = { Text("Seed") }, singleLine = true, modifier = Modifier.weight(1f))
-                        Button(onClick = { seedWorld = BoundedBytecodeVm.generateSeedWorld(worldSeed.toIntOrNull() ?: 777) }, modifier = Modifier.minimumInteractiveComponentSize()) { Text("Generate") }
+                        Button(onClick = { seedWorld = BytecodeVm.generateSeedWorld(worldSeed.toIntOrNull() ?: 777) }, modifier = Modifier.minimumInteractiveComponentSize()) { Text("Generate") }
                     }
                     Text("Biome: ${seedWorld.biome} · Diff ${seedWorld.difficulty}/5 · Tiles: ${seedWorld.tiles.take(6).joinToString { it.kind }}", style = MaterialTheme.typography.bodySmall)
                 }
@@ -166,12 +178,12 @@ fun StudioLabTab(
             }
         }
 
-        item { Text("${Catalogs.REPO_CREDITS.size} Open-Source Cleanroom Inspiration Credits", style = MaterialTheme.typography.titleMedium) }
-        items(Catalogs.REPO_CREDITS, key = { it.name }) { rc ->
+        item { Text("${Catalogs.MUNGIL_SUBSYSTEM_SPECS.size} Mungil Native Subsystem Specs", style = MaterialTheme.typography.titleMedium) }
+        items(Catalogs.MUNGIL_SUBSYSTEM_SPECS, key = { it.name }) { spec ->
             Card(shape = RoundedCornerShape(10.dp)) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    Text("[Tier ${rc.tier}] ${rc.name} (${rc.license})", style = MaterialTheme.typography.labelLarge)
-                    Text(rc.adoption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("[Tier ${spec.tier}] ${spec.name} (${spec.modulePath})", style = MaterialTheme.typography.labelLarge)
+                    Text(spec.role, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -231,14 +243,14 @@ fun StudioSkillsTab(
             }
         }
 
-        item { Text("Top-20+ Ecosystem Matrix", style = MaterialTheme.typography.titleMedium) }
-        Catalogs.KEYWORD_TOP5_REPOS.forEach { (kw, list) ->
-            item(key = kw) {
+        item { Text("Mungil Native Ecosystem Matrix", style = MaterialTheme.typography.titleMedium) }
+        Catalogs.MUNGIL_ECOSYSTEM_MATRIX.forEach { (group, list) ->
+            item(key = group) {
                 Card(shape = RoundedCornerShape(12.dp)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Keyword: ${kw.uppercase()}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("Module Group: ${group.replace('_', ' ').uppercase()}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         list.forEach { entry ->
-                            Text("• ${entry.name} (${entry.license}) — ${entry.adapt}", style = MaterialTheme.typography.bodySmall)
+                            Text("• ${entry.name} (${entry.layer}) — ${entry.adapt}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

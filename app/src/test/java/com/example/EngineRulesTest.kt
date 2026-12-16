@@ -1,9 +1,6 @@
 package com.example
 
 import ai.mungil.engine.*
-import ai.mungil.engine.legacy.BytecodeVm
-import ai.mungil.engine.legacy.GameSimulation
-import ai.mungil.engine.legacy.SceneHierarchy
 import ai.mungil.engine.MeshAndBlueprintGenerators
 import ai.mungil.engine.QolbuCore
 import ai.mungil.engine.QolbuConstants

@@ -302,12 +302,11 @@ data class AssetCatalogItem(
     val desc: String
 )
 
-data class RepoCredit(
+data class MungilSubsystemSpec(
     val tier: String,
     val name: String,
-    val license: String,
-    val url: String,
-    val adoption: String
+    val modulePath: String,
+    val role: String
 )
 
 @Serializable
@@ -546,8 +545,8 @@ data class GeneratedCutsceneSpec(
     val durationSec: Float,
     val weather: WeatherKind,
     val keyframes: List<CutsceneKeyframe>,
-    val rifeFpsTarget: Int = 32,
-    val omniLottieJson: String = ""
+    val interpolatedFpsTarget: Int = 32,
+    val storyboardJson: String = ""
 )
 
 data class GeneratedTerrainPlatform(
@@ -614,8 +613,8 @@ data class GeneratedStateMachineSpec(
     val states: List<String>,
     val transitions: List<FsmTransitionSpec>,
     val bytecodePreview: String,
-    val riveJson: String = "",
-    val gmrDsl: String = ""
+    val stateMachineJson: String = "",
+    val fsmDsl: String = ""
 )
 
 data class GeneratedGameplayBundleSpec(
@@ -668,7 +667,7 @@ data class GeneratedMesh3DSpec(
     val seed: Int,
     val prompt: String,
     val category: String,
-    val sourceRepo: String,
+    val sourceModule: String,
     val vertices: List<Mesh3DVertex>,
     val triangles: List<Mesh3DTriangle>,
     val lodCounts: Triple<Int, Int, Int>,
@@ -707,7 +706,7 @@ data class GeneratedGameBlueprintSpec(
     val styleId: ArtStyleId,
     val weather: WeatherKind,
     val aiMode: AiPlayMode,
-    val repoStack: List<String>,
+    val moduleStack: List<String>,
     val prefabs: List<BlueprintPrefabSpec>,
     val levelQuests: List<String>,
     val rules: List<EventRuleSpec>,
@@ -888,30 +887,30 @@ object ProjectDataBounds {
         decoded?.let(::normalizeWizardGames) ?: normalizeWizardGames(fallback)
 }
 
-enum class GitHubRepoCategory(val id: String, val label: String) {
+enum class MungilModuleCategory(val id: String, val label: String) {
     ALL("all", "All"),
     FAKE_3D_RAYCAST("fake_3d_raycast", "Fake 3D & Raycast"),
     MODE7_VOXEL("mode7_voxel", "Mode-7 & Voxel Space"),
     ISOMETRIC_2_5D("isometric_2_5d", "Isometric & 2.5D"),
-    WEB_MOBILE_LIGHTWEIGHT("web_mobile_lightweight", "Web & Mobile Engines"),
-    MESH_3D_GENERATORS("3d_mesh_generators", "3D / Video / Anim Gen"),
-    AI_GAME_GENERATORS("ai_game_generators", "AI Forge, FSM & MCP")
+    CORE_RUNTIME("core_runtime", "Mungil Core Runtime"),
+    MESH_ANIM_GENERATORS("mesh_anim_generators", "3D Mesh & Anim Forge"),
+    AI_FORGE_MCP("ai_forge_mcp", "AI Forge, FSM & MCP")
 }
 
-data class GitHubRepoPlugin(
+data class MungilEcosystemModule(
     val id: String,
-    val repo: String,
-    val url: String,
-    val category: GitHubRepoCategory,
-    val license: String,
-    val starsLabel: String,
-    val dnaPattern: String,
+    val name: String,
+    val moduleUri: String,
+    val category: MungilModuleCategory,
+    val versionTag: String,
+    val badgeLabel: String,
+    val capabilitySummary: String,
     val supportedPerspectives: List<PerspectiveConnectorId>,
     val recommendedHybridMode: HybridRender5Mode,
     val recommendedCamera: Camera3DPresetId,
     val maxDrawCallsBudget: Int,
     val maxTrisBudget: Int,
-    val source: String = "curated-offline"
+    val source: String = "mungil-builtin"
 )
 
 data class AgentSkillFile(

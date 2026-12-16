@@ -1,6 +1,4 @@
-package ai.mungil.engine.legacy
-
-import ai.mungil.engine.*
+package ai.mungil.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,16 +48,16 @@ class AiMcpAgentTest {
     }
 
     @Test
-    fun onlyToolsWithConcreteHandlersAreEnabled() {
+    fun allSixteenLocalMcpToolsAreImplementedAndReady() {
         assertEquals(16, AiMcpAgent.LOCAL_MCP_TOOLS.size)
-        assertEquals(7, AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size)
-        assertEquals("7/16 tools implemented; remaining tools are planned and disabled.", AiMcpAgent.mcpStatusSummary())
-        assertTrue(AiMcpAgent.QOLBU_ENGINE_TOPICS.first { it.id == "mcp" }.title.contains("7 implemented"))
-        assertTrue(AiMcpAgent.isToolImplemented("validate_game"))
-        assertTrue(AiMcpAgent.isToolImplemented("spawn_entity"))
-        assertFalse(AiMcpAgent.isToolImplemented("create_game"))
-        assertFalse(AiMcpAgent.isToolImplemented("generate_asset"))
+        assertEquals(16, AiMcpAgent.IMPLEMENTED_MCP_TOOL_IDS.size)
+        assertEquals("16/16 tools implemented and ready.", AiMcpAgent.mcpStatusSummary())
+        assertTrue(AiMcpAgent.QOLBU_ENGINE_TOPICS.first { it.id == "mcp" }.title.contains("16/16 implemented"))
+        AiMcpAgent.LOCAL_MCP_TOOLS.forEach { spec ->
+            assertTrue("Expected MCP tool '${spec.id}' to be implemented", AiMcpAgent.isToolImplemented(spec.id))
+        }
     }
+
     @Test
     fun wizardCreationUsesCurrentUtcTimestampAndMcpHelpReportsRealHandlerCount() {
         val spec = AiMcpAgent.buildWizardGameSpec(
@@ -70,17 +68,13 @@ class AiMcpAgentTest {
         )
         assertTrue(Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$").matches(spec.createdAt))
         val (mcpReply, _) = AiMcpAgent.askQolbuAgent("MCP tools")
-        assertTrue(mcpReply.contains("7 handler tersedia"))
-        assertTrue(mcpReply.contains("9 tool masih direncanakan"))
-        assertFalse(mcpReply.contains("16 tool aktif"))
+        assertTrue(mcpReply.contains("16 handler tersedia"))
     }
-
 
     @Test
-    fun audioStatusDoesNotClaimAnAudioTrackPoolThatIsNotImplemented() {
+    fun audioStatusMatchesAudioPool16Implementation() {
         val audioTopic = AiMcpAgent.QOLBU_ENGINE_TOPICS.first { it.id == "audio" }
-        assertTrue(audioTopic.title.contains("scratch-buffer reuse"))
-        assertTrue(audioTopic.detail.contains("AudioTrack masih dibuat per playback"))
+        assertTrue(audioTopic.title.contains("AudioPool16"))
+        assertTrue(audioTopic.summary.contains("16-voice"))
     }
-
 }

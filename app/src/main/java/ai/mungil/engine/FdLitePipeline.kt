@@ -153,7 +153,7 @@ object FdLitePipeline {
     }
 
     /**
-     * Prunes flat redundant Bezier keyframes so exported FD-Lite / Rive / DragonBones rigs stay tiny for Itel A70.
+     * Prunes flat redundant Bezier keyframes so exported Mungil FD-Lite v2 rigs stay tiny for Itel A70.
      */
     fun pruneSkeletonKeyframes(
         poseId: FdLitePoseId,

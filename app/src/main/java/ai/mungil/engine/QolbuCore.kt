@@ -480,7 +480,7 @@ data class EngineConnectorInfo(
     val title: String,
     val cameraAxis: String,
     val drawCallBudget: Int,
-    val githubInspiration: String,
+    val subsystemModule: String,
     val summary: String
 )
 
@@ -546,7 +546,7 @@ object QolbuCore {
         "L2: World Sim" to "SpatialHashGrid 32px, Swept/Circle Physics, Day/Night Weather cycle",
         "L3: FD Lite Render" to "1-Draw Batch Ring, Mode-7, DDA Raycast, SDF Outline, Blob Shadow",
         "L4: Char & Anim" to "15-bone Hero / 8-bone NPC pose blend, MotionMatch120, 2-bone Cloak Spring",
-        "L5: AI & Gameplay" to "15Hz Eco Utility AI, GDevelop WHEN->THEN Rules, Rive/GMR State Machines",
+        "L5: AI & Gameplay" to "15Hz Eco Utility AI, No-Code Event Sheet Rules, Mungil State Machines",
         "L6: Audio" to "AudioPool16 (16-voice zero-churn), 3-ch Tracker Synth, TTS lifecycle guard",
         "L7-L10: Tools & UX" to "Scene Editor, 1-Prompt Forge, Bytecode VM, FNV-1a Saves, >=48dp A11y"
     )
@@ -557,13 +557,13 @@ object QolbuCore {
         3 to "Layer 2 World Sim — 32px SpatialHashGrid, Climate Weather, 4-Phase Day Cycle",
         4 to "Layer 3 FD Lite Render — 1-Draw Batch Ring, 256x16 LUT Grading & SDF Outlines",
         5 to "Layer 4 Char & Anim — FD Lite 15-Bone Rig, MotionMatch120 O(log 120) & Spring",
-        6 to "Layer 5 AI & Gameplay — 15Hz Utility AI, GDevelop Event Sheet & Rive/GMR FSM",
+        6 to "Layer 5 AI & Gameplay — 15Hz Utility AI, No-Code Event Sheet & Mungil Table FSM",
         7 to "Layer 6 Audio — AudioPool16 16-Voice Slot Limiter & 3-Channel Synth Tracker",
         8 to "Layer 7 Interaction — Virtual Joystick, 48dp+ Hitboxes & Visual Novel Dialogs",
-        9 to "Layer 8 Network & Save — Offline FNV-1a Checksums, v6.1->v7 Migration & GitHub Sync",
+        9 to "Layer 8 Local Storage — Offline FNV-1a Checksums, v6.1->v7 Migration & Project Library",
         10 to "Layer 9 Editor & Dev Tools — Hierarchy Keep-World, Collision Editor & Bytecode VM",
         11 to "Layer 10 Accessibility & Polish — 540p Eco Thermal Guard, 5 Languages & High Contrast",
-        12 to "Layer 11 Forge & MCP Hub — 16 Offline MCP Tools, 1-Prompt Blueprint & OmniLottie/RIFE"
+        12 to "Layer 11 Forge & MCP Hub — 16 Offline MCP Tools, 1-Prompt Blueprint & 32fps Storyboard"
     )
 
     val HARDENED_RULES_9: List<Pair<Int, String>> = listOf(
@@ -579,16 +579,16 @@ object QolbuCore {
     )
 
     val ENGINE_CONNECTORS: List<EngineConnectorInfo> = listOf(
-        EngineConnectorInfo(PerspectiveConnectorId.SIDE_2D_H, "2D Side Scroller", "X/Y Orthographic", 14, "phaserjs/phaser", "Classic side action with coyote time & jump buffer."),
-        EngineConnectorInfo(PerspectiveConnectorId.SIDE_2D_V, "2D Vertical", "X/Y Vertical Scroll", 14, "pixalo/pixalo", "Vertical tower climb or arcade shmup corridor."),
-        EngineConnectorInfo(PerspectiveConnectorId.TOP_DOWN, "Top-Down 8-Way", "X/Z Ground Plane", 16, "melonjs/melonJS", "Free 8-way exploration RPG with obstacle sliding."),
-        EngineConnectorInfo(PerspectiveConnectorId.ISOMETRIC, "Isometric Diamond", "2:1 Diamond Sort", 20, "j03m/trafficcone", "Depth-sorted isometric prisms & diamond tiles."),
-        EngineConnectorInfo(PerspectiveConnectorId.HEXAGONAL, "Hex Tactical", "Axial Hex Grid", 18, "j03m/trafficcone", "Hex tile tactical positioning & range rings."),
-        EngineConnectorInfo(PerspectiveConnectorId.PARALLAX_2_5D, "2.5D Parallax", "Multi-Layer Depth", 18, "Pixscape/pixscape", "Parallax hills + Mode-7 floor horizon."),
-        EngineConnectorInfo(PerspectiveConnectorId.PSEUDO_3D_ZSTACK, "Pseudo-3D Sprite Stack", "5-Slice Z-Stack", 20, "metafizzy/zdog", "Rotated layered character rig + articulated limbs."),
-        EngineConnectorInfo(PerspectiveConnectorId.FAKE_3D_RAYCAST, "Fake-3D DDA Raycast", "Column Slice DDA", 24, "ssloy/tinyraycaster", "Software DDA raycast dungeon with distance fog."),
-        EngineConnectorInfo(PerspectiveConnectorId.THIRD_PERSON, "Third-Person Orbit", "Follow 3/4 LookAt", 26, "rbfx/rbfx", "3D-projected follow camera & low-poly meshes."),
-        EngineConnectorInfo(PerspectiveConnectorId.FIRST_PERSON, "First-Person Corridor", "Eye-Height Yaw FPS", 24, "AghlaAbdo/42_Cub3D", "Eye-level 1.65m corridor traversal.")
+        EngineConnectorInfo(PerspectiveConnectorId.SIDE_2D_H, "2D Side Scroller", "X/Y Orthographic", 14, "mungil/fdlite-arcade", "Classic side action with coyote time & jump buffer."),
+        EngineConnectorInfo(PerspectiveConnectorId.SIDE_2D_V, "2D Vertical", "X/Y Vertical Scroll", 14, "mungil/vertical-corridor", "Vertical tower climb or arcade shmup corridor."),
+        EngineConnectorInfo(PerspectiveConnectorId.TOP_DOWN, "Top-Down 8-Way", "X/Z Ground Plane", 16, "mungil/topdown-nav", "Free 8-way exploration RPG with obstacle sliding."),
+        EngineConnectorInfo(PerspectiveConnectorId.ISOMETRIC, "Isometric Diamond", "2:1 Diamond Sort", 20, "mungil/isometric-painter", "Depth-sorted isometric prisms & diamond tiles."),
+        EngineConnectorInfo(PerspectiveConnectorId.HEXAGONAL, "Hex Tactical", "Axial Hex Grid", 18, "mungil/hex-tactical", "Hex tile tactical positioning & range rings."),
+        EngineConnectorInfo(PerspectiveConnectorId.PARALLAX_2_5D, "2.5D Parallax", "Multi-Layer Depth", 18, "mungil/mode7-floorcast", "Parallax hills + Mode-7 floor horizon."),
+        EngineConnectorInfo(PerspectiveConnectorId.PSEUDO_3D_ZSTACK, "Pseudo-3D Sprite Stack", "5-Slice Z-Stack", 20, "mungil/sprite-zstack-5", "Rotated layered character rig + articulated limbs."),
+        EngineConnectorInfo(PerspectiveConnectorId.FAKE_3D_RAYCAST, "Fake-3D DDA Raycast", "Column Slice DDA", 24, "mungil/dda-corridor-raycast", "Software DDA raycast dungeon with distance fog."),
+        EngineConnectorInfo(PerspectiveConnectorId.THIRD_PERSON, "Third-Person Orbit", "Follow 3/4 LookAt", 26, "mungil/gles3-snapshot-3d", "3D-projected follow camera & low-poly meshes."),
+        EngineConnectorInfo(PerspectiveConnectorId.FIRST_PERSON, "First-Person Corridor", "Eye-Height Yaw FPS", 24, "mungil/billboard-zbuffer", "Eye-level 1.65m corridor traversal.")
     )
 
     val VISUAL_QUALITY_PROFILES: List<VisualQualityProfile> = listOf(

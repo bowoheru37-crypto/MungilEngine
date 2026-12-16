@@ -1,6 +1,4 @@
-package ai.mungil.engine.legacy
-
-import ai.mungil.engine.*
+package ai.mungil.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +96,7 @@ class BytecodeVmTest {
         }
         assertEquals("", BytecodeVm.unpackRleBytes(packed))
     }
+
     @Test
     fun rejectsOversizedRleInputBeforeAllocatingPackedOutput() {
         val oversized = "a".repeat(BytecodeVm.MAX_RLE_UNPACKED_BYTES + 1)
@@ -112,5 +111,4 @@ class BytecodeVmTest {
         assertEquals(5, packed.packedBytes)
         assertEquals("", BytecodeVm.unpackRleBytes(packed.bytes))
     }
-
 }

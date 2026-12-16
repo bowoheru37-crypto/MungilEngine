@@ -39,11 +39,37 @@ data class AgentChatMessage(
 )
 
 object AiMcpAgent {
+    private val localAiCore = LocalAiCore()
+
+    /** All 16 local MCP tools have concrete local handlers in MainViewModel. */
+    val IMPLEMENTED_MCP_TOOL_IDS: Set<String> = LOCAL_MCP_TOOLS.map { it.id }.toSet()
+
+    fun isToolImplemented(toolId: String): Boolean = toolId in IMPLEMENTED_MCP_TOOL_IDS
+
+    fun mcpStatusSummary(): String =
+        "${IMPLEMENTED_MCP_TOOL_IDS.size}/${LOCAL_MCP_TOOLS.size} tools implemented and ready."
+
+    fun analyzeGamePrompt(prompt: String): Pair<GameSpec, List<TaskNode>> {
+        val spec = localAiCore.parsePrompt(prompt)
+        return spec to localAiCore.plan(spec)
+    }
+
+    /** Optional hybrid path for Qolbu/Studio callers; Tier 0 remains authoritative. */
+    suspend fun analyzeGamePromptHybrid(
+        prompt: String,
+        provider: StructuredAiProvider? = null,
+        enableModelEnhancement: Boolean = false
+    ): HybridGamePlanResult = HybridGamePlanner(localAiCore).createPlan(
+        prompt = prompt,
+        provider = provider,
+        enableModelEnhancement = enableModelEnhancement
+    )
+
     val TUTORIAL_STEPS: List<TutorialStep> = listOf(
         TutorialStep(1, "Pilih Chapter & Genre", "Pilih Desa Fajar, Jembatan Badai, Menara Kala, atau 16 genre di tab Play.", StudioTab.PLAY),
         TutorialStep(2, "Atur Tombol Sentuh", "Sesuaikan ukuran tombol >=48dp & layout D-Pad untuk jempol Itel A70.", StudioTab.CONTROLS),
         TutorialStep(3, "Ganti Art Style + LUT", "Coba 12 Art Style + 256x16 LUT grading + SDF Outline di tab Art.", StudioTab.ART),
-        TutorialStep(4, "Buat Hero, Rive & Cutscene", "Generate karakter 15-bone, Rive/GMR FSM & OmniLottie RIFE 32fps di Generators.", StudioTab.GENERATORS),
+        TutorialStep(4, "Buat Hero, FSM & Cutscene", "Generate karakter 15-bone, Mungil FSM & Storyboard Timeline 32fps di Generators.", StudioTab.GENERATORS),
         TutorialStep(5, "Pasang Physics Preset", "Pilih Bouncy, Heavy, Ghost, atau Slippery di Scene & Inspector.", StudioTab.SCENE),
         TutorialStep(6, "Grup & Edit Collision", "Gabungkan beberapa objek ke CONTAINER dan geser collider di Scene.", StudioTab.SCENE),
         TutorialStep(7, "Cek Rules & Qolbu v13", "Tambahkan aturan WHEN -> THEN No-Code dan cek 9 Larangan Mutlak di Lab.", StudioTab.LAB),
@@ -55,18 +81,18 @@ object AiMcpAgent {
     val QOLBU_ENGINE_TOPICS: List<QolbuEngineTopic> = listOf(
         QolbuEngineTopic("gc", "Zero-GC SoA + FastFormatter", "SoAWorld 1024 slot + CharArray(64) manual fastItoA.", "Mencegah GC pause di Itel A70 RAM 3GB tanpa alokasi string HUD di tengah frame.", StudioTab.LAB),
         QolbuEngineTopic("fdlite", "FD Lite v2 (1 Frame, 1 Draw)", "Pipeline Input->State->Pose->Render->Present + 15-bone rig.", "Menghemat draw call <=24 via 1024x1024 ETC2/ASTC 6x6 atlas & 256x16 LUT.", StudioTab.ART),
-        QolbuEngineTopic("layers", "12-Layer Universal Core", "Foundation -> Assets -> World -> FD Lite -> Char -> AI -> AudioPool16 -> MCP.", "Menyatukan prinsip Top-20 GitHub agar stabil di Android 5+ hingga SDK 36.", StudioTab.AGENT),
+        QolbuEngineTopic("layers", "12-Layer Universal Mungil Core", "Foundation -> Assets -> World -> FD Lite -> Char -> AI -> AudioPool16 -> MCP.", "Menyatukan arsitektur mandiri Mungil Engine agar stabil di Android 5+ hingga SDK 36.", StudioTab.AGENT),
         QolbuEngineTopic("presets", "6 Physics Presets", "Normal, Bouncy, Heavy, Ghost, Slippery, dan Ball siap pakai 1-tap.", "Langsung mengisi mass, friction, restitution, gravityScale, linearDamp, isTrigger, & CCD.", StudioTab.SCENE),
         QolbuEngineTopic("group", "Group Entities & Container", "Parent-child hierarchy dengan keep-world math.", "Move/Scale/Rotate Container menggerakkan seluruh child secara proporsional.", StudioTab.SCENE),
         QolbuEngineTopic("collision", "Collision Shape Editor", "Box, Circle, dan Polygon interaktif dengan deteksi overlap real-time.", "Menampilkan status Aman, Dekat <8px, atau Overlap + kedalaman penetrasi px.", StudioTab.SCENE),
         QolbuEngineTopic("ai15hz", "15Hz Eco AI + MotionMatch120", "AI 15Hz hemat 50% CPU; O(log 120) binary-search pose blending.", "Fisika & render tetap halus 30/60 FPS dengan 42-bone SoA interpolator.", StudioTab.ARENA),
-        QolbuEngineTopic("mcp", "Local MCP Hub (16 Tools)", "Protokol Client -> Server -> Editor Bridge lokal tanpa API key.", "Menghubungkan agen Qolbu langsung ke Scene, Generator, Lab, Arena AI, dan Export.", StudioTab.AGENT),
+        QolbuEngineTopic("mcp", "Local MCP Hub (${IMPLEMENTED_MCP_TOOL_IDS.size}/${LOCAL_MCP_TOOLS.size} implemented)", "Protokol Client -> Server -> Editor Bridge lokal tanpa API key.", "Menghubungkan agen Qolbu ke seluruh 16 handler lokal secara deterministik tanpa jaringan.", StudioTab.AGENT),
         QolbuEngineTopic("security", "10,000-Event Fuzz Security", "Tolak NaN/Infinity dan speed-hack teleport via isValidMove.", "Diuji 10.000 event acak di Qolbu 8-Stage Audit & FNV-1a save checksum.", StudioTab.LAB),
         QolbuEngineTopic("audio", "AudioPool16 Synth + TTS Guard", "16-voice slot pool zero-churn + lifecycle TTS shutdown anti-leak.", "Otomatis suspend saat aplikasi background dan meredupkan BGM saat efek aktif.", StudioTab.GENERATORS)
     )
 
     val LOCAL_MCP_TOOLS: List<McpToolSpec> = listOf(
-        McpToolSpec("list_tools", "list_tools", "Tampilkan daftar seluruh 16 tool MCP lokal aktif.", "{}"),
+        McpToolSpec("list_tools", "list_tools", "Tampilkan 16 tool MCP lokal beserta status READY dan PLANNED.", "{}"),
         McpToolSpec("explain_engine", "explain_engine", "Jelaskan 12-Layer Core, FD Lite v2, Zero-GC, atau 15Hz AI.", "{ topic: \"gc\" }"),
         McpToolSpec("guide_player", "guide_player", "Beri panduan langkah tutorial & hint HP/stuck.", "{ step: 1 }"),
         McpToolSpec("create_game", "create_game", "Buat game baru dari Wizard dan simpan ke Koleksi.", "{ genre: \"Arena\" }"),
@@ -83,17 +109,6 @@ object AiMcpAgent {
         McpToolSpec("co_play_ai", "co_play_ai", "Main Co-Op bersama Companion Qolbu AI.", "{ mode: \"coplay\" }"),
         McpToolSpec("vs_ai", "vs_ai", "Tantang Boss Kala Adaptif di Arena VS AI.", "{ mode: \"vs\" }")
     )
-
-    /** Only these MCP tools have concrete local handlers in MainViewModel. */
-    val IMPLEMENTED_MCP_TOOL_IDS: Set<String> = setOf(
-        "list_tools", "spawn_entity", "validate_game",
-        "export_game", "play_ai", "co_play_ai", "vs_ai"
-    )
-
-    fun isToolImplemented(toolId: String): Boolean = toolId in IMPLEMENTED_MCP_TOOL_IDS
-
-    fun mcpStatusSummary(): String =
-        "${IMPLEMENTED_MCP_TOOL_IDS.size}/${LOCAL_MCP_TOOLS.size} tools implemented; remaining tools are planned and disabled."
 
     val STARTER_WIZARD_GAMES: List<WizardGameSpec> = listOf(
         WizardGameSpec("starter_lentera_runner", "Lentera Runner", "Runner", "Bowo Api", "Bowo Kilat", "SLIPPERY", "Jembatan Cahaya", 3, 4, "Sendiri", "Normal", 60, "2026-01-01T00:00:00Z"),
@@ -134,7 +149,7 @@ object AiMcpAgent {
     fun askQolbuAgent(question: String): Pair<String, StudioTab?> {
         val q = question.lowercase().trim()
         return when {
-            q.isEmpty() -> "Tanyakan tentang FD Lite v2, Zero-GC FastFormatter, Physics Preset, Rive/GMR FSM, 15Hz AI, MCP, atau APK Build Pack!" to null
+            q.isEmpty() -> "Tanyakan tentang FD Lite v2, Zero-GC FastFormatter, Physics Preset, Mungil FSM, 15Hz AI, MCP, atau APK Build Pack!" to null
             q.contains("gc") || q.contains("lag") || q.contains("itel") || q.contains("memori") ->
                 "Itel A70 dijaga 9 Larangan Mutlak Qolbu v13.0: SoA 1024 slot + FastFormatter CharArray, 540p thermal scale 0.75x, AI 15Hz Eco, dan LRU Budget 2 MB." to StudioTab.LAB
             q.contains("fd") || q.contains("atlas") || q.contains("lut") || q.contains("bone") ->
@@ -146,13 +161,13 @@ object AiMcpAgent {
             q.contains("collision") || q.contains("tabrak") || q.contains("hitbox") ->
                 "Collision Shape Editor mendukung Box, Circle, dan Polygon yang dapat digeser di kanvas dengan indikator Aman/Dekat/Overlap." to StudioTab.SCENE
             q.contains("mcp") || q.contains("tool") ->
-                "MCP Hub lokal menyediakan 7 handler dari 16 tool; tool yang belum memiliki handler tetap dinonaktifkan." to StudioTab.AGENT
+                "MCP Hub lokal: ${IMPLEMENTED_MCP_TOOL_IDS.size} handler tersedia dan siap dijalankan langsung di Studio Agent." to StudioTab.AGENT
             q.contains("ai") || q.contains("arena") || q.contains("kala") ->
                 "Qolbu Arena AI mendukung 3 mode: Solo AI (Coach directive), Co-Play (Qolbu auto-heal <40% + 1x revive), dan VS Boss Kala." to StudioTab.ARENA
             q.contains("apk") || q.contains("android") || q.contains("export") ->
                 "Tab Export menyediakan Android APK Build Pack (ai.mungil.engine) + MPAK7 RLE .pak dan manifest offline." to StudioTab.EXPORT
             else ->
-                "Qolbu AI siap membantu! Gunakan Scene untuk Fisika/Grup/Collider, Generators untuk Rive/GMR/OmniLottie, atau Arena AI untuk bermain." to StudioTab.AGENT
+                "Qolbu AI siap membantu! Gunakan Scene untuk Fisika/Grup/Collider, Generators untuk Mungil FSM & Storyboard Timeline, atau Arena AI untuk bermain." to StudioTab.AGENT
         }
     }
 
@@ -165,13 +180,14 @@ object AiMcpAgent {
     ): Triple<String, String, StudioTab?> {
         val q = prompt.lowercase()
         return when {
-            q.contains("buatkan") || q.contains("create") || q.contains("isometric") || q.contains("raycast") -> {
-                val isIso = q.contains("isometric") || q.contains("iso")
-                val isRay = q.contains("raycast") || q.contains("fps")
+            q.contains("buatkan") || q.contains("buat game") || q.contains("create") || q.contains("isometric") || q.contains("raycast") -> {
+                val (spec, plan) = analyzeGamePrompt(prompt)
+                val isIso = spec.perspective == "isometric"
+                val isRay = spec.perspective == "first-person" || q.contains("raycast") || q.contains("fps")
                 val title = when {
-                    isIso -> "Isometric Light Quest"
-                    isRay -> "Raycast Kala Dungeon"
-                    else -> "Cyber Guardian Quest"
+                    isIso -> "Isometric ${spec.genre.replaceFirstChar { it.uppercase() }} Quest"
+                    isRay -> "Raycast ${spec.genre.replaceFirstChar { it.uppercase() }} Quest"
+                    else -> "${spec.genre.replaceFirstChar { it.uppercase() }} Starter Game"
                 }
                 onSetGameName(title)
                 onSwitchConnector(when {
@@ -180,7 +196,11 @@ object AiMcpAgent {
                     else -> PerspectiveConnectorId.PARALLAX_2_5D
                 })
                 onSwitchAiMode(AiPlayMode.COOP)
-                Triple("Game baru \"$title\" disiapkan dengan perspektif optimal + Luma AI Co-Op aktif!", "mcp.create_game_project", StudioTab.PLAY)
+                Triple(
+                    "Local AI Tier 0 menganalisis prompt tanpa jaringan. Genre: ${spec.genre}; platform: ${spec.platform}; perspektif: ${spec.perspective}; visual: ${spec.visualStyle}; kontrol: ${spec.controls.joinToString()}; mekanik: ${spec.mechanics.joinToString()}. Rencana build: ${plan.size} tahap. Blueprint sudah disiapkan; generator runtime masih tahap integrasi.",
+                    "local_ai.parse_prompt",
+                    StudioTab.PLAY
+                )
             }
             q.contains("pandu") || q.contains("boss") || q.contains("menang") -> {
                 val guide = when (activeLevel) {

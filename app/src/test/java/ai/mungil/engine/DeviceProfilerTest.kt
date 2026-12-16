@@ -1,10 +1,7 @@
-package ai.mungil.engine.legacy
-
-import ai.mungil.engine.*
+package ai.mungil.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import android.os.PowerManager
 
 class DeviceProfilerTest {
     @Test

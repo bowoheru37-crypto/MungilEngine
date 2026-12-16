@@ -29,6 +29,7 @@ import ai.mungil.engine.RuntimeDiagnostics
 import ai.mungil.engine.RuntimeEventCode
 import ai.mungil.engine.SaveImportGuard
 import ai.mungil.engine.SoundEngine
+import com.example.ui.GeminiStudioViewModel
 import com.example.ui.MainViewModel
 import com.example.ui.screens.GameShellScreen
 import com.example.ui.screens.LandingScreen
@@ -38,6 +39,7 @@ import com.example.ui.theme.MungilEngineTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
+    private val geminiViewModel: GeminiStudioViewModel by viewModels()
     private lateinit var runtimeMonitor: AndroidRuntimeMonitor
 
     private var pendingExportMime = "application/octet-stream"
@@ -167,6 +169,7 @@ class MainActivity : ComponentActivity() {
                             GameShellState.STUDIO -> StudioWorkspaceScreen(
                                 state = state,
                                 viewModel = viewModel,
+                                geminiViewModel = geminiViewModel,
                                 onExportFile = { filename, mime, bytes ->
                                     pendingExportMime = mime
                                     pendingExportBytes = bytes

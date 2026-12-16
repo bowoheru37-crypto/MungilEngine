@@ -71,14 +71,28 @@ object SceneHierarchy {
         selectedIds: List<String>,
         containerName: String = "Group Container"
     ): Pair<List<SceneEntityNode>, String?> {
-        val valid = entities.filter { it.id in selectedIds && it.kind != "container" }
-        if (valid.size < 2) return entities to null
+        if (entities.size >= MAX_SCENE_ENTITIES || entities.map { it.id }.distinct().size != entities.size) {
+            return entities to null
+        }
+        val requestedIds = selectedIds.toSet()
+        if (requestedIds.size < 2 || requestedIds.size != selectedIds.size) return entities to null
+        val valid = entities.filter { it.id in requestedIds }
+        if (
+            valid.size != requestedIds.size ||
+            valid.any {
+                it.kind == "container" || it.parentId != null ||
+                !it.x.isFinite() || !it.y.isFinite() ||
+                !it.scaleX.isFinite() || !it.scaleY.isFinite() ||
+                it.scaleX <= 0f || it.scaleY <= 0f ||
+                !it.rotationDeg.isFinite()
+            }
+        ) return entities to null
         val cx = valid.map { it.x }.average().toFloat()
         val cy = valid.map { it.y }.average().toFloat()
         val containerId = createUniqueId("grp", entities)
         val container = SceneEntityNode(
             id = containerId,
-            name = containerName.ifBlank { "Group Container" },
+            name = containerName.trim().take(80).ifBlank { "Group Container" },
             kind = "container",
             children = valid.map { it.id },
             x = cx,
@@ -101,6 +115,11 @@ object SceneHierarchy {
     }
 
     fun ungroupContainer(entities: List<SceneEntityNode>, containerId: String): List<SceneEntityNode> {
+        val container = entities.firstOrNull { it.id == containerId && it.kind == "container" }
+            ?: return entities
+        if (container.children.any { childId -> entities.none { it.id == childId && it.parentId == containerId } }) {
+            return entities
+        }
         return entities.filter { it.id != containerId }.map { node ->
             if (node.parentId == containerId) {
                 node.copy(
@@ -125,11 +144,37 @@ object SceneHierarchy {
         newRotDeg: Float? = null
     ): List<SceneEntityNode> {
         val target = entities.find { it.id == id } ?: return entities
-        val tx = (newX ?: target.x).coerceIn(10f, 350f)
-        val ty = (newY ?: target.y).coerceIn(10f, 230f)
-        val tsx = (newScaleX ?: target.scaleX).coerceIn(0.4f, 2.5f)
-        val tsy = (newScaleY ?: target.scaleY).coerceIn(0.4f, 2.5f)
-        val trot = newRotDeg ?: target.rotationDeg
+        val tx = (newX?.takeIf { it.isFinite() } ?: target.x.takeIf { it.isFinite() } ?: 10f).coerceIn(10f, 350f)
+        val ty = (newY?.takeIf { it.isFinite() } ?: target.y.takeIf { it.isFinite() } ?: 10f).coerceIn(10f, 230f)
+        val tsx = (newScaleX?.takeIf { it.isFinite() } ?: target.scaleX.takeIf { it.isFinite() } ?: 1f).coerceIn(0.4f, 2.5f)
+        val tsy = (newScaleY?.takeIf { it.isFinite() } ?: target.scaleY.takeIf { it.isFinite() } ?: 1f).coerceIn(0.4f, 2.5f)
+        val trot = newRotDeg?.takeIf { it.isFinite() } ?: target.rotationDeg.takeIf { it.isFinite() } ?: 0f
+
+        if (target.parentId != null) {
+            val parent = entities.firstOrNull { it.id == target.parentId && it.kind == "container" }
+                ?: return entities
+            val parentScaleX = parent.scaleX.takeIf { it.isFinite() && abs(it) > 0.0001f } ?: return entities
+            val parentScaleY = parent.scaleY.takeIf { it.isFinite() && abs(it) > 0.0001f } ?: return entities
+            val parentRotation = parent.rotationDeg.takeIf { it.isFinite() } ?: return entities
+            val dx = tx - parent.x
+            val dy = ty - parent.y
+            val rad = (parentRotation * PI.toFloat()) / 180f
+            val cosA = cos(rad)
+            val sinA = sin(rad)
+            val localX = (dx * cosA + dy * sinA) / parentScaleX
+            val localY = (-dx * sinA + dy * cosA) / parentScaleY
+            if (!localX.isFinite() || !localY.isFinite()) return entities
+            return entities.map { node ->
+                if (node.id != id) node
+                else node.copy(
+                    x = tx, y = ty, scaleX = tsx, scaleY = tsy, rotationDeg = trot,
+                    localX = localX, localY = localY,
+                    localScaleX = tsx / parentScaleX,
+                    localScaleY = tsy / parentScaleY,
+                    localRotationDeg = trot - parentRotation
+                )
+            }
+        }
 
         return entities.map { node ->
             when {
@@ -173,9 +218,9 @@ object SceneHierarchy {
             else node.copy(
                 collider = node.collider.copy(
                     kind = kind ?: node.collider.kind,
-                    width = (width ?: node.collider.width).coerceIn(12f, 280f),
-                    height = (height ?: node.collider.height).coerceIn(12f, 180f),
-                    radius = (radius ?: node.collider.radius).coerceIn(8f, 96f)
+                    width = (width?.takeIf { it.isFinite() } ?: node.collider.width.takeIf { it.isFinite() } ?: 32f).coerceIn(12f, 280f),
+                    height = (height?.takeIf { it.isFinite() } ?: node.collider.height.takeIf { it.isFinite() } ?: 32f).coerceIn(12f, 180f),
+                    radius = (radius?.takeIf { it.isFinite() } ?: node.collider.radius.takeIf { it.isFinite() } ?: 16f).coerceIn(8f, 96f)
                 )
             )
         }
@@ -188,16 +233,22 @@ object SceneHierarchy {
             for (j in i + 1 until active.size) {
                 val a = active[i]
                 val b = active[j]
-                val aw = (if (a.collider.kind == ColliderShapeKind.CIRCLE) a.collider.radius * 2f else a.collider.width) * a.scaleX
-                val ah = (if (a.collider.kind == ColliderShapeKind.CIRCLE) a.collider.radius * 2f else a.collider.height) * a.scaleY
-                val bw = (if (b.collider.kind == ColliderShapeKind.CIRCLE) b.collider.radius * 2f else b.collider.width) * b.scaleX
-                val bh = (if (b.collider.kind == ColliderShapeKind.CIRCLE) b.collider.radius * 2f else b.collider.height) * b.scaleY
+                val scaleAX = abs(a.scaleX).takeIf { it.isFinite() } ?: 0f
+                val scaleAY = abs(a.scaleY).takeIf { it.isFinite() } ?: 0f
+                val scaleBX = abs(b.scaleX).takeIf { it.isFinite() } ?: 0f
+                val scaleBY = abs(b.scaleY).takeIf { it.isFinite() } ?: 0f
+                val aw = (if (a.collider.kind == ColliderShapeKind.CIRCLE) a.collider.radius * 2f else a.collider.width) * scaleAX
+                val ah = (if (a.collider.kind == ColliderShapeKind.CIRCLE) a.collider.radius * 2f else a.collider.height) * scaleAY
+                val bw = (if (b.collider.kind == ColliderShapeKind.CIRCLE) b.collider.radius * 2f else b.collider.width) * scaleBX
+                val bh = (if (b.collider.kind == ColliderShapeKind.CIRCLE) b.collider.radius * 2f else b.collider.height) * scaleBY
 
                 val pen: Float
                 val near: Boolean
                 if (a.collider.kind == ColliderShapeKind.CIRCLE && b.collider.kind == ColliderShapeKind.CIRCLE) {
                     val dist = hypot(a.x - b.x, a.y - b.y)
-                    val sumR = a.collider.radius * a.scaleX + b.collider.radius * b.scaleX
+                    val radiusA = a.collider.radius * max(scaleAX, scaleAY)
+                    val radiusB = b.collider.radius * max(scaleBX, scaleBY)
+                    val sumR = radiusA + radiusB
                     pen = sumR - dist
                     near = pen <= 0f && pen >= -8f
                 } else {
@@ -224,6 +275,139 @@ object SceneHierarchy {
             }
         }
         return results
+    }
+
+    /**
+     * Converts editor entities into parent-before-child S3D1 records so
+     * SceneGraph3D and SceneSerializationCodec share one canonical hierarchy.
+     */
+    fun toSceneNodeRecords(entities: List<SceneEntityNode>): List<SceneNodeRecord> {
+        if (entities.isEmpty()) return emptyList()
+        val ordered = ArrayList<SceneEntityNode>(entities.size)
+        val addedIds = HashSet<String>(entities.size)
+        val remaining = ArrayList(entities)
+        var progress = true
+        while (remaining.isNotEmpty() && progress) {
+            progress = false
+            val iter = remaining.iterator()
+            while (iter.hasNext()) {
+                val node = iter.next()
+                val parentReady = node.parentId == null || node.parentId in addedIds
+                if (parentReady) {
+                    ordered.add(node)
+                    addedIds.add(node.id)
+                    iter.remove()
+                    progress = true
+                }
+            }
+        }
+        return ordered.map { node ->
+            val isChild = node.parentId != null
+            val px = if (isChild) node.localX else node.x
+            val py = if (isChild) node.localY else node.y
+            val sx = (if (isChild) node.localScaleX else node.scaleX).coerceIn(0.01f, 100f)
+            val sy = (if (isChild) node.localScaleY else node.scaleY).coerceIn(0.01f, 100f)
+            val rotDeg = if (isChild) node.localRotationDeg else node.rotationDeg
+            val halfRad = ((rotDeg * PI.toFloat()) / 180f) * 0.5f
+            SceneNodeRecord(
+                id = node.id,
+                name = node.name.trim().take(96).ifBlank { node.id },
+                parentId = node.parentId,
+                px = if (px.isFinite()) px else 0f,
+                py = if (py.isFinite()) py else 0f,
+                pz = 0f,
+                qx = 0f,
+                qy = 0f,
+                qz = sin(halfRad),
+                qw = cos(halfRad),
+                sx = if (sx.isFinite()) sx else 1f,
+                sy = if (sy.isFinite()) sy else 1f,
+                sz = 1f
+            )
+        }
+    }
+
+    /** Materializes a live SceneGraph3D instance with updated world matrices. */
+    fun toSceneGraph3D(entities: List<SceneEntityNode>, capacity: Int = 512): SceneGraph3D? {
+        val records = toSceneNodeRecords(entities)
+        if (records.size > capacity) return null
+        val graph = SceneGraph3D(capacity)
+        for (rec in records) {
+            val local = Transform3D(
+                position = Vec3f(rec.px, rec.py, rec.pz),
+                rotation = Quaternionf(rec.qx, rec.qy, rec.qz, rec.qw).normalize(),
+                scale = Vec3f(rec.sx, rec.sy, rec.sz)
+            )
+            if (!graph.addNode(rec.id, rec.name, rec.parentId, local)) return null
+        }
+        return if (graph.updateWorldTransforms()) graph else null
+    }
+
+    fun exportSceneS3d1(entities: List<SceneEntityNode>): ByteArray? {
+        val records = toSceneNodeRecords(entities)
+        return SceneSerializationCodec.encode(records)
+    }
+
+    fun importSceneS3d1(bytes: ByteArray): Pair<List<SceneEntityNode>?, String> {
+        val decoded = SceneSerializationCodec.decode(bytes)
+        val records = decoded.nodes
+        if (!decoded.valid || records == null) {
+            return null to (decoded.error ?: "Invalid S3D1 scene payload.")
+        }
+        val childrenByParent = HashMap<String, MutableList<String>>()
+        for (rec in records) {
+            val pid = rec.parentId ?: continue
+            childrenByParent.getOrPut(pid) { mutableListOf() }.add(rec.id)
+        }
+        val byId = HashMap<String, SceneEntityNode>(records.size)
+        val result = ArrayList<SceneEntityNode>(records.size)
+        for (rec in records) {
+            val deg = (kotlin.math.atan2(2f * (rec.qw * rec.qz + rec.qx * rec.qy), 1f - 2f * (rec.qy * rec.qy + rec.qz * rec.qz)) * 180f / PI.toFloat())
+            val kids = childrenByParent[rec.id].orEmpty()
+            val parent = rec.parentId?.let { byId[it] }
+            val node = if (parent == null) {
+                SceneEntityNode(
+                    id = rec.id,
+                    name = rec.name,
+                    kind = if (kids.isNotEmpty()) "container" else "entity",
+                    parentId = null,
+                    children = kids,
+                    x = rec.px.coerceIn(10f, 350f),
+                    y = rec.py.coerceIn(10f, 230f),
+                    scaleX = rec.sx.coerceIn(0.4f, 2.5f),
+                    scaleY = rec.sy.coerceIn(0.4f, 2.5f),
+                    rotationDeg = deg
+                )
+            } else {
+                val rad = (parent.rotationDeg * PI.toFloat()) / 180f
+                val cosA = cos(rad)
+                val sinA = sin(rad)
+                val lx = rec.px * parent.scaleX
+                val ly = rec.py * parent.scaleY
+                val wx = (parent.x + lx * cosA - ly * sinA).coerceIn(10f, 350f)
+                val wy = (parent.y + lx * sinA + ly * cosA).coerceIn(10f, 230f)
+                SceneEntityNode(
+                    id = rec.id,
+                    name = rec.name,
+                    kind = "entity",
+                    parentId = rec.parentId,
+                    children = kids,
+                    x = wx,
+                    y = wy,
+                    localX = rec.px,
+                    localY = rec.py,
+                    scaleX = (rec.sx * parent.scaleX).coerceIn(0.4f, 2.5f),
+                    scaleY = (rec.sy * parent.scaleY).coerceIn(0.4f, 2.5f),
+                    localScaleX = rec.sx,
+                    localScaleY = rec.sy,
+                    rotationDeg = parent.rotationDeg + deg,
+                    localRotationDeg = deg
+                )
+            }
+            byId[node.id] = node
+            result.add(node)
+        }
+        return result to "Decoded ${result.size} nodes from verified S3D1 snapshot."
     }
 }
 

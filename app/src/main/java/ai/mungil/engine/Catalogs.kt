@@ -33,56 +33,72 @@ object Catalogs {
         AssetCatalogItem("particle_pool", "160-Slot Particle Ring", "VFX", 6, "Zero-GC particle pool for slashes, dust, sparks, and healing bursts.")
     )
 
-    val REPO_CREDITS: List<RepoCredit> = listOf(
-        RepoCredit("A", "Godot Engine", "MIT", "https://github.com/godotengine/godot", "Scene tree hierarchy, AnimationTree & Mobile Renderer"),
-        RepoCredit("A", "Bevy ECS-Lite", "MIT/Apache-2.0", "https://github.com/bevyengine/bevy", "Data-driven lightweight SoA ECS world layout"),
-        RepoCredit("A", "GDevelop", "MIT", "https://github.com/4ian/GDevelop", "No-Code WHEN -> THEN Event Sheet rule engine"),
-        RepoCredit("A", "Phaser", "MIT", "https://github.com/phaserjs/phaser", "Arcade AABB physics, coyote time, & jump buffering"),
-        RepoCredit("A", "PixiJS", "MIT", "https://github.com/pixijs/pixijs", "Single-batch sprite draw call discipline & DPR cap"),
-        RepoCredit("A", "KAPLAY", "MIT", "https://github.com/kaplayjs/kaplay", "Composition-first entity components over inheritance"),
-        RepoCredit("A", "LibGDX", "Apache-2.0", "https://github.com/libgdx/libgdx", "SpriteBatch single-flush batching architecture"),
-        RepoCredit("A", "Cocos Creator / Axmol", "MIT", "https://github.com/cocos/cocos-engine", "1024x1024 ETC2/ASTC texture atlas & auto-batching"),
-        RepoCredit("A", "Defold", "Defold-1.0", "https://github.com/defold/defold", "Compact <2 MB binary memory & 0-GC collection pools"),
-        RepoCredit("A", "Raylib", "zlib", "https://github.com/raysan5/raylib", "Minimal 0-dependency single-pass immediate philosophy"),
-        RepoCredit("A", "MonoGame", "Ms-PL", "https://github.com/MonoGame/MonoGame", "Build-time asset validation & content compression"),
-        RepoCredit("A", "LITIENGINE", "MIT", "https://github.com/gurkenlabs/litiengine", "Lightweight tilemap culling & 2D camera clamping"),
-        RepoCredit("A", "LayaAir", "MIT", "https://github.com/layaair/LayaAir", "Low-end mobile rendering pipeline optimization"),
-        RepoCredit("A", "Dear ImGui", "MIT", "https://github.com/ocornut/imgui", "Immediate bloat-free profiler & debug HUD overlays"),
-        RepoCredit("A", "PlayCanvas", "MIT", "https://github.com/playcanvas/engine", "Lightweight visual scene inspector & Web/GLES fallback"),
-        RepoCredit("B", "DragonBones", "MIT", "https://github.com/DragonBones/DragonBonesJS", "Open skeletal JSON & 15-bone/8-bone articulated rigs"),
-        RepoCredit("B", "Rive", "MIT", "https://github.com/rive-app/rive-runtime", "Data-driven state machine JSON runtime (<200 KB)"),
-        RepoCredit("B", "Live2D Cubism Style", "Cleanroom", "https://github.com/Live2D", "Parameter-based facial attachment slots & sway"),
-        RepoCredit("B", "Wan2.1", "Apache-2.0", "https://github.com/Wan-Video/Wan2.1", "Prompt -> keyframe I2V timeline storyboard generation"),
-        RepoCredit("B", "AnimateDiff + RIFE", "MIT/Apache-2.0", "https://github.com/guoyww/AnimateDiff", "Keyframe interpolation 16fps -> 32fps 2x frame doubling"),
-        RepoCredit("B", "Remotion", "MIT", "https://github.com/remotion-dev/remotion", "Programmatic declarative timeline cutscene composition"),
-        RepoCredit("B", "HyperFrames", "MIT", "https://github.com/topics/video-generator", "Deterministic frame-accurate MP4/storyboard rendering"),
-        RepoCredit("B", "OmniLottie", "MIT", "https://github.com/topics/lottie", "Text/Prompt -> lightweight Lottie vector JSON animation"),
-        RepoCredit("C", "awesome-mcp-servers", "MIT", "https://github.com/punkpeye/awesome-mcp-servers", "Offline-ready MCP Client-Server tool manifest pattern"),
-        RepoCredit("C", "BlenderMCP", "MIT", "https://github.com/ahujasid/blender-mcp", "AI prompt -> low-poly mesh, glTF/OBJ & bone rig workflow"),
-        RepoCredit("C", "Godot MCP", "MIT", "https://github.com/topics/godot-mcp", "AnimationTree travel & scene node inspection tools"),
-        RepoCredit("C", "Unreal MCP", "MIT", "https://github.com/topics/unreal-mcp", "Locomotion state machine + Control Rig / cloth spring"),
-        RepoCredit("C", "Unity MCP", "MIT", "https://github.com/topics/unity-mcp", "Safe editor bridge tool execution & playtest triggers"),
-        RepoCredit("C", "Rive MCP", "MIT", "https://github.com/topics/rive-mcp", "JSON bone/state-machine generation via MCP tools"),
-        RepoCredit("C", "GMR Movement FSM", "MIT", "https://github.com/topics/state-machine", "Clean GMR DSL (Idle, Walk, MuayThaiReady, Taekwondo, Attack, Pickup)"),
-        RepoCredit("C", "FiniteStateMachine", "MIT", "https://github.com/UnterrainerInformatik/FiniteStateMachine", "Deterministic transition table & guard evaluator"),
-        RepoCredit("C", "LuaJIT / RLE / FNV-1a", "MIT/PD", "https://github.com/LuaJIT/LuaJIT", "16-bit bytecode VM, MPAK7 RLE compression & FNV-1a saves")
+    val MUNGIL_SUBSYSTEM_SPECS: List<MungilSubsystemSpec> = listOf(
+        MungilSubsystemSpec("A", "Mungil SceneHierarchy", "ai.mungil.engine.SceneHierarchy", "Keep-world parent-child tree, bounds checks & collider overlap solver"),
+        MungilSubsystemSpec("A", "Mungil SoAWorld ECS", "ai.mungil.engine.SoAWorld", "Pre-allocated 1024-slot Structure-of-Arrays pool with O(1) free-list"),
+        MungilSubsystemSpec("A", "Mungil EventSheet", "ai.mungil.engine.EventRuleSpec", "No-Code WHEN -> THEN reactive rule trigger & action evaluator"),
+        MungilSubsystemSpec("A", "Mungil ArcadePhysics", "ai.mungil.engine.GameSimulation", "Swept AABB / Circle physics with 110ms coyote time & jump buffer"),
+        MungilSubsystemSpec("A", "Mungil FdLiteBatchRing", "ai.mungil.engine.FdLiteBatchRing", "Single-flush 128-quad batch ring & <=24 draw-call discipline"),
+        MungilSubsystemSpec("A", "Mungil SpriteAtlas1024", "ai.mungil.engine.SpriteAtlas1024", "1024x1024 ETC2/ASTC 6x6 packed sprite layout + 256x16 LUT grading"),
+        MungilSubsystemSpec("A", "Mungil EcoBudget Cache", "ai.mungil.engine.AssetManager", "2 MB ref-counted LRU asset eviction protecting pinned hero rigs"),
+        MungilSubsystemSpec("A", "Mungil Frustum & Tile Cull", "ai.mungil.engine.Culling", "Zero-alloc primitive viewport culling & bounded camera clamping"),
+        MungilSubsystemSpec("B", "Mungil 15-Bone Rig", "ai.mungil.engine.FdLitePipeline", "Articulated 15-bone Hero & 8-bone NPC rigs with easeInOut pose blend"),
+        MungilSubsystemSpec("B", "Mungil StateMachine DSL", "ai.mungil.engine.GeneratedStateMachineSpec", "Table-driven zero-allocation FSM transition & guard evaluator"),
+        MungilSubsystemSpec("B", "Mungil Attachment Slots", "ai.mungil.engine.FdLitePipeline", "Parameter-based eye/brow/mouth slot swaps + 2-bone cloak spring"),
+        MungilSubsystemSpec("B", "Mungil Storyboard Composer", "ai.mungil.engine.GeneratedCutsceneSpec", "Verb-driven timeline keyframes with 32fps frame interpolation"),
+        MungilSubsystemSpec("C", "Mungil Local MCP Hub", "ai.mungil.engine.AiMcpAgent", "Offline Client -> Server -> Editor Bridge with bounded tool dispatch"),
+        MungilSubsystemSpec("C", "Mungil Low-Poly Loft", "ai.mungil.engine.MeshAndBlueprintGenerators", "Prompt -> <=800-triangle silhouette mesh, LODs, glTF 2.0 & OBJ"),
+        MungilSubsystemSpec("C", "Mungil Bytecode VM & MPAK7", "ai.mungil.engine.BytecodeVm", "16-register bytecode VM, MPAK7 RLE container & FNV-1a saves"),
+        MungilSubsystemSpec("C", "Mungil Portable Core + GLES3", "ai.mungil.engine.Gles3RuntimeDriver", "Fixed-timestep simulation + EGL/GLES3 snapshot renderer with Canvas fallback")
     )
 
-    val THIRD_PARTY_NOTICES_TEXT = """Mungil Engine V7 — Bowo: Guardian of Light (ai.mungil.engine)
-Cleanroom Architectural Attribution & Third-Party Notices
+    val MUNGIL_ECOSYSTEM_NOTICE = """Mungil Engine V7 — Bowo: Guardian of Light (ai.mungil.engine)
+Unified Self-Contained Mungil Ecosystem Notice
 
-This application does NOT copy external proprietary source code or copyrighted assets.
-All visual sprites, 15-bone rigs, procedural audio pools, bytecode VM instructions,
-SoA ECS arrays, physics integrators, and game logic are original cleanroom
-implementations distilled in Kotlin & Jetpack Compose for low-entry Android (Itel A70).
+All runtime engines, scene graphs, 15-bone rigs, procedural audio pools,
+bytecode VM instructions, SoA ECS arrays, GLES3/Canvas renderers, low-poly mesh
+generators, local AI planners, and MCP tools run natively inside Mungil Engine.
+Zero external engine runtimes or third-party repository connectors are required.
 
-Distilled Top-20+ Ecosystem Inspirations:
-- Engines/Renderers: Godot, Bevy ECS-Lite, GDevelop, Phaser, PixiJS, KAPLAY, LibGDX,
-  Cocos/Axmol, Defold, Raylib, MonoGame, LITIENGINE, LayaAir, Dear ImGui, PlayCanvas
-- 2D Anim & Video: DragonBones, Rive, Live2D, Wan2.1, AnimateDiff+RIFE, Remotion, OmniLottie
-- MCP & FSM DSL: awesome-mcp-servers, BlenderMCP, Godot/Unreal/Unity/Rive MCP, GMR, FiniteStateMachine
+Mungil Native Subsystems:
+- Core & World: SoAWorld 1024 ECS, SceneHierarchy, SpatialHashGrid, GameSimulation
+- Graphics & 3D: FD Lite v2 Batch Ring, GLES3 Snapshot Driver, DDA Raycast, Mode-7, Voxel, Loft3D
+- Animation & AI: MotionMatch120, Table-Driven FSM, Storyboard 32fps, LocalAiCore Tier-0, Arena AI
+- Audio & Persistence: AudioPool16, SpatialAudioMixer, Bytebeat, BytecodeVm MPAK7, StorageRepository"""
 
-License: MIT / Apache-2.0 compatible cleanroom implementation."""
+    val MUNGIL_ECOSYSTEM_MODULES: List<MungilEcosystemModule> = listOf(
+        MungilEcosystemModule("mungil_dda_raycast", "mungil/dda-corridor-raycast", "ai.mungil.engine.dda", MungilModuleCategory.FAKE_3D_RAYCAST, "V7.0", "DDA-16x16", "16x16 grid DDA raycast, wall column slicing, yaw Camera C & Z-fog.", listOf(PerspectiveConnectorId.FAKE_3D_RAYCAST, PerspectiveConnectorId.FIRST_PERSON), HybridRender5Mode.RAYCAST_PSEUDO3D, Camera3DPresetId.FPS_RAYCAST, 24, 1200),
+        MungilEcosystemModule("mungil_column_caster", "mungil/billboard-zbuffer", "ai.mungil.engine.billboard", MungilModuleCategory.FAKE_3D_RAYCAST, "V7.0", "Z-Buffer", "Zero-alloc LUT DDA stepping with billboard Z-buffer sprite sorting.", listOf(PerspectiveConnectorId.FAKE_3D_RAYCAST, PerspectiveConnectorId.FIRST_PERSON, PerspectiveConnectorId.PSEUDO_3D_ZSTACK), HybridRender5Mode.RAYCAST_PSEUDO3D, Camera3DPresetId.FPS_RAYCAST, 18, 800),
+        MungilEcosystemModule("mungil_mode7_horizon", "mungil/mode7-floorcast", "ai.mungil.engine.mode7", MungilModuleCategory.MODE7_VOXEL, "V7.0", "Mode-7", "Scanline perspective floor strip casting & curved horizon depth sprites.", listOf(PerspectiveConnectorId.PARALLAX_2_5D, PerspectiveConnectorId.THIRD_PERSON), HybridRender5Mode.MODE7_VOXEL, Camera3DPresetId.FOLLOW_3_4, 16, 1600),
+        MungilEcosystemModule("mungil_voxel_terrain", "mungil/voxel-heightmap", "ai.mungil.engine.voxel", MungilModuleCategory.MODE7_VOXEL, "V7.0", "Voxel-2.5D", "48-column heightmap terrain ray-marching & isometric voxel elevation.", listOf(PerspectiveConnectorId.PSEUDO_3D_ZSTACK, PerspectiveConnectorId.ISOMETRIC, PerspectiveConnectorId.PARALLAX_2_5D), HybridRender5Mode.MODE7_VOXEL, Camera3DPresetId.FOLLOW_3_4, 24, 6400),
+        MungilEcosystemModule("mungil_iso_painter", "mungil/isometric-painter", "ai.mungil.engine.iso", MungilModuleCategory.ISOMETRIC_2_5D, "V7.0", "Iso-2:1", "Depth-sorted 2:1 isometric diamond tiles, extruded prisms & picking.", listOf(PerspectiveConnectorId.ISOMETRIC, PerspectiveConnectorId.HEXAGONAL, PerspectiveConnectorId.TOP_DOWN), HybridRender5Mode.ISOMETRIC_PAINTER, Camera3DPresetId.ISO_FIXED, 20, 4200),
+        MungilEcosystemModule("mungil_sprite_stack", "mungil/sprite-zstack-5", "ai.mungil.engine.zstack", MungilModuleCategory.ISOMETRIC_2_5D, "V7.0", "5-Slice", "5-slice Z-stack sprite extrusion, articulated limbs & contact shadows.", listOf(PerspectiveConnectorId.PSEUDO_3D_ZSTACK, PerspectiveConnectorId.ISOMETRIC, PerspectiveConnectorId.PARALLAX_2_5D), HybridRender5Mode.HYBRID_2_5D_BILLBOARD, Camera3DPresetId.FOLLOW_3_4, 20, 3600),
+        MungilEcosystemModule("mungil_fdlite_batch", "mungil/fdlite-batch-v2", "ai.mungil.engine.fdlite", MungilModuleCategory.CORE_RUNTIME, "V7.0", "1-Draw", "1024x1024 ETC2/ASTC 6x6 atlas, 128-quad batch ring & 256x16 LUT grading.", listOf(PerspectiveConnectorId.SIDE_2D_H, PerspectiveConnectorId.PARALLAX_2_5D, PerspectiveConnectorId.THIRD_PERSON), HybridRender5Mode.HYBRID_2_5D_BILLBOARD, Camera3DPresetId.FOLLOW_3_4, 18, 12000),
+        MungilEcosystemModule("mungil_soa_ecs", "mungil/soa-zero-gc-ecs", "ai.mungil.engine.soa", MungilModuleCategory.CORE_RUNTIME, "V7.0", "Zero-GC", "Pre-allocated 1024-slot SoAWorld + FastFormatter CharArray(64) HUD.", listOf(PerspectiveConnectorId.SIDE_2D_H, PerspectiveConnectorId.TOP_DOWN), HybridRender5Mode.HYBRID_2_5D_BILLBOARD, Camera3DPresetId.FOLLOW_3_4, 16, 12000),
+        MungilEcosystemModule("mungil_event_sheet", "mungil/nocode-eventsheet", "ai.mungil.engine.rules", MungilModuleCategory.CORE_RUNTIME, "V7.0", "WHEN->THEN", "Reactive No-Code event sheet rules, 110ms coyote time & physics presets.", listOf(PerspectiveConnectorId.SIDE_2D_H, PerspectiveConnectorId.TOP_DOWN, PerspectiveConnectorId.PARALLAX_2_5D), HybridRender5Mode.HYBRID_2_5D_BILLBOARD, Camera3DPresetId.FOLLOW_3_4, 18, 8000),
+        MungilEcosystemModule("mungil_gles3_scene", "mungil/gles3-snapshot-3d", "ai.mungil.engine.gles3", MungilModuleCategory.CORE_RUNTIME, "V7.0", "GLES3", "EGL/GLES3 snapshot scene renderer with automatic Canvas 2D fallback.", listOf(PerspectiveConnectorId.THIRD_PERSON, PerspectiveConnectorId.ISOMETRIC, PerspectiveConnectorId.FIRST_PERSON), HybridRender5Mode.REAL_3D_LOWPOLY, Camera3DPresetId.FOLLOW_3_4, 24, 16000),
+        MungilEcosystemModule("mungil_15bone_rig", "mungil/15bone-motionmatch", "ai.mungil.engine.rig", MungilModuleCategory.MESH_ANIM_GENERATORS, "V7.0", "15-Bone", "15-bone Hero / 8-bone NPC skeletal blending + MotionMatch120 + keyframe pruner.", listOf(PerspectiveConnectorId.SIDE_2D_H, PerspectiveConnectorId.PSEUDO_3D_ZSTACK), HybridRender5Mode.HYBRID_2_5D_BILLBOARD, Camera3DPresetId.FOLLOW_3_4, 12, 400),
+        MungilEcosystemModule("mungil_lowpoly_loft", "mungil/lowpoly-3d-loft", "ai.mungil.engine.mesh3d", MungilModuleCategory.MESH_ANIM_GENERATORS, "V7.0", "<=800-Tri", "Prompt -> decimated <=800-tri 3D mesh, 3-tier LOD, glTF 2.0 & OBJ export.", listOf(PerspectiveConnectorId.PSEUDO_3D_ZSTACK, PerspectiveConnectorId.THIRD_PERSON, PerspectiveConnectorId.ISOMETRIC), HybridRender5Mode.REAL_3D_LOWPOLY, Camera3DPresetId.FOLLOW_3_4, 14, 800),
+        MungilEcosystemModule("mungil_storyboard_32", "mungil/storyboard-32fps", "ai.mungil.engine.storyboard", MungilModuleCategory.MESH_ANIM_GENERATORS, "V7.0", "32fps", "Verb-driven timeline keyframes with 32fps interpolation & JSON export.", listOf(PerspectiveConnectorId.SIDE_2D_H, PerspectiveConnectorId.PARALLAX_2_5D), HybridRender5Mode.HYBRID_2_5D_BILLBOARD, Camera3DPresetId.FOLLOW_3_4, 14, 800),
+        MungilEcosystemModule("mungil_fsm_table", "mungil/table-fsm-dsl", "ai.mungil.engine.fsm", MungilModuleCategory.AI_FORGE_MCP, "V7.0", "FSM-DSL", "Deterministic zero-GC FSM transition table (Idle, Walk, Dash, Attack, KO).", listOf(PerspectiveConnectorId.SIDE_2D_H, PerspectiveConnectorId.TOP_DOWN, PerspectiveConnectorId.ISOMETRIC), HybridRender5Mode.HYBRID_2_5D_BILLBOARD, Camera3DPresetId.FOLLOW_3_4, 16, 4000),
+        MungilEcosystemModule("mungil_mcp_bridge", "mungil/local-mcp-forge", "ai.mungil.engine.mcp", MungilModuleCategory.AI_FORGE_MCP, "V7.0", "MCP+AI", "Local AI Tier-0 prompt analyzer, 1-prompt Game Forge & 16-tool MCP hub.", listOf(PerspectiveConnectorId.SIDE_2D_H, PerspectiveConnectorId.ISOMETRIC, PerspectiveConnectorId.HEXAGONAL, PerspectiveConnectorId.TOP_DOWN, PerspectiveConnectorId.THIRD_PERSON), HybridRender5Mode.HYBRID_2_5D_BILLBOARD, Camera3DPresetId.FOLLOW_3_4, 20, 12000)
+    )
+
+    fun filterMungilModules(
+        query: String,
+        category: MungilModuleCategory = MungilModuleCategory.ALL
+    ): List<MungilEcosystemModule> {
+        val q = query.trim().lowercase()
+        return MUNGIL_ECOSYSTEM_MODULES.filter { item ->
+            val catMatch = category == MungilModuleCategory.ALL || item.category == category
+            val qMatch = q.isEmpty() ||
+                item.name.lowercase().contains(q) ||
+                item.capabilitySummary.lowercase().contains(q) ||
+                item.category.label.lowercase().contains(q) ||
+                item.supportedPerspectives.any { it.id.lowercase().contains(q) }
+            catMatch && qMatch
+        }
+    }
 
     val API_REFERENCE_EXAMPLES: List<Triple<String, String, String>> = listOf(
         Triple("E.create(name, x, y, hp)", "E.create('Slime', 420, 300, 30)", "Spawns a tracked entity at world coordinates."),
@@ -109,87 +125,87 @@ License: MIT / Apache-2.0 compatible cleanroom implementation."""
         "Low-Entry Android Optimization (Itel A70)" to "Eco tier locks 30 FPS fixed timestep, applies 540p (0.75x) thermal protection scale, caps particles at 45 slots, and keeps heap <= 48 MB via ring buffers and 2 MB LRU asset unloading."
     )
 
-    data class RepoMatrixEntry(val name: String, val license: String, val what: String, val adapt: String)
+    data class EcosystemMatrixEntry(val name: String, val layer: String, val what: String, val adapt: String)
 
-    val KEYWORD_TOP5_REPOS: Map<String, List<RepoMatrixEntry>> = mapOf(
-        "top_engines_renderers" to listOf(
-            RepoMatrixEntry("godotengine/godot", "MIT", "Scene tree + Mobile Forward+ renderer + AnimationTree", "SceneHierarchy + FSM pose travel"),
-            RepoMatrixEntry("bevyengine/bevy", "MIT/Apache-2.0", "Archetype SoA ECS without OOP bloat", "Lightweight pre-allocated SoAWorld ECS"),
-            RepoMatrixEntry("phaserjs/phaser + pixijs/pixijs", "MIT", "Batched renderer + coyote time & jump buffer", "FdLiteBatchRing 1-draw + 110ms coyote"),
-            RepoMatrixEntry("defold/defold + raysan5/raylib", "Defold/zlib", "Tiny binary, 0-GC pools & 0-dependency simplicity", "2 MB Eco LRU cache + compact Kotlin core"),
-            RepoMatrixEntry("cocos/axmol + oleg/libgdx", "MIT/Apache-2.0", "SpriteBatch + 1024x1024 ETC2/ASTC atlas packing", "SpriteAtlas1024 & <=24 draw call budget")
+    val MUNGIL_ECOSYSTEM_MATRIX: Map<String, List<EcosystemMatrixEntry>> = mapOf(
+        "core_renderers" to listOf(
+            EcosystemMatrixEntry("Mungil SceneHierarchy", "Layer 9", "Keep-world parent-child tree + physics preset inspector", "SceneHierarchy + FSM pose travel"),
+            EcosystemMatrixEntry("Mungil SoAWorld ECS", "Layer 0", "Zero-GC pre-allocated Structure-of-Arrays entity pool", "1024-slot SoAWorld + free-list"),
+            EcosystemMatrixEntry("Mungil FdLiteBatchRing", "Layer 3", "1-draw quad batching + 110ms coyote time & jump buffer", "FdLiteBatchRing + GameSimulation"),
+            EcosystemMatrixEntry("Mungil Eco AssetManager", "Layer 1", "2 MB ref-counted LRU cache protecting pinned hero rigs", "2 MB Eco LRU + BytecodeVm"),
+            EcosystemMatrixEntry("Mungil SpriteAtlas1024", "Layer 1", "1024x1024 ETC2/ASTC 6x6 atlas + 256x16 LUT grading", "SpriteAtlas1024 & <=24 draw call budget")
         ),
-        "2d_anim_video" to listOf(
-            RepoMatrixEntry("DragonBones/DragonBonesJS", "MIT", "Open skeleton JSON & bone hierarchy keyframes", "FD Lite 15-bone Hero & 8-bone NPC rigs"),
-            RepoMatrixEntry("rive-app/rive-runtime", "MIT", "Data-driven state machine JSON (<200 KB)", "Rive JSON state machine export in Forge"),
-            RepoMatrixEntry("Live2D Cubism Style", "Cleanroom", "Parameter motion + facial attachment swap", "Zero-cost eye/brow/mouth slot swapping"),
-            RepoMatrixEntry("Wan-Video/Wan2.1 + RIFE", "Apache-2.0/MIT", "Text/Image->Video 16fps + 2x 32fps interpolation", "Cutscene Composer with RIFE 32fps target"),
-            RepoMatrixEntry("remotion-dev/remotion + OmniLottie", "MIT", "Programmatic React/Timeline + Lottie JSON", "OmniLottie JSON cutscene export")
+        "anim_storyboard" to listOf(
+            EcosystemMatrixEntry("Mungil 15-Bone Hero Rig", "Layer 4", "Articulated 15-bone Hero & 8-bone NPC rigs", "FD Lite 15-bone & 8-bone keyframes"),
+            EcosystemMatrixEntry("Mungil Table FSM", "Layer 5", "Data-driven state machine JSON & transition guards", "stateMachineJson export in Forge"),
+            EcosystemMatrixEntry("Mungil Face Slots", "Layer 4", "Parameter motion + facial attachment slot swap", "Zero-cost eye/brow/mouth swapping"),
+            EcosystemMatrixEntry("Mungil Storyboard 32fps", "Layer 11", "Verb storyboard keyframes + 2x 32fps frame interpolation", "Cutscene Composer 32fps target"),
+            EcosystemMatrixEntry("Mungil Timeline JSON", "Layer 11", "Programmatic declarative timeline & storyboard export", "Storyboard JSON cutscene export")
         ),
-        "mcp_servers" to listOf(
-            RepoMatrixEntry("punkpeye/awesome-mcp-servers", "MIT", "Standardized MCP tool registry", "16-tool offline Local MCP Hub"),
-            RepoMatrixEntry("ahujasid/blender-mcp", "MIT", "AI prompt -> 3D loft/mesh + bone export", "TripoSR-style <=800 tri mesh + glTF/OBJ"),
-            RepoMatrixEntry("Godot MCP + Unreal MCP", "MIT", "AnimationTree travel + Cloth/IK Control Rig", "FSM + 2-bone damped cloak spring"),
-            RepoMatrixEntry("Unity MCP + Rive MCP", "MIT", "Editor scene spawn & JSON state machine authoring", "spawn_entity + Rive/GMR generator tools"),
-            RepoMatrixEntry("mcp-game-deck / AI Forge MCP", "MIT", "1-prompt complete playable game blueprint", "1-Prompt Universal Game Forge across 16 genres")
+        "mcp_and_ai" to listOf(
+            EcosystemMatrixEntry("Mungil Local MCP Hub", "Layer 11", "Standardized offline Client-Server tool registry", "16-tool offline Local MCP Hub"),
+            EcosystemMatrixEntry("Mungil Low-Poly 3D Loft", "Forge 3D", "AI prompt -> <=800-tri mesh + glTF 2.0 / OBJ export", "MeshAndBlueprintGenerators <=800 tri"),
+            EcosystemMatrixEntry("Mungil Cloth Spring", "Layer 4", "Animation FSM travel + 2-bone damped cloak spring", "FSM + 2-bone damped cloak spring"),
+            EcosystemMatrixEntry("Mungil LocalAiCore", "Tier 0 AI", "Deterministic prompt parser + hybrid planner", "LocalAiCore + HybridGamePlanner"),
+            EcosystemMatrixEntry("Mungil 1-Prompt Forge", "Forge 3D", "1-prompt complete playable game blueprint (16 genres)", "Complete Game Blueprint Forge")
         ),
         "movement_fsm_dsl" to listOf(
-            RepoMatrixEntry("GMR Movement DSL", "MIT", "Readable declarative movement states & guards", "GeneratedStateMachineSpec.gmrDsl exporter"),
-            RepoMatrixEntry("UnterrainerInformatik/FiniteStateMachine", "MIT", "Deterministic state table + transition guards", "QolbuCore.CHARACTER_FSM_TABLE priority table"),
-            RepoMatrixEntry("supersas/StateMachine", "MIT", "Zero-allocation integer state enum dispatch", "FdLitePoseId + MotionMatch120 O(log 120)"),
-            RepoMatrixEntry("Godot AnimationTree Blend", "MIT", "Smooth easeInOut state crossfade", "FdLitePipeline.blendPose + keyframe pruner"),
-            RepoMatrixEntry("4ian/GDevelop", "MIT", "No-Code WHEN -> THEN Event Sheet", "Live editable Event Sheet rules in Lab & Forge")
+            EcosystemMatrixEntry("Mungil FSM DSL", "Layer 5", "Readable declarative movement states & guards", "GeneratedStateMachineSpec.fsmDsl"),
+            EcosystemMatrixEntry("Qolbu Priority Table", "Layer 5", "Deterministic priority state table + guards", "QolbuCore.CHARACTER_FSM_TABLE"),
+            EcosystemMatrixEntry("MotionMatch120", "Layer 4", "Zero-allocation binary-search pose dispatch", "FdLitePoseId + MotionMatch120 O(log 120)"),
+            EcosystemMatrixEntry("FdLite Pose Blender", "Layer 4", "Smooth easeInOut state crossfade", "FdLitePipeline.blendPose + keyframe pruner"),
+            EcosystemMatrixEntry("Mungil Event Sheet", "Layer 5", "No-Code WHEN -> THEN reactive rule engine", "Live editable Event Sheet rules")
         ),
         "fake_3d_raycast_mode7" to listOf(
-            RepoMatrixEntry("AghlaAbdo/42_Cub3D", "MIT", "16x16 DDA raycaster with wall slicing", "Cleanroom DDA corridor renderer"),
-            RepoMatrixEntry("ssloy/tinyraycaster", "WTFPL/MIT", "Minimal Z-buffer billboard sprite sorting", "Billboards + Z-buffer depth fog"),
-            RepoMatrixEntry("TheMozg/awk-raycaster", "MIT", "Zero-dependency integer DDA & LUT trig", "Low-CPU mobile trig approximation"),
-            RepoMatrixEntry("johnatas-henrique/fake-racer", "MIT", "OutRun Mode-7 segment curve projection", "Mode-7 horizon road/ground renderer"),
-            RepoMatrixEntry("odaymichael/Wurfel-Engine", "Apache-2.0", "Voxel-Space terrain column ray-marching", "Voxel heightmap terrain generator")
+            EcosystemMatrixEntry("Mungil DDA Raycaster", "Connector 8", "16x16 grid DDA raycast with wall slicing", "Cleanroom DDA corridor renderer"),
+            EcosystemMatrixEntry("Mungil Z-Buffer Sort", "Connector 7", "Billboard sprite sorting + distance fog", "Billboards + Z-buffer depth fog"),
+            EcosystemMatrixEntry("Mungil LUT Trig DDA", "Connector 10", "Zero-alloc fixed-step DDA corridor traversal", "Low-CPU mobile trig approximation"),
+            EcosystemMatrixEntry("Mungil Mode-7 Horizon", "Connector 6", "Scanline segment curve floor projection", "Mode-7 horizon road/ground renderer"),
+            EcosystemMatrixEntry("Mungil Voxel Terrain", "Forge 3D", "Voxel heightmap terrain column ray-marching", "Voxel heightmap terrain generator")
         )
     )
 
-    data class GeneratorGroupEntry(val title: String, val repos: List<Triple<String, String, String>>)
+    data class GeneratorGroupEntry(val title: String, val modules: List<Triple<String, String, String>>)
 
-    val GENERATOR_TOP3_REPOS: List<GeneratorGroupEntry> = listOf(
+    val GENERATOR_MODULE_GROUPS: List<GeneratorGroupEntry> = listOf(
         GeneratorGroupEntry(
             "1. Image, Atlas & Sprite Generators",
             listOf(
-                Triple("aseprite/aseprite", "MIT-inspired", "16x16 & 32x32 indexed grid painter"),
-                Triple("axmol/SpriteAtlas1024", "MIT", "1024x1024 ETC2/ASTC 6x6 + 256x16 LUT layout"),
-                Triple("pixscape/sprite-stack", "MIT", "Symmetrical pixel-to-sprite generator")
+                Triple("mungil/pixel-grid-painter", "Built-in", "16x16 & 24x24 indexed pixel sprite painter"),
+                Triple("mungil/SpriteAtlas1024", "Built-in", "1024x1024 ETC2/ASTC 6x6 + 256x16 LUT layout"),
+                Triple("mungil/sprite-zstack", "Built-in", "Symmetrical pixel-to-sprite depth generator")
             )
         ),
         GeneratorGroupEntry(
             "2. Character Rig, Skeleton & 3D Mesh Generators",
             listOf(
-                Triple("DragonBones + Rive", "MIT", "15-bone Hero rig + Bezier keyframe pruner"),
-                Triple("VAST-AI-Research/TripoSR", "MIT", "<=800 tri stylized silhouette mesh"),
-                Triple("mrdoob/three.js-exporter-gltf", "MIT", "Standard glTF 2.0 & Wavefront OBJ")
+                Triple("mungil/15bone-hero-rig", "Built-in", "15-bone Hero rig + Bezier keyframe pruner"),
+                Triple("mungil/lowpoly-3d-loft", "Built-in", "<=800 tri stylized silhouette mesh"),
+                Triple("mungil/gltf-obj-exporter", "Built-in", "Standard glTF 2.0 & Wavefront OBJ")
             )
         ),
         GeneratorGroupEntry(
             "3. Audio, Tracker & Dubbing Generators",
             listOf(
-                Triple("KilledByAPixel/ZzFX", "MIT", "Procedural sweep & envelope AudioPool16 SFX"),
-                Triple("Tonejs/Tone.js", "MIT", "16-step multi-scale music tracker"),
-                Triple("W3C/WebVTT", "W3C", "SRT / WebVTT timed dubbing subtitles")
+                Triple("mungil/AudioPool16-SFX", "Built-in", "Procedural sweep & envelope 16-voice SFX"),
+                Triple("mungil/Tracker3Ch-Synth", "Built-in", "16-step multi-scale 3-channel music tracker"),
+                Triple("mungil/Subtitle-Dubbing", "Built-in", "SRT / WebVTT timed dubbing subtitles + TTS")
             )
         ),
         GeneratorGroupEntry(
-            "4. Video, RIFE Interpolation & OmniLottie Cutscenes",
+            "4. Cutscene, 32fps Interpolation & Voxel Terrain",
             listOf(
-                Triple("Wan-Video/Wan2.1 + RIFE", "Apache-2.0", "Verb storyboard -> 32fps RIFE frame doubling"),
-                Triple("Remotion + OmniLottie", "MIT", "Deterministic vector Lottie JSON cutscene export"),
-                Triple("odaymichael/Wurfel-Engine", "Apache-2.0", "48-column voxel heightmap terrain")
+                Triple("mungil/Storyboard-32fps", "Built-in", "Verb storyboard -> 32fps frame interpolation"),
+                Triple("mungil/Storyboard-JSON", "Built-in", "Deterministic vector timeline JSON cutscene export"),
+                Triple("mungil/Voxel-Heightmap", "Built-in", "48-column voxel heightmap terrain")
             )
         ),
         GeneratorGroupEntry(
-            "5. Complete Forge, GMR/Rive FSM & Target Export",
+            "5. Complete Forge, Mungil FSM & Target Export",
             listOf(
-                Triple("4ian/GDevelop + GMR DSL", "MIT", "No-Code WHEN -> THEN + Rive/GMR state machines"),
-                Triple("awesome-mcp-servers", "MIT", "1-prompt Complete Game Blueprint + MCP manifest"),
-                Triple("Android/AGP-Kotlin-Compose", "Apache-2.0", "Native Itel A70 SDK 21-36 APK target")
+                Triple("mungil/EventSheet-FSM", "Built-in", "No-Code WHEN -> THEN + Mungil FSM state machines"),
+                Triple("mungil/Local-MCP-Forge", "Built-in", "1-prompt Complete Game Blueprint + MCP manifest"),
+                Triple("mungil/Android-Compose-Pack", "Built-in", "Native Itel A70 SDK 21-36 APK target")
             )
         )
     )

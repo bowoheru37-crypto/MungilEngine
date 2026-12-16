@@ -2,6 +2,11 @@ package ai.mungil.engine
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
+import android.os.PowerManager
+import androidx.annotation.DoNotInline
+import androidx.annotation.Keep
+import androidx.annotation.RequiresApi
 
 data class ViewportBounds(
     val left: Float,
@@ -11,20 +16,6 @@ data class ViewportBounds(
 )
 
 object Culling {
-    /** Compatibility overload for renderers that pass viewport edges instead of a bounds object. */
-    fun isRectInViewport(
-        x: Float, y: Float, w: Float, h: Float,
-        left: Float, right: Float, top: Float, bottom: Float,
-        margin: Float = 48f
-    ): Boolean = isRectInViewport(x, y, w, h, ViewportBounds(left, right, top, bottom), margin)
-
-    /** Compatibility overload for circle culling with explicit viewport edges. */
-    fun isCircleInViewport(
-        cx: Float, cy: Float, r: Float,
-        left: Float, right: Float, top: Float, bottom: Float,
-        margin: Float = 48f
-    ): Boolean = isCircleInViewport(cx, cy, r, ViewportBounds(left, right, top, bottom), margin)
-
     fun isRectInViewport(
         x: Float,
         y: Float,
@@ -32,10 +23,17 @@ object Culling {
         h: Float,
         vp: ViewportBounds,
         margin: Float = 48f
-    ): Boolean = x + w >= vp.left - margin &&
-        x <= vp.right + margin &&
-        y + h >= vp.top - margin &&
-        y <= vp.bottom + margin
+    ): Boolean = isRectInViewport(x, y, w, h, vp.left, vp.right, vp.top, vp.bottom, margin)
+
+    /** Primitive-bounds overload avoids allocating a viewport object inside per-frame render loops. */
+    fun isRectInViewport(
+        x: Float, y: Float, w: Float, h: Float,
+        left: Float, right: Float, top: Float, bottom: Float,
+        margin: Float = 48f
+    ): Boolean = x + w >= left - margin &&
+        x <= right + margin &&
+        y + h >= top - margin &&
+        y <= bottom + margin
 
     fun isCircleInViewport(
         cx: Float,
@@ -43,10 +41,17 @@ object Culling {
         r: Float,
         vp: ViewportBounds,
         margin: Float = 48f
-    ): Boolean = cx + r >= vp.left - margin &&
-        cx - r <= vp.right + margin &&
-        cy + r >= vp.top - margin &&
-        cy - r <= vp.bottom + margin
+    ): Boolean = isCircleInViewport(cx, cy, r, vp.left, vp.right, vp.top, vp.bottom, margin)
+
+    /** Primitive-bounds overload avoids allocating a viewport object inside per-frame render loops. */
+    fun isCircleInViewport(
+        cx: Float, cy: Float, r: Float,
+        left: Float, right: Float, top: Float, bottom: Float,
+        margin: Float = 48f
+    ): Boolean = cx + r >= left - margin &&
+        cx - r <= right + margin &&
+        cy + r >= top - margin &&
+        cy - r <= bottom + margin
 
     fun isPointInViewport(
         x: Float,
@@ -60,6 +65,33 @@ object Culling {
 }
 
 object DeviceProfiler {
+    /**
+     * Bridges Android facts into the platform-neutral policy. GLES 3 and Vulkan
+     * are deliberately not assumed here: a renderer adapter must probe the
+     * actual context/device before enabling either optional backend.
+     */
+    fun createPortableRuntimePolicy(context: Context?): PortableRuntimePolicy {
+        if (context == null) {
+            return PortableRuntimePolicy.negotiate(
+                PortableDeviceFacts(0L, 0, 1, true, supportsGles2 = false)
+            )
+        }
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager?.getMemoryInfo(memory)
+        return PortableRuntimePolicy.negotiate(
+            PortableDeviceFacts(
+                totalRamMb = memory.totalMem / (1024L * 1024L),
+                appMemoryClassMb = manager?.memoryClass ?: 0,
+                cpuCores = Runtime.getRuntime().availableProcessors(),
+                lowRam = manager?.isLowRamDevice == true,
+                supportsGles2 = true,
+                supportsGles3 = false,
+                supportsVulkan = false
+            )
+        )
+    }
+
     fun detectHardwareTier(context: Context? = null): DeviceTierId {
         if (context == null) return DeviceTierId.ECO
         return try {
@@ -68,14 +100,70 @@ object DeviceProfiler {
             am?.getMemoryInfo(memInfo)
             val totalMb = memInfo.totalMem / (1024L * 1024L)
             val cores = Runtime.getRuntime().availableProcessors()
-            when {
-                totalMb in 1..3600 || cores <= 4 -> DeviceTierId.ECO
-                totalMb in 3601..6200 -> DeviceTierId.MID
-                else -> DeviceTierId.HD
-            }
+            val memoryClassMb = am?.memoryClass ?: 0
+            val maxHeapMb = Runtime.getRuntime().maxMemory() / (1024L * 1024L)
+            classifyHardwareTier(
+                totalRamMb = totalMb,
+                memoryClassMb = memoryClassMb,
+                maxHeapMb = maxHeapMb,
+                cores = cores,
+                lowRamDevice = am?.isLowRamDevice == true
+            )
         } catch (_: Throwable) {
             DeviceTierId.ECO
         }
+    }
+
+    /**
+     * Samples Android thermal pressure outside the render hot path. Call from a
+     * low-frequency platform monitor and pass the result to Adaptive3DQualityController.
+     * Older Android versions safely report NONE because no thermal API is available.
+     */
+    fun detectThermalPressure(context: Context?): ThermalPressure {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return ThermalPressure.NONE
+        }
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            ?: return ThermalPressure.NONE
+        return mapThermalStatus(Api29ThermalStatus.currentThermalStatus(power))
+    }
+
+    @Keep
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private object Api29ThermalStatus {
+        @DoNotInline
+        fun currentThermalStatus(powerManager: PowerManager): Int =
+            powerManager.currentThermalStatus
+    }
+
+    /** Pure mapping for platform-independent regression tests. */
+    fun mapThermalStatus(status: Int): ThermalPressure = when (status) {
+        PowerManager.THERMAL_STATUS_LIGHT -> ThermalPressure.LIGHT
+        PowerManager.THERMAL_STATUS_MODERATE -> ThermalPressure.MODERATE
+        PowerManager.THERMAL_STATUS_SEVERE -> ThermalPressure.SEVERE
+        PowerManager.THERMAL_STATUS_CRITICAL,
+        PowerManager.THERMAL_STATUS_EMERGENCY,
+        PowerManager.THERMAL_STATUS_SHUTDOWN -> ThermalPressure.CRITICAL
+        else -> ThermalPressure.NONE
+    }
+
+    /** Pure classifier so device-tier decisions can be regression-tested without Android hardware. */
+    fun classifyHardwareTier(
+        totalRamMb: Long,
+        memoryClassMb: Int,
+        maxHeapMb: Long,
+        cores: Int,
+        lowRamDevice: Boolean
+    ): DeviceTierId = when {
+        lowRamDevice ||
+            totalRamMb in 1..3600 ||
+            cores in 1..4 ||
+            memoryClassMb in 1..256 ||
+            maxHeapMb in 1..256 -> DeviceTierId.ECO
+        memoryClassMb in 257..512 ||
+            maxHeapMb in 257..512 ||
+            totalRamMb in 3601..6200 -> DeviceTierId.MID
+        else -> DeviceTierId.HD
     }
 
     fun createDeviceProfile(

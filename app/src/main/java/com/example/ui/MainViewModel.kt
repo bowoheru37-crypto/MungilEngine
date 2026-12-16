@@ -54,7 +54,7 @@ data class AppUiState(
     val perspectiveConnector: PerspectiveConnectorId = PerspectiveConnectorId.PARALLAX_2_5D,
     val cameraPreset: Camera3DPresetId = Camera3DPresetId.FOLLOW_3_4,
     val hybridMode: HybridRender5Mode = HybridRender5Mode.HYBRID_2_5D_BILLBOARD,
-    val activeGitHubRepoId: String = "gh_axmol",
+    val activeMungilModuleId: String = "mungil_fdlite_batch",
     val visualQuality: VisualQualityPresetId = VisualQualityPresetId.MOBILE_ECO,
     val sceneEntities: List<SceneEntityNode> = SceneHierarchy.createDefaultSceneEntities(1),
     val speedMul: Float = 1f,
@@ -94,23 +94,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
     private var lmStudioJob: Job? = null
-
-    private val geminiService = GeminiAiService()
-    private var geminiChatJob: Job? = null
-    private var geminiBlueprintJob: Job? = null
-    private var geminiImageJob: Job? = null
-
-    private val _geminiChatState = MutableStateFlow<GeminiChatUiState>(GeminiChatUiState.Idle)
-    val geminiChatState: StateFlow<GeminiChatUiState> = _geminiChatState.asStateFlow()
-
-    private val _geminiChatHistory = MutableStateFlow<List<GeminiChatTurn>>(emptyList())
-    val geminiChatHistory: StateFlow<List<GeminiChatTurn>> = _geminiChatHistory.asStateFlow()
-
-    private val _geminiBlueprintState = MutableStateFlow<GeminiBlueprintUiState>(GeminiBlueprintUiState.Idle)
-    val geminiBlueprintState: StateFlow<GeminiBlueprintUiState> = _geminiBlueprintState.asStateFlow()
-
-    private val _geminiImageState = MutableStateFlow<GeminiImageUiState>(GeminiImageUiState.Idle)
-    val geminiImageState: StateFlow<GeminiImageUiState> = _geminiImageState.asStateFlow()
 
     var activeWorld: GameWorld = GameSimulation.createLevelWorld(1)
         private set
@@ -552,8 +535,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun executeLocalMcpTool(toolId: String) {
         val logLine = when (toolId) {
             "list_tools" -> "[MCP] ${AiMcpAgent.mcpStatusSummary()}"
+            "explain_engine" -> {
+                val matrix = MungilServerHub.snapshotCapabilities(_state.value.sceneEntities)
+                val (reply, _) = AiMcpAgent.askQolbuAgent("gc")
+                "[MCP] Engine Stack (${matrix.servers.size} servers, S3D1 ${matrix.s3d1VerifiedBytes}B): $reply"
+            }
+            "guide_player" -> {
+                val curLvl = _state.value.activeLevel
+                val (guide, _, _) = AiMcpAgent.routePromptWithTrace("pandu", curLvl, {}, {}, {})
+                "[MCP] Chapter $curLvl Guide: $guide"
+            }
+            "create_game" -> {
+                val count = _state.value.myWizardGames.size + 1
+                val spec = AiMcpAgent.buildWizardGameSpec(
+                    name = "Qolbu Arena #$count",
+                    genre = "Arena",
+                    sprite = "Bowo Guardian",
+                    characterName = "Bowo",
+                    preset = "NORMAL",
+                    map = "Arena Qolbu",
+                    enemies = 3,
+                    items = 3,
+                    aiMode = "Bareng",
+                    difficulty = "Normal",
+                    durationSec = 90,
+                    existingIds = _state.value.myWizardGames.map { it.id }
+                )
+                saveWizardGame(spec)
+                "[MCP] Created wizard game '${spec.name}' (${spec.genre}) & saved to library."
+            }
             "validate_game" -> {
-                val report = QolbuCore.runQolbu8StageAudit(_state.value.hud.drawCalls, _state.value.hud.heapMb)
+                val report = MungilServerHub.SecurityServer.runAudit(_state.value.hud.drawCalls, _state.value.hud.heapMb)
                 "[MCP] Qolbu 8-Stage Audit: passed=${report.allPassed} (${report.fuzzBlockedCount}/${report.fuzzEventsTested} fuzz blocked)"
             }
             "spawn_entity" -> {
@@ -589,6 +601,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else -> "[MCP] Scene changed concurrently; retry the command."
                 }
             }
+            "set_physics_preset" -> {
+                val current = _state.value.sceneEntities
+                val target = current.firstOrNull { it.kind != "container" }
+                if (target == null) {
+                    "[MCP] No eligible entity found in Scene Hierarchy."
+                } else {
+                    val nextPreset = if (target.physics.presetId == PhysicsPresetId.SLIPPERY) PhysicsPresetId.BOUNCY else PhysicsPresetId.SLIPPERY
+                    val updated = SceneHierarchy.applyPhysicsPreset(current, target.id, nextPreset)
+                    updateSettings { it.copy(sceneEntities = updated) }
+                    "[MCP] Applied ${nextPreset.label} physics preset to '${target.name}'."
+                }
+            }
+            "group_entities" -> {
+                val current = _state.value.sceneEntities
+                val eligible = current.filter { it.kind != "container" && it.parentId == null }.take(2).map { it.id }
+                if (eligible.size < 2) {
+                    "[MCP] Need at least 2 ungrouped entities to create 'Squad Alpha'."
+                } else {
+                    val (updated, containerId) = SceneHierarchy.groupEntitiesIntoContainer(current, eligible, "Squad Alpha")
+                    if (containerId != null) {
+                        updateSettings { it.copy(sceneEntities = updated) }
+                        "[MCP] Grouped ${eligible.size} entities into Container 'Squad Alpha' ($containerId)."
+                    } else {
+                        "[MCP] Could not group entities (capacity or hierarchy guard)."
+                    }
+                }
+            }
+            "edit_collision_shape" -> {
+                val current = _state.value.sceneEntities
+                val target = current.firstOrNull { it.kind != "container" }
+                if (target == null) {
+                    "[MCP] No entity available to update collider shape."
+                } else {
+                    val updated = SceneHierarchy.updateEntityCollider(
+                        current,
+                        target.id,
+                        kind = ColliderShapeKind.CIRCLE,
+                        radius = 24f
+                    )
+                    updateSettings { it.copy(sceneEntities = updated) }
+                    "[MCP] Updated '${target.name}' collider to CIRCLE (r=24)."
+                }
+            }
+            "generate_asset" -> {
+                val seed = (_state.value.sceneEntities.size * 131 + _state.value.activeLevel * 17)
+                val hero = Generators.generateCharacter(seed, "3D-Stack", "Knight", prompt = "Mungil Knight")
+                val bytes = (hero.spriteGrid.sumOf { it.length } * 16).coerceAtLeast(1024)
+                assetManager.registerGeneratedAsset(hero.id, hero.name, "knight", bytes)
+                updateSettings { it.copy(customCharacter = hero) }
+                "[MCP] Generated '${hero.name}' (HP +${hero.hpBonus}, ${hero.weapon}) & registered in AssetManager."
+            }
+            "generate_level" -> {
+                val biome = when (_state.value.activeLevel) {
+                    2 -> "storm"
+                    3 -> "obsidian"
+                    else -> "dawn"
+                }
+                val terrain = Generators.generateTerrainSpec(4200 + _state.value.activeLevel, "2.5D", biome)
+                "[MCP] Generated terrain '${terrain.title}' (${terrain.heights.size} elevation points, ${terrain.platforms.size} platforms)."
+            }
+            "generate_dialog" -> {
+                val lvl = _state.value.activeLevel
+                val line = when (lvl) {
+                    1 -> "Pegang Lentera Fajar, Bowo! Kumpulkan shard di sepanjang jembatan."
+                    2 -> "Gunakan Dash Parry untuk memantulkan energi Wisp di Jembatan Badai!"
+                    else -> "Menara Kala bergetar! Baca telegraph Boss Kala sebelum menyerang!"
+                }
+                val dub = Generators.generateDubbingSubtitleSpec(lvl * 71, "Kael", line, _state.value.lang.code)
+                SoundEngine.speakDialog(dub.line)
+                "[MCP] Chapter $lvl Dialog (${dub.speaker}): \"${dub.line}\""
+            }
             "play_ai" -> {
                 _state.update { it.copy(studioTab = StudioTab.ARENA, forcedArenaMode = ArenaMode.SOLO) }
                 "[MCP] Launched Qolbu Arena in Solo AI mode."
@@ -605,7 +688,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update { it.copy(studioTab = StudioTab.EXPORT) }
                 "[MCP] Switched to Export & APK Build Pack tab."
             }
-            else -> "[MCP] Tool '$toolId' is not implemented yet. No action was executed."
+            else -> "[MCP] Unknown MCP tool '$toolId'."
         }
         _state.update { it.copy(mcpLogs = (listOf(logLine) + it.mcpLogs).take(14)) }
     }
@@ -799,105 +882,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendGeminiChat(prompt: String) {
-        val clean = prompt.trim().take(2_048)
-        if (clean.isBlank()) return
-        geminiChatJob?.cancel()
-        val historySnapshot = _geminiChatHistory.value
-        _geminiChatHistory.value = (historySnapshot + GeminiChatTurn(isUser = true, text = clean)).takeLast(14)
-        _geminiChatState.value = GeminiChatUiState.Loading
-        geminiChatJob = viewModelScope.launch {
-            try {
-                val reply = geminiService.streamChatTurn(historySnapshot, clean) { partial ->
-                    _geminiChatState.value = GeminiChatUiState.Streaming(partial)
-                }
-                if (reply.isNotBlank()) {
-                    _geminiChatHistory.update { turns ->
-                        (turns + GeminiChatTurn(isUser = false, text = reply)).takeLast(14)
-                    }
-                    _geminiChatState.value = GeminiChatUiState.Success(reply)
-                } else {
-                    _geminiChatState.value = GeminiChatUiState.Error("Gemini returned an empty response.")
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e("MainViewModel", "Gemini chat timed out after fallback attempt", e)
-                _geminiChatState.value = GeminiChatUiState.Error("Generation timed out. Please try again.")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("MainViewModel", "Gemini chat failed", e)
-                _geminiChatState.value = GeminiChatUiState.Error(e.localizedMessage ?: "Gemini request failed.")
+    fun applyGeneratedScriptRules(rules: List<EventRuleSpec>, scriptTitle: String) {
+        if (rules.isNotEmpty()) {
+            val merged = ProjectDataBounds.normalizeEventRules(rules + _state.value.eventRules)
+            storage.saveEventRules(merged)
+            _state.update { s ->
+                s.copy(
+                    eventRules = merged,
+                    mcpLogs = (listOf("[Gemini] Applied script '$scriptTitle' (${rules.size} rules)") + s.mcpLogs).take(16)
+                )
+            }
+        } else {
+            _state.update { s ->
+                s.copy(mcpLogs = (listOf("[Gemini] Loaded script '$scriptTitle'") + s.mcpLogs).take(16))
             }
         }
+        showBanner("Applied '$scriptTitle' to Mungil Engine!")
     }
 
-    fun clearGeminiChat() {
-        geminiChatJob?.cancel()
-        _geminiChatHistory.value = emptyList()
-        _geminiChatState.value = GeminiChatUiState.Idle
-    }
-
-    fun generateGeminiBlueprint(conceptPrompt: String) {
-        val clean = conceptPrompt.trim().take(1_024)
-        if (clean.isBlank()) return
-        geminiBlueprintJob?.cancel()
-        _geminiBlueprintState.value = GeminiBlueprintUiState.Loading
-        val repoId = _state.value.activeGitHubRepoId
-        geminiBlueprintJob = viewModelScope.launch {
-            try {
-                val result = geminiService.generateStructuredBlueprint(clean, repoId)
-                _geminiBlueprintState.value = GeminiBlueprintUiState.Success(result)
-            } catch (e: TimeoutCancellationException) {
-                Log.e("MainViewModel", "Gemini blueprint generation timed out", e)
-                _geminiBlueprintState.value = GeminiBlueprintUiState.Error("Blueprint generation timed out. Please try again.")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("MainViewModel", "Gemini blueprint generation failed", e)
-                _geminiBlueprintState.value = GeminiBlueprintUiState.Error(e.localizedMessage ?: "Failed to generate blueprint.")
-            }
+    fun applyGeneratedProceduralAsset(result: GeminiProceduralAssetResult) {
+        storage.savePixelGrid(result.pixelGrid16)
+        assetManager.registerGeneratedAsset(
+            id = result.assetId,
+            name = result.assetName,
+            biome = result.category,
+            bytes = result.estimatedBytes
+        )
+        _state.update { s ->
+            s.copy(mcpLogs = (listOf("[Gemini] Registered asset '${result.assetName}' (${result.estimatedBytes / 1024} KB)") + s.mcpLogs).take(16))
         }
+        showBanner("Saved '${result.assetName}' to Pixel Editor & AssetManager!")
     }
 
-    fun generateGeminiConceptArt(prompt: String) {
-        val clean = prompt.trim().take(1_024)
-        if (clean.isBlank()) return
-        geminiImageJob?.cancel()
-        _geminiImageState.value = GeminiImageUiState.Loading
-        geminiImageJob = viewModelScope.launch {
-            try {
-                val bitmap = geminiService.generateConceptArt(clean)
-                if (bitmap != null) {
-                    _geminiImageState.value = GeminiImageUiState.Success(bitmap, clean)
-                } else {
-                    _geminiImageState.value = GeminiImageUiState.Error("No image was returned by the model.")
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e("MainViewModel", "Gemini image generation timed out", e)
-                _geminiImageState.value = GeminiImageUiState.Error("Image generation timed out after 60 seconds.")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("MainViewModel", "Gemini image generation failed", e)
-                _geminiImageState.value = GeminiImageUiState.Error(e.localizedMessage ?: "Image generation failed.")
-            }
-        }
+    fun exportVerifiedS3d1Scene(): Pair<ByteArray?, String> {
+        val entities = _state.value.sceneEntities
+        val bytes = MungilServerHub.SceneServer.exportVerifiedS3d1(entities)
+            ?: return null to "Scene export failed validation."
+        val (roundTripNodes, status) = MungilServerHub.SceneServer.importVerifiedS3d1(bytes)
+        val graph = MungilServerHub.SceneServer.buildGraph(entities)
+        val ok = roundTripNodes != null && graph != null && roundTripNodes.size == entities.size
+        return bytes to "S3D1 ${bytes.size}B · SceneGraph3D ${graph?.nodeCount ?: 0} nodes · Roundtrip=$ok ($status)"
     }
 
     override fun onCleared() {
         lmStudioJob?.cancel()
-        geminiChatJob?.cancel()
-        geminiBlueprintJob?.cancel()
-        geminiImageJob?.cancel()
         SoundEngine.stopTracker()
         SoundEngine.shutdownTts()
         super.onCleared()
-    }
-
-    fun loadGitHubLiveSearch(query: String, cat: GitHubRepoCategory, onDone: (GitHubConnectors.GitHubSearchResponse) -> Unit) {
-        viewModelScope.launch {
-            onDone(GitHubConnectors.searchGitHubReposWithFallback(query, cat))
-        }
     }
 
 }
