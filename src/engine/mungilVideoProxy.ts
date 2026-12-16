@@ -15,9 +15,18 @@ export interface SignedMungilVideoFileReference {
   readonly signature: string;
 }
 
-function hmacSignatureFor(namespace: string, id: string, expiresAt: number, secret: string): string {
+function isValidOwnerScope(ownerScope: string): boolean {
+  return typeof ownerScope === 'string' &&
+    ownerScope.length >= 3 &&
+    ownerScope.length <= 512 &&
+    !/[\\r\\n\\u0000]/.test(ownerScope);
+}
+
+function hmacSignatureFor(namespace: string, id: string, expiresAt: number, secret: string, ownerScope: string): string {
   return createHmac('sha256', secret)
     .update(namespace)
+    .update(ownerScope)
+    .update('\\0')
     .update(id)
     .update(':')
     .update(String(expiresAt))
@@ -28,12 +37,13 @@ function signScopedId(
   namespace: string,
   id: string,
   secret: string,
+  ownerScope: string,
   nowMs: number,
 ): SignedMungilVideoFileReference | null {
   if (!FILE_ID_PATTERN.test(id) || typeof secret !== 'string' || secret.length < 16 ||
-      !Number.isFinite(nowMs) || nowMs < 0) return null;
+      !isValidOwnerScope(ownerScope) || !Number.isFinite(nowMs) || nowMs < 0) return null;
   const expiresAt = Math.floor(nowMs / 1000) + MUNGIL_VIDEO_PROXY_TTL_SECONDS;
-  return { expiresAt, signature: hmacSignatureFor(namespace, id, expiresAt, secret) };
+  return { expiresAt, signature: hmacSignatureFor(namespace, id, expiresAt, secret, ownerScope) };
 }
 
 function verifyScopedSignature(
@@ -42,14 +52,15 @@ function verifyScopedSignature(
   signature: string,
   secret: string,
   expiresAt: number,
+  ownerScope: string,
   nowMs: number,
 ): boolean {
   if (!FILE_ID_PATTERN.test(id) || typeof secret !== 'string' || secret.length < 16 ||
-      !Number.isSafeInteger(expiresAt) || !Number.isFinite(nowMs) || nowMs < 0 ||
+      !isValidOwnerScope(ownerScope) || !Number.isSafeInteger(expiresAt) || !Number.isFinite(nowMs) || nowMs < 0 ||
       typeof signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signature)) return false;
   const nowSeconds = Math.floor(nowMs / 1000);
   if (expiresAt <= nowSeconds || expiresAt > nowSeconds + MUNGIL_VIDEO_PROXY_TTL_SECONDS) return false;
-  const expected = hmacSignatureFor(namespace, id, expiresAt, secret);
+  const expected = hmacSignatureFor(namespace, id, expiresAt, secret, ownerScope);
   const expectedBytes = Buffer.from(expected, 'hex');
   const suppliedBytes = Buffer.from(signature, 'hex');
   return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
@@ -58,9 +69,10 @@ function verifyScopedSignature(
 export function signMungilVideoFileId(
   fileId: string,
   secret: string,
+  ownerScope: string,
   nowMs = Date.now(),
 ): SignedMungilVideoFileReference | null {
-  return signScopedId('mungil-video-file:v2:', fileId, secret, nowMs);
+  return signScopedId('mungil-video-file:v3:', fileId, secret, ownerScope, nowMs);
 }
 
 export function verifyMungilVideoFileSignature(
@@ -68,9 +80,10 @@ export function verifyMungilVideoFileSignature(
   signature: string,
   secret: string,
   expiresAt: number,
+  ownerScope: string,
   nowMs = Date.now(),
 ): boolean {
-  return verifyScopedSignature('mungil-video-file:v2:', fileId, signature, secret, expiresAt, nowMs);
+  return verifyScopedSignature('mungil-video-file:v3:', fileId, signature, secret, expiresAt, ownerScope, nowMs);
 }
 
 export function isValidMungilVideoFileId(fileId: string): boolean {
@@ -80,9 +93,10 @@ export function isValidMungilVideoFileId(fileId: string): boolean {
 export function signMungilVideoJobId(
   interactionId: string,
   secret: string,
+  ownerScope: string,
   nowMs = Date.now(),
 ): SignedMungilVideoFileReference | null {
-  return signScopedId('mungil-video-job:v1:', interactionId, secret, nowMs);
+  return signScopedId('mungil-video-job:v2:', interactionId, secret, ownerScope, nowMs);
 }
 
 export function verifyMungilVideoJobSignature(
@@ -90,9 +104,10 @@ export function verifyMungilVideoJobSignature(
   signature: string,
   secret: string,
   expiresAt: number,
+  ownerScope: string,
   nowMs = Date.now(),
 ): boolean {
-  return verifyScopedSignature('mungil-video-job:v1:', interactionId, signature, secret, expiresAt, nowMs);
+  return verifyScopedSignature('mungil-video-job:v2:', interactionId, signature, secret, expiresAt, ownerScope, nowMs);
 }
 
 export function resolveTrustedMungilVideoRedirect(
