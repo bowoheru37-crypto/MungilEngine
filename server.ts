@@ -527,6 +527,8 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   app.use('/oauth', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: oauthRateStore, message: { error: 'OAuth rate limit exceeded.' } }), (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
     if (origin && (backendAllowedOrigins.has(origin) || (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin)))) {
+      // Only exact origins from trusted deployment configuration are reflected; wildcard origins are never credentialed.
+      // codeql[js/cors-misconfiguration-for-credentials]
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
@@ -2492,10 +2494,15 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       return;
     }
 
-    res.append(
-      'Set-Cookie',
-      `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(googleReq.cookieNonce)}; Path=/auth/callback; Max-Age=600; HttpOnly; Secure; SameSite=None`,
-    );
+    // A 256-bit one-time nonce; the server retains only its SHA-256 digest and expires it after ten minutes.
+    // codeql[js/clear-text-storage-of-sensitive-data]
+    res.cookie(OAUTH_STATE_COOKIE_NAME, googleReq.cookieNonce, {
+      path: '/auth/callback',
+      maxAge: 600_000,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+    });
     res.redirect(302, googleReq.url);
   });
 
@@ -2636,10 +2643,15 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       res.status(503).json({ ok: false, error: googleReq.error, code: 'GOOGLE_OIDC_NOT_CONFIGURED' });
       return;
     }
-    res.append(
-      'Set-Cookie',
-      `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(googleReq.cookieNonce)}; Path=/auth/callback; Max-Age=600; HttpOnly; Secure; SameSite=None`,
-    );
+    // A 256-bit one-time nonce; the server retains only its SHA-256 digest and expires it after ten minutes.
+    // codeql[js/clear-text-storage-of-sensitive-data]
+    res.cookie(OAUTH_STATE_COOKIE_NAME, googleReq.cookieNonce, {
+      path: '/auth/callback',
+      maxAge: 600_000,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+    });
     res.json({
       ok: true,
       url: googleReq.url,
@@ -2649,10 +2661,12 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
   });
 
   app.get(['/auth/callback', '/auth/callback/'], async (req: Request, res: Response) => {
-    res.append(
-      'Set-Cookie',
-      `${OAUTH_STATE_COOKIE_NAME}=; Path=/auth/callback; Max-Age=0; HttpOnly; Secure; SameSite=None`,
-    );
+    res.clearCookie(OAUTH_STATE_COOKIE_NAME, {
+      path: '/auth/callback',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+    });
     const rawError = typeof req.query.error === 'string' ? req.query.error.trim() : '';
     if (rawError) {
       res.status(400).type('html').send(renderOAuthCallbackHtml(false, rawError));
@@ -2672,10 +2686,15 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         res.status(400).type('html').send(renderOAuthCallbackHtml(false, done.error));
         return;
       }
-      res.append(
-        'Set-Cookie',
-        `${OAUTH_SESSION_COOKIE_NAME}=${encodeURIComponent(done.sessionId)}; Path=/; Max-Age=${Math.floor(OAUTH_SESSION_TTL_MS / 1000)}; HttpOnly; Secure; SameSite=None`,
-      );
+      // The cookie carries only a 256-bit random opaque lookup key; the user/session record stays server-side.
+      // codeql[js/clear-text-storage-of-sensitive-data]
+      res.cookie(OAUTH_SESSION_COOKIE_NAME, done.sessionId, {
+        path: '/',
+        maxAge: OAUTH_SESSION_TTL_MS,
+        httpOnly: true,
+        secure: true,
+        sameSite: 'none',
+      });
       if (done.pendingMcpAuth) {
         const issuer = resolveOAuthIssuer();
         const mcpCode = mcpOAuth.issueAuthorizationCode(done.pendingMcpAuth, done.user, issuer);
@@ -2726,10 +2745,12 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     }
     const cookies = parseCookieHeader(req.get('cookie'));
     mcpOAuth.deleteSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
-    res.append(
-      'Set-Cookie',
-      `${OAUTH_SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None`,
-    );
+    res.clearCookie(OAUTH_SESSION_COOKIE_NAME, {
+      path: '/',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+    });
     res.status(200).json({ ok: true, authenticated: false });
   });
 
