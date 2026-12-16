@@ -14,6 +14,7 @@ test('video file references are signed, bounded and expire after 24 hours', () =
   const signed = signMungilVideoFileId('file-123', secret, 'user:google:test-subject', nowMs);
   assert.ok(signed);
   assert.equal(verifyMungilVideoFileSignature('file-123', signed!.signature, secret, signed!.expiresAt, 'user:google:test-subject', nowMs), true);
+  assert.equal(verifyMungilVideoFileSignature('file-123', '00'.repeat(32), secret, signed!.expiresAt, 'user:google:test-subject', nowMs), false);
   assert.equal(verifyMungilVideoFileSignature('file-123', signed!.signature, secret, signed!.expiresAt, 'user:google:other-subject', nowMs), false);
   assert.equal(verifyMungilVideoFileSignature('file-999', signed!.signature, secret, signed!.expiresAt, 'user:google:test-subject', nowMs), false);
   assert.equal(verifyMungilVideoFileSignature('file-123', signed!.signature, secret, signed!.expiresAt, 'user:google:test-subject', nowMs + 25 * 60 * 60 * 1000), false);
