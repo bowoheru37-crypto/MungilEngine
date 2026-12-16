@@ -45,36 +45,6 @@ await new Promise<void>((resolve, reject) => {
 const address = server.address() as AddressInfo;
 const baseUrl = `http://127.0.0.1:${address.port}`;
 
-// Default authenticated test requests simulate a signed-in browser using a server-only test token.
-// Security regression cases call fetchWithoutTestAuth directly to prove browser metadata is not auth.
-const fetchWithoutTestAuth = globalThis.fetch.bind(globalThis);
-globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-  const target = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-  if (!target.startsWith(baseUrl)) return fetchWithoutTestAuth(input, init);
-  const requestUrl = new URL(target, baseUrl);
-  const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
-  const protectedPath = requestUrl.pathname === '/v1/generations' ||
-    requestUrl.pathname.startsWith('/v1/generations/') ||
-    requestUrl.pathname.startsWith('/api/ai/') ||
-    requestUrl.pathname.startsWith('/api/images') ||
-    requestUrl.pathname.startsWith('/api/diagnostics/logs') ||
-    requestUrl.pathname === '/api/canonical/validate';
-  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-  const origin = headers.get('origin');
-  const token = process.env.MUNGIL_API_TOKEN;
-  if (
-    protectedPath &&
-    method !== 'OPTIONS' &&
-    (origin === 'https://studio.example.com' || origin === 'https://external.example') &&
-    token &&
-    !headers.has('authorization')
-  ) {
-    headers.set('Authorization', `Bearer ${token}`);
-    return fetchWithoutTestAuth(input, { ...init, headers });
-  }
-  return fetchWithoutTestAuth(input, init);
-};
-
 // Default authenticated test requests simulate the browser's post-OIDC session using the
 // server-only test bearer token. Security regression cases call fetchWithoutTestAuth directly.
 const fetchWithoutTestAuth = globalThis.fetch.bind(globalThis);
