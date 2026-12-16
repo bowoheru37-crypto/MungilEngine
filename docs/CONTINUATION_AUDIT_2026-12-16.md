@@ -152,3 +152,12 @@ Release remains HOLD until production security, dependency security, exact-head 
 Open issue count remains 12: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. #110 and #183 remain release blockers. Release remains HOLD.
 
 This is a point-in-time update. Re-query current main and exact PR head runs before readiness, merge or release decisions.
+
+### Latest CI poll — 16 December 2026
+
+- Main remains at 7b237cf37c8dde319d85aeffe0910835556adf06. Web/TypeScript run 49803641780: Node 22/24/26, CodeQL and Dependency Review jobs succeeded. Android run 49803641860: Android build/JVM succeeded; instrumentation and API 21 compatibility remain in progress.
+- PR #401 head 11777aa42c101cfeef811134f2f9623f326e05f5: Web run 49804131920 (Node 22/24/26 and CodeQL in progress; Dependency Review passed); Android run 49804132029 (Android and instrumentation in progress). Keep Draft.
+- PR #405 head is now 354859bb3f29b08cbb6d783928d8b4fe381c2354. Web run 49804071899: Node 22/24/26 passed; JavaScript/TypeScript and Java/Kotlin CodeQL in progress; other CodeQL and Dependency Review passed. Android run 49804071863: build passed; instrumentation and API 21 compatibility in progress. Cloud Run image run 49804072405 passed.
+- PR #406 head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296: Web run 49803056818: Node 22/24/26 and all CodeQL except Java/Kotlin passed; Java/Kotlin CodeQL in progress; Dependency Review passed. Android run 49803056913: JVM/build, instrumentation and API 21 compatibility all passed. Cloud Run image run 49803056820 passed. Keep Draft until all checks complete and review approves.
+
+These are exact-head observations; poll again before merge.
