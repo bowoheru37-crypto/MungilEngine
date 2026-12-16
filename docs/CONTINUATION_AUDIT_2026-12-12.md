@@ -143,3 +143,68 @@ This section supersedes earlier PR inventory and next-action snapshots above. Li
 4. Continue issue #113/#114/#121/#134/#265/#328 with one canonical owner per domain, preserving MBIN2 v2, Typed IR/WASM Host ABI v1 and Android API 21.
 5. Keep #330 Draft; review its current diff against latest main and extract only non-duplicative, independently testable units.
 6. Update this audit and the canonical `docs/ROADMAP_AND_STATUS.md` after each meaningful merge or blocker transition.
+
+
+---
+
+## Continuation update — 16 December 2026, Asia/Jakarta
+
+This entry supersedes the earlier 12 December open-PR and issue snapshots. The canonical status summary is maintained in `docs/ROADMAP_AND_STATUS.md`; this file preserves the dated execution trail.
+
+### Live repository snapshot
+
+- Repository: `bowoheru37-crypto/MungilEngine`; default branch `main`.
+- Main base SHA used for this audit: `15e84d79d1980bd57302047d2c86bd912b674715`.
+- Live open PR inventory: #330, #391, #392, #393, #394, #395, #397, #398, #399, #400.
+- Live open issue inventory: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386.
+- Release remains HOLD. No code PR was merged and no issue closed during this audit.
+
+### Newer narrow candidates
+
+**PR #399 — SpatialHashGrid bounds guard**
+- Head: `98478679ebc3dca59f809f8a926cc19c6733450c`.
+- Adds a bounded-span rejection to the existing Android SpatialHashGrid owner, using Long arithmetic to avoid Int overflow and prevent partial indexing of pathological AABBs.
+- The exact-head Web run `49785652939` fails the engineFusion test suite; the Android run `49785652863` was still in progress at the last poll.
+- This addresses the Android regression also seen on #397/#400, but is not ready to merge until its own Android JVM/instrumentation/API 21 and full Web/security checks pass.
+
+**PR #400 — importer test contract**
+- Head: `cda57f199237d7c10dd3ddec6bab342a5984fbba`.
+- Re-aligns engine import assertions to the canonical `projectImporters.ts` owner; it does not create another importer registry.
+- Web run `49785796847`: Node 22/24/26 tests report 797 passed, 0 failed and 5 skipped, but type-check fails at `server.ts:1409`: the supplied provider union is broader than `TextAiProviderId` accepted by `TextAiProviderOverride`.
+- Android run `49785796801`: JVM tests report 322 completed, 2 failed — SpatialHashGrid bounds/deduplication and MBIN2 VM memory-trim accounting. Instrumentation was in progress and API 21 compatibility was skipped at last poll.
+- Cloud Run image workflow succeeded; this does not make the PR green.
+- Keep Draft until type ownership and the two Android failures are reconciled on the exact head.
+
+### Existing focused PR status
+
+- **#397** head `f621e30edfb2ca8a9a511422b5fd78445ce1df0f`: VM trim change is present, but exact-head Web and Android workflows fail. Android has the SpatialHashGrid regression; Web Node 22/24/26 tests fail. Reconcile with #399 and inspect the complete Web assertion before merge.
+- **#391** head `c2c0983393e6198b867ac019bdb5126938ec7a72`: asset staging collision guards; recorded Web and Android workflows fail. Cloud Run image workflow succeeds, but that is not a substitute for the failing checks.
+- **#392** head `0f32a286d2eb7303704e598f76557fe8bbefba8a`: exact orient2D predicate; recorded Web and Android workflows fail; Cloud Run image workflow succeeds.
+- **#394** head `3fe1a57729ac72d78febddd166bdb45c3cd38a2b`: production DAG ordering; recorded Web and Android workflows fail; GitHub reports mergeable=false; Cloud Run image workflow succeeds.
+- **#395** head `20ad576537d5f083822ca1ada35d8f0e6a6bc624`: production run journal contract; recorded Web and Android workflows fail; Cloud Run image workflow succeeds.
+- **#393** head `551fb5395f93b3f57b4aa7e54cf0dfbf222be43d`: dated audit is now stale and GitHub reports mergeable=false. This 16 December continuation entry supersedes its inventory.
+- **#398** head `d682af593fef9622a527ad6166c9e0385e9b182e`: selective external-project adoption audit; documentation-only Draft. Its rejection of wholesale Next/Electron/MuAPI import remains consistent with canonical architecture.
+- **#330** head `ab0ad313377ebc1fcd6faab2cda858253d92dd6a`: keep Draft and divergent; extract small validated work only.
+
+### Blocker re-confirmation
+
+- **#110 production security:** still open. The issue explicitly requires live server-only Upstash secrets, multi-instance quota proof, authenticated identity/session, CSRF, tenant/project authorization, edge protection, provider spend caps and production smoke. Source CI is not deployment evidence.
+- **#183 dependency security:** still open. The issue records LM Studio SDK 2.1.0 resolving Zod 3.25.76 in an affected range. A forced Zod 4.6.6 override broke SDK runtime internals; do not reintroduce it.
+- **#353 toolchain:** still open. Compose/API 37.1, AGP and Kotlin/CodeQL compatibility must be coordinated without disabling CodeQL or bypassing AAR metadata.
+- **#386 generation workflow:** PR #388's QA false-pass fix is merged, but durable resume, bounded retry, cancellation, approval, task provenance and run-report acceptance remain open.
+- The remaining open issues are listed in the canonical roadmap; do not close a parent issue because one subtask PR merges.
+
+### Branch/history and next run protocol
+
+The branch search returned a large paginated inventory with historical backups and feature/documentation branches. No branch was deleted. Cleanup requires complete pagination and explicit mapping of every candidate branch to its PR, unique commits and recovery value.
+
+Next execution must:
+1. Fix type-level provider narrowing at the canonical provider boundary; do not widen the type with unsafe casts or remove validation.
+2. Reconcile SpatialHashGrid and VM trim fixes as separate source-level regressions, then re-run Android tests.
+3. Fix importer tests to assert the existing registry contract without inventing unsupported conversion behavior.
+4. Rebase or port only verified changes onto the latest main; re-check exact head SHA.
+5. Require exact-head green Node 22/24/26, type-check/build, Android JVM/instrumentation/API 21, CodeQL and Dependency Review before merge.
+6. Record merge SHA and post-merge mainline CI before marking any task complete.
+7. Keep #110 and #183 as blockers until the external production and dependency evidence is supplied.
+
+No runtime source, secrets, deployment settings, branch deletion or issue state was changed in this documentation update.
