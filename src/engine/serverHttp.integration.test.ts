@@ -296,6 +296,20 @@ test('server bearer token authenticates protected APIs without an Origin header'
     headers: { Authorization: `Bearer ${token}` },
   });
   assert.equal(response.status, 200);
+
+  const mutation = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      prompt: 'Create a server-owned local generation job',
+      kind: 'guide',
+      provider: 'local',
+    }),
+  });
+  assert.equal(mutation.status, 201);
 });
 
 test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge base', async () => {
@@ -1270,6 +1284,17 @@ test('generation jobs enforce OAuth subject ownership and hide internal owner me
     body: JSON.stringify({ prompt: 'This request has no Origin header', provider: 'local' }),
   });
   assert.equal(missingOriginMutation.status, 403);
+
+  const untrustedOriginMutation = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
+    method: 'POST',
+    headers: {
+      Origin: 'https://attacker.example',
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${sessionA.sessionId}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prompt: 'This request has an untrusted Origin', provider: 'local' }),
+  });
+  assert.equal(untrustedOriginMutation.status, 403);
 
   const created = await fetchWithoutTestAuth(`${baseUrl}/v1/generations`, {
     method: 'POST',
