@@ -161,3 +161,7 @@ This is a point-in-time update. Re-query current main and exact PR head runs bef
 - PR #406 head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296: Web run 49803056818: Node 22/24/26 and all CodeQL except Java/Kotlin passed; Java/Kotlin CodeQL in progress; Dependency Review passed. Android run 49803056913: JVM/build, instrumentation and API 21 compatibility all passed. Cloud Run image run 49803056820 passed. Keep Draft until all checks complete and review approves.
 
 These are exact-head observations; poll again before merge.
+
+### Final verification boundary for this documentation PR
+
+The documentation updates themselves create a new PR #401 head. The earlier recorded run IDs 49804131920 and 49804132029 belong to the predecessor head and must not be treated as validation for the final documentation commit. Re-query the final PR head's Web/TypeScript and Android workflows; keep the PR Draft until the final exact-head matrix and review are complete.
