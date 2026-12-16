@@ -10,7 +10,7 @@
 
 This audit is based on live GitHub repository metadata, the current main branch object, open-PR/open-issue search results, PR metadata, commit comparisons, workflow runs/jobs, selected issue bodies and canonical documentation. Main source defines implemented behavior. PR branches are proposals until merged. CI results belong only to the exact SHA and workflow run IDs recorded below.
 
-Main is the default branch. The current main commit is the merge of PR #399's focused corrections. Main branch protection is reported disabled; it has deliberately not been changed.
+Main is the default branch. Historical text in this audit that describes the legacy branch-protection endpoint as disabled is superseded by the live repository-ruleset check below. The repository ruleset `Mungil` is active for the default branch; see the 16 December ruleset verification addendum.
 
 The Android app build configuration on main declares minSdk 21, compileSdk 36 and targetSdk 36. Android 5.0/API 21 remains the minimum product target.
 
@@ -220,3 +220,12 @@ This is the current continuation checkpoint and supersedes the earlier live inve
 - Documentation integration is consolidated in the current follow-up PR; earlier #415/#416/#417/#418 branches are historical/superseded.
 - #330 remains a 58-file divergent draft integration workspace. Do not bulk merge it. Keep only unique, tested deltas ported into current canonical subsystem owners.
 - Open product/security issues remain 12: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386. Release remains **HOLD** until security/deployment, dependency remediation, platform compatibility and end-to-end acceptance are verified.
+
+
+## Repository ruleset verification — 16 December 2026
+
+A direct read of repository rulesets confirms that the `Mungil` ruleset (ID `28879770`) is **active** for `refs/heads/~DEFAULT_BRANCH`. Earlier statements in historical snapshots that described `GET /branches/main/protection` as `protected:false` referred only to the legacy branch-protection endpoint and must not be interpreted as meaning no active rules exist.
+
+The active repository ruleset currently enforces: non-fast-forward rejection; code-quality errors; CodeQL code-scanning thresholds (medium-or-higher security alerts and errors/warnings); required pull requests with review-thread resolution; deletion/update/creation restrictions; linear history; and required status checks `web (22)`, `web (24)`, `web (26)`, `android`, `android-instrumentation`, `android-api21-compatibility` and `Dependency Review`.
+
+Important nuance: the ruleset's `required_approving_review_count` is configured as **0** and no Code Owner or last-push approval is configured. Independent review comments add useful review evidence but are not a mandated approval under this current rule. Do not describe approval as required by the ruleset until that rule is deliberately changed. This audit did not change repository rulesets or branch protection.
