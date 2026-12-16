@@ -284,6 +284,13 @@ export const GuideMcpPanel: React.FC = () => {
   }, []);
 
   const refreshAiStudioStatus = useCallback(async () => {
+    if (!authStatus?.authenticated) {
+      setStudioStatus(null);
+      setHealthReady(null);
+      setStatusError('Sign in with Google to view provider status and use protected AI services.');
+      setStatusLoading(false);
+      return;
+    }
     setStatusLoading(true);
     setStatusError('');
     try {
@@ -305,12 +312,21 @@ export const GuideMcpPanel: React.FC = () => {
     } finally {
       setStatusLoading(false);
     }
-  }, []);
+  }, [authStatus?.authenticated]);
 
   useEffect(() => {
-    void refreshAiStudioStatus();
     void refreshAuthStatus();
-  }, [refreshAiStudioStatus, refreshAuthStatus]);
+  }, [refreshAuthStatus]);
+
+  useEffect(() => {
+    if (authStatus?.authenticated) {
+      void refreshAiStudioStatus();
+    } else if (authStatus) {
+      setStudioStatus(null);
+      setHealthReady(null);
+      setStatusError('Sign in with Google to view provider status and use protected AI services.');
+    }
+  }, [authStatus, refreshAiStudioStatus]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
