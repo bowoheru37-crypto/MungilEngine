@@ -37,7 +37,7 @@ import { GoogleGenAI } from '@google/genai';
 import { callMetaMuse } from './src/engine/metaProvider.ts';
 import { BraveSearchError, searchBraveWeb } from './src/engine/braveSearch.ts';
 import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.ts';
-import { generateStructuredPrompt } from './src/engine/aiPromptRouter.ts';
+import { generateStructuredPrompt, type TextAiProviderId } from './src/engine/aiPromptRouter.ts';
 import {
   completeLmStudioChat,
   embedLmStudioTexts,
@@ -1294,24 +1294,20 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
     const modelHeader = req.get('x-mungil-ai-model');
     const endpointHeader = req.get('x-mungil-ai-endpoint');
     const allowPrivateNetwork = safeBody.allowPrivateNetwork === true;
-    const supportedTextProviders = [
+    // Keep this endpoint aligned with the providers implemented by generateStructuredPrompt.
+    // Other text providers remain available through their own provider-specific routes.
+    const supportedTextProviders: readonly TextAiProviderId[] = [
       'meta-model-api',
       'lm-studio',
-      'ollama',
       'google-gemini',
       'groq',
-      'cerebras',
-      'mistral',
-      'huggingface',
-      'github-models',
       'cloudflare-workers-ai',
       'openrouter',
       'nvidia-nim',
       'cohere',
-    ] as const;
-    type SupportedTextProvider = typeof supportedTextProviders[number];
+    ];
     let providerOverride: {
-      provider: SupportedTextProvider;
+      provider: TextAiProviderId;
       apiKey?: string;
       accountId?: string;
       model?: string;
@@ -1323,7 +1319,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
       return;
     }
     if (providerHeader) {
-      if (!supportedTextProviders.includes(providerHeader as SupportedTextProvider)) {
+      if (!supportedTextProviders.includes(providerHeader as TextAiProviderId)) {
         res.status(400).json({ error: 'Unsupported text AI provider.', code: 'AI_PROVIDER_UNSUPPORTED' });
         return;
       }
@@ -1361,7 +1357,7 @@ export async function createApp(options: { serveFrontend?: boolean; diagnosticsL
         }
       }
       providerOverride = {
-        provider: providerHeader as SupportedTextProvider,
+        provider: providerHeader as TextAiProviderId,
         ...(apiKeyHeader ? { apiKey: apiKeyHeader.trim() } : {}),
         ...(accountHeader ? { accountId: accountHeader.trim() } : {}),
         ...(modelHeader ? { model: modelHeader.trim() } : {}),
