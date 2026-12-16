@@ -4,12 +4,6 @@ import {
   PROMPT_DIRECTOR_SYSTEM_PROMPT,
   extractMetaResponseText,
 } from './promptDirector.ts';
-import {
-  completeLmStudioChat,
-  LM_STUDIO_DEFAULT_ENDPOINT,
-  type LmStudioClientFactory,
-  validateLmStudioEndpoint,
-} from './lmStudioAdapter.ts';
 import { isPlainRecord, readBoundedResponseText } from './runtime/core.ts';
 
 export type AiFailureKind =
@@ -51,17 +45,13 @@ export type TextAiProviderId =
   | 'cloudflare-workers-ai'
   | 'openrouter'
   | 'nvidia-nim'
-  | 'cohere'
-  | 'lm-studio';
+  | 'cohere';
 
 export interface TextAiProviderOverride {
   provider: TextAiProviderId;
   apiKey?: string;
   accountId?: string;
   model?: string;
-  endpointUrl?: string;
-  allowPrivateNetwork?: boolean;
-  lmStudioClientFactory?: LmStudioClientFactory;
 }
 
 const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
@@ -72,7 +62,6 @@ const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
   openrouter: 'openrouter/free',
   'nvidia-nim': 'openai/gpt-oss-20b',
   cohere: 'command-r7b-12-2024',
-  'lm-studio': 'lm-studio-loaded',
 };
 
 const FREE_ONLY_MODEL_IDS: Partial<Record<TextAiProviderId, readonly string[]>> = {
@@ -82,7 +71,6 @@ const FREE_ONLY_MODEL_IDS: Partial<Record<TextAiProviderId, readonly string[]>> 
   openrouter: ['openrouter/free'],
   'nvidia-nim': ['openai/gpt-oss-20b'],
   cohere: ['command-r7b-12-2024'],
-  'lm-studio': ['lm-studio-loaded'],
 };
 
 const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> = {
@@ -93,30 +81,18 @@ const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> =
   openrouter: ['openrouter/free'],
   'nvidia-nim': ['openai/gpt-oss-20b'],
   cohere: ['command-r7b-12-2024'],
-  'lm-studio': ['lm-studio-loaded'],
 };
 
-type ProviderAttempt =
-  | {
-      kind: 'http';
-      provider: string;
-      model: string;
-      url: string;
-      apiKey: string;
-      buildBody: (repairInstruction?: string) => unknown;
-      readText: (payload: unknown) => string;
-      headers?: Record<string, string>;
-    }
-  | {
-      kind: 'lm-studio';
-      provider: 'lm-studio';
-      model: string;
-      endpointUrl: string;
-      apiKey?: string;
-      allowPrivateNetwork?: boolean;
-      serializedInput: string;
-      clientFactory?: LmStudioClientFactory;
-    };
+type ProviderAttempt = {
+  kind: 'http';
+  provider: string;
+  model: string;
+  url: string;
+  apiKey: string;
+  buildBody: (repairInstruction?: string) => unknown;
+  readText: (payload: unknown) => string;
+  headers?: Record<string, string>;
+};
 
 const isRecord = isPlainRecord;
 
@@ -154,7 +130,6 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       'META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY', 'GEMINI_API_KEY',
       'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
       'OPENROUTER_API_KEY', 'NVIDIA_API_KEY', 'COHERE_API_KEY',
-      'LM_STUDIO_WS_URL', 'LM_STUDIO_BASE_URL', 'LM_STUDIO_API_TOKEN',
     ]) scopedEnv[key] = undefined;
     const keyMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_MODEL_API_KEY',
@@ -164,7 +139,6 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       openrouter: 'OPENROUTER_API_KEY',
       'nvidia-nim': 'NVIDIA_API_KEY',
       cohere: 'COHERE_API_KEY',
-      'lm-studio': 'LM_STUDIO_API_TOKEN',
     };
     const modelMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_TEXT_MODEL',
@@ -174,7 +148,6 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       openrouter: 'OPENROUTER_FREE_MODEL',
       'nvidia-nim': 'NVIDIA_TEXT_MODEL',
       cohere: 'COHERE_TEXT_MODEL',
-      'lm-studio': 'LM_STUDIO_MODEL',
     };
     const sessionKey = override.apiKey?.trim();
     const serverKey = override.provider === 'meta-model-api'
@@ -193,13 +166,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     if (override.provider === 'cloudflare-workers-ai') {
       scopedEnv.CLOUDFLARE_ACCOUNT_ID = override.accountId?.trim() || env.CLOUDFLARE_ACCOUNT_ID;
     }
-    if (override.provider === 'lm-studio') {
-      const candidateEndpoint = override.endpointUrl?.trim()
-        || env.LM_STUDIO_WS_URL?.trim()
-        || env.LM_STUDIO_BASE_URL?.trim()
-        || LM_STUDIO_DEFAULT_ENDPOINT;
-      scopedEnv.LM_STUDIO_BASE_URL = candidateEndpoint;
-    }
+
     if (override.model?.trim()) scopedEnv[modelMap[override.provider]] = override.model.trim();
     effectiveEnv = scopedEnv;
   }
@@ -232,28 +199,6 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     });
   }
 
-  const lmEndpointCandidate = effectiveEnv.LM_STUDIO_WS_URL?.trim() || effectiveEnv.LM_STUDIO_BASE_URL?.trim();
-  if (lmEndpointCandidate) {
-    try {
-      validateLmStudioEndpoint(lmEndpointCandidate, {
-        allowPrivateNetwork: override?.allowPrivateNetwork,
-        env: effectiveEnv,
-      });
-      const lmModel = effectiveEnv.LM_STUDIO_MODEL?.trim() || DEFAULT_MODEL_IDS['lm-studio'];
-      attempts.push({
-        kind: 'lm-studio',
-        provider: 'lm-studio',
-        model: lmModel,
-        endpointUrl: lmEndpointCandidate,
-        apiKey: effectiveEnv.LM_STUDIO_API_TOKEN?.trim() || undefined,
-        allowPrivateNetwork: override?.allowPrivateNetwork,
-        serializedInput: serialized,
-        clientFactory: override?.lmStudioClientFactory,
-      });
-    } catch {
-      // Invalid or disallowed LM Studio endpoint is skipped cleanly.
-    }
-  }
 
   const geminiKey = effectiveEnv.GEMINI_API_KEY?.trim();
   if (geminiKey) {
@@ -389,11 +334,11 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       readText: openAiText,
     });
   }
-  const priority: Record<string, number> = { 'meta-model-api': 10, 'lm-studio': 15, 'google-gemini': 20, groq: 30, 'nvidia-nim': 35, cohere: 40, 'cloudflare-workers-ai': 45, openrouter: 50 };
+  const priority: Record<string, number> = { 'meta-model-api': 10, 'google-gemini': 20, groq: 30, 'nvidia-nim': 35, cohere: 40, 'cloudflare-workers-ai': 45, openrouter: 50 };
   const freeOnly = env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
   const eligibleAttempts = freeOnly
     ? attempts.filter((attempt) => attempt.provider !== 'meta-model-api' &&
-        (attempt.kind === 'lm-studio' || (FREE_ONLY_MODEL_IDS[attempt.provider as TextAiProviderId] ?? []).includes(attempt.model)))
+        (FREE_ONLY_MODEL_IDS[attempt.provider as TextAiProviderId] ?? []).includes(attempt.model))
     : attempts;
   return eligibleAttempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
 }
@@ -458,76 +403,6 @@ export async function generateStructuredPrompt(
     };
 
     try {
-      if (attempt.kind === 'lm-studio') {
-        const result = await completeLmStudioChat({
-          endpointUrl: attempt.endpointUrl,
-          apiToken: attempt.apiKey,
-          model: attempt.model === DEFAULT_MODEL_IDS['lm-studio'] ? undefined : attempt.model,
-          allowPrivateNetwork: attempt.allowPrivateNetwork,
-          messages: [
-            { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-            { role: 'user', content: attempt.serializedInput },
-          ],
-          structuredSchema: PROMPT_DIRECTOR_JSON_SCHEMA as unknown as Record<string, unknown>,
-          schemaName: 'mungil_game_prompt_package',
-          maxTokens: 6_500,
-          temperature: 0.4,
-          timeoutMs,
-          signal: controller.signal,
-          env,
-          fetchImpl,
-          clientFactory: attempt.clientFactory,
-        });
-        const resolvedModel = result.model || attempt.model;
-        if (result.text && validateText(result.text)) {
-          recordAttempt('ok', resolvedModel, false);
-          return {
-            provider: 'lm-studio',
-            model: resolvedModel,
-            text: result.text,
-            repairAttempts: totalRepairAttempts,
-            attempts: telemetry,
-          };
-        }
-        if (result.text && maxRepairs > 0 && options?.diagnoseText && deadline - Date.now() > 2_500) {
-          const issues = options.diagnoseText(result.text);
-          if (issues.length > 0) {
-            totalRepairAttempts += 1;
-            const repairResult = await completeLmStudioChat({
-              endpointUrl: attempt.endpointUrl,
-              apiToken: attempt.apiKey,
-              model: attempt.model === DEFAULT_MODEL_IDS['lm-studio'] ? undefined : attempt.model,
-              allowPrivateNetwork: attempt.allowPrivateNetwork,
-              messages: [
-                { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-                { role: 'user', content: buildRepairMessage(input, result.text, issues) },
-              ],
-              structuredSchema: PROMPT_DIRECTOR_JSON_SCHEMA as unknown as Record<string, unknown>,
-              schemaName: 'mungil_game_prompt_package',
-              maxTokens: 6_500,
-              temperature: 0.2,
-              timeoutMs: Math.max(1_500, deadline - Date.now()),
-              signal: controller.signal,
-              env,
-              fetchImpl,
-              clientFactory: attempt.clientFactory,
-            });
-            if (repairResult.text && validateText(repairResult.text)) {
-              recordAttempt('ok', repairResult.model || resolvedModel, true);
-              return {
-                provider: 'lm-studio',
-                model: repairResult.model || resolvedModel,
-                text: repairResult.text,
-                repaired: true,
-                repairAttempts: totalRepairAttempts,
-                attempts: telemetry,
-              };
-            }
-          }
-        }
-        recordAttempt('schema_invalid', resolvedModel, false);
-        continue;
-      }
 
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
