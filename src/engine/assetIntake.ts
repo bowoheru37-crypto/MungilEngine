@@ -295,7 +295,7 @@ export function normalizeWorkshopFileName(rawName: string): string | null {
   // Keep single-file imports portable across Windows, macOS and Linux.
   // Windows device names remain reserved even when an extension is present.
   const deviceStem = normalized.split('.')[0]!.toLowerCase();
-  if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(deviceStem)) return null;
+  if (/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/.test(deviceStem)) return null;
   return normalized;
 }
 
