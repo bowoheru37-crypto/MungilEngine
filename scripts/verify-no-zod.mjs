@@ -57,7 +57,7 @@ if (!workspace || !lock.packages || typeof lock.packages !== 'object') {
   }
 }
 
-const importPattern = /(?:from\s*|import\s*\(|require\s*\()\s*['"](?:zod|zod-to-json-schema|@lmstudio\/sdk)(?:\/[^'"]*)?['"]/;
+const importPattern = /(?:from\s*|import\s*\(|require\s*\()\s*['"][^'"]*(?:zod|zod-to-json-schema|@lmstudio\/sdk|lmStudio(?:Adapter|Sdk))[^'"]*['"]/i;
 const extensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 
 function scanDirectory(directory) {
