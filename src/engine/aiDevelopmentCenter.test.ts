@@ -67,8 +67,9 @@ test('Cohere v2 chat adapter parses content blocks and keeps its API key server-
 test('NVIDIA NIM failure falls through to Cohere and then to other configured providers', async () => {
   const calls: string[] = [];
   const fetchMock: typeof fetch = async (input) => {
-    calls.push(String(input));
-    if (String(input).includes('integrate.api.nvidia.com')) return new Response('{}', { status: 429 });
+    const requestUrl = new URL(String(input));
+    calls.push(requestUrl.hostname);
+    if (requestUrl.hostname === 'integrate.api.nvidia.com') return new Response('{}', { status: 429 });
     return new Response(JSON.stringify({
       message: { content: [{ type: 'text', text: '{"fallback":"cohere"}' }] },
     }), { status: 200 });
