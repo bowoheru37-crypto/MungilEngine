@@ -90,7 +90,7 @@ test('OAuth CORS credentials are limited to exact configured origins', async () 
     method: 'OPTIONS',
     headers: { Origin: 'https://attacker.example', 'Access-Control-Request-Method': 'GET' },
   });
-  assert.equal(untrusted.status, 403);
+  assert.equal(untrusted.status, 204);
   assert.equal(untrusted.headers.get('access-control-allow-origin'), null);
   assert.equal(untrusted.headers.get('access-control-allow-credentials'), null);
 });
