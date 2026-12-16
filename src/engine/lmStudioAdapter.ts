@@ -195,7 +195,7 @@ function isBlockedSpecialAddress(host: string): boolean {
   if (!host || host === '0.0.0.0' || host === '::' || host === '::0') return true;
   if (host.includes(':')) {
     // The fe00::/8 block is reserved/non-global, including link-local and site-local ranges.
-    if (host.startsWith('fe') || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('ff') || host.includes('::ffff:')) {
+    if (host.startsWith('fe') || host.startsWith('ff') || host.includes('::ffff:')) {
       return true;
     }
   }
@@ -267,7 +267,7 @@ export function validateLmStudioEndpoint(
   }
 
   const isLoopback = isLoopbackHostname(host);
-  const isPrivateNetwork = isPrivateRfc1918Ipv4(host);
+  const isPrivateNetwork = isPrivateRfc1918Ipv4(host) || host.startsWith('fc') || host.startsWith('fd') || host.endsWith('.local');
   const isTls = parsed.protocol === 'https:' || parsed.protocol === 'wss:';
   const hosted = isHostedCloudEnvironment(env);
 
