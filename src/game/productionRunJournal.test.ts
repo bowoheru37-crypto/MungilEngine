@@ -38,6 +38,7 @@ test('replays deterministic task lifecycle and bounded retry attempts', () => {
   assert.equal(second.ok, true);
   if (first.ok && second.ok) {
     assert.deepEqual(first.snapshot, second.snapshot);
+    assert.deepEqual(first.snapshot.eventIds, events.map((item) => item.eventId));
     assert.equal(first.snapshot.status, 'completed');
     assert.equal(first.snapshot.tasks.task_a?.attempt, 2);
     assert.deepEqual(first.snapshot.tasks.task_a?.artifactRefs, ['asset:sha256:abc123']);
