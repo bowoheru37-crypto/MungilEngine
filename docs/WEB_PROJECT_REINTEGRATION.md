@@ -230,17 +230,9 @@ The earlier Issue #183 statement that the current PR branch still resolves the L
 
 Next: finish route-by-route tenant ownership and CSRF review, then design the OAuth durable asynchronous storage boundary. Do not replace the synchronous OAuth Map with a superficial Redis adapter; authorization-code/refresh-token consumption, revocation, key rotation, TTL, concurrency and fault-injection semantics must be covered first.
 
-## Route authorization audit — 17 December 2026 (exact source recheck)
+## Generation-job ownership recheck — 17 December 2026 (correction)
 
-A concrete tenant-isolation defect was found in the generation-job API:
-
-- `server.ts` applies `requireBrowserOrApiToken` to `/v1/generations`, but that middleware only checks for the existence of a valid OAuth session or the shared machine bearer token; it does not bind a user principal to the request.
-- `GenerationJobRecord` has no owner/tenant identity. `POST /v1/generations` inserts into a process-global `generationStore` using only the random job ID.
-- `GET /v1/generations/:id` returns a record by ID without checking the requesting OAuth subject. A different authenticated session that obtains an ID can read the prompt and generated result. Unpredictable IDs are not authorization.
-
-**State: confirmed, fix pending.** Add two-subject integration tests (A creates; B cannot read; A can read), define a typed request principal and explicit machine-token policy, persist the owner identity and enforce it on reads, and decide how ownerless legacy records fail closed. Preserve bounded storage behavior. Do not introduce a second store abstraction before inspecting canonical persistence owners.
-
-Other private-data routes remain under audit; this finding must not be generalized to every route without source evidence. The OAuth store's process-local durability blocker also remains separate.
+The preliminary generation-route finding was incorrect and is superseded by exact source inspection. The current PR #426 tree already defines a user/service `AuthenticatedPrincipal`, attaches the OAuth subject in `requireBrowserOrApiToken`, stores it in `GenerationJobRecord.owner`, checks subject equality in `GET /v1/generations/:id`, returns 404 for a cross-user read, and omits owner metadata from public responses. No generation ownership vulnerability is confirmed. A two-subject integration regression test remains useful to preserve this existing invariant; do not implement a duplicate owner mechanism.
 
 ## Additional privileged diagnostics finding — 17 December 2026
 
