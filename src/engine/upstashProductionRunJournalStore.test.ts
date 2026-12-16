@@ -223,8 +223,15 @@ test('loads a bounded stream page and replays the canonical reducer', async () =
 test('loads and replays multiple bounded Redis stream pages in sequence order', async () => {
   const taskIds = Array.from({ length: 16 }, (_, index) => 'task_' + String(index).padStart(2, '0'));
   const events: ProductionRunJournalEvent[] = [{
-    ...createdEvent(),
+    journalVersion: 1,
+    runId: 'run_alpha',
+    eventId: 'evt_create',
+    sequence: 1,
+    occurredAtMs: 100,
+    type: 'run_created',
     taskIds,
+    maxAttempts: 2,
+    graphFingerprint: 'graph_fingerprint_1',
   }];
   for (let index = 0; index < 16; index += 1) {
     events.push({
