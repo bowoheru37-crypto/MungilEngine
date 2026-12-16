@@ -767,10 +767,23 @@ export class McpOAuthAuthorizationServer {
     if (!scopeNorm.ok) {
       return { ok: false, error: 'invalid_scope', errorDescription: 'Unsupported scope.' };
     }
-    const expectedResource = `${expectedIssuer.replace(/\/+$/, '')}/api/mcp`;
+    let issuer = expectedIssuer;
+    while (issuer.endsWith('/')) issuer = issuer.slice(0, -1);
+    const expectedResource = `${issuer}/api/mcp`;
     let resource = expectedResource;
     if (params.resource !== undefined && params.resource !== '') {
-      if (typeof params.resource !== 'string' || params.resource.replace(/\/+$/, '') !== expectedResource) {
+      if (typeof params.resource !== 'string' || params.resource.length > expectedResource.length + 8) {
+        return {
+          ok: false,
+          error: 'invalid_target',
+          errorDescription: 'RFC 8707 resource parameter does not match this MCP resource.',
+        };
+      }
+      let normalizedResource = params.resource;
+      while (normalizedResource.length > expectedResource.length && normalizedResource.endsWith('/')) {
+        normalizedResource = normalizedResource.slice(0, -1);
+      }
+      if (normalizedResource !== expectedResource) {
         return {
           ok: false,
           error: 'invalid_target',
