@@ -1,0 +1,122 @@
+# MungilEngine Continuation Audit — 16 December 2026
+
+**Repository:** bowoheru37-crypto/MungilEngine  
+**Canonical branch:** main  
+**Current main SHA:** a65ff74c143d0777a839133ead7b490d691f5779  
+**Audit date:** 16 December 2026 (Asia/Jakarta)  
+**Disposition:** implementation continues; release status HOLD.
+
+## 1. Evidence and source of truth
+
+This audit is based on live GitHub repository metadata, the current main branch object, open-PR/open-issue search results, PR metadata, commit comparisons, workflow runs/jobs, selected issue bodies and canonical documentation. Main source defines implemented behavior. PR branches are proposals until merged. CI results belong only to the exact SHA and workflow run IDs recorded below.
+
+Main is the default branch. The current main commit is the merge of PR #399's focused corrections. Main branch protection is reported disabled; it has deliberately not been changed.
+
+The Android app build configuration on main declares minSdk 21, compileSdk 36 and targetSdk 36. Android 5.0/API 21 remains the minimum product target.
+
+## 2. Current mainline
+
+PR #399 is merged at a65ff74c143d0777a839133ead7b490d691f5779. It:
+- Rejects pathological Android SpatialHashGrid insertion spans before partial indexing, using bounded Long arithmetic.
+- Corrects effective VM pool-capacity reduction reporting during memory-pressure trims.
+- Aligns importer regression tests with the canonical project importer registry.
+- Aligns the Prompt Director provider allowlist with the canonical provider contract.
+- Adds regression coverage for repeated VM memory-pressure trims.
+
+### Mainline CI snapshot
+
+| Workflow | Run | Observed result |
+|---|---:|---|
+| Mungil Web & TypeScript CI | 49801088895 | Success |
+| MUNGIL Android CI | 49801088981 | Android JVM and instrumentation succeeded; Android API 21 compatibility was still in progress at last poll |
+| Cloud Run Backup Deployment | 49801088863 | Backup workflow succeeded; not a live production deployment proof |
+
+PR #399's exact-head validation also recorded Node 22/24/26, Android JVM/instrumentation/API 21, CodeQL, Dependency Review and Cloud Run image build/smoke success. Actual Cloud Run deployment was skipped because deployment configuration was unavailable. Main's post-merge API 21 job must finish before mainline compatibility is marked fully verified.
+
+## 3. Open pull requests
+
+There are seven active open PRs.
+
+| PR | Head SHA | Scope | CI snapshot / decision |
+|---:|---|---|---|
+| #330 | ab0ad313377ebc1fcd6faab2cda858253d92dd6a | Integration / Zero-GC workspace, 58 changed files | Diverged from main: 227 ahead / 45 behind; mergeable=false; +5106/-223. Keep Draft. Extract only unique, independently tested deltas. |
+| #398 | d682af593fef9622a527ad6166c9e0385e9b182e | Selective external Open Generative AI adoption audit, docs only | Web Node 22/24/26 unit-test stages failed; Android JVM unit-test stage failed; instrumentation succeeded; API 21 job skipped; CodeQL and Dependency Review jobs shown succeeded. Keep Draft and refresh against latest main. |
+| #401 | ca0c3f28141243644c2e1c302cf527c92ae5ec4c before this refresh | Roadmap and audit documentation | Prior-head Web Node 22/24/26 unit-test stages failed; Android JVM unit-test stage failed; instrumentation succeeded; API 21 job skipped; static-analysis/dependency jobs shown passed. The current documentation update triggers fresh exact-head CI. Keep Draft until green and reviewed. |
+| #403 | 0cd08b13f2794dc869e2f1fe74e3a621bd2020c9 | Exact filtered 2D orientation predicate | Web run 49801570509 succeeded. Android JVM/instrumentation succeeded; API 21 compatibility still in progress. Cloud Run image workflow succeeded. TypeScript host reference only; not callable from .mg or any backend. |
+| #404 | fb30b5117f029f2cbe32cc77bc6f9031128d669a | Deterministic dependency-first DAG ordering | Web Node 22/24/26, configured CodeQL and Dependency Review jobs succeeded. Android run 49801676867 still in progress. Cloud Run image workflow succeeded. Planning/order only; no execution or durable orchestration. |
+| #405 | 2bab90e4bc02c4b4e441507f3c238d16c5d29776 | Deterministic in-memory production-run journal and replay reducer | Node 24 type-check failed; other Web matrix/analysis jobs were cancelled. Android workflow was cancelled. Dependency Review and Cloud Run image workflow succeeded. Fix type-check and rerun. Not durable storage or a production worker. |
+| #406 | dbf0f44490d95e36d13b83a62de404d0cb07a023 | Asset staging path portability and collision rejection | Node 22 and 24 unit-test stages failed; Node 26 and some analyses were still running. Android job still running; instrumentation was cancelled. Dependency Review passed; Cloud Run image workflow was still running. Fix failures and rerun complete matrix. |
+
+### PR lifecycle reconciliation
+
+- #399 merged at a65ff74c143d0777a839133ead7b490d691f5779.
+- #391 closed; its asset-staging delta was re-extracted as #406.
+- #392 closed; its exact orient2D delta was re-extracted as #403.
+- #394 closed; its DAG-ordering delta was re-extracted as #404.
+- #395 closed; its in-memory journal delta was re-extracted as #405.
+- #393 and #402 were superseded. #396 was closed after an incompatible Kotlin metadata/toolchain dependency proposal.
+- #330 remains the integration/recovery workspace. Old green checks do not apply to its current divergent base/head. Do not merge wholesale or force-update it.
+
+## 4. Open issues and evidence-backed maturity
+
+There are twelve open issues:
+
+| Issue | Maturity | Remaining acceptance |
+|---:|---|---|
+| #106 — Quality governance | OPEN / umbrella | Defect evidence, resource/lifecycle/soak controls, deterministic and cross-target conformance, device performance scorecards, security and supported-platform gates. Branch protection remains unchanged. |
+| #110 — Production security | OPEN / release blocker | Real production server-only Redis secrets, multi-instance quota proof, identity/session and CSRF contract, tenant/project authorization, edge WAF/bot/DDoS controls, provider billing caps and authenticated production smoke. |
+| #113 — Canonical contracts | OPEN / partial | Versioned shared engine contracts, a single source owner and golden TS/Kotlin/C99/WASM fixtures. |
+| #114 — Typed Mungil language | OPEN / partial | Bounded parsing, immutable AST, bounded multi-module resolution and scalar IR exist. Broader types, aggregate/vector/matrix semantics, backend parity, fuzzing and full lowering remain incomplete. |
+| #121 — MCP compatibility | OPEN / partial | Modern stateless JSON POST and legacy handshake exist. Full Streamable HTTP GET/SSE, resumability, disconnect cancellation, task lifecycle, security and official interoperability remain open. |
+| #134 — Project/optical media adapters | OPEN / partial | Bounded read-only Godot/Unity/Unreal metadata and ISO-9660 inspection exist; full fidelity mapping, import/export and deterministic round-trip remain open. |
+| #183 — LM Studio/Zod | OPEN / security blocker | LM Studio SDK 2.1.0 still resolves affected Zod 3.25.76. A forced Zod 4 override broke runtime compatibility. A compatible vendor fix or fully tested REST/WebSocket replacement is required. |
+| #265 — Mungil domain standard library | OPEN / partial | Host-side TypeScript math is not equivalent to .mg intrinsics or cross-backend ABI. PR #403 is a host-reference predicate only; Typed IR/MBIN2/WASM/C99/Kotlin parity remains open. |
+| #328 — Asset I/O | OPEN / partial | PR #406 re-extracts local filename/path/collision hardening. Remote resumable transfer, offline conflict handling, full project round-trip, FBX/KTX2, native adapters and physical-device validation remain open. |
+| #353 — Android toolchain | OPEN / blocked | Compose/API 37.1, AGP/Gradle/Kotlin and CodeQL extractor versions need a supported coordinated combination. Do not bypass AAR metadata or disable CodeQL. |
+| #382 — Prompt generator | OPEN / partial | Prompt profiles, generation contracts, byte/signature verifier, drawing guidance and 2D/2.5D route exist. Provider execution, modality decoding/semantic verification, bounded repair, golden evaluation and end-to-end playable acceptance remain incomplete. |
+| #386 — Multi-agent orchestration | OPEN / partial | #388 fixed QA false-pass integrity; #404 adds DAG ordering and #405 an in-memory replay journal. Durable storage/checkpoints, worker dispatch, bounded retry, cancellation, safe resume, approval and run evidence remain open. |
+
+Do not close these issues solely because a narrow subtask PR merges.
+
+## 5. Dependency-ordered development plan
+
+### P0 — Security and release blockers
+Work #110 and #183 first. Separate repository-level hardening from evidence that must come from actual deployed infrastructure or the resolved dependency tree. Never claim production identity, multi-instance quotas, WAF, billing caps or dependency remediation from source CI alone.
+
+### P1 — Finish focused mainline PRs
+Resolve #406 failing Node 22/24 tests; complete #403 Android API 21 compatibility; finish #404 Android verification; fix #405 Node 24 type-check and rerun cancelled checks. Refresh #398 against current main and rerun #401 after this documentation update. Merge only after exact-head CI, review and explicit authorization.
+
+### P2 — Canonical contracts, language and math
+Continue #113/#114/#265 through the existing canonical contract, frontend, Typed IR, verifier, MBIN2, WASM and C99 owners. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1 and C99 ABI v1. Version any future semantic/ABI change separately.
+
+### P3 — Interchange and protocol transport
+Continue #328/#134 and #121 with bounded parsing, provenance, explicit capability/loss reports, atomic staging, rollback, remote transfer security and official MCP transport fixtures.
+
+### P4 — Generator and orchestration
+Continue #382/#386 only with real provider adapters, downloaded-byte validation, modality-specific decoders, sandboxed build/launch/playability tests, bounded retry/cancel/resume, human approvals and replay/fault-injection evidence. No parallel graph, compiler, registry or provider router.
+
+### P5 — Platform maturity and quality
+Coordinate #353 without weakening dependency/security gates. Continue #106 device profiling, API 21 install/launch, low-memory behavior, frame pacing, thermal/battery, lifecycle, renderer, audio, save and importer validation.
+
+### P6 — Release acceptance
+Release remains HOLD until production security, dependency security, exact-head CI/security, API 21 compatibility, supported-platform acceptance, generated-artifact integrity, backup/restore and live deployment evidence are complete.
+
+## 6. Documentation and log ownership
+
+- docs/ROADMAP_AND_STATUS.md is the single live status/PR/issue/CI summary.
+- This file is the dated continuation log and preserves the evidence used to change priorities.
+- docs/MASTER_PRODUCT_ROADMAP.md remains the dependency-ordered product strategy, not a live PR dashboard.
+- logs/mungil-diagnostics.ndjson remains runtime diagnostics telemetry; it is not a development history file.
+- The 12 December continuation audit remains historical and is not rewritten.
+- Do not duplicate specifications; update the canonical owner and link to it.
+
+## 7. Rules for the next continuation
+
+1. Poll workflow runs against the exact current PR head SHA before making a readiness claim.
+2. Keep each change narrow and attached to an existing canonical owner.
+3. Preserve user changes and avoid blind conflict resolution.
+4. Never disable tests, CodeQL, Dependency Review or AAR metadata to produce a green result.
+5. Record exact PR head SHA, workflow run IDs, review state, and merge SHA at each transition.
+6. Do not change main branch protection, deploy production, change secrets, delete branches or merge PRs without separate explicit authorization.
+
+**Audit integrity:** workflow states in this snapshot may complete later. Re-query the run IDs before changing a PR from Draft or recommending merge.
