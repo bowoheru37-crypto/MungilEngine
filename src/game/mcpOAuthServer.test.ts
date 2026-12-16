@@ -1,0 +1,307 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import test from 'node:test';
+import {
+  McpOAuthAuthorizationServer,
+  parseCookieHeader,
+  renderOAuthCallbackHtml,
+  resetMcpOAuthStoreForTests,
+  verifyPkceS256,
+} from '../engine/mcpOAuthServer.ts';
+
+function b64url(input: Buffer | string): string {
+  return Buffer.from(input).toString('base64url');
+}
+
+function makePkcePair(verifier: string) {
+  return {
+    verifier,
+    challenge: crypto.createHash('sha256').update(verifier, 'utf8').digest('base64url'),
+  };
+}
+
+test('McpOAuthAuthorizationServer publishes RFC 9728 / RFC 8414 metadata and registers public/confidential clients', () => {
+  resetMcpOAuthStoreForTests();
+  const server = new McpOAuthAuthorizationServer();
+  const issuer = 'https://studio.example.com';
+
+  const prm = server.getProtectedResourceMetadata(issuer);
+  assert.equal(prm.resource, 'https://studio.example.com/api/mcp');
+  assert.deepEqual(prm.authorization_servers, ['https://studio.example.com']);
+
+  const asm = server.getAuthorizationServerMetadata(issuer);
+  assert.equal(asm.issuer, issuer);
+  assert.deepEqual(asm.code_challenge_methods_supported, ['S256']);
+  assert.equal(asm.jwks_uri, 'https://studio.example.com/oauth/jwks');
+
+  // Reject wildcard / non-loopback http redirect URIs
+  const badReg = server.registerClient({ redirectUris: ['http://evil.example.com/cb'] });
+  assert.equal(badReg.ok, false);
+
+  const pubReg = server.registerClient({
+    clientName: 'MCP Test CLI',
+    redirectUris: ['http://127.0.0.1:4100/callback'],
+    tokenEndpointAuthMethod: 'none',
+    scope: 'openid mcp:tools',
+  });
+  assert.equal(pubReg.ok, true);
+  if (pubReg.ok) {
+    assert.equal(pubReg.client.client_secret, undefined);
+    assert.equal(pubReg.client.token_endpoint_auth_method, 'none');
+  }
+
+  const confReg = server.registerClient({
+    clientName: 'Confidential MCP Bridge',
+    redirectUris: ['https://bridge.example.com/cb'],
+    tokenEndpointAuthMethod: 'client_secret_basic',
+  });
+  assert.equal(confReg.ok, true);
+  if (confReg.ok) {
+    assert.ok(confReg.client.client_secret?.startsWith('mungil_sec_'));
+  }
+});
+
+test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh replay, and enforces scope & key rotation', () => {
+  resetMcpOAuthStoreForTests();
+  const server = new McpOAuthAuthorizationServer();
+  const issuer = 'https://studio.example.com';
+  const now = 1_700_000_000_000;
+
+  const reg = server.registerClient(
+    {
+      clientName: 'PKCE Client',
+      redirectUris: ['https://app.example.com/oauth/cb'],
+      tokenEndpointAuthMethod: 'client_secret_post',
+      scope: 'openid mcp:tools mcp:resources',
+    },
+    now,
+  );
+  assert.equal(reg.ok, true);
+  if (!reg.ok) return;
+
+  const pkce = makePkcePair('verifier_secret_value_with_at_least_43_characters_12345');
+  assert.equal(verifyPkceS256(pkce.verifier, pkce.challenge), true);
+
+  // Reject plain PKCE method
+  const plainRejected = server.validateAuthorizeRequest(
+    {
+      responseType: 'code',
+      clientId: reg.client.client_id,
+      redirectUri: 'https://app.example.com/oauth/cb',
+      codeChallenge: pkce.challenge,
+      codeChallengeMethod: 'plain',
+      state: 'state_abcdef_1234',
+      scope: 'openid mcp:tools',
+    },
+    issuer,
+  );
+  assert.equal(plainRejected.ok, false);
+
+  const authCheck = server.validateAuthorizeRequest(
+    {
+      responseType: 'code',
+      clientId: reg.client.client_id,
+      redirectUri: 'https://app.example.com/oauth/cb',
+      codeChallenge: pkce.challenge,
+      codeChallengeMethod: 'S256',
+      state: 'state_abcdef_1234',
+      scope: 'openid mcp:tools',
+      nonce: 'nonce_12345678',
+    },
+    issuer,
+  );
+  assert.equal(authCheck.ok, true);
+  if (!authCheck.ok) return;
+
+  const authCode = server.issueAuthorizationCode(
+    authCheck.auth,
+    {
+      sub: 'google:12345',
+      email: 'dev@example.com',
+      emailVerified: true,
+      name: 'Dev User',
+      provider: 'google-oidc',
+      authenticatedAtMs: now,
+    },
+    issuer,
+    now,
+  );
+
+  const firstExchange = server.exchangeAuthorizationCode({
+    code: authCode,
+    clientId: reg.client.client_id,
+    clientSecret: reg.client.client_secret,
+    redirectUri: 'https://app.example.com/oauth/cb',
+    codeVerifier: pkce.verifier,
+    issuer,
+    nowMs: now + 1000,
+  });
+  assert.equal(firstExchange.ok, true);
+  if (!firstExchange.ok) return;
+  assert.ok(firstExchange.tokens.id_token);
+
+  // Verify ES256 access token and scope checks
+  const verifiedTool = server.verifyAccessToken(firstExchange.tokens.access_token, {
+    expectedIssuer: issuer,
+    expectedAudience: `${issuer}/api/mcp`,
+    requiredScope: 'mcp:tools',
+    nowMs: now + 2000,
+  });
+  assert.equal(verifiedTool.ok, true);
+
+  const insufficientScope = server.verifyAccessToken(firstExchange.tokens.access_token, {
+    expectedIssuer: issuer,
+    requiredScope: 'mcp:prompts',
+    nowMs: now + 2000,
+  });
+  assert.equal(insufficientScope.ok, false);
+  if (!insufficientScope.ok) assert.equal(insufficientScope.status, 403);
+
+  // Rotate ES256 signing key with grace window; old token stays valid until grace expires
+  const rotatedKeys = server.rotateSigningKeys(60_000, now + 3000);
+  assert.equal(rotatedKeys.retainedKids.length, 2);
+  assert.equal(
+    server.verifyAccessToken(firstExchange.tokens.access_token, {
+      expectedIssuer: issuer,
+      nowMs: now + 4000,
+    }).ok,
+    true,
+  );
+
+  // Refresh token rotation
+  const refreshed = server.refreshAccessToken({
+    refreshToken: firstExchange.tokens.refresh_token,
+    clientId: reg.client.client_id,
+    clientSecret: reg.client.client_secret,
+    issuer,
+    nowMs: now + 5000,
+  });
+  assert.equal(refreshed.ok, true);
+  if (!refreshed.ok) return;
+
+  // Replay consumed refresh token -> revokes entire token family
+  const replayRefresh = server.refreshAccessToken({
+    refreshToken: firstExchange.tokens.refresh_token,
+    clientId: reg.client.client_id,
+    clientSecret: reg.client.client_secret,
+    issuer,
+    nowMs: now + 6000,
+  });
+  assert.equal(replayRefresh.ok, false);
+  const revokedAfterReplay = server.verifyAccessToken(refreshed.tokens.access_token, {
+    expectedIssuer: issuer,
+    nowMs: now + 7000,
+  });
+  assert.equal(revokedAfterReplay.ok, false);
+
+  // Client secret rotation with grace window
+  const rotSec = server.rotateClientCredentials(reg.client.client_id, {
+    graceWindowMs: 30_000,
+    nowMs: now + 8000,
+  });
+  assert.equal(rotSec.ok, true);
+  if (rotSec.ok) {
+    assert.equal(server.authenticateClient(reg.client.client_id, reg.client.client_secret, now + 9000).ok, true);
+    assert.equal(server.authenticateClient(reg.client.client_id, rotSec.clientSecret, now + 9000).ok, true);
+    assert.equal(server.authenticateClient(reg.client.client_id, reg.client.client_secret, now + 45_000).ok, false);
+  }
+});
+
+test('Google OIDC callback verifies state cookie binding, RS256 ID token signature, and OIDC nonce', async () => {
+  resetMcpOAuthStoreForTests();
+  const prevId = process.env['GOOGLE_CLIENT_ID'];
+  const prevSec = process.env['GOOGLE_CLIENT_SECRET'];
+  process.env['GOOGLE_CLIENT_ID'] = 'test-google-client-id.apps.googleusercontent.com';
+  process.env['GOOGLE_CLIENT_SECRET'] = 'test-google-client-secret-value';
+
+  try {
+    const server = new McpOAuthAuthorizationServer();
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pubJwk = { ...(publicKey.export({ format: 'jwk' }) as Record<string, unknown>), kid: 'goog_test_k1', alg: 'RS256', use: 'sig' };
+
+    const authReq = server.createGoogleOidcAuthRequest({ fallbackPort: 3000 });
+    assert.equal(authReq.ok, true);
+    if (!authReq.ok) return;
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const idPayload = {
+      iss: 'https://accounts.google.com',
+      aud: process.env['GOOGLE_CLIENT_ID'],
+      sub: 'goog_user_999',
+      email: 'player@example.com',
+      email_verified: true,
+      name: 'Player One',
+      nonce: authReq.oidcNonce,
+      iat: nowSec,
+      exp: nowSec + 300,
+    };
+    const headerB64 = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'goog_test_k1' }));
+    const payloadB64 = b64url(JSON.stringify(idPayload));
+    const signingInput = `${headerB64}.${payloadB64}`;
+    const sig = crypto.sign('sha256', Buffer.from(signingInput, 'utf8'), privateKey);
+    const fakeIdToken = `${signingInput}.${sig.toString('base64url')}`;
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return new Response(JSON.stringify({ id_token: fakeIdToken, access_token: 'goog_at' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    // Wrong cookie nonce fails constant-time state binding
+    const badNonce = await server.completeGoogleCallback({
+      code: 'goog_auth_code_1',
+      state: authReq.state,
+      cookieNonce: 'wrong_cookie_nonce',
+      fetchImpl: mockFetch,
+      jwksOverride: [pubJwk],
+    });
+    assert.equal(badNonce.ok, false);
+
+    // State was single-use, issue a fresh request for full valid flow
+    const authReq2 = server.createGoogleOidcAuthRequest({ fallbackPort: 3000 });
+    assert.equal(authReq2.ok, true);
+    if (!authReq2.ok) return;
+    const header2 = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'goog_test_k1' }));
+    const payload2 = b64url(JSON.stringify({ ...idPayload, nonce: authReq2.oidcNonce }));
+    const input2 = `${header2}.${payload2}`;
+    const idToken2 = `${input2}.${crypto.sign('sha256', Buffer.from(input2, 'utf8'), privateKey).toString('base64url')}`;
+
+    const okCb = await server.completeGoogleCallback({
+      code: 'goog_auth_code_2',
+      state: authReq2.state,
+      cookieNonce: authReq2.cookieNonce,
+      fetchImpl: async () =>
+        new Response(JSON.stringify({ id_token: idToken2 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      jwksOverride: [pubJwk],
+    });
+    assert.equal(okCb.ok, true);
+    if (okCb.ok) {
+      assert.equal(okCb.user.sub, 'google:goog_user_999');
+      assert.equal(okCb.user.email, 'player@example.com');
+      assert.ok(server.getSession(okCb.sessionId));
+      server.deleteSession(okCb.sessionId);
+      assert.equal(server.getSession(okCb.sessionId), null);
+    }
+
+    assert.deepEqual(parseCookieHeader('oauth_state_nonce=abc; oauth_session=xyz%3D1'), {
+      oauth_state_nonce: 'abc',
+      oauth_session: 'xyz=1',
+    });
+    const html = renderOAuthCallbackHtml(true);
+    assert.ok(html.includes('window.opener.postMessage'));
+    assert.ok(html.includes('OAUTH_AUTH_SUCCESS'));
+  } finally {
+    if (prevId !== undefined) process.env['GOOGLE_CLIENT_ID'] = prevId;
+    else delete process.env['GOOGLE_CLIENT_ID'];
+    if (prevSec !== undefined) process.env['GOOGLE_CLIENT_SECRET'] = prevSec;
+    else delete process.env['GOOGLE_CLIENT_SECRET'];
+  }
+});
