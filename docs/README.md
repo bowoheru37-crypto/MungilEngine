@@ -48,6 +48,10 @@ This directory contains maintained product, architecture, implementation-contrac
 - [LM Studio integration](ai/LM_STUDIO_INTEGRATION.md) — local model provider integration.
 - [Meta Prompt Director](ai/META_PROMPT_DIRECTOR.md) — bounded prompt planning and provider orchestration.
 
+## Web project recovery and acceptance
+
+- [Web Project Reintegration](WEB_PROJECT_REINTEGRATION.md) — dedicated Web scope, exact recovery baseline, CI evidence, Zod/LM Studio migration and production acceptance order. This is the active Web continuation record; it does not replace the canonical live repository status ledger.
+
 ## Platform, deployment and operations
 
 - [Android Runtime Diagnostics](ANDROID_RUNTIME_DIAGNOSTICS.md) — local device telemetry, privacy and performance evidence.
