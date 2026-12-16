@@ -165,3 +165,21 @@ These are exact-head observations; poll again before merge.
 ### Final verification boundary for this documentation PR
 
 The documentation updates themselves create a new PR #401 head. The earlier recorded run IDs 49804131920 and 49804132029 belong to the predecessor head and must not be treated as validation for the final documentation commit. Re-query the final PR head's Web/TypeScript and Android workflows; keep the PR Draft until the final exact-head matrix and review are complete.
+
+---
+
+## Final CI poll — 16 December 2026
+
+### Current main: 7b237cf37c8dde319d85aeffe0910835556adf06
+- Web/TypeScript run 49803641780: successful — Node 22/24/26, configured CodeQL and Dependency Review jobs all completed successfully.
+- Android run 49803641860: successful — Android build/JVM, instrumentation and API 21 compatibility all completed successfully.
+- This confirms CI for this main commit only. It is not evidence of a production deployment or full release acceptance.
+
+### Current focused candidates
+- **PR #406**, head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296: Web run 49803056818 passed Node 22/24/26, all configured CodeQL and Dependency Review. Android run 49803056913 passed Android build/JVM, instrumentation and API 21. Cloud Run image run 49803056820 passed build/smoke; actual deploy steps were skipped for missing configuration. GitHub reports mergeable=true, but the PR remains Draft pending review/approval. Its scope is local staging path/collision hardening only.
+- **PR #405**, head 354859bb3f29b08cbb6d783928d8b4fe381c2354: Web run 49804071899 passed Node 22/24/26, all configured CodeQL except Java/Kotlin still in progress, and Dependency Review. Android run 49804071863 passed Android build and instrumentation; API 21 compatibility is still in progress. Cloud Run image run 49804072405 passed build/smoke; deployment was skipped for missing configuration. Keep Draft until Java/Kotlin CodeQL and API 21 complete.
+
+### Documentation PR verification boundary
+The final append in this audit changes PR #401's head again. Earlier run IDs on predecessor commits are not valid for the resulting final SHA. Re-query exact-head Web/TypeScript, Android/API 21, CodeQL and Dependency Review checks after this documentation commit; keep #401 Draft in the meantime.
+
+There remain 4 open PRs and 12 open issues. #110 and #183 remain release blockers; overall release remains HOLD.
