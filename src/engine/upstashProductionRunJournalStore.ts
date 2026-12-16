@@ -55,7 +55,7 @@ const APPEND_EVENT_SCRIPT = [
   '  if not parsed then return {-3, 0} end',
   '  current = tonumber(parsed)',
   'end',
-  'if sequence == current then',
+  'if sequence <= current then',
   "  local existing = redis.call('XRANGE', KEYS[1], sequence .. '-0', sequence .. '-0', 'COUNT', 1)",
   "  if #existing > 0 and existing[1][2][2] == eventJson then",
   "    redis.call('EXPIRE', KEYS[1], ttlSeconds)",
@@ -264,11 +264,11 @@ export class UpstashProductionRunJournalStore {
       return { ok: true, status: 'appended', snapshot: transition.snapshot };
     }
     if (code === 2) {
-      if (persistedSequence !== event.sequence) throw new Error('Shared run journal duplicate sequence mismatch.');
-      // A retry may arrive with a stale caller snapshot after the original write committed.
-      // Return the snapshot reconstructed from Redis, never the caller-derived transition.
+      if (persistedSequence < event.sequence) throw new Error('Shared run journal duplicate sequence mismatch.');
+      // The original write may no longer be the latest event when a delayed retry arrives.
+      // Verify the exact historical event, then return the latest snapshot reconstructed from Redis.
       const persisted = await this.load(event.runId);
-      const persistedEvent = persisted?.events[persisted.events.length - 1];
+      const persistedEvent = persisted?.events[event.sequence - 1];
       if (!persisted || persisted.snapshot.lastSequence !== persistedSequence ||
           !persistedEvent || JSON.stringify(persistedEvent) !== eventJson) {
         throw new Error('Shared run journal duplicate event could not be verified from persisted history.');
