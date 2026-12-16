@@ -120,3 +120,35 @@ Release remains HOLD until production security, dependency security, exact-head 
 6. Do not change main branch protection, deploy production, change secrets, delete branches or merge PRs without separate explicit authorization.
 
 **Audit integrity:** workflow states in this snapshot may complete later. Re-query the run IDs before changing a PR from Draft or recommending merge.
+
+---
+
+## Latest continuation update — main advanced after #403/#404 (16 December 2026)
+
+**Current snapshot main:** 7b237cf37c8dde319d85aeffe0910835556adf06. The preceding audit sections above are retained as historical snapshots and are superseded for live PR counts by this update.
+
+### Merged and closed PR reconciliation
+
+- #403 merged at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee.
+- #404 merged at 1e373865d7d542f1e925ed9d2001878cd01cdf5e.
+- #398 is closed and no longer active; the selective external-adoption report is present in main at 7b237cf, documentation-only.
+- Active PRs: #330, #401, #405 and #406.
+- #391/#392/#394/#395 were replaced by #406/#403/#404/#405. #330 stays Draft and divergent; never bulk-merge.
+
+### Exact active PR state
+
+- #330 head ab0ad313377ebc1fcd6faab2cda858253d92dd6a; 58 files; 227 ahead / 48 behind; diverged; mergeable=false.
+- #401 head aa6149ea7216fe7017289004cc43a69c49c0592c; Web 49803523669 (Node 22 in progress; rest queued); Android 49803524125 (instrumentation in progress, Android build queued). Keep Draft.
+- #405 head 2521fb7144b6a51c932a71bdf9518f5dfee93bd3; Web 49803180288 (Node 22/24/26 passed; Java/Kotlin and JS CodeQL in progress; remaining configured CodeQL/Dependency Review passed); Android 49803180467 (build passed, instrumentation/API 21 in progress); Cloud Run image 49803180302 passed. In-memory journal only.
+- #406 head 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296; Web 49803056818 pending; Android 49803056913 (build passed, instrumentation/API 21 in progress); Cloud Run image 49803056820 passed. Local asset-staging hardening only.
+
+### Mainline CI
+
+- Main Web run 49803641780 is queued.
+- Main Android run 49803641860 is in progress.
+- The latest push inventory did not return a Cloud Run backup workflow for this documentation-only main update.
+- Android remains minSdk 21 / compileSdk 36 / targetSdk 36.
+
+Open issue count remains 12: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. #110 and #183 remain release blockers. Release remains HOLD.
+
+This is a point-in-time update. Re-query current main and exact PR head runs before readiness, merge or release decisions.
