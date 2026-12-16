@@ -116,7 +116,24 @@ const TARGET_SET = new Set<string>([
 ]);
 
 function stableId(prefix: string, value: string, index = 0): string {
-  const slug = value.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 34) || 'item';
+  // Build a bounded ASCII slug without backtracking regular expressions on prompt-derived input.
+  let slug = '';
+  let pendingSeparator = false;
+  for (const character of value) {
+    const code = character.charCodeAt(0);
+    const isUpper = code >= 65 && code <= 90;
+    const isLower = code >= 97 && code <= 122;
+    const isDigit = code >= 48 && code <= 57;
+    if (isUpper || isLower || isDigit) {
+      if (pendingSeparator && slug.length > 0 && slug.length < 34) slug += '_';
+      pendingSeparator = false;
+      if (slug.length < 34) slug += String.fromCharCode(isUpper ? code + 32 : code);
+      if (slug.length >= 34) break;
+    } else {
+      pendingSeparator = true;
+    }
+  }
+  if (slug.length === 0) slug = 'item';
   const digest = computeChecksum(prefix + ':' + value + ':' + index).slice(0, 10);
   return (prefix + '_' + slug + '_' + digest).slice(0, GAME_PRODUCTION_GRAPH_LIMITS.maxIdLength);
 }
