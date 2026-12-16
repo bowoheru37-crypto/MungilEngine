@@ -698,3 +698,49 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
    - **#121 (MCP HTTP & Stdio Transport Parity — Implemented & Tested):** Aligned `tools/mcp-server.mjs` and HTTP `src/engine/mcpRouter.ts` / `server.ts` protocol negotiation (`2024-11-05`, `2025-03-26`, `2025-11-25` Streamable HTTP with `Mcp-Session-Id` + `2026-07-28` stateless mode, negotiated `MCP-Protocol-Version` validation/response headers, SSE `Accept` negotiation hints, and shared 10-tool/3-resource/2-prompt/2-skill surface) with tests in `contractsAndMcpStdio.test.ts` and `serverHttp.integration.test.ts`.
    - **#353 (Android API 21–36 & R8 Hardening — Implemented, Android Gradle/APK/Emulator `NEEDS VERIFICATION`):** Isolated `PowerManager.currentThermalStatus` (API 29) and `ConnectivityManager` `activeNetwork`/`getNetworkCapabilities` (API 23) behind out-of-line `@Keep @RequiresApi` `@DoNotInline` helpers in `ai.mungil.engine.AndroidRuntimeMonitor` and `ai.mungil.engine.legacy.DeviceProfiler`, added targeted `@Keep`/`InnerClasses,EnclosingMethod` rules in `app/proguard-rules.pro` without package-wide keeps, and synced stale `"SDK 24-36"` UI/validator labels in `Catalogs.kt`, `ArtStyles.kt`, `legacy/ArtStyles.kt`, and `StudioServicesExportTabs.kt` to `minSdk 21` (`SDK 21-36`). Android Gradle unit tests, debug/release APK builds, API 21/36 instrumentation, and remote GitHub CI remain `NEEDS VERIFICATION` because this container has no JDK/Gradle/Android SDK CLI or `.git`/root Gradle wrapper.
 
+
+
+## Web project production-readiness checkpoint — 17 December 2026
+
+**Workstream boundary:** continue only the Web project in this branch. Android implementation and Android-specific remediation remain a separate user-owned workstream and have not been modified.
+
+### Verified implementation progress
+
+- OAuth session or server-only bearer token is required for protected browser APIs. Origin, Referer and Fetch Metadata are not authentication.
+- Cookie-authenticated mutations require an exact trusted Origin; missing/untrusted Origin is rejected. Server bearer-token mutations do not require Origin.
+- Generation jobs and procedural image-edit sessions are bound to authenticated OAuth subjects; cross-user access returns 404 and owner metadata is not exposed.
+- Video job/file HMAC references are versioned and principal-scoped; poll, cancel and download verify the same scope.
+- Global diagnostics inspection/clearing is restricted to the server-only bearer token; user event ingestion is bounded and sanitized.
+- Zod and the retired LM Studio SDK are absent from the Web dependency graph. The policy scanner checks 665 installed package manifests per Node matrix.
+
+### Last verified CI evidence
+
+Verified code head `1ab72f6412e516a7a858fe86fb7a215959f6b01d`:
+- Node.js 22, 24 and 26: 822/826 tests passed on each, 0 failed, 4 skipped.
+- API-token integration suite: 2/2 passed.
+- Authenticated Vercel primary outage → Cloud Run backup → primary recovery smoke: passed.
+- Dependency Review and installed-package dependency policy: passed.
+- CodeQL JavaScript/TypeScript: passed with two credentialed-CORS findings on exact-origin reflection points. The configured allowlists are exact and wildcard origins are never credentialed; these findings remain documented rather than being represented as zero alerts.
+- CodeQL C/C++, Python and Actions: passed.
+- CodeQL Java/Kotlin: failed while building Android sources, including unresolved Android symbols. Android JVM CI also failed because `app/google-services.json` is unavailable; Android instrumentation did not pass.
+- Cloud Run production image build and smoke: passed; deployment was skipped because production deployment configuration/secrets are unavailable.
+
+The branch subsequently received CORS-comment and documentation-only updates. A fresh exact-current-head run is required before any merge decision.
+
+### Remaining production gates
+
+1. Replace process-local OAuth/MCP Maps with a durable shared store for clients, authorization states/codes, refresh tokens, sessions, revocations and signing keys. Prove multi-instance callback/session continuity and atomic one-time code consumption.
+2. Replace process-local generation-job and procedural-image Maps with durable/shared state and asset storage. Add idempotent transitions, retention, restart recovery and multi-instance fault-injection tests.
+3. Complete route-by-route tenant/project ownership review for remaining APIs and MCP resources. User-subject ownership tests do not by themselves prove tenant/project isolation.
+4. Verify shared quotas, provider spend limits, retries, cancellation, approval boundaries, secret rotation, observability and rate limiting under multi-instance load.
+5. Supply production secrets/configuration and complete authenticated live Cloud Run/Vercel deployment and failover smoke. No live production deployment is certified.
+6. Finish Web accessibility, responsive/mobile, performance, error-state, offline/PWA and asset lifecycle acceptance tests.
+
+### Pull request and issue disposition
+
+- **#426:** active Web integration/recovery PR; remains Draft and HOLD until all required gates and production blockers are satisfied.
+- **#330:** materially divergent mixed Web/Android/legacy-LM-Studio PR; do not bulk-merge. Extract only proven unique Web deltas after a fresh diff audit.
+- **#423:** closed as superseded after its unique historical checkpoint was consolidated into the canonical continuation audit.
+- 13 issues remain open. Close issues only with explicit acceptance evidence; Android-specific issues remain outside this Web workstream.
+
+**Release status: HOLD — not yet production-ready.**
