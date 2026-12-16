@@ -300,3 +300,8 @@ Reviewed PR head: `1ab72f6412e516a7a858fe86fb7a215959f6b01d`. PR #426 remains Dr
 - Global diagnostics GET/DELETE require the server-only bearer token. Ordinary authenticated users may submit bounded/sanitized diagnostic events but cannot inspect or clear global logs.
 - The Node 22/24/26 matrix at verified code head `1ab72f6` passed 822/826 tests (0 failed, 4 skipped); API-token tests 2/2; dependency policy scanned 665 installed manifests per matrix; failover smoke passed. CodeQL JS/TS passed with two allowlist-related credentialed-CORS findings. Current head follow-up is comment/documentation-only and must still receive a fresh exact-head run.
 - **Still not production-ready:** OAuth/MCP state, generation jobs and procedural image sessions remain process-local. Durable shared storage, tenant/project authorization, remaining MCP resource ownership audit, production secrets and live deployment smoke are outstanding.
+
+
+## Current PR inventory correction — 17 December 2026
+
+The historical references above to PR #423 describe its state at the time of those audits. PR #423 has since been closed as superseded after its unique 16 December checkpoint was consolidated into `docs/CONTINUATION_AUDIT_2026-12-16.md`. Current open PRs are #426 (active Web recovery, Draft) and #330 (divergent mixed Web/Android/legacy integration; do not bulk-merge).
