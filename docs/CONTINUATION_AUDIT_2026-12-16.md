@@ -14,7 +14,7 @@ Main is the default branch. Historical text in this audit that describes the leg
 
 The Android app build configuration on main declares minSdk 21, compileSdk 36 and targetSdk 36. Android 5.0/API 21 remains the minimum product target.
 
-## 2. Current mainline
+## 2. Mainline at the initial audit checkpoint (historical)
 
 PR #399 is merged at a65ff74c143d0777a839133ead7b490d691f5779. It:
 - Rejects pathological Android SpatialHashGrid insertion spans before partial indexing, using bounded Long arithmetic.
