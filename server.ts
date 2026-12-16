@@ -2061,7 +2061,9 @@ export async function createApp(options: {
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
     const rawExpiry = typeof req.query.exp === 'string' ? req.query.exp : '';
     const expiresAt = rawExpiry.length >= 9 && rawExpiry.length <= 12 && /^\d+$/.test(rawExpiry) ? Number(rawExpiry) : 0;
-    if (!isValidMungilVideoFileId(interactionId) || !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(), expiresAt)) {
+    const ownerScope = principalScopeForResponse(res);
+    if (!ownerScope || !isValidMungilVideoFileId(interactionId) ||
+        !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(), expiresAt, ownerScope)) {
       res.status(404).json({ error: 'Video job not found.', code: 'VIDEO_JOB_NOT_FOUND' });
       return;
     }
