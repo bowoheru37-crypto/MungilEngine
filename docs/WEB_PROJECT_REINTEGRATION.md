@@ -191,3 +191,16 @@ Production remains blocked pending real server-only shared quota configuration, 
 - Remaining security blockers are materially different: OAuth state/session/code/refresh/revocation/signing-key storage is process-local `globalThis` Map; multi-instance durability and atomic single-use semantics are not proven; authenticated user identity is not equivalent to tenant/project ownership; production credentials, CSRF contract, edge controls, vendor spend caps and live authenticated smoke remain unverified.
 - Next implementation should be a separately reviewed asynchronous durable OAuth repository contract, not a synchronous Redis shim. It must cover atomic authorization-code and refresh-token consumption, replay/revocation, session lookup/deletion, signing-key persistence/rotation, bounded TTL/capacity, concurrency and outage tests. Route-level tenant ownership remains a separate acceptance track.
 - Exact-head workflow run IDs after the preceding documentation commit: Web CI `49867395245`, Android CI `49867395022`, Cloud Run backup `49867394990`. At the last poll, Web Node 22/24/26 and Dependency Review passed; CodeQL/Android/Cloud Run image smoke were still in progress. Re-poll after the latest commit; do not inherit earlier green statuses.
+
+
+## CI re-poll — 17 December 2026 (run IDs 49867395245 / 49867395022 / 49867394990)
+
+- Web Node 22, 24 and 26: passed.
+- Dependency Review: passed.
+- CodeQL Actions, C/C++ and Python: passed.
+- CodeQL JavaScript/TypeScript and Java/Kotlin: still running at last poll; exact-head gate not yet complete.
+- Android JVM job failed before tests because `app/google-services.json` is absent; Android instrumentation was cancelled and API 21 compatibility was skipped. This is a configuration blocker, not a Web code failure. Do not create or commit a fabricated Firebase config, and do not modify Android implementation in this Web-only continuation.
+- Cloud Run image build/smoke passed; actual deployment was skipped because production deployment configuration is unavailable. Container smoke is not live production acceptance.
+- PR #426 currently has 74 commits ahead of `main`, zero behind, and GitHub reports mergeable metadata. It remains Draft; a mergeable graph does not override failing/incomplete required checks or open acceptance gates.
+- PR #423 is now diverged (2 ahead / 3 behind) and contains a documentation checkpoint based on an older main SHA. Reconcile or retire it only after confirming every unique record is preserved in the canonical continuation log.
+- PR #330 is divergent (227 ahead / 55 behind) and remains a non-mergeable integration workspace. Do not bulk merge.
