@@ -155,7 +155,3 @@ Do not mark this system production-ready until the relevant gates pass:
 8. Security, performance, recovery and release acceptance with reproducible CI evidence.
 
 Current implementation must be described accurately in the feature inventory. This contract is a roadmap and test oracle, not evidence that unfinished adapters or services exist.
-
-## Latest local intake hardening — 16 December 2026
-
-The canonical Asset Workshop staging path now normalizes every expanded path (including ZIP members) to NFC, validates each filename segment for portable Windows/macOS/Linux naming, rejects reserved device names and performs case-insensitive collision detection before classification or registry mutation. Its portable key additionally folds sharp-s (including capital sharp-s), long-s and Greek final sigma, including multi-code-point expansions such as ß → ss. This is an explicitly limited compatibility profile, not full Unicode Default Case Folding; broader mappings require a versioned Unicode CaseFolding.txt table and conformance fixtures before being claimed. Byte-identical entries at the exact same normalized path are deduplicated; all members of an ambiguous collision group are rejected rather than silently choosing a winner. This remains local intake hardening and does not implement remote resumable transfer, full archive/project round trips, FBX/KTX2 adapters, Android/desktop native file adapters or physical-device low-memory acceptance.

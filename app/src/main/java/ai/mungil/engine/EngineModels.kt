@@ -80,7 +80,8 @@ enum class GameShellState {
     PAUSED,
     VICTORY,
     GAMEOVER,
-    STUDIO
+    STUDIO,
+    SANDBOX
 }
 
 enum class StudioTab(val id: String) {

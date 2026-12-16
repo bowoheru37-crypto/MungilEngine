@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -15,15 +17,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ai.mungil.engine.*
 import com.example.ui.AppUiState
+import com.example.ui.GeminiImageUiState
 import com.example.ui.MainViewModel
 import com.example.ui.canvas.GameCanvasRenderers
 import com.example.ui.canvas.GeneratorRenderers
 import kotlinx.coroutines.delay
+import java.io.ByteArrayOutputStream
 
 @Composable
 fun StudioGeneratorsTab(
@@ -301,7 +308,74 @@ fun StudioGeneratorsTab(
                 }
             }
 
-            8 -> item { MultimediaAiGeneratorPanel(onExportFile) }
+            8 -> {
+                item {
+                    val imgState by viewModel.geminiImageState.collectAsStateWithLifecycle()
+                    var artPrompt by remember { mutableStateOf("Stylized pixel-art lantern guardian standing in a sunlit tropical island village") }
+
+                    Card(shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Gemini Concept Art Studio (Nano Banana 2.1)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Generates game concept art or character sprite sheets directly via Firebase AI Logic (requires Blaze plan).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = artPrompt,
+                                onValueChange = { artPrompt = it },
+                                label = { Text("Concept Art Prompt") },
+                                minLines = 2,
+                                modifier = Modifier.fillMaxWidth().testTag("gemini_image_prompt_input")
+                            )
+                            Button(
+                                onClick = { viewModel.generateGeminiConceptArt(artPrompt) },
+                                enabled = imgState !is GeminiImageUiState.Loading && artPrompt.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gemini_image_generate_btn")
+                            ) {
+                                Text(if (imgState is GeminiImageUiState.Loading) "Generating (30-60s)..." else "Generate with Gemini")
+                            }
+                            when (val s = imgState) {
+                                is GeminiImageUiState.Loading -> {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        CircularProgressIndicator()
+                                        Text("Synthesizing concept art (may take 30-60s)...", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                is GeminiImageUiState.Success -> {
+                                    Image(
+                                        bitmap = s.bitmap.asImageBitmap(),
+                                        contentDescription = "Gemini generated game concept art",
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(12.dp)),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            val baos = ByteArrayOutputStream()
+                                            s.bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                                            onExportFile("mungil_gemini_art.png", "image/png", baos.toByteArray())
+                                        },
+                                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gemini_image_export_btn")
+                                    ) { Text("Export PNG") }
+                                }
+                                is GeminiImageUiState.Error -> {
+                                    Text(
+                                        text = "Error: ${s.message}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                is GeminiImageUiState.Idle -> Unit
+                            }
+                        }
+                    }
+                }
+                item { MultimediaAiGeneratorPanel(onExportFile, scrollable = false) }
+            }
 
             else -> item {
                 var prompt by remember { mutableStateOf("Cyber Guardian Isometric Boss Quest") }

@@ -153,6 +153,3 @@ Persist run/task checkpoints only through existing canonical storage/diagnostics
 
 **QA integrity rule:** never change a reported estimate or pass flag to manufacture a gate pass. Repair the underlying scene/build input and recompute or measure the post-repair result. A generation run is complete only when every required task's acceptance predicate passes; otherwise report partial/blocked/failed accurately.
 
-## Deterministic production-run journal contract — 16 December 2026
-
-The existing production workflow roadmap now has a provider-neutral, versioned event contract and deterministic replay reducer with bounded task/event/artifact counts, contiguous sequence and monotonic-time validation, retry-attempt and idempotency-key checks, artifact-reference requirements, and cancellation transitions. This is a pure in-memory contract only. It does not provide durable append storage, atomic compare-and-append, provider dispatch, worker concurrency, retry scheduling, crash recovery or exactly-once side effects. Do not use it for production recovery until a separately tested durable storage adapter exists.

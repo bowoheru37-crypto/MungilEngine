@@ -32,6 +32,7 @@ import ai.mungil.engine.SoundEngine
 import com.example.ui.MainViewModel
 import com.example.ui.screens.GameShellScreen
 import com.example.ui.screens.LandingScreen
+import com.example.ui.screens.SandboxScreen
 import com.example.ui.screens.StudioWorkspaceScreen
 import com.example.ui.theme.MungilEngineTheme
 
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         runtimeMonitor = AndroidRuntimeMonitor(applicationContext, window) { level ->
             when (level) {
@@ -149,6 +151,7 @@ class MainActivity : ComponentActivity() {
                                 state = state,
                                 onSelectLevel = { lvl -> viewModel.updateSettings { it.copy(activeLevel = lvl) } },
                                 onStartPlay = { viewModel.startOrRestartLevel(state.activeLevel) },
+                                onStartSandbox = { loadSaved -> viewModel.startSandbox(loadSaved = loadSaved) },
                                 onContinueSaved = {
                                     state.latestSave?.let { sv ->
                                         if (sv.exists) viewModel.loadProgress(sv.id, launchImmediately = true)
@@ -160,6 +163,7 @@ class MainActivity : ComponentActivity() {
                                 onToggleTheme = { viewModel.updateSettings { it.copy(darkTheme = !it.darkTheme) } },
                                 onToggleMute = { viewModel.updateSettings { it.copy(muted = !it.muted) } }
                             )
+                            GameShellState.SANDBOX -> SandboxScreen(state = state, viewModel = viewModel)
                             GameShellState.STUDIO -> StudioWorkspaceScreen(
                                 state = state,
                                 viewModel = viewModel,

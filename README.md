@@ -1,96 +1,29 @@
-# MungilEngine
+# Mungil Engine (Android)
 
-MungilEngine is a lightweight, mobile-first 2D / 2.5D / 3D game creation and runtime project. Its priorities are bounded resource use, deterministic gameplay, offline-capable authoring, validated asset pipelines and explicit platform boundaries.
+Mungil Engine is a lightweight, offline-first 2D, 2.5D, and pseudo-3D game engine and mobile creation studio built with **Kotlin** and **Jetpack Compose** for Android (API 21+), with an optional **GLES3** hardware rendering slice and bounded memory/CPU profiling for entry-level devices.
 
-**World-engine implementation roadmap:** [11-layer canonical roadmap, current evidence, mobile capability tiers and integration backlog](docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
+## Core Features
 
-## Current status and release evidence
+- **Three-Chapter Action RPG (`Desa Fajar`, `Jembatan Badai`, `Menara Kala`)**: Fixed-timestep simulation (`GameSimulation`), coyote-time platforming, dash parry, enemy telegraphing, multi-phase Boss Kala combat, and procedural `AudioTrack` BGM/SFX synthesis (`SoundEngine`).
+- **3D Island Survival Sandbox (`SandboxEngine`, `SandboxScreen`)**: Seeded procedural island world (`Village`, `Forest`, `Rocky Highlands`) with day/night cycle, virtual joystick + touch controls, 6-slot hotbar, resource harvesting, grid block building & dismantling, 7 crafting recipes, 4-stage Homestead quest with NPC Kael (trust, schedule, & memory), and checksummed local save/resume.
+- **16 Playable Genre Templates & 12 Art Styles**: One-tap switching across platformer, RPG, bullet-hell shooter, tower defense, puzzle, and pseudo-3D modes with customizable color palettes and post-FX overrides.
+- **Studio Workspace**:
+  - **Scene Editor**: Visual hierarchy, grouping, overlap detection, transforms, and colliders.
+  - **Generators & Multimedia AI**: Procedural character/3D mesh/blueprint/terrain/music generators plus optional HTTPS Multimedia AI Gateway integration.
+  - **Qolbu AI & Arena**: Offline Tier-0 deterministic planner (`LocalAiCore`), 8-stage security/performance audit (`QolbuCore`), playable AI modes (Solo, Co-Play, VS Boss), and optional LM Studio enhancement (`LmStudioProvider`).
+  - **16x16 Pixel Sprite & 12x8 Tilemap Editors** with local LRU Asset Manager (2 MB budget).
+  - **Bytecode VM, MPAK7 & Project Library**: 16-bit register VM, lossless MPAK7 RLE packing, 3-slot + auto save with checksum migration, multi-project library dashboard, and on-device runtime diagnostics.
 
-The authoritative, continuously reconciled repository status, open pull requests/issues, blockers and release disposition are maintained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md). The detailed 12 December work history and continuity log is in the [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-12.md). This README is an entry point, not a second live status ledger. A green CI run, preview or deployment-ready state is not by itself a production certification; report capabilities only at the maturity supported by source, tests and exact-head evidence.
+## Project Structure
 
-## Qolbu AI Academy
+- `app/src/main/java/ai/mungil/engine/` — Core deterministic simulation, Island Sandbox (`SandboxEngine.kt`), 3D math, GLES3 renderer contracts, Bytecode VM, procedural audio, Qolbu AI, LM Studio client, and local persistence (`StorageRepository.kt`).
+- `app/src/main/java/com/example/` — Android `MainActivity`, `MainViewModel`, Jetpack Compose screens (`LandingScreen`, `GameShellScreen`, `SandboxScreen`, `StudioWorkspaceScreen`), Canvas renderers, and Material 3 theme.
+- `app/src/test/java/` — JVM unit tests covering simulation, sandbox quests, VM/MPAK7, security guards, and canonical engine contracts.
+- `contracts/`, `portable-core/tests/` — Canonical contract fixtures verified by Android unit tests.
 
-The in-app Qolbu AI Guide uses the existing bounded knowledge base and MCP router. Its evidence policy, 12-layer curriculum, Zero-GC and MPAK7 teaching notes, and research standards are documented in [Qolbu AI Academy](docs/QOLBU_AI_ACADEMY.md). Answers distinguish implemented behavior, tested behavior, design targets and unverified work. Guide retrieval reuses the existing in-process MCP `mungil.explain_engine` dispatcher and exposes repository source links; it does not open a separate MCP session.
-
-## Platform architecture
-
-| Layer | Current implementation | Boundary |
-|---|---|---|
-| Web Studio and game runtime | React, TypeScript, Vite, Three.js | Authoring, browser gameplay, local asset tools and PWA |
-| Android host | Kotlin, Jetpack Compose, Gradle | Native UI, lifecycle, input, audio and GLES integration |
-| Portable core | C99 under `portable-core/` | Independently tested deterministic core; not yet the Android app runtime |
-| Browser portable target | Emscripten / WebAssembly adapter | Narrow versioned C ABI; not a second hand-maintained engine |
-| Assets | `public/assets/`, asset tooling and import pipeline | Validated source assets and derived runtime packages |
-
-A shared product architecture does not imply one binary or identical platform capability. See [Architecture](docs/ARCHITECTURE.md).
-
-## Current capability snapshot
-
-- **Game creation:** structured game-spec and scene-planning foundations, deterministic prompt analysis, generation panels and explicit adapters.
-- **Gameplay:** fixed-step systems, movement/combat states, enemy AI foundations, deterministic navigation and 2D/3D game views.
-- **3D assets:** canonical 29-bone humanoid rig, GLB validation, LOD foundations, bounded mesh import and 43 procedural animation profiles with retargeting/playback and GLB export.
-- **Asset Workshop:** multi-file & bounded ZIP import, metadata-only IndexedDB inventory, on-demand selected-asset loading, static GLB/OBJ/media preview, one-tap live gameplay slot binding (`Apply` / `Apply & Play`), individual downloads and size-capped selected-asset ZIP export.
-- **Unified Media Studio & Playable Worlds:** includes real-time 12-style procedural art filter thumbnail carousel (`Scene` & `Sprite` preview sources), offline-first image/music/video authoring, and interactive **Worlds** (`src/engine/playableWorld.ts`) supporting an instant offline 2.5D perspective simulator with synchronized Web Audio wind/footsteps plus optional online Genie 4 (`models/genie-4`) WebRTC streaming via server-minted ephemeral tokens (`POST /api/ai/playable-world/session`).
-- **Cloud Save & Offline Sync:** Firebase Authentication + Firestore cloud backup (`cloudSaves/{saveId}`) paired with local checksummed persistence, monotonic progress merge, and automatic offline queue flush on reconnect.
-- **Game/Assets Library:** project and asset management with local deletion and transactional selected-asset deletion.
-- **Web Binary/WASM:** bounded binary inspection/search and WebAssembly validation-only inspection; not a general-purpose native-code execution environment.
-- **Portable core:** C99 3D math, bounded scene hierarchy and geometry-query foundations, save and compression primitives.
-- **Image generation:** local Stable Diffusion/Forge and ComfyUI, hosted Cloudflare FLUX.2 and Stability AI, plus an explicitly procedural local-fast-raster fallback. Provider credentials stay server-side; the fallback is not diffusion.
-- **Local & Hybrid AI (LM Studio):** Web backend and Studio UI integrate `@lmstudio/sdk` (`v2.1.0`) with OpenAI-compatible HTTP fallback, model probe/load/unload, SSE streaming, tokenization, embeddings, and strict endpoint validation; Android wires `LmStudioProvider` + `HybridGamePlanner` into `MainViewModel` and `StudioAgentTab` on `Dispatchers.IO` while keeping offline `LocalAiCore` Tier 0 authoritative. Live desktop LM Studio daemon RPC and Android Gradle JVM compilation remain `NEEDS VERIFICATION` outside this Node container.
-- **Rendering/audio & responsive UI:** Android GLES3 primitive slice, Canvas fallback, bounded 16-voice Web Audio BGM/SFX synthesis (`playTelegraph`, style chiptune sequencer, voice-drop diagnostics), zero-GC 2D/3D particle bursts (`vfxParticles.ts`) on enemy defeats and Light Shard pickups, adaptive Auto/Portrait/Landscape mobile-first layout (`44px` touch targets, compact landscape chrome), and Vite vendor chunk splitting (`three-vendor`, `genai-vendor`, `wasm-tools`, `firebase-vendor`, `ui-vendor`, `react-vendor`).
-- **Persistent Log & Debug System:** `MungilDiagnostics` connects to browser IndexedDB/`localStorage` persistence and authenticated, secret-redacted server rotating NDJSON files (`/api/diagnostics/logs`) with automated conflict/performance triage in `Vault -> Tools -> Logs & Debug`.
-- **Kinetics, Physics & Procedural Ecosystem:** `src/engine/mungilStdMath.ts` provides analytical damped spring-damper kinetics, continuous swept-circle TOI, and elastic collision impulse resolution; `src/engine/proceduralEcosystem.ts` generates deterministic seeded biomes and Tier-0 `CanonicalSceneGraphContract` scenes; `mungilLang.ts` includes straight-line physical-register peephole compaction alongside IR reachability pruning and `MGC1` compact encoding.
-
-A feature marked partial or planned must not be described as production-complete. See [Features and assets](docs/FEATURES_AND_ASSETS.md).
-
-## Development quick start
+## Building and Testing
 
 ```sh
-npm install --prefer-offline --no-package-lock --no-audit --no-fund
-npm test
-npm run lint
-npm run build
-npm run assets:optimize
-bash scripts/run-security-scan.sh
-bash scripts/run-static-analysis.sh
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 ```
-
-Android and portable-core build instructions are in [Development and quality](docs/DEVELOPMENT_AND_QUALITY.md).
-
-## Documentation
-
-- [Documentation index](docs/README.md)
-- [Mungil AI Development Center](docs/ai/MUNGIL_AI_DEVELOPMENT_CENTER.md)
-- [Architecture and subsystem ownership](docs/ARCHITECTURE.md)
-- [Features, AI, gameplay and assets](docs/FEATURES_AND_ASSETS.md)
-- [Technical formats and runtime contracts](docs/ENGINE_TECHNICAL_CONTRACTS.md)
-- [Master product and engineering roadmap](docs/MASTER_PRODUCT_ROADMAP.md)
-- [Development, verification and quality gates](docs/DEVELOPMENT_AND_QUALITY.md)
-- [Vercel backend deployment](docs/BACKEND_PROVIDER_VERCEL.md)
-- [Vercel testing and release gates](docs/VERCEL_TESTING_AND_RELEASE_GATES.md)
-- [Multi-platform failover and disaster recovery](docs/MULTI_PLATFORM_FAILOVER_DR.md)
-- [Android runtime diagnostics and low-end device profiling](docs/ANDROID_RUNTIME_DIAGNOSTICS.md)
-- [Roadmap and live repository status](docs/ROADMAP_AND_STATUS.md)
-- [Research and provenance](docs/RESEARCH_AND_PROVENANCE.md)
-- [Repository maintenance and branch cleanup](docs/REPOSITORY_MAINTENANCE.md)
-
-## Operating principles
-
-1. Maintain one canonical owner for every domain contract and mutable state.
-2. Keep deterministic simulation independent of rendering cadence, network access and model inference.
-3. Bound untrusted input, memory, decompression, work queues, concurrency and execution time.
-4. Validate before committing imported or generated data; failed operations must not partially mutate the live project.
-5. Keep provider credentials and model weights out of the client bundle and Git.
-6. Measure performance on target hardware; CI correctness is not a physical-device benchmark.
-7. Preserve compatibility with versioned contracts and migration fixtures.
-8. Report implemented, partial, planned and unverified capabilities separately.
-
-## Operational caveats
-
-- Android targets API 21+; optional platform APIs and GLES capabilities remain capability-gated. Emulator compatibility is not a substitute for physical low-memory ARMv7/ARM64, thermal, battery and long-session evidence.
-- The portable C99 core is independently built and tested; it is not implicitly the Android application runtime.
-- Android GLES3 and browser rendering are capability-tiered implementations, not a claim of complete renderer parity or universal GLB/material/shader support.
-- Asset import and authoring features are format- and platform-scoped. Consult [Features and Assets](docs/FEATURES_AND_ASSETS.md) for supported workflows and explicit limits.
-- Security blockers, authentication/tenant boundaries, provider quotas, deployment health and release disposition are tracked in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md); see [Development and Quality](docs/DEVELOPMENT_AND_QUALITY.md) for release gates.
-- Protocol, binary, VM and host-call behavior is defined by [Engine Technical Contracts](docs/ENGINE_TECHNICAL_CONTRACTS.md), not duplicated here.
-- Absolute zero-crash, zero-OOM or zero-vulnerability claims are not made.

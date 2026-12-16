@@ -17,8 +17,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ai.mungil.engine.*
 import com.example.ui.AppUiState
+import com.example.ui.GeminiBlueprintUiState
+import com.example.ui.GeminiChatUiState
 import com.example.ui.MainViewModel
 
 @Composable
@@ -51,6 +54,170 @@ fun StudioAgentTab(
 
         when (section) {
             0 -> {
+                item {
+                    val chatState by viewModel.geminiChatState.collectAsStateWithLifecycle()
+                    val chatHistory by viewModel.geminiChatHistory.collectAsStateWithLifecycle()
+                    val bpState by viewModel.geminiBlueprintState.collectAsStateWithLifecycle()
+                    var geminiPrompt by remember { mutableStateOf("") }
+                    var bpPrompt by remember { mutableStateOf("Stealth lantern knight defending an archipelago village") }
+
+                    Card(shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Gemini AI Studio Architect", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "Firebase AI Logic · gemini-4-hydrogen + flash-lite failover",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                if (chatHistory.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = { viewModel.clearGeminiChat() },
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("gemini_clear_chat_btn")
+                                    ) { Text("Clear") }
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = geminiPrompt,
+                                onValueChange = { geminiPrompt = it },
+                                label = { Text("Ask Gemini about mechanics, bosses, or code") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("gemini_chat_input")
+                            )
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        val q = geminiPrompt.trim().ifBlank { "Give me 3 tips to make Bowo's Boss Kala fight exciting at 60 FPS." }
+                                        viewModel.sendGeminiChat(q)
+                                        geminiPrompt = ""
+                                    },
+                                    enabled = chatState !is GeminiChatUiState.Loading && chatState !is GeminiChatUiState.Streaming,
+                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("gemini_send_btn")
+                                ) {
+                                    Text(
+                                        when (chatState) {
+                                            is GeminiChatUiState.Loading -> "Thinking..."
+                                            is GeminiChatUiState.Streaming -> "Streaming..."
+                                            else -> "Ask Gemini"
+                                        }
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.sendGeminiChat("Suggest a fun crafting progression update for the Island Survival Sandbox.")
+                                    },
+                                    enabled = chatState !is GeminiChatUiState.Loading && chatState !is GeminiChatUiState.Streaming,
+                                    modifier = Modifier.minimumInteractiveComponentSize().testTag("gemini_idea_btn")
+                                ) { Text("Island Idea") }
+                            }
+
+                            when (val cs = chatState) {
+                                is GeminiChatUiState.Loading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                is GeminiChatUiState.Streaming -> {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Gemini (Streaming)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                            Text(cs.text, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                                is GeminiChatUiState.Error -> {
+                                    Text(
+                                        text = "Gemini Error: ${cs.message}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                else -> Unit
+                            }
+
+                            chatHistory.takeLast(4).reversed().forEach { turn ->
+                                Surface(
+                                    color = if (turn.isUser) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                                        Text(
+                                            if (turn.isUser) "You" else "Gemini",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(turn.text, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider()
+                            Text("Structured Game Blueprint Generator (JSON Schema)", style = MaterialTheme.typography.titleSmall)
+                            OutlinedTextField(
+                                value = bpPrompt,
+                                onValueChange = { bpPrompt = it },
+                                label = { Text("Game concept for Gemini Blueprint") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("gemini_bp_input")
+                            )
+                            Button(
+                                onClick = { viewModel.generateGeminiBlueprint(bpPrompt) },
+                                enabled = bpState !is GeminiBlueprintUiState.Loading && bpPrompt.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gemini_bp_generate_btn")
+                            ) {
+                                Text(if (bpState is GeminiBlueprintUiState.Loading) "Generating Structured Blueprint..." else "Generate Playable Blueprint")
+                            }
+
+                            when (val bs = bpState) {
+                                is GeminiBlueprintUiState.Loading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                is GeminiBlueprintUiState.Error -> {
+                                    Text(
+                                        text = "Blueprint Error: ${bs.message}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                is GeminiBlueprintUiState.Success -> {
+                                    val r = bs.result
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(r.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(r.tagline, style = MaterialTheme.typography.bodySmall)
+                                            Text(
+                                                "${r.genreId} · ${r.styleId.uppercase()} · ${r.renderMode} · ${r.physicsMode} · ${r.weather}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            r.levelQuests.forEachIndexed { idx, q ->
+                                                Text("${idx + 1}. $q", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            r.designTips.forEach { tip ->
+                                                Text("• $tip", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            FilledTonalButton(
+                                                onClick = { viewModel.launchBlueprint(r.blueprint) },
+                                                modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gemini_bp_launch_btn")
+                                            ) { Text("Launch in Game Engine") }
+                                        }
+                                    }
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+
                 item {
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

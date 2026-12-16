@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Terminal
@@ -49,6 +50,7 @@ fun LandingScreen(
     state: AppUiState,
     onSelectLevel: (Int) -> Unit,
     onStartPlay: () -> Unit,
+    onStartSandbox: (Boolean) -> Unit,
     onContinueSaved: () -> Unit,
     onOpenTitleStage: () -> Unit,
     onOpenStudioTab: (StudioTab) -> Unit,
@@ -267,6 +269,41 @@ fun LandingScreen(
                                 }
                             }
 
+                            // 3D Island Survival Sandbox CTAs
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        SoundEngine.playSfx("ui_click")
+                                        onStartSandbox(false)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("hero_sandbox_button")
+                                ) {
+                                    Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.action_island_sandbox))
+                                }
+                                if (state.hasSandboxSave) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            SoundEngine.playSfx("ui_click")
+                                            onStartSandbox(true)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("hero_continue_sandbox_button")
+                                    ) {
+                                        Text("Resume Island")
+                                    }
+                                }
+                            }
+
                             // Continue Saved Banner
                             if (state.latestSave?.exists == true) {
                                 val sv = state.latestSave
@@ -308,7 +345,7 @@ fun LandingScreen(
                                 FilledTonalButton(
                                     onClick = { SoundEngine.playSfx("ui_tab"); onOpenStudioTab(StudioTab.AGENT) },
                                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("quick_agent_button")
-                                ) { Text("Qolbu AI") }
+                                ) { Text("Gemini AI") }
                                 FilledTonalButton(
                                     onClick = { SoundEngine.playSfx("ui_tab"); onOpenStudioTab(StudioTab.ARENA) },
                                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("quick_arena_button")

@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,7 @@ import ai.mungil.engine.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,7 +80,10 @@ data class AppUiState(
     val hud: HudSnapshot = HudSnapshot(),
     val statusBanner: String? = null,
     val mcpLogs: List<String> = listOf("[MCP] ${AiMcpAgent.mcpStatusSummary()}"),
-    val lmStudio: LmStudioUiState = LmStudioUiState()
+    val lmStudio: LmStudioUiState = LmStudioUiState(),
+    val hasSandboxSave: Boolean = false,
+    val sandboxSeed: Int = 4207,
+    val projectLibrary: List<StorageRepository.ProjectLibraryEntry> = emptyList()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -90,7 +95,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<AppUiState> = _state.asStateFlow()
     private var lmStudioJob: Job? = null
 
+    private val geminiService = GeminiAiService()
+    private var geminiChatJob: Job? = null
+    private var geminiBlueprintJob: Job? = null
+    private var geminiImageJob: Job? = null
+
+    private val _geminiChatState = MutableStateFlow<GeminiChatUiState>(GeminiChatUiState.Idle)
+    val geminiChatState: StateFlow<GeminiChatUiState> = _geminiChatState.asStateFlow()
+
+    private val _geminiChatHistory = MutableStateFlow<List<GeminiChatTurn>>(emptyList())
+    val geminiChatHistory: StateFlow<List<GeminiChatTurn>> = _geminiChatHistory.asStateFlow()
+
+    private val _geminiBlueprintState = MutableStateFlow<GeminiBlueprintUiState>(GeminiBlueprintUiState.Idle)
+    val geminiBlueprintState: StateFlow<GeminiBlueprintUiState> = _geminiBlueprintState.asStateFlow()
+
+    private val _geminiImageState = MutableStateFlow<GeminiImageUiState>(GeminiImageUiState.Idle)
+    val geminiImageState: StateFlow<GeminiImageUiState> = _geminiImageState.asStateFlow()
+
     var activeWorld: GameWorld = GameSimulation.createLevelWorld(1)
+        private set
+
+    var activeSandbox: SandboxWorldState = SandboxSimulation.createWorld(4207, SandboxQualityPreset.MEDIUM, startPlaying = false)
         private set
 
     init {
@@ -104,6 +129,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val summaries = storage.listSaveSummaries()
         val latest = storage.getLatestSaveSlot()
         val online = checkOnline(application)
+        val hasSandbox = storage.hasSavedSandboxWorld()
+        val projects = storage.loadProjectEntries()
 
         _state.update {
             it.copy(
@@ -116,6 +143,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 saveSummaries = summaries,
                 latestSave = latest,
                 isOnline = online,
+                hasSandboxSave = hasSandbox,
+                projectLibrary = projects,
                 hud = GameSimulation.toHudSnapshot(activeWorld, tierProfile.targetFps, tierProfile.dynamicScale, it.aiMode)
             )
         }
@@ -164,6 +193,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openTitleStage() {
         SoundEngine.stopTracker()
         _state.update { it.copy(shellState = GameShellState.TITLE) }
+    }
+
+    fun startSandbox(seedInput: String? = null, loadSaved: Boolean = false) {
+        SoundEngine.stopTracker()
+        val loaded = if (loadSaved) storage.loadSandboxWorldSlot() else null
+        if (loaded != null) {
+            activeSandbox = loaded
+            _state.update {
+                it.copy(
+                    shellState = GameShellState.SANDBOX,
+                    sandboxSeed = loaded.seed,
+                    hasSandboxSave = true
+                )
+            }
+            showBanner("Loaded Island Sandbox (Seed ${loaded.seed})")
+            return
+        }
+        val normalizedSeed = if (!seedInput.isNullOrBlank()) {
+            SandboxWorldGen.normalizeSeed(seedInput)
+        } else {
+            _state.value.sandboxSeed
+        }
+        val quality = when (_state.value.deviceProfile.activeTier) {
+            DeviceTierId.ECO -> SandboxQualityPreset.LOW
+            DeviceTierId.MID -> SandboxQualityPreset.MEDIUM
+            else -> SandboxQualityPreset.HIGH
+        }
+        activeSandbox = SandboxSimulation.createWorld(
+            seed = normalizedSeed,
+            quality = quality,
+            startPlaying = true
+        )
+        _state.update {
+            it.copy(
+                shellState = GameShellState.SANDBOX,
+                sandboxSeed = normalizedSeed,
+                hasSandboxSave = storage.hasSavedSandboxWorld()
+            )
+        }
+    }
+
+    fun saveSandboxWorld(): Pair<Boolean, Int> {
+        val res = storage.saveSandboxWorld(activeSandbox)
+        _state.update { it.copy(hasSandboxSave = true) }
+        showBanner("Saved Island Sandbox (Seed ${activeSandbox.seed}, ${res.second} B)")
+        return res
+    }
+
+    fun deleteSandboxSave() {
+        storage.deleteSandboxWorld()
+        _state.update { it.copy(hasSandboxSave = false) }
+        showBanner("Deleted saved Island Sandbox world.")
+    }
+
+    fun createLibraryProject(title: String) {
+        val cur = _state.value
+        val entry = storage.createProjectEntry(
+            title = title,
+            genreId = cur.activeGenreId,
+            renderMode = cur.renderMode,
+            styleId = cur.styleId,
+            activeLevel = cur.activeLevel
+        )
+        val updated = (listOf(entry) + cur.projectLibrary).distinctBy { it.id }.take(32)
+        storage.saveProjectEntries(updated)
+        _state.update { it.copy(projectLibrary = updated, gameName = entry.title) }
+        showBanner("Created project '${entry.title}'")
+    }
+
+    fun openLibraryProject(entry: StorageRepository.ProjectLibraryEntry) {
+        val resolvedRender = RenderMode.entries.find { it.label == entry.renderMode } ?: RenderMode.MODE_2_5D
+        val resolvedStyle = ArtStyleId.fromId(entry.styleId)
+        _state.update {
+            it.copy(
+                gameName = entry.title,
+                activeGenreId = entry.genreId,
+                activeLevel = entry.activeLevel.coerceIn(1, 3),
+                renderMode = resolvedRender,
+                styleId = resolvedStyle,
+                studioTab = StudioTab.PLAY
+            )
+        }
+        showBanner("Opened project '${entry.title}'")
+    }
+
+    fun deleteLibraryProject(projectId: String) {
+        val filtered = _state.value.projectLibrary.filterNot { it.id == projectId }
+        val next = if (filtered.isEmpty()) storage.loadProjectEntries() else filtered
+        storage.saveProjectEntries(next)
+        _state.update { it.copy(projectLibrary = next) }
+        showBanner("Removed project from library.")
     }
 
     fun startOrRestartLevel(
@@ -302,6 +422,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun autoSaveIfPlaying(): Boolean {
         val shell = _state.value.shellState
+        if (shell == GameShellState.SANDBOX) {
+            return storage.saveSandboxWorld(activeSandbox).first
+        }
         if (shell != GameShellState.PLAYING && shell != GameShellState.PAUSED) return false
         return saveProgress("auto").first
     }
@@ -676,8 +799,96 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun sendGeminiChat(prompt: String) {
+        val clean = prompt.trim().take(2_048)
+        if (clean.isBlank()) return
+        geminiChatJob?.cancel()
+        val historySnapshot = _geminiChatHistory.value
+        _geminiChatHistory.value = (historySnapshot + GeminiChatTurn(isUser = true, text = clean)).takeLast(14)
+        _geminiChatState.value = GeminiChatUiState.Loading
+        geminiChatJob = viewModelScope.launch {
+            try {
+                val reply = geminiService.streamChatTurn(historySnapshot, clean) { partial ->
+                    _geminiChatState.value = GeminiChatUiState.Streaming(partial)
+                }
+                if (reply.isNotBlank()) {
+                    _geminiChatHistory.update { turns ->
+                        (turns + GeminiChatTurn(isUser = false, text = reply)).takeLast(14)
+                    }
+                    _geminiChatState.value = GeminiChatUiState.Success(reply)
+                } else {
+                    _geminiChatState.value = GeminiChatUiState.Error("Gemini returned an empty response.")
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e("MainViewModel", "Gemini chat timed out after fallback attempt", e)
+                _geminiChatState.value = GeminiChatUiState.Error("Generation timed out. Please try again.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Gemini chat failed", e)
+                _geminiChatState.value = GeminiChatUiState.Error(e.localizedMessage ?: "Gemini request failed.")
+            }
+        }
+    }
+
+    fun clearGeminiChat() {
+        geminiChatJob?.cancel()
+        _geminiChatHistory.value = emptyList()
+        _geminiChatState.value = GeminiChatUiState.Idle
+    }
+
+    fun generateGeminiBlueprint(conceptPrompt: String) {
+        val clean = conceptPrompt.trim().take(1_024)
+        if (clean.isBlank()) return
+        geminiBlueprintJob?.cancel()
+        _geminiBlueprintState.value = GeminiBlueprintUiState.Loading
+        val repoId = _state.value.activeGitHubRepoId
+        geminiBlueprintJob = viewModelScope.launch {
+            try {
+                val result = geminiService.generateStructuredBlueprint(clean, repoId)
+                _geminiBlueprintState.value = GeminiBlueprintUiState.Success(result)
+            } catch (e: TimeoutCancellationException) {
+                Log.e("MainViewModel", "Gemini blueprint generation timed out", e)
+                _geminiBlueprintState.value = GeminiBlueprintUiState.Error("Blueprint generation timed out. Please try again.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Gemini blueprint generation failed", e)
+                _geminiBlueprintState.value = GeminiBlueprintUiState.Error(e.localizedMessage ?: "Failed to generate blueprint.")
+            }
+        }
+    }
+
+    fun generateGeminiConceptArt(prompt: String) {
+        val clean = prompt.trim().take(1_024)
+        if (clean.isBlank()) return
+        geminiImageJob?.cancel()
+        _geminiImageState.value = GeminiImageUiState.Loading
+        geminiImageJob = viewModelScope.launch {
+            try {
+                val bitmap = geminiService.generateConceptArt(clean)
+                if (bitmap != null) {
+                    _geminiImageState.value = GeminiImageUiState.Success(bitmap, clean)
+                } else {
+                    _geminiImageState.value = GeminiImageUiState.Error("No image was returned by the model.")
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e("MainViewModel", "Gemini image generation timed out", e)
+                _geminiImageState.value = GeminiImageUiState.Error("Image generation timed out after 60 seconds.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MainViewModel", "Gemini image generation failed", e)
+                _geminiImageState.value = GeminiImageUiState.Error(e.localizedMessage ?: "Image generation failed.")
+            }
+        }
+    }
+
     override fun onCleared() {
         lmStudioJob?.cancel()
+        geminiChatJob?.cancel()
+        geminiBlueprintJob?.cancel()
+        geminiImageJob?.cancel()
         SoundEngine.stopTracker()
         SoundEngine.shutdownTts()
         super.onCleared()

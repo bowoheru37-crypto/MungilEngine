@@ -24,13 +24,82 @@ fun StudioServicesTab(
 ) {
     var displayNameInput by remember(state.auth.displayName) { mutableStateOf(state.auth.displayName) }
     var diagnosticsRevision by remember { mutableIntStateOf(0) }
+    var newProjectTitle by remember { mutableStateOf("") }
+    var projectSearch by remember { mutableStateOf("") }
     val diagnostics = remember(diagnosticsRevision) { RuntimeDiagnostics.snapshot() }
+    val filteredProjects = remember(state.projectLibrary, projectSearch) {
+        val q = projectSearch.trim().lowercase()
+        if (q.isEmpty()) state.projectLibrary
+        else state.projectLibrary.filter { it.title.lowercase().contains(q) || it.genreId.lowercase().contains(q) }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(vertical = 14.dp)
     ) {
+        item {
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Project Library (${state.projectLibrary.size})", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = newProjectTitle,
+                            onValueChange = { newProjectTitle = it },
+                            label = { Text("New project title") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("library_new_title_input")
+                        )
+                        Button(
+                            onClick = {
+                                viewModel.createLibraryProject(newProjectTitle.ifBlank { state.gameName })
+                                newProjectTitle = ""
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("library_create_btn")
+                        ) { Text("Create") }
+                    }
+                    OutlinedTextField(
+                        value = projectSearch,
+                        onValueChange = { projectSearch = it },
+                        label = { Text("Filter projects by title or genre") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("library_search_input")
+                    )
+                    filteredProjects.forEach { proj ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(proj.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${proj.genreId} · ${proj.renderMode} · ${proj.styleId.uppercase()} · Lv.${proj.activeLevel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FilledTonalButton(
+                                        onClick = { viewModel.openLibraryProject(proj) },
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("library_open_${proj.id}")
+                                    ) { Text("Open") }
+                                    TextButton(
+                                        onClick = { viewModel.deleteLibraryProject(proj.id) },
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("library_del_${proj.id}")
+                                    ) { Text("Del") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Card(shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

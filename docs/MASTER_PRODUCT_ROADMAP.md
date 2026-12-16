@@ -1,9 +1,9 @@
 # MungilEngine Master Product & Engineering Roadmap
 
-> **Live-status pointer — 16 December 2026:** Do not use this product-strategy document as a current PR/issue/CI dashboard. The canonical mainline SHA at this audit is 1ab37286adba3940eedc89725a67ade4b4f71e43; the live implementation inventory, open PRs/issues, exact-head workflow states, blockers and next execution order are maintained in [Roadmap and Status](ROADMAP_AND_STATUS.md) and the [16 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md). The 9 December deployment/tooling note below is historical. Release remains HOLD.
+> **Current verified status — 9 December 2026:** Main is `4c088df067d8c04825c91ef9bfc340861f1dfe29`. PR #259's predecessor commit `04c959e30667e39d68211d3feee2ca08216c32dd` passed Web/TypeScript, Android and Cloud Run and reached READY on canonical Vercel. PR #260 then pinned `engines.node` to Node 24.x; exact-head Web Node 22/24/26, Android/GLES3 instrumentation, CodeQL, Dependency Review and Cloud Run checks passed before merge. The merge commit has not yet been deployed on canonical Vercel because the daily deployment quota is exhausted, so live runtime selection remains NEEDS VERIFICATION. For the live PR/issue/security/deployment inventory and DONE/PARTIAL/IN PROGRESS/BLOCKED/NEEDS VERIFICATION gates, use [Continuation audit](CONTINUATION_AUDIT_2026-12-09.md). Historical inventories below are not current status. Release remains HOLD.
 
 **Historical baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175` (superseded by the live reconciliation addendum below)  
-**Strategy baseline date:** 8 December 2026 (Asia/Jakarta; historical baseline; see live-status pointer above)  
+**Audit date:** 8 December 2026 (Asia/Jakarta)  
 **Purpose:** one dependency-ordered execution plan for security, engine/runtime, compiler, platform performance, AI creation and publishing.
 
 This roadmap is an execution contract, not a claim that planned capabilities already exist. Code, exact-head tests, CI and deployment evidence remain authoritative. Preserve user changes and existing canonical subsystem owners. Do not rewrite parallel subsystems or change `main` branch protection.
@@ -545,18 +545,3 @@ The authoritative operational test and release gate is now documented in [Vercel
 - Bundle split and performance work; current build still reports a >500 kB chunk warning.
 
 **Release decision: HOLD.** A Vercel deployment marked `READY` is not sufficient evidence of production backend readiness. See the operational runbook for the full acceptance matrix and official references.
-
-
-## Reconciliation after PR #413 — 16 December 2026
-
-- Current main at this checkpoint: `1ab37286adba3940eedc89725a67ade4b4f71e43`.
-- PR #407 was squash-merged at `24069957421885ae9836cf92e44fc8f246a4decf` (deterministic min-heap DAG ordering).
-- PR #409 was squash-merged at `ece2b4556c98486ae9153f1c1eadb6f655dc339a` (bounded deterministic in-memory production run journal).
-- PR #413 was squash-merged at `1ab37286adba3940eedc89725a67ade4b4f71e43` (portable asset-staging filename/path/collision hardening).
-- PR #413 exact-head required checks passed: Web 22/24/26, Android JVM, Android instrumentation, API 21 compatibility, Dependency Review, and language-specific CodeQL jobs. The Cloud Run image build/smoke succeeded; actual deployment and missing-config report were skipped because production deployment configuration is not available. Aggregate CodeQL wrapper was neutral due a missing workflow language declaration; the separate language jobs passed.
-- Post-merge checks on `1ab37286adba3940eedc89725a67ade4b4f71e43` completed successfully: Web Node 22/24/26, Android JVM/build, instrumentation, API 21, Dependency Review and language-specific CodeQL all passed; Cloud Run image build/smoke passed. Actual backup deployment was skipped because production deployment configuration was unavailable.
-- The Library archive remains a source collection, not a merged product build: 52 unavailable required dependency entries, 10 lockfile issues and four controlled package targets blocked before compilation. Its own local tests do not certify those packages within MungilEngine.
-- The focused PR for portable asset staging (#413) has merged. The previous #414 branch is duplicate/superseded.
-- Documentation integration is consolidated in the current follow-up PR; earlier #415/#416/#417/#418 branches are historical/superseded.
-- #330 remains a 58-file divergent draft integration workspace. Do not bulk merge it. Keep only unique, tested deltas ported into current canonical subsystem owners.
-- Open product/security issues remain 12: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386. Release remains **HOLD** until security/deployment, dependency remediation, platform compatibility and end-to-end acceptance are verified.

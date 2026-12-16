@@ -9,4 +9,8 @@
     <string name="cd_joystick">Virtual movement joystick</string>
     <string name="action_play_game">Play Game</string>
     <string name="action_open_studio">Open Studio</string>
+    <string name="action_island_sandbox">Island Sandbox</string>
+    <string name="cd_sandbox_bag">Open crafting bag</string>
+    <string name="cd_sandbox_quest">Open quest journal</string>
+    <string name="cd_sandbox_pause">Open sandbox menu</string>
 </resources>

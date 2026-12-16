@@ -78,6 +78,13 @@ fun StudioPlayTab(
                         Spacer(Modifier.width(6.dp))
                         Text("Launch Chapter ${state.activeLevel}")
                     }
+
+                    FilledTonalButton(
+                        onClick = { viewModel.startSandbox(loadSaved = false) },
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("play_launch_sandbox_btn")
+                    ) {
+                        Text("Launch 3D Island Survival Sandbox (Seed ${state.sandboxSeed})")
+                    }
                 }
             }
         }

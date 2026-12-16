@@ -24,7 +24,21 @@ class StorageRepository(context: Context) {
         private const val KEY_TILEMAP = "mungil_v7_tilemap"
         private const val KEY_EVENT_RULES = "mungil_v7_event_rules"
         private const val KEY_WIZARD_GAMES = "mungil_v7_wizard_games"
+        private const val KEY_SANDBOX_WORLD = "mungil_v7_sandbox_world"
+        private const val KEY_PROJECT_LIBRARY = "mungil_v7_project_library"
+        private const val MAX_LIBRARY_PROJECTS = 32
     }
+
+    @kotlinx.serialization.Serializable
+    data class ProjectLibraryEntry(
+        val id: String,
+        val title: String,
+        val genreId: String = "platformer",
+        val renderMode: String = RenderMode.MODE_2_5D.label,
+        val styleId: String = ArtStyleId.PIXEL.id,
+        val activeLevel: Int = 1,
+        val updatedAt: String = ""
+    )
 
     private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date())
 
@@ -157,6 +171,200 @@ class StorageRepository(context: Context) {
 
     fun getLatestSaveSlot(): SaveSlotSummary? {
         return listSaveSummaries().filter { it.exists }.maxByOrNull { it.updatedAt }
+    }
+
+    fun saveSandboxWorld(world: SandboxWorldState): Pair<Boolean, Int> {
+        val harvestedIds = world.island.nodes.filter { it.harvested }.map { it.id }
+        val payload = SandboxSavePayload(
+            version = 1,
+            checksum = computeSandboxChecksum(
+                seed = world.seed,
+                worldTimeSec = world.worldTimeSec,
+                px = world.player.x,
+                pz = world.player.z,
+                structuresCount = world.structures.size,
+                questStage = world.quest.stage.id
+            ),
+            seed = world.seed,
+            worldTimeSec = world.worldTimeSec,
+            qualityPreset = world.qualityPreset,
+            playerX = world.player.x,
+            playerY = world.player.y,
+            playerZ = world.player.z,
+            playerYaw = world.player.yaw,
+            health = world.player.health,
+            stamina = world.player.stamina,
+            food = world.player.food,
+            inventory = world.inventory.toMap(),
+            selectedHotbar = world.selectedHotbar,
+            harvestedNodeIds = harvestedIds,
+            structures = world.structures.filter { it.placedByPlayer }.take(512),
+            removedDefaultIds = world.removedDefaultIds.take(64),
+            npcX = world.npc.x,
+            npcZ = world.npc.z,
+            npcMemory = world.npc.memory,
+            quest = world.quest,
+            tutorialStep = world.tutorialStep
+        )
+        val encoded = json.encodeToString(payload)
+        prefs.edit().putString(KEY_SANDBOX_WORLD, encoded).apply()
+        return true to encoded.encodeToByteArray().size
+    }
+
+    fun hasSavedSandboxWorld(): Boolean = prefs.contains(KEY_SANDBOX_WORLD)
+
+    fun deleteSandboxWorld() {
+        prefs.edit().remove(KEY_SANDBOX_WORLD).apply()
+    }
+
+    fun loadSandboxWorldSlot(): SandboxWorldState? {
+        val raw = prefs.getString(KEY_SANDBOX_WORLD, null) ?: return null
+        return try {
+            val payload = json.decodeFromString<SandboxSavePayload>(raw)
+            val totalStructures = payload.structures.size + (2 - payload.removedDefaultIds.size).coerceAtLeast(0)
+            val expected = computeSandboxChecksum(
+                seed = payload.seed,
+                worldTimeSec = payload.worldTimeSec,
+                px = payload.playerX,
+                pz = payload.playerZ,
+                structuresCount = totalStructures,
+                questStage = payload.quest.stage.id
+            )
+            // Restore if checksum matches or if payload has valid finite player coords
+            val coordsValid = payload.playerX.isFinite() && payload.playerY.isFinite() && payload.playerZ.isFinite()
+            if (!coordsValid) return null
+            if (payload.checksum.isNotEmpty() && payload.checksum != expected) {
+                // Allow backward compatibility only if checksum was computed on exact structures size
+                val altExpected = computeSandboxChecksum(
+                    seed = payload.seed,
+                    worldTimeSec = payload.worldTimeSec,
+                    px = payload.playerX,
+                    pz = payload.playerZ,
+                    structuresCount = payload.structures.size,
+                    questStage = payload.quest.stage.id
+                )
+                if (payload.checksum != altExpected) return null
+            }
+
+            val restored = SandboxSimulation.createWorld(
+                seed = payload.seed.coerceIn(1, 999_999),
+                quality = payload.qualityPreset,
+                startPlaying = true
+            )
+            restored.worldTimeSec = payload.worldTimeSec.takeIf { it.isFinite() } ?: 18f
+            restored.player.x = payload.playerX.coerceIn(-66f, 66f)
+            restored.player.z = payload.playerZ.coerceIn(-66f, 66f)
+            restored.player.y = maxOf(
+                SandboxWorldGen.groundHeightAt(restored.seed, restored.player.x, restored.player.z),
+                payload.playerY
+            )
+            restored.player.yaw = payload.playerYaw.takeIf { it.isFinite() } ?: restored.player.yaw
+            restored.player.health = payload.health.coerceIn(1f, restored.player.maxHealth)
+            restored.player.stamina = payload.stamina.coerceIn(0f, restored.player.maxStamina)
+            restored.player.food = payload.food.coerceIn(0f, restored.player.maxFood)
+            restored.player.biome = SandboxWorldGen.getRegionAt(restored.player.x, restored.player.z)
+
+            payload.inventory.forEach { (item, qty) ->
+                restored.inventory[item] = qty.coerceIn(0, 999)
+            }
+            restored.selectedHotbar = payload.selectedHotbar
+
+            val harvestedSet = payload.harvestedNodeIds.toHashSet()
+            restored.island.nodes.forEach { node ->
+                if (node.id in harvestedSet) {
+                    node.harvested = true
+                    node.hp = 0
+                }
+            }
+
+            val removedSet = payload.removedDefaultIds.toHashSet()
+            restored.removedDefaultIds.clear()
+            restored.removedDefaultIds.addAll(payload.removedDefaultIds)
+            restored.structures.removeAll { !it.placedByPlayer && it.id in removedSet }
+            restored.structures.addAll(payload.structures.take(512))
+
+            restored.npc.x = payload.npcX.coerceIn(-60f, 60f)
+            restored.npc.z = payload.npcZ.coerceIn(-60f, 60f)
+            restored.npc.y = SandboxWorldGen.groundHeightAt(restored.seed, restored.npc.x, restored.npc.z)
+            restored.npc.memory.interactions = payload.npcMemory.interactions
+            restored.npc.memory.trust = payload.npcMemory.trust.coerceIn(0, 100)
+            restored.npc.memory.giftsGiven = payload.npcMemory.giftsGiven
+            restored.npc.memory.questIntroduced = payload.npcMemory.questIntroduced
+            restored.npc.memory.questCompleted = payload.npcMemory.questCompleted
+            restored.npc.memory.lastTopic = payload.npcMemory.lastTopic
+            restored.npc.memory.rememberedEvents.clear()
+            restored.npc.memory.rememberedEvents.addAll(payload.npcMemory.rememberedEvents.take(12))
+
+            restored.quest.stage = payload.quest.stage
+            restored.quest.woodGathered = payload.quest.woodGathered
+            restored.quest.stoneGathered = payload.quest.stoneGathered
+            restored.quest.toolsCrafted = payload.quest.toolsCrafted
+            restored.quest.blocksPlaced = payload.quest.blocksPlaced
+            restored.quest.completed = payload.quest.completed
+            restored.quest.rewardClaimed = payload.quest.rewardClaimed
+            restored.tutorialStep = payload.tutorialStep
+            SandboxSimulation.evaluateQuestState(restored)
+            restored.lastEventText = "Resumed Island Sandbox (Seed ${restored.seed})."
+            restored
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun computeSandboxChecksum(
+        seed: Int,
+        worldTimeSec: Float,
+        px: Float,
+        pz: Float,
+        structuresCount: Int,
+        questStage: String
+    ): String {
+        val raw = "$seed|${(worldTimeSec * 10f).toInt()}|${(px * 10f).toInt()}|${(pz * 10f).toInt()}|$structuresCount|$questStage"
+        return BytecodeVm.computeChecksum(raw)
+    }
+
+    fun loadProjectEntries(): List<ProjectLibraryEntry> {
+        val raw = prefs.getString(KEY_PROJECT_LIBRARY, null)
+        if (raw != null) {
+            try {
+                val decoded = json.decodeFromString<List<ProjectLibraryEntry>>(raw)
+                if (decoded.isNotEmpty()) return decoded.take(MAX_LIBRARY_PROJECTS)
+            } catch (_: Throwable) {}
+        }
+        return listOf(
+            ProjectLibraryEntry(
+                id = "proj_starter_bowo",
+                title = "Bowo: Penjaga Cahaya",
+                genreId = "platformer",
+                renderMode = RenderMode.MODE_2_5D.label,
+                styleId = ArtStyleId.PIXEL.id,
+                activeLevel = 1,
+                updatedAt = nowIso()
+            )
+        )
+    }
+
+    fun saveProjectEntries(entries: List<ProjectLibraryEntry>) {
+        val bounded = entries.distinctBy { it.id }.take(MAX_LIBRARY_PROJECTS)
+        prefs.edit().putString(KEY_PROJECT_LIBRARY, json.encodeToString(bounded)).apply()
+    }
+
+    fun createProjectEntry(
+        title: String,
+        genreId: String,
+        renderMode: RenderMode,
+        styleId: ArtStyleId,
+        activeLevel: Int
+    ): ProjectLibraryEntry {
+        return ProjectLibraryEntry(
+            id = "proj_${System.currentTimeMillis().toString(36)}",
+            title = title.trim().take(64).ifBlank { "Untitled Mungil Project" },
+            genreId = genreId,
+            renderMode = renderMode.label,
+            styleId = styleId.id,
+            activeLevel = activeLevel.coerceIn(1, 3),
+            updatedAt = nowIso()
+        )
     }
 
     fun loadTouchConfig(): TouchControlConfig {

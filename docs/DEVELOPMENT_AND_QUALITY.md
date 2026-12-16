@@ -24,15 +24,13 @@ Current documented toolchain:
 | Component | Version |
 |---|---:|
 | Gradle | 9.9.3 (pinned in CI) |
-| Android Gradle Plugin | 9.5.3 (`gradle/libs.versions.toml`) |
-| Kotlin / Compose / Serialization plugins | 2.2.21 (`gradle/libs.versions.toml`) |
+| Android Gradle Plugin | 9.1.1 |
+| Kotlin Gradle Plugin | 2.2.21 |
 | JDK | 17 |
-| Android compile/target SDK | 36 (`app/build.gradle.kts`) |
+| Android compile/target SDK | 36 |
 | Android minimum SDK | 21 |
-| Compose BOM | 2025.05.00 (`gradle/libs.versions.toml`) |
-| Navigation Compose | 2.9.0 (`gradle/libs.versions.toml`) |
 
-The version catalog is the source of truth for AGP/Kotlin/Compose dependencies; `.github/workflows/android-ci.yml` pins Gradle `9.9.3` and SDK packages. The workflow setup step is named for the AGP `9.5.x` compatibility line. The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle distribution. Keep this inventory synchronized with both files when dependencies change. Required tasks:
+The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle distribution. Required tasks:
 
     gradle :app:testDebugUnitTest --no-daemon
     gradle :app:assembleDebug --no-daemon
@@ -42,32 +40,6 @@ The version catalog is the source of truth for AGP/Kotlin/Compose dependencies; 
 API 21 emulator install/launch compatibility smoke and API 36 GLES3 instrumentation cover different slices. A green emulator job does not replace physical low-memory Android, ARMv7/ARM64, thermal, battery and long-session testing. GLES3 is capability-detected; API 21 does not imply GLES3 support on every device.
 
 The canonical feature inventory and dependency order are maintained in [Mungil World Engine implementation roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md).
-
-
-
-#### Toolchain upgrade policy — 16 December 2026
-
-Keep the current validated baseline unless a single candidate matrix passes the same Web/TypeScript, Android JVM, instrumentation, API 21, CodeQL and Dependency Review gates on one exact commit. Do not upgrade Kotlin/Compose independently of AGP and the CodeQL extractor.
-
-- The official [AGP 9.6.0 release notes](https://developer.android.com/build/releases/agp-9-6-0-release-notes) specify Gradle 9.9.3, JDK 17, maximum supported API 37, and built-in Kotlin with KGP 2.5.0 as the default and 2.2.10 as the minimum. This makes AGP 9.6 a candidate for a future toolchain experiment, not proof that the existing KGP/Compose plugin combination is already compatible.
-- The [Kotlin Gradle compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html) must be checked for the exact KGP/Gradle/AGP versions, not inferred from the AGP release notes alone.
-- The current [CodeQL language support matrix](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/) lists Kotlin 1.8.0 through 2.4.2x. Keep Kotlin 2.2.21 until the selected CodeQL bundle explicitly supports the proposed Kotlin compiler; do not disable Java/Kotlin analysis to force a dependency upgrade.
-- Keep compileSdk 36 and minSdk 21 until the candidate build, instrumentation and API 21 install/launch checks pass. Raising compileSdk does not automatically require raising minSdk.
-
-
-
-**AGP 9 built-in Kotlin compatibility note — 16 December 2026**
-
-The current app applies AGP 9.5.3 plus the Kotlin Compose and Serialization plugins at 2.2.21; it does not apply the legacy `org.jetbrains.kotlin.android` plugin. AGP 9.0–9.5 provides built-in Kotlin with KGP 2.2.10 as the default/minimum runtime dependency. Android's built-in Kotlin migration guide states that Compose/Serialization plugins at 2.2.10 or higher align the KGP runtime to the declared plugin version. Therefore the current 2.2.21 Compose/Serialization plugins are consistent with the AGP 9 built-in Kotlin path; the older standalone KGP compatibility table should not be used in isolation to label this exact AGP 9 configuration unsupported.
-
-AGP 9.5 requires Gradle 9.6.0 or newer; the CI-pinned Gradle 9.9.3 satisfies that minimum. AGP 9.5 supports up to API 37; the repository remains on compile/target API 36 and minSdk 21. AGP 9.6 separates KGP default 2.5.0 from its 2.2.10 minimum, but an upgrade is not justified only by a release note: the complete Kotlin/Compose/Serialization/CodeQL/API 21 matrix must be run on one exact candidate commit.
-
-Primary references:
-- [AGP 9.5 release notes and compatibility](https://developer.android.com/build/releases/agp-9-5-0-release-notes)
-- [Android built-in Kotlin migration and KGP alignment](https://developer.android.com/build/migrate-to-built-in-kotlin)
-- [AGP/Gradle minimum-version table](https://developer.android.com/build/releases/about-agp)
-- [Kotlin Gradle plugin compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html)
-- [CodeQL supported languages/frameworks](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/)
 
 ### Portable C99
 
