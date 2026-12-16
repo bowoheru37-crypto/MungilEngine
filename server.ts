@@ -1877,7 +1877,9 @@ export async function createApp(options: {
       process.env.MUNGIL_API_TOKEN?.trim() ||
       process.env.GEMINI_API_KEY?.trim() ||
       '';
-    if (!isValidMungilVideoFileId(fileId) || !verifyMungilVideoFileSignature(fileId, signature, secret, expiresAt)) {
+    const ownerScope = principalScopeForResponse(res);
+    if (!ownerScope || !isValidMungilVideoFileId(fileId) ||
+        !verifyMungilVideoFileSignature(fileId, signature, secret, expiresAt, ownerScope)) {
       res.status(404).json({ error: 'Video asset not found.' });
       return;
     }
@@ -1955,6 +1957,12 @@ export async function createApp(options: {
     }
   });
 
+  const principalScopeForResponse = (res: Response): string | null => {
+    const principal = res.locals.authPrincipal as AuthenticatedPrincipal | undefined;
+    if (!principal || !principal.subject) return null;
+    return `${principal.kind}:${principal.subject}`;
+  };
+
   const videoProxySecret = () =>
     process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
     process.env.MUNGIL_API_TOKEN?.trim() ||
@@ -1966,7 +1974,9 @@ export async function createApp(options: {
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
     const rawExpiry = typeof req.query.exp === 'string' ? req.query.exp : '';
     const expiresAt = rawExpiry.length >= 9 && rawExpiry.length <= 12 && /^\d+$/.test(rawExpiry) ? Number(rawExpiry) : 0;
-    if (!isValidMungilVideoFileId(interactionId) || !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(), expiresAt)) {
+    const ownerScope = principalScopeForResponse(res);
+    if (!ownerScope || !isValidMungilVideoFileId(interactionId) ||
+        !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(), expiresAt, ownerScope)) {
       res.status(404).json({ error: 'Video job not found.', code: 'VIDEO_JOB_NOT_FOUND' });
       return;
     }
@@ -2009,7 +2019,7 @@ export async function createApp(options: {
       if (videoUri) {
         const fileId = videoUri.split('/files/')[1]?.split(/[/:?#]/, 1)[0] ?? '';
         if (isValidMungilVideoFileId(fileId)) {
-          const reference = signMungilVideoFileId(fileId, videoProxySecret());
+          const reference = ownerScope ? signMungilVideoFileId(fileId, videoProxySecret(), ownerScope) : null;
           if (!reference) { res.status(503).json({ ...metadata, error: 'Video media signing is not configured.', code: 'VIDEO_PROXY_SECRET_NOT_CONFIGURED' }); return; }
           const info = await ai.files.get({ name: 'files/' + fileId });
           const fileInfo = info as unknown as { state?: string; sizeBytes?: string | number; size_bytes?: string | number };
@@ -2099,7 +2109,9 @@ export async function createApp(options: {
         response_format: { type: 'video', delivery: 'uri', aspect_ratio: request.aspectRatio, duration, resolution: request.resolution },
       }, { timeout: 25_000 });
       if (typeof interaction.id !== 'string' || !interaction.id) { res.status(502).json({ error: 'Gemini did not return a trackable video job ID.', code: 'GEMINI_VIDEO_JOB_ID_MISSING' }); return; }
-      const reference = signMungilVideoJobId(interaction.id, videoProxySecret());
+      const ownerScope = principalScopeForResponse(res);
+      if (!ownerScope) { res.status(401).json({ error: 'Authentication required.', code: 'AUTHENTICATION_REQUIRED' }); return; }
+      const reference = signMungilVideoJobId(interaction.id, videoProxySecret(), ownerScope);
       if (!reference) { res.status(503).json({ error: 'Video job signing is not configured.', code: 'VIDEO_JOB_SECRET_NOT_CONFIGURED' }); return; }
       const jobUri = '/api/ai/video/jobs/' + encodeURIComponent(interaction.id) + '?exp=' + String(reference.expiresAt) + '&sig=' + encodeURIComponent(reference.signature);
       res.status(202).json({
