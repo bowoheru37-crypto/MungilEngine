@@ -208,3 +208,28 @@ Next execution must:
 7. Keep #110 and #183 as blockers until the external production and dependency evidence is supplied.
 
 No runtime source, secrets, deployment settings, branch deletion or issue state was changed in this documentation update.
+
+---
+
+## Verified continuation update — 16 December 2026, after PR #399
+
+This section supersedes the earlier open-PR snapshots above. Current canonical main is a65ff74c143d0777a839133ead7b490d691f5779.
+
+### Verified PR disposition
+
+- **#399 merged** at a65ff74c143d0777a839133ead7b490d691f5779. Exact-head Node 22/24/26 Web CI, Android JVM, instrumentation, Android API 21 compatibility, CodeQL and Dependency Review passed. Cloud Run image build/smoke passed; actual Cloud Run deployment was skipped because deployment configuration was unavailable.
+- **#402 closed as superseded** by #399, which contains the stronger canonical importer-registry test correction.
+- **#396 closed as incompatible**: the Gradle dependency batch produced Kotlin metadata 2.4.0 while the project compiler is Kotlin 2.2.0 and failed Android AAR metadata/JVM compilation. Do not retry these bumps independently; coordinate Kotlin Gradle plugin, Compose compiler, AGP and compileSdk first.
+- **#393 closed as superseded** by this newer audit.
+- **#391, #392, #394 and #395 closed as stale stacked branches** after their intended narrow deltas were re-extracted onto current main as #406 (asset staging path collisions), #403 (exact filtered orient2D), #404 (deterministic production DAG ordering) and #405 (production-run journal contract). The replacement PRs contain only the scoped changes and are awaiting exact-head CI.
+- **#330 remains Draft** as the integration/recovery workspace. It is 227 commits ahead and 45 behind current main, with 58 changed files. Do not merge it wholesale; compare and extract only independently validated deltas. Preserve it until every remaining unique change has an explicit disposition.
+- **#398 and #401 remain documentation-only Draft PRs** and require fresh exact-head checks.
+- **#403–#406 remain Draft**. Their Node, Android and Cloud Run checks are pending/in progress at this audit point; none is merge-ready until all required checks pass on its exact head.
+
+### Active open PR inventory at this update
+
+#330, #398, #401, #403, #404, #405 and #406. This is a point-in-time inventory; re-query GitHub before any merge or branch cleanup.
+
+### Execution policy
+
+Keep MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21 unchanged. No PR is merged merely to reduce the open count. #110 production security and #183 dependency security remain release blockers; successful CI does not replace production identity, tenant authorization, CSRF, shared quota, billing-cap, or compatible LM Studio dependency evidence. Issue #386 remains open: #405 is only a pure in-memory journal contract, not durable storage, provider execution, retry scheduling or crash recovery.
