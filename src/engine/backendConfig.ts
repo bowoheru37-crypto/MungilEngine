@@ -247,7 +247,10 @@ export function backendFetchOnce(
 
 /** Fetch wrapper used by browser-facing backend integrations with automatic failover when configured. */
 export function backendFetch(route: string, init?: RequestInit): Promise<Response> {
-  return fetchWithBackendFailover(route, init);
+  return fetchWithBackendFailover(route, {
+    ...init,
+    credentials: init?.credentials ?? 'include',
+  });
 }
 
 export async function probeBackendFailoverHealth(
