@@ -15,7 +15,6 @@ coverage
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
-bun.lock
 
 # Native/mobile projects are not part of the web container
 app
