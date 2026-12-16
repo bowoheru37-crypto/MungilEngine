@@ -285,7 +285,7 @@ export function classifyWorkshopIntake(
 /** Browser File.name should be a basename; reject path-like and control-character names. */
 export function normalizeWorkshopFileName(rawName: string): string | null {
   if (typeof rawName !== 'string' || rawName.length < 1 || rawName.length > 320 ||
-      /[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
+      /[<>:"\/\\|?*\u0000-\u001f\u007f-\u009f]/.test(rawName)) return null;
 
   const normalized = rawName.normalize('NFC');
   if (normalized.length < 1 || normalized.length > 160 ||
