@@ -277,7 +277,7 @@ Reviewed PR head: `1ab72f6412e516a7a858fe86fb7a215959f6b01d`. PR #426 remains Dr
 - OAuth authorization state remains in a process-local `globalThis` Map: signing keys, clients, codes, refresh tokens, revocations, OIDC states and sessions. A real asynchronous durable/shared repository and atomic one-time consume/rotation/revocation tests are required.
 - MCP legacy `McpSessionStore` is a process-local Map (cap 256, TTL 30 minutes) created inside `createApp`; a legacy session initialized on one Cloud Run instance can return 404 when the next request reaches another instance. Modern stateless MCP is separate and unaffected. See Issue #121.
 - `generationStore` and `imageSessions` are bounded process-local Maps; cross-instance/restart continuity is not guaranteed. Define retention semantics and add a shared durable artifact/job store or explicitly limit the product contract.
-- Project/history/score ownership and remaining MCP resource scoping are not fully audited. Keep CSRF missing/disallowed-Origin regression coverage.
+- Project/history/score ownership and remaining MCP resource scoping are not fully audited. CSRF regression coverage now verifies missing/untrusted-Origin rejection for cookie-authenticated mutations and server-bearer mutations without Origin.
 - Production identity/secrets, cross-instance quota behavior, provider spend caps, and authenticated live deployment smoke remain unverified.
 - LM Studio's SDK/Zod path is absent, but the adapter was removed too. Issue #183 remains open: implement a dependency-free REST replacement for model discovery/lifecycle, chat, structured output, streaming, tools, embeddings and vision. The documented REST API has no standalone tokenizer endpoint; mark tokenization unsupported rather than faking parity.
 - The prompt pipeline has deterministic offline QA and byte/hash gates, but no full provider-to-artifact end-to-end acceptance for every modality. Prompt token counts are heuristic estimates, not exact tokenizer counts.
@@ -289,3 +289,14 @@ Reviewed PR head: `1ab72f6412e516a7a858fe86fb7a215959f6b01d`. PR #426 remains Dr
 - Open issues: 13 total. Web-relevant: #110 security/production acceptance, #183 Zod/LM Studio REST replacement, #106 quality governance, #113 canonical contracts, #114 typed Mungil language, #121 MCP compatibility/session durability, #134 safe import, #382 prompt-generator acceptance, #386 resumable multi-agent procedure. Android-specific #265/#328/#353 and cross-platform audit #425 remain outside this Web-only implementation pass.
 
 **Disposition: HOLD.** Do not merge #426 or claim production readiness until all required checks pass, Android/Java-Kotlin CI blocker is resolved in its separate workstream, OAuth/MCP state durability and remaining security acceptance are satisfied, and live deployment smoke evidence exists.
+
+
+## CSRF and private-resource authorization follow-up — 17 December 2026
+
+- Cookie-authenticated state-changing API requests now require an exact trusted `Origin`; missing or untrusted Origin returns 403. A server-only bearer token remains valid for server-to-server mutations without an Origin header. Origin/Referer/Fetch Metadata are never treated as authentication.
+- Integration tests cover missing Origin, an attacker-controlled Origin, a trusted browser Origin, and a bearer-token mutation without Origin.
+- Generation records and procedural image-edit sessions are bound to the authenticated OAuth subject. Cross-user reads/edits return 404; internal owner metadata is not returned.
+- Video job/file signatures use versioned HMAC namespaces and include the authenticated principal scope; poll, cancel and download verification require the same scope.
+- Global diagnostics GET/DELETE require the server-only bearer token. Ordinary authenticated users may submit bounded/sanitized diagnostic events but cannot inspect or clear global logs.
+- The Node 22/24/26 matrix at verified code head `1ab72f6` passed 822/826 tests (0 failed, 4 skipped); API-token tests 2/2; dependency policy scanned 665 installed manifests per matrix; failover smoke passed. CodeQL JS/TS passed with two allowlist-related credentialed-CORS findings. Current head follow-up is comment/documentation-only and must still receive a fresh exact-head run.
+- **Still not production-ready:** OAuth/MCP state, generation jobs and procedural image sessions remain process-local. Durable shared storage, tenant/project authorization, remaining MCP resource ownership audit, production secrets and live deployment smoke are outstanding.
