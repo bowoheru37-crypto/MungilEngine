@@ -212,7 +212,7 @@ function applyProductionRunJournalEventInternal(
         || !validToken(event.reasonCode, PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength)) return fail('INVALID_TASK_CANCELLATION', event.sequence);
       tasks[event.taskId] = Object.freeze({ ...task, status: 'cancelled', retryable: false });
     } else {
-      return fail('UNKNOWN_EVENT_TYPE', event.sequence);
+      return fail('UNKNOWN_EVENT_TYPE', eventSequence);
     }
   }
   const snapshot: ProductionRunSnapshot = Object.freeze({
