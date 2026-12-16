@@ -22,7 +22,7 @@ delete process.env.META_MODEL_API_KEY;
 delete process.env.META_API_KEY;
 delete process.env.MODEL_API_KEY;
 delete process.env.mungil_production_meta;
-delete process.env.MUNGIL_API_TOKEN;
+process.env.MUNGIL_API_TOKEN = 'test-mungil-http-api-token-2026-minimum-32-bytes';
 delete process.env.MUNGIL_REDIS_REST_URL;
 delete process.env.MUNGIL_REDIS_REST_TOKEN;
 delete process.env.STABILITY_API_KEY;
@@ -44,6 +44,36 @@ await new Promise<void>((resolve, reject) => {
 });
 const address = server.address() as AddressInfo;
 const baseUrl = `http://127.0.0.1:${address.port}`;
+
+// Default authenticated test requests simulate the browser's post-OIDC session using the
+// server-only test bearer token. Security regression cases call fetchWithoutTestAuth directly.
+const fetchWithoutTestAuth = globalThis.fetch.bind(globalThis);
+globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+  const target = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  if (!target.startsWith(baseUrl)) return fetchWithoutTestAuth(input, init);
+  const requestUrl = new URL(target, baseUrl);
+  const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+  const protectedPath = requestUrl.pathname === '/v1/generations' ||
+    requestUrl.pathname.startsWith('/v1/generations/') ||
+    requestUrl.pathname.startsWith('/api/ai/') ||
+    requestUrl.pathname.startsWith('/api/images') ||
+    requestUrl.pathname.startsWith('/api/diagnostics/logs') ||
+    requestUrl.pathname === '/api/canonical/validate';
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  const origin = headers.get('origin');
+  const token = process.env.MUNGIL_API_TOKEN;
+  if (
+    protectedPath &&
+    method !== 'OPTIONS' &&
+    (origin === 'https://studio.example.com' || origin === 'https://external.example') &&
+    token &&
+    !headers.has('authorization')
+  ) {
+    headers.set('Authorization', `Bearer ${token}`);
+    return fetchWithoutTestAuth(input, { ...init, headers });
+  }
+  return fetchWithoutTestAuth(input, init);
+};
 
 after(async () => {
   await new Promise<void>((resolve, reject) => {
@@ -68,6 +98,7 @@ test('external backend CORS preflight is exact-origin and denies unknown origins
   });
   assert.equal(trusted.status, 204);
   assert.equal(trusted.headers.get('access-control-allow-origin'), 'https://external.example');
+  assert.equal(trusted.headers.get('access-control-allow-credentials'), 'true');
   assert.match(trusted.headers.get('access-control-allow-methods') ?? '', /DELETE/);
 
   const untrusted = await fetch(`${baseUrl}/api/health`, {
@@ -230,27 +261,25 @@ test('Base44 gateway parses bounded JSON bodies for authenticated create and upd
   }
 });
 
-test('trusted browser origin can use public app routes without exposing the server gateway token', async () => {
-  const browserRequest = await fetch(`${baseUrl}/api/ai/guide`, {
+test('trusted Origin alone never authenticates protected browser APIs', async () => {
+  const browserRead = await fetchWithoutTestAuth(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { Origin: 'https://studio.example.com' },
+  });
+  assert.equal(browserRead.status, 401);
+
+  const browserMutation = await fetchWithoutTestAuth(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
     headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
     body: JSON.stringify({ question: 'How do I start a small platformer?' }),
   });
-  assert.equal(browserRequest.status, 200);
+  assert.equal(browserMutation.status, 401);
 
-  const generationBrowserRequest = await fetch(`${baseUrl}/v1/generations`, {
-    method: 'POST',
-    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-  });
-  assert.equal(generationBrowserRequest.status, 400);
-
-  const nonBrowserRequest = await fetch(`${baseUrl}/api/ai/guide`, {
+  const machineRequest = await fetchWithoutTestAuth(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question: 'How do I start a small platformer?' }),
   });
-  assert.equal(nonBrowserRequest.status, 503);
+  assert.equal(machineRequest.status, 401);
 });
 
 test('Qolbu guide returns source-backed MPAK7 evidence from the local knowledge base', async () => {
@@ -294,14 +323,21 @@ test('Qolbu local fallback states when curated evidence is unavailable', async (
   assert.deepEqual(body.evidence, []);
 });
 
-test('same-origin browser GETs use the exact Referer origin when Origin is omitted', async () => {
-  const browserRead = await fetch(`${baseUrl}/v1/generations/not-a-valid-id`, {
+test('Referer and Fetch Metadata do not authenticate protected GET routes', async () => {
+  const refererOnly = await fetchWithoutTestAuth(`${baseUrl}/v1/generations/not-a-valid-id`, {
     headers: { Referer: 'https://studio.example.com/editor' },
   });
-  assert.equal(browserRead.status, 400);
+  assert.equal(refererOnly.status, 401);
 
-  const machineRead = await fetch(`${baseUrl}/v1/generations/not-a-valid-id`);
-  assert.equal(machineRead.status, 503);
+  const sameOriginMetadata = await fetchWithoutTestAuth(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+  });
+  assert.equal(sameOriginMetadata.status, 401);
+
+  const crossSiteMetadata = await fetchWithoutTestAuth(`${baseUrl}/api/ai/providers?task=text`, {
+    headers: { 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.equal(crossSiteMetadata.status, 401);
 });
 
 test('provider registry is browser-readable but never returns provider credentials', async () => {
@@ -316,30 +352,13 @@ test('provider registry is browser-readable but never returns provider credentia
   assert.equal(JSON.stringify(body).includes('META_MODEL_API_KEY'), false);
 });
 
-test('same-origin browser GETs succeed via Sec-Fetch-Site when Referrer-Policy omits Referer, while cross-site and POSTs still require Origin/token', async () => {
-  const sameOriginGet = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
-    headers: { 'Sec-Fetch-Site': 'same-origin' },
-  });
-  assert.equal(sameOriginGet.status, 200);
-  const body = await sameOriginGet.json() as {
-    ok?: boolean;
-    aiStudio?: { mcp?: { toolCount?: number }; models?: { imagePro?: string } };
-  };
-  assert.equal(body.ok, true);
-  assert.equal(body.aiStudio?.mcp?.toolCount, 11);
-  assert.equal(body.aiStudio?.models?.imagePro, 'gemini-nano-banana-3');
-
-  const crossSiteGet = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
-    headers: { 'Sec-Fetch-Site': 'cross-site' },
-  });
-  assert.equal(crossSiteGet.status, 503);
-
-  const originlessPost = await fetch(`${baseUrl}/api/ai/guide`, {
+test('same-origin Fetch Metadata alone cannot authorize POST mutations', async () => {
+  const originlessPost = await fetchWithoutTestAuth(`${baseUrl}/api/ai/guide`, {
     method: 'POST',
     headers: { 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
     body: JSON.stringify({ question: 'How do I start a small platformer?' }),
   });
-  assert.equal(originlessPost.status, 503);
+  assert.equal(originlessPost.status, 401);
 });
 
 test('prompt director browser route is origin-protected and reports missing providers safely', async () => {
@@ -357,7 +376,7 @@ test('prompt director browser route is origin-protected and reports missing prov
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt: 'A small 2D platformer.' }),
   });
-  assert.equal(nonBrowser.status, 503);
+  assert.equal(nonBrowser.status, 401);
 });
 
 test('Meta MCP requires the gateway token even when a Meta key header is supplied', async () => {
@@ -370,7 +389,7 @@ test('Meta MCP requires the gateway token even when a Meta key header is supplie
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
   });
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 401);
 });
 
 test('MCP remains server-token protected even from an allowed browser origin', async () => {
@@ -379,7 +398,7 @@ test('MCP remains server-token protected even from an allowed browser origin', a
     headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
     body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
   });
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 401);
 });
 
 
@@ -430,7 +449,7 @@ test('POST mutations never accept Referer alone when Origin and Bearer token are
     },
     body: JSON.stringify({ question: 'How does MPAK7 work?' }),
   });
-  assert.equal(refererOnlyPost.status, 503);
+  assert.equal(refererOnlyPost.status, 401);
 
   const refererOnlyGeneration = await fetch(`${baseUrl}/v1/generations`, {
     method: 'POST',
@@ -440,7 +459,7 @@ test('POST mutations never accept Referer alone when Origin and Bearer token are
     },
     body: JSON.stringify({ prompt: 'A tiny ember lantern guardian' }),
   });
-  assert.equal(refererOnlyGeneration.status, 503);
+  assert.equal(refererOnlyGeneration.status, 401);
 });
 
 test('image generation rejects malformed account IDs and control-char credentials before upstream calls', async () => {
@@ -740,6 +759,9 @@ test('/api/health/ready fails closed on hosted platforms when NODE_ENV is unset'
 });
 
 test('/api/health/ready fails closed for missing production auth/quota and while draining', async () => {
+  const previousToken = process.env.MUNGIL_API_TOKEN;
+  delete process.env.MUNGIL_API_TOKEN;
+  try {
   const readyBefore = await fetch(`${baseUrl}/api/health/ready`);
   assert.equal(readyBefore.status, 503);
   const beforeJson = await readyBefore.json() as { ready?: boolean; checks?: { mungilCompiler?: { ok?: boolean }; quotaStore?: { ok?: boolean; mode?: string }; apiAuth?: { ok?: boolean; mode?: string } } };
@@ -773,6 +795,10 @@ test('/api/health/ready fails closed for missing production auth/quota and while
 
   const readyAfter = await fetch(`${baseUrl}/api/health/ready`);
   assert.equal(readyAfter.status, 503);
+  } finally {
+    if (previousToken === undefined) delete process.env.MUNGIL_API_TOKEN;
+    else process.env.MUNGIL_API_TOKEN = previousToken;
+  }
 });
 
 test('Gemini fast image & video routes validate payloads, enforce origin protection, and fail closed without key', async () => {
@@ -868,7 +894,7 @@ test('Gemini fast image & video routes validate payloads, enforce origin protect
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt: 'Test' }),
   });
-  assert.equal(machineVid.status, 503);
+  assert.equal(machineVid.status, 401);
 });
 
 test('Gemini Lyria music route validates payloads, magic bytes, origin protection, and fails closed without key', async () => {
@@ -921,10 +947,12 @@ test('Gemini Lyria music route validates payloads, magic bytes, origin protectio
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt: 'Test loop' }),
   });
-  assert.equal(machineMusic.status, 503);
+  assert.equal(machineMusic.status, 401);
 });
 
 test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 and legacy MCP flows over HTTP', async () => {
+  const prevToken = process.env.MUNGIL_API_TOKEN;
+  delete process.env.MUNGIL_API_TOKEN;
   const unconfigured = await fetch(`${baseUrl}/api/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
@@ -932,7 +960,6 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
   });
   assert.equal(unconfigured.status, 503);
 
-  const prevToken = process.env.MUNGIL_API_TOKEN;
   process.env.MUNGIL_API_TOKEN = 'test-mungil-mcp-token-2026-minimum-32-bytes';
   try {
     const unauthorized = await fetch(`${baseUrl}/api/mcp`, {
@@ -1135,7 +1162,7 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
 
 test('/api/diagnostics/logs enforces auth/origin, validates payloads, persists NDJSON, scrubs secrets, and clears cleanly', async () => {
   const unauthed = await fetch(`${baseUrl}/api/diagnostics/logs`);
-  assert.equal(unauthed.status, 503);
+  assert.equal(unauthed.status, 401);
 
   const badBatch = await fetch(`${baseUrl}/api/diagnostics/logs`, {
     method: 'POST',
