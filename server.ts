@@ -424,7 +424,8 @@ export async function createApp(options: {
         res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
         return;
       }
-      res.setHeader('Access-Control-Allow-Origin', origin); // lgtm[js/cors-misconfiguration-for-credentials]
+      // Origin was validated against exact deployment allowlists above; only the backend allowlist receives credentials.
+      res.setHeader('Access-Control-Allow-Origin', origin);
       if (!isMcpRoute && backendAllowedOrigins.has(origin)) {
         // Exact deployment allowlist; no wildcard origin is ever combined with credentials.
         res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -551,7 +552,8 @@ export async function createApp(options: {
     const origin = req.get('origin');
     if (origin && (backendAllowedOrigins.has(origin) || (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin)))) {
       // Only exact origins from trusted deployment configuration are reflected; wildcard origins are never credentialed.
-      res.setHeader('Access-Control-Allow-Origin', origin); // lgtm[js/cors-misconfiguration-for-credentials]
+      // Reflect only the exact configured origin (or loopback outside production); never combine wildcard with credentials.
+      res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
     } else if (req.path === '/jwks' || req.path === '/token' || req.path === '/register' || req.path === '/revoke' || req.path === '/introspect') {
