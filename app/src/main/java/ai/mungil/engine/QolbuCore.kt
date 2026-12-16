@@ -338,8 +338,14 @@ class SpatialHashGrid(private val cellSize: Float = 32f) {
         val rawMaxCx = floor((x + w) / safeCellSize).toInt()
         val minCy = floor(y / safeCellSize).toInt()
         val rawMaxCy = floor((y + h) / safeCellSize).toInt()
-        val maxCx = rawMaxCx.coerceAtMost(minCx + MAX_CELL_SPAN)
-        val maxCy = rawMaxCy.coerceAtMost(minCy + MAX_CELL_SPAN)
+        // Reject pathological spans instead of partially indexing them: a huge
+        // AABB spread across capped hash buckets creates unrelated query hits.
+        if (rawMaxCx.toLong() - minCx.toLong() > MAX_CELL_SPAN ||
+            rawMaxCy.toLong() - minCy.toLong() > MAX_CELL_SPAN) {
+            return
+        }
+        val maxCx = rawMaxCx
+        val maxCy = rawMaxCy
         for (cy in minCy..maxCy) {
             for (cx in minCx..maxCx) {
                 val bucket = hashCell(cx, cy)
