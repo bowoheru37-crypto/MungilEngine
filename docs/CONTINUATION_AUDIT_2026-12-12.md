@@ -233,3 +233,17 @@ This section supersedes the earlier open-PR snapshots above. Current canonical m
 ### Execution policy
 
 Keep MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and Android API 21 unchanged. No PR is merged merely to reduce the open count. #110 production security and #183 dependency security remain release blockers; successful CI does not replace production identity, tenant authorization, CSRF, shared quota, billing-cap, or compatible LM Studio dependency evidence. Issue #386 remains open: #405 is only a pure in-memory journal contract, not durable storage, provider execution, retry scheduling or crash recovery.
+
+## Verified continuation update — after PR #404 merge, 16 December 2026
+
+- **#403 merged** at 9fd8f58dfa2f85fa5134a21066247dae35d2e8ee. The exact PR checks passed across Web/TypeScript, Android JVM, instrumentation, API 21, CodeQL, Dependency Review and Cloud Run image smoke.
+- **#404 merged** at 1e373865d7d542f1e925ed9d2001878cd01cdf5e. The exact PR checks passed across Web/TypeScript, Android JVM, instrumentation, API 21, CodeQL, Dependency Review and Cloud Run image smoke.
+- The #403 mainline post-merge workflows were superseded/cancelled when #404 merged; inspect the newest mainline run for 1e373865d7d542f1e925ed9d2001878cd01cdf5e before declaring the combined main state green.
+- **#405** remains Draft. A TypeScript failure on its earlier head was fixed; the latest head is 2521fb7144b6a51c932a71bdf9518f5dfee93bd3 and fresh Web/Android/Cloud Run checks are running. Do not merge until every required job succeeds.
+- **#406** remains Draft. An earlier run failed because the existing Unicode conflict test expected the decomposed input path; the test now expects the NFC canonical path. Latest head is 67ffd3b6ae109a1a8d1ae3f36f8a49e2dd461296; fresh checks are running/pending.
+- **#398** and **#401** remain documentation-only Draft PRs. #398 has passed Web, Android and API 21; its Java/Kotlin CodeQL job is still running. #401 has a newer documentation commit and its complete fresh CI matrix is pending/running.
+- **#330** remains the only broad integration/recovery workspace. Keep it Draft and do not merge the divergent 58-file change set wholesale.
+
+### Current active open PR inventory
+
+#330, #398, #401, #405 and #406. Re-query GitHub before any merge or branch cleanup; this inventory is time-sensitive.
