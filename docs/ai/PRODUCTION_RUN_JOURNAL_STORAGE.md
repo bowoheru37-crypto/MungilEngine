@@ -16,7 +16,7 @@
 
 ## Limits and trade-offs
 
-- Default event cap: 8,192 per run; event payload cap: 8 KiB; page size: 32; response cap: 512 KiB; inactivity TTL: 7 days (configurable up to 30 days).
+- Default event cap: 8,192 per run; event payload cap: 24 KiB (configurable up to 32 KiB); page size: 16; response cap: 512 KiB; inactivity TTL: 7 days (configurable up to 30 days).
 - This is an append-only event store with replay. It does not yet provide compacted snapshots, worker leases, scheduler/concurrency, provider dispatch, automatic retries/backoff, remote cancellation acknowledgement, human approval, artifact storage/retention, or crash-safe external side-effect semantics.
 - Exactly-once provider execution is not claimed. A worker can lose a response after a provider side effect; the provider adapter must independently support or emulate idempotency before safe retries.
 - The append API requires the caller to pass a snapshot loaded from this store. Redis atomically compares its sequence to prevent two workers from committing the same next sequence.
