@@ -4,6 +4,16 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "**/*.gradle"
+      - "**/*.gradle.kts"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - ".github/scripts/android-*"
+      - "scripts/android-*"
   pull_request:
     branches:
       - main
