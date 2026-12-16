@@ -231,8 +231,15 @@ export class UpstashProductionRunJournalStore {
     }
     const transition = applyProductionRunJournalEvent(previous, event);
     if (!transition.ok) return { ok: false, status: 'invalid', error: transition.error, snapshot: previous ?? undefined };
-    const eventJson = JSON.stringify(event);
-    if (new TextEncoder().encode(eventJson).byteLength > UPSTASH_RUN_JOURNAL_LIMITS.maxEventBytes) {
+    let eventJson: string;
+    try {
+      const serialized = JSON.stringify(event);
+      if (typeof serialized !== 'string') return { ok: false, status: 'invalid', error: 'EVENT_NOT_SERIALIZABLE', snapshot: previous ?? undefined };
+      eventJson = serialized;
+    } catch {
+      return { ok: false, status: 'invalid', error: 'EVENT_NOT_SERIALIZABLE', snapshot: previous ?? undefined };
+    }
+    if (new TextEncoder().encode(eventJson).byteLength > this.maxEventBytes) {
       return { ok: false, status: 'invalid', error: 'EVENT_TOO_LARGE', snapshot: previous ?? undefined };
     }
     const result = await this.command<unknown>([
