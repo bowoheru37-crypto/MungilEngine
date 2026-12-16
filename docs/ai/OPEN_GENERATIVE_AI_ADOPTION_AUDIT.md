@@ -103,3 +103,7 @@ Inspected source paths: `packages/studio/src/components/WorkflowStudio.jsx`, `pa
 - Do not add a parallel asset registry, provider registry, workflow execution engine, scene graph, persistence store or authentication owner.
 - Do not mark planned, source-present or emulator-only behavior as production-ready.
 - Do not replace the current release HOLD with a readiness claim based on documentation or CI alone.
+
+## Follow-up status — 16 December 2026
+
+This reference audit remains advisory and documentation-only. No application code, dependency, provider backend, authentication flow, or production configuration from the reference repository is imported by this document. Any future adoption must be implemented as a narrowly scoped change in an existing MungilEngine canonical owner, with exact-head Node/Android/API 21/security checks; this audit itself does not satisfy runtime or production acceptance.
