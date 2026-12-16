@@ -274,3 +274,43 @@ Important nuance: the ruleset's `required_approving_review_count` is configured 
 2. Run the full Web test/typecheck/build/security matrix on the latest head and inspect new CodeQL results.
 3. Continue Web-specific authorization, runtime, deployment and end-to-end acceptance audits.
 4. Update this ledger and the canonical roadmap after each verified work unit; do not repeat completed checks on unchanged commits.
+
+
+## Repository-wide Zod removal — Web dependency remediation — 17 December 2026
+
+**Owner decision:** Zod is prohibited in the repository. Remove direct and transitive Zod packages. If an SDK or LLM provider requires Zod and cannot be safely separated, remove that integration rather than retaining Zod. Android development remains out of scope for this Web Project workstream.
+
+### Implemented on `feat/web-ecosystem-reintegration-2026-12`
+
+- Removed `@lmstudio/sdk@^2.1.0` from root Web `package.json`.
+- Removed the Web LM Studio provider from `aiProviderRegistry.ts` and its provider routing/SDK-specific attempt handling from `aiPromptRouter.ts`.
+- Deleted Web-only `lmStudioAdapter.ts`, `lmStudioSdk.ts` and their SDK-dependent tests.
+- Removed the retired LM Studio provider tests from the provider registry and prompt router test suites.
+- Removed the deleted SDK test files from the root `npm test` script.
+- Pruned the Bun lockfile records for `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod`, `zod-to-json-schema` and the SDK-only `jsonschema` package.
+- Replaced `docs/ai/LM_STUDIO_INTEGRATION.md` with an explicit retirement and verification contract. Android Kotlin integration was not changed.
+
+### Commits
+
+- `ab3bffcad8364207024bd9d848021eff9fbf007f` — remove LM Studio SDK path from prompt router.
+- `7829c08c79e4d7f9c6d8199ec3381c431a6b0814` — unregister Web LM Studio provider.
+- `cd39a3c457eef6a4d704599cf6645ab5a7f39808` — remove router SDK-specific test.
+- `1194e9a7c82f3be711a1792df939b6cf6b2a3fc0` — remove provider registry SDK-specific test.
+- `680f1535ec1e7756975b9e3c4615714a8847b908` — remove SDK from root Web package manifest and test command.
+- `b0acdbd8c43d53daac2581d9684bdd72fd667ed0`, `ca668143088f1c6aa9a06d2c27c83a86d1bd2ba2`, `d1cb322959a5f9c509c94f4d24dde39244de20b4`, `766d23a17af5abe00ad3260d026e497ced5254c5` — delete Web SDK adapters and SDK-only tests.
+- `aa051853ff9c13c9a68ad8e16ac8bffdd7898bf0` — prune Zod/LM Studio lockfile records.
+
+### Verification and remaining gates
+
+- Source-level searches in the edited provider registry/router and their focused tests show no remaining LM Studio SDK identifiers.
+- The lockfile no longer contains Zod package records. The substring `zod` appears only inside unrelated package integrity hashes, not package names or dependency keys.
+- A frozen-lockfile install, full tests, typecheck, production build, Dependency Review and CodeQL have **not yet been verified** on the exact resulting head. Do not claim Zod removal production-complete until those checks pass and the dependency graph is inspected from the installed tree.
+- Security issue #183 remains open pending exact-head CI and dependency-graph evidence. Android Kotlin source and Gradle configuration remain unchanged.
+- Remaining Web AI providers must retain their existing fallback, structured-output validation, timeout and bounded-response tests.
+
+### Next actions
+
+1. Audit all source and manifest references on the branch for Zod, `@lmstudio/sdk`, `zod-to-json-schema` and any remaining LM Studio Web route.
+2. Verify the Bun lockfile with the repository's pinned Bun version using `bun ci`; regenerate the lockfile if Bun reports it stale.
+3. Run Web CI and inspect every failed job on the exact resulting head; fix Web failures without expanding into Android development.
+4. Close #183 only after installed dependency-tree evidence and exact-head security checks confirm the affected runtime is absent.
