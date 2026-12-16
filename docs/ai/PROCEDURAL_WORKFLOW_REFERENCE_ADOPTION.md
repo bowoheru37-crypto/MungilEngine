@@ -143,3 +143,8 @@ Documentation alone does not complete a phase.
 - OpenWOP: https://github.com/openwop/openwop
 - OpenGame: https://github.com/silentlamp/opengame
 - DSPy: https://github.com/stanfordnlp/dspy
+
+
+## Durable storage adapter slice — 17 December 2026
+
+The Upstash Redis Streams append/replay adapter has been ported from PR #421 into Web recovery PR #426 because the canonical journal reducer and its tests are byte-identical on both branches. It uses atomic sequence compare-and-append, exact-event retry verification, bounded paginated reads and HTTPS-only server-side credentials. It is a storage primitive only: no worker leases/fencing, scheduler, provider dispatch, safe external-side-effect retries, approval gates or full crash recovery are implemented. See [Production Run Journal Storage](PRODUCTION_RUN_JOURNAL_STORAGE.md). Do not claim the workflow is production-resumable until the remaining acceptance gates and real multi-worker Redis fault tests pass.
