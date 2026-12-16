@@ -21,7 +21,7 @@ function fail(message) {
 
 function readJsonc(filePath) {
   const raw = fs.readFileSync(filePath, 'utf8');
-  return JSON.parse(raw.replace(/,\\s*([}\\]])/g, '$1'));
+  return JSON.parse(raw.replace(/,\s*([}\]])/g, '$1'));
 }
 
 function packageNameIsBlocked(name) {
@@ -77,7 +77,7 @@ if (fs.existsSync(manifestPath) && fs.existsSync(lockPath)) {
 
 // Scan every repository-owned JavaScript/TypeScript source directory, including scripts/tools,
 // plus root-level config modules. Do not scan generated bundles or installed packages here.
-const importPattern = /(?:from\\s*|import\\s*\\(|require\\s*\\()\\s*['"][^'"]*(?:zod|zod-to-json-schema|@lmstudio\\/(?:sdk|lms-isomorphic)|lmStudio(?:Adapter|Sdk))[^'"]*['"]/i;
+const importPattern = /(?:from\s*|import\s*\(|require\s*\()\s*['"][^'"]*(?:zod|zod-to-json-schema|@lmstudio\/(?:sdk|lms-isomorphic)|lmStudio(?:Adapter|Sdk))[^'"]*['"]/i;
 
 function scanSourceDirectory(directory) {
   if (!fs.existsSync(directory)) return;
