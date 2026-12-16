@@ -169,6 +169,55 @@ test('loads a bounded stream page and replays the canonical reducer', async () =
   }
 });
 
+
+test('loads and replays multiple bounded Redis stream pages in sequence order', async () => {
+  const taskIds = Array.from({ length: 16 }, (_, index) => 'task_' + String(index).padStart(2, '0'));
+  const events: ProductionRunJournalEvent[] = [{
+    ...createdEvent(),
+    taskIds,
+  }];
+  for (let index = 0; index < 16; index += 1) {
+    events.push({
+      journalVersion: 1,
+      runId: 'run_alpha',
+      eventId: 'evt_start_' + String(index).padStart(2, '0'),
+      sequence: index + 2,
+      occurredAtMs: 101 + index,
+      type: 'task_started',
+      taskId: taskIds[index]!,
+      attempt: 1,
+      idempotencyKey: 'idem_' + String(index).padStart(2, '0'),
+    });
+  }
+
+  const commands: unknown[][] = [];
+  globalThis.fetch = (async (_input: URL | RequestInfo, init?: RequestInit) => {
+    const command = JSON.parse(String(init?.body ?? '[]')) as unknown[];
+    commands.push(command);
+    assert.equal(command[0], 'XRANGE');
+    const page = commands.length === 1 ? events.slice(0, 16) : events.slice(16);
+    return new Response(JSON.stringify({
+      result: page.map((event) => [
+        String(event.sequence) + '-0',
+        ['event', JSON.stringify(event)],
+      ]),
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+
+  try {
+    const loaded = await store().load('run_alpha');
+    assert.ok(loaded);
+    assert.equal(commands.length, 2);
+    assert.equal(commands[0]?.[2], '-');
+    assert.equal(commands[1]?.[2], '(16-0', 'the next page must exclude the previous page tail');
+    assert.equal(loaded?.events.length, 17);
+    assert.equal(loaded?.snapshot.lastSequence, 17);
+    assert.equal(loaded?.snapshot.tasks.task_15?.status, 'running');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('fails closed on malformed stream identity and Redis response errors', async () => {
   globalThis.fetch = (async () => new Response(JSON.stringify({
     result: [['2-0', ['event', JSON.stringify(createdEvent())]]],
