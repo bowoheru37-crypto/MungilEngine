@@ -102,3 +102,42 @@ Production remains blocked pending real server-only shared quota configuration, 
 - First recovery-head Cloud Run image build and HTTP/frontend smoke passed, but deployment was skipped. No production deployment/health claim is made.
 - Docs index and root README now describe both platform boundaries and link this Web acceptance record.
 - The new head's Actions runs must be checked again before any readiness decision.
+
+
+## Continuation audit — 17 December 2026 (Asia/Jakarta)
+
+**Audited PR head:** `4aea1ecf96373aa563e3a631cf86d2c9ef7fe710`  
+**Base:** `main` at `0514bf51cd74b6bfbe0905f85302c756776d39ce`  
+**PR:** #426 — 399 changed files; 139,236 additions; 99 deletions; Draft; GitHub reports mergeable.
+
+### Exact-head CI evidence
+
+- Web Node 22, 24 and 26 jobs all passed on this exact head, including frozen Bun install, repository Zod-removal policy, unit tests, API token tests, TypeScript type-check, Firestore rules lint, production build, multi-platform failover smoke, repository security policy scan and cross-platform static analysis.
+- Dependency Review passed.
+- JavaScript/TypeScript, Python, Actions and C/C++ CodeQL passed.
+- The aggregate Web CI remains failed because Java/Kotlin CodeQL tracing failed while compiling Android source: `app/src/main/java/com/example/ui/MainViewModel.kt:921` has unresolved `importVerifiedS3d1`. This is an Android-source blocker, not a Web test failure; do not modify Android source in this Web-only continuation.
+- Android JVM and GLES3 instrumentation jobs failed. The JVM/build failure reports missing `app/google-services.json`; instrumentation also reports ADB/emulator startup errors and the same missing Firebase configuration. API 21 compatibility was skipped. Do not fabricate Firebase credentials or expand this Web workstream into Android implementation.
+- Cloud Run backup deployment workflow reported success, but this is not proof of an authorized production deployment or authenticated live service health. Keep production deployment status unverified.
+
+### Dependency-removal result
+
+- On this exact PR head, the Web root manifest no longer declares `@lmstudio/sdk`; the lockfile removes the LM Studio SDK and Zod package records; SDK-bound Web adapter files are absent; and `verify:no-zod` passed in all three Web Node jobs after frozen dependency installation.
+- This proves the checked Web dependency policy for this SHA, not the entire production environment or arbitrary future workspaces. Re-run after every dependency change and retain the guard.
+- Web LM Studio provider support was removed rather than replaced with a REST/SSE adapter. Do not claim feature parity for model discovery/load/unload, structured output, streaming/cancellation, tools, tokenization, embeddings or image/vision. Issue #183 stays open until the product decision and supported capability matrix are explicit; no Zod override or advisory suppression is allowed.
+
+### Current repository inventory
+
+- Open PRs: #426 (Web recovery, Draft), #423 (continuation documentation, Draft), #330 (divergent ecosystem integration workspace, Draft; not a bulk-merge candidate).
+- Open issues: 13, including #425 scope reconciliation, #183 dependency remediation, #110 backend production security, #386 resumable multi-agent generation, #382 prompt-generation quality, #328 asset I/O, #113 canonical contracts and #114 Mungil language/compiler work. Android-only issues remain outside this Web implementation scope but may remain repository-level gates.
+- PR #426 is not merge-ready: the Web test matrix is green, but required repository-wide CodeQL/Android checks are not green. Keep Draft and do not bypass required checks.
+
+### Next work — do not repeat completed checks blindly
+
+1. Inspect and correct the Android CI/CodeQL blockers only through their owning Android workstream; do not edit Android implementation in this Web branch. Until then, preserve the merge HOLD.
+2. Continue Web security audit for real identity/session, CSRF, tenant/project authorization, shared multi-instance quotas, rate limits, provider spend caps, secrets, proxy/TLS trust and authenticated live smoke tests (#110).
+3. Audit Web route-by-route access control and project ownership; green unit tests alone do not prove production isolation.
+4. Decide and document the supported LM Studio Web capability contract after removing the SDK; do not advertise removed features as supported.
+5. Validate PWA install/update/offline recovery, asset import/export lifecycle, accessibility, low-memory mobile performance and end-to-end prompt-to-playable acceptance.
+6. Re-run exact-head Web Node 22/24/26, dependency, CodeQL, build and container checks after every change. Merge only after all repository-required checks and acceptance evidence pass.
+
+**Release disposition: HOLD.** No production deployment, authenticated tenant isolation, full LM Studio parity, end-to-end prompt-to-playable acceptance or complete cross-platform compatibility is certified by this audit.
