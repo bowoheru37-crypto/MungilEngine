@@ -72,7 +72,6 @@ Optional provider secrets are mounted automatically when present:
 | `CLOUDFLARE_API_TOKEN` | `cloudflare-api-token` |
 | `CLOUDFLARE_ACCOUNT_ID` | `cloudflare-account-id` |
 | `STABILITY_API_KEY` | `stability-api-key` |
-| `LM_STUDIO_API_TOKEN` | `lm-studio-api-token` |
 
 The secret values must be copied from the approved production secret store by the repository owner. This workflow does not read or export Vercel environment variables. Do not paste secrets into issues, pull requests, source files or AI Studio prompts.
 
