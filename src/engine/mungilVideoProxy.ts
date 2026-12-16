@@ -19,14 +19,14 @@ function isValidOwnerScope(ownerScope: string): boolean {
   return typeof ownerScope === 'string' &&
     ownerScope.length >= 3 &&
     ownerScope.length <= 512 &&
-    !/[\\r\\n\\u0000]/.test(ownerScope);
+    !/[\r\n\u0000]/.test(ownerScope);
 }
 
 function hmacSignatureFor(namespace: string, id: string, expiresAt: number, secret: string, ownerScope: string): string {
   return createHmac('sha256', secret)
     .update(namespace)
     .update(ownerScope)
-    .update('\\0')
+    .update('\0')
     .update(id)
     .update(':')
     .update(String(expiresAt))
