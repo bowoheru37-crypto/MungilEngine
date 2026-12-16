@@ -314,3 +314,68 @@ Important nuance: the ruleset's `required_approving_review_count` is configured 
 2. Verify the Bun lockfile with the repository's pinned Bun version using `bun ci`; regenerate the lockfile if Bun reports it stale.
 3. Run Web CI and inspect every failed job on the exact resulting head; fix Web failures without expanding into Android development.
 4. Close #183 only after installed dependency-tree evidence and exact-head security checks confirm the affected runtime is absent.
+
+
+## Web production-hardening continuation — 17 December 2026
+
+**Scope:** Web Project only. Android feature work remains outside this continuation; Android CI is recorded as a repository-level gate only.  
+**Repository:** `bowoheru37-crypto/MungilEngine`  
+**Branch:** `feat/web-ecosystem-reintegration-2026-12`  
+**PR:** [#426](https://github.com/bowoheru37-crypto/MungilEngine/pull/426) — still Draft  
+**Audited code head before this documentation update:** `ce632d4a5cc3d2247a1b776a16c7a3e0a103223e`  
+**PR base:** `main` at `b3e1f8aac7ffb6eade9482e267432ba2581ae4c6`  
+**Changed files at audit:** 394. GitHub reported the PR mergeable; this is not a merge or release approval.
+
+### Work completed in this unit
+
+- Removed the remaining Web LM Studio server adapter import, rate-limit store, CORS endpoint header, proxy routes and related request handling. The general prompt-director route now rejects unsupported custom endpoint overrides.
+- Removed obsolete LM Studio HTTP integration coverage and replaced it with regression coverage for the retired route/endpoint contract.
+- Extended `scripts/verify-no-zod.mjs` to reject stale LM Studio SDK/adapter import paths as well as prohibited Zod package/lock entries.
+- Removed the remaining `GuideMcpPanel.tsx` WebSocket/HTTP SDK integration, provider state, cleanup lifecycle, model selector and UI panel. The normal Qolbu guide path and other providers remain the canonical path.
+- Removed the retired LM Studio secret from the Cloud Run workflow, recovery documentation and `.env.example`.
+- Changed the Cloud Run image to a multi-stage build: Bun 1.4.5 installs from the committed `bun.lock` with frozen resolution, builds the Web app, prunes dev dependencies, and copies the production dependency tree into the Node 24 runtime image.
+- Removed `bun.lock` from `.dockerignore` and added it to both Cloud Run workflow path filters so lockfile changes trigger container smoke validation.
+- Replaced substring-based URL checks in the diagnostics redaction test with an exact expected sanitized-output assertion to eliminate the CodeQL test-fixture alert without weakening coverage.
+- Closed PR #424 as superseded. Its deletion of `bun.lock` was based on the Android-only mainline lacking `package.json`; the restored Web workspace now requires the lockfile for frozen CI and deterministic Docker builds. The audit history remains in this canonical continuation file.
+
+### Relevant commits
+
+- `c52cc3ae20f06c16a7bb6efe02e14b9e55e7b9c4` — remove retired Web LM Studio server routes/imports.
+- `f27633b1ba07d6159b58c4242ac1bc4f3e530263` — replace retired route tests with endpoint rejection coverage.
+- `086c603c94382c53e40b412494648dd62b004006` — block stale SDK/adapter imports in dependency policy.
+- `857a10eb827b33740c37a376bc2175c843ff04cb` — assert retired proxy endpoints are absent.
+- `f971fc033da222cca25f6b370e067b7120c9970e` — remove Guide MCP panel SDK bridge and UI.
+- `66982253dfb0e18bf0a77a63a5be2110abb6d72d` — remove unused retired-panel icons.
+- `f4b48919a75d6968f65f532a1f58a949337b53c5` — make Cloud Run Docker build use frozen Bun install and production-only runtime dependencies.
+- `fbaadde430e2904c34733ada892cd74463800091` — include Bun lockfile in Docker context.
+- `753246c552f984019a34943b454d53d7bd1402a8` — remove retired LM Studio Cloud Run secret.
+- `784ada2a4470e84a8dcd987fa722adcc90d6dd75` — remove retired secret from deployment documentation.
+- `8563c1511eaec770dc3697220f975b96c2cb0286` — remove retired LM Studio environment variables.
+- `97837c965104cff02c848256f527a64adc4aa681` — run Cloud Run smoke when `bun.lock` changes.
+- `ce632d4a5cc3d2247a1b776a16c7a3e0a103223e` — strengthen diagnostics redaction regression assertion.
+
+### Verification ledger
+
+- Earlier exact head `5a7fb9d8d8f9386a559079612c5ff148a7ca3f22`: Web Node 22/24/26 unit tests each reported 777 tests, 771 passed, 2 failed, 4 skipped. Root cause: stale server import of deleted `lmStudioAdapter.ts`, followed by HTTP integration import failure. These are now removed in later commits.
+- Exact head `66982253dfb0e18bf0a77a63a5be2110abb6d72d`: Bun frozen-lockfile install and repository Zod-removal policy passed; first run after cleanup reached unit tests. A previous run at the same head had failed only the dependency policy because the Guide MCP panel still imported `lmStudioSdk`; that import/UI was removed afterward.
+- Latest audited code head `ce632d4a5cc3d2247a1b776a16c7a3e0a103223e`: Web workflow run `49859861967` in progress; Node 22/24/26, configured CodeQL analyzers and security checks had not completed at poll time. Dependency Review passed. Android workflow `49859862018` was in progress; API token generator `49859862085` passed; Cloud Run container workflow `49859862204` was pending. No full green result is claimed for this exact head.
+- Cloud Run Docker build has not yet been certified with the new multi-stage Bun/Node image; wait for run `49859862204` and its container health/frontend smoke steps.
+- PR #426 remains Draft. Do not merge until exact-head Web tests, type-check, build, security/CodeQL, Dependency Review, Docker smoke, independent review and applicable repository-required gates pass.
+
+### Open production blockers
+
+- **#110:** production Redis secrets and multi-instance quota behavior, authenticated browser identity/CSRF, tenant/project ownership, WAF/DDoS, provider billing caps and actual live deployment remain unverified. Source CI is not production acceptance.
+- **#183:** Web SDK/Zod dependency path is removed in PR #426; keep issue open until exact-head installed dependency and security evidence passes and the change reaches main. Android Kotlin provider is separate and was not modified here.
+- **#382:** provider-neutral prompt generation, actual artifact-byte verification, bounded repair, golden evaluation and per-modality end-to-end acceptance remain incomplete.
+- **#386:** durable task DAG, idempotent retry, cancellation, checkpoints/resume and evidence-based QA acceptance remain incomplete.
+- **#328:** secure resumable remote transfers, atomic round trips, full format fidelity, offline conflict handling and platform file adapters remain incomplete.
+- **#265:** API 21 vs current Android minSdk 24 contract discrepancy remains open and outside this Web workstream.
+- **#425:** Android-only mainline scope reconciliation remains open until Web recovery and canonical architecture are accepted.
+
+### Next actions
+
+1. Poll workflow `49859861967` and `49859862204` on the exact code head; inspect every failed step/log rather than relying on aggregate state.
+2. Fix only proven Web defects; preserve the Bun lockfile and no-Zod policy.
+3. Review Cloud Run image size/runtime behavior and verify Node 24 starts `server.ts` with only production dependencies.
+4. Continue focused audits of Web authorization, provider budgets, asset lifecycle, PWA/offline, accessibility, prompt-to-playable and production deployment.
+5. Update this ledger and the canonical roadmap after each verified unit. Keep release status **HOLD** until live security/deployment and product acceptance evidence exists.
