@@ -253,16 +253,39 @@ The preliminary generation-route finding was incorrect and is superseded. The cu
 - Video signed references are bearer capabilities with owner binding now implemented. Old signatures are intentionally invalidated by the namespace version change; validate the client recovery/restart UX.
 - Project/history/score and MCP resource ownership, cookie-mutation CSRF, production identity/secrets, cross-instance quotas, provider spend caps and authenticated live smoke remain unverified.
 
-### Exact-head CI poll
+### Exact-head CI result — 17 December 2026
 
-- Web workflow run `49870028666` for the reviewed head was still `pending` with no jobs materialized at the latest poll; do not inherit results from earlier commits.
-- Android workflow run `49870028675` failed: `:app:processDebugGoogleServices` cannot find `app/google-services.json`; instrumentation also failed while preparing the emulator system image/ADB. API 21 compatibility was skipped. This is outside the Web-only workstream; do not fabricate Firebase configuration or change Android source here.
-- Cloud Run backup run `49870028676` was still in progress; deployment configuration report was skipped. No live production deployment is certified.
-- The immediately preceding Web run `49869123078` failed because of a duplicate `McpOAuthAuthorizationServer` import in `serverHttp.integration.test.ts` (TS2440). The duplicate top-level dynamic import was removed. The next exact-head Web workflow is still required to prove the fix and the new owner-isolation tests.
+Reviewed PR head: `1ab72f6412e516a7a858fe86fb7a215959f6b01d`. PR #426 remains Draft; GitHub reports mergeable; compare is 100 commits ahead / 0 behind `main`, with 399 changed files. This is not a merge approval.
+
+- Web workflow run `49871716204`: Node 22/24/26 all passed. Node 22 ran 826 tests (822 passed, 0 failed, 4 skipped); type-check, build, security scan and static analysis passed. Node 24/26 type-check/build/security jobs passed.
+- `verify:no-zod` passed and inspected 665 installed package manifests without prohibited Zod/LM Studio packages or imports.
+- Dependency Review, CodeQL Actions, C/C++, Python and JavaScript/TypeScript passed.
+- CodeQL Java/Kotlin failed because Android compilation fails on unresolved symbols including `LOCAL_MCP_TOOLS`, `MungilServerHub`, and `saveWizardGame`. This is an Android code blocker outside the Web-only workstream; do not modify Android here.
+- Android workflow run `49871715912`: Android JVM and instrumentation failed because `app/google-services.json` is absent; API 21 compatibility was skipped. The emulator also briefly reported ADB offline before booting; the build then failed on the missing Firebase config. Do not fabricate configuration.
+- Cloud Run backup run `49871715932`: image build/smoke passed; missing-deployment-configuration report and actual deploy were skipped. This is not live production deployment evidence.
+- The immediately preceding Web run failed due to an obsolete duplicate video-signature test and a TypeScript narrowing error in the owner-access helper. The duplicate test was consolidated into the owner-scoped proxy test; the redundant impossible branch was removed. The current Web matrix passes on the resulting head.
+
+### Security hardening in current head
+
+- Cookie-authenticated non-read mutations require an exact expected/deployment-allowlisted Origin; absent Origin returns 403. Bearer service requests are not dependent on browser Origin.
+- Generation jobs and procedural image-edit sessions retain authenticated owner identity; cross-user access returns 404. HTTP tests cover two OAuth subjects.
+- Video job/file HMAC signatures include versioned owner scope; download, poll, cancel and signing paths use the same principal scope. Tests reject forged, expired, wrong-ID and wrong-owner references. Old unscoped signatures are intentionally invalidated.
+- Global diagnostic log read/clear requires the server-only API bearer token; ordinary OAuth users can submit bounded/sanitized client events but cannot inspect or clear global logs.
+
+### Remaining production blockers
+
+- OAuth authorization state remains in a process-local `globalThis` Map: signing keys, clients, codes, refresh tokens, revocations, OIDC states and sessions. A real asynchronous durable/shared repository and atomic one-time consume/rotation/revocation tests are required.
+- MCP legacy `McpSessionStore` is a process-local Map (cap 256, TTL 30 minutes) created inside `createApp`; a legacy session initialized on one Cloud Run instance can return 404 when the next request reaches another instance. Modern stateless MCP is separate and unaffected. See Issue #121.
+- `generationStore` and `imageSessions` are bounded process-local Maps; cross-instance/restart continuity is not guaranteed. Define retention semantics and add a shared durable artifact/job store or explicitly limit the product contract.
+- Project/history/score ownership and remaining MCP resource scoping are not fully audited. Keep CSRF missing/disallowed-Origin regression coverage.
+- Production identity/secrets, cross-instance quota behavior, provider spend caps, and authenticated live deployment smoke remain unverified.
+- LM Studio's SDK/Zod path is absent, but the adapter was removed too. Issue #183 remains open: implement a dependency-free REST replacement for model discovery/lifecycle, chat, structured output, streaming, tools, embeddings and vision. The documented REST API has no standalone tokenizer endpoint; mark tokenization unsupported rather than faking parity.
+- The prompt pipeline has deterministic offline QA and byte/hash gates, but no full provider-to-artifact end-to-end acceptance for every modality. Prompt token counts are heuristic estimates, not exact tokenizer counts.
+- Multi-agent draw-call metric mutation is already corrected by PR #388; remaining Issue #386 work is durable resumability, DAG validation, idempotency, cancellation, retries and artifact-backed QA. Do not redo the completed metric fix.
 
 ### Open work inventory
 
 - Open PRs: #426 (active Web recovery, Draft); #423 (documentation-only, 2 ahead / 3 behind, stale checkpoint); #330 (divergent integration workspace, 227 ahead / 55 behind; do not bulk merge).
-- Open issues: 13 total. Web-relevant: #110 security/production acceptance, #183 Zod/LM Studio removal integration, #106 quality governance, #113 canonical contracts, #114 typed Mungil language, #121 MCP compatibility, #134 safe import, #382 prompt-generator acceptance, #386 resumable multi-agent procedure. Android-specific #265/#328/#353 and cross-platform audit #425 remain outside this Web-only implementation pass.
+- Open issues: 13 total. Web-relevant: #110 security/production acceptance, #183 Zod/LM Studio REST replacement, #106 quality governance, #113 canonical contracts, #114 typed Mungil language, #121 MCP compatibility/session durability, #134 safe import, #382 prompt-generator acceptance, #386 resumable multi-agent procedure. Android-specific #265/#328/#353 and cross-platform audit #425 remain outside this Web-only implementation pass.
 
-**Disposition: HOLD.** Do not merge #426 or claim production readiness until exact-head Web/CodeQL/Dependency Review gates pass, remaining security and durability acceptance is satisfied, and live deployment smoke evidence exists.
+**Disposition: HOLD.** Do not merge #426 or claim production readiness until all required checks pass, Android/Java-Kotlin CI blocker is resolved in its separate workstream, OAuth/MCP state durability and remaining security acceptance are satisfied, and live deployment smoke evidence exists.
