@@ -77,6 +77,49 @@ test('external backend CORS preflight is exact-origin and denies unknown origins
   assert.equal(untrusted.status, 403);
 });
 
+test('OAuth CORS credentials are limited to exact configured origins', async () => {
+  const trusted = await fetch(`${baseUrl}/oauth/authorize`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://external.example', 'Access-Control-Request-Method': 'GET' },
+  });
+  assert.equal(trusted.status, 204);
+  assert.equal(trusted.headers.get('access-control-allow-origin'), 'https://external.example');
+  assert.equal(trusted.headers.get('access-control-allow-credentials'), 'true');
+
+  const untrusted = await fetch(`${baseUrl}/oauth/authorize`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://attacker.example', 'Access-Control-Request-Method': 'GET' },
+  });
+  assert.equal(untrusted.status, 403);
+  assert.equal(untrusted.headers.get('access-control-allow-origin'), null);
+  assert.equal(untrusted.headers.get('access-control-allow-credentials'), null);
+});
+
+test('Google OIDC initiation stores its one-time state nonce in a restricted cookie', async () => {
+  const previousClientId = process.env.GOOGLE_CLIENT_ID;
+  const previousClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  process.env.GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
+  process.env.GOOGLE_CLIENT_SECRET = 'test-google-client-secret';
+
+  try {
+    const response = await fetch(`${baseUrl}/api/auth/google/url`, {
+      headers: { Origin: 'https://external.example' },
+    });
+    assert.equal(response.status, 200);
+    const cookie = response.headers.get('set-cookie') ?? '';
+    assert.ok(cookie.includes('Path=/auth/callback'));
+    assert.match(cookie, /Max-Age=600/i);
+    assert.match(cookie, /HttpOnly/i);
+    assert.match(cookie, /Secure/i);
+    assert.match(cookie, /SameSite=Lax/i);
+  } finally {
+    if (previousClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = previousClientId;
+    if (previousClientSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+    else process.env.GOOGLE_CLIENT_SECRET = previousClientSecret;
+  }
+});
+
 test('MCP CORS exposes negotiated session headers and permits DELETE preflight', async () => {
   const response = await fetch(`${baseUrl}/api/mcp`, {
     method: 'OPTIONS',
