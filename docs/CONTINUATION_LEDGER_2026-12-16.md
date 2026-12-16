@@ -72,3 +72,17 @@ A task is **DONE** only when its acceptance evidence is recorded. A green check 
 7. Never merge or close an issue without current exact-head CI, independent review where required, compatibility/security review and acceptance evidence.
 
 **Release status:** HOLD. This ledger records a dependency cleanup step, not a production-ready certification.
+
+
+## 8. Mainline CI failure inventory — 16 December 2026
+
+Exact main SHA `b3e1f8aac7ffb6eade9482e267432ba2581ae4c6` has failing push workflows; these are baseline failures from the Android-only mainline transition, not introduced by PR #424:
+- Web/TypeScript run `49844469285`: Node 22/24/26 tests fail because `scripts/test_import_kaykit_animations.py` is absent. CodeQL summarization also fails because `scripts/summarize-codeql-sarif.py` is absent. Dependency Review passed.
+- Android run `49844469238`: asset manifest verification fails because `public/assets/optimized/pipeline-report.json` is absent; instrumentation then cannot complete. API 21 compatibility is skipped.
+- Token generator run `49844469471`: `scripts/mungil-api-token.test.mjs` is absent.
+- Cloud Run run `49844469067`: image build fails because root `Dockerfile` is absent; deploy was skipped.
+- Java/Kotlin CodeQL tracing also fails when `processDebugGoogleServices` cannot find `google-services.json`; CodeQL summarizer script is also absent.
+
+PR #424 exact head `c869fe8d494a7d74a5cb9a0d0dd06fc2a358f2e1` triggered Web run `49847996574` and Android run `49847996720`; both were still in progress at the latest poll. Re-poll these exact run IDs before updating readiness. Do not merge while required checks are failing or pending.
+
+Issue #425 tracks the mainline scope/CI reconciliation. Issue #265 records the API 21 vs minSdk 24 discrepancy.
