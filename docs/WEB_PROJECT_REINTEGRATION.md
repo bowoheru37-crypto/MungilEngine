@@ -87,8 +87,18 @@ Production remains blocked pending real server-only shared quota configuration, 
 ## 7. Preservation constraints
 
 - Continue from the latest branch/PR state; do not repeat completed audits or re-create existing modules.
-- Preserve Android API 21 target, MBIN2 v2, Mungil Host ABI v1, portable C99 and narrow WASM contracts.
+- Preserve the Android API 21 product target and existing Android behavior; current `minSdk = 24` discrepancy remains tracked under #265. Preserve MBIN2 v2, Mungil Host ABI v1, portable C99 and narrow WASM contracts.
 - Do not reintroduce Zod or force an incompatible SDK override.
 - Do not create parallel parsers, game engines, registries, orchestrators or mutable state owners.
 - Do not claim arbitrary AI-produced code is safe or executable.
 - A passing CI workflow proves only the exact commands and SHA tested; it is not production certification.
+
+## Latest continuation checkpoint — 16 December 2026
+
+- Current Web continuation branch head at this checkpoint: `9cc0c72da4bcc1730feebda73a66229e4309c96f`.
+- Follow-up CI change excludes the private-config-dependent Google Services processing task only from the Kotlin CodeQL compile step; it does not generate or fabricate Firebase credentials.
+- First recovery-head Web Node 22/24/26 test, type-check, build, security and static-analysis stages passed. Java/Kotlin CodeQL failed because Gradle required absent `google-services.json`; a narrow workflow correction was pushed and requires exact-head rerun.
+- First recovery-head Android JVM and GLES3 instrumentation builds failed because `google-services.json` is absent; API 21 acceptance was skipped. This is a separate Android configuration blocker, not a Web source failure. Do not create a fabricated Android Firebase client configuration.
+- First recovery-head Cloud Run image build and HTTP/frontend smoke passed, but deployment was skipped. No production deployment/health claim is made.
+- Docs index and root README now describe both platform boundaries and link this Web acceptance record.
+- The new head's Actions runs must be checked again before any readiness decision.
