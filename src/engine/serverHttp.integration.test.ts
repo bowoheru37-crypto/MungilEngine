@@ -101,12 +101,19 @@ test('serverless app factory serves health without exposing provider configurati
 test('external backend CORS preflight is exact-origin and denies unknown origins', async () => {
   const trusted = await fetch(`${baseUrl}/api/health`, {
     method: 'OPTIONS',
-    headers: { Origin: 'https://external.example', 'Access-Control-Request-Method': 'POST' },
+    headers: {
+      Origin: 'https://external.example',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'x-mungil-provider-keys,x-mungil-gemini-key,x-mungil-search-key',
+    },
   });
   assert.equal(trusted.status, 204);
   assert.equal(trusted.headers.get('access-control-allow-origin'), 'https://external.example');
   assert.equal(trusted.headers.get('access-control-allow-credentials'), 'true');
   assert.match(trusted.headers.get('access-control-allow-methods') ?? '', /DELETE/);
+  assert.match(trusted.headers.get('access-control-allow-headers') ?? '', /X-Mungil-Provider-Keys/i);
+  assert.match(trusted.headers.get('access-control-allow-headers') ?? '', /X-Mungil-Gemini-Key/i);
+  assert.match(trusted.headers.get('access-control-allow-headers') ?? '', /X-Mungil-Search-Key/i);
 
   const untrusted = await fetch(`${baseUrl}/api/health`, {
     method: 'OPTIONS',
