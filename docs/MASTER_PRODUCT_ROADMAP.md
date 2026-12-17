@@ -1,12 +1,16 @@
 # MungilEngine Master Product & Engineering Roadmap
 
-> **Current verified status — 9 December 2026:** Main is `4c088df067d8c04825c91ef9bfc340861f1dfe29`. PR #259's predecessor commit `04c959e30667e39d68211d3feee2ca08216c32dd` passed Web/TypeScript, Android and Cloud Run and reached READY on canonical Vercel. PR #260 then pinned `engines.node` to Node 24.x; exact-head Web Node 22/24/26, Android/GLES3 instrumentation, CodeQL, Dependency Review and Cloud Run checks passed before merge. The merge commit has not yet been deployed on canonical Vercel because the daily deployment quota is exhausted, so live runtime selection remains NEEDS VERIFICATION. For the live PR/issue/security/deployment inventory and DONE/PARTIAL/IN PROGRESS/BLOCKED/NEEDS VERIFICATION gates, use [Continuation audit](CONTINUATION_AUDIT_2026-12-09.md). Historical inventories below are not current status. Release remains HOLD.
+> **Live verified status — 17 December 2026 (Asia/Jakarta):** Canonical main is `45f43b21d42db05e61ce542c51f5d355740a047f`. Web Studio/runtime/API/assets have been restored alongside Android by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`; current main Web CI passed on that exact main SHA. Open draft PRs are #330 (divergent integration workspace) and #426 (stale-base Web recovery duplicate); do not bulk-merge either. Open engineering issues are #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**.
+>
+> **Security/dependency correction:** Current main Web `package.json` and `bun.lock` no longer contain `@lmstudio/sdk` or Zod; Web CI runs `verify:no-zod`. This is SDK retirement, not a feature-parity REST replacement. Android retains a separate Kotlin LM Studio HTTP provider. Issue #183 remains open pending Android/provider acceptance and a documented Web capability decision. Do not use historical snapshots below as current dependency evidence.
+>
+> **Android compatibility:** Product target remains API 21+, but `app/build.gradle.kts` currently declares `minSdk = 24`. This mismatch is unresolved; do not lower minSdk until the full Gradle dependency/manifest/API-call audit and API 21 emulator acceptance pass. Physical Itel A70 performance targets are unverified until measured on device.
+>
+> **Production security:** #110 remains a release blocker. In particular, MCP OAuth state/client/code/token/session/revocation/signing-key data in `src/engine/mcpOAuthServer.ts` is still process-local; the separate production-run journal is not an OAuth transactional store. Live shared Redis, identity/CSRF, tenant authorization, edge controls, billing limits, secrets and production smoke evidence remain outstanding.
+>
+> Use [Roadmap and Live Repository Status](ROADMAP_AND_STATUS.md) and the [17 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md#live-continuation-audit--17-december-2026-asiajakarta) for the current inventory and execution order. The dated sections below are retained as historical planning records, not current-state assertions.
 
-**Historical baseline:** `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175` (superseded by the live reconciliation addendum below)  
-**Audit date:** 8 December 2026 (Asia/Jakarta)  
-**Purpose:** one dependency-ordered execution plan for security, engine/runtime, compiler, platform performance, AI creation and publishing.
-
-This roadmap is an execution contract, not a claim that planned capabilities already exist. Code, exact-head tests, CI and deployment evidence remain authoritative. Preserve user changes and existing canonical subsystem owners. Do not rewrite parallel subsystems or change `main` branch protection.
+---
 
 ## Product direction
 
