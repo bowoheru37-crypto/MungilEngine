@@ -169,3 +169,12 @@ test('free/open-tier providers (Ollama, Cerebras, Mistral, Hugging Face, GitHub 
   });
   assert.deepEqual(vercelHttpsOllama.map((entry) => entry.id), ['ollama']);
 });
+test('Ollama configuration is discoverable but not routed until a Web request adapter exists', () => {
+  const env = { OLLAMA_BASE_URL: 'https://ollama.example.test' };
+  const ollama = getAiProviderRegistry(env).find((item) => item.id === 'ollama');
+  assert.equal(ollama?.configured, true);
+  assert.deepEqual(ollama?.implementedTasks, []);
+  assert.deepEqual(getConfiguredProvidersForTask('text', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('coding', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('vision', env), []);
+});
