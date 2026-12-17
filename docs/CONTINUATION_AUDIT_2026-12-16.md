@@ -360,3 +360,21 @@ Live search returned **13 open issues**. The list below is the active work inven
 ### 8. Audit integrity and explicit non-actions
 
 No source/runtime code was changed by this documentation continuation. No PR was merged or closed; no issue was closed; no branch was deleted; no secret, deployment, production setting, minSdk or ruleset was changed. All workflow claims are scoped to the recorded exact SHA/run. Re-query the updated PR #429 head before readiness or merge decisions.
+
+
+---
+
+## Post-merge correction — 17 December 2026, 08:22 Asia/Jakarta
+
+This section supersedes earlier live-status statements in this file that describe PR #429 as open or identify the pre-merge main SHA as current. Earlier dated audit text is retained as historical evidence.
+
+- Canonical `main` now points to `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`, the verified squash-merge commit for PR #429.
+- PR #429 is **merged**: https://github.com/bowoheru37-crypto/MungilEngine/pull/429
+- Merged PR head: `7e4444944b3accce23e162ca5ec7c3394a17e273`.
+- Exact-head workflow run [49949162700](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49949162700) completed successfully. Web Node 22/24/26, unit/token tests, type-check, Firestore rules lint, production Web build, failover smoke, repository policy scan, static analysis, CodeQL (JavaScript/TypeScript, C/C++, Actions, Python) and Dependency Review passed.
+- GitHub did not return a separate push-triggered workflow run for the squash-merge SHA at this checkpoint. Do not describe this as an independent post-merge CI run; the PR checks ran against the exact merged content SHA.
+- Current open PRs are #330 and #426 (both Draft/non-mergeable). PR #330 remains a divergent integration workspace; PR #426 remains stale-base and must not be bulk-merged.
+- The 13 open issues remain #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425.
+- #110 remains a production release blocker. `mcpOAuthServer.ts` uses a process-local global Map store for OAuth state, clients, authorization codes, refresh tokens, sessions, revocations and signing keys. The existing Redis Streams run journal is not a substitute for transactional OAuth state storage.
+- Main still has Android `minSdk = 24`; API 21 remains an unmet product requirement while preserving Firebase capabilities.
+- No source/runtime code, secrets, production configuration, deployment, ruleset, minSdk or branch cleanup changed in the PR #429 merge.
