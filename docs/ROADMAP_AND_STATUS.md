@@ -782,3 +782,13 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
 - Main post-merge Web/TypeScript run 50007634199 passed all jobs; Android scope run 50007634145 passed with Android build/instrumentation/API21 jobs explicitly skipped; Gradle dependency submission 50007633211 passed; Cloud Run image build/smoke 50007634212 passed while actual backup deployment was skipped; Pages build/deployment 50007632838 passed.
 - Open PRs: #330 only. Open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
 - Release remains **HOLD**. #110 production OAuth/identity/authorization and deployment controls remain unresolved; #265 API 21 remains unmet (minSdk = 24); #183 provider parity remains open; #328 contains additional asset I/O phases beyond this merged slice.
+
+
+
+## PR #330 tree reconciliation — 17 December 2026 (latest main comparison)
+
+- Recompared complete, non-truncated Git trees by blob path and object SHA after PR #431/#432 integration.
+- Main has 690 tracked blobs; integration branch has 669. There are 311 differing blob paths: 206 modified, 42 branch-only and 63 main-only.
+- Branch-only code includes retired LM Studio SDK adapters/tests (must not restore due current no-Zod dependency policy), a second glTF package resolver, a separate zeroGc runtime, an Autonomous Game Factory implementation with overlapping prompt-playable owners, and legacy Android source/test copies.
+- Main-only files include newer Firebase/App Check integration, MungilServerHub/current Android UI, SoA/prepared register VM owners, production run journal, archive export, prompt templates and the no-Zod policy guard.
+- No additional branch-only code was identified as independently merge-ready in this pass. Keep PR #330 Draft; do not bulk-merge, wholesale-rebase or delete it. Extract only uniquely useful behavior after owner/dependency/API review and exact-head validation on a fresh branch from latest main.
