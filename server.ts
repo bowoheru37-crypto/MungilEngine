@@ -493,7 +493,7 @@ export async function createApp(options: {
       }
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account, X-Mungil-Provider-Keys, X-Mungil-Gemini-Key, X-Mungil-Search-Key, X-Mungil-Prefer-User-Keys, X-Mungil-AI-Endpoint');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account, X-Mungil-Provider-Keys, X-Mungil-Gemini-Key, X-Mungil-Search-Key, X-Mungil-Prefer-User-Keys');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
       }
