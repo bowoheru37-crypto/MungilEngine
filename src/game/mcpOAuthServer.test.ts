@@ -280,7 +280,7 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
       return new Response('{}', { status: 404 });
     };
 
-    // Wrong cookie nonce fails constant-time state binding
+    // A wrong browser cookie must fail without consuming the valid pending state.
     const badNonce = await server.completeGoogleCallback({
       code: 'goog_auth_code_1',
       state: authReq.state,
@@ -290,7 +290,28 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
     });
     assert.equal(badNonce.ok, false);
 
-    // State was single-use, issue a fresh request for full valid flow
+    // The legitimate callback can still consume that same state with its bound cookie.
+    const validAfterRejectedCookie = await server.completeGoogleCallback({
+      code: 'goog_auth_code_1_retry',
+      state: authReq.state,
+      cookieNonce: authReq.cookieNonce,
+      fetchImpl: mockFetch,
+      jwksOverride: [pubJwk],
+    });
+    assert.equal(validAfterRejectedCookie.ok, true);
+    if (validAfterRejectedCookie.ok) server.deleteSession(validAfterRejectedCookie.sessionId);
+
+    // A successfully consumed state cannot be reused.
+    const replayedState = await server.completeGoogleCallback({
+      code: 'goog_auth_code_replay',
+      state: authReq.state,
+      cookieNonce: authReq.cookieNonce,
+      fetchImpl: mockFetch,
+      jwksOverride: [pubJwk],
+    });
+    assert.equal(replayedState.ok, false);
+
+    // Issue a fresh request for the next full valid flow.
     const authReq2 = server.createGoogleOidcAuthRequest({ fallbackPort: 3000 });
     assert.equal(authReq2.ok, true);
     if (!authReq2.ok) return;
