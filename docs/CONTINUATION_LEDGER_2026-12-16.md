@@ -1,65 +1,60 @@
-# MungilEngine Continuation Ledger — 17 December 2026
+# MungilEngine Continuation Ledger — 17 December 2026 (post-merge)
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Checkpoint SHA:** `45f43b21d42db05e61ce542c51f5d355740a047f`  
+**Checkpoint SHA:** `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`  
 **Checkpoint date:** 17 December 2026 (Asia/Jakarta)  
 **Release disposition:** HOLD
 
 ## Resume here
 
 1. Read `docs/ROADMAP_AND_STATUS.md` for the live summary.
-2. Read the 17 December section in `docs/CONTINUATION_AUDIT_2026-12-16.md` for evidence and decisions.
-3. Confirm current main SHA and re-query PRs/issues/Actions before any consequential operation.
+2. Read the latest post-merge correction in `docs/CONTINUATION_AUDIT_2026-12-16.md`; older dated sections are retained as historical snapshots.
+3. Confirm current main SHA and re-query PRs/issues/Actions before consequential operations.
 4. Do not repeat already completed work or merge large integration branches wholesale.
 
 ## Product scope
 
-- Web Project is the active product workstream requested for this continuation.
-- Android is a separate workstream; do not mix Android changes into Web implementation.
+- Web Project is the active product workstream; Android is separate.
 - Current main contains both Web and Android source trees. Preserve the current main history.
-- Shared code is allowed only through versioned contracts and tests proving cross-target conformance.
+- Share code only through versioned contracts and tests proving cross-target conformance.
 
 ## Open PR checkpoint
 
 | PR | State | Head SHA | Action |
 |---:|---|---|---|
-| #429 | Open, Ready for Review before this ledger update | `bb162555ef2d4c5b133ba5f0df9b18b162b60409` | Documentation-only update; rerun exact-head CI after new commits. |
 | #330 | Open, Draft, non-mergeable | `ab0ad313377ebc1fcd6faab2cda858253d92dd6a` | Integration workspace only; extract unique tested changes, never bulk-merge. |
-| #426 | Open, Draft, non-mergeable | `6d53ee59986c4c04fe4079db594d77c0d0f7eb22` | Stale-base Web recovery duplicate; compare against current main and retain only unique changes. |
+| #426 | Open, Draft, non-mergeable | `6d53ee59986c4c04fe4079db594d77c0d0f7eb22` | Stale-base recovery proposal; current main already contains Web; reconcile unique changes only. |
+| #429 | **Merged** | `7e4444944b3accce23e162ca5ec7c3394a17e273` | Squash-merged to main as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`. Exact-head Web CI and CodeQL/Dependency Review checks passed in run [49949162700](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49949162700). |
 
 ## Open issue checkpoint
 
 13 open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425.
 
-- #110 is the production security blocker: production Redis/identity/CSRF/tenant/edge/billing evidence is incomplete; OAuth transactional state remains process-local.
-- #183: Web LM Studio SDK/Zod path is absent and guarded; Web REST parity is not implemented; Android Kotlin HTTP integration requires acceptance.
-- #265: product target API 21, but current main Gradle minSdk is 24; Firebase App Check minimum API 24 blocks simple downgrade.
-- #425: scope decision is Web Project active, Android separate; current main contains both platform trees.
-- Other issues remain open at partial maturity; see the canonical roadmap and audit matrix. Do not close issues merely to reduce counts.
+- #110 remains the production security blocker: OAuth state/code/token/session/revocation/signing-key records remain process-local; production identity, CSRF, tenant/project authorization, shared storage and deployment evidence remain incomplete.
+- #183: Web LM Studio SDK/Zod path is removed and guarded; Web REST/SSE capability parity is not implemented; Android Kotlin HTTP integration is separate and needs acceptance.
+- #265: API 21 is the product target, but current main Gradle minSdk is 24; Firebase App Check 20.0.0 requires API 24. No downgrade without feature-preserving validation.
+- #425: Web Project active, Android separate; main contains both platform trees.
+- Other issues remain partially implemented; follow the canonical roadmap and audit matrix. Do not close issues merely to reduce counts.
 
 ## Exact verification snapshot
 
-- Main Web CI: run **49886096590**, success on `45f43b21d42db05e61ce542c51f5d355740a047f`.
-- PR #429 prior head: Web CI run **49946994526**, success (8 jobs); Gradle Automatic Dependency Submission run **49946984778**, success. These runs predate this ledger commit and do not validate the new head.
-- PR #330 head: Web **48792652684**, Android **48792652693**, Cloud Run image **48792652740** reported success. Its API 21 result is not feature-equivalent to current main because Firebase Android integration is absent on that branch.
-- PR #426 head: Android **49875534118** failure; Web **49875534277** failure; Cloud Run image **49875534242** success. Android missing `app/google-services.json` and Java/Kotlin CodeQL compile failures were recorded; API 21 job skipped.
+- Main HEAD after PR #429 merge: `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`.
+- PR #429 exact head `7e4444944b3accce23e162ca5ec7c3394a17e273`: Web CI Node 22/24/26, tests, token tests, type-check, Firestore rules lint, production build, failover smoke, repository policy scan, static analysis, CodeQL (JS/TS, C/C++, Actions, Python) and Dependency Review all passed in run **49949162700**.
+- No push-triggered workflow run was returned for the squash merge SHA at checkpoint time; do not claim a separate post-merge CI run. The PR checks validate the exact merged content SHA.
+- PR #330 exact-head Web/Android/Cloud Run runs **48792652684**, **48792652693**, **48792652740** passed, but its API 21 result is not feature-equivalent to main because Firebase Android integration is absent on that branch.
+- PR #426 exact-head Android **49875534118** and Web **49875534277** failed; Cloud Run image **49875534242** succeeded. Missing `app/google-services.json` blocks Android tests; Java/Kotlin CodeQL compile errors remain; API 21 was skipped.
 
 ## Platform / compatibility constraints
 
 - Current main `app/build.gradle.kts`: `minSdk = 24`; do not change until complete API 21 dependency/AAR/API audit and feature-preserving validation.
 - Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1 and canonical engine contracts.
-- No zero-GC, sustained 60 FPS on Itel A70, no-crash, no-ANR or physical-device certification claims without measured evidence.
+- Do not claim zero-GC, sustained 60 FPS on Itel A70, no-crash/no-ANR or physical-device certification without measured evidence.
 - Do not introduce duplicate planners, compilers, VMs, registries, asset resolvers or runtime state owners.
 
 ## Next actions
 
-1. Reconcile PR #426 diff with current main; identify any genuinely missing Web-only behavior.
-2. Resolve #110 OAuth storage/identity design and production evidence without speculative secret configuration.
-3. Design an API 21 path that preserves Firebase-dependent capabilities or documents an explicit optional capability boundary.
-4. Continue #113/#114/#121/#134/#183/#265/#328/#353/#382/#386 in dependency order.
-5. Update this ledger and the dated audit after each completed work unit with exact SHA, PR/issue, tests and residual risks.
-
-## Non-actions in this checkpoint
-
-No source/runtime code, minSdk, production secrets, deployment settings, branch rulesets, branch deletions, merges or issue closures were changed.
+1. P0: resolve #110 OAuth durable transactional storage, identity/session, CSRF, tenant/project authorization and production evidence. Do not reuse the run journal as an OAuth store.
+2. Reconcile PR #426 against current main; retain only genuinely missing, narrowly testable changes.
+3. Resolve #265 API 21 through full dependency/AAR/API audit and a feature-preserving architecture.
+4. Continue #113/#114/#121/#134/#183/#328/#353/#382/#386 in dependency order.
