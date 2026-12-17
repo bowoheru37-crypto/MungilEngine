@@ -1,27 +1,16 @@
 # Live product and engineering status — 17 December 2026 (Asia/Jakarta)
 
-> Source checkpoint before this documentation-only refresh: `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`. Web CI run [50004749842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50004749842) passed all eight Node 22/24/26, CodeQL and Dependency Review jobs on this exact source SHA.
+> **Latest runtime/source checkpoint:** 9f59650f006ba788931b19183e1e3430a1483e52. PR #432 merged scope-aware Android required-check reporting; PR #431 merged Asset Registry portability and conflict-policy hardening.
+>
+> **Post-merge CI:** Web/TypeScript Node 22/24/26, CodeQL, Dependency Review, Gradle submission, Cloud Run image build/smoke and Pages deployment passed on the code checkpoint. Android scope passed and explicitly skipped Android build/instrumentation/API21 jobs because the changes did not touch Android. Actual Cloud Run backup deployment was skipped because production configuration is unavailable.
 >
 > **Active workstream:** complete and harden the Web Project. Android is a separate workstream. Maintain separate platform hosts and share only versioned, tested contracts.
 >
-> **Open PRs:** #330 (Draft, divergent integration workspace; no bulk merge), #431 (focused Asset Registry path-collision hardening; exact-head CI pending). PR #426 is closed as superseded, not merged; its branch is retained. PR #429 is merged.
+> **Open PRs:** #330 only (Draft, divergent integration workspace; do not bulk-merge). PR #426 is closed as superseded, not merged; its branch is retained. PRs #429, #431 and #432 are merged.
 >
 > **Open issues:** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. Issue #425 is closed as completed. Release remains **HOLD**.
 >
-> **Critical boundaries:** #110 production identity/tenant/CSRF/Redis/edge/billing and durable OAuth storage; #183 Web LM Studio SDK retirement does not equal REST feature parity; #265 API 21 product target conflicts with main minSdk 24 and Firebase App Check API24 floor; #431 is only one registry hardening slice, not completion of full cross-platform asset I/O.
->
-> Use [ROADMAP_AND_STATUS.md](ROADMAP_AND_STATUS.md), the [17 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md#live-continuation-audit--17-december-2026-afternoon-asiajakarta), and [continuation ledger](CONTINUATION_LEDGER_2026-12-16.md) for the live inventory. All dated roadmap sections below are historical unless explicitly marked live.
-
-> Canonical main: 9f59650f006ba788931b19183e1e3430a1483e52. PR #432 merged scope-aware Android required-check reporting; PR #431 merged focused Asset Registry portability and conflict-policy hardening. Exact PR-head Web/CodeQL/Dependency Review and Cloud Run image evidence is recorded in the latest continuation audit. Main post-merge Web, Cloud Run, Gradle and Pages workflows are being rechecked.
->
-> **Active workstream:** complete and harden the Web Project. Android is a separate workstream. Maintain separate platform hosts and share only versioned, tested contracts.
->
-> **Open PRs:** #330 only (Draft, divergent integration workspace; no bulk merge). PR #426 is closed as superseded, not merged; branch retained. PRs #429, #431 and #432 are merged.
->
-> **Open issues:** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. Issue #425 is closed as completed. Release remains **HOLD**.
->
-> **Critical boundaries:** #110 production identity/tenant/CSRF/Redis/edge/billing and durable OAuth storage; #183 Web LM Studio SDK retirement does not equal REST feature parity; #265 API 21 product target conflicts with main minSdk 24 and Firebase App Check API24 floor; #328 still contains asset-I/O work beyond the merged registry hardening slice; PR #431 IndexedDB persistence tests require browser-backed follow-up because Node skips them.
-
+> **Critical boundaries:** #110 production identity/tenant/CSRF/Redis/edge/billing and durable OAuth storage; #183 Web SDK retirement does not equal REST feature parity; #265 API 21 product target conflicts with minSdk 24 and Firebase App Check API24 floor; #328 contains asset-I/O work beyond the merged registry slice; PR #431 IndexedDB persistence tests need browser-backed follow-up because Node skips them.
 ---
 
 # MungilEngine Master Product & Engineering Roadmap

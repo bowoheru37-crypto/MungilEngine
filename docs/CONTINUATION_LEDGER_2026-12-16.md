@@ -2,7 +2,7 @@
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Current main checkpoint:** `9f59650f006ba788931b19183e1e3430a1483e52`  
+**Latest runtime/source checkpoint:** `9f59650f006ba788931b19183e1e3430a1483e52`  
 **Checkpoint date:** 17 December 2026 (Asia/Jakarta)  
 **Release disposition:** HOLD
 
@@ -90,5 +90,5 @@
 - PR #431 merged as 9f59650f006ba788931b19183e1e3430a1483e52; exact PR-head Web run 50007225515, Android scope run 50007225465, Gradle submission 50007214039 and Cloud Run image smoke 50007225458 passed. Actual Cloud Run deployment was skipped due absent configuration.
 - PR #431 exact Node 22/24/26 tests passed; pure path/collision tests passed. IndexedDB persistence-specific cases are skipped in Node because IndexedDB is unavailable. Browser-backed persistence remains an explicit validation gap.
 - Open PRs: #330 only. Open issues remain 12: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
-- Main post-merge runs: Web 50007634199, Android scope 50007634145, Gradle dependency submission 50007633211, Cloud Run smoke 50007634212, Pages 50007632838. Android scope passed with Android-specific jobs skipped; other jobs were pending or in progress at checkpoint creation.
+- Main post-merge verification on code checkpoint 9f59650f006ba788931b19183e1e3430a1483e52: Web 50007634199 passed all jobs; Android scope 50007634145 passed with Android-specific jobs explicitly skipped; Gradle submission 50007633211 passed; Cloud Run image smoke 50007634212 passed (actual backup deployment skipped for missing production configuration); Pages 50007632838 passed.
 - Release remains HOLD. No production secrets, Vercel settings, minSdk, branch rules or deployments were changed.

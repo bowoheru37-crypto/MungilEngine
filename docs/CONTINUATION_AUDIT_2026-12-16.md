@@ -505,5 +505,5 @@ Exact PR-head checks:
 - Canonical main: 9f59650f006ba788931b19183e1e3430a1483e52.
 - Open PRs: #330 only; keep it as a divergent integration workspace, never bulk-merge.
 - Open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386.
-- Main post-merge workflow runs at this checkpoint: Web 50007634199, Android scope 50007634145, Gradle submission 50007633211, Cloud Run smoke 50007634212, Pages 50007632838. Android scope passed; other jobs were pending/in progress.
+- Main post-merge workflow results on code checkpoint 9f59650f006ba788931b19183e1e3430a1483e52: Web 50007634199 passed all jobs; Android scope 50007634145 passed with Android-specific jobs explicitly skipped; Gradle submission 50007633211 passed; Cloud Run image smoke 50007634212 passed while actual backup deployment was skipped due missing production configuration; Pages deployment 50007632838 passed.
 - Release remains HOLD due #110 production OAuth/identity/authorization and #265 API 21 incompatibility, among the other documented acceptance gaps.
