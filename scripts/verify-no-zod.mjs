@@ -75,6 +75,21 @@ if (fs.existsSync(manifestPath) && fs.existsSync(lockPath)) {
   }
 }
 
+// Vite's explicit dependency prebundle list is executable build configuration too.
+// A retired package must not remain there after it has been removed from manifests and imports.
+const viteConfigPath = path.join(root, 'vite.config.ts');
+if (fs.existsSync(viteConfigPath)) {
+  const viteConfig = fs.readFileSync(viteConfigPath, 'utf8');
+  const optimizeInclude = viteConfig.match(/optimizeDeps\s*:\s*\{[\s\S]*?\binclude\s*:\s*\[([\s\S]*?)\]/)?.[1] ?? '';
+  const configuredPackages = optimizeInclude.match(/['"][^'"]+['"]/g) ?? [];
+  for (const entry of configuredPackages) {
+    const packageName = entry.slice(1, -1);
+    if (packageNameIsBlocked(packageName)) {
+      fail('vite.config.ts optimizeDeps.include contains prohibited package reference ' + packageName);
+    }
+  }
+}
+
 // Scan every repository-owned JavaScript/TypeScript source directory, including scripts/tools,
 // plus root-level config modules. Do not scan generated bundles or installed packages here.
 const importPattern = /(?:from\s*|import\s*\(|require\s*\()\s*['"][^'"]*(?:zod|zod-to-json-schema|@lmstudio\/(?:sdk|lms-isomorphic)|lmStudio(?:Adapter|Sdk))[^'"]*['"]/i;

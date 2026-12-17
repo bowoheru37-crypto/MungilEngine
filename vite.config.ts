@@ -54,7 +54,6 @@ export default defineConfig({
       'three/examples/jsm/utils/BufferGeometryUtils.js',
       'three/examples/jsm/utils/SkeletonUtils.js',
       '@google/genai',
-      '@lmstudio/sdk',
       'firebase/app',
       'firebase/auth',
       'firebase/firestore',
