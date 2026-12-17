@@ -488,17 +488,16 @@ export class UpstashMcpOAuthStore implements McpOAuthStore {
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) {
       throw new TypeError('OAuth Redis REST URL must be HTTPS without credentials, query or fragment.');
     }
-    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\\r\\n]/.test(options.token)) {
+    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
       throw new TypeError('OAuth Redis REST token is invalid.');
     }
     this.timeoutMs = options.timeoutMs ?? 1_500;
     if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs < 100 || this.timeoutMs > 10_000) {
       throw new RangeError('OAuth Redis timeout must be between 100 and 10000ms.');
     }
-    this.url = parsed.toString().replace(/\\/$/, '');
+    this.url = parsed.toString().replace(/\/$/, '');
     this.token = options.token.trim();
-    this.encryptionKey = decodeOAuthEncryptionKey(options.encryptionKey);
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.encryptionKey = decodeOAuthEncryptionKey(options.encryptionKey);    this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
   private key(state: string): string {
@@ -997,8 +996,7 @@ export class McpOAuthAuthorizationServer {
         state: params.state,
         nonce,
         resource,
-      },
-    };
+      },    };
   }
 
   issueAuthorizationCode(
@@ -1497,8 +1495,7 @@ export class McpOAuthAuthorizationServer {
   }
 
   private async fetchGoogleJwks(
-    fetchImpl: typeof fetch,
-    jwksOverride?: Array<Record<string, unknown>>,
+    fetchImpl: typeof fetch,    jwksOverride?: Array<Record<string, unknown>>,
     nowMs = Date.now(),
   ): Promise<Array<Record<string, unknown>>> {
     if (jwksOverride) return jwksOverride;
