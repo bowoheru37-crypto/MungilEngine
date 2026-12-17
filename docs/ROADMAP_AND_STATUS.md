@@ -1,3 +1,19 @@
+# Live repository status — 17 December 2026 (Asia/Jakarta)
+
+> **Canonical main:** `45f43b21d42db05e61ce542c51f5d355740a047f`. Current main contains both Web and Android trees. Web CI run [49886096590](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49886096590) passed on this exact SHA. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
+>
+> **Product scope:** Web Project is the active workstream; Android is separate. Preserve both current platform trees and share only tested versioned contracts. Do not reset main or bulk-merge recovery branches.
+>
+> **Open PRs (3):** #429 documentation update (open, ready for review; earlier head checks passed, rerun after this update); #330 large divergent integration workspace (Draft, non-mergeable; never bulk-merge); #426 stale-base Web recovery (Draft, non-mergeable; current main already contains Web tree; its exact-head Web and Android workflows failed).
+>
+> **Open issues (13):** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386, #425. #110 remains a production security blocker; #265 API21 target remains unresolved because main minSdk is 24 and Firebase App Check requires API24; #183's Web SDK/Zod path is removed but Web REST parity is not implemented.
+>
+> **Release:** **HOLD**. Preserve MBIN2 v2 and existing ABI contracts. No claims of production readiness, sustained Itel A70 60 FPS, zero-GC, or Android API21 feature parity without exact evidence.
+>
+> See [17 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md#live-continuation-audit--17-december-2026-afternoon-asiajakarta) and [continuation ledger](CONTINUATION_LEDGER_2026-12-16.md) for exact PR/issue/run inventory and execution order.
+
+---
+
 # Live status update — 17 December 2026
 
 > **Current main:** `45f43b21d42db05e61ce542c51f5d355740a047f`. The Web Studio/runtime/API/assets have been restored alongside Android on main by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`. Main Web CI run 49886096590 passed on the current SHA. This is source-CI evidence, not production deployment or Android revalidation.
