@@ -147,3 +147,24 @@ Do not claim support for every kernel or device without a tested adapter. Unsupp
 The repository currently has a bounded typed source subset, deterministic Typed IR, MBIN2 v2 execution, an experimental MGC1 compact container, a versioned WAT/WASM backend and a scalar C99 backend. This is a substantial foundation, not a finished universal language.
 
 Not yet established by current evidence: full aggregate/generic type system, complete cross-backend semantic parity, universal OS/kernel/hardware support, native ARM/x86 machine-code backend, JIT, process-wide zero-GC, universal superiority, or published executable-size wins. Issue #114 owns the language frontend/IR; Issue #265 owns domain standard-library/platform expansion; the existing portability/size contract remains authoritative for benchmark acceptance.
+
+
+## Measurement checkpoint — 17 December 2026
+
+The documentation/reporting PR [#434](https://github.com/bowoheru37-crypto/MungilEngine/pull/434) was validated at head `1e21b22c139feee014190280e1000c47184a407b`:
+
+- Web CI passed on Node.js 22, 24 and 26; Dependency Review and CodeQL passed.
+- The tiny, typical and engine-realistic corpus reports were byte-identical across Node.js 22.23.5, 24.22.3 and 26.13.1; all corpus pipelines succeeded with no diagnostics.
+- MBIN2 v2 / MGC1 serialized container sizes were 23/15 bytes (tiny), 147/97 (typical), and 131/88 (engine-realistic). The measured MGC1 reductions are limited to this corpus and do not establish runtime or universal format superiority.
+- WAT text and generated C99 source sizes are not compiled WASM or linked native executable sizes.
+- Android build, instrumentation and API 21 jobs were skipped by path-scope classification; no platform compatibility evidence is added.
+
+### Evidence-based next sequence
+
+1. Compile the existing WAT backend output with the already-used WABT dependency and measure validated binary WASM bytes.
+2. Compile/link the existing C99 backend output with a declared native toolchain and measure executable/section sizes.
+3. Compare execution only for shared supported features, using the existing reference evaluator and golden fixtures.
+4. Measure runtime, memory, ARMv7/ARM64 and Android API 21 separately.
+5. Preserve MBIN2 v2 and legacy fixtures. MGC1 remains experimental until independent decoder and cross-target conformance evidence exists.
+
+These are follow-up engineering gates, not completed capabilities. Keep #434 scoped to reproducible reporting and documentation; implementation benchmarks should be separately scoped and tested.
