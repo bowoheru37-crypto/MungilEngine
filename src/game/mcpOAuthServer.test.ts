@@ -321,3 +321,35 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
     else delete process.env['GOOGLE_CLIENT_SECRET'];
   }
 });
+
+
+test('signing-key rotation never evicts an unexpired verification key', () => {
+  resetMcpOAuthStoreForTests();
+  const server = new McpOAuthAuthorizationServer();
+  const now = 1_800_000_000_000;
+  const initialKid = server.getActiveSigningKey().kid;
+
+  const first = server.rotateSigningKeys(60_000, now + 1_000);
+  const second = server.rotateSigningKeys(60_000, now + 2_000);
+  const third = server.rotateSigningKeys(60_000, now + 3_000);
+
+  assert.equal(third.retainedKids.length, 4);
+  assert.ok(third.retainedKids.includes(initialKid));
+  assert.ok(first.retainedKids.every((kid) => third.retainedKids.includes(kid)));
+  assert.throws(
+    () => server.rotateSigningKeys(60_000, now + 4_000),
+    /retained key limit reached/,
+  );
+
+  // A rejected rotation must not mutate the active key or unexpired JWKS set.
+  assert.equal(server.getActiveSigningKey().kid, third.activeKid);
+  assert.deepEqual(
+    server.getJwks(now + 4_000).keys.map((key) => key['kid']).sort(),
+    third.retainedKids.slice().sort(),
+  );
+
+  // After the grace period, expired keys can be pruned and rotation resumes.
+  const resumed = server.rotateSigningKeys(60_000, now + 65_000);
+  assert.equal(resumed.retainedKids.length, 2);
+  assert.ok(resumed.retainedKids.includes(resumed.activeKid));
+});
