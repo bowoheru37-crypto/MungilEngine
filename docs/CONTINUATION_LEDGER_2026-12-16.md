@@ -2,7 +2,7 @@
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Checkpoint SHA:** `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`  
+**Checkpoint SHA:** `a92aad273f32c08f8805a07de344f0ea5aabc60d`  
 **Checkpoint date:** 17 December 2026 (Asia/Jakarta)  
 **Release disposition:** HOLD
 
@@ -58,3 +58,15 @@
 2. Reconcile PR #426 against current main; retain only genuinely missing, narrowly testable changes.
 3. Resolve #265 API 21 through full dependency/AAR/API audit and a feature-preserving architecture.
 4. Continue #113/#114/#121/#134/#183/#328/#353/#382/#386 in dependency order.
+
+
+## Latest continuation checkpoint — 17 December 2026, 14:51 Asia/Jakarta
+
+- Canonical main SHA: `a92aad273f32c08f8805a07de344f0ea5aabc60d`.
+- Exact-head main Web & TypeScript CI: run **49952556542**, success. Gradle dependency submission: **49952555409**, success. Pages build/deployment: **49952555678**, success.
+- Open PRs: #330 and #426, both Draft/non-mergeable. No branch was merged, force-updated, or deleted in this checkpoint.
+- Open issues: 13 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386, #425).
+- #183 correction: Web SDK/Zod path is absent and guarded by `verify:no-zod`; Web REST/SSE parity and Android provider acceptance remain open.
+- #265: Android `minSdk` remains 24; API 21 is not yet satisfied.
+- #110: OAuth records remain process-local per source audit; production identity, authorization, CSRF, shared Redis and edge/billing evidence remain blockers.
+- No production secrets, deployment configuration, Vercel settings, minSdk, branch rules, or runtime source code were changed by this documentation checkpoint.
