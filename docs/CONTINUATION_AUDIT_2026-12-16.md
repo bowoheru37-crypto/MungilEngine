@@ -229,3 +229,49 @@ A direct read of repository rulesets confirms that the `Mungil` ruleset (ID `288
 The active repository ruleset currently enforces: non-fast-forward rejection; code-quality errors; CodeQL code-scanning thresholds (medium-or-higher security alerts and errors/warnings); required pull requests with review-thread resolution; deletion/update/creation restrictions; linear history; and required status checks `web (22)`, `web (24)`, `web (26)`, `android`, `android-instrumentation`, `android-api21-compatibility` and `Dependency Review`.
 
 Important nuance: the ruleset's `required_approving_review_count` is configured as **0** and no Code Owner or last-push approval is configured. Independent review comments add useful review evidence but are not a mandated approval under this current rule. Do not describe approval as required by the ruleset until that rule is deliberately changed. This audit did not change repository rulesets or branch protection.
+
+
+---
+
+## Live continuation audit — 17 December 2026 (Asia/Jakarta)
+
+This addendum supersedes earlier live-status snapshots above. Historical records remain intact for traceability. Evidence was re-read from GitHub at the time of this audit; all CI statements are tied to the exact SHA stated.
+
+### Current mainline and platform scope
+
+- Canonical repository: `bowoheru37-crypto/MungilEngine`; default branch: `main`.
+- Main HEAD: `45f43b21d42db05e61ce542c51f5d355740a047f` (documentation-only follow-up after Web reintegration).
+- Web source restoration is already present on main through `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2` (16 Dec: `restore(web): reintegrate Web Studio core and runtime`). Main contains `package.json`, `bun.lock`, `src/`, `api/`, `server.ts`, `Dockerfile`, `index.html` and Web assets alongside Android sources. The earlier Android-only transition was not reverted; Web and Android remain separate platform workstreams.
+- Web CI run 49886096590 on main SHA `45f43b21d42db05e61ce542c51f5d355740a047f` completed successfully. It validates the configured Web/TypeScript pipeline only. Android CI is path-filtered and was not triggered by this documentation-only/Web-only push; do not infer a fresh Android pass from this run.
+- PR #426 remains Draft and is now based on stale main `0514bf51cd74b6bfbe0905f85302c756776d39ce`; its branch head `6d53ee59986c4c04fe4079db594d77c0d0f7eb22` is diverged from current main (main is 4 commits ahead and 107 commits beyond the PR head by GitHub compare semantics). Its exact-head checks include Web 22/24/26 and Dependency Review success, but Android JVM, GLES3 instrumentation and Java/Kotlin CodeQL failed; API 21 and deployment jobs were skipped. The mainline restoration commit is the canonical Web recovery path; do not merge the stale 400-file PR wholesale. Reconcile any unique documentation or source delta before deciding whether to close it as superseded.
+- PR #330 remains Draft and divergent. Its historical check run on `21c640b520f8dad4110e624678a025805a27dcb8` is stale; Android API 21 was cancelled and deployment skipped. Do not bulk-merge this integration workspace. Extract only unique, non-duplicated, tested deltas from latest main.
+
+### Live open work inventory
+
+Open PRs at audit time: #330 and #426. Open issues returned by the repository query: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425.
+
+- **#110 — production security blocker:** Origin/Referer validation is not identity. Production acceptance still requires signed user/session identity, CSRF protection, tenant/project authorization, live multi-instance Redis proof, edge WAF/bot controls, provider billing caps, production secrets/TLS and authenticated/anonymous/cross-tenant smoke tests. No deployment or secret configuration is inferred from source CI.
+- **#183 — dependency/LM Studio parity:** Web main no longer contains the LM Studio SDK adapter or Zod dependency; `verify:no-zod` is part of Web CI and the latest main Web matrix passed. This does not complete the issue: the REST replacement and feature capability matrix (model lifecycle, structured output, streaming/cancellation, tools, embeddings, vision; standalone tokenization explicitly unsupported) still require implementation/tests and live-version verification. Android's separate Kotlin LM Studio provider remains a separate platform concern. Keep open.
+- **#265 — Android API contract:** `app/build.gradle.kts` currently sets `minSdk = 24`, while the documented product requirement is Android API 21+. This mismatch is unresolved. Do not lower minSdk until the complete dependency/manifest/API 21 emulator matrix passes.
+- **#425 — platform reconciliation:** Web restoration is now present on main; finish capability inventory, docs alignment, platform ownership and exact-head acceptance. The issue remains open until the inventory and tests are complete.
+- **#113/#114/#121:** canonical engine contracts, typed Mungil language/IR and MCP protocol conformance remain open; preserve existing subsystem owners and compatibility versions.
+- **#328/#134:** cross-platform asset I/O and safe import adapters remain incomplete; do not claim full FBX/KTX2/native/remote transfer parity.
+- **#382/#386:** prompt-to-playable end-to-end acceptance and evidence-driven resumable multi-agent generation remain open; provider contracts or deterministic local fallbacks alone do not prove production artifact completion.
+- **#106/#353:** quality governance and Android toolchain coordination remain open.
+
+### Verified configuration mismatches and release disposition
+
+- README describes Android target API 21+, but Gradle currently builds with minSdk 24. This is a real source-of-truth mismatch, not a verified API 21 release.
+- README's platform feature list is a product description, not a substitute for per-feature tests or physical-device acceptance. Itel A70 sustained 60 FPS, heap/GC pause, thermal behavior and long-session stability remain unverified until measured on hardware.
+- Canonical Vercel production deployment is not certified by GitHub CI; prior deployment quota and configuration limitations remain distinct from source checks. Cloud Run image build/smoke is not an actual deployment.
+- Release disposition remains **HOLD**. No ruleset, branch protection, secret, production environment, or Android minSdk change was made in this audit.
+
+### Next execution order
+
+1. Keep main protected; use focused branches and PRs only.
+2. Resolve #110 identity/tenant boundary and production Redis/edge/billing evidence before public production exposure.
+3. Complete #183 dependency-free REST parity or explicitly document each unsupported capability with tests; do not restore the vulnerable SDK or force an incompatible Zod override.
+4. Reconcile #265 API 21 requirement against Android dependencies and run API 21 emulator tests before changing minSdk.
+5. Reconcile PR #426 against the already-restored mainline and retire duplicates; inspect PR #330 file-by-file and extract only genuinely missing owners.
+6. Update roadmap, architecture, feature matrix and continuation evidence from exact current SHAs; then proceed with contracts/language/MCP, asset I/O and generator acceptance.
+7. Measure physical low-end Android performance and run production-authenticated end-to-end tests before any release claim.
