@@ -378,3 +378,44 @@ This section supersedes earlier live-status statements in this file that describ
 - #110 remains a production release blocker. `mcpOAuthServer.ts` uses a process-local global Map store for OAuth state, clients, authorization codes, refresh tokens, sessions, revocations and signing keys. The existing Redis Streams run journal is not a substitute for transactional OAuth state storage.
 - Main still has Android `minSdk = 24`; API 21 remains an unmet product requirement while preserving Firebase capabilities.
 - No source/runtime code, secrets, production configuration, deployment, ruleset, minSdk or branch cleanup changed in the PR #429 merge.
+
+
+---
+
+## Live continuation audit — 17 December 2026, 14:51 Asia/Jakarta
+
+### Repository and CI checkpoint
+
+- Canonical repository: `bowoheru37-crypto/MungilEngine`; default branch: `main`.
+- Latest main SHA: `a92aad273f32c08f8805a07de344f0ea5aabc60d`.
+- Main Web & TypeScript CI run [49952556542](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49952556542): **success** on the exact SHA.
+- Gradle Automatic Dependency Submission run [49952555409](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49952555409): **success** on the exact SHA.
+- Pages build/deployment run [49952555678](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49952555678): **success** on the exact SHA. This is Pages workflow evidence, not proof that the application backend or production secrets are correctly deployed.
+
+### Current PR and issue inventory
+
+- Open PRs: #330 (`integration/unified-engine-ecosystem-2026-12`) and #426 (`feat/web-ecosystem-reintegration-2026-12`). Both remain Draft/non-mergeable. #330 is a divergent integration workspace; #426 is a stale-base recovery proposal. Do not merge either wholesale.
+- Open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425 (13 total).
+
+### Verified corrections and blockers
+
+- **#183 correction:** current main `package.json` includes `verify:no-zod`; `scripts/verify-no-zod.mjs` explicitly rejects `zod`, `zod-to-json-schema`, `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, and corresponding imports. The prior Web LM Studio adapter files are absent from main. The former Web SDK/Zod dependency path is therefore removed and guarded; this does not mean REST/SSE feature parity exists. Keep #183 open until the capability decision, implementation/tests, and separate Android provider acceptance are complete.
+- **#265:** direct inspection of `app/build.gradle.kts` confirms `minSdk = 24`, `compileSdk = 36`. API 21 remains a product requirement but is not currently met. Do not lower minSdk or remove Firebase/App Check behavior without a feature-preserving dependency and device/emulator validation.
+- **#110:** retain production HOLD. OAuth state, client, authorization-code, refresh-token, session, revocation and signing-key persistence is documented as process-local. Production identity, tenant/project authorization, cookie CSRF, durable shared OAuth storage, multi-instance Redis, edge protections, provider billing caps and authenticated production smoke remain unverified. Do not treat the run journal as OAuth storage.
+- **Scope:** Web Project remains the active workstream; Android remains separate. Both source trees stay on main; share only versioned contracts with cross-target tests.
+
+### Work performed in this checkpoint
+
+- Rechecked repository metadata, current main commit, open PRs, open issues, recent main workflow runs, package dependency policy, Android Gradle target and continuation documents.
+- Updated `docs/ROADMAP_AND_STATUS.md`, `docs/CONTINUATION_LEDGER_2026-12-16.md` and this audit with the exact current SHA, run IDs, PR/issue inventory and corrected #183 dependency status.
+- No runtime source code, secrets, deployment configuration, Vercel settings, minSdk, branch protection/rulesets, branch deletion, PR merge/closure, or issue closure was changed.
+
+### Next execution order
+
+1. P0: implement/review durable transactional OAuth storage with atomic one-time code/refresh consumption, revocation and key rotation; audit all private resource ownership and cookie CSRF, then add multi-instance/fault-injection tests.
+2. Reconcile #426 against current main and extract only genuinely missing, independently tested Web changes; keep #330 as integration-only and extract only unique deltas.
+3. Resolve #265 API 21 compatibility without silently removing Firebase/App Check capabilities.
+4. Complete #183 provider capability decision and REST/SSE parity tests; do not restore the vulnerable SDK.
+5. Continue contracts/language/MCP, cross-platform asset I/O, Android toolchain coordination and prompt-to-playable acceptance in dependency order.
+
+**Release disposition: HOLD.** Passing source CI does not establish production deployment, durable OAuth, Android API 21, physical-device performance, or full generator acceptance.
