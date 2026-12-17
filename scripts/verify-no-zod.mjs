@@ -85,7 +85,7 @@ if (fs.existsSync(viteConfigPath)) {
   for (const entry of configuredPackages) {
     const packageName = entry.slice(1, -1);
     if (packageNameIsBlocked(packageName)) {
-      fail(\`vite.config.ts optimizeDeps.include contains prohibited package reference \${packageName}\`);
+      fail('vite.config.ts optimizeDeps.include contains prohibited package reference ' + packageName);
     }
   }
 }
