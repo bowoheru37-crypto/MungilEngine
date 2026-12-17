@@ -1,12 +1,12 @@
 # Live repository status — 17 December 2026 (Asia/Jakarta)
 
-> **Canonical main:** `a92aad273f32c08f8805a07de344f0ea5aabc60d`. Current main contains both Web and Android trees. Web CI run [49952556542](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49952556542) and Gradle Automatic Dependency Submission run [49952555409](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49952555409) passed on this exact SHA. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
+> **Source checkpoint before this documentation-only refresh:** `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`. Main Web/TypeScript CI run [50004749842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50004749842) passed all eight Web, Node 22/24/26, CodeQL and Dependency Review jobs on this exact source checkpoint. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
 >
 > **Product scope:** Web Project is the active workstream; Android is separate. Preserve both current platform trees and share only tested versioned contracts. Do not reset main or bulk-merge recovery branches.
 >
-> **Open PRs (2):** #330 large divergent integration workspace (Draft, non-mergeable; never bulk-merge); #426 stale-base Web recovery (Draft, non-mergeable; current main already contains Web tree; its exact-head Web and Android workflows failed). PR #429 is merged as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`; exact-head run [49949162700](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49949162700) passed.
+> **Open PRs (2):** #330 large divergent integration workspace (Draft, non-mergeable; never bulk-merge); #431 focused Asset Registry path-collision hardening (open, exact-head CI pending). PR #426 is **closed as superseded, not merged** after complete tree comparison found no unique Web application/runtime source remaining; its branch is retained. PR #429 is merged as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`; exact-head run [49949162700](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49949162700) passed.
 >
-> **Open issues (13):** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386, #425. #110 remains a production security blocker; #265 API21 target remains unresolved because main minSdk is 24 and Firebase App Check requires API24; #183's Web SDK/Zod path is removed but Web REST parity is not implemented.
+> **Open issues (12):** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. #425 is closed after the scope decision and source-tree reconciliation; its remaining API21, security, provider and generator work stays in the dedicated issues. #110 remains a production security blocker; #265 API21 target remains unresolved because main minSdk is 24 and Firebase App Check requires API24; #183's Web SDK/Zod path is removed but Web REST parity is not implemented.
 >
 > **Release:** **HOLD**. Preserve MBIN2 v2 and existing ABI contracts. No claims of production readiness, sustained Itel A70 60 FPS, zero-GC, or Android API21 feature parity without exact evidence.
 >
@@ -755,3 +755,16 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
 - Android `app/build.gradle.kts` still has `minSdk = 24`; API 21 remains unmet. Do not lower it until dependency/AAR/API and Firebase capability compatibility is demonstrated.
 - #110 remains a production release blocker: OAuth durable transactional storage, live identity/session and tenant authorization, production CSRF/edge controls, shared Redis verification and billing limits are not proven. No secrets or production settings were changed.
 - Release remains **HOLD**. This checkpoint is source CI evidence, not a live production deployment or physical-device certification.
+
+
+---
+
+## Live continuation update — 17 December 2026, 15:00 Asia/Jakarta
+
+- Documentation source checkpoint: `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`; exact Web/TypeScript CI run **50004749842** passed all eight jobs (Node 22/24/26, CodeQL Actions/JavaScript-TypeScript/C-C++/Python and Dependency Review).
+- PR #426 was closed as **superseded, not merged**. A complete main-vs-branch tree comparison found no unique application/runtime source remaining; residual differences are documentation, workflow/configuration and research artifacts. Its branch was retained, and Android Firebase checks were not bypassed.
+- Issue #425 was closed as **completed** after the Web/Android scope decision and canonical source reconciliation. Remaining API21, provider, security and generator acceptance work remains tracked separately.
+- PR #431 adds portable path normalization and collision prevention at the canonical Asset Registry write boundary. It changes only `src/engine/runtime/assetRegistry.ts` and `src/game/assetRegistry.test.ts`. At this checkpoint, Dependency Review passed; Web/TypeScript, CodeQL, Cloud Run image smoke and Gradle dependency submission were still running on exact head `85a1a342ec3ccc18cb441878040f0c0c57c3c89d`. Do not merge until all required checks complete.
+- Open PRs: #330 (Draft integration workspace; never bulk-merge) and #431 (focused Asset Registry hardening).
+- Open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
+- Release remains **HOLD**. #110 remains the production security blocker; #265 remains API 21 compatibility blocker; #183 remains provider capability parity work. Passing Web CI does not prove production security, live deployment, Android API21 or physical device performance.
