@@ -681,7 +681,8 @@ export class McpOAuthAuthorizationServer {
     return parts.join(', ');
   }
 
-  getActiveSigningKey(): SigningKeyEntry {    return this.store.signingKeys[this.store.activeKeyIndex] ?? this.store.signingKeys[0]!;
+  getActiveSigningKey(): SigningKeyEntry {
+    return this.store.signingKeys[this.store.activeKeyIndex] ?? this.store.signingKeys[0]!;
   }
 
   getJwks(nowMs = Date.now()): { keys: Array<Record<string, unknown>> } {
@@ -997,7 +998,8 @@ export class McpOAuthAuthorizationServer {
         state: params.state,
         nonce,
         resource,
-      },    };
+      },
+    };
   }
 
   issueAuthorizationCode(
@@ -1179,7 +1181,8 @@ export class McpOAuthAuthorizationServer {
       resource: record.resource,
       tokenFamilyId: record.tokenFamilyId,
       nonce: record.nonce,
-      nowMs,    });
+      nowMs,
+    });
     return { ok: true, tokens };
   }
 
@@ -1496,7 +1499,8 @@ export class McpOAuthAuthorizationServer {
   }
 
   private async fetchGoogleJwks(
-    fetchImpl: typeof fetch,    jwksOverride?: Array<Record<string, unknown>>,
+    fetchImpl: typeof fetch,
+    jwksOverride?: Array<Record<string, unknown>>,
     nowMs = Date.now(),
   ): Promise<Array<Record<string, unknown>>> {
     if (jwksOverride) return jwksOverride;
@@ -1685,7 +1689,8 @@ export class McpOAuthAuthorizationServer {
       linkedFamilies: [],
     };
     this.store.sessions.set(sessionId, record);
-    return record;  }
+    return record;
+  }
 
   getSession(sessionId: string | undefined, nowMs = Date.now()): OAuthSessionRecord | null {
     if (!sessionId) return null;
@@ -1730,3 +1735,6 @@ export function resetMcpOAuthStoreForTests(): void {
     revokedJtis: new Map(),
     revokedFamilies: new Map(),
     signingKeys: [initialKey],
+    activeKeyIndex: 0,
+  };
+}
