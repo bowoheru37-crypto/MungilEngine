@@ -451,3 +451,11 @@ test('signing-key rotation never evicts an unexpired verification key', () => {
   assert.equal(server.getActiveSigningKey().kid, third.activeKid);
   assert.deepEqual(
     server.getJwks(now + 4_000).keys.map((key) => key['kid']).sort(),
+    third.retainedKids.slice().sort(),
+  );
+
+  // After the grace period, expired keys can be pruned and rotation resumes.
+  const resumed = server.rotateSigningKeys(60_000, now + 65_000);
+  assert.equal(resumed.retainedKids.length, 2);
+  assert.ok(resumed.retainedKids.includes(resumed.activeKid));
+});
