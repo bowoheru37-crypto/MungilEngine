@@ -1,3 +1,19 @@
+# Live product and engineering status — 17 December 2026 (Asia/Jakarta)
+
+> Canonical `main`: `45f43b21d42db05e61ce542c51f5d355740a047f`. The repository currently contains both Android and Web product trees. Web CI run 49886096590 passed on this exact main SHA; this does not certify production deployment or Android compatibility.
+>
+> **Active workstream:** complete and harden the Web Project. Android is a separate workstream. Maintain separate platform hosts and share only versioned, tested contracts.
+>
+> **Open PRs:** #429 (documentation, ready for review before this update; rerun CI on new head), #330 (Draft, divergent integration workspace; no bulk merge), #426 (Draft, stale-base recovery duplicate; compare with current main).
+>
+> **Open issues:** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386, #425. Release remains **HOLD**.
+>
+> **Critical boundaries:** #110 production identity/tenant/CSRF/Redis/edge/billing and durable OAuth storage; #183 Web LM Studio SDK retirement does not equal REST feature parity; #265 API 21 product target conflicts with main minSdk 24 and Firebase App Check API24 floor; #426 does not establish Web source restoration because Web source is already present on main.
+>
+> Use [ROADMAP_AND_STATUS.md](ROADMAP_AND_STATUS.md), the [17 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md#live-continuation-audit--17-december-2026-afternoon-asiajakarta), and [continuation ledger](CONTINUATION_LEDGER_2026-12-16.md) for the live inventory. All dated roadmap sections below are historical unless explicitly marked live.
+
+---
+
 # MungilEngine Master Product & Engineering Roadmap
 
 > **Live verified status — 17 December 2026 (Asia/Jakarta):** Canonical main is `45f43b21d42db05e61ce542c51f5d355740a047f`. Web Studio/runtime/API/assets have been restored alongside Android by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`; current main Web CI passed on that exact main SHA. Open draft PRs are #330 (divergent integration workspace) and #426 (stale-base Web recovery duplicate); do not bulk-merge either. Open engineering issues are #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**.
