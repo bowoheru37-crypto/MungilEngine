@@ -1292,9 +1292,13 @@ export class McpOAuthAuthorizationServer {
     if (!incomingState || !cookieNonce) return null;
     const entry = this.store.pendingGoogleStates.get(incomingState);
     if (!entry) return null;
-    this.store.pendingGoogleStates.delete(incomingState); // single-use
-    if (entry.expiresAtMs <= nowMs) return null;
+    if (entry.expiresAtMs <= nowMs) {
+      this.store.pendingGoogleStates.delete(incomingState);
+      return null;
+    }
     if (!constantTimeEqualUtf8(entry.nonceHash, sha256Hex(cookieNonce))) return null;
+    // Consume only after expiry and browser-cookie binding have both validated.
+    this.store.pendingGoogleStates.delete(incomingState);
     return entry;
   }
 
