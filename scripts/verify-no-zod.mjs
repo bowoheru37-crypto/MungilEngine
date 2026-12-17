@@ -80,12 +80,12 @@ if (fs.existsSync(manifestPath) && fs.existsSync(lockPath)) {
 const viteConfigPath = path.join(root, 'vite.config.ts');
 if (fs.existsSync(viteConfigPath)) {
   const viteConfig = fs.readFileSync(viteConfigPath, 'utf8');
-  const optimizeInclude = viteConfig.match(/optimizeDeps\\s*:\\s*\\{[\\s\\S]*?\\binclude\\s*:\\s*\\[([\\s\\S]*?)\\]/)?.[1] ?? '';
-  for (const blocked of blockedPackages) {
-    const escaped = blocked.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\// Scan every repository-owned JavaScript/TypeScript source directory, including scripts/tools,
-');
-    if (new RegExp(`['"]${escaped}(?:/[^'"]*)?['"]`).test(optimizeInclude)) {
-      fail(`vite.config.ts optimizeDeps.include contains prohibited package reference ${blocked}`);
+  const optimizeInclude = viteConfig.match(/optimizeDeps\s*:\s*\{[\s\S]*?\binclude\s*:\s*\[([\s\S]*?)\]/)?.[1] ?? '';
+  const configuredPackages = optimizeInclude.match(/['"][^'"]+['"]/g) ?? [];
+  for (const entry of configuredPackages) {
+    const packageName = entry.slice(1, -1);
+    if (packageNameIsBlocked(packageName)) {
+      fail(\`vite.config.ts optimizeDeps.include contains prohibited package reference \${packageName}\`);
     }
   }
 }
