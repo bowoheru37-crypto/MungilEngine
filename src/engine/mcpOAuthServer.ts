@@ -573,7 +573,8 @@ export class UpstashMcpOAuthStore implements McpOAuthStore {
     try {
       const stored = JSON.parse(result[1]) as Record<string, unknown>;
       if (stored.v !== 1 || typeof stored.iv !== 'string' || typeof stored.tag !== 'string' ||
-          typeof stored.ciphertext !== 'string' || typeof stored.nonceHash !== 'string') {
+          typeof stored.ciphertext !== 'string' || typeof stored.nonceHash !== 'string' ||
+          !/^[a-f0-9]{64}$/i.test(stored.nonceHash)) {
         throw new Error('Invalid encrypted state envelope');
       }
       const decipher = crypto.createDecipheriv('aes-256-gcm', this.encryptionKey, Buffer.from(stored.iv, 'base64url'));
@@ -612,7 +613,7 @@ export function createProductionMcpOAuthStore(env: NodeJS.ProcessEnv = process.e
   const encryptionKey = env['MUNGIL_OAUTH_ENCRYPTION_KEY']?.trim();
   if (!url && !token && !encryptionKey && env['NODE_ENV'] !== 'production') return undefined;
   if (!url || !token || !encryptionKey) {
-    throw new Error('Google OIDC requires dedicated durable OAuth Redis credentials and MUNGIL_OAUTH_ENCRYPTION_KEY.');
+    throw new Error('Google OIDC requires MUNGIL_REDIS_REST_URL, MUNGIL_REDIS_REST_TOKEN and MUNGIL_OAUTH_ENCRYPTION_KEY.');
   }
   return new UpstashMcpOAuthStore({ url, token, encryptionKey });
 }
@@ -1482,7 +1483,7 @@ export class McpOAuthAuthorizationServer {
     cookieNonce: string | undefined,
     nowMs = Date.now(),
   ): Promise<PendingGoogleStateEntry | null> {
-    if (!incomingState || !cookieNonce) return null;
+    if (!incomingState || !cookieNonce || !/^[a-f0-9]{64}$/i.test(incomingState)) return null;
     if (this.oauthStore) {
       return this.oauthStore.consumePendingGoogleState(incomingState, sha256Hex(cookieNonce));
     }
