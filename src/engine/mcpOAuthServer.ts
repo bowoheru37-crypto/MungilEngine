@@ -497,7 +497,8 @@ export class UpstashMcpOAuthStore implements McpOAuthStore {
     }
     this.url = parsed.toString().replace(/\/$/, '');
     this.token = options.token.trim();
-    this.encryptionKey = decodeOAuthEncryptionKey(options.encryptionKey);    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.encryptionKey = decodeOAuthEncryptionKey(options.encryptionKey);
+    this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
   private key(state: string): string {
