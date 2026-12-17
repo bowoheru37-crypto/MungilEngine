@@ -1026,9 +1026,14 @@ export async function createApp(options: {
       return;
     }
     try {
-      // Reserve concurrency before consuming the shared spend budget so a full
-      // queue does not charge an upstream request that will never be sent.
-      const budget = await consumeServerUpstreamBudget(true);
+      // Personal provider keys are billed by the user's provider account, not the
+      // shared server credential budget. Keep the budget for server-managed keys only.
+      const personalBraveKey = Boolean(
+        requestEnv.BRAVE_SEARCH_API_KEY?.trim() &&
+        requestEnv.BRAVE_SEARCH_API_KEY.trim() !== process.env.BRAVE_SEARCH_API_KEY?.trim() &&
+        requestEnv.BRAVE_SEARCH_API_KEY.trim() !== process.env.MUNGIL_WEB_01_API_KEY?.trim()
+      );
+      const budget = await consumeServerUpstreamBudget(!personalBraveKey);
       if (!budget.allowed) {
         res.setHeader('Retry-After', String(budget.retryAfterSec));
         res.status(429).json({
@@ -1880,7 +1885,11 @@ export async function createApp(options: {
       return;
     }
 
-    const budget = await consumeServerUpstreamBudget(true);
+    const personalGeminiKey = Boolean(
+      requestEnv.GEMINI_API_KEY?.trim() &&
+      requestEnv.GEMINI_API_KEY.trim() !== process.env.GEMINI_API_KEY?.trim()
+    );
+    const budget = await consumeServerUpstreamBudget(!personalGeminiKey);
     if (!budget.allowed) {
       res.setHeader('Retry-After', String(budget.retryAfterSec));
       res.status(429).json({
