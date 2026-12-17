@@ -167,7 +167,7 @@ test('free/open-tier providers (Ollama, Cerebras, Mistral, Hugging Face, GitHub 
     VERCEL: '1',
     OLLAMA_BASE_URL: 'https://ollama.example.test',
   });
-  assert.deepEqual(vercelHttpsOllama.map((entry) => entry.id), ['ollama']);
+  assert.deepEqual(vercelHttpsOllama, []);
 });
 test('Ollama configuration is discoverable but not routed until a Web request adapter exists', () => {
   const env = { OLLAMA_BASE_URL: 'https://ollama.example.test' };
