@@ -1,3 +1,33 @@
+# Live repository status — 17 December 2026 (Asia/Jakarta)
+
+> **Canonical main:** `45f43b21d42db05e61ce542c51f5d355740a047f`. Current main contains both Web and Android trees. Web CI run [49886096590](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49886096590) passed on this exact SHA. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
+>
+> **Product scope:** Web Project is the active workstream; Android is separate. Preserve both current platform trees and share only tested versioned contracts. Do not reset main or bulk-merge recovery branches.
+>
+> **Open PRs (3):** #429 documentation update (open, ready for review; earlier head checks passed, rerun after this update); #330 large divergent integration workspace (Draft, non-mergeable; never bulk-merge); #426 stale-base Web recovery (Draft, non-mergeable; current main already contains Web tree; its exact-head Web and Android workflows failed).
+>
+> **Open issues (13):** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386, #425. #110 remains a production security blocker; #265 API21 target remains unresolved because main minSdk is 24 and Firebase App Check requires API24; #183's Web SDK/Zod path is removed but Web REST parity is not implemented.
+>
+> **Release:** **HOLD**. Preserve MBIN2 v2 and existing ABI contracts. No claims of production readiness, sustained Itel A70 60 FPS, zero-GC, or Android API21 feature parity without exact evidence.
+>
+> See [17 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md#live-continuation-audit--17-december-2026-afternoon-asiajakarta) and [continuation ledger](CONTINUATION_LEDGER_2026-12-16.md) for exact PR/issue/run inventory and execution order.
+
+---
+
+# Live status update — 17 December 2026
+
+> **Current main:** `45f43b21d42db05e61ce542c51f5d355740a047f`. The Web Studio/runtime/API/assets have been restored alongside Android on main by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`. Main Web CI run 49886096590 passed on the current SHA. This is source-CI evidence, not production deployment or Android revalidation.
+>
+> **Open PRs:** #330 and #426, both Draft. #330 is a divergent integration workspace and must not be bulk-merged. #426 is based on stale main and diverged; Web checks passed on its checked SHA, but Android JVM, GLES3 instrumentation and Java/Kotlin CodeQL failed, while API 21/deployment jobs were skipped. Main already contains the Web restoration, so reconcile unique deltas rather than merging the stale 400-file PR.
+>
+> **Open issues:** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**. Critical unresolved items include production identity/tenant authorization and shared Redis/edge/billing evidence (#110), dependency-free LM Studio REST capability parity (#183), Android API 21 mismatch (Gradle minSdk is still 24; #265), cross-platform asset I/O (#328), and prompt-to-playable acceptance (#382/#386).
+>
+> **Compatibility constraints:** preserve Android API 21 as the product target, MBIN2 v2, Mungil Host ABI v1 and canonical engine contracts. Do not change minSdk until API 21 dependency/emulator validation passes. Do not claim sustained 60 FPS on Itel A70 without physical-device measurements. Do not treat skipped deployment jobs as passes.
+
+This live status block supersedes the 12 December snapshot below; historical records are retained. Detailed evidence and the ordered continuation plan are in [the 17 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md#live-continuation-audit--17-december-2026-asiajakarta).
+
+---
+
 # Roadmap and Live Repository Status
 
 > **Current verified status — 12 December 2026, 12:06 Asia/Jakarta:** Latest merged runtime/code change: PR #380 at `062512b999e1c1b1f3a86836c60accdc4ff4c4ca` (deterministic creative art-direction variation planner). Its exact-head Node 22/24/26, TypeScript/build, CodeQL, Dependency Review, Android JVM/APK, GLES3 instrumentation, API 21 and Cloud Run image smoke checks passed. PR #372 also merged at `f0dbbed65c72cb6546db8878d56347a62edc59ad` (LM Studio embedding validation and IPv6 endpoint hardening); the Zod 3 advisory remains open. Latest continuation audit documentation commit: `54636296a1e993f5d9605ade0b05692d45079afd`. Push CI for that documentation commit is running; an earlier post-merge run on the #380 code commit was superseded/cancelled by the subsequent documentation push, not reported as a code failure.
